@@ -99,6 +99,7 @@ class Job(object):
         self.created = time.time()
         self.stats = {}
         self.bots = []            # 3.3.3: (bot, answer) of every bot that finished
+        self.partial = None       # 6.7.1: the matched rows before the link test (router lists them, then refreshes)
 
     def update(self, pct, stage):
         self.progress = int(pct)
@@ -106,7 +107,54 @@ class Job(object):
 
     def as_dict(self):
         return {'id': self.id, 'progress': self.progress, 'stage': self.stage, 'done': self.done,
-                'error': self.error, 'result': self.result if self.done else None, 'stats': self.stats}
+                'error': self.error, 'result': self.result if self.done else None, 'stats': self.stats,
+                'partial': self.partial if not self.done else None}
+
+
+# 6.7.1: link test results kept per link - a working link 6 hours, a failed one 20 minutes (the web's link cache)
+LINK_OK_TTL = 6 * 3600
+LINK_FAIL_TTL = 20 * 60
+LINK_KEEP = ('probe', 'container', 'speed', 'bitrate', 'smooth', 'duration', 'video', 'audio', 'hdr_type', 'dv',
+             'dv_profile', 'dv_fallback', 'width', 'height', 'he_subs', 'sub_langs', 'audio_langs')
+
+
+def link_key(c):
+    """One stable key per link: the Telegram message or the URL."""
+    if c.get('url'):
+        return 'lt:u:%s' % c['url']
+    if c.get('chat_id') is not None and c.get('msg_id') is not None:
+        return 'lt:tg:%s:%s' % (c['chat_id'], c['msg_id'])
+    return ''
+
+
+def link_cache_get(cache, c):
+    k = link_key(c)
+    if not k or cache is None:
+        return None
+    try:
+        return cache.get(k)
+    except Exception:
+        return None
+
+
+def link_cache_put(cache, c):
+    k = link_key(c)
+    if not k or cache is None or c.get('probe') in (None, 'untested', 'rd'):
+        return
+    keep = dict((x, c[x]) for x in LINK_KEEP if x in c)
+    try:
+        cache.set(k, keep, LINK_OK_TTL if c.get('probe') == 'ok' else LINK_FAIL_TTL)
+    except Exception:
+        pass
+
+
+def norm_title(s):
+    """A title as a search compares it: lower case, no niqqud / accents / punctuation, one space."""
+    import unicodedata
+    s = unicodedata.normalize('NFKD', u'%s' % (s or ''))
+    s = u''.join(ch for ch in s if not (u'\u0300' <= ch <= u'\u036f' or u'\u0591' <= ch <= u'\u05c7'))
+    s = re.sub(u"['\"`\u05f3\u05f4\u2019]", u'', s.lower())
+    return u' '.join(re.sub(u'[^0-9a-z\u05d0-\u05ea\u0400-\u04ff]+', u' ', s).split())
 
 
 PROBE_BYTES = 131072          # link test sample: enough for the container signature and a speed reading
@@ -721,6 +769,8 @@ class Finder(object):
         queries = []
         if t['kind'] == 'movie':
             queries = list(names)
+            if t.get('year'):                    # 6.7.1: "<name> <year>" after the plain names (remakes)
+                queries += ['%s %s' % (n, t['year']) for n in names[:2]]
         else:
             s, e = int(t['season']), int(t['episode'])
             later = []
@@ -735,6 +785,7 @@ class Finder(object):
                     # never finds a file that says "פ3" or "S01E03".)
                     later.append(u'%s S%02dE%02d' % (n, s, e))
                     later.append(u'%s ע%d פ%d' % (n, s, e))
+                    later.append(u'%s עונה %d פרק %d' % (n, s, e))     # 6.7.1: the long Hebrew form
                 elif cyr:
                     queries.append(u'%s %d серия' % (n, e))  # <name> e серия
                     later.append(u'%s S%02dE%02d' % (n, s, e))
@@ -1006,6 +1057,11 @@ class Finder(object):
 
         # ---- probe
         if self.s.get('probe', True) and accepted:
+            # 6.7.1: the matched rows are published before the test - the list can be shown now
+            try:
+                job.partial = self.partial_rows(accepted)
+            except Exception as exc:
+                self.log('partial list: %r' % exc)
             job.update(70, 'probe')
             accepted = self.probe(accepted, job, t)
         accepted, heavy2 = self.playable(accepted, (t.get('runtime') or 0) * 60)
@@ -1236,7 +1292,7 @@ class Finder(object):
         key = 'free:%s' % q.lower()
         if not req.get('refresh'):
             hit = self.cache.get(key)
-            if hit:
+            if hit is not None:                 # 6.7.1: an empty list is a (short-lived) answer too
                 job.update(100, 'cached')
                 return hit
         job.update(10, 'telegram_search')
@@ -1324,6 +1380,11 @@ class Finder(object):
                      'bots': bot_rows, 'bot_join': bot_join, 'paging': getattr(job, 'paging', None)}
         self.log('free search %r: %d raw, %d listed in %.1fs' % (q, len(raw), len(rows), took))
         if self.s.get('probe', True) and rows:
+            try:                                # 6.7.1: listed before the link test (router), refreshed after it
+                job.partial = [self._public(c) for c in self.order_groups(
+                    [dict(c, probe=c.get('probe') or 'untested') for c in rows], max(40, int(self.s.get('max_results', 25))))]
+            except Exception as exc:
+                self.log('partial list: %r' % exc)
             job.update(70, 'probe')
             rows = self.probe(rows, job)
         rows, unfit2 = self.device_fit(rows)
@@ -1337,6 +1398,11 @@ class Finder(object):
             self.log('recommendation: %s' % exc)
         if result:
             self.cache.set(key, result, 900)
+        elif getattr(job, 'partial', None) and not job.cancel:
+            # 6.7.1: rows were listed early but every link failed the test / device fit: the router refreshes the
+            # list after the job, and that refreshed call must find this empty answer instead of searching again
+            # (which listed the rows early again and refreshed again, forever)
+            self.cache.set(key, [], 300)
         job.update(100, 'done')
         return result
 
@@ -1402,12 +1468,22 @@ class Finder(object):
             if self.tg:
                 return self.tg.submit(self.tg.read_head(c['chat_id'], c['msg_id'], PROBE_BYTES, True))
             return None
+        checks = {'tested': 0, 'ok': 0, 'dead': 0, 'wrong': 0, 'mirror': 0, 'untested': 0, 'cached': 0}
+        ok = []
         for c in head:
+            known = link_cache_get(getattr(self, 'cache', None), c)       # 6.7.1: tested lately - not again
+            if known and known.get('probe'):
+                c.update(known)
+                checks['cached'] += 1
+                if known['probe'] == 'ok':
+                    ok.append(c)
+                else:
+                    checks['dead'] += 1
+                continue
             fut = submit(c)
             if fut is not None:
                 futs[fut] = (c, time.time())
-        ok, pending = [], set(futs)
-        checks = {'tested': 0, 'ok': 0, 'dead': 0, 'wrong': 0, 'mirror': 0, 'untested': 0}
+        pending = set(futs)
         deadline = t0 + timeout
         pref = self.s.get('lang_pref', 'any')
         osub = getattr(self, 'osub', None)
@@ -1489,6 +1565,9 @@ class Finder(object):
             c['probe'] = 'untested'
             late.append(c)
             f.cancel()
+        for c, _ in futs.values():
+            if c.get('probe') not in (None, 'untested'):
+                link_cache_put(getattr(self, 'cache', None), c)
         if ok and not job.cancel:
             try:
                 ok = self._second_reads(ok, job, checks, target, pref)     # 4.3: tail probe / mid-file throughput
@@ -1919,6 +1998,19 @@ class Finder(object):
                         mirrors.append(m)
             out.append(best)
         return out, folded
+
+    def partial_rows(self, cands):
+        """6.7.1: the rows as listed, before the link test, without touching the candidates themselves (union_dedup
+        writes score / also / mirrors into its input)."""
+        copies = []
+        for c in cands:
+            x = dict(c)
+            for k in ('also', 'mirrors'):
+                if k in x:
+                    x[k] = list(x[k])
+            x.setdefault('probe', 'untested')
+            copies.append(x)
+        return [self._public(c) for c in self.order_groups(self.union_dedup(copies)[0])]
 
     def order_groups(self, cands, limit=None):
         """3.3.4: Telegram first, then Real-Debrid, then every other source. Inside a group the order of the

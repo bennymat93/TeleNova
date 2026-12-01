@@ -344,6 +344,14 @@
   const aiReady = () => { const A = AI(); return !!(A && A.keys().any); };
   const geminiKey = () => { const A = AI(); return A ? A.keys().gemini : ''; };
   const needKeyErr = () => Object.assign(new Error(t('subs_need_key', 'Gemini / Claude')), {code: 'nokey'});
+  // 6.7.1: what the translator knows about the title (aictx.js): opts.context, or one made from opts.meta / opts.title
+  // with the series glossary under opts.glossKey (a TMDb id); null when aictx.js is not loaded
+  const aiContext = (opts) => {
+    if (opts.context) return opts.context;
+    const X = G.TNAICTX || (typeof require === 'function' ? (() => { try { return require('./aictx.js'); } catch (e) { return null; } })() : null);
+    const meta = opts.meta || (opts.title ? {title: opts.title} : null);
+    return X && (meta || opts.glossKey) ? new X.Context(meta || {}, opts.glossKey) : null;
+  };
   // the whole file at once (downloads, tests, the old callers): -> VTT
   S.translate = async function (input, toLang, opts) {
     opts = opts || {};
@@ -353,9 +361,11 @@
     const lang = toLang || appLang();
     const out = [];
     const CHUNK = 40;
+    const ctx = aiContext(opts);
     for (let i = 0; i < cues.length; i += CHUNK) {
       const part = cues.slice(i, i + CHUNK);
-      const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict});
+      const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict, whole: true,
+        context: ctx || undefined, onProvider: opts.onProvider});
       part.forEach((c, k) => out.push({start: c.start, end: c.end, text: T.cleanText(String(tr[k] || ''))}));
       if (opts.onProgress) opts.onProgress(Math.round(Math.min(1, (i + CHUNK) / cues.length) * 100));
     }
@@ -371,7 +381,7 @@
     const clock = o.clock || (() => Date.now());
     const done = Object.assign({}, o.done || {}), inflight = new Set();
     const stats = {calls: []};
-    let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false;
+    let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false, urgent = false;
     let firstResolve;
     const firstDone = new Promise((r) => { firstResolve = r; });
     const idxAt = (p) => { let i = 0; while (i < cues.length && cues[i].end < p) i++; return i; };
@@ -389,15 +399,16 @@
       return {idx, fast: first || (slow && lead(p) < 90), first};
     }
     function pump() {
-      while (!stopped && busy < MAXBUSY) {
+      while (!stopped && (busy < MAXBUSY || (urgent && busy < MAXBUSY + 1))) {
         const b = pick();
         if (!b) { if (!firstOk && !busy) { firstOk = true; firstResolve(true); } return; }   // all there already (the cache)
         b.idx.forEach((i) => inflight.add(i));
         if (b.first) firstSent = true;
+        urgent = false;
         busy++;
         const t0 = clock();
         stats.calls.push({from: b.idx[0], n: b.idx.length, fast: b.fast});
-        Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast})).then((tr) => {
+        Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast, first: b.first})).then((tr) => {
           if (stopped) return;
           b.idx.forEach((i, k) => { const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text; done[i] = x; if (o.add) o.add(i, x); });
           if (b.first && !firstOk) { firstOk = true; if (clock() - t0 > (o.slowMs || 6000)) slow = true; firstResolve(true); }
@@ -409,7 +420,10 @@
         }).then(() => { b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
       }
     }
-    return {tick: pump, seek: pump, stop() { stopped = true; }, done, firstDone, stats, get busy() { return busy; }};
+    // 6.7.1: a seek makes the next batch a small urgent one again (the fast model, the first line in seconds)
+    // whatever is still in flight; that one batch may go one over MAXBUSY so it does not wait behind the old ones
+    const seek = () => { if (firstOk) { firstSent = false; urgent = true; } pump(); };
+    return {tick: pump, seek, stop() { stopped = true; }, done, firstDone, stats, get busy() { return busy; }};
   };
   // the real-time translation on a <video>: an empty track at once, the lines added as each batch returns.
   // input = SRT / VTT text or cues. opts = {key (the video), label, say(text)} -> {stop(), track, first, core}
@@ -422,7 +436,8 @@
     lang = lang || appLang();
     S.attach(video, 'WEBVTT\n\n', {label: opts.label || t('subs_ai'), lang, key: opts.key, source: 'subs_ai'});
     const st = state.get(video);
-    const id = 'tn_subsai:' + lang + ':' + String(opts.key || '').slice(0, 200) + ':' + cues.length + ':' + Math.round(cues[0].start);
+    // 6.7.1: the rules version is part of the key - a new prompt does not reuse translations made with the old one
+    const id = 'tn_subsai:' + ((AI() && AI().PROMPT_VER) || '') + ':' + lang + ':' + String(opts.key || '').slice(0, 200) + ':' + cues.length + ':' + Math.round(cues[0].start);
     let cached = {};
     try { cached = (opts.key && JSON.parse(localStorage.getItem(id) || 'null')) || {}; } catch (e) { cached = {}; }
     let saveT = 0, core = null;
@@ -439,8 +454,10 @@
       save();
     };
     const say = (e) => { if (opts.say) { try { opts.say(AI().explain(e)); } catch (e2) { /* the player is gone */ } } };
+    const ctx = aiContext(opts);
     core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say,
-      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, onError: say})});
+      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say,
+        context: ctx || undefined, onProvider: opts.onProvider})});
     for (const k of Object.keys(cached)) add(Number(k), cached[k]);
     const onTime = () => core.tick(), onSeek = () => core.seek();
     video.addEventListener('timeupdate', onTime);

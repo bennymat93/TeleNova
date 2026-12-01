@@ -338,7 +338,9 @@ def tg_search(p):
         return end()
     try:
         job = rpc.call('find_start', target={'type': 'free', 'query': q, 'refresh': bool(p.get('refresh'))})
-        files = _wait_job(job, q)
+        # 6.7.1: the matched files are listed as soon as they are known; the link test goes on in the service and
+        # the list is refreshed (with the test results, from the service's cache) when it finishes
+        files = _wait_job(job, q, early=bool(p.get('q')))
     except rpc.RPCError as exc:
         return _rpc_fail(exc)
     if files is None:
@@ -348,6 +350,27 @@ def tg_search(p):
     if not files:
         common.notify(L(30078))
     end('videos', cache=False)
+    if LAST_EARLY == job:
+        _refresh_when_done(job)
+
+
+def _refresh_when_done(job_id, limit=90):
+    """6.7.1: after a list shown before its link test: waits (in this plugin call, after the list is on screen)
+    for the job, then refreshes the list when it is still the one on screen."""
+    path = xbmc.getInfoLabel('Container.FolderPath')
+    mon = xbmc.Monitor()
+    end_at = time.time() + limit
+    while time.time() < end_at and not mon.abortRequested():
+        try:
+            st = rpc.call('find_status', job=job_id, timeout=10)
+        except rpc.RPCError:
+            return
+        if st.get('done'):
+            if not st.get('error') and xbmc.getInfoLabel('Container.FolderPath') == path:
+                xbmc.executebuiltin('Container.Refresh')
+            return
+        if mon.waitForAbort(1):
+            return
 
 
 # ------------------------------------------------------------------ result rows (3.3.3)
@@ -1475,17 +1498,27 @@ def _checks_text(stats):
     return Lf(30136, ch.get('tested', 0), ch.get('ok', 0), ch.get('dead', 0) + ch.get('wrong', 0))
 
 
-def _wait_job(job_id, title):
+LAST_EARLY = None
+
+
+def _wait_job(job_id, title, early=False):
+    """early: 6.7.1 - return the matched rows as soon as the service publishes them (before the link test);
+    LAST_EARLY then names the job, which goes on testing."""
+    global LAST_STATS, LAST_EARLY
+    LAST_EARLY = None
     dlg = xbmcgui.DialogProgress()
     dlg.create(common.ADDON_NAME, '%s\n%s' % (L(30070), title))
     try:
         while True:
             st = rpc.call('find_status', job=job_id, timeout=30)
             dlg.update(int(st.get('progress') or 0), '%s\n%s' % (title, L(STAGES.get(st.get('stage'), 30070))))
+            if early and not st.get('done') and st.get('partial'):
+                LAST_STATS = st.get('stats') or {}
+                LAST_EARLY = job_id
+                return st['partial']
             if st.get('done'):
                 if st.get('error'):
                     raise rpc.RPCError(st['error'])
-                global LAST_STATS
                 LAST_STATS = st.get('stats') or {}
                 return st.get('result') or []
             if dlg.iscanceled():

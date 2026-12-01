@@ -222,31 +222,59 @@
         ctx.prev.map((x) => '- ' + String(x).slice(0, 140)).join('\n') : '') +
       '\nReturn JSON {"cues":[{"s":number,"e":number,"src":"...","t":"..."}]}, {"cues":[]} when nobody speaks.';
     const schema = {type: 'object', properties: {cues: {type: 'array', items: {type: 'object', properties: {
-      s: {type: 'number'}, e: {type: 'number'}, src: {type: 'string'}, t: {type: 'string'}}, required: ['s', 'e', 't']}}}, required: ['cues']};
-    const mk = (withSchema) => JSON.stringify({contents: [{role: 'user', parts: [{inline_data: {mime_type: mime, data: b64(bytes)}}, {text: prompt}]}],
-      generationConfig: Object.assign({responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 6144}, withSchema ? {responseSchema: schema} : {})});
-    let body = mk(true), schemaOn = true;
+      s: {type: 'number'}, e: {type: 'number'}, src: {type: 'string'}, t: {type: 'string'}}, required: ['s', 'e', 't'],
+      propertyOrdering: ['s', 'e', 'src', 't']}}}, required: ['cues']};
+    // 6.7.1: thinking by model family (TNAI.geminiThinking), dropped once on a 400 that names it
+    const AIx = G.TNAI;
+    let thinkOn = true;
+    const mk = (withSchema, m) => {
+      const gen = Object.assign({responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 6144}, withSchema ? {responseSchema: schema} : {});
+      const th = thinkOn && AIx && AIx.geminiThinking ? AIx.geminiThinking(m) : null;
+      if (th) gen.thinkingConfig = th;
+      return JSON.stringify({contents: [{role: 'user', parts: [{inline_data: {mime_type: mime, data: b64(bytes)}}, {text: prompt}]}], generationConfig: gen});
+    };
+    let body, schemaOn = true;
     let last = null;
-    for (const m of models()) {
+    // a 429 from any request of this model (first try or a retry): park it (RetryInfo / PerDay) and return the error
+    const quota429 = async (m, r) => {
+      if (!(AIx && AIx.classify)) return Object.assign(new Error('quota'), {code: 'quota'});
+      const c = AIx.classify('gemini', 429, await r.clone().json().catch(() => null), Number(r.headers.get('retry-after')));
+      if (AIx.park) AIx.park(m, c.code, c.wait);
+      return Object.assign(new Error('quota'), {code: 'quota', retryAfter: c.wait});
+    };
+    const all = models(), free = AIx && AIx.parked ? all.filter((m) => !AIx.parked(m)) : all;
+    for (const m of free.length ? free : all.slice(0, 1)) {
+      body = mk(schemaOn, m);
       let r;
       try {
         r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
           {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body, credentials: 'omit', signal});
       } catch (e) { if (signal && signal.aborted) throw e; last = e; continue; }
-      if (r.status === 429) throw Object.assign(new Error('quota'), {code: 'quota'});
-      if (r.status === 400 && schemaOn) { schemaOn = false; body = mk(false); r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
+      if (r.status === 429) { last = await quota429(m, r); continue; }   // 6.7.1: park this model, ask the next one
+      if (r.status === 400 && thinkOn) {
+        const t = await r.clone().text().catch(() => '');
+        if (/thinking/i.test(t)) { thinkOn = false; body = mk(schemaOn, m); r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
           {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body, credentials: 'omit', signal}).catch((e) => null); if (!r) continue; }
-      if (r.status === 429) throw Object.assign(new Error('quota'), {code: 'quota'});
+      }
+      if (r.status === 400 && /API[ _]key not valid|API_KEY_INVALID/i.test(await r.clone().text().catch(() => ''))) throw Object.assign(new Error('Gemini: key refused'), {code: 'badkey'});
+      if (r.status === 429) { last = await quota429(m, r); continue; }   // also after the thinking / schema retry
+      if (r.status === 400 && schemaOn) { schemaOn = false; body = mk(false, m); r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
+          {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body, credentials: 'omit', signal}).catch((e) => null); if (!r) continue; }
+      if (r.status === 429) { last = await quota429(m, r); continue; }   // also after the thinking / schema retry
+      if (r.status === 404 && AIx && AIx.park) AIx.park(m, 'model');
       if (r.status === 404 || r.status === 400) { last = new Error('Gemini ' + r.status + ' (' + m + ')'); continue; }
       if (!r.ok) { last = new Error('Gemini ' + r.status); continue; }
       const j = await r.json().catch(() => null);
       const text = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts &&
-        j.candidates[0].content.parts.map((p) => p.text || '').join('');
+        j.candidates[0].content.parts.filter((p) => p && !p.thought).map((p) => p.text || '').join('');
+      const u = j && j.usageMetadata;
+      if (u && G.TNAIUSAGE) G.TNAIUSAGE.add('gemini', m, {input: Math.max(0, (u.promptTokenCount || 0) - (u.cachedContentTokenCount || 0)), output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), cache_read: u.cachedContentTokenCount});
       let o = null;
       try { o = JSON.parse(String(text || '').replace(/^```(?:json)?|```$/g, '').trim()); } catch (e) { o = null; }
       const cues = o && Array.isArray(o.cues) ? o.cues : Array.isArray(o) ? o : null;
       if (!cues) { last = new Error('Gemini: no cues'); continue; }
-      const num = (x) => typeof x === 'number' ? x : /^\d+:\d+(\.\d+)?$/.test(String(x)) ? String(x).split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(x);
+      // seconds as a number, "m:ss(.mmm)" or "hh:mm:ss,mmm" / "hh:mm:ss.mmm" (6.7.1)
+      const num = (x) => typeof x === 'number' ? x : /^\d+(:\d+){1,2}([.,]\d+)?$/.test(String(x).trim()) ? String(x).trim().replace(',', '.').split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(x);
       return cues.map((c) => ({s: num(c.s != null ? c.s : c.start), e: num(c.e != null ? c.e : c.end), t: String(c.t != null ? c.t : c.text || '').trim(), src: String(c.src || '').trim()}))
         .filter((c) => c.t && isFinite(c.s) && isFinite(c.e) && c.e > c.s);
     }

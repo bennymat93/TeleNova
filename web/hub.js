@@ -33,7 +33,8 @@
   const PER_TIMEOUT = 20000;                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
   // ------------------------------------------------------------ pure logic (providers.py rank, epmatch.parse subset)
-  const words = (s) => String(s || '').replace(/\[\/?[A-Z]+[^\]]*\]/g, '').toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+  // 6.7.1: niqqud / accents and Hebrew geresh do not split or change a word (the sources' normTitle rule)
+  const words = (s) => String(s || '').replace(/\[\/?[A-Z]+[^\]]*\]/g, '').normalize('NFKD').replace(/[̀-֑ͯ-ׇ'׳״’]/g, '').toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
   function score(title, q) {                     // 0 = whole query, 1 = every word, 2 = otherwise
     const qw = words(q);
     if (!qw.length) return 2;
@@ -391,10 +392,13 @@
     const offRoute = TN.on('route', () => { if (!ctx.current()) { ctl.abort(); offRoute(); } });
     await Promise.all(jobs.map(async (j, i) => {
       let items = [], late = false, failed = false;
-      const timer = new Promise((res) => setTimeout(() => { late = true; res([]); }, PER_TIMEOUT));
+      // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
+      const soft = setTimeout(() => { if (ctx.current()) mark(i, 'late', 0); }, PER_TIMEOUT);
+      const timer = new Promise((res) => setTimeout(() => { late = true; res([]); }, PER_TIMEOUT * 2.5));
       try {
         items = await Promise.race([j.run({query: q, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || [];
       } catch (e) { items = []; failed = true; }
+      clearTimeout(soft);
       left--;
       if (!ctx.current()) return;
       status.textContent = left ? TN.t('hub_wait', left) : '';

@@ -239,11 +239,13 @@ class Meta(object):
 
 
 def _uniq(names):
+    import unicodedata
     seen, out = set(), []
     for n in names:
         if not n:
             continue
-        k = n.strip().lower()
+        # 6.7.1: the same name with / without niqqud or accents is one alias
+        k = ''.join(ch for ch in unicodedata.normalize('NFKD', n.strip().lower()) if not unicodedata.combining(ch))
         if k and k not in seen:
             seen.add(k)
             out.append(n.strip())

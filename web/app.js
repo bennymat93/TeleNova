@@ -1615,7 +1615,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.7.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.7.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2107,19 +2107,35 @@ function drawSug(rows, typed) {
   sugAt = -1;
   qEl.removeAttribute('aria-activedescendant');
 }
+// 6.7.1: the request of the previous keystroke is aborted (not only ignored) and answers are kept 10 minutes per
+// typed text and language, so typing back or refocusing shows the suggestions without a new request
 function refreshSug() {
   const text = qEl.value, typed = store.clean(text), mine = store.match(store.searches(), text);
-  drawSug(store.mergeSuggest(mine, [], text), typed);
   clearTimeout(sugTimer);
   const seq = ++sugSeq;
+  if (refreshSug.ctl) { try { refreshSug.ctl.abort(); } catch (e) { /* done */ } refreshSug.ctl = null; }
+  const cache = refreshSug.cache || (refreshSug.cache = new Map());
+  const ck = tmdbLang() + '|' + typed.toLowerCase();
+  const hit = cache.get(ck);
+  if (hit && Date.now() - hit.t < 600000) { drawSug(store.mergeSuggest(mine, store.titlesOf(hit.v, text), text), typed); return; }
+  drawSug(store.mergeSuggest(mine, [], text), typed);
   if (Array.from(typed).length < 2 || !tmdbKey()) return;
   sugTimer = setTimeout(() => {
-    tmdb('/search/multi', {query: typed, include_adult: 'false'}).then((d) => {
-      if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
-      const at = sugAt;
-      drawSug(store.mergeSuggest(mine, store.titlesOf(d.results, text), text), typed);
-      if (at >= 0) sugMark(at);
-    }).catch(() => {});
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    refreshSug.ctl = ctl;
+    const key = tmdbKey(), bearer = key.length > 40;
+    const qs = new URLSearchParams({language: tmdbLang(), query: typed, include_adult: 'false'});
+    if (!bearer) qs.set('api_key', key);
+    fetch('https://api.themoviedb.org/3/search/multi?' + qs, Object.assign({signal: ctl ? ctl.signal : undefined}, bearer ? {headers: {Authorization: 'Bearer ' + key}} : {}))
+      .then((r) => { if (!r.ok) throw new Error('TMDb ' + r.status); return r.json(); }).then((d) => {
+        const res = (d && d.results) || [];
+        cache.set(ck, {t: Date.now(), v: res});
+        if (cache.size > 60) cache.delete(cache.keys().next().value);
+        if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
+        const at = sugAt;
+        drawSug(store.mergeSuggest(mine, store.titlesOf(res, text), text), typed);
+        if (at >= 0) sugMark(at);
+      }).catch(() => {}).then(() => { if (refreshSug.ctl === ctl) refreshSug.ctl = null; });
   }, 250);
 }
 qEl.addEventListener('focus', refreshSug);

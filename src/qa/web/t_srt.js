@@ -186,6 +186,23 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     await new Promise((r) => setTimeout(r, 0));
     assert.ok(sent3.length > k && sent3[k] === true, 'a first batch slower than 6 s -> the fast model for prefetch: ' + sent3);
     ok('real-time: slow first batch switches prefetch to the fast model');
+    // 6.7.1: a seek while batches are still in flight -> a small urgent fast batch at once (one over the limit)
+    let pos4 = 0;
+    const sent4 = [], waits4 = [];
+    const core4 = S._liveCore({cues, busy: 1, now: () => pos4, translate: (lines, f) => { sent4.push({lines, fast: f.fast, first: f.first}); return new Promise((r) => waits4.push(() => r(lines))); }});
+    core4.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    waits4.shift()();
+    await core4.firstDone;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(core4.busy, 1, 'the busy limit is reached');
+    const b4 = sent4.length;
+    pos4 = 1200; core4.seek();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(sent4.length === b4 + 1, 'one urgent batch at once, despite the busy limit');
+    assert.ok(sent4[b4].fast && sent4[b4].first && sent4[b4].lines[0] === 'L300' && sent4[b4].lines.length <= 20, 'small fast urgent batch at the new position');
+    while (waits4.length) { waits4.shift()(); await new Promise((r) => setTimeout(r, 0)); }
+    ok('real-time: a seek during in-flight batches gets the urgent fast batch');
   }
 
   console.log(`all ${n} passed`);

@@ -643,7 +643,7 @@
     const A = (typeof self !== 'undefined' ? self : globalThis).TNAI;
     if (!A || !A.keys().any) return null;
     try {
-      const out = await A.translateLines(texts.map((x) => String(x).replace(/\s*\n+\s*/g, ' ')), 'he', {strict: true, perLine: 400});
+      const out = await A.translateLines(texts.map((x) => String(x).replace(/\s*\n+\s*/g, ' ')), 'he', {strict: true, perLine: 400, fast: true});
       return out.length === texts.length && out.every((x) => typeof x === 'string' && x.trim()) ? out : null;
     } catch (e) { return null; }
   }

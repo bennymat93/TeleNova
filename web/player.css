@@ -71,3 +71,8 @@ html.tv .pl-zc .pl-btn,html[data-shell=tv] .pl-zc .pl-btn{min-width:72px;height:
 html.tv .pl-vol,html[data-shell=tv] .pl-vol,html.tv .pl-mute,html[data-shell=tv] .pl-mute{display:none}html.tv .pl-panel,html[data-shell=tv] .pl-panel{width:min(560px,100%)}
 html.tv .pl-prow,html[data-shell=tv] .pl-prow{min-height:64px}html.tv .pl-top,html.tv .pl-bottom,html[data-shell=tv] .pl-top,html[data-shell=tv] .pl-bottom{padding-left:5vw;padding-right:5vw}html.tv .pl-bottom,html[data-shell=tv] .pl-bottom{padding-bottom:5vh}html.tv .pl-top,html[data-shell=tv] .pl-top{padding-top:5vh}
 .pl-root .subs-set{padding:4px 6px}
+/* 6.7.1: controls on --ctl, shadows, one symmetric bottom bar */
+.pl-bottom{background:linear-gradient(to top,rgba(0,0,0,.8),transparent)}
+.pl-btn{min-width:max(44px,var(--ctl,44px));height:max(44px,var(--ctl,44px));border-radius:var(--r-ctl,10px)}
+html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+.pl-card,.pl-panel{box-shadow:0 18px 40px rgba(0,0,0,.55)}

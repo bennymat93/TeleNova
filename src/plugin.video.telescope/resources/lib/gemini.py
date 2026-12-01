@@ -11,12 +11,36 @@ import time
 
 import requests
 
+try:
+    from . import aierr
+except (ImportError, ValueError):     # loaded as a plain file (tests)
+    import aierr
+
 BASE = 'https://generativelanguage.googleapis.com/v1beta'
 # 3.3.5: the light model first. Measured with a free key: gemini-flash-latest and the numbered full Flash models
 # did not answer within 40 s or said 503 "high demand", the Flash-Lite models answered in 1-4 s - and the questions
 # asked here (names of a title, "is this file that episode") do not need the big model.
 FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest']
 _BAD = {}                     # model -> time until which it is not asked again (shared by every Gemini object)
+_BAD_KEY = {}                 # 6.7.1: key hash -> reason, a refused key is not sent again in this process
+USAGE = []                    # 6.7.1: callbacks f('gemini', model, usage dict) - the usage meter
+
+
+def thinking_config(model):
+    """6.7.1: thinking by model family - lite models get nothing (already minimal), 2.5 a zero budget, other 3.x /
+    flash aliases level 'low' (a 400 that names thinking is retried once without it)"""
+    m = (model or '').lower()
+    if 'lite' in m:
+        return None
+    if re.search(r'gemini-2\.5', m):
+        return {'thinkingBudget': 0}
+    if 'flash' in m:
+        return {'thinkingLevel': 'low'}
+    return None
+
+
+class BadKeyError(Exception):
+    pass
 
 
 class GeminiError(Exception):
@@ -67,10 +91,16 @@ class Gemini(object):
     def generate(self, prompt, system=None, schema_hint=True, max_tokens=4096, timeout=None):
         if not self.key:
             raise GeminiError('no api key')
+        import hashlib
+        kid = hashlib.sha256(self.key.encode('utf-8')).hexdigest()[:16]
+        if kid in _BAD_KEY:
+            raise GeminiError('key refused earlier: %s' % _BAD_KEY[kid])
         body = {
             'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
-            'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': max_tokens},
+            'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': max_tokens,
+                                 'temperature': 0.2},
         }
+        no_thinking = [False]
         if system:
             body['systemInstruction'] = {'parts': [{'text': system}]}
         # 3.3.5: one time budget for the whole call. A model that does not answer (time-out, 429, 5xx) is left alone
@@ -85,8 +115,14 @@ class Gemini(object):
                 break
             tried.append(model)
             url = '%s/models/%s:generateContent' % (BASE, model)
+            gc = dict(body['generationConfig'])
+            tc = None if no_thinking[0] else thinking_config(model)
+            if tc:
+                gc['thinkingConfig'] = tc
+            else:
+                gc.pop('thinkingConfig', None)
             try:
-                r = self.session.post(url, json=body, timeout=(min(5, left), left))
+                r = self.session.post(url, json=dict(body, generationConfig=gc), timeout=(min(5, left), left))
             except requests.RequestException as exc:
                 last = _scrub(exc)
                 _BAD[model] = time.time() + 600
@@ -99,16 +135,43 @@ class Gemini(object):
                     queue.insert(0, nxt)
                 last = 'model %s unavailable' % model
                 continue
-            if r.status_code == 429 or r.status_code >= 500:
-                last = 'HTTP %s' % r.status_code
-                _BAD[model] = time.time() + (120 if r.status_code == 429 else 600)
-                continue
             if r.status_code != 200:
-                raise GeminiError('HTTP %s: %s' % (r.status_code, r.text[:200]))
+                try:
+                    j = r.json()
+                except Exception:
+                    j = None
+                code, wait = aierr.classify('gemini', r.status_code, j, r.headers)
+                if code in aierr.BADKEY:              # 6.7.1: a refused key stops at once (no other model)
+                    _BAD_KEY[kid] = code
+                    raise GeminiError('HTTP %s: key refused (%s)' % (r.status_code, code))
+                if code == 'thinking_rejected' and not no_thinking[0] and tc:
+                    no_thinking[0] = True
+                    tried.pop()
+                    queue.insert(0, model)
+                    continue
+                if code in ('quota_min', 'quota_day'):
+                    last = 'HTTP 429 (%s)' % code
+                    _BAD[model] = time.time() + (wait or 120)    # RetryInfo / PerDay = until midnight Pacific
+                    continue
+                if code == 'overloaded':
+                    last = 'HTTP %s' % r.status_code
+                    _BAD[model] = time.time() + 600
+                    continue
+                raise GeminiError('HTTP %s: %s' % (r.status_code, _scrub(r.text[:200]).replace(self.key, '***')))
             if model != self.model:
                 self.log('Gemini: %s answers, used from now on' % model)
                 self.model = model
-            return self._extract_json(r.json())
+            j = r.json()
+            u = j.get('usageMetadata') if isinstance(j, dict) else None
+            if isinstance(u, dict):
+                for f in list(USAGE):
+                    try:
+                        f('gemini', model, {'input': int(u.get('promptTokenCount') or 0),
+                                            'output': int(u.get('candidatesTokenCount') or 0) + int(u.get('thoughtsTokenCount') or 0),
+                                            'cache_read': int(u.get('cachedContentTokenCount') or 0)})
+                    except Exception:
+                        pass
+            return self._extract_json(j)
         raise GeminiError('no model answered (%s): %s' % (', '.join(tried) or 'none tried', last or 'out of time'))
 
     def _order(self):
@@ -124,8 +187,13 @@ class Gemini(object):
 
     @staticmethod
     def _extract_json(resp):
+        cand = ((resp or {}).get('candidates') or [None])[0] if isinstance(resp, dict) else None
+        block = ((resp or {}).get('promptFeedback') or {}).get('blockReason', '') if isinstance(resp, dict) else ''
+        why = aierr.finish('gemini', (cand or {}).get('finishReason'), block)
+        if why == 'refusal':
+            raise GeminiError('refusal: %s' % (block or (cand or {}).get('finishReason')))
         try:
-            parts = resp['candidates'][0]['content']['parts']
+            parts = cand['content']['parts']
         except (KeyError, IndexError, TypeError):
             raise GeminiError('empty response')
         text = ''.join(p.get('text', '') for p in parts if not p.get('thought'))

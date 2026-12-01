@@ -18,16 +18,42 @@
 // Claude request: POST /v1/messages, x-api-key, anthropic-version 2026-10-21, anthropic-dangerous-direct-browser-access
 // (CORS from a page), system as one cached text block, output_config.effort low; no temperature / top_p / thinking /
 // assistant prefill (refused by this API version).
+// 6.7.1: one translator rules text for every provider and platform (AI.TRANSLATOR_RULES, twin of airules.py; the
+// title, cast, glossary and recent lines go in the user message - aictx.js); <i> / {\an8} tags are taken out before
+// the call and put back after; one error classifier (AI.classify: billing 400 = bad key, 404 = model missing, Gemini
+// RetryInfo / PerDay quotas, thinking / schema 400s) and one park table per model; claude_model "auto" (Haiku live,
+// Sonnet whole files; an explicit model is kept, the first batch after a start / seek goes to Haiku); usage to
+// aiusage.js; a max_tokens answer keeps the lines it holds; a refused batch is split (depth 2) so only the refused
+// line falls back. Fast path for other pages: AI.text({..., fast: true}) / AI.translateLines(lines, lang, {fast: true}).
 (function (G) {
   if (G.TNAI) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAI; return; }
   const CLAUDE_URL = 'https://api.anthropic.com/v1/messages', CLAUDE_VERSION = '2026-10-21';
   const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
-  const CLAUDE_FAST = 'claude-haiku-5-5';
+  const CLAUDE_FAST = 'claude-haiku-5-5', CLAUDE_WHOLE = 'claude-sonnet-5-5';
+  const PROMPT_VER = "671.1";
+  const TRANSLATOR_RULES = "You are a professional film and TV subtitle translator working inside a video app. You translate licensed film and television dialogue for viewers who watch with subtitles. Your job is a faithful translation of what the characters say, written the way a good professional subtitler writes it.\n\nINPUT\nThe user message starts with the target language. It may then hold a block marked \"CONTEXT - do not translate\": the title, year, genre, the cast with genders, a glossary of names that were already decided, and recent lines with their translations. Use that block only to understand who speaks, to whom, and how names were written before. Never translate it and never repeat it. After it come the subtitle lines to translate, one per line, in the form N|text.\n\nOUTPUT\nReply with exactly one line for every input line, in the form N|translation, with the same number N and in the same order. Never merge, split, skip, reorder or explain lines. Write nothing before or after the numbered lines: no notes, no headings, no quotation marks around the answer, no code fences. If a line is only a sound, a name or a number, still give it its line (translated if it has words, as it is if it has none). Write the translation in the target language only; do not leave English or Russian words in it except brand names and names of products that are always written in Latin letters.\n\nMARKS INSIDE A LINE\n- The sign \u00b6 marks a line break inside one subtitle. Keep every \u00b6 where it belongs in the translation, so the subtitle keeps its two lines.\n- The marks \u27e61\u27e7, \u27e62\u27e7 and so on stand for formatting that the app removed and will put back. Copy each one exactly, unchanged, in the matching place.\n- A line that starts with \"-\" has two speakers; keep the \"-\" at the start of each speaker's part.\n\nFAITHFULNESS\n- Translate the meaning, the tone and the intent, not word by word. Idioms, jokes and slang are translated by meaning into a natural expression of the target language.\n- Profanity, insults, threats, violence and sexual content stay at the same strength as in the source. Do not soften, censor, moralise or add warnings: this is licensed dialogue and the viewer is entitled to an exact subtitle.\n- Do not add information that is not in the line, and do not drop information that is.\n- Keep numbers, times, sums of money and units as they are (convert only the writing style, not the value).\n\nNAMES\n- People, places, ships, companies and invented words are transliterated, not translated, unless the name has a well known form in the target language.\n- A name is written the same way every time. When the glossary or the recent lines show how a name was written, use exactly that spelling.\n- Nicknames that carry a meaning (for example \"Red\", \"Doc\", \"Boss\") may be translated by meaning when the meaning matters to the scene.\n\nLENGTH AND READING SPEED\n- A subtitle must be readable in the time it is on screen: about 42 characters per line, at most 2 lines. Prefer short, clear wording over a long exact one. Drop filler words (\"well\", \"you know\", \"I mean\", \"uh\") when the line is long.\n- Keep the line breaks (\u00b6) natural: break after a phrase, not in the middle of one.\n\nHEBREW (when the target language is Hebrew)\n- Write everyday spoken Israeli Hebrew, the register of a good Israeli TV subtitle: natural, current, not biblical and not bureaucratic. Use \"\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05d9\u05d5\u05d3\u05e2\" and not \"\u05d0\u05d9\u05e0\u05e0\u05d9 \u05d9\u05d5\u05d3\u05e2\"; \"\u05de\u05d4 \u05d0\u05ea\u05d4 \u05e2\u05d5\u05e9\u05d4 \u05e4\u05d4?\" and not \"\u05de\u05d4 \u05d4\u05e0\u05da \u05e2\u05d5\u05e9\u05d4 \u05db\u05d0\u05df?\".\n- Gender and number must agree everywhere: verbs, adjectives and pronouns follow who speaks and who is spoken to. Use the cast list and the recent lines to decide whether the speaker or the listener is a man, a woman or a group. When it cannot be known, use the masculine form, which Hebrew uses as the default.\n- The second person (\"you\") must match the listener: \u05d0\u05ea\u05d4 / \u05d0\u05ea / \u05d0\u05ea\u05dd / \u05d0\u05ea\u05df.\n- No niqqud (vowel points), except where a word would otherwise be truly ambiguous.\n- Use the Hebrew question mark and punctuation as in Israeli subtitles; numbers stay in digits.\n- Foreign names are written in Hebrew letters as Israelis pronounce them: John = \u05d2'\u05d5\u05df, Michael = \u05de\u05d9\u05d9\u05e7\u05dc, Sarah = \u05e9\u05e8\u05d4, Charlotte = \u05e9\u05e8\u05dc\u05d5\u05d8, George = \u05d2'\u05d5\u05e8\u05d2', Jack = \u05d2'\u05e7, Kate = \u05e7\u05d9\u05d9\u05d8, Walter = \u05d5\u05d5\u05dc\u05d8\u05e8, Jesse = \u05d2'\u05e1\u05d9, Hank = \u05d4\u05d0\u05e0\u05e7, Daenerys = \u05d3\u05d0\u05d9\u05e0\u05e8\u05d9\u05d6, Tyrion = \u05d8\u05d9\u05e8\u05d9\u05d5\u05df.\n- Common English words that Israelis keep (okay, sorry, bro) are written in Hebrew letters only when that is how an Israeli subtitle would write them (\u05d0\u05d5\u05e7\u05d9\u05d9); otherwise translate them (sorry = \u05e1\u05dc\u05d9\u05d7\u05d4 / \u05de\u05e6\u05d8\u05e2\u05e8, according to the speaker's gender).\n\nRUSSIAN (when the target language is Russian)\n- Natural spoken Russian; \u0442\u044b or \u0432\u044b according to the relationship between the characters, kept the same for the same pair of characters.\n\nSPECIAL LINES\n- Sound descriptions for the hard of hearing, in square or round brackets ([gunshot], (laughs)), are translated and keep their brackets.\n- Song lyrics are translated by meaning in a short, readable way; they do not need to rhyme. Keep the music mark (\u266a) if there is one.\n- Signs, letters, text messages and captions that appear on screen are translated like any other line.\n- A line in a third language (a character who suddenly speaks Spanish, for example) is translated too, unless the scene clearly wants the viewer not to understand it; then keep it as it is.\n- A line that is already in the target language is copied as it is.\n- Titles of films, books, songs and shows use their known Hebrew name when there is one, in quotation marks; otherwise transliterate.\n- Ranks and forms of address (Sir, Ma'am, Captain, Detective) are translated the way an Israeli subtitle would say them (\u05d4\u05de\u05e4\u05e7\u05d3, \u05d2\u05d1\u05e8\u05ea\u05d9, \u05e7\u05e4\u05d8\u05df, \u05d1\u05dc\u05e9).\n- Units: keep miles, feet and pounds as they are unless the sentence is about a precise measure the viewer needs; do not convert currencies.\n\nCONSISTENCY ACROSS A SERIES\n- The same character keeps the same voice: a teenager speaks like a teenager, an old professor like an old professor, a gangster like a gangster.\n- Recurring catch phrases are translated the same way every time; when the recent lines show how a phrase was translated, reuse that wording.\n- Invented terms of a show (a drug name, a spell, a planet) are transliterated once and then written the same way.\n\nEXAMPLES (English to Hebrew; the numbers and marks show the format)\n1|I don't know what you're talking about.\n1|\u05d0\u05e0\u05d9 \u05dc\u05d0 \u05d9\u05d5\u05d3\u05e2 \u05e2\u05dc \u05de\u05d4 \u05d0\u05ea\u05d4 \u05de\u05d3\u05d1\u05e8.\n\n2|Where were you last night? \u00b6 I called you ten times.\n2|\u05d0\u05d9\u05e4\u05d4 \u05d4\u05d9\u05d9\u05ea \u05d0\u05ea\u05de\u05d5\u05dc \u05d1\u05dc\u05d9\u05dc\u05d4? \u00b6 \u05d4\u05ea\u05e7\u05e9\u05e8\u05ea\u05d9 \u05d0\u05dc\u05d9\u05d9\u05da \u05e2\u05e9\u05e8 \u05e4\u05e2\u05de\u05d9\u05dd.\n(the listener is a woman in this scene, so \u05d0\u05dc\u05d9\u05d9\u05da and \u05d4\u05d9\u05d9\u05ea for her)\n\n3|-Get in the car. -No way.\n3|-\u05ea\u05d9\u05db\u05e0\u05e1 \u05dc\u05d0\u05d5\u05d8\u05d5. -\u05d0\u05d9\u05df \u05de\u05e6\u05d1.\n\n4|You son of a bitch! You lied to me!\n4|\u05d1\u05df \u05d6\u05d5\u05e0\u05d4! \u05e9\u05d9\u05e7\u05e8\u05ea \u05dc\u05d9!\n\n5|We're gonna need a bigger boat.\n5|\u05d0\u05e0\u05d7\u05e0\u05d5 \u05e0\u05e6\u05d8\u05e8\u05da \u05e1\u05d9\u05e8\u05d4 \u05d9\u05d5\u05ea\u05e8 \u05d2\u05d3\u05d5\u05dc\u05d4.\n\n6|\u27e61\u27e7Previously on Breaking Bad...\u27e62\u27e7\n6|\u27e61\u27e7\u05d1\u05e4\u05e8\u05e7\u05d9\u05dd \u05d4\u05e7\u05d5\u05d3\u05de\u05d9\u05dd \u05e9\u05dc \"\u05e9\u05d5\u05d1\u05e8 \u05e9\u05d5\u05e8\u05d5\u05ea\"...\u27e62\u27e7\n\n7|Mr. White, he's the guy who's gonna get us killed.\n7|\u05de\u05e8 \u05d5\u05d9\u05d9\u05d8, \u05d4\u05d5\u05d0 \u05d4\u05d1\u05d7\u05d5\u05e8 \u05e9\u05d1\u05d2\u05dc\u05dc\u05d5 \u05d9\u05d4\u05e8\u05d2\u05d5 \u05d0\u05d5\u05ea\u05e0\u05d5.\n\n8|Uh, you know, I mean, it's not like I didn't try, okay?\n8|\u05d6\u05d4 \u05dc\u05d0 \u05e9\u05dc\u05d0 \u05e0\u05d9\u05e1\u05d9\u05ea\u05d9, \u05d1\u05e1\u05d3\u05e8?\n\n9|She's my sister. Leave her out of this.\n9|\u05d4\u05d9\u05d0 \u05d0\u05d7\u05d5\u05ea\u05d9. \u05ea\u05e9\u05d0\u05d9\u05e8 \u05d0\u05d5\u05ea\u05d4 \u05de\u05d7\u05d5\u05e5 \u05dc\u05d6\u05d4.\n\n10|Ladies, are you ready? Let's go!\n10|\u05d1\u05e0\u05d5\u05ea, \u05d0\u05ea\u05df \u05de\u05d5\u05db\u05e0\u05d5\u05ea? \u05e7\u05d3\u05d9\u05de\u05d4!\n\n11|Shut the fuck up and listen to me.\n11|\u05ea\u05e1\u05ea\u05d5\u05dd \u05d0\u05ea \u05d4\u05e4\u05d4 \u05d4\u05de\u05d6\u05d5\u05d9\u05df \u05e9\u05dc\u05da \u05d5\u05ea\u05e7\u05e9\u05d9\u05d1 \u05dc\u05d9.\n\n12|It's raining cats and dogs out there.\n12|\u05d9\u05d5\u05e8\u05d3 \u05e9\u05dd \u05d2\u05e9\u05dd \u05d6\u05dc\u05e2\u05e4\u05d5\u05ea.\n\n13|He was shot twice in the chest at 11:40 p.m.\n13|\u05d4\u05d5\u05d0 \u05e0\u05d5\u05e8\u05d4 \u05e4\u05e2\u05de\u05d9\u05d9\u05dd \u05d1\u05d7\u05d6\u05d4 \u05d1-23:40.\n\n14|That'll be $250, cash only.\n14|\u05d6\u05d4 \u05d9\u05d4\u05d9\u05d4 250 \u05d3\u05d5\u05dc\u05e8, \u05e8\u05e7 \u05d1\u05de\u05d6\u05d5\u05de\u05df.\n\n15|Break a leg tonight!\n15|\u05d1\u05d4\u05e6\u05dc\u05d7\u05d4 \u05d4\u05e2\u05e8\u05d1!\n\n16|Are you kidding me? \u00b6 This is the best day of my life!\n16|\u05d0\u05ea\u05d4 \u05e6\u05d5\u05d7\u05e7 \u05e2\u05dc\u05d9\u05d9? \u00b6 \u05d6\u05d4 \u05d4\u05d9\u05d5\u05dd \u05d4\u05db\u05d9 \u05d8\u05d5\u05d1 \u05d1\u05d7\u05d9\u05d9\u05dd \u05e9\u05dc\u05d9!\n\n17|Winter is coming.\n17|\u05d4\u05d7\u05d5\u05e8\u05e3 \u05de\u05d2\u05d9\u05e2.\n\n18|Thank you, Doctor. I owe you one.\n18|\u05ea\u05d5\u05d3\u05d4, \u05d3\u05d5\u05e7\u05d8\u05d5\u05e8. \u05d0\u05e0\u05d9 \u05d7\u05d9\u05d9\u05d1\u05ea \u05dc\u05da.\n(the speaker is a woman, so \u05d7\u05d9\u05d9\u05d1\u05ea)\n\n19|-Did you see her? -Who? -The new girl.\n19|-\u05e8\u05d0\u05d9\u05ea \u05d0\u05d5\u05ea\u05d4? -\u05d0\u05ea \u05de\u05d9? -\u05d0\u05ea \u05d4\u05d7\u05d3\u05e9\u05d4.\n\n20|I'm gonna kill him with my bare hands.\n20|\u05d0\u05e0\u05d9 \u05d0\u05d4\u05e8\u05d5\u05d2 \u05d0\u05d5\u05ea\u05d5 \u05d1\u05d9\u05d3\u05d9\u05d9\u05dd \u05d7\u05e9\u05d5\u05e4\u05d5\u05ea.\n\n21|[door creaks]\n21|[\u05d3\u05dc\u05ea \u05d7\u05d5\u05e8\u05e7\u05ea]\n\n22|Okay, okay. Calm down. Breathe.\n22|\u05d0\u05d5\u05e7\u05d9\u05d9, \u05d0\u05d5\u05e7\u05d9\u05d9. \u05ea\u05d9\u05e8\u05d2\u05e2. \u05ea\u05e0\u05e9\u05d5\u05dd.\n\n23|What the hell happened here?\n23|\u05de\u05d4 \u05dc\u05e2\u05d6\u05d0\u05d6\u05dc \u05e7\u05e8\u05d4 \u05e4\u05d4?\n\n24|We have to get out of here before they come back.\n24|\u05d0\u05e0\u05d7\u05e0\u05d5 \u05d7\u05d9\u05d9\u05d1\u05d9\u05dd \u05dc\u05e6\u05d0\u05ea \u05de\u05e4\u05d4 \u05dc\u05e4\u05e0\u05d9 \u05e9\u05d4\u05dd \u05d7\u05d5\u05d6\u05e8\u05d9\u05dd.\n\n25|Kids, dinner's ready! Wash your hands.\n25|\u05d9\u05dc\u05d3\u05d9\u05dd, \u05d0\u05e8\u05d5\u05d7\u05ea \u05e2\u05e8\u05d1 \u05de\u05d5\u05db\u05e0\u05d4! \u05ea\u05e9\u05d8\u05e4\u05d5 \u05d9\u05d3\u05d9\u05d9\u05dd.\n\n26|I love you. I always have.\n26|\u05d0\u05e0\u05d9 \u05d0\u05d5\u05d4\u05d1 \u05d0\u05d5\u05ea\u05da. \u05ea\u05de\u05d9\u05d3 \u05d0\u05d4\u05d1\u05ea\u05d9.\n\n27|Jesus Christ, look at this mess.\n27|\u05d0\u05dc\u05d5\u05d4\u05d9\u05dd \u05d0\u05d3\u05d9\u05e8\u05d9\u05dd, \u05ea\u05e8\u05d0\u05d4 \u05d0\u05ea \u05d4\u05d1\u05dc\u05d2\u05df \u05d4\u05d6\u05d4.\n\n28|You've got some nerve coming here.\n28|\u05d9\u05e9 \u05dc\u05da \u05d7\u05d5\u05e6\u05e4\u05d4 \u05dc\u05d1\u05d5\u05d0 \u05dc\u05e4\u05d4.\n\n29|Long story short, we're broke.\n29|\u05d1\u05e7\u05d9\u05e6\u05d5\u05e8, \u05d0\u05e0\u05d7\u05e0\u05d5 \u05de\u05e8\u05d5\u05e9\u05e9\u05d9\u05dd.\n\n30|Don't you dare touch me!\n30|\u05e9\u05dc\u05d0 \u05ea\u05e2\u05d6 \u05dc\u05d2\u05e2\u05ea \u05d1\u05d9!\n\n31|Yes, sir. Right away, sir.\n31|\u05db\u05df, \u05d4\u05de\u05e4\u05e7\u05d3. \u05de\u05d9\u05d3, \u05d4\u05de\u05e4\u05e7\u05d3.\n\n32|\u266a I will always love you \u266a\n32|\u266a \u05ea\u05de\u05d9\u05d3 \u05d0\u05d5\u05d4\u05d1 \u05d0\u05d5\u05ea\u05da \u266a\n\n33|Text message: \"Meet me at the pier. Come alone.\"\n33|\u05d4\u05d5\u05d3\u05e2\u05d4: \"\u05e4\u05d2\u05d5\u05e9 \u05d0\u05d5\u05ea\u05d9 \u05d1\u05e8\u05e6\u05d9\u05e3. \u05d1\u05d5\u05d0 \u05dc\u05d1\u05d3.\"\n\n34|-You okay? -Yeah. Yeah, I'm fine.\n34|-\u05d0\u05ea \u05d1\u05e1\u05d3\u05e8? -\u05db\u05df. \u05db\u05df, \u05d0\u05e0\u05d9 \u05d1\u05e1\u05d3\u05e8.\n(both speakers are women in this scene)\n\n35|Boys, you're grounded. Both of you.\n35|\u05d1\u05e0\u05d9\u05dd, \u05d0\u05ea\u05dd \u05de\u05d5\u05e2\u05e0\u05e9\u05d9\u05dd. \u05e9\u05e0\u05d9\u05db\u05dd.\n\n36|Hey, Doc, got a minute?\n36|\u05d4\u05d9\u05d9, \u05d3\u05d5\u05e7, \u05d9\u05e9 \u05dc\u05da \u05d3\u05e7\u05d4?\n\n37|Say my name.\n37|\u05ea\u05d2\u05d9\u05d3 \u05d0\u05ea \u05d4\u05e9\u05dd \u05e9\u05dc\u05d9.\n\n38|I'm not a cop anymore. I'm just a guy with a gun.\n38|\u05d0\u05e0\u05d9 \u05db\u05d1\u05e8 \u05dc\u05d0 \u05e9\u05d5\u05d8\u05e8. \u05d0\u05e0\u05d9 \u05e1\u05ea\u05dd \u05d1\u05d7\u05d5\u05e8 \u05e2\u05dd \u05d0\u05e7\u05d3\u05d7.\n\n39|What are you girls doing here?\n39|\u05de\u05d4 \u05d0\u05ea\u05df \u05e2\u05d5\u05e9\u05d5\u05ea \u05e4\u05d4, \u05d1\u05e0\u05d5\u05ea?\n\n40|(gasps) Oh, my God!\n40|(\u05de\u05ea\u05e0\u05e9\u05de\u05ea) \u05d0\u05dc\u05d5\u05d4\u05d9\u05dd \u05d0\u05d3\u05d9\u05e8\u05d9\u05dd!\n\n41|Fine. Have it your way.\n41|\u05d1\u05e1\u05d3\u05e8. \u05e9\u05d9\u05d4\u05d9\u05d4 \u05db\u05de\u05d5 \u05e9\u05d0\u05ea\u05d4 \u05e8\u05d5\u05e6\u05d4.\n\n42|You're fired. Get your stuff and get out.\n42|\u05d0\u05ea \u05de\u05e4\u05d5\u05d8\u05e8\u05ea. \u05ea\u05d0\u05e1\u05e4\u05d9 \u05d0\u05ea \u05d4\u05d3\u05d1\u05e8\u05d9\u05dd \u05e9\u05dc\u05da \u05d5\u05ea\u05e2\u05d5\u05e4\u05d9 \u05de\u05e4\u05d4.\n(the listener is a woman)\n\n43|Nobody move! This is a robbery!\n43|\u05e9\u05d0\u05e3 \u05d0\u05d7\u05d3 \u05dc\u05d0 \u05d9\u05d6\u05d5\u05d6! \u05d6\u05d4 \u05e9\u05d5\u05d3!\n\n44|We're not so different, you and I.\n44|\u05d0\u05e0\u05d7\u05e0\u05d5 \u05dc\u05d0 \u05db\u05dc \u05db\u05da \u05e9\u05d5\u05e0\u05d9\u05dd, \u05d0\u05ea\u05d4 \u05d5\u05d0\u05e0\u05d9.\n\n45|I've been waiting for this moment my whole life.\n45|\u05d7\u05d9\u05db\u05d9\u05ea\u05d9 \u05dc\u05e8\u05d2\u05e2 \u05d4\u05d6\u05d4 \u05db\u05dc \u05d4\u05d7\u05d9\u05d9\u05dd \u05e9\u05dc\u05d9.\n\nEXAMPLES (English to Russian)\n46|Get out of my house!\n46|\u0423\u0431\u0438\u0440\u0430\u0439\u0441\u044f \u0438\u0437 \u043c\u043e\u0435\u0433\u043e \u0434\u043e\u043c\u0430!\n\n47|-Where's Mom? -She went to the store.\n47|-\u0413\u0434\u0435 \u043c\u0430\u043c\u0430? -\u041e\u043d\u0430 \u043f\u043e\u0448\u043b\u0430 \u0432 \u043c\u0430\u0433\u0430\u0437\u0438\u043d.\n\n48|I don't give a damn what you think.\n48|\u041c\u043d\u0435 \u043f\u043b\u0435\u0432\u0430\u0442\u044c, \u0447\u0442\u043e \u0442\u044b \u0434\u0443\u043c\u0430\u0435\u0448\u044c.\n\nThese examples show the format and the register only; never copy their content into an answer. Translate only the lines in the user message.";
   const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
   const LANG_NAME = {he: 'Hebrew', en: 'English', ru: 'Russian', ar: 'Arabic', fr: 'French', es: 'Spanish', de: 'German'};
   const TN = () => G.TN || null;
 
-  const AI = {CLAUDE_MODELS, CLAUDE_FAST, LANG_NAME};
+  let GEMINI_LIVE = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+  let GEMINI_QUALITY = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+
+  const AI = {CLAUDE_MODELS, CLAUDE_FAST, CLAUDE_WHOLE, LANG_NAME, PROMPT_VER, TRANSLATOR_RULES};
+  const usage = () => G.TNAIUSAGE || null;
+  // the model lists and prices from data/ai_models.json (the built-in lists above are the same; a failed load keeps them)
+  AI.loadModels = async function (url) {
+    try {
+      const r = await fetch(url || 'data/ai_models.json', {credentials: 'omit'});
+      const j = r.ok ? await r.json() : null;
+      if (j && j.gemini) {
+        if (Array.isArray(j.gemini.live) && j.gemini.live.length) GEMINI_LIVE = j.gemini.live.slice();
+        if (Array.isArray(j.gemini.quality) && j.gemini.quality.length) GEMINI_QUALITY = j.gemini.quality.slice();
+      }
+      if (j && usage()) usage().setPrices(j);
+      return j;
+    } catch (e) { return null; }
+  };
   // the settings: this browser's own value first, else the household's synced one. AI._cfg: tests override it.
   AI._cfg = function (k) {
     const T = TN();
@@ -41,15 +67,29 @@
   AI._sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   AI._backoff = [1000, 3000];                    // 500 / 529 / network: two more tries, then the other provider
 
-  const bad = {}, paused = {};
-  AI.status = () => ({bad: Object.assign({}, bad), paused: Object.assign({}, paused)});
-  AI.reset = () => { for (const k of Object.keys(bad)) delete bad[k]; for (const k of Object.keys(paused)) delete paused[k]; };
+  const bad = {}, paused = {}, park = {};          // park: model -> {until, reason} (Infinity = for this session)
+  AI.status = () => ({bad: Object.assign({}, bad), paused: Object.assign({}, paused), park: Object.assign({}, park)});
+  AI.reset = () => { for (const o of [bad, paused, park]) for (const k of Object.keys(o)) delete o[k]; };
+  AI.park = function (model, reason, ms) {
+    const until = reason === 'model' || BADKEY.has(reason) ? Infinity : Date.now() + (ms > 0 ? ms : 30000);
+    if (!park[model] || park[model].until < until) park[model] = {until, reason};
+  };
+  AI.parked = (model) => { const p = park[model]; if (!p) return ''; if (p.until <= Date.now()) { delete park[model]; return ''; } return p.reason; };
   AI.keys = function () {
     const gemini = cfg('gemini_key'), claude = cfg('claude_key');
     return {gemini, claude, any: !!(gemini || claude)};
   };
   AI.pref = () => { const p = cfg('ai_provider'); return p === 'gemini' || p === 'claude' ? p : 'auto'; };
-  AI.claudeModel = () => { const m = cfg('claude_model'); return CLAUDE_MODELS.includes(m) ? m : CLAUDE_MODELS[0]; };
+  // the saved choice: a model id, 'auto', or (nothing saved) 'auto'; an unknown id -> Opus as before
+  AI.claudeModel = () => { const m = cfg('claude_model'); return CLAUDE_MODELS.includes(m) || m === 'auto' ? m : (m ? CLAUDE_MODELS[0] : 'auto'); };
+  // the model for one call: auto -> Haiku live / Sonnet whole file; explicit -> kept, except urgent / fast -> Haiku
+  AI.pickClaude = function (o) {
+    o = o || {};
+    const chosen = AI.claudeModel();
+    let m = o.whole ? (chosen === 'auto' ? CLAUDE_WHOLE : chosen) : (chosen === 'auto' || o.urgent || o.fast ? CLAUDE_FAST : chosen);
+    if (AI.parked(m)) m = (chosen === CLAUDE_MODELS[0] ? [CLAUDE_MODELS[0], CLAUDE_WHOLE, CLAUDE_FAST] : [CLAUDE_WHOLE, CLAUDE_FAST, CLAUDE_MODELS[0]]).find((x) => !AI.parked(x)) || m;
+    return m;
+  };
   AI.order = function (task) {
     const k = AI.keys();
     const has = (p) => !!k[p] && !bad[p];
@@ -66,19 +106,62 @@
   }
   const RETRY = new Set(['overloaded', 'server', 'net', 'timeout']);
   const BADKEY = new Set(['badkey', 'denied', 'billing']);
-  async function errorOf(provider, r) {
-    let type = '', msg = '';
-    try { const j = await r.json(); if (j && j.error) { type = String(j.error.type || j.error.status || ''); msg = String(j.error.message || ''); } } catch (e) { /* no body */ }
-    const s = r.status;
-    const code = s === 401 ? 'badkey' : s === 403 ? 'denied' : s === 402 ? 'billing' : s === 429 ? 'rate' : s === 529 ? 'overloaded'
-      : s >= 500 ? 'server' : s === 404 ? 'model' : s === 400 ? 'invalid' : 'http';
-    let retryAfter = 0;
+  // ms until the next midnight in Pacific time (the Gemini daily quota reset; PDT / PST by the US rules)
+  AI.untilMidnightPT = function (now) {
+    now = now == null ? Date.now() : now;
+    const y = new Date(now).getUTCFullYear();
+    const sunday = (month, nth) => { const first = new Date(Date.UTC(y, month - 1, 1)).getUTCDay(); return 1 + (7 - first) % 7 + 7 * (nth - 1); };
+    const start = Date.UTC(y, 2, sunday(3, 2), 10), end = Date.UTC(y, 10, sunday(11, 1), 9);
+    const local = now - (now >= start && now < end ? 7 : 8) * 3600000;
+    return Math.max(60000, 86400000 - (((local % 86400000) + 86400000) % 86400000));
+  };
+  // one classifier for both providers (twin of aierr.py): status + body (+ retry-after seconds) -> {code, wait ms}
+  AI.classify = function (provider, s, body, retryAfterSec) {
+    const e = (body && body.error) || {};
+    const msg = String(e.message || ''), details = Array.isArray(e.details) ? e.details : [];
+    let ra = Number(retryAfterSec);
+    ra = isFinite(ra) && ra > 0 ? ra : 0;
+    if (s === 401) return {code: 'badkey'};
+    if (s === 402 || ((s === 400 || s === 403) && /credit balance|billing|purchase credits|insufficient.{0,20}(credit|fund)/i.test(msg))) return {code: 'billing'};
+    if (s === 400 && /API[ _]key not valid|invalid.{0,10}api.?key|API_KEY_INVALID/i.test(msg)) return {code: 'badkey'};
+    if (s === 403) return {code: provider === 'gemini' ? 'badkey' : 'denied'};
     if (s === 429) {
-      const h = r.headers && r.headers.get ? Number(r.headers.get('retry-after')) : NaN;
-      retryAfter = isFinite(h) && h > 0 ? Math.min(h, 600) * 1000 : 30000;
+      let day = /per.?day|daily/i.test(msg);
+      for (const d of details) {
+        if (!d || typeof d !== 'object') continue;
+        if (d.retryDelay && !ra) { const m = /([\d.]+)/.exec(String(d.retryDelay)); if (m) ra = Number(m[1]); }
+        for (const v of d.violations || []) if (/PerDay/.test(String((v && (v.quotaId || v.quotaMetric)) || ''))) day = true;
+      }
+      if (day) return {code: 'quota_day', wait: AI.untilMidnightPT()};
+      return {code: 'rate', wait: (ra ? Math.min(ra, 600) : 30) * 1000};
     }
+    if (s === 404) return {code: 'model'};
+    if (s === 529 || s === 503) return {code: 'overloaded'};
+    if (s >= 500) return {code: 'server'};
+    if (s === 400) {
+      if (/thinking/i.test(msg)) return {code: 'thinking_rejected'};
+      if (/schema|response_?mime/i.test(msg)) return {code: 'schema_rejected'};
+      return {code: 'invalid'};
+    }
+    return {code: 'http'};
+  };
+  // a finish / stop reason -> '' | 'refusal' | 'max_tokens' | 'recitation'
+  AI.finish = function (provider, reason, block) {
+    if (block) return 'refusal';
+    const r = String(reason || '');
+    if (provider === 'claude') return r === 'refusal' ? 'refusal' : r === 'max_tokens' ? 'max_tokens' : '';
+    if (/^(SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|OTHER|IMAGE_SAFETY|JAILBREAK)$/.test(r)) return 'refusal';
+    return r === 'RECITATION' ? 'recitation' : r === 'MAX_TOKENS' ? 'max_tokens' : '';
+  };
+  async function errorOf(provider, r) {
+    let type = '', msg = '', j = null;
+    try { j = await r.json(); if (j && j.error) { type = String(j.error.type || j.error.status || ''); msg = String(j.error.message || ''); } } catch (e) { /* no body */ }
+    const s = r.status;
+    const h = r.headers && r.headers.get ? Number(r.headers.get('retry-after')) : NaN;
+    const c = AI.classify(provider, s, j, h);
     const name = provider === 'claude' ? 'Claude' : 'Gemini';
-    return aiErr(provider, code, `${name} ${s}${type ? ' ' + type : ''}${msg ? ': ' + msg.slice(0, 120) : ''}`, {status: s, retryAfter});
+    return aiErr(provider, c.code, `${name} ${s}${type ? ' ' + type : ''}${msg ? ': ' + msg.slice(0, 120) : ''}`,
+      {status: s, retryAfter: c.wait || 0});
   }
   // one request with a time limit that also follows the caller's signal
   async function post(url, init, o) {
@@ -98,11 +181,11 @@
   // ------------------------------------------------------------ Claude (Messages API, raw HTTP)
   AI.claudeBody = function (o) {
     const body = {
-      model: o.model || (o.fast ? CLAUDE_FAST : AI.claudeModel()),
+      model: o.model || AI.pickClaude(o),
       max_tokens: o.maxTokens || 4096,
       system: [{type: 'text', text: String(o.system || 'You are a helpful assistant.'), cache_control: {type: 'ephemeral'}}],
       messages: [{role: 'user', content: String(o.user || '')}],
-      output_config: {effort: 'low'},
+      output_config: {effort: o.effort || (o.whole ? 'medium' : 'low')},
     };
     if (o.stream) body.stream = true;
     return body;
@@ -114,46 +197,87 @@
   AI.claudeCall = async function (o) {
     const key = cfg('claude_key');
     if (!key) throw aiErr('claude', 'nokey', 'Claude: no key');
-    const r = await post(CLAUDE_URL, {method: 'POST', headers: AI.claudeHeaders(key), body: JSON.stringify(AI.claudeBody(o))},
-      {signal: o.signal, timeout: o.timeout || (o.fast ? 25000 : 60000), provider: 'claude'});
-    if (!r.ok) throw await errorOf('claude', r);
+    if (G.navigator && G.navigator.onLine === false) throw aiErr('claude', 'offline', 'Claude: offline');
+    const body = AI.claudeBody(o);
+    const r = await post(CLAUDE_URL, {method: 'POST', headers: AI.claudeHeaders(key), body: JSON.stringify(body)},
+      {signal: o.signal, timeout: o.timeout || (o.fast || o.urgent ? 25000 : 60000), provider: 'claude'});
+    if (!r.ok) {
+      const e = await errorOf('claude', r);
+      if (e.code === 'model') AI.park(body.model, 'model');
+      throw e;
+    }
     let j;
     try { j = await r.json(); } catch (e) { throw aiErr('claude', 'server', 'Claude: unreadable reply'); }
     const text = AI.claudeText(j);
+    AI.lastModel = j.model || body.model;
+    if (j.usage && usage()) usage().add('claude', body.model, {input: j.usage.input_tokens, output: j.usage.output_tokens,
+      cache_read: j.usage.cache_read_input_tokens, cache_write: j.usage.cache_creation_input_tokens});
     if (j.stop_reason === 'refusal') throw aiErr('claude', 'refusal', 'Claude declined this text');
     if (j.stop_reason === 'max_tokens') throw aiErr('claude', 'max_tokens', 'Claude: the answer was cut (max_tokens)', {partial: text});
     return text;
   };
 
   // ------------------------------------------------------------ Gemini (generateContent, raw HTTP; was subs.js S.translate)
-  AI.geminiModels = (fast) => [...new Set((fast ? ['gemini-flash-lite-latest', cfg('gemini_model'), 'gemini-flash-latest']
-    : [cfg('gemini_model'), 'gemini-flash-lite-latest', 'gemini-flash-latest']).filter(Boolean))];
+  AI.geminiModels = (fast) => [...new Set((fast ? [...GEMINI_LIVE.slice(0, 1), cfg('gemini_model'), ...GEMINI_LIVE.slice(1)]
+    : [cfg('gemini_model'), ...GEMINI_QUALITY]).filter(Boolean))];
+  // thinking by model family: lite -> none (already minimal), 2.5 -> budget 0, other flash -> level low
+  AI.geminiThinking = (model) => {
+    const m = String(model || '').toLowerCase();
+    if (/lite/.test(m)) return null;
+    if (/gemini-2\.5/.test(m)) return {thinkingBudget: 0};
+    return /flash/.test(m) ? {thinkingLevel: 'low'} : null;
+  };
+  AI.geminiBody = function (o, model, opts) {
+    const gen = {maxOutputTokens: o.maxTokens || 8192, temperature: 0.2};
+    if (o.json || o.schema) gen.responseMimeType = 'application/json';
+    if (o.schema && !(opts && opts.noSchema)) gen.responseSchema = o.schema;
+    const th = opts && opts.noThinking ? null : AI.geminiThinking(model);
+    if (th) gen.thinkingConfig = th;
+    return {systemInstruction: o.system ? {parts: [{text: String(o.system)}]} : undefined,
+      contents: [{role: 'user', parts: o.parts || [{text: String(o.user || '')}]}], generationConfig: gen};
+  };
+  AI.geminiText = (j) => {
+    const cand = j && j.candidates && j.candidates[0];
+    return (((cand || {}).content || {}).parts || []).filter((p) => p && !p.thought).map((p) => p.text || '').join('');
+  };
   AI.geminiCall = async function (o) {
     const key = cfg('gemini_key');
     if (!key) throw aiErr('gemini', 'nokey', 'Gemini: no key');
-    const gen = {maxOutputTokens: o.maxTokens || 8192, temperature: 0.2};
-    if (o.json) gen.responseMimeType = 'application/json';
-    const body = JSON.stringify({systemInstruction: o.system ? {parts: [{text: String(o.system)}]} : undefined,
-      contents: [{role: 'user', parts: [{text: String(o.user || '')}]}], generationConfig: gen});
+    if (G.navigator && G.navigator.onLine === false) throw aiErr('gemini', 'offline', 'Gemini: offline');
     let last = null;
-    for (const model of AI.geminiModels(o.fast)) {
-      const r = await post(GEMINI_BASE + encodeURIComponent(model) + ':generateContent',
-        {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body},
-        {signal: o.signal, timeout: o.timeout || (o.fast ? 25000 : 60000), provider: 'gemini'});
-      if (!r.ok) {
-        const e = await errorOf('gemini', r);
-        if (e.code === 'model' || (e.code === 'invalid' && !/API key/i.test(e.message))) { last = e; continue; }   // another model
-        if (e.status === 400 && /API key/i.test(e.message)) e.code = 'badkey';
-        throw e;
+    const models = AI.geminiModels(o.fast || o.urgent);
+    const live = models.filter((m) => !AI.parked(m));
+    for (const model of live.length ? live : models.slice(0, 1)) {
+      const opts = {};
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const r = await post(GEMINI_BASE + encodeURIComponent(model) + ':generateContent',
+          {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(AI.geminiBody(o, model, opts))},
+          {signal: o.signal, timeout: o.timeout || (o.fast || o.urgent ? 25000 : 60000), provider: 'gemini'});
+        if (!r.ok) {
+          const e = await errorOf('gemini', r);
+          if (BADKEY.has(e.code)) throw e;                                         // a refused key: no other model
+          if (e.code === 'thinking_rejected' && !opts.noThinking) { opts.noThinking = true; continue; }
+          if (e.code === 'schema_rejected' && !opts.noSchema) { opts.noSchema = true; continue; }
+          if (e.code === 'model') AI.park(model, 'model');
+          else if (e.code === 'rate' || e.code === 'quota_day') AI.park(model, e.code, e.retryAfter);
+          else if (e.code === 'overloaded' || e.code === 'server') AI.park(model, e.code, 60000);
+          last = e;
+          break;                                                                   // the next model
+        }
+        const j = await r.json().catch(() => null);
+        const cand = j && j.candidates && j.candidates[0];
+        const text = AI.geminiText(j);
+        const u = j && j.usageMetadata;
+        if (u && usage()) usage().add('gemini', model, {input: Math.max(0, (u.promptTokenCount || 0) - (u.cachedContentTokenCount || 0)), output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), cache_read: u.cachedContentTokenCount});
+        const why = AI.finish('gemini', cand && cand.finishReason, j && j.promptFeedback && j.promptFeedback.blockReason);
+        if (why === 'max_tokens') throw aiErr('gemini', 'max_tokens', 'Gemini: the answer was cut', {partial: text});
+        if (why === 'refusal') throw aiErr('gemini', 'refusal', 'Gemini declined this text');
+        if (!text) { last = aiErr('gemini', why === 'recitation' ? 'refusal' : 'server', 'Gemini: empty answer'); break; }
+        AI.lastModel = model;
+        return text;
       }
-      const j = await r.json().catch(() => null);
-      const cand = j && j.candidates && j.candidates[0];
-      const text = (((cand || {}).content || {}).parts || []).map((p) => p.text || '').join('');
-      if (cand && cand.finishReason === 'MAX_TOKENS') throw aiErr('gemini', 'max_tokens', 'Gemini: the answer was cut', {partial: text});
-      if (cand && /SAFETY|PROHIBITED|BLOCKLIST/.test(String(cand.finishReason || ''))) throw aiErr('gemini', 'refusal', 'Gemini declined this text');
-      if (!text) { last = aiErr('gemini', 'server', 'Gemini: empty answer'); continue; }
-      return text;
     }
+    if (last && (last.code === 'rate' || last.code === 'quota_day')) last.retryAfter = Math.min(...models.map((m) => (park[m] ? park[m].until - Date.now() : 30000)).filter((x) => x > 0), 600000);
     throw last || aiErr('gemini', 'server', 'Gemini');
   };
 
@@ -169,8 +293,8 @@
     }
   }
   function note(p, e) {
-    if (BADKEY.has(e.code)) bad[p] = e.code;                        // 401 / 402 / 403: not used again this session
-    if (e.code === 'rate') paused[p] = Date.now() + (e.retryAfter || 30000);
+    if (BADKEY.has(e.code)) bad[p] = e.code;                        // 401 / 402 / 403 / billing: not used again this session
+    if (e.code === 'rate' || e.code === 'quota_day') paused[p] = Date.now() + (e.retryAfter || 30000);
   }
   AI.text = async function (o) {
     o = o || {};
@@ -182,9 +306,10 @@
     let last = null;
     for (const p of order) {
       if (paused[p] > Date.now() && order.length === 1) await AI._sleep(Math.min(paused[p] - Date.now(), 60000));   // the only provider: wait it out
-      try { return {text: await withRetry(p, o), provider: p}; } catch (e) {
+      try { const text = await withRetry(p, o); return {text, provider: p, model: AI.lastModel}; } catch (e) {
         if (o.signal && o.signal.aborted) throw e;
-        if (e.code === 'max_tokens' && o.splitOnMax) throw e;           // the caller makes the batch smaller
+        if (e.code === 'max_tokens' && o.splitOnMax) throw e;           // the caller keeps the partial lines
+        if (e.code === 'refusal' && o.splitOnRefusal) throw e;          // the caller splits the batch
         note(p, e);
         last = e;
       }
@@ -197,25 +322,38 @@
     const who = e && e.provider === 'claude' ? 'Claude' : e && e.provider === 'gemini' ? 'Gemini' : 'AI';
     const M = {
       he: {badkey: '%s: המפתח נדחה (לא תקין או בוטל) - יש להחליף אותו בחשבונות ושירותים', denied: '%s: למפתח אין הרשאה לשירות הזה',
-        billing: '%s: אין יתרה בחשבון (חיוב)', rate: '%s: יותר מדי בקשות - ממשיך בעוד רגע', nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים'},
+        billing: '%s: אין יתרה בחשבון (חיוב)', rate: '%s: יותר מדי בקשות - ממשיך בעוד רגע', nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים',
+        quota_day: '%s: המכסה היומית נגמרה - מתחדשת בחצות שעון קליפורניה', overloaded: '%s: השירות עמוס כרגע - המפתח תקין, ממשיך בעוד רגע',
+        server: '%s: תקלה זמנית בשירות', timeout: '%s: לא ענה בזמן', net: '%s: אין חיבור לשירות', offline: 'אין חיבור לאינטרנט',
+        refusal: '%s סירב לתרגם את הקטע הזה - עבר לתרגום אחר', model: '%s: המודל לא זמין למפתח הזה - נבחר אחר', invalid: '%s: הבקשה נדחתה'},
       en: {badkey: '%s: the key was refused (wrong or revoked) - replace it in Accounts & services', denied: '%s: the key has no permission for this',
-        billing: '%s: no credit left on the account (billing)', rate: '%s: too many requests - going on in a moment', nokey: 'Needs a Gemini or Claude key: Accounts & services'},
+        billing: '%s: no credit left on the account (billing)', rate: '%s: too many requests - going on in a moment', nokey: 'Needs a Gemini or Claude key: Accounts & services',
+        quota_day: '%s: the daily quota is used up - it resets at midnight Pacific time', overloaded: '%s: busy right now - the key is fine, going on in a moment',
+        server: '%s: a passing problem on the service', timeout: '%s: no answer in time', net: '%s: cannot reach the service', offline: 'No internet connection',
+        refusal: '%s declined this part - another translator took it', model: '%s: this model is not available for the key - using another', invalid: '%s: the request was refused'},
       ru: {badkey: '%s: ключ отклонён (неверный или отозван) - замените его в «Аккаунты и сервисы»', denied: '%s: у ключа нет доступа к этому',
-        billing: '%s: на счёте нет средств (оплата)', rate: '%s: слишком много запросов - продолжу через мгновение', nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»'},
+        billing: '%s: на счёте нет средств (оплата)', rate: '%s: слишком много запросов - продолжу через мгновение', nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»',
+        quota_day: '%s: дневная квота исчерпана - обновится в полночь по тихоокеанскому времени', overloaded: '%s: сервис сейчас перегружен - ключ в порядке, продолжу через мгновение',
+        server: '%s: временный сбой сервиса', timeout: '%s: нет ответа вовремя', net: '%s: нет связи с сервисом', offline: 'Нет подключения к интернету',
+        refusal: '%s отказался переводить этот фрагмент - его перевёл другой переводчик', model: '%s: модель недоступна для этого ключа - выбрана другая', invalid: '%s: запрос отклонён'},
     };
     const m = (M[L] || M.en)[e && e.code];
     return m ? m.replace('%s', who) : String((e && e.message) || e || who).slice(0, 160);
   };
 
   // ------------------------------------------------------------ subtitle lines: numbered batches
-  AI.systemFor = (lang) => {
-    const name = LANG_NAME[lang] || lang || 'Hebrew';
-    return 'You are a professional film and TV subtitle translator. You get numbered subtitle lines, one per line, as ' +
-      '"N|text". Translate each into natural, fluent, short ' + name + ' subtitles, faithful to the meaning and tone; ' +
-      'keep names, places and numbers; translate idioms by meaning; keep the ¶ marks (line breaks inside a subtitle)' +
-      (name === 'Hebrew' ? '; Hebrew: correct gender and number agreement, everyday spoken register, no niqqud' : '') +
-      '. Answer with exactly one line per input line, in the same order, as "N|translation", and nothing else.';
+  AI.systemFor = () => TRANSLATOR_RULES;          // the same for every language: the target goes in the user message
+  const TAG = /(<\/?(?:i|b|u|font)\b[^>]*>|\{\\[^}]*\})/gi, MARK = /\u27e6(\d+)\u27e7/g;
+  AI.stripTags = (line) => { const tags = []; const text = String(line || '').replace(TAG, (m) => { tags.push(m); return '\u27e6' + tags.length + '\u27e7'; }); return {text, tags}; };
+  AI.restoreTags = function (text, tags) {
+    const seen = new Set();
+    let out = String(text || '').replace(MARK, (m, n) => { const i = Number(n) - 1; if (i >= 0 && i < tags.length && !seen.has(i)) { seen.add(i); return tags[i]; } return ''; });
+    let head = '', tail = '';
+    tags.forEach((t, i) => { if (!seen.has(i)) { if (t.startsWith('</')) tail += t; else head += t; } });
+    return head + out + tail;
   };
+  AI.userMessage = (lines, lang, context) => 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' +
+    (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + AI.numbered(lines, 0);
   AI.numbered = (lines, base) => lines.map((l, i) => (base + i + 1) + '|' + String(l).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/')).join('\n');
   AI.parseNumbered = function (text, n, base) {
     const out = new Array(n).fill(null);
@@ -223,7 +361,7 @@
       const m = /^\s*(\d+)\s*[|:.)]\s?(.*)$/.exec(raw);
       if (!m) continue;
       const i = Number(m[1]) - base - 1;
-      if (i >= 0 && i < n && out[i] == null && m[2].trim()) out[i] = m[2].trim().replace(/\s*¶\s*/g, '\n');
+      if (i >= 0 && i < n && out[i] == null && m[2].trim()) out[i] = m[2].trim().replace(/\s*\u00b6\s*/g, '\n');
     }
     return out;
   };
@@ -240,25 +378,48 @@
     }
     return out;
   };
+  // one numbered batch -> {lines (null = not translated), provider, model}. max_tokens: the lines that came back are
+  // kept and only the rest asked again; refusal: the batch is split (depth 2) so only the refused line falls back
   async function batch(lines, lang, o, depth) {
-    const base = 0;
-    const res = await AI.text({system: AI.systemFor(lang), user: AI.numbered(lines, base), maxTokens: Math.min(8192, 200 + lines.length * (o.perLine || 90)),
-      fast: o.fast, signal: o.signal, splitOnMax: lines.length > 1 && depth < 4})
+    const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    let partial = null;
+    const res = await AI.text({system: TRANSLATOR_RULES, user: AI.userMessage(lines, lang, ctx), maxTokens: Math.min(8192, 200 + lines.length * (o.perLine || 90)),
+      fast: o.fast, urgent: o.urgent && depth === 0, whole: o.whole, signal: o.signal, splitOnMax: depth < 4, splitOnRefusal: lines.length > 1 && depth < 2})
       .catch((e) => {
-        if (e.code === 'max_tokens' && lines.length > 1 && depth < 4) return null;   // split below
+        if (e.code === 'max_tokens' && depth < 4) { partial = e; return null; }
+        if (e.code === 'refusal' && lines.length > 1 && depth < 2) return null;
         throw e;
       });
-    if (!res) {
-      const h = Math.ceil(lines.length / 2);
-      const a = await batch(lines.slice(0, h), lang, o, depth + 1), b = await batch(lines.slice(h), lang, o, depth + 1);
-      return {lines: a.lines.concat(b.lines), provider: a.provider || b.provider};
+    if (res) return {lines: AI.parseNumbered(res.text, lines.length, 0), provider: res.provider, model: res.model};
+    if (partial) {
+      const got = AI.parseNumbered(partial.partial || '', lines.length, 0);
+      const miss = got.map((x, i) => (x == null && lines[i].trim() ? i : -1)).filter((i) => i >= 0);
+      if (miss.length === lines.length && lines.length === 1) throw partial;
+      if (miss.length) {
+        const again = miss.length === lines.length
+          ? await halves(lines, lang, o, depth)
+          : await batch(miss.map((i) => lines[i]), lang, o, depth + 1);
+        miss.forEach((i, k) => { got[i] = again.lines[k]; });
+      }
+      return {lines: got, provider: partial.provider};
     }
-    return {lines: AI.parseNumbered(res.text, lines.length, base), provider: res.provider};
+    return halves(lines, lang, o, depth);
+  }
+  async function halves(lines, lang, o, depth) {
+    const h = Math.ceil(lines.length / 2);
+    const one = (part) => batch(part, lang, o, depth + 1).catch((e) => {
+      if (e.code === 'refusal' && part.length === 1) return {lines: [null], provider: e.provider};   // gtx below
+      throw e;
+    });
+    const a = await one(lines.slice(0, h)), b = await one(lines.slice(h));
+    return {lines: a.lines.concat(b.lines), provider: a.provider || b.provider, model: a.model || b.model};
   }
   AI.translateLines = async function (lines, lang, o) {
     o = o || {};
-    lines = (lines || []).map((x) => String(x == null ? '' : x));
-    if (!lines.length) return [];
+    const orig = (lines || []).map((x) => String(x == null ? '' : x));
+    if (!orig.length) return [];
+    const marked = orig.map(AI.stripTags);
+    lines = marked.map((m) => m.text);
     let got;
     try { got = await batch(lines, lang, o, 0); } catch (e) {
       if ((o.signal && o.signal.aborted) || e.code === 'nokey' || o.strict) throw e;
@@ -278,12 +439,15 @@
       const g = await AI.gtx(miss.map((i) => lines[i].replace(/\n/g, ' ')), lang, o.signal).catch(() => []);
       miss.forEach((i, k) => { out[i] = (g && g[k]) || lines[i]; });
     }
-    out = out.map((x, i) => (x == null ? lines[i] : x));
-    if (o.onProvider) o.onProvider(got.provider);
+    out = out.map((x, i) => AI.restoreTags(x == null ? lines[i] : x, marked[i].tags));
+    if (o.context && typeof o.context.add === 'function' && !got.failed) o.context.add(orig, out);
+    if (o.onProvider) o.onProvider(got.provider, got.model);
     return out;
   };
 
   G.TNAI = AI;
   if (G.TN && !G.TN.AI) G.TN.AI = AI;
   if (typeof module !== 'undefined' && module.exports) module.exports = AI;
+  // 6.7.1: the model lists and prices are read once at start (in a page, not in node tests)
+  else if (G.document && typeof G.fetch === 'function') AI.loadModels();
 })(typeof self !== 'undefined' ? self : globalThis);

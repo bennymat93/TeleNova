@@ -27,7 +27,7 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
 
 (async () => {
   // ---- request shape
-  reset({claude_key: FAKE_C});
+  reset({claude_key: FAKE_C, claude_model: 'claude-opus-5-5'});
   handler = (u, o) => claudeOk(echo(o, 'HE:'));
   const out = await AI.translateLines(['Hello', 'Two\nlines'], 'he');
   assert.deepStrictEqual(out, ['HE:Hello', 'HE:Two\nlines']);
@@ -42,7 +42,7 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
   assert.strictEqual(h['content-type'], 'application/json');
   assert.ok(!c.url.includes(FAKE_C), 'the key never in the address');
   const body = JSON.parse(c.o.body);
-  assert.strictEqual(body.model, 'claude-opus-5-5', 'default model: Opus');
+  assert.strictEqual(body.model, 'claude-opus-5-5', 'the chosen model is kept');
   assert.ok(body.max_tokens > 0);
   assert.ok(!('temperature' in body) && !('top_p' in body) && !('top_k' in body) && !('thinking' in body), 'no sampling or thinking parameters');
   assert.deepStrictEqual(body.output_config, {effort: 'low'});
@@ -50,7 +50,7 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
   assert.deepStrictEqual(body.system[0].cache_control, {type: 'ephemeral'});
   assert.strictEqual(body.messages.length, 1, 'no assistant prefill');
   assert.strictEqual(body.messages[0].role, 'user');
-  assert.strictEqual(body.messages[0].content, '1|Hello\n2|Two ¶ lines');
+  assert.strictEqual(body.messages[0].content, 'Target language: Hebrew\nLines:\n1|Hello\n2|Two ¶ lines');
   ok('Claude request: headers (incl. direct browser access), cached system block, effort low, no temperature / thinking / prefill');
 
   // ---- models
@@ -76,20 +76,21 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
   handler = (u, o) => (isClaude(u) ? claudeOk('', {stop_reason: 'refusal', content: []}) : geminiOk(gecho(o, 'G:')));
   let prov = '';
   assert.deepStrictEqual(await AI.translateLines(['a', 'b'], 'he', {onProvider: (p) => { prov = p; }}), ['G:a', 'G:b']);
-  assert.ok(isClaude(calls[0].url) && !isClaude(calls[1].url) && prov === 'gemini');
-  ok('stop_reason refusal -> the batch goes to Gemini');
+  assert.ok(isClaude(calls[0].url) && prov === 'gemini');
+  assert.strictEqual(calls.filter((x) => !isClaude(x.url)).length, 2, 'refused batch split (6.7.1): each refused line to Gemini');
+  ok('stop_reason refusal -> the batch is split, the refused lines go to Gemini');
 
   // ---- max_tokens -> split in two and retried
   reset({claude_key: FAKE_C});
   handler = (u, o) => {
-    const lines = JSON.parse(o.body).messages[0].content.split('\n');
-    if (lines.length > 2) return claudeOk('1|cut', {stop_reason: 'max_tokens'});
+    if (calls.length === 1) return claudeOk('1|T:a', {stop_reason: 'max_tokens'});
     return claudeOk(echo(o, 'T:'));
   };
   const four = await AI.translateLines(['a', 'b', 'c', 'd'], 'he');
   assert.deepStrictEqual(four, ['T:a', 'T:b', 'T:c', 'T:d']);
-  assert.strictEqual(calls.length, 3, 'one cut answer, then two halves');
-  ok('stop_reason max_tokens -> the batch is split in half and retried');
+  assert.strictEqual(calls.length, 2, 'one cut answer, then only the missing lines');
+  assert.ok(/Lines:\n1\|b\n2\|c\n3\|d$/.test(JSON.parse(calls[1].o.body).messages[0].content));
+  ok('stop_reason max_tokens -> the lines that came back are kept, only the rest is asked again (6.7.1)');
 
   // ---- 401: bad key, said clearly, never called again; Gemini takes over
   reset({claude_key: FAKE_C, gemini_key: FAKE_G, ai_provider: 'claude'});

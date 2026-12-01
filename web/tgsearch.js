@@ -787,10 +787,14 @@
   }
   function withParsed(cd) { if (!cd.parsed) { cd.parsed = M.parse(cd.file, cd.caption, cd.chat_title); cd.ext = cd.parsed.ext; } return cd; }
   // target: {kind:'movie'|'episode', aliases[], year, season, episode, runtime, total_seasons}
-  async function find(target, {signal, refresh, strict = true, onProgress} = {}) {
+  // 6.7.1: onPartial(rows) streams the ranked rows while the queries / bots still answer (at most every 400 ms); a
+  // search cut short (deadline, closed sheet) keeps what it had as a partial cache entry, shown at once next time
+  // while the full search runs again
+  async function find(target, {signal, refresh, strict = true, onProgress, onPartial} = {}) {
     await libs();
     const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
     if (!refresh) { const hit = await cacheGet(key); if (hit) return hit; }
+    if (onPartial && !refresh) { const part = await cacheGet('p' + key); if (part && part.length) try { onPartial(part); } catch (e) { /* drawing */ } }
     const {c, Api} = await client();
     const queries = M.planQueries(target, S);
     const pins = pinnedChats();
@@ -806,13 +810,39 @@
       bots.note(b.key, res);
       return res.files;
     });
-    let done = 0;
+    let done = 0, lastPart = 0, partT = 0, partial = [];
     const all = tasks.length + botTasks.length;
-    const step = (t) => async () => { const r = await t(); if (onProgress) onProgress(++done, all); return r; };
-    const [lists, botLists] = await Promise.all([pool(tasks.map(step), 3), pool(botTasks.map(step), 3)]);
+    const got = [];
+    const emit = () => {
+      partT = 0; lastPart = Date.now();
+      if (!onPartial || (signal && signal.aborted)) return;
+      partial = rank(got.flat(), target, strict);
+      if (partial.length) try { onPartial(partial); } catch (e) { /* drawing */ }
+    };
+    const step = (t) => async () => {
+      const r = await t();
+      if (onProgress) onProgress(++done, all);
+      if (onPartial && r && r.length) {
+        got.push(r);
+        if (Date.now() - lastPart >= 400) emit(); else if (!partT) partT = setTimeout(emit, 400);
+      }
+      return r;
+    };
+    const onAbort = () => { if (got.length) cachePut('p' + key, partial.length ? partial : rank(got.flat(), target, strict)).catch(() => {}); };
+    if (signal) signal.addEventListener('abort', onAbort, {once: true});
+    let lists, botLists;
+    try { [lists, botLists] = await Promise.all([pool(tasks.map(step), 3), pool(botTasks.map(step), 3)]); } finally {
+      clearTimeout(partT);
+      if (signal) signal.removeEventListener('abort', onAbort);
+    }
+    const out = rank(lists.concat(botLists).flat(), target, strict);
+    await cachePut(key, out);
+    return out;
+  }
+  function rank(cands, target, strict) {
     const seenRows = new Set(), rows = [];
     const pref = langPref();
-    for (const cd of lists.concat(botLists).flat()) {
+    for (const cd of cands) {
       if (!cd) continue;
       const k = cd.chat_id + ':' + cd.msg_id;
       if (seenRows.has(k)) continue;
@@ -826,9 +856,7 @@
     }
     rows.sort((a, b) => b.score - a.score);
     const [deduped] = M.unionDedup(rows);
-    const out = M.orderGroups(deduped, S.max_results, S.rd_max).map(slim);
-    await cachePut(key, out);
-    return out;
+    return M.orderGroups(deduped, S.max_results, S.rd_max).map(slim);
   }
   function slim(cd) {                          // what is kept / handed on: no Message objects
     const p = cd.parsed || {};
@@ -1048,7 +1076,7 @@
   async function loggedIn() { try { const TG = await TN.tg(); return !!(TG.connected() || TG.hasSession()); } catch (e) { return false; } }
   async function targetFor(req) {
     const kind = req.type === 'tv' || req.season ? 'episode' : 'movie';
-    const t = {kind, aliases: [req.title].filter(Boolean), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
+    const t = {kind, aliases: [req.title].concat(req.alts || []).filter(Boolean).slice(0, 4), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
     if (req.id && TN.hasTmdbKey()) {
       try {
         const m = req.type === 'tv' ? 'tv' : 'movie';
@@ -1057,7 +1085,8 @@
         for (const tr of (d.translations && d.translations.translations) || []) {
           if (['he', 'ru', 'en'].includes(tr.iso_639_1)) names.push((tr.data || {}).title || (tr.data || {}).name);
         }
-        t.aliases = [...new Set(t.aliases.concat(names).filter(Boolean))];
+        // 6.7.1: the core names (title, TMDb title, original, he/ru/en) first, the alternative titles last
+        t.aliases = [...new Set([req.title].concat(names, req.alts || []).filter(Boolean))];
         t.year = t.year || parseInt((d.release_date || d.first_air_date || '').slice(0, 4), 10) || null;
         t.runtime = d.runtime || (d.episode_run_time || [])[0] || 0;
         t.total_seasons = d.number_of_seasons || 1;
@@ -1072,12 +1101,13 @@
       const rows = await free(q, {signal, limit});
       return rows.map((r) => ({title: r.file, sub: rowSub(r), img: '', kind: 'tg', score: r.score, tg: r, open: () => play(r, '', {rows})}));
     },
-    async sources(req, {signal} = {}) {
+    async sources(req, {signal, onPartial} = {}) {
       if (!(await loggedIn())) return [];
-      // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal});
-      return rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
+      const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
         open: () => play(r, req.title, {req, rows})}));
+      // "next episode" of a file played straight from a chat: the row is already known
+      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null});
+      return toRows(rows);
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,

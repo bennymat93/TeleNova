@@ -86,19 +86,43 @@ def _claude_module():
     return claude
 
 
-def use_claude(key, model=''):
-    """6.7: Claude becomes the first engine (only when a key is given). Returns the client or None."""
+CONTEXT = [None]             # 6.7.1: an aictx.Context for the title being translated (names, recent lines)
+
+
+def use_claude(key, model='', provider='claude', have_gemini=False):
+    """6.7: Claude becomes the first engine (only when a key is given). Returns the client or None.
+    6.7.1: provider (the ai_provider setting): 'gemini' never puts Claude first here, 'auto' only when there is no
+    Gemini key (Gemini is the free one), 'claude' always."""
     key = (key or '').strip()
+    if provider == 'gemini' or (provider == 'auto' and have_gemini):
+        key = ''
     CLAUDE[0] = _claude_module().Claude(key, model) if key else None
     return CLAUDE[0]
+
+
+def use_context(ctx):
+    """the aictx.Context of the title (None = no context); Claude reads it and adds each finished batch"""
+    CONTEXT[0] = ctx
+    return ctx
 
 
 def claude_engine(client):
     def claude_lines(lines, src, dst):
         if not client.enabled:
             raise RuntimeError('claude: key refused')
-        return client.translate(lines, src, dst)
+        return client.translate(lines, src, dst, context=CONTEXT[0])
     return claude_lines
+
+
+def _fatal(name, exc):
+    """6.7.1: which failures take an engine out for the rest of the job. Claude: only a refused key (a 429 waits,
+    a refusal or an overload costs that one batch); the free engines: any failure, as before."""
+    if name != 'claude':
+        return True
+    try:
+        return isinstance(exc, _claude_module().BadKey)
+    except Exception:
+        return True
 
 
 def engines(claude=None):
@@ -135,8 +159,9 @@ def translate(lines, src='auto', dst='iw', stats=None, deadline=None, claude=Non
                     if stats is not None:
                         stats[name] = stats.get(name, 0) + len(batch)
                     break
-            except Exception:
-                dead.add(name)                           # blocked / quota: skip it for the rest of this job
+            except Exception as exc:
+                if _fatal(name, exc):
+                    dead.add(name)                       # blocked / quota: skip it for the rest of this job
         if res is None:                                  # every engine failed: the original is better than nothing
             res = batch
             if stats is not None:

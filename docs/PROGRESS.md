@@ -99,6 +99,14 @@ Done: sync phase 2 (clock-skew fix via the Telegram server offset, keyed list me
 
 ## Next
 
+6.7.1 (02/12, interim): AI shared modules + auto model, search pipeline rewrite, UI redesign part 1. Open, in order (details + files in src/HANDOFF.md "open tasks"):
+a. Real-Debrid placeholder videos: detect before play, RD-cached rows by default, auto-failover, remember bad links (web sources.js/player.js, Kodi sources.py/player).
+b. Result quality: "only good links" + "show hidden (N)" with reasons, per-source health, verified-first ranking, YouTube compact group. No default torrent indexers.
+c. UI redesign part 2: app.js, watch.js, telegram.js/TV menus, radio.js; browser check 375/768/1440/TV dark+light.
+d. AI leftovers: Kodi claude_model "auto", streaming first batch, abort on seek, server /cache, budget cap, fast:true, deploy to this PC.
+e. Second QA round on 6.7.1 + Android/iOS/Mac 6.7.1 builds.
+f. Partner TV+: parked by the owner.
+
 Done 19/11: v6.0 - one version 6.0.0 for Kodi, web and apps; design pass (smaller buttons, less scrolling, shortcut buttons removed).
 
 Owner's instruction (18/11): work economically - targeted tests, no wide fan-out, early local commits.

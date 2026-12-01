@@ -107,8 +107,7 @@ def check(k):
             key = ADDON.getSetting('gemini_key')
             if not key:
                 return None, ''
-            r = requests.get('https://generativelanguage.googleapis.com/v1beta/models', params={'key': key}, timeout=10)
-            return (r.status_code == 200, 'OK' if r.status_code == 200 else 'HTTP %d' % r.status_code)
+            return gemini_check(key)
         if k == 'claude':
             return claude_check(ADDON.getSetting('claude_key'), ADDON.getSetting('claude_model'))
         if k == 'server':
@@ -143,6 +142,33 @@ ROWS = [('telegram', 'Telegram (TeleScope AI)'), ('gdrive', 'Google Drive'), ('i
         ('gemini', 'Gemini AI'), ('claude', 'Claude AI'), ('tmdb', 'TMDb')]
 
 
+def gemini_check(key, get=None):
+    """6.7.1: the key in the x-goog-api-key header only (never in the address), one short list call; the status
+    turned into a clear reason. No 'AIza' prefix check: new AI Studio keys have another form."""
+    key = (key or '').strip()
+    if not key:
+        return None, ''
+    get = get or requests.get
+    try:
+        r = get('https://generativelanguage.googleapis.com/v1beta/models', params={'pageSize': 1},
+                headers={'x-goog-api-key': key}, timeout=10)
+    except Exception as e:
+        return False, ('network: %s' % e).replace(key, '***')[:120]
+    st = r.status_code
+    if st == 200:
+        return True, 'OK'
+    msg = ''
+    try:
+        msg = str(((r.json() or {}).get('error') or {}).get('message') or '')
+    except Exception:
+        msg = ''
+    msg = msg.replace(key, '***')[:100]
+    if st == 429:
+        return True, 'key OK - quota busy now (429)'
+    return False, {400: 'invalid key (400)', 401: 'invalid key (401)', 403: 'key blocked or no permission (403)'}.get(
+        st, 'HTTP %d' % st) + (': ' + msg if msg else '')
+
+
 def claude_check(key, model='', client=None):
     """6.7: one tiny call (max_tokens 16). (None, '') without a key, (True, model) or (False, a clear reason)"""
     from . import claude
@@ -154,8 +180,14 @@ def claude_check(key, model='', client=None):
         c.test()
         return True, c.last_model
     except claude.BadKey as e:
+        if e.kind == 'billing':
+            return False, 'no credit left - billing (%d)' % e.status
         return False, {401: 'invalid key (401)', 402: 'billing problem (402)',
                        403: 'no permission (403)'}.get(e.status, str(e)[:120])
+    except (claude.RateLimited, claude.Overloaded) as e:
+        if e.status in (429, 529, 503):
+            return True, 'key OK - busy now (%d)' % e.status
+        return False, str(e)[:120]
     except claude.ClaudeError as e:
         return False, str(e)[:120]
 

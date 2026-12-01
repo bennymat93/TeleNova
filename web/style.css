@@ -864,3 +864,33 @@ html[data-shell="tv"] .chips{padding-top:.75rem;padding-bottom:.75rem}
 /* the keyboard bar: sprite icons beside the labels */
 .osk_b{display:inline-flex;align-items:center}
 .osk_b .ico{width:18px;height:18px;margin-inline-end:6px}
+/* 6.7.1 redesign: tokens, shared components (used by other modules) */
+:root{--ctl:40px;--ctl-s:32px;--r-ctl:10px;--r-card:14px}
+html[data-shell="phone"]{--ctl:44px;--ctl-s:36px}
+html[data-shell="tablet"]{--ctl:42px;--ctl-s:34px}
+html[data-shell="tv"]{--r-ctl:.75rem;--r-card:1rem}
+.actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:var(--sp-2);margin-top:var(--sp-3)}
+.actions>.btn:not(.moreacts),.actions>button:not(.moreacts){min-height:var(--ctl);border-radius:var(--r-ctl);flex:0 1 auto}
+.dialog .actions{justify-content:flex-end}
+.tile.chip-tile,.menu.compact>.tile{min-height:0;flex-direction:row;gap:var(--sp-2);padding:6px 12px;border-radius:var(--r-pill);box-shadow:var(--e1)}
+.menu.compact{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.menu.compact>.tile .ic{width:28px;height:28px;margin:0;font-size:16px}
+.menu.compact>.tile small{display:none}
+.st{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);font-size:var(--fs-1);font-weight:600;background:var(--s2);color:var(--text2)}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st.testing{color:var(--accent-text)}.st.testing::before{animation:stpulse 1s infinite alternate}
+.st.ok{color:var(--ok)}.st.fail{color:var(--danger)}
+@keyframes stpulse{to{opacity:.25}}
+.badge.new{position:static;display:inline-block;background:var(--accent);color:var(--on-accent);padding:0 6px;border-radius:var(--r-pill)}
+.still-searching{display:flex;align-items:center;gap:var(--sp-2);color:var(--text3);font-size:var(--fs-2);padding:var(--sp-2) 0}
+.still-searching::before{content:"";width:14px;height:14px;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tile{box-shadow:var(--e1)}
+.sug{box-shadow:var(--e3)}
+.np{font-size:var(--fs-1);color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:3px;background:var(--s3);border-radius:2px;overflow:hidden}.prog>i{display:block;height:100%;background:var(--accent)}
+.list.compact{display:flex;flex-direction:column;gap:2px}
+.list.compact>*{min-height:var(--ctl);padding:6px 12px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:var(--sp-2)}
+html[data-shell="tv"] .tile:focus,html[data-shell="tv"] .btn:focus,html[data-shell="tv"] .chip:focus{box-shadow:var(--glow);z-index:2}
+html.lite[data-shell="tv"] .tile:focus,html.lite[data-shell="tv"] .btn:focus,html.lite[data-shell="tv"] .chip:focus{box-shadow:0 0 0 var(--focus-w) var(--focus)}
+@media (min-width:1024px){.settings-2col{display:grid;grid-template-columns:220px 1fr;gap:var(--sp-5)}.settings-2col>.tabs{flex-direction:column;position:sticky;top:var(--top-h)}}

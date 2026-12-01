@@ -79,7 +79,7 @@ def client(fake, key=FAKE, model=''):
 
 # ---- 1. the request: exactly the documented shape
 f = Fake(ok('{"ok": true}'))
-c = client(f)
+c = client(f, model='claude-opus-5-5')
 check(c.generate('Return {"ok": true}') == {'ok': True}, 'JSON task answered')
 req, body, _ = f.reqs[0]
 h = {k.lower(): v for k, v in req.header_items()}
@@ -87,13 +87,15 @@ check(req.full_url == 'https://api.anthropic.com/v1/messages' and req.get_method
 check(h.get('x-api-key') == FAKE and h.get('anthropic-version') == '2026-10-21' and h.get('content-type') == 'application/json',
       'headers: %r' % sorted(h))
 check(FAKE not in req.full_url, 'the key is never in the URL')
-check(body['model'] == 'claude-opus-5-5', 'default model Opus: %s' % body['model'])
+check(body['model'] == 'claude-opus-5-5', 'the chosen model is kept: %s' % body['model'])
+check(client(Fake()).model == 'auto' and client(Fake(), model='claude-sonnet-5-5').model == 'claude-sonnet-5-5',
+      '6.7.1: no saved model -> auto; a saved one is kept')
 check(body['system'][0]['type'] == 'text' and body['system'][0]['cache_control'] == {'type': 'ephemeral'}, 'cached system block')
 check(body['output_config'] == {'effort': 'low'} and isinstance(body['max_tokens'], int), 'effort low + max_tokens')
 check(not set(body) & {'temperature', 'top_p', 'top_k', 'thinking'}, 'no sampling / thinking params: %r' % sorted(body))
 check(len(body['messages']) == 1 and body['messages'][0]['role'] == 'user', 'one user message, no assistant prefill')
 check(client(Fake(), model='claude-haiku-5-5').model == 'claude-haiku-5-5' and client(Fake(), model='gpt-4').model == 'claude-opus-5-5',
-      'only the three model ids are used')
+      'only the three model ids (and auto) are used')
 
 # ---- 2. reply parsing
 check(C.parse_reply(ok('a', thinking=True)) == ('a', 'end_turn'), 'thinking blocks skipped')
@@ -113,10 +115,11 @@ out = c.translate(['Hello', 'Bye', 'Yes'], 'en', 'iw')
 check(out == [u'תרגום 1', u'תרגום 2', u'תרגום 3'] and 'Target language: Hebrew' in f.reqs[0][1]['messages'][0]['content'],
       'batch translated: %r' % out)
 check(f.reqs[0][1]['system'][0]['text'] == C.TRANSLATE_SYSTEM, 'fixed system text (cacheable)')
-f = Fake(ok('1|x', stop='max_tokens'), numbered, numbered)
+f = Fake(ok(u'1|x', stop='max_tokens'), numbered)
 out = client(f).translate(['a', 'b', 'c', 'd'], 'en', 'iw')
-check(len(f.reqs) == 3 and len(out) == 4 and all(out), 'max_tokens: split in half and asked again (%d calls)' % len(f.reqs))
-check(f.reqs[1][1]['messages'][0]['content'].count('|') == 2, 'the half holds half of the lines')
+check(len(f.reqs) == 2 and out[0] == 'x' and len(out) == 4 and all(out),
+      '6.7.1 max_tokens: the partial line is kept, only the rest asked again (%d calls) %r' % (len(f.reqs), out))
+check(f.reqs[1][1]['messages'][0]['content'].count('|') == 3, 'the second call holds only the 3 missing lines')
 f = Fake(ok(u'1|א\n3|ג'), ok(u'1|ב'))
 out = client(f).translate(['a', 'b', 'c'], 'en', 'iw')
 check(out == [u'א', u'ב', u'ג'] and len(f.reqs) == 2 and f.reqs[1][1]['messages'][0]['content'].endswith('1|b'),
@@ -178,12 +181,14 @@ def slow(body):
     return numbered(body)
 
 
-f = Fake(slow, numbered)
-c = client(f)
+f = Fake(numbered, slow, numbered)
+c = client(f, model='claude-opus-5-5')
 c.translate(['a'])
 c.translate(['b'])
+c.translate(['c'])
 C.time.time = _real
-check(f.reqs[0][1]['model'] == 'claude-opus-5-5' and f.reqs[1][1]['model'] == 'claude-haiku-5-5', 'slow Opus batch -> Haiku for prefetch')
+check([r[1]['model'] for r in f.reqs] == ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+      'first batch Haiku (urgent), then the chosen Opus; a slow Opus batch -> Haiku for prefetch: %r' % [r[1]['model'] for r in f.reqs])
 
 # ---- 6. mtrans: Claude first, the free engines when it fails
 calls = []
@@ -248,7 +253,7 @@ pick = AP.AIPick([('gemini', FailGemini()), ('claude', cl)])
 check(pick.smart_search('bank robbers') == [{'title': 'Heat', 'year': 1995, 'type': 'movie'}] and pick.used == 'claude',
       'Gemini fails -> Claude answers the same task')
 res = pick.test()
-check(res['gemini'][0] is False and res['claude'] == (True, 'claude-opus-5-5'), 'test reports every provider: %r' % res)
+check(res['gemini'][0] is False and res['claude'] == (True, 'auto'), 'test reports every provider: %r' % res)
 
 print('t_claude: %s' % ('OK' if not bad else 'FAILED'))
 for b in bad:

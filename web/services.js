@@ -115,7 +115,7 @@
          sv_subsites: 'אתרי כתוביות (Wizdom, YIFY ועוד)', sv_subsites_hint: 'מפעילים ומכבים כל אתר כתוביות בספרייה.',
          sv_srv: 'שרת כתוביות AI', sv_srv_hint: 'השרת במחשב הביתי (תמלול ותרגום). מהאתר הוא נגיש רק בכתובת https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'מפתח חינמי לחיפוש חכם, לתרגום תקצירים ולתרגום כתוביות.',
-         sv_claude: 'Claude AI', sv_claude_hint: 'מפתח API של Anthropic (בתשלום לפי שימוש). מתרגם כתוביות בזמן אמת, תקצירים וחיפוש חכם - כמו Gemini, וכל אחד מהם גיבוי לשני. תרגום מהקול נשאר עם Gemini בלבד.', sv_ai_pick: 'ספק ה-AI', sv_ai_pick_hint: 'כששני המפתחות שמורים: מי מתרגם קודם. השני נכנס אוטומטית כשהראשון נכשל.', sv_ai_auto: 'אוטומטי (Gemini קודם)', sv_ai_gem: 'Gemini קודם', sv_ai_cl: 'Claude קודם', sv_cl_model: 'מודל Claude', sv_cl_opus: 'Opus - האיכות הטובה ביותר', sv_cl_sonnet: 'Sonnet - איזון', sv_cl_haiku: 'Haiku - המהיר והזול ביותר', sv_cl_badkey: 'המפתח נדחה (401): לא תקין או בוטל',
+         sv_claude: 'Claude AI', sv_claude_hint: 'מפתח API של Anthropic (בתשלום לפי שימוש). מתרגם כתוביות בזמן אמת, תקצירים וחיפוש חכם - כמו Gemini, וכל אחד מהם גיבוי לשני. תרגום מהקול נשאר עם Gemini בלבד.', sv_ai_pick: 'ספק ה-AI', sv_ai_pick_hint: 'כששני המפתחות שמורים: מי מתרגם קודם. השני נכנס אוטומטית כשהראשון נכשל.', sv_ai_auto: 'אוטומטי (Gemini קודם)', sv_ai_gem: 'Gemini קודם', sv_ai_cl: 'Claude קודם', sv_cl_model: 'מודל Claude', sv_cl_opus: 'Opus - האיכות הטובה ביותר', sv_cl_sonnet: 'Sonnet - איזון', sv_cl_haiku: 'Haiku - המהיר והזול ביותר', sv_cl_auto: 'אוטומטי - Haiku בזמן אמת, Sonnet לקובץ שלם', sv_key_busy: 'המפתח תקין - השירות עמוס כרגע (%s)', sv_usage: 'החודש: %s טוקנים · כ-$%s · מטמון %s%', sv_usage_none: 'החודש: עוד לא היה שימוש ב-AI בדפדפן הזה', sv_cl_badkey: 'המפתח נדחה (401): לא תקין או בוטל',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'מפתח חינמי לקטלוג המלא בעברית. בלי מפתח הקטלוג פועל דרך Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'מפתח YouTube Data API חינמי לחיפוש, לרשימות ערוצים ולשידורים חיים. ניגון עובד גם בלי.',
          sv_helper: 'עוזר (Worker)', sv_helper_hint: 'כתובת https של Cloudflare Worker משלכם (התיקייה worker באתר הפרויקט). מאפשר Ktuvit, YouTube בלי מפתח, StremThru וחלק מ-Real-Debrid. ריק = בלי עוזר.',
@@ -157,7 +157,7 @@
          sv_subsites: 'Subtitle sites (Wizdom, YIFY and more)', sv_subsites_hint: 'Each subtitle site is switched on and off in the Library.',
          sv_srv: 'AI subtitle server', sv_srv_hint: 'The server on the home PC (transcription and translation). From the site it is reachable only at an https address (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'A free key for smart search, plot translation and subtitle translation.',
-         sv_claude: 'Claude AI', sv_claude_hint: 'An Anthropic API key (paid per use). Translates subtitles in real time, plots and smart search - like Gemini, each the backup of the other. Translating from the sound stays with Gemini only.', sv_ai_pick: 'AI provider', sv_ai_pick_hint: 'With both keys saved: which one translates first. The other takes over by itself when the first fails.', sv_ai_auto: 'Automatic (Gemini first)', sv_ai_gem: 'Gemini first', sv_ai_cl: 'Claude first', sv_cl_model: 'Claude model', sv_cl_opus: 'Opus - best quality', sv_cl_sonnet: 'Sonnet - balanced', sv_cl_haiku: 'Haiku - fastest and cheapest', sv_cl_badkey: 'The key was refused (401): wrong or revoked',
+         sv_claude: 'Claude AI', sv_claude_hint: 'An Anthropic API key (paid per use). Translates subtitles in real time, plots and smart search - like Gemini, each the backup of the other. Translating from the sound stays with Gemini only.', sv_ai_pick: 'AI provider', sv_ai_pick_hint: 'With both keys saved: which one translates first. The other takes over by itself when the first fails.', sv_ai_auto: 'Automatic (Gemini first)', sv_ai_gem: 'Gemini first', sv_ai_cl: 'Claude first', sv_cl_model: 'Claude model', sv_cl_opus: 'Opus - best quality', sv_cl_sonnet: 'Sonnet - balanced', sv_cl_haiku: 'Haiku - fastest and cheapest', sv_cl_auto: 'Automatic - Haiku in real time, Sonnet for whole files', sv_key_busy: 'The key works - the service is busy right now (%s)', sv_usage: 'This month: %s tokens · about $%s · cache %s%', sv_usage_none: 'This month: no AI use in this browser yet', sv_cl_badkey: 'The key was refused (401): wrong or revoked',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'A free key for the full catalogue in your language. Without one the catalogue runs on Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'A free YouTube Data API key for search, channel lists and live broadcasts. Playing works without it.',
          sv_helper: 'Helper (Worker)', sv_helper_hint: 'The https address of your own Cloudflare Worker (the worker folder of the project). It enables Ktuvit, YouTube without a key, StremThru and part of Real-Debrid. Empty = no helper.',
@@ -199,7 +199,7 @@
          sv_subsites: 'Сайты субтитров (Wizdom, YIFY и другие)', sv_subsites_hint: 'Каждый сайт субтитров включается и выключается в «Библиотеке».',
          sv_srv: 'Сервер ИИ-субтитров', sv_srv_hint: 'Сервер на домашнем ПК (расшифровка и перевод). С сайта он доступен только по адресу https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'Бесплатный ключ для умного поиска, перевода описаний и субтитров.',
-         sv_claude: 'Claude AI', sv_claude_hint: 'API-ключ Anthropic (оплата за использование). Переводит субтитры в реальном времени, описания и умный поиск - как Gemini, и каждый страхует другого. Перевод по звуку остаётся только у Gemini.', sv_ai_pick: 'Провайдер ИИ', sv_ai_pick_hint: 'Когда сохранены оба ключа: кто переводит первым. Второй включается сам, если первый не справился.', sv_ai_auto: 'Автоматически (сначала Gemini)', sv_ai_gem: 'Сначала Gemini', sv_ai_cl: 'Сначала Claude', sv_cl_model: 'Модель Claude', sv_cl_opus: 'Opus - лучшее качество', sv_cl_sonnet: 'Sonnet - баланс', sv_cl_haiku: 'Haiku - самая быстрая и дешёвая', sv_cl_badkey: 'Ключ отклонён (401): неверный или отозван',
+         sv_claude: 'Claude AI', sv_claude_hint: 'API-ключ Anthropic (оплата за использование). Переводит субтитры в реальном времени, описания и умный поиск - как Gemini, и каждый страхует другого. Перевод по звуку остаётся только у Gemini.', sv_ai_pick: 'Провайдер ИИ', sv_ai_pick_hint: 'Когда сохранены оба ключа: кто переводит первым. Второй включается сам, если первый не справился.', sv_ai_auto: 'Автоматически (сначала Gemini)', sv_ai_gem: 'Сначала Gemini', sv_ai_cl: 'Сначала Claude', sv_cl_model: 'Модель Claude', sv_cl_opus: 'Opus - лучшее качество', sv_cl_sonnet: 'Sonnet - баланс', sv_cl_haiku: 'Haiku - самая быстрая и дешёвая', sv_cl_auto: 'Автоматически - Haiku в реальном времени, Sonnet для целого файла', sv_key_busy: 'Ключ работает - сервис сейчас занят (%s)', sv_usage: 'В этом месяце: %s токенов · около $%s · кэш %s%', sv_usage_none: 'В этом месяце ИИ в этом браузере ещё не использовался', sv_cl_badkey: 'Ключ отклонён (401): неверный или отозван',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'Бесплатный ключ для полного каталога на вашем языке. Без ключа каталог работает через Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'Бесплатный ключ YouTube Data API для поиска, списков каналов и прямых эфиров. Воспроизведение работает и без него.',
          sv_helper: 'Помощник (Worker)', sv_helper_hint: 'Адрес https вашего Cloudflare Worker (папка worker проекта). Нужен для Ktuvit, YouTube без ключа, StremThru и части Real-Debrid. Пусто = без помощника.',
@@ -238,6 +238,16 @@
   // ------------------------------------------------------------ the tests (each -> {ok, text}); keys travel in headers only
   const verdict = (r) => (r && r.ok ? {ok: true, text: t('sv_ok')} : {ok: false, text: t('sv_bad', r ? r.status : '?')});
   const safe = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { return {ok: false, text: e && e.code === 'needs_helper' ? t('sv_need_helper') : t('sv_net')}; } };
+  async function aiVerdict(provider, r) {
+    if (r && r.ok) return {ok: true, text: t('sv_ok')};
+    const A = root.TNAI;
+    if (!r || !A || !A.classify) return verdict(r);
+    let j = null;
+    try { j = await r.json(); } catch (e) { j = null; }
+    const c = A.classify(provider, r.status, j, Number(r.headers && r.headers.get && r.headers.get('retry-after')));
+    if (c.code === 'rate' || c.code === 'overloaded' || c.code === 'server') return {ok: true, text: t('sv_key_busy', r.status)};
+    return {ok: false, text: A.explain({code: c.code, provider}) || t('sv_bad', r.status)};
+  }
   const testers = {
     // through the shell's own TMDb call (the one the catalogue makes with the saved key): this page builds no address with a key
     tmdb: async () => {
@@ -246,14 +256,18 @@
         return {ok: false, text: m ? t('sv_bad', m[1]) : t('sv_net')};
       }
     },
-    gemini: safe(async (key) => verdict(await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {headers: {'x-goog-api-key': key}, credentials: 'omit'}))),
-    // 6.7: one tiny Messages call (Haiku, max_tokens 8); 200 = the key works, 401 = refused
+    // 6.7.1: an answer that is not 200 is explained with ai.js (billing, quota until midnight PT, busy = the key is fine);
+    // no 'AIza' prefix check - new AI Studio keys have another form
+    gemini: safe(async (key) => aiVerdict('gemini', await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {headers: {'x-goog-api-key': key}, credentials: 'omit'}))),
+    // 6.7: one tiny Messages call (max_tokens 16) to the model this page will use (auto -> Haiku)
     claude: safe(async (key) => {
+      const A = root.TNAI;
+      const model = A && A.pickClaude ? A.pickClaude({}) : 'claude-haiku-5-5';
       const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', credentials: 'omit',
         headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true'},
-        body: JSON.stringify({model: 'claude-haiku-5-5', max_tokens: 8, messages: [{role: 'user', content: 'Say OK'}]})});
+        body: JSON.stringify({model, max_tokens: 16, messages: [{role: 'user', content: 'Say OK'}]})});
       if (r.status === 401) return {ok: false, text: t('sv_cl_badkey')};
-      return verdict(r);
+      return aiVerdict('claude', r);
     }),
     yt: safe(async (key) => verdict(await fetch('https://www.googleapis.com/youtube/v3/videos?part=id&id=jNQXAC9IVRw', {headers: {'X-Goog-Api-Key': key}, credentials: 'omit'}))),
     os: safe(async (key) => verdict(await fetch('https://api.opensubtitles.com/api/v1/infos/formats',
@@ -385,7 +399,16 @@
       return s2;
     };
     sel(t('sv_ai_pick'), 'ai_provider', [['auto', 'sv_ai_auto'], ['gemini', 'sv_ai_gem'], ['claude', 'sv_ai_cl']], 'auto');
-    sel(t('sv_cl_model'), 'claude_model', [['claude-opus-5-5', 'sv_cl_opus'], ['claude-sonnet-5-5', 'sv_cl_sonnet'], ['claude-haiku-5-5', 'sv_cl_haiku']], 'claude-opus-5-5');
+    // 6.7.1: 'auto' added; a saved choice is kept, 'auto' only when nothing was saved
+    sel(t('sv_cl_model'), 'claude_model', [['auto', 'sv_cl_auto'], ['claude-opus-5-5', 'sv_cl_opus'], ['claude-sonnet-5-5', 'sv_cl_sonnet'], ['claude-haiku-5-5', 'sv_cl_haiku']], 'auto');
+    // 6.7.1: the usage meter of this browser (aiusage.js): tokens, an estimated cost, the share served from the cache
+    const use = el('p', 'hint'); use.dir = 'auto';
+    const U = root.TNAIUSAGE;
+    if (U) {
+      const s = U.summary();
+      use.textContent = s.tokens ? t('sv_usage', s.tokens.toLocaleString(), s.usd.toFixed(2), Math.round(s.cacheHit * 100)) : t('sv_usage_none');
+      r.body.append(use);
+    }
     const paint = () => {
       const g = !!(sval('gemini_key') || (synced || {}).gemini_key), c = !!(sval('claude_key') || (synced || {}).claude_key);
       r.setState(g || c ? 'on' : 'off', [g && 'Gemini', c && 'Claude'].filter(Boolean).join(' + ') || t('sv_unset'));
