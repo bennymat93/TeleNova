@@ -49,6 +49,11 @@
     ['bn:tg_api.id', TELE, 'api_id', 's', 'r'],
     ['bn:tg_api.hash', TELE, 'api_hash', 's', 'r'],
     ['bn:iptv_own', FILES, 'iptv.json', 'iptv', ''],
+    // 6.7.0: where to watch (watch.js / Kodi watchsvc.py): the same 4 keys, plain text, on every device
+    ['paid_on', NOVA, 'paid_on', 's', ''],
+    ['free_on', NOVA, 'free_on', 's', ''],
+    ['paid_hint', NOVA, 'paid_hint', 's', ''],
+    ['watchlist_x', NOVA, 'watchlist_x', 's', ''],
   ].map((r) => Object.freeze(r)));
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));

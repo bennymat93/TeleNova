@@ -166,6 +166,7 @@ def root():
                'special://home/addons/plugin.video.telescope/resources/icon.png', plot=T('d_tg_menu'))
     folder(T('history'), url(a='history'), icon('history'), plot=T('d_history'))
     folder(T('favourites'), url(a='favs'), icon('favourites'), plot=T('d_favourites'))
+    folder(_ws().s('w_watchlist'), url(a='watchlist'), icon('favourites'), plot=T('d_watchlist'))   # 6.7.0
     folder(_t(*SRC_TITLE), url(a='src_menu'), icon('libraries'), plot=T('d_src_menu'))
     folder('%s: %s' % (_users().s('title'), _users().current_name()), url(a='users'), 'DefaultUser.png', plot=_users().s('about'))
     folder(T('accounts'), url(a='accounts'), icon('accounts'), plot=T('d_accounts'))
@@ -396,8 +397,17 @@ def tvradio():
     end(cache=False, title=T('tv'))
 
 
+def _ws():
+    return __import__('resources.lib.watchsvc', fromlist=['x'])
+
+
 def _fav_ctx(kind, item_id, label, extra=''):
-    return [(T('add_fav'), 'RunPlugin(%s)' % url(a='fav_add', kind=kind, id=item_id, label=label, extra=extra))]
+    ctx = [(T('add_fav'), 'RunPlugin(%s)' % url(a='fav_add', kind=kind, id=item_id, label=label, extra=extra))]
+    if kind in ('movie', 'series'):                         # 6.7.0: where to watch (legal sources) + my list
+        k = 'movie' if kind == 'movie' else 'tv'
+        ctx.append((_ws().s('where'), 'Container.Update(%s)' % url(a='w_where', kind=k, id=item_id, title=label)))
+        ctx.append((_ws().s('w_wl_add'), 'RunPlugin(%s)' % url(a='wl_add', kind=k, id=item_id, title=label)))
+    return ctx
 
 
 def media_item(m, it, d=None):
@@ -803,6 +813,13 @@ def router(p):
         'sync_screen': lambda: __import__('resources.lib.sync_ui', fromlist=['x']).screen(),      # 6.5.1
         'tv_root': lambda: iptv.menu(HANDLE, url, folder, end_as(T('tv'))),
         'tv_do': lambda: iptv.action(p['do']),
+        'tv_il': lambda: _ws().il_lineup(HANDLE, url, iptv.pvr_channels()),                       # 6.7.0
+        'tv_catchup': lambda: _ws().catchup(HANDLE, url),
+        'w_where': lambda: _ws().where(HANDLE, url, p.get('kind', 'movie'), p['id'], p.get('title', '')),
+        'w_open': lambda: _ws().open_app(p['g'], p['k'], p.get('t', '')),
+        'watchlist': lambda: _ws().watchlist(HANDLE, url),
+        'wl_add': lambda: _ws().wl_change(True, p.get('kind', 'movie'), p['id'], p.get('title', '')),
+        'wl_rm': lambda: _ws().wl_change(False, p.get('kind', 'movie'), p['id']),
         'tv_list': lambda: iptv.channel_list(HANDLE, p.get('group'), p.get('gname'), p.get('w') == '1'),
         'tv_play': lambda: iptv.play_channel(p['id']),
         'tv_countries': lambda: iptv.countries_list(HANDLE, url),
@@ -877,7 +894,7 @@ def router(p):
     simple[a]()
 
 
-ACTIONS = {'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
+ACTIONS = {'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy'}
 

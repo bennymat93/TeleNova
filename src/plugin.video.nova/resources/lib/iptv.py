@@ -960,6 +960,9 @@ def menu(handle, url, folder, end):
         if g['channelgroupid'] != all_id:
             folder('   ' + T('grp_' + g['label'].lower()) if ('grp_' + g['label'].lower()) in GROUP_KEYS else '   ' + g['label'],
                    url(a='tv_list', group=g['channelgroupid']), 'DefaultTVShows.png')
+    from . import watchsvc                                              # 6.7.0
+    folder(watchsvc.s('il_lineup'), url(a='tv_il'), 'DefaultTVShows.png')
+    folder(watchsvc.s('catchup'), url(a='tv_catchup'), 'DefaultTVShows.png')
     _action_item(handle, T('guide'), url(a='tv_do', do='guide'), 'DefaultPVRGuide.png')
     if xbmc.getCondVisibility('System.HasAddon(plugin.video.idanplus)'):
         folder(T('israeli_tv'), 'plugin://plugin.video.idanplus/', 'DefaultTVShows.png')
@@ -1254,6 +1257,11 @@ def channel_list(handle, group=None, gname=None, widget=False):
         _refresh_row(handle)
     xbmcplugin.setContent(handle, 'videos')
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
+
+
+def pvr_channels():
+    """every TV channel Kodi's PVR holds (label, channelid, thumbnail) - 6.7.0 Israeli line-up"""
+    return _rpc('PVR.GetChannels', channelgroupid='alltv', properties=['thumbnail']).get('result', {}).get('channels', [])
 
 
 def play_channel(cid):

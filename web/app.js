@@ -403,6 +403,11 @@ const ADULT = '(naturis* OR nudis* OR nude OR nudity OR erot* OR porn* OR sex OR
 // same list as the add-on's '@soviet' (exact subject phrases: loose words pulled in war documentaries)
 const SOVIET = '(' + ['Soviet film', 'Soviet films', 'Soviet cinema', 'Soviet movie', 'Soviet animation', 'советский фильм', 'советское кино']
   .map((s) => `subject:("${s}")`).concat(['мосфильм', 'ленфильм', 'Mosfilm', 'Lenfilm', 'союзмультфильм', 'Soyuzmultfilm'].map((s) => `subject:(${s})`)).join(' OR ') + ')';
+// 6.7.0: an Internet Archive item plays here only when its licenseurl is Public Domain / Creative Commons, or it is in a curated
+// public-domain collection (the same rule as watch.js archiveKeep and the add-on's ia.py; t_watch.js checks they agree)
+const IA_PD = [];                                   // curated PD collections: none confirmed yet (ia.py CURATED_PD)
+const iaOpen = (d, col) => /^https?:\/\/(www\.)?creativecommons\.org\/(publicdomain\/(zero|mark)\/|licenses\/)/i.test(String([].concat((d && d.licenseurl) || '')[0] || '').trim()) ||
+  [].concat((d && d.collection) || [], col || []).some((c) => IA_PD.includes(String(c)));
 const SORTS = {popular: 'downloads desc', top: 'avg_rating desc', new: 'addeddate desc'};
 async function archive({q = '', collection = 'feature_films', subject = '', rows = 40, sort = 'popular', decade = '', language = ''} = {}) {
   q = q.replace(/[:()[\]{}"^~*?\\/!+-]/g, ' ').trim();
@@ -411,10 +416,10 @@ async function archive({q = '', collection = 'feature_films', subject = '', rows
                 (sort === 'top' ? ' AND num_reviews:[3 TO 100000]' : '');      // "top rated" needs a few reviews to mean anything
   const qs = new URLSearchParams({q: `${what}${extra} AND mediatype:movies AND NOT subject:${ADULT} AND NOT title:${ADULT}`, rows, output: 'json'});
   qs.append('sort[]', SORTS[sort] || SORTS.popular);
-  ['identifier', 'title', 'year'].forEach((f) => qs.append('fl[]', f));
+  ['identifier', 'title', 'year', 'licenseurl', 'collection'].forEach((f) => qs.append('fl[]', f));
   return fetchT('https://archive.org/advancedsearch.php?' + qs, null, 15000, async (r) => {
     if (!r.ok) throw new Error('archive ' + r.status);
-    return (await r.json()).response.docs;
+    return (await r.json()).response.docs.filter((d) => iaOpen(d, collection));   // 6.7.0: PD / CC only (watch.js archiveKeep)
   });
 }
 // 'tn' is the build's own Israeli table (channels_il.json, made from livefail.py by src/qa/web/gen_channels.py)
@@ -1610,7 +1615,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.6.4.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.7.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -1639,6 +1644,7 @@ async function pageTitle(arg, ctx) {
     return;
   }
   await loadModule('sources').catch(() => {});
+  await loadModule('watch').catch(() => {});        // 6.7.0: watchlist + where to watch (its title action)
   if (!ctx.current()) return;
   loadModule('player').catch(() => {});          // (not awaited: the viewer is one press from playing)
   ensureHls();
@@ -2169,6 +2175,7 @@ const MODULES = {
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
+  watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;

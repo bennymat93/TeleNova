@@ -149,13 +149,22 @@
     const kept = rows.filter((r) => !h.has(kindOf(r)));
     return kept.length ? kept : rows;
   }
+  const CLASS_SUB = {live: 0, yt: 0.3, archive: 0.6};
+  function classRank(r) {
+    if (!r) return 0;
+    if (r.kind === 'app' || r.badge === 'app') return 1;
+    if (r.badge === 'info') return 2;
+    return r.badge && r.badge in CLASS_SUB ? CLASS_SUB[r.badge] : 0;
+  }
   function sortRows(rows, langPref) {
     const pref = langPref || '';
     const has = (r) => (pref && String(r.lang || '').split(',').includes(pref) ? 1 : 0);
     const q = (r) => (r.quality > 1080 ? 900 : r.quality || 0);
     rows.forEach((r) => rec(r, pref));               // every row carries its number, whatever the comparisons needed
     // 5.1: best recommendation first; the old order only settles a draw
-    return rows.slice().sort((a, b) => probeRank(a) - probeRank(b) || rec(b, pref) - rec(a, pref) || (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) ||
+    // 6.7.0: the class goes first (play < app < info, watch.js rankOf); a row without a badge is play (0), so the
+    // existing sources keep exactly the order they had (Array.sort is stable)
+    return rows.slice().sort((a, b) => classRank(a) - classRank(b) || probeRank(a) - probeRank(b) || rec(b, pref) - rec(a, pref) || (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) ||
       has(b) - has(a) || q(b) - q(a) || (b.seeds || 0) - (a.seeds || 0) || (Number(b.size) || 0) - (Number(a.size) || 0));
   }
   // hints.merge_same_files / Finder.union_dedup: the same release (name without punctuation, size within 1 %) is one
@@ -271,7 +280,7 @@
     return null;
   }
   const seCode = (s, e) => 'S' + pad2(s) + 'E' + pad2(e);
-  const pure = {streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -644,7 +653,7 @@
     return `<b dir="auto">${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(ST[r.status] || 'src_direct'))}</span>` +
       `<span class="src_meta">${bits}</span>`;
   }
-  const playable = (r) => !!(r.tg || r.url || r.yt || r.hash || r.open || r.ext);
+  const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.hash || r.open || r.ext);
   function rowEl(r, q, ctx) {
     const b = document.createElement('button');
     b.className = 'src_row' + (r.dead || (r.probe && r.probe.ok === false) ? ' dead' : '');
@@ -659,6 +668,12 @@
     ctx = ctx || {};
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
+    // 6.7.0: an APP row (official app / site of a service) never reaches the player
+    if (r.kind === 'app') {
+      const w = await TN.provider('watch').catch(() => null);
+      if (w && r.svc) w.openApp(r.svc, q && q.title); else if (r.ext) window.open(r.ext, '_blank', 'noopener');
+      return;
+    }
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
     if (r.yt) {                                   // a YouTube page is not a file: it plays in the YouTube player
       if (typeof r.open === 'function') return r.open();

@@ -239,6 +239,9 @@ STRINGS = {
     'd_years': ('בחירה לפי שנת יציאה.', 'Pick by year of release.', 'Выбор по году выхода.'),
     'd_kukhnya': ('הסדרה הרוסית "קוכניה" (המטבח) - כל העונות.', 'The Russian series "Kukhnya" (Kitchen) - every season.',
                   'Сериал «Кухня» - все сезоны.'),
+    'd_watchlist': ('כותרים ששמרת, ואיפה כל אחד זמין: מנגן כאן או נפתח באפליקציה הרשמית.',
+                    'Titles you saved and where each one is: plays here or opens in the official app.',
+                    'Сохранённые фильмы и где их смотреть: здесь или в официальном приложении.'),
 }
 _LANG_INDEX = {'he': 0, 'en': 1, 'ru': 2}
 

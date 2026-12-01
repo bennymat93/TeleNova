@@ -47,6 +47,37 @@ def search(q, rows=30):
         return []
 
 
+# 6.7.0: "plays here" only for items whose licence is public domain or Creative Commons. A collection alone
+# (feature_films, moviesandfilms, classic_tv) is not enough - anyone can upload there. CURATED_PD is for collections
+# a builder has confirmed as public domain; it stays empty until one is confirmed.
+CURATED_PD = ()
+_FREE_LICENCE = re.compile(r'^https?://(www\.)?creativecommons\.org/(publicdomain/(zero|mark)/|licenses/)', re.I)
+
+
+def pd_or_cc(licenseurl, collections=()):
+    v = licenseurl[0] if isinstance(licenseurl, list) and licenseurl else licenseurl
+    if isinstance(v, str) and _FREE_LICENCE.match(v.strip()):
+        return True
+    cols = collections if isinstance(collections, list) else [collections]
+    return any(c in CURATED_PD for c in cols if isinstance(c, str))
+
+
+def licensed(docs):
+    return [x for x in docs if pd_or_cc(x.get('licenseurl'), x.get('collection') or ())]
+
+
+def search_licensed(q, rows=30, get=None):
+    """like search(), but only PD / CC items (the PLAY rows of "where to watch")"""
+    try:
+        d = (get or _get)('/advancedsearch.php', q=query(q), rows=rows, output='json',
+                          **{'fl[]': ['identifier', 'title', 'year', 'licenseurl', 'collection'], 'sort[]': 'downloads desc'})
+        docs = licensed(d['response']['docs'])
+        return [{'id': x['identifier'], 'title': x.get('title') if isinstance(x.get('title'), str) else x['identifier'],
+                 'year': str(x.get('year') or ''), 'license': x.get('licenseurl')} for x in docs]
+    except Exception:
+        return []
+
+
 def files(identifier):
     """one playable file per title: prefer h.264 mp4, then any other video format"""
     try:
