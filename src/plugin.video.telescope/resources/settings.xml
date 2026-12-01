@@ -18,6 +18,9 @@
     <category label="32020">
         <setting id="gemini_key" type="text" label="32021" default="" option="hidden"/>
         <setting id="gemini_model" type="text" label="32022" default=""/>
+        <setting id="claude_key" type="text" label="32026" default="" option="hidden"/>
+        <setting id="claude_model" type="labelenum" label="32027" values="claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="claude-opus-5-5"/>
+        <setting id="ai_provider" type="labelenum" label="32028" values="auto|gemini|claude" default="auto"/>
         <setting id="ai_aliases" type="bool" label="32023" default="true"/>
         <setting id="ai_verify" type="bool" label="32024" default="true"/>
         <setting id="ai_verify_all" type="bool" label="32025" default="false"/>

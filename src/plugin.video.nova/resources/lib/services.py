@@ -89,6 +89,9 @@ ABOUT = {
     'gemini': ('Gemini AI (מפתח חינמי): שמות חלופיים לחיפוש, אימות תוצאות, תרגום וזיהוי כתוביות צרובות.',
                'Gemini AI (free key): search aliases, result checks, translation, burned-in subtitle detection.',
                'Gemini AI (бесплатный ключ): варианты названий, проверка результатов, перевод.'),
+    'claude': ('Claude AI (מפתח בתשלום): תרגום כתוביות בזמן אמת, ונפילה כש-Gemini נכשל. לא שומע קול.',
+               'Claude AI (paid key): real-time subtitle translation, and the fall-back when Gemini fails. Cannot hear audio.',
+               'Claude AI (платный ключ): перевод субтитров в реальном времени и замена при сбое Gemini. Не слышит звук.'),
     'tmdb': ('TMDb: קטלוג הסרטים והסדרות. יש מפתח מובנה; מפתח אישי הוא אופציונלי.',
              'TMDb: the film and series catalogue. A key is built in; your own key is optional.',
              'TMDb: каталог фильмов и сериалов. Ключ встроен; свой ключ необязателен.'),
@@ -114,6 +117,7 @@ ROWS = [
     ('sub_yify', 'YIFY', 'g_subs', None),
     ('server', 'AI Subtitle Server', 'g_subs', None),
     ('gemini', 'Gemini AI', 'g_ai', 'gemini'),
+    ('claude', 'Claude AI', 'g_ai', 'claude'),
     ('tmdb', 'TMDb', 'g_ai', 'tmdb'),
     ('iptv', 'IPTV (M3U + EPG)', 'g_tv', None),
     ('gdrive', 'Google Drive', 'g_tv', 'gdrive'),
@@ -182,12 +186,12 @@ def services_state(f):
     out['bots'] = ('on', '') if g('bot_request', True) else ('off', '')
     n = g('stremio_count', 0)
     out['stremio'] = ('on', str(n)) if n else ('off', '')
-    for k in ('gemini', 'tmdb', 'server', 'iptv', 'gdrive'):
+    for k in ('gemini', 'claude', 'tmdb', 'server', 'iptv', 'gdrive'):
         ok, detail = g(k + '_check') or (None, '')
         if ok:
             out[k] = ('on', detail)
         elif ok is None:
-            out[k] = ({'gemini': 'key', 'tmdb': 'key', 'server': 'setup', 'iptv': 'setup', 'gdrive': 'off'}[k], detail)
+            out[k] = ({'gemini': 'key', 'claude': 'key', 'tmdb': 'key', 'server': 'setup', 'iptv': 'setup', 'gdrive': 'off'}[k], detail)
         else:
             out[k] = ('error', detail)
     return out
@@ -275,7 +279,7 @@ def facts(deep=True):
             jobs['st'] = svc('stremthru', 'st_check')
         if f['os_enabled'] and f['os_key']:
             jobs['os'] = svc('opensubs', 'os_check')
-    for k in ('gemini', 'tmdb', 'server', 'iptv', 'gdrive'):
+    for k in ('gemini', 'claude', 'tmdb', 'server', 'iptv', 'gdrive'):
         jobs[k] = acc(k)
     threads = [threading.Thread(target=j, daemon=True) for j in jobs.values()]
     for t in threads:
@@ -421,7 +425,7 @@ def action(key):
         opts.append((s('disconnect') if (f.get('rd') or {}).get('logged_in') else s('connect'), 'rd_account'))
     if key == 'ktuvit_own':
         opts.append((s('connect'), 'kt_login'))
-    if key in ('gemini', 'tmdb', 'opensubs'):
+    if key in ('gemini', 'claude', 'tmdb', 'opensubs'):
         opts.append((s('enter_key'), 'enter_key'))
     if key == 'server':
         opts.append((s('address'), 'address'))

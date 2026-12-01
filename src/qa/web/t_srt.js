@@ -120,19 +120,73 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   // ---- Gemini translation with a mocked fetch (no key -> clear error)
   await assert.rejects(S.translate(srt, 'he'), /Gemini|subs_need_key/);
   ok('translate without a key fails with a clear message');
-  S._geminiKey = () => 'TESTKEY';
+  const AI = require(path.join(WEB, 'ai.js'));
+  AI._cfg = (k) => ({gemini_key: 'TESTKEY'})[k] || '';
   const realFetch = globalThis.fetch;
   let seen = null;
   globalThis.fetch = async (url, o) => {
     seen = {url, key: o.headers['x-goog-api-key']};
-    const lines = JSON.parse(JSON.parse(o.body).contents[0].parts[0].text.split('\n').slice(1).join('\n'));
-    return new Response(JSON.stringify({candidates: [{content: {parts: [{text: JSON.stringify({lines: lines.map((l) => 'HE:' + l)})}]}}]}));
+    const user = JSON.parse(o.body).contents[0].parts[0].text;
+    return new Response(JSON.stringify({candidates: [{content: {parts: [{text: user.split('\n').map((l) => l.replace('|', '|HE:')).join('\n')}]}}]}));
   };
   const tv = await S.translate(srt, 'he');
   globalThis.fetch = realFetch;
   assert.ok(!seen.url.includes('TESTKEY') && seen.key === 'TESTKEY', 'key only in a header');
   assert.deepStrictEqual(T.parse(tv).map((c) => c.text), ['HE:Hello &amp; <i>you</i>', 'HE:Line A\nLine B']);
-  ok('Gemini translation (mocked) -> VTT, key in header only');
+  ok('AI translation (Gemini, mocked) -> VTT, key in header only, numbered lines, line breaks kept');
+
+  // ---- 6.7 real-time scheduler (S._liveCore): first batch from the playback position, 180 s window, seek, cache
+  {
+    const cues = [];
+    for (let i = 0; i < 400; i++) cues.push({start: i * 4, end: i * 4 + 3, text: 'L' + i});
+    let pos = 600;                                    // playback at 10:00 -> cue 150
+    const sent = [], added = {};
+    const waits = [];
+    const core = S._liveCore({cues, now: () => pos, add: (i, x) => { added[i] = x; },
+      translate: (lines, f) => { sent.push({lines, fast: f.fast}); return new Promise((r) => waits.push(() => r(lines.map((l) => 'T' + l)))); }});
+    core.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(sent.length, 2, 'two batches in flight from the start');
+    assert.ok(!sent[1].fast && sent[1].lines.length === 30 && sent[1].lines[0] === 'L166', 'the second: the rest of the 3-minute window, the chosen model');
+    assert.strictEqual(sent[0].lines[0], 'L150', 'the first batch starts at the playback position');
+    assert.ok(sent[0].fast && sent[0].lines.length <= 20 && sent[0].lines.length === 16, 'first batch: small (the next 60 s), fast model');
+    waits.shift()();
+    await core.firstDone;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(added[150], 'TL150');
+    assert.strictEqual(core.busy, 1, 'the window is all asked for: nothing more until playback moves');
+    assert.ok(sent.slice(1).every((b) => b.lines.length <= 40 && !b.fast), 'then batches of 40, the chosen model');
+    while (waits.length) { waits.shift()(); await new Promise((r) => setTimeout(r, 0)); }
+    const maxI = Math.max(...Object.keys(added).map(Number));
+    assert.ok(cues[maxI].start <= pos + 180 && !added[Math.floor((pos + 181) / 4) + 1], 'stops when 3 minutes ahead are ready: ' + maxI);
+    const before = sent.length;
+    pos = 60; core.seek();                            // seek back: from the new position
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(sent[before].lines[0], 'L15', 'a seek re-prioritises from the new position');
+    while (waits.length) { waits.shift()(); await new Promise((r) => setTimeout(r, 0)); }
+    const all = [].concat(...sent.map((b) => b.lines));
+    assert.strictEqual(new Set(all).size, all.length, 'no line is sent twice');
+    // the device cache: lines already done are not sent again
+    const sent2 = [];
+    const core2 = S._liveCore({cues, now: () => 600, done: core.done, translate: (lines) => { sent2.push(lines); return Promise.resolve(lines); }});
+    core2.tick();
+    await core2.firstDone;
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(![].concat(...sent2).some((l) => Number(l.slice(1)) < 196 && Number(l.slice(1)) >= 150), 'cached lines are not sent again');
+    ok('real-time scheduler: playback position first, 180 s window, seek, cache');
+    // a slow first batch: the fast model for prefetch while the lead is short
+    let tnow = 0, pos3 = 0;
+    const sent3 = [];
+    const core3 = S._liveCore({cues, now: () => pos3, clock: () => tnow, translate: (lines, f) => { sent3.push(f.fast); tnow += 7000; return Promise.resolve(lines); }});
+    core3.tick();
+    await core3.firstDone;
+    await new Promise((r) => setTimeout(r, 0));
+    const k = sent3.length;
+    pos3 = 170; core3.tick();                         // playback moves on: the lead is short
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(sent3.length > k && sent3[k] === true, 'a first batch slower than 6 s -> the fast model for prefetch: ' + sent3);
+    ok('real-time: slow first batch switches prefetch to the fast model');
+  }
 
   console.log(`all ${n} passed`);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -45,8 +45,8 @@
       tgm_set_bots: 'לשאול בוטים בחיפוש מקורות', tgm_set_bots_hint: 'רק בוטים שסימנתם "לשאול תמיד". כבוי = שום חיפוש לא כותב לאף בוט.',
       tgm_set_auto: 'לשאול גם בוטים שכבר שלחו סרטים', tgm_set_auto_hint: 'בוטים שבצ\'אט שלהם כבר יש קובצי וידאו נשאלים גם בלי שסומנו.',
       tgm_set_autojoin: 'להצטרף לערוץ שבוט דורש', tgm_set_autojoin_hint: 'כשבוט מבקש להצטרף לערוץ לפני שהוא שולח קובץ - להצטרף אוטומטית (במצב שקט).',
-      tgm_on: 'פועל', tgm_off: 'כבוי', tgm_ai_key: 'מפתח Gemini', tgm_ai_key_ph: 'הדביקו כאן מפתח Gemini API', tgm_save: 'שמירה', tgm_saved_ok: 'נשמר.',
-      tgm_ai_key_hint: 'המפתח נשמר בדפדפן הזה בלבד ונשלח רק לגוגל.', tgm_chat_gone: 'הצ\'אט לא נמצא. ייתכן שהחשבון כבר לא חבר בו.'},
+      tgm_on: 'פועל', tgm_off: 'כבוי', tgm_ai_key: 'מפתח Gemini או Claude', tgm_ai_key_ph: 'הדביקו כאן מפתח Gemini או Claude (sk-ant-…)', tgm_save: 'שמירה', tgm_saved_ok: 'נשמר.',
+      tgm_ai_key_hint: 'המפתח נשמר בדפדפן הזה בלבד ונשלח רק לספק שלו (Google או Anthropic).', tgm_chat_gone: 'הצ\'אט לא נמצא. ייתכן שהחשבון כבר לא חבר בו.'},
     en: {tgm_title: 'Telegram', tgm_movies: 'Movies', tgm_tv: 'TV shows', tgm_heb: 'Israeli', tgm_rus: 'Russian', tgm_kids: 'Kids',
       tgm_chiko: 'Chiko Media', tgm_chats: 'My chats', tgm_find: 'Search Telegram files', tgm_ai: 'Smart search (AI)', tgm_account: 'Account',
       tgm_discover: 'Discover channels', tgm_join: 'Join by link', tgm_join_ph: 't.me/... or @name', tgm_joined: 'Joined.', tgm_leave: 'Leave',
@@ -76,8 +76,8 @@
       tgm_set_bots: 'Ask bots during a source search', tgm_set_bots_hint: 'Only bots you marked "Always ask". Off = no search ever writes to a bot.',
       tgm_set_auto: 'Also ask bots that already sent films', tgm_set_auto_hint: 'Bots whose chat already holds video files are asked without being marked.',
       tgm_set_autojoin: 'Join a channel a bot demands', tgm_set_autojoin_hint: 'When a bot asks to join a channel before it sends a file - join automatically (in quiet mode).',
-      tgm_on: 'On', tgm_off: 'Off', tgm_ai_key: 'Gemini key', tgm_ai_key_ph: 'Paste a Gemini API key here', tgm_save: 'Save', tgm_saved_ok: 'Saved.',
-      tgm_ai_key_hint: 'The key is kept in this browser only and is sent to Google only.', tgm_chat_gone: 'The chat was not found. The account may no longer be in it.'},
+      tgm_on: 'On', tgm_off: 'Off', tgm_ai_key: 'Gemini or Claude key', tgm_ai_key_ph: 'Paste a Gemini or Claude (sk-ant-…) API key here', tgm_save: 'Save', tgm_saved_ok: 'Saved.',
+      tgm_ai_key_hint: 'The key is kept in this browser only and is sent only to its provider (Google or Anthropic).', tgm_chat_gone: 'The chat was not found. The account may no longer be in it.'},
     ru: {tgm_title: 'Telegram', tgm_movies: 'Фильмы', tgm_tv: 'Сериалы', tgm_heb: 'Израильское', tgm_rus: 'Русское', tgm_kids: 'Детям',
       tgm_chiko: 'Chiko Media', tgm_chats: 'Мои чаты', tgm_find: 'Поиск файлов в Telegram', tgm_ai: 'Умный поиск (AI)', tgm_account: 'Аккаунт',
       tgm_discover: 'Поиск каналов', tgm_join: 'Вступить по ссылке', tgm_join_ph: 't.me/... или @имя', tgm_joined: 'Вы вступили.', tgm_leave: 'Выйти',
@@ -107,8 +107,8 @@
       tgm_set_bots: 'Спрашивать ботов при поиске источников', tgm_set_bots_hint: 'Только ботов с отметкой «Спрашивать всегда». Выкл. = поиск никогда не пишет ботам.',
       tgm_set_auto: 'Спрашивать и ботов, уже присылавших фильмы', tgm_set_auto_hint: 'Боты, в чате с которыми уже есть видео, опрашиваются без отметки.',
       tgm_set_autojoin: 'Вступать в канал по требованию бота', tgm_set_autojoin_hint: 'Если бот просит вступить в канал, прежде чем прислать файл, - вступать автоматически (в тихом режиме).',
-      tgm_on: 'Вкл.', tgm_off: 'Выкл.', tgm_ai_key: 'Ключ Gemini', tgm_ai_key_ph: 'Вставьте ключ Gemini API', tgm_save: 'Сохранить', tgm_saved_ok: 'Сохранено.',
-      tgm_ai_key_hint: 'Ключ хранится только в этом браузере и отправляется только в Google.', tgm_chat_gone: 'Чат не найден. Возможно, аккаунт в нём больше не состоит.'},
+      tgm_on: 'Вкл.', tgm_off: 'Выкл.', tgm_ai_key: 'Ключ Gemini или Claude', tgm_ai_key_ph: 'Вставьте ключ API Gemini или Claude (sk-ant-…)', tgm_save: 'Сохранить', tgm_saved_ok: 'Сохранено.',
+      tgm_ai_key_hint: 'Ключ хранится только в этом браузере и отправляется только своему провайдеру (Google или Anthropic).', tgm_chat_gone: 'Чат не найден. Возможно, аккаунт в нём больше не состоит.'},
   });
   const t = TN.t, esc = TN.esc;
   // router.py DISCOVER_PRESETS
@@ -478,7 +478,7 @@
       const f = document.createElement('form');
       f.className = 'tgm-form';
       f.innerHTML = `<input type="password" dir="ltr" autocomplete="off" placeholder="${esc(t('tgm_ai_key_ph'))}" aria-label="${esc(t('tgm_ai_key'))}"><button class="btn" type="submit">${esc(t('tgm_save'))}</button><span class="hint" role="status"></span>`;
-      f.onsubmit = (e) => { e.preventDefault(); const k = f.firstChild.value.trim(); if (!k) return; TN.settings.set('gemini_key', k); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
+      f.onsubmit = (e) => { e.preventDefault(); const k = f.firstChild.value.trim(); if (!k) return; TN.settings.set(/^sk-ant-/.test(k) ? 'claude_key' : 'gemini_key', k); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
       TN.view().append(f, el('p', 'hint', t('tgm_ai_key_hint')));
     };
     if (!S.geminiKey()) { note('msg', t('tgs_no_ai')); keyForm(); return; }
@@ -486,7 +486,7 @@
     if (!p.q) return;
     const st = note('hint', t('tgm_loading'));
     let items;
-    try { items = await S.aiTitles(p.q); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = errText(e); if (e.code === 'no_key' || /Gemini 4\d\d/.test(errText(e))) keyForm(); } return; }
+    try { items = await S.aiTitles(p.q); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = errText(e); if (e.code === 'no_key' || /(Gemini|Claude)[^|]*4\d\d|refused|נדחה|отклонён/.test(errText(e))) keyForm(); } return; }
     if (!ctx.current()) return;
     st.textContent = items.length ? '' : t('tgm_none');
     const g = grid(t('tgm_ai'), items.length);

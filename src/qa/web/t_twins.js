@@ -15,8 +15,8 @@ const eq = (a, b, what) => ok(SD.canon(a) === SD.canon(b), what + ': ' + SD.cano
 const NOVA = TW.NOVA, TELE = TW.TELE;
 
 // ---- the table
-eq(B.TWINS, [['tmdb', 'tmdb_key', 's'], ['gemini_key', 'gemini_key', 's'], ['subs_os_key', 'os_key', 's'], ['stremthru_url', 'st_url', 's'],
-  ['stremthru_on', 'st_enabled', 'b'], ['telegram_quiet', 'tg_quiet', 'b'], ['tgsearch_bots', 'bot_request', 'b']], 'the .tncfg list is unchanged');
+eq(B.TWINS, [['tmdb', 'tmdb_key', 's'], ['gemini_key', 'gemini_key', 's'], ['claude_key', 'claude_key', 's'], ['subs_os_key', 'os_key', 's'], ['stremthru_url', 'st_url', 's'],
+  ['stremthru_on', 'st_enabled', 'b'], ['telegram_quiet', 'tg_quiet', 'b'], ['tgsearch_bots', 'bot_request', 'b']], 'the .tncfg list: the old rows + the Claude key (6.7) next to the Gemini key');
 for (const r of TW.TWINS) {
   ok(r.length === 5 && TW.CODECS[r[3]] || r[3] === 'iptv', 'row shape ' + r.join('|'));
   ok(!TW.SESSION_RX.test(r[0]) && !TW.SESSION_RX.test(r[2]), 'no session in the table ' + r[0]);
@@ -226,6 +226,37 @@ const account = () => ({v: 2, users: [{id: 'u1', name: '', created: 1, renamed: 
     s3.doc = s1.doc;
     const r = await WS.cycle(s3, 1300);
     ok(r.locked && s3.cfg.gemini_key === 'MINE' && !SD.canon(s3.doc).includes('"MINE"'), 'P2: without it: locked, its own key stays here');
+  }
+  // 6.7: the Claude key is treated exactly like the Gemini key: mirrored to both add-ons, sealed, read by the page
+  {
+    const tw = TW.TWINS.filter((r) => r[0] === 'claude_key').map((r) => [r[1], r[2], r[3], r[4]]);
+    eq(tw, [[TELE, 'claude_key', 's', 't'], [NOVA, 'claude_key', 's', 'm']], '6.7: claude_key twins = the gemini_key twins');
+    ok(TW.TWINS.some((r) => r[0] === 'claude_model' && r[1] === TELE) && TW.TWINS.some((r) => r[0] === 'ai_provider' && r[1] === TELE), '6.7: claude_model / ai_provider twins');
+    const c1 = browser({claude_key: 'SEALED-C'}, {});
+    c1.doc = account();
+    c1.passphrase = () => 'owner words';
+    await WS.cycle(c1, 1000);
+    c1.cfg.claude_key = 'SEALED-C2';
+    await WS.cycle(c1, 1100);
+    ok(!SD.canon(c1.doc).includes('SEALED-C2') && SD.get(c1.doc, 'secrets'), '6.7: the Claude key never travels in plain text (sealed)');
+    const c2 = browser({}, {});
+    c2.doc = c1.doc;
+    c2.passphrase = () => 'owner words';
+    await WS.cycle(c2, 1200);
+    eq(c2.cfg.claude_key, 'SEALED-C2', '6.7: another browser with the passphrase gets the Claude key');
+    const c3 = browser({}, {});
+    const d3 = account(); d3.settings[NOVA].claude_key = ['OLD', 10];
+    c3.doc = d3;
+    await WS.cycle(c3, 2900);
+    Object.assign(c3.cfg, {claude_key: 'NEW-C', claude_model: 'claude-haiku-5-5', ai_provider: 'claude'});
+    await WS.cycle(c3, 3000);
+    eq([S(c3.sent, TELE, 'claude_key'), S(c3.sent, NOVA, 'claude_key')], [['NEW-C', 3000], ['NEW-C', 3000]], '6.7: Claude key mirrored to both add-ons, same stamp');
+    eq([S(c3.sent, TELE, 'claude_model'), S(c3.sent, TELE, 'ai_provider')], [['claude-haiku-5-5', 3000], ['claude', 3000]], '6.7: model and provider choice travel');
+    const d4 = account(); d4.settings[TELE].claude_key = ['ACCT-C', 90]; d4.settings[TELE].claude_model = ['claude-sonnet-5-5', 90];
+    const c4 = browser({}, {}); c4.doc = d4;
+    await WS.cycle(c4, 4000);
+    ok(c4.taken.claude_key === 'ACCT-C' && c4.taken.claude_model === 'claude-sonnet-5-5', '6.7: the page reads claude_key / claude_model of the account');
+    ok(B.SECRET_RX.test('claude_key') && B.SECRET_RX.test('gemini_key') && !B.SECRET_RX.test('claude_model'), '6.7: backup.js treats claude_key as a secret, like gemini_key');
   }
   // B3: a document of a later release is read only
   {

@@ -13,6 +13,9 @@
 //   (Telegram /tgstream/, blob:, ...) its sound is read through Web Audio.
 //   not possible                      a cross-origin file whose server refuses CORS, native HLS without MSE, the
 //                                     built-in MKV/HEVC engine (compat.js) - said plainly to the viewer.
+// 6.7: hearing is Gemini only (the Claude API takes text and images). A Claude key alone -> code 'noaudio' with a plain
+// message (the player then offers the real-time text path of subs.js); both keys and ai_provider = claude -> Gemini
+// hears (src), Claude translates the text (viaClaude), Gemini's own translation kept when Claude fails.
 // API: TNAISubs.start({video, hls, url, live, lang, title}, onState) -> Promise<{stop(), track}>; prime() from a tap.
 (function (G) {
   if (G.TNAISubs) return;
@@ -20,13 +23,16 @@
   const TX = {
     he: {wait: 'תרגום AI מהקול: מאזין…', working: 'תרגום AI מהקול פעיל', label: 'תרגום AI (מהקול)', nokey: 'כדי לתרגם מהקול צריך מפתח Gemini: חשבונות ושירותים ← Gemini.',
          cannot: 'אי אפשר לקרוא את הקול של הסרטון הזה (השרת שלו חוסם, או שהוא מתנגן בנגן המובנה). תרגום מכתוביות קיימות עדיין אפשרי.',
-         quota: 'מכסת Gemini החינמית התמלאה לרגע - ממשיך בעוד דקה.', prep: 'מכין תרגום מדויק… הסרטון ימשיך בעוד רגע', fail: 'תרגום AI מהקול נכשל: ', codec: 'הקול בערוץ הזה בפורמט ש-Gemini לא מקבל (AC3).'},
+         quota: 'מכסת Gemini החינמית התמלאה לרגע - ממשיך בעוד דקה.', prep: 'מכין תרגום מדויק… הסרטון ימשיך בעוד רגע', fail: 'תרגום AI מהקול נכשל: ', codec: 'הקול בערוץ הזה בפורמט ש-Gemini לא מקבל (AC3).',
+         noaudio: 'תרגום מהקול צריך מפתח Gemini (רק Gemini שומע). Claude מתרגם כתוביות טקסט - בחרו כתוביות באנגלית ו"תרגום AI".'},
     en: {wait: 'AI from the sound: listening…', working: 'AI translation from the sound is on', label: 'AI (from the sound)', nokey: 'Translating from the sound needs a Gemini key: Accounts & services > Gemini.',
          cannot: 'The sound of this video cannot be read (its server refuses, or it plays in the built-in engine). Translating an existing subtitle still works.',
-         quota: 'The free Gemini quota is full for the moment - going on in a minute.', prep: 'Preparing an exact translation… the video goes on in a moment', fail: 'AI from the sound failed: ', codec: 'This channel’s sound is in a format Gemini does not take (AC3).'},
+         quota: 'The free Gemini quota is full for the moment - going on in a minute.', prep: 'Preparing an exact translation… the video goes on in a moment', fail: 'AI from the sound failed: ', codec: 'This channel’s sound is in a format Gemini does not take (AC3).',
+         noaudio: 'Translating from the sound needs a Gemini key (only Gemini hears). Claude translates text subtitles - pick an English subtitle and "AI translation".'},
     ru: {wait: 'ИИ по звуку: слушаю…', working: 'Перевод ИИ по звуку включён', label: 'ИИ (по звуку)', nokey: 'Для перевода по звуку нужен ключ Gemini: Аккаунты и сервисы > Gemini.',
          cannot: 'Звук этого видео недоступен (сервер запрещает или видео идёт во встроенном плеере). Перевод готовых субтитров работает.',
-         quota: 'Бесплатная квота Gemini исчерпана - продолжу через минуту.', prep: 'Готовлю точный перевод… видео продолжится через мгновение', fail: 'Перевод ИИ по звуку не удался: ', codec: 'Звук канала в формате, который Gemini не принимает (AC3).'}
+         quota: 'Бесплатная квота Gemini исчерпана - продолжу через минуту.', prep: 'Готовлю точный перевод… видео продолжится через мгновение', fail: 'Перевод ИИ по звуку не удался: ', codec: 'Звук канала в формате, который Gemini не принимает (AC3).',
+         noaudio: 'Для перевода по звуку нужен ключ Gemini (слышит только Gemini). Claude переводит текстовые субтитры - выберите английские субтитры и «Перевод ИИ».'}
   };
   const tx = (k) => (TX[(TN && TN.lang && TN.lang()) || 'he'] || TX.en)[k];
   const LANG_NAME = {he: 'Hebrew', en: 'English', ru: 'Russian', ar: 'Arabic', fr: 'French', es: 'Spanish', de: 'German'};
@@ -241,17 +247,36 @@
       const cues = o && Array.isArray(o.cues) ? o.cues : Array.isArray(o) ? o : null;
       if (!cues) { last = new Error('Gemini: no cues'); continue; }
       const num = (x) => typeof x === 'number' ? x : /^\d+:\d+(\.\d+)?$/.test(String(x)) ? String(x).split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(x);
-      return cues.map((c) => ({s: num(c.s != null ? c.s : c.start), e: num(c.e != null ? c.e : c.end), t: String(c.t != null ? c.t : c.text || '').trim()}))
+      return cues.map((c) => ({s: num(c.s != null ? c.s : c.start), e: num(c.e != null ? c.e : c.end), t: String(c.t != null ? c.t : c.text || '').trim(), src: String(c.src || '').trim()}))
         .filter((c) => c.t && isFinite(c.s) && isFinite(c.e) && c.e > c.s);
     }
     throw last || new Error('Gemini');
+  }
+
+  // 6.7: both keys and the AI setting on Claude: Gemini hears (its transcription, src), Claude translates the text.
+  // Any failure keeps Gemini's own translation.
+  async function viaClaude(cues, lang, signal) {
+    const A = G.TNAI;
+    if (!A || A.pref() !== 'claude' || !A.order('text').includes('claude')) return cues;
+    const idx = cues.map((c, i) => (c.src ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) return cues;
+    try {
+      const tr = await A.translateLines(idx.map((i) => cues[i].src), lang, {fast: true, signal, strict: true});
+      idx.forEach((i, k) => { if (tr[k]) cues[i] = Object.assign({}, cues[i], {t: tr[k]}); });
+    } catch (e) { if (signal && signal.aborted) throw e; }
+    return cues;
   }
 
   // ------------------------------------------------------------ one run
   async function start(o, onState) {
     o = o || {};
     const say = (k, extra) => { try { onState && onState(k, extra); } catch (e) { /* the player is gone */ } };
-    if (!geminiKey()) { say('nokey', tx('nokey')); throw Object.assign(new Error('nokey'), {code: 'nokey'}); }
+    if (!geminiKey()) {
+      // 6.7: a Claude key alone cannot hear (the Claude API takes text and images): said plainly, the text path stays
+      const A = G.TNAI;
+      if (A && A.keys().claude) { say('noaudio', tx('noaudio')); throw Object.assign(new Error('noaudio'), {code: 'noaudio'}); }
+      say('nokey', tx('nokey')); throw Object.assign(new Error('nokey'), {code: 'nokey'});
+    }
     const v = o.video, lang = o.lang || (TN.lang && TN.lang()) || 'he';
     const track = v.addTextTrack('subtitles', tx('label'), lang);
     for (const t of Array.from(v.textTracks)) if (t !== track && t.mode === 'showing') t.mode = 'disabled';
@@ -287,7 +312,7 @@
         if (Date.now() < pausedUntil) { setTimeout(pump, pausedUntil - Date.now() + 50); return; }
         const ch = queue.shift();
         busy++;
-        Promise.all([gemini(ch.bytes, ch.mime, {lang, title: o.title, prev: prev.slice(-3)}, ctl.signal),
+        Promise.all([gemini(ch.bytes, ch.mime, {lang, title: o.title, prev: prev.slice(-3)}, ctl.signal).then((cs) => viaClaude(cs, lang, ctl.signal)),
           ch.segs ? Promise.resolve(ch.segs) : decodeMono(ch.bytes).then((d) => d ? speechSegs(d.x, d.sr) : [])]).then(([cues, segs]) => {
           fails = 0;
           for (const c of align(cues, segs || [], ch.dur)) addCue(ch.start + c.s, ch.start + c.e, c.t);
@@ -478,5 +503,5 @@
     return {stop, track, how, _queue: queue};
   }
 
-  G.TNAISubs = {start, prime, tsAudio, packedAudio, wav, speechSegs, silenceCut, adtsFrames, align, _gemini: gemini};
+  G.TNAISubs = {start, prime, tsAudio, packedAudio, wav, speechSegs, silenceCut, adtsFrames, align, _gemini: gemini, _viaClaude: viaClaude, TX};
 })(self);

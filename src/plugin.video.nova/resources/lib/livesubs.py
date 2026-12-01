@@ -177,7 +177,11 @@ def start(mode):
         _stop_server(old)
     try:
         info = requests.post(base + '/live', json={'url': ch['url'], 'mode': mode, 'title': ch['label'],
-                                                   'gemini_key': ADDON.getSetting('gemini_key')}, timeout=15).json()
+                                                   'gemini_key': ADDON.getSetting('gemini_key'),
+                                                   'claude_key': ADDON.getSetting('claude_key'),
+                                                   'claude_model': ADDON.getSetting('claude_model'),
+                                                   'ai_provider': ADDON.getSetting('ai_provider') or 'auto'},
+                                 timeout=15).json()
     except Exception as e:
         log('live subtitles: %s' % e)
         return xbmcgui.Dialog().notification(s('title'), s('failed'), xbmcgui.NOTIFICATION_ERROR, 5000)

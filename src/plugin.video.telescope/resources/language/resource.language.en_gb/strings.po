@@ -194,7 +194,7 @@ msgstr ""
 
 msgctxt "#30054"
 msgid "Test Gemini AI"
-msgstr ""
+msgstr "Test AI (Gemini / Claude)"
 
 msgctxt "#30055"
 msgid "Clear cache"
@@ -402,7 +402,7 @@ msgstr ""
 
 msgctxt "#32020"
 msgid "AI (Gemini)"
-msgstr ""
+msgstr "AI (Gemini / Claude)"
 
 msgctxt "#32021"
 msgid "Gemini API key"
@@ -422,6 +422,18 @@ msgstr ""
 
 msgctxt "#32025"
 msgid "Verify every match with AI (slower)"
+msgstr ""
+
+msgctxt "#32026"
+msgid "Claude API key"
+msgstr ""
+
+msgctxt "#32027"
+msgid "Claude model"
+msgstr ""
+
+msgctxt "#32028"
+msgid "AI provider (auto = Gemini first, the other one when it fails)"
 msgstr ""
 
 msgctxt "#32030"

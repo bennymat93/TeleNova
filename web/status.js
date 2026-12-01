@@ -5,7 +5,7 @@
 // nothing secret is written to an address or the console.
 //   The app      version here / version on the server (update button), offline cache, storage used
 //   Connections  internet, Telegram (state, last sync), helper Worker, Real-Debrid (account, premium until)
-//   Services     TMDb (key) or Cinemeta (no key), YouTube, Gemini, OpenSubtitles, AI subtitle server, radio, archive,
+//   Services     TMDb (key) or Cinemeta (no key), YouTube, Gemini, Claude, OpenSubtitles, AI subtitle server, radio, archive,
 //                Dailymotion, the TV guide file
 //   Content      films, series, channels, radio stations, favourites, history, users
 //   Speed test   latency, jitter, download, upload (speed.cloudflare.com), live, with a verdict per use (speedtest.py)
@@ -50,7 +50,7 @@
          st_sync_unreadable: 'מסמך הסנכרון לא נקרא', st_helper: 'עוזר (Worker)', st_rd: 'Real-Debrid', st_rd_user: '%s · פרימיום עד %s', st_rd_free: '%s · לא פרימיום',
          st_ok: 'תקין (%s ms)', st_fail: 'לא זמין', st_none: 'לא הוגדר', st_wait: 'בודק...', st_again: 'בדיקה חוזרת', st_key_bad: 'המפתח נדחה (%s)', st_key_ok: 'המפתח עובד',
          st_tmdb: 'TMDb', st_cine: 'Cinemeta (קטלוג בלי מפתח)', st_cine_note: 'אין מפתח TMDb: הקטלוג פועל דרך Cinemeta', st_yt: 'YouTube', st_yt_play: 'ניגון בלבד (אין מפתח או עוזר)', st_yt_helper: 'דרך העוזר',
-         st_gem: 'Gemini', st_os: 'OpenSubtitles', st_srv: 'שרת כתוביות AI', st_radio: 'Radio Browser', st_ia: 'ארכיון האינטרנט', st_dm: 'Dailymotion', st_epg: 'מדריך שידורים',
+         st_gem: 'Gemini', st_claude: 'Claude', st_os: 'OpenSubtitles', st_srv: 'שרת כתוביות AI', st_radio: 'Radio Browser', st_ia: 'ארכיון האינטרנט', st_dm: 'Dailymotion', st_epg: 'מדריך שידורים',
          st_epg_date: 'עודכן %s', st_stations: '%s תחנות', st_items: '%s פריטים', st_movies: 'סרטים', st_series: 'סדרות', st_channels: 'ערוצי טלוויזיה (ישראל)', st_favs: 'מועדפים',
          st_hist: 'היסטוריה', st_users: 'משתמשים', st_need_key: 'צריך מפתח TMDb', st_fix: 'הגדרה', st_services: 'שירותים וחיבורים',
          st_speed: 'בדיקת מהירות', st_speed_go: 'התחלת הבדיקה', st_speed_stop: 'עצירה', st_speed_hint: 'זמן תגובה, ג\'יטר, הורדה והעלאה מול Cloudflare. הבדיקה מורידה עד 50MB.',
@@ -63,7 +63,7 @@
          st_sync_unreadable: 'the sync document could not be read', st_helper: 'Helper (Worker)', st_rd: 'Real-Debrid', st_rd_user: '%s · premium until %s', st_rd_free: '%s · not premium',
          st_ok: 'OK (%s ms)', st_fail: 'Not reachable', st_none: 'Not set', st_wait: 'Checking...', st_again: 'Check again', st_key_bad: 'The key was refused (%s)', st_key_ok: 'The key works',
          st_tmdb: 'TMDb', st_cine: 'Cinemeta (key-less catalogue)', st_cine_note: 'No TMDb key: the catalogue runs on Cinemeta', st_yt: 'YouTube', st_yt_play: 'Playback only (no key, no helper)', st_yt_helper: 'Through the helper',
-         st_gem: 'Gemini', st_os: 'OpenSubtitles', st_srv: 'AI subtitle server', st_radio: 'Radio Browser', st_ia: 'Internet Archive', st_dm: 'Dailymotion', st_epg: 'TV guide',
+         st_gem: 'Gemini', st_claude: 'Claude', st_os: 'OpenSubtitles', st_srv: 'AI subtitle server', st_radio: 'Radio Browser', st_ia: 'Internet Archive', st_dm: 'Dailymotion', st_epg: 'TV guide',
          st_epg_date: 'updated %s', st_stations: '%s stations', st_items: '%s items', st_movies: 'Movies', st_series: 'Series', st_channels: 'TV channels (Israel)', st_favs: 'Favourites',
          st_hist: 'History', st_users: 'Users', st_need_key: 'Needs a TMDb key', st_fix: 'Set up', st_services: 'Services and connections',
          st_speed: 'Speed test', st_speed_go: 'Start the test', st_speed_stop: 'Stop', st_speed_hint: 'Latency, jitter, download and upload against Cloudflare. The test downloads up to 50 MB.',
@@ -76,7 +76,7 @@
          st_sync_unreadable: 'документ синхронизации не прочитан', st_helper: 'Помощник (Worker)', st_rd: 'Real-Debrid', st_rd_user: '%s · премиум до %s', st_rd_free: '%s · не премиум',
          st_ok: 'OK (%s мс)', st_fail: 'Недоступно', st_none: 'Не задано', st_wait: 'Проверка...', st_again: 'Проверить снова', st_key_bad: 'Ключ отклонён (%s)', st_key_ok: 'Ключ работает',
          st_tmdb: 'TMDb', st_cine: 'Cinemeta (каталог без ключа)', st_cine_note: 'Нет ключа TMDb: каталог работает через Cinemeta', st_yt: 'YouTube', st_yt_play: 'Только воспроизведение (нет ключа и помощника)', st_yt_helper: 'Через помощник',
-         st_gem: 'Gemini', st_os: 'OpenSubtitles', st_srv: 'Сервер ИИ-субтитров', st_radio: 'Radio Browser', st_ia: 'Интернет-архив', st_dm: 'Dailymotion', st_epg: 'Телепрограмма',
+         st_gem: 'Gemini', st_claude: 'Claude', st_os: 'OpenSubtitles', st_srv: 'Сервер ИИ-субтитров', st_radio: 'Radio Browser', st_ia: 'Интернет-архив', st_dm: 'Dailymotion', st_epg: 'Телепрограмма',
          st_epg_date: 'обновлена %s', st_stations: 'Станций: %s', st_items: 'Элементов: %s', st_movies: 'Фильмы', st_series: 'Сериалы', st_channels: 'Телеканалы (Израиль)', st_favs: 'Избранное',
          st_hist: 'История', st_users: 'Пользователи', st_need_key: 'Нужен ключ TMDb', st_fix: 'Настроить', st_services: 'Сервисы и подключения',
          st_speed: 'Тест скорости', st_speed_go: 'Начать тест', st_speed_stop: 'Стоп', st_speed_hint: 'Задержка, джиттер, загрузка и отдача через Cloudflare. Тест скачивает до 50 МБ.',
@@ -292,6 +292,7 @@
     else if (helper) ytSet(t('st_yt_helper'), true);
     else ytSet(t('st_yt_play'), null, setup());
     keyLine(t('st_gem'), sval('gemini_key') || String(synced.gemini_key || '').trim(), tests.gemini);
+    keyLine(t('st_claude'), sval('claude_key') || String(synced.claude_key || '').trim(), tests.claude);
     keyLine(t('st_os'), sval('subs_os_key') || String(synced.os_key || synced.opensubs_key || '').trim(), tests.os);
     keyLine(t('st_srv'), sval('subs_server_url'), tests.srv);
     jobs.push(run(line(list, t('st_radio')), () => jsonCheck('https://de1.api.radio-browser.info/json/stats', (j) => (j && j.stations ? t('st_stations', num(j.stations)) : false))));

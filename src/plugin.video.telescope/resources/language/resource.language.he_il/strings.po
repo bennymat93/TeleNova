@@ -194,7 +194,7 @@ msgstr "מצב חיבור"
 
 msgctxt "#30054"
 msgid "Test Gemini AI"
-msgstr "בדיקת Gemini AI"
+msgstr "בדיקת AI (Gemini / Claude)"
 
 msgctxt "#30055"
 msgid "Clear cache"
@@ -402,7 +402,7 @@ msgstr "הצג תוכן למבוגרים"
 
 msgctxt "#32020"
 msgid "AI (Gemini)"
-msgstr "בינה מלאכותית (Gemini)"
+msgstr "בינה מלאכותית (Gemini / Claude)"
 
 msgctxt "#32021"
 msgid "Gemini API key"
@@ -423,6 +423,18 @@ msgstr "אימות התאמות לא ודאיות בעזרת AI"
 msgctxt "#32025"
 msgid "Verify every match with AI (slower)"
 msgstr "אימות כל התאמה בעזרת AI (איטי יותר)"
+
+msgctxt "#32026"
+msgid "Claude API key"
+msgstr "מפתח Claude API"
+
+msgctxt "#32027"
+msgid "Claude model"
+msgstr "מודל Claude"
+
+msgctxt "#32028"
+msgid "AI provider (auto = Gemini first, the other one when it fails)"
+msgstr "ספק AI (אוטומטי = Gemini קודם, השני כשהוא נכשל)"
 
 msgctxt "#32030"
 msgid "Sources"

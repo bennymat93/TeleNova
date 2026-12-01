@@ -10,12 +10,12 @@
 // The switches are this browser's setting `providers_off` (not synced: Kodi's provider list names add-ons).
 (function (root) {
   // ------------------------------------------------------------ pure (node: src/qa/web/t_services.js)
-  // [provider name, group, what it needs: '' | 'tmdb' | 'tg' | 'rd' | 'yt' | 'helper' | 'oskey' | 'srv' | 'gemini']
+  // [provider name, group, what it needs: '' | 'tmdb' | 'tg' | 'rd' | 'yt' | 'helper' | 'oskey' | 'srv' | 'ai' (a Gemini or Claude key)]
   const SOURCES = [
     ['tmdb', 'search', ''], ['tgsearch', 'search', 'tg'], ['yt', 'search', 'yt'], ['dailymotion', 'search', ''], ['archive', 'search', ''],
     ['iptv', 'search', ''], ['radio', 'search', ''], ['topics', 'search', 'yt'],
     ['rd', 'play', 'rd'],
-    ['wizdom', 'subs', ''], ['opensubs', 'subs', 'oskey'], ['yify', 'subs', ''], ['ktuvit', 'subs', 'helper'], ['subsrv', 'subs', 'srv'], ['subs_ai', 'subs', 'gemini'],
+    ['wizdom', 'subs', ''], ['opensubs', 'subs', 'oskey'], ['yify', 'subs', ''], ['ktuvit', 'subs', 'helper'], ['subsrv', 'subs', 'srv'], ['subs_ai', 'subs', 'ai'],
   ];
   const NAMES = SOURCES.map((s) => s[0]);
   // the two switches of the first web version that switched nothing: what they meant
@@ -76,10 +76,10 @@
          lb_n_tmdb: 'סרטים וסדרות (TMDb / Cinemeta)', lb_n_tgsearch: 'טלגרם (חיפוש וניגון)', lb_n_yt: 'YouTube', lb_n_dailymotion: 'Dailymotion',
          lb_n_archive: 'ארכיון האינטרנט', lb_n_iptv: 'ערוצי טלוויזיה', lb_n_radio: 'רדיו', lb_n_topics: 'אקטואליה וידע',
          lb_n_rd: 'Real-Debrid', lb_n_wizdom: 'Wizdom', lb_n_opensubs: 'OpenSubtitles', lb_n_yify: 'YIFY', lb_n_ktuvit: 'Ktuvit',
-         lb_n_subsrv: 'שרת כתוביות AI', lb_n_subs_ai: 'תרגום כתוביות (Gemini)',
+         lb_n_subsrv: 'שרת כתוביות AI', lb_n_subs_ai: 'תרגום כתוביות (AI)',
          lb_need_tmdb: 'בלי מפתח TMDb: קטלוג Cinemeta', lb_need_tg: 'צריך להתחבר לטלגרם', lb_need_rd: 'צריך להתחבר ל-Real-Debrid',
          lb_need_yt: 'ניגון וקישורים עובדים; לחיפוש צריך מפתח או עוזר', lb_need_helper: 'צריך עוזר (Worker)', lb_need_oskey: 'צריך מפתח OpenSubtitles',
-         lb_need_srv: 'צריך כתובת https של השרת', lb_need_gemini: 'צריך מפתח Gemini',
+         lb_need_srv: 'צריך כתובת https של השרת', lb_need_ai: 'צריך מפתח Gemini או Claude',
          lb_browse: 'עיון בספרייה', lb_b_movies: 'סרטים', lb_b_tv: 'סדרות', lb_b_live: 'טלוויזיה חיה', lb_b_radio: 'רדיו', lb_b_youtube: 'YouTube',
          lb_b_topics: 'אקטואליה וידע', lb_b_telegram: 'טלגרם', lb_b_hebrew: 'עברית וישראל', lb_b_russian: 'רוסית', lb_b_kids: 'ילדים',
          lb_ru_title: 'אולפנים רוסיים (ערוצים רשמיים)', lb_free_title: 'ספריות חוקיות בחינם',
@@ -90,10 +90,10 @@
          lb_n_tmdb: 'Movies & series (TMDb / Cinemeta)', lb_n_tgsearch: 'Telegram (search and play)', lb_n_yt: 'YouTube', lb_n_dailymotion: 'Dailymotion',
          lb_n_archive: 'Internet Archive', lb_n_iptv: 'TV channels', lb_n_radio: 'Radio', lb_n_topics: 'News & knowledge',
          lb_n_rd: 'Real-Debrid', lb_n_wizdom: 'Wizdom', lb_n_opensubs: 'OpenSubtitles', lb_n_yify: 'YIFY', lb_n_ktuvit: 'Ktuvit',
-         lb_n_subsrv: 'AI subtitle server', lb_n_subs_ai: 'Subtitle translation (Gemini)',
+         lb_n_subsrv: 'AI subtitle server', lb_n_subs_ai: 'Subtitle translation (AI)',
          lb_need_tmdb: 'No TMDb key: the Cinemeta catalogue', lb_need_tg: 'Needs a Telegram sign-in', lb_need_rd: 'Needs a Real-Debrid sign-in',
          lb_need_yt: 'Playing and links work; search needs a key or the helper', lb_need_helper: 'Needs the helper (Worker)', lb_need_oskey: 'Needs an OpenSubtitles key',
-         lb_need_srv: 'Needs the server\'s https address', lb_need_gemini: 'Needs a Gemini key',
+         lb_need_srv: 'Needs the server\'s https address', lb_need_ai: 'Needs a Gemini or Claude key',
          lb_browse: 'Browse the library', lb_b_movies: 'Movies', lb_b_tv: 'Series', lb_b_live: 'Live TV', lb_b_radio: 'Radio', lb_b_youtube: 'YouTube',
          lb_b_topics: 'News & knowledge', lb_b_telegram: 'Telegram', lb_b_hebrew: 'Hebrew & Israel', lb_b_russian: 'Russian', lb_b_kids: 'Kids',
          lb_ru_title: 'Russian studios (official channels)', lb_free_title: 'Free legal libraries',
@@ -104,10 +104,10 @@
          lb_n_tmdb: 'Фильмы и сериалы (TMDb / Cinemeta)', lb_n_tgsearch: 'Telegram (поиск и воспроизведение)', lb_n_yt: 'YouTube', lb_n_dailymotion: 'Dailymotion',
          lb_n_archive: 'Интернет-архив', lb_n_iptv: 'Телеканалы', lb_n_radio: 'Радио', lb_n_topics: 'Новости и знания',
          lb_n_rd: 'Real-Debrid', lb_n_wizdom: 'Wizdom', lb_n_opensubs: 'OpenSubtitles', lb_n_yify: 'YIFY', lb_n_ktuvit: 'Ktuvit',
-         lb_n_subsrv: 'Сервер ИИ-субтитров', lb_n_subs_ai: 'Перевод субтитров (Gemini)',
+         lb_n_subsrv: 'Сервер ИИ-субтитров', lb_n_subs_ai: 'Перевод субтитров (ИИ)',
          lb_need_tmdb: 'Без ключа TMDb: каталог Cinemeta', lb_need_tg: 'Нужен вход в Telegram', lb_need_rd: 'Нужен вход в Real-Debrid',
          lb_need_yt: 'Воспроизведение и ссылки работают; для поиска нужен ключ или помощник', lb_need_helper: 'Нужен помощник (Worker)', lb_need_oskey: 'Нужен ключ OpenSubtitles',
-         lb_need_srv: 'Нужен https-адрес сервера', lb_need_gemini: 'Нужен ключ Gemini',
+         lb_need_srv: 'Нужен https-адрес сервера', lb_need_ai: 'Нужен ключ Gemini или Claude',
          lb_browse: 'Обзор библиотеки', lb_b_movies: 'Фильмы', lb_b_tv: 'Сериалы', lb_b_live: 'Прямой эфир', lb_b_radio: 'Радио', lb_b_youtube: 'YouTube',
          lb_b_topics: 'Новости и знания', lb_b_telegram: 'Telegram', lb_b_hebrew: 'Иврит и Израиль', lb_b_russian: 'Русское', lb_b_kids: 'Детям',
          lb_ru_title: 'Русские студии (официальные каналы)', lb_free_title: 'Бесплатные легальные библиотеки',
@@ -127,7 +127,7 @@
     if (need === 'helper') return s.helper() ? '' : need;
     if (need === 'oskey') return String(s.get('subs_os_key', '') || syn.os_key || syn.opensubs_key || '').trim() ? '' : need;
     if (need === 'srv') return String(s.get('subs_server_url', '') || '').trim() ? '' : need;
-    if (need === 'gemini') return String(s.get('gemini_key', '') || syn.gemini_key || '').trim() ? '' : need;
+    if (need === 'ai') return ['gemini_key', 'claude_key'].some((k) => String(s.get(k, '') || syn[k] || '').trim()) ? '' : need;
     return '';
   }
   const SETUP = {tg: '#/tglogin'};                     // everything else is set on the Services screen

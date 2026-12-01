@@ -12,7 +12,7 @@
 //   subsrv    the owner's AI subtitle server (NovaTV Subtitle Server on the PC, same /jobs API as service.py), only
 //             when the browser setting subs_server_url (https only: a page on https cannot call http) is set and
 //             q.url is a plain http(s) video address the PC can open itself
-//   subs_ai   Gemini translation of the best English subtitle into the app language (synced gemini_key)
+//   subs_ai   AI translation (ai.js: Gemini or Claude) of the best English subtitle into the app language, in real time
 //
 // Service 'subs' (const S = await TN.provider('subs')), for player.js (WP-5):
 //   S.find(q)                 all providers, Hebrew/app language first, best release match first
@@ -32,7 +32,8 @@
 //                                                 app.js may call it directly: (await TN.provider('subs')).settingsPanel(el)
 //   Browser settings: subs_auto, subs_lang, subs_size, subs_color, subs_bg, subs_os_key, subs_server_url;
 //   TN.get('subs_offsets') remembers the offset per video key.
-//   S.translate(srtOrCues, toLang, {signal, onProgress}) -> VTT
+//   S.translate(srtOrCues, toLang, {signal, onProgress}) -> VTT (the whole file)
+//   S.live(video, srtOrCues, lang, {key, label, say}) -> {stop(), track, first}   real time (6.7)
 //   S.ktuvitLogin(email, password) / S.ktuvitLogout()
 (function (G) {
   const TN = G.TN;
@@ -334,53 +335,129 @@
     },
   };
 
-  // ------------------------------------------------------------ Gemini translation (gemini.py-style, the synced key)
-  const geminiKey = () => String((S._geminiKey ? S._geminiKey() : synced().gemini_key) || '').trim();   // _geminiKey: tests
+  // ------------------------------------------------------------ AI translation (ai.js: Gemini or Claude, each the other's fallback)
+  // 6.7: real time. The player no longer waits for the whole file: the lines from the playback position are translated
+  // first (a small fast batch: the first line in a few seconds), then batches of 40, two at a time, keeping 3 minutes
+  // ahead of the picture; a seek starts again from the new position; finished lines stay on this device per video and
+  // language (localStorage) and are never sent again.
+  const AI = () => G.TNAI || (typeof require === 'function' ? require('./ai.js') : null);
+  const aiReady = () => { const A = AI(); return !!(A && A.keys().any); };
+  const geminiKey = () => { const A = AI(); return A ? A.keys().gemini : ''; };
+  const needKeyErr = () => Object.assign(new Error(t('subs_need_key', 'Gemini / Claude')), {code: 'nokey'});
+  // the whole file at once (downloads, tests, the old callers): -> VTT
   S.translate = async function (input, toLang, opts) {
     opts = opts || {};
-    const key = geminiKey();
-    if (!key) throw new Error(t('subs_need_key', 'Gemini'));
+    if (!aiReady()) throw needKeyErr();
     const T = await srt();
     const cues = typeof input === 'string' ? T.parse(input) : input;
-    const target = LANG_NAME[toLang || appLang()] || 'Hebrew';
+    const lang = toLang || appLang();
     const out = [];
-    const CHUNK = 80;
-    const models = [synced().gemini_model, 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter(Boolean);
+    const CHUNK = 40;
     for (let i = 0; i < cues.length; i += CHUNK) {
       const part = cues.slice(i, i + CHUNK);
-      const lines = part.map((c) => c.text.replace(/\n/g, ' ¶ '));
-      const prompt = `Translate these movie subtitle lines into natural, short ${target}. Keep the order and the count ` +
-        `(${lines.length}); keep the ¶ line breaks. Return JSON {"lines": [string, ...]} only.\n` + JSON.stringify(lines);
-      let done = null, last = null;
-      for (const model of models) {
-        try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-            method: 'POST', signal: opts.signal, credentials: 'omit',
-            headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-            body: JSON.stringify({contents: [{role: 'user', parts: [{text: prompt}]}],
-              generationConfig: {responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 8192}})});
-          if (!r.ok) { last = new Error('Gemini ' + r.status); continue; }
-          const j = await r.json();
-          const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
-          const data = JSON.parse(txt.replace(/^```(?:json)?|```$/g, '').trim());
-          const arr = Array.isArray(data) ? data : (data && data.lines) || [];
-          if (arr.length !== lines.length) { last = new Error('Gemini: line count'); continue; }
-          done = arr;
-          break;
-        } catch (e) { if (e.name === 'AbortError') throw e; last = e; }
-      }
-      if (!done) throw new Error(String((last && last.message) || 'Gemini').replace(/key=[^&\s]+/gi, 'key=***'));
-      part.forEach((c, k) => out.push({start: c.start, end: c.end, text: T.cleanText(String(done[k] || '').replace(/\s*¶\s*/g, '\n'))}));
+      const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict});
+      part.forEach((c, k) => out.push({start: c.start, end: c.end, text: T.cleanText(String(tr[k] || ''))}));
       if (opts.onProgress) opts.onProgress(Math.round(Math.min(1, (i + CHUNK) / cues.length) * 100));
     }
     return T.toVtt(out);
   };
+  // The scheduler of the real-time translation, without the DOM (t_srt.js drives it):
+  //   o = {cues: [{start, end, text}], now() -> playback seconds, translate(lines, {fast}) -> Promise<[string]>,
+  //        add(i, text), done: {index: text} (the device cache), window = 180, first = 60, big = 40, busy = 2,
+  //        slowMs = 6000 (a slower first batch -> the fast model for prefetch while the lead is under 90 s), clock() -> ms}
+  //   -> {tick(), seek(), stop(), done, firstDone: Promise<boolean>, stats: {calls: [{from, n, fast}]}}
+  S._liveCore = function (o) {
+    const cues = o.cues || [], WIN = o.window || 180, FIRST = o.first || 60, BIG = o.big || 40, MAXBUSY = o.busy || 2;
+    const clock = o.clock || (() => Date.now());
+    const done = Object.assign({}, o.done || {}), inflight = new Set();
+    const stats = {calls: []};
+    let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false;
+    let firstResolve;
+    const firstDone = new Promise((r) => { firstResolve = r; });
+    const idxAt = (p) => { let i = 0; while (i < cues.length && cues[i].end < p) i++; return i; };
+    const pending = (i) => i < cues.length && done[i] == null && !inflight.has(i);
+    const lead = (p) => { let i = idxAt(p); while (i < cues.length && done[i] != null) i++; return i < cues.length ? cues[i].start - p : Infinity; };
+    function pick() {
+      const p = Math.max(0, Number(o.now()) || 0);
+      let i = idxAt(p);
+      while (i < cues.length && !pending(i)) i++;
+      if (i >= cues.length || (firstOk && cues[i].start > p + WIN)) return null;   // the window is full: wait for timeupdate
+      const first = !firstSent;
+      const lim = first ? 20 : BIG, until = first ? Math.max(p, cues[i].start) + FIRST : p + WIN;
+      const idx = [];
+      for (let j = i; j < cues.length && idx.length < lim && pending(j) && cues[j].start <= until; j++) idx.push(j);
+      return {idx, fast: first || (slow && lead(p) < 90), first};
+    }
+    function pump() {
+      while (!stopped && busy < MAXBUSY) {
+        const b = pick();
+        if (!b) { if (!firstOk && !busy) { firstOk = true; firstResolve(true); } return; }   // all there already (the cache)
+        b.idx.forEach((i) => inflight.add(i));
+        if (b.first) firstSent = true;
+        busy++;
+        const t0 = clock();
+        stats.calls.push({from: b.idx[0], n: b.idx.length, fast: b.fast});
+        Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast})).then((tr) => {
+          if (stopped) return;
+          b.idx.forEach((i, k) => { const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text; done[i] = x; if (o.add) o.add(i, x); });
+          if (b.first && !firstOk) { firstOk = true; if (clock() - t0 > (o.slowMs || 6000)) slow = true; firstResolve(true); }
+        }, (e) => {
+          if (stopped) return;
+          if (b.first) firstSent = false;            // the next pick is a small fast one again
+          if (o.onError) o.onError(e);
+          if (e && (e.code === 'nokey' || e.code === 'badkey')) { stopped = true; firstResolve(false); }
+        }).then(() => { b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
+      }
+    }
+    return {tick: pump, seek: pump, stop() { stopped = true; }, done, firstDone, stats, get busy() { return busy; }};
+  };
+  // the real-time translation on a <video>: an empty track at once, the lines added as each batch returns.
+  // input = SRT / VTT text or cues. opts = {key (the video), label, say(text)} -> {stop(), track, first, core}
+  S.live = async function (video, input, lang, opts) {
+    opts = opts || {};
+    if (!aiReady()) throw needKeyErr();
+    const T = await srt();
+    const cues = (typeof input === 'string' ? T.parse(input) : input).slice().sort((a, b) => a.start - b.start);
+    if (!cues.length) throw new Error('empty subtitle');
+    lang = lang || appLang();
+    S.attach(video, 'WEBVTT\n\n', {label: opts.label || t('subs_ai'), lang, key: opts.key, source: 'subs_ai'});
+    const st = state.get(video);
+    const id = 'tn_subsai:' + lang + ':' + String(opts.key || '').slice(0, 200) + ':' + cues.length + ':' + Math.round(cues[0].start);
+    let cached = {};
+    try { cached = (opts.key && JSON.parse(localStorage.getItem(id) || 'null')) || {}; } catch (e) { cached = {}; }
+    let saveT = 0, core = null;
+    const save = () => { if (!opts.key || !core) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(id, JSON.stringify(core.done)); } catch (e) { /* full */ } }, 1500); };
+    const C = G.VTTCue || G.TextTrackCue;
+    const add = (i, text) => {
+      if (!st || state.get(video) !== st) return;
+      const c = cues[i], off = st.offset || 0;
+      try {
+        const q = new C(Math.max(0, c.start + off), Math.max(0.01, c.end + off), T.cleanText(text));
+        st.track.addCue(q);
+        if (st.cues) st.cues.push({cue: q, start: c.start, end: c.end});
+      } catch (e) { /* a cue the browser refuses */ }
+      save();
+    };
+    const say = (e) => { if (opts.say) { try { opts.say(AI().explain(e)); } catch (e2) { /* the player is gone */ } } };
+    core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say,
+      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, onError: say})});
+    for (const k of Object.keys(cached)) add(Number(k), cached[k]);
+    const onTime = () => core.tick(), onSeek = () => core.seek();
+    video.addEventListener('timeupdate', onTime);
+    video.addEventListener('seeked', onSeek);
+    core.tick();
+    const stop = () => { core.stop(); video.removeEventListener('timeupdate', onTime); video.removeEventListener('seeked', onSeek); };
+    st.stopLive = stop;
+    return {stop, track: st.track, first: core.firstDone, core};
+  };
   const subsAi = {
     kinds: ['subs'], label: 'AI', langs: ['he', 'ru', 'en'],
-    enabled: () => !!geminiKey(),
-    // returns one entry built on the best English candidate other providers found (S.find adds it)
+    enabled: () => aiReady(),
+    // one entry built on the best English candidate other providers found (S.find adds it). live: the player starts it
+    // with S.live (real time) instead of waiting for fetchVtt (the whole file).
     fromEnglish(en, lang) {
-      return {label: t('subs_ai') + ' · ' + en.label, lang, source: 'subs_ai', score: -1,
+      return {label: t('subs_ai') + ' · ' + en.label, lang, source: 'subs_ai', score: -1, live: true,
+        srcVtt: memo(() => en.fetchVtt()),
         fetchVtt: memo(async () => S.translate(await en.fetchVtt(), lang, {onProgress: (p) => subsAi.onProgress && subsAi.onProgress(p)})),
       };
     },
@@ -435,8 +512,9 @@
       const job = {url: q.url, title: q.title || '', season: q.season || 0, episode: q.episode || 0, imdb: q.imdb || '',
         tmdb: q.tmdb || '', position: Number(q.position) || 0, mode: 'ai'};
       if (q.youtube_id) job.youtube_id = q.youtube_id;
-      const gk = geminiKey();
+      const gk = geminiKey(), A = AI(), ck = A ? A.keys().claude : '';
       if (gk) job.gemini_key = gk;                 // request body only, as Kodi sends it; never in the address
+      if (ck) { job.claude_key = ck; job.claude_model = A.claudeModel(); job.ai_provider = A.pref(); }   // 6.7 (same rule)
       return [{
         label: 'BN AI', lang: 'he', source: 'subsrv', score: -0.5,
         fetchVtt: memo(async () => {
@@ -567,6 +645,7 @@
   S.detach = function (video) {
     const st = state.get(video);
     if (!st) return;
+    if (st.stopLive) { try { st.stopLive(); } catch (e) { /* stopped */ } }
     try { st.track.mode = 'disabled'; st.el.remove(); } catch (e) { /* gone */ }
     URL.revokeObjectURL(st.url);
     state.delete(video);
@@ -650,7 +729,14 @@
     const T = await srt();
     for (const cand of S.pickAuto(list, lang)) {
       try {
-        if (cand.source === 'subs_ai') subsAi.onProgress = (p) => say(t('subs_ai_run', p));
+        if (cand.live && cand.srcVtt) {             // 6.7: AI translation in real time (Gemini or Claude)
+          say(t('subs_ai_run', 0));
+          const src = await cand.srcVtt();
+          if (opts.alive && !opts.alive()) return null;
+          const run = await S.live(video, src, cand.lang, {key: opts.key, label: cand.label, say});
+          if (!(await run.first)) { S.detach(video); continue; }
+          return cand;
+        }
         if (cand.source === 'subsrv') subsrv.onProgress = (p) => say(t('subs_srv_wait', p));
         const vtt = await cand.fetchVtt();
         const sc = T.scriptOf(T.parse(vtt));
@@ -704,7 +790,11 @@
         const pg = TN.progress ? TN.progress.open({title: t('subs_loading'), host: panel}) : null;
         subsAi.onProgress = (p) => { if (s.source === 'subs_ai') { msg.textContent = t('subs_ai_run', p); if (pg) pg.set(+p || 0, 100); } };
         try {
-          S.attach(video, await s.fetchVtt(), {label: s.label, lang: s.lang});
+          if (s.live && s.srcVtt) {                  // 6.7: real time - the track fills from the playback position
+            const run = await S.live(video, await s.srcVtt(), s.lang, {label: s.label, say: (x) => { msg.textContent = x; }});
+            const ok = await run.first;
+            if (!ok) throw new Error(msg.textContent || 'AI');
+          } else S.attach(video, await s.fetchVtt(), {label: s.label, lang: s.lang});
           msg.textContent = t('subs_loaded', s.label);
           mark(b);
           if (pg) pg.done(true);
@@ -917,7 +1007,7 @@
   }
 
   // ------------------------------------------------------------ register
-  S._internal = {parseYify, parseKtuvitRows, ktIv, ktEncode, imdbOf, toVttText, SOURCES, subsAi, subsrv, srvUrl};
+  S._internal = {AI, parseYify, parseKtuvitRows, ktIv, ktEncode, imdbOf, toVttText, SOURCES, subsAi, subsrv, srvUrl};
   G.TNSubs = S;
   if (typeof module !== 'undefined' && module.exports) module.exports = S;
   if (TN && TN.registerProvider) {

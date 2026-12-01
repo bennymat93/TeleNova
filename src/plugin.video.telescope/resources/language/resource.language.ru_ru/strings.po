@@ -194,7 +194,7 @@ msgstr "Статус подключения"
 
 msgctxt "#30054"
 msgid "Test Gemini AI"
-msgstr "Проверить Gemini AI"
+msgstr "Проверить ИИ (Gemini / Claude)"
 
 msgctxt "#30055"
 msgid "Clear cache"
@@ -402,7 +402,7 @@ msgstr "Показывать контент для взрослых"
 
 msgctxt "#32020"
 msgid "AI (Gemini)"
-msgstr "ИИ (Gemini)"
+msgstr "ИИ (Gemini / Claude)"
 
 msgctxt "#32021"
 msgid "Gemini API key"
@@ -423,6 +423,18 @@ msgstr "Проверять спорные совпадения ИИ"
 msgctxt "#32025"
 msgid "Verify every match with AI (slower)"
 msgstr "Проверять все совпадения ИИ (медленнее)"
+
+msgctxt "#32026"
+msgid "Claude API key"
+msgstr "Ключ Claude API"
+
+msgctxt "#32027"
+msgid "Claude model"
+msgstr "Модель Claude"
+
+msgctxt "#32028"
+msgid "AI provider (auto = Gemini first, the other one when it fails)"
+msgstr "Провайдер ИИ (авто = сначала Gemini, при сбое другой)"
 
 msgctxt "#32030"
 msgid "Sources"

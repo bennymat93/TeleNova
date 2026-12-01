@@ -1610,7 +1610,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.6.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.6.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -1831,7 +1831,7 @@ function selectBox(pairs, cur, onPick, label) {
 I18N.add({
   he: {sy_title: 'סנכרון', sy_need_tg: 'כדי לסנכרן, התחברו לטלגרם (למעלה).', sy_nodoc: 'עדיין אין מסמך סנכרון בחשבון - הוא ייווצר בסנכרון הראשון.',
        sy_ok: 'מסונכרן. סנכרון אחרון: %s', sy_wait: 'מסנכרן...', sy_err: 'שגיאת סנכרון: %s', sy_now: 'סנכרן עכשיו',
-       sy_shared: 'משותף בין כל המכשירים שלך: משתמשים, היסטוריה, מועדפים, נקודות המשך, חיפושים, הגדרות, IPTV, שרתי Stremio, Real-Debrid, מפתחות (TMDb, Gemini, OpenSubtitles)',
+       sy_shared: 'משותף בין כל המכשירים שלך: משתמשים, היסטוריה, מועדפים, נקודות המשך, חיפושים, הגדרות, IPTV, שרתי Stremio, Real-Debrid, מפתחות (TMDb, Gemini, Claude, OpenSubtitles)',
        sy_local: 'נשאר במכשיר הזה: גודל מסך וערכת נושא, מהירות רשת, כניסה לטלגרם (כל מכשיר מתחבר בעצמו), כניסה ל-Google Drive',
        sy_update: 'מכשיר אחר כתב את מסמך הסנכרון בגרסה חדשה יותר. עדכנו את האתר/האפליקציה (רעננו את הדף) - עד אז הסנכרון כאן לקריאה בלבד.',
        sy_locked: 'המפתחות בסנכרון נעולים בסיסמת סנכרון. הקלידו כאן את אותה סיסמה שהוגדרה ב-Kodi (או שהסיסמה שהוקלדה שגויה).',
@@ -1839,7 +1839,7 @@ I18N.add({
        sy_pass_txt: 'מצפינה את המפתחות (Real-Debrid, TMDb ועוד) במסמך הסנכרון. אותה סיסמה בכל המכשירים. נשמרת רק בדפדפן הזה - לא מסונכרנת ולא נכנסת לגיבוי.'},
   en: {sy_title: 'Sync', sy_need_tg: 'To sync, connect Telegram (above).', sy_nodoc: 'No sync document in the account yet - the first sync creates it.',
        sy_ok: 'In sync. Last sync: %s', sy_wait: 'Syncing...', sy_err: 'Sync error: %s', sy_now: 'Sync now',
-       sy_shared: 'Shared between all your devices: users, history, favourites, resume points, searches, settings, IPTV, Stremio servers, Real-Debrid, keys (TMDb, Gemini, OpenSubtitles)',
+       sy_shared: 'Shared between all your devices: users, history, favourites, resume points, searches, settings, IPTV, Stremio servers, Real-Debrid, keys (TMDb, Gemini, Claude, OpenSubtitles)',
        sy_local: 'Stays on this device: screen size and theme, network speed, Telegram login (each device logs in itself), Google Drive login',
        sy_update: 'Another device wrote the sync document with a newer version. Update the site/app (reload the page) - until then sync here is read only.',
        sy_locked: 'The keys in the sync are locked with a sync passphrase. Type here the same passphrase set in Kodi (or the one typed is wrong).',
@@ -1847,7 +1847,7 @@ I18N.add({
        sy_pass_txt: 'Encrypts the keys (Real-Debrid, TMDb and more) in the sync document. Use the same passphrase on every device. Kept only in this browser - never synced, never backed up.'},
   ru: {sy_title: 'Синхронизация', sy_need_tg: 'Для синхронизации подключите Telegram (выше).', sy_nodoc: 'В аккаунте ещё нет документа синхронизации - он появится при первой синхронизации.',
        sy_ok: 'Синхронизировано. Последний раз: %s', sy_wait: 'Синхронизация...', sy_err: 'Ошибка синхронизации: %s', sy_now: 'Синхронизировать сейчас',
-       sy_shared: 'Общее для всех ваших устройств: пользователи, история, избранное, точки продолжения, поиски, настройки, IPTV, серверы Stremio, Real-Debrid, ключи (TMDb, Gemini, OpenSubtitles)',
+       sy_shared: 'Общее для всех ваших устройств: пользователи, история, избранное, точки продолжения, поиски, настройки, IPTV, серверы Stremio, Real-Debrid, ключи (TMDb, Gemini, Claude, OpenSubtitles)',
        sy_local: 'Остаётся на этом устройстве: размер экрана и тема, скорость сети, вход в Telegram (каждое устройство входит само), вход в Google Drive',
        sy_update: 'Другое устройство записало документ синхронизации более новой версией. Обновите сайт/приложение (перезагрузите страницу) - до тех пор синхронизация здесь только для чтения.',
        sy_locked: 'Ключи в синхронизации закрыты паролем синхронизации. Введите здесь тот же пароль, что задан в Kodi (или введённый пароль неверен).',

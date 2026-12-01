@@ -1,12 +1,12 @@
 {
  "name": "TeleNova",
- "version": "6.6.1",
+ "version": "6.6.2",
  "kodi": "21",
  "parts": [
-  "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.1.zip.part0",
-  "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.1.zip.part1"
+  "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.2.zip.part0",
+  "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.2.zip.part1"
  ],
- "url": "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.1.zip.part0",
- "size": 100458283,
- "sha256": "80b8758fe455a229799f8364796ef1ece657c4203af09f8f67c589bfdc182e84"
+ "url": "https://bennymat93.github.io/TeleNova/build/TeleNova-6.6.2.zip.part0",
+ "size": 100470908,
+ "sha256": "b3b1bcb9045b1ca849a63493f885e16060b0b75a0306479dcda7e5fd4ec4d160"
 }

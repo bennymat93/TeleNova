@@ -159,17 +159,17 @@
    "he": [
     "אין כתוביות בעברית",
     "לא נמצאו כתוביות לגרסה הזאת; מקור הכתוביות כבוי; חסר מפתח",
-    "ספרייה: ודאו ש-Wizdom פעיל; שירותים: מפתח OpenSubtitles; עם מפתח Gemini אפשר לתרגם כתובית באנגלית; או טענו קובץ SRT"
+    "ספרייה: ודאו ש-Wizdom פעיל; שירותים: מפתח OpenSubtitles; עם מפתח Gemini או Claude אפשר לתרגם כתובית באנגלית בזמן אמת; או טענו קובץ SRT"
    ],
    "en": [
     "No Hebrew subtitles",
     "None found for this release; the subtitle source is off; a key is missing",
-    "Library: check that Wizdom is on; Services: an OpenSubtitles key; with a Gemini key an English subtitle can be translated; or load an SRT file"
+    "Library: check that Wizdom is on; Services: an OpenSubtitles key; with a Gemini or Claude key an English subtitle is translated in real time; or load an SRT file"
    ],
    "ru": [
     "Нет субтитров на нужном языке",
     "Для этого релиза не найдено; источник субтитров выключен; нет ключа",
-    "Библиотека: проверьте, что Wizdom включён; Сервисы: ключ OpenSubtitles; с ключом Gemini английские субтитры можно перевести; или загрузите файл SRT"
+    "Библиотека: проверьте, что Wizdom включён; Сервисы: ключ OpenSubtitles; с ключом Gemini или Claude английские субтитры переводятся в реальном времени; или загрузите файл SRT"
    ]
   },
   {

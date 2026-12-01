@@ -259,6 +259,10 @@ check(seal_mod.seal(pairs, 'horse battery', b'0123456789abcdef', rounds=20000) =
 bad_env = dict(env, data=env['data'][:-4] + 'AAA=')
 check(seal_mod.open_env(bad_env, 'horse battery') is None, 'P2: a damaged envelope is refused')
 st_ = {'a': {'tmdb_key': [1, 1], 'lang': [2, 2], 'rd_refresh': [3, 3], 'bot_request': [4, 4]}}
+_st2 = {'nova': {'claude_key': ['c', 1], 'gemini_key': ['g', 1], 'claude_model': ['claude-haiku-5-5', 1], 'ai_provider': ['auto', 1]}}
+check(seal_mod.take_secrets(_st2) == {'nova': {'claude_key': ['c', 1], 'gemini_key': ['g', 1]}} and
+      _st2 == {'nova': {'claude_model': ['claude-haiku-5-5', 1], 'ai_provider': ['auto', 1]}},
+      '6.7: the Claude key is sealed exactly like the Gemini key; model / provider travel open')
 check(seal_mod.take_secrets(st_) == {'a': {'tmdb_key': [1, 1], 'rd_refresh': [3, 3]}} and st_ == {'a': {'lang': [2, 2], 'bot_request': [4, 4]}}, 'P2: which keys are sealed')
 
 # ---- 6.3.0: the browser's port gives the same bytes (merge with unknown parts / float stamps / devices / keyed, settle,

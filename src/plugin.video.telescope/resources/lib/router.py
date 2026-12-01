@@ -1383,10 +1383,17 @@ def status(_):
 
 def ai_test(_):
     try:
-        r = rpc.call('ai_test', timeout=60)
-        xbmcgui.Dialog().ok('Gemini', 'OK - %s' % r.get('model') if r.get('ok') else 'FAILED: %s' % r.get('error'))
+        r = rpc.call('ai_test', timeout=90)
+        rows = r.get('providers') or {}
+        if not rows:                       # 6.7: every provider with a key is tested, Gemini and Claude
+            text = 'FAILED: %s' % (r.get('error') or 'no key')
+        else:
+            text = '\n'.join('%s: %s - %s' % ({'gemini': 'Gemini', 'claude': 'Claude'}.get(k, k),
+                                                'OK' if v.get('ok') else 'FAILED', v.get('detail') or '')
+                               for k, v in rows.items())
+        xbmcgui.Dialog().ok('AI', text)
     except rpc.RPCError as exc:
-        xbmcgui.Dialog().ok('Gemini', 'FAILED: %s' % exc)
+        xbmcgui.Dialog().ok('AI', 'FAILED: %s' % exc)
 
 
 def clear_cache(_):

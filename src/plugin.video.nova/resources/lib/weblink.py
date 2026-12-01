@@ -12,6 +12,7 @@ PAGES = {
     'rd': 'https://real-debrid.com/device',
     'rd_account': 'https://real-debrid.com/',
     'gemini': 'https://aistudio.google.com/apikey',
+    'claude': 'https://console.anthropic.com/settings/keys',
     'tmdb': 'https://www.themoviedb.org/settings/api',
     'opensubs': 'https://www.opensubtitles.com/consumers',
     'opensubs_account': 'https://www.opensubtitles.com/users/sign_up',

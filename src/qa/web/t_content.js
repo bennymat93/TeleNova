@@ -159,7 +159,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     }
     // the dynamic keys: every prefix + name the pages build
     const need = [].concat(
-      require(path.join(WEB, 'library.js')).NAMES.map((x) => 'lb_n_' + x), ['tmdb', 'tg', 'rd', 'yt', 'helper', 'oskey', 'srv', 'gemini'].map((x) => 'lb_need_' + x),
+      require(path.join(WEB, 'library.js')).NAMES.map((x) => 'lb_n_' + x), ['tmdb', 'tg', 'rd', 'yt', 'helper', 'oskey', 'srv', 'ai'].map((x) => 'lb_need_' + x),
       ['search', 'play', 'subs'].map((x) => 'lb_g_' + x), ['auto', 'tv', 'phone', 'desktop'].map((x) => 'dv_' + x), ['ping', 'jitter', 'down', 'up'].map((x) => 'st_' + x),
       ['sd', 'hd', 'fhd', 'uhd', 'live'].map((x) => 'st_u_' + x), ['ok', 'weak', 'no'].map((x) => 'st_v_' + x), ['hebrew', 'russian', 'kids'].map((x) => 'cat_g_' + x),
       ['he', 'en', 'ru', 'fr', 'es', 'ko', 'ja', 'tr', 'de', 'it', 'hi'].map((x) => 'cat_l_' + x),
@@ -229,6 +229,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq([S.httpsUrl(' https://a.b/ '), S.httpsUrl(''), S.httpsUrl('http://a.b'), S.httpsUrl('https://a.b/x?k=1'), S.httpsUrl('https://u:p@a.b')], ['https://a.b', '', null, null, null], 'an https address, never one with a query or a login');
     ok(S.keyOk('tmdb', '0123456789abcdef0123456789abcdef') && S.keyOk('tmdb', 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJhYmMifQ.abcdefghijklmnop') && !S.keyOk('tmdb', 'short'), 'key shape: TMDb v3 / v4');
     ok(S.keyOk('gemini', 'AIzaSyA1234567890abcdefghijklmnopqrstuv') && !S.keyOk('gemini', 'has space in it 1234567890123456789012'), 'key shape: Gemini');
+    ok(S.keyOk('claude', 'sk-ant-api03-FAKEfake_FAKE-fake0000000000') && !S.keyOk('claude', 'AIzaSyA1234567890abcdefghijklmnopqrstuv') && !S.keyOk('claude', 'sk-ant-short'), 'key shape: Claude (6.7)');
     ok(S.keyOk('os', 'AbCdEf0123456789AbCdEf0123456789') && !S.keyOk('os', 'x'), 'key shape: OpenSubtitles');
     eq(S.summary(['on', 'on', 'off', 'fix', undefined]), {on: 2, off: 2, fix: 1}, 'the summary line');
     const h = 'a'.repeat(40), h2 = 'B'.repeat(40);

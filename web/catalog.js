@@ -615,14 +615,14 @@
   }
 
   // Hebrew interface: episodes TMDb has no Hebrew text for get the English text, translated once through the
-  // household's Gemini key (kept in this browser), else shown in English - default.py hebrew_plots()
+  // household's AI key (Gemini or Claude, ai.js) (kept in this browser), else shown in English - default.py hebrew_plots()
   const PLOTS = 'cat_plots_he';
-  function geminiKey() {
+  function geminiKey() {                           // (any AI key: Gemini or Claude)
     const s = TN.settings.synced() || {};
-    return String(TN.settings.get('gemini_key', '') || s.gemini_key || '').trim();
+    return String(TN.settings.get('gemini_key', '') || s.gemini_key || TN.settings.get('claude_key', '') || s.claude_key || '').trim();
   }
   // the build's own way (default.py translate_he): Google's public translate endpoint, one text a request, no key.
-  // Used when there is no Gemini key; null when it does not answer (the English text is shown then).
+  // Used when there is no AI key; null when it does not answer (the English text is shown then).
   async function gtx(texts) {
     const out = [];
     for (const text of texts) {
@@ -638,22 +638,14 @@
     }
     return out;
   }
-  async function gemini(texts, key) {
-    const body = {contents: [{parts: [{text: 'Translate each text in this JSON array to Hebrew. Answer with a JSON array of strings only, same order.\n' + JSON.stringify(texts)}]}],
-                  generationConfig: {responseMimeType: 'application/json', temperature: 0.2}};
-    for (const model of ['gemini-flash-lite-latest', 'gemini-flash-latest']) {
-      try {
-        // the key goes in a header, never in the address
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(body)});
-        if (!r.ok) continue;
-        const j = await r.json();
-        const txt = (((j.candidates || [])[0] || {}).content || {}).parts.map((p) => p.text || '').join('');
-        const arr = JSON.parse(txt);
-        if (Array.isArray(arr) && arr.length === texts.length && arr.every((x) => typeof x === 'string' && x.trim())) return arr;
-      } catch (e) {}
-    }
-    return null;
+  // 6.7: through ai.js - Gemini or Claude (each the other's fallback), numbered lines; null when no AI answers
+  async function aiPlots(texts) {
+    const A = (typeof self !== 'undefined' ? self : globalThis).TNAI;
+    if (!A || !A.keys().any) return null;
+    try {
+      const out = await A.translateLines(texts.map((x) => String(x).replace(/\s*\n+\s*/g, ' ')), 'he', {strict: true, perLine: 400});
+      return out.length === texts.length && out.every((x) => typeof x === 'string' && x.trim()) ? out : null;
+    } catch (e) { return null; }
   }
   async function hebrewPlots(tvId, s, season, translate) {
     if (TN.lang() !== 'he' || (season.episodes || []).every((e) => e.overview)) return {plots: {}, tr: false};
@@ -667,7 +659,7 @@
     const gk = geminiKey();
     if (!todo.length) return {plots, tr: false};
     const texts = todo.map((e) => e.overview);
-    const out = translate ? await translate(texts, gk) : (gk && await gemini(texts, gk)) || await gtx(texts.slice(0, 40)).then((a) => (a && a.length === texts.length ? a : null));
+    const out = translate ? await translate(texts, gk) : (gk && await aiPlots(texts)) || await gtx(texts.slice(0, 40)).then((a) => (a && a.length === texts.length ? a : null));
     if (!out) return {plots, tr: false};
     todo.forEach((e, i) => { plots[e.episode_number] = out[i]; });
     cache[key] = plots;

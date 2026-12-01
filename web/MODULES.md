@@ -80,6 +80,7 @@ Provider shapes (all methods async, all optional except where the kind needs the
 | WP-4 | `catalog.js` | `movies`, `tv`, `catalog` (replace the built-ins) | |
 | WP-5 | `sources.js`, `player.js`, `rd.js` | | sources/player: `service`; rd: `source` |
 | WP-6 | `srt.js`, `subs.js` | | subs: `subs` |
+| 6.7 | `ai.js` (loaded by index.html, not a module) | | `self.TNAI` / `TN.AI`: Gemini + Claude text AI (`keys`, `order`, `text`, `translateLines`), each the other's fallback; audio stays Gemini (`aisubs.js`). `subs.js` `S.live` = real-time subtitle translation |
 | WP-7 | `iptv.js`, `epg.js`, `radio.js` | iptv: `live`; radio: `radio` | iptv, radio: `search`; epg: `service` |
 | WP-8 | `yt.js`, `topics.js`, `hub.js` | yt: `youtube`; topics: `topics`; hub: `hub`, `search` | yt: `search`, `source`; hub: `search` (e.g. dailymotion) |
 | WP-9 | `services.js`, `library.js`, `backup.js`, `gdrive.js`, `help.js`, `status.js` | services: `services`, `device`; `library`; `backup`; `gdrive`; `help`; `status` | gdrive: `service` |

@@ -12,7 +12,7 @@ from . import common, deps, aesfast
 from .cache import Cache
 from .stream import App
 from .meta import Meta
-from .gemini import Gemini
+from .aipick import ai_pick
 from .sources import Finder
 from .backends import TelemediaBridge, StremioServers
 
@@ -68,6 +68,9 @@ def load_settings():
                          or _foreign('plugin.video.pov', 'tmdb_read_token'))
     if not s['gemini_key']:
         s['gemini_key'] = _foreign('plugin.video.nova', 'gemini_key')
+    for key in ('claude_key', 'claude_model', 'ai_provider'):     # 6.7: the Claude key is typed once in the hub too
+        if not s.get(key) or (key == 'ai_provider' and s[key] == 'auto'):
+            s[key] = _foreign('plugin.video.nova', key) or s.get(key) or ''
     return s
 
 
@@ -79,7 +82,9 @@ def _load_settings():
     return {
         'api_id': g('api_id').strip(), 'api_hash': g('api_hash').strip(),
         'tmdb_key': g('tmdb_key').strip(), 'gemini_key': g('gemini_key').strip(),
-        'gemini_model': g('gemini_model').strip(), 'ai_aliases': gb('ai_aliases', True),
+        'gemini_model': g('gemini_model').strip(), 'claude_key': g('claude_key').strip(),
+        'claude_model': g('claude_model').strip(), 'ai_provider': g('ai_provider', 'auto').strip() or 'auto',
+        'ai_aliases': gb('ai_aliases', True),
         'ai_verify': gb('ai_verify', True), 'ai_verify_all': gb('ai_verify_all', False),
         'strict': gb('strict', True), 'lang_pref': ['any', 'he', 'ru', 'en'][min(3, gi('lang_pref', 0))],
         'min_quality': [0, 480, 720, 1080, 2160][min(4, gi('min_quality', 0))], 'hide_cam': gb('hide_cam', True),
@@ -211,7 +216,7 @@ class Service(xbmc.Monitor):
 
     def _build(self):
         meta = Meta(self.s['tmdb_key'], common.tmdb_language(), self.cache, self.s['adult'], common.log)
-        ai = Gemini(self.s['gemini_key'], self.s['gemini_model'], log=common.log) if self.s['gemini_key'] else None
+        ai = ai_pick(self.s, log=common.log)       # 6.7: Gemini and / or Claude, the other one when one fails
         self.meta, self.ai = meta, ai
         if self.app:
             self.app.readahead = self.s['readahead']
@@ -336,7 +341,7 @@ class Service(xbmc.Monitor):
         link = self._link_secret(make=bool(self.tg and getattr(self.tg, 'me', None)))
         if link:
             extra['web'] = {'tg_link': link, 'tg_was_on': bool(self.tg and getattr(self.tg, 'me', None))}
-        for key in ('tmdb_key', 'gemini_key'):               # keys typed once in the TeleNova hub and used here
+        for key in ('tmdb_key', 'gemini_key', 'claude_key'):  # keys typed once in the TeleNova hub and used here
             val = _foreign('plugin.video.nova', key)
             if val:
                 extra['shared'][key] = val
@@ -407,7 +412,7 @@ class Service(xbmc.Monitor):
         if linklogin.valid(web.get('tg_link')):
             self._link_secret(set_to=str(web['tg_link']))
         for key, val in (extra.get('shared') or {}).items():
-            if key in ('tmdb_key', 'gemini_key') and val and not _foreign('plugin.video.nova', key):
+            if key in ('tmdb_key', 'gemini_key', 'claude_key') and val and not _foreign('plugin.video.nova', key):
                 try:
                     import xbmcaddon
                     xbmcaddon.Addon('plugin.video.nova').setSetting(key, str(val))
@@ -821,10 +826,12 @@ class Service(xbmc.Monitor):
         if method == 'ai_test':
             if not self.ai:
                 return {'ok': False, 'error': 'no key'}
-            return {'ok': self.ai.test(), 'model': self.ai.model}
+            res = self.ai.test()                   # 6.7: {'gemini': (ok, model|error), 'claude': ...}
+            return {'ok': all(v[0] for v in res.values()), 'model': self.ai.model,
+                    'providers': {k: {'ok': v[0], 'detail': v[1]} for k, v in res.items()}}
         if method == 'ai_search':
             if not self.ai:
-                raise RuntimeError('no gemini key')
+                raise RuntimeError('no AI key (Gemini or Claude)')
             return self.ai.smart_search(p['text'])
 
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',

@@ -4,7 +4,8 @@
 // Pages: #/services, #/device.
 // Where each value lives (all in this browser; nothing is logged, nothing is ever put in an address):
 //   tmdb               TN.settings 'tmdb'             (the catalogue reads it, app.js)
-//   Gemini             TN.settings 'gemini_key'       (catalog.js reads it; tgsearch.js / subs.js: see the requests)
+//   Gemini             TN.settings 'gemini_key'       (ai.js reads it for catalog.js / tgsearch.js / subs.js)
+//   Claude             TN.settings 'claude_key', 'claude_model', 'ai_provider' (6.7, ai.js; same treatment as Gemini)
 //   YouTube            TN.settings 'yt_key'           (yt.js)
 //   helper Worker      TN.settings 'helper'
 //   OpenSubtitles      TN.settings 'subs_os_key'      (subs.js)
@@ -47,7 +48,7 @@
   // does a typed key look like one? (a cheap check before the real test; never the proof)
   const KEY_RX = {
     tmdb: /^(?:[0-9a-f]{32}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})$/,     // v3 key or v4 read token
-    gemini: /^[A-Za-z0-9_-]{30,80}$/, yt: /^[A-Za-z0-9_-]{30,80}$/, os: /^[A-Za-z0-9]{16,64}$/,
+    gemini: /^[A-Za-z0-9_-]{30,80}$/, claude: /^sk-ant-[A-Za-z0-9_-]{20,200}$/, yt: /^[A-Za-z0-9_-]{30,80}$/, os: /^[A-Za-z0-9]{16,64}$/,
   };
   const keyOk = (kind, v) => !!(KEY_RX[kind] && KEY_RX[kind].test(String(v || '').trim()));
   // row states -> the summary line of the Kodi screen: {on, off, fix}
@@ -105,6 +106,7 @@
          sv_subsites: 'אתרי כתוביות (Wizdom, YIFY ועוד)', sv_subsites_hint: 'מפעילים ומכבים כל אתר כתוביות בספרייה.',
          sv_srv: 'שרת כתוביות AI', sv_srv_hint: 'השרת במחשב הביתי (תמלול ותרגום). מהאתר הוא נגיש רק בכתובת https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'מפתח חינמי לחיפוש חכם, לתרגום תקצירים ולתרגום כתוביות.',
+         sv_claude: 'Claude AI', sv_claude_hint: 'מפתח API של Anthropic (בתשלום לפי שימוש). מתרגם כתוביות בזמן אמת, תקצירים וחיפוש חכם - כמו Gemini, וכל אחד מהם גיבוי לשני. תרגום מהקול נשאר עם Gemini בלבד.', sv_ai_pick: 'ספק ה-AI', sv_ai_pick_hint: 'כששני המפתחות שמורים: מי מתרגם קודם. השני נכנס אוטומטית כשהראשון נכשל.', sv_ai_auto: 'אוטומטי (Gemini קודם)', sv_ai_gem: 'Gemini קודם', sv_ai_cl: 'Claude קודם', sv_cl_model: 'מודל Claude', sv_cl_opus: 'Opus - האיכות הטובה ביותר', sv_cl_sonnet: 'Sonnet - איזון', sv_cl_haiku: 'Haiku - המהיר והזול ביותר', sv_cl_badkey: 'המפתח נדחה (401): לא תקין או בוטל',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'מפתח חינמי לקטלוג המלא בעברית. בלי מפתח הקטלוג פועל דרך Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'מפתח YouTube Data API חינמי לחיפוש, לרשימות ערוצים ולשידורים חיים. ניגון עובד גם בלי.',
          sv_helper: 'עוזר (Worker)', sv_helper_hint: 'כתובת https של Cloudflare Worker משלכם (התיקייה worker באתר הפרויקט). מאפשר Ktuvit, YouTube בלי מפתח, StremThru וחלק מ-Real-Debrid. ריק = בלי עוזר.',
@@ -146,6 +148,7 @@
          sv_subsites: 'Subtitle sites (Wizdom, YIFY and more)', sv_subsites_hint: 'Each subtitle site is switched on and off in the Library.',
          sv_srv: 'AI subtitle server', sv_srv_hint: 'The server on the home PC (transcription and translation). From the site it is reachable only at an https address (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'A free key for smart search, plot translation and subtitle translation.',
+         sv_claude: 'Claude AI', sv_claude_hint: 'An Anthropic API key (paid per use). Translates subtitles in real time, plots and smart search - like Gemini, each the backup of the other. Translating from the sound stays with Gemini only.', sv_ai_pick: 'AI provider', sv_ai_pick_hint: 'With both keys saved: which one translates first. The other takes over by itself when the first fails.', sv_ai_auto: 'Automatic (Gemini first)', sv_ai_gem: 'Gemini first', sv_ai_cl: 'Claude first', sv_cl_model: 'Claude model', sv_cl_opus: 'Opus - best quality', sv_cl_sonnet: 'Sonnet - balanced', sv_cl_haiku: 'Haiku - fastest and cheapest', sv_cl_badkey: 'The key was refused (401): wrong or revoked',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'A free key for the full catalogue in your language. Without one the catalogue runs on Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'A free YouTube Data API key for search, channel lists and live broadcasts. Playing works without it.',
          sv_helper: 'Helper (Worker)', sv_helper_hint: 'The https address of your own Cloudflare Worker (the worker folder of the project). It enables Ktuvit, YouTube without a key, StremThru and part of Real-Debrid. Empty = no helper.',
@@ -187,6 +190,7 @@
          sv_subsites: 'Сайты субтитров (Wizdom, YIFY и другие)', sv_subsites_hint: 'Каждый сайт субтитров включается и выключается в «Библиотеке».',
          sv_srv: 'Сервер ИИ-субтитров', sv_srv_hint: 'Сервер на домашнем ПК (расшифровка и перевод). С сайта он доступен только по адресу https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'Бесплатный ключ для умного поиска, перевода описаний и субтитров.',
+         sv_claude: 'Claude AI', sv_claude_hint: 'API-ключ Anthropic (оплата за использование). Переводит субтитры в реальном времени, описания и умный поиск - как Gemini, и каждый страхует другого. Перевод по звуку остаётся только у Gemini.', sv_ai_pick: 'Провайдер ИИ', sv_ai_pick_hint: 'Когда сохранены оба ключа: кто переводит первым. Второй включается сам, если первый не справился.', sv_ai_auto: 'Автоматически (сначала Gemini)', sv_ai_gem: 'Сначала Gemini', sv_ai_cl: 'Сначала Claude', sv_cl_model: 'Модель Claude', sv_cl_opus: 'Opus - лучшее качество', sv_cl_sonnet: 'Sonnet - баланс', sv_cl_haiku: 'Haiku - самая быстрая и дешёвая', sv_cl_badkey: 'Ключ отклонён (401): неверный или отозван',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'Бесплатный ключ для полного каталога на вашем языке. Без ключа каталог работает через Cinemeta.',
          sv_yt: 'YouTube', sv_yt_hint: 'Бесплатный ключ YouTube Data API для поиска, списков каналов и прямых эфиров. Воспроизведение работает и без него.',
          sv_helper: 'Помощник (Worker)', sv_helper_hint: 'Адрес https вашего Cloudflare Worker (папка worker проекта). Нужен для Ktuvit, YouTube без ключа, StremThru и части Real-Debrid. Пусто = без помощника.',
@@ -206,7 +210,7 @@
   });
   const t = TN.t;
   // weblink.py PAGES: where each key / account is issued
-  const PAGES = {telegram: 'https://my.telegram.org/apps', rd: 'https://real-debrid.com/device', gemini: 'https://aistudio.google.com/apikey',
+  const PAGES = {telegram: 'https://my.telegram.org/apps', rd: 'https://real-debrid.com/device', gemini: 'https://aistudio.google.com/apikey', claude: 'https://console.anthropic.com/settings/keys',
     tmdb: 'https://www.themoviedb.org/settings/api', opensubs: 'https://www.opensubtitles.com/consumers', ktuvit: 'https://www.ktuvit.me/',
     stremthru: 'https://github.com/MunifTanjim/stremthru', trakt: 'https://trakt.tv/activate', trakt_site: 'https://trakt.tv/',
     yt: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', helper: 'https://developers.cloudflare.com/workers/'};
@@ -234,6 +238,14 @@
       }
     },
     gemini: safe(async (key) => verdict(await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {headers: {'x-goog-api-key': key}, credentials: 'omit'}))),
+    // 6.7: one tiny Messages call (Haiku, max_tokens 8); 200 = the key works, 401 = refused
+    claude: safe(async (key) => {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', credentials: 'omit',
+        headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true'},
+        body: JSON.stringify({model: 'claude-haiku-5-5', max_tokens: 8, messages: [{role: 'user', content: 'Say OK'}]})});
+      if (r.status === 401) return {ok: false, text: t('sv_cl_badkey')};
+      return verdict(r);
+    }),
     yt: safe(async (key) => verdict(await fetch('https://www.googleapis.com/youtube/v3/videos?part=id&id=jNQXAC9IVRw', {headers: {'X-Goog-Api-Key': key}, credentials: 'omit'}))),
     os: safe(async (key) => verdict(await fetch('https://api.opensubtitles.com/api/v1/infos/formats',
       {headers: {'Api-Key': key, 'X-User-Agent': 'TeleNova v' + (TN.version || '1'), Accept: 'application/json'}, credentials: 'omit'}))),
@@ -268,6 +280,7 @@
       '.sv_head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sv_head b{font-size:1.05em}.sv_dim{background:var(--panel2);color:var(--muted)}' +
       '.sv_warn{background:#8a5a00;color:#fff}.sv_row input[type=text],.sv_row input[type=url],.sv_row input[type=password],.sv_row input[type=email]{flex:1 1 220px;min-width:0;min-height:44px;' +
       'background:var(--panel);color:var(--text);border:1px solid var(--muted);border-radius:10px;padding:9px 14px;font:inherit}' +
+      '.sv_row select{min-height:44px;min-width:0;flex:0 1 260px;background:var(--panel);color:var(--text);border:1px solid var(--muted);border-radius:10px;padding:8px 12px;font:inherit}' +
       '.sv_row input:focus-visible{outline:3px solid var(--ring)}.sv_h2{margin:24px 0 0;font-size:18px}.sv_row .hint{margin:0}' +
       '.sv_sw{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.sv_sw>span{flex:1 1 240px}.sv_sw small{display:block;color:var(--muted)}' +
       '.sv_msg{min-height:1.2em}.dv_opts{display:grid;gap:10px;max-width:520px;margin-top:16px}.dv_opts .btn.on{box-shadow:0 0 0 2px var(--ring)}.dv_opts+.hint{margin-top:var(--sp-4,16px)}';
@@ -341,6 +354,28 @@
       run();                                     // a saved key is tested at once
     };
     r.acts.append(test, del, linkBtn('btn ghost', t('sv_get'), o.page));
+    paint();
+    return r;
+  }
+  // 6.7: which AI goes first, and the Claude model (synced settings ai_provider / claude_model)
+  function aiPickRow(synced) {
+    const r = row(t('sv_ai_pick'), t('sv_ai_pick_hint'));
+    const sel = (label, setting, opts, def) => {
+      const line = el('label', 'sv_sw');
+      const s2 = el('select'); s2.setAttribute('aria-label', label);
+      for (const [v, k] of opts) { const op = el('option', '', t(k)); op.value = v; s2.append(op); }
+      s2.value = sval(setting) || String((synced || {})[setting] || '') || def;
+      s2.onchange = () => { S.set(setting, s2.value); toast(t('sv_saved')); paint(); };
+      line.append(el('span', '', label), s2);
+      r.body.append(line);
+      return s2;
+    };
+    sel(t('sv_ai_pick'), 'ai_provider', [['auto', 'sv_ai_auto'], ['gemini', 'sv_ai_gem'], ['claude', 'sv_ai_cl']], 'auto');
+    sel(t('sv_cl_model'), 'claude_model', [['claude-opus-5-5', 'sv_cl_opus'], ['claude-sonnet-5-5', 'sv_cl_sonnet'], ['claude-haiku-5-5', 'sv_cl_haiku']], 'claude-opus-5-5');
+    const paint = () => {
+      const g = !!(sval('gemini_key') || (synced || {}).gemini_key), c = !!(sval('claude_key') || (synced || {}).claude_key);
+      r.setState(g || c ? 'on' : 'off', [g && 'Gemini', c && 'Claude'].filter(Boolean).join(' + ') || t('sv_unset'));
+    };
     paint();
     return r;
   }
@@ -625,6 +660,8 @@
     // ---------------- AI and metadata
     list = group('sv_g_ai');
     add(list, keyRow({name: t('sv_gem'), hint: t('sv_gem_hint'), setting: 'gemini_key', kind: 'gemini', page: PAGES.gemini, test: testers.gemini, synced: synced.gemini_key || ''}));
+    add(list, keyRow({name: t('sv_claude'), hint: t('sv_claude_hint'), setting: 'claude_key', kind: 'claude', page: PAGES.claude, test: testers.claude, synced: synced.claude_key || ''}));
+    add(list, aiPickRow(synced));
     add(list, keyRow({name: t('sv_tmdb'), hint: t('sv_tmdb_hint'), setting: 'tmdb', kind: 'tmdb', page: PAGES.tmdb, test: testers.tmdb, synced: synced.tmdb_key || synced.tmdb_token || ''}));
     add(list, keyRow({name: t('sv_yt'), hint: t('sv_yt_hint'), setting: 'yt_key', kind: 'yt', page: PAGES.yt, test: testers.yt, synced: ''}));
     add(list, urlRow({name: t('sv_helper'), hint: t('sv_helper_hint'), setting: 'helper', placeholder: 'https://telenova-helper.<name>.workers.dev', test: testers.helper,

@@ -382,7 +382,10 @@ class Flow:
         tag = p.getVideoInfoTag()
         job = {'url': path, 'title': tag.getTVShowTitle() or tag.getTitle(), 'season': tag.getSeason(),
                'episode': tag.getEpisode(), 'imdb': tag.getIMDBNumber(), 'tmdb': tag.getUniqueID('tmdb'),
-               'position': p.getTime(), 'gemini_key': ADDON.getSetting('gemini_key')}
+               'position': p.getTime(), 'gemini_key': ADDON.getSetting('gemini_key'),
+               # 6.7: Claude translates when Gemini fails (body only, never in the URL); the server picks by ai_provider
+               'claude_key': ADDON.getSetting('claude_key'), 'claude_model': ADDON.getSetting('claude_model'),
+               'ai_provider': ADDON.getSetting('ai_provider') or 'auto'}
         # YouTube plays through its local proxy: the PC cannot open that URL - send the video id instead
         mode = WIN.getProperty('NovaTV.AIMode') or 'ai'          # 'mt' = machine translation only (Auto, no AI)
         WIN.clearProperty('NovaTV.AIMode')

@@ -22,19 +22,19 @@
   const HELPER = 'https://telenova-helper.hmi-analyzer.workers.dev';
   const ROUNDS = 310000;
   TN.i18n.add({
-    he: {aio_title: 'חיבור כולל (All in one)', aio_intro: 'משתמש וסיסמה אחד שמחברים את כל החשבונות והשירותים: טלגרם, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, ערוצים ושרתים – בכל מכשיר: אתר, אפליקציה או Kodi.',
+    he: {aio_title: 'חיבור כולל (All in one)', aio_intro: 'משתמש וסיסמה אחד שמחברים את כל החשבונות והשירותים: טלגרם, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, Claude, ערוצים ושרתים – בכל מכשיר: אתר, אפליקציה או Kodi.',
       aio_user: 'שם משתמש', aio_pass: 'סיסמה', aio_pass2: 'הסיסמה שוב', aio_go: 'התחבר להכול', aio_save: 'שמור את החיבורים שלי ב-All in one', aio_wait: 'מתחבר… (כמה שניות)',
       aio_saving: 'שומר…', aio_saved: 'נשמר. מעכשיו, בכל מכשיר חדש: "חיבור כולל" + אותו משתמש וסיסמה.', aio_done: 'מחובר: %s', aio_none: 'לא נמצא חיבור כולל עם המשתמש והסיסמה האלה. בדקו את האיות (גם אותיות גדולות וקטנות בסיסמה).',
       aio_busy: 'יותר מדי ניסיונות מהרשת הזו. נסו שוב בעוד שעה.', aio_net: 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.', aio_short: 'שם משתמש של 3 תווים לפחות וסיסמה של 8 לפחות.',
       aio_differ: 'שתי הסיסמאות אינן זהות.', aio_save_hint: 'לבעלים: במכשיר שבו הכול כבר מחובר – בחרו משתמש וסיסמה ושמרו. גם כל שמירה חוזרת מעדכנת את החיבור הכולל.',
       aio_first: 'מכשיר חדש? התחברו להכול בבת אחת', aio_first_btn: 'חיבור כולל', aio_tg: 'טלגרם מתחבר עכשיו בעצמו – מכשיר אחר שלכם שמחובר ופתוח מאשר אותו.', aio_open_save: 'שמירה / עדכון של החיבור הכולל'},
-    en: {aio_title: 'All in one', aio_intro: 'One user name and password that connect every account and service: Telegram, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, channels and servers - on any device: the site, an app or Kodi.',
+    en: {aio_title: 'All in one', aio_intro: 'One user name and password that connect every account and service: Telegram, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, Claude, channels and servers - on any device: the site, an app or Kodi.',
       aio_user: 'User name', aio_pass: 'Password', aio_pass2: 'The password again', aio_go: 'Connect all', aio_save: 'Save my connections to All in one', aio_wait: 'Connecting… (a few seconds)',
       aio_saving: 'Saving…', aio_saved: 'Saved. From now on, on every new device: "All in one" + the same user name and password.', aio_done: 'Connected: %s', aio_none: 'No All-in-one account with this user name and password. Check the spelling (capital and small letters in the password too).',
       aio_busy: 'Too many tries from this network. Try again in an hour.', aio_net: 'The server cannot be reached. Check the internet and try again.', aio_short: 'A user name of 3 characters or more and a password of 8 or more.',
       aio_differ: 'The two passwords are not the same.', aio_save_hint: 'For the owner: on a device where everything is connected, choose a user name and password and save. Saving again updates it.',
       aio_first: 'A new device? Connect everything at once', aio_first_btn: 'All in one', aio_tg: 'Telegram is connecting by itself now - another device of yours that is open and signed in approves it.', aio_open_save: 'Save / update All in one'},
-    ru: {aio_title: 'Всё в одном', aio_intro: 'Одно имя и пароль, которые подключают все аккаунты и сервисы: Telegram, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, каналы и серверы - на любом устройстве: сайт, приложение или Kodi.',
+    ru: {aio_title: 'Всё в одном', aio_intro: 'Одно имя и пароль, которые подключают все аккаунты и сервисы: Telegram, Real-Debrid, Google Drive, OpenSubtitles, YouTube, TMDb, Gemini, Claude, каналы и серверы - на любом устройстве: сайт, приложение или Kodi.',
       aio_user: 'Имя пользователя', aio_pass: 'Пароль', aio_pass2: 'Пароль ещё раз', aio_go: 'Подключить всё', aio_save: 'Сохранить мои подключения во «Всё в одном»', aio_wait: 'Подключение… (несколько секунд)',
       aio_saving: 'Сохраняю…', aio_saved: 'Сохранено. Теперь на любом новом устройстве: «Всё в одном» + те же имя и пароль.', aio_done: 'Подключено: %s', aio_none: 'Аккаунт «Всё в одном» с таким именем и паролем не найден. Проверьте написание (и регистр букв в пароле).',
       aio_busy: 'Слишком много попыток из этой сети. Попробуйте через час.', aio_net: 'Сервер недоступен. Проверьте интернет и попробуйте снова.', aio_short: 'Имя от 3 символов и пароль от 8.',
@@ -142,7 +142,7 @@
       if (TN.get('aio_done', 0)) return false;
       if (TN.get('tg_session', '') || TN.get('rd_token', '')) return false;
       const c = TN.get('cfg', {}) || {};
-      return !(c.tmdb || c.gemini_key || c.subs_os_key || c.yt_key);
+      return !(c.tmdb || c.gemini_key || c.claude_key || c.subs_os_key || c.yt_key);
     } catch (e) { return false; }
   }
 

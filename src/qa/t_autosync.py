@@ -258,7 +258,7 @@ check(autosync.syncable({'debug': 'true', 'port': '1', 'tmdb_key': 'k', 'sub_ser
 # ---- 6.2.0: session hard exclusion, new device-only keys, sections / files of other peers pass through
 check(autosync.syncable({'lite': 'true', 'ui_sounds': 'false', 'open_on_start': 'x', 'readahead': '9', 'cache_mb': '5',
                          'max_mbit': '1', 'tg_session': 'S', 'string_session': 'S', 'auth_key': 'K', 'session': 'S',
-                         'Telegram_Session_x': 'S', 'gemini_key': 'g'}) == {'gemini_key': 'g'},
+                         'Telegram_Session_x': 'S', 'gemini_key': 'g', 'claude_key': 'c'}) == {'gemini_key': 'g', 'claude_key': 'c'},
       '6.2.0: device-dependent keys and every session-like key are not synced')
 cloud3 = Cloud()
 K1, K2 = Device('K1', cloud3), Device('K2', cloud3)
@@ -316,7 +316,7 @@ check(cloud3.doc['settings']['plugin.video.nova'].get('peer_only') == ['P', 1070
 # 6.2.0 (K): the session-key rule is the web one (websync.js) - shared vectors
 for k in ('session', 'tg_session', 'string_session', 'StringSess', 'auth_key', 'authKey', 'AUTHKEY', 'my_session_x'):
     check(autosync.is_session(k), '6.2.0: session-like key: %s' % k)
-for k in ('tmdb_key', 'gemini_key', 'rd_token', 'auth', 'key', 'string'):
+for k in ('tmdb_key', 'gemini_key', 'claude_key', 'rd_token', 'auth', 'key', 'string'):
     check(not autosync.is_session(k), '6.2.0: ordinary key: %s' % k)
 backup = importlib.import_module('resources.lib.backup')
 for n in ('telegram.session-wal', 'telegram.session-shm', 'telegram.session.new', 'x/Telegram.SESSION-WAL'):

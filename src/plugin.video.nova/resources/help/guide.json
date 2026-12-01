@@ -95,15 +95,15 @@
    "id": "accounts",
    "he": {
     "title": "חשבונות ושירותים",
-    "body": "BN > חשבונות: Real-Debrid, Trakt, Google Drive, IPTV, שרת כתוביות, Gemini, TMDb.[CR]כניסה בקוד: מסך מציג כתובת וקוד; פותחים את הכתובת בטלפון ומזינים את הקוד. אין צורך להקליד סיסמה בטלוויזיה.[CR]Google Drive: גיבוי שבועי, סנכרון מועדפים והיסטוריה בין מכשירים, העלאת כתוביות וצפייה בסרטונים מהדרייב."
+    "body": "BN > חשבונות: Real-Debrid, Trakt, Google Drive, IPTV, שרת כתוביות, Gemini, Claude, TMDb.[CR]כניסה בקוד: מסך מציג כתובת וקוד; פותחים את הכתובת בטלפון ומזינים את הקוד. אין צורך להקליד סיסמה בטלוויזיה.[CR]Google Drive: גיבוי שבועי, סנכרון מועדפים והיסטוריה בין מכשירים, העלאת כתוביות וצפייה בסרטונים מהדרייב.[CR]Claude (מפתח בתשלום ב-console.anthropic.com): מתרגם כתוביות AI בזמן אמת כמו Gemini, ונכנס במקומו כשהוא נכשל. תרגום מהקול דורש Gemini. מודל: Opus (איכות), Sonnet, Haiku (הכי מהיר)."
    },
    "en": {
     "title": "Accounts and services",
-    "body": "BN > Accounts: Real-Debrid, Trakt, Google Drive, IPTV, subtitle server, Gemini, TMDb.[CR]Code sign-in: the screen shows an address and a code; open the address on your phone and enter the code. No password is typed on the TV.[CR]Google Drive: weekly backup, favourites and history sync between devices, subtitle upload and watching videos from Drive."
+    "body": "BN > Accounts: Real-Debrid, Trakt, Google Drive, IPTV, subtitle server, Gemini, Claude, TMDb.[CR]Code sign-in: the screen shows an address and a code; open the address on your phone and enter the code. No password is typed on the TV.[CR]Google Drive: weekly backup, favourites and history sync between devices, subtitle upload and watching videos from Drive.[CR]Claude (paid key at console.anthropic.com): translates AI subtitles in real time like Gemini and takes over when Gemini fails. Translation from the sound needs Gemini. Model: Opus (quality), Sonnet, Haiku (fastest)."
    },
    "ru": {
     "title": "Аккаунты и сервисы",
-    "body": "BN > Аккаунты: Real-Debrid, Trakt, Google Drive, IPTV, сервер субтитров, Gemini, TMDb.[CR]Вход по коду: на экране показаны адрес и код; откройте адрес на телефоне и введите код. Пароль на телевизоре не вводится.[CR]Google Drive: еженедельная резервная копия, синхронизация избранного и истории между устройствами, загрузка субтитров и просмотр видео с Drive."
+    "body": "BN > Аккаунты: Real-Debrid, Trakt, Google Drive, IPTV, сервер субтитров, Gemini, Claude, TMDb.[CR]Вход по коду: на экране показаны адрес и код; откройте адрес на телефоне и введите код. Пароль на телевизоре не вводится.[CR]Google Drive: еженедельная резервная копия, синхронизация избранного и истории между устройствами, загрузка субтитров и просмотр видео с Drive.[CR]Claude (платный ключ на console.anthropic.com): переводит ИИ-субтитры в реальном времени, как Gemini, и заменяет его при сбое. Для перевода по аудиодорожке нужен Gemini. Модель: Opus (качество), Sonnet, Haiku (быстрее всего)."
    }
   },
   {

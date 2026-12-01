@@ -247,7 +247,7 @@
     const ssig = (port) => hash(SD.canon(units(port, null).map((u) => [u.id, canonOf(project(port, u))])));
     // 6.2.0: what the page reads of the account's settings (TN.settings.synced()) - an allowlist: READS plus the ids the
     // page actually reads (subs.js / aisubs.js / catalog.js / library.js / telegram.js / tgsearch.js). Nothing else reaches bn_synced.
-    const PAGE_READS = ['gemini_key', 'gemini_model', 'os_key', 'opensubs_key', 'chiko_keywords', 'pinned_chats', 'bots'];
+    const PAGE_READS = ['gemini_key', 'gemini_model', 'claude_key', 'claude_model', 'ai_provider', 'os_key', 'opensubs_key', 'chiko_keywords', 'pinned_chats', 'bots'];
     const SECRET_RX = /(_token|_secret|secret|_hash|^hash$|refresh|password|_pass|cookie)/i;
     function syncedMap(settings) {
       const out = {};

@@ -1255,7 +1255,11 @@
       s.subsBusy = t('pl_subs_loading'); say(s.subsBusy); if (s.panelKind === 'subs') redraw();
       try {
         if (x.embedded) x.select();
-        else {
+        else if (x.live && x.srcVtt && sv.live) {         // 6.7: AI translation in real time (Gemini or Claude)
+          const src = await x.srcVtt();
+          if (!alive()) return;
+          await sv.live(v, String(src), x.lang || '', {label: x.label || 'AI', key: s.key, say: (m) => { if (alive() && m) flash(m); }});
+        } else {
           const vtt = x.vtt != null ? x.vtt : await x.fetchVtt();
           if (!alive()) return;
           sv.attach(v, String(vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || ''});
@@ -1293,12 +1297,19 @@
       if (ai.length) { await pickSub(ai[0]); return; }
       const cur = s.lastPick && !s.lastPick.embedded ? s.lastPick : (s.found || []).concat(s.extra || []).find((x) => !x.embedded && x.source !== 'subs_ai');
       const want = sv.prefLang ? sv.prefLang() : TN.lang();
-      if (cur && sv.translate && cur.lang !== want) {
+      if (cur && (sv.live || sv.translate) && cur.lang !== want) {
         try {
           const src = cur.vtt != null ? cur.vtt : await cur.fetchVtt();
-          const vtt = await sv.translate(String(src), want, {onProgress: (pc) => { if (alive()) { s.subsBusy = t('pl_ai_wait') + ' ' + pc + '%'; say(s.subsBusy); } }});
           if (!alive()) return;
-          sv.attach(v, String(vtt), {label: t('pl_ai_now'), lang: want, key: s.key, source: 'subs_ai'});
+          if (sv.live) {                                // 6.7: real time from the playback position (Gemini or Claude)
+            const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, say: (m) => { if (alive() && m) flash(m); }});
+            if (!(await run.first)) throw new Error('AI');
+          } else {
+            const vtt = await sv.translate(String(src), want, {onProgress: (pc) => { if (alive()) { s.subsBusy = t('pl_ai_wait') + ' ' + pc + '%'; say(s.subsBusy); } }});
+            if (!alive()) return;
+            sv.attach(v, String(vtt), {label: t('pl_ai_now'), lang: want, key: s.key, source: 'subs_ai'});
+          }
+          if (!alive()) return;
           s.subsBusy = ''; say(''); flash(t('pl_subs_on', t('pl_ai_now')));
           if (s.panelKind === 'subs') redraw();
           return;
@@ -1317,7 +1328,7 @@
           s.subsBusy = ''; say('');
           if (s.panelKind === 'subs') redraw();
           return;
-        } catch (e) { if (e && (e.code === 'nokey' || e.code === 'cannot')) { s.subsBusy = ''; say(''); if (s.panelKind === 'subs') redraw(); return; } }
+        } catch (e) { if (e && (e.code === 'nokey' || e.code === 'noaudio' || e.code === 'cannot')) { s.subsBusy = ''; say(''); if (s.panelKind === 'subs') redraw(); return; } }
       }
       s.subsBusy = ''; say(''); flash(t('pl_ai_none'));
       if (s.panelKind === 'subs') redraw();

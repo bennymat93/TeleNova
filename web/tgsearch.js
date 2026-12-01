@@ -17,17 +17,17 @@
   if (!TN) return;
   TN.i18n.add({
     he: {tgs_label: 'קבצים בטלגרם', tgs_login: 'כדי לחפש בטלגרם צריך להתחבר.', tgs_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב, או פתחו את הקובץ בטלגרם.',
-      tgs_no_ai: 'חיפוש חכם צריך מפתח Gemini. אפשר להזין אותו כאן (נשמר בדפדפן הזה בלבד) או לסנכרן מהחשבון.', tgs_bots_off: 'חיפוש בבוטים כבוי.',
+      tgs_no_ai: 'חיפוש חכם צריך מפתח Gemini או Claude. אפשר להזין אותו כאן (נשמר בדפדפן הזה בלבד) או לסנכרן מהחשבון.', tgs_bots_off: 'חיפוש בבוטים כבוי.',
       tgs_open_tg: 'פתיחה בטלגרם', tgs_gone: 'הקובץ הזה כבר לא זמין בטלגרם (נמחק, או שהחשבון לא חבר בצ\'אט).',
       tgs_bot_none: 'הבוט לא ענה.', tgs_bot_nobot: 'זה לא בוט.', tgs_bot_missing: 'הבוט לא נמצא.', tgs_bot_flood: 'טלגרם מבקש להמתין %s שניות.',
       tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).'},
     en: {tgs_label: 'Telegram files', tgs_login: 'Sign in to Telegram to search there.', tgs_noplayer: 'The player did not load. Check the connection and try again, or open the file in Telegram.',
-      tgs_no_ai: 'Smart search needs a Gemini key. Type it here (kept in this browser only) or sync it from the account.', tgs_bots_off: 'Bot search is off.',
+      tgs_no_ai: 'Smart search needs a Gemini or Claude key. Type it here (kept in this browser only) or sync it from the account.', tgs_bots_off: 'Bot search is off.',
       tgs_open_tg: 'Open in Telegram', tgs_gone: 'This file is no longer available in Telegram (deleted, or the account is not in the chat).',
       tgs_bot_none: 'The bot did not answer.', tgs_bot_nobot: 'This is not a bot.', tgs_bot_missing: 'The bot was not found.', tgs_bot_flood: 'Telegram asks to wait %s seconds.',
       tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).'},
     ru: {tgs_label: 'Файлы в Telegram', tgs_login: 'Чтобы искать в Telegram, нужно войти.', tgs_noplayer: 'Плеер не загрузился. Проверьте соединение и повторите или откройте файл в Telegram.',
-      tgs_no_ai: 'Для умного поиска нужен ключ Gemini. Введите его здесь (хранится только в этом браузере) или синхронизируйте из аккаунта.', tgs_bots_off: 'Поиск через ботов выключен.',
+      tgs_no_ai: 'Для умного поиска нужен ключ Gemini или Claude. Введите его здесь (хранится только в этом браузере) или синхронизируйте из аккаунта.', tgs_bots_off: 'Поиск через ботов выключен.',
       tgs_open_tg: 'Открыть в Telegram', tgs_gone: 'Этот файл больше недоступен в Telegram (удалён, или аккаунт не состоит в чате).',
       tgs_bot_none: 'Бот не ответил.', tgs_bot_nobot: 'Это не бот.', tgs_bot_missing: 'Бот не найден.', tgs_bot_flood: 'Telegram просит подождать %s с.',
       tgs_bot_blocked: 'Этому боту нельзя написать (заблокирован или недоступен).'},
@@ -901,29 +901,24 @@
   }
 
   // ------------------------------------------------------------ AI search (gemini.py smart_search)
-  const geminiKey = () => String(TN.settings.get('gemini_key', '') || (TN.settings.synced() || {}).gemini_key || '').trim();
+  // 6.7: through ai.js - Gemini or Claude, whichever key exists (each the other's fallback)
+  const AIL = () => (typeof self !== 'undefined' ? self : globalThis).TNAI || null;
+  const keyOf = (k) => String(TN.settings.get(k, '') || (TN.settings.synced() || {})[k] || '').trim();
+  const geminiKey = () => keyOf('gemini_key') || keyOf('claude_key');      // (the old name: "is there an AI key")
   async function aiTitles(text, {signal} = {}) {
-    const key = geminiKey();
-    if (!key) { const e = new Error(TN.t('tgs_no_ai')); e.code = 'no_key'; throw e; }
-    const prompt = `The user of a movie/TV app typed (any language): "${String(text).replace(/"/g, "'")}".\n` +
+    const A = AIL();
+    if (!geminiKey() || !A) { const e = new Error(TN.t('tgs_no_ai')); e.code = 'no_key'; throw e; }
+    const user = `The user of a movie/TV app typed (any language): "${String(text).replace(/"/g, "'")}".
+` +
       'Identify up to 8 real movies or TV series that best fit. Return JSON ' +
-      '{"items": [{"title": english title, "year": number|null, "type": "movie"|"tv"}]}';
-    const body = JSON.stringify({contents: [{role: 'user', parts: [{text: prompt}]}],
-      generationConfig: {responseMimeType: 'application/json', maxOutputTokens: 1024}});
-    let last = null;
-    for (const model of ['gemini-flash-lite-latest', 'gemini-flash-latest']) {
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body, signal});
-        if (!r.ok) { last = new Error('Gemini ' + r.status); continue; }
-        const j = await r.json();
-        const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
-        const data = JSON.parse(txt.replace(/^```(?:json)?|```$/g, '').trim());
-        const items = Array.isArray(data) ? data : (data && data.items) || [];
-        return items.filter((it) => it && it.title).map((it) => ({title: String(it.title), year: it.year || null, type: it.type === 'tv' ? 'tv' : 'movie'}));
-      } catch (e) { if (e.name === 'AbortError') throw e; last = e; }
-    }
-    throw new Error(String((last && last.message) || 'Gemini').replace(/key=[^&\s]+/gi, 'key=***'));
+      '{"items": [{"title": english title, "year": number|null, "type": "movie"|"tv"}]} and nothing else.';
+    let res;
+    try { res = await A.text({system: 'You identify movies and TV series. Answer with JSON only.', user, maxTokens: 1024, json: true, fast: true, signal}); }
+    catch (e) { if (e.name === 'AbortError') throw e; throw new Error(A.explain(e)); }
+    let data = null;
+    try { const m = /[\[{][\s\S]*[\]}]/.exec(String(res.text).replace(/^```(?:json)?|```$/g, '')); data = JSON.parse(m ? m[0] : res.text); } catch (e) { throw new Error((res.provider === 'claude' ? 'Claude' : 'Gemini') + ': no list'); }
+    const items = Array.isArray(data) ? data : (data && data.items) || [];
+    return items.filter((it) => it && it.title).map((it) => ({title: String(it.title), year: it.year || null, type: it.type === 'tv' ? 'tv' : 'movie'}));
   }
 
   // ------------------------------------------------------------ playing, tracked

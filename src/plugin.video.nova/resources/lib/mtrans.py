@@ -6,6 +6,8 @@ batch an engine fails on goes to the next one, so one blocked or rate-limited se
   1. Google (dict-chrome-ex endpoint)  - batches of lines in one request, the best quality of the free services
   2. Google (gtx endpoint)             - same quality, another endpoint (answers "Sorry" when it throttles an IP)
   3. MyMemory                          - line by line, slower, daily quota
+6.7: with a Claude key (use_claude / the claude= argument) Claude goes first - AI quality, batches of numbered
+lines - and the free engines above take every batch it fails on (bad key, quota, refusal, missing lines).
 The last resort keeps the source line: a subtitle in the original language is better than none.
 
 Standard library + requests only: used by NovaTV on the box AND by the PC subtitle server.
@@ -73,6 +75,35 @@ def mymemory(lines, src, dst):
 
 
 ENGINES = [('google', google_dict), ('google-gtx', google_gtx), ('mymemory', mymemory)]
+CLAUDE = [None]              # a claude.Claude set by use_claude(); None = the free engines only
+
+
+def _claude_module():
+    try:
+        from . import claude
+    except (ImportError, ValueError):        # loaded as a plain file (the PC server, the tests)
+        import claude
+    return claude
+
+
+def use_claude(key, model=''):
+    """6.7: Claude becomes the first engine (only when a key is given). Returns the client or None."""
+    key = (key or '').strip()
+    CLAUDE[0] = _claude_module().Claude(key, model) if key else None
+    return CLAUDE[0]
+
+
+def claude_engine(client):
+    def claude_lines(lines, src, dst):
+        if not client.enabled:
+            raise RuntimeError('claude: key refused')
+        return client.translate(lines, src, dst)
+    return claude_lines
+
+
+def engines(claude=None):
+    c = claude or CLAUDE[0]
+    return ([('claude', claude_engine(c))] if c is not None and c.enabled else []) + ENGINES
 
 
 def _batches(lines):
@@ -87,15 +118,15 @@ def _batches(lines):
         yield b
 
 
-def translate(lines, src='auto', dst='iw', stats=None, deadline=None):
+def translate(lines, src='auto', dst='iw', stats=None, deadline=None, claude=None):
     """lines -> translated lines (same length). stats counts which engine did how many lines."""
     if requests is None:
         raise RuntimeError('requests is not available')
     out, dead = [], set()
     for batch in _batches([l.replace('\n', ' ').strip() for l in lines]):
         res = None
-        for name, fn in ENGINES:
-            if name in dead or (deadline and time.time() > deadline and name != 'google'):
+        for name, fn in engines(claude):
+            if name in dead or (deadline and time.time() > deadline and name not in ('google', 'claude')):
                 continue
             try:
                 r = fn(batch, src, dst)
@@ -249,7 +280,7 @@ def to_srt(cues, key='he'):
     return '\n'.join(out)
 
 
-def translate_cues(cues, src='auto', stats=None, deadline=None):
+def translate_cues(cues, src='auto', stats=None, deadline=None, claude=None):
     texts = [c['text'] for c in cues]
-    he = hebrew_only(texts, translate(texts, src, 'iw', stats, deadline), src, stats, deadline)
+    he = hebrew_only(texts, translate(texts, src, 'iw', stats, deadline, **({'claude': claude} if claude else {})), src, stats, deadline)
     return [dict(c, he=h) for c, h in zip(cues, he) if h]          # 4.0.8: Hebrew only - no line in another language

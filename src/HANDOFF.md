@@ -1,5 +1,7 @@
 # TeleNova – Handoff
 
+- **שוחרר: TeleNova 6.6.2** (01/12): מפתח Claude (Anthropic) לתרגום כתוביות AI בזמן אמת לצד Gemini – web: שכבת ספקים חדשה `web/ai.js`, מתזמן חי ב-`web/subs.js`, שורות הגדרה, תאומי סנכרון, פרק 3א במדריך; Kodi: `claude.py` ב-nova וב-telescope, `aipick.py`, `mtrans.py`, הגדרות ומחרוזות. בדיקות: t_ai.js, t_claude.py. שרת הכתוביות במחשב (`nova_subs.py`, מחוץ לריפו) קיבל תמיכת Claude בנפרד. **פתוח (בעלים):** להזין מפתח Claude, ללחוץ "בדיקה", ולנגן סרט עם תרגום AI.
+
 - **שוחרר: TeleNova 6.6.1** (27/11): תיקון סאונד בטלגרם ב-web – במנוע המובנה מצב "סאונד מוחזק" + הודעת "הקש לסאונד" (`web/compat.js`); ב-iOS `navigator.audioSession='playback'` כדי שמתג השקט לא ישתיק; `web/sources.js` `audioPlayable()` שולח קובץ למנוע רק כשאין רצועת שמע שהדפדפן מנגן (DTS/TrueHD/Opus/Vorbis ב-Safari); השתקה שמורה כבר לא עוברת לסרטון הבא. בדיקות: t_compat_sound, t_playback, t_player_dom. **פתוח (בעלים):** לבדוק סאונד באייפון ב-Safari ובאפליקציה, כולל מתג השקט.
 
 - **שוחרר: TeleNova 6.6.0 (V6.6)** (27/11): מפקח חיבור טלגרם (web `tg.js` + Kodi), תיקוני התחלת ניגון וסרגל כלים סימטרי חדש (`web/player.css`), גיליון קישורים קומפקטי, אחוז התקדמות + זמן משוער משותף (`web/progress.js`, Kodi `tnprogress.py`), 67 תיקוני UX/ביצועים, פרק V6.6 במדריך. השחרור נקרא קודם 6.5.1 (הערות בקוד עדיין אומרות 6.5.1). **פתוח (בדיקות הבעלים במכשיר):** מצב טיסה באמצע ניגון; רקע ארוך וחזרה; מעבר Wi-Fi→סלולר בניגון; התחברות QR לטלגרם; מראה סרגל הכלים החדש בנגן. אפליקציות Android/iOS/Mac 6.6 – shells בקוד, בנייה בסשנים שלהן.
@@ -162,6 +164,7 @@ python qa\deploy_local.py; & qa\qa_live.ps1      # על Kodi הראשי, כשה�
 ```
 
 ### משימות פתוחות – לפי סדר (לעדכן כאן וב-PROGRESS בכל התקדמות)
+**1/12 – Claude כספק AI שני (Kodi, לא שוחרר עדיין):** `claude.py` (stdlib/urllib, עותק זהה ב-nova וב-telescope; POST /v1/messages, anthropic-version 2026-10-21, system עם cache_control, output_config.effort=low, בלי temperature/thinking/prefill; שגיאות BadKey 401/402/403 – המפתח נפסל לתהליך, RateLimited 429 עם retry-after קצר, Overloaded 5xx/529 עם 1s/3s, BadRequest 400, Refusal; max_tokens → חצייה; שורות חסרות → ניסיון אחד; אצווה איטית מ-6 ש' → Haiku). `aipick.py` ב-telescope – Gemini↔Claude עם נפילה (ai_provider auto/gemini/claude). הגדרות claude_key / claude_model (opus/sonnet/haiku-5-5) / ai_provider בשני התוספים, מחרוזות 32026–32028, שורה במסך השירותים והחשבונות, `mtrans` – Claude מנוע ראשון כשיש מפתח (`use_claude` / `claude=`), `claude_key` נשלח בגוף job/live לשרת הכתוביות. בדיקה: `qa/t_claude.py` (מפתח מזויף + urlopen מדומה). **פתוח:** שרת הכתוביות במחשב (מחוץ לריפו) צריך לקבל claude_key/claude_model/ai_provider; תרגום מהקול נשאר Gemini בלבד; זיהוי כתוביות צרובות (hardsub) עדיין Gemini בלבד.
 **הנחיית הבעלים (18/11): לעבוד חסכוני** – בלי ריבוי סוכנים, בדיקות ממוקדות במה שהשתנה, קומיט מקומי מוקדם של כל חלק גמור.
 1. **נגן הרשת – כל סוגי הקבצים** (בקשת הבעלים 18/11): היום `web/player.js` מנגן רק מה שהדפדפן מנגן (MP4 / HLS);
    MKV / AVI / TS, HEVC, AC3 / DTS נכשלים עם הסבר. לבדוק מנוע WASM (למשל libmedia AVPlayer, או mpegts.js ל-TS / FLV)
@@ -179,7 +182,8 @@ python qa\deploy_local.py; & qa\qa_live.ps1      # על Kodi הראשי, כשה�
 8. **החלטות הבעלים**: TorBox (3$/חודש). מפתח OpenSubtitles: ה-"http 400" היה באג שלנו ותוקן – לבדוק שוב את המפתח במסך השירותים.
 9. **6.6.0 – בדיקות הבעלים במכשיר**: מצב טיסה בזמן ניגון, רקע ארוך, מעבר Wi-Fi→סלולר, התחברות QR, מראה סרגל הכלים החדש.
 10. **6.6.1 – בדיקת הבעלים**: סאונד בטלגרם באייפון ב-Safari ובאפליקציה, כולל מתג השקט (ו"הקש לסאונד").
-11. כל שינוי → בדיקות → `bump.py` → בילד → push → אימות באתר → עדכון הרשימה הזו.
+11. **6.6.2 – בעלים**: להזין מפתח Claude בהגדרות, ללחוץ "בדיקה", לנגן סרט עם תרגום AI (web + Kodi).
+12. כל שינוי → בדיקות → `bump.py` → בילד → push → אימות באתר → עדכון הרשימה הזו.
 
 ## 0. עדכון ישן (2026-11-12 00:35) – היסטוריה
 

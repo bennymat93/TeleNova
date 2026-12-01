@@ -23,6 +23,9 @@ HINTS = {
     'gemini': ('אופציונלי. מפתח חינמי ב-aistudio.google.com. בלעדיו התרגום ימשיך בשרת המקומי.',
                'Optional. Free key at aistudio.google.com. Without it translation continues via the local server.',
                'Необязательно. Бесплатный ключ: aistudio.google.com. Без него перевод идёт через локальный сервер.'),
+    'claude': ('אופציונלי. מפתח בתשלום ב-console.anthropic.com. מתרגם כתוביות טקסט בזמן אמת, ונכנס במקום Gemini כשהוא נכשל. תרגום מהקול דורש Gemini.',
+               'Optional. Paid key at console.anthropic.com. Translates text subtitles in real time and takes over when Gemini fails. Translation from the sound needs Gemini.',
+               'Необязательно. Платный ключ: console.anthropic.com. Переводит текстовые субтитры в реальном времени и заменяет Gemini при сбое. Перевод со звука требует Gemini.'),
     'server': ('הפעל את NovaTV Subtitle Server במחשב וודא ששני המכשירים באותה רשת. כתובת: http://IP-של-המחשב:8765',
                'Start the NovaTV Subtitle Server on the PC and make sure both devices are on the same network. Address: http://PC-IP:8765',
                'Запустите NovaTV Subtitle Server на ПК; оба устройства должны быть в одной сети. Адрес: http://IP-ПК:8765'),
@@ -106,6 +109,8 @@ def check(k):
                 return None, ''
             r = requests.get('https://generativelanguage.googleapis.com/v1beta/models', params={'key': key}, timeout=10)
             return (r.status_code == 200, 'OK' if r.status_code == 200 else 'HTTP %d' % r.status_code)
+        if k == 'claude':
+            return claude_check(ADDON.getSetting('claude_key'), ADDON.getSetting('claude_model'))
         if k == 'server':
             base = ADDON.getSetting('sub_server').rstrip('/')
             try:
@@ -135,7 +140,24 @@ def check(k):
 
 
 ROWS = [('telegram', 'Telegram (TeleScope AI)'), ('gdrive', 'Google Drive'), ('iptv', 'IPTV (M3U + EPG)'), ('server', 'AI Subtitle Server'),
-        ('gemini', 'Gemini AI'), ('tmdb', 'TMDb')]
+        ('gemini', 'Gemini AI'), ('claude', 'Claude AI'), ('tmdb', 'TMDb')]
+
+
+def claude_check(key, model='', client=None):
+    """6.7: one tiny call (max_tokens 16). (None, '') without a key, (True, model) or (False, a clear reason)"""
+    from . import claude
+    key = (key or '').strip()
+    if not key:
+        return None, ''
+    c = client or claude.Claude(key, model, timeout=30)
+    try:
+        c.test()
+        return True, c.last_model
+    except claude.BadKey as e:
+        return False, {401: 'invalid key (401)', 402: 'billing problem (402)',
+                       403: 'no permission (403)'}.get(e.status, str(e)[:120])
+    except claude.ClaudeError as e:
+        return False, str(e)[:120]
 
 
 def screen(handle, url):
@@ -180,7 +202,7 @@ def action(k):
     elif k == 'iptv':
         from . import iptv
         iptv.edit_sources()
-    elif k in ('gemini', 'tmdb'):
+    elif k in ('gemini', 'tmdb', 'claude'):
         sid = k + '_key'
         v = d.input(k.upper() + ' key', ADDON.getSetting(sid))
         ADDON.setSetting(sid, v.strip())

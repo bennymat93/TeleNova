@@ -59,19 +59,22 @@ check(st['rd'][0] == 'login', 'rd on by default, not logged in -> login needed')
 for k in ('stremthru', 'opensubs', 'ktuvit_own'):
     check(st[k][0] == 'off', '%s must be off by default: %s' % (k, st[k]))
 check(st['bots'][0] == 'on' and st['stremio'][0] == 'off', 'bots on / stremio off by default')
+check(st['claude'][0] == 'key', '6.7: Claude row without a key')
+check(any(r[0] == 'claude' and r[3] == 'claude' for r in services.ROWS) and weblink.PAGES['claude'].startswith('https://console.anthropic.com'),
+      '6.7: Claude row with its key page')
 check(st['gemini'][0] == 'key' and st['server'][0] == 'setup' and st['gdrive'][0] == 'off', 'missing key / address')
 check(st['sub_wizdom'][0] == 'setup', 'All_Subs not installed -> needs setting up')
 st = services.services_state({
     'telegram': {'ok': True, 'name': 'Dana'}, 'rd': {'logged_in': True, 'username': 'u', 'days': 12},
     'st_enabled': True, 'st_check': (True, 'ok'), 'os_enabled': True, 'os_key': '', 'ktuvit_own': True,
-    'sub_ktuvit': True, 'sub_wizdom': False, 'gemini_check': (False, 'HTTP 400'), 'tmdb_check': (True, 'built-in'),
+    'sub_ktuvit': True, 'sub_wizdom': False, 'gemini_check': (False, 'HTTP 400'), 'claude_check': (True, 'claude-opus-5-5'), 'tmdb_check': (True, 'built-in'),
     'stremio_count': 2, 'bot_request': False})
 check(st['telegram'] == ('on', 'Dana') and st['rd'][0] == 'on' and '12' in st['rd'][1], 'connected services')
 check(st['stremthru'][0] == 'on', 'stremthru on with an RD login')
 check(st['opensubs'][0] == 'key', 'opensubs on without a key -> key missing')
 check(st['ktuvit_own'][0] == 'login', 'own Ktuvit account on without credentials -> login needed')
 check(st['sub_ktuvit'][0] == 'on' and st['sub_wizdom'][0] == 'off', 'subtitle sites follow All_Subs')
-check(st['gemini'][0] == 'error' and st['tmdb'][0] == 'on', 'failed / passed key checks')
+check(st['gemini'][0] == 'error' and st['tmdb'][0] == 'on' and st['claude'] == ('on', 'claude-opus-5-5'), 'failed / passed key checks')
 check(st['stremio'] == ('on', '2') and st['bots'][0] == 'off', 'stremio count / bots off')
 check(services.services_state({'st_enabled': True})['stremthru'] == ('login', 'Real-Debrid'), 'stremthru needs RD')
 check(services.services_state({'rd_enabled': False, 'rd': {'logged_in': True, 'username': 'u'}})['rd'] == ('off', 'u'),

@@ -13,7 +13,7 @@
 //    so a web backup restores in Kodi and a Kodi backup restores here. A restore MERGES (the same merge as the sync).
 // 3. Settings file (K12 / T06) in the build's sealed format (.tncfg, configio.py; optional password): this browser's
 //    keys under the build's setting names, so Kodi can import it, and a file exported from Kodi imports here
-//    (TMDb / Gemini / OpenSubtitles keys, StremThru, quiet mode, bots, Stremio servers, the Real-Debrid token).
+//    (TMDb / Gemini / Claude / OpenSubtitles keys, StremThru, quiet mode, bots, Stremio servers, the Real-Debrid token).
 // The Telegram session is never part of any of these, and a session inside a Kodi file is never read.
 (function (root) {
   const NOVA = 'addon_data/plugin.video.nova/';
@@ -129,7 +129,7 @@
     if (/^[A-Za-z0-9]{20,80}$/.test(str(s.rd_token))) out.rd = str(s.rd_token);
     if (/^\d{3,12}$/.test(str(s.api_id)) && /^[0-9a-f]{32}$/i.test(str(s.api_hash))) out.api = {id: str(s.api_id), hash: str(s.api_hash).toLowerCase()};
     out.addons = str(s.stremio_servers).split(/[\s,;]+/).filter((u) => /^(https|stremio):\/\//i.test(u)).slice(0, 12);
-    const label = {tmdb: 'TMDb', gemini_key: 'Gemini', subs_os_key: 'OpenSubtitles', stremthru_url: 'StremThru', yt_key: 'YouTube', helper: 'Worker',
+    const label = {tmdb: 'TMDb', gemini_key: 'Gemini', claude_key: 'Claude', subs_os_key: 'OpenSubtitles', stremthru_url: 'StremThru', yt_key: 'YouTube', helper: 'Worker',
       subs_server_url: 'AI subtitles', gdrive_client: 'Google Drive'};
     for (const k of Object.keys(label)) if (str(out.cfg[k])) out.names.push(label[k]);
     if (out.rd) out.names.push('Real-Debrid');
@@ -156,7 +156,7 @@
     if (!id) throw Object.assign(new Error('send'), {code: 'send'});
     return 'made';
   }
-  const core = {makeFiles, readFiles, restoreInto, webToKodi, kodiToWeb, found, get TWINS() { return twins(); }, NOVA, MARK, WEB, MAX};
+  const core = {makeFiles, readFiles, restoreInto, webToKodi, kodiToWeb, found, get TWINS() { return twins(); }, NOVA, MARK, WEB, MAX, SECRET_RX};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   // ------------------------------------------------------------ the page
@@ -175,7 +175,7 @@
          bk_full_need_pass: 'הקלידו קודם את סיסמת הגיבוי, ואז בחרו את הקובץ.', bk_full_made: 'הגיבוי נשמר: %s. שמרו את הקובץ ואת הסיסמה – בלי הסיסמה אי אפשר לפתוח אותו.', bk_full_done: 'שוחזר: %s', bk_tg_auto: 'טלגרם: המכשיר הזה מתחבר עכשיו בעצמו. המכשיר השני שלכם, שבו BN Stream פתוח ומחובר לטלגרם, מאשר את הכניסה אוטומטית.', bk_full_one: 'יש קובץ גיבוי אחד: גיבוי חדש מחליף את הקודם.', bk_full_wrong: 'הסיסמה שגויה. שום דבר לא שוחזר – הקלידו את הסיסמה שנבחרה בזמן יצירת הגיבוי ונסו שוב.', bk_full_notfile: 'זה לא קובץ גיבוי של BN Stream, או שהקובץ פגום.',
          bk_full_device: 'סוג המכשיר זוהה אוטומטית: %s. הגדרות התצוגה הותאמו למכשיר הזה, לא למכשיר שממנו נעשה הגיבוי.', bk_dev_phone: 'טלפון', bk_dev_tablet: 'טאבלט', bk_dev_desktop: 'מחשב', bk_dev_tv: 'טלוויזיה',
          bk_done: 'השחזור הושלם: %s משתמשים עודכנו. מה שהיה בדפדפן נשאר, והגיבוי מוזג אליו.', bk_cfg: 'לשחזר גם את הגדרות הדפדפן מהגיבוי',
-         bk_note: 'גיבוי לא כולל את הכניסה לטלגרם ואת הכניסה ל-Real-Debrid: כל מכשיר מתחבר בעצמו. הוא כן כולל את המפתחות שהוזנו בדפדפן הזה (TMDb, Gemini, YouTube, OpenSubtitles); שמרו אותו במקום פרטי.',
+         bk_note: 'גיבוי לא כולל את הכניסה לטלגרם ואת הכניסה ל-Real-Debrid: כל מכשיר מתחבר בעצמו. הוא כן כולל את המפתחות שהוזנו בדפדפן הזה (TMDb, Gemini, Claude, YouTube, OpenSubtitles); שמרו אותו במקום פרטי.',
          bk_drive: 'גיבוי ל-Google Drive', bk_big: 'הקובץ גדול מדי', bk_wait: 'רגע...', bk_fail: 'לא הצליח: %s',
          bk_h_sync: 'סנכרון אוטומטי', bk_h_file: 'גיבוי לקובץ', bk_h_cfg: 'ייצוא וייבוא הגדרות',
          bk_sync_intro: 'כשהדפדפן מחובר לטלגרם, המשתמשים והרשימות מסתנכרנים לבד עם כל מכשיר באותו חשבון (Kodi או דפדפן).',
@@ -201,7 +201,7 @@
          bk_full_need_pass: 'Type the backup password first, then choose the file.', bk_full_made: 'Backup saved: %s. Keep the file and the password - without the password it cannot be opened.', bk_full_done: 'Restored: %s', bk_tg_auto: 'Telegram: this device is connecting by itself now. Your other device, where BN Stream is open and connected to Telegram, approves the sign-in automatically.', bk_full_one: 'There is one backup file: a new backup replaces the one before it.', bk_full_wrong: 'Wrong password. Nothing was restored - type the password chosen when the backup was made and try again.', bk_full_notfile: 'This is not a BN Stream backup file, or the file is damaged.',
          bk_full_device: 'The device type was recognised by itself: %s. The display fits this device, not the one the backup came from.', bk_dev_phone: 'phone', bk_dev_tablet: 'tablet', bk_dev_desktop: 'computer', bk_dev_tv: 'television',
          bk_done: 'Restored: %s users updated. What this browser had stays; the backup was merged into it.', bk_cfg: 'Also restore this browser\'s settings from the backup',
-         bk_note: 'A backup never holds the Telegram login or the Real-Debrid login: every device signs in by itself. It does hold the keys entered in this browser (TMDb, Gemini, YouTube, OpenSubtitles); keep it somewhere private.',
+         bk_note: 'A backup never holds the Telegram login or the Real-Debrid login: every device signs in by itself. It does hold the keys entered in this browser (TMDb, Gemini, Claude, YouTube, OpenSubtitles); keep it somewhere private.',
          bk_drive: 'Back up to Google Drive', bk_big: 'The file is too large', bk_wait: 'One moment...', bk_fail: 'Did not work: %s',
          bk_h_sync: 'Automatic sync', bk_h_file: 'Backup to a file', bk_h_cfg: 'Export and import settings',
          bk_sync_intro: 'While the browser is connected to Telegram, the users and lists sync by themselves with every device on the same account (Kodi or a browser).',
@@ -227,7 +227,7 @@
          bk_full_need_pass: 'Сначала введите пароль копии, затем выберите файл.', bk_full_made: 'Копия сохранена: %s. Храните файл и пароль - без пароля его не открыть.', bk_full_done: 'Восстановлено: %s', bk_tg_auto: 'Telegram: это устройство подключается само. Ваше другое устройство, где BN Stream открыт и подключён к Telegram, подтверждает вход автоматически.', bk_full_one: 'Резервная копия одна: новая заменяет предыдущую.', bk_full_wrong: 'Неверный пароль. Ничего не восстановлено - введите пароль, выбранный при создании копии, и попробуйте снова.', bk_full_notfile: 'Это не файл копии BN Stream, или файл повреждён.',
          bk_full_device: 'Тип устройства определён автоматически: %s. Отображение подстроено под это устройство, а не под то, где сделана копия.', bk_dev_phone: 'телефон', bk_dev_tablet: 'планшет', bk_dev_desktop: 'компьютер', bk_dev_tv: 'телевизор',
          bk_done: 'Восстановлено: обновлено пользователей — %s. Данные браузера сохранены, копия объединена с ними.', bk_cfg: 'Восстановить и настройки браузера из копии',
-         bk_note: 'Копия не содержит вход в Telegram и вход в Real-Debrid: каждое устройство входит само. В ней есть ключи, введённые в этом браузере (TMDb, Gemini, YouTube, OpenSubtitles); храните её в надёжном месте.',
+         bk_note: 'Копия не содержит вход в Telegram и вход в Real-Debrid: каждое устройство входит само. В ней есть ключи, введённые в этом браузере (TMDb, Gemini, Claude, YouTube, OpenSubtitles); храните её в надёжном месте.',
          bk_drive: 'Копия в Google Drive', bk_big: 'Файл слишком большой', bk_wait: 'Минутку...', bk_fail: 'Не получилось: %s',
          bk_h_sync: 'Автоматическая синхронизация', bk_h_file: 'Копия в файл', bk_h_cfg: 'Экспорт и импорт настроек',
          bk_sync_intro: 'Пока браузер подключён к Telegram, пользователи и списки сами синхронизируются со всеми устройствами того же аккаунта (Kodi или браузер).',
@@ -473,7 +473,7 @@
     }));
   }
   // ---- 5.3.2: the full backup file. Everything a person set up, in one password-protected file (.tncfg, the build's
-  // sealed format, so the Kodi build opens it too): every setting and key (TMDb, Gemini, OpenSubtitles, YouTube, the
+  // sealed format, so the Kodi build opens it too): every setting and key (TMDb, Gemini, Claude, OpenSubtitles, YouTube, the
   // Google Drive client, subtitle-site and IPTV accounts with their passwords), the Real-Debrid sign-in, the Telegram
   // application details, the Stremio servers, and the users with their history, favourites and searches.
   // The device type and the display size are never restored: the device that restores is recognised by itself.

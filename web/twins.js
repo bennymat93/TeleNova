@@ -22,6 +22,10 @@
     ['tmdb', NOVA, 'tmdb_key', 's', 't'],
     ['gemini_key', TELE, 'gemini_key', 's', 't'],
     ['gemini_key', NOVA, 'gemini_key', 's', 'm'],
+    ['claude_key', TELE, 'claude_key', 's', 't'],          // 6.7: the Claude key, treated exactly like the Gemini key
+    ['claude_key', NOVA, 'claude_key', 's', 'm'],
+    ['claude_model', TELE, 'claude_model', 's', ''],
+    ['ai_provider', TELE, 'ai_provider', 's', ''],
     ['subs_os_key', TELE, 'os_key', 's', 't'],
     ['subs_os_key', NOVA, 'opensubs_key', 's', 'm'],
     ['stremthru_url', TELE, 'st_url', 's', 't'],
