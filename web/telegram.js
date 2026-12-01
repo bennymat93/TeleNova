@@ -478,7 +478,7 @@
       const f = document.createElement('form');
       f.className = 'tgm-form';
       f.innerHTML = `<input type="password" dir="ltr" autocomplete="off" placeholder="${esc(t('tgm_ai_key_ph'))}" aria-label="${esc(t('tgm_ai_key'))}"><button class="btn" type="submit">${esc(t('tgm_save'))}</button><span class="hint" role="status"></span>`;
-      f.onsubmit = (e) => { e.preventDefault(); const k = f.firstChild.value.trim(); if (!k) return; TN.settings.set(/^sk-ant-/.test(k) ? 'claude_key' : 'gemini_key', k); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
+      f.onsubmit = (e) => { e.preventDefault(); const k = (self.TNServices && self.TNServices.cleanKey ? self.TNServices.cleanKey(f.firstChild.value) : f.firstChild.value.trim()); if (!k) return; TN.settings.set(/^sk-ant-/.test(k) ? 'claude_key' : 'gemini_key', k); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
       TN.view().append(f, el('p', 'hint', t('tgm_ai_key_hint')));
     };
     if (!S.geminiKey()) { note('msg', t('tgs_no_ai')); keyForm(); return; }

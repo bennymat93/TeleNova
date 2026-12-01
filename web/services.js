@@ -48,9 +48,18 @@
   // does a typed key look like one? (a cheap check before the real test; never the proof)
   const KEY_RX = {
     tmdb: /^(?:[0-9a-f]{32}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})$/,     // v3 key or v4 read token
-    gemini: /^[A-Za-z0-9_-]{30,80}$/, claude: /^sk-ant-[A-Za-z0-9_-]{20,200}$/, yt: /^[A-Za-z0-9_-]{30,80}$/, os: /^[A-Za-z0-9]{16,64}$/,
+    // 6.6.3: Gemini keys now also come as "AQ.…" (with a dot); Claude keys may be api / admin / oauth forms
+    gemini: /^[A-Za-z0-9_.-]{30,200}$/, claude: /^sk-ant-[A-Za-z0-9_.-]{20,300}$/, yt: /^[A-Za-z0-9_-]{30,80}$/, os: /^[A-Za-z0-9]{16,64}$/,
   };
-  const keyOk = (kind, v) => !!(KEY_RX[kind] && KEY_RX[kind].test(String(v || '').trim()));
+  // 6.6.3: a pasted key often carries junk from the copy (phone line wraps, zero-width / no-break spaces, quotes,
+  // a "x-api-key:" / "Bearer" label) - clean it before checking and saving
+  function cleanKey(v) {
+    let s = String(v || '').replace(/[\s\u00a0\u200b-\u200f\u2028\u2029\u2060\ufeff]+/g, '');
+    s = s.replace(/^(?:x-api-key:|x-goog-api-key:|apikey:|key[:=]|bearer)/i, '');
+    s = s.replace(/^["'`\u201c\u201d\u2018\u2019<]+|["'`\u201c\u201d\u2018\u2019>]+$/g, '');
+    return s;
+  }
+  const keyOk = (kind, v) => !!(KEY_RX[kind] && KEY_RX[kind].test(cleanKey(v)));
   // row states -> the summary line of the Kodi screen: {on, off, fix}
   function summary(states) {
     const out = {on: 0, off: 0, fix: 0};
@@ -75,7 +84,7 @@
     }
     return out;
   }
-  const core = {classify, httpsUrl, keyOk, summary, stHashes, stCached, ST_DEFAULT, KEY_RX};
+  const core = {classify, httpsUrl, keyOk, cleanKey, summary, stHashes, stCached, ST_DEFAULT, KEY_RX};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -88,7 +97,7 @@
          sv_sum: '%s פעילים, %s כבויים, %s לתיקון', sv_on: 'פעיל', sv_off: 'כבוי', sv_fix: 'צריך תיקון', sv_set: 'מוגדר', sv_unset: 'לא הוגדר', sv_acc: 'מהחשבון המסונכרן',
          sv_g_sources: 'מקורות', sv_g_subs: 'כתוביות', sv_g_ai: 'בינה מלאכותית ומידע', sv_g_tv: 'טלוויזיה, גיבוי ומעקב', sv_g_sync: 'סנכרון ומכשירים', sv_tools: 'כלים',
          sv_save: 'שמירה', sv_saved: 'נשמר', sv_del: 'מחיקה', sv_deleted: 'נמחק', sv_test: 'בדיקה עכשיו', sv_testing: 'בודק...', sv_ok: 'עובד', sv_bad: 'לא עבד (%s)',
-         sv_net: 'אין תשובה (רשת או חסימת דפדפן)', sv_get: 'קבלת מפתח', sv_open: 'פתיחה', sv_site: 'אתר השירות', sv_bad_key: 'זה לא נראה כמו מפתח תקין', sv_bad_url: 'כתובת https בלבד',
+         sv_net: 'אין תשובה (רשת או חסימת דפדפן)', sv_get: 'קבלת מפתח', sv_open: 'פתיחה', sv_site: 'אתר השירות', sv_bad_key: 'זה לא נראה כמו מפתח תקין', sv_odd_key: 'המפתח נשמר בצורה לא מוכרת - בודקים אותו עכשיו מול השירות', sv_bad_url: 'כתובת https בלבד',
          sv_key_ph: 'הדביקו כאן את המפתח', sv_key_kept: 'מפתח שמור (לא מוצג)', sv_switch_on: 'להפעיל', sv_switch_off: 'לכבות',
          sv_tg: 'טלגרם', sv_tg_hint: 'מקור לסרטים ולסדרות, וסנכרון משתמשים, היסטוריה ומועדפים בין כל המכשירים. כל מכשיר מתחבר בעצמו.',
          sv_tg_on: 'מחובר', sv_tg_saved: 'שמור במכשיר', sv_tg_off: 'לא מחובר', sv_tg_connect: 'התחברות', sv_tg_manage: 'ניהול החיבור', sv_sync: 'סנכרון עכשיו', sv_sync_done: 'הסנכרון רץ',
@@ -130,7 +139,7 @@
          sv_sum: '%s on, %s off, %s to fix', sv_on: 'On', sv_off: 'Off', sv_fix: 'Needs fixing', sv_set: 'Set', sv_unset: 'Not set', sv_acc: 'From the synced account',
          sv_g_sources: 'Sources', sv_g_subs: 'Subtitles', sv_g_ai: 'AI and metadata', sv_g_tv: 'TV, backup and tracking', sv_g_sync: 'Sync and devices', sv_tools: 'Tools',
          sv_save: 'Save', sv_saved: 'Saved', sv_del: 'Delete', sv_deleted: 'Deleted', sv_test: 'Test now', sv_testing: 'Checking...', sv_ok: 'Works', sv_bad: 'Did not work (%s)',
-         sv_net: 'No answer (network, or the browser was refused)', sv_get: 'Get a key', sv_open: 'Open', sv_site: 'The service\'s site', sv_bad_key: 'That does not look like a valid key', sv_bad_url: 'https addresses only',
+         sv_net: 'No answer (network, or the browser was refused)', sv_get: 'Get a key', sv_open: 'Open', sv_site: 'The service\'s site', sv_bad_key: 'That does not look like a valid key', sv_odd_key: 'Saved, though the key has an unfamiliar shape - testing it with the service now', sv_bad_url: 'https addresses only',
          sv_key_ph: 'Paste the key here', sv_key_kept: 'A key is stored (not shown)', sv_switch_on: 'Turn on', sv_switch_off: 'Turn off',
          sv_tg: 'Telegram', sv_tg_hint: 'A source of films and series, and the sync of users, history and favourites between all devices. Every device signs in by itself.',
          sv_tg_on: 'Connected', sv_tg_saved: 'Saved on this device', sv_tg_off: 'Not connected', sv_tg_connect: 'Connect', sv_tg_manage: 'Manage the connection', sv_sync: 'Sync now', sv_sync_done: 'The sync ran',
@@ -172,7 +181,7 @@
          sv_sum: 'Включено: %s, выключено: %s, требует внимания: %s', sv_on: 'Вкл', sv_off: 'Выкл', sv_fix: 'Требует внимания', sv_set: 'Задано', sv_unset: 'Не задано', sv_acc: 'Из синхронизированного аккаунта',
          sv_g_sources: 'Источники', sv_g_subs: 'Субтитры', sv_g_ai: 'ИИ и метаданные', sv_g_tv: 'ТВ, копии и отслеживание', sv_g_sync: 'Синхронизация и устройства', sv_tools: 'Инструменты',
          sv_save: 'Сохранить', sv_saved: 'Сохранено', sv_del: 'Удалить', sv_deleted: 'Удалено', sv_test: 'Проверить', sv_testing: 'Проверка...', sv_ok: 'Работает', sv_bad: 'Не сработало (%s)',
-         sv_net: 'Нет ответа (сеть или браузеру отказано)', sv_get: 'Получить ключ', sv_open: 'Открыть', sv_site: 'Сайт сервиса', sv_bad_key: 'Это не похоже на правильный ключ', sv_bad_url: 'Только адреса https',
+         sv_net: 'Нет ответа (сеть или браузеру отказано)', sv_get: 'Получить ключ', sv_open: 'Открыть', sv_site: 'Сайт сервиса', sv_bad_key: 'Это не похоже на правильный ключ', sv_odd_key: 'Сохранено, но формат ключа непривычный - проверяем его в сервисе', sv_bad_url: 'Только адреса https',
          sv_key_ph: 'Вставьте ключ сюда', sv_key_kept: 'Ключ сохранён (не показывается)', sv_switch_on: 'Включить', sv_switch_off: 'Выключить',
          sv_tg: 'Telegram', sv_tg_hint: 'Источник фильмов и сериалов и синхронизация пользователей, истории и избранного между устройствами. Каждое устройство входит само.',
          sv_tg_on: 'Подключено', sv_tg_saved: 'Сохранено на устройстве', sv_tg_off: 'Не подключено', sv_tg_connect: 'Подключить', sv_tg_manage: 'Управление подключением', sv_sync: 'Синхронизировать', sv_sync_done: 'Синхронизация выполнена',
@@ -346,9 +355,14 @@
     const test = TN.button('btn ghost', t('sv_test'), run);
     form.onsubmit = (e) => {
       e.preventDefault();
-      const v = inp.value.trim();
+      const v = o.kind ? cleanKey(inp.value) : inp.value.trim();
       if (!v) return;
-      if (!keyOk(o.kind, v)) return r.say(t('sv_bad_key'));
+      // 6.6.3: the shape check only warns - the real proof is the test call right after saving, so a key in a
+      // new format is never refused; only something clearly not a key (spaces gone, still too short / a URL) is
+      if (!keyOk(o.kind, v)) {
+        if (v.length < 20 || /^https?:/i.test(v)) return r.say(t('sv_bad_key'));
+        r.say(t('sv_odd_key'));
+      }
       S.set(o.setting, v); inp.value = '';
       paint(); toast(t('sv_saved'));
       run();                                     // a saved key is tested at once

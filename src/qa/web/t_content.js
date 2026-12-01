@@ -228,7 +228,8 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq(S.classify('hello'), {kind: '', url: ''}, 'paste: not a link');
     eq([S.httpsUrl(' https://a.b/ '), S.httpsUrl(''), S.httpsUrl('http://a.b'), S.httpsUrl('https://a.b/x?k=1'), S.httpsUrl('https://u:p@a.b')], ['https://a.b', '', null, null, null], 'an https address, never one with a query or a login');
     ok(S.keyOk('tmdb', '0123456789abcdef0123456789abcdef') && S.keyOk('tmdb', 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJhYmMifQ.abcdefghijklmnop') && !S.keyOk('tmdb', 'short'), 'key shape: TMDb v3 / v4');
-    ok(S.keyOk('gemini', 'AIzaSyA1234567890abcdefghijklmnopqrstuv') && !S.keyOk('gemini', 'has space in it 1234567890123456789012'), 'key shape: Gemini');
+    ok(S.keyOk('gemini', 'AIzaSyA1234567890abcdefghijklmnopqrstuv') && !S.keyOk('gemini', 'short') && S.keyOk('gemini', 'AQ.Ab8RN6Lfake_FAKE-fake000000000000000000') && S.keyOk('gemini', ' AIzaSyA1234567890abcdefg\u200bhijklmnopqrstuv\n'), 'key shape: Gemini (incl. AQ. form, pasted junk)');
+    ok(S.keyOk('claude', '"sk-ant-api03-FAKEfake_FAKE-\nfake0000000000"') && S.keyOk('claude', 'x-api-key: sk-ant-api03-FAKEfake_FAKE-fake0000000000') && S.cleanKey(' Bearer sk-ant-api03-AB\u00a0CD ') === 'sk-ant-api03-ABCD', 'key cleaning (6.6.3)');
     ok(S.keyOk('claude', 'sk-ant-api03-FAKEfake_FAKE-fake0000000000') && !S.keyOk('claude', 'AIzaSyA1234567890abcdefghijklmnopqrstuv') && !S.keyOk('claude', 'sk-ant-short'), 'key shape: Claude (6.7)');
     ok(S.keyOk('os', 'AbCdEf0123456789AbCdEf0123456789') && !S.keyOk('os', 'x'), 'key shape: OpenSubtitles');
     eq(S.summary(['on', 'on', 'off', 'fix', undefined]), {on: 2, off: 2, fix: 1}, 'the summary line');
