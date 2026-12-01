@@ -448,7 +448,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
         throw new TypeError('no network in the tests');
       };
       const T = makeTN({lang, fetch: jsonFetch, tmdb: withKeys ? {results: [], total_results: 5, genres: []} : null,
-        cfg: withKeys ? {tmdb: '0123456789abcdef0123456789abcdef', yt_key: 'k'.repeat(39), gemini_key: 'g'.repeat(39), helper: 'https://h.example.workers.dev', gdrive_client: '1234567890-abcdefgh1234.apps.googleusercontent.com',
+        cfg: withKeys ? {tmdb: '0123456789abcdef0123456789abcdef', yt_key: 'k'.repeat(39), gemini_key: 'g'.repeat(39), helper: 'https://h.example.workers.dev', gdrive_web_client: '1234567890-abcdefgh1234.apps.googleusercontent.com',
           subs_os_key: 'o'.repeat(32), subs_server_url: 'https://srv.example', providers_off: ['hub', 'subs']} : {},
         favs: [{kind: 'web_yt', id: 'dQw4w9WgXcQ', label: 'Song', extra: ''}], history: [{key: 'yt:dQw4w9WgXcQ', label: 'Song'}, {key: 'tv:1399:1:2', label: 'Show'}]});
       T.TN.SyncDoc = require(path.join(WEB, 'syncdoc.js'));
@@ -514,7 +514,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
       return res({}, 404);
     };
     const session = {tn_gd: JSON.stringify({token: 'ya29.TESTTOKENTESTTOKENTESTTOKEN', until: Date.now() + 3000000})};
-    const T = makeTN({lang: 'en', fetch: fetchDrive, session, cfg: {gdrive_client: '1234567890-abcdefgh1234.apps.googleusercontent.com'}});
+    const T = makeTN({lang: 'en', fetch: fetchDrive, session, cfg: {gdrive_web_client: '1234567890-abcdefgh1234.apps.googleusercontent.com'}});
     T.TN.SyncDoc = require(path.join(WEB, 'syncdoc.js'));
     let source = null, played = null;
     T.TN.registerProvider('tgplay', {kinds: ['service'], openSource: async (s) => { source = s; return {key: 'k1', url: 'https://example.github.io/web/tgstream/k1'}; }, close() {}});
@@ -550,7 +550,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     ok(calls.slice(before).filter((c) => /^(PATCH|POST) \/upload/.test(c)).length === 3, 'drive sync: the three files are written back');
     // an expired token is an explained state, never a crash
     session.tn_gd = JSON.stringify({token: 'ya29.TESTTOKENTESTTOKENTESTTOKEN', until: Date.now() - 1});
-    const T2 = makeTN({lang: 'he', fetch: fetchDrive, session, cfg: {gdrive_client: '1234567890-abcdefgh1234.apps.googleusercontent.com'}});
+    const T2 = makeTN({lang: 'he', fetch: fetchDrive, session, cfg: {gdrive_web_client: '1234567890-abcdefgh1234.apps.googleusercontent.com'}});
     T2.run('gdrive');
     ok(!T2.provs.get('gdrive').ready(), 'drive: an expired token is signed out');
     let e2 = null;

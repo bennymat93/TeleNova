@@ -51,7 +51,11 @@
     return /\.webm$/i.test(n) ? 'video/webm' : 'video/mp4';
   }
   const sizeText = (n) => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : n ? Math.max(1, Math.round(n / 1024)) + ' KB' : ''; };
-  const core = {SCOPE, CLIENT_RX, clientOk, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
+  // 6.6.4: the web client id. A "Web application" OAuth client (public in this implicit flow); empty until the owner
+  // makes one. Kodi's Desktop client is never used here (it cannot accept the web redirect URI).
+  const DEFAULT_WEB_CLIENT = '';
+  const pickClient = (setting, dflt) => String(setting || '').trim() || String(dflt === undefined ? DEFAULT_WEB_CLIENT : dflt || '').trim();
+  const core = {SCOPE, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -60,7 +64,8 @@
   const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
   const FOLDER = 'application/vnd.google-apps.folder', ROOT = 'BN Stream', BLOB_MAX = 300 * 1024 * 1024, WEEK = 7 * 864e5;
   TN.i18n.add({
-    he: {gd_intro: 'גיבויים, סנכרון וסרטונים אישיים ב-Google Drive, בתיקייה "BN Stream" - אותה תיקייה של האפליקציה ב-Kodi.',
+    he: {gd_s1: 'Google Cloud Console > APIs & Services > Library: הפעילו את Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, סוג: Web application (לא Desktop app).', gd_s3: 'הוסיפו את ה-JavaScript origin ואת ה-redirect URI שלמעלה בדיוק כפי שהם (כפתורי ההעתקה).', gd_s4: 'שמרו, העתיקו את ה-Client ID והדביקו אותו כאן.', gd_mismatch: 'השגיאה redirect_uri_mismatch אומרת שהמזהה אינו מסוג Web application (למשל מזהה Desktop של Kodi) או שכתובת ה-redirect לא נוספה אליו.',
+         gd_intro: 'גיבויים, סנכרון וסרטונים אישיים ב-Google Drive, בתיקייה "BN Stream" - אותה תיקייה של האפליקציה ב-Kodi.',
          gd_setup: 'הגדרה חד-פעמית', gd_noclient: 'כניסה ל-Google מדפדפן צריכה מזהה לקוח OAuth מסוג "Web application" (חינם). יוצרים אותו ב-Google Cloud Console > APIs & Services > Credentials, מפעילים את Google Drive API, ומזינים שם את שתי הכתובות האלה:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'העתקה', gd_copied: 'הועתק', gd_console: 'פתיחת Google Cloud Console',
          gd_same: 'כדי שהאתר ו-Kodi יראו את אותם קבצים, צרו את המזהה באותו פרויקט Google Cloud שבו נוצר המזהה של Kodi.',
@@ -73,7 +78,8 @@
          gd_too_big: 'הדפדפן הזה לא יכול להזרים את הקובץ (אין Service Worker) והוא גדול מדי לטעינה מלאה. אפשר לפתוח אותו ב-Google Drive.',
          gd_expired: 'החיבור ל-Google פג (הוא תקף לשעה). התחברו שוב.', gd_closed: 'חלון הכניסה נסגר', gd_denied: 'הכניסה לא אושרה',
          gd_only_own: 'Google מציג לאתר רק קבצים שהאתר (או Kodi מאותו פרויקט) העלה. העלו סרטון מכאן כדי לנגן אותו בכל מכשיר.'},
-    en: {gd_intro: 'Backups, sync and your own videos on Google Drive, in the "BN Stream" folder - the same folder the Kodi app uses.',
+    en: {gd_s1: 'Google Cloud Console > APIs & Services > Library: enable the Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, type: Web application (not Desktop app).', gd_s3: 'Add the JavaScript origin and the redirect URI above exactly as shown (use the copy buttons).', gd_s4: 'Save, copy the Client ID and paste it here.', gd_mismatch: 'The error redirect_uri_mismatch means the client is not a Web application client (for example the Kodi Desktop client) or the redirect URI was not added to it.',
+         gd_intro: 'Backups, sync and your own videos on Google Drive, in the "BN Stream" folder - the same folder the Kodi app uses.',
          gd_setup: 'One-time setup', gd_noclient: 'Signing in to Google from a browser needs an OAuth client id of the "Web application" type (free). Create it in the Google Cloud Console > APIs & Services > Credentials, enable the Google Drive API, and enter these two addresses there:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'Copy', gd_copied: 'Copied', gd_console: 'Open the Google Cloud Console',
          gd_same: 'For the site and Kodi to see the same files, create the client in the same Google Cloud project as Kodi\'s client.',
@@ -86,7 +92,8 @@
          gd_too_big: 'This browser cannot stream the file (no service worker) and it is too large to load whole. It can be opened in Google Drive.',
          gd_expired: 'The Google sign-in expired (it lasts one hour). Sign in again.', gd_closed: 'The sign-in window was closed', gd_denied: 'The sign-in was not approved',
          gd_only_own: 'Google shows the site only the files the site (or Kodi from the same project) uploaded. Upload a video here to play it on any device.'},
-    ru: {gd_intro: 'Резервные копии, синхронизация и ваши видео в Google Drive, в папке «BN Stream» - той же, что использует приложение Kodi.',
+    ru: {gd_s1: 'Google Cloud Console > APIs & Services > Library: включите Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, тип: Web application (не Desktop app).', gd_s3: 'Добавьте JavaScript origin и redirect URI, указанные выше, точно как есть (кнопки копирования).', gd_s4: 'Сохраните, скопируйте Client ID и вставьте его сюда.', gd_mismatch: 'Ошибка redirect_uri_mismatch означает, что клиент не типа Web application (например, Desktop-клиент Kodi) или в нём не добавлен redirect URI.',
+         gd_intro: 'Резервные копии, синхронизация и ваши видео в Google Drive, в папке «BN Stream» - той же, что использует приложение Kodi.',
          gd_setup: 'Разовая настройка', gd_noclient: 'Для входа в Google из браузера нужен идентификатор клиента OAuth типа «Web application» (бесплатно). Создайте его в Google Cloud Console > APIs & Services > Credentials, включите Google Drive API и введите там эти два адреса:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'Копировать', gd_copied: 'Скопировано', gd_console: 'Открыть Google Cloud Console',
          gd_same: 'Чтобы сайт и Kodi видели одни и те же файлы, создайте клиент в том же проекте Google Cloud, что и клиент Kodi.',
@@ -101,7 +108,7 @@
          gd_only_own: 'Google показывает сайту только файлы, загруженные сайтом (или Kodi из того же проекта). Загрузите видео отсюда, чтобы смотреть его на любом устройстве.'},
   });
   const t = TN.t, S = TN.settings;
-  const client = () => String(S.get('gdrive_client', '') || '').trim();
+  const client = () => pickClient(S.get('gdrive_web_client', ''));
   const redirectUri = () => new URL('gdrive_cb.html', location.href.split('#')[0].split('?')[0]).href;
   const fail = (code, msg) => Object.assign(new Error(msg || code), {code});
   let tok = null;                                    // {token, until}
@@ -329,14 +336,15 @@
       const cid = client();
       const setup = el('details', ''); setup.open = !cid;
       setup.append(el('summary', '', t('gd_setup')), el('p', 'hint', t('gd_noclient')), copyLine(t('gd_origin'), location.origin), copyLine(t('gd_redirect'), redirectUri()),
-        el('p', 'hint', t('gd_same')));
+        steps(), el('p', 'hint', t('gd_mismatch')), el('p', 'hint', t('gd_same')));
+      function steps() { const o = el('ol', 'hint'); for (const k of ['gd_s1', 'gd_s2', 'gd_s3', 'gd_s4']) o.append(el('li', '', t(k))); return o; }
       const con = el('a', 'btn ghost', t('gd_console')); con.href = 'https://console.cloud.google.com/apis/credentials'; con.target = '_blank'; con.rel = 'noopener noreferrer';
       const f = el('form', 'links');
-      const inp = el('input', 'gd_in'); inp.value = cid; inp.dir = 'ltr'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      const inp = el('input', 'gd_in'); inp.value = String(S.get('gdrive_web_client', '') || ''); inp.dir = 'ltr'; inp.autocomplete = 'off'; inp.spellcheck = false;
       inp.placeholder = '1234567890-abc123.apps.googleusercontent.com'; inp.setAttribute('aria-label', t('gd_client'));
       const sb = el('button', 'btn' + (cid ? ' ghost' : ''), t('gd_save')); sb.type = 'submit';
       f.append(inp, sb);
-      f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (v && !clientOk(v)) return say(t('gd_bad_client')); S.set('gdrive_client', v); TN.route(); };
+      f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (v && !clientOk(v)) return say(t('gd_bad_client')); S.set('gdrive_web_client', v); TN.route(); };
       const conLine = el('div', 'links'); conLine.append(con);
       setup.append(conLine, el('label', '', t('gd_client')), f);
       box.append(setup);

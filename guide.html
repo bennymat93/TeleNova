@@ -382,6 +382,7 @@
 <ul>
   <li><kbd>גיבוי ושחזור</kbd>: גיבוי של חשבונות, היסטוריה, מועדפים ו-IPTV לקובץ. פעם בשבוע נשמר גם גיבוי אוטומטי במכשיר.</li>
   <li><kbd>Google Drive</kbd>: גיבוי לענן (הסנכרון בין המכשירים נעשה דרך הטלגרם – ראו <a href="#sync">סנכרון מלא</a>).</li>
+  <li><b>Google Drive באתר / באפליקציית הווב (6.6.4)</b>: הדפדפן צריך מזהה לקוח OAuth משלו מסוג <b>Web application</b> – לא המזהה של Kodi (מסוג Desktop). הגדרה חד-פעמית: 1) Google Cloud Console ← APIs &amp; Services ← Library: מפעילים Google Drive API. 2) Credentials ← Create credentials ← OAuth client ID, סוג Web application. 3) מוסיפים את ה-Authorized JavaScript origin ואת ה-Authorized redirect URI שמוצגים במסך Google Drive באתר (כפתורי העתקה), בדיוק כפי שהם. 4) מדביקים את ה-Client ID במסך. השגיאה <code>redirect_uri_mismatch</code> פירושה מזהה מסוג לא נכון (Desktop) או redirect URI חסר. המזהה של האתר כבר לא מסתנכרן עם Kodi.</li>
   <li><kbd>עדכון מערכת</kbd>: מעדכן מאגרים ותוספים ומציג דוח.</li>
   <li>לעדכון הבילד כולו מפעילים את <b>TeleNova Wizard</b> ובוחרים "עדכון".</li>
   <li><b>ייצוא תצורת הטלגרם:</b> TeleNova Telegram ← <kbd>חשבון ומצב</kbd> ← "ייצוא תצורה". קובץ <code>.tncfg</code> עם ההגדרות של ההרחבה (API ID/hash, הבוטים שבחרת) – <b>בלי</b> הכניסה לחשבון (מגרסה 4.2). במכשיר השני: "ייבוא תצורה מקובץ" ואז התחברות רגילה (קוד או QR), או <a href="#pair">העברת ההגדרות</a> שמחברת גם את הטלגרם. מומלץ להגן על הקובץ בסיסמה.</li>

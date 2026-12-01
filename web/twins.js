@@ -35,7 +35,8 @@
     ['tgsearch_bots_auto', TELE, 'bot_auto', 'b', ''],
     ['tgsearch_bot_autojoin', TELE, 'bot_autojoin', 'b', ''],
     ['subs_server_url', NOVA, 'sub_server_remote', 's', ''],
-    ['gdrive_client', NOVA, 'gd_client_id', 's', ''],
+    // 6.6.4: no Drive client twin. Kodi's gd_client_id is a Desktop client (loopback redirect) that a browser can never
+    // use (redirect_uri_mismatch); the web keeps its own 'gdrive_web_client' (section "web", web devices only).
     ['bn:sources_addons', TELE, 'stremio_servers', 'nl', ''],
     ['bn:tg_pins', TELE, 'pinned_chats', 'pins', ''],
     ['bn:tg_bots', TELE, 'bots', 'bots', ''],

@@ -130,7 +130,7 @@
     if (/^\d{3,12}$/.test(str(s.api_id)) && /^[0-9a-f]{32}$/i.test(str(s.api_hash))) out.api = {id: str(s.api_id), hash: str(s.api_hash).toLowerCase()};
     out.addons = str(s.stremio_servers).split(/[\s,;]+/).filter((u) => /^(https|stremio):\/\//i.test(u)).slice(0, 12);
     const label = {tmdb: 'TMDb', gemini_key: 'Gemini', claude_key: 'Claude', subs_os_key: 'OpenSubtitles', stremthru_url: 'StremThru', yt_key: 'YouTube', helper: 'Worker',
-      subs_server_url: 'AI subtitles', gdrive_client: 'Google Drive'};
+      subs_server_url: 'AI subtitles', gdrive_client: 'Google Drive', gdrive_web_client: 'Google Drive'};
     for (const k of Object.keys(label)) if (str(out.cfg[k])) out.names.push(label[k]);
     if (out.rd) out.names.push('Real-Debrid');
     if (out.addons.length) out.names.push('Stremio');

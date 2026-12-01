@@ -283,7 +283,7 @@ ACCOUNTS
 - TMDb tmdb_key/token | Y | Y | read only | sync two-way
 - Gemini, OpenSubtitles keys | Y | Y | Kodi only | sync two-way (gemini_key; subs_os_key <-> os_key/opensubs_key)
 - Trakt | external POV add-on (_pov) | n | no | out of scope: it is owned by a third-party add-on. Show "per-device" in the UI
-- Google Drive client id/secret | Y | Y (gdrive_client) | Kodi only | sync gd_client_id/secret <-> gdrive_client
+- Google Drive client id/secret | Y | Y (gdrive_web_client) | no | 6.6.4: NOT synced web<->Kodi (Kodi = Desktop client, web = Web application client; mixing gives redirect_uri_mismatch). Web id stays in section "web"
 - Google Drive OAuth tokens (gdrive_token.json / tn_gd) | Y | Y | no | per-device. Each device grants its own drive.file OAuth; refresh tokens are not portable across clients and origins
 - Subtitle server URL (sub_server LOCAL, sub_server_remote / subs_server_url) | Y | Y | partly | sync sub_server_remote <-> subs_server_url. sub_server stays local because it is a localhost address
 - helper URL / helper_token | n | Y | no | sync helper as web.helper. helper_token stays per-device: it pairs one helper to one origin, so leave it out until a review
@@ -322,7 +322,7 @@ Move TWINS from backup.js to a new web/twins.js shared by backup.js and websync.
 - bn_rd_token -> telescope.rd_token (mirror nova if present). bn_rd_auth.cid/sec/refresh -> rd_client_id/rd_client_secret/rd_refresh. bn_rd_torrentio -> rd_torrentio_on/rd_torrentio_key
 - bn_tg_api.id/hash -> telescope.api_id/api_hash
 - lang -> nova.content_lang, sources_hidden -> telescope.src_hidden, player_autonext -> telescope.autoplay (b), subs_lang -> telescope.lang_pref (only if the semantics match; otherwise web.subs_lang)
-- subs_server_url -> nova.sub_server_remote, gdrive_client -> nova.gd_client_id/gd_client_secret, gdrive_auto/keep -> nova.gd_auto/gd_keep
+- subs_server_url -> nova.sub_server_remote, (6.6.4: no Drive client twin), gdrive_auto/keep -> nova.gd_auto/gd_keep
 - bn_iptv_own + bn_epg_own <-> files.iptv.json. The adapter converts both ways and keeps unknown fields from Kodi entries.
 - bn_iptv_off + providers_off <-> files.providers.json
 - Everything without a twin goes to settings["web"]["<key>"]: categories, channels, live, radio, min_seconds, subs_auto, subs_size, subs_color, subs_bg, sources_order, yt_key, helper, tg_link, subs_ktuvit, radio_own. Kodi passes the "web" section through untouched: autosync must keep unknown addon sections when it re-puts.

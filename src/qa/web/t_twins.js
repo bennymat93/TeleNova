@@ -15,6 +15,14 @@ const eq = (a, b, what) => ok(SD.canon(a) === SD.canon(b), what + ': ' + SD.cano
 const NOVA = TW.NOVA, TELE = TW.TELE;
 
 // ---- the table
+// 6.6.4: no Google Drive client between web and Kodi (Kodi's Desktop client gave redirect_uri_mismatch on the web)
+ok(!TW.TWINS.some((r) => /gdrive|^gd_/.test(r[0]) || /^gd_client/.test(r[2])), 'no Drive client twin');
+{ const GD = require(path.join(WEB, 'gdrive.js'));
+  ok(GD.DEFAULT_WEB_CLIENT === '' || GD.clientOk(GD.DEFAULT_WEB_CLIENT), 'DEFAULT_WEB_CLIENT empty or valid');
+  eq(GD.pickClient(' 1-a.apps.googleusercontent.com ', 'd'), '1-a.apps.googleusercontent.com', 'setting beats the default');
+  eq(GD.pickClient('', 'd.apps.googleusercontent.com'), 'd.apps.googleusercontent.com', 'empty setting -> default');
+  eq(GD.pickClient('', ''), '', 'nothing -> empty');
+  eq(GD.pickClient(undefined), GD.DEFAULT_WEB_CLIENT, 'built-in default'); }
 eq(B.TWINS, [['tmdb', 'tmdb_key', 's'], ['gemini_key', 'gemini_key', 's'], ['claude_key', 'claude_key', 's'], ['subs_os_key', 'os_key', 's'], ['stremthru_url', 'st_url', 's'],
   ['stremthru_on', 'st_enabled', 'b'], ['telegram_quiet', 'tg_quiet', 'b'], ['tgsearch_bots', 'bot_request', 'b']], 'the .tncfg list: the old rows + the Claude key (6.7) next to the Gemini key');
 for (const r of TW.TWINS) {

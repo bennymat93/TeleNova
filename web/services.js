@@ -686,7 +686,7 @@
     const iptv = add(list, row(t('sv_iptv'), t('sv_iptv_hint')));
     iptv.setState('on'); iptv.acts.append(linkBtn('btn ghost', t('sv_open'), '#/srcedit/live'));
     const gd = add(list, row(t('sv_gd'), t('sv_gd_hint')));
-    gd.setState(sval('gdrive_client') ? 'on' : 'off', sval('gdrive_client') ? t('sv_set') : t('sv_unset'));
+    gd.setState((sval('gdrive_web_client') || (typeof TNGdrive === 'object' && TNGdrive.DEFAULT_WEB_CLIENT)) ? 'on' : 'off', (sval('gdrive_web_client') || (typeof TNGdrive === 'object' && TNGdrive.DEFAULT_WEB_CLIENT)) ? t('sv_set') : t('sv_unset'));
     gd.acts.append(linkBtn('btn ghost', t('sv_open'), '#/gdrive'));
     const tr = row(t('sv_trakt'), t('sv_trakt_hint'));           // a link, as in Kodi: not counted as a service of this browser
     tr.setState('off', 'trakt.tv');

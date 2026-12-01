@@ -1,5 +1,6 @@
 # TeleNova – Handoff
 
+- **שוחרר: TeleNova 6.6.4** (01/12): כניסה ל-Google Drive באתר נכשלה ב-"Error 400: redirect_uri_mismatch". הסיבה: מאז 6.2.0 `web/twins.js` סנכרן את `gdrive_client` של הווב עם `gd_client_id` של Kodi – מזהה מסוג Desktop שלא יכול לקבל את כתובת ה-redirect של האתר. התאום הוסר; הווב משתמש ב-`gdrive_web_client` משלו (סעיף "web", רק בין מכשירי ווב) ובברירת מחדל `DEFAULT_WEB_CLIENT` ב-`web/gdrive.js` (כרגע ריק); הערך הישן `gdrive_client` לא בשימוש. כרטיס ההגדרה מסביר סוג Web application, origin ו-redirect, ומה פירוש השגיאה; guide.html עודכן. בדיקות: t_twins.js. **פתוח (בעלים):** ליצור פעם אחת ב-Google Cloud Console לקוח OAuth מסוג Web application עם origin `https://bennymat93.github.io` ו-redirect `https://bennymat93.github.io/TeleNova/web/gdrive_cb.html`, ולהדביק את ה-Client ID באתר – או לשלוח אותו כדי לקבוע אותו כ-`DEFAULT_WEB_CLIENT` לכולם.
 - **שוחרר: TeleNova 6.6.3** (01/12): מפתחות AI – מפתח Claude אמיתי של הבעלים נדחה ("זה לא נראה כמו מפתח תקין"). `web/services.js` מנקה מפתח מודבק (`cleanKey`: רווחים, שורות, תווים בלתי נראים, מרכאות, תוויות `x-api-key:`/`Bearer`), מקבל מפתחות Gemini חדשים `AQ.…` ומפתחות Claude ארוכים יותר; בדיקת הצורה רק מזהירה (`sv_odd_key`) – ההוכחה היא קריאת הבדיקה אחרי השמירה. `web/telegram.js` משתמש באותו מנקה. בדיקות: `src/qa/web/t_content.js`. **פתוח (בעלים):** להדביק שוב את מפתח Claude ולהריץ "בדיקה".
 - **שוחרר: TeleNova 6.6.2** (01/12): מפתח Claude (Anthropic) לתרגום כתוביות AI בזמן אמת לצד Gemini – web: שכבת ספקים חדשה `web/ai.js`, מתזמן חי ב-`web/subs.js`, שורות הגדרה, תאומי סנכרון, פרק 3א במדריך; Kodi: `claude.py` ב-nova וב-telescope, `aipick.py`, `mtrans.py`, הגדרות ומחרוזות. בדיקות: t_ai.js, t_claude.py. שרת הכתוביות במחשב (`nova_subs.py`, מחוץ לריפו) קיבל תמיכת Claude בנפרד. **פתוח (בעלים):** להזין מפתח Claude, ללחוץ "בדיקה", ולנגן סרט עם תרגום AI.
 
@@ -183,6 +184,7 @@ python qa\deploy_local.py; & qa\qa_live.ps1      # על Kodi הראשי, כשה�
 8. **החלטות הבעלים**: TorBox (3$/חודש). מפתח OpenSubtitles: ה-"http 400" היה באג שלנו ותוקן – לבדוק שוב את המפתח במסך השירותים.
 9. **6.6.0 – בדיקות הבעלים במכשיר**: מצב טיסה בזמן ניגון, רקע ארוך, מעבר Wi-Fi→סלולר, התחברות QR, מראה סרגל הכלים החדש.
 10. **6.6.1 – בדיקת הבעלים**: סאונד בטלגרם באייפון ב-Safari ובאפליקציה, כולל מתג השקט (ו"הקש לסאונד").
+12. **6.6.4 – בעלים**: ליצור לקוח OAuth מסוג Web application (origin + redirect למעלה) ולהדביק את ה-Client ID במסך Google Drive באתר, או לשלוח אותו ל-DEFAULT_WEB_CLIENT.
 11. **6.6.2 – בעלים**: להזין מפתח Claude בהגדרות, ללחוץ "בדיקה", לנגן סרט עם תרגום AI (web + Kodi).
 12. כל שינוי → בדיקות → `bump.py` → בילד → push → אימות באתר → עדכון הרשימה הזו.
 
