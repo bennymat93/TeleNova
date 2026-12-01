@@ -102,6 +102,8 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback netCb;
 
     private final Chrome chrome = new Chrome();
+    private OfficialPlayer official;          // 6.7: a service's own web player inside the app (OfficialPlayer.java)
+    private boolean officialFs;               // the full-screen view shown is the official player's
     private View customView;
     private WebChromeClient.CustomViewCallback customCb;
     private ValueCallback<Uri[]> chooser;
@@ -144,11 +146,29 @@ public class MainActivity extends Activity {
         web = new TnWebView(this);
         web.setBackgroundColor(0xff0b0d12);
         rootView.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        official = new OfficialPlayer(this, new OfficialPlayer.Host() {
+            @Override public void officialFullscreen(View v, WebChromeClient.CustomViewCallback cb) {
+                if (customView != null) { cb.onCustomViewHidden(); return; }
+                officialFs = true;
+                chrome.onShowCustomView(v, cb);
+            }
+            @Override public void officialFullscreenExit() { if (officialFs) chrome.onHideCustomView(); }
+            @Override public void officialClosed() {
+                if (!playing) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (web != null) { web.requestFocus(); web.evaluateJavascript("try{window.TN&&TN.officialClosed&&TN.officialClosed()}catch(e){}", null); }
+            }
+            @Override public void officialList() {
+                if (web != null) { web.requestFocus(); web.evaluateJavascript("try{window.TN&&TN.officialList&&TN.officialList()}catch(e){}", null); }
+            }
+        });
+        rootView.addView(official.box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
         if (Build.VERSION.SDK_INT >= 35) {               // edge to edge (targetSdk 35): the page sits inside the bars / keyboard
             rootView.setOnApplyWindowInsetsListener((v, in) -> {
                 android.graphics.Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 ((FrameLayout.LayoutParams) web.getLayoutParams()).setMargins(b.left, b.top, b.right, b.bottom);
+                ((FrameLayout.LayoutParams) official.box.getLayoutParams()).setMargins(b.left, b.top, b.right, b.bottom);
+                official.box.requestLayout();
                 web.requestLayout();                       // the full-screen video (customView) is a sibling and keeps the whole screen
                 return WindowInsets.CONSUMED;
             });
@@ -190,12 +210,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
-        if (Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode()) return;   // the small window goes on playing
+        boolean inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
+        if (official != null) official.onStop(inPip);
+        if (inPip) return;   // the small window goes on playing
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        if (official != null) official.onStart();
+    }
+
     @Override protected void onDestroy() {
+        if (official != null) official.close();
         ui.removeCallbacks(liveTimeout);
         ui.removeCallbacks(backOnlineRetry);
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
@@ -209,10 +237,12 @@ public class MainActivity extends Activity {
     /** Home while a video plays (phone / tablet): the video goes on in a small window. */
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (tv || !playing || Build.VERSION.SDK_INT < 26) return;
+        boolean off = official != null && official.isOpen();     // the service's player: always a small window
+        if (tv || !(playing || off) || Build.VERSION.SDK_INT < 26) return;
         try {
             PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
-            if (vidW > 0 && vidH > 0) {
+            if (off) b.setAspectRatio(new Rational(16, 9));
+            else if (vidW > 0 && vidH > 0) {
                 double r = Math.max(1 / 2.39, Math.min(2.39, (double) vidW / vidH));   // the limits Android accepts
                 b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
             }
@@ -222,6 +252,7 @@ public class MainActivity extends Activity {
 
     @Override public void onPictureInPictureModeChanged(boolean pip, Configuration c) {
         super.onPictureInPictureModeChanged(pip, c);
+        if (official != null) official.setPip(pip);
         if (web != null) web.evaluateJavascript("document.documentElement.classList.toggle('pip'," + pip + ")", null);
     }
 
@@ -464,17 +495,20 @@ public class MainActivity extends Activity {
             if (customView == null) return;
             rootView.removeView(customView);
             customView = null;
+            boolean wasOfficial = officialFs;
+            officialFs = false;
             if (customCb != null) customCb.onCustomViewHidden();
             customCb = null;
             immersive(false);
-            if (!playing) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (!playing && !(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 28) {
                 WindowManager.LayoutParams a = getWindow().getAttributes();
                 a.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
                 getWindow().setAttributes(a);
             }
             if (!tv) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-            if (web != null) web.requestFocus();
+            if (wasOfficial && official != null && official.isOpen()) official.show();
+            else if (web != null) web.requestFocus();
         }
 
         @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
@@ -548,6 +582,8 @@ public class MainActivity extends Activity {
     }
 
     private void goBack() {
+        if (customView != null && officialFs) { chrome.onHideCustomView(); return; }   // the service's full screen
+        if (official != null && official.isOpen()) { official.close(); return; }      // Back closes the official player
         if (customView != null) {                      // full screen: the page leaves it (and keeps its own state)
             web.evaluateJavascript("(function(){try{var d=document;if(d.fullscreenElement){d.exitFullscreen();return 1}}catch(e){}return 0})()",
                     r -> { if (!"1".equals(r) && web != null) chrome.onHideCustomView(); });
@@ -675,8 +711,15 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject(data == null ? "{}" : data);
             k = o.optString("k");
-            String t = o.optString("t"), id = o.optString("id");
+            String t = o.optString("t", ""), id = o.optString("id");
+            if (t.isEmpty()) t = o.optString("op", "");
             switch (t) {
+                case "official":                              // 6.7: {op:'official', url, title, service}
+                    official.open(o.optString("url"), o.optString("title"), o.optString("service"));
+                    if (official.isOpen()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    return;
+                case "officialClose": official.close(); return;
+                case "officialShow": official.show(); return;         // back from our channel list without a new channel
                 case "osk": {                                 // the page's own keyboard (web/osk.js) opened / closed
                     boolean on = o.optBoolean("on");
                     if (web instanceof TnWebView && ((TnWebView) web).noIme != on) {
