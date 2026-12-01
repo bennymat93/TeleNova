@@ -510,8 +510,39 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "files": showFiles(); replyHandler(true, nil)
         case "import": importFiles(); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
+        case "official": replyHandler(openOfficial(body), nil)
+        case "officialClose": official?.finish("close"); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
         }
+    }
+
+    // 6.7: the official player of a paid service, inside the app (OfficialPlayer.swift). Answers true when it opened.
+    private weak var official: OfficialPlayerController?
+
+    private func openOfficial(_ body: [String: Any]) -> Bool {
+        guard let s = body["url"] as? String, let u = URL(string: s), u.scheme == "https", u.host != nil else { return false }
+        let hosts = (body["hosts"] as? [String]) ?? []
+        let o = OfficialPlayerController(url: u, service: (body["service"] as? String) ?? "",
+                                         title: (body["title"] as? String) ?? "", hosts: hosts)
+        o.onClose = { [weak self] why in
+            guard let self = self else { return }
+            self.setPlaying(false)
+            let js = "try{window.dispatchEvent(new CustomEvent('tn-official',{detail:{closed:true,to:'\(why)'}}))}catch(e){}"
+            self.webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+        let show = { [weak self] in
+            guard let self = self else { return }
+            self.official = o
+            self.setPlaying(true)                       // screen stays on while the service plays
+            self.present(o, animated: true)
+        }
+        if let old = official {                         // a new channel replaces the open one
+            old.onClose = nil
+            old.finish("replace", then: show)
+        } else if let p = presentedViewController {
+            p.dismiss(animated: false, completion: show)
+        } else { show() }
+        return true
     }
 
     private func saved(_ url: URL) {

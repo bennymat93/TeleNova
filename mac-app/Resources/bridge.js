@@ -112,5 +112,11 @@
   setInterval(mediaState, 3000);
   ['playing', 'pause', 'ended', 'emptied', 'error'].forEach(function (n) { document.addEventListener(n, mediaEvt, true); });
 
-  window.TeleNovaNative = {helper: HELPER, platform: 'mac'};
+  window.TeleNovaNative = {
+    helper: HELPER, platform: 'mac',
+    // 6.7: a paid service's own web player inside the app; the page hears 'tn-official' {closed, to: 'close'|'guide'}
+    official: function (o) { return mh.postMessage({op: 'official', url: String(o.url || ''), title: String(o.title || ''),
+      service: String(o.service || ''), hosts: (o.hosts || []).map(String)}); },
+    officialClose: function () { return mh.postMessage({op: 'officialClose'}); }
+  };
 })();

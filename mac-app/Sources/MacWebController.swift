@@ -86,6 +86,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         // 6.5: measured from the window (title bar height differs by macOS version and toolbar; 0 in full screen)
         let top: CGFloat = view.window.map { max(0, $0.frame.height - $0.contentLayoutRect.height) } ?? 28
         webView.frame = NSRect(x: 0, y: 0, width: view.bounds.width, height: max(0, view.bounds.height - top))
+        official?.topInset = top                            // 6.7: the official player's bar follows full screen
     }
 
     // ------------------------------------------------------------------ loading
@@ -353,8 +354,35 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             replyHandler(true, nil)
         case "update": checkAppUpdate { replyHandler($0, nil) }
         case "play": setPlaying((body["on"] as? Bool) ?? false); replyHandler(true, nil)
+        case "official": replyHandler(openOfficial(body), nil)
+        case "officialClose": official?.finish("close"); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
         }
+    }
+
+    // 6.7: the official player of a paid service, over our page in the same window (OfficialPlayer.swift).
+    // Answers true when it opened.
+    private weak var official: OfficialPlayerView?
+
+    private func openOfficial(_ body: [String: Any]) -> Bool {
+        guard let s = body["url"] as? String, let u = URL(string: s), u.scheme == "https", u.host != nil else { return false }
+        if let old = official { old.onClose = nil; old.finish("replace") }      // a new channel replaces the open one
+        let top: CGFloat = view.window.map { max(0, $0.frame.height - $0.contentLayoutRect.height) } ?? 28
+        let o = OfficialPlayerView(frame: view.bounds, url: u, service: (body["service"] as? String) ?? "",
+                                   title: (body["title"] as? String) ?? "", hosts: (body["hosts"] as? [String]) ?? [],
+                                   topInset: top)
+        o.onClose = { [weak self] why in
+            guard let self = self else { return }
+            self.setPlaying(false)
+            let js = "try{window.dispatchEvent(new CustomEvent('tn-official',{detail:{closed:true,to:'\(why)'}}))}catch(e){}"
+            self.webView.evaluateJavaScript(js, completionHandler: nil)
+            self.view.window?.makeFirstResponder(self.webView)
+        }
+        view.addSubview(o)
+        official = o
+        setPlaying(true)                                    // the display stays awake while the service plays
+        view.window?.makeFirstResponder(o)
+        return true
     }
 
     // "Update everything": a newer Mac release (GitHub release "mac-<version>") is offered

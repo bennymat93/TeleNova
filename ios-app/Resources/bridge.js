@@ -237,6 +237,10 @@
     save: save,                                                        // save(blob, name) -> {ok, path}
     files: function () { return mh.postMessage({op: 'files'}); },      // opens the app's file browser
     importFiles: function () { return mh.postMessage({op: 'import'}); },
-    scanPair: function () { return mh.postMessage({op: 'scan'}); }
+    scanPair: function () { return mh.postMessage({op: 'scan'}); },
+    // 6.7: a paid service's own web player inside the app; the page hears 'tn-official' {closed, to: 'close'|'guide'}
+    official: function (o) { return mh.postMessage({op: 'official', url: String(o.url || ''), title: String(o.title || ''),
+      service: String(o.service || ''), hosts: (o.hosts || []).map(String)}); },
+    officialClose: function () { return mh.postMessage({op: 'officialClose'}); }
   };
 })();
