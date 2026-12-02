@@ -127,7 +127,9 @@ def main():
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
                      't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
                      # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
-                     't_groups', 't_hubgroups'):
+                     't_groups', 't_hubgroups',
+                     # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end
+                     't_subengine', 't_audiofetch', 't_airesolve', 't_preroll', 't_tmlib', 't_aikeys', 't_ai_e2e'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

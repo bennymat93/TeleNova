@@ -18,6 +18,9 @@
     ['wizdom', 'subs', ''], ['opensubs', 'subs', 'oskey'], ['yify', 'subs', ''], ['ktuvit', 'subs', 'helper'], ['subsrv', 'subs', 'srv'], ['subs_ai', 'subs', 'ai'],
   ];
   const NAMES = SOURCES.map((s) => s[0]);
+  // V7.0 (design700 A12): sources that are OFF until the viewer turns them on (the PC subtitle server is never awaited by
+  // default; subs.js asks it only when its address was typed). The app's providers_off default may add these.
+  const DEFAULT_OFF = ['subsrv'];
   // the two switches of the first web version that switched nothing: what they meant
   const OLD = {hub: ['dailymotion', 'archive'], subs: ['wizdom', 'opensubs', 'yify', 'ktuvit', 'subsrv', 'subs_ai']};
   // providers_off as it was stored -> the list with the old names replaced by the real ones (same list when nothing to do)
@@ -63,7 +66,7 @@
     ['UCqg_YIWVnzRbeW0KBkuIcvA', 'קאחה – הסדרה (הערוץ הרשמי)', 'Kakha – the series (official)', 'Непосредственно Каха – официальный канал'],
     ['UCYFc8A8ZxeanxfBm4dyJUNg', 'קאחה – עונות מלאות (KTV)', 'Kakha – full seasons (KTV)', 'KTV – Непосредственно Каха'],
   ];
-  const core = {SOURCES, NAMES, OLD, migrate, setAll, counts, FREE, RUSSIAN};
+  const core = {SOURCES, NAMES, OLD, DEFAULT_OFF, migrate, setAll, counts, FREE, RUSSIAN};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;

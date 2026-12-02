@@ -75,8 +75,34 @@
     if (!park[model] || park[model].until < until) park[model] = {until, reason};
   };
   AI.parked = (model) => { const p = park[model]; if (!p) return ''; if (p.until <= Date.now()) { delete park[model]; return ''; } return p.reason; };
+  // V7.0 (addendum Q): several keys per provider live in TNAiKeys (builder L); ai.js only asks it for the next usable
+  // key and reports a 429 / quota so the next key is tried. Without TNAiKeys: the one synced key, as before.
+  // The key itself never goes into a message, a log or an event (only its opaque id).
+  const KEYS = () => { const K = G.TNAiKeys; return K && (typeof K.pick === 'function' || typeof K.next === 'function') ? K : null; };
+  // TNAiKeys (aikeys.js): pick(provider) / park(id, ms, model, reason) / good(id); older shape next(p) / park(p, id, ms, code)
+  const kPick = (K, p) => (typeof K.pick === 'function' ? K.pick(p) : K.next(p));
+  AI.keyFor = function (p) {
+    const K = KEYS();
+    if (K) { try { const k = kPick(K, p); if (k && k.key) return {id: String(k.id || 'k'), key: String(k.key)}; } catch (e) { /* the list is broken: the main key */ } }
+    const key = cfg(p + '_key');
+    return key ? {id: 'main', key} : null;
+  };
+  // a 429 / quota / refused key on key `id`: park it in TNAiKeys; true when another key of the provider is ready now
+  AI.rotateKey = function (p, id, e) {
+    const K = KEYS();
+    if (!K || !id) return false;
+    try {
+      const ms = (e && e.retryAfter) || 30000, code = String((e && e.code) || 'rate');
+      if (typeof K.pick === 'function') { if (typeof K.park === 'function') K.park(id, ms, null, code); } else if (typeof K.park === 'function') K.park(p, id, ms, code);
+      const n = kPick(K, p);
+      return !!(n && n.key && String(n.id) !== String(id));
+    } catch (x) { return false; }
+  };
+  const goodKey = (p, id) => { const K = KEYS(); if (K && typeof K.good === 'function' && id) { try { if (typeof K.pick === 'function') K.good(id); else K.good(p, id); } catch (e) { /* none */ } } };
   AI.keys = function () {
-    const gemini = cfg('gemini_key'), claude = cfg('claude_key');
+    const K = KEYS();
+    const has = (p) => { if (cfg(p + '_key')) return cfg(p + '_key'); try { return K && typeof K.has === 'function' && K.has(p) ? 'list' : ''; } catch (e) { return ''; } };
+    const gemini = has('gemini'), claude = has('claude');
     return {gemini, claude, any: !!(gemini || claude)};
   };
   AI.pref = () => { const p = cfg('ai_provider'); return p === 'gemini' || p === 'claude' ? p : 'auto'; };
@@ -195,6 +221,7 @@
       messages: [{role: 'user', content: String(o.user || '')}],
       output_config: {effort: o.effort || (o.whole ? 'medium' : 'low')},
     };
+    if (o.thinking) body.thinking = o.thinking;          // V7.0 route(): Haiku draft = {type: 'disabled'} (effort low)
     if (o.stream) body.stream = true;
     return body;
   };
@@ -203,7 +230,7 @@
   // the text of a reply: the "text" blocks joined, thinking blocks skipped
   AI.claudeText = (j) => ((j && j.content) || []).filter((b) => b && b.type === 'text').map((b) => b.text || '').join('');
   AI.claudeCall = async function (o) {
-    const key = cfg('claude_key');
+    const kk = AI.keyFor('claude'), key = kk && kk.key;
     if (!key) throw aiErr('claude', 'nokey', 'Claude: no key');
     if (G.navigator && G.navigator.onLine === false) throw aiErr('claude', 'offline', 'Claude: offline');
     const streaming = typeof o.onText === 'function' && !!(G.TextDecoder);
@@ -220,6 +247,7 @@
       if (!r.ok) {
         const e = await errorOf('claude', r);
         if (e.code === 'model') AI.park(body.model, 'model');
+        e.keyId = kk.id;
         throw e;
       }
       try { j = streaming && r.body && r.body.getReader ? await AI.claudeSse(r.body.getReader(), o.onText, {tick: hold.tick, acc}) : await r.json(); }
@@ -232,6 +260,7 @@
       }
     } finally { if (hold.done) hold.done(); }
     const text = AI.claudeText(j);
+    goodKey('claude', kk.id);
     AI.lastModel = j.model || body.model;
     bill(j.usage);
     if (j.stop_reason === 'refusal') throw aiErr('claude', 'refusal', 'Claude declined this text');
@@ -304,11 +333,11 @@
     return (((cand || {}).content || {}).parts || []).filter((p) => p && !p.thought).map((p) => p.text || '').join('');
   };
   AI.geminiCall = async function (o) {
-    const key = cfg('gemini_key');
+    let kk = AI.keyFor('gemini'), key = kk && kk.key, turns = 0;
     if (!key) throw aiErr('gemini', 'nokey', 'Gemini: no key');
     if (G.navigator && G.navigator.onLine === false) throw aiErr('gemini', 'offline', 'Gemini: offline');
     let last = null;
-    const models = AI.geminiModels(o.fast || o.urgent);
+    const models = Array.isArray(o.models) && o.models.length ? o.models : AI.geminiModels(o.fast || o.urgent);
     const live = models.filter((m) => !AI.parked(m));
     for (const model of live.length ? live : models.slice(0, 1)) {
       const opts = {};
@@ -318,6 +347,10 @@
           {signal: o.signal, timeout: o.timeout || (o.fast || o.urgent ? 25000 : 60000), provider: 'gemini'});
         if (!r.ok) {
           const e = await errorOf('gemini', r);
+          // V7.0: a 429 / quota / refused key with another key in the list: the same model again on the next key
+          if ((e.code === 'rate' || e.code === 'quota_day' || BADKEY.has(e.code)) && turns < 8 && AI.rotateKey('gemini', kk.id, e)) {
+            turns++; kk = AI.keyFor('gemini'); key = kk && kk.key; if (key) { attempt--; continue; }
+          }
           if (BADKEY.has(e.code)) throw e;                                         // a refused key: no other model
           if (e.code === 'thinking_rejected' && !opts.noThinking) { opts.noThinking = true; continue; }
           if (e.code === 'schema_rejected' && !opts.noSchema) { opts.noSchema = true; continue; }
@@ -337,6 +370,7 @@
         if (why === 'refusal') throw aiErr('gemini', 'refusal', 'Gemini declined this text');
         if (!text) { last = aiErr('gemini', why === 'recitation' ? 'refusal' : 'server', 'Gemini: empty answer'); break; }
         AI.lastModel = model;
+        goodKey('gemini', kk.id);
         return text;
       }
     }
@@ -350,6 +384,8 @@
     for (let i = 0; ; i++) {
       try { return await call(o); } catch (e) {
         if (o.signal && o.signal.aborted) throw e;
+        // V7.0: Claude 429 / quota with another key in the list -> at once on that key (Gemini rotates inside geminiCall)
+        if (p === 'claude' && (e.code === 'rate' || e.code === 'quota_day' || BADKEY.has(e.code)) && i < 8 && AI.rotateKey('claude', e.keyId, e)) continue;
         if (!RETRY.has(e.code) || i >= AI._backoff.length) throw e;
         await AI._sleep(AI._backoff[i]);
       }
@@ -541,6 +577,255 @@
     // that may go into the shared cache (the mtrans rule: ai == len(norm))
     if (o.onProvider) o.onProvider(got.provider, got.model, !got.failed && !miss.length);
     return out;
+  };
+
+  // ================================================================ V7.0: roles, hedging, free fallback, hearing
+  // (design700 D2-A / D5, addendum M + Q). API added to TNAI:
+  //   loadPrompts(url?) -> Promise<prompts>; PROMPTS() -> the ai_prompts.json object (null until loaded; node: require)
+  //   route(role, {producer}) -> [{provider, model, effort?, thinking?}]  role: ear | draft | quality | polish | context | check
+  //   callModel(cand, o) -> Promise<{text, provider, model, ms}>          one model, one key rotation, no fallback
+  //   hedge(cands, o, validate, {after, onAttempt}) -> Promise<{text, provider, model, ms, value}>
+  //        starts cands[0]; cands[1] after `after` ms (0 = at once, the M "hedged draft"); a failure / invalid answer starts
+  //        the next at once; the first valid answer wins and the others are aborted
+  //   validateLines(src[], out[], lang) -> {ok, bad: [i], why}
+  //   freeTranslate(lines, lang, {src, signal}) -> {lines, provider: 'chrome' | 'gtx', level: 0}
+  //   translateRole(lines, lang, role, {context, tags, hints, signal, after, onAttempt, producer}) -> {lines, provider, model, level}
+  //   polishLines(pairs[{src, out, tags}], lang, role, o) -> {changed: {i: text}, provider, model}
+  //   asr(audio{mime, bytes|b64|fileUri, from?, to?}, {title, combined, lang, signal, onAttempt}) -> {cues, lang, provider, model}
+  //   setPreference(fn(provider, model) -> score)   the guardian's learned speed / reliability (higher = better)
+  let PROMPTS = null;
+  try { if (typeof module !== 'undefined' && module.exports && typeof require === 'function') PROMPTS = require('./data/ai_prompts.json'); } catch (e) { PROMPTS = null; }
+  AI.PROMPTS = () => PROMPTS;
+  AI.loadPrompts = async function (url) {
+    if (PROMPTS && !url) return PROMPTS;
+    try { const r = await fetch(url || 'data/ai_prompts.json', {credentials: 'omit'}); const j = r.ok ? await r.json() : null; if (j && j.ear) PROMPTS = j; } catch (e) { /* keep */ }
+    return PROMPTS;
+  };
+  const LEVEL = {free: 0, draft: 1, ear: 1, quality: 2, check: 2, polish: 3};
+  AI.LEVEL = LEVEL;
+  let prefer = null;
+  AI.setPreference = (fn) => { prefer = typeof fn === 'function' ? fn : null; };
+  const CL = {draft: [['claude-haiku-5-5', 'low', {type: 'disabled'}]], quality: [['claude-sonnet-5-5', 'low', null]],
+    polish: [['claude-opus-5-5', 'medium', null], ['claude-sonnet-5-5', 'low', null]], check: [['claude-sonnet-5-5', 'low', null]]};
+  const gemFor = (role) => role === 'draft' ? GEMINI_LIVE.slice() : GEMINI_QUALITY.slice();
+  AI.route = function (role, o) {
+    o = o || {};
+    const k = AI.keys(), has = (p) => !!k[p] && !bad[p];
+    const bs = AI.budget();
+    let r = role;
+    if (bs === 'fast' && (r === 'quality' || r === 'polish' || r === 'check')) r = r === 'polish' ? '' : 'draft';   // 80%: no polish
+    if (!r) return [];
+    const g = has('gemini') ? gemFor(r).filter((m) => !AI.parked(m)).map((model) => ({provider: 'gemini', model})) : [];
+    const c = has('claude') && bs !== 'free' && CL[r] ? CL[r].filter((x) => !AI.parked(x[0])).map((x) => ({provider: 'claude', model: x[0], effort: x[1], thinking: x[2] || undefined})) : [];
+    const score = (x) => (prefer ? Number(prefer(x.provider, x.model)) || 0 : 0);
+    const sortIn = (list) => list.map((x, i) => [x, i]).sort((a, b) => (score(b[0]) - score(a[0])) || (a[1] - b[1])).map((x) => x[0]);
+    if (r === 'ear' || r === 'context') return sortIn(g);
+    if (r === 'draft') {
+      // M: the fastest of BOTH providers first (they run in parallel), then the rest of each
+      const gs = sortIn(g), cs = sortIn(c), out = [];
+      if (gs[0]) out.push(gs[0]);
+      if (cs[0]) out.push(cs[0]);
+      return out.concat(gs.slice(1), cs.slice(1));
+    }
+    if (r === 'check') {
+      // the other provider reviews; one provider only: its other model
+      const other = o.producer === 'claude' ? g : o.producer === 'gemini' ? c : c.concat(g);
+      return other.length ? sortIn(other) : sortIn(o.producer === 'claude' ? c : g).filter((x) => x.model !== o.producerModel);
+    }
+    // quality / polish: Claude first (Hebrew register, gender, names), Gemini flash the alternate
+    return sortIn(c).concat(sortIn(g));
+  };
+  AI.callModel = async function (cand, o) {
+    const t0 = Date.now();
+    const oo = Object.assign({}, o, {signal: o.signal});
+    let text;
+    if (cand.provider === 'claude') text = await withRetry('claude', Object.assign(oo, {model: cand.model, effort: cand.effort || o.effort, thinking: cand.thinking}));
+    else text = await withRetry('gemini', Object.assign(oo, {models: [cand.model]}));
+    return {text, provider: cand.provider, model: cand.model, ms: Date.now() - t0};
+  };
+  AI.hedge = function (cands, o, validate, ho) {
+    ho = ho || {};
+    const after = ho.after == null ? -1 : ho.after;
+    return new Promise((resolve, reject) => {
+      const ctls = [];
+      let next = 0, live = 0, done = false, last = null, timer = 0;
+      const outer = o.signal;
+      const finish = (ok, v) => {
+        if (done) return; done = true; clearTimeout(timer);
+        for (const c of ctls) { try { c.abort(); } catch (e) { /* gone */ } }
+        if (outer) outer.removeEventListener('abort', onAbort);
+        ok ? resolve(v) : reject(v);
+      };
+      const onAbort = () => finish(false, Object.assign(new Error('aborted'), {name: 'AbortError', code: 'aborted'}));
+      if (outer) { if (outer.aborted) { onAbort(); return; } outer.addEventListener('abort', onAbort, {once: true}); }
+      const launch = () => {
+        if (done || next >= cands.length) { if (!live && !done) finish(false, last || aiErr('', 'nokey', 'AI: no model')); return; }
+        const cand = cands[next++], ctl = new AbortController();
+        ctls.push(ctl); live++;
+        const att = {provider: cand.provider, model: cand.model, t0: Date.now()};
+        AI.callModel(cand, Object.assign({}, o, {signal: ctl.signal})).then((res) => {
+          if (done) return;
+          let v;
+          try { v = validate ? validate(res.text, res) : true; } catch (e) { v = false; }
+          att.ms = res.ms;
+          if (v) { att.ok = true; report(att); finish(true, Object.assign(res, {value: v})); return; }
+          att.ok = false; att.code = 'invalid'; report(att);
+          last = aiErr(cand.provider, 'invalid', (cand.provider === 'claude' ? 'Claude' : 'Gemini') + ': an invalid answer');
+          AI.park(cand.model, 'invalid', 60000);                 // W: discard, park, redo on another model
+          live--; clearTimeout(timer); launch();
+        }, (e) => {
+          if (done) return;
+          att.ms = Date.now() - att.t0; att.ok = false; att.code = (e && e.code) || 'error'; report(att);
+          if (ctl.signal.aborted && !(outer && outer.aborted)) { live--; return; }
+          last = e; live--;
+          if (e && (e.code === 'max_tokens' || e.code === 'refusal') && ho.passThrough) { finish(false, e); return; }
+          clearTimeout(timer); launch();
+        });
+        if (after >= 0 && next < cands.length && live < (ho.width || 2)) { clearTimeout(timer); timer = setTimeout(launch, after); }
+      };
+      const report = (a) => { if (ho.onAttempt) { try { ho.onAttempt(a); } catch (e) { /* the guardian */ } } };
+      launch();
+    });
+  };
+  // W: malformed output -> invalid (missing lines, output = input, not the target language)
+  const SCRIPT = {he: /[֐-׿]/, ar: /[؀-ۿ]/, ru: /[Ѐ-ӿ]/, uk: /[Ѐ-ӿ]/, el: /[Ͱ-Ͽ]/};
+  AI.validateLines = function (src, out, lang) {
+    const badI = [];
+    let same = 0, words = 0;
+    const sc = SCRIPT[String(lang || '').slice(0, 2)];
+    (src || []).forEach((s, i) => {
+      const x = out && out[i];
+      const hasWords = /[A-Za-zÀ-ɏͰ-ۿ֐-׿]{2,}/.test(String(s || ''));
+      if (x == null || !String(x).trim()) { if (String(s || '').trim()) badI.push(i); return; }
+      if (!hasWords) return;
+      words++;
+      if (String(x).trim() === String(s).trim() && !(sc && sc.test(s))) same++;
+      else if (sc && !sc.test(x) && !sc.test(s)) badI.push(i);
+    });
+    const n = (src || []).length;
+    let why = '';
+    if (badI.length > Math.max(1, n * 0.2)) why = 'lines';
+    else if (words >= 3 && same >= words * 0.6) why = 'echo';
+    return {ok: !why, bad: badI, why};
+  };
+  // Q: the last resort that never stops the subtitles - Chrome's on-device Translator API, else Google's gtx (level 0)
+  AI._translator = null;
+  AI.chromeTranslator = async function (src, lang) {
+    const T = G.Translator;
+    if (!T || typeof T.availability !== 'function' || typeof T.create !== 'function' || !src) return null;
+    const key = src + '>' + lang;
+    if (AI._translator && AI._translator.key === key) return AI._translator.t;
+    try {
+      const a = await T.availability({sourceLanguage: src, targetLanguage: lang});
+      if (a !== 'available') return null;                    // a download needs a tap: never started from here
+      const t = await T.create({sourceLanguage: src, targetLanguage: lang});
+      AI._translator = {key, t};
+      return t;
+    } catch (e) { return null; }
+  };
+  AI.freeTranslate = async function (lines, lang, o) {
+    o = o || {};
+    const t = o.src ? await AI.chromeTranslator(String(o.src).slice(0, 2), String(lang).slice(0, 2)) : null;
+    if (t) {
+      const out = [];
+      try { for (const l of lines) out.push(String(await t.translate(String(l || ''))) || null); return {lines: out, provider: 'chrome', level: 0}; }
+      catch (e) { /* gtx below */ }
+    }
+    const g = await AI.gtx(lines.map((x) => String(x || '').replace(/\n/g, ' ')), lang, o.signal).catch(() => []);
+    return {lines: lines.map((l, i) => (g && g[i]) || l), provider: 'gtx', level: 0};
+  };
+  const P = (k) => (PROMPTS && PROMPTS[k]) || '';
+  // the user message of a V7 call: tags ([A:f>B:m]) and translation-memory hints go in with each line
+  AI.userMessageTagged = function (lines, lang, context, tags, hints) {
+    const body = lines.map((l, i) => {
+      const t = tags && tags[i] ? '[' + tags[i] + '] ' : '';
+      const h = hints && hints[i] ? ' {TM: ' + String(hints[i]).replace(/[\r\n|]+/g, ' ').slice(0, 160) + '}' : '';
+      return (i + 1) + '|' + t + String(l).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/') + h;
+    }).join('\n');
+    const extra = [tags && tags.some(Boolean) ? P('addressee') : '', hints && hints.some(Boolean) ? P('hints') : ''].filter(Boolean).join('\n\n');
+    return 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (extra ? extra + '\n\n' : '') +
+      (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + body;
+  };
+  AI.translateRole = async function (lines, lang, role, o) {
+    o = o || {};
+    const marked = lines.map(AI.stripTags), plain = marked.map((m) => m.text);
+    const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    const cands = AI.route(role, {producer: o.producer, producerModel: o.producerModel});
+    const user = AI.userMessageTagged(plain, lang, ctx, o.tags, o.hints);
+    let res = null, got = null;
+    if (cands.length) {
+      try {
+        res = await AI.hedge(cands, {system: TRANSLATOR_RULES, user, maxTokens: Math.min(8192, 200 + plain.length * 90), fast: role === 'draft',
+          whole: role !== 'draft', signal: o.signal, timeout: o.timeout}, (text) => {
+          const p = AI.parseNumbered(text, plain.length, 0);
+          return AI.validateLines(plain, p, lang).ok ? p : null;
+        }, {after: o.after != null ? o.after : role === 'draft' ? 0 : -1, onAttempt: o.onAttempt});
+        got = res.value;
+      } catch (e) { if (o.signal && o.signal.aborted) throw e; if (o.onError) { try { o.onError(e); } catch (x) { /* display */ } } }
+    }
+    let level = LEVEL[role] || 1, provider = res ? res.provider : '', model = res ? res.model : '';
+    if (!got) { const f = await AI.freeTranslate(plain, lang, {src: o.src, signal: o.signal}); got = f.lines; level = 0; provider = f.provider; model = ''; }
+    const miss = got.map((x, i) => (x == null && plain[i].trim() ? i : -1)).filter((i) => i >= 0);
+    if (miss.length) {
+      const f = await AI.freeTranslate(miss.map((i) => plain[i]), lang, {src: o.src, signal: o.signal});
+      miss.forEach((i, k) => { got[i] = f.lines[k]; });
+    }
+    const out = got.map((x, i) => AI.restoreTags(x == null ? plain[i] : x, marked[i].tags));
+    if (o.context && typeof o.context.add === 'function' && level > 0) o.context.add(lines, out);
+    return {lines: out, provider, model, level, partialFree: miss.length};
+  };
+  // polish / cross-check: only the lines that change come back ("N|text" or NONE)
+  AI.polishLines = async function (items, lang, role, o) {
+    o = o || {};
+    const cands = AI.route(role, {producer: o.producer, producerModel: o.producerModel});
+    if (!cands.length || !items.length) return {changed: {}, provider: '', model: ''};
+    const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : '';
+    const user = 'Target language: ' + (LANG_NAME[lang] || lang) + '\n' + P(role === 'check' ? 'check' : 'polish') + '\n' +
+      (ctx ? ctx + '\n' : '') + 'Lines:\n' + items.map((x, i) => (i + 1) + '|' + (x.tags ? '[' + x.tags + '] ' : '') +
+      String(x.src).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/') + ' => ' + String(x.out).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/')).join('\n');
+    const res = await AI.hedge(cands, {system: TRANSLATOR_RULES, user, maxTokens: Math.min(8192, 200 + items.length * 90), signal: o.signal, whole: true},
+      (text) => (/^\s*NONE\s*$/i.test(text) || /^\s*\d+\s*[|]/m.test(text) ? text : null), {after: -1, onAttempt: o.onAttempt});
+    const changed = {};
+    if (!/^\s*NONE\s*$/i.test(res.text)) {
+      const p = AI.parseNumbered(res.text, items.length, 0);
+      p.forEach((x, i) => { if (x && x !== items[i].out && AI.validateLines([items[i].src], [x], lang).ok) changed[i] = x; });
+    }
+    return {changed, provider: res.provider, model: res.model};
+  };
+  // the ear: Gemini only (Claude takes no audio). combined = hear + translate in one call (Gemini-only keys, C5)
+  const num = (x) => typeof x === 'number' ? x : /^\d+(:\d+){1,2}([.,]\d+)?$/.test(String(x).trim()) ? String(x).trim().replace(',', '.').split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(x);
+  AI.parseAsr = function (text, dur) {
+    let o = null;
+    try { o = JSON.parse(String(text || '').replace(/^\s*```(?:json)?|```\s*$/g, '').trim()); } catch (e) { return null; }
+    const list = o && Array.isArray(o.cues) ? o.cues : Array.isArray(o) ? o : null;
+    if (!list) return null;
+    const cues = list.map((c) => ({s: num(c.s != null ? c.s : c.start), e: num(c.e != null ? c.e : c.end), text: String(c.text != null ? c.text : c.src || '').trim(),
+      spk: String(c.spk || '').slice(0, 24), sg: /^[mf]$/.test(c.sg) ? c.sg : '?', to: String(c.to || '').slice(0, 24), tg: /^[mfp]$/.test(c.tg) ? c.tg : '?',
+      c: isFinite(Number(c.c)) ? Math.max(0, Math.min(1, Number(c.c))) : 0.8, t: c.t != null ? String(c.t).trim() : null}))
+      .filter((c) => c.text && isFinite(c.s) && isFinite(c.e) && c.e > c.s && c.s >= -1 && (!dur || c.s <= dur + 2));
+    // timestamps out of order -> a malformed answer (W)
+    for (let i = 1; i < cues.length; i++) if (cues[i].s + 3 < cues[i - 1].s) return null;
+    return {cues, lang: String((o && o.lang) || '').slice(0, 5).toLowerCase()};
+  };
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return (G.btoa ? G.btoa(s) : Buffer.from(s, 'binary').toString('base64')); };
+  AI.asr = async function (audio, o) {
+    o = o || {};
+    if (!PROMPTS) await AI.loadPrompts();
+    const cands = AI.route('ear');
+    if (!cands.length) throw aiErr('gemini', AI.keys().gemini ? 'quota_all' : 'noear', 'Gemini: no model can hear now');
+    const prompt = P('ear').replace('{title}', o.title ? ' titled "' + String(o.title).slice(0, 80) + '"' : '') +
+      (o.combined ? '\n' + P('ear_translate').replace(/\{lang\}/g, LANG_NAME[o.lang] || o.lang || 'Hebrew') : '') +
+      (o.prev && o.prev.length ? '\nThe previous lines, for names and terms (do not repeat them):\n' + o.prev.map((x) => '- ' + String(x).slice(0, 140)).join('\n') : '');
+    let media;
+    if (audio.fileUri) {
+      media = {file_data: {file_uri: audio.fileUri}};
+      if (audio.from != null) media.video_metadata = {start_offset: Math.max(0, Math.floor(audio.from)) + 's', end_offset: Math.ceil(audio.to) + 's'};
+    } else media = {inline_data: {mime_type: audio.mime, data: audio.b64 || b64(audio.bytes)}};
+    const parts = [media, {text: prompt}];
+    if (media.video_metadata) { parts[0] = {file_data: media.file_data, video_metadata: media.video_metadata}; }
+    const res = await AI.hedge(cands, {parts, schema: P('asr_schema') || undefined, json: true, maxTokens: 8192, signal: o.signal, timeout: o.timeout || 90000},
+      (text) => AI.parseAsr(text, audio.dur), {after: o.after != null ? o.after : -1, onAttempt: o.onAttempt});
+    return {cues: res.value.cues, lang: res.value.lang, provider: res.provider, model: res.model, ms: res.ms};
   };
 
   G.TNAI = AI;

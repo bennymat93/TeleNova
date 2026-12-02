@@ -490,7 +490,7 @@ check("st.get('stage', ''))," not in svc, 'the raw English stage is not toasted 
 check(svc.count('self.restore(prev)') == 2 and 'def restore(self, prev)' in svc, 'the previous track comes back on hard failures only')
 check("self.fail(T('ai_empty')" in svc and "self.fail(T('ai_noserver')" in svc and 'self.fail(reason' in svc, 'every hard failure keeps its reason for the menu')
 run_src = svc.split('    def _run(self):')[1].split('\n_SERVER = ')[0]
-check(run_src.count('self.fail(') == 7 and run_src.count('toast=not self.auto') == 6 and "self.fail(T('ai_nolive'))" in run_src,
+check(run_src.count('self.fail(') == 8 and run_src.count('toast=not self.auto') == 7 and "self.fail(T('ai_nolive'))" in run_src,
       'a remembered show fails quietly: no toast on any failure (the live-TV one is for a press only)')
 check('aistatus.auto_stays_forced(ai_possible, lambda: _server_up(base))' in run_src
       and run_src.index('aistatus.auto_stays_forced(') < run_src.index('if not self.forced:'),

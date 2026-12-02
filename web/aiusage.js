@@ -11,7 +11,7 @@
   let PRICE = {
     'claude-opus-5-5': {in: 4, out: 20}, 'claude-sonnet-5-5': {in: 2, out: 10}, 'claude-haiku-5-5': {in: 0.1, out: 0.5},   // 6.7.2: list prices
   };
-  let CACHE_READ = 0.1, CACHE_WRITE = 1.25;
+  let CACHE_READ = 0.05, CACHE_WRITE = 1.25;                // V7.0: cache reads are 0.05x input (Opus $0.20/M, Sonnet $0.10/M)
   const mem = {};
   const ym = (d) => { const t = d || new Date(); return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0'); };
   const read = (k) => {

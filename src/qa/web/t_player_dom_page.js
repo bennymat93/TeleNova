@@ -927,6 +927,56 @@
       ok(W.getComputedStyle(d.querySelector('.pl-bottom')).visibility === 'hidden' && W.getComputedStyle(d.querySelector('.pl-top')).visibility === 'hidden', tag + 'idle hides both bars');
       fr.remove();
     }
+    // ---------------------------------------------------------------- P. V7.0: the AI pre-roll, the AI button and panel
+    // (a mock TNSubEngine: the real engine is builder A's; play() is counted on the element's prototype)
+    {
+      await TN.loadScript('/web/airesolve.js');
+      const evs = {}, starts = [];
+      let stops = 0;
+      self.TNSubEngine = {start(ctx) { starts.push(ctx); return Promise.resolve(); }, stop() { stops++; }, state: () => ({}),
+        on(e, fn) { (evs[e] = evs[e] || []).push(fn); return () => { evs[e] = (evs[e] || []).filter((f) => f !== fn); }; }};
+      const fire = (e, d) => (evs[e] || []).slice().forEach((f) => f(d));
+      store.ai_mode = 'auto';
+      const proto = HTMLMediaElement.prototype, realPlay = proto.play;
+      let plays = 0;
+      proto.play = function () { plays++; return realPlay.call(this); };
+      try {
+        const h2 = await P.open({url: media, mime: 'audio/wav', title: 'AI film', resumeKey: 'movie:7', meta: {type: 'movie', title: 'AI film'}});
+        const R2 = rootEl(), v2 = h2.video, preEl = R2.querySelector('.pl-pre'), aiB = R2.querySelector('.pl-aib');
+        ok(aiB && aiB.getAttribute('aria-label') && aiB.querySelector('.pl-lbl'), 'P: the AI button sits in the toolbar with a label');
+        ok(await until(() => starts.length === 1 && !preEl.hidden), 'P: the pre-roll card shows and the engine starts');
+        ok(starts[0] && starts[0].hold && starts[0].hold.maxMs === 15000 && starts[0].lang && starts[0].lang.dst && starts[0].kind === 'file' && starts[0].video === v2, 'P: the engine gets the ctx');
+        await sleep(700);
+        ok(plays === 0 && v2.paused, 'P: no play() while the pre-roll holds: ' + plays);
+        fire('progress', {pct: 40, status: 'Transcribing 0-5', lib: 0.62});
+        ok(/40% translated/.test(preEl.textContent) && /62% from the library/.test(preEl.textContent) && /Transcribing/.test(preEl.textContent), 'P: %, status and library share on the card');
+        ok(aiB.classList.contains('pl-ai-prep'), 'P: the AI button shows preparing');
+        fire('progress', {pct: 100, ready: true});
+        ok(await until(() => !v2.paused), 'P: ready -> it plays');
+        await sleep(400);
+        ok(plays === 1, 'P: play() exactly once at the end of the pre-roll: ' + plays);
+        ok(await until(() => preEl.hidden), 'P: the card fades out');
+        fire('state', {phase: 'on', level: 'draft', model: 'flash-lite'});
+        ok(aiB.classList.contains('pl-ai-on') && aiB.getAttribute('aria-pressed') === 'true', 'P: the AI button shows on');
+        aiB.click();
+        const pn = R2.querySelector('.pl-panel');
+        ok(!pn.hidden && pn.querySelector('.pl-aistate') && byText(pn, /AI translation on/) && pn.querySelector('.pl-ailangb'), 'P: the AI button opens the AI panel');
+        fire('recover', {text: 'Gemini slow - hedged to Claude Haiku'});
+        ok(/hedged to Claude Haiku/.test(pn.textContent), 'P: the recovery log');
+        pn.querySelector('.pl-ailangb').click();
+        const q = pn.querySelector('.pl-aiq');
+        ok(q && pn.querySelectorAll('.pl-ailist .pl-prow').length > 20, 'P: the language window lists the languages');
+        q.value = 'russ'; q.dispatchEvent(new Event('input'));
+        const rows = pn.querySelectorAll('.pl-ailist .pl-prow');
+        ok(rows.length === 1 && /Russian/.test(rows[0].textContent), 'P: the search filters');
+        rows[0].click();
+        ok(cfg.ai_dst_lang === 'ru' && starts.length === 2 && starts[1].lang.dst === 'ru' && stops >= 1, 'P: another language restarts the engine from here');
+        ok(!pn.hidden && pn.querySelector('.pl-aistate'), 'P: back in the AI panel after the choice');
+        key('Escape');
+        key('t');
+        ok(stops >= 2 && aiB.getAttribute('aria-pressed') === 'false', 'P: T turns the AI off');
+      } finally { proto.play = realPlay; delete store.ai_mode; delete cfg.ai_mode; delete cfg.ai_dst_lang; delete self.TNSubEngine; }
+    }
   } catch (e) {
     lines.push('FAIL exception: ' + String((e && e.stack) || e).slice(0, 500));
   }

@@ -230,12 +230,24 @@
     const emit = (evt, data) => { for (const fn of (subs[evt] || []).slice()) { try { fn(data); } catch (e) { /* a listener's own problem */ } } };
     eng.on = (evt, fn) => { (subs[evt] = subs[evt] || []).push(fn); return eng; };
     eng.off = (evt, fn) => { subs[evt] = (subs[evt] || []).filter((f) => f !== fn); return eng; };
+    // V7.0 (D6): the clock between the frame's reports runs on a monotonic timer (performance.now: a wall-clock change
+    // never jumps it), and a report that differs from the running clock by less than 0.25 s while playing is smoothed
+    // instead of taken: the subtitle overlay reads this every 100 ms and a jitter of the reports made cues blink
+    const mono = () => { try { const pf = win.performance || G.performance; if (pf && typeof pf.now === 'function') return pf.now(); } catch (e) { /* none */ } return Date.now(); };
+    st.at = mono();
     const now = () => {
       if (!st.playing || st.buffering || st.ad) return st.t;
-      const t = st.t + (Date.now() - st.at) / 1000 * st.rate;
+      const t = st.t + (mono() - st.at) / 1000 * st.rate;
       return st.dur > 0 ? Math.min(t, st.dur) : t;
     };
-    const setT = (t) => { if (typeof t === 'number' && isFinite(t) && t >= 0) { st.t = t; st.at = Date.now(); } };
+    const setT = (t) => {
+      if (typeof t !== 'number' || !isFinite(t) || t < 0) return;
+      if (st.playing && !st.buffering && !st.ad) {
+        const d = t - now();
+        if (Math.abs(d) < 0.25) { const cur = now(); st.t = cur + d * 0.3; st.at = mono(); return; }
+      }
+      st.t = t; st.at = mono();
+    };
     const freeze = () => setT(now());
     const every = (ms, fn) => { const h = setInterval(fn, ms); timers.push(h); return h; };
     const stop = (h) => { clearInterval(h); const i = timers.indexOf(h); if (i >= 0) timers.splice(i, 1); };
@@ -292,8 +304,8 @@
       ready() { if (!st.ready) { st.ready = true; emit('ready'); } },
       playing() {
         const was = st.playing && !st.buffering;
-        if (!st.playing) st.at = Date.now();
-        if (st.buffering) st.at = Date.now();
+        if (!st.playing) st.at = mono();
+        if (st.buffering) st.at = mono();
         st.playing = true; st.buffering = false; st.ended = false; st.started = true; st.want = true;
         if (!was) emit('playing');
         // the tap inside the frame arrived (it started the video / turned the sound on): our controls take the taps again
@@ -456,7 +468,7 @@
         case 'rebuffer': if (truthy(d.rebuffering)) b.set.buffering(); else if (st.buffering) b.set.playing(); break;
         case 'video_end': case 'end': b.set.ended(); break;
         case 'ad_start': b.freeze(); st.ad = true; b.emit('ad', true); break;
-        case 'ad_end': st.ad = false; st.at = Date.now(); b.emit('ad', false); break;
+        case 'ad_end': st.ad = false; st.at = mono(); b.emit('ad', false); break;
         case 'volumechange': { const v = num(d.volume); if (v >= 0) st.vol = Math.min(1, v); st.muted = truthy(d.muted); b.emit('volume', {volume: st.vol, muted: st.muted}); break; }
         case 'qualitiesavailable': st.quals = listOf(d.qualities); b.emit('qualities', st.quals.slice()); break;
         case 'qualitychange': st.qual = String(d.quality || ''); break;

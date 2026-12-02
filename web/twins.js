@@ -56,6 +56,16 @@
     ['watchlist_x', NOVA, 'watchlist_x', 's', ''],
     // 6.7.6: the owner's Dailymotion Player ID (embedplay.js / Kodi dm.py): a plain id, the same on every device
     ['dm_player_id', NOVA, 'dm_player_id', 's', ''],
+    // 7.0 (addendum Q): extra AI keys per provider (aikeys.js), newline text, synced like the main keys (not in .tncfg)
+    ['gemini_keys', NOVA, 'gemini_keys', 's', ''],
+    ['claude_keys', NOVA, 'claude_keys', 's', ''],
+    // 7.0 (design C7): the AI subtitle engine settings, the same ids in Kodi (they live in nova's settings.xml only;
+    // TeleScope has none of them, so the rows point at nova - aieng / service.py read nova first)
+    ['ai_mode', NOVA, 'ai_mode', 's', ''],               // 'off' | 'auto' | 'on'
+    ['ai_quality', NOVA, 'ai_quality', 's', ''],         // values defined by the engine (ai.js / aieng)
+    ['ai_strict_hold', NOVA, 'ai_strict_hold', 'b', ''],
+    ['ai_pc_boost', NOVA, 'ai_pc_boost', 'b', ''],
+    ['ai_dst_lang', NOVA, 'ai_dst_lang', 's', ''],       // target language code ('he' default)
   ].map((r) => Object.freeze(r)));
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));

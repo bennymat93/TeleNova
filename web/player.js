@@ -108,7 +108,7 @@
   const OLD_KEY = {Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown', Esc: 'Escape', Spacebar: ' '};
   const CODE_KEY = {37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 13: 'Enter', 32: ' ', 8: 'Backspace', 9: 'Tab'};
   const LETTER = {k: 'toggle', j: 'rew', l: 'fwd', f: 'fullscreen', m: 'mute', c: 'subsToggle', s: 'subsPanel', a: 'audioPanel', n: 'next', p: 'pip',
-    g: 'subEarlier', h: 'subLater', i: 'show'};
+    g: 'subEarlier', h: 'subLater', i: 'show', t: 'aiToggle'};
   function keyAction(e, c) {
     c = c || {};
     if (!e || e.ctrlKey || e.altKey || e.metaKey) return '';
@@ -323,6 +323,30 @@
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
       pl_keys: 'Клавиши: Пробел пуск / пауза · ← → 10 с · ↑ ↓ громкость · F полный экран · M звук · C субтитры · N далее · Esc назад'},
   });
+  // V7.0: the AI button, the AI panel, the language window and the pre-roll card
+  TN.i18n.add({
+    he: {pl_ai_btn: 'AI', pl_ai_title: 'תרגום AI', pl_ai_onoff: 'תרגום AI פעיל', pl_ai_lang: 'שפה', pl_ai_auto: 'זיהוי אוטומטי', pl_ai_auto_is: 'זוהתה: %s',
+      pl_ai_pair: '%s ← %s', pl_ai_search: 'חיפוש שפה', pl_ai_freq: 'נפוצות', pl_ai_all: 'כל השפות', pl_ai_src: 'שפת המקור', pl_ai_dst: 'לתרגם אל',
+      pl_ai_draft: 'טיוטה', pl_ai_refined: 'משופר', pl_ai_pct: '%s% תורגם', pl_ai_model: 'עובד עכשיו: %s', pl_ai_preset: 'רמה',
+      pl_ai_fast: 'מהיר', pl_ai_bal: 'מאוזן', pl_ai_best: 'מיטבי', pl_ai_keys: 'מפתחות API', pl_ai_keys_none: 'הוספת מפתחות נוספים זמינה בהגדרות ← תרגום AI.',
+      pl_ai_log: 'יומן תיקונים', pl_ai_log_none: 'הכול תקין', pl_ai_playnow: 'נגן עכשיו', pl_ai_noai: 'בלי AI', pl_ai_prep: 'מכין תרגום AI',
+      pl_ai_lib: '%s% מהספרייה', pl_ai_secs: 'מתחיל בעוד %s שנ׳', pl_ai_state_prep: 'מכין', pl_ai_state_on: 'פעיל', pl_ai_state_ref: 'משפר', pl_ai_state_err: 'תקלה',
+      pl_ai_state_off: 'כבוי', pl_ai_on_now: 'תרגום AI הופעל', pl_ai_off_now: 'תרגום AI כובה', pl_ai_from: 'ממשיך מהמיקום הנוכחי'},
+    en: {pl_ai_btn: 'AI', pl_ai_title: 'AI translation', pl_ai_onoff: 'AI translation on', pl_ai_lang: 'Language', pl_ai_auto: 'Auto-detect', pl_ai_auto_is: 'Detected: %s',
+      pl_ai_pair: '%s → %s', pl_ai_search: 'Search languages', pl_ai_freq: 'Frequent', pl_ai_all: 'All languages', pl_ai_src: 'Source language', pl_ai_dst: 'Translate to',
+      pl_ai_draft: 'Draft', pl_ai_refined: 'Refined', pl_ai_pct: '%s% translated', pl_ai_model: 'Working now: %s', pl_ai_preset: 'Level',
+      pl_ai_fast: 'Fast', pl_ai_bal: 'Balanced', pl_ai_best: 'Best', pl_ai_keys: 'API keys', pl_ai_keys_none: 'Extra keys can be added in Settings → AI translation.',
+      pl_ai_log: 'Recovery log', pl_ai_log_none: 'All good', pl_ai_playnow: 'Play now', pl_ai_noai: 'Without AI', pl_ai_prep: 'Preparing AI translation',
+      pl_ai_lib: '%s% from the library', pl_ai_secs: 'Starts in %s s', pl_ai_state_prep: 'Preparing', pl_ai_state_on: 'On', pl_ai_state_ref: 'Refining', pl_ai_state_err: 'Problem',
+      pl_ai_state_off: 'Off', pl_ai_on_now: 'AI translation on', pl_ai_off_now: 'AI translation off', pl_ai_from: 'Continuing from the current position'},
+    ru: {pl_ai_btn: 'ИИ', pl_ai_title: 'Перевод ИИ', pl_ai_onoff: 'Перевод ИИ включён', pl_ai_lang: 'Язык', pl_ai_auto: 'Автоопределение', pl_ai_auto_is: 'Определён: %s',
+      pl_ai_pair: '%s → %s', pl_ai_search: 'Поиск языка', pl_ai_freq: 'Частые', pl_ai_all: 'Все языки', pl_ai_src: 'Язык оригинала', pl_ai_dst: 'Переводить на',
+      pl_ai_draft: 'Черновик', pl_ai_refined: 'Улучшен', pl_ai_pct: 'Переведено %s%', pl_ai_model: 'Сейчас работает: %s', pl_ai_preset: 'Уровень',
+      pl_ai_fast: 'Быстро', pl_ai_bal: 'Баланс', pl_ai_best: 'Лучше всего', pl_ai_keys: 'Ключи API', pl_ai_keys_none: 'Дополнительные ключи можно добавить в Настройки → Перевод ИИ.',
+      pl_ai_log: 'Журнал восстановлений', pl_ai_log_none: 'Всё в порядке', pl_ai_playnow: 'Смотреть сейчас', pl_ai_noai: 'Без ИИ', pl_ai_prep: 'Готовлю перевод ИИ',
+      pl_ai_lib: '%s% из библиотеки', pl_ai_secs: 'Старт через %s с', pl_ai_state_prep: 'Готовлю', pl_ai_state_on: 'Включён', pl_ai_state_ref: 'Улучшаю', pl_ai_state_err: 'Сбой',
+      pl_ai_state_off: 'Выключен', pl_ai_on_now: 'Перевод ИИ включён', pl_ai_off_now: 'Перевод ИИ выключен', pl_ai_from: 'Продолжаю с текущего места'},
+  });
   // 6.7.5: engines, formats, the official embedded players (YouTube / Dailymotion), start timing
   TN.i18n.add({
     he: {pl_fmt_engine: 'מפעיל נגן תאימות (%s)…', pl_fmt_unsupported: 'סוג הקובץ הזה (%s) לא מתנגן בדפדפן. נסו קישור אחר.',
@@ -412,6 +436,8 @@
     back: 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20v-2z',
     cast: 'M3 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 3 10zm18-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z',
     list: 'M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z',
+    // V7.0: the AI button (a spark: two stars)
+    ai: 'M10 2l1.9 5.6L17.5 9.5l-5.6 1.9L10 17l-1.9-5.6L2.5 9.5l5.6-1.9zM18 13l.95 2.55L21.5 16.5l-2.55.95L18 20l-.95-2.55L14.5 16.5l2.55-.95z',
   };
   // 6.5.1: swap only the icon of a button, its label stays
   const setIco = (b, n, lbl) => {
@@ -566,6 +592,9 @@
     const vol = el('input', 'pl-vol'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.setAttribute('aria-label', t('pl_volume'));
     const otherB = btn('pl-other', 'list', t('pl_other'), () => { const b = o.back; leave(() => b()); }, t('pl_l_links')); otherB.hidden = !o.back;
     const subsB = btn('pl-subs', 'subs', t('pl_subs'), () => togglePanel('subs'), t('pl_l_subs'));
+    // V7.0: one compact AI button: a tap opens the AI panel itself; a thin ring shows the progress, the colour the state
+    const aiB = btn('pl-aib', 'ai', t('pl_ai_title'), () => togglePanel('ai'), t('pl_ai_btn'));
+    aiB.insertAdjacentHTML('beforeend', '<svg class="pl-airing" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle cx="18" cy="18" r="16" pathLength="100"/></svg>');
     const audioB = btn('pl-audio', 'audio', t('pl_audio'), () => togglePanel('audio'), t('pl_l_audio'));
     const gearB = btn('pl-gear', 'gear', t('pl_settings'), () => togglePanel('gear'), t('pl_l_settings'));
     const castB = btn('pl-cast', 'cast', t('pl_cast'), () => cast()); castB.hidden = true;
@@ -573,11 +602,23 @@
     const fullB = btn('pl-full', 'full', t('pl_full'), () => fullscreen(), t('pl_l_full'));
     // 6.5.1: three zones (start tools | transport | end tools); cast and PiP sit in the top bar
     const zs = el('div', 'pl-zs'), zc = el('div', 'pl-zc'), ze = el('div', 'pl-ze');
-    zs.append(muteB, vol, subsB, audioB, gearB); zc.append(rewB, playB, fwdB); ze.append(otherB, nextB, fullB);
+    zs.append(muteB, vol, subsB, aiB, audioB, gearB); zc.append(rewB, playB, fwdB); ze.append(otherB, nextB, fullB);
     row.append(zs, zc, ze);
     top.append(castB, pipB);
     bottom.append(status, seekRow, row);
-    root.append(v, embedBox, cuesEl, tap, spin, big, bigTxt, flashEl, top, bottom, card, panel);
+    // V7.0: the pre-roll card in the centre (the AI prepares the first minutes; 15 s at most, then the film plays)
+    const pre = el('div', 'pl-pre'); pre.hidden = true; pre.setAttribute('role', 'status'); pre.setAttribute('aria-live', 'polite');
+    pre.innerHTML = '<div class="pl-prering"><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="pl-prebg" cx="60" cy="60" r="52"/>' +
+      '<circle class="pl-prepct" cx="60" cy="60" r="52" pathLength="100"/><circle class="pl-pretime" cx="60" cy="60" r="44" pathLength="100"/></svg>' +
+      '<b class="pl-presec"></b></div><div class="pl-pretxt"><h3></h3><p class="pl-prepair"></p><div class="pl-prebar"><i></i></div>' +
+      '<p class="pl-prestat"></p><p class="pl-prelib"></p></div><div class="pl-cbtns"></div>';
+    pre.querySelector('h3').textContent = t('pl_ai_prep');
+    ['pl-prepair', 'pl-prestat', 'pl-prelib'].forEach((c) => { pre.querySelector('.' + c).dir = 'auto'; });
+    const preNow = el('button', 'pl-cbtn pl-pri', t('pl_ai_playnow')), preNo = el('button', 'pl-cbtn', t('pl_ai_noai'));
+    preNow.type = 'button'; preNo.type = 'button';
+    pre.querySelector('.pl-cbtns').append(preNow, preNo);
+    pre.addEventListener('click', (e) => e.stopPropagation());
+    root.append(v, embedBox, cuesEl, tap, spin, big, bigTxt, flashEl, pre, top, bottom, card, panel);
     doc.body.append(root);
     perfMark('open');
     try { if (reuse) history.replaceState({tnPlayer: id}, ''); else history.pushState({tnPlayer: id}, ''); } catch (e) { /* no history API */ }
@@ -616,8 +657,14 @@
     // ---------- play / pause / seek / volume
     // 6.7.5: the engine's sound is unlocked inside the tap itself (compat.js TNCompat.unlock: synchronous, safe to repeat)
     function unlock() { try { const c = G.TNCompat; if (c && typeof c.unlock === 'function') c.unlock(); } catch (e) { /* no engine yet */ } }
-    function toggle() { iosPlayback(); unlock(); if (s.failed) return; if (v.paused || v.ended) play(); else v.pause(); poke(); }
+    function toggle() { iosPlayback(); unlock(); if (s.failed) return; if (s.pre && s.pre.active()) { s.pre.go('now'); poke(); return; } if (v.paused || v.ended) play(); else v.pause(); poke(); }
+    // V7.0: every play() passes the pre-roll gate first: while the AI prepares, the calls (start, MANIFEST_PARSED,
+    // recovery, network retry...) are held, and the end of the pre-roll plays exactly once (airesolve.js preroll)
     function play() {
+      if (preGate()) return;
+      playNow();
+    }
+    function playNow() {
       const p = v.play();
       if (p && p.catch) p.catch((e) => { if (alive() && e && e.name === 'NotAllowedError') { big.hidden = false; bigTxt.hidden = false; spin.hidden = true; big.focus({preventScroll: true}); } });
     }
@@ -1011,6 +1058,7 @@
     async function fail(kind, info) {
       if (!alive() || s.failed) return;
       s.failed = true;
+      preCancel();
       info = info || {};
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true;
       // 6.7.4: a link that never started has no position of its own: the one it was asked for (an earlier move, the
@@ -1145,6 +1193,7 @@
       if (!canSwitch() || s.switching) return false;
       const ctl = new AbortController();
       swCtl = ctl; s.switching = true; s.failed = true;
+      preCancel();
       s.wdGen = (s.wdGen || 0) + 1;                   // the watchdog and the pending seeks of the failed link end here
       if (s.netSet) { v.removeEventListener('loadedmetadata', s.netSet); s.netSet = null; s.netWait = false; }
       s.linkGen++;                                    // a check of the failed link (o.pre) has nothing to say any more
@@ -1342,11 +1391,14 @@
       s.compatBusy = true;
       try {
         hideCard(); spin.hidden = false;
-        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()]});
+        // V7.0: the AI pre-roll holds the app's player too: it opens paused, and play() below passes the gate
+        const hold = !s.preDone && !s.started && !s.live && !!ENG() && !!AIR() && aiWanted() && !wantSubHere();
+        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()], paused: hold});
         if (!h || typeof h.detach !== 'function') return false;
         if (!alive() || s.url !== url || s.linkGen !== gen || s.switching) { h.detach(); return true; }
         s.compat = h; s.failed = false; engineUi(true);
         say(''); spin.hidden = true; flash(t('pl_fmt_native'));
+        if (hold) play();
         return true;
       } catch (e) { return false; } finally { s.compatBusy = false; }
     }
@@ -1463,7 +1515,7 @@
       const wd = setInterval(() => {
         if (!alive() || s.wdGen !== gen) { clearInterval(wd); return; }
         // 6.1.5: also idle during blocked autoplay (paused / big play button) and a compat attach; a network reload keeps counting
-        if (s.failed || s.compat || s.embed || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking)) { mark = -1; since = Date.now(); return; }
+        if (s.failed || s.compat || s.embed || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking) || (s.pre && s.pre.active())) { mark = -1; since = Date.now(); return; }
         const now = Date.now();
         if (!s.started) {
           const k = sig();
@@ -2059,6 +2111,7 @@
       aiChip.classList.toggle('pl-fail', ph === 'failed');
       aiChip.classList.toggle('pl-soft', ph === 'waiting' || ph === 'fallback');
       aiRetryB.hidden = aiCloseB.hidden = ph !== 'failed';
+      paintAiB();
       const line = s.panelKind === 'subs' && !panel.hidden ? panel.querySelector('.pl-aistat') : null;
       if (line) { line.textContent = txt; line.hidden = ph === 'idle'; }
       return ph;
@@ -2075,6 +2128,7 @@
       aiChip.classList.add('pl-exp');                    // readable for 4 s after every change, then a dot while the controls hide
       clearTimeout(s.aiExpT); s.aiExpT = setTimeout(() => aiChip.classList.remove('pl-exp'), 4000);
       if (s.panelKind === 'subs') redraw();
+      if (s.panelKind === 'ai') redraw();
     }
     function aiWatch(sv) {
       if (s.aiWatched) return;
@@ -2176,6 +2230,7 @@
     }
     function subsOn() { return !!(S && (s.subSel.kind === 'ai' || S.current(v) || S.embedded(v, s.hls).some((x) => x.on))); }
     function subsOff() {
+      engStop();                                       // V7.0: the engine's track goes with it
       if (!S) return;
       aiCancel();                                      // an AI run that listens or translates stops here
       S.off(v, s.hls);
@@ -2315,7 +2370,8 @@
       const viaText = async () => {
         if (!sv.live) return false;
         const list = (s.found || []).concat(s.extra || []);
-        const usable = (x) => !!x && !x.embedded && !isAiEntry(x) && x.lang !== want && (x.vtt != null || typeof x.fetchVtt === 'function');
+        // V7.0 (G6): airesolve.usable - an embedded track counts when its text can be read; pictures never
+        const usable = (x) => (AIR() ? !isAiEntry(x) && AIR().usable(x, want) : !!x && !x.embedded && !isAiEntry(x) && x.lang !== want && (x.vtt != null || typeof x.fetchVtt === 'function'));
         const prevRef = s.subPrev && (s.subPrev.kind === 'given' || s.subPrev.kind === 'found') ? s.subPrev.ref : null;
         const cur = list.find((x) => x.source === 'subs_ai' && x.srcVtt) || (usable(prevRef) ? prevRef : list.find((x) => usable(x) && x.lang === 'en') || list.find(usable));
         if (!cur) return false;
@@ -2372,6 +2428,309 @@
       await aiFail(whyText || whySound);
       if (alive() && s.embed && !whyText && (await embedCc(true)) && alive()) { flash(t('pl_cc_own', embedName())); if (s.panelKind === 'subs') redraw(); }
       return false;
+    }
+    // ---------- V7.0: the AI engine (window.TNSubEngine, subengine.js), the G6 decision and the pre-roll gate
+    // (window.TNAiResolve, airesolve.js). Both are optional: without them the 6.7 path (aiNow) works as before.
+    // Consumed: TNSubEngine.start(ctx) / stop() / state() / on('state'|'progress'|'recover'|'cue', fn) -> off fn;
+    //           TNAiKeys.mountUi(el, {t, lang}) (or .ui(el)) and .count(); TNLib is used by the engine, not here.
+    const PRE_MS = 15000;
+    const ENG = () => { const E = G.TNSubEngine; return E && typeof E.start === 'function' ? E : null; };
+    const AIR = () => G.TNAiResolve || null;
+    const AI_LANGS = ['he', 'en', 'ru', 'ar', 'es', 'fr', 'de', 'it', 'pt', 'tr', 'uk', 'pl', 'nl', 'el', 'sv', 'no', 'da', 'fi', 'cs', 'hu', 'ro', 'bg', 'sr', 'hr',
+      'fa', 'hi', 'ja', 'ko', 'zh', 'th', 'vi', 'id', 'ms', 'tl', 'am', 'yi', 'ka', 'hy', 'az', 'kk', 'uz', 'lt', 'lv', 'et', 'sk', 'sl', 'ca', 'eu', 'ga', 'is', 'sw', 'ur', 'bn', 'ta'];
+    const AI_FREQ = ['he', 'en', 'ru', 'ar', 'es', 'fr'];
+    const ENDO = {he: 'עברית', en: 'English', ru: 'Русский', ar: 'العربية', es: 'Español', fr: 'Français', de: 'Deutsch', it: 'Italiano', pt: 'Português', tr: 'Türkçe',
+      uk: 'Українська', pl: 'Polski', nl: 'Nederlands', el: 'Ελληνικά', ja: '日本語', ko: '한국어', zh: '中文', hi: 'हिन्दी', fa: 'فارسی', am: 'አማርኛ', yi: 'ייִדיש'};
+    let dispNames = null;
+    function langName(c) {
+      c = String(c || '');
+      if (!c || c === 'auto') return t('pl_ai_auto');
+      try { if (!dispNames && G.Intl && Intl.DisplayNames) dispNames = new Intl.DisplayNames([TN.lang()], {type: 'language'}); const n = dispNames && dispNames.of(c); if (n && n !== c) return n; } catch (e) { /* old browser */ }
+      return ENDO[c] || c.toUpperCase();
+    }
+    const normL = (c) => { const R = AIR(); return R ? R.normLang(c) : String(c || '').slice(0, 2).toLowerCase().replace('iw', 'he'); };
+    // V7.0: ai_mode / ai_quality / ai_dst_lang are synced settings (twins.js rows, same ids in Kodi); the rest is local
+    const aiCfg = (k, d) => { try { const v = TN.settings && TN.settings.get ? TN.settings.get(k, undefined) : undefined; return v === undefined || v === '' ? TN.get(k, d) : v; } catch (e) { return d; } };
+    const aiCfgPut = (k, v) => { try { if (TN.settings && TN.settings.set) TN.settings.set(k, v); else TN.put(k, v); } catch (e) { /* storage */ } };
+    const aiDst = () => normL(aiCfg('ai_dst_lang', '')) || normL(S && S.prefLang ? S.prefLang() : '') || 'he';
+    const aiSrc = () => normL(TN.get('ai_lang_src', '')) || 'auto';
+    const aiPreset = () => { const q = String(aiCfg('ai_quality', 'balanced') || 'balanced'); return /^(fast|balanced|best)$/.test(q) ? q : 'balanced'; };
+    function aiKeys() {
+      const K = G.TNAiKeys;
+      try {
+        if (!K || typeof K.has !== 'function') return true;           // (no key module: the engine says it itself)
+        const ps = typeof K.providers === 'function' ? K.providers() : ['gemini', 'claude'];
+        return ps.some((p) => K.has(p));
+      } catch (e) { return true; }
+    }
+    // the AI starts by itself: the viewer's setting, or this series had it on
+    function aiWanted() {
+      const m = String(aiCfg('ai_mode', '') || '');
+      if (m === 'off') return false;
+      if (m === 'auto' || m === 'on' || TN.get('ai_auto', false) === true) return true;
+      const sk = seriesKey();
+      return !!(sk && (TN.get('subs_ai_series', {}) || {})[sk]);
+    }
+    try { if (!G.TNAiResolve && TN.loadScript) TN.loadScript('airesolve.js').catch(() => null); } catch (e) { /* the 6.7 path */ }
+    try { if (aiWanted() && !G.TNSubEngine) (TN.loadAi ? TN.loadAi() : TN.loadScript ? TN.loadScript('subengine.js') : Promise.resolve()).catch(() => null); } catch (e) { /* the 6.7 path */ }
+    s.aiEng = {phase: 'off'}; s.aiProg = null; s.aiLog = []; s.engOn = false; s.pre = null; s.preDone = false;
+    function aiCtx(at) {
+      const kind = s.live ? 'live' : s.embed ? 'embed' : isHlsUrl(s.url, s.mime) ? 'hls' : 'file';
+      const emb = s.embed;
+      return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, hls: s.hls || null, compat: !!s.compat,
+        lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
+        quality: aiPreset(), hold: {maxMs: PRE_MS}, playing: () => !v.paused && !(s.pre && s.pre.active())};
+    }
+    // 7.0 (live check): a bare link (no title key) still gets a stable cache id, so its second play starts from the
+    // cache; only a hash of origin + path - never the query (signed links carry tokens), never a blob:/data: link
+    function urlId(u) {
+      try {
+        const x = new URL(String(u || ''), location.href);
+        if (!/^https?:$/.test(x.protocol)) return '';
+        const k = x.origin + x.pathname;
+        let h = 2166136261;
+        for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+        return 'u' + h.toString(36);
+      } catch (e) { return ''; }
+    }
+    function aiLog(text) {
+      if (!text) return;
+      s.aiLog.unshift({at: Date.now(), text: String(text).slice(0, 140)});
+      s.aiLog.length = Math.min(s.aiLog.length, 12);
+      if (s.panelKind === 'ai') redraw();
+    }
+    function engWire(E) {
+      if (s.engWired) return;
+      s.engWired = true;
+      const offs = [];
+      const sub = (evt, fn) => {
+        const w = (x) => { if (alive() && s.engOn) { try { fn(x || {}); } catch (e) { /* the UI keeps going */ } } };
+        try { const u = E.on(evt, w); offs.push(typeof u === 'function' ? u : () => { if (typeof E.off === 'function') E.off(evt, w); }); } catch (e) { /* an engine without events */ }
+      };
+      sub('state', (x) => {
+        const was = s.aiEng.phase;
+        s.aiEng = Object.assign({}, s.aiEng, x);
+        // subengine.js state(): {phase, ready, pct, eta (s), libShare (%), srcLang, model, msg} -> the card's numbers
+        const pg = {};
+        if (x.pct != null) pg.pct = x.pct;
+        if (x.eta != null) pg.etaMs = Number(x.eta) * 1000;
+        if (x.libShare != null) pg.libPct = x.libShare;
+        if (x.model) pg.model = x.model;
+        if (x.msg) pg.status = x.msg;
+        if (x.ready && x.phase !== 'preroll') pg.ready = true;
+        s.aiProg = Object.assign({}, s.aiProg || {}, pg);
+        if (s.pre) s.pre.update(s.aiProg);
+        prePaint();
+        paintAiB();
+        if (s.panelKind === 'ai' && was !== s.aiEng.phase) redraw(); else aiPanelPaint();
+      });
+      sub('progress', (x) => { s.aiProg = Object.assign({}, s.aiProg || {}, x); if (s.pre) s.pre.update(s.aiProg); prePaint(); paintAiB(); aiPanelPaint(); });
+      sub('recover', (x) => aiLog(x.text || x.what || x.kind || ''));
+      s.cleanup.push(() => { offs.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); engStop(); });
+    }
+    function engStart(at) {
+      const E = ENG();
+      if (!E) return false;
+      engWire(E);
+      try {
+        const r = E.start(aiCtx(at));
+        if (r && typeof r.catch === 'function') r.catch((e) => { if (alive()) { aiLog(String((e && e.message) || e)); s.aiEng = Object.assign({}, s.aiEng, {phase: 'error'}); paintAiB(); } });
+      } catch (e) { aiLog(String((e && e.message) || e)); return false; }
+      s.engOn = true; s.aiEng = {phase: 'preparing', level: 'draft'}; s.aiProg = {pct: 0};
+      s.subSel = {kind: 'ai'}; s.lastPick = {ai: true};
+      paintAiB();
+      return true;
+    }
+    function engStop() {
+      if (!s.engOn) return;
+      s.engOn = false;
+      const E = ENG();
+      try { if (E && typeof E.stop === 'function') E.stop(); } catch (e) { /* stopped */ }
+      s.aiEng = {phase: 'off'}; s.aiProg = null;
+      paintAiB();
+    }
+    // the look of the button: 'off' | 'prep' | 'on' | 'ref' | 'err' (the engine's state, else the 6.7 state of subs.js)
+    function aiLook() {
+      if (s.engOn) {
+        const ph = String(s.aiEng.phase || s.aiEng.state || '');
+        if (/err|fail/.test(ph)) return 'err';
+        if (/refin|polish/.test(ph)) return 'ref';
+        if (/^(on|ready|live|playing|done)$/.test(ph)) return 'on';
+        if (ph === 'off') return 'off';
+        return 'prep';
+      }
+      const L = S && S.aiState ? S.aiState(v).phase : 'idle';
+      if (!L || L === 'idle') return 'off';
+      if (L === 'failed') return s.aiBusy ? 'prep' : 'err';
+      return L === 'on' || L === 'done' ? 'on' : 'prep';
+    }
+    function aiPct() {
+      if (s.engOn) return Math.max(0, Math.min(100, Math.round(Number(s.aiProg && s.aiProg.pct) || 0)));
+      const a = S && S.aiState ? S.aiState(v) : null;
+      if (!a) return 0;
+      if (a.phase === 'on' || a.phase === 'done') return 100;
+      if (a.total > 0) return Math.round(100 * (a.done || 0) / a.total);
+      return Math.round(Number(a.pct) || 0);
+    }
+    function paintAiB() {
+      const look = aiLook(), pct = aiPct();
+      ['off', 'prep', 'on', 'ref', 'err'].forEach((k) => aiB.classList.toggle('pl-ai-' + k, k === look));
+      aiB.setAttribute('aria-pressed', look === 'off' ? 'false' : 'true');
+      const ring = aiB.querySelector('.pl-airing circle');
+      if (ring) ring.setAttribute('stroke-dasharray', (look === 'prep' || look === 'ref' ? Math.max(4, pct) : look === 'off' ? 0 : 100) + ' 100');
+      const lbl = t('pl_ai_title') + ' · ' + t({off: 'pl_ai_state_off', prep: 'pl_ai_state_prep', on: 'pl_ai_state_on', ref: 'pl_ai_state_ref', err: 'pl_ai_state_err'}[look]);
+      aiB.setAttribute('aria-label', lbl); aiB.title = lbl;
+    }
+    paintAiB();
+    function aiIsOn() { return s.engOn || s.subSel.kind === 'ai'; }
+    function aiOffNow() {
+      if (s.pre && s.pre.active()) { s.pre.go('noai'); return; }
+      engStop(); subsOff(); paintAiB();
+      if (s.panelKind === 'ai') redraw();
+    }
+    async function aiOnNow() {
+      if (!ENG() && (TN.loadAi || TN.loadScript)) { try { if (TN.loadAi) await TN.loadAi(); else await TN.loadScript('subengine.js'); } catch (e) { /* the 6.7 path */ } }
+      if (!alive()) return;
+      await subsSvc();
+      if (!alive()) return;
+      if (ENG()) {
+        aiCancel();
+        if (S) { try { S.off(v, s.hls); } catch (e) { /* nothing on */ } }
+        if (engStart(s.pos())) { rememberSeries(aiDst()); flash(t('pl_ai_on_now')); }
+        if (s.panelKind === 'ai' || s.panelKind === 'subs') redraw();
+        return;
+      }
+      await aiNow();
+      paintAiB();
+      if (s.panelKind === 'ai') redraw();
+    }
+    function aiToggle() { if (aiIsOn()) { aiOffNow(); flash(t('pl_ai_off_now')); } else aiOnNow(); }
+    // another language mid-play: from where the viewer is; what was made for the old one stays in the cache
+    function aiSetLang(kind, code) {
+      if (kind === 'src') TN.put('ai_lang_src', code === 'auto' ? '' : code); else aiCfgPut('ai_dst_lang', code === 'auto' ? '' : code);
+      if (kind !== 'src' && code) { const r = (TN.get('ai_lang_recent', []) || []).filter((x) => x !== code); r.unshift(code); TN.put('ai_lang_recent', r.slice(0, 6)); }
+      if (s.engOn) {
+        const E = ENG();
+        if (kind !== 'src' && E && typeof E.setLang === 'function') { try { const r = E.setLang(aiDst()); if (r && r.catch) r.catch(() => null); } catch (e) { /* below */ } }
+        else { try { E.stop(); } catch (e) { /* stopped */ } s.engOn = false; engStart(s.pos()); }
+        flash(t('pl_ai_from'));
+      }
+      paintAiB();
+    }
+
+    // the pre-roll: the first play() of the film is held while the AI prepares; 15 s at most
+    function preGate() {
+      if (s.pre) return s.pre.active() ? s.pre.request() : false;
+      if (s.preDone) return false;
+      const R = AIR();
+      // 7.0: the scripts load async - while they are missing this play() passes, but the pre-roll is not spent
+      if (!R || typeof R.preroll !== 'function' || !ENG()) {
+        // 7.0 (live check): right after the page loads the first play() comes before the scripts: it waits for them
+        // (3 s at most, then plays and the engine starts on the fly) so the pre-roll still happens
+        if (s.preWait || s.started || s.live || s.embed || !aiWanted() || !aiKeys()) { aiLate(); return false; }
+        s.preWait = Date.now();
+        try { if (TN.loadAi) TN.loadAi().catch(() => null); if (!R && TN.loadScript) TN.loadScript('airesolve.js').catch(() => null); } catch (e) { /* below */ }
+        const w = setInterval(() => {
+          const R2 = AIR();
+          const ready = R2 && typeof R2.preroll === 'function' && ENG();
+          if (!alive()) { clearInterval(w); return; }
+          if (!ready && Date.now() - s.preWait < 3000) return;
+          clearInterval(w);
+          if (!ready) { aiLate(); s.preDone = true; }       // (play() then passes the gate at once)
+          play();
+        }, 100);
+        s.cleanup.push(() => clearInterval(w));
+        return true;
+      }
+      s.preDone = true;                                // once per player: a later link plays without a second pre-roll
+      if (s.live && !s.started) { aiLate(); return false; }          // live: no pre-roll, the engine starts on the fly
+      if (s.started || s.live || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return false;
+      const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { preHide(why); if (alive() && !s.failed) playNow(); }});
+      s.pre = pr; pr.begin(); pr.request();
+      if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
+      preShow();
+      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; pr.tick(); prePaint(); }, 250);
+      s.cleanup.push(() => clearInterval(s.preT));
+      return true;
+    }
+    // 7.0 (live check): the first play() came before airesolve.js / subengine.js had loaded -> no pre-roll, but the
+    // viewer's "AI on" still holds: the engine starts at the current position as soon as the scripts are in (once)
+    function aiLate() {
+      if (s.aiLateT || !aiWanted()) return;
+      let n = 0;
+      s.aiLateT = setInterval(() => {
+        const done = !alive() || s.engOn || ++n > 80;
+        if (!done && !(ENG() && AIR())) return;
+        clearInterval(s.aiLateT);
+        if (done || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return;
+        s.preDone = true;
+        if (engStart(v.currentTime || 0)) paintAiB();
+      }, 250);
+      s.cleanup.push(() => clearInterval(s.aiLateT));
+    }
+    // 7.0 (G6): a subtitle already in the target language (given with the link, or the file's own track) -> the AI
+    // stays dormant: no pre-roll, and a pre-roll in progress lets go and the engine stops
+    function wantSubHere() {
+      const want = aiDst();
+      if ((s.extra || []).some((x) => x && !x.ai && !x.embedCc && x.lang && normL(x.lang) === want)) return 'given';
+      try { if (S && S.embedded && S.embedded(v, s.hls).some((x) => x && x.lang && normL(x.lang) === want)) return 'native'; } catch (e) { /* no tracks */ }
+      return '';
+    }
+    function preNative() {
+      if (!s.pre || !s.pre.active() || !wantSubHere()) return false;
+      engStop(); s.subSel = {kind: 'off'}; s.lastPick = null;
+      s.pre.go('native');                              // onGo: the overlay goes and the held play() runs
+      return true;
+    }
+    // 7.0: the link failed (or is left) while the pre-roll is up: the overlay goes, nothing plays behind the card
+    function preCancel() {
+      if (s.pre && s.pre.active()) { s.pre.cancel(); preHide('cancel'); }
+    }
+    const preQ = (c) => pre.querySelector(c);
+    function preShow() {
+      pre.classList.remove('pl-pre-out'); pre.hidden = false; spin.hidden = true;
+      prePaint();
+      if (!panel.hidden) closePanel();
+      preNow.focus({preventScroll: true});
+    }
+    function preHide(why) {
+      clearInterval(s.preT);
+      pre.classList.add('pl-pre-out');
+      setTimeout(() => { if (pre.classList.contains('pl-pre-out')) pre.hidden = true; }, 320);
+      if (why === 'noai') { engStop(); subsOff(); flash(t('pl_ai_off_now')); }
+      if (pre.contains(doc.activeElement)) root.focus({preventScroll: true});
+      if (s.panelKind === 'ai') redraw();
+    }
+    function prePaint() {
+      const pr = s.pre;
+      if (!pr || pre.hidden) return;
+      const p = s.aiProg || {}, pct = Math.max(0, Math.min(100, Math.round(Number(p.pct) || 0)));
+      const left = pr.left(), eta = Number(p.etaMs) > 0 ? Math.min(left, Number(p.etaMs)) : left, sec = Math.max(0, Math.ceil(eta / 1000));
+      preQ('.pl-presec').textContent = String(sec);
+      preQ('.pl-prering').setAttribute('aria-label', t('pl_ai_secs', sec));
+      preQ('.pl-prepct').setAttribute('stroke-dasharray', pct + ' 100');
+      preQ('.pl-pretime').setAttribute('stroke-dasharray', Math.round(100 * (1 - left / PRE_MS)) + ' 100');
+      preQ('.pl-prebar i').style.width = pct + '%';
+      const det = s.aiEng.srcLang || (s.aiEng.lang && s.aiEng.lang.src) || aiSrc();
+      preQ('.pl-prepair').textContent = t('pl_ai_pair', langName(det), langName(aiDst())) + ' · ' + t('pl_ai_pct', pct);
+      preQ('.pl-prestat').textContent = String(p.status || p.text || t('pl_ai_secs', sec));
+      const libPct = p.libPct != null ? Math.round(Number(p.libPct) || 0) : Math.round((Number(p.lib) || 0) * 100);   // libPct: %, lib: 0..1
+      preQ('.pl-prelib').textContent = libPct > 0 ? t('pl_ai_lib', libPct) : '';
+    }
+    preNow.addEventListener('click', (e) => { e.stopPropagation(); unlock(); compatSound(); if (s.pre) s.pre.go('now'); });
+    preNo.addEventListener('click', (e) => { e.stopPropagation(); unlock(); compatSound(); if (s.pre) s.pre.go('noai'); });
+    // the live parts of the AI panel change in place (no redraw: a key being typed keeps its field)
+    function aiPanelPaint() {
+      if (s.panelKind !== 'ai' || panel.hidden) return;
+      const st = panel.querySelector('.pl-aistate');
+      if (!st) return;
+      const pct = aiPct(), look = aiLook(), a = s.aiEng || {}, p = s.aiProg || {};
+      st.querySelector('.pl-aipct').textContent = look === 'off' ? '' : t('pl_ai_pct', pct);
+      st.querySelector('.pl-aibar i').style.width = pct + '%';
+      const m = st.querySelector('.pl-aimodel'), model = p.model || a.model || '';
+      m.textContent = model && look !== 'off' ? t('pl_ai_model', model) : ''; m.hidden = !m.textContent;
+      const line = st.querySelector('.pl-aistat2'), txt = s.engOn ? String(p.status || p.text || '') : (S && S.aiState && look !== 'off' ? aiText(S.aiState(v)) : '');
+      line.textContent = txt; line.hidden = !txt;
     }
     async function searchSubs() {
       const sv = await subsSvc();
@@ -2440,7 +2799,7 @@
         body.append(prow(t('pl_subs_find'), null, () => searchSubs(), 'pl-act'));
         // the AI row is a choice like the others: marked from the press, its status on the line under it
         const ai = S.aiState ? S.aiState(v) : {phase: 'idle'}, aiPh = s.aiBusy && ai.phase === 'failed' ? 'finding' : ai.phase;
-        const aiRow = prow('✦ ' + t('pl_ai_now') + ' · ' + String(S.prefLang ? S.prefLang() : TN.lang()).toUpperCase(), sel.kind === 'ai', () => aiNow(), 'pl-airow');
+        const aiRow = prow('✦ ' + t('pl_ai_now') + ' · ' + String(S.prefLang ? S.prefLang() : TN.lang()).toUpperCase(), sel.kind === 'ai', () => (ENG() ? openPanel('ai') : aiNow()), 'pl-airow');
         const aiStat = el('p', 'pl-pmsg pl-aistat', aiPh === 'idle' ? '' : aiPh === ai.phase ? aiText(ai) : t('pl_ai_find'));
         aiStat.hidden = aiPh === 'idle'; aiStat.dir = 'auto';
         if (aiPh === 'failed') aiStat.classList.add('pl-fail');
@@ -2551,6 +2910,82 @@
       const now = s.embed ? Number(v.playbackRate) || 1 : r;
       flash(now === r ? t('pl_speed') + ' ' + r + '×' : t('pl_speed_no', embedName()));
     }
+    // V7.0: the AI panel (the AI button opens it directly) and its language window
+    PANELS.ai = {title: () => t('pl_ai_title'), draw(body) {
+      const look = aiLook(), a = s.aiEng || {};
+      const st = el('div', 'pl-aistate pl-ai-' + look);
+      const top1 = el('div', 'pl-aitop');
+      top1.append(el('span', 'pl-aibadge', t({off: 'pl_ai_state_off', prep: 'pl_ai_state_prep', on: 'pl_ai_state_on', ref: 'pl_ai_state_ref', err: 'pl_ai_state_err'}[look])));
+      if (look !== 'off' && s.engOn) top1.append(el('span', 'pl-ailevel', t(a.level === 'refined' || look === 'ref' ? 'pl_ai_refined' : 'pl_ai_draft')));
+      top1.append(el('span', 'pl-aipct'));
+      const bar = el('div', 'pl-aibar'); bar.append(el('i'));
+      const model = el('p', 'pl-pmsg pl-aimodel'), stat = el('p', 'pl-pmsg pl-aistat2');
+      model.dir = 'ltr'; stat.dir = 'auto';
+      st.append(top1, bar, model, stat);
+      body.append(st);
+      body.append(prow(t('pl_ai_onoff'), aiIsOn(), () => aiToggle(), 'pl-sw'));
+      const lb = prow(t('pl_ai_lang'), null, () => { s.langKind = 'dst'; openPanel('ailang'); }, 'pl-act pl-ailangb');
+      const pair = el('span', 'pl-aipair', t('pl_ai_pair', langName(aiSrc() === 'auto' ? (a.srcLang || (a.lang && a.lang.src) || 'auto') : aiSrc()), langName(aiDst())));
+      pair.dir = 'auto'; lb.append(pair); body.append(lb);
+      if (s.pre && s.pre.active()) {
+        const row2 = el('div', 'pl-cbtns pl-aipre');
+        const b1 = el('button', 'pl-cbtn pl-pri', t('pl_ai_playnow')), b2 = el('button', 'pl-cbtn', t('pl_ai_noai'));
+        b1.type = 'button'; b2.type = 'button';
+        b1.addEventListener('click', (e) => { e.stopPropagation(); closePanel(); if (s.pre) s.pre.go('now'); });
+        b2.addEventListener('click', (e) => { e.stopPropagation(); closePanel(); if (s.pre) s.pre.go('noai'); });
+        row2.append(b1, b2); body.append(row2);
+      }
+      body.append(heading(t('pl_ai_preset')));
+      const pl = el('div', 'pl-line pl-prowset');
+      [['fast', 'pl_ai_fast'], ['balanced', 'pl_ai_bal'], ['best', 'pl_ai_best']].forEach((q) => pl.append(chip(t(q[1]), aiPreset() === q[0], () => {
+        aiCfgPut('ai_quality', q[0]);
+        const E = ENG();
+        if (s.engOn && E && typeof E.setQuality === 'function') { try { E.setQuality(q[0]); } catch (e) { /* the next start takes it */ } }
+        redraw();
+      })));
+      body.append(pl);
+      body.append(heading(t('pl_ai_keys')));
+      const kb = el('div', 'pl-aikeys'), K = G.TNAiKeys;
+      let mounted = false;
+      try {
+        const mount = K && (typeof K.mountUi === 'function' ? K.mountUi : typeof K.ui === 'function' ? K.ui : null);
+        if (mount) { mount.call(K, kb, {t: TN.t, lang: TN.lang(), compact: true}); mounted = true; }
+      } catch (e) { mounted = false; }
+      if (!mounted) kb.append(el('p', 'pl-pmsg', t('pl_ai_keys_none')));
+      body.append(kb);
+      body.append(heading(t('pl_ai_log')));
+      const lg = el('ul', 'pl-ailog');
+      if (!s.aiLog.length) lg.append(el('li', 'pl-ailog0', t('pl_ai_log_none')));
+      s.aiLog.slice(0, 8).forEach((x) => { const li = el('li'); const tm = el('time', '', clock((x.at - (s.playT0 || x.at)) / 1000)); const tx = el('span', '', x.text); tx.dir = 'auto'; li.append(tm, tx); lg.append(li); });
+      body.append(lg);
+      aiPanelPaint();
+    }};
+    PANELS.ailang = {title: () => t('pl_ai_lang'), draw(body) {
+      const kind = s.langKind === 'src' ? 'src' : 'dst';
+      const tabs = el('div', 'pl-line pl-prowset pl-aitabs');
+      tabs.append(chip(t('pl_ai_dst'), kind === 'dst', () => { s.langKind = 'dst'; redraw(); }), chip(t('pl_ai_src'), kind === 'src', () => { s.langKind = 'src'; redraw(); }));
+      const q = el('input', 'pl-aiq'); q.type = 'search'; q.placeholder = t('pl_ai_search'); q.setAttribute('aria-label', t('pl_ai_search')); q.dir = 'auto';
+      q.autocomplete = 'off'; q.spellcheck = false;
+      const list = el('div', 'pl-ailist');
+      const cur = kind === 'src' ? aiSrc() : aiDst();
+      const pick = (c) => { aiSetLang(kind, c); openPanel('ai'); };
+      const row = (c) => { const b = prow(langName(c), cur === c, () => pick(c)); if (c !== 'auto') { const tg = el('span', 'pl-tag', c); b.append(tg); } return b; };
+      const fill = () => {
+        const f = String(q.value || '').trim().toLowerCase();
+        list.innerHTML = '';
+        const match = (c) => !f || c.indexOf(f) === 0 || langName(c).toLowerCase().indexOf(f) >= 0 || String(ENDO[c] || '').toLowerCase().indexOf(f) >= 0;
+        if (kind === 'src' && !f) { const det = s.aiEng.srcLang || (s.aiEng.lang && s.aiEng.lang.src) || ''; const b = row('auto'); if (det) b.append(el('span', 'pl-tag', t('pl_ai_auto_is', langName(det)))); list.append(b); }
+        const recent = (TN.get('ai_lang_recent', []) || []).filter((c) => AI_LANGS.indexOf(c) >= 0);
+        const freq = AI_FREQ.concat(recent.filter((c) => AI_FREQ.indexOf(c) < 0));
+        const fq = freq.filter(match), rest = AI_LANGS.filter((c) => freq.indexOf(c) < 0 && match(c)).sort((x, y) => langName(x).localeCompare(langName(y)));
+        if (fq.length) { list.append(heading(t('pl_ai_freq'))); fq.forEach((c) => list.append(row(c))); }
+        if (rest.length) { list.append(heading(t('pl_ai_all'))); rest.forEach((c) => list.append(row(c))); }
+      };
+      q.addEventListener('input', fill);
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = list.querySelector('.pl-prow'); if (b) { e.preventDefault(); b.click(); } } });
+      fill();
+      body.append(tabs, q, list);
+    }};
     function redraw() {
       const P = PANELS[s.panelKind];
       if (!P || panel.hidden) return;
@@ -2584,11 +3019,11 @@
       if (panel.hidden) return;
       const kind = s.panelKind;
       panel.hidden = true; panel.innerHTML = ''; s.panelKind = '';
-      const back = {subs: subsB, subset: subsB, audio: audioB, gear: gearB}[kind];
+      const back = {subs: subsB, subset: subsB, audio: audioB, gear: gearB, ai: aiB, ailang: aiB}[kind];
       if (back && !hidden()) back.focus({preventScroll: true}); else root.focus({preventScroll: true});
       poke();
     }
-    function togglePanel(kind) { if (!panel.hidden && (s.panelKind === kind || (kind === 'subs' && s.panelKind === 'subset'))) closePanel(); else openPanel(kind); }
+    function togglePanel(kind) { if (!panel.hidden && (s.panelKind === kind || (kind === 'subs' && s.panelKind === 'subset') || (kind === 'ai' && s.panelKind === 'ailang'))) closePanel(); else openPanel(kind); }
     s.panelOpen = () => !panel.hidden; s.closePanel = closePanel;
     panel.addEventListener('click', (e) => e.stopPropagation());
 
@@ -2657,7 +3092,7 @@
       e.stopImmediatePropagation();
       if (act === 'back') {
         e.preventDefault();
-        if (inPanel) { if (s.panelKind === 'subset') openPanel('subs'); else closePanel(); return; }
+        if (inPanel) { if (s.panelKind === 'subset') openPanel('subs'); else if (s.panelKind === 'ailang') openPanel('ai'); else closePanel(); return; }
         if (s.cardKind === 'switch') { cancelSwitch(); return; }      // 6.7.4: Back stops the move to the next link
         if (s.cardKind && s.cardKind !== 'error' && s.cardKind !== 'end') { hideCard(); return; }
         if (tv && !wasHidden && !v.paused && !s.failed && s.cardKind !== 'end') { root.focus({preventScroll: true}); root.classList.add('pl-idle'); return; }
@@ -2684,6 +3119,7 @@
         case 'subsToggle': subsToggle(); break;
         case 'subsPanel': togglePanel('subs'); break;
         case 'audioPanel': togglePanel('audio'); break;
+        case 'aiToggle': aiToggle(); break;
         case 'slower': setRate(stepSpeed(v.playbackRate, -1, s.embed ? s.embed.rates() : null)); break;
         case 'faster': setRate(stepSpeed(v.playbackRate, 1, s.embed ? s.embed.rates() : null)); break;
         case 'subEarlier': nudgeSub(-0.1); break;

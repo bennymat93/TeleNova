@@ -107,6 +107,9 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     const realNow = Date.now;
     let clock = realNow();
     Date.now = () => clock;
+    // V7.0: the clock between reports runs on performance.now (monotonic): the same fake time drives both
+    const perf = globalThis.performance, realPerf = perf && perf.now;
+    if (perf) perf.now = () => clock;
     w.say(YT, JSON.stringify({event: 'infoDelivery', info: {playerState: 1, currentTime: 31}}));
     ok(!eng.paused() && ev.includes('playing'), 'playing');
     clock += 2000;
@@ -122,6 +125,7 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     clock += 5000;
     ok(eng.paused() && Math.abs(eng.time() - 35) < 0.01 && ev.includes('pause'), 'pause stops the clock');
     Date.now = realNow;
+    if (perf) perf.now = realPerf;
     fr.contentWindow.posted.length = 0;
     eng.play(); eng.pause(); eng.seek(90); eng.setRate(1.5); eng.setVolume(0.4); eng.mute(true);
     eq(w.sent().map((m) => [m.func].concat(m.args)), [['playVideo'], ['pauseVideo'], ['seekTo', 90, true], ['setPlaybackRate', 1.5], ['setVolume', 40], ['mute']], 'the commands of the IFrame API');

@@ -1,0 +1,44 @@
+'use strict';
+// 7.0 (addendum Q): web/aikeys.js - several keys per provider, rotation and park state; no key text in ids, status,
+// events or JSON. Mock keys only.   node src/qa/web/t_aikeys.js
+const path = require('path');
+const K = require(path.join(__dirname, '..', '..', '..', 'web', 'aikeys.js'));
+let fails = 0, n = 0;
+const ok = (c, what) => { n++; if (!c) { fails++; console.log('FAIL ' + what); } };
+const G1 = 'MOCKgeminiKEY_aaaaaaaaaaaaaaaaaaaaaaaaaaaa1', G2 = 'MOCKgeminiKEY_bbbbbbbbbbbbbbbbbbbbbbbbbbbb2', G3 = 'MOCKgeminiKEY_cccccccccccccccccccccccccccc3';
+const C1 = 'sk-ant-MOCK_dddddddddddddddddddddddddddd';
+const set = {gemini_key: G1, gemini_keys: G2 + '\n' + G3 + '\n' + G1 + '\nshort', claude_key: C1, claude_keys: ''};
+let clock = 1000, saved = null;
+const A = K.make((k) => set[k], {get: () => saved, set: (o) => { saved = JSON.parse(JSON.stringify(o)); }}, () => clock);
+const events = [];
+A.on((e) => events.push(e));
+
+ok(A.count('gemini') === 3, 'three distinct gemini keys (duplicate and short dropped)');
+ok(A.count('claude') === 1 && A.count('nope') === 0, 'claude 1, unknown provider 0');
+let p = A.pick('gemini', 'flash');
+ok(p && p.key === G1, 'the main key first');
+A.park(p.id, 60000, 'flash', '429');
+p = A.pick('gemini', 'flash');
+ok(p && p.key === G2, 'parked -> the next key');
+ok(A.pick('gemini', 'pro').key === G1, 'a park for one model leaves the other model free');
+A.park(A.pick('gemini', 'flash').id, 30000, 'flash', 'quota');
+A.park(A.pick('gemini', 'flash').id, 90000, 'flash', 'quota');
+ok(A.pick('gemini', 'flash') === null, 'all parked for flash');
+ok(A.nextWait('gemini', 'flash') === 30000, 'next wait = the shortest park');
+clock += 30001;
+ok(A.pick('gemini', 'flash').key === G2, 'the park ends by itself');
+A.bad(K.fp('claude', C1));
+ok(A.pick('claude', 'x') === null && A.nextWait('claude') > 3600e3, 'a refused key parked for hours on every model');
+A.good(K.fp('claude', C1));
+ok(A.pick('claude', 'x').key === C1, 'good clears the park');
+ok(A.nextWait('nope') === Infinity, 'no keys -> Infinity');
+const all = JSON.stringify([A.status('gemini'), A.status('claude'), events, saved, A, A.pick('gemini')]);
+ok(![G1, G2, G3, C1].some((k) => all.indexOf(k) >= 0), 'no key text in status, events, park store, JSON of the api or of a pick');
+ok(/^gemini#[0-9a-f]{6}$/.test(A.status('gemini')[0].id), 'fingerprint shape');
+const B = K.make((k) => set[k], {get: () => saved, set() {}}, () => clock);
+ok(B.status('gemini').filter((s) => s.parked).length === A.status('gemini').filter((s) => s.parked).length, 'park state survives a reload');
+A.reset();
+ok(A.status('gemini').every((s) => !s.parked), 'reset');
+ok(K.splitKeys('a b').length === 0 && K.splitKeys([G1, G1]).length === 1, 'splitKeys');
+console.log(fails ? fails + ' of ' + n + ' FAILED' : 'aikeys: ' + n + ' checks OK');
+process.exit(fails ? 1 : 0);

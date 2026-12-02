@@ -320,7 +320,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     ok(G.clientOk('1234567890-abcdefgh1234.apps.googleusercontent.com') && !G.clientOk('abc') && !G.clientOk('1234567890-abcdefgh1234.apps.googleusercontent.com.evil.io'), 'drive: client id shape');
     const u = new URL(G.authUrl('1234567890-abcdefgh1234.apps.googleusercontent.com', 'https://x.y/web/gdrive_cb.html', 'st8'));
     eq([u.origin + u.pathname, u.searchParams.get('response_type'), u.searchParams.get('scope'), u.searchParams.get('state'), u.searchParams.get('redirect_uri')],
-      ['https://accounts.google.com/o/oauth2/v2/auth', 'token', 'https://www.googleapis.com/auth/drive.file', 'st8', 'https://x.y/web/gdrive_cb.html'], 'drive: the consent address');
+      ['https://accounts.google.com/o/oauth2/v2/auth', 'token', 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata', 'st8', 'https://x.y/web/gdrive_cb.html'], 'drive: the consent address (7.0: + drive.appdata for the translation library)');
     ok(!u.searchParams.has('client_secret') && !u.searchParams.has('access_token'), 'drive: no secret in the address');
     eq(G.parseAnswer('#access_token=ya29.A0abcdefghijklmnopqrstuv&expires_in=3599&state=st8&token_type=Bearer'), {state: 'st8', token: 'ya29.A0abcdefghijklmnopqrstuv', expires: 3599, error: ''}, 'drive: the answer');
     eq(G.parseAnswer('#error=access_denied&state=s'), {state: 's', token: '', expires: 0, error: 'access_denied'}, 'drive: refused');

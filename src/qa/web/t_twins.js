@@ -312,6 +312,20 @@ const account = () => ({v: 2, users: [{id: 'u1', name: '', created: 1, renamed: 
     } finally { subtle.sign = sign; host = null; }
   }
 
+  // 7.0: the extra AI keys (addendum Q) and the C7 AI settings sync to the same Kodi ids; keys stay out of .tncfg
+  for (const [k, c] of [['gemini_keys', 's'], ['claude_keys', 's'], ['ai_mode', 's'], ['ai_quality', 's'], ['ai_strict_hold', 'b'], ['ai_pc_boost', 'b'], ['ai_dst_lang', 's']]) {
+    const r = TW.TWINS.find((x) => x[0] === k);
+    ok(r && r[1] === NOVA && r[2] === k && r[3] === c, '7.0 twin row ' + k + ' (nova: TeleScope has no such id)');
+    ok(!TW.isLocal(k), '7.0 ' + k + ' is synced');
+  }
+  ok(!TW.TNCFG.some((r) => /_keys$/.test(r[0])), '7.0 extra keys not in .tncfg');
+  // every 7.0 row id exists in nova's settings.xml (web <-> Kodi ids identical)
+  {
+    const sx = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'plugin.video.nova', 'resources', 'settings.xml'), 'utf8');
+    for (const k of ['gemini_keys', 'claude_keys', 'ai_mode', 'ai_quality', 'ai_strict_hold', 'ai_pc_boost', 'ai_dst_lang']) ok(sx.indexOf('id="' + k + '"') >= 0, '7.0 ' + k + ' in nova settings.xml');
+  }
+  eq(TW.CODECS.s.dec(TW.CODECS.s.enc('k1\nk2')), 'k1\nk2', '7.0 key list survives the s codec');
+
   console.log(fails ? 'TWINS FAILED ' + fails + ' of ' + n : 'TWINS OK ' + n + ' checks');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

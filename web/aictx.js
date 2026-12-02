@@ -5,6 +5,7 @@
 // "CONTEXT - do not translate" part of the user message - never the system block, which stays the same for every
 // call so it can be cached.
 // API (self.TNAICTX; require()-able in node): new Context(meta, glossKey) .add(src[], out[]) .learn(name, spelled)
+//   .setSheet([{spk, name, g}]) .setScene(text, nowMs?) (V7.0: at most every 10 min)
 //   .block() -> string ('' when there is nothing to say); meta: {title, year, genre, episode, cast: [{character|name, gender}]}
 (function (G) {
   if (G.TNAICTX) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAICTX; return; }
@@ -60,6 +61,23 @@
       this.gloss[clean(name, 40)] = clean(spelled, 40);
       if (this.key) store.set(this.key, this.gloss);
     }
+    // V7.0 (D5 block 2, addendum M "Context"): the character sheet Gemini builds from the voices ({spk, name, g}) and the
+    // story so far. The story text changes at most every 10 minutes (each change invalidates the cached block).
+    setSheet(chars) {
+      const list = Array.isArray(chars) ? chars : [];
+      this.sheet = this.sheet || {};
+      for (const c of list) {
+        if (!c || !c.spk) continue;
+        const k = clean(c.spk, 24), old = this.sheet[k] || {};
+        this.sheet[k] = {name: clean(c.name || old.name || '', 40), g: /^[mf]$/.test(c.g) ? c.g : (old.g || '?')};
+      }
+    }
+    setScene(text, nowMs) {
+      const t = nowMs == null ? Date.now() : nowMs;
+      if (this.sceneAt && t - this.sceneAt < 600000) return false;
+      this.scene = clean(text, 400); this.sceneAt = t;
+      return true;
+    }
     block() {
       const m = this.meta, out = [];
       const t = clean(m.title, 120);
@@ -75,6 +93,10 @@
         } else if (c) parts.push(clean(c, 40));
       }
       if (parts.length) out.push('Characters: ' + parts.join('; '));
+      const sh = Object.entries(this.sheet || {}).slice(0, 16)
+        .map(([k, v]) => k + (v.name ? ' = ' + v.name : '') + (v.g === 'f' ? ' (woman)' : v.g === 'm' ? ' (man)' : ''));
+      if (sh.length) out.push('Speakers heard: ' + sh.join('; '));
+      if (this.scene) out.push('Story so far: ' + this.scene);
       const gl = Object.entries(this.gloss).slice(0, MAX_GLOSS);
       if (gl.length) out.push('Names already used: ' + gl.map(([k, v]) => k + ' = ' + v).join('; '));
       if (this.pairs.length) {

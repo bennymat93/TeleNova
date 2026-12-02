@@ -1,0 +1,646 @@
+'use strict';
+// V7.0 AI subtitle engine (design700 D1, D2-A, D3-D6; addendum M, Q, W, T, L). One engine per page; the player (B)
+// starts it, gates play() on its 'state' events and draws the UI from them. The engine NEVER pauses or plays the video:
+// it only reads the clock. Pause = work ahead (read-only), polish in idle time.
+//
+// ---------------------------------------------------------------- PUBLIC API (self.TNSubEngine; require()-able)
+//   start(ctx) -> Promise<state>   ctx = {video | clock() -> s, src, kind: 'file'|'hls'|'live'|'embed',
+//                                         lang: {src: 'auto'|'en'..., dst: 'he'...}, titleId, hold: {maxMs: 15000, strict},
+//                                         hls?, duration?, title?, meta? {title, year, genre, cast}, textCues? [{start, end, text}]
+//                                         (a text source: found / built-in foreign subtitle - no hearing needed),
+//                                         ytUrl? (a PUBLIC YouTube video for Gemini, D7), track? (a TextTrack to write),
+//                                         show? (default true: the track is set 'showing'), playing?() -> bool, nativeBuf?() -> s}
+//   stop()                         ends the run; the engine's cues leave the track (a channel change leaves nothing)
+//   state() -> {phase: 'off'|'preroll'|'on'|'refining'|'error', ready, pct, eta, lead, level, model, provider, libShare,
+//               k, kind, src, dst, srcLang, liveLead, msg, err: {code, text} | null, recover: [{t, what, act, text}], miss, track}
+//   on(evt, fn) -> off()           evt: 'state' (state()), 'progress' ({pct, a, b, code, text}), 'cue' ({id, s, e, t, q}),
+//                                  'recover' ({what, act, text, model})
+//   setLang(dst)                   change target mid-play: starts at the current position, the previous language stays cached
+//   backToLive()                   T: the player drops the time-shift; state.liveLead -> 0 (lines then lag slightly)
+//   cuesAt(t) -> [{s, e, t}]       for a clock-only overlay (embedded players)
+//   create(deps) -> a separate engine (tests): deps = {ai, af, cache, lib, keys, now() ms, every(fn, ms) -> stop, VTTCue}
+// Consumes defensively: TNAI (ai.js route/hedge/asr/translateRole/polishLines/freeTranslate), TNAudioFetch, TNAiCache,
+// TNLib.lookup/put (builder L; missing -> no library), TNAICTX.Context, TNSubs.own.
+(function (G) {
+  if (G.TNSubEngine) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNSubEngine; return; }
+
+  const TX = {
+    he: {asr: 'מתמלל דקות %a–%b…', tr: 'מתרגם דקות %a–%b…', ready: 'מוכן', lib: '%p% מהספרייה', noear: 'כל מפתחות Gemini מוצו - אין תמלול מהקול כרגע. כתוביות טקסט ממשיכות.',
+      nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים', cannot: 'אי אפשר לקרוא את הקול של הסרטון הזה כאן. נסו באפליקציה.', embed: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.',
+      offline: 'אין חיבור - ממשיך כשהחיבור יחזור', free: 'תרגום חינמי זמני - ישודרג כשהמכסה תחזור', hedge: 'איטי - נשלח גם למודל אחר', park: 'מודל הושבת לזמן קצר', invalid: 'תשובה פגומה - מתורגם מחדש',
+      fast: 'הקדמה קטנה - עובר לשכבה המהירה', back: 'חוזר לאיכות', reattach: 'הכתוביות חוברו מחדש', restart: 'המנוע הופעל מחדש (העבודה נשמרה)', quota: 'מכסה - עובר למפתח/מודל הבא', online: 'החיבור חזר'},
+    en: {asr: 'Transcribing minutes %a–%b…', tr: 'Translating minutes %a–%b…', ready: 'Ready', lib: '%p% from the library', noear: 'Every Gemini key is used up - no hearing right now. Text subtitles go on.',
+      nokey: 'Needs a Gemini or Claude key: Accounts & services', cannot: 'The sound of this video cannot be read here. Try the app.', embed: 'In an embedded player only the video’s own captions can be translated.',
+      offline: 'Offline - going on when the connection is back', free: 'Temporary free translation - upgraded when quota returns', hedge: 'Slow - also sent to another model', park: 'A model was parked for a while', invalid: 'A broken answer - translated again',
+      fast: 'Small lead - fast tier', back: 'Back to quality', reattach: 'Subtitles re-attached', restart: 'Engine restarted (work kept)', quota: 'Quota - next key / model', online: 'Connection is back'},
+    ru: {asr: 'Расшифровка минут %a–%b…', tr: 'Перевод минут %a–%b…', ready: 'Готово', lib: '%p% из библиотеки', noear: 'Все ключи Gemini исчерпаны - распознавания звука сейчас нет. Текстовые субтитры работают.',
+      nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»', cannot: 'Звук этого видео здесь недоступен. Попробуйте приложение.', embed: 'Во встроенном плеере переводятся только субтитры самого видео.',
+      offline: 'Нет связи - продолжу, когда она вернётся', free: 'Временный бесплатный перевод - улучшится, когда вернётся квота', hedge: 'Медленно - отправлено и другой модели', park: 'Модель временно отключена', invalid: 'Испорченный ответ - перевожу заново',
+      fast: 'Мало запаса - быстрый режим', back: 'Снова качество', reattach: 'Субтитры подключены заново', restart: 'Движок перезапущен (работа сохранена)', quota: 'Квота - следующий ключ / модель', online: 'Связь вернулась'},
+  };
+  const uiLang = () => { try { return (G.TN && G.TN.lang && G.TN.lang()) || 'he'; } catch (e) { return 'he'; } };
+  const tx = (k, o) => String(((TX[uiLang()] || TX.en)[k]) || k).replace(/%(\w)/g, (m, x) => (o && o[x] != null ? o[x] : m));
+
+  const KMIN = 1, KMAX = 6, K0 = 4, FIRST = 25, UNIT = 135, LIVE_UNIT = 20, OVERLAP = 1.5, HORIZON = 1200;
+  const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
+  const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
+
+  function create(deps) {
+    deps = deps || {};
+    const D = {
+      ai: () => deps.ai || G.TNAI || null,
+      af: () => deps.af || G.TNAudioFetch || null,
+      cache: () => deps.cache || G.TNAiCache || null,
+      lib: () => { const L = deps.lib || G.TNLib; return L && typeof L.lookup === 'function' ? L : null; },
+      now: deps.now || (() => Date.now()),
+      every: deps.every || ((fn, ms) => { const t = setInterval(fn, ms); return () => clearInterval(t); }),
+      Cue: () => deps.VTTCue || G.VTTCue || G.TextTrackCue,
+    };
+    const listeners = {state: [], progress: [], cue: [], recover: []};
+    const emit = (evt, x) => { for (const f of (listeners[evt] || []).slice()) { try { f(x); } catch (e) { /* the UI */ } } };
+    let run = null;                          // the current run
+    const stats = {};                        // model -> {n, fail, lat: []}  (W: persisted)
+    let statsLoaded = false, statsDirty = 0;
+
+    // ---------------------------------------------------------- learned speed / reliability (W, C4)
+    const p95 = (arr, dflt) => { if (!arr || !arr.length) return dflt; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]; };
+    const score = (provider, model) => {
+      const s = stats[model];
+      if (!s || !s.n) return 0;
+      const rel = 1 - s.fail / Math.max(1, s.n);
+      return rel * 100 - p95(s.lat, 8000) / 1000;
+    };
+    async function loadStats() {
+      if (statsLoaded) return;
+      statsLoaded = true;
+      const C = D.cache();
+      try { const got = C && C.getStats ? await C.getStats() : null; if (got) for (const k of Object.keys(got)) if (!stats[k]) stats[k] = got[k]; } catch (e) { /* none */ }
+      const A = D.ai(); if (A && A.setPreference) A.setPreference(score);
+    }
+    function saveStats() {
+      const C = D.cache();
+      if (!C || !C.putStats) return;
+      const t = D.now();
+      if (t - statsDirty < 5000) return;
+      statsDirty = t;
+      try { C.putStats(stats); } catch (e) { /* storage */ }
+    }
+
+    // ---------------------------------------------------------- the single TextTrack writer (keeps __tnOff / __tnBase)
+    function writer(ctx, dst) {
+      const v = ctx.video;
+      let track = ctx.track || null;
+      if (!track && v && typeof v.addTextTrack === 'function') {
+        track = v.__tnAiTrack && v.__tnAiTrack.language === dst ? v.__tnAiTrack : v.addTextTrack('subtitles', 'AI', dst);
+        v.__tnAiTrack = track;
+      }
+      if (track) {
+        try { track.__tnAi = true; if (track.__tnOff == null) track.__tnOff = 0; if (G.TNSubs && G.TNSubs.own) G.TNSubs.own(track); } catch (e) { /* frozen */ }
+        try { for (const c of Array.from(track.cues || [])) track.removeCue(c); } catch (e) { /* none */ }
+      }
+      const byId = new Map();
+      return {
+        track,
+        put(c) {
+          if (!track) return;
+          const off = Number(track.__tnOff) || 0;
+          const old = byId.get(c.id);
+          if (old) {                                       // a refined line replaces the draft IN PLACE: no flicker
+            if (old.text !== c.t) old.text = c.t;
+            return;
+          }
+          try {
+            const C = D.Cue();
+            const qs = Math.max(0, c.s + off), q = new C(qs, Math.max(qs + 0.01, c.e + off), c.t);
+            q.__tnBase = [c.s, c.e]; q.__tnId = c.id;
+            track.addCue(q);
+            byId.set(c.id, q);
+          } catch (e) { /* a cue the browser refuses */ }
+        },
+        clear() { if (!track) return; try { for (const q of byId.values()) track.removeCue(q); } catch (e) { /* gone */ } byId.clear(); },
+        show() { if (track && ctx.show !== false && track.mode !== 'showing') { try { track.mode = 'showing'; } catch (e) { /* gone */ } } },
+        attached() { if (!track || !v || !v.textTracks) return true; return Array.from(v.textTracks).indexOf(track) >= 0; },
+        count: () => byId.size,
+      };
+    }
+
+    // ---------------------------------------------------------- one run
+    async function start(ctx) {
+      stop();
+      ctx = Object.assign({}, ctx || {});
+      const lang = Object.assign({src: 'auto', dst: 'he'}, ctx.lang || {});
+      const r = {ctx, lang, stopped: false, ctl: new AbortController(), units: [], cues: new Map(), inflight: 0, K: K0,
+        k429: 0, kRaise: D.now(), t0: D.now(), p0: 0, ready: false, phase: 'preroll', err: null, msg: '', recover: [], miss: 0,
+        srcLang: lang.src === 'auto' ? '' : lang.src, model: '', provider: '', libLines: 0, allLines: 0, unitMs: [], prod: [],
+        lastDone: D.now(), lastP: 0, lastTick: D.now(), tier: 'draft', backLive: false, idleBusy: false, offline: false, free: 0,
+        noEar: false, stopFns: []};
+      run = r;
+      await loadStats();
+      const A = D.ai();
+      if (A && A.loadPrompts) { try { await A.loadPrompts(); } catch (e) { /* built-in */ } }
+      r.kind = ctx.kind || (ctx.textCues ? 'file' : 'file');
+      r.live = r.kind === 'live';
+      r.text = Array.isArray(ctx.textCues) && ctx.textCues.length > 0;
+      r.p0 = clock(r);
+      r.lastP = r.p0;
+      r.w = writer(ctx, lang.dst);
+      r.duration = Number(ctx.duration) || (ctx.video && isFinite(ctx.video.duration) ? ctx.video.duration : 0) || 0;
+      r.context = G.TNAICTX && G.TNAICTX.Context ? new G.TNAICTX.Context(ctx.meta || {title: ctx.title}, ctx.titleId ? String(ctx.titleId) : '') : null;
+      const keys = A && A.keys ? A.keys() : {any: false};
+      if (!keys.any) {
+        if (!r.text) return fail(r, 'nokey');
+      }
+      // the cache: a title already done starts at once at its best level
+      if (!r.live && ctx.titleId) {
+        try {
+          const C = D.cache();
+          const got = C ? await C.getTitle(ctx.titleId, lang.dst) : null;
+          if (got && got.cues.length) {
+            for (const c of got.cues) { r.cues.set(c.id, Object.assign({}, c)); r.w.put(c); }
+            r.cached = got;
+            r.units = (got.ranges || []).map((x) => ({a: x[0], b: x[1], st: 'done', q: got.level, cached: true}));
+          }
+        } catch (e) { /* no cache */ }
+        // 7.0 (live check): a cached title ends the pre-roll now, not after the audio reader opened (~3 s saved)
+        if (r.cached && !r.stopped) { try { prerollCheck(r, r.p0, coveredTo(r, r.p0) - r.p0); } catch (e) { /* the tick decides */ } }
+      }
+      if (r.stopped) return snapshot();
+      // the source
+      if (!r.text) {
+        if (r.kind === 'embed' && !ctx.ytUrl) return fail(r, 'embed');
+        if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, dur: b - a, start: a, mime: 'video/*'})};
+        else {
+          const AF = D.af();
+          r.reader = AF ? await AF.open(ctx) : null;
+          if (!r.reader || r.reader.how === 'none') {
+            if (!r.units.length) return fail(r, r.reader && r.reader.why === 'embed' ? 'embed' : 'cannot');
+            r.reader = null;                                 // cached only
+          }
+          r.gov = AF && AF.governor ? AF.governor(ctx.video, ctx.nativeBuf, ctx.src) : null;
+          if (r.reader && r.reader.duration && !r.duration) r.duration = r.reader.duration;
+        }
+      }
+      // network drop / change (W)
+      if (G.addEventListener) {
+        const off = () => { r.offline = true; log(r, 'net', 'wait', tx('offline')); };
+        const on = () => { r.offline = false; log(r, 'net', 'resume', tx('online')); };
+        G.addEventListener('offline', off); G.addEventListener('online', on);
+        r.stopFns.push(() => { G.removeEventListener('offline', off); G.removeEventListener('online', on); });
+      }
+      r.stopFns.push(D.every(() => tick(r), 250));
+      tick(r);
+      return snapshot();
+    }
+    function fail(r, code) {
+      r.phase = 'error'; r.err = {code, text: tx(code)}; r.ready = true;      // the player plays without AI
+      emitState(r, true);
+      return snapshot();
+    }
+    function stop() {
+      const r = run;
+      if (!r) return;
+      r.stopped = true;
+      try { r.ctl.abort(); } catch (e) { /* done */ }
+      for (const f of r.stopFns) { try { f(); } catch (e) { /* gone */ } }
+      try { r.w.clear(); } catch (e) { /* gone */ }
+      saveStats();
+      run = null;
+      emit('state', {phase: 'off', ready: true, err: null});
+    }
+    const clock = (r) => {
+      const c = r.ctx;
+      try { if (typeof c.clock === 'function') return Number(c.clock()) || 0; return (c.video && Number(c.video.currentTime)) || 0; } catch (e) { return 0; }
+    };
+    const playing = (r) => {
+      const c = r.ctx;
+      try { if (typeof c.playing === 'function') return !!c.playing(); return !!(c.video && !c.video.paused && !c.video.ended); } catch (e) { return true; }
+    };
+    function log(r, what, act, text, model) {
+      const x = {t: D.now(), what, act, text: text || '', model: model || ''};
+      r.recover.push(x); if (r.recover.length > 12) r.recover.shift();
+      emit('recover', x);
+    }
+
+    // ---------------------------------------------------------- coverage
+    function coveredTo(r, p) {
+      let t = p;
+      const done = r.units.filter((u) => u.st === 'done').sort((a, b) => a.a - b.a);
+      for (const u of done) { if (u.a <= t + 0.5 && u.b > t) t = u.b; }
+      return t;
+    }
+    const busyAt = (r, t) => r.units.some((u) => (u.st === 'run' || u.st === 'done') && u.a <= t + 0.5 && u.b > t);
+    function nextGap(r, from, limit) {
+      let t = from;
+      for (let guard = 0; guard < 400 && t < limit; guard++) {
+        const u = r.units.find((x) => x.st !== 'fail' && x.a <= t + 0.5 && x.b > t + 0.5);
+        if (!u) return t;
+        t = u.b;
+      }
+      return -1;
+    }
+    function unitP95(r) { return p95(r.unitMs, 12000) / 1000; }
+    // production rate over the last 20 s: seconds of media done per wall second
+    function r20(r) {
+      const now = D.now();
+      r.prod = r.prod.filter((x) => now - x.t < 20000);
+      const s = r.prod.reduce((a, x) => a + x.sec, 0);
+      const span = Math.max(5, Math.min(20, (now - r.t0) / 1000));
+      return s / span;
+    }
+
+    // ---------------------------------------------------------- the scheduler tick (4 Hz; also the watchdog)
+    function tick(r) {
+      if (r.stopped || r !== run) return;
+      const now = D.now(), p = clock(r);
+      const wall = (now - r.lastTick) / 1000;
+      r.lastTick = now;
+      // a seek: the clock jumped more than the wall time explains
+      if (Math.abs(p - r.lastP) > wall + 3) onSeek(r, p);
+      r.lastP = p;
+      const lead = coveredTo(r, p) - p;
+      r.lead = lead;
+      watchdog(r, p);
+      guardian(r, p, lead);
+      schedule(r, p, lead);
+      if (!r.ready) prerollCheck(r, p, lead);
+      else if (r.phase !== 'error') r.phase = r.idleBusy ? 'refining' : 'on';
+      emitState(r);
+      if (r.ready && !playing(r) && !r.live) idle(r, p);
+    }
+    function onSeek(r, p) {
+      if (!r.ready) r.p0 = p;                          // the pre-roll measures its window from the new position
+      // units far from the new position are cancelled (their AbortControllers); done work stays
+      for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || u.a > p + HORIZON)) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+    }
+    function schedule(r, p, lead) {
+      if (r.offline || (!r.reader && !r.text) || r.noEar && !r.text) return;
+      const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
+      const slots = Math.min(r.K, r.gov && !r.text ? r.gov.slots() + (playing(r) ? 0 : KMAX) : KMAX);
+      while (r.inflight < slots) {
+        const a = nextGap(r, Math.max(0, r.live ? Math.max(p, (r.liveFrom || p)) : p), end);
+        if (a < 0 || a >= end - 0.5) break;
+        const first = !r.units.some((u) => !u.cached);
+        const len = r.live ? LIVE_UNIT : first ? FIRST : UNIT;
+        const u = {a, b: Math.min(end, a + len), st: 'run', tries: 0, ctl: new AbortController(), t0: D.now()};
+        if (u.b - u.a < 1) break;
+        r.units.push(u);
+        r.inflight++;
+        work(r, u, lead).then(() => { u.st = 'done'; }, (e) => { u.st = e && e.code === 'aborted' ? 'fail' : 'fail'; u.err = e; })
+          .then(() => { r.inflight--; if (u.st === 'fail') unitFailed(r, u); else unitDone(r, u); });
+      }
+    }
+    function unitDone(r, u) {
+      const ms = D.now() - u.t0;
+      r.unitMs.push(ms); if (r.unitMs.length > 30) r.unitMs.shift();
+      r.prod.push({t: D.now(), sec: u.b - u.a});
+      r.lastDone = D.now();
+      r.failRow = 0;
+      if (r.err && r.phase !== 'error') r.err = null;
+      const pct = pctOf(r);
+      emit('progress', {pct, a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: 'done', text: tx('tr', {a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60)})});
+      const C = D.cache();
+      if (C && r.ctx.titleId && !r.live) { try { C.addRange(r.ctx.titleId, r.lang.dst, u.a, u.b); } catch (e) { /* storage */ } }
+    }
+    function unitFailed(r, u) {
+      if (r.stopped) return;
+      const e = u.err || {};
+      // 7.0: a unit the stall restart already dropped is not in the table: indexOf -1 must not remove the last unit
+      const drop = () => { const i = r.units.indexOf(u); if (i >= 0) r.units.splice(i, 1); };
+      if (e.code === 'aborted' || (e.name === 'AbortError')) { drop(); return; }
+      if (e.code === 'noear' || e.code === 'quota_all') {
+        if (!r.noEar) { r.noEar = true; r.msg = tx('noear'); log(r, 'quota', 'noear', tx('noear')); }
+        drop();
+        return;
+      }
+      if (e.code === 'rate' || e.code === 'quota_day') aimd429(r);
+      // an outage: three units in a row failed -> the chip goes red (state.err), the video plays on untouched
+      r.failRow = (r.failRow || 0) + 1;
+      if (r.failRow >= 3 && !r.err) {
+        const A = D.ai();
+        r.err = {code: e.code || 'server', text: A && A.explain ? A.explain(e) : String(e.message || e.code || 'error')};
+        log(r, 'outage', 'retry', r.err.text);
+      }
+      // retry later: the unit leaves the table after a short wait (the next tick plans it again)
+      u.st = 'fail';
+      setTimeout(() => { const i = r.units.indexOf(u); if (i >= 0) r.units.splice(i, 1); }, Math.min(15000, 1000 * Math.pow(2, Math.min(4, (r.fails = (r.fails || 0) + 1)))));
+    }
+    function aimd429(r) {
+      r.K = Math.max(KMIN, Math.floor(r.K / 2)); r.k429 = D.now(); r.kRaise = D.now();
+      log(r, 'quota', 'k=' + r.K, tx('quota'));
+    }
+    function pctOf(r) {
+      const a = r.p0, b = r.live ? r.p0 + liveTarget(r) : Math.min(r.p0 + HORIZON, r.duration || r.p0 + HORIZON);
+      return Math.max(0, Math.min(100, Math.round(((coveredTo(r, a) - a) / Math.max(1, b - a)) * 100)));
+    }
+    // T: the time-shift behind the live edge, from the measured production latency (8-15 s)
+    const liveTarget = (r) => (r.backLive ? 0 : Math.max(8, Math.min(15, unitP95(r) + 3)));
+
+    // ---------------------------------------------------------- the pre-roll start test (D4; 15 s is a cap)
+    function prerollCheck(r, p, lead) {
+      const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000;
+      const elapsed = D.now() - r.t0;
+      const C = D.cache();
+      const target = r.duration ? Math.min(r.p0 + HORIZON, r.duration) : r.p0 + HORIZON;
+      let why = '';
+      if (r.cached && C && C.covered(r.cached, r.p0, target) >= 0.98 && r.cached.level >= 2) why = 'cache';
+      // integration: a title seen before (draft level too) whose next 2 minutes are already done starts at once as
+      // well; the units after that keep the usual lead and the idle passes upgrade the draft lines (second-run start)
+      else if (r.cached && C && r.cached.cues && r.cached.cues.length && C.covered(r.cached, r.p0, Math.min(target, r.p0 + 120)) >= 0.98) why = 'cache';
+      else if (coveredTo(r, r.p0) >= target - 0.5) why = 'covered';
+      else if (r.live) { if (lead >= liveTarget(r)) why = 'live'; }
+      else {
+        const rate = 1, pu = unitP95(r);
+        const L = lead, need = Math.max(45, rate * (pu + 15));
+        const ahead = p + L, span = 2 * pu * rate;
+        const flying = busyAt(r, ahead) && busyAt(r, Math.min(target, ahead + span));
+        if (L >= need && flying && r20(r) >= 1.25 * rate) why = 'lead';
+      }
+      if (!why && elapsed >= maxMs) why = 'cap';
+      if (!why && (r.noEar && !r.text)) why = 'noear';
+      if (why) {
+        r.ready = true; r.readyWhy = why; r.phase = 'on'; r.w.show();
+        emitState(r, true);
+      }
+    }
+
+    // ---------------------------------------------------------- one unit: hear -> library -> draft (hedged) -> write
+    async function work(r, u, lead) {
+      const A = D.ai();
+      const signal = linked(r.ctl.signal, u.ctl.signal);
+      let lines;
+      const p = clock(r);
+      emit('progress', {pct: pctOf(r), a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: r.text ? 'tr' : 'asr',
+        text: tx(r.text ? 'tr' : 'asr', {a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60)})});
+      let combinedDone = false, producer = '';
+      if (r.text) {
+        lines = r.ctx.textCues.filter((c) => { const m = (c.start + c.end) / 2; return m >= u.a && m < u.b; })
+          .map((c, i) => ({id: 'x' + Math.round(c.start * 1000), s: c.start, e: c.end, src: String(c.text || ''), tags: ''}));
+      } else {
+        const AF = D.af();
+        const audio = await r.reader.read(Math.max(0, u.a - OVERLAP), u.b + OVERLAP, signal);
+        if (!audio || (!audio.bytes && !audio.fileUri)) {
+          if (audio && audio.why === 'codec') throw Object.assign(new Error('codec'), {code: 'noear'});
+          return;                                            // nothing in that stretch (silence / end)
+        }
+        const keys = A.keys();
+        const combined = !keys.claude;                       // C5: Gemini-only keys -> hear + translate in one call
+        const asr = await A.asr(audio, {combined, lang: r.lang.dst, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
+          after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
+        if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
+        let cs = asr.cues.map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
+          .filter((c) => { const m = (c.s + c.e) / 2; return m >= u.a && m < u.b; });
+        // VAD snap (D1): where the sound can be decoded on this device
+        if (AF && audio.bytes && audio.mime === 'audio/aac' && AF.decodeMono && r.ctx.vad !== false) {
+          try {
+            const d = await AF.decodeMono(audio.bytes);
+            if (d) {
+              const segs = AF.speechSegs(d.x, d.sr);
+              cs = AF.align(cs.map((c) => Object.assign({}, c, {s: c.s - audio.start, e: c.e - audio.start, t: c.t || c.text})), segs, audio.dur || (u.b - u.a))
+                .map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}));
+            }
+          } catch (e) { /* Gemini's times */ }
+        }
+        lines = cs.map((c) => ({id: 'a' + Math.round(c.s * 10), s: c.s, e: c.e, src: c.text, t: combined ? c.t : null,
+          tags: tagOf(c), sg: c.sg, tg: c.tg, c: c.c}));
+        producer = 'gemini';
+        r.model = asr.model; r.provider = asr.provider;
+        // M "Context": the speakers and their voice genders feed the character sheet Claude reads
+        if (r.context && r.context.setSheet) { try { r.context.setSheet(cs.filter((c) => c.spk).map((c) => ({spk: c.spk, g: c.sg}))); } catch (e) { /* none */ } }
+        combinedDone = combined;
+      }
+      if (!lines.length) return;
+      if (r.stopped) return;
+      // L: the library first - an exact match with identical context is used directly, a near match is a hint
+      const hints = new Array(lines.length).fill('');
+      const L = D.lib();
+      if (L) {
+        try {
+          const ctxTags = {src: r.srcLang || r.lang.src, dst: r.lang.dst, titleId: r.ctx.titleId || '', genre: (r.ctx.meta && r.ctx.meta.genre) || '',
+            tags: lines.map((l) => l.tags || '')};
+          const got = await L.lookup(lines.map((l) => l.src), ctxTags);
+          for (const h of got || []) {
+            const l = lines[h.i];
+            if (!l || !h.text) continue;
+            if (h.exact) { l.t = h.text; l.q = Number(h.level) || 1; l.fromLib = true; }
+            else hints[h.i] = h.text;
+          }
+        } catch (e) { /* no library */ }
+      }
+      r.allLines += lines.length; r.libLines += lines.filter((l) => l.fromLib).length;
+      // the draft: lines without a translation yet (hedged: both providers' fastest model in parallel, M)
+      const todo = lines.map((l, i) => (l.t ? -1 : i)).filter((i) => i >= 0);
+      if (combinedDone) lines.forEach((l) => { if (l.t && !l.fromLib) l.q = 1; });
+      if (todo.length) {
+        const urgent = !r.ready || r.live || lead < 45 || r.tier === 'fast' || r.ctx.quality === 'fast';   // the guardian's fast tier too   // preset Fast: the draft tier only
+        const role = urgent ? 'draft' : 'quality';
+        const res = await A.translateRole(todo.map((i) => lines[i].src), r.lang.dst, role, {context: r.context, tags: todo.map((i) => lines[i].tags),
+          hints: todo.map((i) => hints[i]), signal, src: r.srcLang, producer, after: role === 'draft' ? 0 : hedgeAfter(r, 'claude'),
+          onAttempt: (x) => attempt(r, x), onError: (e) => { if (e && (e.code === 'rate' || e.code === 'quota_day')) aimd429(r); }});
+        todo.forEach((i, k) => { lines[i].t = res.lines[k]; lines[i].q = res.level; });
+        if (res.level === 0) { r.free += todo.length; if (r.free === todo.length) log(r, 'quota', 'free', tx('free')); }
+        else { r.model = res.model || r.model; r.provider = res.provider || r.provider; producer = res.provider; }
+      }
+      if (r.stopped) return;
+      for (const l of lines) put(r, l);
+      u.q = Math.min.apply(null, lines.map((l) => l.q || 0));
+      persist(r, lines);
+      // M: cross-check risky lines by the other provider (not awaited; live: fast tier only, no check)
+      if (!r.live) crossCheck(r, lines.filter(risky), producer);
+    }
+    const tagOf = (c) => (c.spk || c.sg !== '?' || c.tg !== '?' ? (c.spk || 'A') + ':' + (c.sg || '?') + '>' + (c.to || '?') + ':' + (c.tg || '?') : '');
+    const risky = (l) => !l.fromLib && l.q > 0 && ((l.c != null && l.c < 0.6) || (/\byou\b/i.test(l.src) && (l.tg === '?' || l.sg === '?')) || /(^|[a-z,] )[A-Z][a-z]{2,}/.test(l.src));
+    function lastSrc(r, t) {
+      return Array.from(r.cues.values()).filter((c) => c.s < t && c.s > t - 60 && c.src).sort((a, b) => a.s - b.s).slice(-3).map((c) => c.src);
+    }
+    function hedgeAfter(r, prov) {
+      // W: a request beyond its learned p95 -> the next model starts too
+      const all = Object.keys(stats).filter((m) => (prov === 'gemini' ? /^gemini/ : /^claude/).test(m)).map((m) => p95(stats[m].lat, 0)).filter((x) => x > 0);
+      return all.length ? Math.max(3000, Math.min.apply(null, all)) : 8000;
+    }
+    function attempt(r, a) {
+      const s = stats[a.model] = stats[a.model] || {n: 0, fail: 0, lat: []};
+      s.n++;
+      if (a.ok) { s.lat.push(a.ms || 0); if (s.lat.length > 40) s.lat.shift(); }
+      else {
+        s.fail++;
+        if (a.code === 'invalid') log(r, 'invalid', 'redo', tx('invalid'), a.model);
+        else if (a.code === 'rate' || a.code === 'quota_day') log(r, 'quota', 'rotate', tx('quota'), a.model);
+        else if (a.code === 'timeout' || a.code === 'overloaded' || a.code === 'server') log(r, a.code, 'park', tx('park'), a.model);
+      }
+      saveStats();
+    }
+    function put(r, l) {
+      const p = clock(r);
+      const old = r.cues.get(l.id);
+      if (old && (old.q || 0) > (l.q || 0)) return;
+      // D1: a line within [p - 1, p + 30] is never rewritten (a draft is only replaced away from the playhead)
+      if (old && old.t && old.t !== l.t && l.s >= p - PROTECT_BEFORE && l.s <= p + PROTECT_AFTER && r.ready && playing(r)) { old.pendingT = l.t; old.pendingQ = l.q; return; }
+      const c = Object.assign({}, old || {}, {id: l.id, s: l.s, e: l.e, src: l.src, t: l.t, q: l.q || 0, tags: l.tags || ''});
+      r.cues.set(l.id, c);
+      r.w.put(c);
+      emit('cue', {id: c.id, s: c.s, e: c.e, t: c.t, q: c.q});
+    }
+    function persist(r, lines) {
+      const C = D.cache();
+      if (C && r.ctx.titleId && !r.live) { try { C.putCues(r.ctx.titleId, r.lang.dst, lines.map((l) => ({id: l.id, s: l.s, e: l.e, src: l.src, t: l.t, q: l.q, tags: l.tags}))); } catch (e) { /* storage */ } }
+      const L = D.lib();
+      if (L && typeof L.put === 'function') {
+        try {
+          L.put(lines.filter((l) => !l.fromLib && l.q > 0 && l.src && l.t).map((l) => {
+            // tmlib.js entry: s = source text, t = translation, src/dst = the language pair, sg/ag = speaker/addressee gender
+            const e = {s: l.src, t: l.t, src: r.srcLang || r.lang.src, dst: r.lang.dst, level: l.q, titleId: r.ctx.titleId || '', genre: (r.ctx.meta && r.ctx.meta.genre) || ''};
+            if (l.sg === 'm' || l.sg === 'f') e.sg = l.sg;
+            if (l.tg === 'm' || l.tg === 'f') e.ag = l.tg;
+            return e;
+          }));
+        } catch (e) { /* library */ }
+      }
+    }
+    async function crossCheck(r, lines, producer) {
+      if (!lines.length || r.stopped) return;
+      const A = D.ai();
+      try {
+        const res = await A.polishLines(lines.map((l) => ({src: l.src, out: l.t, tags: l.tags})), r.lang.dst, 'check',
+          {producer, context: r.context, signal: r.ctl.signal, onAttempt: (x) => attempt(r, x)});
+        Object.keys(res.changed).forEach((i) => { const l = lines[i]; put(r, Object.assign({}, l, {t: res.changed[i], q: Math.max(2, l.q)})); });
+        lines.forEach((l) => { if (!(l.id in res.changed)) { /* confirmed */ } });
+      } catch (e) { /* the draft stays */ }
+    }
+
+    // ---------------------------------------------------------- idle time (pause / end): upgrade + polish, read-only
+    async function idle(r, p) {
+      if (r.idleBusy || r.stopped || r.offline || D.now() < (r.idleAt || 0)) return;   // backoff after a pass that gained nothing
+      const A = D.ai();
+      if (!A || !A.route) return;
+      // first the lines below quality (free / draft), nearest ahead first, then polish (Opus / Sonnet, changed lines only)
+      const list = Array.from(r.cues.values()).filter((c) => c.src && c.t).sort((a, b) => Math.abs(a.s - p) - Math.abs(b.s - p));
+      const low = list.filter((c) => (c.q || 0) < 2).slice(0, 40);
+      const role = low.length ? 'quality' : 'polish';
+      if (role === 'polish' && r.ctx.quality === 'fast') return;          // preset Fast: no polish pass
+      const batch = low.length ? low : list.filter((c) => (c.q || 0) === 2).slice(0, 40);
+      if (!batch.length || !A.route(role).length) return;
+      r.idleBusy = true;
+      try {
+        if (role === 'quality') {
+          const res = await A.translateRole(batch.map((c) => c.src), r.lang.dst, 'quality', {context: r.context, tags: batch.map((c) => c.tags), signal: r.ctl.signal,
+            src: r.srcLang, onAttempt: (x) => attempt(r, x)});
+          if (res.level > 0) batch.forEach((c, k) => put(r, Object.assign({}, c, {t: res.lines[k], q: res.level})));
+          if (!(res.level >= 2)) r.idleAt = D.now() + IDLE_BACKOFF;     // the same batch would come back next tick: wait
+        } else {
+          const res = await A.polishLines(batch.map((c) => ({src: c.src, out: c.t, tags: c.tags})), r.lang.dst, 'polish', {context: r.context, signal: r.ctl.signal, onAttempt: (x) => attempt(r, x)});
+          batch.forEach((c, k) => put(r, Object.assign({}, c, {t: res.changed[k] != null ? res.changed[k] : c.t, q: 3})));
+        }
+        persist(r, batch.map((c) => r.cues.get(c.id)));
+      } catch (e) { r.idleAt = D.now() + IDLE_BACKOFF; }
+      finally { r.idleBusy = false; }
+    }
+
+    // ---------------------------------------------------------- the guardian (W)
+    function guardian(r, p, lead) {
+      const now = D.now();
+      // AIMD: +1 per 20 s without a 429
+      if (now - r.kRaise >= 20000 && now - r.k429 >= 20000 && r.K < KMAX) { r.K++; r.kRaise = now; }
+      if (!r.ready || r.live) return;
+      // production falling (lead shrinking under the safe line): more concurrency and the fast tier; back when safe
+      const safe = Math.max(45, unitP95(r) + 15);
+      if (playing(r) && lead < safe * 0.6 && r.tier !== 'fast') { r.tier = 'fast'; r.K = Math.min(KMAX, r.K + 2); log(r, 'lead', 'fast', tx('fast')); }
+      else if (r.tier === 'fast' && lead >= safe * 1.2) { r.tier = 'quality'; log(r, 'lead', 'quality', tx('back')); }
+      // pending refinements that waited for the playhead to move on
+      for (const c of r.cues.values()) if (c.pendingT && (c.s < p - PROTECT_BEFORE || c.s > p + PROTECT_AFTER)) { const t = c.pendingT, q = c.pendingQ; delete c.pendingT; delete c.pendingQ; put(r, Object.assign({}, c, {t, q})); }
+      // no unit finished for 90 s while playing and nothing covers the playhead: restart without losing work
+      if (playing(r) && lead < 1 && now - r.lastDone > 90000 && (r.reader || r.text)) {
+        r.lastDone = now;
+        for (const u of r.units) if (u.st === 'run') { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+        r.units = r.units.filter((u) => u.st === 'done');
+        r.K = K0;
+        log(r, 'stall', 'restart', tx('restart'));
+      }
+      // Q: quota came back -> level-0 lines are upgraded (every 30 s)
+      if (r.free && now - (r.upAt || 0) > 30000) {
+        r.upAt = now;
+        const A = D.ai();
+        if (A && A.route && A.route('draft').length) upgradeFree(r, p);
+      }
+    }
+    async function upgradeFree(r, p) {
+      const A = D.ai();
+      const low = Array.from(r.cues.values()).filter((c) => (c.q || 0) === 0 && c.src && (c.s < p - PROTECT_BEFORE || c.s > p + PROTECT_AFTER))
+        // 7.0 (live check): the lines the viewer meets next first (ahead, nearest first), the ones behind last
+        .sort((a, b) => ((a.s < p ? 1e7 : 0) + Math.abs(a.s - p)) - ((b.s < p ? 1e7 : 0) + Math.abs(b.s - p))).slice(0, 40);
+      if (!low.length) { r.free = 0; return; }
+      try {
+        const res = await A.translateRole(low.map((c) => c.src), r.lang.dst, 'draft', {context: r.context, signal: r.ctl.signal, src: r.srcLang, onAttempt: (x) => attempt(r, x)});
+        if (res.level > 0) { low.forEach((c, k) => put(r, Object.assign({}, c, {t: res.lines[k], q: res.level}))); r.free = Math.max(0, r.free - low.length); log(r, 'quota', 'upgrade', tx('back')); }
+      } catch (e) { /* later */ }
+    }
+    // a line ready for now but not on screen while the video plays -> re-attach / re-show, count `miss`
+    function watchdog(r, p) {
+      if (!r.ready || !r.w.track || r.ctx.show === false || !playing(r)) return;
+      const off = Number(r.w.track.__tnOff) || 0;
+      const due = Array.from(r.cues.values()).some((c) => c.s + off <= p && c.e + off > p);
+      if (!due) return;
+      const tr = r.w.track;
+      const active = tr.activeCues;
+      if (tr.mode !== 'showing' || !r.w.attached() || (active && active.length === 0 && r.missAt && D.now() - r.missAt > 1000)) {
+        r.miss++;
+        try { tr.mode = 'hidden'; tr.mode = 'showing'; } catch (e) { /* gone */ }
+        log(r, 'display', 'reattach', tx('reattach'));
+        r.missAt = 0;
+      } else if (active && active.length === 0) { r.missAt = r.missAt || D.now(); }
+      else r.missAt = 0;
+    }
+
+    // ---------------------------------------------------------- state
+    function snapshot() {
+      const r = run;
+      if (!r) return {phase: 'off', ready: true, err: null};
+      const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000;
+      const levels = Array.from(r.cues.values()).filter((c) => { const p = r.lastP; return c.s >= p - 5 && c.s <= p + 60; }).map((c) => c.q || 0);
+      return {phase: r.phase, ready: r.ready, pct: pctOf(r), eta: r.ready ? 0 : Math.max(0, Math.ceil((maxMs - (D.now() - r.t0)) / 1000)),
+        lead: Math.max(0, Math.round((r.lead || 0) * 10) / 10), level: levels.length ? Math.min.apply(null, levels) : 0,
+        model: r.model, provider: r.provider, libShare: r.allLines ? Math.round((r.libLines / r.allLines) * 100) : 0,
+        k: r.K, kind: r.kind, src: r.srcLang || r.lang.src, dst: r.lang.dst, srcLang: r.srcLang, live: r.live,
+        liveLead: r.live ? liveTarget(r) : 0, msg: r.msg, err: r.err, recover: r.recover.slice(), miss: r.miss, track: r.w ? r.w.track : null,
+        readyWhy: r.readyWhy || '', tier: r.tier, free: r.free};
+    }
+    let lastSig = '';
+    function emitState(r, force) {
+      const s = snapshot();
+      const sig = [s.phase, s.ready, s.pct, Math.round(s.lead), s.level, s.model, s.libShare, s.k, s.eta, s.err && s.err.code, s.recover.length, s.miss, s.liveLead].join('|');
+      if (!force && sig === lastSig) return;
+      lastSig = sig;
+      emit('state', s);
+    }
+    function linked(a, b) {
+      const c = new AbortController();
+      const f = () => c.abort();
+      for (const s of [a, b]) if (s) { if (s.aborted) c.abort(); else s.addEventListener('abort', f, {once: true}); }
+      return c.signal;
+    }
+
+    const E = {
+      start, stop,
+      state: snapshot,
+      on(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); return () => { listeners[evt] = (listeners[evt] || []).filter((x) => x !== fn); }; },
+      async setLang(dst) {
+        const r = run;
+        if (!r || !dst || dst === r.lang.dst) return snapshot();
+        const ctx = Object.assign({}, r.ctx, {lang: Object.assign({}, r.lang, {dst}), hold: {maxMs: 1}});
+        return start(ctx);
+      },
+      // the Fast / Balanced / Best preset of the player panel (ai_quality): applies to the next unit / idle pass
+      setQuality(q) { const r = run; if (r && /^(fast|balanced|best)$/.test(String(q))) { r.ctx.quality = String(q); emitState(r, true); } return snapshot(); },
+      backToLive() { if (run && run.live) { run.backLive = true; emitState(run, true); } },
+      cuesAt(t) { const r = run; if (!r) return []; return Array.from(r.cues.values()).filter((c) => c.s <= t && c.e > t).map((c) => ({s: c.s, e: c.e, t: c.t})); },
+      _tick() { if (run) tick(run); },
+      _run: () => run,
+      _stats: stats,
+      create,
+    };
+    return E;
+  }
+
+  const ENGINE = create();
+  G.TNSubEngine = ENGINE;
+  if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
+})(typeof self !== 'undefined' ? self : globalThis);

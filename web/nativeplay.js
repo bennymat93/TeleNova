@@ -9,6 +9,7 @@
 //   TeleNovaNative.player = {v: 1,
 //     caps() -> Promise<{v: 1, engine: 'media3' | 'vlc', containers: [...], video: [...], audio: [...], tg: bool, pip: bool}>,
 //     open({url, at, live, mime, headers, title, langs, tg: {key, size, mime, name} | null}) -> Promise<{id} | {error}>,
+//       V7.0: also paused: bool (caps v: 2 opens without playing; v: 1 bridges get a 'pause' right after the open),
 //     cmd(id, name, value) -> Promise      name: play | pause | seek | rate | volume | mute | audio | sub | close}
 //   window 'tn-nplayer' events, detail = {id, ev, ...}   (every time is in SECONDS)
 //     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}]}, firstframe {ms}, time {pos, buffered, playing},
@@ -175,8 +176,10 @@
     try {
       let res = null;
       try {
-        res = await p.open({url: tg ? '' : String(url || ''), at: st.t, live: !!opts.live, mime: String(opts.mime || ''), headers: opts.headers || null,
-          title: String(opts.title || ''), langs: Array.isArray(opts.langs) ? opts.langs : ['he'], tg});
+        const req = {url: tg ? '' : String(url || ''), at: st.t, live: !!opts.live, mime: String(opts.mime || ''), headers: opts.headers || null,
+          title: String(opts.title || ''), langs: Array.isArray(opts.langs) ? opts.langs : ['he'], tg};
+        if (opts.paused) req.paused = true;              // (only when asked: the v1 request stays as it was)
+        res = await p.open(req);
       } catch (e) { throw fail('source', 'native open failed'); }
       if (st.dead) { if (res && res.id != null) { try { p.cmd(res.id, 'close'); } catch (e) { /* gone */ } } throw fail('closed'); }
       if (!res || res.id == null) throw fail(res && /^(unsupported|busy|source)$/.test(String(res.error)) ? String(res.error) : 'source');
@@ -210,7 +213,9 @@
       def('play', {value: () => { if (st.ended) { st.ended = false; st.t = 0; cmd('seek', 0); } if (st.paused) { st.paused = false; fire('play'); if (st.shown) fire('playing'); } return cmd('play'); }, writable: true});
       def('pause', {value: () => { if (!st.paused) { st.paused = true; fire('pause'); } cmd('pause'); }, writable: true});
       patched = true;
-      st.paused = false;                               // the bridge starts playing by itself; 'time' corrects it
+      // the bridge starts playing by itself; 'time' corrects it. V7.0: opts.paused (the AI pre-roll holds the start):
+      // a v2 bridge opens paused itself; an older one is paused right after the open
+      if (opts.paused) { st.paused = true; cmd('pause'); } else st.paused = false;
       if (st.vol !== 1) cmd('volume', st.vol);
       if (st.muted) cmd('mute', true);
       return api;

@@ -881,6 +881,7 @@ def router(p):
         'sysfix': lambda: (sysupdate.do_fix(p['id']), refresh()),
         'sysrollback': lambda: sysupdate.rollback(),
         'ai_subs_now': ai_subs_now,
+        'ai_panel': ai_panel,
         'subs_menu': subs_menu,
         'live_subs': lambda: __import__('resources.lib.livesubs', fromlist=['x']).menu(),
         'live_subs_start': lambda: __import__('resources.lib.livesubs', fromlist=['x']).start(p.get('mode', 'auto')),
@@ -930,7 +931,7 @@ def router(p):
 
 
 ACTIONS = {'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
-           'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
+           'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy'}
 
 
@@ -941,6 +942,41 @@ def system_update():
         xbmc.executebuiltin('Container.Update(%s)' % url(a='sysreport'))
     else:                   # started from the home-screen button: open the report (with the Auto-Fix rows)
         xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % url(a='sysreport'))
+
+
+AI_LANGS = ('he', 'en', 'ru', 'ar', 'fr', 'es', 'de', 'it', 'pt', 'tr', 'uk', 'pl', 'nl', 'ja', 'ko', 'zh', 'hi')
+
+
+def ai_panel():
+    """V7.0: the AI button of the player (OSD): the AI panel directly - on/off, target language, state, recoveries"""
+    import json as _json
+    from resources.lib import airules
+    from resources.lib.common import ADDON
+    win = xbmcgui.Window(10000)
+    try:
+        st = _json.loads(win.getProperty('NovaTV.AIEngine') or '{}')
+    except ValueError:
+        st = {}
+    on = ADDON.getSetting('ai_mode') != 'off'
+    dst = ADDON.getSetting('ai_dst_lang') or 'he'
+    src = st.get('src') or 'auto'
+    rows = [T('ai_on') if on else T('ai_off'),
+            '%s: %s -> %s' % (T('ai_lang'), airules.lang_name(src) if src != 'auto' else 'Auto', airules.lang_name(dst)),
+            '%s%% · %s · %s' % (st.get('pct', 0), st.get('phase', '-'), st.get('model', '-')),
+            T('ai_now')]
+    rows += [T('ai_recover') % ('%s - %s' % (r.get('what', ''), r.get('action', ''))) for r in (st.get('log') or [])[-4:]]
+    i = xbmcgui.Dialog().select('AI', rows)
+    if i == 0:
+        ADDON.setSetting('ai_mode', 'off' if on else 'auto')
+        xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_toggle)')
+    elif i == 1:
+        names = [airules.lang_name(c) for c in AI_LANGS]
+        j = xbmcgui.Dialog().select(T('ai_lang'), names, preselect=AI_LANGS.index(dst) if dst in AI_LANGS else 0)
+        if j >= 0 and AI_LANGS[j] != dst:
+            ADDON.setSetting('ai_dst_lang', AI_LANGS[j])
+            xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_lang)')     # restarts at the current position
+    elif i == 3:
+        ai_subs_now()
 
 
 def ai_subs_now():

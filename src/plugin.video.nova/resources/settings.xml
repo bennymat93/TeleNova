@@ -42,6 +42,14 @@
     <setting id="claude_key" label="Claude API key (optional)" type="text" option="hidden" default=""/>
     <setting id="claude_model" label="Claude model" type="labelenum" values="auto|claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="auto"/>
     <setting id="ai_provider" label="AI provider (auto = Gemini first, the other one when it fails)" type="labelenum" values="auto|gemini|claude" default="auto"/>
+    <!-- V7.0: the on-device AI engine (aieng.py); the same ids as the web twins (web/twins.js) -->
+    <setting id="ai_mode" label="AI subtitles on this device" type="labelenum" values="auto|on|off" default="auto"/>
+    <setting id="ai_quality" label="AI quality (fast / balanced / best)" type="labelenum" values="balanced|fast|best" default="balanced"/>
+    <setting id="ai_dst_lang" label="AI target language (code, he = Hebrew)" type="text" default="he"/>
+    <setting id="ai_strict_hold" label="Strict start: wait up to 8 s more for subtitles" type="bool" default="false"/>
+    <setting id="ai_pc_boost" label="Use the PC subtitle server as an accelerator (only when the device cannot read the audio)" type="bool" default="true"/>
+    <setting id="gemini_keys" label="More Gemini keys (comma separated, used when one is out of quota)" type="text" option="hidden" default=""/>
+    <setting id="claude_keys" label="More Claude keys (comma separated)" type="text" option="hidden" default=""/>
   </category>
   <category label="Sources">
     <setting id="tg_first" label="Telegram first: search Telegram (TeleScope AI) before POV / Real-Debrid" type="bool" default="false"/>

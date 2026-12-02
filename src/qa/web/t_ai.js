@@ -209,5 +209,91 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
   assert.strictEqual(seenErr.code, 'invalid');
   ok('when every provider fails: original lines (playback goes on), the error reported');
 
+  // ================================================================ V7.0 (mock providers only)
+  // ---- route: M per stage
+  reset({claude_key: FAKE_C, gemini_key: FAKE_G});
+  const r1 = AI.route('draft');
+  assert.ok(r1[0].provider === 'gemini' && /lite/.test(r1[0].model) && r1[1].provider === 'claude' && r1[1].model === 'claude-haiku-5-5');
+  assert.deepStrictEqual(r1[1].thinking, {type: 'disabled'});
+  assert.strictEqual(AI.route('quality')[0].model, 'claude-sonnet-5-5');
+  assert.strictEqual(AI.route('polish')[0].model, 'claude-opus-5-5');
+  assert.ok(AI.route('ear').every((x) => x.provider === 'gemini'));
+  assert.ok(AI.route('check', {producer: 'gemini'}).every((x) => x.provider === 'claude'));
+  assert.ok(AI.route('check', {producer: 'claude'}).every((x) => x.provider === 'gemini'));
+  reset({gemini_key: FAKE_G});
+  assert.ok(AI.route('quality').length && AI.route('quality').every((x) => x.provider === 'gemini'), 'one provider: same structure on its models');
+  reset({claude_key: FAKE_C, gemini_key: FAKE_G});
+  const hb = AI.claudeBody({model: 'claude-haiku-5-5', effort: 'low', thinking: {type: 'disabled'}});
+  assert.ok(!('temperature' in hb) && hb.thinking.type === 'disabled' && hb.output_config.effort === 'low');
+  ok('V7 route: ear Gemini, draft = both fastest, quality Sonnet, polish Opus, check = the other provider; Haiku thinking off, no temperature');
+
+  // ---- hedged draft: both start at once, the first valid answer wins, the other is aborted
+  reset({claude_key: FAKE_C, gemini_key: FAKE_G});
+  let aborted = 0;
+  handler = (u, o) => new Promise((res) => {
+    const t = setTimeout(() => res(isClaude(u) ? claudeOk(echo(o, 'C:')) : geminiOk(gecho(o, 'G:'))), isClaude(u) ? 5 : 60);
+    o.signal.addEventListener('abort', () => { clearTimeout(t); aborted++; res(J({}, 499)); });
+  });
+  const tr = await AI.translateRole(['Hello there', 'Good night'], 'en', 'draft', {});
+  assert.deepStrictEqual(tr.lines, ['C:Hello there', 'C:Good night']);
+  assert.strictEqual(tr.provider, 'claude'); assert.strictEqual(tr.level, 1);
+  assert.strictEqual(calls.length, 2); assert.ok(aborted >= 1, 'the slower one aborted');
+  ok('V7 hedged draft: both providers in parallel, first valid wins, loser cancelled');
+
+  // ---- W: invalid output (echo / missing lines) -> discarded, parked, the next model
+  reset({claude_key: FAKE_C, gemini_key: FAKE_G});
+  handler = (u, o) => (isClaude(u) ? claudeOk(echo(o, '')) : geminiOk(gecho(o, 'G:')));    // Claude echoes the input
+  const atts = [];
+  const tr2 = await AI.translateRole(['I love you', 'Where were you', 'Call me now'], 'en', 'quality', {onAttempt: (a) => atts.push(a)});
+  assert.ok(tr2.provider === 'gemini' && tr2.lines[0] === 'G:I love you');
+  assert.ok(atts.some((a) => a.code === 'invalid' && a.provider === 'claude') && AI.parked('claude-sonnet-5-5') === 'invalid');
+  assert.deepStrictEqual(AI.validateLines(['Hello there', 'x'], ['שלום', null], 'he').bad, [1]);
+  assert.strictEqual(AI.validateLines(['Hello there friend', 'How are you', 'Fine thanks'], ['Hello there friend', 'How are you', 'Fine thanks'], 'he').ok, false);
+  ok('V7 guardian: an echoed / wrong-language answer is invalid, parked, redone on another model');
+
+  // ---- Q: key rotation through TNAiKeys (ids only; the key never in an error)
+  reset({});
+  const KL = {gemini: [{id: 'g1', key: 'FAKE_G_ONE'}, {id: 'g2', key: 'FAKE_G_TWO'}], claude: [{id: 'c1', key: 'sk-ant-FAKE-1'}, {id: 'c2', key: 'sk-ant-FAKE-2'}]};
+  const parkedK = {};
+  globalThis.TNAiKeys = {has: (p) => KL[p].length > 0, next: (p) => KL[p].find((k) => !parkedK[k.id]) || null, park: (p, id) => { parkedK[id] = 1; }, good() {}};
+  handler = (u, o) => {
+    const k = o.headers['x-goog-api-key'] || o.headers['x-api-key'];
+    if (k === 'FAKE_G_ONE' || k === 'sk-ant-FAKE-1') return isClaude(u) ? claudeErr(429, 'rate_limit_error', {'retry-after': '20'}) : J({error: {code: 429, message: 'quota', status: 'RESOURCE_EXHAUSTED'}}, 429);
+    return isClaude(u) ? claudeOk(echo(o, 'C2:')) : geminiOk(gecho(o, 'G2:'));
+  };
+  const gq = await AI.callModel({provider: 'gemini', model: 'gemini-flash-latest'}, {user: '1|a'});
+  assert.ok(/G2:/.test(gq.text) && parkedK.g1 && !AI.parked('gemini-flash-latest'), 'gemini: next key, model not parked');
+  const cq = await AI.callModel({provider: 'claude', model: 'claude-sonnet-5-5'}, {user: '1|a'});
+  assert.ok(/C2:/.test(cq.text) && parkedK.c1);
+  assert.ok(AI.keys().any);
+  delete globalThis.TNAiKeys;
+  ok('V7 rotation: a 429 on one key moves to the next key of the same provider (Gemini and Claude)');
+
+  // ---- Q: last resort - Chrome Translator API when available, else gtx; level 0
+  reset({});
+  globalThis.Translator = {availability: async () => 'available', create: async () => ({translate: async (t) => 'T:' + t})};
+  AI._translator = null;
+  const fr = await AI.translateRole(['Hello'], 'he', 'draft', {src: 'en'});
+  assert.ok(fr.level === 0 && fr.provider === 'chrome' && fr.lines[0] === 'T:Hello');
+  globalThis.Translator = {availability: async () => 'downloadable', create: async () => { throw new Error('needs a tap'); }};
+  AI._translator = null;
+  handler = (u) => J([[['GTX', 'Hello']]]);
+  const fr2 = await AI.freeTranslate(['Hello'], 'he', {src: 'en'});
+  assert.ok(fr2.provider === 'gtx' && fr2.lines[0] === 'GTX');
+  delete globalThis.Translator;
+  ok('V7 free fallback: Chrome Translator (only when already available), else gtx, level 0');
+
+  // ---- the ear: schema, combined call, parse with tags; out-of-order times = invalid
+  reset({gemini_key: FAKE_G});
+  let earBody = null;
+  handler = (u, o) => { earBody = JSON.parse(o.body); return geminiOk(JSON.stringify({lang: 'en', cues: [{s: 1, e: 2.5, spk: 'A', sg: 'm', to: 'B', tg: 'f', text: 'Hi Anna', c: 0.9, t: 'היי אנה'}]})); };
+  const ea = await AI.asr({mime: 'audio/aac', bytes: new Uint8Array([1, 2, 3]), dur: 25}, {combined: true, lang: 'he'});
+  assert.ok(ea.cues.length === 1 && ea.cues[0].sg === 'm' && ea.cues[0].tg === 'f' && ea.cues[0].t === 'היי אנה' && ea.lang === 'en');
+  assert.ok(earBody.generationConfig.responseSchema && earBody.contents[0].parts[0].inline_data.mime_type === 'audio/aac' && /Hebrew/.test(earBody.contents[0].parts[1].text));
+  assert.strictEqual(AI.parseAsr(JSON.stringify({cues: [{s: 20, e: 21, text: 'a'}, {s: 2, e: 3, text: 'b'}]}), 30), null);
+  const yt = await AI.asr({fileUri: 'https://www.youtube.com/watch?v=FAKE', from: 30, to: 60, dur: 30}, {});
+  assert.ok(earBody.contents[0].parts[0].file_data.file_uri.includes('youtube.com') && earBody.contents[0].parts[0].video_metadata.start_offset === '30s' && yt.cues.length === 1);
+  ok('V7 ear: Gemini schema {s,e,spk,sg,to,tg,text,c}, combined translate, public YouTube URL by offsets, disorder rejected');
+
   console.log(`all ${n} passed`);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -55,157 +55,16 @@
     return actx;
   }
 
-  // ------------------------------------------------------------ MPEG-TS -> audio elementary stream
-  // returns {mime, bytes} for the first audio stream (AAC ADTS 0x0F / MP3 0x03,0x04), or {mime: ''} with a reason
-  function tsAudio(buf) {
-    const d = new Uint8Array(buf);
-    let pmt = -1, apid = -1, kind = 0;
-    const parts = [];
-    let cur = null;
-    for (let off = 0; off + 188 <= d.length; off += 188) {
-      if (d[off] !== 0x47) { const n = d.indexOf(0x47, off + 1); if (n < 0) break; off = n - 188; continue; }
-      const pusi = (d[off + 1] & 0x40) !== 0, pid = ((d[off + 1] & 0x1f) << 8) | d[off + 2], afc = (d[off + 3] >> 4) & 3;
-      let p = off + 4;
-      if (afc === 2) continue;
-      if (afc === 3) p += 1 + d[p];
-      if (p >= off + 188) continue;
-      if (pid === 0 && pusi) { p += 1 + d[p]; pmt = ((d[p + 10] & 0x1f) << 8) | d[p + 11]; continue; }
-      if (pid === pmt && pusi && apid < 0) {
-        p += 1 + d[p];
-        const secLen = ((d[p + 1] & 0x0f) << 8) | d[p + 2], end = Math.min(p + 3 + secLen - 4, off + 188);
-        const piLen = ((d[p + 10] & 0x0f) << 8) | d[p + 11];
-        for (let q = p + 12 + piLen; q + 5 <= end;) {
-          const st = d[q], epid = ((d[q + 1] & 0x1f) << 8) | d[q + 2], esLen = ((d[q + 3] & 0x0f) << 8) | d[q + 4];
-          if ((st === 0x0f || st === 0x03 || st === 0x04 || st === 0x81 || st === 0x06) && apid < 0) { apid = epid; kind = st; }
-          q += 5 + esLen;
-        }
-        continue;
-      }
-      if (pid !== apid) continue;
-      if (pusi) {                                     // a new PES: skip its header
-        if (d[p] === 0 && d[p + 1] === 0 && d[p + 2] === 1) p += 9 + d[p + 8];
-        cur = true;
-      }
-      if (cur && p < off + 188) parts.push(d.subarray(p, off + 188));
-    }
-    if (apid < 0) return {mime: '', why: 'noaudio'};
-    if (kind === 0x81 || kind === 0x06) return {mime: '', why: 'codec'};
-    let n = 0; for (const x of parts) n += x.length;
-    const out = new Uint8Array(n); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
-    return {mime: kind === 0x0f ? 'audio/aac' : 'audio/mp3', bytes: out};
-  }
-  // packed audio segment (.aac with an ID3 tag in front)
-  function packedAudio(buf) {
-    let d = new Uint8Array(buf), p = 0;
-    while (d[p] === 0x49 && d[p + 1] === 0x44 && d[p + 2] === 0x33) {
-      const size = ((d[p + 6] & 0x7f) << 21) | ((d[p + 7] & 0x7f) << 14) | ((d[p + 8] & 0x7f) << 7) | (d[p + 9] & 0x7f);
-      p += 10 + size;
-    }
-    if (d[p] === 0xff && (d[p + 1] & 0xf6) === 0xf0) return {mime: 'audio/aac', bytes: d.subarray(p)};
-    if (d[p] === 0xff && (d[p + 1] & 0xe0) === 0xe0) return {mime: 'audio/mp3', bytes: d.subarray(p)};
-    return null;
-  }
-  const concat = (list) => { let n = 0; for (const x of list) n += x.length; const o = new Uint8Array(n); let i = 0; for (const x of list) { o.set(x, i); i += x.length; } return o; };
-  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
-  // 16 kHz mono 16-bit PCM -> WAV
-  function wav(pcm) {
-    const out = new Uint8Array(44 + pcm.length * 2), v = new DataView(out.buffer);
-    const w = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
-    w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
-    v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
-    for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, pcm[i] * 32767)), true);
-    return out;
-  }
-
-  // ------------------------------------------------------------ where the speech is (exact timing, silence cuts)
-  // energy of 20 ms frames -> speech segments [{s, e}] in seconds; the threshold follows the clip's own noise floor
-  function speechSegs(x, sr) {
-    const hop = Math.max(1, Math.round(sr * 0.02)), n = Math.floor(x.length / hop);
-    if (n < 5) return [];
-    const en = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let a = 0; for (let k = i * hop, z = k + hop; k < z; k++) a += x[k] * x[k]; en[i] = Math.sqrt(a / hop); }
-    const sorted = Float32Array.from(en).sort();
-    const floor = sorted[Math.floor(n * 0.15)], peak = sorted[Math.floor(n * 0.97)];
-    const thr = Math.max(floor * 2.5, floor + (peak - floor) * 0.12, 0.004);
-    const segs = [];
-    let on = -1, quiet = 0, loud = 0;
-    for (let i = 0; i < n; i++) {
-      if (en[i] > thr) { loud++; quiet = 0; if (on < 0 && loud >= 3) on = i - 2; }
-      else { loud = 0; if (on >= 0 && ++quiet >= 15) { segs.push({s: on * 0.02, e: (i - quiet + 1) * 0.02}); on = -1; quiet = 0; } }
-    }
-    if (on >= 0) segs.push({s: on * 0.02, e: n * 0.02});
-    return segs.filter((g) => g.e - g.s >= 0.12);
-  }
-  // the best place to end a chunk near `target` seconds: the middle of the longest pause in [target - 4, target + 1]
-  function silenceCut(segs, target, total) {
-    let best = -1, bestLen = 0;
-    const gaps = [];
-    for (let i = 0; i <= segs.length; i++) {
-      const a = i === 0 ? 0 : segs[i - 1].e, b = i === segs.length ? total : segs[i].s;
-      if (b > a) gaps.push({a, b});
-    }
-    for (const g of gaps) {
-      const mid = (g.a + g.b) / 2;
-      if (mid < target - 4 || mid > Math.min(total - 0.3, target + 1)) continue;
-      if (g.b - g.a > bestLen) { bestLen = g.b - g.a; best = mid; }
-    }
-    return best;
-  }
-  async function decodeMono(bytes) {
-    const ac = actx || G.__tnAiCtx;
-    if (!ac || !ac.decodeAudioData) return null;
-    try {
-      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const ab = await new Promise((ok, no) => { const p = ac.decodeAudioData(buf, ok, no); if (p && p.then) p.then(ok, no); });
-      const a = ab.getChannelData(0), b = ab.numberOfChannels > 1 ? ab.getChannelData(1) : a;
-      const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = (a[i] + b[i]) / 2;
-      return {x: out, sr: ab.sampleRate};
-    } catch (e) { return null; }
-  }
-  // ADTS frames of an AAC stream: [{off, len}] and the frame length in seconds
-  function adtsFrames(d) {
-    const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
-    const out = [];
-    let sr = 0;
-    for (let p = 0; p + 7 <= d.length;) {
-      if (d[p] !== 0xff || (d[p + 1] & 0xf6) !== 0xf0) { p++; continue; }
-      const len = ((d[p + 3] & 3) << 11) | (d[p + 4] << 3) | (d[p + 5] >> 5);
-      if (len < 7 || p + len > d.length) break;
-      if (!sr) sr = SR[(d[p + 2] >> 2) & 15] || 48000;
-      out.push({off: p, len});
-      p += len;
-    }
-    return {frames: out, dur: 1024 / (sr || 48000)};
-  }
-  // Gemini's times are close (+-1 s); the speech segments of the clip itself are exact: each line is moved to where its
-  // words really start and end, lasts long enough to be read (17 characters a second, 1-7 s) and never overlaps the next
-  function align(cues, segs, clipLen) {
-    const out = [];
-    for (const c of cues) {
-      let s = Math.max(0, c.s), e = Math.min(clipLen + 0.5, c.e);
-      if (segs.length) {
-        let bestS = null, bestE = null;
-        for (const g of segs) {
-          if (Math.abs(g.s - s) <= 1.2 && (bestS === null || Math.abs(g.s - s) < Math.abs(bestS - s))) bestS = g.s;
-          if (Math.abs(g.e - e) <= 1.2 && g.e > (bestS != null ? bestS : s) && (bestE === null || Math.abs(g.e - e) < Math.abs(bestE - e))) bestE = g.e;
-        }
-        // a line never starts or ends in silence: a time inside a pause goes to the speech next to it (up to 2.5 s)
-        const inSpeech = (t) => segs.some((g) => t >= g.s - 0.05 && t <= g.e + 0.05);
-        if (bestS == null && !inSpeech(s)) { const nx = segs.find((g) => g.s > s && g.s - s <= 2.5); if (nx) bestS = nx.s; }
-        if (bestE == null && !inSpeech(e)) { const pv = segs.filter((g) => g.e < e && e - g.e <= 2.5 && g.e > (bestS != null ? bestS : s)).pop(); if (pv) bestE = pv.e; }
-        if (bestS != null) s = bestS;
-        if (bestE != null) e = bestE + 0.15;
-      }
-      const need = Math.min(7, Math.max(1.0, c.t.replace(/\s+/g, ' ').length / 17));
-      if (e - s < need) e = s + need;
-      if (e - s > 7) e = s + 7;
-      out.push({s, e, t: c.t});
-    }
-    out.sort((a, b) => a.s - b.s);
-    for (let i = 0; i + 1 < out.length; i++) if (out[i].e > out[i + 1].s - 0.05) out[i].e = Math.max(out[i].s + 0.6, out[i + 1].s - 0.05);
-    return out;
-  }
+  // V7.0: the demux / timing helpers moved to audiofetch.js (TNAudioFetch); aisubs.js is the thin legacy wrapper
+  const AFx = () => {
+    if (!G.TNAudioFetch && typeof require === 'function') { try { require('./audiofetch.js'); } catch (e) { /* the page loads it */ } }
+    return G.TNAudioFetch;
+  };
+  const tsAudio = (b) => AFx().tsAudio(b), packedAudio = (b) => AFx().packedAudio(b), wav = (x) => AFx().wav(x);
+  const speechSegs = (x, sr) => AFx().speechSegs(x, sr), silenceCut = (a, b, c) => AFx().silenceCut(a, b, c);
+  const adtsFrames = (d) => AFx().adtsFrames(d), align = (c, s, l) => AFx().align(c, s, l);
+  const concat = (l) => AFx().concat(l), b64 = (u) => AFx().b64(u);
+  const decodeMono = (bytes) => AFx().decodeMono(bytes, actx || G.__tnAiCtx);
 
   // ------------------------------------------------------------ Gemini: sound -> timed lines in the viewer's language
   async function gemini(bytes, mime, ctx, signal) {
@@ -305,8 +164,27 @@
   // error / cannot / nokey / noaudio -> failed. The track stays hidden until the run really started (the subtitle that
   // was showing is not touched when it cannot), and one track per video is reused.
   const PHASE = {wait: 'listening', prep: 'prep', on: 'on', quota: 'waiting'};
+  // V7.0: with the engine on the page (subengine.js) a run is the engine's: no shadow copy, no hold, no pause ever.
+  // The legacy path below stays only for a page without the engine (and its old test).
+  async function viaEngine(o, onState) {
+    const E = G.TNSubEngine, v = o.video;
+    if (!G.TNAudioFetch && TN && TN.loadScript) { try { await TN.loadScript('audiofetch.js'); } catch (e) { /* the engine says cannot */ } }
+    const map = {preroll: 'prep', on: 'on', refining: 'on'};
+    const off = E.on('state', (st) => {
+      if (!o.onAi) { if (onState) { try { onState(st.phase, st.msg); } catch (e) { /* gone */ } } return; }
+      try {
+        if (st.phase === 'error') o.onAi({phase: 'failed', text: (st.err && st.err.text) || '', err: {code: st.err && st.err.code, text: (st.err && st.err.text) || '', hard: true}});
+        else if (map[st.phase]) o.onAi({phase: map[st.phase], text: st.msg || '', err: null, lead: st.lead, done: st.pct});
+      } catch (e) { /* gone */ }
+    });
+    const st = await E.start({video: v, src: o.url, hls: o.hls, kind: o.embed ? 'embed' : o.live ? 'live' : o.hls ? 'hls' : 'file',
+      lang: {src: 'auto', dst: o.lang || (TN && TN.lang && TN.lang()) || 'he'}, titleId: o.key || o.url, title: o.title, show: !o.onAi, hold: {maxMs: 15000}});
+    if (st.phase === 'error') { off(); const c = (st.err && st.err.code) || 'cannot'; throw Object.assign(new Error(c), {code: c}); }
+    return {stop() { off(); E.stop(); }, track: st.track, how: 'engine', _queue: []};
+  }
   async function start(o, onState) {
     o = o || {};
+    if (G.TNSubEngine && o.engine !== false) return viaEngine(o, onState);
     let track = null;
     const say = (k, extra) => {
       try { onState && onState(k, extra); } catch (e) { /* the player is gone */ }

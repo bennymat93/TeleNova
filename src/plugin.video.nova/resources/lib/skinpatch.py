@@ -175,7 +175,7 @@ def bn_player(xml):
     """the BN player style (one row of big buttons, name of the focused one, progress + times) - file shipped
     in resources/skin, registered in Includes.xml and selectable as __chooseplayer = __bnplayer"""
     n = 0
-    for fn in (BN_OSD, 'Custom_1190_BNLiveBar.xml'):     # + the live-TV bar window (1.4.4)
+    for fn in (BN_OSD, 'Custom_1190_BNLiveBar.xml', 'Custom_1191_BNAiPre.xml'):     # + live-TV bar (1.4.4), AI pre-roll (7.0)
         src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'skin', fn)
         dst = os.path.join(xml, fn)
         body = open(src, encoding='utf-8', newline='').read()

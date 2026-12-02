@@ -17,11 +17,16 @@
 (function (root) {
   // ------------------------------------------------------------ pure (node: src/qa/web/t_services.js)
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  // 7.0 (addendum L): + drive.appdata - the hidden app-only folder that holds the translation library (tmlib.js).
+  // A token from before 7.0 lacks it: appdata calls then answer 'noscope' and the library stays local until the next
+  // sign-in (include_granted_scopes keeps the old grant).
+  const APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+  const SCOPES = SCOPE + ' ' + APPDATA_SCOPE;
   const CLIENT_RX = /^[0-9]{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com$/;
   const clientOk = (v) => CLIENT_RX.test(String(v || '').trim());
   // the address of Google's consent page (nothing secret in it: client id, where to return, the random state)
   function authUrl(cid, redirect, state) {
-    return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({client_id: cid, redirect_uri: redirect, response_type: 'token', scope: SCOPE, state,
+    return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({client_id: cid, redirect_uri: redirect, response_type: 'token', scope: SCOPES, state,
       include_granted_scopes: 'true', prompt: 'select_account'});
   }
   // the #fragment Google returns -> {state, token, expires, error}
@@ -53,9 +58,9 @@
   const sizeText = (n) => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : n ? Math.max(1, Math.round(n / 1024)) + ' KB' : ''; };
   // 6.6.4: the web client id. A "Web application" OAuth client (public in this implicit flow); empty until the owner
   // makes one. Kodi's Desktop client is never used here (it cannot accept the web redirect URI).
-  const DEFAULT_WEB_CLIENT = '';
+  const DEFAULT_WEB_CLIENT = '1014842847073-rbtep5moelacbn3bql6hai49i094toop.apps.googleusercontent.com';   // the owner's Web application client (public id, 03/12)
   const pickClient = (setting, dflt) => String(setting || '').trim() || String(dflt === undefined ? DEFAULT_WEB_CLIENT : dflt || '').trim();
-  const core = {SCOPE, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
+  const core = {SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -228,6 +233,48 @@
     if (id) return call(UP + '/' + encodeURIComponent(id) + '?uploadType=media', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: blob});
     return upload(parent, name, blob);
   }
+
+  // ---- 7.0 (addendum L): the appDataFolder (scope drive.appdata) for the translation library (tmlib.js). Only
+  // library shards go here - never keys. A 403 (token without the scope) -> code 'noscope'.
+  async function appCall(url, opt) {
+    try { return await call(url, opt); } catch (e) {
+      if (e && e.code === 'drive' && / 403$/.test(e.message)) throw fail('noscope', 'drive.appdata');
+      throw e;
+    }
+  }
+  const appdata = {
+    ready,
+    async list(prefix) {
+      const out = []; let page = '';
+      const q = prefix ? "name contains '" + qs(prefix) + "' and trashed=false" : 'trashed=false';
+      do {
+        const p = new URLSearchParams({spaces: 'appDataFolder', q, fields: 'nextPageToken,files(id,name,modifiedTime,createdTime,size)', pageSize: '1000'});
+        if (page) p.set('pageToken', page);
+        const j = await (await appCall(API + '?' + p)).json();
+        out.push(...(j.files || [])); page = j.nextPageToken || '';
+      } while (page && out.length < 20000);
+      return out;
+    },
+    async read(id) {
+      if (!idOk(id)) throw fail('drive', 'bad id');
+      const r = await appCall(fileUrl(id) + '?alt=media');
+      try { return JSON.parse(await r.text()); } catch (e) { return null; }
+    },
+    async write(name, id, data) {
+      const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
+      if (id) return (await appCall(UP + '/' + encodeURIComponent(id) + '?uploadType=media', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: blob})).json();
+      const meta = new Blob([JSON.stringify({name, parents: ['appDataFolder']})], {type: 'application/json'});
+      const body = new FormData(); body.append('metadata', meta); body.append('file', blob);
+      return (await appCall(UP + '?uploadType=multipart', {method: 'POST', body})).json();
+    },
+    // 7.0: two devices that created the same shard name leave two files; tmlib keeps one and removes the rest
+    async remove(id) {
+      if (!idOk(id)) throw fail('drive', 'bad id');
+      await appCall(fileUrl(id), {method: 'DELETE'});
+      return true;
+    },
+  };
+  core.appdata = appdata;
 
   // ---- backup (K06): upload, then keep only the newest N
   const keepN = () => Math.max(1, Math.min(20, Number(S.get('gdrive_keep', 5)) || 5));

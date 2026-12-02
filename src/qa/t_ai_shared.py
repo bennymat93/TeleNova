@@ -51,6 +51,29 @@ for f in ('ai_models.json',):
     j = json.load(io.open(os.path.join(ROOT, 'web', 'data', f), encoding='utf-8'))
     check(j['claude']['models'] == list(C.MODELS), 'ai_models.json claude models == claude.MODELS')
 
+# ---- 1b. V7.0 prompts: web/data/ai_prompts.json == web/ai.js PROMPTS (hash), and the Kodi ear (aigem.py) asks for the
+# same cue fields as the web ear, so cues from either side go into one library/cache with the same tags.
+import hashlib
+try:
+    PJ = json.load(io.open(os.path.join(ROOT, 'web', 'data', 'ai_prompts.json'), encoding='utf-8'))
+    check(bool(PJ.get('ver')), 'ai_prompts.json has ver')
+    canon = lambda o: hashlib.sha256(json.dumps(o, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    jsp = ("const AI=require(process.argv[1]);const P=(typeof AI.PROMPTS==='function'?AI.PROMPTS():AI.PROMPTS)||{};process.stdout.write(JSON.stringify(P))")
+    out = subprocess.run([node, '-e', jsp, os.path.join(ROOT, 'web', 'ai.js')], stdout=subprocess.PIPE, timeout=60).stdout
+    WP = json.loads(out.decode('utf-8') or '{}')
+    if WP:
+        a = dict((k, v) for k, v in PJ.items() if k != '_doc')
+        b = dict((k, v) for k, v in WP.items() if k != '_doc')
+        check(canon(a) == canon(b), 'prompt hash: ai_prompts.json == ai.js PROMPTS')
+    sys.path.insert(0, NLIB)
+    import aigem
+    kodi = set(aigem.ASR_SCHEMA['items']['properties'])
+    web = set(PJ['asr_schema']['properties']['cues']['items']['properties'])
+    check(kodi <= web and {'s', 'e', 'spk', 'sg', 'to', 'tg', 'text', 'c'} <= kodi, 'Kodi ear cue fields %s within web %s' % (sorted(kodi), sorted(web)))
+    check(set(aigem.ASR_SCHEMA['items']['required']) == set(PJ['asr_schema']['properties']['cues']['items']['required']), 'ear required fields equal')
+except Exception as e:
+    bad.append('prompt twin check failed: %s' % e)
+
 # ---- 2. the rules: static, long enough to be cached, and with the format
 asc = sum(1 for ch in R.RULES if ord(ch) < 128)
 est = asc / 4.0 + (len(R.RULES) - asc) * 0.6   # conservative: Sonnet/Opus cache needs >= ~4096 tokens

@@ -125,6 +125,7 @@
          sv_subsites: 'אתרי כתוביות (Wizdom, YIFY ועוד)', sv_subsites_hint: 'מפעילים ומכבים כל אתר כתוביות בספרייה.',
          sv_srv: 'שרת כתוביות AI', sv_srv_hint: 'השרת במחשב הביתי (תמלול ותרגום). מהאתר הוא נגיש רק בכתובת https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'מפתח חינמי לחיפוש חכם, לתרגום תקצירים ולתרגום כתוביות.',
+         sv_keys_more: 'מפתחות נוספים - %s', sv_keys_more_hint: 'כשמכסת מפתח נגמרת (429) עוברים אוטומטית למפתח הבא, כך שהתרגום לא נעצר. נשמרים ומסונכרנים כמו המפתח הראשי, אף פעם לא בספריית התרגומים.', sv_keys_n: '%s מפתחות נוספים', sv_keys_none: 'אין מפתחות נוספים', sv_keys_add: 'הוספה', sv_keys_clear: 'מחיקת הנוספים', sv_keys_parked: '%s מושהים כרגע (מכסה)',
          sv_claude: 'Claude AI', sv_claude_hint: 'מפתח API של Anthropic (בתשלום לפי שימוש). מתרגם כתוביות בזמן אמת, תקצירים וחיפוש חכם - כמו Gemini, וכל אחד מהם גיבוי לשני. תרגום מהקול נשאר עם Gemini בלבד.', sv_ai_pick: 'ספק ה-AI', sv_ai_pick_hint: 'כששני המפתחות שמורים: מי מתרגם קודם. השני נכנס אוטומטית כשהראשון נכשל.', sv_ai_auto: 'אוטומטי (Gemini קודם)', sv_ai_gem: 'Gemini קודם', sv_ai_cl: 'Claude קודם', sv_cl_model: 'מודל Claude', sv_cl_opus: 'Opus - האיכות הטובה ביותר', sv_cl_sonnet: 'Sonnet - איזון', sv_cl_haiku: 'Haiku - המהיר והזול ביותר', sv_cl_auto: 'אוטומטי - Haiku בזמן אמת, Sonnet לקובץ שלם', sv_key_busy: 'המפתח תקין - השירות עמוס כרגע (%s)', sv_usage: 'החודש: %s טוקנים · כ-$%s · מטמון %s%', sv_budget: 'תקרת תקציב חודשית ל-Claude', sv_budget_off: 'כבויה', sv_budget_hint: 'ב-80% מהתקרה עוברים למודל המהיר, ב-100% רק לתרגום החינמי (לפי הערכת מונה השימוש בדפדפן הזה)', sv_usage_none: 'החודש: עוד לא היה שימוש ב-AI בדפדפן הזה', sv_cl_badkey: 'המפתח נדחה (401): לא תקין או בוטל',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'מפתח חינמי לקטלוג המלא בעברית. בלי מפתח הקטלוג פועל דרך Cinemeta.',
          sv_dm: 'Dailymotion', sv_dm_hint: 'סרטוני Dailymotion מתנגנים דרך הנגן הרשמי של Dailymotion, שדורש Player ID משלכם: היכנסו ל-Dailymotion Studio, פתחו את Players, צרו נגן והדביקו כאן את המזהה שלו (לדוגמה x8lr5; אפשר גם להדביק את קוד ההטמעה כולו). גם הפרסומות והמראה של הנגן נקבעים שם: אם החשבון שלכם מאפשר, כבו את הפרסומות בהגדרות הנגן. בלי מזהה, תוצאות Dailymotion נשארות תחת "הצג מוסתרים".', sv_dm_ph: 'Player ID, לדוגמה x8lr5', sv_dm_bad: 'זה לא נראה כמו Player ID של Dailymotion (אותיות וספרות בלבד, לדוגמה x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'כדי לנגן קישור של Dailymotion צריך להגדיר Player ID של Dailymotion בשורה Dailymotion שבדף הזה', sv_yt: 'YouTube', sv_yt_hint: 'מפתח YouTube Data API חינמי לחיפוש, לרשימות ערוצים ולשידורים חיים. ניגון עובד גם בלי.',
@@ -167,6 +168,7 @@
          sv_subsites: 'Subtitle sites (Wizdom, YIFY and more)', sv_subsites_hint: 'Each subtitle site is switched on and off in the Library.',
          sv_srv: 'AI subtitle server', sv_srv_hint: 'The server on the home PC (transcription and translation). From the site it is reachable only at an https address (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'A free key for smart search, plot translation and subtitle translation.',
+         sv_keys_more: 'More keys - %s', sv_keys_more_hint: 'When a key runs out of quota (429) the next key takes over by itself, so translation never stops. Kept and synced like the main key, never in the translation library.', sv_keys_n: '%s more keys', sv_keys_none: 'No extra keys', sv_keys_add: 'Add', sv_keys_clear: 'Delete the extra keys', sv_keys_parked: '%s paused right now (quota)',
          sv_claude: 'Claude AI', sv_claude_hint: 'An Anthropic API key (paid per use). Translates subtitles in real time, plots and smart search - like Gemini, each the backup of the other. Translating from the sound stays with Gemini only.', sv_ai_pick: 'AI provider', sv_ai_pick_hint: 'With both keys saved: which one translates first. The other takes over by itself when the first fails.', sv_ai_auto: 'Automatic (Gemini first)', sv_ai_gem: 'Gemini first', sv_ai_cl: 'Claude first', sv_cl_model: 'Claude model', sv_cl_opus: 'Opus - best quality', sv_cl_sonnet: 'Sonnet - balanced', sv_cl_haiku: 'Haiku - fastest and cheapest', sv_cl_auto: 'Automatic - Haiku in real time, Sonnet for whole files', sv_key_busy: 'The key works - the service is busy right now (%s)', sv_usage: 'This month: %s tokens · about $%s · cache %s%', sv_budget: 'Monthly Claude budget cap', sv_budget_off: 'Off', sv_budget_hint: 'At 80% of the cap the fast model is used, at 100% only the free translation (by the usage-meter estimate of this browser)', sv_usage_none: 'This month: no AI use in this browser yet', sv_cl_badkey: 'The key was refused (401): wrong or revoked',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'A free key for the full catalogue in your language. Without one the catalogue runs on Cinemeta.',
          sv_dm: 'Dailymotion', sv_dm_hint: 'Dailymotion videos play through the official Dailymotion player, which needs a Player ID of your own: sign in to Dailymotion Studio, open Players, create a player and paste its ID here (for example x8lr5; the whole embed code works too). The ads and the look of the player are set there as well: if your account allows it, turn the ads off in the player settings. Without an ID, Dailymotion results stay under "show hidden".', sv_dm_ph: 'Player ID, for example x8lr5', sv_dm_bad: 'This does not look like a Dailymotion Player ID (letters and digits only, for example x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'To play a Dailymotion link, set a Dailymotion Player ID in the Dailymotion row of this page', sv_yt: 'YouTube', sv_yt_hint: 'A free YouTube Data API key for search, channel lists and live broadcasts. Playing works without it.',
@@ -209,6 +211,7 @@
          sv_subsites: 'Сайты субтитров (Wizdom, YIFY и другие)', sv_subsites_hint: 'Каждый сайт субтитров включается и выключается в «Библиотеке».',
          sv_srv: 'Сервер ИИ-субтитров', sv_srv_hint: 'Сервер на домашнем ПК (расшифровка и перевод). С сайта он доступен только по адресу https (Tailscale Funnel / Cloudflare Tunnel).',
          sv_gem: 'Gemini AI', sv_gem_hint: 'Бесплатный ключ для умного поиска, перевода описаний и субтитров.',
+         sv_keys_more: 'Дополнительные ключи - %s', sv_keys_more_hint: 'Когда квота ключа исчерпана (429), сам включается следующий ключ, и перевод не останавливается. Хранятся и синхронизируются как основной ключ, никогда не попадают в библиотеку переводов.', sv_keys_n: 'Дополнительных ключей: %s', sv_keys_none: 'Нет дополнительных ключей', sv_keys_add: 'Добавить', sv_keys_clear: 'Удалить дополнительные', sv_keys_parked: 'Сейчас на паузе: %s (квота)',
          sv_claude: 'Claude AI', sv_claude_hint: 'API-ключ Anthropic (оплата за использование). Переводит субтитры в реальном времени, описания и умный поиск - как Gemini, и каждый страхует другого. Перевод по звуку остаётся только у Gemini.', sv_ai_pick: 'Провайдер ИИ', sv_ai_pick_hint: 'Когда сохранены оба ключа: кто переводит первым. Второй включается сам, если первый не справился.', sv_ai_auto: 'Автоматически (сначала Gemini)', sv_ai_gem: 'Сначала Gemini', sv_ai_cl: 'Сначала Claude', sv_cl_model: 'Модель Claude', sv_cl_opus: 'Opus - лучшее качество', sv_cl_sonnet: 'Sonnet - баланс', sv_cl_haiku: 'Haiku - самая быстрая и дешёвая', sv_cl_auto: 'Автоматически - Haiku в реальном времени, Sonnet для целого файла', sv_key_busy: 'Ключ работает - сервис сейчас занят (%s)', sv_usage: 'В этом месяце: %s токенов · около $%s · кэш %s%', sv_budget: 'Месячный лимит бюджета Claude', sv_budget_off: 'Выкл.', sv_budget_hint: 'При 80% лимита используется быстрая модель, при 100% только бесплатный перевод (по оценке счётчика этого браузера)', sv_usage_none: 'В этом месяце ИИ в этом браузере ещё не использовался', sv_cl_badkey: 'Ключ отклонён (401): неверный или отозван',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'Бесплатный ключ для полного каталога на вашем языке. Без ключа каталог работает через Cinemeta.',
          sv_dm: 'Dailymotion', sv_dm_hint: 'Видео Dailymotion идут через официальный плеер Dailymotion, которому нужен ваш собственный Player ID: войдите в Dailymotion Studio, откройте Players, создайте плеер и вставьте сюда его ID (например x8lr5; можно вставить и весь код встраивания). Реклама и вид плеера настраиваются там же: если ваш аккаунт позволяет, отключите рекламу в настройках плеера. Без ID результаты Dailymotion остаются в разделе «показать скрытые».', sv_dm_ph: 'Player ID, например x8lr5', sv_dm_bad: 'Это не похоже на Player ID Dailymotion (только буквы и цифры, например x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'Чтобы открыть ссылку Dailymotion, укажите Player ID Dailymotion в строке Dailymotion на этой странице', sv_yt: 'YouTube', sv_yt_hint: 'Бесплатный ключ YouTube Data API для поиска, списков каналов и прямых эфиров. Воспроизведение работает и без него.',
@@ -392,6 +395,38 @@
       run();                                     // a saved key is tested at once
     };
     r.acts.append(test, del, linkBtn('btn ghost', t('sv_get'), o.page));
+    paint();
+    return r;
+  }
+  // 7.0 (addendum Q): extra keys of a provider (setting '<kind>_keys', newline text; aikeys.js rotates through them).
+  // Like keyRow: a key is never drawn back - only how many there are, and how many are parked right now.
+  function keyListRow(o) {
+    const r = row(t('sv_keys_more').replace('%s', o.name), t('sv_keys_more_hint'));
+    const form = el('form', 'links');
+    const inp = el('input'); inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.dir = 'ltr'; inp.setAttribute('aria-label', t('sv_keys_more').replace('%s', o.name));
+    const add = el('button', 'btn ghost', t('sv_keys_add')); add.type = 'submit';
+    form.append(inp, add);
+    r.body.append(form);
+    const list = () => String(S.get(o.setting, '') || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+    const paint = () => {
+      const n = list().length, K = root.TNAiKeys;
+      const parked = K && K.status ? K.status(o.kind).filter((x) => x.parked).length : 0;
+      r.setState(n ? 'on' : 'off', n ? t('sv_keys_n').replace('%s', n) : t('sv_keys_none'));
+      r.say(parked ? t('sv_keys_parked').replace('%s', parked) : '');
+      del.hidden = !n;
+    };
+    const del = TN.button('btn ghost', t('sv_keys_clear'), () => { S.set(o.setting, ''); paint(); toast(t('sv_deleted')); });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = cleanKey(inp.value);
+      if (!v) return;
+      if (v.length < 20 || /^https?:/i.test(v)) return r.say(t('sv_bad_key'));
+      const cur = list();
+      if (cur.indexOf(v) < 0 && v !== sval(o.main)) cur.push(v);
+      S.set(o.setting, cur.slice(0, 11).join('\n')); inp.value = '';
+      paint(); toast(t('sv_saved'));
+    };
+    r.acts.append(del);
     paint();
     return r;
   }
@@ -746,6 +781,8 @@
     list = group('sv_g_ai');
     add(list, keyRow({name: t('sv_gem'), hint: t('sv_gem_hint'), setting: 'gemini_key', kind: 'gemini', page: PAGES.gemini, test: testers.gemini, synced: synced.gemini_key || ''}));
     add(list, keyRow({name: t('sv_claude'), hint: t('sv_claude_hint'), setting: 'claude_key', kind: 'claude', page: PAGES.claude, test: testers.claude, synced: synced.claude_key || ''}));
+    add(list, keyListRow({name: 'Gemini', setting: 'gemini_keys', main: 'gemini_key', kind: 'gemini'}));   // 7.0 (Q)
+    add(list, keyListRow({name: 'Claude', setting: 'claude_keys', main: 'claude_key', kind: 'claude'}));
     add(list, aiPickRow(synced));
     add(list, keyRow({name: t('sv_tmdb'), hint: t('sv_tmdb_hint'), setting: 'tmdb', kind: 'tmdb', page: PAGES.tmdb, test: testers.tmdb, synced: synced.tmdb_key || synced.tmdb_token || ''}));
     add(list, keyRow({name: t('sv_yt'), hint: t('sv_yt_hint'), setting: 'yt_key', kind: 'yt', page: PAGES.yt, test: testers.yt, synced: ''}));

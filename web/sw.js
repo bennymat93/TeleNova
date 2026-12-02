@@ -15,7 +15,9 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json',
                  // 6.7.5: start timing, the native-player shim and the YouTube / Dailymotion embed host (here, not in
                  // SHELL: addAll(SHELL) fails the whole install on one missing file)
-                 'perf.js', 'nativeplay.js', 'embedplay.js'];
+                 'perf.js', 'nativeplay.js', 'embedplay.js',
+                 // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
+                 'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.

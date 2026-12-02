@@ -413,6 +413,7 @@
     const box = $('iptv_box'), st = $('iptv_st'), acts = $('acts'), more = $('iptv_more');
     let v = $('iptv_v'), hls = null, timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
     let tick = null, obs = null;                           // (set below; a sheet may be closed before it finished opening)
+    let ai = null;                                          // V7.0: AI subtitles on live (TN.liveAi, app.js), one per video
     // 6.7.5: start timing (perf.js): every stage of a live start, from the press to the picture
     const PF = self.TNPerf || null;
     const perfId = PF ? PF.begin('live', {title: name, from: 'iptv'}) : '';
@@ -420,7 +421,7 @@
     const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, Object.assign({id: perfId}, x && typeof x === 'object' ? x : x == null ? {} : {x})); };
     const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
     pmark('open');
-    const me = {stop() { pend('closed'); alive = false; clearTimeout(timer); clearInterval(tick); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
+    const me = {stop() { pend('closed'); alive = false; if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
       try { if (obs) obs.disconnect(); } catch (e) {} document.removeEventListener('keydown', keys, true);
       try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {} }};
     playing = me;
@@ -525,6 +526,9 @@
       hls = null;
       box.innerHTML = '<video id="iptv_v" controls autoplay playsinline></video>';
       v = box.firstChild;
+      // a new stream = a new engine run: the old one stops at once (no leftover cues); the channel's own subtitle track wins
+      if (ai) { try { ai.stop(); } catch (e) {} ai = null; }
+      if (TN.liveAi) { try { const mv = v; ai = TN.liveAi({video: mv, hls: () => (v === mv ? hls : null), acts, name, titleId: 'live:' + (id || name), src: cands[at] ? cands[at].url : ''}); } catch (e) { ai = null; } }
     }
     function start(i) {
       if (!alive) return;
@@ -553,6 +557,7 @@
         if (!src) return failed();
         try { if (hls) hls.destroy(); } catch (e) {}
         hls = null;
+        if (ai) { try { ai.stop(); } catch (e) {} ai = null; }    // embedded YouTube live: its sound/captions are not reachable here
         box.innerHTML = `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(name)}"></iframe>`;
         v = null;
         say(t('iptv_why_yt'));
@@ -588,7 +593,7 @@
         if (!(Hls && Hls.isSupported())) return failed();
         const viaHelper = (useHelper) => {
           try { if (hls) hls.destroy(); } catch (e) {}
-          hls = new Hls(TN.hlsCfg(useHelper && H ? helperHls(Hls, H.url()) : {}));      // 5.1: tuned for weak connections (app.js)
+          hls = new Hls(TN.hlsCfg(Object.assign({}, TN.liveAiCfg ? TN.liveAiCfg() : {}, useHelper && H ? helperHls(Hls, H.url()) : {})));      // 5.1: tuned for weak connections (app.js)
           TN.hlsWatch(hls);
           let retried = false;
           hls.on(Hls.Events.ERROR, (ev, d) => {

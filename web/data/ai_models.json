@@ -1,5 +1,5 @@
 {
-  "_doc": "6.7.2: AI model lists for web/ai.js and the Kodi twins. Prices USD per million tokens, checked against the claude-api skill table (cached 2026-11-03): Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50 (prompts up to 100K). cache_read/cache_write are multipliers of the input price. An estimate only.",
+  "_doc": "6.7.2: AI model lists for web/ai.js and the Kodi twins. Prices USD per million tokens, checked against the claude-api skill table (cached 2026-11-03): Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50 (prompts up to 100K). cache_read/cache_write are multipliers of the input price. An estimate only. V7.0: cache_read 0.05 (design700 A5); Gemini prices not verified.",
   "claude": {
     "models": [
       "claude-opus-5-5",
@@ -22,7 +22,7 @@
         "out": 0.5
       }
     },
-    "cache_read": 0.1,
+    "cache_read": 0.05,
     "cache_write": 1.25
   },
   "gemini": {

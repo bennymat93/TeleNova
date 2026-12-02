@@ -1,0 +1,436 @@
+'use strict';
+// V7.0 (design700 D2-A, D3): the sound of a video, read AHEAD of the picture without playing it, for the subtitle engine
+// (subengine.js). The demux helpers moved here from aisubs.js (aisubs.js takes them from here).
+//
+// PUBLIC API (self.TNAudioFetch; require()-able in node):
+//   open(ctx, deps?) -> Promise<reader | null>     ctx = {src, kind: 'file'|'hls'|'live'|'embed', video?, hls?, nativeBuf?() -> s}
+//     reader = {how: 'hls' | 'mp4' | 'none', live: bool, duration: s | 0, why?: string,
+//               read(from, to, signal) -> Promise<{mime, bytes, start, dur} | null>,   seconds of the video's own clock
+//               edge() -> s (live: the newest second the playlist holds), close()}
+//     open() returns {how: 'none', why} when the source cannot be read here ('cors', 'encrypted', 'codec', 'mkv', 'embed')
+//   governor(video, nativeBuf?) -> {slots() -> 1..3, ahead() -> s}   C2: prefetch competes with playback; >= 30 s
+//                                  buffered ahead -> up to 3 requests, else 1 (Telegram /tgstream/: at most 2)
+//   pack(chunk) -> {mime, bytes}   C3: the original AAC as it is (never WAV except a short first chunk); Opus via
+//                                  WebCodecs is NOT done yet (needs an Ogg muxer) - reported, not claimed
+//   helpers: tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
+//            parseM3u8, mp4Index, coalesce
+(function (G) {
+  if (G.TNAudioFetch) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAudioFetch; return; }
+
+  // ------------------------------------------------------------ demux helpers (from aisubs.js, unchanged behaviour)
+  function tsAudio(buf) {
+    const d = new Uint8Array(buf);
+    let pmt = -1, apid = -1, kind = 0;
+    const parts = [];
+    let cur = null;
+    for (let off = 0; off + 188 <= d.length; off += 188) {
+      if (d[off] !== 0x47) { const n = d.indexOf(0x47, off + 1); if (n < 0) break; off = n - 188; continue; }
+      const pusi = (d[off + 1] & 0x40) !== 0, pid = ((d[off + 1] & 0x1f) << 8) | d[off + 2], afc = (d[off + 3] >> 4) & 3;
+      let p = off + 4;
+      if (afc === 2) continue;
+      if (afc === 3) p += 1 + d[p];
+      if (p >= off + 188) continue;
+      if (pid === 0 && pusi) { p += 1 + d[p]; pmt = ((d[p + 10] & 0x1f) << 8) | d[p + 11]; continue; }
+      if (pid === pmt && pusi && apid < 0) {
+        p += 1 + d[p];
+        const secLen = ((d[p + 1] & 0x0f) << 8) | d[p + 2], end = Math.min(p + 3 + secLen - 4, off + 188);
+        const piLen = ((d[p + 10] & 0x0f) << 8) | d[p + 11];
+        for (let q = p + 12 + piLen; q + 5 <= end;) {
+          const st = d[q], epid = ((d[q + 1] & 0x1f) << 8) | d[q + 2], esLen = ((d[q + 3] & 0x0f) << 8) | d[q + 4];
+          if ((st === 0x0f || st === 0x03 || st === 0x04 || st === 0x81 || st === 0x06) && apid < 0) { apid = epid; kind = st; }
+          q += 5 + esLen;
+        }
+        continue;
+      }
+      if (pid !== apid) continue;
+      if (pusi) {
+        if (d[p] === 0 && d[p + 1] === 0 && d[p + 2] === 1) p += 9 + d[p + 8];
+        cur = true;
+      }
+      if (cur && p < off + 188) parts.push(d.subarray(p, off + 188));
+    }
+    if (apid < 0) return {mime: '', why: 'noaudio'};
+    if (kind === 0x81 || kind === 0x06) return {mime: '', why: 'codec'};
+    return {mime: kind === 0x0f ? 'audio/aac' : 'audio/mp3', bytes: concat(parts)};
+  }
+  function packedAudio(buf) {
+    const d = new Uint8Array(buf);
+    let p = 0;
+    while (d[p] === 0x49 && d[p + 1] === 0x44 && d[p + 2] === 0x33) {
+      const size = ((d[p + 6] & 0x7f) << 21) | ((d[p + 7] & 0x7f) << 14) | ((d[p + 8] & 0x7f) << 7) | (d[p + 9] & 0x7f);
+      p += 10 + size;
+    }
+    if (d[p] === 0xff && (d[p + 1] & 0xf6) === 0xf0) return {mime: 'audio/aac', bytes: d.subarray(p)};
+    if (d[p] === 0xff && (d[p + 1] & 0xe0) === 0xe0) return {mime: 'audio/mp3', bytes: d.subarray(p)};
+    return null;
+  }
+  const concat = (list) => { let n = 0; for (const x of list) n += x.length; const o = new Uint8Array(n); let i = 0; for (const x of list) { o.set(x, i); i += x.length; } return o; };
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return G.btoa ? G.btoa(s) : Buffer.from(s, 'binary').toString('base64'); };
+  function wav(pcm) {
+    const out = new Uint8Array(44 + pcm.length * 2), v = new DataView(out.buffer);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, pcm[i] * 32767)), true);
+    return out;
+  }
+  function speechSegs(x, sr) {
+    const hop = Math.max(1, Math.round(sr * 0.02)), n = Math.floor(x.length / hop);
+    if (n < 5) return [];
+    const en = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let a = 0; for (let k = i * hop, z = k + hop; k < z; k++) a += x[k] * x[k]; en[i] = Math.sqrt(a / hop); }
+    const sorted = Float32Array.from(en).sort();
+    const floor = sorted[Math.floor(n * 0.15)], peak = sorted[Math.floor(n * 0.97)];
+    const thr = Math.max(floor * 2.5, floor + (peak - floor) * 0.12, 0.004);
+    const segs = [];
+    let on = -1, quiet = 0, loud = 0;
+    for (let i = 0; i < n; i++) {
+      if (en[i] > thr) { loud++; quiet = 0; if (on < 0 && loud >= 3) on = i - 2; }
+      else { loud = 0; if (on >= 0 && ++quiet >= 15) { segs.push({s: on * 0.02, e: (i - quiet + 1) * 0.02}); on = -1; quiet = 0; } }
+    }
+    if (on >= 0) segs.push({s: on * 0.02, e: n * 0.02});
+    return segs.filter((g) => g.e - g.s >= 0.12);
+  }
+  function silenceCut(segs, target, total) {
+    let best = -1, bestLen = 0;
+    const gaps = [];
+    for (let i = 0; i <= segs.length; i++) {
+      const a = i === 0 ? 0 : segs[i - 1].e, b = i === segs.length ? total : segs[i].s;
+      if (b > a) gaps.push({a, b});
+    }
+    for (const g of gaps) {
+      const mid = (g.a + g.b) / 2;
+      if (mid < target - 4 || mid > Math.min(total - 0.3, target + 1)) continue;
+      if (g.b - g.a > bestLen) { bestLen = g.b - g.a; best = mid; }
+    }
+    return best;
+  }
+  async function decodeMono(bytes, ac) {
+    ac = ac || G.__tnAiCtx;
+    if (!ac || !ac.decodeAudioData) return null;
+    try {
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const ab = await new Promise((ok, no) => { const p = ac.decodeAudioData(buf, ok, no); if (p && p.then) p.then(ok, no); });
+      const a = ab.getChannelData(0), b = ab.numberOfChannels > 1 ? ab.getChannelData(1) : a;
+      const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) out[i] = (a[i] + b[i]) / 2;
+      return {x: out, sr: ab.sampleRate};
+    } catch (e) { return null; }
+  }
+  function adtsFrames(d) {
+    const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const out = [];
+    let sr = 0;
+    for (let p = 0; p + 7 <= d.length;) {
+      if (d[p] !== 0xff || (d[p + 1] & 0xf6) !== 0xf0) { p++; continue; }
+      const len = ((d[p + 3] & 3) << 11) | (d[p + 4] << 3) | (d[p + 5] >> 5);
+      if (len < 7 || p + len > d.length) break;
+      if (!sr) sr = SR[(d[p + 2] >> 2) & 15] || 48000;
+      out.push({off: p, len});
+      p += len;
+    }
+    return {frames: out, dur: 1024 / (sr || 48000)};
+  }
+  // the speech segments of the clip move each line to where its words really are (D1 "snap to onsets")
+  function align(cues, segs, clipLen) {
+    const out = [];
+    for (const c of cues) {
+      let s = Math.max(0, c.s), e = Math.min(clipLen + 0.5, c.e);
+      if (segs.length) {
+        let bestS = null, bestE = null;
+        for (const g of segs) {
+          if (Math.abs(g.s - s) <= 1.2 && (bestS === null || Math.abs(g.s - s) < Math.abs(bestS - s))) bestS = g.s;
+          if (Math.abs(g.e - e) <= 1.2 && g.e > (bestS != null ? bestS : s) && (bestE === null || Math.abs(g.e - e) < Math.abs(bestE - e))) bestE = g.e;
+        }
+        const inSpeech = (t) => segs.some((g) => t >= g.s - 0.05 && t <= g.e + 0.05);
+        if (bestS == null && !inSpeech(s)) { const nx = segs.find((g) => g.s > s && g.s - s <= 2.5); if (nx) bestS = nx.s; }
+        if (bestE == null && !inSpeech(e)) { const pv = segs.filter((g) => g.e < e && e - g.e <= 2.5 && g.e > (bestS != null ? bestS : s)).pop(); if (pv) bestE = pv.e; }
+        if (bestS != null) s = bestS;
+        if (bestE != null) e = bestE + 0.15;
+      }
+      const need = Math.min(7, Math.max(1.0, String(c.t || '').replace(/\s+/g, ' ').length / 17));
+      if (e - s < need) e = s + need;
+      if (e - s > 7) e = s + 7;
+      out.push(Object.assign({}, c, {s, e}));
+    }
+    out.sort((a, b) => a.s - b.s);
+    for (let i = 0; i + 1 < out.length; i++) if (out[i].e > out[i + 1].s - 0.05) out[i].e = Math.max(out[i].s + 0.6, out[i + 1].s - 0.05);
+    return out;
+  }
+  // 7-byte ADTS header for one raw AAC frame (objType from the AudioSpecificConfig, 1 = Main, 2 = LC)
+  function adtsHeader(len, objType, freqIdx, chan) {
+    const n = len + 7;
+    return new Uint8Array([0xff, 0xf1, (((objType || 2) - 1) << 6) | ((freqIdx & 15) << 2) | ((chan >> 2) & 1),
+      ((chan & 3) << 6) | ((n >> 11) & 3), (n >> 3) & 0xff, ((n & 7) << 5) | 0x1f, 0xfc]);
+  }
+
+  // ------------------------------------------------------------ HLS: audio rendition or the lowest variant
+  function parseM3u8(text, base) {
+    const lines = String(text || '').split(/\r?\n/);
+    const abs = (u) => { try { return new URL(u, base).href; } catch (e) { return u; } };
+    const attr = (l) => { const o = {}; l.replace(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g, (m, k, v) => { o[k] = v.replace(/^"|"$/g, ''); return m; }); return o; };
+    if (lines.some((l) => l.startsWith('#EXT-X-STREAM-INF'))) {
+      const variants = [], audio = [];
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (l.startsWith('#EXT-X-MEDIA:')) { const a = attr(l); if (a.TYPE === 'AUDIO' && a.URI) audio.push({uri: abs(a.URI), group: a['GROUP-ID'], def: a.DEFAULT === 'YES', lang: a.LANGUAGE || ''}); }
+        if (l.startsWith('#EXT-X-STREAM-INF:')) {
+          const a = attr(l); let u = '';
+          for (let k = i + 1; k < lines.length; k++) { if (lines[k] && !lines[k].startsWith('#')) { u = lines[k].trim(); break; } }
+          if (u) variants.push({uri: abs(u), bw: Number(a.BANDWIDTH) || 0, audio: a.AUDIO || '', codecs: a.CODECS || ''});
+        }
+      }
+      return {master: true, variants, audio};
+    }
+    const segs = [];
+    let t = 0, dur = 0, seq = 0, map = null, key = '', ended = false;
+    for (const l of lines) {
+      if (l.startsWith('#EXT-X-MEDIA-SEQUENCE:')) seq = Number(l.split(':')[1]) || 0;
+      else if (l.startsWith('#EXTINF:')) dur = parseFloat(l.slice(8)) || 0;
+      else if (l.startsWith('#EXT-X-MAP:')) { const a = attr(l); map = a.URI ? abs(a.URI) : null; }
+      else if (l.startsWith('#EXT-X-KEY:')) { const a = attr(l); key = a.METHOD && a.METHOD !== 'NONE' ? a.METHOD : ''; }
+      else if (l.startsWith('#EXT-X-ENDLIST')) ended = true;
+      else if (l && !l.startsWith('#')) { segs.push({uri: abs(l.trim()), start: t, dur, sn: seq + segs.length, map, key}); t += dur; dur = 0; }
+    }
+    return {master: false, segs, total: t, ended};
+  }
+  // C2: the bandwidth governor - prefetch only while the picture's own buffer is healthy
+  function governor(video, nativeBuf, src) {
+    const ahead = () => {
+      try {
+        if (typeof nativeBuf === 'function') { const n = Number(nativeBuf()); if (isFinite(n)) return n; }
+        const b = video && video.buffered, t = (video && video.currentTime) || 0;
+        if (!b) return 60;
+        for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) > t) return b.end(i) - t;
+        return 0;
+      } catch (e) { return 60; }
+    };
+    const tg = /\/tgstream\//.test(String(src || ''));
+    return {ahead, slots: () => { const a = ahead(); return a >= 30 ? (tg ? 2 : 3) : 1; }};
+  }
+  // C3: what goes up - the original AAC / MP3 as it is (Opus re-encode not implemented: no Ogg muxer yet)
+  const pack = (chunk) => ({mime: chunk.mime, bytes: chunk.bytes});
+
+  async function getBuf(url, o) {
+    const r = await (o.fetch || G.fetch)(url, {credentials: 'omit', signal: o.signal, headers: o.range ? {Range: 'bytes=' + o.range[0] + '-' + o.range[1]} : undefined});
+    if (!r.ok && r.status !== 206) throw Object.assign(new Error('http ' + r.status), {status: r.status});
+    return {buf: new Uint8Array(await r.arrayBuffer()), r};
+  }
+  async function hlsReader(ctx, deps) {
+    const f = deps.fetch || G.fetch;
+    const txt = async (u) => { const r = await f(u, {credentials: 'omit'}); if (!r.ok) throw new Error('http ' + r.status); return r.text(); };
+    let url = ctx.src;
+    let pl = parseM3u8(await txt(url), url);
+    if (pl.master) {
+      const def = pl.audio.find((a) => a.def) || pl.audio[0];
+      if (def) url = def.uri;
+      else { const v = pl.variants.slice().sort((a, b) => a.bw - b.bw)[0]; if (!v) return {how: 'none', why: 'empty'}; url = v.uri; }
+      pl = parseM3u8(await txt(url), url);
+    }
+    if (pl.segs.some((s) => s.key)) return {how: 'none', why: 'encrypted'};
+    const live = !pl.ended;
+    // the video's own clock for live: hls.js keeps fragment.start per sn; same sn -> the offset between the two clocks
+    const shift = () => {
+      try {
+        const h = ctx.hls, lv = h && h.levels && h.levels[h.currentLevel >= 0 ? h.currentLevel : 0];
+        const fr = lv && lv.details && lv.details.fragments;
+        if (!fr || !fr.length) return 0;
+        for (const s of pl.segs) { const m = fr.find((x) => x.sn === s.sn); if (m) return m.start - s.start; }
+      } catch (e) { /* none */ }
+      return 0;
+    };
+    let off = live ? shift() : 0, refreshed = Date.now();
+    const inits = {};
+    const refresh = async () => {
+      if (!live || Date.now() - refreshed < 3000) return;
+      refreshed = Date.now();
+      try {
+        const old = pl.segs;
+        const np = parseM3u8(await txt(url), url);
+        // continue the time line by sn
+        const a = old.find((s) => s.sn === (np.segs[0] && np.segs[0].sn));
+        const base = a ? a.start : (old.length ? old[old.length - 1].start + old[old.length - 1].dur : 0);
+        let t = base;
+        for (const s of np.segs) { s.start = t; t += s.dur; }
+        pl = np;
+        off = shift() || off;
+      } catch (e) { /* the next refresh */ }
+    };
+    return {
+      how: 'hls', live, duration: live ? 0 : pl.total,
+      edge: () => { const l = pl.segs[pl.segs.length - 1]; return l ? l.start + l.dur + off : 0; },
+      async read(from, to, signal) {
+        await refresh();
+        const want = pl.segs.filter((s) => s.start + off + s.dur > from && s.start + off < to);
+        if (!want.length) return null;
+        const parts = [];
+        let mime = '';
+        for (const s of want) {
+          const {buf} = await getBuf(s.uri, {signal, fetch: f});
+          let got = buf[0] === 0x47 ? tsAudio(buf) : packedAudio(buf);
+          if (!got && s.map) {
+            if (!inits[s.map]) inits[s.map] = (await getBuf(s.map, {signal, fetch: f})).buf;
+            got = {mime: 'audio/mp4', bytes: concat([inits[s.map], buf])};
+            // fMP4 chunks are sent one by one (an init per chunk)
+            if (want.length > 1) { parts.push(got.bytes); mime = 'audio/mp4'; break; }
+          }
+          if (!got || !got.mime) return {mime: '', bytes: null, why: (got && got.why) || 'format', start: want[0].start + off, dur: 0};
+          if (mime && mime !== got.mime) break;
+          mime = got.mime; parts.push(got.bytes);
+        }
+        const lastSeg = want[Math.max(0, parts.length - 1)], start = want[0].start + off;
+        const end = lastSeg.start + off + lastSeg.dur;
+        return {mime, bytes: concat(parts), start, dur: end - start};
+      },
+      close() {}
+    };
+  }
+
+  // ------------------------------------------------------------ MP4: the audio sample table, coalesced byte ranges
+  const u32 = (d, p) => ((d[p] << 24) >>> 0) + (d[p + 1] << 16) + (d[p + 2] << 8) + d[p + 3];
+  const typ = (d, p) => String.fromCharCode(d[p], d[p + 1], d[p + 2], d[p + 3]);
+  function boxes(d, s, e) {
+    const out = [];
+    for (let p = s; p + 8 <= e;) {
+      let size = u32(d, p), hdr = 8;
+      if (size === 1) { size = u32(d, p + 8) * 4294967296 + u32(d, p + 12); hdr = 16; }
+      if (size === 0) size = e - p;
+      if (size < hdr) break;
+      out.push({type: typ(d, p + 4), s: p + hdr, e: Math.min(e, p + size), at: p, size});
+      p += size;
+    }
+    return out;
+  }
+  const child = (d, b, t) => boxes(d, b.s, b.e).find((x) => x.type === t);
+  // the moov bytes -> {timescale, samples: [{off, size, t, d}], asc: {obj, freq, chan}} of the first sound track
+  function mp4Index(d) {
+    const moov = boxes(d, 0, d.length).find((b) => b.type === 'moov');
+    if (!moov) return null;
+    for (const trak of boxes(d, moov.s, moov.e).filter((b) => b.type === 'trak')) {
+      const mdia = child(d, trak, 'mdia'); if (!mdia) continue;
+      const hdlr = child(d, mdia, 'hdlr'); if (!hdlr || typ(d, hdlr.s + 8) !== 'soun') continue;
+      const mdhd = child(d, mdia, 'mdhd'), minf = child(d, mdia, 'minf');
+      const stbl = minf && child(d, minf, 'stbl');
+      if (!mdhd || !stbl) continue;
+      const ts = (d[mdhd.s] === 1 ? u32(d, mdhd.s + 20) : u32(d, mdhd.s + 12)) || 1;
+      const stsd = child(d, stbl, 'stsd');
+      const entry = boxes(d, stsd.s + 8, stsd.e)[0];
+      if (!entry || entry.type !== 'mp4a') return {codec: entry ? entry.type : '?'};
+      // mp4a: 28 bytes of audio sample entry, then esds
+      const esds = boxes(d, entry.s + 28, entry.e).find((b) => b.type === 'esds');
+      let asc = {obj: 2, freq: 4, chan: 2};
+      if (esds) {
+        for (let p = esds.s + 4; p < esds.e - 2; p++) {
+          if (d[p] === 0x05) {                                 // DecoderSpecificInfo
+            let q = p + 1; while (d[q] & 0x80) q++; q++;
+            asc = {obj: d[q] >> 3, freq: ((d[q] & 7) << 1) | (d[q + 1] >> 7), chan: (d[q + 1] >> 3) & 15};
+            break;
+          }
+        }
+      }
+      const stts = child(d, stbl, 'stts'), stsz = child(d, stbl, 'stsz'), stsc = child(d, stbl, 'stsc');
+      const stco = child(d, stbl, 'stco'), co64 = child(d, stbl, 'co64');
+      const sizes = [];
+      const fixed = u32(d, stsz.s + 4), cnt = u32(d, stsz.s + 8);
+      for (let i = 0; i < cnt; i++) sizes.push(fixed || u32(d, stsz.s + 12 + i * 4));
+      const chunks = [];
+      if (stco) { const n = u32(d, stco.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, stco.s + 8 + i * 4)); }
+      else if (co64) { const n = u32(d, co64.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, co64.s + 8 + i * 8) * 4294967296 + u32(d, co64.s + 12 + i * 8)); }
+      const sc = []; { const n = u32(d, stsc.s + 4); for (let i = 0; i < n; i++) sc.push([u32(d, stsc.s + 8 + i * 12), u32(d, stsc.s + 12 + i * 12)]); }
+      const deltas = []; { const n = u32(d, stts.s + 4); for (let i = 0; i < n; i++) { const c = u32(d, stts.s + 8 + i * 8), dl = u32(d, stts.s + 12 + i * 8); for (let k = 0; k < c; k++) deltas.push(dl); } }
+      const samples = [];
+      let si = 0, t = 0;
+      for (let ci = 0; ci < chunks.length && si < sizes.length; ci++) {
+        let per = 0;
+        for (const [first, n] of sc) { if (first - 1 <= ci) per = n; else break; }
+        let off = chunks[ci];
+        for (let k = 0; k < per && si < sizes.length; k++, si++) {
+          const dl = deltas[si] || 1024;
+          samples.push({off, size: sizes[si], t: t / ts, d: dl / ts});
+          off += sizes[si]; t += dl;
+        }
+      }
+      return {timescale: ts, samples, asc, duration: t / ts};
+    }
+    return null;
+  }
+  // byte ranges of samples merged when the gap is <= 256 KB (D2-A)
+  function coalesce(samples, gap) {
+    gap = gap == null ? 262144 : gap;
+    const out = [];
+    for (const s of samples) {
+      const l = out[out.length - 1];
+      if (l && s.off - l.e <= gap && s.off >= l.s) { l.e = Math.max(l.e, s.off + s.size); l.items.push(s); }
+      else out.push({s: s.off, e: s.off + s.size, items: [s]});
+    }
+    return out;
+  }
+  async function mp4Reader(ctx, deps) {
+    const f = deps.fetch || G.fetch;
+    const url = ctx.src;
+    let head;
+    try { head = await getBuf(url, {range: [0, 65535], fetch: f}); } catch (e) { return {how: 'none', why: e && e.status ? 'http' : 'cors'}; }
+    const d0 = head.buf;
+    if (d0[0] === 0x1a && d0[1] === 0x45 && d0[2] === 0xdf && d0[3] === 0xa3) return {how: 'none', why: 'mkv'};   // MKV: not done yet (subprobe twin)
+    let total = 0;
+    try { const cr = head.r.headers.get('content-range'); total = cr ? Number(String(cr).split('/')[1]) || 0 : 0; } catch (e) { total = 0; }
+    // find moov: in the head, or at the offset the top-level boxes point to
+    let moovBytes = null;
+    let p = 0;
+    for (;;) {
+      if (p + 16 > d0.length && p >= d0.length) break;
+      let size, type;
+      if (p + 16 <= d0.length) { size = u32(d0, p); type = typ(d0, p + 4); if (size === 1) size = u32(d0, p + 8) * 4294967296 + u32(d0, p + 12); }
+      else {
+        const b = (await getBuf(url, {range: [p, p + 15], fetch: f})).buf; size = u32(b, 0); type = typ(b, 4);
+        if (size === 1) size = u32(b, 8) * 4294967296 + u32(b, 12);
+      }
+      if (!size || size < 8) break;
+      if (type === 'moov') {
+        moovBytes = p + size <= d0.length ? d0.subarray(p, p + size) : (await getBuf(url, {range: [p, p + size - 1], fetch: f})).buf;
+        break;
+      }
+      p += size;
+      if (total && p >= total) break;
+      if (p > 8e9) break;
+    }
+    if (!moovBytes) return {how: 'none', why: 'nomoov'};
+    const ix = mp4Index(moovBytes);
+    if (!ix || !ix.samples) return {how: 'none', why: 'codec'};
+    return {
+      how: 'mp4', live: false, duration: ix.duration, edge: () => ix.duration,
+      async read(from, to, signal) {
+        const want = ix.samples.filter((s) => s.t + s.d > from && s.t < to);
+        if (!want.length) return null;
+        const parts = [];
+        for (const rg of coalesce(want)) {
+          const {buf} = await getBuf(url, {range: [rg.s, rg.e - 1], signal, fetch: f});
+          for (const s of rg.items) {
+            const raw = buf.subarray(s.off - rg.s, s.off - rg.s + s.size);
+            parts.push(adtsHeader(raw.length, ix.asc.obj, ix.asc.freq, ix.asc.chan), raw);
+          }
+        }
+        const start = want[0].t, last = want[want.length - 1];
+        return {mime: 'audio/aac', bytes: concat(parts), start, dur: last.t + last.d - start, requests: coalesce(want).length};
+      },
+      close() {}
+    };
+  }
+
+  async function open(ctx, deps) {
+    deps = deps || {};
+    ctx = ctx || {};
+    if (ctx.kind === 'embed') return {how: 'none', why: 'embed'};
+    const src = String(ctx.src || '');
+    if (!src) return {how: 'none', why: 'nosrc'};
+    try {
+      if (ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src)) return await hlsReader(ctx, deps);
+      return await mp4Reader(ctx, deps);
+    } catch (e) { return {how: 'none', why: 'cors'}; }
+  }
+
+  const AF = {open, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
+    parseM3u8, mp4Index, coalesce};
+  G.TNAudioFetch = AF;
+  if (typeof module !== 'undefined' && module.exports) module.exports = AF;
+})(typeof self !== 'undefined' ? self : globalThis);

@@ -411,8 +411,19 @@
     const v = (AI() && AI().PROMPT_VER) || '';
     return v ? h + '-' + l + '-' + v : '';
   };
+  // V7.0 (design700 D2-A): the PC is no longer asked (it was up to ~36 s of waiting when it was off); the whole-file
+  // results live in this device's IndexedDB (aicache.js) and, through the translation library (TNLib), on the owner's
+  // Drive. The old PC GET/PUT stays only when the viewer typed a server address himself.
   async function sharedCache(method, key, lines) {
     if (!key) return null;
+    const C = G.TNAiCache;
+    if (C && C.getBlob) {
+      try {
+        if (method === 'PUT') await C.putBlob(key, lines);
+        else { const got = await C.getBlob(key); if (got) return got; }
+      } catch (e) { /* storage */ }
+    }
+    if (!srvUrl()) return null;
     try {
       const srv = await srvLookup(false);
       if (!srv || !srv.url) return null;
@@ -772,7 +783,8 @@
     q.imdb = await imdbOf(q);
     const lang = q.lang || prefLang();
     q.lang = lang;
-    const on = (n) => (TN ? TN.providerOn(n) : true) && (!SOURCES[n].enabled || SOURCES[n].enabled());
+    // V7.0 (design700 A12): the PC server is never awaited by default - subsrv only when the viewer typed its address
+    const on = (n) => (TN ? TN.providerOn(n) : true) && (!SOURCES[n].enabled || SOURCES[n].enabled()) && (n !== 'subsrv' || !!srvUrl());
     const errors = {};
     const lists = await Promise.all(Object.keys(SOURCES).filter(on).map((n) =>
       SOURCES[n].find(q).catch((e) => { errors[n] = errMsg(e); return []; })));
@@ -889,7 +901,8 @@
     const out = [];
     const mine = state.get(video);
     if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
-      hls.subtitleTracks.forEach((tr, i) => out.push({label: tr.name || tr.lang || 'Track ' + (i + 1), lang: String(tr.lang || '').slice(0, 2).toLowerCase(), embedded: true,
+      // V7.0 (design700 A14): 'iw' is Hebrew on the hls.js branch too (a built-in Hebrew track was missed)
+      hls.subtitleTracks.forEach((tr, i) => out.push({label: tr.name || tr.lang || 'Track ' + (i + 1), lang: String(tr.lang || '').slice(0, 2).toLowerCase().replace('iw', 'he'), embedded: true,
         on: hls.subtitleTrack === i && hls.subtitleDisplay !== false,
         select() { S.detach(video); hls.subtitleDisplay = true; hls.subtitleTrack = i; }}));
       return out;

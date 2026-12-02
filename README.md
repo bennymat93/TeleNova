@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-6.7.7.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-7.0.0.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,23 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 6.7.7 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 6.7.7 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.7 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 7.0.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 7.0.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.0 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 6.7.7 | This repository |
+| `repository.telenova` | 7.0.0 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 7.0.0 (2026-12-03) - V7.0: AI subtitles 2.0
+- **One AI engine on every device, no PC needed.** Web `web/subengine.js` (TNSubEngine) with `audiofetch.js` (reads only the audio of HLS / MP4 links), `aicache.js` (per-title cache), `tmlib.js` (translation library), `aikeys.js` (several keys per provider, rotation), `airesolve.js` (which subtitle source wins); Kodi twin `aieng.py` + `aiaudio.py`, `aigem.py`, `aikeys.py`, `ailib.py`, `aiwire.py`, `aipre.py`. The ASUS PC server is an optional booster only (`ai_pc_boost`).
+- **Gemini hears, both draft, Claude polishes:** Gemini transcribes with speakers and voice gender; the draft is asked from both providers at once (first valid answer wins); Sonnet for quality, Opus polish in idle time; free machine translation as a marked last resort that is upgraded when quota returns.
+- **No video stops:** a pre-roll of at most 15 s with a countdown card (percent, library share, Play now / Without AI); after that the translation stays ahead of the playhead; the engine never pauses or plays the video. A title seen before starts at once.
+- **Guardian:** per-model latency / failure learning, hedged requests, key parking, fast tier when the lead shrinks, watchdog, restart without losing work, a short recovery log in the AI panel.
+- **New UI:** an "AI" button in the player toolbar with a progress ring, AI panel (state, model, quality preset Fast / Balanced / Best, keys), a language window (target / source, auto-detect). Kodi: OSD "AI" button and panel.
+- **Live TV (web):** the channel plays 8-15 s behind the edge so subtitles are ready; "Back to live".
+- **Library:** local index (IndexedDB), exact use only in the same gender / register context, near matches as hints; synced to the owner's Google Drive hidden app folder (`drive.appdata`).
+- Tested with mock providers only (unit tests, an end-to-end simulation and a desktop Chromium run with local samples). Not verified with real keys, on Kodi, iOS or TV devices.
 
 ## TeleNova 6.7.5 (2026-12-02) - A faster player, more file types, everything plays inside the app
 

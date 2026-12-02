@@ -198,6 +198,126 @@ class Flow:
         except RuntimeError:
             pass
 
+    # ------------------------------------------------------------ V7.0: the on-device engine (aieng.py)
+    def _audio_fn(self, read, size, duration):
+        """-> audio(t0, t1) for the engine, or None when the device cannot read this source"""
+        from resources.lib import aiaudio
+        path = self.file.partition('|')[0]
+        if '.m3u8' in path.lower():
+            import requests
+
+            def get(u):
+                r = requests.get(u, timeout=20, headers={'User-Agent': 'TeleNova-ai'})
+                r.raise_for_status()
+                return r.content
+            return lambda a, b: aiaudio.hls_window(get, path, a, b)
+        if not read:
+            return None
+        return lambda a, b: aiaudio.extract(read, size, a, b, duration)
+
+    def device_ai(self, preroll=True):
+        """V7.0: AI subtitles made on this device -> 'done' | 'stopped' | 'off' | 'unreadable'.
+        Pre-roll card (aipre) at the start, then the engine fills the BN AI slot file as it goes."""
+        from resources.lib import aikeys, aieng, aiaudio, aipre, aistatus, aiwire
+        p, mon = self.p, monitor()
+        try:
+            duration = float(p.getTotalTime() or 0)
+            pos0 = float(p.getTime() or 0)
+        except RuntimeError:
+            return 'stopped'
+        read, size = (None, 0) if '.m3u8' in self.file.lower() else self._reader()
+        audio = self._audio_fn(read, size, duration)
+        if audio is None:
+            return 'unreadable'
+        try:                                   # one short read decides whether this device can send the audio
+            audio(pos0, pos0 + 4)
+        except aiaudio.Unsupported as e:
+            log('AI subs (device): %s' % e)
+            return 'unreadable'
+        except Exception as e:
+            log('AI subs (device): audio read failed: %s' % e, xbmc.LOGWARNING)
+            return 'unreadable'
+        keys = aikeys.from_settings(_ai_get)
+        deps = aiwire.build(keys, _ai_get('ai_quality') or 'balanced', PROFILE)
+        deps['wait'] = mon.waitForAbort
+        if not deps['asr']:
+            log('AI subs (device): no Gemini key - nothing can transcribe the audio')
+            return 'unreadable'
+        eng = aieng.Engine(deps)
+        self.p.engine = eng
+        tag = p.getVideoInfoTag()
+        title = '%s_s%se%s' % (tag.getUniqueID('tmdb') or tag.getIMDBNumber() or tag.getTVShowTitle() or tag.getTitle(),
+                               tag.getSeason(), tag.getEpisode())
+        dst = _ai_get('ai_dst_lang') or 'he'
+
+        def clock():
+            try:
+                return p.getTime() if self.alive() else pos0
+            except RuntimeError:
+                return pos0
+        eng.start({'clock': clock, 'src': self.file, 'kind': 'hls' if '.m3u8' in self.file.lower() else 'file',
+                   'lang': {'src': 'auto', 'dst': dst}, 'titleId': title, 'duration': duration,
+                   'hold': {'maxMs': 15000}, 'audio': audio, 'quality': _ai_get('ai_quality') or 'balanced',
+                   'paused': lambda: xbmc.getCondVisibility('Player.Paused')})
+        ai_status('translating', mode='ai', provider='device')
+        if preroll and not eng.ready():
+            # the pre-roll: paused at the resume point while the player buffers; play() at most once, at its end
+            pre = aipre.PreRoll(WIN, xbmc.executebuiltin, mon.waitForAbort, T)
+            paused_here = False
+            if not xbmc.getCondVisibility('Player.Paused'):
+                p.pause()
+                paused_here = True
+            pre.open(aipre.hold_secs(_ai_get('ai_strict_hold') == 'true', 15000))
+            while self.alive() and pre.left() > 0 and not eng.ready():
+                pre.update(eng.state())
+                act = pre.action()
+                if act == 'off':
+                    eng.stop()
+                    pre.close()
+                    if paused_here and self.same_video() and xbmc.getCondVisibility('Player.Paused'):
+                        p.pause()
+                    status('')
+                    return 'off'
+                if act == 'play' or mon.waitForAbort(0.25):
+                    break
+            pre.close()
+            if paused_here and self.same_video() and xbmc.getCondVisibility('Player.Paused'):
+                p.pause()                      # the only un-pause, and only of the video we paused
+        ai_dir = os.path.join(PROFILE, 'ai', 'dev')
+        os.makedirs(ai_dir, exist_ok=True)
+        written, sig = 0, None
+        try:
+            while self.alive() and not mon.abortRequested():
+                st = eng.state()
+                WIN.setProperty('NovaTV.AIEngine', json.dumps(dict(st, src='auto', dst=dst)))
+                cues = eng.cues()
+                now_sig = (len(cues), sum(c.get('level', 0) for c in cues))
+                if cues and now_sig != sig and (written == 0 or st['covered'] - written >= 60 or
+                                                 st['phase'] in ('refining', 'stopped')):
+                    srt_path = aistatus.slot_path(ai_dir, 'BN AI.%s.srt' % dst, WIN.getProperty('NovaTV.AILoaded'))
+                    os.makedirs(os.path.dirname(srt_path), exist_ok=True)
+                    with open(srt_path, 'w', encoding='utf-8') as f:
+                        f.write(eng.srt())
+                    WIN.setProperty('NovaTV.AISrt', srt_path)
+                    if not (WIN.getProperty('NovaTV.SubsChosen') == self.file and not self.forced):
+                        p.setSubtitles(srt_path)
+                        WIN.setProperty('NovaTV.AILoaded', srt_path)
+                        p.chosen = self.gen
+                        p.showSubtitles(True)
+                    written, sig = st['covered'], now_sig
+                if st['phase'] == 'error' and st.get('err') == 'asr_quota':
+                    ai_status('failed', err=T('ai_asrquota'))
+                else:
+                    ai_status('translating', pct=st['pct'], provider=(st.get('model') or '').split(':')[0], mode='ai')
+                if getattr(self.p, 'engine', None) is not eng:
+                    return 'stopped'               # language change / AI off: a new flow owns the engine
+                if mon.waitForAbort(3):
+                    break
+        finally:
+            eng.stop()
+            WIN.clearProperty('NovaTV.AIEngine')
+        return 'done'
+
     # ------------------------------------------------------------ 4.0: what the video really carries
     def _reader(self):
         """-> (read(offset, length) -> bytes, size) for the playing file, or (None, 0) when it cannot be read here"""
@@ -434,11 +554,14 @@ class Flow:
             # 2. is AI generation possible at all? one short check; without a reachable server nothing waits for it
             kind = p.getVideoInfoTag().getMediaType()
             server_ok = False
-            if use_ai and ai_possible:
+            # V7.0: the device itself makes the subtitles when it has keys; the PC is only an optional accelerator
+            device_ok = use_ai and _device_possible()
+            if use_ai and ai_possible and not device_ok:
                 server_ok = _server_up(base)
                 if not server_ok and not self.alive():
                     return
             # 3. the video is paused only when the AI server really answers and the viewer asked for it
+            # (the on-device engine has its own pre-roll card, aipre.py)
             if server_ok and kind in ('movie', 'episode') and ADDON.getSettingBool('ai_prepare'):
                 self.hold()
             # a human Hebrew subtitle (All_Subs) gets its chance while the video already plays
@@ -453,10 +576,22 @@ class Flow:
                 self.still_held()
             if not use_ai or not self.alive():
                 return
-            if not server_ok:
+            if not server_ok and not device_ok:
                 log('AI subs: %s' % ('stream of this box - the subtitle server cannot read it' if not ai_possible
                                      else 'subtitle server not reachable'))
                 return
+        if _device_possible() and (network or os.path.isfile(path)):
+            # the pre-roll card pauses only when it comes at the start (forced run); after the human-subtitle
+            # wait the video has played for a while, so the engine fills the slot without freezing the scene
+            res = self.device_ai(preroll=self.forced)
+            if res in ('done', 'stopped', 'off') or not self.alive():
+                return
+            # the device cannot read this audio (AC3/DTS, encrypted HLS ...): the PC only when it answers in 0.5 s
+            if res != 'unreadable' or not ai_possible or _ai_get('ai_pc_boost') == 'false' or not _server_up(base, 0.5):
+                if self.forced:
+                    self.fail(T('ai_noaudio') if res == 'unreadable' else T('ai_empty'), toast=not self.auto)
+                return
+            log('AI subs: the device cannot read the audio - the PC accelerator takes it')
         if not network:
             log('AI subs: not a network stream (%s)' % path[:60])
             if self.forced:
@@ -665,20 +800,42 @@ class Flow:
                 return
 
 
+def _ai_get(sid):
+    """V7.0: an AI setting - this add-on's own value, else the one web sync wrote to TeleScope (web/twins.js maps
+    the 7.0 AI ids to plugin.video.telescope)"""
+    v = ADDON.getSetting(sid)
+    if v:
+        return v
+    try:
+        import xbmcaddon
+        return xbmcaddon.Addon('plugin.video.telescope').getSetting(sid) or ''
+    except Exception:
+        return ''
+
+
+def _device_possible():
+    """V7.0: on-device AI subtitles are possible when AI is not off and a Gemini key exists (Claude alone cannot hear)"""
+    if (_ai_get('ai_mode') or 'auto') == 'off':
+        return False
+    from resources.lib import aikeys
+    keys = aikeys.from_settings(_ai_get)
+    return bool(keys['gemini'])                 # only Gemini transcribes; a Claude-only setup keeps the PC route
+
+
 _SERVER = {'at': 0.0, 'ok': False, 'base': ''}
 
 
-def _server_up(base):
-    """the AI subtitle server answers (1.5 s check, remembered for a minute; one LAN re-discovery when it does not)"""
+def _server_up(base, timeout=1.5):
+    """the AI subtitle server answers (1.5 s check (V7.0: 0.5 s when it is only an accelerator), remembered for a minute; one LAN re-discovery when it does not)"""
     import requests
     if _SERVER['base'] == base and time.time() - _SERVER['at'] < 60:
         return _SERVER['ok']
     ok = False
     try:
-        ok = requests.get(base + '/health', timeout=1.5).status_code == 200
+        ok = requests.get(base + '/health', timeout=timeout).status_code == 200
     except Exception:
         ok = False
-    if not ok and '127.0.0.1' not in base and 'localhost' not in base:
+    if not ok and timeout >= 1.5 and '127.0.0.1' not in base and 'localhost' not in base:
         try:
             discover_server()
             nb = ADDON.getSetting('sub_server').rstrip('/')
@@ -950,6 +1107,7 @@ class Player(xbmc.Player):
         self.file = ''
         self.active = False
         self.flow = None
+        self.engine = None                  # V7.0: the on-device AI engine of the playing video (aieng.Engine)
         self.chosen = 0         # gen whose subtitles were deliberately switched on
         self.lock = threading.Lock()
 
@@ -1262,6 +1420,14 @@ class Monitor(xbmc.Monitor):
     def onNotification(self, sender, method, data):
         if sender == 'plugin.video.nova' and method.endswith('ai_now'):
             threading.Thread(target=self.player.ai_now, daemon=True).start()
+        elif sender == 'plugin.video.nova' and (method.endswith('ai_lang') or method.endswith('ai_toggle')):
+            # V7.0: a new target language restarts at the current position (the old one stays cached); AI off stops
+            eng = getattr(self.player, 'engine', None)
+            self.player.engine = None
+            if eng is not None:
+                eng.stop()
+            if method.endswith('ai_lang') or (_ai_get('ai_mode') or 'auto') != 'off':
+                threading.Thread(target=self.player.ai_now, daemon=True).start()
 
 
 def main():

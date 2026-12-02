@@ -137,7 +137,9 @@
 				<label>$INFO[Player.Time] / $INFO[Player.Duration]</label><shadowcolor>80000000</shadowcolor>
 			</control>
 			<!-- the row -->
-			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="סנכרון"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="706"/><param name="right" value="702"/></include>
+			<!-- V7.0: the AI button (opens the AI panel directly; colour/label follow NovaTV.AIState) -->
+			<include content="BNText"><param name="id" value="707"/><param name="x" value="330"/><param name="w" value="100"/><param name="label" value="AI"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=ai_panel)"/><param name="left" value="706"/><param name="right" value="701"/></include>
+			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="סנכרון"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
 			<include content="BNText"><param name="id" value="702"/><param name="x" value="610"/><param name="w" value="160"/><param name="label" value="כתוביות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="601"/></include>
 			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="הקודם"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="702"/><param name="right" value="602"/></include>
 			<include content="BNIconBtn"><param name="id" value="602"/><param name="x" value="864"/><param name="icon" value="rewind"/><param name="label" value="הרצה אחורה"/><param name="action" value="PlayerControl(Rewind)"/><param name="left" value="601"/><param name="right" value="201"/></include>
@@ -169,7 +171,7 @@
 				<onleft>704</onleft><onright>706</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
 			<include content="BNLabel"><param name="id" value="705"/><param name="x" value="1586"/><param name="w" value="120"/><param name="label" value="מידע"/></include>
-			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="הגדרות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="701"/></include>
+			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="הגדרות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="707"/></include>
 		</control>
 	</include>
 
