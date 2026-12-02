@@ -114,4 +114,21 @@ eq([S.streamsOf({streams: {a: 1}}), S.streamsOf(null), S.streamsOf({}), S.stream
   yes(!S.tapTooSoon(5000, 1000), 'a clock that went back does not block taps');
   eq(S.TAP_GUARD_MS, 400);
 }
+// 6.7.4: the keys of the link list - two different links that have only a name are two rows; the same link twice is one
+{
+  const a = {group: 'ia', from: 'Internet Archive', label: 'Night of the Living Dead', size: 0, open() {}};
+  const b = {group: 'ia', from: 'Internet Archive', label: 'Night of the Living Dead', size: 0, open() {}};
+  const c = {group: 'ia', from: 'Internet Archive', label: 'Night of the Living Dead', size: 0, open() {}};
+  const [rows, keys] = S.frozenOrder([], [a, b, c]);
+  eq([rows.length, new Set(keys).size, rows[0] === a, rows[1] === b, rows[2] === c], [3, 3, true, true, true], 'three items with the same title: three rows, three keys');
+  eq([S.rowKey(a), S.rowKey(b), S.rowKey(c)], keys, 'the key stays on the row (the element, the link test and the focus find it again)');
+  const [rows2, keys2] = S.frozenOrder(keys, [c, b, a]);
+  eq([rows2[0] === a, rows2[1] === b, rows2[2] === c, keys2], [true, true, true, keys], 'the next redraw: every row keeps its key and its place');
+  const [rows3] = S.frozenOrder(keys, [a, a]);
+  eq(rows3.length, 1, 'the same row twice is one row');
+  const u1 = {url: 'https://h.example/a.mkv', label: 'x'}, u2 = {url: 'https://h.example/a.mkv', label: 'y'};
+  eq(S.frozenOrder([], [u1, u2])[0].length, 1, 'the same address from two sources is still one row');
+  const h1 = {hash: 'ABC', label: 'x'}, h2 = {hash: 'abc', label: 'y'};
+  eq(S.frozenOrder([], [h1, h2])[0].length, 1, 'the same torrent twice is still one row');
+}
 console.log('t_sources OK (' + n + ' checks)');

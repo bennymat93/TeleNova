@@ -153,9 +153,13 @@
 
   // ---- playing: the bar at the bottom (TN.playRadio as it is), lock-screen controls, the click the API asks for
   let current = '';                              // the station id playing now (marks its card)
+  // 6.7.4: the shell knows which station is in the bar (TN.radioId) and marks the cards itself, also after "stop" in
+  // the bar; an older shell without it keeps the mark made here
+  const playingId = () => (typeof TN.radioId === 'function' ? TN.radioId() : current);
   function markPlaying() {
+    if (typeof TN.radioId === 'function') return;
     document.querySelectorAll('.radio-card').forEach((c) => {
-      const on = c.dataset.id === current;
+      const on = !!current && c.dataset.id === current;
       c.classList.toggle('radio-on', on);
       if (on) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
     });
@@ -229,10 +233,8 @@
     if (document.getElementById('radio-style')) return;
     const s = document.createElement('style');
     s.id = 'radio-style';
-    s.textContent = '.radio-on{outline:2px solid var(--accent);outline-offset:2px}.radio-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}' +
-      '.radio-tiles a{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--panel);color:inherit;text-decoration:none;text-align:start}' +
-      '.radio-tiles a small{opacity:.7}.radio-tiles a:focus-visible{outline:2px solid var(--accent)}html.tv .radio-tiles a:focus{outline:4px solid var(--accent)}' +
-      '.radio-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.radio-tools input{flex:1 1 200px;min-width:0}';
+    // (6.7.4: the station cards and the country / style tiles are styled in style.css - .radio-grid, .radio-card, .radio-tiles)
+    s.textContent = '.radio-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.radio-tools input{flex:1 1 200px;min-width:0}';
     document.head.append(s);
   }
   const num = (n) => (TN.fmtNum ? TN.fmtNum(n) : Number(n || 0).toLocaleString());       // in the app's language
@@ -240,9 +242,16 @@
     const sub = [s.country, s.tags && String(s.tags).split(',')[0], Number(s.bitrate) > 0 ? t('radio_kbps', s.bitrate) : ''].filter(Boolean).join(' · ');
     // (6.5.1: mono - a station without a logo shows its initials on a coloured plate, not the app icon again)
     const c = TN.card(TN.httpsOnly(s.favicon) || 'icon.png', s.name, sub, () => play(s), 'square' + (s.http_only ? ' dim' : ''), s.http_only ? t('radio_b_http') : '', {mono: true});
-    c.classList.add('radio-card');
-    c.dataset.id = String(s.stationuuid || '');
-    if (c.dataset.id === current) { c.classList.add('radio-on'); c.setAttribute('aria-current', 'true'); }
+    // 6.7.4: a compact card (logo beside the name, as a live card's text block); the one playing shows "Playing now"
+    // with the equaliser in place of its details
+    if (typeof TN.radioMark === 'function') TN.radioMark(c, s.stationuuid);
+    else { c.classList.add('radio-card'); c.dataset.id = String(s.stationuuid || ''); }
+    const np = document.createElement('div');
+    np.className = 'np rnp';
+    np.textContent = t('radio_playing');
+    c.append(np);
+    const id = playingId();
+    if (id && c.dataset.id === id) { c.classList.add('radio-on'); c.setAttribute('aria-current', 'true'); }
     return c;
   }
   function row(label, items, cur, go) {
@@ -375,6 +384,7 @@
       view.append(tools);
     }
     const g = TN.section(title, data.items.length);
+    g.classList.add('radio-grid');
     const draw = () => {
       const q = filter ? filter.value.trim().toLowerCase() : '';
       g.innerHTML = '';

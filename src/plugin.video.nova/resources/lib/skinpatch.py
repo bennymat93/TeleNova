@@ -37,7 +37,12 @@ def apply(xml):
         LAST['ai_button'] = _AI_COUNT[0] - before if _AI_COUNT[0] >= before else 0
     LAST['menu'] = _menu_button(xml)
     LAST['bn_player'] = bn_player(xml)
-    return n + LAST['menu'] + LAST['bn_player']
+    try:                                    # 6.7.4: the AI subtitle status line on the player's OSD
+        LAST['ai_status'] = ai_status_label(xml)
+    except Exception:
+        LAST_ERRORS.append('ai_status')
+        LAST['ai_status'] = 0
+    return n + LAST['menu'] + LAST['bn_player'] + LAST['ai_status']
 
 
 LAST = {}               # 6.5.1: files changed by each step of the last apply() ({'depth': 2, ...})
@@ -211,6 +216,37 @@ def bn_player(xml):
             open(p, 'w', encoding='utf-8', newline='').write(t)
             n += 1
     return n
+
+
+AISTATE_MARK = '<!-- BN ai status v1 -->'
+AISTATE_PROP = 'Window(Home).Property(NovaTV.AISubsText)'
+AISTATE_XML = ('\t<control type="label"> ' + AISTATE_MARK + '\n'
+               '\t\t<description>BN AI subtitles: what the service is doing now (service.ai_status)</description>\n'
+               '\t\t<right>50</right>\n\t\t<top>140</top>\n\t\t<width>1100</width>\n\t\t<height>40</height>\n'
+               '\t\t<font>font27</font>\n\t\t<align>right</align>\n\t\t<aligny>center</aligny>\n'
+               '\t\t<textcolor>FFE8BE5A</textcolor>\n\t\t<shadowcolor>black</shadowcolor>\n'
+               '\t\t<label>AI  -  $INFO[' + AISTATE_PROP + ']</label>\n'
+               '\t\t<visible>!String.IsEmpty(' + AISTATE_PROP + ')</visible>\n'
+               '\t</control>\n\t')
+
+
+def ai_status_label(xml):
+    """6.7.4: the service writes one readable line about the AI subtitles of the playing video (contacting the
+    server / translating 35% / failed: reason) to Window(Home).Property(NovaTV.AISubsText); no skin file showed it.
+    One label at the window level of VideoOSD.xml - so every player style shows it - under the clock, only while
+    the line is not empty. Returns 1 when the file was changed (0 = already there / not this skin)."""
+    p = os.path.join(xml, 'VideoOSD.xml')
+    if not os.path.exists(p):
+        return 0
+    t = open(p, encoding='utf-8', newline='').read()
+    if AISTATE_MARK in t or 'NovaTV.AISubsText' in t:
+        return 0
+    i = t.rfind('</controls>')
+    if i < 0:
+        return 0
+    block = AISTATE_XML.replace('\n', '\r\n') if '\r\n' in t else AISTATE_XML
+    open(p, 'w', encoding='utf-8', newline='').write(t[:i] + block + t[i:])
+    return 1
 
 
 OSDINFO_MARK = '<!-- BN osdinfo v1 -->'

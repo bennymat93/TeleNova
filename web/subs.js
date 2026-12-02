@@ -469,7 +469,12 @@
       const ld = lead(p), tooSlow = msLine > 0 && ld !== Infinity && msLine * idx.length > ld * 500;   // 6.7.2: adaptive
       return {idx, fast: first || (slow && ld < 90) || tooSlow, first};
     }
+    // 6.7.4: a batch that failed (offline, a passing refusal) is asked again after 1, 2, 4 ... 30 s, not at once: a
+    // translate() that fails right away used to be called again without a pause, for as long as the video played
+    let fails = 0, holdUntil = 0, holdT = 0;
+    const retryMs = typeof o.retryMs === 'function' ? o.retryMs : (k) => Math.min(30000, 1000 * Math.pow(2, Math.max(0, k - 1)));
     function pump() {
+      if (!stopped && holdUntil && Date.now() < holdUntil) return;
       while (!stopped && (busy < MAXBUSY || (urgent && busy < MAXBUSY + 1))) {
         const b = pick();
         if (!b) { if (!firstOk && !busy) { firstOk = true; firstResolve(true); report({cached: calls === 0}); } return; }   // all there already (the cache)
@@ -491,6 +496,7 @@
         Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast, first: b.first,
           signal: fl.ctl ? fl.ctl.signal : undefined, onLine})).then((tr) => {
           if (stopped || (fl.ctl && fl.ctl.signal.aborted)) return;
+          fails = 0; holdUntil = 0; clearTimeout(holdT);
           b.idx.forEach((i, k) => {
             const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text;
             if (done[i] == null) doneN++;
@@ -506,6 +512,11 @@
           if (o.onError) o.onError(e);
           const hard = !!(e && HARD[e.code]);
           if (hard) { stopped = true; firstResolve(false); }
+          else {
+            const wait = Math.max(0, Number(retryMs(++fails, e)) || 0);
+            holdUntil = Date.now() + wait;
+            clearTimeout(holdT); holdT = setTimeout(() => { holdUntil = 0; pump(); }, wait);
+          }
           report({err: e, hard});
         }).then(() => { flights.delete(fl); b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
       }
@@ -523,11 +534,12 @@
         }
       }
       if (firstOk) { firstSent = false; urgent = true; }
+      holdUntil = 0;                                 // the viewer moved: one try now, the pause grows again if it fails
       pump();
       report({seek: true});
     };
     // a stopped run settles firstDone too (false; nothing happens when it already resolved): nobody waits for ever
-    const stop = () => { stopped = true; for (const fl of flights) if (fl.ctl) fl.ctl.abort(); firstResolve(false); };
+    const stop = () => { stopped = true; clearTimeout(holdT); for (const fl of flights) if (fl.ctl) fl.ctl.abort(); firstResolve(false); };
     return {tick: pump, seek, stop, done, firstDone, stats, lead: () => lead(posNow()), progress: () => ({done: doneN, total: cues.length}),
       get busy() { return busy; }, get msPerLine() { return msLine; }, get stopped() { return stopped; }};
   };

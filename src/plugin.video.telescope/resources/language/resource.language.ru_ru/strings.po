@@ -1035,3 +1035,15 @@ msgstr "другая серия"
 msgctxt "#30986"
 msgid "whole season pack"
 msgstr "сезон целиком"
+
+msgctxt "#30987"
+msgid "Link failed - trying link %d of %d"
+msgstr "Ссылка не открылась - пробую ссылку %d из %d"
+
+msgctxt "#30988"
+msgid "None of the %d links tried could be played"
+msgstr "Ни одна из %d опробованных ссылок не воспроизвелась"
+
+msgctxt "#30989"
+msgid "Kodi could not play it"
+msgstr "Kodi не смог воспроизвести"

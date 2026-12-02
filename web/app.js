@@ -743,8 +743,18 @@ const iaImg = (id) => `https://archive.org/services/img/${encodeURIComponent(id)
 const iaCard = (d) => card(iaImg(d.identifier), d.title, d.year || '', () => openArchive(d), '', '', {key: 'ia:' + d.identifier});
 const chCard = (c) => card(c.logo || '', chName(c), c.kodi_only ? X('kodi_only') : c.group, () => openChannel(c),
                            'wide logo' + (c.kodi_only ? ' dim' : ''), c.kodi_only ? 'KODI' : 'LIVE', {key: 'ch:' + (c.key || c.url)});
-const radioCard = (s) => card(httpsOnly(s.favicon) || '', String(s.name || '').trim(), [s.country, s.tags && s.tags.split(',')[0]].filter(Boolean).join(' · '),
-                               () => playRadio(s), 'square', '', {key: 'radio:' + s.stationuuid, mono: true});
+// 6.7.4: a station card carries its id (.radio-card[data-id]) and an equaliser mark; markRadio() lights the one playing
+const EQ_MARK = '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>';
+function radioMark(c, id) {
+  c.classList.add('radio-card');
+  c.dataset.id = String(id || '');
+  const im = c.querySelector('.img');
+  if (im && !im.querySelector('.eq')) im.insertAdjacentHTML('beforeend', EQ_MARK);
+  if (c.dataset.id && c.dataset.id === radioId()) { c.classList.add('radio-on'); c.setAttribute('aria-current', 'true'); }
+  return c;
+}
+const radioCard = (s) => radioMark(card(httpsOnly(s.favicon) || '', String(s.name || '').trim(), [s.country, s.tags && s.tags.split(',')[0]].filter(Boolean).join(' · '),
+                               () => playRadio(s), 'square', '', {key: 'radio:' + s.stationuuid, mono: true}), s.stationuuid);
 // a title that came from another device has no picture here: it is fetched once and remembered in this browser
 function lazyPoster(el, media, id) {
   tmdb(`/${media}/${id}`).then((d) => {
@@ -1096,7 +1106,20 @@ const audio = new Audio();
 audio.preload = 'none';
 let radioNow = null;
 const radioBar = $('#radiobar');
+const radioId = () => (radioNow && radioNow.stationuuid != null ? String(radioNow.stationuuid) : '');
+// the card of the station in the bar: .radio-on (+ .radio-paused while it is not sounding), on every list that shows it
+function markRadio() {
+  const id = radioId(), idle = !!id && (audio.paused || !!audio.error);
+  document.querySelectorAll('.radio-card').forEach((c) => {
+    const on = !!id && c.dataset.id === id;
+    c.classList.toggle('radio-on', on);
+    c.classList.toggle('radio-paused', on && idle);
+    if (on) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
+  });
+  emit('radio', id);
+}
 function radioState() {
+  markRadio();
   if (!radioNow || radioBar.hidden) return;
   const b = radioBar.querySelector('#rbplay'), sub = radioBar.querySelector('.rb-t span');
   const err = !!audio.error && !!audio.getAttribute('src');
@@ -1151,6 +1174,7 @@ function stopRadio() {
   radioBar.hidden = true;
   radioBar.classList.remove('wait');
   HTML.classList.remove('has-radio');
+  markRadio();
   if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; } catch (e) {} }
 }
 
@@ -1354,7 +1378,8 @@ function pageHome(arg, ctx) {
   const slot = document.createElement('div');
   root.append(slot);
   homeHero = null;
-  const put1 = (el) => { slot.replaceChildren(el); homeHero = el; };
+  // 6.7.4: on Home the hero is a banner card (.hero-home: inside the gutter, rounded, --e2); the TV keeps the full-width one
+  const put1 = (el) => { el.classList.add('hero-home'); slot.replaceChildren(el); homeHero = el; };
   if (cont.length) {
     const c = cont[0], h = c.entry, tg = SC.histTarget(h);
     const play = labelButton('btn', 'play', N('home_resume'), () => openHistory(h, tg));
@@ -1363,7 +1388,7 @@ function pageHome(arg, ctx) {
     put1(hero({kicker: N('home_continue'), title: String(h.label || ''), meta: [c.left ? N('home_left', SC.leftText(c.left)) : ''], text: typeof h.plot === 'string' ? h.plot : '',
                backdrop: fanartOf(h), poster: SC.picOf(h), actions: tv ? [] : [play, more]}));
   } else if (tmdbKey()) {
-    slot.innerHTML = '<div class="skelbox skelhero"></div>';
+    slot.innerHTML = '<div class="skelbox skelhero hero-home"></div>';
     tmdb('/trending/all/week').then((d) => {
       if (!ctx.current() || !slot.isConnected) return;
       const r = (d.results || []).find((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv'));
@@ -1619,7 +1644,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.7.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.7.4.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2472,7 +2497,7 @@ const TN = Object.freeze({
   back: () => goBack(),
   // catalogue
   tmdb, fetchT, tmdbLang, tmdbImg, hasTmdbKey: () => !!tmdbKey(),
-  openTitle, openArchive, openChannel, playRadio, stopRadio, archive, channels, stations, doSearch,
+  openTitle, openArchive, openChannel, playRadio, stopRadio, radioId, radioMark, archive, channels, stations, doSearch,
   noteHistory,
   // Telegram (tg.js is loaded on demand: TN.tg() -> window.TG)
   tg: () => loadTg(),

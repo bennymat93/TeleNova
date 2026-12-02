@@ -1035,3 +1035,15 @@ msgstr "פרק אחר"
 msgctxt "#30986"
 msgid "whole season pack"
 msgstr "חבילת עונה שלמה"
+
+msgctxt "#30987"
+msgid "Link failed - trying link %d of %d"
+msgstr "הקישור נכשל - מנסה קישור %d מתוך %d"
+
+msgctxt "#30988"
+msgid "None of the %d links tried could be played"
+msgstr "אף אחד מ-%d הקישורים שנוסו לא התנגן"
+
+msgctxt "#30989"
+msgid "Kodi could not play it"
+msgstr "Kodi לא הצליח לנגן אותו"

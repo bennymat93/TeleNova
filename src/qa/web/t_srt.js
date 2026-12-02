@@ -239,6 +239,32 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     await tick();
     const e2 = st2.find((x) => x.err);
     assert.ok(e2 && e2.err.code === 'rate' && e2.err.retryAfter === 30000 && e2.hard === false && st2[st2.length - 1].done > 0, 'the error is reported with its wait, later batches continue');
+    // 6.7.4: a batch that fails at once (offline) is asked again after a pause, not in a loop without one (the page
+    // froze: the loop ran in microtasks); a success ends the pause, a seek tries once at once
+    {
+      let n5 = 0, pos5 = 0;
+      const core5 = S._liveCore({cues, now: () => pos5, onError: () => {}, retryMs: () => 60,
+        translate: (lines) => (++n5 <= 6 ? Promise.reject(Object.assign(new Error('offline'), {code: 'network'})) : Promise.resolve(lines))});
+      core5.tick();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.ok(n5 === 2, 'two batches in flight failed and nothing was asked again yet: ' + n5);
+      core5.tick(); core5.tick();
+      await tick();
+      assert.ok(n5 === 2, 'timeupdate does not break the pause: ' + n5);
+      core5.seek();
+      await tick();
+      assert.ok(n5 > 2 && n5 <= 4, 'a seek tries once more at once: ' + n5);
+      assert.strictEqual(await core5.firstDone, true, 'the run goes on by itself after the pauses');
+      assert.ok(n5 >= 7 && n5 <= 12, 'a handful of calls, not thousands: ' + n5);
+      core5.stop();
+      let n6 = 0;
+      const core6 = S._liveCore({cues, now: () => 0, onError: () => {}, translate: () => { n6++; return Promise.reject(Object.assign(new Error('offline'), {code: 'network'})); }});
+      core6.tick();
+      await new Promise((r) => setTimeout(r, 150));
+      assert.ok(n6 === 2, 'the default pause starts at 1 s: ' + n6);
+      core6.stop();
+      assert.strictEqual(await core6.firstDone, false);
+    }
     for (const code of ['nokey', 'badkey', 'billing']) {
       const st3 = [];
       const core3 = S._liveCore({cues, now: () => 0, onState: (x) => st3.push(x), translate: () => Promise.reject(Object.assign(new Error(code), {code}))});

@@ -196,6 +196,70 @@
     await P.open({url: junk, mime: 'video/mp4', title: 'Bad file', alt: () => { alt++; }, autoAlt: true});
     ok(await until(() => alt === 2 && !rootEl(), 5000), 'D: a failed Real-Debrid link moves to the next one by itself');
     await sleep(300);
+    // ---------------------------------------------------------------- D2. 6.7.4: the next link inside the player (o.links)
+    {
+      const whys = [];
+      let gate = null, queue = [], alt2 = 0;
+      const mkLinks = (judge) => ({
+        next: async (why, opt) => {
+          whys.push(why);
+          const nx = queue.shift();
+          if (!nx) return null;
+          if (opt && opt.onTry) opt.onTry(nx.n, nx.of);
+          await sleep(350);
+          if (nx.wait) await new Promise((res) => { gate = res; });
+          return opt && opt.signal && opt.signal.aborted ? null : nx;
+        },
+        judge: judge || (() => ''), played() {}, more: () => false});
+      const breakIt = (vid) => { Object.defineProperty(vid, 'error', {get: () => ({code: 4}), configurable: true}); vid.dispatchEvent(new Event('error')); delete vid.error; };
+      queue = [{url: media, mime: 'audio/wav', n: 2, of: 3}];
+      const h2 = await P.open({url: junk, mime: 'video/mp4', title: 'Chain', back: () => {}, alt: () => { alt2++; }, autoAlt: true, links: mkLinks()});
+      const r2 = rootEl(), v2 = h2.video;
+      const sc = await until(() => cardEl() && /next link \(2\/3\)/.test(cardEl().textContent) && cardEl(), 8000);
+      ok(sc && byText(sc, /Cancel/) && /\(2\/3\)/.test(r2.querySelector('.pl-status').textContent), 'D2: a link that fails: "Moving to the next link (2/3)" with Cancel, in the card and the status line');
+      ok(await until(() => !v2.paused && v2.currentTime > 0.2 && !cardEl(), 6000) && rootEl() === r2 && alt2 === 0 && whys.join() === 'failed',
+        'D2: the next link plays in the same player (the list is not opened), the failed one is reported');
+      // a link that fails in the middle of the film: the next one starts at the same place
+      v2.currentTime = 50;
+      await until(() => v2.currentTime >= 50 && !v2.seeking, 3000);
+      queue = [{url: media, mime: 'audio/wav', n: 3, of: 3}];
+      breakIt(v2);
+      ok(await until(() => whys.length === 2 && !v2.paused && v2.currentTime >= 49.5 && v2.currentTime < 60 && !cardEl(), 8000) && rootEl() === r2, 'D2: a failure while it plays: the next link from the same position');
+      // cancel: the card of the failure, and no more moves by itself
+      queue = [{url: media, mime: 'audio/wav', n: 4, of: 5, wait: true}];
+      breakIt(v2);
+      const cc = await until(() => cardEl() && byText(cardEl(), /Cancel/), 6000);
+      ok(!!cc && await until(() => gate, 3000), 'D2: the move shows Cancel while the next link is checked');
+      byText(cardEl(), /Cancel/).click();
+      const ec2 = await until(() => cardEl() && byText(cardEl(), /Try again/) && cardEl(), 3000);
+      ok(ec2 && byText(ec2, /Next link/) && byText(ec2, /Another link/) && rootEl() === r2, 'D2: Cancel: the failure card with every way out, the player stays');
+      gate(); await sleep(500);
+      ok(v2.paused && cardEl() && byText(cardEl(), /Try again/), 'D2: the cancelled link does not start afterwards');
+      // (no built-in engine in this page, so "Try again" of this faked decode error fails again: a second failure)
+      queue = [{url: media, mime: 'audio/wav', n: 5, of: 5}];
+      byText(cardEl(), /Try again/).click();
+      await sleep(700);
+      ok(await until(() => cardEl() && byText(cardEl(), /Try again/), 6000) && whys.length === 3 && queue.length === 1 && rootEl() === r2, 'D2: after a cancel nothing moves by itself any more');
+      P.close(); await sleep(300);
+      // a stand-in video (far too short): the next link before it plays, from the resume point; no watched mark
+      const short = URL.createObjectURL(new Blob([wav(6)], {type: 'audio/wav'}));
+      store.player_resume = Object.assign({}, store.player_resume, {'movie:77': {t: 80, d: 200, at: Date.now()}});
+      whys.length = 0; queue = [{url: media, mime: 'audio/wav', n: 2, of: 2}];
+      let judged = 0;
+      const h3 = await P.open({url: short, mime: 'audio/wav', title: 'Stand-in', resumeKey: 'movie:77', back: () => {},
+        links: mkLinks((m) => { judged++; return m.duration < 30 ? 'placeholder' : ''; })});
+      const v3 = h3.video;
+      ok(await until(() => whys.join() === 'placeholder' && !v3.paused && v3.duration > 100 && v3.currentTime >= 79.5 && v3.currentTime < 95, 8000) && judged >= 2,
+        'D2: a stand-in video is replaced by the next link, which starts at the resume point');
+      ok(!P.watched('movie:77') && store.player_resume['movie:77'].d === 200 && store.player_resume['movie:77'].t < 190, 'D2: the stand-in video left no watched mark and no resume point of its own');
+      P.close(); await sleep(300);
+      // nothing left: the failure card as before
+      whys.length = 0; queue = [];
+      await P.open({url: junk, mime: 'video/mp4', title: 'Last', back: () => {}, alt: () => { alt2++; }, autoAlt: true, links: mkLinks()});
+      const lc = await until(() => cardEl() && byText(cardEl(), /Try again/) && cardEl(), 8000);
+      ok(lc && byText(lc, /Next link/) && whys.join() === 'failed' && alt2 === 0 && rootEl(), 'D2: no link left: the failure card (the list is not opened by itself)');
+      P.close(); await sleep(300);
+    }
     const dead = location.origin + '/web/no-such-file.mp4';
     await P.open({url: dead, title: 'Gone'});
     const dc = await until(cardEl);

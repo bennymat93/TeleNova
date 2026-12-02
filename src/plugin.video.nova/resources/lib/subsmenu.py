@@ -211,7 +211,10 @@ def show():
             aistatus.human_choice(home, now_file, AI_SHOWS, _show_title())
         if kind == 'ai':
             # the list stays open: the mark moves to the AI row at once and the row shows the live status
-            home.setProperty('NovaTV.AISubs', aistatus.pack('finding'))
+            finding = aistatus.pack('finding')
+            home.setProperty('NovaTV.AISubs', finding)
+            # the skin's status label reads the text twin: it must not keep the old failure while the retry starts
+            home.setProperty('NovaTV.AISubsText', aistatus.text(aistatus.parse(finding), ui_lang()))
             xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_now)')
             keep = i
         elif kind == 'search':

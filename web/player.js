@@ -18,6 +18,10 @@
 //   o.subs        [{label, lang, vtt | fetchVtt()}] subtitles that came with the video
 //   o.next        async () => next request or null (series): "Next episode" button, card and countdown
 //   o.back        () => the list of links ("Another link");  o.alt () => play the next link;  o.autoAlt: do that by itself
+//   o.links       6.7.4, from sources.js (linkChain): the next link inside this player, from the same position, when
+//                 the one that plays fails (an error, a stall, a stand-in video). {next(why, {signal, onTry(n, of)})
+//                 -> Promise<null | {url, tg, mime, size, bitrate, release, embeddedHe, n, of}>, judge({duration})
+//                 -> '' | why, played({duration}), more() -> rows are left that only the list can start}
 // Also: close(), resumeOf(key), saveResume(key, pos, dur), watched(key), vlcLink(url), kodiLink(url), clock(s).
 //
 // Subtitles go through subs.js (service 'subs'): the automatic flow at the start (track inside the file -> best human
@@ -140,7 +144,34 @@
     if (i < 0) i = SPEEDS.indexOf(1);
     return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))];
   }
-  const pure = {clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, vlcLink, kodiLink, intentLink, m3uText, shiftVtt, errorKind,
+  // 6.7.4: where the next link starts when the player moves on by itself: the position reached when the film really
+  // played; otherwise (nothing played yet, or what played was a stand-in video) the position this player was asked
+  // for - an earlier move or the resume point. x = {started, placeholder, pos, want}
+  function keepAt(x) {
+    x = x || {};
+    const pos = Number(x.pos) || 0, want = Number(x.want) || 0;
+    // zero: the viewer's last move was to the very start ("Start from beginning", replay): the position asked for is 0
+    return x.started && !x.placeholder && pos > 0 ? pos : (x.zero ? 0 : Math.max(0, want));
+  }
+  // 6.7.4: the failure may be this device's connection and not the link: nothing of the link answered (the link test
+  // could not reach it at all, or there was no test and the <video> / hls.js reported a network error). An HTTP
+  // answer of any kind (also 404), a stand-in video, or a host that is there without CORS is the link's own state.
+  // x = {code (MediaError), hls ('network' | 'media'), probe (the link test)}
+  function netDoubt(x) {
+    x = x || {};
+    const p = x.probe;
+    if (p) return p.ok === false && !p.status && !p.why;
+    return x.code === 2 || x.hls === 'network';
+  }
+  // 6.7.4: which subtitle ends with the link the player leaves: the AI that listens to that file (or a chain still
+  // looking for a way with its address) -> 'ai'; a track of the file itself -> 'emb'; a subtitle file that was
+  // attached stays -> ''. x = {busy (an AI chain in flight), source (of the attached track), embOn}
+  function subsBound(x) {
+    x = x || {};
+    if (x.busy || x.source === 'ai_audio') return 'ai';
+    return x.embOn ? 'emb' : '';
+  }
+  const pure = {keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, vlcLink, kodiLink, intentLink, m3uText, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -160,6 +191,7 @@
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
       pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
+      pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
       pl_kodi_how: 'ב-Kodi: העתיקו את הקישור והדביקו אותו ב"Play URL" של ממשק הדפדפן של Kodi, או שתפו אותו לאפליקציית Kore / Yatse. כותר מהקטלוג ממשיך ב-BN Stream שב-Kodi מאותה נקודה (נקודת ההמשך מסונכרנת).',
@@ -186,6 +218,7 @@
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
       pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
+      pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
       pl_kodi_how: 'In Kodi: copy the link and paste it into "Play URL" of Kodi\'s web interface, or share it to the Kore / Yatse app. A title from the catalogue continues in BN Stream on Kodi from the same point (the resume point is synced).',
@@ -212,6 +245,7 @@
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
       pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
+      pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
       pl_kodi_how: 'В Kodi: скопируйте ссылку и вставьте её в «Play URL» веб-интерфейса Kodi или отправьте в приложение Kore / Yatse. Фильм из каталога продолжится в BN Stream на Kodi с того же места (точка продолжения синхронизируется).',
@@ -470,6 +504,7 @@
       if (!d || s.live) return;
       s.userSeek = true;
       s.seekTo = Math.max(0, Math.min(d - 0.5, x));
+      s.zeroAsk = !(s.seekTo > 0);                    // 6.7.4: "from the beginning" is a position the viewer chose (keepAt)
       draw();
       clearTimeout(s.seekT);
       s.seekT = setTimeout(() => { if (!alive() || s.seekTo == null) return; const to = s.seekTo; s.seekTo = null; try { v.currentTime = to; } catch (e) { /* not seekable yet */ } }, quiet ? 0 : 260);
@@ -804,7 +839,10 @@
       s.failed = true;
       info = info || {};
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true;
-      const at = s.pos();
+      // 6.7.4: a link that never started has no position of its own: the one it was asked for (an earlier move, the
+      // resume point) - for the engine, the Retry button and the card after a cancelled move
+      const pos0 = s.pos();
+      const at = pos0 > 0 ? pos0 : keepAt({started: s.started, pos: 0, want: wantAt(), zero: s.zeroAsk});
       try { v.pause(); } catch (e) { /* nothing plays */ }
       let text = info.text || t('pl_fail'), sub = '';
       // 6.5.1: a Telegram stream whose part reads failed (or that got nothing at all) is a connection problem, not a
@@ -829,9 +867,35 @@
         if (!alive()) return;
         text = t(k.kind === 'dead' ? 'pl_err_dead' : k.kind === 'network' ? 'pl_err_net' : k.kind === 'codec' ? 'pl_err_codec' : 'pl_fail');
         sub = whyText(k.why);
-        // a Real-Debrid / cached link that failed before anything played: the next link by itself (router.play, 3 tries)
-        if (!s.started && o.autoAlt && o.alt) { flash(t('pl_next_try')); const a = o.alt; setTimeout(() => { if (alive()) leave(() => a()); }, 900); return; }
+        // 6.7.4: the next link inside the player, from the same place - also when the film had already started. Not
+        // while this device is offline (the link is not what failed then). The browser's own "online" stays true on a
+        // Wi-Fi without internet: when nothing of the link answered, the list is asked whether the internet is there
+        // (o.links.online) before the link is blamed and up to five good links are marked dead
+        let up = netUp();
+        if (up && netDoubt({code: info.code, hls: info.hls, probe}) && o.links && typeof o.links.online === 'function') {
+          say(t('pl_loading'));
+          try { up = (await o.links.online()) !== false; } catch (e) { up = true; }
+          if (!alive()) return;
+          say('');
+        }
+        if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
+        if (canSwitch()) {
+          const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
+          s.afterSwitch = () => errCard(kind, text, sub, at);
+          if (await switchLink('failed', keep)) return;
+          if (!alive()) return;
+        }
+        // a Real-Debrid / cached link that failed before anything played: the next link by itself (router.play, 3 tries);
+        // with o.links only for the rows the list has to start (a torrent Real-Debrid still fetches)
+        if (!s.started && o.autoAlt && o.alt && !s.linksOff && (!o.links || (typeof o.links.more === 'function' && o.links.more()))) {
+          flash(t('pl_next_try')); const a = o.alt; setTimeout(() => { if (alive()) leave(() => a()); }, 900); return;
+        }
       }
+      errCard(kind, text, sub, at);
+    }
+    function errCard(kind, text, sub, at) {
+      if (!alive()) return;
+      s.failed = true; spin.hidden = true;
       const buttons = [];
       const viaEngine = kind === 'media' && s.compatTried;
       if (kind === 'media' || kind === 'tg') buttons.push({label: t('pl_retry'), pri: !o.alt, act: () => {
@@ -847,6 +911,70 @@
       elsewhereButtons().forEach((b) => buttons.push(b));
       buttons.push({label: t('pl_close'), act: () => leave()});
       showCard({kind: 'error', text, sub, buttons});
+    }
+    // ---------- 6.7.4: the next link without leaving the player (o.links, see sources.js linkChain)
+    let swCtl = null;
+    const netUp = () => { try { return G.navigator.onLine !== false; } catch (e) { return true; } };
+    const canSwitch = () => !!(o.links && typeof o.links.next === 'function' && !s.linksDone && !s.linksOff && !s.live);
+    // the position this player was asked to start at: an earlier move, or the resume point
+    const wantAt = () => (s.swAt > 0 ? s.swAt : (rp && s.resumed ? rp.t : 0));
+    // the viewer said stop: no more moves by itself in this player; the card of the failure with every way out
+    function cancelSwitch() {
+      const c = swCtl;
+      if (!c) return;
+      swCtl = null; s.switching = false; s.linksDone = true; s.linksOff = true;
+      try { c.abort(); } catch (e) { /* done */ }
+      say(''); spin.hidden = true;
+      if (s.afterSwitch) s.afterSwitch(); else hideCard();
+    }
+    s.cleanup.push(() => { const c = swCtl; swCtl = null; if (c) { try { c.abort(); } catch (e) { /* done */ } } });
+    // -> true: handled (the next link starts, or the viewer cancelled and sees the card, or the player is gone);
+    //    false: no link is left - the caller shows its card
+    async function switchLink(why, at) {
+      if (!canSwitch() || s.switching) return false;
+      const ctl = new AbortController();
+      swCtl = ctl; s.switching = true; s.failed = true;
+      s.wdGen = (s.wdGen || 0) + 1;                   // the watchdog and the pending seeks of the failed link end here
+      if (s.netSet) { v.removeEventListener('loadedmetadata', s.netSet); s.netSet = null; s.netWait = false; }
+      subsUnbind();                                   // before the file and its hls object go
+      dropCompat();
+      if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
+      big.hidden = true; bigTxt.hidden = true; spin.hidden = false;
+      const tell = (x) => { if (!alive() || swCtl !== ctl) return; say(x); const p = s.cardKind === 'switch' ? card.querySelector('p') : null; if (p) p.textContent = x; };
+      showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
+      let nx = null;
+      try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(t('pl_switch', n, of))}); } catch (e) { nx = null; }
+      if (!alive() || swCtl !== ctl) return true;
+      swCtl = null; s.switching = false;
+      if (s.cardKind === 'switch') hideCard();
+      if (!nx || !(nx.url || nx.tg)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
+      const label = t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
+      flash(label); say(label);
+      // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
+      if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
+      s.failed = false; s.started = false; s.tgRetryNew = false; s.sniff = null; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
+      s.swAt = at > 0 ? at : 0;
+      if (s.swAt > 0) s.zeroAsk = false;
+      o.url = nx.url || ''; o.tg = nx.tg || null; o.mime = nx.mime || '';
+      if (nx.size != null) o.size = nx.size;
+      if (nx.bitrate != null) o.bitrate = nx.bitrate;
+      if (o.meta && nx.release) o.meta = Object.assign({}, o.meta, {release: nx.release, embeddedHe: !!nx.embeddedHe});
+      if (o.tg) openTg(); else start(o.url, o.mime, s.swAt);
+      return true;
+    }
+    // what plays is not the film (far too short for it): the next link before a second of it is shown
+    function phCheck() {
+      if (!canSwitch() || s.switching || s.failed || typeof o.links.judge !== 'function') return false;
+      const d = v.duration;
+      if (!(d > 0) || !isFinite(d)) return false;
+      let why = '';
+      try { why = o.links.judge({duration: d}) || ''; } catch (e) { why = ''; }
+      if (!why) return false;
+      const at = keepAt({started: s.started, placeholder: true, pos: s.pos(), want: s.swAt > 0 ? s.swAt : (rp ? rp.t : 0), zero: s.zeroAsk});
+      s.afterSwitch = () => errCard('media', t('pl_ph'), '', at);
+      switchLink(why, at).then((done) => { if (!done && alive() && s.afterSwitch) s.afterSwitch(); });
+      return true;
     }
     // it plays, but half of it: no picture (HEVC in a browser without it) or no sound (AC3 / DTS)
     let softDone = false;
@@ -1025,7 +1153,7 @@
         s.sniff = sn;
         s.url = h.url; s.mime = h.mime || ''; s.failed = false; s.compatTried = false; s.compatUrl = h.url;
         s.wdGen = (s.wdGen || 0) + 1;
-        if (!(await tryCompat(0)) && alive()) fail('media', {code: 4});
+        if (!(await tryCompat(s.swAt || 0)) && alive()) fail('media', {code: 4});
         return true;
       } catch (e) { return false; }
     }
@@ -1056,7 +1184,7 @@
         // a WebKit error, part 0 is read once (probe reads through the stream's cache)
         if (h.playable !== 'yes' && (await directCompat(h))) return;
         if (!alive()) return;
-        start(h.url, h.mime);
+        start(h.url, h.mime, s.swAt || 0);      // 6.7.4: a link the player moved to starts where the last one stopped
         // 6.2.1: added after start() and tied to its gen, so a compat / source switch never reports a foreign length
         if (typeof tgp.setDuration === 'function') {
           const gen = s.wdGen;
@@ -1077,6 +1205,7 @@
     let lastSave = 0, lastMs = 0, noted = false;
     on(v, 'loadedmetadata', () => {
       if (!alive()) return;
+      if (phCheck()) return;                          // 6.7.4: a stand-in video: no resume, no subtitles, the next link
       say(''); draw();
       if (rp && !s.resumed && total() && rp.t < total() * DONE) {
         s.resumed = true;
@@ -1085,9 +1214,14 @@
       }
       initSubs();
     });
-    on(v, 'durationchange', draw); on(v, 'progress', draw);
+    on(v, 'durationchange', () => { if (alive() && !phCheck()) draw(); }); on(v, 'progress', draw);
     on(v, 'timeupdate', () => {
-      if (!alive()) return;
+      if (!alive() || s.switching) return;
+      // 6.7.4: half a minute of real playing: sources.js remembers the link as a good one
+      if (s.started && !s.goodNoted && s.playT0 && Date.now() - s.playT0 > 30000 && !v.paused && !v.seeking && o.links && typeof o.links.played === 'function') {
+        s.goodNoted = true;
+        try { o.links.played({duration: total()}); } catch (e) { /* not kept */ }
+      }
       if (!s.dragging && s.seekTo == null) draw();
       const now = Date.now(), d = total();
       if (d && !s.live && now - lastSave > 5000 && s.started) { lastSave = now; saveResume(s.key, v.currentTime, d); }
@@ -1101,6 +1235,7 @@
     on(v, 'playing', () => {
       if (!alive()) return;
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true; s.started = true;
+      if (!s.playT0) s.playT0 = Date.now();
       drawPlay(); poke(); wake(true); mediaMeta();
       if (!noted) { noted = true; noteHistory(); }
     });
@@ -1134,7 +1269,7 @@
       fail('media', {code: v.error.code});
     });
     on(v, 'ended', () => {
-      if (!alive()) return;
+      if (!alive() || s.switching) return;
       drawPlay(); wake(false);
       if (total()) saveResume(s.key, total(), total());
       const autoNext = TN.settings.get('player_autonext', true) !== false;
@@ -1312,9 +1447,27 @@
       s.aiSeq++; s.aiBusy = false; s.subPrev = null;
       if (S) { S.aiClaim(v); if (S.aiState(v).phase !== 'idle') S.setAi(v, {phase: 'idle'}); }
     }
+    // 6.7.4: the player leaves this link (switchLink): the subtitles that belong to the file end with it - its own
+    // tracks, and the AI that listens to it (its run stops: no hidden copy of the old link keeps downloading). The
+    // next link then looks for its own (initSubs runs again; the AI again when it was on). An attached file stays.
+    function subsUnbind() {
+      if (!S || !s.subsInit) return;
+      let embOn = false, cur = null;
+      try { embOn = S.embedded(v, s.hls).some((x) => x.on); cur = S.current(v); } catch (e) { /* no tracks */ }
+      const b = subsBound({busy: s.aiBusy, source: cur && cur.source, embOn});
+      if (!b) return;
+      aiCancel();
+      if (S.cancelPending) { try { S.cancelPending(v); } catch (e) { /* nothing waits */ } }
+      try { S.off(v, s.hls); } catch (e) { /* gone */ }
+      s.subSel = {kind: 'off'}; s.lastPick = null; s.subPrev = null;
+      s.aiAgain = b === 'ai';
+      s.subsInit = false;
+      if (s.panelKind === 'subs') redraw();
+    }
     async function initSubs() {
       if (s.subsInit) return;
       s.subsInit = true;
+      const again = !!s.aiAgain; s.aiAgain = false;
       const sv = await subsSvc();
       if (!sv || !alive()) return;
       aiWatch(sv);
@@ -1334,7 +1487,8 @@
         if (emb) { if (alive()) flash(t('pl_subs_on', emb.label)); return; }
         // the viewer chose AI for this series: the next episode starts with it
         const sk = seriesKey();
-        if (sk && (TN.get('subs_ai_series', {}) || {})[sk] && s.subSel.kind === 'off') {
+        // 6.7.4: also when the AI was on for the link the player just left
+        if ((again || (sk && (TN.get('subs_ai_series', {}) || {})[sk])) && s.subSel.kind === 'off') {
           // aiNow raises aiSeq once at its start; any other move of the counters means the viewer chose something
           // meanwhile (off, another subtitle, AI by hand): that is not a failure, so the automatic flow stays away
           const want = s.aiSeq + 1, p0 = s.pickSeq;
@@ -1818,6 +1972,7 @@
       if (act === 'back') {
         e.preventDefault();
         if (inPanel) { if (s.panelKind === 'subset') openPanel('subs'); else closePanel(); return; }
+        if (s.cardKind === 'switch') { cancelSwitch(); return; }      // 6.7.4: Back stops the move to the next link
         if (s.cardKind && s.cardKind !== 'error' && s.cardKind !== 'end') { hideCard(); return; }
         if (tv && !wasHidden && !v.paused && !s.failed && s.cardKind !== 'end') { root.focus({preventScroll: true}); root.classList.add('pl-idle'); return; }
         leave();

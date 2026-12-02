@@ -84,6 +84,37 @@ for fn in ('Includes_VideoOsdBN.xml', 'Custom_1190_BNLiveBar.xml'):
     check(_parses(open(os.path.join(xml, fn), encoding='utf-8').read()), fn + ' parses')
 check(os.path.exists(os.path.join(tmp, 'media', 'bn', 'panel.png')), 'panel.png shipped to media/bn')
 
+# 6.7.4: the AI subtitle status line (NovaTV.AISubsText) is shown on the player's OSD, once, and the file still parses
+osd_path = os.path.join(xml, 'VideoOSD.xml')
+raw = open(osd_path, encoding='utf-8', newline='').read()
+if sp.AISTATE_MARK in raw:        # the installed skin already carries it: test on a copy without it
+    block = sp.AISTATE_XML.replace('\n', '\r\n') if '\r\n' in raw else sp.AISTATE_XML
+    check(raw.count(block) == 1, 'VideoOSD.xml: the installed status label is the one skinpatch writes')
+    raw = raw.replace(block, '')
+    open(osd_path, 'w', encoding='utf-8', newline='').write(raw)
+osd_found = len([x for x in chk.scan(xml) if x[0] == 'VideoOSD.xml'])
+check(sp.ai_status_label(xml) == 1, 'ai_status_label: VideoOSD.xml patched')
+osd3 = open(osd_path, encoding='utf-8', newline='').read()
+check(osd3.count(sp.AISTATE_MARK) == 1 and osd3.count('$INFO[Window(Home).Property(NovaTV.AISubsText)]') == 1,
+      'VideoOSD.xml: one label shows NovaTV.AISubsText')
+check('<visible>!String.IsEmpty(Window(Home).Property(NovaTV.AISubsText))</visible>' in osd3,
+      'VideoOSD.xml: the label is only there while a status exists')
+check(osd3.index('<controls>') < osd3.index(sp.AISTATE_MARK) < osd3.rindex('</controls>'),
+      'VideoOSD.xml: the label is inside <controls>')
+check(sp.ai_status_label(xml) == 0 and open(osd_path, encoding='utf-8', newline='').read() == osd3,
+      'ai_status_label idempotent')
+check(_parses(osd3) or not _parses(raw), 'VideoOSD.xml parses as well as before with the status label')
+# (the stock file is CRLF with a few bare LF from older patches: the label adds none of the other kind)
+check(('\r\n' in osd3) == ('\r\n' in raw) and
+      ('\r\n' not in raw or osd3.count('\n') - osd3.count('\r\n') == raw.count('\n') - raw.count('\r\n')),
+      'VideoOSD.xml: line endings kept')
+check(len([x for x in chk.scan(xml) if x[0] == 'VideoOSD.xml']) == osd_found, 'VideoOSD.xml: no new unbalanced condition')
+sp.bn_player(xml)
+check(open(osd_path, encoding='utf-8', newline='').read() == osd3, 'bn_player leaves the status label alone')
+empty = tempfile.mkdtemp()
+check(sp.ai_status_label(empty) == 0, 'ai_status_label: a skin without VideoOSD.xml is left alone')
+shutil.rmtree(empty, ignore_errors=True)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print('FAILED: %d' % len(bad) if bad else 'ALL OK')
 sys.exit(1 if bad else 0)

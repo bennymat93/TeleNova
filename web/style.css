@@ -926,3 +926,99 @@ html[data-shell="phone"] .hero .actions .btn:first-child,html[data-shell="phone"
 .actions>.btn,.links>.btn{width:auto}
 .card.radio-card .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-shell="tv"] .list.compact>.tile:focus,html[data-shell="tv"] .links.w-chips>*:focus{box-shadow:var(--glow);transform:scale(1.02);z-index:2}
+
+/* ===================== 6.7.4 UI part 2 leftovers ===================== */
+/* Home hero as a banner card: inside the gutter, rounded, lifted (the TV keeps its full-width hero that follows the focus) */
+html:not([data-shell="tv"]) .hero.hero-home,html:not([data-shell="tv"]) .skelbox.skelhero.hero-home{margin:var(--sp-3) 0 0;border-radius:var(--r-card)}
+html:not([data-shell="tv"]) .hero.hero-home{box-shadow:var(--e2);padding:var(--sp-5)}
+html[data-shell="desktop"] .hero.hero-home,html[data-shell="tablet"] .hero.hero-home,
+html[data-shell="desktop"] .skelbox.skelhero.hero-home,html[data-shell="tablet"] .skelbox.skelhero.hero-home{height:42vh;min-height:300px;max-height:400px;border-radius:var(--r-card)}
+html[data-shell="phone"] .hero.hero-home,html[data-shell="phone"] .skelbox.skelhero.hero-home{height:52vw;min-height:190px;max-height:46vh}
+html[data-shell="phone"] .hero.hero-home{padding:var(--sp-4)}
+html:not([data-shell="tv"]) .hero.hero-home.plain{height:auto;min-height:0;max-height:none;padding:var(--sp-5);background:var(--s1);border:1px solid var(--line);box-shadow:var(--e1)}
+html[data-shell="phone"] .hero.hero-home.plain{padding:var(--sp-4)}
+html:not([data-shell="tv"]) .hero.hero-home.plain::before{content:"";position:absolute;top:0;bottom:0;left:0;width:4px;background:var(--accent)}
+html[dir="rtl"]:not([data-shell="tv"]) .hero.hero-home.plain::before{left:auto;right:0}
+.hero.hero-home .hero-t{overflow-wrap:anywhere}
+.hero.hero-home .actions .btn{min-height:var(--ctl);border-radius:var(--r-ctl)}
+html[data-shell="desktop"] .hero.hero-home .hero-poster,html[data-shell="tablet"] .hero.hero-home .hero-poster{display:block;width:auto;height:calc(100% - 8px);max-height:240px;box-shadow:var(--e3)}
+html[data-shell="tablet"] .hero.hero-home .hero-poster{max-height:168px;margin-inline-end:var(--sp-4)}
+html[data-shell="tablet"] .hero.hero-home{height:38vh;max-height:340px}
+html[data-shell="desktop"] .hero.hero-home .hero-in,html[data-shell="tablet"] .hero.hero-home .hero-in{max-height:100%}
+
+/* tablet (768): rail labels - long Russian names ("Избранное", "Редактор источников") broke inside a word or lost their end */
+html[data-shell="tablet"] .rail-i{padding-left:1px;padding-right:1px}
+html[data-shell="tablet"] .rail-i span{font-size:10.5px;letter-spacing:-.03em;-webkit-line-clamp:3;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+
+/* radio: the equaliser mark of the station that plays (any station card), compact station cards on the radio page */
+.card .eq{display:none;position:absolute;right:6px;bottom:6px;z-index:1;align-items:flex-end;height:20px;padding:4px 5px;border-radius:6px;background:rgba(11,13,18,.8)}
+.card .eq i{display:block;width:3px;height:100%;margin:0 1px;border-radius:1px;background:#e2b13c;transform-origin:50% 100%;animation:eqbar .9s ease-in-out infinite alternate}
+.card .eq i:nth-child(2){animation-delay:-.3s}
+.card .eq i:nth-child(3){animation-delay:-.6s}
+@keyframes eqbar{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.radio-card.radio-on .eq{display:flex}
+.radio-card.radio-paused .eq i,html.lite .card .eq i{animation:none;transform:scaleY(.4)}
+.radio-card.radio-on .t{color:var(--accent-text)}
+.radio-card.radio-on .img{box-shadow:0 0 0 2px var(--accent),var(--e2)}
+.card .rnp{display:none}
+.radio-card.radio-on>.s:not(:last-child){display:none}
+.radio-card.radio-on>.rnp{display:block;color:var(--accent-text);font-weight:600}
+html[data-shell] .grid.radio-grid{grid-template-columns:repeat(auto-fill,minmax(232px,1fr));grid-gap:var(--sp-2);gap:var(--sp-2)}
+.radio-grid>.card.radio-card{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto;grid-column-gap:12px;column-gap:12px;align-content:center;align-items:center;min-height:64px;padding:7px 12px 7px 7px;
+  background:var(--s1);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e1);transition:border-color var(--t-fast),background var(--t-fast),transform var(--t-fast)}
+html[dir="rtl"] .radio-grid>.card.radio-card{padding:7px 7px 7px 12px}
+.radio-grid>.card.radio-card .img{grid-column:1;grid-row:1/3;width:48px;height:48px;aspect-ratio:auto;padding:5px;border-radius:var(--r-ctl);box-shadow:none!important;transform:none!important}
+.radio-grid>.card.radio-card .img::after{display:none}
+.radio-grid>.card.radio-card .img.noimg[data-mono]::before{font-size:var(--fs-3)}
+.radio-grid>.card.radio-card .t{grid-column:2;display:block;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radio-grid>.card.radio-card .s,.radio-grid>.card.radio-card .rnp{grid-column:2;margin:0}
+.radio-grid>.card.radio-card .s:empty{display:none}
+.radio-grid>.card.radio-card .badge{top:5px;left:auto;right:8px;font-size:11px;line-height:1.4;padding:0 5px}
+html[dir="rtl"] .radio-grid>.card.radio-card .badge{right:auto;left:8px}
+.radio-grid>.card.radio-card .badge~.t{padding-inline-end:40px}
+.radio-grid>.card.radio-card .eq{top:0;right:0;bottom:0;left:0;height:auto;padding:0;align-items:center;justify-content:center;border-radius:inherit;background:rgba(11,13,18,.72)}
+.radio-grid>.card.radio-card .eq i{height:18px}
+.radio-grid>.card.radio-card.radio-on{border-color:var(--accent);background:var(--s2)}
+.radio-grid>.card.radio-card.radio-on .img{box-shadow:none!important}
+@media (hover:hover){html[data-input="pointer"] .radio-grid>.card.radio-card:hover{border-color:var(--accent)}}
+html[data-shell="tv"] .grid.radio-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:1rem;gap:1rem}
+html[data-shell="tv"] .radio-grid>.card.radio-card{grid-template-columns:4rem minmax(0,1fr);column-gap:1rem;min-height:5.5rem;padding:.625rem 1rem}
+html[data-shell="tv"] .radio-grid>.card.radio-card .img{width:4rem;height:4rem;padding:.375rem}
+html[data-shell="tv"] .radio-grid>.card.radio-card .eq i{width:.25rem;height:1.75rem;margin:0 .125rem}
+html[data-shell="tv"] .radio-grid>.card.radio-card:focus{transform:scale(1.02);box-shadow:var(--glow);z-index:2}
+html.lite[data-shell="tv"] .radio-grid>.card.radio-card:focus{box-shadow:0 0 0 var(--focus-w) var(--focus)}
+/* radio: the "all countries" / "more styles" tiles (were styled from radio.js) */
+.radio-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-gap:var(--sp-2);gap:var(--sp-2);margin:var(--sp-3) 0}
+.radio-tiles a{display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:var(--ctl);padding:8px 12px;border-radius:var(--r-ctl);background:var(--s1);border:1px solid var(--line);box-shadow:var(--e1);color:inherit;text-decoration:none;text-align:start}
+.radio-tiles a b{font-size:var(--fs-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radio-tiles a small{color:var(--text3);font-size:var(--fs-1)}
+@media (hover:hover){html[data-input="pointer"] .radio-tiles a:hover{border-color:var(--accent)}}
+html[data-shell="tv"] .radio-tiles{grid-template-columns:repeat(5,minmax(0,1fr));grid-gap:1rem;gap:1rem}
+html[data-shell="tv"] .radio-tiles a{padding:.75rem 1rem}
+html[data-shell="tv"] .radio-tiles a:focus{transform:scale(1.02);box-shadow:var(--glow);z-index:2;position:relative}
+
+/* TV menus (the "More" page, Home sections, module menus built with .menu): compact rows - icon beside the name, four
+   equal columns, equal heights; the ring and the glow stay outside the tile */
+html[data-shell="tv"] .menu:not(.mainmenu){grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;grid-gap:1rem;gap:1rem;margin-top:.75rem}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;grid-column-gap:1rem;column-gap:1rem;align-content:center;align-items:center;justify-items:start;
+  text-align:start;min-height:6rem;padding:.75rem 1.25rem}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile .ic{grid-column:1;grid-row:1/3;width:3.5rem;height:3.5rem;margin:0;font-size:1.75rem}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile .ic .ico{width:1.75rem;height:1.75rem}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile b,html[data-shell="tv"] .menu:not(.mainmenu)>.tile small{grid-column:2;max-width:100%;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+html[data-shell="tv"] .menu:not(.mainmenu)>.tile b:last-child{grid-row:1/3}
+html[data-shell="tv"] .menuh{margin-top:2rem}
+html[data-shell="tv"] .zoomrow{padding:.75rem 1.25rem;border-radius:var(--r-card);margin-bottom:1rem}
+/* TV context menu and segmented switches: the focus ring is drawn inside the scrolling box / outside the pill, never clipped */
+html[data-shell="tv"] .popmenu{min-width:26rem;padding:.5rem}
+html[data-shell="tv"] .popmenu button,html[data-shell="tv"] .popmenu a{padding:0 1rem}
+html[data-shell="tv"] .popmenu button:focus,html[data-shell="tv"] .popmenu a:focus{outline-offset:calc(-1 * var(--focus-w));background:var(--s2)}
+html[data-shell="tv"] .popmenu .ico{width:1.75rem;height:1.75rem;margin-inline-end:1rem}
+html[data-shell="tv"] .seg{overflow:visible;flex-wrap:wrap;padding:.25rem}
+html[data-shell="tv"] .seg button{padding:0 1.25rem}
+html[data-shell="tv"] .seg button:focus{position:relative;z-index:1}
+/* TV settings: the rows use the width of the screen (was a 760 px column beside an empty half) */
+html[data-shell="tv"] .setgroup{max-width:none}
+html[data-shell="tv"] .setrow{min-height:5rem;padding:.75rem 1.5rem}
+html[data-shell="tv"] .setrow .lab{flex:1 1 28rem}
+@media (min-width:1024px){html[data-shell="tv"] .settings-2col{grid-template-columns:22rem minmax(0,1fr);grid-gap:2.5rem;gap:2.5rem}}

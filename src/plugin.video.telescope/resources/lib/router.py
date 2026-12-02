@@ -1609,29 +1609,117 @@ def play(p):
                 choice -= 1
             break
     want = {'season': target.get('season'), 'episode': target.get('episode')}
-    path = None
-    for k in range(choice, min(len(sources), choice + 4)):
-        s = sources[k]
+
+    def item(path):
+        li = common.make_listitem(title, path=path)
+        info = {'title': p.get('title'), 'year': target.get('year'),
+                'mediatype': 'movie' if p.get('type') == 'movie' else 'episode'}
+        if p.get('type') == 'tv':
+            info.update(tvshowtitle=p.get('title'), season=target['season'], episode=target['episode'])
+        common.set_video_info(li, info)
+        li.setContentLookup(False)
+        return li
+    _play_chain(sources, choice, want, item)
+
+
+class _StartWatch(xbmc.Player):
+    """what became of the link that was handed to Kodi: 'ok' (picture / sound started), 'error' (Kodi could not
+    play it), 'stopped' (it ended or the viewer stopped it before it started), '' (nothing known yet)"""
+
+    def __init__(self):
+        xbmc.Player.__init__(self)
+        self.state = ''
+
+    def onAVStarted(self):
+        self.state = 'ok'
+
+    def onPlayBackError(self):
+        self.state = 'error'
+
+    def onPlayBackStopped(self):
+        self.state = self.state or 'stopped'
+
+    def onPlayBackEnded(self):
+        self.state = self.state or 'stopped'
+
+
+START_WAIT = 45         # seconds a started link gets to say "playing" or "error"; silence = hands off
+STOP_GRACE = 3          # seconds a "stopped" waits for an "error" / "playing" that belongs to the same start
+STOP_GRACE_BUSY = 15    # the same when another video was playing: its stop is reported before the new link's fate
+
+
+def _play_chain(rows, at, want, item, watch_cls=None):
+    """6.7.4: rows[at] is played; a link that fails - Real-Debrid refuses it, the add-on answers with its stand-in
+    video (realdebrid.placeholder_why), Kodi reports a playback error - is followed by the next good row
+    (nextlink.py: at most 5 links for one press, each once, always forward in the list, so it cannot loop).
+    A notification says which link of how many is tried. A link the viewer stopped himself is never replaced."""
+    from . import nextlink
+    order = nextlink.chain(rows, at)
+
+    def open_row(s):
         if s.get('backend') != 'rd':
-            path = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
-            break
-        try:
-            path = _rd_resolve(s, want)
-            break
-        except rpc.RPCError as exc:           # 3.3.4: the next source is tried, the viewer only sees a notice
-            common.log('rd: %s failed: %s' % (s.get('file'), exc))
-            common.notify('%s - %s' % (L(30172), common.scrub(exc)[:80]))
-            if k + 1 >= len(sources):
-                return _resolve_fail()
+            return s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
+        return _rd_resolve(s, want)
+
+    def note(n, total, exc):
+        why = common.scrub(exc)[:60]
+        common.log('play: link failed (%s) - trying link %d of %d' % (why, n, total))
+        common.notify('%s%s' % (Lf(30987, n, total), (' - ' + why) if why else ''))
+
+    def gave_up(failed):
+        why = common.scrub(failed[-1])[:60] if failed else ''
+        if len(order) > 1:
+            common.notify('%s%s' % (Lf(30988, len(order)), (' - ' + why) if why else ''))
+        elif why:
+            common.notify(why)
+
+    path, pos, failed = nextlink.walk(rows, order, open_row, note, errors=(rpc.RPCError, KeyError, TypeError))
     if not path:
+        gave_up(failed)
         return _resolve_fail()
-    li = common.make_listitem(title, path=path)
-    info = {'title': p.get('title'), 'year': target.get('year'), 'mediatype': 'movie' if p.get('type') == 'movie' else 'episode'}
-    if p.get('type') == 'tv':
-        info.update(tvshowtitle=p.get('title'), season=target['season'], episode=target['episode'])
-    common.set_video_info(li, info)
-    li.setContentLookup(False)
-    xbmcplugin.setResolvedUrl(HANDLE, True, li)
+    watch = None
+    if pos + 1 < len(order):
+        try:
+            watch = (watch_cls or _StartWatch)()         # made before Kodi gets the link: no event is missed
+        except Exception:
+            watch = None
+    grace = STOP_GRACE
+    if watch is not None:
+        try:
+            if watch.isPlaying():
+                grace = STOP_GRACE_BUSY
+        except Exception:
+            pass
+    xbmcplugin.setResolvedUrl(HANDLE, True, item(path))
+    if watch is None:
+        return
+    mon = xbmc.Monitor()
+    while True:
+        end_at = time.time() + START_WAIT
+        stop_at = None
+        while time.time() < end_at:
+            state = watch.state
+            if state in ('ok', 'error'):
+                break
+            if state:               # 'stopped' may be the video before, or the tail of the link that just failed:
+                if stop_at is None:         # it only counts when no error / start follows it shortly
+                    stop_at = time.time() + grace
+                elif time.time() >= stop_at:
+                    break
+            if mon.waitForAbort(0.25):
+                return
+        if watch.state != 'error':
+            return                  # it plays, the viewer stopped it, or nothing is known: nothing is replaced
+        if pos + 1 >= len(order):
+            return gave_up([L(30989)])      # the last link of the chain failed inside Kodi too
+        grace = STOP_GRACE
+        note(pos + 2, len(order), L(30989))
+        path, pos, failed = nextlink.walk(rows, order, open_row, note, start=pos + 1,
+                                          errors=(rpc.RPCError, KeyError, TypeError))
+        if not path:
+            return gave_up(failed)
+        watch.state = ''
+        watch.play(path, item(path))
 
 
 HIDDEN_WHY = {'needrd': 30978, 'notcached': 30979, 'seeds': 30980, 'trailer': 30981, 'sample': 30982, 'junk': 30983,
@@ -1689,19 +1777,40 @@ def _rd_resolve(s, want=None):
         dlg.close()
 
 
+def _job_rows(job_id):
+    """the finished list a hub row came from (the service keeps a search for an hour); [] when it is gone"""
+    if not job_id:
+        return []
+    try:
+        st = rpc.call('find_status', job=job_id, timeout=10)
+    except rpc.RPCError:
+        return []
+    return (st.get('result') or []) if st.get('done') else []
+
+
 def playrd(p):
-    """Real-Debrid item of the embedding listing: resolved when it is played."""
+    """Real-Debrid item of the embedding listing: resolved when it is played.
+    6.7.4: the row knows the search it came from (job) - when its link fails, the next good rows of that list are
+    tried (_play_chain); without the list it is this one link, as before."""
     try:
         s = json.loads(p.get('s') or '{}')
         want = {'season': int(p['season']) if p.get('season') else None,
                 'episode': int(p['episode']) if p.get('episode') else None}
-        path = _rd_resolve(s, want)
-    except (rpc.RPCError, ValueError, KeyError) as exc:
+    except (ValueError, KeyError) as exc:
         common.notify('%s - %s' % (L(30172), common.scrub(exc)[:80]))
         return _resolve_fail()
-    li = common.make_listitem(p.get('name') or 'Real-Debrid', path=path)
-    li.setContentLookup(False)
-    xbmcplugin.setResolvedUrl(HANDLE, True, li)
+    s = dict(s, backend='rd')
+    from . import nextlink
+    rows = _job_rows(p.get('job'))
+    at = nextlink.find(rows, s)
+    if at < 0:
+        rows, at = [s], 0
+
+    def item(path):
+        li = common.make_listitem(p.get('name') or 'Real-Debrid', path=path)
+        li.setContentLookup(False)
+        return li
+    _play_chain(rows, at, want, item)
 
 
 def _rpc_fail_play(exc):
@@ -1808,7 +1917,8 @@ def hub(p):
             for s in res:
                 if s.get('backend') == 'rd':
                     path = url(mode='playrd', s={'url': s.get('url'), 'rd': s.get('rd'), 'file': s.get('file')},
-                               name=s.get('file') or '', season=target.get('season'), episode=target.get('episode'))
+                               name=s.get('file') or '', season=target.get('season'), episode=target.get('episode'),
+                               job=job)       # 6.7.4: a failed link is followed by the next row of this list
                 else:
                     path = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
                 label = _plain_label(s, title or s.get('file') or '')

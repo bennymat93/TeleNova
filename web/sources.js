@@ -346,7 +346,19 @@
   // finger), new rows are added after them in their ranked order; rows that left the list leave. -> [rows, keys]
   function frozenOrder(prevKeys, rows) {
     const byKey = new Map();
-    for (const r of rows) { const k = rowKey(r); if (!byKey.has(k)) byKey.set(k, r); }
+    for (const r of rows) {
+      let k = rowKey(r);
+      // 6.7.4: two different links that have only a name (two archive.org items with the same title) used to share one
+      // key, and the second one never reached the screen. It gets a key of its own (kept on the row); the same
+      // address or torrent twice is still one row
+      if (byKey.has(k) && byKey.get(k) !== r && k.slice(0, 2) === 'l:') {
+        let i = 2;
+        while (byKey.has(k + '#' + i) && byKey.get(k + '#' + i) !== r) i++;
+        k = k + '#' + i;
+        try { r.key = k; } catch (e) { /* a frozen row keeps the shared key */ }
+      }
+      if (!byKey.has(k)) byKey.set(k, r);
+    }
     const out = [], keys = [];
     for (const k of prevKeys || []) if (byKey.has(k)) { out.push(byKey.get(k)); keys.push(k); byKey.delete(k); }
     for (const [k, r] of byKey) { out.push(r); keys.push(k); }
@@ -602,7 +614,70 @@
     const out = rows.filter((r) => { if (r.group !== 'yt' && !r.yt) return true; if (n < (keep || 2)) { n++; return true; } more++; return false; });
     return [out, more];
   }
-  const pure = {placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  // ------------------------------------------------------------ 6.7.4: the next link inside the player
+  // The player keeps its window and asks for the next link when the one it plays fails (an error, a stall, a stand-in
+  // video). The contract between sources.js and player.js (o.links of player.open):
+  //   next(why, {signal, onTry(n, of)}) -> Promise<null | {url, tg, mime, size, bitrate, release, embeddedHe, n, of}>
+  //       why ('failed' | 'placeholder' | 'tiny' | '') is noted against the link that plays now; null = nothing left
+  //   judge({duration}) -> '' | 'placeholder' | 'tiny'   what plays now is not the film (asked once the length is known)
+  //   played({duration})                                 it really plays: remembered as a good link
+  //   more() -> boolean                                  rows are left that only the list can start (Real-Debrid torrents)
+  // linkChain is the part without a page: o = {first: the row that plays, rows: the candidates in order, used: links
+  // tried before this one, max (5 links in all), resolve(row, signal) -> Promise<{...source} | {bad: why}>,
+  // onBad(row, why)}. Every row is given at most once (no loops), a row is noted bad at most once, a cancelled
+  // (aborted) check gives the row back.
+  const CHAIN_MAX = 5;
+  function linkChain(o) {
+    o = o || {};
+    const max = o.max || CHAIN_MAX, queue = [...new Set(o.rows || [])].filter((x) => x && x !== o.first), tried = new Set(), failed = new Set();
+    let cur = o.first || null, n = Math.max(1, (Number(o.used) || 0) + 1), busy = false;
+    if (cur) tried.add(cur);
+    const left = () => queue.filter((x) => !tried.has(x)).length;
+    const bad = (row, why) => { if (!row || failed.has(row)) return; failed.add(row); if (o.onBad) { try { o.onBad(row, why); } catch (e) { /* not kept */ } } };
+    return {
+      n: () => n, of: () => Math.min(max, n + left()), current: () => cur, tried: () => tried,
+      left: () => (n >= max ? 0 : left()),
+      fail(why) { bad(cur, why || 'failed'); },
+      async next(why, opt) {
+        opt = opt || {};
+        if (busy) return null;
+        busy = true;
+        try {
+          if (why) bad(cur, why);
+          while (n < max && queue.length) {
+            const row = queue.shift();
+            if (tried.has(row)) continue;
+            tried.add(row); n++;
+            const of = Math.min(max, n + left());
+            if (opt.onTry) { try { opt.onTry(n, of); } catch (e) { /* the player is gone */ } }
+            let res = null;
+            // a cancelled move does not wait for a check that is still on its way (it has its own timeout): the row
+            // is back at once, so "next link" right after Cancel still finds it
+            const sig = opt.signal;
+            const work = Promise.resolve().then(() => (o.resolve ? o.resolve(row, sig) : {})).catch(() => ({bad: 'failed'}));
+            const gone = sig ? new Promise((done) => { if (sig.aborted) done(null); else sig.addEventListener('abort', () => done(null), {once: true}); }) : null;
+            res = await (gone ? Promise.race([work, gone]) : work);
+            if (opt.signal && opt.signal.aborted) { tried.delete(row); n--; queue.unshift(row); return null; }
+            if (!res || res.bad) { bad(row, (res && res.bad) || 'failed'); continue; }
+            cur = row;
+            return Object.assign({}, res, {row, n, of});
+          }
+          return null;
+        } finally { busy = false; }
+      },
+    };
+  }
+  // what plays is far shorter than the film the list promised: an add-on's stand-in video that passed the check before
+  // playing (no CORS there). o = {duration: seconds, runtime: minutes (0 = unknown), want: promised bytes, addon}
+  function playedWhy(o) {
+    o = o || {};
+    const d = Number(o.duration) || 0, run = (Number(o.runtime) || 0) * 60, want = Number(o.want) || 0;
+    if (!o.addon || !(d > 0) || !isFinite(d) || d >= 300) return '';
+    if (run >= 1200 && d < run * 0.2) return 'placeholder';
+    if (want > 200 * 1048576) return 'tiny';
+    return '';
+  }
+  const pure = {linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -912,6 +987,7 @@
     return docs.filter((d) => !y || !d.year || Math.abs(parseInt(d.year, 10) - y) <= 1)
       .map((d) => {
         const row = {label: d.title || d.identifier, quality: 0, lang: '', size: 0, status: 'direct'};
+        if (d.identifier) row.key = 'ia:' + d.identifier;      // 6.7.4: two items with the same title are two rows
         // direct play: the item's best video file through the player (resume key); the iframe page only as a fallback
         row.open = async () => {
           const f = await iaFile(d.identifier).catch(() => null);
@@ -1026,6 +1102,18 @@
       const ok = x.status === 200 || x.status === 206;
       return preflightOutcome(x.status, ok ? placeholderWhy({url: r.url, final: x.url || r.url, size: total, want: r.size}) : '');
     } catch (e) { return {}; } finally { clearTimeout(to); }
+  }
+  // 6.7.4: is the internet there at all? Asked by the player before a link that did not answer is blamed (a Wi-Fi
+  // without internet keeps navigator.onLine true). One HEAD to the app's own site, past every cache (the service
+  // worker leaves HEAD alone); any answer = yes, an error or 5 s of silence = no.
+  const REACH_URL = 'https://bennymat93.github.io/TeleNova/web/version.js';
+  async function netReach() {
+    try { if (navigator.onLine === false) return false; } catch (e) { /* no such flag */ }
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 5000);
+    try {
+      await fetch(REACH_URL + '?r=' + Date.now(), {method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal});
+      return true;
+    } catch (e) { return false; } finally { clearTimeout(to); }
   }
   const viaAddon = (r) => !!r.url && !r.tg && (r.group === 'addons' || r.group === 'rd' || r.status === 'cached' || r.status === 'rd');
   const mem = linkMemory({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
@@ -1167,11 +1255,39 @@
     const alts = (r.alts || []).filter(ok);
     const after = alts.concat(rest.filter((x) => (ctx.rows || []).indexOf(x) > at));
     // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
-    const fail = (why) => { mem.put(rowKey(r), false, why); health.note(r.from, false); r.probe = {ok: false, status: 0, why}; };
-    const next = after.length ? () => play(after[0], q, {rows: ctx.rows, tries: (ctx.tries || 0) + 1, onPlay: ctx.onPlay, tried: [...tried], at}) : null;
-    // only a real start failure (the player passes a reason: o.alt('failed')) counts against the link; "next link" on the
-    // codec / no-sound card or by hand, while the stream plays, is not a failure
-    const alt = next ? (why) => { if (typeof why === 'string' && why) fail(why); return next(); } : null;
+    // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
+    const failRow = (x, why) => {
+      const k = rowKey(x);
+      mem.put(k, false, why); links.put(k, {ok: false, status: 0}); health.note(x.from, false); x.probe = {ok: false, status: 0, why};
+    };
+    const fail = (why) => chain.fail(why);
+    // 6.7.4: the links the player can move to by itself, without leaving (linkChain): an address or a Telegram file.
+    // A torrent that Real-Debrid still has to fetch needs the sheet of the list, so it stays with alt()
+    const srcOf = (x) => {
+      const xp = x.probe || {};
+      return {url: x.url || '', tg: x.tg || null, mime: '', size: x.size, release: x.label, embeddedHe: !!(xp.sniff && xp.sniff.subs && xp.sniff.he),
+        bitrate: Number(x.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(x.size) * 8 / (Number(q.runtime) * 60)) : 0};
+    };
+    const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
+      rows: after.filter((x) => (x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent'),
+      resolve: async (x) => {
+        if (x.url && viaAddon(x) && !mem.good(rowKey(x))) {
+          const pf = await preflight(x);
+          if (pf.bad) return {bad: pf.bad};
+          if (pf.good) { mem.put(rowKey(x), true); health.note(x.from, true); }
+        }
+        return srcOf(x);
+      }});
+    // only a real failure (a reason is given: the check before playing, or the player through links.next) counts
+    // against the link; "next link" on the codec / no-sound card or by hand, while the stream plays, is not a failure.
+    // The next row is the first one neither this call nor the player's own moves have tried
+    const alt = after.length ? (why) => {
+      if (typeof why === 'string' && why) chain.fail(why);
+      const nx = after.find((x) => !chain.tried().has(x));
+      if (!nx) return pick(q);
+      return play(nx, q, {rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
+    } : null;
+    const next = alt ? () => alt() : null;
     let url = r.url || '', mime = '';
     if (url && viaAddon(r) && !mem.good(rowKey(r))) {
       const pf = await preflight(r), ph = pf.bad;
@@ -1216,6 +1332,19 @@
       meta: Object.assign({}, q, {release: r.label, embeddedHe: !!(p.sniff && p.sniff.subs && p.sniff.he)}),
       // 6.7.2: any link that fails before it starts moves on to the next good one by itself (up to 5 tries)
       back: () => pick(q), alt, autoAlt: !!alt && (ctx.tries || 0) < 5,
+      // 6.7.4: a link that fails while the player is open (an error, a stall, a stand-in video) is replaced inside the
+      // player, from the same position; see linkChain for the contract
+      links: {
+        next: (why, opt) => chain.next(why, opt),
+        online: () => netReach(),
+        judge: (m) => { const c = chain.current() || r; return playedWhy({duration: m && m.duration, runtime: q.runtime, want: c.size, addon: viaAddon(c)}); },
+        played: (m) => {
+          const c = chain.current() || r, d = Number(m && m.duration) || 0;
+          if (d > 0 && d < 300) return;             // too short to be the film: never remembered as good
+          mem.put(rowKey(c), true); health.note(c.from, true);
+        },
+        more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
+      },
       next: q.type === 'tv' ? () => nextEpisode(q) : null,
       history: key ? {key, label: (q.title || '') + (q.type === 'tv' ? ' · ' + t('src_ep', q.season + 'x' + q.episode) : ''), thumb: q.poster || '',
         fanart: q.backdrop || '', plot: q.plot || '',

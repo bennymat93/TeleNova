@@ -1035,3 +1035,15 @@ msgstr ""
 msgctxt "#30986"
 msgid "whole season pack"
 msgstr ""
+
+msgctxt "#30987"
+msgid "Link failed - trying link %d of %d"
+msgstr ""
+
+msgctxt "#30988"
+msgid "None of the %d links tried could be played"
+msgstr ""
+
+msgctxt "#30989"
+msgid "Kodi could not play it"
+msgstr ""

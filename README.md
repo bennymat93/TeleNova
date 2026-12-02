@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-6.7.3.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-6.7.4.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,21 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 6.7.3 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 6.7.3 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.3 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 6.7.4 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 6.7.4 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.4 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 6.7.3 | This repository |
+| `repository.telenova` | 6.7.4 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 6.7.4 (2026-12-02) - The player moves to the next link by itself
+
+- Player: when a link fails (or turns out to be a stand-in video), the player moves to the next good link in the same window, from the same position, up to 5 links, showing "moving to the next link (2/5)" with Cancel. It does not move when the device is offline, on live streams, or after Cancel; a link that failed is remembered as bad. In Kodi the same happens for links opened through the Telegram engine, with a notification "link n of total".
+- Kodi: the AI subtitle status is now shown in the player OSD.
+- Look: the home banner is a card, radio stations are compact cards with a "playing now" mark, TV menus use four equal columns and the TV settings use the full width.
+- Fixes: a failed live-translation batch is retried with a growing pause instead of at once; two different links with the same name no longer hide each other.
+- Checked by unit tests and by looking at the pages in a browser; not yet checked in live playback.
 
 ## TeleNova 6.7.3 (2026-12-02) - AI subtitles you can see, a link list that stays put
 
