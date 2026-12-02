@@ -16,19 +16,19 @@
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'נדרש Player ID של Dailymotion (הגדרות)', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
-      hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
     en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Needs a Dailymotion Player ID (Settings)', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
-      hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
     ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Нужен Player ID Dailymotion (Настройки)', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
-      hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'Показать ещё %s: %s', hub_grp_less: 'Показать меньше', hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
   });
   const PER_TIMEOUT = 20000;                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
@@ -291,6 +291,45 @@
     for (const [key, img, label] of tiles) g.append(TN.card(img, TN.t(label), null, () => TN.go('#/' + key), 'square'));
   });
 
+  // 6.7.6: the hub's provider names as sources.js knows them (its fixed order and its "show more" rule)
+  const SRC_KEY = {dailymotion: 'dm', archive: 'ia'};
+  const keyOf = (name) => SRC_KEY[name] || name;
+  function srcOrder(S, names) {                // -> the hub names in the sources' fixed order
+    if (!S || typeof S.sourceOrder !== 'function') return names.slice();
+    const keys = S.sourceOrder(names.map(keyOf));
+    return names.slice().sort((a, b) => keys.indexOf(keyOf(a)) - keys.indexOf(keyOf(b)));
+  }
+  function cutOf(S, name, items, open) {       // -> {rows, total, more, open} (sources.cutGroups for one group)
+    const keep = (S && S.GROUP_TOP) || 3;
+    if (S && typeof S.cutGroups === 'function') return S.cutGroups([{name, rows: items}], open ? [name] : [], keep)[0];
+    const isOpen = !!open && items.length > keep, rows = isOpen ? items : items.slice(0, keep);
+    return {name, rows, total: items.length, more: items.length - rows.length, open: isOpen};
+  }
+  // one source's cards: the best three, then "show N more from <source>" / "show less" (style.css .morebtn); the
+  // button follows the cards in the tab order; opening moves the focus to the first card that joined
+  function groupCards(S, j, items, grid, slot) {
+    let open = false;
+    const more = TN.button('morebtn hub_mb', '', () => {
+      open = !open;
+      const had = grid.children.length, kb = document.activeElement === more;
+      paint();
+      if (open && kb && grid.children[had]) { try { grid.children[had].focus({preventScroll: true}); grid.children[had].scrollIntoView({block: 'nearest'}); } catch (e) { grid.children[had].focus(); } }
+      else if (!open && more.scrollIntoView) more.scrollIntoView({block: 'nearest'});
+    });
+    more.setAttribute('data-k', 'more:' + j.name);
+    const paint = () => {
+      const c = cutOf(S, j.name, items, open);
+      grid.textContent = '';
+      c.rows.forEach((it) => grid.append(TN.card(it.img || 'icon.png', it.title, it.sub, () => it.open(), shapeOf(it.kind))));
+      const txt = c.open ? TN.t('hub_grp_less') : c.more ? TN.t('hub_grp_more', c.more, j.label) : '';
+      more.textContent = txt;
+      more.hidden = !txt;
+      more.setAttribute('aria-expanded', c.open ? 'true' : 'false');
+    };
+    paint();
+    slot.append(more);
+    return more;
+  }
   TN.registerPage('search', async (q, ctx) => {
     q = String(q || '').trim();
     let cat = '';
@@ -333,6 +372,13 @@
         return shown.map((v) => ({title: v.title, sub: v.channel, img: v.img, kind: 'wide', open: () => Y.play(v, {list: shown}), embed: {kind: 'youtube', id: v.id}}));
       }});
     } catch (e) {}
+    // 6.7.6: every result list in one fixed order of sources (Telegram, Real-Debrid, YouTube, the others,
+    // Dailymotion last) and three results per source, the rest behind the source's own button (sources.js rules)
+    let SRC = null;
+    try { SRC = await TN.provider('sources'); } catch (e) { SRC = null; }
+    if (!ctx.current()) return;
+    const order = srcOrder(SRC, jobs.map((j) => j.name));
+    jobs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
     const yt = list.find((p) => p.name === 'yt');
     if (yt && yt.ready && !yt.ready()) view.insertAdjacentHTML('beforeend', `<p class="hint"><a href="#/youtube">${TN.esc(TN.t('hub_yt_need'))}</a></p>`);
 
@@ -416,9 +462,9 @@
       h.innerHTML = TN.esc(j.label) + ` <small>${items.length}</small>`;
       const g = document.createElement('div');
       g.className = 'grid';
-      items.forEach((it) => g.append(TN.card(it.img || 'icon.png', it.title, it.sub, () => it.open(), shapeOf(it.kind))));
       dropSk();
       slots[i].append(h, g);
+      groupCards(SRC, j, items, g, slots[i]);
       const best = bestOf(groups.filter(Boolean), q);
       if (best.length >= 2 && groups.filter(Boolean).length > 1) {
         // 6.5.1: one shape for the whole "best matches" grid (posters next to 16:9 cards gave ragged rows): the cards'
@@ -441,5 +487,5 @@
     }
   });
 
-  self.TNHub = {rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES};     // for the tests
+  self.TNHub = {rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards};     // for the tests
 })(self.TN);

@@ -158,6 +158,25 @@ check(len(less) == 1 and 'x' not in dict(parse_qsl(less[0][0].split('?', 1)[1]))
 P.hub_results(1, 'other', lambda *a: None, opened='tg', cached=True)
 check(calls == ['other'], 'nova hub: another search text is never answered from the kept answers')
 
+# 6.7.7: the TMDb titles at the top follow the same rule (3 + "show N more" / "show fewer")
+drawn = []
+del st.EVENTS[:]
+tt = [{'id': i, 'media_type': 'movie'} for i in range(7)]
+n = P.draw_titles(1, tt, lambda r: drawn.append(r['id']), P._ctx('hub_search', 'film'), '')
+rt = [(e[1], plain(e[2].label)) for e in st.EVENTS if e[0] == 'row']
+check(n == 7 and drawn == [0, 1, 2] and len(rt) == 2 and rt[0][1].startswith(P.s('movies_series')) and P.s('more_n') % (4, P.s('movies_series')) in rt[1][1],
+      'nova titles: heading, 3 best, "show 4 more" (%s %s)' % (drawn, rt))
+check(dict(parse_qsl(rt[1][0].split('?', 1)[1])) == {'a': 'grp', 'to': 'hub_search', 'q': 'film', 'x': 'titles', 'k': 'titles', 'was': 'more'},
+      'nova titles: the "more" row opens the same search with the titles open')
+del drawn[:], st.EVENTS[:]
+P.draw_titles(1, tt, lambda r: drawn.append(r['id']), P._ctx('search', 'film', m='movie'), 'titles,tg')
+rt = [(e[1], plain(e[2].label)) for e in st.EVENTS if e[0] == 'row']
+check(drawn == list(range(7)) and P.s('less') % P.s('movies_series') in rt[-1][1] and 'x=tg&' in rt[-1][0], 'nova titles: opened - all, then "show fewer" (other groups stay open)')
+del drawn[:], st.EVENTS[:]
+check(P.draw_titles(1, [], drawn.append, [], '') == 0 and not st.EVENTS, 'nova titles: none - no heading')
+check(P.draw_titles(1, tt[:3], drawn.append, [], '') == 3 and not [e for e in st.EVENTS if 'a=grp' in str(e[1])], 'nova titles: 3 or fewer - no control row')
+check("providers.draw_titles(HANDLE, rows" in read(NOVA, 'default.py'), 'nova category search cuts its titles too')
+
 # the press: the list is replaced by the same search and the focus is told where to go
 seen = {}
 import resources.lib.listfocus as LF  # noqa: E402
@@ -177,7 +196,7 @@ check('<setting id="dm_player_id"' in sx and 'option="hidden"' not in sx.split('
 check(autosync.syncable({'dm_player_id': 'x1ab2', 'lite': 'true'}) == {'dm_player_id': 'x1ab2'} and not autosync.is_session('dm_player_id'),
       'dm_player_id travels in the account document')
 check(dm.player_id(' x1Ab2 ') == 'x1Ab2' and dm.player_id('') == '' and dm.player_id('ab') == '' and dm.player_id('a/b?c') == '' and
-      dm.player_id('x' * 25) == '' and dm.player_id(None) == '' and dm.player_id(u'אבגד') == '', 'player_id: letters and digits only, 3-24')
+      dm.player_id('x' * 17) == '' and dm.player_id('x' * 16) == 'x' * 16 and dm.player_id(None) == '' and dm.player_id(u'אבגד') == '', 'player_id: letters and digits only, 3-16 (same as the web)')
 check(P.PROVIDERS[-1][0] == 'dailymotion' and dm.PLAY.startswith('plugin://plugin.video.dailymotion_com/'),
       'Kodi still plays Dailymotion through the official add-on (no Player ID needed, no stream extraction)')
 

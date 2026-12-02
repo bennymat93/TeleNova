@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hub groups (synthetic)</title>
+<link rel="stylesheet" href="../../../web/style.css">
+</head><body><main id="view" class="view"></main>
+<!-- 6.7.6: the global search's groups with synthetic results (by hand: python -m http.server from the repo root) -->
+<script>var module = {exports: {}};</script>
+<script src="../../../web/sources.js"></script>
+<script>
+var S = module.exports; module = undefined;
+var L = {hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less'};
+self.TN = {i18n: {add: function () {}}, addHistoryHandler: function () {}, registerProvider: function () {}, registerPage: function () {},
+  esc: function (x) { return x; },
+  t: function (k) { var s = L[k] || k; for (var i = 1; i < arguments.length; i++) s = s.replace('%s', arguments[i]); return s; },
+  button: function (c, t, f) { var b = document.createElement('button'); b.className = c; b.textContent = t; b.onclick = f; return b; },
+  card: function (img, title, sub) { var a = document.createElement('button'); a.className = 'card'; a.innerHTML = '<div class="thumb" style="aspect-ratio:16/9;background:#345"></div><div class="t">' + title + '</div><div class="s">' + (sub || '') + '</div>'; return a; }};
+</script>
+<script src="../../../web/hub.js"></script>
+<script>
+var H = self.TNHub, view = document.getElementById('view');
+var jobs = [['dailymotion', 'Dailymotion', 6], ['tmdb', 'Titles', 9], ['yt', 'YouTube', 12], ['tgsearch', 'Telegram search', 15], ['archive', 'Internet Archive', 2]];
+var order = H.srcOrder(S, jobs.map(function (j) { return j[0]; }));
+jobs.sort(function (a, b) { return order.indexOf(a[0]) - order.indexOf(b[0]); });
+jobs.forEach(function (j) {
+  var slot = document.createElement('div'), h = document.createElement('h2'), g = document.createElement('div');
+  h.innerHTML = j[1] + ' <small>' + j[2] + '</small>'; g.className = 'grid'; slot.append(h, g); view.append(slot);
+  var items = []; for (var i = 0; i < j[2]; i++) items.push({title: j[1] + ' result ' + (i + 1), sub: 'sub', open: function () {}});
+  H.groupCards(S, {name: j[0], label: j[1]}, items, g, slot);
+});
+</script></body></html>

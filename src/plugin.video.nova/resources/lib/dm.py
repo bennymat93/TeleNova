@@ -14,10 +14,11 @@ PLAY = 'plugin://plugin.video.dailymotion_com/?mode=playVideo&url=%s'
 
 def player_id(value):
     """6.7.6: the owner's Dailymotion Player ID (setting dm_player_id, synced between devices; the web app builds
-    the official embed address with it). A plain id, not a secret: letters and digits only, 3-24 of them.
+    the official embed address with it). A plain id, not a secret: letters and digits only, 3-16 of them
+    (6.7.7: the same rule as web/embedplay.js DM_PID and web/services.js; Dailymotion player ids are short, e.g. x1ab2).
     -> the id, or '' when the text is not one (never put into an address as it is)."""
     v = str(value or '').strip()
-    return v if 3 <= len(v) <= 24 and v.isascii() and v.isalnum() else ''
+    return v if 3 <= len(v) <= 16 and v.isascii() and v.isalnum() else ''
 
 
 def _clock(secs):

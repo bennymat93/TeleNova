@@ -551,9 +551,11 @@ def search(m, q='', x='', c=''):
     except Exception as e:
         log('category search tmdb: %s' % e, xbmc.LOGWARNING)
         rows = []
-    full = details(m, [it['id'] for it in rows])
-    for it in rows:
-        media_item(m, it, full.get(it['id']))
+    # 6.7.7: the titles too - 3 best, the rest one press away (owner rule for every result list)
+    from resources.lib import srcgroups
+    shown = rows if providers.TITLES in srcgroups.parse(x) else rows[:srcgroups.TOP]
+    full = details(m, [it['id'] for it in shown])
+    providers.draw_titles(HANDLE, rows, lambda it: media_item(m, it, full.get(it['id'])), providers._ctx('search', q, m=m), x)
     if th.is_alive():
         th.join(14)
     if tg.get('r') and not kept:

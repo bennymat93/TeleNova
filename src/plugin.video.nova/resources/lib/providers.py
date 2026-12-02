@@ -415,8 +415,13 @@ def kind_of(pair):
     return p[0]
 
 
+TITLES = 'titles'      # 6.7.7: the TMDb title rows at the top of a search are a group of their own (3 + "show more")
+
+
 def group_name(kind, p=None):
     from . import srcgroups
+    if kind == TITLES:
+        return s('movies_series')
     if kind == 'live_tv':
         return s('live')
     if kind == 'radio':
@@ -536,6 +541,25 @@ def draw_groups(handle, pairs, ctx, opened):
     return len(pairs)
 
 
+def draw_titles(handle, titles, draw, ctx, opened, top=None):
+    """6.7.7: the TMDb titles of a search under the same rule as the links: a heading, the 3 best (TMDb's own
+    order), then one "show N more" row; an opened list ends with "show fewer". draw(row) adds one title.
+    -> how many titles there are."""
+    from . import srcgroups
+    if not titles:
+        return 0
+    _header(handle, '%s (%d)' % (s('movies_series'), len(titles)))
+    for what, _k, val in srcgroups.view(titles, lambda r: TITLES, opened, top or srcgroups.TOP):
+        if what == 'row':
+            draw(val)
+            continue
+        li = xbmcgui.ListItem('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, group_text(what, TITLES, val)))
+        li.setArt({'icon': 'DefaultFolder.png', 'thumb': 'DefaultFolder.png'})
+        li.setProperty('IsPlayable', 'false')
+        xbmcplugin.addDirectoryItem(handle, _grp_target(ctx, srcgroups.toggle(opened, TITLES), TITLES, what), li, False)
+    return len(titles)
+
+
 def hub_results(handle, q, media_item, per_provider=3, season=None, episode=None, opened=None, cached=False):
     """one merged list: movies & series (TMDb), then the links by source - Telegram, Real-Debrid, YouTube, the other
     add-ons, live channels, radio, Dailymotion last - 3 best of each, the rest of a source one press away (6.7.6).
@@ -575,17 +599,14 @@ def hub_results(handle, q, media_item, per_provider=3, season=None, episode=None
                 'radio': [x for x in (tm.get('radio') or []) if x.get('url_resolved') or x.get('url')]}
         _cache_put(key, data)
     total = 0
-    titles = data.get('titles') or []
-    if titles:
-        _header(handle, '%s (%d)' % (s('movies_series'), len(titles)))
-        for r in titles[:20]:
-            media_item(r['media_type'], r)
-        total += len(titles)
+    titles = (data.get('titles') or [])[:20]
+    ctx = _ctx('hub_search', q, season, episode)
+    total += draw_titles(handle, titles, lambda r: media_item(r['media_type'], r), ctx, opened)
     pairs = pairs_of(_found_unpack(data.get('found')))
     live = _live_matches(q) if is_on('live_tv') else []
     pairs += [(('live_tv',), c) for c in live]
     pairs += [(('radio',), st) for st in data.get('radio') or []]
-    total += draw_groups(handle, pairs, _ctx('hub_search', q, season, episode), opened)
+    total += draw_groups(handle, pairs, ctx, opened)
     if not total:
         xbmcgui.Dialog().notification('TeleNova', s('none'), xbmcgui.NOTIFICATION_INFO, 4000)
     return total
