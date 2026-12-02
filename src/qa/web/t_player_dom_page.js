@@ -263,11 +263,9 @@
     const dead = location.origin + '/web/no-such-file.mp4';
     await P.open({url: dead, title: 'Gone'});
     const dc = await until(cardEl);
-    const vl = dc && byText(dc, /Open in VLC/), m3u = dc && byText(dc, /Playlist file/);
-    ok(dc && byText(dc, /Copy link/) && vl && vl.getAttribute('href') === 'vlc://' + dead && byText(dc, /Open in Kodi/) && m3u && /^blob:/.test(m3u.href) && /\.m3u$/.test(m3u.download),
-      'D: a real address: copy link, open in VLC, open in Kodi, playlist file');
-    byText(dc, /Open in Kodi/).click();
-    ok(cardEl() && /Kore|Play URL/.test(cardEl().textContent) && byText(cardEl(), /Copy link/), 'D: "Open in Kodi" explains the working way and keeps the buttons');
+    // 6.7.5: everything plays inside the app - the card has no way into another app or tab, only the address to copy
+    ok(dc && byText(dc, /Copy link/) && !byText(dc, /VLC|Kodi|Playlist file|Share/) && !dc.querySelector('a[target],a[href^="vlc:"],a[href^="intent:"]'),
+      'D: a real address: copy link; nothing on the card leaves the app');
     ok(!/no-such-file/.test(cardEl().textContent), 'D: the address itself is not shown unless asked');
     byText(cardEl(), /Close/).click();
     ok(await until(() => !rootEl()), 'D: Close');
@@ -322,8 +320,7 @@
     ok(/wait 7 seconds/.test(rootEl().querySelector('.pl-status').textContent), 'F: a Telegram wait is shown');
     rootEl().querySelector('.pl-gear').click();
     const gp = rootEl().querySelector('.pl-panel');
-    const tgl = byText(gp, /Open in Telegram/);
-    ok(tgl && tgl.getAttribute('href') === 'https://t.me/c/1/2' && byText(gp, /Save to device/) && !byText(gp, /VLC/), 'F: ways out for a Telegram file: Telegram itself, save to device (no VLC link: the address is this page\'s)');
+    ok(!byText(gp, /Open in Telegram/) && !gp.querySelector('a[target]') && byText(gp, /Save to device/) && !byText(gp, /VLC/), 'F: a Telegram file: save to device; no link out of the app (6.7.5)');
     h7.close();
     ok(closedKeys.includes('k1'), 'F: the stream is released when the player closes');
     await sleep(300);
@@ -522,6 +519,338 @@
     }
 
     S.find = realFind;
+
+    // ---------------------------------------------------------------- M. 6.7.5: engine routing, o.pre, resume at the start, embedded players
+    {
+      let opens = 0;
+      const realOpen = window.open;
+      window.open = () => { opens++; return null; };
+      const whys = [];
+      let queue = [];
+      const mkLinks = () => ({next: async (why, opt) => { whys.push(why); const nx = queue.shift(); if (!nx) return null; if (opt && opt.onTry) opt.onTry(nx.n, nx.of); await sleep(60); return nx; },
+        judge: () => '', played() {}, more: () => false});
+      const attached = [];
+      let warms = 0, probeCalls = 0;
+      const oldCompat = providers.compat, oldSniff = providers.sources.sniff, oldVerdict = providers.sources.verdict, oldTg = providers.tgplay;
+      providers.compat = {name: 'compat', supported: () => true, warm() { warms++; }, extOf: (c) => (c === 'mkv' ? 'mkv' : c === 'ts' ? 'ts' : ''),
+        attach: async (vid, url, opts) => { attached.push({url, opts}); return {detach() {}, suspended: () => false, audios: () => []}; }};
+      providers.sources.probeUrl = async () => { probeCalls++; return {ok: true, sniff: {container: 'mp4', video: 'h264', audio: ['aac']}, verdict: {play: 'yes', why: ''}}; };
+      const HEVC = {container: 'mkv', video: 'hevc', audio: ['ac3'], subs: false, he: false, v: 2};
+      const no = (why) => ({play: 'no', why: why || 'video', web: true});
+
+      // M1: a known "the browser cannot" with readable bytes: the engine at once, v.src is never set
+      const m1 = await P.open({url: media, mime: 'video/x-matroska', title: 'Known no', probe: {ok: true, sniff: HEVC, verdict: no(), at: Date.now()}});
+      ok(await until(() => attached.length === 1, 3000) && !m1.video.getAttribute('src') && warms === 1, 'M1: a known "no": the engine at once, <video> never gets the address');
+      ok(attached[0] && attached[0].opts.ext === 'mkv' && attached[0].opts.cors === true, 'M1: the file type (ext) and "bytes are readable" reach compat.attach');
+      ok(await until(() => rootEl().querySelector('.pl-pip').hidden && rootEl().querySelector('.pl-cast').hidden, 1500), 'M1: engine mode hides picture-in-picture and "another screen"');
+      // the engine itself gives up later (a decoder error): the card, never a silent stop
+      Object.defineProperty(m1.video, 'error', {get: () => ({code: 4}), configurable: true}); m1.video.dispatchEvent(new Event('error')); delete m1.video.error;
+      const c1 = await until(cardEl, 3000);
+      ok(c1 && byText(c1, /Try again/) && /cannot decode this file/.test(c1.textContent) && /HEVC/.test(c1.textContent), 'M1: an error of the engine while it plays: the failure card with the reason and Retry');
+      P.close(); await sleep(250);
+
+      // M2: a known "no" on a host whose bytes cannot be read (no CORS): never the engine, the next link within seconds
+      attached.length = 0; whys.length = 0; queue = [{url: media, mime: 'audio/wav', n: 2, of: 2}];
+      const t2 = Date.now();
+      const NOCORS = 'http://127.0.0.1:1/film.mkv';   // another origin that refuses at once: the <video> error of a file the browser cannot open
+      const m2 = await P.open({url: NOCORS, title: 'No CORS', probe: {ok: null, at: Date.now()}, links: mkLinks()});
+      ok(await until(() => whys.length === 1, 6000) && attached.length === 0 && probeCalls === 0 && Date.now() - t2 < 6000, 'M2: a host without CORS that the browser cannot play: no engine attempt, no second link test, the next link at once');
+      ok(await until(() => rootEl() && !m2.video.paused && m2.video.currentTime > 0.1, 6000), 'M2: the next link plays');
+      P.close(); await sleep(250);
+      await P.open({url: NOCORS, title: 'No CORS', probe: {ok: null, at: Date.now()}});
+      const c2 = await until(cardEl, 6000);
+      ok(c2 && /does not allow the compatibility player/.test(c2.textContent) && attached.length === 0, 'M2: no link left: the card says the server does not allow the compatibility player');
+      P.close(); await sleep(250);
+      await P.open({url: 'https://h.invalid/film.wmv', title: 'WMV', probe: {ok: true, sniff: {container: 'asf', video: '', audio: [], v: 2}, verdict: {play: 'no', why: 'container', web: false}, at: Date.now()}});
+      const c2b = await until(cardEl, 4000);
+      ok(c2b && /This file type \(WMV \/ ASF\) cannot play in the browser/.test(c2b.textContent) && attached.length === 0, 'M2: a type no engine here plays (WMV): said in words, no engine attempt');
+      P.close(); await sleep(250);
+
+      // M3: o.pre says the link is a stand-in video: the next link (or the card), before it is shown
+      whys.length = 0; queue = [{url: media, mime: 'audio/wav', n: 2, of: 2}];
+      const m3 = await P.open({url: media + '#ph', mime: 'audio/wav', title: 'Pre bad', pre: sleep(120).then(() => ({state: 'bad', why: 'placeholder'})), links: mkLinks()});
+      ok(await until(() => whys.join() === 'placeholder', 3000), 'M3: pre "bad": the player moves to the next link with the reason');
+      ok(await until(() => rootEl() && !m3.video.paused && m3.video.currentTime > 0.1 && /#ph$/.test(m3.video.src) === false, 6000), 'M3: the next link plays');
+      P.close(); await sleep(250);
+      await P.open({url: media + '#ph2', mime: 'audio/wav', title: 'Pre bad', pre: Promise.resolve({state: 'bad', why: 'placeholder'})});
+      const c3 = await until(cardEl, 3000);
+      ok(c3 && /stand-in video/.test(c3.textContent), 'M3: pre "bad" and no link left: the card of the stand-in video');
+      P.close(); await sleep(250);
+
+      // M4: o.pre brings a verdict of "no" while the <video> already loads: the engine takes over
+      attached.length = 0;
+      const m4 = await P.open({url: media + '#late', mime: 'audio/wav', title: 'Late no', pre: sleep(150).then(() => ({state: 'good', probe: {ok: true, sniff: HEVC, verdict: no('audio'), at: Date.now()}}))});
+      ok(m4.video.getAttribute('src'), 'M4: nothing waits for the check: the <video> has the address at once');
+      ok(await until(() => attached.length === 1, 3000), 'M4: a "no" from the check that ran alongside reaches the engine');
+      P.close(); await sleep(250);
+
+      // M5: the resume point is asked for at the start (before the metadata), the card still shows
+      store.player_resume = {'movie:75': {t: 100, d: 200, at: Date.now()}};
+      const m5 = await P.open({url: media + '#res', mime: 'audio/wav', title: 'Resume', resumeKey: 'movie:75'});
+      ok(Math.abs(m5.video.currentTime - 100) < 1.5, 'M5: the position is set right after the address (was: only at loadedmetadata)');
+      ok(await until(() => cardEl() && /Resuming from 1:40/.test(cardEl().textContent), 4000) && Math.abs(m5.video.currentTime - 100) < 4, 'M5: the resume card, at the resume point');
+      P.close(); await sleep(250);
+      store.player_resume = {'movie:76': {t: 500, d: 3000, at: Date.now()}};
+      const m5b = await P.open({url: media + '#res2', mime: 'audio/wav', title: 'Other file', resumeKey: 'movie:76'});
+      ok(await until(() => !m5b.video.paused && m5b.video.readyState >= 2 && m5b.video.currentTime > 0.2, 4000) && m5b.video.currentTime < 20 && !cardEl(),
+        'M5: a resume point beyond the end of this file (another cut): it plays from the beginning, no "finished" card');
+      ok(store.player_resume['movie:76'].t === 500, 'M5: ... and the kept point is not overwritten by a false "watched"');
+      P.close(); await sleep(250);
+
+      // M6: diagnose() (a second link test) only without fresh facts
+      probeCalls = 0; attached.length = 0;
+      const dead2 = location.origin + '/web/no-such-file-675.mp4';
+      const MP4 = {container: 'mp4', video: 'h264', audio: ['aac'], v: 2};
+      providers.sources.sniff = () => MP4;              // (diagnose() asks the sources service only when it can sniff)
+      await P.open({url: dead2, title: 'Fresh', probe: {ok: true, sniff: MP4, verdict: {play: 'yes', why: ''}, at: Date.now()}});
+      ok(await until(() => attached.length === 1 || cardEl(), 6000) && probeCalls === 0, 'M6: the link answered a moment ago and its codecs are known: no second link test after the error');
+      P.close(); await sleep(250);
+      probeCalls = 0;
+      await P.open({url: dead2 + '?old', title: 'Stale', probe: {ok: true, sniff: MP4, verdict: {play: 'yes', why: ''}, at: Date.now() - 120000}});
+      ok(await until(() => probeCalls === 1, 6000), 'M6: liveness older than a minute: the link test runs as before');
+      P.close(); await sleep(250);
+
+      // M7: a Telegram MP4 starts in the <video> before its first part is looked at; a "no" then goes to the engine
+      attached.length = 0; warms = 0;
+      let probeDone = null, tgProbes = 0;
+      providers.sources.sniff = () => HEVC;
+      providers.sources.verdict = () => no();
+      providers.tgplay = Object.assign({}, oldTg, {
+        open: async () => ({key: 'k75', url: media + '#tgmp4', mime: 'video/mp4', size: 1000, name: 'film.mp4', tgLink: '', playable: 'maybe', head: null}),
+        probe: () => { tgProbes++; return new Promise((res) => { probeDone = () => res({head: new Uint8Array(16)}); }); }});
+      const m7 = await P.open({tg: {chat_id: -1001, msg_id: 75}, title: 'TG MP4'});
+      ok(await until(() => m7.video.getAttribute('src') && tgProbes === 1, 3000) && attached.length === 0 && warms === 0, 'M7: Telegram MP4: v.src is set before the sniff resolves, no engine warm-up');
+      probeDone();
+      ok(await until(() => attached.length === 1, 3000), 'M7: the sniff says "no" (HEVC): the engine takes it');
+      P.close(); await sleep(250);
+      // the part a link test already read (h.head) is used: no second read
+      tgProbes = 0; attached.length = 0;
+      providers.tgplay.open = async () => ({key: 'k76', url: media + '#tgmkv', mime: 'video/x-matroska', size: 1000, name: 'film.mkv', tgLink: '', playable: 'no', head: new Uint8Array(32)});
+      await P.open({tg: {chat_id: -1001, msg_id: 76}, title: 'TG MKV'});
+      ok(await until(() => attached.length === 1, 3000) && tgProbes === 0, 'M7: a tested Telegram row: part 0 comes from the test (h.head), not read again');
+      P.close(); await sleep(250);
+      providers.tgplay = oldTg; delete providers.sources.probeUrl;
+      if (oldSniff) providers.sources.sniff = oldSniff; else delete providers.sources.sniff;
+      if (oldVerdict) providers.sources.verdict = oldVerdict; else delete providers.sources.verdict;
+      providers.compat = oldCompat;
+
+      // M8: the official embedded players inside this player (TNEmbed of embedplay.js is mocked: no network)
+      const made = [];
+      const mkEngine = (kind, id, host, opts, caps) => {
+        const ls = {}, emit = (ev, d) => (ls[ev] || []).forEach((f) => f(d));
+        const e = {kind, id, opts, t: opts.start || 0, dur: 600, playing: false, rate: 1, vol: 1, muted: false, seeks: [], q: '', dead: false, emit};
+        host.innerHTML = '<iframe title="embed" srcdoc="<body style=background:#123></body>"></iframe>';
+        const tick = setInterval(() => { if (e.playing) { e.t += 0.1 * e.rate; emit('time'); if (e.t >= e.dur) { e.playing = false; emit('ended'); } } }, 100);
+        Object.assign(e, {el: host.firstChild, play() { if (e.blocked) return; e.playing = true; setTimeout(() => emit('playing'), 30); }, pause() { e.playing = false; setTimeout(() => emit('pause'), 10); },
+          seek(x) { e.seeks.push(x); e.t = x; }, time: () => e.t, duration: () => e.dur, paused: () => !e.playing, setRate(x) { e.rate = x; }, rates: () => [0.5, 1, 1.5, 2],
+          setVolume(x) { e.vol = x; }, mute(m) { e.muted = !!m; }, qualities: () => ['1080p', '720p', '360p'], setQuality(q) { e.q = q; },
+          captions: async () => caps, on(ev, fn) { (ls[ev] = ls[ev] || []).push(fn); }, destroy() { e.dead = true; clearInterval(tick); }});
+        setTimeout(() => emit('ready'), 20);
+        made.push(e);
+        return e;
+      };
+      let caps = [{lang: 'en', label: 'English', cues: [{start: 0, end: 590, text: 'Hello from the captions'}]}, {lang: 'fr', label: 'French', cues: [{start: 0, end: 590, text: 'Bonjour'}]}];
+      self.TNEmbed = {can: () => ({kind: 'youtube', id: 'abc'}), create: async (kind, id, host, opts) => { await sleep(40); return mkEngine(kind, id, host, opts, caps); }};
+      store.player_resume = {'yt:abc': {t: 120, d: 600, at: Date.now()}};
+      cfg.subs_auto = true;
+      const m8 = await P.open({embed: {kind: 'youtube', id: 'abc'}, title: 'Embedded', resumeKey: 'yt:abc', history: {key: 'yt:abc', label: 'Embedded'}});
+      const r8 = rootEl(), v8 = m8.video;
+      ok(await until(() => made.length === 1 && !v8.paused && v8.currentTime > 120.2, 4000), 'M8: an embedded video plays; the <video> element answers with its clock');
+      const e8 = made[0];
+      ok(e8.opts.start === 120 && e8.opts.muted === false && e8.kind === 'youtube' && e8.id === 'abc', 'M8: the engine is made with the resume point, with sound');
+      ok(r8.classList.contains('pl-embedded') && !r8.querySelector('.pl-embed').hidden && r8.querySelector('.pl-embed iframe') && !v8.getAttribute('src') && getComputedStyle(v8).visibility === 'hidden',
+        'M8: the embedded player sits where the picture is; the <video> has no address');
+      const eb = r8.querySelector('.pl-embed'), tp = r8.querySelector('.pl-tap');
+      ok(Array.prototype.indexOf.call(r8.children, eb) < Array.prototype.indexOf.call(r8.children, tp) && getComputedStyle(tp).pointerEvents !== 'none', 'M8: our tap layer and controls are over it');
+      ok(r8.querySelector('.pl-pip').hidden && r8.querySelector('.pl-dur').textContent === '10:00' && /^2:0\d$/.test(r8.querySelector('.pl-cur').textContent), 'M8: the same toolbar: length and position of the embed, no PiP');
+      ok(await until(() => cardEl() && /Resuming from 2:00/.test(cardEl().textContent), 2000), 'M8: the resume card');
+      byText(cardEl(), /Continue/).click();
+      r8.focus();
+      key(' ');
+      ok(await until(() => !e8.playing && v8.paused, 1500), 'M8: Space pauses the embedded player');
+      key(' ');
+      ok(await until(() => e8.playing && !v8.paused, 1500), 'M8: ... and plays it again');
+      key('5');
+      ok(await until(() => e8.seeks.length && Math.abs(e8.seeks[e8.seeks.length - 1] - 300) < 1 && Math.abs(v8.currentTime - 300) < 3, 1500), 'M8: a jump key seeks the embedded player');
+      key('m');
+      ok(e8.muted === true && v8.muted === true, 'M8: mute');
+      key('m');
+      key('>', {code: 'Period'});
+      ok(e8.muted === false && e8.rate === 1.5 && v8.playbackRate === 1.5, 'M8: sound back, speed up (the next speed the embed offers)');
+      // 6.7.5: a speed the embed does not offer is not kept as if it were set
+      v8.playbackRate = 1.75;
+      ok(e8.rate === 1.5 && v8.playbackRate === 1.5, 'M8: a speed the embed does not have is refused, the real one stays');
+      e8.emit('rate', 1);
+      ok(v8.playbackRate === 1, 'M8: the speed the embed reports is the one shown');
+      key('>', {code: 'Period'});
+      ok(e8.rate === 1.5 && v8.playbackRate === 1.5, 'M8: (speed up again)');
+      r8.querySelector('.pl-gear').click();
+      const g8 = r8.querySelector('.pl-panel');
+      ok(byText(g8, /^720p$/) && byText(g8, /^1\.5×$/) && !byText(g8, /^1\.75×$/), 'M8: settings: the qualities and speeds the embed offers');
+      byText(g8, /^720p$/).click();
+      ok(e8.q === '720p', 'M8: a quality is passed to the embedded player');
+      key('Escape');
+      // the video's own captions: in the list, the one in the viewer's language on by itself, drawn by the embed's clock
+      ok(await until(() => /Hello from the captions/.test(r8.querySelector('.pl-cues').textContent), 4000), 'M8: captions of the video are drawn over the embed (subs.js overlay, the embed\'s clock)');
+      r8.querySelector('.pl-subs').click();
+      const s8 = r8.querySelector('.pl-panel');
+      ok(byText(s8, /English/) && byText(s8, /French/) && byText(s8, /English/).getAttribute('aria-checked') === 'true', 'M8: the captions are in the subtitle menu, the viewer\'s language marked');
+      byText(s8, /No subtitles/).click();
+      ok(await until(() => !r8.querySelector('.pl-cues').textContent, 1500), 'M8: "No subtitles" clears the overlay');
+      key('Escape');
+      ok(hist.some((x) => x.key === 'yt:abc'), 'M8: the history entry is written when it plays');
+      await sleep(1600);                              // (past the window in which a far-off time after a seek is read as stale)
+      e8.t = 400;
+      await sleep(400);
+      P.close(); await sleep(250);
+      ok(e8.dead && store.player_resume['yt:abc'] && Math.abs(store.player_resume['yt:abc'].t - 400) < 5, 'M8: closing destroys the embed and keeps the resume point');
+      ok(!v8.paused === false && typeof Object.getOwnPropertyDescriptor(v8, 'currentTime') === 'undefined', 'M8: the <video> element is itself again');
+
+      // no captions: AI translation says why in words (never a silent failure)
+      caps = [];
+      const m9 = await P.open({embed: {kind: 'dailymotion', id: 'x9zz'}, title: 'No captions'});
+      ok(await until(() => made.length === 2 && !m9.video.paused, 4000), 'M8: a Dailymotion video plays the same way');
+      rootEl().querySelector('.pl-subs').click();
+      const s9 = rootEl().querySelector('.pl-panel');
+      ok(await until(() => /no captions of its own/.test(s9.textContent), 3000), 'M8: no captions: the menu says so');
+      s9.querySelector('.pl-airow').click();
+      ok(await until(() => /no captions to translate from/.test(rootEl().querySelector('.pl-aichip').textContent) && /Dailymotion/.test(rootEl().querySelector('.pl-aichip').textContent), 6000),
+        'M8: AI translation without captions: the reason on screen (the sound of an embed cannot be read)');
+      key('Escape');
+      // the embed gives up (a removed video): the card with Retry; with links the next link
+      made[1].emit('error', {code: 150});
+      const c9 = await until(cardEl, 3000);
+      ok(c9 && /Dailymotion player did not load/.test(c9.textContent) && byText(c9, /Try again/) && made[1].dead, 'M8: the embed failed: a card with Retry, the embed removed');
+      byText(c9, /Try again/).click();
+      ok(await until(() => made.length === 3 && !m9.video.paused, 4000), 'M8: Retry makes the embedded player again');
+      P.close(); await sleep(250);
+      whys.length = 0; queue = [{embed: {kind: 'youtube', id: 'next1'}, n: 2, of: 2}];
+      const m10 = await P.open({embed: {kind: 'youtube', id: 'gone'}, title: 'Chain', links: mkLinks()});
+      ok(await until(() => made.length === 4 && !m10.video.paused, 4000), 'M8: (the first embed plays)');
+      made[3].emit('error', {code: 100});
+      ok(await until(() => made.length === 5 && made[4].id === 'next1' && !m10.video.paused, 5000) && whys.join() === 'failed', 'M8: failover: a failed embed moves to the next link, which may be an embed too');
+      P.close(); await sleep(250);
+      // a browser that wants the first tap inside the embed: the tap layer steps aside and the line says so
+      self.TNEmbed.create = async (kind, id, host, opts) => { const e = mkEngine(kind, id, host, opts, []); e.blocked = true; return e; };
+      await P.open({embed: {kind: 'youtube', id: 'tapme'}, title: 'Tap'});
+      ok(await until(() => rootEl().classList.contains('pl-embed-tap') && getComputedStyle(rootEl().querySelector('.pl-tap')).pointerEvents === 'none' && /Tap the video to start/.test(rootEl().querySelector('.pl-status').textContent), 7000),
+        'M8: no start without a tap inside the embed: the tap layer lets the tap through, with a line that says so');
+      const e11 = made[made.length - 1];
+      e11.blocked = false; e11.play();
+      ok(await until(() => !rootEl().classList.contains('pl-embed-tap') && !rootEl().querySelector('.pl-status').textContent, 2000), 'M8: once it plays our controls take the taps again');
+      P.close(); await sleep(250);
+      // embedplay.js's own engine reports these itself: 'blocked' + direct(true) -> our tap layer steps aside with it and
+      // comes back with it; a failure carries its reason in words; YouTube's own captions are a row of the menu
+      const ccCalls = [];
+      self.TNEmbed.create = async (kind, id, host, opts) => {
+        const e = mkEngine(kind, id, host, opts, []);
+        e.isDirect = false; e.direct = (on) => { e.isDirect = !!on; };
+        e.cc = {list: async () => [{lang: 'en', label: 'English'}], set: (lang, to) => { ccCalls.push(lang + '>' + (to || '')); }, off: () => { ccCalls.push('off'); }};
+        return e;
+      };
+      const m12 = await P.open({embed: {kind: 'youtube', id: 'direct1'}, title: 'Direct'});
+      const e12 = made[made.length - 1];
+      ok(await until(() => !m12.video.paused, 3000), 'M8: (it plays)');
+      e12.direct(true); e12.emit('needgesture', {text: 'Tap the video for sound'});
+      ok(await until(() => rootEl().classList.contains('pl-embed-tap') && /Tap the video for sound/.test(rootEl().querySelector('.pl-status').textContent), 2000), 'M8: the engine asks for a tap inside the video: our tap layer steps aside, its text is shown');
+      e12.direct(false);
+      ok(await until(() => !rootEl().classList.contains('pl-embed-tap') && !rootEl().querySelector('.pl-status').textContent, 2000), 'M8: ... and comes back when the engine takes the taps again');
+      cfg.subs_lang = 'he';
+      rootEl().querySelector('.pl-subs').click();
+      const ccRow = () => byText(rootEl().querySelector('.pl-panel'), /The captions of YouTube/);
+      ok(ccRow() && ccRow().getAttribute('aria-checked') === 'false', 'M8: the service\'s own captions are a switch in the subtitle menu');
+      ccRow().click();
+      ok(await until(() => ccCalls.join() === 'en>he' && ccRow() && ccRow().getAttribute('aria-checked') === 'true', 2000), 'M8: on: the video\'s track, translated by the service to the viewer\'s language');
+      byText(rootEl().querySelector('.pl-panel'), /No subtitles/).click();
+      ok(await until(() => ccCalls.join() === 'en>he,off', 2000), 'M8: "No subtitles" turns them off too');
+      delete cfg.subs_lang;
+      key('Escape');
+      e12.emit('error', {kind: 'youtube', code: 101, reason: 'no_embed', text: 'The owner of this video does not allow it to be shown inside other apps.'});
+      const c12a = await until(cardEl, 3000);
+      ok(c12a && /owner of this video does not allow/.test(c12a.textContent) && !/did not load/.test(c12a.textContent), 'M8: the reason the embedded player gave is what the card says');
+      P.close(); await sleep(250);
+      // ---- 6.7.5 review fixes
+      {
+      // an embed that fails while it loads (no engine yet) leaves nothing over the next link
+      self.TNEmbed.create = async () => { await sleep(30); throw Object.assign(new Error('embed: gone'), {reason: 'gone', text: 'Removed'}); };
+      whys.length = 0; queue = [{url: media + '#afteremb', mime: 'audio/wav', n: 2, of: 2}];
+      const f1 = await P.open({embed: {kind: 'youtube', id: 'never'}, title: 'Fails while loading', links: mkLinks()});
+      ok(await until(() => !f1.video.paused && f1.video.currentTime > 0.1, 6000), 'F1: (the next link, a file, plays)');
+      ok(!rootEl().classList.contains('pl-embedded') && rootEl().querySelector('.pl-embed').hidden && !rootEl().querySelector('.pl-embed').firstChild && getComputedStyle(f1.video).visibility !== 'hidden',
+        'F1: the embed box and its mark are gone although no engine was attached: the file\'s picture is seen');
+      P.close(); await sleep(250);
+      // ... and without links the next result starts by itself, with the reason (autoAlt for embeds)
+      let altGot = null;
+      await P.open({embed: {kind: 'youtube', id: 'never2'}, title: 'Auto next', alt: (e) => { altGot = e || {}; }, autoAlt: true});
+      ok(await until(() => altGot && altGot.text === 'Removed', 4000) && !rootEl(), 'F2: an embed that cannot play and never started: the next result by itself, told why');
+      // a player that did not load (the connection) is not the video\'s fault: the card, no move
+      self.TNEmbed.create = async () => { await sleep(30); throw Object.assign(new Error('embed: timeout'), {reason: 'timeout', text: 'Did not load'}); };
+      altGot = null;
+      await P.open({embed: {kind: 'youtube', id: 'never3'}, title: 'Timeout', alt: (e) => { altGot = e || {}; }, autoAlt: true});
+      const cT = await until(cardEl, 3000);
+      await sleep(1100);
+      ok(cT && /Did not load/.test(cT.textContent) && !altGot && rootEl(), 'F2: a player that did not load: the card with Retry, no move by itself');
+      P.close(); await sleep(250);
+      // the place reached is kept when the embed fails: Retry continues from it
+      self.TNEmbed.create = async (kind, id, host, opts) => { await sleep(20); return mkEngine(kind, id, host, opts, []); };
+      const f3 = await P.open({embed: {kind: 'youtube', id: 'midfail'}, title: 'Fails later'});
+      ok(await until(() => !f3.video.paused, 3000), 'F3: (it plays)');
+      const e3 = made[made.length - 1];
+      e3.t = 250;
+      ok(await until(() => Math.abs(f3.video.currentTime - 250) < 3, 2000), 'F3: (the clock follows)');
+      e3.emit('error', {code: 5, text: 'Broke'});
+      const c3 = await until(cardEl, 3000);
+      byText(c3, /Try again/).click();
+      ok(await until(() => made[made.length - 1] !== e3 && made[made.length - 1].id === 'midfail', 3000) && Math.abs(made[made.length - 1].opts.start - 250) < 5, 'F3: Retry after a failure in the middle starts where the video was, not at the beginning');
+      P.close(); await sleep(250);
+      // a whole playlist keeps no resume point (it could not say which video it belongs to)
+      store.player_resume = {'ytl:PLtest': {t: 120, d: 600, at: Date.now()}};
+      const f4 = await P.open({embed: {kind: 'youtube', id: 'list:PLabcdefghijklmnop'}, title: 'List', resumeKey: 'ytl:PLtest'});
+      const n4 = made.length;
+      ok(await until(() => made.length > n4 && !f4.video.paused, 3000) && made[made.length - 1].opts.start === 0, 'F4: a playlist starts at its beginning');
+      const e4 = made[made.length - 1];
+      e4.t = 300;
+      await sleep(700);
+      ok(!cardEl() && e4.seeks.length === 0, 'F4: no resume card, no seek into the first video');
+      P.close(); await sleep(250);
+      ok(store.player_resume['ytl:PLtest'].t === 120 && Object.keys(store.player_resume).length === 1, 'F4: nothing is written for a playlist');
+      store.player_resume = {};
+      // Dailymotion without its control protocol ("basic"): the flag is read after the engine is made (its event came
+      // earlier): our bar leaves, the line says so
+      self.TNEmbed.create = async (kind, id, host, opts) => { const e = mkEngine(kind, id, host, opts, []); e.blocked = true; e.basic = true; e.basicText = 'Plays with its own buttons'; e.isDirect = true; e.direct = () => {}; return e; };
+      await P.open({embed: {kind: 'dailymotion', id: 'x9basic'}, title: 'Basic'});
+      ok(await until(() => rootEl() && rootEl().classList.contains('pl-embed-basic') && /Plays with its own buttons/.test(rootEl().querySelector('.pl-status').textContent), 3000), 'F5: basic mode: the words are on screen');
+      ok(getComputedStyle(rootEl().querySelector('.pl-row')).display === 'none' && getComputedStyle(rootEl().querySelector('.pl-tap')).pointerEvents === 'none' && getComputedStyle(rootEl().querySelector('.pl-status')).display !== 'none' &&
+        getComputedStyle(rootEl().querySelector('.pl-top')).visibility === 'visible', 'F5: our dead bar is not over the service\'s own buttons; the taps reach them; Close stays');
+      P.close(); await sleep(250);
+      // the captions of an embedded video end with it: not in the menu of the next link
+      caps = [{lang: 'en', label: 'English', cues: [{start: 0, end: 590, text: 'Old captions'}]}];
+      self.TNEmbed.create = async (kind, id, host, opts) => { await sleep(20); return mkEngine(kind, id, host, opts, caps); };
+      whys.length = 0; queue = [{url: media + '#aftercc', mime: 'audio/wav', n: 2, of: 2}];
+      const f6 = await P.open({embed: {kind: 'dailymotion', id: 'x9capz'}, title: 'Captions then a file', links: mkLinks()});
+      ok(await until(() => /Old captions/.test(rootEl().querySelector('.pl-cues').textContent), 5000), 'F6: (the embed\'s captions are on)');
+      const e6 = made[made.length - 1];
+      e6.emit('error', {code: 5});
+      ok(await until(() => e6.dead && !f6.video.paused && f6.video.currentTime > 0.1 && !rootEl().classList.contains('pl-embedded'), 6000), 'F6: (the next link, a file, plays)');
+      rootEl().querySelector('.pl-subs').click();
+      ok(!byText(rootEl().querySelector('.pl-panel'), /English/) && !/Old captions/.test(rootEl().textContent), 'F6: the embed\'s captions are not offered for (or drawn over) the other upload');
+      key('Escape');
+      P.close(); await sleep(250);
+      }
+      caps = [];
+      // the embed script is missing / refused: the card, no dead click
+      delete self.TNEmbed;
+      const ls0 = TN.loadScript;
+      TN.loadScript = async (src) => { if (/embedplay/.test(src)) throw new Error('load'); return ls0(src); };
+      await P.open({embed: {kind: 'youtube', id: 'nolib'}, title: 'No lib'});
+      const c12 = await until(cardEl, 3000);
+      ok(c12 && /YouTube player did not load/.test(c12.textContent), 'M8: the embed module does not load: a card that says so');
+      P.close(); await sleep(250);
+      TN.loadScript = ls0;
+      ok(opens === 0 && !document.querySelector('.pl-root'), 'M: nothing in these flows opened a window or another app');
+      window.open = realOpen;
+      delete cfg.subs_auto;
+    }
 
     // ---------------------------------------------------------------- H. the settings block on its own (Settings / Services page)
     const box = document.createElement('div');

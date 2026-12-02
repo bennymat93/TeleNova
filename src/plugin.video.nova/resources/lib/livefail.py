@@ -229,8 +229,9 @@ def _alive(url, timeout=3):
         return False
 
 
-def _alive_url(url, timeout=4):
-    """a playlist URL with Kodi's '|Header=value' suffix: its headers are used for the check"""
+def _alive_url(url, timeout=(2, 3)):
+    """a playlist URL with Kodi's '|Header=value' suffix: its headers are used for the check.
+    6.7.5 (D8): 2 s to connect and 3 s for the answer (it was 4 s for each - a dead source cost up to 8 s)"""
     import requests
     from urllib.parse import unquote
     base, _, h = url.partition('|')
@@ -266,22 +267,45 @@ def live(handle, key, alt=''):
     else:
         return xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem())
     n_all = len(cands)
+    # 6.7.5 (D8): the source that passed the check for this channel in the last five minutes is used again without
+    # a new check; the others are checked one ahead (while one is asked the next is asked too), so a dead source
+    # costs no second wait.
+    from . import hubwait
+    good_key = 'TN.live.good.%s' % (alt or key)
+    win = xbmcgui.Window(10000)
+    good = hubwait.remembered(win.getProperty(good_key), cands)
+    if good and not good.startswith(('plugin://', 'yt:')):
+        cands = [good] + [u for u in cands if u != good]
+    else:
+        good = None
+    ahead = hubwait.Ahead(_alive_url)
+    isa = bool(xbmc.getCondVisibility('System.AddonIsEnabled(inputstream.adaptive)'))
+    major = hubwait.kodi_major(xbmc.getInfoLabel('System.BuildVersion'))
     for pos, url in enumerate(cands):
         if url.startswith('yt:'):          # 4.0.6: the permanent live broadcast of the broadcaster's own YouTube channel
+            if not (isa and xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.youtube)')):
+                continue                   # 6.7.5: YouTube cannot play on this device: the next source, no dead start
             from . import ytlive
             url = ytlive.play_url(ytlive.find(url[3:]) or '')
             if not url:
                 continue                   # not on the air right now: the next source
             log('live %s -> YouTube live (%d of %d)' % (key, pos + 1, n_all))
             return xbmcplugin.setResolvedUrl(handle, True, xbmcgui.ListItem(path=url))
-        if url.startswith('plugin://') or _alive_url(url):
+        if url.startswith('plugin://') or url == good or ahead.ok(url, hubwait.next_checkable(cands, pos)):
             li = xbmcgui.ListItem(path=url)
-            if not url.startswith('plugin://') and '.m3u8' in url.split('|')[0].lower() and \
-                    xbmc.getCondVisibility('System.AddonIsEnabled(inputstream.adaptive)'):
-                li.setProperty('inputstream', 'inputstream.adaptive')
-                li.setMimeType('application/vnd.apple.mpegurl')
+            # 6.7.5 (D11): clear HLS and clear DASH through inputstream.adaptive. Kodi 21 and later find the
+            # manifest type themselves, so the manifest_type property is set only on older ones. Clear streams
+            # only: no licence property is ever set.
+            ad = hubwait.adaptive(url, major, isa)
+            if ad:
+                for k, v in ad['props'].items():
+                    li.setProperty(k, v)
+                li.setMimeType(ad['mime'])
                 li.setContentLookup(False)
-            log('live %s -> %s (%d of %d)' % (alt or key, url.split('|')[0][:80], cands.index(url) + 1, len(cands)))
+            if url != good and not url.startswith('plugin://'):
+                win.setProperty(good_key, hubwait.remember(url))     # only a source that was really checked
+            log('live %s -> %s (%d of %d)%s' % (alt or key, url.split('|')[0][:80], pos + 1, len(cands),
+                                               ' [kept from the last start]' if url == good else ''))
             return xbmcplugin.setResolvedUrl(handle, True, li)
     # every source failed: say so clearly (before: a spinner, then nothing)
     from .common import ui_lang

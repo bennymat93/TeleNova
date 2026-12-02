@@ -21,7 +21,7 @@
          radio_countries: 'רדיו לפי מדינה', radio_styles: 'סגנונות', radio_n: '%s תחנות', radio_favs_none: 'אין עדיין תחנות מועדפות. נגנו תחנה ולחצו "הוסף למועדפים" בנגן שלמטה.',
          radio_recent_none: 'עוד לא הושמעה אף תחנה.', radio_fail: 'הרשימה לא נטענה. בדקו את החיבור ונסו שוב.', radio_retry: 'נסו שוב', radio_filter: 'סינון לפי שם',
          radio_b_http: 'http', radio_trying: 'מנסה את עותק ה-https של התחנה…', radio_why_http: 'התחנה משדרת ב-http בלבד ואין לה עותק https, ודף מאובטח לא יכול לנגן אותה.',
-         radio_open_tab: 'פתיחת השידור בלשונית חדשה', radio_vlc: 'פתיחה ב-VLC', radio_copy: 'העתקת הכתובת', radio_copied: 'הכתובת הועתקה', radio_site: 'אתר התחנה',
+         radio_open_tab: 'פתיחת השידור בלשונית חדשה', radio_vlc: 'פתיחה ב-VLC', radio_copy: 'העתקת הכתובת', radio_copied: 'הכתובת הועתקה', radio_site: 'אתר התחנה', radio_copy_site: 'העתקת כתובת אתר התחנה',
          radio_kodi: 'BN Stream ל-Kodi', radio_playing: 'מתנגן עכשיו', radio_kbps: '%s kbps', radio_play: 'ניגון'},
     en: {radio_country: 'Country', radio_style: 'Style', radio_t_news: 'News & talk', radio_t_pop: 'Pop & hits', radio_t_rock: 'Rock', radio_t_classical: 'Classical', radio_t_jazz: 'Jazz', radio_t_mideast: 'Middle East', radio_t_kids: 'Kids', radio_t_jewish: 'Jewish',
          radio_lang: 'Language', radio_search: 'Find a station', radio_go: 'Search', radio_top: 'Most played',
@@ -30,7 +30,7 @@
          radio_countries: 'Radio by country', radio_styles: 'Styles', radio_n: '%s stations', radio_favs_none: 'No favourite stations yet. Play a station and press "Add to favourites" in the player below.',
          radio_recent_none: 'No station was played yet.', radio_fail: 'The list could not be loaded. Check the connection and try again.', radio_retry: 'Try again', radio_filter: 'Filter by name',
          radio_b_http: 'http', radio_trying: 'Trying the https copy of the station…', radio_why_http: 'The station broadcasts over http only and has no https copy, and a secure page cannot play it.',
-         radio_open_tab: 'Open the stream in a new tab', radio_vlc: 'Open in VLC', radio_copy: 'Copy the address', radio_copied: 'Address copied', radio_site: 'Station site',
+         radio_open_tab: 'Open the stream in a new tab', radio_vlc: 'Open in VLC', radio_copy: 'Copy the address', radio_copied: 'Address copied', radio_site: 'Station site', radio_copy_site: 'Copy the station site address',
          radio_kodi: 'BN Stream for Kodi', radio_playing: 'Playing now', radio_kbps: '%s kbps', radio_play: 'Play'},
     ru: {radio_country: 'Страна', radio_style: 'Стиль', radio_t_news: 'Новости и разговор', radio_t_pop: 'Поп и хиты', radio_t_rock: 'Рок', radio_t_classical: 'Классика', radio_t_jazz: 'Джаз', radio_t_mideast: 'Ближний Восток', radio_t_kids: 'Детям', radio_t_jewish: 'Еврейское',
          radio_lang: 'Язык', radio_search: 'Найти станцию', radio_go: 'Поиск', radio_top: 'Популярные',
@@ -39,7 +39,7 @@
          radio_countries: 'Радио по странам', radio_styles: 'Стили', radio_n: 'Станций: %s', radio_favs_none: 'Избранных станций пока нет. Включите станцию и нажмите «В избранное» в плеере внизу.',
          radio_recent_none: 'Пока ни одна станция не играла.', radio_fail: 'Список не загрузился. Проверьте соединение и попробуйте снова.', radio_retry: 'Повторить', radio_filter: 'Фильтр по названию',
          radio_b_http: 'http', radio_trying: 'Пробуем https-копию станции…', radio_why_http: 'Станция вещает только по http и не имеет https-копии, защищённая страница не может её играть.',
-         radio_open_tab: 'Открыть поток в новой вкладке', radio_vlc: 'Открыть в VLC', radio_copy: 'Скопировать адрес', radio_copied: 'Адрес скопирован', radio_site: 'Сайт станции',
+         radio_open_tab: 'Открыть поток в новой вкладке', radio_vlc: 'Открыть в VLC', radio_copy: 'Скопировать адрес', radio_copied: 'Адрес скопирован', radio_site: 'Сайт станции', radio_copy_site: 'Скопировать адрес сайта станции',
          radio_kodi: 'BN Stream для Kodi', radio_playing: 'Сейчас играет', radio_kbps: '%s кбит/с', radio_play: 'Слушать'},
   });
   const t = TN.t, esc = TN.esc;
@@ -218,15 +218,16 @@
     }
     st.className = 'msg';
     st.textContent = t('radio_why_http');
-    const link = (href, text, ext) => { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = href; a.textContent = text;
-      if (ext) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } acts.append(a); };
-    link(http, t('radio_open_tab'), true);
-    link('vlc://' + http, t('radio_vlc'), false);
+    // R3: no new tab and no other player; the ways out are the address to copy and the Kodi build (a page of the app)
+    const link = (href, text) => { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = href; a.textContent = text; acts.append(a); };
     acts.append(TN.button('btn ghost', t('radio_copy'), async (e) => {
       try { await navigator.clipboard.writeText(http); e.target.textContent = t('radio_copied'); } catch (er) { window.prompt(t('radio_copy'), http); }
     }));
-    if (TN.httpsOnly(s.homepage)) link(s.homepage, t('radio_site'), true);
-    link('#/bn', t('radio_kodi'), false);
+    const site = TN.httpsOnly(s.homepage);
+    if (site) acts.append(TN.button('btn ghost', t('radio_copy_site'), async (e) => {
+      try { await navigator.clipboard.writeText(site); e.target.textContent = t('radio_copied'); } catch (er) { window.prompt(t('radio_copy_site'), site); }
+    }));
+    link('#/bn', t('radio_kodi'));
   }
 
   function style() {

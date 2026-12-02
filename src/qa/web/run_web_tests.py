@@ -12,6 +12,8 @@
                        no write when nothing changed
   6. static checks     channels_il.json is what gen_channels.py makes of livefail.py; every text exists in he / en / ru;
   4b. t_twins.js       6.2.0: twins.js codecs and the settings side of the browser's sync loop (join rule, no session)
+  4c. 6.7.5            t_perf (start timing), t_sniff, t_engine_pick, t_tg_first, t_rd_poll, t_nativeplay, t_embed,
+                       t_noexternal (R3: nothing plays outside the app - no new window, no other player)
                        the service worker caches every local file the page loads
 
 Needs Python 3 and Node 18+ (WebCrypto). fflate (the zlib / zip library the page loads from jsDelivr) is fetched once
@@ -80,6 +82,9 @@ def static_checks():
     with open(os.path.join(WEB, 'index.html'), encoding='utf-8') as f:
         index = f.read()
     shell = set(re.findall(r"'([^']+)'", re.search(r'const SHELL = \[(.*?)\];', sw, re.S).group(1)))
+    # 6.7.5: a file in the tolerant MODULES list is cached too (each on its own, a missing one does not fail the install)
+    mods = re.search(r'const MODULES = \[(.*?)\];', sw, re.S)
+    tolerant = set(re.findall(r"'([^']+)'", mods.group(1))) if mods else set()
     local = set(m for m in re.findall(r'(?:src|href)="([^"#:]+)"', index) if not m.startswith('//'))
     app = ''
     for name in ('app.js', 'tg.js'):
@@ -91,7 +96,7 @@ def static_checks():
     for name in sorted(local):
         if not os.path.exists(os.path.join(WEB, name)):
             bad.append('the page refers to %s, which does not exist' % name)
-        elif name not in shell and name not in vendor:
+        elif name not in shell and name not in tolerant and name not in vendor:
             bad.append('sw.js does not cache %s: the app would not open offline' % name)
     if 'Content-Security-Policy' not in index:
         bad.append('index.html has no Content-Security-Policy')
@@ -115,7 +120,10 @@ def main():
         run('Kodi devices and browsers on one account (Python + Node)', [sys.executable, os.path.join(HERE, 't_mixed.py')])
         # 4.3.0: the module tests (pure parts, fake DOM) and the helper Worker's own test ran only by hand before
         for name in ('t_matcher', 't_sources', 't_search_stream', 't_search_quality', 't_srt', 't_texts', 't_tgsearch', 't_content', 't_live', 't_playback', 't_shell', 't_compat', 't_compat_sound', 'undef_web', 't_tglink', 't_tglogin', 't_aio',
-                     't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch'):
+                     't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
+                     # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
+                     # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
+                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

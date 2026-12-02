@@ -37,7 +37,13 @@ def stream_token(secret, chat_id, msg_id):
 
 MIME = {'mkv': 'video/x-matroska', 'mp4': 'video/mp4', 'm4v': 'video/mp4', 'avi': 'video/x-msvideo',
         'webm': 'video/webm', 'ts': 'video/mp2t', 'mov': 'video/quicktime', 'wmv': 'video/x-ms-wmv',
-        'mpg': 'video/mpeg', 'mpeg': 'video/mpeg', 'flv': 'video/x-flv', '3gp': 'video/3gpp'}
+        'mpg': 'video/mpeg', 'mpeg': 'video/mpeg', 'flv': 'video/x-flv', '3gp': 'video/3gpp',
+        # 6.7.5: the rest of parser.VIDEO_EXT - Kodi picks its demuxer by the type when the name says nothing
+        'm2ts': 'video/mp2t', 'mts': 'video/mp2t', 'tp': 'video/mp2t', 'trp': 'video/mp2t',
+        'mpe': 'video/mpeg', 'm2v': 'video/mpeg', 'vob': 'video/mpeg', 'mk3d': 'video/x-matroska',
+        'asf': 'video/x-ms-asf', 'divx': 'video/x-msvideo', 'xvid': 'video/x-msvideo', 'f4v': 'video/mp4',
+        'ogv': 'video/ogg', 'ogm': 'video/ogg', 'rm': 'application/vnd.rn-realmedia',
+        'rmvb': 'application/vnd.rn-realmedia-vbr'}
 
 
 class ChunkStore(object):
@@ -322,6 +328,39 @@ class ChunkStore(object):
             self._start(key)
             budget -= 1
 
+    def has(self, chat, msg, idx):
+        """True when the chunk is in memory (not: on its way)"""
+        with self.lock:
+            return (chat, msg, idx) in self.cache
+
+    def warm(self, chat, msg, size=0, tail=True):
+        """6.7.5 (D3): the chunks a player asks for first - chunk 0 and, with tail, the last two (MP4 'moov',
+        MKV cues) - are fetched before the film is pressed. Low priority (on_low): whatever a playing film needs
+        goes first. A chunk that is cached or on its way is not asked for again, so calling it twice costs
+        nothing. -> the chunk numbers that were started now."""
+        size = int(size or 0)
+        if size > 0:
+            self.note_size(chat, msg, size)
+        last_idx = (size - 1) // CHUNK if size > 0 else 0
+        want = [0]
+        if tail and last_idx > 4:
+            want += [last_idx - 1, last_idx]
+        hook = getattr(self, 'on_low', None)
+        started = []
+        for idx in want:
+            key = (chat, msg, idx)
+            with self.lock:
+                if key in self.cache or key in self.inflight:
+                    continue
+            if hook:
+                try:
+                    hook(key)
+                except Exception:
+                    pass
+            self._start(key)
+            started.append(idx)
+        return started
+
     def speed(self):
         with self.lock:
             t, b = self.stats['fetch_time'], self.stats['bytes']
@@ -486,11 +525,19 @@ def make_handler(app):
             store = app.store
             store.note_size(chat, msg, size)
             last_idx = (size - 1) // CHUNK
+            idx = start // CHUNK
+            agent = self.headers.get('User-Agent') or ''
+            aux = agent.startswith('TeleNova-')
+            # 6.7.5 (D4): staged first read. The chunk this connection starts at is asked for alone (with the tail
+            # when the file is opened at its beginning); the read-ahead starts once that chunk has been written.
+            # Nine requests used to go out side by side, and the first picture waited for its share of the line.
+            staged = not aux and not store.has(chat, msg, idx)
+            if staged:
+                store.prefetch(chat, msg, idx, 1, last_idx)
             if start == 0 and last_idx > 4:
                 # players probe the end of the file (MP4 'moov', MKV cues) right after the header:
                 # fetch the tail in the background so that seek is instant.
                 store.prefetch(chat, msg, last_idx - 1, 2, last_idx)
-            idx = start // CHUNK
             pos = start
             readahead = app.readahead
             token = object()
@@ -500,11 +547,10 @@ def make_handler(app):
             # downloads the WHOLE film next to the picture. Telegram gives the account one stream of ~4.5 MB/s, so
             # the picture got half of it. A background reader now gets what the player leaves over: it never
             # counts as "the picture", its chunks come after the player's and it reads two chunks ahead at most.
-            agent = self.headers.get('User-Agent') or ''
             other = not agent.startswith('Kodi/')
             # 4.0.1: TeleNova's own short reads (the check of the subtitle tracks at the start of a film) are neither:
             # they never count as the picture, but they are answered at once - the verdict is waited for
-            aux = agent.startswith('TeleNova-')
+            # (agent / aux are read above, with the staged first read)
             last_wanted = end // CHUNK
             # ... as long as Kodi's own player has the film open: another player (VLC, MX Player) is served in full
             bg = other and not aux and store.has_player(chat, msg, token)
@@ -541,7 +587,8 @@ def make_handler(app):
                     elif live:
                         behind = 0
                         # keep the pipeline full before blocking on the current chunk
-                        store.prefetch(chat, msg, idx, readahead + 1, last_idx)
+                        if not staged:
+                            store.prefetch(chat, msg, idx, readahead + 1, last_idx)
                     else:
                         behind += 1
                         if bg:
@@ -555,6 +602,12 @@ def make_handler(app):
                     waited = time.time() - t_wait
                     if first_byte is None:
                         first_byte = time.time() - t_open
+                        perf = getattr(app, 'perf', None)
+                        if perf and not other:          # 6.7.5: [TN-PERF] first_byte, the player's connections only
+                            try:
+                                perf('first_byte', 'chunk=%d wait=%dms' % (idx, int(first_byte * 1000)))
+                            except Exception:
+                                pass
                     elif waited > 0.4 and not low:
                         waits += 1
                         wait_sum += waited
@@ -576,6 +629,7 @@ def make_handler(app):
                     sent += len(piece)
                     pos += len(piece)
                     idx += 1
+                    staged = False                  # the first chunk is out: read-ahead from the next round on
             except (BrokenPipeError, ConnectionResetError, socket.timeout, ConnectionAbortedError):
                 pass  # player seeked / stopped
             except Exception as exc:

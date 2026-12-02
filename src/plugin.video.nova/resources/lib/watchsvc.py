@@ -33,7 +33,7 @@ TEXT = {
     'where': ('איפה לצפות', 'Where to watch', 'Где смотреть'),
     'il_lineup': ('ערוצי ישראל (כמו ב-Partner TV+)', 'Israeli channels (as on Partner TV+)', 'Израильские каналы (как в Partner TV+)'),
     'catchup': ('צפייה חוזרת - אתרי השדרנים', 'Catch-up - the broadcasters\' sites', 'Повторы - сайты вещателей'),
-    'w_bcsite': ('↗ באתר השדרן', '↗ On the broadcaster\'s site', '↗ На сайте вещателя'),
+    'w_bcsite': ('באתר השדרן', 'On the broadcaster\'s site', 'На сайте вещателя'),
     'w_yt': ('ביוטיוב הרשמי', 'On the official YouTube', 'На официальном YouTube'),
     'w_partner': ('באפליקציית Partner TV+', 'In the Partner TV+ app', 'В приложении Partner TV+'),
     'w_watchlist': ('הרשימה שלי בכל השירותים', 'My list across services', 'Мой список во всех сервисах'),
@@ -41,7 +41,17 @@ TEXT = {
     'w_wl_rm': ('הסרה מהרשימה שלי', 'Remove from my list', 'Убрать из моего списка'),
     'w_avail_new': ('חדש: זמין עכשיו ב-%s', 'New: now on %s', 'Новое: теперь в %s'),
     'w_not_il': ('לא רשום לישראל', 'Not listed for Israel', 'Не указано для Израиля'),
-    'w_app': ('פתיחה באפליקציה / באתר: %s', 'Open in the app / site: %s', 'Открыть в приложении / на сайте: %s'),
+    # 6.7.5: nothing leaves Kodi - a paid / app-only service is an information row, not a launcher
+    'w_app': ('זמין ב-%s', 'Available on %s', 'Доступно в %s'),
+    'w_info': ('%s מתנגן רק באפליקציה או באתר הרשמיים שלו, לא כאן. אפשר לסרוק בטלפון:',
+               '%s plays only in its own official app or site, not here. Scan with a phone:',
+               '%s воспроизводится только в своём приложении или на сайте, не здесь. Код для телефона:'),
+    'w_info_site': ('%s זמין באתר הרשמי שלו בלבד, לא כאן. אפשר לסרוק בטלפון:',
+                    '%s is on its own official site only, not here. Scan with a phone:',
+                    '%s - только на своём официальном сайте, не здесь. Код для телефона:'),
+    'w_info_none': ('זמין ב-%s – באפליקציה הרשמית של השירות בלבד (לא ב-Kodi).',
+                    'Available on %s - only in the official app of the service (not in Kodi).',
+                    'Доступно в %s - только в официальном приложении сервиса (не в Kodi).'),
     'w_archive': ('Internet Archive (נחלת הכלל / CC)', 'Internet Archive (public domain / CC)', 'Internet Archive (общественное достояние / CC)'),
     'w_attr': ('נתוני זמינות: JustWatch דרך TMDB', 'Availability data: JustWatch via TMDB', 'Данные о доступности: JustWatch через TMDB'),
     'w_nokey': ('צריך מפתח TMDb כדי לדעת איפה הכותר זמין', 'A TMDb key is needed to know where the title is available',
@@ -364,8 +374,11 @@ def _fetch(kind, tid):
 
 
 def has_youtube():
+    # 6.7.5: listed only when it can really play here - the add-on switched on AND inputstream.adaptive (YouTube
+    # plays through nothing else); a row nothing on this device can play is not shown
     import xbmc
-    return bool(xbmc.getCondVisibility('System.HasAddon(plugin.video.youtube)'))
+    return bool(xbmc.getCondVisibility('System.HasAddon(plugin.video.youtube) + System.AddonIsEnabled(plugin.video.youtube)'
+                                       ' + System.AddonIsEnabled(inputstream.adaptive)'))
 
 
 def _item(handle, label, target, folder=False, plot='', ic='DefaultFolder.png', ctx=None, playable=False):
@@ -382,24 +395,30 @@ def _item(handle, label, target, folder=False, plot='', ic='DefaultFolder.png', 
     xbmcplugin.addDirectoryItem(handle, target, li, folder)
 
 
+def info_text(group, name, has_page, lang=None):
+    """the line of the information window of a service row (pure)"""
+    if not has_page:
+        return s('w_info_none', lang) % name
+    return s('w_info_site' if group == 'bc_vod' else 'w_info', lang) % name
+
+
 def open_app(group, key, title=''):
-    """an app row: the official Android app when its package is verified, otherwise the web page (QR on a TV)"""
-    import xbmc
+    """6.7.5 (owner rule: nothing is played outside the app): a service row is INFORMATION. It used to start the
+    service's Android app or the device's browser; now it only says where the title is available and shows the
+    official address as text and as a code for a phone. No app is started and no browser is opened.
+    (android_command() stays as a tested pure function; nothing calls it any more.)"""
     services = load_services()
     entry = next((e for e in services.get(group) or [] if e.get('key') == key), None)
     if not entry:
         return _nothing()
-    if xbmc.getCondVisibility('System.Platform.Android'):
-        cmd = android_command(entry)
-        if cmd:
-            xbmc.executebuiltin(cmd)
-            return
+    name = entry.get('name') or 'TeleNova'
     u = web_url(entry, title)
     if u:
         from . import weblink
-        weblink.show(u, entry.get('name') or 'TeleNova')
+        weblink.show(u, name, launch=False, note=info_text(group, name, True))
     else:
-        _nothing(entry.get('name'))
+        import xbmcgui
+        xbmcgui.Dialog().ok(name, info_text(group, name, False))
 
 
 def _nothing(name=''):

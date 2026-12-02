@@ -34,6 +34,10 @@
          quota: 'Бесплатная квота Gemini исчерпана - продолжу через минуту.', prep: 'Готовлю точный перевод… видео продолжится через мгновение', fail: 'Перевод ИИ по звуку не удался: ', codec: 'Звук канала в формате, который Gemini не принимает (AC3).',
          noaudio: 'Для перевода по звуку нужен ключ Gemini (слышит только Gemini). Claude переводит текстовые субтитры - выберите английские субтитры и «Перевод ИИ».'}
   };
+  // 6.7.5: an embedded player (YouTube / Dailymotion): its sound never reaches the page
+  TX.he.embed = 'אי אפשר לקרוא את הקול של סרטון שמתנגן בנגן מוטמע (YouTube / Dailymotion). תרגום AI עובד שם רק מכתוביות שיש לסרטון.';
+  TX.en.embed = 'The sound of a video in an embedded player (YouTube / Dailymotion) cannot be read. AI translation works there only from captions the video has.';
+  TX.ru.embed = 'Звук видео во встроенном плеере (YouTube / Dailymotion) прочитать нельзя. Перевод ИИ там работает только по субтитрам самого видео.';
   const tx = (k) => (TX[(TN && TN.lang && TN.lang()) || 'he'] || TX.en)[k];
   const LANG_NAME = {he: 'Hebrew', en: 'English', ru: 'Russian', ar: 'Arabic', fr: 'French', es: 'Spanish', de: 'German'};
   const synced = () => { try { return (TN.settings.synced && TN.settings.synced()) || {}; } catch (e) { return {}; } };
@@ -319,6 +323,7 @@
         o.onAi(p);
       } catch (e) { /* the player is gone */ }
     };
+    if (o.embed) { say('embed', tx('embed')); throw Object.assign(new Error('embed'), {code: 'embed'}); }
     if (!geminiKey()) {
       // 6.7: a Claude key alone cannot hear (the Claude API takes text and images): said plainly, the text path stays
       const A = G.TNAI;

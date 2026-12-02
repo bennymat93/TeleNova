@@ -245,6 +245,20 @@ class Flow:
         res, began = None, time.time()
         if subs and (ADDON.getSetting('sub_verify') or 'true') != 'false':
             try:
+                # 6.7.5 (D7): a Telegram file streamed by this box is not read by the check during its first 10 s
+                # of playback - the check's own reads (up to 24 MB from the same Telegram line) arrived together
+                # with the player's first reads and made the video stop to buffer right after it started.
+                # Any other file is read at once, as before. hubwait.probe_delay holds the rule (and its limit).
+                from resources.lib import hubwait
+                waited, mon = 0.0, monitor()
+                while self.alive():
+                    d = min(0.5, hubwait.probe_delay(self.file, subdetect.play_secs(), waited))
+                    if d <= 0 or mon.waitForAbort(d):
+                        break
+                    waited += d
+                if waited:
+                    log('subtitles: local stream - the check waited %.1fs for the start of playback' % waited)
+                    began = time.time()
                 read, size = self._reader()
                 if read:
                     res = subprobe.probe(read, size, budget=24 * 1048576,

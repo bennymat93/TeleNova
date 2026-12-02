@@ -1017,8 +1017,19 @@ function copyText(text) {
 
 // ---------------------------------------------------------------- players
 // the trailer: a YouTube frame, opened only when the viewer asks for it (no third-party request before that)
+// 6.7.5: the trailer plays in the app's own player (YouTube's official embedded player behind our controls, the
+// same as every YouTube video); the plain frame in a sheet stays for a player module that cannot take an embed
 function openTrailer(key, title) {
   stopRadio();
+  const em = {kind: 'youtube', id: String(key || '')};
+  provider('player').catch(() => null).then((pl) => {
+    let can = false;
+    try { can = !!(pl && pl.open && pl.pickEngine && pl.pickEngine({embed: em})[0] === 'embed' && /^[\w-]{6,20}$/.test(em.id)); } catch (e) { can = false; }
+    if (can) { try { Promise.resolve(pl.open({embed: em, title: title || t('trailer'), from: 'trailer'})).catch(() => trailerFrame(key, title)); return; } catch (e) { /* the frame below */ } }
+    trailerFrame(key, title);
+  });
+}
+function trailerFrame(key, title) {
   modal(`<div class="player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(t('trailer'))}"></iframe></div>` +
         `<div class="detail one"><div><h3 dir="auto">${esc(title || t('trailer'))}</h3><div class="meta">${esc(t('trailer'))} · YouTube</div></div></div>`);
 }
@@ -1027,8 +1038,10 @@ function openArchive(d) {
   stopRadio();
   modal(`<div class="player"><iframe src="https://archive.org/embed/${encodeURIComponent(d.identifier)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(title)}"></iframe></div>
     <div class="detail one"><div><h3 dir="auto">${esc(title)}</h3><div class="meta">${bdis([d.year, 'Internet Archive'])}</div>
-    <div class="actions" id="acts"><a class="btn ghost" target="_blank" rel="noopener" href="https://archive.org/details/${encodeURIComponent(d.identifier)}">${esc(N('core_open_site'))}</a></div></div></div>`);
-  $('#acts').prepend(favButton({kind: 'web_ia', id: d.identifier, label: title, extra: '', img: iaImg(d.identifier)}));
+    <div class="actions" id="acts"></div></div></div>`);
+  // 6.7.5: everything plays inside the app; the page on archive.org is offered as an address to copy, not as a way out
+  $('#acts').append(favButton({kind: 'web_ia', id: d.identifier, label: title, extra: '', img: iaImg(d.identifier)}),
+    button('btn ghost', N('core_copy_link'), () => copyText('https://archive.org/details/' + encodeURIComponent(d.identifier))));
   noteHistory({key: 'ia:' + d.identifier, label: title, thumb: iaImg(d.identifier)});
 }
 // something only the Kodi build can play (an Idan+ channel, a PVR favourite, a file found through an add-on)
@@ -1054,38 +1067,57 @@ function openChannel(c) {
   const urls = c.urls && c.urls.length ? c.urls : [c.url], v = $('#vid'), wait = $('#chw'), box = $('#chp');
   let at = 0;
   const mine = () => $('#vid') === v;
+  // 6.7.5: start timing (perf.js). Every stage of a live start is marked; the record ends at the picture, at the
+  // "could not play" card, or when the sheet is closed before either.
+  const PF = self.TNPerf || null;
+  let perfId = PF ? PF.begin('live', {title: name, host: urls[0], from: 'channel'}) : '', perfOpen = !!perfId;
+  const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, x == null ? {id: perfId} : {id: perfId, x}); };
+  const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
+  pmark('open');
+  if (PF && typeof MutationObserver === 'function') {                // the sheet was closed (it is emptied) before the picture came
+    const mo = new MutationObserver(() => { if (!perfOpen) return mo.disconnect(); if (!mine()) { pend('closed'); mo.disconnect(); } });
+    try { mo.observe($('#sheet') || document.body, {childList: true, subtree: true}); } catch (e) { /* timing only */ }
+  }
   const over = (html) => { const old = box.querySelector('.perr'); if (old) old.remove(); if (html == null) return null; const d = document.createElement('div'); d.className = 'perr'; d.setAttribute('role', 'alert'); d.innerHTML = html; box.append(d); return d; };
   const failed = () => {
     if (!mine()) return;
+    pmark('error', 'all_failed'); pend('error');
     wait.hidden = true;
     const d = over(`<b dir="auto">${esc(N('core_live_fail'))}</b>`);
     const acts = document.createElement('div');
     acts.className = 'actions';
-    const again = button('btn', N('core_retry'), () => { at = 0; over(null); start(); });
+    const again = button('btn', N('core_retry'), () => {
+      at = 0; over(null);
+      if (PF) { perfId = PF.begin('live', {title: name, host: urls[0], from: 'retry'}); perfOpen = !!perfId; pmark('open'); }
+      start();
+    });
     again.setAttribute('data-autofocus', '');
     acts.append(again, button('btn ghost', N('core_copy_link'), () => copyText(urls[0])));
     d.append(acts);
     if (inputMode === 'key' || isTvShell()) focusEl(again, true);
   };
-  const next = () => { if (!mine()) return; if (at + 1 < urls.length) { at++; start(); } else failed(); };
+  const next = () => { if (!mine()) return; if (at + 1 < urls.length) { at++; pmark('switch', at); start(); } else failed(); };
   // 6.5.1: hls.js is no longer loaded with the page (index.html): it is fetched when something plays. With the library
   // there, or on a browser that plays HLS itself (iPhone), the start stays synchronous, so the press still reaches play().
   function start() {
     wait.hidden = false;
     if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
     const nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl') && !window.MediaSource && !window.ManagedMediaSource;
-    if (window.Hls || nativeHls) return begin();
+    if (window.Hls || nativeHls) { pmark('module', 'ready'); return begin(); }
     const my = at;
-    ensureHls().then(() => { if (mine() && at === my && !hls) begin(); });
+    ensureHls().then(() => { pmark('module', 'loaded'); if (mine() && at === my && !hls) begin(); });
   }
   function begin() {
     if (window.Hls && window.Hls.isSupported()) {
+      pmark('engine_pick', 'hls');
       hls = new window.Hls(hlsCfg());
       hlsWatch(hls);
       hls.on(window.Hls.Events.ERROR, (ev, data) => { if (data && data.fatal) next(); });
+      if (window.Hls.Events.MANIFEST_PARSED) hls.on(window.Hls.Events.MANIFEST_PARSED, () => pmark('manifest'));
       hls.loadSource(urls[at]);
       hls.attachMedia(v);
-    } else v.src = urls[at];
+    } else { pmark('engine_pick', 'video'); v.src = urls[at]; }
+    pmark('src_set');
     const p = v.play();
     if (p && p.catch) p.catch((e) => {          // the browser refused to start with sound: one clear button
       if (!mine() || !e || e.name !== 'NotAllowedError') return;
@@ -1097,8 +1129,12 @@ function openChannel(c) {
   }
   v.addEventListener('error', () => { if (!hls) next(); });
   v.addEventListener('waiting', () => { wait.hidden = false; });
-  v.addEventListener('playing', () => { wait.hidden = true; over(null); });
+  v.addEventListener('playing', () => { wait.hidden = true; over(null); pmark('playing'); if (!v.requestVideoFrameCallback) { pmark('first_frame'); pend('playing'); } });
   v.addEventListener('canplay', () => { wait.hidden = true; });
+  v.addEventListener('loadedmetadata', () => pmark('metadata'));
+  // the first picture: the frame callback where the browser has one, else the first moment the clock moved
+  if (v.requestVideoFrameCallback) { try { v.requestVideoFrameCallback(() => { pmark('first_frame'); pmark('playing'); pend('playing'); }); } catch (e) { /* timing only */ } }
+  else v.addEventListener('timeupdate', () => { if (v.currentTime > 0) { pmark('first_frame'); pend('playing'); } });
   start();
 }
 // radio plays in the mini player above the tab bar / at the bottom of the content, so the viewer can keep browsing
@@ -1644,7 +1680,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.7.4.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.7.5.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2224,6 +2260,8 @@ const MODULES = {
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
+  embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)
+  nativeplay: {pages: [], kinds: ['service']},                                  // 6.7.5: the app shells' native player bridge (inert until an app ships it)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -2427,7 +2465,9 @@ function go(hash, o) {
 function hlsCfg(extra) {
   let last = 0;
   try { last = Number(get('net_bw', 0)) || 0; } catch (e) { /* nothing kept */ }
-  return Object.assign({enableWorker: true, capLevelToPlayerSize: true, startLevel: -1,
+  // 6.7.5: a live start asks for the first segment while the playlist is still being read (startFragPrefetch); with a
+  // saved line speed the first segment is not spent on a bandwidth test (testBandwidth off) - the saved figure is used
+  return Object.assign({enableWorker: true, capLevelToPlayerSize: true, startLevel: -1, startFragPrefetch: true, testBandwidth: !last,
     abrEwmaDefaultEstimate: Math.max(300000, Math.min(last || 1000000, 8000000)), abrBandWidthFactor: 0.8, abrBandWidthUpFactor: 0.6,
     maxBufferLength: 60, maxMaxBufferLength: 180, backBufferLength: 30, maxBufferHole: 0.5, nudgeMaxRetry: 12,
     fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 800, fragLoadingMaxRetryTimeout: 16000,
@@ -2971,6 +3011,16 @@ swSetup();
 setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
 // 6.5.1: the player module too (120 KB), a little later, so the first Play does not wait for it (not on a data saver)
 setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; loadModule('player').catch(() => {}); }, 5000);
+// 6.7.5: the small modules the first Play needs next (subtitles, the 21 KB compatibility layer - not its engine - and,
+// with Telegram connected, its stream module), one by one while the page is idle; not on a data saver
+setTimeout(() => {
+  const c = navigator.connection;
+  if (c && c.saveData) return;
+  const names = ['srt', 'subs', 'compat'].concat(get('tg_session', '') && get('tg_api', null) ? ['tgplay'] : []);
+  const idle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, {timeout: 4000}) : (fn) => setTimeout(fn, 400);
+  const step = () => { const n = names.shift(); if (n) idle(() => loadModule(n).then(step, step)); };
+  step();
+}, 7000);
 // a browser that was connected: the sync starts again by itself, after the page is on the screen
 if (get('tg_session', '') && get('tg_api', null)) setTimeout(() => loadTg().then((TG) => TG.resume(), () => {}), 1500);
 // 6.5.1: a sign-in that waited for its code / QR confirmation when the app was closed (tg.js keeps it 10 minutes

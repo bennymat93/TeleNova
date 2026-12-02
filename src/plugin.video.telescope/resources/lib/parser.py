@@ -8,7 +8,16 @@ is_trailer, is_archive, ext.
 import re
 import unicodedata
 
-VIDEO_EXT = {'mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob'}
+# 6.7.5: ONE list of video extensions for the whole engine (tgclient, backends, realdebrid, tgbots and
+# sources._release_name each had a shorter one of their own, so .m2ts / .flv / .mpg files were hidden in some places)
+VIDEO_EXT = {'mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob',
+             'mts', 'm2v', 'mpe', 'divx', 'xvid', 'ogv', 'ogm', 'rm', 'rmvb', 'asf', 'f4v', 'mk3d', 'tp', 'trp'}
+VIDEO_EXT_RX = re.compile(r'\.(%s)$' % '|'.join(sorted(VIDEO_EXT, key=lambda e: (-len(e), e))), re.I)
+
+
+def is_video_name(name):
+    """True when the file name ends with a video extension"""
+    return bool(VIDEO_EXT_RX.search((name or '').strip()))
 ARCHIVE_EXT = {'rar', 'zip', '7z', 'tar', 'gz', 'r00', 'r01', 'iso'}
 
 _HEB = re.compile(u'[֐-׿]')

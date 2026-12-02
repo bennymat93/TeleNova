@@ -26,6 +26,15 @@
 //   Matroska files are answered to the <video> as video/webm in Chromium (its WebM reader plays MKV with H.264 / VP9 +
 //   AAC / Opus); what cannot be decoded is the player's business (it reads the file header through probe()).
 //   stats() -> {streams, cached}   (for the status page)
+// 6.7.5:
+//   probe(ref, {signal})   a bare-reference test reads part 0 at low priority and keeps {src, head} (the last 6 files),
+//                      so open() of the same file needs no second getMessages and no second part 0
+//   open(ref, o)       first ends every running link test (a starting stream owns the Telegram line); the result gains
+//                      head: Uint8Array | null (part 0 when a test already read it; the player sniffs it)
+//   prewarm(ref) -> Promise<bool>   the same read as a test, never rejects
+//   bridgeInfo(key) -> {size, mime, name} | null, bridgeRead(key, start, end) -> Promise<Uint8Array>   (native shells)
+//   SW protocol: the 'read' message may carry open: true (the Range header had no end). A cold stream then answers
+//   with part 0 alone (first bytes first) and queues parts 1-3 behind it; closed ranges are answered as before.
 (function (TN) {
   const PART = 512 * 1024;                       // Telegram: offset and limit multiples of 4096, no 1 MiB crossing
   // 6.1.6: room for 30-60 s of read-ahead: 16 MB on iOS (memory), 64 MB elsewhere
@@ -42,6 +51,11 @@
   const wants = new Map();                       // 6.1.5: 'key:index' -> Range requests still waiting for it
   const reqs = new Map();                        // 6.1.5: request id from the SW -> ['key:index', ...]
   let floodUntil = 0;                            // 6.1.5: no new Telegram reads before this (FLOOD_WAIT)
+  const HEADS = 6, HEAD_AGE = 30 * 60000;        // 6.7.5: part 0 + source of the last tested files ('peer:msg')
+  const heads = new Map();                       // 'peer:msg' -> {src, head, at}
+  const tests = new Set();                       // 6.7.5: running link tests: {n (its queue entry), stop()}
+  let opening = 0;                               // 6.7.5: open() calls on their way (no new test starts meanwhile)
+  const perf = (stage, extra) => { try { const P = self.TNPerf; if (P && P.mark) P.mark(stage, extra); } catch (e) { /* timing only */ } };
 
   TN.i18n.add({
     he: {tgplay_nosw: 'הדפדפן לא מאפשר הזרמה מטלגרם כאן', tgplay_nosw_reload: 'הדף נטען בלי מנגנון ההזרמה - טען את הדף מחדש (רענון רגיל)', tgplay_codec: 'הדפדפן לא מצליח לנגן את הקובץ הזה (MKV / HEVC / AC3 מתנגנים לרוב רק ב-Kodi)',
@@ -93,6 +107,7 @@
         p.then(res, rej).finally(() => { active--; if (low) lowActive--; pump(); });
       }};
       if (o.id) queued.set(o.id, n);
+      if (o.test) o.test.n = n;                   // 6.7.5: quietTests() drops it while it still waits
       (o.hi ? hiQueue : queue).push(n);
       pump();
     });
@@ -142,7 +157,7 @@
       if (streams.get(key) === s) remember(id, b);
       s.got = (s.got || 0) + b.length;
       measure(s, b.length, t0 || Date.now());   // 6.1.6
-      if (i === 0) tailCheck(key, s, b);         // 6.1.6
+      if (i === 0) { perf('tg_part0'); tailCheck(key, s, b); }   // 6.1.6
       s.lastError = '';
       note(s, {type: 'read', bytes: b.length, total: s.got, need: !!o.hi});   // 6.5.1: need = a Range request waited for it
       return b;
@@ -219,13 +234,24 @@
     if (!s.tailCheck) return;
     s.tailCheck = false;
     const lastPart = Math.floor((s.size - 1) / PART), bw = lineBw(s);
-    if (lastPart > 2 && bw >= 1e6 && streams.get(key) === s && moovAtEnd(b)) part(key, s, lastPart).catch(() => {});
+    if (!(lastPart > 2) || streams.get(key) !== s) return;
+    if (moovAtEnd(b)) {
+      // 6.7.5: the last part on any line (the browser asks for it next anyway); the one or two before it (a long
+      // film's moov is several MB) only on a line >= 1 Mbit/s
+      part(key, s, lastPart).catch(() => {});
+      if (bw >= 1e6) for (let i = lastPart - 1; i >= Math.max(3, lastPart - 2); i--) part(key, s, i).catch(() => {});
+    } else if (s.tailCues && bw >= 1e6) part(key, s, lastPart).catch(() => {});   // 6.7.5: a resumed Matroska (cues may sit at the end)
   }
   // bytes [start, end] (inclusive), possibly fewer when the range crosses many parts (the browser asks again)
-  async function read(key, start, end, rid) {
+  // 6.7.5: open = the Range header had no end ('bytes=a-'): the browser takes any length. On a cold stream such a
+  // request inside part 0 is answered with part 0 alone, so the first bytes do not wait for parts 1-3; those are
+  // queued at need priority once part 0 is here. A closed range (the engine, Safari) always gets every byte asked.
+  async function read(key, start, end, rid, open) {
     const s = streams.get(key);
     if (!s) throw fail('TGPLAY_GONE');
+    const cold = !!open && !s.got && start < PART;
     end = Math.min(end, s.size - 1, start + 4 * PART - 1);
+    if (cold) end = Math.min(end, PART - 1);
     const first = Math.floor(start / PART), last = Math.floor(end / PART);
     const idx = []; for (let i = first; i <= last; i++) idx.push(i);
     const ids = idx.map((i) => key + ':' + i);
@@ -244,6 +270,7 @@
     if (s.got) for (let i = last + 1; i <= stop; i++) part(key, s, i).catch(() => {});   // read ahead
     let parts;
     try { parts = await Promise.all(need); } finally { release(rid, ids, false); }
+    if (cold && streams.get(key) === s) for (let i = 1; i <= Math.min(3, lastPart); i++) part(key, s, i, true).catch(() => {});
     const out = new Uint8Array(end - start + 1);
     let at = 0;
     parts.forEach((b, n) => {
@@ -275,7 +302,7 @@
     if (d.tgplay === 'info') { port.postMessage({known: true, ok: true, size: s.size, mime: s.serveMime || s.mime}); return; }
     // 6.1.5: a long flood wait runs: tell the SW to ask again later instead of holding the request
     if (floodUntil - Date.now() > 5000) { port.postMessage({known: true, ok: false, status: 503, wait: floodUntil - Date.now()}); return; }
-    read(d.key, d.start, d.end, d.rid).then((b) => {
+    read(d.key, d.start, d.end, d.rid, d.open === true).then((b) => {
       const buf = b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
       port.postMessage({known: true, ok: true, bytes: buf}, [buf]);
     }, (e) => {
@@ -319,7 +346,7 @@
     streams.set(key, src);
     // 6.1.6: an MP4 whose moov sits at the end: the browser asks for the tail right after the head, so once part 0
     // arrives and shows mdat before moov, the tail is read ahead (see tailCheck); not on faststart files or slow lines
-    src.tailCheck = /mp4|quicktime/.test(src.mime || '');
+    src.tailCheck = /mp4|quicktime/.test(src.mime || '') || !!src.tailCues;   // 6.7.5: or a resumed Matroska
     return {key, url: streamUrl(key), size: src.size, mime: src.mime, name: src.name || '', playable: playable(src.mime)};
   }
   async function openSource(src, o) {
@@ -372,9 +399,13 @@
     const fn = attrs.find((a) => a.className === 'DocumentAttributeFilename');
     let mime = String(doc.mimeType || '').toLowerCase();
     const name = fn ? fn.fileName : '';
-    if (!/^(video|audio)\//.test(mime)) mime = /\.mkv$/i.test(name) ? 'video/x-matroska' : /\.webm$/i.test(name) ? 'video/webm' : 'video/mp4';
+    // 6.7.5: a file sent "as a document" (application/octet-stream): the type from its extension, mp4 only when unknown
+    if (!/^(video|audio)\//.test(mime)) mime = EXT_MIME[String((/\.([a-z0-9]{2,4})$/i.exec(name) || [])[1] || '').toLowerCase()] || 'video/mp4';
     return {mime, name, size: Number(String(doc.size))};
   }
+  const EXT_MIME = {mkv: 'video/x-matroska', webm: 'video/webm', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo',
+    ts: 'video/mp2t', m2ts: 'video/mp2t', mts: 'video/mp2t', flv: 'video/x-flv', wmv: 'video/x-ms-wmv', mpg: 'video/mpeg', mpeg: 'video/mpeg',
+    ogv: 'video/ogg', '3gp': 'video/3gpp'};
   function bigOf(doc, n) { return doc.size.multiply(0).add(n); }   // a GramJS big-integer (the bundle does not export the constructor)
   function errCode(e) { return e && typeof e.errorMessage === 'string' ? e.errorMessage : ''; }
 
@@ -406,22 +437,29 @@
       for await (const chunk of it) return new Uint8Array(chunk);
       return new Uint8Array(0);
     }
-    async function readPart(i, size) {
+    // stop (6.7.5, optional): {aborted, on(fn)} of a link test; stopping ends the download through the iterator
+    async function readPart(i, size, stop) {
       let timeouts = 0, wait = PART_TIMEOUT;
       for (let tries = 0; ; tries++) {
         let t = 0;
         const box = {};
+        if (stop && stop.aborted) throw fail('TGPLAY_STOPPED');
+        if (stop) stop.on(() => {
+          try { const r = box.it && typeof box.it.return === 'function' && box.it.return(); if (r && r.catch) r.catch(() => {}); } catch (e2) { /* gone anyway */ }
+          if (box.rej) box.rej(fail('TGPLAY_STOPPED'));
+        });
         try {
           // 6.1.5: a read that never answers ends after 15 s (frees the limit() slot) and counts as a hiccup
           const got = await Promise.race([once(i, size, box), new Promise((res, rej) => { t = setTimeout(() => {
             // 6.1.5: end the abandoned download so it does not keep running outside the slot count
             try { const r = box.it && typeof box.it.return === 'function' && box.it.return(); if (r && r.catch) r.catch(() => {}); } catch (e2) { /* gone anyway */ }
             rej(fail('TGPLAY_TIMEOUT'));
-          }, wait); })]);
+          }, wait); box.rej = rej; })]);
           gotAt = Date.now();
           if (TG.touch) TG.touch();
           return got;
         } catch (e) {
+          if (e && e.code === 'TGPLAY_STOPPED') throw e;   // 6.7.5: a test ended by a starting stream: no retry
           const code = errCode(e);
           if (/FLOOD/.test(code) && e.seconds) {   // 6.1.5: never sleep here (inside limit): limitFlood waits it out
             const sec = Math.min(Number(e.seconds), 60);
@@ -452,13 +490,57 @@
     }
     return Object.assign(meta, {readPart, peer, msg: msgId});
   }
+  // 6.7.5: 'peer:msg' of a Telegram reference ('' when it cannot be named: no head is kept for it)
+  function headKey(ref) {
+    if (!ref || typeof ref.readPart === 'function') return '';
+    const m = ref.message || null, msg = Number(ref.msg || (m && m.id)) || 0;
+    let p = ref.peer || (m && m.peerId) || '';
+    if (p && typeof p === 'object') p = p.username || p.channelId || p.chatId || p.userId || p.id || '';
+    p = String(p || '');
+    return p && msg ? p + ':' + msg : '';
+  }
+  function headGet(k) {
+    const e = k ? heads.get(k) : null;
+    if (e && Date.now() - e.at > HEAD_AGE) { heads.delete(k); return null; }
+    return e || null;
+  }
+  function headPut(k, src, head) {
+    if (!k) return;
+    heads.delete(k); heads.set(k, {src, head, at: Date.now()});
+    while (heads.size > HEADS) heads.delete(heads.keys().next().value);
+  }
+  // 6.7.5: a starting stream owns the Telegram line: test reads still waiting are dropped, running ones are ended
+  // (the download iterator's return()); each ends as TGPLAY_BUSY, which the links sheet shows as "not tested"
+  function quietTests() {
+    for (const tst of [...tests]) {
+      tests.delete(tst);
+      try { tst.stop(); } catch (e) { /* ended already */ }
+    }
+  }
   async function open(ref, o) {
     if (!ref) throw fail('TGPLAY_NO_FILE');
-    if (!(await swReady())) throw fail('TGPLAY_NO_SW');
-    const src = await tgSource(ref);
-    const h = register(src, o);
-    h.tgLink = tgLink(src.peer, src.msg);
-    return h;
+    quietTests();
+    opening++;
+    try {
+      if (!(await swReady())) throw fail('TGPLAY_NO_SW');
+      quietTests();
+      // a test of this file already fetched the message and part 0: both are reused (the entry is used once)
+      const k = headKey(ref), kept = headGet(k);
+      if (kept) heads.delete(k);
+      const src = kept ? kept.src : await tgSource(ref);
+      perf('tg_source', {x: kept ? 'reused' : 'fetched'});
+      if (o && o.at > 0 && /matroska|webm/.test(src.mime || '')) src.tailCues = true;
+      const h = register(src, o);
+      h.tgLink = tgLink(src.peer, src.msg);
+      h.head = null;
+      if (kept && kept.head && kept.head.length) {
+        remember(h.key + ':0', kept.head);
+        h.head = kept.head;
+        perf('tg_part0', {x: 'reused'});
+        tailCheck(h.key, src, kept.head);
+      }
+      return h;
+    } finally { opening--; }
   }
   // an open stream (ref.key / ref.url of open()) or a Telegram reference -> its part source
   async function srcOf(ref) {
@@ -468,19 +550,66 @@
     return tgSource(ref);
   }
   // the link test of the sources screen (Finder.probe / TG.read_head): the first 256 KB and how fast they came
-  async function probe(ref) {
+  async function probe(ref, o) {
     // 6.1.4: a link test never competes with a video that is playing (the same Telegram queue and connection)
     const own = String((ref && (ref.key || ref.url)) || '').replace(/^.*\/tgstream\//, '');
-    if (streams.size && !(own && streams.has(own))) throw fail('TGPLAY_BUSY');
-    const src = await srcOf(ref);
-    const t0 = Date.now();
-    // 6.5.1: an open stream reads part 0 through its cache (no second download); a bare reference reads directly
-    const cached = !!(own && streams.has(own) && cache.has(own + ':0'));
-    const b = own && streams.has(own) && streams.get(own) === src ? await part(own, src, 0, true)
-      : await limitFlood(() => src.readPart(0, PART), {hi: true});   // 6.1.5: waits out a flood
-    const sec = Math.max(0.05, (Date.now() - t0) / 1000);
-    const u = b instanceof Uint8Array ? b : new Uint8Array(b);
-    return {head: u.subarray(0, 262144), mbit: cached ? 0 : Math.round(u.length * 8 / sec / 1e5) / 10, size: src.size, mime: src.mime, name: src.name || ''};
+    const isOwn = !!(own && streams.has(own));
+    if (!isOwn && (streams.size || opening)) throw fail('TGPLAY_BUSY');
+    if (stopped(o)) throw fail('TGPLAY_STOPPED');
+    if (isOwn) {
+      const src = streams.get(own);
+      const t0 = Date.now();
+      // 6.5.1: an open stream reads part 0 through its cache (no second download)
+      const cached = cache.has(own + ':0');
+      const b = await part(own, src, 0, true);
+      const sec = Math.max(0.05, (Date.now() - t0) / 1000);
+      return {head: b.subarray(0, 262144), mbit: cached ? 0 : Math.round(b.length * 8 / sec / 1e5) / 10, size: src.size, mime: src.mime, name: src.name || ''};
+    }
+    // 6.7.5: a bare reference. Tested before: the kept answer. Else part 0 at low priority, in a way open() can end.
+    const k = headKey(ref), kept = headGet(k);
+    if (kept) return {head: kept.head.subarray(0, 262144), mbit: 0, size: kept.src.size, mime: kept.src.mime, name: kept.src.name || ''};
+    const fns = [];
+    const stop = {aborted: false, on: (fn) => { fns.push(fn); }};
+    const tst = {n: null, stop: () => {
+      if (stop.aborted) return;
+      stop.aborted = true;
+      const n = tst.n;
+      if (n) { for (const q of [hiQueue, queue]) { const at = q.indexOf(n); if (at >= 0) { q.splice(at, 1); n.rej(fail('TGPLAY_STOPPED')); } } }
+      fns.splice(0).forEach((fn) => { try { fn(); } catch (e) { /* ended */ } });
+    }};
+    const byCaller = () => tst.stop();
+    if (o && o.signal && o.signal.addEventListener) o.signal.addEventListener('abort', byCaller);
+    tests.add(tst);
+    try {
+      const src = await srcOf(ref);
+      if (stop.aborted) throw fail('TGPLAY_STOPPED');
+      let t0 = 0;   // when the read really started (not the wait in the queue)
+      const b = await limitFlood(() => { if (stop.aborted) throw fail('TGPLAY_STOPPED'); t0 = Date.now(); return src.readPart(0, PART, stop); }, {test: tst});
+      if (stop.aborted) throw fail('TGPLAY_STOPPED');
+      const sec = Math.max(0.05, (Date.now() - (t0 || Date.now())) / 1000);
+      const u = b instanceof Uint8Array ? b : new Uint8Array(b);
+      headPut(k, src, u);
+      return {head: u.subarray(0, 262144), mbit: Math.round(u.length * 8 / sec / 1e5) / 10, size: src.size, mime: src.mime, name: src.name || ''};
+    } catch (e) {
+      // ended by a starting stream (not by the caller's own signal): the same answer as "a video is playing"
+      if (e && e.code === 'TGPLAY_STOPPED' && !stopped(o)) throw fail('TGPLAY_BUSY');
+      throw e;
+    } finally {
+      tests.delete(tst);
+      if (o && o.signal && o.signal.removeEventListener) o.signal.removeEventListener('abort', byCaller);
+    }
+  }
+  // 6.7.5 (P1): the read of a link test for a row the viewer rests on; never rejects
+  function prewarm(ref) { return probe(ref).then(() => true, () => false); }
+  // 6.7.5: for the native shells' player (TNNPlay.tgInfo / tgRead): the same parts, cache and queue as the <video>
+  function bridgeInfo(k) {
+    const s = streams.get(String(k || '').replace(/^.*\/tgstream\//, ''));
+    return s ? {size: s.size, mime: s.mime, name: s.name || ''} : null;
+  }
+  function bridgeRead(k, start, end) {
+    const key = String(k || '').replace(/^.*\/tgstream\//, '');
+    start = Math.max(0, Number(start) || 0);
+    return read(key, start, Math.max(start, Number(end) || 0), null, false);
   }
 
   // ---------------------------------------------------------------- what plays, and what to do when it does not
@@ -566,6 +695,7 @@
 
   const api = {kinds: ['service'], label: 'Telegram playback', open, openSource, close,
     closeAll: () => [...streams.keys()].forEach(close), playable, check, fallback, tgLink, probe, status, errorText, save, canSaveBig,
-    stats: () => ({streams: streams.size, cached: cache.size}), setDuration, PART, BLOB_MAX};
+    stats: () => ({streams: streams.size, cached: cache.size, heads: heads.size}), setDuration, PART, BLOB_MAX,
+    prewarm, bridgeInfo, bridgeRead, info, headKey};
   TN.registerProvider('tgplay', api);
 })(self.TN);

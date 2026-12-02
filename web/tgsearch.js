@@ -16,17 +16,17 @@
 (function (TN) {
   if (!TN) return;
   TN.i18n.add({
-    he: {tgs_label: 'קבצים בטלגרם', tgs_login: 'כדי לחפש בטלגרם צריך להתחבר.', tgs_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב, או פתחו את הקובץ בטלגרם.',
+    he: {tgs_noformat: 'סוג הקובץ הזה (%s) לא מתנגן במכשיר הזה. בחרו קובץ אחר.', tgs_noformat_s: 'לא מתנגן במכשיר הזה', tgs_label: 'קבצים בטלגרם', tgs_login: 'כדי לחפש בטלגרם צריך להתחבר.', tgs_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
       tgs_no_ai: 'חיפוש חכם צריך מפתח Gemini או Claude. אפשר להזין אותו כאן (נשמר בדפדפן הזה בלבד) או לסנכרן מהחשבון.', tgs_bots_off: 'חיפוש בבוטים כבוי.',
       tgs_open_tg: 'פתיחה בטלגרם', tgs_gone: 'הקובץ הזה כבר לא זמין בטלגרם (נמחק, או שהחשבון לא חבר בצ\'אט).',
       tgs_bot_none: 'הבוט לא ענה.', tgs_bot_nobot: 'זה לא בוט.', tgs_bot_missing: 'הבוט לא נמצא.', tgs_bot_flood: 'טלגרם מבקש להמתין %s שניות.',
       tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).'},
-    en: {tgs_label: 'Telegram files', tgs_login: 'Sign in to Telegram to search there.', tgs_noplayer: 'The player did not load. Check the connection and try again, or open the file in Telegram.',
+    en: {tgs_noformat: 'This device cannot play this file type (%s). Choose another file.', tgs_noformat_s: 'does not play on this device', tgs_label: 'Telegram files', tgs_login: 'Sign in to Telegram to search there.', tgs_noplayer: 'The player did not load. Check the connection and try again.',
       tgs_no_ai: 'Smart search needs a Gemini or Claude key. Type it here (kept in this browser only) or sync it from the account.', tgs_bots_off: 'Bot search is off.',
       tgs_open_tg: 'Open in Telegram', tgs_gone: 'This file is no longer available in Telegram (deleted, or the account is not in the chat).',
       tgs_bot_none: 'The bot did not answer.', tgs_bot_nobot: 'This is not a bot.', tgs_bot_missing: 'The bot was not found.', tgs_bot_flood: 'Telegram asks to wait %s seconds.',
       tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).'},
-    ru: {tgs_label: 'Файлы в Telegram', tgs_login: 'Чтобы искать в Telegram, нужно войти.', tgs_noplayer: 'Плеер не загрузился. Проверьте соединение и повторите или откройте файл в Telegram.',
+    ru: {tgs_noformat: 'Это устройство не воспроизводит такой тип файла (%s). Выберите другой файл.', tgs_noformat_s: 'не воспроизводится на этом устройстве', tgs_label: 'Файлы в Telegram', tgs_login: 'Чтобы искать в Telegram, нужно войти.', tgs_noplayer: 'Плеер не загрузился. Проверьте соединение и повторите.',
       tgs_no_ai: 'Для умного поиска нужен ключ Gemini или Claude. Введите его здесь (хранится только в этом браузере) или синхронизируйте из аккаунта.', tgs_bots_off: 'Поиск через ботов выключен.',
       tgs_open_tg: 'Открыть в Telegram', tgs_gone: 'Этот файл больше недоступен в Telegram (удалён, или аккаунт не состоит в чате).',
       tgs_bot_none: 'Бот не ответил.', tgs_bot_nobot: 'Это не бот.', tgs_bot_missing: 'Бот не найден.', tgs_bot_flood: 'Telegram просит подождать %s с.',
@@ -1004,15 +1004,18 @@
     const cd = pick(d.season, Number(d.episode) + 1) || (d.season !== null ? pick(Number(d.season) + 1, 1) : null);
     return cd ? slim(cd) : null;
   }
-  function noPlayer(r) {
-    const link = tgLink(r);
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><p class="msg">${TN.esc(TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p>` +
-      (link ? `<div class="actions"><a class="btn" target="_blank" rel="noopener" href="${TN.esc(link)}">${TN.esc(TN.t('tgs_open_tg'))}</a></div>` : '') + '</div></div>');
+  // 6.7.5: everything plays inside the app - a file that cannot start says so; no link to another app or site
+  function noPlayer(r, text) {
+    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><p class="msg" role="status">${TN.esc(text || TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p></div></div>`);
   }
+  // 6.7.5: a file type no engine of a browser plays (Windows Media, RealMedia), by its name: '' or the extension.
+  // Such a row is marked in the list and a click on it says why (never a player that opens and fails)
+  const noEngine = (r) => { const m = /\.(wmv|asf|rm|rmvb)$/i.exec(String((r && r.file) || '').trim()); return m ? m[1].toLowerCase() : ''; };
   // ctx: {req: a sources request of a TMDb title (the play is then booked under the title's own key by sources.play),
   //       rows: the list on the screen ("another link" = the row after this one), back: () => reopen that list}
   async function play(r, title, ctx) {
     ctx = ctx || {};
+    { const ne = noEngine(r); if (ne) return noPlayer(r, TN.t('tgs_noformat', ne.toUpperCase())); }
     await libs().catch(() => {});
     if (ctx.req && ctx.req.id) {                           // opened from a title: the sources service books it
       const src = await TN.provider('sources').catch(() => null);
@@ -1064,7 +1067,7 @@
       const code = errCode(e);
       TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${TN.esc(r.file)}</h3><p class="msg">${TN.esc(/TG_NO_LOGIN/.test(code) ? TN.t('tgs_login') : TN.t('tgs_gone'))}</p>` +
         `<div class="actions">${/TG_NO_LOGIN/.test(code) ? `<a class="btn" href="#/tglogin">${TN.esc(TN.t('tgs_label'))}</a>` : ''}` +
-        (tgLink(r) ? `<a class="btn ghost" target="_blank" rel="noopener" href="${TN.esc(tgLink(r))}">${TN.esc(TN.t('tgs_open_tg'))}</a>` : '') + '</div></div></div>');
+        '</div></div></div>');
       return true;
     }
     await play(r, entry.label || r.file);
@@ -1099,7 +1102,8 @@
     async search(q, {signal, limit = 40} = {}) {
       if (!q || !(await loggedIn())) return [];
       const rows = await free(q, {signal, limit});
-      return rows.map((r) => ({title: r.file, sub: rowSub(r), img: '', kind: 'tg', score: r.score, tg: r, open: () => play(r, '', {rows})}));
+      return rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
+        noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
     },
     async sources(req, {signal, onPartial} = {}) {
       if (!(await loggedIn())) return [];
@@ -1111,7 +1115,7 @@
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
-    rememberEntities, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink,
+    rememberEntities, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

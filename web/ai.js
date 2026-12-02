@@ -544,7 +544,8 @@
   };
 
   G.TNAI = AI;
-  if (G.TN && !G.TN.AI) G.TN.AI = AI;
+  // the shell object is frozen (app.js): the assignment throws in strict mode and used to stop this file before loadModels()
+  try { if (G.TN && !G.TN.AI && Object.isExtensible(G.TN)) G.TN.AI = AI; } catch (e) { /* frozen shell: self.TNAI is the handle */ }
   if (typeof module !== 'undefined' && module.exports) module.exports = AI;
   // 6.7.1: the model lists and prices are read once at start (in a page, not in node tests)
   else if (G.document && typeof G.fetch === 'function') AI.loadModels();

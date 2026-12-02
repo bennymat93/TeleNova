@@ -495,11 +495,14 @@ def _merge(notify):
         lines.append('#EXTINF:-1 %s tvg-chno="%d" group-title="%s",%s' % (attrs, num, c['group'], display_name(c['name'])))
         opts = list(c['opts'])
         base = c['url'].split('|')[0].lower()
-        if '.m3u8' in base and not c['url'].startswith('plugin://') and not any('inputstream' in o for o in opts):
+        if ('.m3u8' in base or base.split('?')[0].endswith('.mpd')) and not c['url'].startswith('plugin://') \
+                and not any('inputstream' in o for o in opts):
             # free HLS channels through inputstream.adaptive (quality follows the link); set per channel, not
             # for the whole TV service: subscription (Xtream) streams do not play through it
-            opts.append('#KODIPROP:inputstream=inputstream.adaptive')
-            opts.append('#KODIPROP:inputstream.adaptive.manifest_type=hls')
+            # 6.7.5 (D11): clear DASH (.mpd) too; the manifest_type line is written only for Kodi before 21 (later
+            # ones find the type themselves and only log a warning for it). No licence line - clear streams only.
+            from . import hubwait
+            opts.extend(hubwait.m3u_props(c['url'], hubwait.kodi_major(xbmc.getInfoLabel('System.BuildVersion'))))
         lines.extend(opts)
         lines.append(with_headers(c))
     _write_atomic(MERGED_M3U, '\n'.join(lines) + '\n')

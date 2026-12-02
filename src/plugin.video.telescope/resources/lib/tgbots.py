@@ -19,7 +19,7 @@ import asyncio
 import re
 import time
 
-VIDEO_EXT = re.compile(r'\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv)$', re.I)
+from .parser import VIDEO_EXT_RX as VIDEO_EXT     # 6.7.5: the engine's one list of video extensions
 
 # bots that are tools of Telegram itself / of chat management - never asked for films
 SYSTEM_BOTS = set('''botfather spambot stickers gif vid pic bing wiki imdb youtube bold telegram notoscam premiumbot

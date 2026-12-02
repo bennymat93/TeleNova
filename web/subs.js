@@ -613,7 +613,9 @@
     const nCached = Object.keys(cached).length;
     setAi(video, {phase: 'translating', mode: 'text', lang, provider: '', model: '', done: nCached, total: cues.length, lead: 0, pct: 0, until: 0,
       cached: nCached > 0, text: '', err: null}, tok);
-    core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say, onState,
+    // 6.7.5: opts.clock - seconds of the picture when it is not this <video> (an embedded YouTube / Dailymotion player)
+    const clockNow = () => { if (typeof opts.clock === 'function') { try { const x = Number(opts.clock()); if (isFinite(x)) return x; } catch (e) { /* the element's own time */ } } return video.currentTime || 0; };
+    core = S._liveCore({cues, done: cached, now: clockNow, add, onError: say, onState,
       translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say, signal: f.signal, onLine: f.onLine,
         context: ctx || undefined, onProvider})});
     for (const k of Object.keys(cached)) add(Number(k), cached[k]);
@@ -929,6 +931,54 @@
     dropTrack(st);
     // its AI run is over (a failure stays on display until the viewer answers it)
     if (st.aiTok && S.aiState(video).phase !== 'failed') setAi(video, {phase: 'idle'}, st.aiTok);
+  };
+  // ---- 6.7.5: subtitles over a picture that is not the <video> itself (an embedded YouTube / Dailymotion player).
+  // The tracks stay where they are (S.attach / S.live / S.adopt, the offset, the menu): only the drawing moves - the
+  // lines that are due at clock() seconds are written into host, in the viewer's size and colours.
+  // tracks = [{mode, cues: [{startTime, endTime, text}]}] (a TextTrackList too) -> the texts to show at t seconds
+  S.cuesAt = function (tracks, t) {
+    const out = [];
+    const n = (tracks && tracks.length) || 0;
+    for (let i = 0; i < n; i++) {
+      const tr = tracks[i];
+      let cs = null;
+      try { cs = tr && tr.mode === 'showing' ? tr.cues : null; } catch (e) { cs = null; }
+      if (!cs) continue;
+      for (let j = 0; j < cs.length; j++) { const c = cs[j]; if (c && c.startTime <= t && t < c.endTime) out.push(String(c.text || '')); }
+    }
+    return out;
+  };
+  // WebVTT cue text -> safe HTML: <i> <b> <u> stay, every other tag goes, line breaks kept
+  S.cueHtml = function (text) {
+    return String(text || '').replace(/\r/g, '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))
+      .replace(/&lt;(\/?)([ibu])&gt;/gi, '<$1$2>').replace(/&lt;\/?[a-z][^&]*?&gt;/gi, '').replace(/\n/g, '<br>');
+  };
+  // opts = {host (an element over the picture), clock() -> seconds}; -> {draw(), stop()}
+  S.overlay = function (video, opts) {
+    opts = opts || {};
+    const host = opts.host;
+    let last = null, dead = false, lastStyle = '';
+    const draw = () => {
+      if (dead || !host) return;
+      let now = 0;
+      try { now = Number(opts.clock()) || 0; } catch (e) { now = 0; }
+      const html = S.cuesAt(video && video.textTracks, now).map(S.cueHtml).join('<br>');
+      const st = S.style(), key = st.size + '|' + st.color + '|' + st.bg;
+      if (html === last && key === lastStyle) return;
+      last = html; lastStyle = key;
+      host.innerHTML = html ? '<span dir="auto" style="font-size:' + (SIZES[st.size] || '100%') + ';color:' + (COLORS[st.color] || '#fff') + ';background:' + (BGS[st.bg] || BGS.half) +
+        ';padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : '';
+    };
+    const tm = setInterval(draw, 100);
+    draw();
+    return {draw, stop() { if (dead) return; dead = true; clearInterval(tm); try { host.innerHTML = ''; } catch (e) { /* gone */ } }};
+  };
+  // subtitle text in any format srt.js reads (SRT, VTT, ASS, timed text) -> WebVTT text
+  S.textToVtt = async function (text) {
+    const T = await srt();
+    const cues = T.repair ? T.repair(T.parse(String(text || ''))) : T.parse(String(text || ''));
+    if (!cues.length) throw new Error('empty subtitle');
+    return T.toVtt(cues);
   };
   S.current = (video) => { const st = state.get(video); return st ? {label: st.label, offset: st.offset, lang: st.lang, source: st.source, ref: st.ref || null, ai: !!st.ai} : null; };
   S.offset = (video) => (state.get(video) || {}).offset || 0;

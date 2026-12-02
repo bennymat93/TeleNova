@@ -37,6 +37,10 @@ PROVIDERS = [
      'internal:yt'),        # NovaTV reads YouTube itself: the add-on needs personal API keys for lists
     ('archive', 'plugin.video.archive.org', ('Internet Archive – סרטים קלאסיים וסובייטיים', 'Internet Archive – classic & Soviet films', 'Internet Archive – классика и советское кино'), 'movies',
      'internal:ia'),        # NovaTV uses archive.org's API: the add-on's page scraper no longer plays
+    # 6.7.5: Dailymotion - the list comes from Dailymotion's public Data API (dm.py), the video plays inside Kodi
+    # through the official-repository add-on. Off until switched on in Sources (the audit marks the add-on unstable)
+    ('dailymotion', 'plugin.video.dailymotion_com', ('Dailymotion', 'Dailymotion', 'Dailymotion'), 'video',
+     'internal:dm'),
 ]
 # NovaTV's own result groups: switched on/off in the same Sources screen as the add-ons
 BUILTIN = [
@@ -94,6 +98,23 @@ S = {
     'tg_src': ('מקורות טלגרם (בחירה)', 'Telegram sources (choose)', 'Источники Telegram (выбор)'),
     'tg_menu': ('טלגרם – TeleScope AI', 'Telegram – TeleScope AI', 'Telegram – TeleScope AI'),
     'tg_searching': ('מחפש בטלגרם ובודק קישורים...', 'Searching Telegram and testing links...', 'Поиск в Telegram и проверка ссылок...'),
+    # 6.7.5
+    'untested': ('טרם נבדק', 'not tested yet', 'ещё не проверено'),
+    'nv_cant': ('לא ניתן לנגן במכשיר הזה', 'Cannot play on this device', 'Не воспроизводится на этом устройстве'),
+    'nv_yt_addon': ('התוסף YouTube לא מותקן או כבוי, ולכן סרטוני YouTube לא מתנגנים כאן. התקינו אותו ממסך המקורות.',
+                    'The YouTube add-on is not installed or is switched off, so YouTube videos cannot play here. '
+                    'Install it from the Sources screen.',
+                    'Дополнение YouTube не установлено или выключено, поэтому видео YouTube здесь не воспроизводятся. '
+                    'Установите его на экране источников.'),
+    'nv_yt_isa': ('YouTube מתנגן רק דרך InputStream Adaptive, והרכיב הזה לא זמין במכשיר הזה.',
+                  'YouTube plays only through InputStream Adaptive, and this device does not have it.',
+                  'YouTube воспроизводится только через InputStream Adaptive, а на этом устройстве его нет.'),
+    'nv_dm_addon': ('התוסף Dailymotion לא מותקן או כבוי, ולכן סרטוני Dailymotion לא מתנגנים כאן. '
+                    'התקינו אותו ממסך המקורות.',
+                    'The Dailymotion add-on is not installed or is switched off, so Dailymotion videos cannot play '
+                    'here. Install it from the Sources screen.',
+                    'Дополнение Dailymotion не установлено или выключено, поэтому видео Dailymotion здесь не '
+                    'воспроизводятся. Установите его на экране источников.'),
 }
 
 
@@ -164,6 +185,8 @@ def search_targets():
 def build_url(p, q):
     if p[4] == 'internal:yt':
         return 'plugin://plugin.video.nova/?' + urlencode({'a': 'yt_search', 'q': q})
+    if p[4] == 'internal:dm':
+        return 'plugin://plugin.video.nova/?' + urlencode({'a': 'dm_search', 'q': q})
     if p[4] == 'internal:ia':
         return 'plugin://plugin.video.nova/?' + urlencode({'a': 'ia_search', 'q': q})
     return p[4].format(q=quote(q), dm=quote_plus(DM_API.format(q=quote_plus(q))))
@@ -175,11 +198,49 @@ def ia_rows(items):
              'thumbnail': i['thumb'], 'art': {'thumb': i['thumb'], 'poster': i['thumb']}, 'plot': i['plot']} for i in items]
 
 
+def _has(addon_id):
+    return bool(installed(addon_id))
+
+
+def guard(rows):
+    """6.7.5 (owner rule: no dead click): a YouTube / Dailymotion row that cannot play on this device keeps its
+    place in the list but says why - its target becomes the reason message, it is not playable, and its label
+    carries the short note. Rows that can play are returned untouched."""
+    from . import hubwait
+    memo = {}
+
+    def has(addon_id):
+        if addon_id not in memo:
+            memo[addon_id] = _has(addon_id)
+        return memo[addon_id]
+    for it in rows:
+        why = hubwait.blocked(it.get('file') or '', has)
+        if why:
+            it['blocked'] = why
+            it['file'] = 'plugin://plugin.video.nova/?' + urlencode({'a': 'why', 'r': why})
+            it['label'] = '%s  [COLOR grey](%s)[/COLOR]' % (it['label'], s('nv_cant'))
+    return rows
+
+
+def why(reason):
+    """the message of a row that cannot play here (never a silent click)"""
+    xbmcgui.Dialog().ok('TeleNova', s(reason) if reason in S and reason.startswith('nv_') else s('nv_cant'))
+
+
 def yt_rows(videos):
     from .yt import PLAY
-    return [{'label': v['title'], 'file': PLAY % v['id'], 'filetype': 'file', 'thumbnail': v['thumb'],
-             'art': {'thumb': v['thumb'], 'icon': v['thumb']},
-             'plot': ' · '.join(x for x in (v.get('channel'), v.get('duration'), v.get('plot')) if x)} for v in videos]
+    return guard([{'label': v['title'], 'file': PLAY % v['id'], 'filetype': 'file', 'thumbnail': v['thumb'],
+                   'art': {'thumb': v['thumb'], 'icon': v['thumb']},
+                   'plot': ' · '.join(x for x in (v.get('channel'), v.get('duration'), v.get('plot')) if x)}
+                  for v in videos])
+
+
+def dm_rows(videos):
+    from .dm import PLAY
+    return guard([{'label': v['title'], 'file': PLAY % v['id'], 'filetype': 'file', 'thumbnail': v['thumb'],
+                   'art': {'thumb': v['thumb'], 'icon': v['thumb']},
+                   'plot': ' · '.join(x for x in (v.get('channel'), v.get('duration'), v.get('plot')) if x)}
+                  for v in videos])
 
 
 # ------------------------------------------------------------------ JSON-RPC directory reads
@@ -230,6 +291,9 @@ def run_search(q, providers=None, per_timeout=12):
             elif p[4] == 'internal:ia':
                 from . import ia
                 results[p[0]] = ia_rows(ia.search(q))
+            elif p[4] == 'internal:dm':
+                from . import dm
+                results[p[0]] = dm_rows(dm.search(q))
             else:
                 with gate:
                     results[p[0]] = _useful(read_dir(build_url(p, q)))
@@ -324,7 +388,7 @@ def _add_foreign(handle, p, it):
     tag.setPlot(it.get('plot') or '')
     is_dir = it.get('filetype') == 'directory'
     if not is_dir:
-        li.setProperty('IsPlayable', 'true')
+        li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
     xbmcplugin.addDirectoryItem(handle, it['file'], li, is_dir)
 
 
@@ -418,12 +482,75 @@ def telegram_url(mediatype, tmdb_id, season=None, episode=None, title='', mode='
     return 'plugin://%s/?%s' % (TELESCOPE, urlencode(q))
 
 
-def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title=''):
-    """verified Telegram sources of exactly this movie / episode (TeleScope matched and probed them): [(provider, items)]"""
+HUB_JOB, HUB_PARTIAL = 'TeleScope.hub.job', 'TeleScope.hub.partial'     # set by the engine's hub listing (6.7.5)
+
+
+def _perf(stage, extra=''):
+    """6.7.5: one [TN-PERF] line in the Kodi log (tnperf.py); never in the way of what it measures"""
+    try:
+        from . import tnperf
+        tnperf.mark(stage, extra)
+    except Exception:
+        pass
+
+
+def _home(name, value=None):
+    try:
+        win = xbmcgui.Window(10000)
+        if value is None:
+            return win.getProperty(name) or ''
+        win.setProperty(name, value)
+    except Exception:
+        pass
+    return ''
+
+
+def _mon():
+    from .common import monitor         # the process's ONE Monitor
+    return monitor()
+
+
+def telegram_rpc(method, timeout=4, **params):
+    """one call to the Telegram engine's local service (the same door accounts.telegram_status uses); None when
+    the engine is not running"""
+    try:
+        import requests
+        import xbmcvfs
+        with open(xbmcvfs.translatePath('special://profile/addon_data/%s/port.json' % TELESCOPE), encoding='utf-8') as f:
+            info = json.load(f)
+        r = requests.post('http://127.0.0.1:%d/rpc' % info['port'], timeout=timeout,
+                          json={'method': method, 'params': params, 'secret': info.get('secret')})
+        return r.json().get('result')
+    except Exception as e:
+        log('telegram %s: %s' % (method, type(e).__name__), xbmc.LOGDEBUG)
+        return None
+
+
+def telegram_cancel(only_running=True):
+    """6.7.5 (D2 / S7): this add-on stopped waiting for the engine's search - tell it (RPC find_cancel), so the
+    search and its link tests do not go on behind a list nobody is waiting for. only_running: a search whose
+    tested list already arrived (TeleScope.hub.partial == '0') has nothing left to cancel. -> the job cancelled"""
+    job = _home(HUB_JOB)
+    if not job or (only_running and _home(HUB_PARTIAL) == '0'):
+        return ''
+    telegram_rpc('find_cancel', timeout=4, job=job)
+    _home(HUB_JOB, '')
+    log('telegram search %s cancelled (no longer waited for)' % job[:12])
+    return job
+
+
+def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title='', partial=False):
+    """verified Telegram sources of exactly this movie / episode (TeleScope matched and probed them): [(provider, items)]
+    6.7.5: partial=True asks the engine for the matched rows as soon as it has them, before the link test
+    (hub &partial=1); such rows carry it['tested'] = False."""
     if not tmdb_id or not telegram_on():
         return []
     try:
-        items = _useful(read_dir(telegram_url(mediatype, tmdb_id, season, episode, title)))
+        extra = {'partial': 1} if partial else {}
+        items = _useful(read_dir(telegram_url(mediatype, tmdb_id, season, episode, title, **extra)))
+        if partial:
+            from . import hubwait
+            hubwait.split_tested(items)
     except Exception as e:
         log('telegram sources: %s' % e, xbmc.LOGWARNING)
         items = []
@@ -474,40 +601,115 @@ def fallback_pick(query, alt_query='', season=None, episode=None, show='', alt_s
                 other['r'] = found
             except Exception as e:
                 log('other sources: %s' % e, xbmc.LOGWARNING)
-        tth = threading.Thread(target=lambda: tg.update(r=telegram_sources(mediatype, tmdb_id, season, episode, title)),
-                               daemon=True)
+        from . import hubwait
+        _perf('click', 'nova')
+        _home(HUB_JOB, '')                       # the job of an earlier list is never cancelled by mistake
+        _home(HUB_PARTIAL, '')
+        tth = threading.Thread(target=lambda: tg.update(r=telegram_sources(mediatype, tmdb_id, season, episode, title,
+                                                                           partial=True)), daemon=True)
         oth = threading.Thread(target=other_work, daemon=True)
         t0 = time.time()
         tth.start()
         oth.start()
-        tth.join(45)
-        # with Telegram links in hand the rest gets what is left of 6 seconds; with none, its full time
-        oth.join(max(0.1, 6 - (time.time() - t0)) if tg.get('r') else 13)
-        found = (tg.get('r') or []) + list(other.get('r') or [])      # tested Telegram links lead the list
+        # 6.7.5 (D2): it was tth.join(45) - a slow or stuck Telegram search held the list for 45 seconds. Now the
+        # list opens when Telegram's early (not yet tested) rows arrive or after hubwait.OPEN_AFTER seconds without
+        # them; a tested Telegram row opens it at once, untested rows leave the others what is left of 6 seconds.
+        gave_up = False
+        while True:
+            rows = [it for _p, items in (tg.get('r') or []) for it in items]
+            what = hubwait.step(time.time() - t0, not tth.is_alive(), len(rows),
+                                any(it.get('tested', True) for it in rows), not oth.is_alive())
+            if what != 'wait':
+                gave_up = what == 'giveup'
+                break
+            if _mon().abortRequested():
+                gave_up = True
+                break
+            xbmc.sleep(100)
+        if gave_up:
+            telegram_cancel(only_running=False)   # ends the engine's listing too: its thread no longer runs on
+            log('telegram: no rows in %.0fs - the list opens without it' % (time.time() - t0))
+        tg_found = [] if gave_up else (tg.get('r') or [])
+        found = tg_found + list(other.get('r') or [])                 # Telegram links lead the list
+        n_tg = sum(len(items) for _p, items in tg_found)
+        untested = any(not it.get('tested', True) for _p, items in tg_found for it in items)
+        _perf('list_partial' if untested else 'list_full', 'rows=%d tg=%d' % (sum(len(i) for _p, i in found), n_tg))
     finally:
         pd.close()                               # the progress bar never stays on screen after an error
     if not found and want != (None, None):
         xbmcgui.Dialog().ok('TeleNova', s('no_exact') % se_label(want))
         return False
-    return _pick(found, exact_all=want != (None, None))
+    meta = {'tmdb': tmdb_id, 'mediatype': mediatype, 'title': title, 'show': show or title,
+            'season': season, 'episode': episode}
+    return _pick(found, exact_all=want != (None, None), meta=meta)
 
 
-def _pick(found, exact_all=False):
-    rows, labels = [], []
+def play_item(it, meta=None):
+    """6.7.5 (D10): a Telegram file is started by the player itself with everything known about the title - name,
+    kind, season / episode, the TMDb number - and without Kodi's own look at the address first. Before, PlayMedia
+    played a bare address: subtitles were searched by the file name, the history and the resume point had no
+    title. -> True when it was started this way (False: the caller plays the address as before)."""
+    path = it.get('file') or ''
+    if not path.startswith(('http://', 'https://')):
+        return False
+    meta = meta or {}
+    try:
+        li = xbmcgui.ListItem(meta.get('title') or it.get('label') or '', path=path)
+        a = dict(it.get('art') or {})
+        if it.get('thumbnail') and 'thumb' not in a:
+            a['thumb'] = it['thumbnail']
+        if a:
+            li.setArt(a)
+        tag = li.getVideoInfoTag()
+        ep = meta.get('mediatype') not in (None, '', 'movie')
+        tag.setTitle(meta.get('title') or it.get('label') or '')
+        tag.setPlot(it.get('plot') or '')
+        tag.setMediaType('episode' if ep else 'movie')
+        if ep:
+            tag.setTvShowTitle(meta.get('show') or meta.get('title') or '')
+            if str(meta.get('season') or '').isdigit():
+                tag.setSeason(int(meta['season']))
+            if str(meta.get('episode') or '').isdigit():
+                tag.setEpisode(int(meta['episode']))
+        if meta.get('tmdb'):
+            tag.setUniqueIDs({'tmdb': str(meta['tmdb'])}, 'tmdb')
+        li.setContentLookup(False)
+        li.setProperty('IsPlayable', 'true')
+        from .player_menus import _pl            # the process's ONE Player
+        _pl().play(path, li)
+        return True
+    except Exception as e:
+        log('play with details: %s' % e, xbmc.LOGWARNING)
+        return False
+
+
+def _pick(found, exact_all=False, meta=None):
+    rows, labels, src = [], [], []
     for p, items in found:
         for it in (items if exact_all or p[0] == 'telescope' else items[:10]):   # every exact match is listed
             rows.append(it)
-            labels.append('%s  [COLOR grey]· %s[/COLOR]' % (it['label'], name_of(p).split(' – ')[0]))
+            src.append(p[0])
+            note = name_of(p).split(' – ')[0]
+            if it.get('tested') is False:           # 6.7.5: an early Telegram row - its link was not tested yet
+                note = '%s · %s' % (note, s('untested'))
+            labels.append('%s  [COLOR grey]· %s[/COLOR]' % (it['label'], note))
     if not rows:
         xbmcgui.Dialog().ok('TeleNova', s('none'))
         return False
     i = xbmcgui.Dialog().select(s('pick'), labels)
+    # the list is no longer waited for (a row was chosen, or the window was closed): a Telegram search that is
+    # still testing links stops, and the line is free for the file that starts now
+    telegram_cancel()
     if i < 0:
         return False
     it = rows[i]
+    _perf('picked', 'row=%d of %d' % (i + 1, len(rows)))
+    if it.get('blocked'):                           # cannot play on this device: the reason, never a dead click
+        why(it['blocked'])
+        return False
     if it.get('filetype') == 'directory':
         xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % it['file'])
-    else:
+    elif not (src[i] == 'telescope' and play_item(it, meta)):
         xbmc.executebuiltin('PlayMedia(%s)' % it['file'])
     return True
 
@@ -569,7 +771,7 @@ def open_provider(handle, pid, q=''):
             xbmcgui.Dialog().ok('TeleNova', '%s\n%s' % (T('bk_fail'), p[1]))
             return xbmcplugin.endOfDirectory(handle, False)
     path = build_url(p, q) if q and p[4] else 'plugin://%s/' % p[1]
-    items = read_dir(path)
+    items = guard(read_dir(path))
     for it in items:
         lab = it.get('label') or ''
         li = xbmcgui.ListItem(lab)
@@ -580,7 +782,7 @@ def open_provider(handle, pid, q=''):
         li.getVideoInfoTag().setPlot(it.get('plot') or '')
         is_dir = it.get('filetype') == 'directory'
         if not is_dir:
-            li.setProperty('IsPlayable', 'true')
+            li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
         xbmcplugin.addDirectoryItem(handle, it['file'], li, is_dir)
     if not items:
         _empty_row(handle)
@@ -594,7 +796,7 @@ def list_rows(handle, rows):
         tag = li.getVideoInfoTag()
         tag.setTitle(it['label'])
         tag.setPlot(it.get('plot') or '')
-        li.setProperty('IsPlayable', 'true')
+        li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
         xbmcplugin.addDirectoryItem(handle, it['file'], li, False)
 
 
@@ -660,6 +862,16 @@ def ia_play(handle, u, t, identifier=''):
     tag.setTitle(t)
     tag.setMediaType('movie')
     xbmcplugin.setResolvedUrl(handle, True, li)
+
+
+def dm_search(handle, q):
+    from . import dm
+    rows = dm_rows(dm.search(q))
+    list_rows(handle, rows)
+    if not rows:
+        _empty_row(handle)
+    xbmcplugin.setContent(handle, 'videos')
+    xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 
 
 def yt_search(handle, q):

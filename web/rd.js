@@ -18,7 +18,54 @@
 // Provider 'rd' (kinds: source): sources(req), hasToken(), setToken(t), user(), magnet(url), resolve(row, {say}),
 //   deviceStart(), devicePoll(code), signOut(), state(), settingsPanel(el)  <- services.js can call settingsPanel(el)
 (function (G) {
+  // ---------------------------------------------------------------- pure parts (also tested in node: t_rd_poll.js)
+  // 6.7.5: the files of a torrent that are a video. The list follows what the players take now (the compatibility
+  // engine plays AVI / TS / M2TS / MPEG / FLV; a WMV is listed so the viewer is told why it does not play, instead
+  // of the wrong file of the torrent being picked)
+  const VIDEO_RE = /\.(mp4|mkv|m4v|webm|avi|mov|ts|m2ts|mts|mpg|mpeg|wmv|flv|ogv|3gp|vob)$/i;
+  const isVideo = (path) => VIDEO_RE.test(String(path || ''));
+  // 6.7.5 (A6): how long to wait before asking Real-Debrid again whether the torrent is ready: 300, 600, 1200 ms,
+  // then every 3 s. A cached torrent is ready within the first answers, so it starts about 2.5 s sooner than with
+  // the old fixed 3 s.
+  const POLL_MS = [300, 600, 1200];
+  const POLL_STEADY_MS = 3000;
+  const pollDelay = (i) => (i >= 0 && i < POLL_MS.length ? POLL_MS[i] : POLL_STEADY_MS);
+  // the file of a torrent to play: the one the list named (by its name, else by its index), else the biggest video
+  function pickFile(files, row) {
+    files = Array.isArray(files) ? files : [];
+    row = row || {};
+    const vids = files.filter((f) => isVideo(f && f.path));
+    const want = String(row.file || '').toLowerCase();
+    return (want && vids.find((f) => String(f.path).toLowerCase().endsWith(want))) ||
+      (row.fileIdx >= 0 && files.find((f) => f && f.id === row.fileIdx + 1 && isVideo(f.path))) ||
+      (vids.length ? vids : files).slice().sort((a, b) => b.bytes - a.bytes)[0] || null;
+  }
+  // the wait for a torrent, without a page: o = {info() -> Promise<torrent info>, sleep(ms), now(), max (ms),
+  // first: an info already in hand, onWait(info) -> false ends it, select(info) -> Promise<bool>: chooses the file
+  // when the torrent first asks for it ('waiting_files_selection' - also when that comes only after the magnet was
+  // converted), true = chosen, the info is asked again at once}. -> the info once its status is 'downloaded';
+  // throws {code}: the bad status itself, 'closed' (onWait said stop), 'timeout'
+  async function waitReady(o) {
+    const t0 = o.now();
+    let info = o.first || null, chosen = false;
+    for (let i = 0; ; i++) {
+      if (!info) info = await o.info();
+      if (info.status === 'downloaded') return info;
+      if (!chosen && o.select && info.status === 'waiting_files_selection' && (await o.select(info))) {
+        chosen = true; info = await o.info();
+        if (info.status === 'downloaded') return info;
+      }
+      if (/error|dead|virus/.test(String(info.status))) throw Object.assign(new Error(String(info.status)), {code: String(info.status), bad: true});
+      if (o.onWait && o.onWait(info) === false) throw Object.assign(new Error('closed'), {code: 'closed'});
+      if (o.now() - t0 > o.max) throw Object.assign(new Error('timeout'), {code: 'timeout'});
+      await o.sleep(pollDelay(i));
+      info = null;
+    }
+  }
+  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, waitReady};
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
+  if (!TN) return;
   const TORRENTIO = 'https://torrentio.strem.fun';
   const RD = 'https://api.real-debrid.com/rest/1.0';
   const OAUTH = 'https://api.real-debrid.com/oauth/v2';
@@ -188,20 +235,23 @@
       const add = await rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: o.signal});
       const id = encodeURIComponent(add.id);
       let info = await rdFetch('/torrents/info/' + id, {signal: o.signal});
-      const vids = (info.files || []).filter((f) => /\.(mp4|mkv|m4v|webm|avi|mov|ts)$/i.test(f.path));
-      const want = String(row.file || '').toLowerCase();
-      const best = (want && vids.find((f) => String(f.path).toLowerCase().endsWith(want))) ||
-        (row.fileIdx >= 0 && (info.files || []).find((f) => f.id === row.fileIdx + 1 && /\.(mp4|mkv|m4v|webm|avi|mov|ts)$/i.test(f.path))) ||
-        (vids.length ? vids : info.files || []).slice().sort((a, b) => b.bytes - a.bytes)[0];
-      if (info.status === 'waiting_files_selection' && best) await rdFetch('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + best.id, signal: o.signal});
-      const max = o.maxWait || 360000, t0 = Date.now();
-      for (;;) {
-        info = await rdFetch('/torrents/info/' + id, {signal: o.signal});
-        if (info.status === 'downloaded') break;
-        if (/error|dead|virus/.test(info.status)) { markDead(hash); throw fail(info.status); }
-        if (say(t('rd_notcached', info.progress || 0)) === false) { rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {}); throw fail('closed'); }
-        if (Date.now() - t0 > max) throw fail('timeout');
-        await sleep(3000);
+      // the file is chosen inside the wait, when the torrent asks for it: a magnet Real-Debrid has not seen answers
+      // 'magnet_conversion' with no files first. (After a file was chosen the answer is stale: it is asked again; a
+      // torrent that is already there - 'downloaded' in the first answer - costs no second request)
+      const select = async (i) => {
+        const best = pickFile(i.files, row);
+        if (!best) return false;
+        await rdFetch('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + best.id, signal: o.signal});
+        return true;
+      };
+      try {
+        info = await waitReady({first: info, max: o.maxWait || 360000, now: () => Date.now(), sleep, select,
+          info: () => rdFetch('/torrents/info/' + id, {signal: o.signal}),
+          onWait: (i) => say(t('rd_notcached', i.progress || 0))});
+      } catch (e) {
+        if (e && e.bad) { markDead(hash); throw fail(e.code); }
+        if (e && e.code === 'closed') { rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {}); throw fail('closed'); }
+        throw e;
       }
       if (!info.links || !info.links.length) { markDead(hash); throw fail('no_link'); }
       const un = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: info.links[0]}), signal: o.signal});
@@ -319,5 +369,5 @@
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode()});
 
   TN.registerProvider('rd', {kinds: ['source'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
-    deviceStart, devicePoll, state, keyMode, markDead, settingsPanel, servicesPanel: settingsPanel});
-})(self);
+    deviceStart, devicePoll, state, keyMode, markDead, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo});
+})(typeof self !== 'undefined' ? self : globalThis);

@@ -12,6 +12,8 @@ import re
 import threading
 import time
 
+from .parser import VIDEO_EXT_RX       # 6.7.5: the engine's one list of video extensions
+
 PART = 512 * 1024    # Telethon's MAX_CHUNK_SIZE per upload.getFile request
 CHUNK = 1024 * 1024  # upload.getFile: limit divisible by 4K, 1MB % limit == 0, no 1MB boundary crossing
 
@@ -788,7 +790,7 @@ class TG(object):
                                                        search=query or None,
                                                        filter=types.InputMessagesFilterDocument()):
                 c = self._to_cand(msg)
-                if c and (c['mime'].startswith('video/') or re.search(r'\.(mkv|mp4|avi|m4v|webm|ts)$', c['file'], re.I)):
+                if c and (c['mime'].startswith('video/') or VIDEO_EXT_RX.search(c['file'] or '')):
                     if not any(x['msg_id'] == c['msg_id'] for x in out):
                         out.append(c)
                 last = min(last or msg.id, msg.id)

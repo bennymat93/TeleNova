@@ -19,11 +19,10 @@ from concurrent.futures import ThreadPoolExecutor, wait as fut_wait, FIRST_COMPL
 import requests
 
 from . import matcher
-from .parser import parse, normalize
+from .parser import parse, normalize, VIDEO_EXT_RX
 
 MAGIC = (
     (b'\x1a\x45\xdf\xa3', 'mkv/webm'),
-    (b'RIFF', 'avi'),
     (b'\x00\x00\x01\xba', 'mpeg-ps'),
     (b'\x30\x26\xb2\x75', 'wmv'),
     (b'FLV', 'flv'),
@@ -31,19 +30,82 @@ MAGIC = (
 BAD_MAGIC = (b'Rar!', b'PK\x03\x04', b'7z\xbc\xaf', b'%PDF', b'MZ')
 
 
+# 6.7.5: containers that hold sound only - a film row whose file is one of these is not the film
+AUDIO_ONLY = ('mp3', 'flac', 'aac', 'wav')
+_TEXT_START = (b'<!doc', b'<html', b'<?xml', b'<head', b'<body', b'{"', b'{\n', b'#extm3u')
+
+
+def _ts_sync(data, step, shift):
+    """offset of the first MPEG-TS sync byte that repeats three times `step` bytes apart, or -1.
+    step 188 = plain transport stream; step 192 with shift 4 = M2TS (a 4-byte timecode before every packet)."""
+    top = min(step, len(data) - shift - 2 * step)
+    for k in range(max(0, top)):
+        at = k + shift
+        if data[at:at + 1] == b'\x47' and data[at + step:at + step + 1] == b'\x47' and \
+                data[at + 2 * step:at + 2 * step + 1] == b'\x47':
+            return k
+    return -1
+
+
+def junk(data):
+    """6.7.5: True when the first bytes are certainly not a video: nothing at all, an archive / document / program,
+    or a text answer (an HTML error page, JSON). Bytes that are merely unknown are NOT junk - the row stays in the
+    list as untested, Kodi's player knows more containers than this table."""
+    if not data or len(data) < 12:
+        return True
+    for sig in BAD_MAGIC:
+        if data.startswith(sig):
+            return True
+    head = bytes(data[:64]).lstrip().lower()
+    return any(head.startswith(sig) for sig in _TEXT_START)
+
+
 def sniff(data):
+    """The container by its first bytes, or None (junk() says whether None means "not a video" or "not known").
+    6.7.5: the same table as web/sources.js sniff v2, plus MXF: QuickTime, fragmented MP4, M2TS, a transport
+    stream that does not start on a packet boundary, MPEG video, RealMedia, Ogg, sound-only files.
+    The names of 6.7.4 are kept ('mkv/webm', 'mpeg-ps', 'mpeg-ts', 'wmv')."""
     if not data or len(data) < 12:
         return None
     for sig in BAD_MAGIC:
         if data.startswith(sig):
             return None
+    if data.startswith(b'RIFF'):
+        kind = bytes(data[8:12])
+        return 'avi' if kind in (b'AVI ', b'AVIX') else 'wav' if kind == b'WAVE' else None
     for sig, name in MAGIC:
         if data.startswith(sig):
             return name
-    if data[4:8] in (b'ftyp', b'moov', b'mdat', b'free', b'wide', b'skip'):
+    box = bytes(data[4:8])
+    if box == b'ftyp':
+        return 'mov' if bytes(data[8:12]) == b'qt  ' else 'mp4'
+    if box in (b'styp', b'moof', b'sidx'):
         return 'mp4'
-    if data[0:1] == b'\x47' and len(data) > 376 and data[188:189] == b'\x47' and data[376:377] == b'\x47':
+    if box in (b'moov', b'mdat', b'free', b'wide', b'skip', b'pnot'):
+        return 'mov'
+    if data.startswith(b'\x00\x00\x01\xb3'):
+        return 'mpeg-video'
+    if data.startswith(b'.RMF'):
+        return 'rm'
+    if data.startswith(b'OggS'):
+        return 'ogg'
+    if data.startswith(b'\x06\x0e\x2b\x34'):
+        return 'mxf'
+    if data.startswith(b'fLaC'):
+        return 'flac'
+    if _ts_sync(data, 188, 0) >= 0:
         return 'mpeg-ts'
+    if _ts_sync(data, 192, 4) >= 0:
+        return 'm2ts'
+    if data.startswith(b'ID3'):
+        return 'mp3'
+    b0, b1 = bytearray(data[:2])
+    if b0 == 0xFF and (b1 & 0xF6) == 0xF0:           # ADTS: 12 sync bits, layer 00
+        return 'aac'
+    if b0 == 0xFF and (b1 & 0xE0) == 0xE0 and (b1 & 0x06) != 0 and (b1 & 0x18) != 0x08:
+        b2 = bytearray(data[2:3])[0]                 # MPEG audio: a real bitrate and sample rate, not 0xFFFF filler
+        if (b2 & 0xF0) not in (0x00, 0xF0) and (b2 & 0x0C) != 0x0C:
+            return 'mp3'
     return None
 
 
@@ -615,8 +677,23 @@ class Finder(object):
         return rows, joins
 
     # ------------------------------------------------------------------ jobs
+    JOIN_AGE = 120          # seconds a running search may be joined by a second request for the same thing
+
     def start(self, target):
+        # 6.7.5 (D1): a hub that listed the early rows (partial=1) asks again for the tested list while the first
+        # search is still testing - the same request joins the running job instead of searching a second time
+        try:
+            import json
+            sig = json.dumps(target, sort_keys=True, default=str)
+        except (TypeError, ValueError):
+            sig = None
+        if sig and not (target or {}).get('refresh'):
+            for j in list(self.jobs.values()):
+                if getattr(j, 'sig', None) == sig and not j.done and not j.cancel \
+                        and time.time() - j.created < self.JOIN_AGE:
+                    return j.id
         job = Job()
+        job.sig = sig
         self.jobs[job.id] = job
         for k in [k for k, j in self.jobs.items() if time.time() - j.created > 3600]:
             self.jobs.pop(k, None)
@@ -1145,7 +1222,7 @@ class Finder(object):
             result = recommend.rank(result, getattr(self, '_link_rate', 0), (t.get('runtime') or 0) * 60)
         except Exception as exc:
             self.log('recommendation: %s' % exc)
-        if result:
+        if result and not job.cancel:       # 6.7.5: a cancelled search has a half-tested list - never cached
             self.cache.set(store_key, result, 1800)
             st = job.stats or {}
             self.cache.set(store_key + ':hidden', {'hidden': st.get('hidden') or {}, 'hidden_n': st.get('hidden_n') or 0}, 1800)
@@ -1460,7 +1537,7 @@ class Finder(object):
             result = recommend.rank(result, self.link_rate(), 0)
         except Exception as exc:
             self.log('recommendation: %s' % exc)
-        if result:
+        if result and not job.cancel:       # 6.7.5: same - a cancelled search is not cached
             self.cache.set(key, result, 900)
         elif getattr(job, 'partial', None) and not job.cancel:
             # 6.7.1: rows were listed early but every link failed the test / device fit: the router refreshes the
@@ -1534,6 +1611,7 @@ class Finder(object):
             return None
         checks = {'tested': 0, 'ok': 0, 'dead': 0, 'wrong': 0, 'mirror': 0, 'untested': 0, 'cached': 0}
         ok = []
+        unknown = []            # 6.7.5: answered, but the container is not one this table knows
         for c in head:
             known = link_cache_get(getattr(self, 'cache', None), c)       # 6.7.1: tested lately - not again
             if known and known.get('probe'):
@@ -1581,7 +1659,15 @@ class Finder(object):
                 # which made normal files look slow
                 elapsed = max(0.05, took or (time.time() - start))
                 kind = sniff(data)
-                if not kind:
+                if not kind and not junk(data) and (str(c.get('mime') or '').startswith('video/')
+                                                    or VIDEO_EXT_RX.search(c.get('file') or '')):
+                    # 6.7.5: a video by its name / type whose first bytes this table does not know is not called
+                    # a wrong file any more - it is listed as untested (Kodi's player opens far more containers)
+                    c['probe'] = 'untested'
+                    checks['unknown'] = checks.get('unknown', 0) + 1
+                    unknown.append(c)
+                    continue
+                if not kind or kind in AUDIO_ONLY:
                     c['probe'] = 'bad-container'
                     checks['wrong'] += 1
                     continue
@@ -1623,7 +1709,7 @@ class Finder(object):
                     c['score'] -= 15
                 ok.append(c)
             job.update(70 + 28 * (len(futs) - len(pending)) / max(1, len(futs)), 'probe')
-        late = []
+        late = list(unknown)
         for f in pending:
             c, _ = futs[f]
             c['probe'] = 'untested'
@@ -1642,6 +1728,8 @@ class Finder(object):
         if self.s.get('hide_slow', True):
             ok = [c for c in ok if c.get('smooth', True)] or ok
         ok.sort(key=lambda c: -c['score'])
+        if not job.cancel:
+            self._warm_top(ok)
         if not ok and late:
             # 3.0.1: a slow box / slow moment must never turn real matches into "nothing found":
             # links whose test did not finish in time are listed, marked as untested
@@ -1660,6 +1748,26 @@ class Finder(object):
         self.log('probe: %(tested)d tested in %(seconds)ss - %(ok)d ok, %(dead)d dead, %(wrong)d wrong file, '
                  '%(mirror)d mirror retries, %(untested)d untested' % checks)
         return ok
+
+    def _warm_top(self, ok, count=2):
+        """6.7.5 (D3): the first MiB of the two best tested Telegram rows goes into the stream cache while the
+        list is being read - the row that is pressed starts from memory. Low priority: a film that is playing
+        keeps the line. Never raises."""
+        store = getattr(self, 'store', None)
+        if store is None or not hasattr(store, 'warm') or not self.tg:
+            return 0
+        done = 0
+        for c in ok:
+            if done >= count:
+                break
+            if c.get('url') or c.get('probe') != 'ok' or (c.get('backend') or 'tg') != 'tg' or c.get('chat_id') is None:
+                continue
+            try:
+                store.warm(c['chat_id'], c['msg_id'], int(c.get('size') or 0), tail=False)
+                done += 1
+            except Exception as exc:
+                self.log('warm: %r' % exc)
+        return done
 
     # ------------------------------------------------------------------ 4.3: container health beyond the first bytes
     # The first sample says where the rest of the truth lies. An MP4 whose 'moov' box (the index of the whole file)
@@ -2001,7 +2109,7 @@ class Finder(object):
     @staticmethod
     def _release_name(c):
         """4.2.7: file name without extension / punctuation, lower case ('' when too short to trust)"""
-        n = re.sub(r'\.(mkv|mp4|avi|m4v|ts|webm|mov|wmv)$', '', (c.get('file') or '').strip().lower())
+        n = VIDEO_EXT_RX.sub('', (c.get('file') or '').strip().lower())      # 6.7.5: the shared extension list
         n = re.sub(r'[^0-9a-z֐-׿]+', '', n)
         return n if len(n) >= 8 else ''
 

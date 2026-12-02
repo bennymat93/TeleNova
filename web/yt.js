@@ -3,7 +3,8 @@
 // Lists come from one of two paths (the browser cannot call youtube.com's innertube itself - no CORS):
 //   A. the viewer's own YouTube Data API v3 key (setting yt_key; sent in the X-Goog-Api-Key header, never in a URL)
 //   B. the optional helper Worker (TN.settings.helper()) relaying youtubei/v1, the same endpoint the Kodi build uses
-// Playback is always the youtube-nocookie iframe embed, so a video, a playlist or a pasted link plays with NO key at all;
+// Playback is always YouTube's official embedded player INSIDE our own player (6.7.5: embedplay.js, player.open({embed}));
+// nothing opens youtube.com, a tab or another app. A video, a playlist or a pasted link plays with NO key at all;
 // only the lists (search, channel, live now) need path A or B. Without either the page still works: paste a link, my
 // favourites, what was watched, and one clear line that says where the key / helper is set (Services).
 // Page: #/youtube  |  q=<words>[&live=1]  |  ch=UC...&n=name  |  pl=PL...&n=name  |  v=<id>  |  url=<any YouTube link>  (link= too)
@@ -21,7 +22,7 @@
       yt_live: 'שידורים חיים', yt_all: 'סרטונים', yt_favs: 'המועדפים שלי', yt_fav_ch: 'ערוצים מועדפים', yt_recent: 'נצפו לאחרונה', yt_playlist: 'פלייליסט',
       yt_link: 'הדבקת קישור של YouTube', yt_link_go: 'פתיחה', yt_link_bad: 'זה לא נראה כמו קישור של YouTube', yt_setup: 'להגדרת מפתח או עוזר',
       yt_setup_txt: 'ניגון, קישורים, מועדפים ופלייליסטים עובדים בלי מפתח. לחיפוש, לרשימות ערוצים ולשידורים חיים צריך מפתח YouTube Data API חינמי או כתובת עוזר (Worker) - שניהם במסך "שירותים".',
-      yt_retry: 'נסו שוב', yt_none: 'לא נמצאו סרטונים', yt_fav_add_ch: 'הוספת הערוץ למועדפים', yt_ch_need: 'כדי לפתוח ערוץ לפי שם (@) צריך מפתח או עוזר. הערוץ נפתח ב-YouTube.',
+      yt_retry: 'נסו שוב', yt_none: 'לא נמצאו סרטונים', yt_fav_add_ch: 'הוספת הערוץ למועדפים', yt_ch_need: 'כדי לפתוח ערוץ לפי שם (@) צריך מפתח YouTube Data API או עוזר (Worker) - שניהם במסך "שירותים".',
       yt_key_how: 'איך מקבלים מפתח', yt_min: "%s דק'"},
     en: {yt_title: 'YouTube', yt_topics: 'Topics', yt_ai: 'AI translation now', yt_ai_wait: 'The translation server is listening to the video and making Hebrew subtitles…', yt_ai_on: 'AI subtitles in Hebrew are shown on the video', yt_ai_fail: 'The translation server did not answer (the PC at home must be on). Try again.', yt_search: 'Search YouTube', yt_go: 'Search', yt_key: 'YouTube Data API key (optional)',
       yt_key_hint: 'YouTube does not let a browser search without a key. Enter your own YouTube Data API v3 key (kept only in this browser), or set a helper (Worker) URL in Settings.',
@@ -30,7 +31,7 @@
       yt_live: 'Live now', yt_all: 'Videos', yt_favs: 'My favourites', yt_fav_ch: 'Favourite channels', yt_recent: 'Watched lately', yt_playlist: 'Playlist',
       yt_link: 'Paste a YouTube link', yt_link_go: 'Open', yt_link_bad: 'This does not look like a YouTube link', yt_setup: 'Set up a key or the helper',
       yt_setup_txt: 'Playing, links, favourites and playlists work without a key. Search, channel lists and live broadcasts need a free YouTube Data API key or a helper (Worker) address - both are on the Services screen.',
-      yt_retry: 'Try again', yt_none: 'No videos found', yt_fav_add_ch: 'Add the channel to favourites', yt_ch_need: 'Opening a channel by its @name needs a key or the helper. The channel opens on YouTube.',
+      yt_retry: 'Try again', yt_none: 'No videos found', yt_fav_add_ch: 'Add the channel to favourites', yt_ch_need: 'Opening a channel by its @name needs a YouTube Data API key or the helper (Worker) - both are on the Services screen.',
       yt_key_how: 'How to get a key', yt_min: '%s min'},
     ru: {yt_title: 'YouTube', yt_topics: 'Темы', yt_ai: 'Перевод ИИ сейчас', yt_ai_wait: 'Сервер перевода слушает видео и готовит субтитры на иврите…', yt_ai_on: 'Субтитры ИИ на иврите показаны на видео', yt_ai_fail: 'Сервер перевода не ответил (домашний ПК должен быть включён). Попробуйте ещё раз.', yt_search: 'Поиск в YouTube', yt_go: 'Найти', yt_key: 'Ключ YouTube Data API (необязательно)',
       yt_key_hint: 'YouTube не даёт браузеру искать без ключа. Введите свой ключ YouTube Data API v3 (хранится только в этом браузере) или укажите адрес помощника (Worker) в настройках.',
@@ -39,7 +40,7 @@
       yt_live: 'Прямые эфиры', yt_all: 'Видео', yt_favs: 'Моё избранное', yt_fav_ch: 'Избранные каналы', yt_recent: 'Недавно просмотренные', yt_playlist: 'Плейлист',
       yt_link: 'Вставьте ссылку YouTube', yt_link_go: 'Открыть', yt_link_bad: 'Это не похоже на ссылку YouTube', yt_setup: 'Настроить ключ или помощник',
       yt_setup_txt: 'Воспроизведение, ссылки, избранное и плейлисты работают без ключа. Для поиска, списков каналов и прямых эфиров нужен бесплатный ключ YouTube Data API или адрес помощника (Worker) - оба на экране «Сервисы».',
-      yt_retry: 'Повторить', yt_none: 'Видео не найдены', yt_fav_add_ch: 'Добавить канал в избранное', yt_ch_need: 'Чтобы открыть канал по имени (@), нужен ключ или помощник. Канал откроется в YouTube.',
+      yt_retry: 'Повторить', yt_none: 'Видео не найдены', yt_fav_add_ch: 'Добавить канал в избранное', yt_ch_need: 'Чтобы открыть канал по имени (@), нужен ключ YouTube Data API или помощник (Worker) - оба на экране «Сервисы».',
       yt_key_how: 'Как получить ключ', yt_min: '%s мин'},
   });
 
@@ -131,6 +132,7 @@
       const id = (it.id && it.id.videoId) || (sn.resourceId && sn.resourceId.videoId) || (typeof it.id === 'string' ? it.id : '');
       if (!ID.test(id || '')) continue;
       const d = det.get(id) || {};
+      if (d.status && d.status.embeddable === false) continue;      // R1: its owner forbids the embedded player - it could not play here
       const th = sn.thumbnails || {};
       const secs = seconds((d.contentDetails || {}).duration);
       out.push({id, title: decode(sn.title || ''), img: (th.high || th.medium || th.default || {}).url || '',
@@ -202,7 +204,7 @@
     if (!ids.length) return [];
     const out = [];
     for (let i = 0; i < ids.length; i += 50) {
-      const d = await api('videos', {part: 'contentDetails,statistics', id: ids.slice(i, i + 50).join(',')}, signal);
+      const d = await api('videos', {part: 'contentDetails,statistics,status', id: ids.slice(i, i + 50).join(',')}, signal);
       out.push(...(d.items || []));
     }
     return out;
@@ -219,7 +221,7 @@
       if (m === 'api') {
         let token = '';
         for (let i = 0; i < Math.min(pages, 2); i++) {        // search.list costs 100 quota units a page
-          const d = await api('search', Object.assign({part: 'snippet', type: 'video', maxResults: 50, q, safeSearch: 'moderate'},
+          const d = await api('search', Object.assign({part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: 50, q, safeSearch: 'moderate'},
             live ? {eventType: 'live'} : {}, token ? {pageToken: token} : {}), signal);
           // a live broadcast has no length: no details request, and nothing is a "Short"
           out.push(...parseApi(d.items, live ? [] : await details((d.items || []).map((x) => x.id && x.id.videoId).filter(Boolean), signal)).map((v) => (live ? Object.assign(v, {live: true}) : v)));
@@ -304,120 +306,46 @@
   }
 
   // ------------------------------------------------------------ playing
-  // 5.2: subtitles on, in the site's language when YouTube has (or can make) them; the player's own language too
+  // 6.7.5 (owner rules R2 + R3): a video, a playlist or a pasted link always plays INSIDE our own player, through
+  // YouTube's official embedded player (embedplay.js, TNEmbed) - never a tab, a window or the YouTube app, and no
+  // stream address is read. The player's own toolbar, resume point, subtitle overlay and AI translation work on it:
+  // the AI server gets the video by its id (meta.youtube_id), exactly as the old "AI translation now" button did.
   const ccLang = () => ({he: 'iw', ru: 'ru'}[TN.lang()] || 'en');
+  // the addresses of the official embed (what TNEmbed puts in its frame; kept for the tests and for app.js)
   function embed(id, start) { return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&rel=0&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&cc_load_policy=1&cc_lang_pref=' + ccLang() + '&hl=' + ccLang() + (start > 0 ? '&start=' + Math.floor(start) : ''); }
-  // a whole playlist in the embed player (its own next / previous): works with no key
   function embedList(id, firstVideo) {
     return 'https://www.youtube-nocookie.com/embed/' + (ID.test(firstVideo || '') ? encodeURIComponent(firstVideo) : 'videoseries') + '?autoplay=1&rel=0&list=' + encodeURIComponent(id);
   }
+  async function embedApi() {
+    if (!self.TNEmbed) await TN.loadScript('embedplay.js');
+    if (!self.TNEmbed) throw new Error('embedplay missing');
+    return self.TNEmbed;
+  }
+  const sayFail = (e) => { if (typeof TN.toast === 'function') TN.toast((e && e.text) || TN.t('yt_fail'), {kind: 'error'}); };
+  // a whole playlist (its own order, the next video by itself): works with no key
   function playList(id, title, firstVideo) {
     if (!LIST.test(id || '')) return;
-    TN.modal(`<div class="player"><iframe src="${TN.esc(embedList(id, firstVideo))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen ` +
-      `title="${TN.esc(title || TN.t('yt_playlist'))}"></iframe></div><h2 dir="auto">${TN.esc(title || TN.t('yt_playlist'))}</h2><div class="links">` +
-      `<a class="btn ghost" target="_blank" rel="noopener" href="https://www.youtube.com/playlist?list=${encodeURIComponent(id)}">${TN.esc(TN.t('yt_open'))}</a></div>`);
+    return embedApi().then((E) => E.open({kind: 'youtube', id: 'list:' + id + (ID.test(firstVideo || '') ? ':' + firstVideo : ''),
+      title: title || TN.t('yt_playlist'), resumeKey: 'ytl:' + id})).catch(sayFail);
   }
-  // 5.3: AI translation on a YouTube video. The video itself stays in YouTube's own player (a browser cannot get the
-  // stream: YouTube answers "confirm you are not a bot" to servers, and a stream address works only for the one
-  // who asked). What the viewer asked for is the translation, and that needs two things the embed does give:
-  //  - the time: the player reports it to the page (enablejsapi, messages 'infoDelivery' with currentTime);
-  //  - the subtitles: the owner's AI server listens to the video by its id (its own YouTube access, at home) and
-  //    sends Hebrew subtitles; they are drawn over the player, in step with that time.
-  const YT_ORIGIN = 'https://www.youtube-nocookie.com';
-  function parseVtt(text) {
-    const out = [], sec = (x) => { const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(x); return m ? (Number(m[1]) || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number('0.' + m[4]) : 0; };
-    const blocks = String(text || '').replace(/\r/g, '').split(/\n\n+/);
-    for (const b of blocks) {
-      const lines = b.split('\n'), i = lines.findIndex((l) => l.includes('-->'));
-      if (i < 0) continue;
-      const [a, z] = lines[i].split('-->');
-      const tx = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim();
-      if (tx) out.push({s: sec(a), e: sec(z), t: tx});
-    }
-    return out;
-  }
-  function aiOverlay(v, frame, acts, status) {
-    const wrap = frame.parentNode;
-    wrap.style.position = 'relative';
-    const box = document.createElement('div');
-    box.className = 'yt_cues';
-    box.style.cssText = 'position:absolute;left:4%;right:4%;bottom:12%;text-align:center;pointer-events:none;z-index:2;font-size:clamp(15px,2.4vw,34px);line-height:1.35;color:#fff;' +
-      'text-shadow:0 0 4px #000,0 0 4px #000,0 2px 6px #000;white-space:pre-wrap';
-    wrap.append(box);
-    let cues = [], lastT = Number(v.start) || 0, lastAt = Date.now(), rate = 1, playing = true, shown = '';
-    const now = () => (playing ? lastT + (Date.now() - lastAt) / 1000 * rate : lastT);
-    let hi = null;
-    const onMsg = (e) => {
-      if (e.origin !== YT_ORIGIN || e.source !== frame.contentWindow) return;
-      let d = e.data;
-      try { if (typeof d === 'string') d = JSON.parse(d); } catch (err) { return; }
-      const info = d && d.info;
-      if (!info || typeof info !== 'object') return;
-      if (hi) { clearInterval(hi); hi = null; }       // 6.5.1: the player answered - no more "hello" every 2.5 s (a reload of the frame asks again through 'load')
-      if (typeof info.currentTime === 'number') { lastT = info.currentTime; lastAt = Date.now(); }
-      if (typeof info.playbackRate === 'number' && info.playbackRate > 0) rate = info.playbackRate;
-      if (typeof info.playerState === 'number') { playing = info.playerState === 1; lastAt = Date.now(); }
-    };
-    window.addEventListener('message', onMsg);
-    const hello = () => { try { frame.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), YT_ORIGIN); } catch (e) { /* not loaded yet */ } };
-    frame.addEventListener('load', hello);
-    hi = setInterval(hello, 2500);          // the player answers only after it is ready; asking again is harmless
-    const tick = setInterval(() => {
-      if (!frame.isConnected) { clearInterval(tick); clearInterval(hi); window.removeEventListener('message', onMsg); return; }
-      const t = now();
-      const txt = cues.filter((c) => c.s <= t && t < c.e).map((c) => c.t).join('\n');
-      if (txt !== shown) { shown = txt; box.textContent = ''; if (txt) { const sp = document.createElement('span'); sp.dir = 'auto'; sp.textContent = txt; sp.style.cssText = 'background:rgba(0,0,0,.5);padding:.08em .4em;border-radius:.2em'; box.append(sp); } }
-    }, 200);
-    let busy = false;
-    const btn = TN.button('btn', '✦ ' + TN.t('yt_ai'), async () => {
-      if (busy) return;
-      busy = true; status.textContent = TN.t('yt_ai_wait');
-      try {
-        await TN.provider('subs');
-        const srv = await TN.provider('subsrv');
-        // the server makes the subtitles from where the viewer is; a long video arrives in parts, so it is asked again
-        for (let round = 0; round < 40 && frame.isConnected; round++) {
-          const list = srv && srv.find ? await srv.find({url: 'https://www.youtube.com/watch?v=' + v.id, youtube_id: v.id, title: v.title || '', position: now()}) : [];
-          if (!list.length) throw new Error('no server');
-          srv.onProgress = (pc) => { if (frame.isConnected && !cues.length) status.textContent = TN.t('yt_ai_wait') + ' ' + pc + '%'; };
-          const got = parseVtt(await list[0].fetchVtt());
-          if (!frame.isConnected) return;
-          if (got.length) {
-            cues = got; status.textContent = TN.t('yt_ai_on'); btn.hidden = true;
-            // YouTube's own captions off: two subtitles on top of each other help nobody
-            try { frame.contentWindow.postMessage(JSON.stringify({event: 'command', func: 'unloadModule', args: ['captions']}), YT_ORIGIN); } catch (e) { /* they stay */ }
-          }
-          const end = got.length ? got[got.length - 1].e : 0;
-          if (!got.length || !v.secs || end >= v.secs - 90) break;       // the whole video is covered (or its length is unknown)
-          await new Promise((r) => setTimeout(r, 30000));
-        }
-        if (!cues.length) throw new Error('empty');
-      } catch (e) {
-        if (frame.isConnected && !cues.length) status.textContent = TN.t('yt_ai_fail');
-      }
-      busy = false;
-    });
-    acts.prepend(btn);
-  }
-  function play(v) {
+  // ctx = {list: the videos on the screen, tried: Set of ids}: when a video cannot play here (its owner forbids
+  // embedding, it was removed) the player says why and the next video of the same list starts - never youtube.com
+  function play(v, ctx) {
     if (!v || !ID.test(v.id || '')) return;
-    TN.noteHistory({key: 'yt:' + v.id, label: v.title || 'YouTube', play: PLAY + v.id, thumb: v.img || ''});
+    const hist = {key: 'yt:' + v.id, label: v.title || 'YouTube', play: PLAY + v.id, thumb: v.img || ''};
     const sub = [v.channel, v.live ? TN.t('yt_live') : clock(v.secs), v.views ? TN.t('yt_views', TN.fmtNum ? TN.fmtNum(v.views) : v.views.toLocaleString()) : ''].filter(Boolean).join(' · ');
-    TN.modal(`<div class="player"><iframe src="${TN.esc(embed(v.id, v.start))}" ` +
-      `allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${TN.esc(v.title || 'YouTube')}"></iframe></div>` +
-      `<h2 dir="auto">${TN.esc(v.title || '')}</h2><p class="hint" dir="auto">${TN.esc(sub)}</p><p class="hint" id="yt_ai_st" role="status"></p><div class="links" id="yt_acts">` +
-      `<a class="btn ghost" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}">${TN.esc(TN.t('yt_open'))}</a>` +
-      (CHAN.test(v.channel_id || '') ? `<a class="btn ghost" href="${TN.esc(TN.link('youtube', {ch: v.channel_id, n: v.channel || ''}))}">${TN.esc(TN.t('yt_channel'))}</a>` : '') +
-      '</div>');
-    const acts = document.getElementById('yt_acts');
-    if (acts) acts.append(TN.favButton({kind: 'web_yt', id: v.id, label: v.title || 'YouTube', extra: PLAY + v.id, img: v.img}));
-    const fr = acts && acts.parentNode.querySelector('.player iframe');
-    if (fr && !v.live) { try { aiOverlay(v, fr, acts, document.getElementById('yt_ai_st')); } catch (e) { /* the video still plays */ } }
-    acts && acts.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', () => TN.closeModal()));
+    const list = ctx && Array.isArray(ctx.list) ? ctx.list : null;
+    const tried = (ctx && ctx.tried) || new Set();
+    tried.add(v.id);
+    const nx = list ? list.slice(list.findIndex((x) => x.id === v.id) + 1).find((x) => x && ID.test(x.id || '') && !tried.has(x.id)) : null;
+    const req = {kind: 'youtube', id: v.id, start: v.start || 0, title: v.title || 'YouTube', sub, poster: v.img || thumb(v.id), resumeKey: v.live ? '' : hist.key,
+      history: hist, live: !!v.live, meta: {title: v.title || '', youtube_id: v.id, url: 'https://www.youtube.com/watch?v=' + v.id}};
+    if (nx) req.alt = (e) => { if (e && e.text) sayFail(e); return play(nx, {list, tried}); };
+    return embedApi().then((E) => E.open(req)).catch(sayFail);
   }
   const thumb = (id) => 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg';
-  const card = (v) => TN.card(v.img || thumb(v.id), v.title,
-    [v.channel, v.live ? '' : clock(v.secs)].filter(Boolean).join(' · '), () => play(v), 'wide', v.live ? 'LIVE' : '');
+  const card = (v, list) => TN.card(v.img || thumb(v.id), v.title,
+    [v.channel, v.live ? '' : clock(v.secs)].filter(Boolean).join(' · '), () => play(v, list ? {list} : null), 'wide', v.live ? 'LIVE' : '');
   // ------------------------------------------------------------ favourites (kinds web_yt = a video, web_ytc = a channel)
   // one stored favourite -> how a list shows and opens it; null = not a YouTube favourite. Kodi's own YouTube favourites
   // (a play address with video_id=) are understood too.
@@ -473,8 +401,9 @@
     async search(q, {signal, limit = 30} = {}) {
       if (!ready()) return [];
       const list = await videos(q, {signal});
-      return list.slice(0, limit).map((v) => ({title: v.title, sub: [v.channel, clock(v.secs)].filter(Boolean).join(' · '),
-        img: v.img, kind: 'wide', open: () => play(v), id: v.id}));
+      const shown = list.slice(0, limit);
+      return shown.map((v) => ({title: v.title, sub: [v.channel, clock(v.secs)].filter(Boolean).join(' · '),
+        img: v.img, kind: 'wide', open: () => play(v, {list: shown}), id: v.id, embed: {kind: 'youtube', id: v.id}}));
     },
     async sources({title, year, season, episode}, {signal} = {}) {
       if (!ready() || !title) return [];
@@ -483,7 +412,7 @@
       // no `url`: a watch page is not a media file - the row plays through open() (the embed). The length goes in the
       // label; `size` is bytes for the sources sheet, and a video's size is not known (0, never a clock text -> "NaN MB").
       return list.map((v) => ({label: [v.title, clock(v.secs)].filter(Boolean).join(' · '), quality: '', lang: '', size: 0, secs: v.secs, ext: 'https://www.youtube.com/watch?v=' + v.id,
-        open: () => play(v)}));
+        yt: v.id, embed: {kind: 'youtube', id: v.id}, open: () => play(v, {list})}));
     },
   };
   TN.registerProvider('yt', impl);
@@ -525,6 +454,7 @@
       else if (l && l.ch) p.ch = l.ch; else if (l && l.handle) p.h = l.handle; else if (l && l.q) p.q = l.q;
     }
     if (p.v && ID.test(p.v)) { TN.page('', TN.t('yt_title')); play({id: p.v, title: p.n || ''}); }
+    const one = (p.v && ID.test(p.v) && p.v) || ((parseLink(given) || {}).v) || '';
     TN.page('', p.n || TN.t('yt_title'));
     const f = document.createElement('form');
     f.className = 'hubform';
@@ -545,18 +475,24 @@
     status.className = 'hint';
     status.setAttribute('role', 'status');
     view.append(f, status);
+    if (one) {                                   // the video that was just opened: play again, keep it as a favourite
+      const acts = document.createElement('div');
+      acts.className = 'links';
+      acts.append(TN.button('btn', '▶ ' + (p.n || TN.t('yt_title')), () => play({id: one, title: p.n || ''})),
+        TN.favButton({kind: 'web_yt', id: one, label: p.n || 'YouTube', extra: PLAY + one, img: thumb(one)}));
+      view.append(acts);
+    }
     if (given && !parseLink(given)) status.textContent = TN.t('yt_link_bad');
     if (p.q) TN.chips([['', TN.t('yt_all')], ['1', TN.t('yt_live')]], p.live ? '1' : '', (k) => TN.go(TN.link('youtube', k ? {q: p.q, live: 1} : {q: p.q})));
     if (!ready()) {
       note(view, 'need-key', TN.t('yt_setup_txt'), {label: TN.t('yt_setup'), href: '#/services'});
     }
-    // "@name": needs the list path to find the channel id; else it opens on YouTube (never nothing)
+    // "@name": needs the list path to find the channel id; without it one clear line says what is missing (never a link out)
     if (p.h && HANDLE.test(p.h) && !p.ch) {
       try { p.ch = await resolveHandle(p.h); } catch (e) { p.ch = ''; }
       if (!ctx.current()) return;
       if (!p.ch) {
-        view.insertAdjacentHTML('beforeend', `<p class="msg">${TN.esc(TN.t('yt_ch_need'))}</p><div class="links"><a class="btn" target="_blank" rel="noopener" ` +
-          `href="https://www.youtube.com/${encodeURIComponent(p.h)}">${TN.esc(TN.t('yt_open'))}</a></div>`);
+        note(view, 'need-key', TN.t('yt_ch_need'), {label: TN.t('yt_setup'), href: '#/services'});
         return;
       }
     }
@@ -571,8 +507,8 @@
     if (p.ch && CHAN.test(p.ch)) {
       const acts = document.createElement('div');
       acts.className = 'links';
-      acts.append(favChannelButton(p.ch, p.n || ''), Object.assign(document.createElement('a'), {className: 'btn ghost', target: '_blank', rel: 'noopener',
-        href: 'https://www.youtube.com/channel/' + p.ch, textContent: TN.t('yt_open')}));
+      acts.append(favChannelButton(p.ch, p.n || ''));
+      if (!ready()) acts.append(TN.button('btn', '▶ ' + (p.n || TN.t('yt_channel')), () => playList(uploads(p.ch), p.n || '')));       // no key: its uploads still play, newest first
       view.append(acts);
     }
     const wants = !!(p.q || p.ch || p.pl);
@@ -597,7 +533,7 @@
           try { list = await videos(topics[0][1], {pages: 1}); } catch (e) { list = []; }
           if (!ctx.current()) return;
           sk.remove();
-          if (list.length) { const g = TN.section(topics[0][0], list.length); list.slice(0, 18).forEach((v) => g.append(card(v))); }
+          if (list.length) { const g = TN.section(topics[0][0], list.length); const top = list.slice(0, 18); top.forEach((v) => g.append(card(v, top))); }
           else note(view, 'error', TN.t('yt_fail'), {label: TN.t('yt_retry'), onClick: () => { mem.clear(); TN.route(); }});
         }
       }
@@ -617,7 +553,7 @@
     sk.remove();
     const g = TN.section(p.pl ? (p.n || TN.t('yt_playlist')) : p.ch ? (p.n || TN.t('yt_channel')) : `“${p.q}”`, list.length);
     if (!list.length) return TN.empty(g, TN.t('yt_none'));
-    list.forEach((v) => g.append(card(v)));
+    list.forEach((v) => g.append(card(v, list)));
   });
   self.TNYt = {parseLink, seconds, clock, parseInnertube, parseApi, embed, embedList, favView};     // for the tests
 })(self.TN);

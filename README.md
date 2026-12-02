@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-6.7.4.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-6.7.5.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,23 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 6.7.4 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 6.7.4 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.4 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 6.7.5 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 6.7.5 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.5 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 6.7.4 | This repository |
+| `repository.telenova` | 6.7.5 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 6.7.5 (2026-12-02) - A faster player, more file types, everything plays inside the app
+
+- Player start: the film starts without waiting for the link test (the test runs beside it and a dead link moves to the next one); a Telegram file answers its first request with the first part alone; a file the browser cannot play goes straight to the built-in engine when the link test already knows it. Measured on local samples in a desktop browser: an MKV with AC3 sound has sound after about 1.1 s instead of about 5.3 s, a TS file moves after about 0.3 s instead of 1.8 s (both when the link was tested first). Telegram and Real-Debrid starts were not measured.
+- File types: MP4 / MOV / M4V, WebM, MKV (H.264, HEVC), AVI, TS / M2TS, MPEG-PS, FLV, HLS (VOD and live), sound in AAC / MP3 / Opus / AC3 / E-AC3 / DTS. WMV / ASF / RealMedia cannot play in a browser: such a result is marked with the reason instead of a dead click. Clear streams only, no DRM.
+- YouTube and Dailymotion play inside our own player (the official embedded players under our toolbar): resume point, speed, our subtitle overlay by the video's clock. Not possible through the official players: choosing quality on YouTube, reading YouTube caption text (YouTube's own captions can be switched on instead), AI translation from sound. **Known problem: Dailymotion refused the key-less embed address (403 Forbidden) in the pre-release check, so Dailymotion videos may show an empty frame with an explanation.**
+- Everything plays inside the app: no new tab, no VLC / outside-app hand-off for playing. A paid service (Netflix etc.) is an information row ("available on X") on the web and in Kodi; inside the Android / iOS / Mac apps it keeps using the in-app official player window.
+- Kodi: the link list opens on the first results instead of waiting for all link tests (untested rows are marked), the Telegram engine reads the first part of a file alone and warms the top links, a resolved Real-Debrid link is kept for 5 minutes, live TV checks the next source in parallel; a row that cannot play on this device is marked and explains why.
+- A start-timing log (Status page, "Start timing") shows where the time of the last 20 starts went.
+- Checked by unit tests and by a desktop Chromium run with local samples; not checked: iPhone / Safari, Android app, TV browsers, live Kodi, Telegram and Real-Debrid starts with real accounts.
 
 ## TeleNova 6.7.4 (2026-12-02) - The player moves to the next link by itself
 

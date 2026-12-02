@@ -465,7 +465,15 @@
       play.setAttribute('data-autofocus', '');
       sheet.append(play);
       if (/^[A-Za-z0-9_-]{11}$/.test(x.trailer || '')) {
-        sheet.append(TN.button('btn ghost', t('cat_trailer'), async () => { const Y = await TN.provider('yt').catch(() => null); if (Y && Y.play) Y.play({id: x.trailer, title: name + ' - ' + t('cat_trailer')}); }));
+        sheet.append(TN.button('btn ghost', t('cat_trailer'), async () => {
+          // 6.7.5: the trailer plays in YouTube's official embedded player inside our own player window (the embed
+          // contract of player.open); the YouTube sheet of the app only when the player module did not load
+          const title = name + ' - ' + t('cat_trailer');
+          const pl = await TN.provider('player').catch(() => null);
+          if (pl && pl.open) return pl.open({embed: {kind: 'youtube', id: x.trailer}, url: '', title, resumeKey: 'yt:' + x.trailer, back: () => { if (TN.closeModal) TN.closeModal(); }});
+          const Y = await TN.provider('yt').catch(() => null);
+          if (Y && Y.play) Y.play({id: x.trailer, title});
+        }));
       }
       sheet.append(TN.button('btn ghost', t('cat_all_sources'), () => { TN.closeModal(); TN.doSearch(name); }));
       play.focus();

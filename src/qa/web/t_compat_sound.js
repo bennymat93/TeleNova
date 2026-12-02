@@ -23,7 +23,7 @@ function Fake(o) { cur = this; this.o = o; this.h = {}; this.ac = 'running'; thi
 Fake.Events = {};
 Object.assign(Fake.prototype, {
   on(n, f) { (this.h[n] = this.h[n] || []).push(f); }, emit(n, x) { (this.h[n] || []).forEach((f) => f(x)); },
-  load() { if (this.mse) { const m = new El('video'); m.muted = this.innerMuted; this.o.container.inner = m; } else { const m = new El('video'); m.muted = true; this.o.container.inner = m; } return Promise.resolve(); },
+  load(u, how) { this.how = how; if (this.mse) { const m = new El('video'); m.muted = this.innerMuted; this.o.container.inner = m; } else { const m = new El('video'); m.muted = true; this.o.container.inner = m; } return Promise.resolve(); },
   getStreams() { return [{mediaType: 'Video', id: 0, codecparProxy: {width: 1, height: 1}}, {mediaType: 'Audio', id: 1}, {mediaType: 'Audio', id: 2}]; },
   getDuration() { return 60000; }, seek() { return Promise.resolve(); },
   play() { if (this.blockOnPlay) this.emit('resume'); return Promise.resolve(); },
@@ -76,6 +76,54 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   const g = {navigator: {audioSession: {type: 'auto'}}};
   C.iosPlayback(g); ok(g.navigator.audioSession.type === 'playback', 'audioSession set to playback');
   C.iosPlayback({navigator: {}}); C.iosPlayback(null); ok(true, 'no audioSession: no error');
+  // 8) 6.7.5: ext reaches the engine's load(); without one nothing is passed; the loader's retries are limited
+  v = video(); h = await C.attach(v, 'blob:x', {ext: 'TS'});
+  ok(cur.how.ext === 'ts' && cur.how.ioLoaderOptions.preload === 1048576 && cur.how.ioLoaderOptions.retryCount <= 6 && cur.how.http.credentials === 'omit', 'ext reaches load(); preload 1 MiB and few retries');
+  h.detach();
+  v = video(); h = await C.attach(v, 'blob:x', {});
+  ok(!('ext' in cur.how), 'no ext known: none passed');
+  h.detach();
+  // 9) cors: false rejects at once, before the page is touched and before any engine is made
+  v = video(); cur = null; let err = null, asked = 0;
+  const realFetch = global.fetch;
+  global.fetch = () => { asked++; return Promise.reject(new TypeError('Failed to fetch')); };
+  try { await C.attach(v, 'https://host.example/a.mkv', {cors: false}); } catch (e) { err = e; }
+  ok(err && err.message === 'nocors' && err.code === 'nocors' && cur === null && asked === 0 && v.parentNode.kids.length === 0 && v.style.visibility === undefined, 'cors:false -> nocors at once, nothing asked, nothing changed');
+  // 10) cors unknown on another site: one 2-byte request; a refusal is nocors, no engine
+  err = null;
+  try { await C.attach(v, 'https://host.example/a.mkv', {}); } catch (e) { err = e; }
+  ok(err && err.code === 'nocors' && asked === 1 && cur === null, 'cors unknown: one request, refused -> nocors');
+  let seen = null;
+  global.fetch = (u, o) => { seen = o; return Promise.resolve({status: 206}); };
+  h = await C.attach(v, 'https://host.example/a.mkv', {ext: 'mkv'});
+  ok(seen && seen.headers.Range === 'bytes=0-1' && seen.mode === 'cors' && seen.credentials === 'omit' && cur && cur.how.ext === 'mkv', 'cors unknown and allowed: the 2-byte check, then the engine opens');
+  h.detach();
+  global.fetch = () => Promise.resolve({status: 404});
+  err = null; cur = null;
+  try { await C.attach(video(), 'https://host.example/a.mkv', {}); } catch (e) { err = e; }
+  ok(err && err.code === 'http' && cur === null, 'a 404 is not called a CORS problem');
+  // cors: true and same-kind addresses (blob:) are never asked
+  asked = 0; global.fetch = () => { asked++; return Promise.reject(new Error('x')); };
+  h = await C.attach(video(), 'https://host.example/a.mkv', {cors: true}); h.detach();
+  ok(asked === 0, 'cors:true: no check');
+  ok((await C.corsCheck('https://h.example/x', 30)) === false, 'corsCheck: a refusal is false');
+  global.fetch = () => new Promise(() => {});
+  ok((await C.corsCheck('https://h.example/x', 20)) === null, 'corsCheck: no answer in time is unknown (the engine tries)');
+  global.fetch = realFetch;
+  // 11) unlock(): safe without the engine, without an AudioContext, and it hands the engine a running context
+  const keep = global.AVPlayer;
+  global.AVPlayer = undefined;
+  ok(C.unlock() === false, 'unlock() without the engine script: no error, false');
+  global.AVPlayer = keep;
+  const AC0 = global.AudioContext; let made = 0, resumed = 0;
+  global.AudioContext = function () { made++; this.state = 'suspended'; this.resume = () => { resumed++; this.state = 'running'; return Promise.resolve(); }; };
+  delete Fake.audioContext;
+  ok(C.unlock() === true && made === 1 && resumed === 1 && Fake.audioContext.state === 'running', 'unlock() makes the engine\'s AudioContext inside the tap and resumes it');
+  ok(C.unlock() === true && made === 1, 'a second unlock() makes no second context');
+  global.AudioContext = function () { throw new Error('not allowed'); }; delete Fake.audioContext;
+  ok(C.unlock() === false, 'a browser that refuses the context: no error');
+  global.AudioContext = AC0; delete Fake.audioContext;
+  ok(typeof global.TNCompat === 'object' && typeof global.TNCompat.unlock === 'function', 'self.TNCompat.unlock exists');
   console.log(fails ? 't_compat_sound FAILED ' + fails + ' of ' + n : 't_compat_sound OK (' + n + ' checks)');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack)); process.exit(1); });

@@ -32,7 +32,7 @@
          iptv_why_refused: 'שרת העזר לא מורשה לגשת לכתובת הזאת. הוסיפו את שם השרת של הערוץ ל-ALLOW_HOSTS של שרת העזר.',
          iptv_why_idan: 'הערוץ הזה משודר רק דרך הנגן הרשמי של הגוף המשדר. אפשר לצפות בו באתר הרשמי או באפליקציית BN Stream ב-Kodi.',
          iptv_why_yt: 'השידור החי מגיע מערוץ היוטיוב הרשמי.',
-         iptv_site: 'צפייה באתר הרשמי', iptv_vlc: 'פתיחה ב-VLC', iptv_copy: 'העתקת הכתובת', iptv_copied: 'הכתובת הועתקה', iptv_kodi: 'BN Stream ל-Kodi',
+         iptv_site: 'צפייה באתר הרשמי', iptv_site_info: 'משודר גם באתר הרשמי: %s', iptv_copy_site: 'העתקת כתובת האתר', iptv_yt_info: 'השידור החי נמצא ב-YouTube: %s', iptv_vlc: 'פתיחה ב-VLC', iptv_copy: 'העתקת הכתובת', iptv_copied: 'הכתובת הועתקה', iptv_kodi: 'BN Stream ל-Kodi',
          iptv_b_site: 'אתר', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'רשימות חינמיות', iptv_src_own: 'הרשימות שלי', iptv_src_name: 'שם הרשימה', iptv_src_url: 'כתובת M3U (https)',
          iptv_src_add: 'הוספה', iptv_src_file: 'או קובץ M3U מהמכשיר', iptv_src_del: 'מחיקה', iptv_src_none: 'אין עדיין רשימות משלך.',
@@ -59,7 +59,7 @@
          iptv_why_refused: 'The helper server is not allowed to reach this address. Add the channel\'s host name to the helper\'s ALLOW_HOSTS.',
          iptv_why_idan: 'This channel is broadcast only through the broadcaster\'s official player. Watch it on the official site or in the BN Stream app in Kodi.',
          iptv_why_yt: 'The live broadcast comes from the official YouTube channel.',
-         iptv_site: 'Watch on the official site', iptv_vlc: 'Open in VLC', iptv_copy: 'Copy the address', iptv_copied: 'Address copied', iptv_kodi: 'BN Stream for Kodi',
+         iptv_site: 'Watch on the official site', iptv_site_info: 'Also on the official site: %s', iptv_copy_site: 'Copy the site address', iptv_yt_info: 'The live broadcast is on YouTube: %s', iptv_vlc: 'Open in VLC', iptv_copy: 'Copy the address', iptv_copied: 'Address copied', iptv_kodi: 'BN Stream for Kodi',
          iptv_b_site: 'SITE', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'Free lists', iptv_src_own: 'My playlists', iptv_src_name: 'Playlist name', iptv_src_url: 'M3U address (https)',
          iptv_src_add: 'Add', iptv_src_file: 'or an M3U file from this device', iptv_src_del: 'Delete', iptv_src_none: 'No playlists of your own yet.',
@@ -86,7 +86,7 @@
          iptv_why_refused: 'Вспомогательному серверу не разрешён этот адрес. Добавьте хост канала в ALLOW_HOSTS сервера.',
          iptv_why_idan: 'Этот канал идёт только через официальный плеер вещателя. Смотрите его на официальном сайте или в приложении BN Stream в Kodi.',
          iptv_why_yt: 'Прямой эфир идёт с официального канала YouTube.',
-         iptv_site: 'Смотреть на официальном сайте', iptv_vlc: 'Открыть в VLC', iptv_copy: 'Скопировать адрес', iptv_copied: 'Адрес скопирован', iptv_kodi: 'BN Stream для Kodi',
+         iptv_site: 'Смотреть на официальном сайте', iptv_site_info: 'Также на официальном сайте: %s', iptv_copy_site: 'Скопировать адрес сайта', iptv_yt_info: 'Прямой эфир идёт на YouTube: %s', iptv_vlc: 'Открыть в VLC', iptv_copy: 'Скопировать адрес', iptv_copied: 'Адрес скопирован', iptv_kodi: 'BN Stream для Kodi',
          iptv_b_site: 'САЙТ', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'Бесплатные списки', iptv_src_own: 'Мои плейлисты', iptv_src_name: 'Название плейлиста', iptv_src_url: 'Адрес M3U (https)',
          iptv_src_add: 'Добавить', iptv_src_file: 'или файл M3U с устройства', iptv_src_del: 'Удалить', iptv_src_none: 'Своих плейлистов пока нет.',
@@ -379,7 +379,6 @@
     return out;
   }
   const ytEmbed = (ref) => (/^UC[0-9A-Za-z_-]{22}$/.test(ref) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + ref + '&autoplay=1&playsinline=1' : '');
-  const ytPage = (ref) => 'https://www.youtube.com/' + (ref.startsWith('@') ? ref : 'channel/' + ref) + '/live';
   // hls.js through the helper Worker: every request goes to <helper>/p with the real address in a header (never in
   // the query); the playlist keeps its own address, so relative parts resolve against the broadcaster
   function helperHls(Hls, base) {
@@ -414,7 +413,14 @@
     const box = $('iptv_box'), st = $('iptv_st'), acts = $('acts'), more = $('iptv_more');
     let v = $('iptv_v'), hls = null, timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
     let tick = null, obs = null;                           // (set below; a sheet may be closed before it finished opening)
-    const me = {stop() { alive = false; clearTimeout(timer); clearInterval(tick); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
+    // 6.7.5: start timing (perf.js): every stage of a live start, from the press to the picture
+    const PF = self.TNPerf || null;
+    const perfId = PF ? PF.begin('live', {title: name, from: 'iptv'}) : '';
+    let perfOpen = !!perfId;
+    const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, Object.assign({id: perfId}, x && typeof x === 'object' ? x : x == null ? {} : {x})); };
+    const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
+    pmark('open');
+    const me = {stop() { pend('closed'); alive = false; clearTimeout(timer); clearInterval(tick); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
       try { if (obs) obs.disconnect(); } catch (e) {} document.removeEventListener('keydown', keys, true);
       try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {} }};
     playing = me;
@@ -426,6 +432,11 @@
     const H = await helper();
     if (!alive) return;
     const cands = candidates(c, !!H);
+    pmark('link_ready', {n: cands.length});
+    // 6.7.5: the stream starts now; the guide line and the buttons are drawn while it loads (the start used to wait
+    // for the guide module and its file). A start that fails at once waits with its message until the buttons exist.
+    let built = false, failedEarly = false, nextBtn = null;
+    start(cands.length ? 0 : -1);
     // the guide line, refreshed every minute; the buttons
     const epg = await TN.provider('epg').catch(() => null);
     if (epg) await epg.ready();
@@ -444,7 +455,7 @@
       keep.push(pb, nb);
       me.go = go;
     } else if (guideBtn) keep.push(guideBtn);
-    const nextBtn = TN.button('btn ghost', t('iptv_next_src'), () => { clearTimeout(timer); failed(true); });
+    nextBtn = TN.button('btn ghost', t('iptv_next_src'), () => { clearTimeout(timer); failed(true); });
     if (cands.length > 1) acts.append(nextBtn);
     // favourite + previous / next channel stay visible; the guide and "other source" open from the round "more" button
     if (TN.tidyActs) TN.tidyActs(acts, (b) => keep.indexOf(b) >= 0);
@@ -455,20 +466,22 @@
     }
     document.addEventListener('keydown', keys, true);
 
-    function ways(url) {                                    // the ways out: official site, another player, Kodi
+    // 6.7.5: everything plays inside the app. The other places a channel is shown at (the broadcaster's site, its
+    // YouTube page) are information lines with "copy the address", never a way out; the stream address can be copied.
+    function ways(url) {
       more.innerHTML = '';
-      const link = (href, text, ext) => { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = href; a.textContent = text;
-        if (ext) { a.target = '_blank'; a.rel = 'noopener'; } more.append(a); };
-      if (c.site) link(c.site, t('iptv_site'), true);
-      if (c.yt && !ytEmbed(c.yt)) link(ytPage(c.yt), 'YouTube', true);
-      if (url && /^https?:\/\//i.test(url)) {
-        link('vlc://' + url, t('iptv_vlc'), false);
-        more.append(TN.button('btn ghost', t('iptv_copy'), async (e) => {
-          try { await navigator.clipboard.writeText(url); e.target.textContent = t('iptv_copied'); }
-          catch (er) { window.prompt(t('iptv_copy'), url); }
-        }));
-      }
-      link('#/bn', t('iptv_kodi'), false);
+      const copyBtn = (text, what) => TN.button('btn ghost', text, async (e) => {
+        try { await navigator.clipboard.writeText(what); e.target.textContent = t('iptv_copied'); }
+        catch (er) { window.prompt(text, what); }
+      });
+      const info = (text) => { const sp = document.createElement('span'); sp.className = 'hint'; sp.dir = 'auto'; sp.textContent = text; more.append(sp); };
+      const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www[.]/, ''); } catch (e) { return ''; } };
+      if (c.site && hostOf(c.site)) { info(t('iptv_site_info', hostOf(c.site))); more.append(copyBtn(t('iptv_copy_site'), c.site)); }
+      if (c.yt && !ytEmbed(c.yt)) info(t('iptv_yt_info', c.yt));
+      if (url && /^https?:/i.test(url)) more.append(copyBtn(t('iptv_copy'), url));
+      const kodi = document.createElement('a');
+      kodi.className = 'btn ghost'; kodi.href = '#/bn'; kodi.textContent = t('iptv_kodi');
+      more.append(kodi);
     }
     function ok() {
       if (!alive) return;
@@ -486,6 +499,8 @@
       start(at + 1 < cands.length ? at + 1 : manual ? 0 : -1);
     }
     function allFailed() {
+      if (!built) { failedEarly = true; return; }           // the buttons are not there yet: said right after they are
+      pmark('error', 'all_failed'); pend('error');
       try { if (hls) hls.destroy(); } catch (e) {}
       hls = null;
       box.hidden = true;
@@ -500,7 +515,7 @@
       }
       st.className = 'msg iptv-status';
       say(why.join(' '));
-      nextBtn.remove();
+      if (nextBtn) nextBtn.remove();
       if (cands.length) acts.insertBefore(TN.button('btn', t('iptv_retry'), () => open(c, ctx)), acts.moreActs || null);
       for (const x of cands) if (x.via === 'ticket') x.url = '';               // a ticket lives a few minutes: a new one next time
       ways((cands.find((x) => /^https?:/i.test(x.from)) || {}).from || '');
@@ -514,6 +529,7 @@
     function start(i) {
       if (!alive) return;
       if (i < 0 || i >= cands.length) return allFailed();
+      if (at >= 0 && i !== at) pmark('switch', {x: i});
       at = i; tried++;
       const cd = cands[i];
       box.hidden = false;
@@ -524,6 +540,7 @@
         box.hidden = false;
         makoResolve(cd.mako).then((u) => {
           if (!alive || at !== i) return;
+          pmark('ticket', u ? 'ok' : 'none');
           if (!u) return failed();
           cd.url = u;
           tried--;
@@ -539,6 +556,9 @@
         box.innerHTML = `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(name)}"></iframe>`;
         v = null;
         say(t('iptv_why_yt'));
+        pmark('engine_pick', {x: 'yt', host: 'www.youtube-nocookie.com'}); pmark('src_set');
+        const fr = box.firstChild;
+        if (fr && fr.addEventListener) fr.addEventListener('load', () => { pmark('metadata'); pend('playing'); }, {once: true});
         return;
       }
       // 6.5.1: hls.js is fetched when it is first needed (it no longer loads with the page): once per sheet, then this
@@ -547,13 +567,18 @@
         const probe = document.createElement('video');
         if (cd.via === 'helper' || !probe.canPlayType('application/vnd.apple.mpegurl')) {
           hlsAsked = true;
-          TN.ensureHls().then(() => { if (!alive || at !== i) return; tried--; start(i); });
+          TN.ensureHls().then(() => { pmark('module', 'loaded'); if (!alive || at !== i) return; tried--; start(i); });
           return;
         }
       }
+      pmark('module', 'ready');
       const Hls = self.Hls;
       freshVideo();
       const mine = v;
+      const shown1 = () => { if (v !== mine) return; pmark('first_frame'); pmark('playing'); pend('playing'); };
+      mine.addEventListener('loadedmetadata', () => { if (v === mine) pmark('metadata'); }, {once: true});
+      if (mine.requestVideoFrameCallback) { try { mine.requestVideoFrameCallback(shown1); } catch (e) { /* timing only */ } }
+      else mine.addEventListener('timeupdate', () => { if (mine.currentTime > 0) shown1(); });
       mine.addEventListener('playing', () => { if (v === mine) ok(); }, {once: true});
       mine.addEventListener('loadeddata', () => { if (v === mine) ok(); }, {once: true});
       mine.addEventListener('error', () => { if (v === mine && !hls) failed(); });
@@ -578,18 +603,22 @@
             }
             failed();
           });
+          if (Hls.Events.MANIFEST_PARSED) hls.on(Hls.Events.MANIFEST_PARSED, () => { if (v === mine) pmark('manifest'); });
           hls.loadSource(cd.url);
           hls.attachMedia(mine);
         };
+        pmark('engine_pick', {x: cd.via === 'helper' ? 'hls_helper' : 'hls', host: cd.url});
         viaHelper(cd.via === 'helper');
-      } else mine.src = cd.url;
+      } else { pmark('engine_pick', {x: cd.kind === 'file' ? 'video' : 'video_hls', host: cd.url}); mine.src = cd.url; }
+      pmark('src_set');
       const pl = mine.play && mine.play();
       if (pl && pl.catch) pl.catch(() => {});
     }
     if (id && cands.length) {
       try { TN.noteHistory({key: 'ch:' + id, label: name, play: streamsOf(c)[0] || '', thumb: TN.httpsOnly(c.logo) || ''}); } catch (e) {}
     }
-    start(cands.length ? 0 : -1);
+    built = true;
+    if (failedEarly) allFailed();
   }
 
   function badge(c, dead) {

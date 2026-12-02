@@ -18,7 +18,7 @@ import time
 import requests
 
 _extra = itertools.count(int(time.time()) % 100000)
-VIDEO_RX = re.compile(r'\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv)$', re.I)
+from .parser import VIDEO_EXT_RX as VIDEO_RX      # 6.7.5: the engine's one list of video extensions
 
 
 class TelemediaBridge(object):

@@ -126,30 +126,33 @@ const cand = (label, lang, source, text, log) => ({label, lang, source, score: 0
   eq(R.filterRows(fl, {}).length, 6);
   // the first bytes of a file: container, codecs, a Hebrew subtitle track; and what a browser does with them
   const bytes = (s, head) => { const b = new Uint8Array(4096); (head || []).forEach((x, i) => { b[i] = x; }); for (let i = 0; i < s.length; i++) b[64 + i] = s.charCodeAt(i) & 255; return b; };
-  const mkv = R.sniff(bytes('matroska V_MPEGH/ISO/HEVC A_EAC3 A_AC3 S_TEXT/UTF8 \x22\xb5\x9c\x83heb', [0x1a, 0x45, 0xdf, 0xa3]));
+  // 6.7.5: sniff() carries a version stamp (v: 2) and verdict() may add web: true | false; these checks are the codec facts
+  const sniffOf = (b) => { const x = Object.assign({}, R.sniff(b)); delete x.v; return x; };
+  const vd = (sn, can) => { const x = R.verdict(sn, can); return {play: x.play, why: x.why}; };
+  const mkv = sniffOf(bytes('matroska V_MPEGH/ISO/HEVC A_EAC3 A_AC3 S_TEXT/UTF8 \x22\xb5\x9c\x83heb', [0x1a, 0x45, 0xdf, 0xa3]));
   eq(mkv, {container: 'mkv', video: 'hevc', audio: ['eac3', 'ac3'], subs: true, he: true});
   const none = () => false, chrome = (m) => /avc1|mp4a|matroska|vp9|webm/.test(m);
-  eq(R.verdict(mkv, chrome), {play: 'no', why: 'video'}, 'HEVC in a browser without it');
-  eq(R.verdict({container: 'mkv', video: 'h264', audio: ['ac3', 'dts'], subs: false, he: false}, chrome), {play: 'no', why: 'audio'}, 'only AC3 / DTS sound');
-  eq(R.verdict({container: 'mkv', video: 'h264', audio: ['ac3', 'aac'], subs: false, he: false}, chrome), {play: 'maybe', why: ''}, 'one playable sound track is enough');
-  eq(R.verdict({container: 'mkv', video: 'h264', audio: ['aac'], subs: false, he: false}, none), {play: 'no', why: 'container'}, 'MKV in a browser without Matroska');
-  const mp4 = R.sniff(bytes('....avc1....mp4a', [0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70]));
-  eq([mp4.container, mp4.video, mp4.audio, R.verdict(mp4, chrome)], ['mp4', 'h264', ['aac'], {play: 'yes', why: ''}]);
-  eq(R.verdict(R.sniff(bytes('', [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x41, 0x56, 0x49, 0x20])), chrome), {play: 'no', why: 'container'}, 'AVI');
+  eq(vd(mkv, chrome), {play: 'no', why: 'video'}, 'HEVC in a browser without it');
+  eq(vd({container: 'mkv', video: 'h264', audio: ['ac3', 'dts'], subs: false, he: false}, chrome), {play: 'no', why: 'audio'}, 'only AC3 / DTS sound');
+  eq(vd({container: 'mkv', video: 'h264', audio: ['ac3', 'aac'], subs: false, he: false}, chrome), {play: 'maybe', why: ''}, 'one playable sound track is enough');
+  eq(vd({container: 'mkv', video: 'h264', audio: ['aac'], subs: false, he: false}, none), {play: 'no', why: 'container'}, 'MKV in a browser without Matroska');
+  const mp4 = sniffOf(bytes('....avc1....mp4a', [0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70]));
+  eq([mp4.container, mp4.video, mp4.audio, vd(mp4, chrome)], ['mp4', 'h264', ['aac'], {play: 'yes', why: ''}]);
+  eq(vd(sniffOf(bytes('', [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x41, 0x56, 0x49, 0x20])), chrome), {play: 'no', why: 'container'}, 'AVI');
   // 6.6.1: Safari / WebKit plays no DTS, TrueHD, and (older iOS) no Opus / Vorbis in MP4: such a file goes to the engine,
   // one playable track keeps it native, Edge / Safari keep native AC3 / E-AC3
   const safari = (m) => /avc1|mp4a|ac-3|ec-3/.test(m), oldIos = (m) => /avc1|mp4a/.test(m), edge = (m) => /avc1|mp4a|ac-3|ec-3|webm|opus/.test(m);
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['dts'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'DTS in MP4 on Safari -> engine');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['truehd'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'TrueHD on Safari -> engine');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['opus'], subs: false, he: false}, oldIos), {play: 'no', why: 'audio'}, 'Opus in MP4 on older iOS -> engine');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['vorbis'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'Vorbis on Safari -> engine');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['ac3'], subs: false, he: false}, safari), {play: 'yes', why: ''}, 'AC3 stays native on Safari');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['eac3'], subs: false, he: false}, edge), {play: 'yes', why: ''}, 'E-AC3 stays native on Edge');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['dts', 'aac'], subs: false, he: false}, safari), {play: 'yes', why: ''}, 'one AAC track keeps it native');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['aac'], subs: false, he: false}, none), {play: 'yes', why: ''}, 'AAC MP4 stays native');
-  eq(R.verdict({container: 'mp4', video: 'h264', audio: ['opus'], subs: false, he: false}, chrome), {play: 'yes', why: ''}, 'Opus plays in Chrome');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['dts'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'DTS in MP4 on Safari -> engine');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['truehd'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'TrueHD on Safari -> engine');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['opus'], subs: false, he: false}, oldIos), {play: 'no', why: 'audio'}, 'Opus in MP4 on older iOS -> engine');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['vorbis'], subs: false, he: false}, safari), {play: 'no', why: 'audio'}, 'Vorbis on Safari -> engine');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['ac3'], subs: false, he: false}, safari), {play: 'yes', why: ''}, 'AC3 stays native on Safari');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['eac3'], subs: false, he: false}, edge), {play: 'yes', why: ''}, 'E-AC3 stays native on Edge');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['dts', 'aac'], subs: false, he: false}, safari), {play: 'yes', why: ''}, 'one AAC track keeps it native');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['aac'], subs: false, he: false}, none), {play: 'yes', why: ''}, 'AAC MP4 stays native');
+  eq(vd({container: 'mp4', video: 'h264', audio: ['opus'], subs: false, he: false}, chrome), {play: 'yes', why: ''}, 'Opus plays in Chrome');
   eq([R.audioPlayable('dts', () => 'maybe'), R.audioPlayable('xyz', () => true), R.audioPlayable('mp3', none)], [true, false, true], 'maybe counts as playable');
-  eq(R.verdict(R.sniff(new Uint8Array(4)), chrome), {play: 'maybe', why: ''}, 'nothing known: try');
+  eq(vd(sniffOf(new Uint8Array(4)), chrome), {play: 'maybe', why: ''}, 'nothing known: try');
   // a torrent row (info hash only) carries what Real-Debrid needs, and no address
   const tz = R.parseStream({name: 'Torrentio\n1080p', title: 'Film.1080p.mkv\n👤 12 💾 2.1 GB', infoHash: 'A'.repeat(40), fileIdx: 2, behaviorHints: {filename: 'Film.1080p.mkv'}}, 'Torrentio');
   eq([tz.status, tz.url, tz.hash, tz.fileIdx, tz.file, tz.seeds], ['torrent', '', 'a'.repeat(40), 2, 'Film.1080p.mkv', 12]);

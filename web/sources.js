@@ -51,6 +51,24 @@
     };
   }
   const ytId = (u) => { const m = /^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/]|$)/.exec(String(u || '')); return m ? m[1] : ''; };
+  // 6.7.5: a Dailymotion page / embed address -> its video id
+  const dmId = (u) => { const m = /^https:\/\/(?:www\.)?(?:dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/)([A-Za-z0-9]{4,12})(?:[?&#/_]|$)/.exec(String(u || '')); return m ? m[1] : ''; };
+  // 6.7.5: a row that plays in an official embedded player (YouTube IFrame API, Dailymotion player) inside our own
+  // player window: -> {kind: 'youtube'|'dailymotion', id} | null. can = window.TNEmbed.can when that script is loaded
+  // (the embed contract); without it the two known address forms are read here. Nothing is ever extracted from a page.
+  function embedOf(r, can) {
+    if (!r) return null;
+    if (r.embed && r.embed.kind && r.embed.id) return {kind: String(r.embed.kind), id: String(r.embed.id)};
+    if (r.yt) return {kind: 'youtube', id: String(r.yt)};
+    if (r.dm) return {kind: 'dailymotion', id: String(r.dm)};
+    for (const u of [r.url, r.ext]) {
+      if (!u) continue;
+      if (can) { try { const e = can(u); if (e && e.kind && e.id) return {kind: String(e.kind), id: String(e.id)}; } catch (e) { /* read here */ } }
+      const y = ytId(u); if (y) return {kind: 'youtube', id: y};
+      const d = dmId(u); if (d) return {kind: 'dailymotion', id: d};
+    }
+    return null;
+  }
   // a Stremio stream object -> one row. status: 'cached' (RD+), 'rd' (RD will download first), 'direct', 'torrent'
   // (an info hash only: plays through Real-Debrid when the viewer is signed in), 'external' (only a page link)
   function parseStream(s, addon) {
@@ -74,7 +92,7 @@
   }
   // the order the build uses: tested-good first, dead last, cached first, then the wanted language, quality (the
   // 1080p ceiling first, like the hub), seeds, size
-  const STATUS_RANK = {tg: 0, cached: 0, direct: 1, yt: 1, rd: 2, external: 3, torrent: 4};
+  const STATUS_RANK = {tg: 0, cached: 0, direct: 1, yt: 1, dm: 1, rd: 2, external: 3, torrent: 4};
   const probeRank = (r) => (r.dead || (r.probe && r.probe.ok === false) ? 2 : r.probe && r.probe.ok === true ? 0 : 1);
   // 5.1: how much a link is recommended, 0-100 (the same idea as the build's recommend.py, with what a browser knows):
   //   works 30 (tested here 30, cached 24, Telegram / direct not tested yet 15 / 14, Real-Debrid must download first 8,
@@ -97,7 +115,7 @@
     if (p && p.ok === true) { works = 30; flags.push('tested'); }
     else if (r.status === 'cached') { works = 24; flags.push('cached'); }
     else if (r.status === 'tg') works = 15;
-    else if (r.status === 'direct' || r.status === 'yt') works = 14;
+    else if (r.status === 'direct' || r.status === 'yt' || r.status === 'dm') works = 14;
     else if (r.status === 'rd') works = 8;
     else works = 3;
     const untested = !(p && p.ok === true) && r.status !== 'cached';
@@ -108,7 +126,7 @@
     if (have) { const k = have / need; speed = k >= 2 ? 25 : k >= 1 ? 12.5 + 12.5 * (k - 1) : Math.max(0, 5 * (k - 0.6) / 0.4); }
     const v = p && p.verdict, tg = tags(r.label || '');
     const hard = /hevc|h265|x265|av1/i.test(tg.codec || '') || /ac3|dts|truehd|eac3/i.test(tg.audio || '') || /\.(mkv|avi|ts)$/i.test(r.label || '');
-    const plays = v ? (v.play === 'no' ? 8 : 20) : hard ? 10 : 16;
+    const plays = v ? (v.play === 'no' ? (v.web === false ? 0 : 8) : 20) : hard ? 10 : 16;
     const sn = p && p.sniff;
     const lang = (langPref && String(r.lang || '').split(',').includes(langPref)) || (sn && sn.he) ? 15 : 5;
     const q = r.quality || 0, pic = q >= 2160 ? (p && p.ok === true && !(v && v.play === 'no') ? 10 : 8) : q >= 1080 ? 9 : q >= 720 ? 7 : q >= 480 ? 4 : q ? 2 : 5;
@@ -213,22 +231,51 @@
     });
   }
   // TL/mediainfo.inspect, reduced: what the first bytes of a file say (container, codecs, a Hebrew track tag)
+  // 6.7.5 (sniff v2): -> {v: 2, container, video, audio: [], subs, he}. container: mkv, webm, mp4, mov, avi, flv, ts,
+  // m2ts, mpegps, mpegvideo, asf, rm, ogg, mp3, flac, aac, wav ('' = not recognised). The version travels with every
+  // kept result: the link cache drops what an older reader wrote (linkCache).
+  const SNIFF_V = 2;
+  const AUDIO_ONLY = {mp3: 'mp3', flac: 'flac', aac: 'aac', wav: ''};
+  // MPEG-TS: the sync byte 0x47 three packets in a row, from some offset inside the first packet (a file cut in the
+  // middle of a packet, or with a few leading bytes). off = 4 and step = 192 is the BDAV form (.m2ts)
+  function tsSync(b, step, off) {
+    for (let k = 0; k < step && k + off + 2 * step < b.length; k++) if (b[k + off] === 0x47 && b[k + off + step] === 0x47 && b[k + off + 2 * step] === 0x47) return true;
+    return false;
+  }
   function sniff(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
-    const out = {container: '', video: '', audio: [], subs: false, he: false};
+    const out = {v: SNIFF_V, container: '', video: '', audio: [], subs: false, he: false};
     if (b.length < 12) return out;
     let s = '';
     const n = Math.min(b.length, 262144);
     for (let i = 0; i < n; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, Math.min(n, i + 8192)));
+    const m4 = s.slice(0, 4), at4 = s.slice(4, 8);
     if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) out.container = /webm/.test(s.slice(0, 64)) ? 'webm' : 'mkv';
-    else if (s.slice(4, 8) === 'ftyp') out.container = 'mp4';
-    else if (s.slice(0, 4) === 'RIFF' && s.slice(8, 12) === 'AVI ') out.container = 'avi';
-    else if (b[0] === 0x47 && b.length > 188 && b[188] === 0x47) out.container = 'ts';
+    else if (at4 === 'ftyp') out.container = s.slice(8, 12) === 'qt  ' ? 'mov' : 'mp4';
+    else if (at4 === 'styp' || at4 === 'moof' || at4 === 'sidx') out.container = 'mp4';
+    else if (at4 === 'moov' || at4 === 'mdat' || at4 === 'wide' || at4 === 'free' || at4 === 'skip' || at4 === 'pnot') out.container = 'mov';
+    else if (m4 === 'RIFF' && s.slice(8, 12) === 'AVI ') out.container = 'avi';
+    else if (m4 === 'RIFF' && s.slice(8, 12) === 'WAVE') out.container = 'wav';
     else if (s.slice(0, 3) === 'FLV') out.container = 'flv';
+    else if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75 && b[4] === 0x8e && b[5] === 0x66 && b[6] === 0xcf && b[7] === 0x11) out.container = 'asf';
+    else if (m4 === '.RMF') out.container = 'rm';
+    else if (m4 === 'OggS') out.container = 'ogg';
+    else if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0xba) out.container = 'mpegps';
+    else if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0xb3) out.container = 'mpegvideo';
+    else if (m4 === 'fLaC') out.container = 'flac';
+    else if (s.slice(0, 3) === 'ID3') out.container = 'mp3';
+    else if (tsSync(b, 188, 0)) out.container = 'ts';
+    else if (tsSync(b, 192, 4)) out.container = 'm2ts';
+    else if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) out.container = 'aac';                                  // ADTS
+    else if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0 && (b[2] & 0xf0) !== 0xf0) out.container = 'mp3';   // MPEG audio frame
+    if (out.container in AUDIO_ONLY) {            // a sound file: its one codec, no words of a tag read as codecs
+      if (AUDIO_ONLY[out.container]) out.audio.push(AUDIO_ONLY[out.container]);
+      return out;
+    }
     const V = [[/V_MPEGH\/ISO\/HEVC|hvc1|hev1|dvh1|dvhe/, 'hevc'], [/V_MPEG4\/ISO\/AVC|avc1|avc3/, 'h264'], [/V_AV1|av01/, 'av1'], [/V_VP9|vp09/, 'vp9'],
-      [/V_VP8/, 'vp8'], [/V_MPEG4\/ISO\/ASP|V_MS\/VFW|XVID|DX50|mp4v/, 'mpeg4'], [/V_MPEG2/, 'mpeg2']];
+      [/V_VP8/, 'vp8'], [/V_MPEG4\/ISO\/ASP|V_MS\/VFW|XVID|xvid|DX50|DIVX|divx|mp4v/, 'mpeg4'], [/V_MPEG2/, 'mpeg2'], [/\x80theora/, 'theora']];
     for (const [re, v] of V) if (re.test(s)) { out.video = v; break; }
-    const A = [[/A_AAC|mp4a/, 'aac'], [/A_OPUS|Opus/, 'opus'], [/A_VORBIS/, 'vorbis'], [/A_MPEG\/L3|\.mp3/, 'mp3'], [/A_FLAC|fLaC/, 'flac'],
+    const A = [[/A_AAC|mp4a/, 'aac'], [/A_OPUS|Opus/, 'opus'], [/A_VORBIS|\x01vorbis/, 'vorbis'], [/A_MPEG\/L3|\.mp3/, 'mp3'], [/A_FLAC|fLaC/, 'flac'],
       [/A_EAC3|ec-3/, 'eac3'], [/A_AC3|ac-3/, 'ac3'], [/A_DTS|dtsc|dtsh|dtsl/, 'dts'], [/A_TRUEHD|mlpa/, 'truehd']];
     for (const [re, v] of A) if (re.test(s)) out.audio.push(v);
     out.subs = /S_TEXT|S_ASS|S_SSA|S_HDMV|S_VOBSUB|tx3g/.test(s);
@@ -236,7 +283,9 @@
     return out;
   }
   // what a browser will do with such a file. can(mimeWithCodecs) -> boolean (video.canPlayType, injected for tests)
-  // -> {play: 'yes'|'maybe'|'no', why: ''|'container'|'video'|'audio'}
+  // -> {play: 'yes'|'maybe'|'no', why: ''|'container'|'video'|'audio', web}
+  // 6.7.5: web says whether the page has ANY engine for it: true = <video> or the built-in compatibility engine,
+  // false = nothing in a browser plays it (ASF / WMV, RealMedia, a raw MPEG video stream). A missing web reads as true.
   const AUDIO_MIME = {opus: ['audio/mp4; codecs="opus"', 'audio/webm; codecs="opus"'], vorbis: ['audio/webm; codecs="vorbis"', 'audio/ogg; codecs="vorbis"'],
     flac: ['audio/mp4; codecs="flac"', 'audio/flac'], ac3: ['audio/mp4; codecs="ac-3"'], eac3: ['audio/mp4; codecs="ec-3"'],
     dts: ['audio/mp4; codecs="dtsc"'], truehd: ['audio/mp4; codecs="mlpa"']};
@@ -247,16 +296,65 @@
   }
   function verdict(sn, can) {
     can = can || (() => false);
-    if (!sn || !sn.container) return {play: 'maybe', why: ''};
-    if (sn.container === 'avi' || sn.container === 'flv' || sn.container === 'ts') return {play: 'no', why: 'container'};
-    if (sn.video === 'mpeg4' || sn.video === 'mpeg2') return {play: 'no', why: 'video'};
-    if (sn.video === 'hevc' && !can('video/mp4; codecs="hvc1.1.6.L93.B0"') && !can('video/mp4; codecs="hev1.1.6.L93.B0"')) return {play: 'no', why: 'video'};
-    if (sn.video === 'av1' && !can('video/mp4; codecs="av01.0.05M.08"')) return {play: 'no', why: 'video'};
+    const ask = (m) => { try { return !!can(m); } catch (e) { return false; } };
+    if (!sn || !sn.container) return {play: 'maybe', why: '', web: true};
+    const c = sn.container, audio = sn.audio || [];
+    if (c in AUDIO_ONLY) return {play: 'yes', why: '', web: true};
+    if (c === 'asf' || c === 'rm' || c === 'mpegvideo') return {play: 'no', why: 'container', web: false};
+    if (c === 'avi' || c === 'flv' || c === 'ts' || c === 'm2ts' || c === 'mpegps') return {play: 'no', why: 'container', web: true};
+    // Ogg: sound only, or a browser that plays Ogg video; else the engine
+    if (c === 'ogg') return !sn.video || ask('video/ogg') ? {play: 'yes', why: '', web: true} : {play: 'no', why: 'container', web: true};
+    if (sn.video === 'mpeg4' || sn.video === 'mpeg2') return {play: 'no', why: 'video', web: true};
+    if (sn.video === 'hevc' && !ask('video/mp4; codecs="hvc1.1.6.L93.B0"') && !ask('video/mp4; codecs="hev1.1.6.L93.B0"')) return {play: 'no', why: 'video', web: true};
+    if (sn.video === 'av1' && !ask('video/mp4; codecs="av01.0.05M.08"')) return {play: 'no', why: 'video', web: true};
     // 6.6.1: every sound track is asked of the browser (Safari plays no Opus / Vorbis / FLAC in some containers, no DTS
     // anywhere): only when NONE of them plays does the file go to the engine - AAC / MP3 are taken as playable
-    if (sn.audio.length && !sn.audio.some((a) => audioPlayable(a, can))) return {play: 'no', why: 'audio'};
-    if (sn.container === 'mkv' && !can('video/x-matroska') && !can('video/webm; codecs="vp9"')) return {play: 'no', why: 'container'};
-    return {play: sn.container === 'mkv' ? 'maybe' : 'yes', why: ''};
+    if (audio.length && !audio.some((a) => audioPlayable(a, can))) return {play: 'no', why: 'audio', web: true};
+    if (c === 'mkv' && !ask('video/x-matroska') && !ask('video/webm; codecs="vp9"')) return {play: 'no', why: 'container', web: true};
+    return {play: c === 'mkv' ? 'maybe' : 'yes', why: '', web: true};         // (mov is judged as mp4)
+  }
+  // 6.7.5: why NO engine of this device can play a row ('' = something can, or it is not known yet). The list hides
+  // such a row under "show hidden" with the reason, and a click on it says the reason: never a dead click, never
+  // another site or app. env = {engine: the built-in compatibility engine can run here (WebAssembly),
+  // caps: container names a native shell player takes (null = none), can: TNEmbed.can}
+  //   'external'  only a page on another site (not YouTube / Dailymotion, which play in our player's embed)
+  //   'format'    the file's container has no engine here (by its first bytes when tested, else by its name)
+  //   'noplay'    nothing to start at all
+  const HARD_WHY = {external: 1, format: 1, noplay: 1};
+  const NO_WEB_EXT = /\.(wmv|asf|rm|rmvb)$/i;
+  function unplayable(r, env) {
+    env = env || {};
+    if (!r) return 'noplay';
+    if (r.kind === 'app' || r.badge === 'app' || r.badge === 'info') return '';        // an information row, not a link
+    if (embedOf(r, env.can)) return '';
+    if (!(r.tg || r.url || r.hash || typeof r.open === 'function')) return r.ext ? 'external' : 'noplay';
+    const p = r.probe, sn = p && p.sniff, v = p && p.verdict ? p.verdict : sn && sn.container ? verdict(sn, env.canType) : null;
+    const caps = env.caps || null;
+    if (sn && sn.container) {
+      if (caps && caps.includes(sn.container)) return '';
+      if (v && v.play === 'no' && (v.web === false || env.engine === false)) return 'format';
+      return '';
+    }
+    const name = String(r.file || r.label || '').trim(), m = NO_WEB_EXT.exec(name);
+    if (m && !(caps && (caps.includes(m[1].toLowerCase()) || caps.includes(/^(wmv|asf)$/i.test(m[1]) ? 'asf' : 'rm')))) return 'format';
+    return '';
+  }
+  // a kept / fresh test result as the player takes it (S2): {ok, sniff, verdict, at, mbit} | null. The verdict is
+  // always worked out here from the sniff (never read from storage)
+  function probeOut(p, can) {
+    if (!p) return null;
+    const sn = p.sniff && p.sniff.v === SNIFF_V ? p.sniff : null;
+    return {ok: p.ok === true ? true : p.ok === false ? false : null, sniff: sn, verdict: sn ? verdict(sn, can) : null, at: Number(p.at) || 0, mbit: p.mbit || 0};
+  }
+  // the check that runs beside the start of a link (A3) -> what the player is told: {state: 'good'|'bad'|'unknown',
+  // why?}. Only a clear "gone" (404 / 410 / 451) or a stand-in video is bad; a refusal that may be about this page
+  // (403, 5xx, no CORS) is unknown - the player's own nets decide.
+  function preOutcome(p) {
+    if (!p) return {state: 'unknown'};
+    if (p.ok === true) return {state: 'good'};
+    if (p.ok === false && (p.why === 'placeholder' || p.why === 'tiny')) return {state: 'bad', why: p.why};
+    if (p.ok === false && (p.status === 404 || p.status === 410 || p.status === 451)) return {state: 'bad', why: 'failed'};
+    return {state: 'unknown'};
   }
   function streamId(req) {
     if (!req.imdb) return '';
@@ -339,6 +437,7 @@
     if (r.hash) return 'h:' + String(r.hash).toLowerCase() + ':' + (r.fileIdx == null ? '' : r.fileIdx);
     if (r.url) return 'u:' + r.url;
     if (r.yt) return 'yt:' + r.yt;
+    if (r.dm) return 'dm:' + r.dm;
     if (r.ext) return 'x:' + r.ext;
     return 'l:' + (r.group || '') + ':' + (r.from || '') + ':' + (r.label || '') + ':' + (Number(r.size) || 0);
   }
@@ -424,13 +523,19 @@
       get(key) {
         const e = key && all()[key];
         if (!e || !e.p) return null;
+        // 6.7.5: what an older reader of the file header kept is not trusted (sniff v2 knows more containers)
+        if (e.p.sniff && e.p.sniff.v !== SNIFF_V) return null;
         const ttl = e.p.ok === true ? LINK_OK_MS : LINK_FAIL_MS;
-        return now() - (e.t || 0) < ttl ? e.p : null;
+        if (!(now() - (e.t || 0) < ttl)) return null;
+        // the verdict is never read from storage: it is worked out from the sniff when the row is drawn / played
+        const p = Object.assign({}, e.p, {at: e.p.at || e.t || 0});
+        delete p.verdict;
+        return p;
       },
       put(key, p) {
         if (!key || !p) return;
         const a = all(), tnow = now();
-        a[key] = {t: tnow, p: {ok: p.ok, mbit: p.mbit || 0, status: p.status || 0, sniff: p.sniff || null, verdict: p.verdict || null}};
+        a[key] = {t: tnow, p: {ok: p.ok, mbit: p.mbit || 0, status: p.status || 0, sniff: p.sniff || null, at: p.at || tnow}};
         const ks = Object.keys(a).filter((k) => tnow - (a[k].t || 0) < (a[k].p && a[k].p.ok === true ? LINK_OK_MS : LINK_FAIL_MS))
           .sort((x, y) => a[y].t - a[x].t).slice(0, max || 300);
         const kept = {};
@@ -513,6 +618,15 @@
     return best;                                   // -1 = no names to compare with
   }
   // "1:45:00" / "45:10" / seconds -> seconds (0 = unknown)
+  // an embed row (YouTube / Dailymotion) that is the requested film itself: judged clean, and its length is known and
+  // fits the film's. Pure.
+  function embedIsFilm(r, q) {
+    r = r || {}; q = q || {};
+    const why = Array.isArray(r.why) ? r.why : [];
+    if (why.some((w) => w !== 'cam' && w !== 'seeds')) return false;
+    const run = (Number(q.runtime) || 0) * 60, d = durSec(r.dur);
+    return run > 0 && d > 0 && d >= run * 0.6 && d <= run * 1.6;
+  }
   function durSec(d) {
     if (typeof d === 'number') return d > 0 ? d : 0;
     const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(String(d || '').trim());
@@ -553,6 +667,8 @@
     else if (torrent && r.status !== 'cached') why.push('notcached');
     if ((r.probe && r.probe.ok === false) || r.dead) why.push(r.probe && r.probe.why ? r.probe.why : 'failed');
     else if (o.bad) { const b = o.bad(r); if (b) why.push(b); }
+    // 6.7.5: a link no engine of this device can play (see unplayable) says so
+    if (o.device) { const d = o.device(r); if (d && !why.includes(d)) why.push(d); }
     if (TITLE_GROUPS[r.group]) {
       const names = [q.title, q.original].concat(q.alts || []).filter(Boolean);
       const m = titleMatch(label, names);
@@ -677,7 +793,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -689,7 +805,7 @@
   TN.i18n.add({
     he: {src_title: 'מקורות', src_play: '▶ נגן', src_find: 'מחפש מקורות...', src_none: 'לא נמצא מקור שאפשר לנגן בדפדפן.',
       src_tg: 'טלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
-      src_cached: 'מוכן', src_rdq: 'נבדק ב-RD', src_direct: 'ישיר', src_torrent: 'טורנט · דרך RD', src_external: 'נפתח באתר',
+      src_cached: 'מוכן', src_rdq: 'נבדק ב-RD', src_direct: 'ישיר', src_torrent: 'טורנט · דרך RD', src_external: 'אתר חיצוני',
       src_err: 'שגיאה', src_settings: 'הגדרות מקורות', src_addon_url: 'כתובת manifest של תוסף Stremio', src_add: 'הוסף', src_remove: 'הסר',
       src_addon_bad: 'הכתובת לא תקינה (https בלבד)', src_resume: 'נקודת המשך: %s', src_start: 'התחל מההתחלה', src_start_s: 'מההתחלה', src_details: 'פרטים',
       src_loading: '%s מתוך %s מקורות ענו', src_ep: 'פרק %s', src_back: 'חזרה לרשימה',
@@ -699,7 +815,7 @@
       src_dup: '+%s עותקים', src_hidden: '%s קישורים הוסתרו לפי ההגדרות.', src_show_all: 'הצג הכול', src_need_rd: 'קישור טורנט מתנגן דרך Real-Debrid. התחברו כאן:',
       src_filters: 'סינון וסדר', src_minq: 'איכות מינימלית', src_any: 'הכול', src_hidecam: 'הסתר צילומי קולנוע (CAM)', src_lang: 'שפה מועדפת',
       src_lang_only: 'הצג רק את השפה המועדפת (כשהיא ידועה)', src_tgfirst: 'טלגרם ראשון ברשימה', src_auto: 'נגן אוטומטית את הקישור הטוב ביותר',
-      src_next_try: 'הקישור לא עבד, מנסה את הבא...', src_newtab: 'נפתח בלשונית חדשה', src_notmdb: 'בלי מפתח TMDb החיפוש מוגבל (אין מזהה IMDb).',
+      src_next_try: 'הקישור לא עבד, מנסה את הבא...', src_notmdb: 'בלי מפתח TMDb החיפוש מוגבל (אין מזהה IMDb).',
       src_dur: 'משך %s', src_stop: 'עצור', src_subs: 'הגדרות כתוביות', src_rd_ready: 'הקישור מוכן. מנגן...',
       src_srcs: 'מקורות:', src_all: 'הכול', src_order: 'סדר', src_order_best: 'הטוב ביותר לחיבור שלי ראשון', src_order_src: 'לפי מקור',
       src_bestlist: 'כל המקורות · הטוב ביותר לחיבור הנוכחי ראשון', src_smooth: 'ינוגן חלק', src_net: 'החיבור עכשיו: %s מגה-ביט',
@@ -709,10 +825,15 @@
       src_why_trailer: 'טריילר', src_why_sample: 'דוגמית', src_why_junk: 'תוכן נלווה', src_why_cam: 'צילום קולנוע', src_why_seeds: 'מעט מפיצים', src_why_year: 'שנה אחרת', src_why_episode: 'פרק אחר', src_why_pack: 'חבילת עונה',
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
-      src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים'},
+      src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
+      src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן',
+      src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
+      src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
+      src_no_embed: 'הנגן לא נטען, ולכן הסרטון לא נפתח. בדקו את החיבור ונסו שוב.', src_engine: 'מתנגן בנגן התאימות',
+      src_app_info: 'זמין ב-%s. הצפייה היא באפליקציה או באתר של השירות עצמו, ולא בתוך BN Stream בדפדפן.', src_app_only: 'זמין ב-%s'},
     en: {src_title: 'Sources', src_play: '▶ Play', src_find: 'Looking for sources...', src_none: 'No source that a browser can play was found.',
       src_tg: 'Telegram', src_rd: 'Real-Debrid', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
-      src_cached: 'Ready', src_rdq: 'Checked at RD', src_direct: 'Direct', src_torrent: 'Torrent · via RD', src_external: 'Opens on the site',
+      src_cached: 'Ready', src_rdq: 'Checked at RD', src_direct: 'Direct', src_torrent: 'Torrent · via RD', src_external: 'Other site',
       src_err: 'Error', src_settings: 'Source settings', src_addon_url: 'Stremio addon manifest URL', src_add: 'Add', src_remove: 'Remove',
       src_addon_bad: 'Not a valid address (https only)', src_resume: 'Resume point: %s', src_start: 'Start from the beginning', src_start_s: 'From start', src_details: 'Details',
       src_loading: '%s of %s sources answered', src_ep: 'Episode %s', src_back: 'Back to the list',
@@ -722,7 +843,7 @@
       src_dup: '+%s copies', src_hidden: '%s links are hidden by the settings.', src_show_all: 'Show all', src_need_rd: 'A torrent link plays through Real-Debrid. Sign in here:',
       src_filters: 'Filter and order', src_minq: 'Minimum quality', src_any: 'Any', src_hidecam: 'Hide cinema recordings (CAM)', src_lang: 'Preferred language',
       src_lang_only: 'Show only the preferred language (when it is known)', src_tgfirst: 'Telegram first in the list', src_auto: 'Play the best link automatically',
-      src_next_try: 'That link did not work, trying the next one...', src_newtab: 'Opens in a new tab', src_notmdb: 'Without a TMDb key the search is limited (no IMDb id).',
+      src_next_try: 'That link did not work, trying the next one...', src_notmdb: 'Without a TMDb key the search is limited (no IMDb id).',
       src_dur: 'Length %s', src_stop: 'Stop', src_subs: 'Subtitle settings', src_rd_ready: 'The link is ready. Playing...',
       src_srcs: 'Sources:', src_all: 'All', src_order: 'Order', src_order_best: 'Best for my connection first', src_order_src: 'By source',
       src_bestlist: 'All sources · best for this connection first', src_smooth: 'Plays smoothly', src_net: 'Connection now: %s Mbit',
@@ -732,10 +853,15 @@
       src_why_trailer: 'trailer', src_why_sample: 'sample', src_why_junk: 'extras', src_why_cam: 'cinema recording', src_why_seeds: 'few seeders', src_why_year: 'other year', src_why_episode: 'other episode', src_why_pack: 'season pack',
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
-      src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders'},
+      src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
+      src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play',
+      src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
+      src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
+      src_no_embed: 'The player did not load, so the video did not open. Check the connection and try again.', src_engine: 'Plays in the compatibility player',
+      src_app_info: 'Available on %s. It is watched in that service\'s own app or site, not inside BN Stream in a browser.', src_app_only: 'Available on %s'},
     ru: {src_title: 'Источники', src_play: '▶ Смотреть', src_find: 'Ищем источники...', src_none: 'Не найдено источника, который браузер может воспроизвести.',
       src_tg: 'Telegram', src_rd: 'Real-Debrid', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
-      src_cached: 'Готово', src_rdq: 'Проверка в RD', src_direct: 'Напрямую', src_torrent: 'Торрент · через RD', src_external: 'Откроется на сайте',
+      src_cached: 'Готово', src_rdq: 'Проверка в RD', src_direct: 'Напрямую', src_torrent: 'Торрент · через RD', src_external: 'Другой сайт',
       src_err: 'Ошибка', src_settings: 'Настройки источников', src_addon_url: 'Адрес manifest дополнения Stremio', src_add: 'Добавить', src_remove: 'Удалить',
       src_addon_bad: 'Неверный адрес (только https)', src_resume: 'Точка продолжения: %s', src_start: 'Начать сначала', src_start_s: 'С начала', src_details: 'Подробнее',
       src_loading: 'Ответили %s из %s источников', src_ep: 'Серия %s', src_back: 'Назад к списку',
@@ -745,7 +871,7 @@
       src_dup: '+%s копий', src_hidden: 'Скрыто настройками: %s ссылок.', src_show_all: 'Показать все', src_need_rd: 'Торрент-ссылка играет через Real-Debrid. Войдите здесь:',
       src_filters: 'Фильтр и порядок', src_minq: 'Минимальное качество', src_any: 'Любое', src_hidecam: 'Скрыть экранные копии (CAM)', src_lang: 'Предпочитаемый язык',
       src_lang_only: 'Показывать только предпочитаемый язык (когда он известен)', src_tgfirst: 'Telegram первым в списке', src_auto: 'Автоматически включать лучшую ссылку',
-      src_next_try: 'Ссылка не сработала, пробуем следующую...', src_newtab: 'Откроется в новой вкладке', src_notmdb: 'Без ключа TMDb поиск ограничен (нет IMDb id).',
+      src_next_try: 'Ссылка не сработала, пробуем следующую...', src_notmdb: 'Без ключа TMDb поиск ограничен (нет IMDb id).',
       src_dur: 'Длительность %s', src_stop: 'Стоп', src_subs: 'Настройки субтитров', src_rd_ready: 'Ссылка готова. Запускаем...',
       src_srcs: 'Источники:', src_all: 'Все', src_order: 'Порядок', src_order_best: 'Лучшее для моего соединения первым', src_order_src: 'По источникам',
       src_bestlist: 'Все источники · лучшее для этого соединения первым', src_smooth: 'Без остановок', src_net: 'Соединение сейчас: %s Мбит',
@@ -755,7 +881,12 @@
       src_why_trailer: 'трейлер', src_why_sample: 'отрывок', src_why_junk: 'доп. материалы', src_why_cam: 'запись из кинозала', src_why_seeds: 'мало сидов', src_why_year: 'другой год', src_why_episode: 'другая серия', src_why_pack: 'сезон целиком',
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
-      src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды'},
+      src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
+      src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить',
+      src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
+      src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
+      src_no_embed: 'Плеер не загрузился, поэтому видео не открылось. Проверьте соединение и попробуйте снова.', src_engine: 'Играет в плеере совместимости',
+      src_app_info: 'Доступно в %s. Смотреть можно в приложении или на сайте самого сервиса, а не внутри BN Stream в браузере.', src_app_only: 'Доступно в %s'},
   });
   const t = TN.t, esc = TN.esc;
   const cfg = (k, d) => TN.settings.get('sources_' + k, d);
@@ -839,12 +970,15 @@
     if (/\n/.test(String(r.label || ''))) { row.full = String(r.label); row.label = firstLine(r.label); }
     row.lang = Array.isArray(r.lang) ? r.lang.join(',') : String(r.lang || '');
     row.quality = +r.quality || quality(String(r.quality || '') + ' ' + String(r.label || ''));
-    const yid = ytId(r.url);
-    if (yid) { row.yt = yid; row.url = ''; row.status = 'yt'; if (typeof r.size === 'string') { row.dur = r.size; row.size = 0; } }
+    // 6.7.5: a YouTube / Dailymotion address (as the link or as the page of the row) is a row of the embedded player
+    const yid = ytId(r.url) || ytId(r.ext), did = yid ? '' : r.dm || dmId(r.ext) || dmId(r.url);
+    if (yid) { row.yt = yid; row.url = ''; row.ext = ''; row.status = 'yt'; if (typeof r.size === 'string') { row.dur = r.size; row.size = 0; } }
+    else if (did) { row.dm = did; row.url = ''; row.ext = ''; row.status = 'dm'; if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; } }
     else if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; }
     row.size = Number(row.size) || 0;
     row.status = row.status || (r.tg ? 'tg' : 'direct');
     if (r.tg) row.status = 'tg';
+    if (!r.tg && !row.url && !row.hash && !row.yt && !row.dm && typeof row.open !== 'function' && row.kind !== 'app' && !row.badge) row.status = 'external';      // nothing this page can start
     return row;
   }
   // 6.7.1: TMDb alternative titles of a title (one request per title, kept a week) - more names to search with
@@ -946,16 +1080,20 @@
     const off = new Set(f.hidden.filter((g) => kinds.some((k) => k.name === g)));
     const use = off.size >= kinds.length ? gs : gs.filter((g) => !off.has(g));     // hiding all = showing all
     // 6.7.2: "only good links" - each row says why it is not good (shown with "show hidden"); the reasons are counted
-    const why = {}, rdOn = rdConnected();
+    const why = {}, rdOn = rdConnected(), env = devEnv();
+    const device = (x) => unplayable(x, env);
     // like Kodi Finder.only_good: when every row would go, the list stays as it was (the reasons still show per row)
-    let loose = false;
+    let loose = false, cant = 0;                   // cant = rows shown (by "show hidden") that nothing here can play
     const keepGood = (raw) => {
       const kept = showAll ? raw : filterRows(raw, f);
       return kept.filter((r) => {
         const k = rowKey(r);
         r.verified = mem.good(k); r.sick = health.rank(r.from);
-        r.why = judge(r, out.req, {rdOn, bad: (x) => mem.bad(rowKey(x))});
-        if (showAll || loose || !f.onlyGood || !r.why.length) return true;
+        r.why = judge(r, out.req, {rdOn, bad: (x) => mem.bad(rowKey(x)), device});
+        // 6.7.5: a link nothing here can play is hidden whatever the "only good links" setting says
+        const hard = r.why.some((w) => HARD_WHY[w]);
+        if (hard && showAll) cant++;
+        if (showAll || (!hard && (loose || !f.onlyGood || !r.why.length))) return true;
         r.why.forEach((w) => { why[w] = (why[w] || 0) + 1; });
         return false;
       });
@@ -963,11 +1101,12 @@
     if (!showAll && f.onlyGood && use.some((g) => filterRows(out.groups[g], f).length) &&
         !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
     for (const k of Object.keys(why)) delete why[k];
+    cant = 0;
     if (f.order === 'best') {
       for (const g of use) { const raw = out.groups[g], kept = keepGood(raw); hidden += raw.length - kept.length; all = all.concat(kept); }
       const d = dedup(bestRows(all, f.lang));
       const [rows, ytMore] = compactYt(d[0], f.ytAll);
-      return {groups: rows.length ? [{name: '_best', rows: rows.slice(0, 60)}] : [], hidden, why, ytMore, folded: d[1], kinds, off: [...off]};
+      return {groups: rows.length ? [{name: '_best', rows: rows.slice(0, 60)}] : [], hidden, why, cant, ytMore, folded: d[1], kinds, off: [...off]};
     }
     for (const g of use) {
       const raw = out.groups[g], kept = keepGood(raw);
@@ -979,7 +1118,7 @@
     const [rows, ytMore] = compactYt(d[0], f.ytAll);
     const by = {};
     for (const r of rows) (by[r.group] = by[r.group] || []).push(r);
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, ytMore, folded: d[1], kinds, off: [...off]};
+    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, cant, ytMore, folded: d[1], kinds, off: [...off]};
   }
   async function iaRows(q) {
     const docs = await TN.archive({q: q.original || q.title, rows: 8});
@@ -1019,8 +1158,8 @@
     if (!b) return null;
     return {url: `https://archive.org/download/${encodeURIComponent(id)}/${b.name.split('/').map(encodeURIComponent).join('/')}`, size: b.size};
   }
-  // Dailymotion: public search API (no key); plays on dailymotion.com (no direct stream, and the page's frame policy
-  // does not allow its player inside this site), so the row says plainly that it opens in a new tab
+  // Dailymotion: public search API (no key). 6.7.5: the row plays in Dailymotion's official embedded player inside
+  // our player window (the embed contract, {embed: {kind: 'dailymotion', id}}); no stream is extracted, no new tab
   async function dmRows(q, signal) {
     const term = q.type === 'tv' ? `${q.title} ${q.season}x${q.episode}` : `${q.title} ${q.year || ''}`.trim();
     const u = 'https://api.dailymotion.com/videos?fields=id,title,duration&limit=8&longer_than=20&search=' + encodeURIComponent(term);
@@ -1028,7 +1167,7 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     return ((j && j.list) || []).filter((v) => /^[a-z0-9]+$/i.test(v.id)).map((v) => ({label: v.title || v.id, quality: 0, lang: '', size: 0,
-      status: 'external', ext: 'https://www.dailymotion.com/video/' + v.id, dur: v.duration ? clock(v.duration) : ''}));
+      status: 'dm', dm: String(v.id), dur: v.duration ? clock(v.duration) : ''}));
   }
 
   // ------------------------------------------------------------ resume points (shared with the player)
@@ -1038,6 +1177,47 @@
 
   // ------------------------------------------------------------ link test (Finder.probe): first bytes, speed, header
   const canType = (m) => { try { return !!document.createElement('video').canPlayType(m); } catch (e) { return false; } };
+  // 6.7.5: what this device has to play with (see unplayable): the compatibility engine needs WebAssembly; a native
+  // shell player (TNNPlay, later app releases) may take more containers; TNEmbed.can reads an embed address
+  const embedCan = (x) => { const E = G.TNEmbed; try { return E && E.can ? E.can(x) : null; } catch (e) { return null; } };
+  let envMemo = null;
+  // the built-in engine on this device: the same test as compat.js supported() (WebAssembly alone is not enough -
+  // Safari 11-13 and old TV browsers have it without BigInt), so a row is never promised to an engine that cannot run
+  function engineHere() {
+    try { const C = G.TNCompat; if (C && typeof C.supported === 'function') return !!C.supported(); } catch (e) { /* the checks below */ }
+    try { return typeof G.WebAssembly === 'object' && !!G.WebAssembly && typeof G.BigInt === 'function' && !!(G.AudioContext || G.webkitAudioContext); } catch (e) { return false; }
+  }
+  function devEnv() {
+    if (envMemo) return envMemo;
+    let caps = null;
+    try { const N = G.TNNPlay; if (N && Array.isArray(N.containers)) caps = N.containers.map(String); } catch (e) { caps = null; }
+    envMemo = {engine: engineHere(), caps, can: embedCan, canType};
+    return envMemo;
+  }
+  // inside one of the apps (Android / iOS / Mac shell)? There a paid service's row opens the app's own in-app
+  // official player (watch.openApp, untouched); in a plain browser it is an information row that never leaves the page
+  function inShell() {
+    try { return !!(G.TNShell || G.TeleNovaNative || G.TeleNovaAndroid || /BNStream|TeleNovaApp/i.test((G.navigator && G.navigator.userAgent) || '')); } catch (e) { return false; }
+  }
+  // one line for the viewer, on top of whatever is open (a toast; a small sheet when the page has no toast)
+  function note(msg) {
+    if (TN.toast) { try { TN.toast(msg); return; } catch (e) { /* the sheet below */ } }
+    TN.modal(`<div class="src_box"><p class="msg" role="status">${esc(msg)}</p></div>`);
+  }
+  // the start timer of the player (perf.js, S1): every call is guarded - the page works without it
+  function perfBegin(r, q) {
+    const P = G.TNPerf;
+    if (!P || !P.begin) return null;
+    try {
+      let host = '';
+      try { host = r.url ? new URL(r.url).hostname : ''; } catch (e) { host = ''; }
+      const kind = r.tg ? 'tg' : r.hash && !r.url ? 'rd' : /\.m3u8(\?|#|$)/i.test(r.url || '') ? 'hls' : 'link';
+      const id = P.begin(kind, {title: (q && q.title) || '', host, from: r.group || ''});
+      if (P.mark) P.mark('click');
+      return id == null ? null : id;
+    } catch (e) { return null; }
+  }
+  function perfMark(stage, extra) { const P = G.TNPerf; if (P && P.mark) { try { P.mark(stage, extra); } catch (e) { /* no timer */ } } }
   async function probeUrl(url, signal, want) {
     const ctl = new AbortController();
     const to = setTimeout(() => ctl.abort(), 12000);
@@ -1062,14 +1242,14 @@
       } else buf = new Uint8Array(await r.arrayBuffer());
       const sec = Math.max(0.05, (Date.now() - t0) / 1000);
       const sn = sniff(buf);
-      return {ok: true, mbit: Math.round(buf.length * 8 / sec / 1e5) / 10, sniff: sn, verdict: verdict(sn, canType)};
+      return {ok: true, mbit: Math.round(buf.length * 8 / sec / 1e5) / 10, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
     } catch (e) {
       if (signal && signal.aborted) throw e;
       // no CORS on that host: the bytes cannot be read here. Is it there at all?
       try {
         await fetch(url, {mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store', headers: {Range: 'bytes=0-1023'}});
-        return {ok: null};
-      } catch (e2) { return {ok: false, status: 0}; }
+        return {ok: null, at: Date.now()};
+      } catch (e2) { return {ok: false, status: 0, at: Date.now()}; }
     } finally { clearTimeout(to); ctl.abort(); }
   }
   async function testRow(r, signal) {
@@ -1077,9 +1257,10 @@
       const tp = await TN.provider('tgplay').catch(() => null);
       if (!tp || !tp.probe) return {ok: null};
       try {
-        const p = await tp.probe(tgRef(r.tg));
+        // 6.7.5: the test hears the sheet's signal (a link that starts to play ends the tests still on their way)
+        const p = await tp.probe(tgRef(r.tg), {signal});
         const sn = sniff(p.head);
-        return {ok: true, mbit: p.mbit, sniff: sn, verdict: verdict(sn, canType)};
+        return {ok: true, mbit: p.mbit, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
       } catch (e) { return e && e.code === 'TGPLAY_BUSY' ? {ok: null} : {ok: false, status: 0}; }
     }
     if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal, viaAddon(r) ? Number(r.size) || 0 : -1);
@@ -1093,14 +1274,14 @@
     if (status !== 200 && status !== 206) return {};
     return why ? {bad: why} : {good: true};
   }
-  async function preflight(r) {
+  async function preflight(r, check) {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
     try {
       const x = await fetch(r.url, {headers: {Range: 'bytes=0-1'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
       try { x.body && x.body.cancel && x.body.cancel(); } catch (e) { /* done */ }
       const cr = /\/(\d+)\s*$/.exec(x.headers.get('content-range') || ''), total = cr ? +cr[1] : (x.status === 200 ? Number(x.headers.get('content-length')) || 0 : 0);
       const ok = x.status === 200 || x.status === 206;
-      return preflightOutcome(x.status, ok ? placeholderWhy({url: r.url, final: x.url || r.url, size: total, want: r.size}) : '');
+      return preflightOutcome(x.status, ok && check !== false ? placeholderWhy({url: r.url, final: x.url || r.url, size: total, want: r.size}) : '');
     } catch (e) { return {}; } finally { clearTimeout(to); }
   }
   // 6.7.4: is the internet there at all? Asked by the player before a link that did not answer is blamed (a Wi-Fi
@@ -1184,8 +1365,8 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
-  const WHY_TEXT = {trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
-  const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt'};
+  const WHY_TEXT = {external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
+  const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   function rowHtml(r) {
     const tg = tags(r.label), q = r.quality;
@@ -1204,15 +1385,16 @@
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
       r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
       p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
-      v && v.play === 'no' ? bd(t('src_nocodec'), 'warn') : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
-      r.status === 'external' ? `<span>${esc(t('src_newtab'))}</span>` : '',
+      // 6.7.5: what the browser itself does not play says where it does play (the compatibility engine), or that nothing here plays it
+      v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
+      r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
       (r.why || []).map((w) => bd(t(WHY_TEXT[w] || 'src_why_failed'), 'warn')).join(''),
       `<span dir="auto">${esc(r.from || '')}</span>`,
     ].filter(Boolean).join('');
     return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(ST[r.status] || 'src_direct'))}</span>` +
       `<span class="src_meta">${bits}</span>`;
   }
-  const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.hash || r.open || r.ext);
+  const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.dm || r.hash || r.open) && !unplayable(r, devEnv());
   function rowEl(r, q, ctx) {
     const b = document.createElement('button');
     b.className = 'src_row' + (r.dead || (r.probe && r.probe.ok === false) ? ' dead' : '');
@@ -1227,27 +1409,35 @@
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
     ctx = ctx || {};
+    q = q || {};
+    // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
+    try { const C = G.TNCompat; if (C && C.unlock) C.unlock(); } catch (e) { /* no engine loaded */ }
+    // 6.7.0: an APP row (official app / site of a service) never reaches the player.
+    // 6.7.5: inside the apps it opens the app's own in-app official player (watch.openApp, as before); in a plain
+    // browser it is information ("available on X") - nothing opens, nothing leaves the page
+    if (r.kind === 'app') {
+      const name = r.label || (r.svc && r.svc.name) || '';
+      if (inShell() && r.svc) {
+        const w = await TN.provider('watch').catch(() => null);
+        if (w && w.openApp && w.openApp(r.svc, q.title)) return;
+      }
+      note(t('src_app_info', name));
+      return;
+    }
+    // 6.7.5: a link nothing on this device can play says why - never a dead click, never another site
+    const cant = unplayable(r, devEnv());
+    if (cant) { note(t(cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
-    // 6.7.0: an APP row (official app / site of a service) never reaches the player
-    if (r.kind === 'app') {
-      const w = await TN.provider('watch').catch(() => null);
-      if (w && r.svc) w.openApp(r.svc, q && q.title); else if (r.ext) window.open(r.ext, '_blank', 'noopener');
-      return;
-    }
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
-    if (r.yt) {                                   // a YouTube page is not a file: it plays in the YouTube player
-      if (typeof r.open === 'function') return r.open();
-      const yt = await TN.provider('yt').catch(() => null);
-      if (yt && yt.play) return yt.play({id: r.yt, title: r.label});
-      window.open('https://www.youtube.com/watch?v=' + r.yt, '_blank', 'noopener');
-      return;
-    }
-    if (r.ext && !r.url && !r.tg && !r.hash) { window.open(r.ext, '_blank', 'noopener'); return; }
-    if (r.open && !r.url && !r.tg && !r.hash) return r.open();
+    const perf = perfBegin(r, q);
+    // 6.7.5: YouTube / Dailymotion play in their official embedded players INSIDE our player (the embed contract)
+    let em = null;
+    if (r.yt) em = {kind: 'youtube', id: String(r.yt)}; else em = embedOf(r, embedCan);
+    if (!em && r.open && !r.url && !r.tg && !r.hash) return r.open();
     // 6.7.1: the rows already tried are never tried again; an alternate copy keeps its parent hit's position
     const tried = new Set(ctx.tried || []); tried.add(r);
-    const ok = (x) => !tried.has(x) && playable(x) && !x.ext && !x.yt && !(x.probe && x.probe.ok === false);
+    const ok = (x) => !tried.has(x) && playable(x) && !x.yt && !x.dm && !(x.probe && x.probe.ok === false);
     const rest = (ctx.rows || []).filter((x) => x !== r && ok(x));
     const own = (ctx.rows || []).indexOf(r);
     const at = own >= 0 ? own : (typeof ctx.at === 'number' ? ctx.at : -1);
@@ -1265,8 +1455,11 @@
     // A torrent that Real-Debrid still has to fetch needs the sheet of the list, so it stays with alt()
     const srcOf = (x) => {
       const xp = x.probe || {};
+      // 6.7.5 (S2): what is known of the link travels with it - the test result (codec facts, when it answered) and
+      // the timer id. pre is null here: a chained link was checked just before it is handed over (resolve below)
       return {url: x.url || '', tg: x.tg || null, mime: '', size: x.size, release: x.label, embeddedHe: !!(xp.sniff && xp.sniff.subs && xp.sniff.he),
-        bitrate: Number(x.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(x.size) * 8 / (Number(q.runtime) * 60)) : 0};
+        bitrate: Number(x.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(x.size) * 8 / (Number(q.runtime) * 60)) : 0,
+        probe: probeOut(x.probe, canType), pre: null, perf};
     };
     const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
       rows: after.filter((x) => (x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent'),
@@ -1288,20 +1481,46 @@
       return play(nx, q, {rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
     } : null;
     const next = alt ? () => alt() : null;
-    let url = r.url || '', mime = '';
-    if (url && viaAddon(r) && !mem.good(rowKey(r))) {
-      const pf = await preflight(r), ph = pf.bad;
-      if (ph) {
-        fail(ph);
-        const msg = t(next && (ctx.tries || 0) < 5 ? 'src_ph_next' : 'src_ph_none');
-        if (TN.toast) { try { TN.toast(msg); } catch (e) { /* no toast */ } }
-        if (next && (ctx.tries || 0) < 5) return next();
-        TN.modal(`<div class="src_box"><p class="msg" role="status">${esc(msg)}</p><div class="links" id="src_pha"></div></div>`);
-        const a = document.getElementById('src_pha'); if (a) a.append(TN.button('btn', t('src_back'), () => pick(q)));
+    const key = keyOf(q);
+    const history = key ? {key, label: (q.title || '') + (q.type === 'tv' ? ' · ' + t('src_ep', q.season + 'x' + q.episode) : ''), thumb: q.poster || '',
+      fanart: q.backdrop || '', plot: q.plot || '',
+      play: q.type === 'movie' && q.id ? 'plugin://plugin.video.nova/?' + new URLSearchParams({a: 'play', m: 'movie', id: String(q.id), q: q.title || ''}) : ''} : null;
+    // the links the player may move to by itself (see linkChain); the same object for a file and for an embed
+    const hand = {
+      links: {
+        next: (why, opt) => chain.next(why, opt),
+        online: () => netReach(),
+        judge: (m) => { const c = chain.current() || r; return playedWhy({duration: m && m.duration, runtime: q.runtime, want: c.size, addon: viaAddon(c)}); },
+        played: (m) => {
+          const c = chain.current() || r, d = Number(m && m.duration) || 0;
+          if (d > 0 && d < 300) return;             // too short to be the film: never remembered as good
+          mem.put(rowKey(c), true); health.note(c.from, true);
+        },
+        more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
+      },
+    };
+    if (em) {
+      // our own player hosts the official embed in place of <video>: the same toolbar, resume point, subtitle overlay
+      // and next-link moves. Nothing is opened outside the app, whatever happens.
+      const pl = await TN.provider('player').catch(() => null);
+      if (!pl || !pl.open) {
+        // the player module did not load: YouTube's embed inside the app's own sheet (yt.js), else one clear line
+        if (em.kind === 'youtube') { const yt = await TN.provider('yt').catch(() => null); if (yt && yt.play) return yt.play({id: em.id, title: r.label}); }
+        note(t('src_no_embed'));
         return;
       }
-      if (pf.good) { mem.put(rowKey(r), true); health.note(r.from, true); }
+      perfMark('pre', {x: 'skipped'}); perfMark('link_ready');
+      // the film's own resume point and history entry only for a row that is the film itself (nothing said against it
+      // and its length is known to fit): a clip, a trailer or a row of unknown length keeps its own place
+      const own = (em.kind === 'youtube' ? 'yt:' : 'dm:') + em.id;
+      const film = !!key && embedIsFilm(r, q);
+      return pl.open({embed: em, url: '', title: film ? q.title || r.label : r.label || q.title, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
+        resumeKey: film ? key : own, poster: q.poster,
+        meta: Object.assign({}, q, {release: r.label, embeddedHe: false}), perf, probe: null, pre: null,
+        back: () => pick(q), alt, autoAlt: !!alt && (ctx.tries || 0) < 5, links: hand.links,
+        next: q.type === 'tv' ? () => nextEpisode(q) : null, history: film ? history : null});
     }
+    let url = r.url || '', mime = '';
     if (r.hash && !url) {                         // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
@@ -1320,12 +1539,22 @@
         say(e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired') ? e.message : t('src_err') + ': ' + safeMsg(e));
         return;
       }
+      perfMark('rd');
     }
+    // 6.7.5 (A3): nothing is waited for before the player opens. What used to be asked first (does the link answer,
+    // is it an add-on's stand-in video, what is inside the file) now runs BESIDE the start and reaches the player as
+    // `pre`; a bad answer makes the player move to the next link by itself (links.next), a "no codec" one hands the
+    // file to the compatibility engine at once.
+    const pre = startPre(r, url, (why) => fail(why));
+    if (!pre) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
     if (!pl) return r.open && r.open();
-    const key = keyOf(q), p = r.probe || {};
+    const p = r.probe || {};
+    perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
       resumeKey: key, poster: q.poster, size: r.size,
+      // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
+      probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
       netBw: Number(TN.get('net_bw', 0)) || liveNet || 0,
       bitrate: Number(r.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(r.size) * 8 / (Number(q.runtime) * 60)) : 0,
@@ -1334,21 +1563,41 @@
       back: () => pick(q), alt, autoAlt: !!alt && (ctx.tries || 0) < 5,
       // 6.7.4: a link that fails while the player is open (an error, a stall, a stand-in video) is replaced inside the
       // player, from the same position; see linkChain for the contract
-      links: {
-        next: (why, opt) => chain.next(why, opt),
-        online: () => netReach(),
-        judge: (m) => { const c = chain.current() || r; return playedWhy({duration: m && m.duration, runtime: q.runtime, want: c.size, addon: viaAddon(c)}); },
-        played: (m) => {
-          const c = chain.current() || r, d = Number(m && m.duration) || 0;
-          if (d > 0 && d < 300) return;             // too short to be the film: never remembered as good
-          mem.put(rowKey(c), true); health.note(c.from, true);
-        },
-        more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
-      },
+      links: hand.links,
       next: q.type === 'tv' ? () => nextEpisode(q) : null,
-      history: key ? {key, label: (q.title || '') + (q.type === 'tv' ? ' · ' + t('src_ep', q.season + 'x' + q.episode) : ''), thumb: q.poster || '',
-        fanart: q.backdrop || '', plot: q.plot || '',
-        play: q.type === 'movie' && q.id ? 'plugin://plugin.video.nova/?' + new URLSearchParams({a: 'play', m: 'movie', id: String(q.id), q: q.title || ''}) : ''} : null});
+      history});
+  }
+  // 6.7.5 (A3): the check that runs beside the start of a link. -> null (nothing to ask: a Telegram file, an HLS list,
+  // a link tested under 2 minutes ago) | Promise<{state: 'good'|'bad'|'unknown', why?, probe?}> that never rejects.
+  //   a link with a test on record (older than 2 minutes), or one remembered as good: the 2-byte check (does it still
+  //     answer, where does it lead)
+  //   a link never tested: the first 128 KB - alive, not a stand-in video, and what is inside (the codec verdict)
+  // What it learns is kept: the row's test result and the link cache, "known to play" / the failure in the link memory.
+  const PROBE_FRESH_MS = 120000;
+  function startPre(r, url, onBad) {
+    if (!url || r.tg || !/^https?:\/\//i.test(url) || /\.m3u8(\?|#|$)/i.test(url)) return null;
+    const own = url === (r.url || ''), k = rowKey(r), p = own ? r.probe : null;
+    if (p && p.ok === true && p.at && Date.now() - p.at < PROBE_FRESH_MS) return null;
+    const addon = own && viaAddon(r), size = Number(r.size) || 0;
+    const quick = !!p || (own && mem.good(k));
+    const run = quick
+      ? preflight({url, size}, addon).then((pf) => (pf.bad ? {state: 'bad', why: pf.bad} : pf.good ? {state: 'good'} : {state: 'unknown'}))
+      : probeUrl(url, null, addon ? size : -1).then((pb) => {
+        const res = preOutcome(pb);
+        if (pb && pb.ok !== false) {
+          res.probe = probeOut(pb, canType);
+          if (own) { r.probe = pb; try { links.put(k, pb); } catch (e) { /* not kept */ } }
+        }
+        return res;
+      });
+    return run.catch(() => ({state: 'unknown'})).then((res) => {
+      try {
+        if (res.state === 'good' && own) { mem.put(k, true); health.note(r.from, true); }
+        if (res.state === 'bad' && onBad) onBad(res.why || 'failed');
+      } catch (e) { /* not kept */ }
+      perfMark('pre', {x: res.state});
+      return res;
+    });
   }
   function needRd() {
     TN.modal(`<div class="src_box"><p class="msg">${esc(t('src_need_rd'))}</p><div id="src_rdp" class="panel src_set"></div></div>`);
@@ -1570,19 +1819,46 @@
     function startAuto(row) {
       const a = $('src_auto');
       if (!a) return;
-      let n = 3;
+      let n = 3;                                  // 6.7.5: three half-seconds (was three seconds)
       const fire = () => { stopAuto(); play(row, q, ctx); };
-      const now = TN.button('btn', t('src_auto_in', n), fire);
+      const now = TN.button('btn', t('src_auto_in', Math.ceil(n / 2)), fire);
       a.className = 'links';
       a.append(now, TN.button('btn ghost', t('src_cancel'), () => { touched = true; stopAuto(); }));
       autoTimer = setInterval(() => {
         if (!alive() || touched) return stopAuto();
         n--;
-        if (n > 0) { now.textContent = t('src_auto_in', n); return; }
+        if (n > 0) { now.textContent = t('src_auto_in', Math.ceil(n / 2)); return; }
         stopAuto();
         if (filters().auto && !resumeBlocked() && shown.includes(row)) play(row, q, ctx);
-      }, 1000);
+      }, 500);
     }
+    // 6.7.5 (A12): the connection to the host of the top link, and of a link the focus rests on for 600 ms, is opened
+    // ahead (at most 4 hosts per sheet; not on a data-saving line). A focused Telegram row that was not tested gets
+    // its first part read ahead: one at a time, at most 6 per sheet (tgplay.prewarm, when this build has it).
+    const preHosts = new Set(), preEls = [];
+    let dwellT = 0, warmN = 0, warming = false;
+    const saving = () => { try { return !!(navigator.connection && navigator.connection.saveData); } catch (e) { return false; } };
+    function preconnect(r) {
+      if (!r || !r.url || preHosts.size >= 4 || saving()) return;
+      let o = '';
+      try { o = new URL(r.url).origin; } catch (e) { return; }
+      if (!/^https:/.test(o) || preHosts.has(o)) return;
+      preHosts.add(o);
+      try { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = o; document.head.append(l); preEls.push(l); } catch (e) { /* no head */ }
+    }
+    function prewarm(r) {
+      if (!r || !r.tg || r.probe || warming || warmN >= 6 || saving() || testingKeys.has(rowKey(r))) return;
+      warming = true; warmN++;
+      Promise.resolve(TN.provider('tgplay')).then((tp) => (tp && tp.prewarm ? tp.prewarm(tgRef(r.tg)) : null)).catch(() => {}).then(() => { warming = false; });
+    }
+    const onDwell = (e) => {
+      const el = e && e.target && e.target.closest ? e.target.closest('.src_row') : null;
+      clearTimeout(dwellT);
+      if (!el) return;
+      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); }, 600);
+    };
+    sheet.addEventListener('focusin', onDwell);
+    ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
     let netDone = false;                         // auto-play waits for the speed reading
     liveNet = 0;
@@ -1750,7 +2026,11 @@
       // the tests already known (this sheet or the link cache) travel to the rows of the newest answer
       for (const g of Object.keys(out.groups)) for (const r of out.groups[g]) {
         const k = rowKey(r);
-        if (!r.probe) { const p = probes.get(k) || links.get(k); if (p) { r.probe = p; probes.set(k, p); } }
+        if (!r.probe) {
+          const p = probes.get(k) || links.get(k);
+          // (a kept test carries no verdict: it is worked out here, for this browser, from the file's first bytes)
+          if (p) { if (p.sniff && !p.verdict) p.verdict = verdict(p.sniff, canType); r.probe = p; probes.set(k, p); }
+        }
         r.testing = testingKeys.has(k);
       }
       const ar = arrange(out, showAll);
@@ -1789,9 +2069,11 @@
         b.title = full; b.setAttribute('aria-label', full); b.setAttribute('data-k', id);
         return b;
       };
-      const usable = (r) => playable(r) && !r.ext && !r.yt && !r.dead && !(r.probe && (r.probe.ok === false || (r.probe.verdict && r.probe.verdict.play === 'no')));
-      // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one
-      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find(usable);
+      const alive1 = (r) => playable(r) && !r.yt && !r.dm && !r.dead && !(r.probe && r.probe.ok === false);
+      const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
+      // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
+      // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
+      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find(usable) || shown.find(alive1);
       bestNow = best || null;
       const canTest = shown.some(testable), busy = testing(), ord = filters().order;
       const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0, ord].join();
@@ -1817,7 +2099,7 @@
       const still = !done && shown.length ? out.total - out.done : 0;
       // 6.7.2: "show hidden (N)" with the reasons counted
       const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]) : [];
-      const less = !ar.hidden && showAll && filters().onlyGood;
+      const less = !ar.hidden && showAll && (filters().onlyGood || ar.cant > 0);
       const ytAll = filters().ytAll, ytBtn = !!(ar.ytMore || (ytAll && shown.filter((r) => r.yt).length > 2));
       // the expanders: in the info line, and once more under a long list (where the extra rows join)
       const expanders = (host, sfx) => {
@@ -1860,7 +2142,14 @@
         eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
           out.errors.map((e) => `<p class="src_err" dir="auto">${esc(e.from)}: ${esc(t('src_err'))} (${esc(e.msg)})</p>`).join('') + '</details>' : '';
       }
-      if (done && netDone && !testing() && !autoDone && !touched && filters().auto && best && !resumeBlocked()) { autoDone = true; startAuto(best); }
+      // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
+      // answered and is rated "top" starts the countdown; without one it waits for the end as before
+      if (netDone && !autoDone && !touched && filters().auto && !resumeBlocked()) {
+        const early = shown.find((r) => usable(r) && r.probe && r.probe.ok === true && r.rec && r.rec.tier === 'top');
+        const go = early || (done && !testing() ? best : null);
+        if (go) { autoDone = true; startAuto(go); }
+      }
+      if (bestNow) preconnect(bestNow);
     };
     // 6.1.4: a link starts playing: everything this sheet still does in the background stops (see play())
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
@@ -1986,5 +2275,5 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     open: pick, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
-    servicesPanel: settingsPanel, testRow, probeUrl, filters, altTitles, links}, pure));
+    servicesPanel: settingsPanel, testRow, probeUrl, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

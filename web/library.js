@@ -83,7 +83,7 @@
          lb_browse: 'עיון בספרייה', lb_b_movies: 'סרטים', lb_b_tv: 'סדרות', lb_b_live: 'טלוויזיה חיה', lb_b_radio: 'רדיו', lb_b_youtube: 'YouTube',
          lb_b_topics: 'אקטואליה וידע', lb_b_telegram: 'טלגרם', lb_b_hebrew: 'עברית וישראל', lb_b_russian: 'רוסית', lb_b_kids: 'ילדים',
          lb_ru_title: 'אולפנים רוסיים (ערוצים רשמיים)', lb_free_title: 'ספריות חוקיות בחינם',
-         lb_free_hint: 'ב-Kodi אלה תוספים; באתר כל שירות נפתח באתר שלו (לשונית חדשה) או בעמוד שלו כאן.', lb_newtab: 'נפתח בלשונית חדשה', lb_here: 'כאן באתר'},
+         lb_free_hint: 'ב-Kodi אלה תוספים. כאן: שירות שמתנגן אצלנו נפתח בעמוד שלו; שירות אחר נפתח בתוך האפליקציה (באפליקציית BN Stream) או מוצג כמידע בלבד - שום דבר לא נפתח בחוץ.', lb_newtab: 'זמין באתר השירות', lb_here: 'כאן באתר'},
     en: {lb_intro: 'Every source the site uses. A source that is off takes no part in search, source lists and subtitles in this browser.',
          lb_on: 'On', lb_off: 'Off', lb_all_on: 'All on', lb_all_off: 'All off', lb_sum: '%s on, %s off',
          lb_g_search: 'Search and content', lb_g_play: 'Play sources', lb_g_subs: 'Subtitles', lb_set: 'Set up', lb_ready: 'Ready',
@@ -97,7 +97,7 @@
          lb_browse: 'Browse the library', lb_b_movies: 'Movies', lb_b_tv: 'Series', lb_b_live: 'Live TV', lb_b_radio: 'Radio', lb_b_youtube: 'YouTube',
          lb_b_topics: 'News & knowledge', lb_b_telegram: 'Telegram', lb_b_hebrew: 'Hebrew & Israel', lb_b_russian: 'Russian', lb_b_kids: 'Kids',
          lb_ru_title: 'Russian studios (official channels)', lb_free_title: 'Free legal libraries',
-         lb_free_hint: 'In Kodi these are add-ons; here each service opens on its own site (a new tab) or on its page here.', lb_newtab: 'Opens in a new tab', lb_here: 'Here on the site'},
+         lb_free_hint: 'In Kodi these are add-ons. Here: a service that plays with us opens on its page; another one opens inside the app (in the BN Stream app) or is shown as information only - nothing opens outside.', lb_newtab: 'Available on its own site', lb_here: 'Here on the site'},
     ru: {lb_intro: 'Все источники сайта. Выключенный источник не участвует в поиске, списках источников и субтитрах в этом браузере.',
          lb_on: 'Вкл', lb_off: 'Выкл', lb_all_on: 'Включить все', lb_all_off: 'Выключить все', lb_sum: 'Включено: %s, выключено: %s',
          lb_g_search: 'Поиск и контент', lb_g_play: 'Источники воспроизведения', lb_g_subs: 'Субтитры', lb_set: 'Настроить', lb_ready: 'Готово',
@@ -111,7 +111,7 @@
          lb_browse: 'Обзор библиотеки', lb_b_movies: 'Фильмы', lb_b_tv: 'Сериалы', lb_b_live: 'Прямой эфир', lb_b_radio: 'Радио', lb_b_youtube: 'YouTube',
          lb_b_topics: 'Новости и знания', lb_b_telegram: 'Telegram', lb_b_hebrew: 'Иврит и Израиль', lb_b_russian: 'Русское', lb_b_kids: 'Детям',
          lb_ru_title: 'Русские студии (официальные каналы)', lb_free_title: 'Бесплатные легальные библиотеки',
-         lb_free_hint: 'В Kodi это дополнения; здесь каждый сервис открывается на своём сайте (в новой вкладке) или на своей странице здесь.', lb_newtab: 'Откроется в новой вкладке', lb_here: 'Здесь, на сайте'},
+         lb_free_hint: 'В Kodi это дополнения. Здесь: сервис, который играет у нас, открывается на своей странице; другой открывается внутри приложения (в приложении BN Stream) или показан только как информация - ничего не открывается снаружи.', lb_newtab: 'Доступно на сайте сервиса', lb_here: 'Здесь, на сайте'},
   });
   const t = TN.t;
   const li = () => ({he: 0, en: 1, ru: 2}[TN.lang()] === undefined ? 1 : {he: 0, en: 1, ru: 2}[TN.lang()]);
@@ -195,11 +195,22 @@
     // free legal libraries: each on its own site, or its page here
     view.append(el('h2', 'lb_h2', t('lb_free_title')), el('p', 'hint', t('lb_free_hint')));
     const fl = el('div', 'lb_list'); view.append(fl);
+    // 6.7.5 (owner rule R3): a service of another site never opens a tab or a window. In the app shells it opens in
+    // the shell's in-app overlay; on the plain web site the row is information ("available on its site") with the reason.
     for (const f of FREE) {
       const here = f[3].charAt(0) === '#';
-      const a = el('a', 'panel lb_row');
-      a.href = f[3];
-      if (!here) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      const a = el(here ? 'a' : 'button', 'panel lb_row');
+      if (here) a.href = f[3];
+      else {
+        a.type = 'button';
+        a.style.font = 'inherit'; a.style.textAlign = 'start'; a.style.width = '100%'; a.style.cursor = 'pointer';
+        a.addEventListener('click', async () => {
+          const W = await TN.provider('watch').catch(() => null);
+          const name = f[1].split(' – ')[0];
+          if (W && W.openSite) W.openSite(f[3], name, name.toLowerCase().replace(/[^a-z0-9]+/g, ''));
+          else if (typeof TN.toast === 'function') TN.toast(f[li()] + ' · ' + t('lb_newtab'));
+        });
+      }
       a.style.textDecoration = 'none'; a.style.color = 'inherit';
       const nm = el('b', '', f[li()]); nm.dir = 'auto';
       a.append(nm, el('span', 'tag lb_dim', t(here ? 'lb_here' : 'lb_newtab')));

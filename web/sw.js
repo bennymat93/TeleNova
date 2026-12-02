@@ -12,7 +12,27 @@ const SHELL = ['./', 'index.html', 'style.css', 'player.css', 'progress.js', 've
 const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'telegram.js', 'tgplay.js', 'catalog.js', 'sources.js',
                  'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'topics.js', 'hub.js',
                  'services.js', 'library.js', 'backup.js', 'result.js', 'aio.js', 'srcedit.js', 'aisubs.js', 'gdrive.js', 'help.js', 'status.js', 'helper.js', 'watch.js', 'icon-512.png',
-                 'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json'];
+                 'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json',
+                 // 6.7.5: start timing, the native-player shim and the YouTube / Dailymotion embed host (here, not in
+                 // SHELL: addAll(SHELL) fails the whole install on one missing file)
+                 'perf.js', 'nativeplay.js', 'embedplay.js'];
+// 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
+// own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
+// A vendored file replaced under the same name needs this number raised.
+const VENDOR_CACHE = 'bn-vendor-1';
+const VENDOR_PATH = (() => { try { return new URL('vendor/', (self.registration && self.registration.scope) || location.href).pathname; } catch (err) { return '/vendor/'; } })();
+function isVendor(u, req) {
+  return u.origin === location.origin && req.method === 'GET' && !u.search && !req.headers.has('range') && u.pathname.indexOf(VENDOR_PATH) === 0;
+}
+// the vendor cache, else any cache (the shell's precached copy, which is then kept), else the network (stored on a 200)
+function vendorFirst(req) {
+  return caches.open(VENDOR_CACHE).then((vc) => vc.match(req).then((hit) => {
+    if (hit) return hit;
+    const keep = (r) => { if (r && r.status === 200 && r.type === 'basic') { const copy = r.clone(); vc.put(req, copy).catch(() => {}); } return r; };
+    return caches.match(req).then((old) => (old ? keep(old) : fetch(req).then(keep)));
+  })).catch(() => fetch(req)).catch(() => Response.error());
+}
+self.isVendor = isVendor; self.vendorFirst = vendorFirst;   // for the tests
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, {cache: 'reload'}))).then(() => Promise.all(MODULES.map((m) => c.add(new Request(m, {cache: 'reload'})).catch(() => {})))))
   );
@@ -24,7 +44,7 @@ self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== VENDOR_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // ---------------------------------------------------------------- Telegram playback (WP-3)
 // <video src=".../tgstream/<key>"> : the SW answers each Range request with a 206 built from bytes the page sends over
@@ -34,6 +54,10 @@ const TG_CAP = 2 * 1024 * 1024;                  // bytes per answer when the br
 const TG_WAIT = 25000;                           // one answer from the page (Telegram may need a few seconds)
 const TG_READ_WAIT = 75000;                      // 6.1.5: one read answer: a 60 s FLOOD_WAIT inside it must not end in 503
 const TG_TOTAL = 90000;                          // 6.1.5: all asks of one Range request, flood waits included
+// 6.7.5: true when the Range header has no end ('bytes=a-' or no header): the browser takes any length, so the page
+// may answer a cold stream with its first part alone (tgplay.js read(), 'open' in the read message)
+function tgOpen(header) { return !header || /^bytes=\d*-$/.test(String(header).trim()); }
+self.tgOpen = tgOpen;                            // for the tests
 // 'bytes=a-b' | 'bytes=a-' | 'bytes=-n' | none -> {start, end} (inclusive, end capped) or null (416)
 function tgRange(header, size, cap) {
   cap = cap || TG_CAP;
@@ -93,13 +117,15 @@ async function tgServe(req, key, signal, clientId) {
   const r = tgRange(header || 'bytes=0-', size);
   if (!r) return new Response(null, {status: 416, headers: {'Content-Range': 'bytes */' + size}});
   // 6.1.5: rid names this request so an abort can tell the page which parts nobody needs now
-  const rid = Math.random().toString(36).slice(2) + Date.now().toString(36), until = Date.now() + TG_TOTAL;
+  const readMsg = {tgplay: 'read', key, rid: '', start: r.start, end: r.end};
+  if (tgOpen(header)) readMsg.open = true;         // 6.7.5 (an old page ignores it; without it the page answers as before)
+  const rid = readMsg.rid = Math.random().toString(36).slice(2) + Date.now().toString(36), until = Date.now() + TG_TOTAL;
   const cancel = () => all.forEach((c) => { try { c.postMessage({tgplay: 'cancel', key, rid}); } catch (err) { /* gone */ } });
   if (signal) signal.addEventListener('abort', cancel, {once: true});
   let got;
   try {
     for (;;) {
-      got = await tgFirst(all, {tgplay: 'read', key, rid, start: r.start, end: r.end}, Math.max(1000, Math.min(TG_READ_WAIT, until - Date.now())), signal);
+      got = await tgFirst(all, readMsg, Math.max(1000, Math.min(TG_READ_WAIT, until - Date.now())), signal);
       if (signal && signal.aborted) return fail(499);
       // 6.1.5: the page waits out a Telegram flood: ask again after it (within TG_TOTAL) instead of 503
       if (!got || got.ok || !(got.wait > 0) || Date.now() + got.wait >= until) break;
@@ -141,6 +167,7 @@ self.addEventListener('fetch', (e) => {
   const tgm = u.origin === location.origin && (e.request.method === 'GET' || e.request.method === 'HEAD') && /\/tgstream\/([A-Za-z0-9_-]{8,64})$/.exec(u.pathname);
   if (tgm) { e.respondWith(tgServe(e.request, tgm[1], null, e.clientId).catch(() => new Response(null, {status: 503}))); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return;
+  if (isVendor(u, e.request)) { e.respondWith(vendorFirst(e.request)); return; }   // 6.7.5: no network when it is cached
   // network first (a new version shows at once); the cached copy after 4 s on a stalled link, or when offline
   // 6.1.7: past the browser's HTTP cache too, so a new version never stores the old files
   const nav = e.request.mode === 'navigate';

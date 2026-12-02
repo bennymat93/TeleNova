@@ -265,6 +265,40 @@ class Service(xbmc.Monitor):
             raise IOError('telegram not ready')
         return self.tg.run(self.tg.file_info(chat, msg), 30)
 
+    WARM_MAX = 3            # files being warmed at one time; more are refused (answered, not queued)
+
+    def _warm(self, chat, msg):
+        """6.7.5 (D3) RPC warm(chat, msg): chunk 0 and the last two chunks of a Telegram file go into the stream
+        cache, at low priority, in the background - the call answers at once. Asking twice costs nothing: a chunk
+        that is cached or on its way is not asked for again, and a file that is being warmed is not started twice.
+        -> {'ok': bool, 'started': bool, 'why': ''}; never raises for a file it cannot warm."""
+        try:
+            chat, msg = int(chat), int(msg)
+        except (TypeError, ValueError):
+            return {'ok': False, 'started': False, 'why': 'bad_ref'}
+        if not self.tg or not self.app:
+            return {'ok': False, 'started': False, 'why': 'not_ready'}
+        busy = self.__dict__.setdefault('_warming', set())
+        lock = self.__dict__.setdefault('_warm_lock', threading.Lock())
+        with lock:
+            if (chat, msg) in busy:
+                return {'ok': True, 'started': False, 'why': 'running'}
+            if len(busy) >= self.WARM_MAX:
+                return {'ok': False, 'started': False, 'why': 'busy'}
+            busy.add((chat, msg))
+
+        def work():
+            try:
+                info = self.app.file_info(chat, msg)        # kept 30 minutes: the play request finds it ready
+                self.app.store.warm(chat, msg, int(info.get('size') or 0))
+            except Exception as exc:
+                common.log('warm %s/%s: %s' % (chat, msg, type(exc).__name__))
+            finally:
+                with lock:
+                    busy.discard((chat, msg))
+        threading.Thread(target=work, name='telescope-warm', daemon=True).start()
+        return {'ok': True, 'started': True, 'why': ''}
+
     def start(self):
         # 3.3: the HTTP server and port.json come first - the dependency download and the Telegram connect can
         # take a minute, and until then port.json of the previous run pointed the plugin at a dead port
@@ -272,6 +306,8 @@ class Service(xbmc.Monitor):
                        cache_mb=self.s['cache_mb'], parallel=self.s['parallel'], readahead=self.s['readahead'],
                        debug=self.s['debug'])
         self.app.info = lambda m: common.log(m, xbmc.LOGINFO)       # 3.3.1: stalls are always logged
+        from . import tnperf
+        self.app.perf = tnperf.mark                                 # 6.7.5: [TN-PERF] stage=first_byte
         port = self.app.serve(self.s['port'])
         common.write_json(common.PORT_FILE, {'port': port, 'secret': self.secret, 'pid': os.getpid(),
                                              'started': time.time()})
@@ -769,6 +805,8 @@ class Service(xbmc.Monitor):
                 return rd.logout()
             if method == 'rd_resolve':
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
+            if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
+                return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)
         if method == 'svc_check':                        # 4.0.4: the services screen asks whether a helper answers
             if not getattr(self, 'rd', None):
@@ -884,6 +922,8 @@ class Service(xbmc.Monitor):
                 tg = self._need_tg()
                 return tg.run(tg.chat_videos(p['chat_id'], int(p.get('offset') or 0), 50, p.get('query')), 60)
 
+        if method == 'warm':                     # 6.7.5 (D3): the file's first and last chunks, before it is pressed
+            return self._warm(p.get('chat'), p.get('msg'))
         if method == 'raw_search' and not (self.tg and getattr(self.tg, 'me', None)) and self.finder and self.finder.bridge_ok():
             return self.finder.bridge.search(p['query'], int(p.get('limit', 60)))
         tg = self._need_tg()

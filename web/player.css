@@ -87,3 +87,18 @@ html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba
 @keyframes pl-aipulse{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.pl-aidot{animation:none}}
 .pl-aistat{margin:0 6px 6px 34px;font-size:.85em;opacity:.85}.pl-root[dir=rtl] .pl-aistat{margin:0 34px 6px 6px}.pl-aistat.pl-fail{color:#ff8a80;opacity:1}
 @media (max-height:480px){.pl-aichip{top:calc(52px + env(safe-area-inset-top,0px));font-size:.8em}}
+/* 6.7.5: an official embedded player (YouTube / Dailymotion) where the picture is, under the tap layer; the subtitles of
+ * subs.js drawn over it; a link check that still runs keeps the picture covered; iPhone engine mode fills the page */
+.pl-embed{position:absolute;top:0;left:0;width:100%;height:100%;background:#000}.pl-embed>*,.pl-embed iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+.pl-root.pl-embedded .pl-video{visibility:hidden}.pl-root.pl-embed-tap .pl-tap{pointer-events:none}
+/* 6.7.5: an embed that plays with its own buttons only (Dailymotion "basic"): our bar leaves, the status line moves under the top bar */
+.pl-root.pl-embed-basic .pl-bottom{bottom:auto;top:calc(56px + env(safe-area-inset-top,0px));padding-top:0;background:none;pointer-events:none}.pl-root.pl-embed-basic .pl-bottom>:not(.pl-status){display:none}
+.pl-cues{position:absolute;left:4%;right:4%;bottom:14%;text-align:center;pointer-events:none;font-size:clamp(16px,2.6vw,40px);line-height:1.35;color:#fff;text-shadow:0 0 4px #000,0 0 4px #000,0 2px 6px #000;white-space:pre-wrap;transition:bottom .15s}
+.pl-root.pl-idle .pl-cues{bottom:7%}
+/* the built-in engine draws its own subtitle box (compat.js, inline style): lifted above the toolbar while it shows */
+.pl-root:not(.pl-idle) .cp-cues{bottom:max(16%,150px) !important}.pl-root:not(.pl-idle) .pl-cues{bottom:max(14%,150px)}html.tv .pl-root:not(.pl-idle) .cp-cues,html[data-shell=tv] .pl-root:not(.pl-idle) .cp-cues{bottom:max(24%,170px) !important}html.tv .pl-root:not(.pl-idle) .pl-cues,html[data-shell=tv] .pl-root:not(.pl-idle) .pl-cues{bottom:max(24%,170px)}
+.pl-root.pl-prewait .pl-video{opacity:0}
+.pl-root.pl-fill{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;height:100dvh;z-index:2147483000}
+.pl-dbg{position:absolute;top:64px;left:12px;max-width:70%;max-height:60%;overflow:hidden;margin:0;padding:8px 10px;background:#000c;color:#9f9;font:12px/1.35 ui-monospace,Consolas,monospace;border-radius:8px;pointer-events:none;white-space:pre-wrap;text-align:left}
+/* the app's own player (nativeplay.js sets html.nplay): its view is under a transparent page */
+html.nplay,html.nplay body{background:transparent!important}html.nplay .pl-root{background:transparent}html.nplay .pl-video{visibility:hidden}

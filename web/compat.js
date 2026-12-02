@@ -11,8 +11,13 @@
 // point, "next episode" and the subtitle search work as with any other video. Subtitles added to the <video> as text
 // tracks are drawn by this module (the element itself shows nothing while the engine plays).
 //
-// Service 'compat': supported() -> bool; attach(v, url, {at, live, onInfo}) -> Promise<{detach(), engine, info()}>;
+// Service 'compat': supported() -> bool; attach(v, url, {at, live, langs, ext, cors}) -> Promise<{detach(), engine, info()}>;
 // pure helpers for node tests: toMs, fromMs, activeCues, cueHtml, pickSubtitle, codecName.
+// 6.7.5: ext (the container the link test found: extOf(container)) goes to the engine - MPEG-TS / MPEG-PS are known
+//   to it only by extension, and an address without one costs it an extra request. cors: false rejects at once with
+//   Error('nocors'); cors undefined on another site's http address is checked first with one 2-byte request (4 s),
+//   so a host the engine cannot read costs a moment, not the loader's retries. warm(sniff) may also fetch the sound
+//   decoder the file will need. unlock() (also self.TNCompat.unlock) starts the sound inside the viewer's tap.
 // Limits (said plainly in the player when they bite): software decoding of 4K HEVC is too slow on weak devices; the
 // first use of a codec downloads its decoder (0.3-2 MB); picture in picture and AirPlay belong to the <video> element
 // and are not available while this engine plays.
@@ -61,6 +66,79 @@
            (typeof G.WebAssembly === 'object' && typeof G.BigInt === 'function' && typeof G.webkitAudioContext !== 'undefined');
   }
 
+  // 6.7.5: the container of the link test (sources.sniff) -> the extension the engine knows it by ('' = let it look)
+  const EXTS = {mkv: 'mkv', matroska: 'mkv', webm: 'webm', mp4: 'mp4', mov: 'mp4', avi: 'avi', ts: 'ts', m2ts: 'ts', mpegps: 'mpg', mpg: 'mpg',
+    flv: 'flv', ogg: 'ogg', mp3: 'mp3', flac: 'flac', aac: 'aac', wav: 'wav'};
+  function extOf(container) { const k = String(container || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(EXTS, k) ? EXTS[k] : ''; }
+  // 6.7.5: can the engine read this address? same-origin, blob: and data: always; another site only with CORS
+  function crossOrigin(url) {
+    try {
+      const base = (G.location && G.location.href) || undefined;
+      const u = new URL(String(url), base);
+      if (!/^https?:$/.test(u.protocol)) return false;
+      return !(G.location && G.location.origin) || u.origin !== G.location.origin;
+    } catch (e) { return false; }
+  }
+  // one 2-byte CORS request: resolves true (readable), false (the host forbids reading or is down), 'http' (it
+  // answered, but not with the file: 4xx / 5xx) or null (no answer within ms: unknown, the engine tries)
+  function corsCheck(url, ms) {
+    if (typeof G.fetch !== 'function') return Promise.resolve(null);
+    let ctl = null;
+    try { ctl = typeof G.AbortController === 'function' ? new G.AbortController() : null; } catch (e) { ctl = null; }
+    return new Promise((res) => {
+      const tm = setTimeout(() => { res(null); try { if (ctl) ctl.abort(); } catch (e) { /* done */ } }, ms || 4000);
+      let p;
+      try { p = G.fetch(url, {mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: {Range: 'bytes=0-1'}, signal: ctl ? ctl.signal : undefined}); }
+      catch (e) { clearTimeout(tm); res(false); return; }
+      Promise.resolve(p).then((r) => {
+        clearTimeout(tm);
+        const good = !!r && (r.status === 200 || r.status === 206) ? true : 'http';
+        try { if (r && r.body && r.body.cancel) { const c = r.body.cancel(); if (c && c.catch) c.catch(() => {}); } } catch (e) { /* no body */ }
+        try { if (ctl) ctl.abort(); } catch (e) { /* done */ }   // a host that ignores Range must not send the whole file
+        res(good);
+      }, () => { clearTimeout(tm); res(false); });
+    });
+  }
+  const nocors = () => { const e = new Error('nocors'); e.code = 'nocors'; return e; };
+  // 6.7.5 (P1): the sound decoders no browser has, fetched ahead into the HTTP cache (jsDelivr serves them immutable).
+  // The address is the one the engine itself builds: <base>/decode/<codec>{-simd|-atomic|}.wasm with its own two
+  // feature tests. Picture decoders are not fetched ahead: most devices decode the picture themselves.
+  const WASM_BASE = 'https://cdn.jsdelivr.net/gh/zhaohappy/libmedia@1.3.1/dist';
+  const SOUND = {ac3: 'ac3', eac3: 'eac3', dts: 'dca', dca: 'dca'};
+  let wasmKind = null;
+  function wasmSuffix() {
+    if (wasmKind != null) return wasmKind;
+    const bytes = (b64) => { const bin = G.atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    try {
+      const simd = G.WebAssembly.validate(bytes('AGFzbQEAAAABBQFgAAF7AhIBA2VudgZtZW1vcnkCAwGAgAIDAgEACgoBCABBAP0ABAAL'));
+      const atomic = G.WebAssembly.validate(bytes('AGFzbQEAAAABBgFgAX8BfwISAQNlbnYGbWVtb3J5AgMBgIACAwIBAAcJAQVsb2FkOAAACgoBCAAgAP4SAAAL'));
+      wasmKind = simd ? '-simd' : atomic ? '-atomic' : '';
+    } catch (e) { wasmKind = ''; }
+    return wasmKind;
+  }
+  function decoderUrls(sn) {
+    const out = [];
+    for (const a of (sn && sn.audio) || []) {
+      const name = SOUND[String(a || '').toLowerCase()];
+      const u = name ? WASM_BASE + '/decode/' + name + wasmSuffix() + '.wasm' : '';
+      if (u && out.indexOf(u) < 0) out.push(u);
+    }
+    return out;
+  }
+  const fetched = {};
+  function prefetch(sn) {
+    try {
+      const c = G.navigator && G.navigator.connection;
+      if ((c && c.saveData) || typeof G.fetch !== 'function') return;
+      for (const u of decoderUrls(sn)) {
+        if (fetched[u]) continue;
+        fetched[u] = 1;
+        Promise.resolve(G.fetch(u, {mode: 'cors', credentials: 'omit'})).then((r) => (r && r.arrayBuffer ? r.arrayBuffer() : null)).catch(() => { delete fetched[u]; });
+      }
+    } catch (e) { /* only a head start */ }
+  }
+  const mark = (stage, extra) => { try { const P = G.TNPerf; if (P && P.mark) P.mark(stage, extra); } catch (e) { /* timing only */ } };
+
   // ------------------------------------------------------------ the engine
   let libP = null;
   function lib() {
@@ -95,8 +173,10 @@
   // 6.1.6: warm-up - the engine script loads and the decoder CDN connection (TLS) is opened before the first file,
   // so the start of a compat file does not pay for them; safe to call many times (the links sheet / player may call it)
   let warmed = false;
-  function warm() {
-    if (warmed || !supported()) return;
+  function warm(sn) {
+    if (!supported()) return;
+    if (sn && typeof sn === 'object') prefetch(sn);   // 6.7.5: the sound decoder this file will ask for
+    if (warmed) return;
     warmed = true;
     try {
       const d = G.document;
@@ -110,6 +190,7 @@
   }
   // 6.6: resolves when the engine script is loaded (the player's preparation steps); never loads twice
   const ready = () => (supported() ? lib().then(() => true) : Promise.reject(new Error('unsupported')));
+  const RETRIES = 5;                                  // 6.7.5: see attach()
   const PROPS = ['currentTime', 'duration', 'paused', 'ended', 'volume', 'muted', 'playbackRate', 'readyState', 'videoWidth', 'videoHeight',
                  'buffered', 'error', 'play', 'pause', 'seeking'];
 
@@ -118,12 +199,40 @@
   function iosPlayback(g) {
     try { const n = g && g.navigator; if (n && n.audioSession && n.audioSession.type !== 'playback') n.audioSession.type = 'playback'; } catch (e) { /* not allowed */ }
   }
+  // 6.7.5: inside the viewer's tap (sources.play, the big play button): the iOS 'playback' session, and the engine's
+  // AudioContext made / resumed while the gesture still counts, so its sound needs no second tap. The context is
+  // made here only when the engine script is loaded, and handed to the engine (it creates one only when none
+  // exists), so nothing of the engine's own start-up runs twice. Synchronous; never throws.
+  function unlock() {
+    try {
+      iosPlayback(G);
+      const A = G.AVPlayer && (G.AVPlayer.default || G.AVPlayer);
+      if (!A) return false;
+      if (!A.audioContext) {
+        const AC = G.AudioContext || G.webkitAudioContext;
+        if (typeof AC !== 'function') return false;
+        A.audioContext = new AC();
+      }
+      const ac = A.audioContext;
+      if (ac && ac.state === 'suspended' && typeof ac.resume === 'function') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+      return true;
+    } catch (e) { return false; }
+  }
   // v: the player's <video>; url: https / same-origin / blob address. Resolves when the first picture or sound is ready.
   async function attach(v, url, opts) {
     opts = opts || {};
     if (!supported()) throw new Error('unsupported');
+    if (opts.cors === false) throw nocors();   // 6.7.5: the link test already saw that the host forbids reading
     warm(); // 6.1.6: the decoder CDN connection opens while the engine script loads
-    const AV = await lib();
+    // 6.7.5: not known: asked once, while the engine script loads
+    const readable = opts.cors === undefined && crossOrigin(url) ? corsCheck(url, 4000) : Promise.resolve(true);
+    const libReady = lib();
+    libReady.catch(() => {});
+    const can = await readable;
+    if (can === false) throw nocors();
+    if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
+    const AV = await libReady;
+    mark('engine_ready');
     const doc = v.ownerDocument;
     const box = doc.createElement('div');
     box.className = 'cp-box';
@@ -264,7 +373,12 @@
       // 6.1.5: deadlines - the wasm decoders come from jsDelivr (libmedia 1.3.1 takes wasmBaseUrl / getWasm, a URL
       // only, no fetch timeout), so a hang there is caught here
       iosPlayback(G);
-      await deadline(player.load(url, {http: {credentials: 'omit'}, ioLoaderOptions: {preload: 1048576}}), 25000, 'load timeout');
+      // 6.7.5: the loader gives up a failing request after 5 tries, 1 s apart (the engine's default is 20: a dead or
+      // forbidden address held the next link back for 20-25 s); ext names the container when the caller knows it
+      const how = {http: {credentials: 'omit'}, ioLoaderOptions: {preload: 1048576, retryCount: RETRIES, retryInterval: 1}};
+      const ext = String(opts.ext || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (ext) how.ext = ext;
+      await deadline(player.load(url, how), 25000, 'load timeout');
       if (st.dead) throw new Error('closed');
       const streams = player.getStreams() || [];
       const d = fromMs(player.getDuration());
@@ -303,7 +417,9 @@
       G.setTimeout(() => { try { if (supported() && G.document.head) { const l = G.document.createElement('link'); l.rel = 'dns-prefetch'; l.href = 'https://cdn.jsdelivr.net'; G.document.head.appendChild(l); } } catch (e) { /* no page */ } }, 3000);
     }
   } catch (e) { /* no timers */ }
-  const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle};
+  const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle,
+    unlock, extOf, crossOrigin, corsCheck, decoderUrls};
+  G.TNCompat = api;                                   // 6.7.5: for callers that must not wait for the module table (the tap)
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (G.TN && G.TN.registerProvider) G.TN.registerProvider('compat', Object.assign({kinds: ['service'], label: 'Compatibility player'}, api));
 })(typeof self !== 'undefined' ? self : globalThis);

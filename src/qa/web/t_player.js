@@ -47,18 +47,15 @@ eq(P.resumePoint(null, 'a'), null);
 // seeking: holding the key speeds up
 eq([0, 4, 5, 11, 12, 23, 24, 99].map(P.seekStep), [10, 10, 20, 20, 30, 30, 60, 60]);
 eq([P.stepSpeed(1, 1), P.stepSpeed(2, 1), P.stepSpeed(0.5, -1), P.stepSpeed(1.3, 1), P.stepSpeed(1, -1)], [1.25, 2, 0.5, 1.25, 0.75]);
+// 6.7.5 (review): on an embedded player the steps go through the speeds it offers
+eq([P.stepSpeed(1, 1, [0.5, 1, 1.5, 2]), P.stepSpeed(1.5, 1, [2, 1.5, 1, 0.5]), P.stepSpeed(2, 1, [0.5, 1, 1.5, 2]), P.stepSpeed(1, 1, [1]), P.stepSpeed(1, -1, null)], [1.5, 2, 2, 1.25, 0.75]);
 
 // what is a stream, what can another player open
 eq([P.isHlsUrl('https://a/b.m3u8'), P.isHlsUrl('https://a/b.m3u8?x=1'), P.isHlsUrl('https://a/b.mp4'), P.isHlsUrl('https://a/x', 'application/vnd.apple.mpegurl')], [true, true, false, true]);
 eq([P.linkKind('https://h/a.mkv'), P.linkKind('blob:https://h/1'), P.linkKind('https://site/web/tgstream/0123456789abcdef01234567'), P.linkKind(''), P.linkKind('javascript:1')],
   ['http', 'blob', 'tg', '', '']);
-const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel) Chrome/120 Mobile', DESK = 'Mozilla/5.0 (Windows NT 10.0) Chrome/120';
-eq(P.vlcLink('https://h/a.mkv', DESK), 'vlc://https://h/a.mkv');
-eq(P.vlcLink('https://h/a.mkv?x=1', ANDROID), 'intent://h/a.mkv?x=1#Intent;scheme=https;type=video/*;package=org.videolan.vlc;end');
-eq(P.kodiLink('https://h/a.mkv', ANDROID), 'intent://h/a.mkv#Intent;scheme=https;type=video/*;package=org.xbmc.kodi;end');
-eq([P.kodiLink('https://h/a.mkv', DESK), P.vlcLink('blob:x', DESK), P.vlcLink('https://s/tgstream/0123456789abcdef', DESK)], ['', '', ''],
-  'no link is offered for an address only this page can read');
-eq(P.m3uText('https://h/a.mkv', 'Film\n1'), '#EXTM3U\n#EXTINF:-1,Film 1\nhttps://h/a.mkv\n');
+// 6.7.5: everything plays inside the app - the helpers that built VLC / Kodi / playlist hand-offs are gone
+eq(['vlcLink', 'kodiLink', 'intentLink', 'm3uText'].filter((k) => k in P), [], 'no hand-off to another player');
 ok(P.shiftVtt('WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nx', 1.5).includes('00:00:02.500 --> 00:00:04.000'));
 
 // errors

@@ -6,8 +6,26 @@ const WEB = path.join(__dirname, '..', '..', '..', 'web');
 let n = 0, fails = 0;
 function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 
-const box = {importScripts: () => {}, addEventListener: () => {}, setTimeout, clearTimeout, Promise, URL, console, WEB_VERSION: 'test',
-  location: {origin: 'https://example.test'}, caches: {}, Response: function () {}};
+// 6.7.5: the handlers are kept, and a small Cache Storage / fetch / clients stand in for the browser's
+const handlers = {}, stores = new Map(), netCalls = [];
+const cacheOf = (name) => { if (!stores.has(name)) stores.set(name, new Map()); const m = stores.get(name);
+  return {match: async (req) => m.get(req.url), put: async (req, r) => { m.set(req.url, r); }}; };
+const fakeCaches = {open: async (name) => cacheOf(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name),
+  match: async (req) => { for (const m of stores.values()) { const r = m.get(typeof req === 'string' ? req : req.url); if (r) return r; } return undefined; }};
+function FakeResponse(body, init) { this.body = body; this.status = (init && init.status) || 200; this.headers = (init && init.headers) || {}; this.type = 'basic'; }
+FakeResponse.prototype.clone = function () { const r = new FakeResponse(this.body, {status: this.status, headers: this.headers}); r.type = this.type; r.from = this.from; return r; };
+FakeResponse.error = () => { const r = new FakeResponse(null, {status: 0}); r.type = 'error'; return r; };
+let netFails = false;
+const fakeFetch = (req, o) => { netCalls.push({url: req.url, o: o || null}); if (netFails) return Promise.reject(new Error('offline')); const r = new FakeResponse('net:' + req.url, {status: 200}); r.from = 'net'; return Promise.resolve(r); };
+const request = (url, o) => { const h = (o && o.headers) || {}; return {url, method: (o && o.method) || 'GET', mode: (o && o.mode) || 'cors',
+  headers: {has: (k) => k.toLowerCase() in h, get: (k) => (k.toLowerCase() in h ? h[k.toLowerCase()] : null)}}; };
+const tgMsgs = [];
+const tgClient = {postMessage: (msg, ports) => { tgMsgs.push(msg);
+  if (msg.tgplay === 'info') ports[0].postMessage({known: true, ok: true, size: 5000000, mime: 'video/mp4'});
+  else if (msg.tgplay === 'read') ports[0].postMessage({known: true, ok: true, bytes: new ArrayBuffer(msg.open ? 1000 : msg.end - msg.start + 1)}); }};
+const box = {importScripts: () => {}, addEventListener: (type, fn) => { handlers[type] = fn; }, setTimeout, clearTimeout, Promise, URL, console, WEB_VERSION: 'test', MessageChannel,
+  location: {origin: 'https://example.test', href: 'https://example.test/web/sw.js'}, caches: fakeCaches, Response: FakeResponse, fetch: fakeFetch,
+  clients: {get: async () => tgClient, matchAll: async () => [tgClient], claim: async () => {}}};
 box.self = box;
 vm.runInNewContext(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8'), box, {filename: 'sw.js'});
 const race = box.raceCache;
@@ -52,6 +70,63 @@ const never = () => new Promise(() => {});
   const src = fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8');
   ok(/if \(\(u\.search && !nav\) \|\| e\.request\.headers\.has\('range'\)\) \{ e\.respondWith\(net\.catch\(offline\)\); return; \}/.test(src), 'a request with a query or a Range header is not raced');
   ok(/nav \? caches\.match\('index\.html'\) : undefined/.test(src) && /e\.waitUntil\(net\.then\(/.test(src), 'a navigation falls back to the shell; a late answer still refreshes the cache');
+  // ------------------------------------------------------------ 6.7.5
+  // the read message says when the Range header had no end (the page may then answer a cold stream with part 0 alone)
+  const to = box.tgOpen;
+  ok(to('') && to(null) && to(undefined) && to('bytes=0-') && to('bytes=524288-') && to(' bytes=7- '), 'tgOpen: no header and bytes=a- are open ranges');
+  ok(!to('bytes=0-99') && !to('bytes=-500') && !to('bytes=0-1') && !to('items=0-'), 'tgOpen: a closed range, a suffix range and junk are not');
+  const KEY = '0123456789abcdef01234567';
+  const serve = async (range) => { tgMsgs.length = 0; const r = await box.tgServe(request('https://example.test/web/tgstream/' + KEY, {headers: range ? {range} : {}}), KEY, null, 'c1'); return {r, read: tgMsgs.find((m) => m.tgplay === 'read')}; };
+  let a = await serve('bytes=0-');
+  ok(a.read && a.read.open === true && a.read.start === 0 && a.read.end === 2 * MB - 1 && a.read.rid && a.read.key === KEY, 'bytes=0-: the read message carries open:true (and the same start / capped end as before)');
+  ok(a.r.status === 206 && a.r.headers['Content-Range'] === 'bytes 0-999/5000000' && a.r.headers['Content-Length'] === '1000', 'the answer is built from the bytes the page sent (a short first part is a valid 206)');
+  a = await serve('');
+  ok(a.read && a.read.open === true, 'no Range header: open too');
+  a = await serve('bytes=100-1048675');
+  ok(a.read && !('open' in a.read) && a.read.start === 100 && a.read.end === 1048675 && a.r.headers['Content-Range'] === 'bytes 100-1048675/5000000', 'a closed range (the engine, Safari): no open flag, every byte asked');
+  a = await serve('bytes=-500');
+  ok(a.read && !('open' in a.read) && a.read.start === 4999500, 'a suffix range is not open');
+  // vendor/ is served cache-first from a cache of its own
+  const fetchEv = (url, o) => { const ev = {request: request(url, o), clientId: 'c1', answered: null, respondWith(p) { ev.answered = Promise.resolve(p); }, waitUntil() {}}; handlers.fetch(ev); return ev; };
+  const V = 'https://example.test/web/vendor/avplayer-1.3.1/avplayer.js';
+  netCalls.length = 0;
+  let ev = fetchEv(V), res = await ev.answered;
+  ok(res && res.from === 'net' && netCalls.length === 1 && netCalls[0].o === null, 'vendor file, first time: from the network (a plain fetch, the HTTP cache may serve it)');
+  await later(5);
+  ok(stores.has('bn-vendor-1') && stores.get('bn-vendor-1').has(V) && !(stores.get('bn-web-test') || new Map()).has(V), 'and stored in the vendor cache, not the version cache');
+  netFails = true; netCalls.length = 0;
+  res = await fetchEv(V).answered;
+  ok(res && res.body === 'net:' + V && netCalls.length === 0, 'second time: from the cache, the network is not touched (works offline)');
+  netFails = false;
+  // a copy the shell precached (fflate) is used and moved into the vendor cache
+  const F = 'https://example.test/web/vendor/fflate-0.8.2.umd.js';
+  cacheOf('bn-web-test').put({url: F}, new FakeResponse('precached', {status: 200}));
+  netCalls.length = 0;
+  res = await fetchEv(F).answered; await later(5);
+  ok(res.body === 'precached' && netCalls.length === 0 && stores.get('bn-vendor-1').has(F), 'a precached vendor file is served without the network and kept');
+  // not cache-first: a query, a Range request, a path that only looks like vendor/, another module
+  ok(!box.isVendor(new URL(V + '?v=2'), request(V + '?v=2')) && !box.isVendor(new URL(V), request(V, {headers: {range: 'bytes=0-9'}})) &&
+     !box.isVendor(new URL('https://example.test/vendor/x.js'), request('https://example.test/vendor/x.js')) &&
+     !box.isVendor(new URL('https://cdn.example/web/vendor/x.js'), request('https://cdn.example/web/vendor/x.js')) &&
+     !box.isVendor(new URL(V), request(V, {method: 'POST'})) && box.isVendor(new URL(V), request(V)), 'isVendor: only a plain GET under <scope>/vendor/');
+  netCalls.length = 0;
+  ev = fetchEv('https://example.test/web/app.js'); await ev.answered;
+  ok(netCalls.length === 1 && netCalls[0].o && netCalls[0].o.cache === 'no-cache', 'the app\'s own files stay network-first (a new version shows at once)');
+  // offline and nothing cached: an error answer, not a hang
+  netFails = true;
+  res = await fetchEv('https://example.test/web/vendor/never-seen-1.0.js').answered;
+  ok(res && res.type === 'error', 'vendor file, offline, never cached: Response.error()');
+  netFails = false;
+  // activate: old version caches go, this version's cache and the vendor cache stay
+  cacheOf('bn-web-6.7.4'); cacheOf('something-else');
+  let done = null;
+  handlers.activate({waitUntil: (p) => { done = p; }});
+  await done;
+  ok(stores.has('bn-vendor-1') && stores.has('bn-web-test') && !stores.has('bn-web-6.7.4') && !stores.has('something-else') && stores.get('bn-vendor-1').has(V), 'activate keeps the vendor cache (and its files) and this version\'s cache only');
+  // the new module files are precached tolerantly (MODULES), never in SHELL (one 404 there fails the whole install)
+  const shellTxt = /const SHELL = \[([\s\S]*?)\];/.exec(src)[1], modTxt = /const MODULES = \[([\s\S]*?)\];/.exec(src)[1];
+  ['perf.js', 'nativeplay.js', 'embedplay.js'].forEach((f) => ok(modTxt.includes("'" + f + "'") && !shellTxt.includes("'" + f + "'"), f + ' is in MODULES, not in SHELL'));
+  ok(/MODULES\.map\(\(m\) => c\.add\(new Request\(m, \{cache: 'reload'\}\)\)\.catch\(\(\) => \{\}\)\)/.test(src), 'a module file that does not exist yet does not fail the install');
   console.log(fails ? 't_sw FAILED ' + fails + ' of ' + n : 't_sw OK (' + n + ' checks)');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

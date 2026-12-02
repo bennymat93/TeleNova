@@ -214,7 +214,7 @@
     sk.remove();
     const g = TN.section(title, list.length);
     if (!list.length) return TN.empty(g, TN.t('topics_none'));
-    list.forEach((v) => g.append(Y.card(v)));
+    list.forEach((v) => g.append(Y.card(v, list)));
   }
   function searchBox(section, q) {
     const f = document.createElement('form');

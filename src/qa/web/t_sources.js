@@ -4,6 +4,41 @@ const assert = require('assert');
 const S = require('../../../web/sources.js');
 let n = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const ok = (c, m) => { assert.ok(c, m); n++; };
+// 6.7.5 (review): the built-in engine on this device is the same test as compat.js supported() - WebAssembly alone is
+// not enough (R1: a row is never promised to an engine that cannot run here)
+{
+  const keep = {A: globalThis.AudioContext, W: globalThis.webkitAudioContext, C: globalThis.TNCompat, B: globalThis.BigInt};
+  delete globalThis.TNCompat; delete globalThis.AudioContext; delete globalThis.webkitAudioContext;
+  ok(typeof WebAssembly === 'object' && S.engineHere() === false, 'engineHere: WebAssembly without a sound context is not an engine');
+  globalThis.webkitAudioContext = function () {};
+  ok(S.engineHere() === true, 'engineHere: WebAssembly + BigInt + a sound context');
+  globalThis.BigInt = undefined;
+  ok(S.engineHere() === false, 'engineHere: no BigInt (Safari 11-13, old TV browsers): no engine');
+  globalThis.BigInt = keep.B;
+  globalThis.TNCompat = {supported: () => false};
+  ok(S.engineHere() === false, 'engineHere: compat.js itself is asked when it is loaded');
+  globalThis.TNCompat = {supported: () => { throw new Error('x'); }};
+  ok(S.engineHere() === true, 'engineHere: a broken answer falls back to the checks');
+  delete globalThis.TNCompat; delete globalThis.webkitAudioContext;
+  if (keep.A) globalThis.AudioContext = keep.A;
+  if (keep.W) globalThis.webkitAudioContext = keep.W;
+  if (keep.C) globalThis.TNCompat = keep.C;
+  // a tested AVI on a device without the engine is "format" (hidden / marked with the reason), with it it is a row
+  const avi = {url: 'https://h/x.avi', probe: {ok: true, sniff: {v: 2, container: 'avi', video: 'mpeg4', audio: ['mp3']}, verdict: {play: 'no', why: 'container', web: true}}};
+  eq([S.unplayable(avi, {engine: false}), S.unplayable(avi, {engine: true})], ['format', ''], 'unplayable: an engine-only file needs the engine');
+}
+// 6.7.5 (review): a YouTube / Dailymotion row plays under the film's resume key only when it is the film itself
+{
+  const q = {id: 7, type: 'movie', title: 'Film', runtime: 100};
+  eq([S.embedIsFilm({yt: 'a', dur: '1:35:00', why: []}, q), S.embedIsFilm({yt: 'a', dur: '1:35:00'}, q)], [true, true], 'embedIsFilm: clean and the right length');
+  eq(S.embedIsFilm({yt: 'a', dur: '2:30', why: []}, q), false, 'embedIsFilm: a clip of 2:30 is not the film');
+  eq(S.embedIsFilm({yt: 'a', dur: '1:35:00', why: ['trailer']}, q), false, 'embedIsFilm: a row judged as a trailer');
+  eq(S.embedIsFilm({yt: 'a', dur: '1:35:00', why: ['duration']}, q), false, 'embedIsFilm: a row judged as the wrong length');
+  eq(S.embedIsFilm({yt: 'a', dur: '', why: []}, q), false, 'embedIsFilm: an unknown length is not taken for the film');
+  eq(S.embedIsFilm({yt: 'a', dur: '1:35:00', why: []}, {id: 7, title: 'Film'}), false, 'embedIsFilm: the film\'s length is unknown');
+  eq([S.embedIsFilm(null, null), S.embedIsFilm({dur: '1:35:00', why: ['cam']}, q)], [false, true], 'embedIsFilm: nothing; a "cam" mark alone does not make it another work');
+}
 // 6.5.1: "Continue S02E05" on a series page - the newest episode of that series in the history
 {
   const H = [{key: 'movie:5'}, {key: 'tv:123:9:9'}, {key: 'tv:12:2:5', progress: {t: 600, d: 2400}}, {key: 'tv:12:1:1'}, {key: 'tv:12'}, null, {key: 'tv:12:x:1'}];
@@ -131,4 +166,291 @@ eq([S.streamsOf({streams: {a: 1}}), S.streamsOf(null), S.streamsOf({}), S.stream
   const h1 = {hash: 'ABC', label: 'x'}, h2 = {hash: 'abc', label: 'y'};
   eq(S.frozenOrder([], [h1, h2])[0].length, 1, 'the same torrent twice is still one row');
 }
-console.log('t_sources OK (' + n + ' checks)');
+
+// ==================================================================== 6.7.5
+// YouTube / Dailymotion rows play in the official embedded players inside our player (the embed contract)
+{
+  eq([S.dmId('https://www.dailymotion.com/video/x8abc'), S.dmId('https://dailymotion.com/video/x8abc_some-title'), S.dmId('https://www.dailymotion.com/embed/video/x8abc?autoplay=1'), S.dmId('https://dai.ly/x8abc')],
+    ['x8abc', 'x8abc', 'x8abc', 'x8abc'], 'dmId: page, old page form, embed, short link');
+  eq([S.dmId('http://www.dailymotion.com/video/x8abc'), S.dmId('https://evil.example/dailymotion.com/video/x8abc'), S.dmId('https://www.dailymotion.com/playlist/x1'), S.dmId(''), S.dmId(null)], ['', '', '', '', ''], 'dmId: https only, the real host only, a video only');
+  eq(S.embedOf({yt: 'dQw4w9WgXcQ'}), {kind: 'youtube', id: 'dQw4w9WgXcQ'});
+  eq(S.embedOf({dm: 'x8abc'}), {kind: 'dailymotion', id: 'x8abc'});
+  eq(S.embedOf({ext: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}), {kind: 'youtube', id: 'dQw4w9WgXcQ'}, 'a row that only has the page address');
+  eq(S.embedOf({url: 'https://youtu.be/dQw4w9WgXcQ'}), {kind: 'youtube', id: 'dQw4w9WgXcQ'});
+  eq(S.embedOf({ext: 'https://www.dailymotion.com/video/x8abc'}), {kind: 'dailymotion', id: 'x8abc'});
+  eq(S.embedOf({embed: {kind: 'youtube', id: 'abcdefghijk'}, url: 'https://cdn.example/a.mp4'}), {kind: 'youtube', id: 'abcdefghijk'}, 'a row that says so itself');
+  eq([S.embedOf({url: 'https://cdn.example/a.mp4'}), S.embedOf({ext: 'https://vimeo.com/1'}), S.embedOf({}), S.embedOf(null)], [null, null, null, null], 'anything else is not an embed');
+  // window.TNEmbed.can, when the embed script is loaded, is asked first
+  const can = (u) => (/special/.test(u) ? {kind: 'dailymotion', id: 'k1'} : null);
+  eq(S.embedOf({ext: 'https://x.example/special'}, can), {kind: 'dailymotion', id: 'k1'}, 'TNEmbed.can decides when it knows the address');
+  eq(S.embedOf({ext: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}, can), {kind: 'youtube', id: 'dQw4w9WgXcQ'}, 'what it does not know is still read here');
+  eq(S.embedOf({ext: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}, () => { throw new Error('x'); }).kind, 'youtube', 'a can() that throws changes nothing');
+  eq([S.rowKey({dm: 'x8abc'}), S.rowKey({yt: 'dQw4w9WgXcQ'})], ['dm:x8abc', 'yt:dQw4w9WgXcQ'], 'one key per embedded video');
+  ok(S.recOf({status: 'dm', label: 'x'}, '', 0).pct === S.recOf({status: 'yt', label: 'x'}, '', 0).pct && S.recOf({status: 'dm', label: 'x'}, '', 0).pct > S.recOf({status: 'external', label: 'x'}, '', 0).pct, 'a Dailymotion row is rated as a YouTube one, above a page link');
+}
+// R1: a row no engine of this device can play says why (it is hidden with the reason, and a click explains)
+{
+  const env = {engine: true, caps: null};
+  const U = (r, e) => S.unplayable(r, e || env);
+  eq(U({tg: {chat_id: 1, msg_id: 2}, label: 'Film.mkv'}), '', 'a Telegram file');
+  eq(U({url: 'https://cdn.example/a.mkv', label: 'a.mkv'}), '', 'an address');
+  eq(U({hash: 'a'.repeat(40), label: 'x'}), '', 'a torrent (Real-Debrid; "needs RD" is its own reason)');
+  eq(U({open: () => 1, label: 'archive item'}), '', 'a row with its own way to start (Internet Archive)');
+  eq(U({yt: 'dQw4w9WgXcQ'}), '', 'YouTube: the embed');
+  eq(U({dm: 'x8abc'}), '', 'Dailymotion: the embed');
+  eq(U({ext: 'https://www.dailymotion.com/video/x8abc', status: 'external'}), '', 'a Dailymotion page address is an embed row');
+  eq(U({ext: 'https://some.site/watch/1', status: 'external', label: 'x'}), 'external', 'only a page on another site');
+  eq(U({label: 'x', status: 'external'}), 'noplay', 'nothing to start');
+  eq(U(null), 'noplay');
+  eq([U({kind: 'app', svc: {name: 'Netflix'}}), U({badge: 'info', label: 'x'})], ['', ''], 'an app / information row is not a link: never "unplayable"');
+  // by the file's first bytes, once tested
+  const pr = (container, video, audio) => ({ok: true, sniff: {v: 2, container, video: video || '', audio: audio || [], subs: false, he: false}});
+  eq(U({url: 'https://c.example/a', probe: pr('asf')}), 'format', 'ASF / WMV: no engine in a browser');
+  eq(U({url: 'https://c.example/a', probe: pr('rm')}), 'format', 'RealMedia');
+  eq(U({url: 'https://c.example/a', probe: pr('mpegvideo')}), 'format', 'a raw MPEG video stream');
+  eq(U({url: 'https://c.example/a', probe: pr('avi', 'mpeg4', ['mp3'])}), '', 'AVI: the compatibility engine plays it');
+  eq(U({url: 'https://c.example/a', probe: pr('avi', 'mpeg4', ['mp3'])}, {engine: false}), 'format', 'AVI on a device without the engine (no WebAssembly)');
+  eq(U({url: 'https://c.example/a', probe: pr('mkv', 'hevc', ['ac3'])}, {engine: false}), 'format', 'HEVC / AC3 without the engine and without native support');
+  eq(U({url: 'https://c.example/a', probe: pr('mp3')}, {engine: false}), '', 'a sound file plays natively');
+  eq(U({url: 'https://c.example/a', probe: pr('asf')}, {engine: true, caps: ['asf', 'mkv']}), '', 'a native shell player that takes ASF');
+  eq(U({url: 'https://c.example/a.wmv', label: 'a.wmv', probe: pr('mp4', 'h264', ['aac'])}, {engine: true, canType: () => true}), '', 'the first bytes win over the name');
+  // by the name, before any test
+  for (const name of ['Film.2001.wmv', 'Film.ASF', 'old.rm', 'old.RMVB']) eq(U({tg: {chat_id: 1, msg_id: 2}, label: name}), 'format', name + ': no engine, by its name');
+  eq(U({tg: {chat_id: 1, msg_id: 2}, file: 'Film.wmv', label: 'Film'}), 'format', 'the file name is read before the label');
+  eq(U({url: 'https://c.example/x', label: 'Film.wmv'}, {engine: true, caps: ['asf']}), '', 'the shell player takes it');
+  eq(U({url: 'https://c.example/x', label: 'Film.wmv.mkv'}), '', 'only the real extension counts');
+  // judge(): the device reason joins the others; HARD_WHY marks the ones that hide a row whatever the settings
+  const j = S.judge({label: 'Film 2020', ext: 'https://some.site/x', status: 'external', group: 'addons'}, {title: 'Film', year: '2020'}, {rdOn: true, device: (x) => U(x)});
+  eq(j, ['external'], 'judge: the device reason');
+  eq(S.judge({label: 'Film 2020 1080p', url: 'https://c.example/a.mkv', group: 'addons'}, {title: 'Film', year: '2020'}, {rdOn: true, device: (x) => U(x)}), [], 'judge: a playable row has no reason');
+  eq(S.judge({label: 'Film 2020', group: 'addons', url: 'https://c.example/a'}, {title: 'Film'}, {rdOn: true}), [], 'judge without a device check is as before');
+  eq([!!S.HARD_WHY.external, !!S.HARD_WHY.format, !!S.HARD_WHY.noplay, !!S.HARD_WHY.cam, !!S.HARD_WHY.needrd], [true, true, true, false, false], 'only "nothing here plays it" is a hard reason');
+  // the recommendation: what nothing plays is worth less than what the engine plays
+  const no0 = S.recOf({status: 'direct', label: 'a', probe: {ok: true, verdict: {play: 'no', why: 'container', web: false}}}, '', 0).pct;
+  const no8 = S.recOf({status: 'direct', label: 'a', probe: {ok: true, verdict: {play: 'no', why: 'container', web: true}}}, '', 0).pct;
+  const no8b = S.recOf({status: 'direct', label: 'a', probe: {ok: true, verdict: {play: 'no', why: 'container'}}}, '', 0).pct;
+  ok(no0 < no8 && no8 === no8b, 'recOf: web:false is below "the engine plays it"; a missing web reads as true');
+}
+
+// ---------------------------------------------------------------- the page part: play() and the list, against a fake page
+const fs = require('fs'), path = require('path'), vm = require('vm');
+function page(o) {
+  o = o || {};
+  const store = {}, cfg = Object.assign({}, o.cfg), providers = {}, said = [], opened = [], modals = [], winOpen = [];
+  const TN = {
+    i18n: {add() {}}, t: (k, ...a) => [k].concat(a).join('|'), esc: (s) => String(s), lang: () => 'en',
+    get: (k, d) => (k in store ? JSON.parse(JSON.stringify(store[k])) : d), put: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); },
+    settings: {get: (k, d) => (k in cfg ? cfg[k] : d), set: (k, v) => { cfg[k] = v; }},
+    registerProvider(name, impl) { providers[name] = impl; }, provider: async (name) => providers[name] || null,
+    providers: async (kind) => Object.keys(providers).map((k) => Object.assign({name: k}, providers[k])).filter((p) => (p.kinds || []).includes(kind)),
+    addTitleAction() {}, addHistoryHandler() {}, hasTmdbKey: () => false, archive: async () => [],
+    modal(h) { modals.push(h); }, toast(m) { said.push(m); }, button: () => ({}),
+  };
+  const sb = {TN, fetch: o.fetch || (() => Promise.reject(new TypeError('offline'))), AbortController, setTimeout, clearTimeout, URL, URLSearchParams, Promise, Date, console,
+    document: {createElement: () => ({canPlayType: (m) => (/avc1|mp4a|matroska|vp9|webm/.test(m) ? 'probably' : '')}), getElementById: () => null},
+    navigator: {onLine: true, userAgent: o.ua || 'node'}, WebAssembly, BigInt, AudioContext: function () {},
+    open: (u) => { winOpen.push(u); return null; }};
+  sb.self = sb; sb.window = sb;
+  Object.assign(sb, o.globals);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'sources.js'), 'utf8'), sb, {filename: 'sources.js'});
+  providers.player = {kinds: ['service'], open: async (x) => { opened.push(x); return {close() {}}; }};
+  return {SRC: providers.sources, providers, store, cfg, said, opened, modals, winOpen, sb};
+}
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const resp = (o) => ({ok: o.status >= 200 && o.status < 300, status: o.status, url: o.final || o.url, headers: {get: (h) => (o.headers || {})[h.toLowerCase()] || null}, body: null,
+  arrayBuffer: async () => (o.bytes || new Uint8Array(0)).buffer});
+const head = (text, magic) => { const b = new Uint8Array(4096); (magic || []).forEach((x, i) => { b[i] = x; }); for (let i = 0; i < text.length; i++) b[64 + i] = text.charCodeAt(i) & 255; return b; };
+const MKV = [0x1a, 0x45, 0xdf, 0xa3];
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
+
+(async () => {
+  // ---- A3: an address starts at once; the check runs beside it and reaches the player as `pre`
+  {
+    const asked = [];
+    let release = null;
+    const gate = new Promise((r) => { release = r; });
+    const net = async (url, o) => {
+      asked.push({url, range: o && o.headers && o.headers.Range});
+      await gate;
+      return resp({status: 206, url, headers: {'content-range': 'bytes 0-131071/2147483648'}, bytes: head('matroska V_MPEGH/ISO/HEVC A_AC3', MKV)});
+    };
+    const marks = [], unlocked = [];
+    const P = page({fetch: net, globals: {
+      TNPerf: {begin: (kind, meta) => { marks.push(['begin', kind, plain(meta)]); return 7; }, mark: (st, x) => { marks.push([st, x ? plain(x) : null]); }},
+      TNCompat: {unlock: () => { unlocked.push(marks.length); }}}});
+    const row = {label: 'Film.2020.1080p.mkv', url: 'https://cdn.example/secret-token/film.mkv', group: 'addons', from: 'addon.example', status: 'direct', size: 2147483648};
+    let quieted = 0;
+    const done = P.SRC.play(row, Q, {onPlay: () => { quieted++; }});
+    eq(unlocked.length, 1, 'the engine\'s sound is unlocked inside the tap (before anything is awaited)');
+    await done;
+    eq([P.opened.length, quieted], [1, 1], 'the player opened while the check is still on its way (nothing blocks the start)');
+    const o = P.opened[0];
+    ok(o.pre && typeof o.pre.then === 'function', 'pre: the running check');
+    eq([o.url, o.probe, o.perf], [row.url, null, 7], 'the address, no test on record, the timer id');
+    eq(asked.map((a) => a.range), ['bytes=0-131071'], 'a link never tested: one request for the first 128 KB');
+    eq(marks[0], ['begin', 'link', {title: 'Film', host: 'cdn.example', from: 'addons'}], 'the timer gets the host name only - never the address');
+    ok(!JSON.stringify(marks).includes('secret-token'), 'no address or token reaches the timer');
+    eq(marks.slice(1).map((m) => m[0]), ['click', 'link_ready'], 'click and link_ready are marked; pre is still pending');
+    release();
+    const pre = plain(await o.pre);
+    eq([pre.state, pre.probe.ok, pre.probe.sniff.v, pre.probe.sniff.video, pre.probe.verdict.play, pre.probe.verdict.web], ['good', true, 2, 'hevc', 'no', true], 'pre: alive, and the codec verdict in the same request');
+    ok(pre.probe.at > 0, 'pre.probe says when it was made');
+    eq(marks[marks.length - 1], ['pre', {x: 'good'}], 'pre is marked with its outcome');
+    eq(plain(row.probe.sniff).container, 'mkv', 'what was learned stays on the row');
+    eq(P.store.src_linkmem['u:' + row.url].ok, true, 'and the link is remembered as one that answers');
+    ok(P.store.src_linktest['u:' + row.url] && !('verdict' in P.store.src_linktest['u:' + row.url].p), 'and in the link-test cache, without a verdict');
+    // the same row again within 2 minutes: nothing is asked, the facts travel as `probe`
+    asked.length = 0;
+    await P.SRC.play(row, Q, {});
+    const o2 = P.opened[1];
+    eq([o2.pre, asked.length], [null, 0], 'a test under 2 minutes old: no check at all');
+    eq([o2.probe.ok, o2.probe.sniff.container, o2.probe.verdict.play, o2.probe.at > 0], [true, 'mkv', 'no', true], 'probe: {ok, sniff, verdict, at}');
+    // an older test: the 2-byte check
+    row.probe.at = Date.now() - 10 * 60000;
+    await P.SRC.play(row, Q, {});
+    const o3 = P.opened[2];
+    eq(asked.map((a) => a.range), ['bytes=0-1'], 'an older test: only the 2-byte "does it still answer"');
+    eq(plain(await o3.pre), {state: 'good'});
+    ok(o3.probe && o3.probe.sniff.container === 'mkv', 'the codec facts of the old test still travel');
+    // the links handed to the player keep their shape (6.7.4 contract)
+    eq(['next', 'online', 'judge', 'played', 'more'].map((k) => typeof o.links[k]), ['function', 'function', 'function', 'function', 'function'], 'o.links');
+  }
+  // ---- a stand-in video of an add-on: the player is told "bad", the link is remembered as bad
+  {
+    const net = async (url) => (/addon\.example/.test(url) ? resp({status: 206, url, final: 'https://addon.example/videos/removed_copyright.mp4', headers: {'content-range': 'bytes 0-131071/3000000'}, bytes: head('ftyp')})
+      : resp({status: 206, url, headers: {'content-range': 'bytes 0-1/1000000000'}}));
+    const P = page({fetch: net});
+    const row = {label: 'Film.2020.1080p.mkv', url: 'https://addon.example/resolve/abc', group: 'addons', from: 'addon.example', status: 'cached', size: 2147483648};
+    const other = {label: 'Film.2020.720p.mkv', url: 'https://cdn2.example/b.mkv', group: 'addons', from: 'other.example', status: 'direct', size: 1e9};
+    await P.SRC.play(row, Q, {rows: [row, other]});
+    eq(P.opened.length, 1, 'the player opens at once');
+    const pre = plain(await P.opened[0].pre);
+    eq([pre.state, pre.why], ['bad', 'placeholder'], 'pre: bad, a stand-in video');
+    eq([P.store.src_linkmem['u:' + row.url].ok, P.store.src_linkmem['u:' + row.url].why], [false, 'placeholder'], 'remembered as a bad link');
+    eq(plain(row.probe).ok, false, 'the row shows as dead');
+    // the player then asks for the next link: the other row, with what is known of it
+    const nx = await P.opened[0].links.next('placeholder', {});
+    eq([nx.url, nx.pre, nx.probe, nx.n], [other.url, null, null, 2], 'links.next: the next row; a chained link carries probe / pre / perf too');
+    ok('perf' in nx, 'the timer id travels with a chained link');
+  }
+  // ---- a link that does not answer for this page (no CORS): unknown, never "bad"
+  {
+    const net = async (url, o) => { if (o && o.mode === 'no-cors') return resp({status: 0, url}); throw new TypeError('cors'); };
+    const P = page({fetch: net});
+    const row = {label: 'Film.mp4', url: 'https://nocors.example/a.mp4', group: 'ia', status: 'direct', size: 5e8};
+    await P.SRC.play(row, Q, {});
+    const pre = plain(await P.opened[0].pre);
+    eq([pre.state, pre.probe.ok, pre.probe.sniff], ['unknown', null, null], 'no CORS: unknown; the player\'s own nets decide');
+    ok(!P.store.src_linkmem, 'nothing is remembered about it');
+  }
+  // ---- a Telegram file and an HLS list: no check
+  {
+    const P = page({});
+    await P.SRC.play({label: 'Film.mkv', tg: {chat_id: -1001, msg_id: 5}, status: 'tg', size: 1e9}, Q, {});
+    eq([P.opened[0].pre, P.opened[0].tg.msg_id, P.opened[0].url], [null, 5, ''], 'Telegram: pre is null');
+    await P.SRC.play({label: 'Live', url: 'https://cdn.example/x/index.m3u8?t=1', status: 'direct'}, Q, {});
+    eq(P.opened[1].pre, null, 'HLS: pre is null');
+  }
+  // ---- R2: YouTube / Dailymotion open in OUR player as an embed; nothing is opened outside
+  {
+    const ytPlayed = [];
+    const P = page({});
+    P.providers.yt = {kinds: ['source'], play: (v) => ytPlayed.push(v)};
+    await P.SRC.play({label: 'Film - full movie', yt: 'dQw4w9WgXcQ', status: 'yt', group: 'yt', dur: '1:38:00', why: [], open: () => { throw new Error('the old YouTube sheet'); }}, Q, {});
+    eq(plain(P.opened[0].embed), {kind: 'youtube', id: 'dQw4w9WgXcQ'}, 'a YouTube row: player.open({embed})');
+    eq([P.opened[0].url, P.opened[0].resumeKey, P.opened[0].title, typeof P.opened[0].back, ytPlayed.length], ['', 'movie:603', 'Film', 'function', 0], 'under the title\'s own resume key, in our player (not the YouTube sheet)');
+    eq(typeof P.opened[0].links.next, 'function', 'an embed that fails can move to the next link like any other');
+    await P.SRC.play({label: 'Film on DM', dm: 'x8abc', status: 'dm', group: 'dm'}, {title: 'Film'}, {});
+    eq([plain(P.opened[1].embed), P.opened[1].resumeKey], [{kind: 'dailymotion', id: 'x8abc'}, 'dm:x8abc'], 'a Dailymotion row: the embed, its own resume key when the title has none');
+    await P.SRC.play({label: 'clip', ext: 'https://www.dailymotion.com/video/x9zzz', status: 'external'}, {title: 'Film'}, {});
+    eq(plain(P.opened[2].embed), {kind: 'dailymotion', id: 'x9zzz'}, 'a row that only has the page address still plays as an embed');
+    // 6.7.5 (review): a row that is not known to be the film (a clip, a trailer shown through "show hidden", no
+    // length) keeps its own place: it never moves or overwrites the film's resume point and history entry
+    await P.SRC.play({label: 'Film - trailer', yt: 'aaaaaaaaaaa', status: 'yt', group: 'yt', dur: '2:10', why: ['trailer', 'duration']}, Q, {});
+    eq([P.opened[3].resumeKey, P.opened[3].history, P.opened[3].title], ['yt:aaaaaaaaaaa', null, 'Film - trailer'], 'a trailer row of a film: its own resume key, no film history entry');
+    await P.SRC.play({label: 'Film (?)', dm: 'x8nolen', status: 'dm', group: 'dm', why: []}, Q, {});
+    eq([P.opened[4].resumeKey, P.opened[4].history], ['dm:x8nolen', null], 'a row of unknown length: its own key too');
+    eq(P.opened[0].history && P.opened[0].history.key, 'movie:603', '(the film itself keeps the film history entry)');
+    eq(P.winOpen, [], 'window.open was never called');
+    // with the embed script loaded, TNEmbed.can is asked
+    const P2 = page({globals: {TNEmbed: {can: (u) => (/special/.test(String(u)) ? {kind: 'youtube', id: 'AAAAAAAAAAA'} : null)}}});
+    await P2.SRC.play({label: 'x', url: 'https://x.example/special', status: 'direct'}, {title: 'Film'}, {});
+    eq(plain(P2.opened[0].embed), {kind: 'youtube', id: 'AAAAAAAAAAA'}, 'window.TNEmbed.can is used when present');
+    // the player module did not load: YouTube's own embed sheet inside the app, or one clear line - never a new tab
+    const P3 = page({});
+    P3.providers.yt = {play: (v) => ytPlayed.push(v)};
+    P3.providers.player = null;
+    await P3.SRC.play({label: 'Film', yt: 'dQw4w9WgXcQ', status: 'yt'}, Q, {});
+    eq([ytPlayed.length, ytPlayed[0].id, P3.winOpen.length], [1, 'dQw4w9WgXcQ', 0], 'no player module: the in-app YouTube sheet');
+    await P3.SRC.play({label: 'Film', dm: 'x8abc', status: 'dm'}, Q, {});
+    eq([P3.said, P3.winOpen.length], [['src_no_embed'], 0], 'no player module, Dailymotion: a clear message, nothing opens');
+  }
+  // ---- R1 + R3: a row nothing here can play explains itself; an app row never leaves the page in a browser
+  {
+    const P = page({});
+    let quieted = 0;
+    await P.SRC.play({label: 'Film', ext: 'https://some.site/watch/1', status: 'external'}, Q, {onPlay: () => { quieted++; }});
+    await P.SRC.play({label: 'Film.2001.wmv', tg: {chat_id: 1, msg_id: 2}, status: 'tg'}, Q, {});
+    await P.SRC.play({label: 'x', status: 'external'}, Q, {});
+    eq(P.said, ['src_no_external', 'src_no_format', 'src_no_noplay'], 'a page-only link, a WMV, an empty row: each says why');
+    eq([P.opened.length, P.winOpen.length, quieted], [0, 0, 0], 'no player, no new tab, and the sheet keeps running');
+    const apps = [];
+    P.providers.watch = {openApp: (svc, title) => { apps.push([svc.name, title]); return 'web'; }};
+    await P.SRC.play({kind: 'app', badge: 'app', svc: {name: 'Netflix', web: 'https://www.netflix.com'}, label: 'Netflix', ext: 'https://www.netflix.com'}, Q, {});
+    eq([P.said[3], apps.length, P.opened.length, P.winOpen.length], ['src_app_info|Netflix', 0, 0, 0], 'a plain browser: "available on Netflix" - information, nothing opens');
+    // inside the apps the in-app official player is used as before (watch.openApp, untouched)
+    const A = page({globals: {TNShell: {intents: true}}});
+    A.providers.watch = {openApp: (svc, title) => { apps.push([svc.name, title]); return 'web'; }};
+    await A.SRC.play({kind: 'app', badge: 'app', svc: {name: 'Netflix'}, label: 'Netflix'}, Q, {});
+    eq([apps, A.said, A.opened.length], [[['Netflix', 'Film']], [], 0], 'in the app shell: watch.openApp');
+    eq([P.SRC.inShell(), A.SRC.inShell(), page({ua: 'Mozilla/5.0 BNStream/6.7'}).SRC.inShell()], [false, true, true], 'inShell');
+  }
+  // ---- the list: unplayable rows are hidden with the reason, whatever "only good links" says
+  {
+    const dmApi = async (url) => (/api\.dailymotion\.com/.test(url) ? {ok: true, status: 200, json: async () => ({list: [{id: 'x8abc', title: 'Film 2020 on DM', duration: 6000}]})} : Promise.reject(new TypeError('offline')));
+    for (const onlygood of [true, false]) {
+      const P = page({fetch: dmApi, cfg: {sources_onlygood: onlygood, sources_autotest: false, sources_order: 'src'}});
+      P.providers.addonx = {kinds: ['source'], label: 'Addon X', sources: async () => [
+        {label: 'Film.2020.1080p.WEB.mkv', url: 'https://cdn.example/a.mkv', quality: 1080, size: 2e9},
+        {label: 'Film 2020 page', ext: 'https://some.site/watch/1'},
+        {label: 'Film.2020.DVDRip.wmv', url: 'https://cdn.example/b.wmv', size: 7e8},
+        {label: 'Film 2020 - full movie', ext: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', size: 0, open: () => 0}]};
+      const out = await P.SRC.find({type: 'movie', title: 'Film', year: '2020'}, {});
+      const all = [].concat(...Object.keys(out.groups).map((g) => out.groups[g]));
+      const by = (re) => all.find((r) => re.test(r.label));
+      eq([by(/full movie/).yt, by(/full movie/).status, by(/full movie/).ext], ['dQw4w9WgXcQ', 'yt', ''], 'find: a YouTube page address becomes a YouTube row');
+      eq([by(/on DM/).dm, by(/on DM/).status, by(/on DM/).ext], ['x8abc', 'dm', ''], 'find: a Dailymotion row carries the video id, no page to open');
+      eq(by(/page/).status, 'external', 'find: a row with only a page is marked as such');
+      const ar = P.SRC.arrange(out, false);
+      const shown = [].concat(...ar.groups.map((g) => g.rows)).map((r) => r.label);
+      eq(shown.sort(), ['Film 2020 - full movie', 'Film 2020 on DM', 'Film.2020.1080p.WEB.mkv'], 'onlygood=' + onlygood + ': the page-only row and the WMV are hidden; YouTube / Dailymotion stay');
+      eq([ar.hidden, plain(ar.why)], [2, {external: 1, format: 1}], 'they are counted under "show hidden", each with its reason');
+      const ar2 = P.SRC.arrange(out, true);
+      const shown2 = [].concat(...ar2.groups.map((g) => g.rows));
+      eq([shown2.length, ar2.hidden, ar2.cant], [5, 0, 2], '"show hidden": every row, two of them marked as not playable here');
+      eq(plain(shown2.find((r) => /page/.test(r.label)).why), ['external'], 'the row carries its reason (drawn as a badge)');
+      eq(plain(shown2.find((r) => /wmv/.test(r.label)).why), ['format']);
+    }
+    // when nothing at all can play, the list is empty (with "show hidden"), not a list of dead clicks
+    const P = page({cfg: {sources_onlygood: true}});
+    P.providers.addonx = {kinds: ['source'], label: 'Addon X', sources: async () => [{label: 'Film 2020 page', ext: 'https://some.site/watch/1'}]};
+    const out = await P.SRC.find({type: 'tv', title: 'Film', season: 1, episode: 1}, {});
+    const ar = P.SRC.arrange(out, false);
+    eq([ar.groups.length, ar.hidden], [0, 1], 'only unplayable rows: none is shown');
+  }
+  // ---- R3: nothing in these files opens a tab, another site or another app to play
+  {
+    const web = path.join(__dirname, '..', '..', '..', 'web');
+    for (const f of ['sources.js', 'tgsearch.js', 'catalog.js']) {
+      const src = fs.readFileSync(path.join(web, f), 'utf8');
+      ok(!/window\.open\(|target="_blank"|location\.(href|assign|replace)\s*[=(]/.test(src), f + ': no window.open / target=_blank / location change');
+    }
+    const src = fs.readFileSync(path.join(web, 'sources.js'), 'utf8');
+    ok(/tp\.probe\(tgRef\(r\.tg\), \{signal\}\)/.test(src), 'a Telegram link test hears the sheet\'s signal (a starting stream ends it)');
+    ok(/embed: \{kind: 'youtube', id: x\.trailer\}/.test(fs.readFileSync(path.join(web, 'catalog.js'), 'utf8')), 'catalog: a trailer plays as a YouTube embed in our player');
+    ok(!/src_newtab/.test(src), 'no row says "opens in a new tab" any more');
+  }
+  await tick();
+  console.log('t_sources OK (' + n + ' checks)');
+})().catch((e) => { console.error(e); process.exit(1); });

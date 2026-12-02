@@ -10,7 +10,26 @@ from resources.lib.common import monitor
 import xbmcplugin
 
 from resources.lib.common import (T, tmdb, art, load, save, now_str, MEDIA, log, IMG, ui_lang, plain_of, gold_item)
-from resources.lib import accounts, iptv, radio, backup, libraries, providers, status, sysupdate
+
+
+class _Lazy(object):
+    """6.7.5 (D9): a module of resources.lib that is loaded the first time one of its names is used. Every run
+    of the add-on (each menu, each widget, each press) used to load all eight modules below before doing anything;
+    now a run loads only what its own action touches."""
+
+    def __init__(self, name):
+        self.__dict__['_name'], self.__dict__['_mod'] = name, None
+
+    def __getattr__(self, key):
+        mod = self.__dict__['_mod']
+        if mod is None:
+            import importlib
+            mod = self.__dict__['_mod'] = importlib.import_module('resources.lib.' + self.__dict__['_name'])
+        return getattr(mod, key)
+
+
+accounts, iptv, radio, backup, libraries, providers, status, sysupdate = [
+    _Lazy(n) for n in ('accounts', 'iptv', 'radio', 'backup', 'libraries', 'providers', 'status', 'sysupdate')]
 
 HANDLE = int(sys.argv[1])
 BASE = sys.argv[0]
@@ -847,7 +866,7 @@ def router(p):
         'sysreport': lambda: (category(sysupdate.s('title')), sysupdate.listing(HANDLE, url)),
         'sysupdate': system_update,
         'sysfix': lambda: (sysupdate.do_fix(p['id']), refresh()),
-        'sysrollback': sysupdate.rollback,
+        'sysrollback': lambda: sysupdate.rollback(),
         'ai_subs_now': ai_subs_now,
         'subs_menu': subs_menu,
         'live_subs': lambda: __import__('resources.lib.livesubs', fromlist=['x']).menu(),
@@ -862,6 +881,8 @@ def router(p):
         'next_episode': lambda: _pm().next_episode(),
         'yt_channel': lambda: providers.yt_channel(HANDLE, url, p['id'], p.get('token', '')),
         'yt_search': lambda: providers.yt_search(HANDLE, p['q']),
+        'dm_search': lambda: providers.dm_search(HANDLE, p.get('q', '')),            # 6.7.5
+        'why': lambda: providers.why(p.get('r', '')),                                # 6.7.5: a row that cannot play here says why
         'ia_search': lambda: providers.ia_search(HANDLE, p.get('q', '')),
         'ia_item': lambda: providers.ia_item(HANDLE, p['id']),
         'ia_play': lambda: providers.ia_play(HANDLE, p['u'], p.get('t', ''), p.get('id', '')),
@@ -875,8 +896,8 @@ def router(p):
         'gd': lambda: _gd().action(p['do']),
         'gd_browse': lambda: _gd().browse(HANDLE, url, p.get('id', '')),
         'gd_play': lambda: _gd().play(HANDLE, p['id'], p.get('name', '')),
-        'bk_do': backup.backup,
-        'bk_restore': backup.restore,
+        'bk_do': lambda: backup.backup(),
+        'bk_restore': lambda: backup.restore(),
         'bk_auto': lambda: backup.auto_backup(every_days=0),
         'clip_paste': lambda: __import__('resources.lib.clipui', fromlist=['x']).paste_now(),
         'clip_menu': lambda: __import__('resources.lib.clipui', fromlist=['x']).history_menu(),

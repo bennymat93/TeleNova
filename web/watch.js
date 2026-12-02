@@ -3,7 +3,10 @@
 //   PLAY  free official broadcaster live streams (channels_il.json), official YouTube of verified channels,
 //         Internet Archive items whose licenseurl is Public Domain / Creative Commons (or a curated PD collection)
 //   APP   paid services and free apps (Plex, Pluto, Tubi) ONLY when TMDB lists them for Israel; the broadcasters' own
-//         free web VOD; Partner TV+, yes, HOT, Cellcom. An APP row opens the official app / site - it never plays here.
+//         free web VOD; Partner TV+, yes, HOT, Cellcom. An APP row never reaches our player.
+//         6.7.5 (owner rule R3 - nothing leaves the app): inside the app shells an APP row opens the service's own
+//         web player in the shell's in-app "official player" overlay; on the plain web site it is an information row
+//         ("available on X") that says why it does not play here. Never a new window, a new tab or another app.
 //   INFO  provider data (JustWatch via TMDB) with the attribution TMDB's terms ask for.
 // Never: DRM, private APIs (Pluto boot, Partner / yes / HOT / mako internals), the helper Worker as a geo proxy,
 // unofficial re-uploads, password fields. Every data field with verified:false is ignored (watch_services.json).
@@ -67,11 +70,39 @@
     return {intents: sh.intents === true, os: /Android/i.test(ua) ? 'android' : /iPhone|iPad|Macintosh.*Mobile/i.test(ua) ? 'ios' : 'other',
       tv: /\bTV\b|AFT|BRAVIA|GoogleTV/i.test(ua)};
   }
-  function openApp(svc, title, env, opener) {
-    const l = appLinks(svc, title, env || envNow())[0];
-    if (!l) return false;
-    (opener || ((u) => window.open(u, '_blank', 'noopener')))(l.url);
-    return l.kind;
+  // the shell's in-app overlay for a service's own web player (iOS / Mac: TeleNovaNative.official, Android: the
+  // {op: 'official'} message of MainActivity) -> a function, or null on the plain web site
+  function officialBridge(w) {
+    w = w || (typeof window === 'object' ? window : {});
+    const n = w.TeleNovaNative, sh = w.TNShell, a = w.TNAndroid;
+    if (n && typeof n.official === 'function') return (o) => n.official(o);
+    if (sh && typeof sh.official === 'function') return (o) => sh.official(o);
+    if (sh && sh.android === true && a && typeof a.postMessage === 'function') {
+      return (o) => a.postMessage(JSON.stringify({op: 'official', url: o.url, title: o.title, service: o.service}));
+    }
+    return null;
+  }
+  // the https page of a service that the overlay would show ('' = none)
+  function officialUrl(svc, title, env) {
+    const l = appLinks(svc, title, env || envNow()).find((x) => x.kind === 'web');
+    return l && /^https:\/\//.test(l.url) ? l.url : '';
+  }
+  // openApp(svc, title, env, opener): with an `opener` (tests, a caller with its own way) the first link is handed to
+  // it as before. Without one nothing leaves the app (R3): 'official' = shown in the shell's overlay, 'info' = the
+  // plain web site, where the caller shows "available on X"; false = the service has no usable address.
+  function openApp(svc, title, env, opener, win) {
+    if (opener) {
+      const l = appLinks(svc, title, env || envNow())[0];
+      if (!l) return false;
+      opener(l.url);
+      return l.kind;
+    }
+    const url = officialUrl(svc, title, env);
+    if (!url && !appLinks(svc, title, env || envNow()).length) return false;
+    const br = url ? officialBridge(win) : null;
+    if (!br) return 'info';
+    try { br({url, title: String(title || (svc && svc.name) || ''), service: String((svc && svc.key) || '')}); } catch (e) { return 'info'; }
+    return 'official';
   }
 
   // ---- settings
@@ -159,7 +190,7 @@
     return play.concat(apps);
   }
 
-  const api = {FREE_DEFAULT, PD_COLLECTIONS, MAX_CALLS, isOpenLicense, archiveKeep, rankOf, rankRows, isApp, appLinks, openApp, envNow, webOf,
+  const api = {FREE_DEFAULT, PD_COLLECTIONS, MAX_CALLS, isOpenLicense, archiveKeep, rankOf, rankRows, isApp, appLinks, openApp, officialBridge, officialUrl, envNow, webOf,
     parseHint, formatHint, matchProviders, providersFor, enabledServices, availNew, wlParse, wlHas, wlToggle, bcSite, catchupActions, ilLineup};
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   const TN = root.TN;
@@ -171,20 +202,23 @@
       w_watchlist: 'רשימת צפייה משותפת', w_wl_add: '+ לרשימת הצפייה', w_wl_del: '✓ ברשימת הצפייה', w_avail_new: 'חדש: זמין עכשיו ב-%s',
       w_none: 'לא רשום בישראל באף שירות שבחרת', w_il: 'ערוצי ישראל (כמו ב-Partner TV+)', w_paid: 'שירותים בתשלום שיש לי', w_free: 'מקורות חינמיים',
       w_f_live: 'שידורים חיים רשמיים', w_f_yt: 'YouTube רשמי', w_f_ia: 'Internet Archive (נחלת הכלל / CC)', w_bc: 'צפייה באתרי השדרנים',
-      w_nokey: 'צריך מפתח TMDB כדי לדעת איפה כל כותר זמין', w_hint: 'קישורים לאפליקציות ולאתרים הרשמיים בלבד; הסיסמאות נשארות באפליקציות', w_empty: 'הרשימה ריקה',
-      w_tv: 'טלוויזיה', w_phone: 'טלפון', w_where: 'איפה פותחים'},
+      w_nokey: 'צריך מפתח TMDB כדי לדעת איפה כל כותר זמין', w_hint: 'רק השירותים הרשמיים; שום דבר לא נפתח מחוץ לאפליקציה, והסיסמאות נשארות אצל השירותים', w_empty: 'הרשימה ריקה',
+      w_tv: 'טלוויזיה', w_phone: 'טלפון', w_where: 'איפה פותחים',
+      w_avail: 'זמין ב-%s', w_info_why: '%s מתנגן רק באפליקציה או באתר הרשמיים שלו, ולכן לא נפתח מתוך BN Stream בדפדפן. באפליקציית BN Stream הוא נפתח בתוך האפליקציה.'},
     en: {w_title: 'Where to watch', w_attr: 'Availability data: JustWatch via TMDB', w_open: 'Open in %s', w_bcsite: '↗ On the broadcaster\'s site',
       w_watchlist: 'Watchlist across services', w_wl_add: '+ Watchlist', w_wl_del: '✓ On the watchlist', w_avail_new: 'New: now on %s',
       w_none: 'Not listed in Israel on any service you chose', w_il: 'Israeli channels (as on Partner TV+)', w_paid: 'Paid services I have', w_free: 'Free sources',
       w_f_live: 'Official live broadcasts', w_f_yt: 'Official YouTube', w_f_ia: 'Internet Archive (public domain / CC)', w_bc: 'Watch on the broadcasters\' sites',
-      w_nokey: 'A TMDB key is needed to know where each title is available', w_hint: 'Links to the official apps and sites only; passwords stay in those apps', w_empty: 'The list is empty',
-      w_tv: 'TV', w_phone: 'Phone', w_where: 'Open on'},
+      w_nokey: 'A TMDB key is needed to know where each title is available', w_hint: 'Official services only; nothing opens outside the app, and passwords stay with the services', w_empty: 'The list is empty',
+      w_tv: 'TV', w_phone: 'Phone', w_where: 'Open on',
+      w_avail: 'Available on %s', w_info_why: '%s plays only in its own official app or site, so it does not open from BN Stream in a browser. In the BN Stream app it opens inside the app.'},
     ru: {w_title: 'Где смотреть', w_attr: 'Данные о доступности: JustWatch через TMDB', w_open: 'Открыть в %s', w_bcsite: '↗ На сайте вещателя',
       w_watchlist: 'Общий список просмотра', w_wl_add: '+ В список', w_wl_del: '✓ В списке', w_avail_new: 'Новое: теперь в %s',
       w_none: 'В Израиле нет ни в одном выбранном сервисе', w_il: 'Каналы Израиля (как в Partner TV+)', w_paid: 'Мои платные сервисы', w_free: 'Бесплатные источники',
       w_f_live: 'Официальные прямые эфиры', w_f_yt: 'Официальный YouTube', w_f_ia: 'Internet Archive (общественное достояние / CC)', w_bc: 'Смотреть на сайтах вещателей',
-      w_nokey: 'Нужен ключ TMDB, чтобы знать, где доступен каждый фильм', w_hint: 'Только ссылки на официальные приложения и сайты; пароли остаются в них', w_empty: 'Список пуст',
-      w_tv: 'ТВ', w_phone: 'Телефон', w_where: 'Где открывать'},
+      w_nokey: 'Нужен ключ TMDB, чтобы знать, где доступен каждый фильм', w_hint: 'Только официальные сервисы; ничего не открывается вне приложения, пароли остаются у сервисов', w_empty: 'Список пуст',
+      w_tv: 'ТВ', w_phone: 'Телефон', w_where: 'Где открывать',
+      w_avail: 'Доступно в %s', w_info_why: '%s воспроизводится только в своём официальном приложении или на сайте, поэтому из BN Stream в браузере не открывается. В приложении BN Stream он открывается внутри приложения.'},
   });
   const t = TN.t, esc = TN.esc, S = TN.settings;
   let dataP = null;
@@ -196,12 +230,29 @@
   const paidOn = () => S.get('paid_on', ''), freeOn = () => S.get('free_on', FREE_DEFAULT);
   const wl = () => wlParse(S.get('watchlist_x', '[]'));
   const svcName = (s) => s.name;
+  const sayInfo = (name) => { if (typeof TN.toast === 'function') TN.toast(t('w_info_why', name), {ms: 9000}); };
+  // R3: opens in the shell's own overlay, or (plain web) tells where the title is - never a tab, a window or another app
+  function openHere(svc, title) {
+    const how = openApp(svc, title);
+    if (how !== 'official') sayInfo(svcName(svc));
+    return how;
+  }
+  // a site that is not one of the data file's services (a broadcaster's VOD page, a free library): same rule
+  function openSite(url, name, key) {
+    const br = /^https:\/\//.test(url || '') ? officialBridge() : null;
+    if (br) { try { br({url, title: String(name || ''), service: String(key || '')}); return 'official'; } catch (e) { /* the line below */ } }
+    sayInfo(name);
+    return 'info';
+  }
+  const inShell = () => !!officialBridge();
   function appButton(svc, title) {
-    return TN.button('btn ghost', t('w_open', svcName(svc)), () => openApp(svc, title));
+    const b = TN.button('btn ghost' + (inShell() ? '' : ' w-info'), t(inShell() ? 'w_open' : 'w_avail', svcName(svc)), () => openHere(svc, title));
+    if (!inShell()) b.title = t('w_info_why', svcName(svc));
+    return b;
   }
   function attribution(el) { el.insertAdjacentHTML('beforeend', `<p class="hint w-attr">${esc(t('w_attr'))}</p>`); }
 
-  // the title page: watchlist toggle + "where to watch" (APP rows only; nothing here reaches the player)
+  // the title page: watchlist toggle + "where to watch" (APP rows only; nothing here reaches the player or leaves the app)
   TN.addTitleAction(async (acts, info) => {
     if (!info || !info.id) return;
     const type = info.type === 'tv' ? 'tv' : 'movie';
@@ -290,11 +341,11 @@
     il.append(links); view.append(il);
     const bc = document.createElement('div'); bc.className = 'panel'; bc.innerHTML = `<h3>${esc(t('w_bc'))}</h3>`;
     const bcr = document.createElement('div'); bcr.className = 'links w-chips'; bc.append(bcr);
-    for (const b of d.bc_vod || []) { const a = document.createElement('a'); a.className = 'btn ghost'; a.target = '_blank'; a.rel = 'noopener'; a.href = b.web; a.textContent = b.name + ' ' + t('w_bcsite'); bcr.append(a); }
+    for (const b of d.bc_vod || []) bcr.append(TN.button('btn ghost' + (inShell() ? '' : ' w-info'), inShell() ? b.name + ' ' + t('w_bcsite') : t('w_avail', b.name), () => openSite(b.web, b.name, b.key)));
     view.append(bc);
     if (TN.hasTmdbKey && TN.hasTmdbKey()) attribution(view);
   }
   TN.registerPage('watch', render);
-  TN.registerProvider('watch', {kinds: ['service'], data, openApp, appLinks, catchupActions: async (chKey, title) => catchupActions(await data(), chKey, title),
+  TN.registerProvider('watch', {kinds: ['service'], data, openApp: openHere, openSite, inShell, appLinks, catchupActions: async (chKey, title) => catchupActions(await data(), chKey, title),
     rankRows, isApp, archiveKeep});
 })(typeof self === 'object' ? self : this);

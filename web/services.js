@@ -129,7 +129,7 @@
          sv_reset_q: 'ללחוץ שוב כדי לאפס את הגדרות הדפדפן הזה (הרשימות והחיבורים נשארים)', sv_done: 'בוצע', sv_upd_none: 'זו כבר הגרסה האחרונה',
          sv_upd_got: 'נמצאה גרסה חדשה, טוען מחדש...', sv_paste: 'הדבקת קישור', sv_paste_hint: 'קישור t.me, YouTube, Dailymotion, archive.org, קישור וידאו ישיר או magnet',
          sv_paste_btn: 'הדבקה מהלוח', sv_paste_go: 'פתיחה', sv_paste_no: 'הלוח לא זמין כאן; הדביקו בתיבה', sv_paste_unknown: 'לא זוהה קישור שאפשר לפתוח',
-         sv_magnet_need: 'magnet נפתח דרך Real-Debrid: התחברו ל-Real-Debrid למעלה', sv_newtab: 'הקישור נפתח בלשונית חדשה',
+         sv_magnet_need: 'magnet נפתח דרך Real-Debrid: התחברו ל-Real-Debrid למעלה', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, Dailymotion, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
          dv_intro: 'איך האתר מסודר במכשיר הזה.', dv_auto: 'אוטומטי', dv_tv: 'טלוויזיה (שלט / מקלדת)', dv_phone: 'טלפון', dv_desktop: 'מחשב',
          dv_tv_hint: 'בטלוויזיה החצים עוברים בין הכפתורים, Enter בוחר ו-Back חוזר.'},
     en: {sv_backup_btn: 'Full backup / restore / move to another device', sv_quick: 'Quick setup', sv_quick_txt: 'The two accounts worth connecting. One press each - and a confirmation.', sv_q_tg_txt: 'Films and series from your own channels and groups. Press, confirm in the Telegram app - done.',
@@ -171,7 +171,7 @@
          sv_reset_q: 'Press again to reset this browser\'s settings (your lists and connections stay)', sv_done: 'Done', sv_upd_none: 'This is already the latest version',
          sv_upd_got: 'A new version was found, reloading...', sv_paste: 'Paste a link', sv_paste_hint: 'A t.me, YouTube, Dailymotion or archive.org link, a direct video link or a magnet',
          sv_paste_btn: 'Paste from the clipboard', sv_paste_go: 'Open', sv_paste_no: 'The clipboard is not available here; paste into the box', sv_paste_unknown: 'No link that can be opened was found',
-         sv_magnet_need: 'A magnet opens through Real-Debrid: sign in to Real-Debrid above', sv_newtab: 'The link opened in a new tab',
+         sv_magnet_need: 'A magnet opens through Real-Debrid: sign in to Real-Debrid above', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, Dailymotion, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
          dv_intro: 'How the site is laid out on this device.', dv_auto: 'Automatic', dv_tv: 'TV (remote / keyboard)', dv_phone: 'Phone', dv_desktop: 'Computer',
          dv_tv_hint: 'On a TV the arrows move between buttons, Enter chooses and Back goes back.'},
     ru: {sv_backup_btn: 'Полная копия / восстановление / перенос на другое устройство', sv_quick: 'Быстрая настройка', sv_quick_txt: 'Два аккаунта, которые стоит подключить. Одно нажатие и подтверждение.', sv_q_tg_txt: 'Фильмы и сериалы из ваших каналов и групп. Нажмите, подтвердите в приложении Telegram - готово.',
@@ -213,7 +213,7 @@
          sv_reset_q: 'Нажмите ещё раз, чтобы сбросить настройки этого браузера (списки и подключения останутся)', sv_done: 'Готово', sv_upd_none: 'Это уже последняя версия',
          sv_upd_got: 'Найдена новая версия, перезагрузка...', sv_paste: 'Вставить ссылку', sv_paste_hint: 'Ссылка t.me, YouTube, Dailymotion или archive.org, прямая ссылка на видео или magnet',
          sv_paste_btn: 'Вставить из буфера', sv_paste_go: 'Открыть', sv_paste_no: 'Буфер здесь недоступен; вставьте в поле', sv_paste_unknown: 'Не найдено ссылки, которую можно открыть',
-         sv_magnet_need: 'Magnet открывается через Real-Debrid: войдите в Real-Debrid выше', sv_newtab: 'Ссылка открыта в новой вкладке',
+         sv_magnet_need: 'Magnet открывается через Real-Debrid: войдите в Real-Debrid выше', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, Dailymotion, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
          dv_intro: 'Как сайт выглядит на этом устройстве.', dv_auto: 'Автоматически', dv_tv: 'Телевизор (пульт / клавиатура)', dv_phone: 'Телефон', dv_desktop: 'Компьютер',
          dv_tv_hint: 'На телевизоре стрелки переходят между кнопками, Enter выбирает, Back возвращает.'},
   });
@@ -464,7 +464,9 @@
     if (c.kind === 'dailymotion') {
       const D = await TN.provider('dailymotion').catch(() => null) || (await TN.load('hub').catch(() => null), await TN.provider('dailymotion').catch(() => null));
       if (D && D.play) return D.play({id: c.id, title: 'Dailymotion'});
-      window.open(c.url, '_blank', 'noopener'); return say(t('sv_newtab'));
+      const pd = await TN.provider('player').catch(() => null);          // R3: inside our player, never a new tab
+      if (pd && pd.open) return pd.open({embed: {kind: 'dailymotion', id: c.id}, title: 'Dailymotion'});
+      return say(t('sv_noplayer'));
     }
     if (c.kind === 'archive') return TN.openArchive({identifier: c.id, title: c.id});
     if (c.kind === 'media') {
@@ -472,14 +474,15 @@
       let name = c.url.split('/').pop().split(/[?#]/)[0];
       try { name = decodeURIComponent(name); } catch (e) {}
       if (p && p.open) return p.open({url: c.url, title: name});
-      window.open(c.url, '_blank', 'noopener'); return say(t('sv_newtab'));
+      return say(t('sv_noplayer'));
     }
     if (c.kind === 'magnet') {
       const rd = await TN.provider('rd').catch(() => null);
       if (rd && rd.magnet && rd.hasToken && rd.hasToken()) return rd.magnet(c.url);
       return say(t('sv_magnet_need'));
     }
-    if (c.kind === 'web') { window.open(c.url, '_blank', 'noopener'); return say(t('sv_newtab')); }
+    // R3: a page of another site is never opened in a tab / an outside browser; the line says what can be pasted
+    if (c.kind === 'web') return say(t('sv_web_no'));
     say(t('sv_paste_unknown'));
   }
 

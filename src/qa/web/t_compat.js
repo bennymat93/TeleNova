@@ -14,7 +14,7 @@ eq([C.fromMs(1500n), C.fromMs(0n), C.fromMs(undefined)], [1.5, 0, 0], 'engine mi
 
 // 6.1.1: the engine runs without its worker - inside it AC3 / E-AC3 / DTS decoders did not open (DDP5.1 releases stopped)
 { // 6.5.1: the loader asks for at most 1 MiB(+1 after a seek): the /tgstream/ answers (2 MiB cap) are always complete
-  const cs = fs.readFileSync(path.join(WEB, 'compat.js'), 'utf8'), m = /ioLoaderOptions:\s*\{preload:\s*(\d+)\}/.exec(cs);
+  const cs = fs.readFileSync(path.join(WEB, 'compat.js'), 'utf8'), m = /ioLoaderOptions:\s*\{preload:\s*(\d+)[,}]/.exec(cs);
   ok(m && Number(m[1]) <= 1048576, 'compat.js passes ioLoaderOptions.preload <= 1 MiB');
   const CAP = 2 * 1048576, complete = (pre) => pre + 1 <= CAP; // answer length must equal the asked length
   ok(!complete(5242880) && complete(1048576), 'model: the 5 MiB default breaks at the 2 MiB cap, 1 MiB(+1) fits');
@@ -63,6 +63,24 @@ ok(fs.existsSync(path.join(vendor, 'avplayer.js')) && fs.existsSync(path.join(ve
 ok(/vendor\/avplayer-1\.3\.1\/avplayer\.js/.test(fs.readFileSync(path.join(WEB, 'compat.js'), 'utf8')), 'compat.js loads that copy');
 ok(/compat: \{pages: \[\], kinds: \['service'\]\}/.test(fs.readFileSync(path.join(WEB, 'app.js'), 'utf8')), 'the module table knows compat');
 ok(/tryCompat\(/.test(fs.readFileSync(path.join(WEB, 'player.js'), 'utf8')), 'the player falls back to it');
+
+// 6.7.5: the container of the link test -> the extension the engine opens it by
+eq(['mkv', 'webm', 'mp4', 'mov', 'avi', 'ts', 'm2ts', 'mpegps', 'flv', 'ogg', 'mp3', 'flac', 'aac', 'wav', 'asf', 'rm', '', null, 'constructor'].map(C.extOf),
+  ['mkv', 'webm', 'mp4', 'mp4', 'avi', 'ts', 'ts', 'mpg', 'flv', 'ogg', 'mp3', 'flac', 'aac', 'wav', '', '', '', '', ''], 'extOf: every container the engine has, nothing for ASF / RealMedia');
+// 6.7.5: the loader's retries are limited (the default 20 x 1 s held the next link back)
+{ const cs = fs.readFileSync(path.join(WEB, 'compat.js'), 'utf8');
+  const r = /const RETRIES = (\d+);/.exec(cs);
+  ok(r && Number(r[1]) >= 2 && Number(r[1]) <= 6 && /retryCount: RETRIES, retryInterval: 1\}/.test(cs), 'the engine loader retries a few times, not 20');
+  ok(!/emeEnabled|requestMediaKeySystemAccess|MediaKeys|drm/i.test(cs), 'no protected-stream code in compat.js'); }
+// which sound decoders warm() fetches ahead: only the ones no browser has, at the address the engine builds
+{ const urls = C.decoderUrls({audio: ['aac', 'eac3', 'dts', 'eac3', 'truehd']});
+  ok(urls.length === 2 && urls.every((u) => /^https:\/\/cdn\.jsdelivr\.net\/gh\/zhaohappy\/libmedia@1\.3\.1\/dist\/decode\/(eac3|dca)(-simd|-atomic)?\.wasm$/.test(u)), 'decoderUrls: E-AC3 and DTS once each, no AAC, no TrueHD (got ' + urls.join(' ') + ')');
+  eq(C.decoderUrls(null), [], 'no sniff, nothing fetched');
+  const eng = fs.readFileSync(path.join(WEB, 'vendor', 'avplayer-1.3.1', 'avplayer.js'), 'utf8');
+  ok(eng.includes('case 86056:return`${e}/decode/eac3${r}.wasm`') && eng.includes('case 86020:return`${e}/decode/dca${r}.wasm`') && eng.includes('case 86019:return`${e}/decode/ac3${r}.wasm`') &&
+     eng.includes('https://cdn.jsdelivr.net/gh/zhaohappy/libmedia@${"v1.3.1"'), 'the vendored engine builds the same decoder addresses'); }
+ok(typeof globalThis.TNCompat === 'object' && globalThis.TNCompat.unlock === C.unlock, 'self.TNCompat is the same api (unlock for the tap)');
+ok(C.crossOrigin('blob:https://a/1') === false && C.crossOrigin('https://other.example/a.mkv') === true, 'crossOrigin: blob: is readable, another site needs the check');
 
 console.log(fails ? 't_compat FAILED ' + fails + ' of ' + n : 't_compat OK (' + n + ' checks)');
 process.exit(fails ? 1 : 0);

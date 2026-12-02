@@ -5,8 +5,8 @@
 // matches" row on top mixes the exact hits of all providers. "S01E02" / "עונה 1 פרק 2" in the query is parsed and
 // passed on ({season, episode, show}).
 // Providers registered here: tmdb (key-less: Cinemeta through catalog.js), archive, dailymotion (+ live / radio from app.js when
-// WP-7's modules are absent). Dailymotion plays in the site player from Dailymotion's own HLS description; when that does
-// not answer: its embed frame if the page policy allows it, else a link to dailymotion.com (never a dead card).
+// WP-7's modules are absent). 6.7.5: Dailymotion plays INSIDE our own player through Dailymotion's official embedded
+// player (embedplay.js -> player.open({embed})): no stream address is read and nothing opens dailymotion.com.
 // A link pasted into the search box (t.me, YouTube, Dailymotion, archive.org) opens directly.
 (function (TN) {
   if (!TN) return;
@@ -14,19 +14,19 @@
     he: {hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
-      hub_dm_fail: 'הסרטון לא נפתח בנגן של האתר. אפשר לפתוח אותו ב-Dailymotion.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
+      hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
     en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
-      hub_dm_fail: 'The video did not open in the site player. You can open it on Dailymotion.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
+      hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
     ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
-      hub_dm_fail: 'Видео не открылось в плеере сайта. Его можно открыть в Dailymotion.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
+      hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
       hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
   });
@@ -102,7 +102,8 @@
   // ------------------------------------------------------------ providers
   const fmt = (s) => { s = +s || 0; const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return s ? (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0') : ''; };
   const DM_ID = /^[a-zA-Z0-9]{5,12}$/;
-  // Dailymotion's own player description (the address its web player and the Kodi add-on read): the HLS stream of a video
+  // Dailymotion's own player description -> its HLS stream. 6.7.5: NOT used for playing any more (owner rule R2: the
+  // official embedded player only, no stream address); the pure function stays only because t_content.js still checks it.
   function pickDm(j) {
     const q = (j && j.qualities) || {};
     const ok = (x) => x && typeof x.url === 'string' && /^https:\/\//i.test(x.url);
@@ -121,33 +122,22 @@
     return dir.slice(1).some((src) => src === 'https:' || src === '*' || src === 'https://' + host || (src.startsWith('https://*.') && host.endsWith(src.slice(9))));
   }
   const dmPage = (id) => 'https://www.dailymotion.com/video/' + encodeURIComponent(id);
-  async function playDm(v) {
-    if (!DM_ID.test(v.id || '')) return;
+  // ctx = {list, tried}: when the video cannot play here (removed, embedding forbidden) the next result of the list starts
+  async function playDm(v, ctx) {
+    if (!v || !DM_ID.test(v.id || '')) return;
     const hist = {key: 'dm:' + v.id, label: v.title || 'Dailymotion', play: dmPage(v.id), thumb: v.img || ''};
-    const sub = TN.esc([v.owner, fmt(v.secs)].filter(Boolean).join(' · '));
-    const out = `<a class="btn ghost" target="_blank" rel="noopener" href="${TN.esc(dmPage(v.id))}">${TN.esc(TN.t('hub_dm_open'))}</a>`;
-    TN.modal(`<p class="msg" id="hub_dm" role="status">${TN.esc(TN.t('hub_dm_wait'))}</p><h2 dir="auto">${TN.esc(v.title || '')}</h2><div class="links">${out}</div>`);
-    const mine = document.getElementById('hub_dm');
-    let st = null;
+    const list = ctx && Array.isArray(ctx.list) ? ctx.list : null;
+    const tried = (ctx && ctx.tried) || new Set();
+    tried.add(v.id);
+    const nx = list ? list.slice(list.findIndex((x) => x.id === v.id) + 1).find((x) => x && DM_ID.test(x.id || '') && !tried.has(x.id)) : null;
+    const fail = (e) => { if (typeof TN.toast === 'function') TN.toast((e && e.text) || TN.t('hub_dm_fail'), {kind: 'error'}); };
+    const req = {kind: 'dailymotion', id: v.id, title: v.title || 'Dailymotion', sub: [v.owner, fmt(v.secs)].filter(Boolean).join(' · '), poster: v.img || '',
+      resumeKey: hist.key, history: hist, meta: {title: v.title || ''}};
+    if (nx) req.alt = (e) => { if (e && e.text) fail(e); return playDm(nx, {list, tried}); };
     try {
-      const r = await fetch('https://www.dailymotion.com/player/metadata/video/' + encodeURIComponent(v.id), {credentials: 'omit'});
-      if (r.ok) st = pickDm(await r.json());
-    } catch (e) {}
-    if (!mine || !mine.isConnected) return;         // the viewer closed the sheet meanwhile
-    const pl = st ? await TN.provider('player').catch(() => null) : null;
-    if (pl && typeof pl.open === 'function') {
-      return pl.open({url: st.url, mime: st.mime, title: v.title || 'Dailymotion', poster: v.img || '', resumeKey: hist.key, history: hist});
-    }
-    TN.noteHistory(hist);
-    if (frameAllowed('www.dailymotion.com')) {
-      TN.modal(`<div class="player"><iframe src="https://www.dailymotion.com/embed/video/${encodeURIComponent(v.id)}?autoplay=1" ` +
-        `allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="${TN.esc(v.title || 'Dailymotion')}"></iframe></div>` +
-        `<h2 dir="auto">${TN.esc(v.title || '')}</h2><p class="hint" dir="auto">${sub}</p><div class="links">${out}</div>`);
-      return;
-    }
-    mine.textContent = TN.t('hub_dm_fail');
-    const a = mine.parentNode.querySelector('.links a');
-    if (a) { a.className = 'btn'; a.focus(); }
+      if (!self.TNEmbed) await TN.loadScript('embedplay.js');
+      return await self.TNEmbed.open(req);
+    } catch (e) { fail(e); }
   }
   TN.addHistoryHandler((e) => {
     const m = String((e && e.key) || '').match(/^dm:([a-zA-Z0-9]{5,12})$/);
@@ -156,17 +146,20 @@
     return true;
   });
   function parseDm(d) {
-    return ((d && d.list) || []).filter((x) => DM_ID.test(x.id || '')).map((x) => ({id: x.id, title: x.title || '', img: TN.httpsOnly(x.thumbnail_360_url || ''),
+    // R1: a video whose owner forbids the embedded player could not play here - it is not listed
+    return ((d && d.list) || []).filter((x) => DM_ID.test(x.id || '') && x.allow_embed !== false).map((x) => ({id: x.id, title: x.title || '', img: TN.httpsOnly(x.thumbnail_360_url || ''),
       secs: +x.duration || 0, owner: x['owner.screenname'] || ''}));
   }
   TN.registerProvider('dailymotion', {
     kinds: ['search'], label: 'Dailymotion', parse: parseDm, play: playDm, pick: pickDm,
     async search(q, {signal, limit = 20} = {}) {
-      const qs = new URLSearchParams({search: q, fields: 'id,title,thumbnail_360_url,duration,owner.screenname', limit: Math.min(limit, 50),
+      const qs = new URLSearchParams({search: q, fields: 'id,title,thumbnail_360_url,duration,owner.screenname,allow_embed', limit: Math.min(limit, 50),
         sort: 'relevance', family_filter: 'true'});
       const r = await fetch('https://api.dailymotion.com/videos?' + qs, {signal});
       if (!r.ok) return [];
-      return parseDm(await r.json()).map((v) => ({title: v.title, sub: [v.owner, fmt(v.secs)].filter(Boolean).join(' · '), img: v.img, kind: 'wide', open: () => playDm(v)}));
+      const list = parseDm(await r.json());
+      return list.map((v) => ({title: v.title, sub: [v.owner, fmt(v.secs)].filter(Boolean).join(' · '), img: v.img, kind: 'wide', open: () => playDm(v, {list}),
+        embed: {kind: 'dailymotion', id: v.id}}));
     },
   });
   // 5.2.1: the key-less catalogue (Cinemeta) knows English names only, so "פאודה" or "Бригада" found no title at all
@@ -329,7 +322,8 @@
       if (tp && tp.searchLoaded) jobs.push({label: TN.t('hub_topics'), name: 'topics', run: async (o) => {
         const Y = await TN.provider('yt');
         const found = tp.searchAll && Y && Y.ready && Y.ready() ? await tp.searchAll(o.query, {signal: o.signal}) : tp.searchLoaded(o.query);
-        return found.slice(0, 30).map((v) => ({title: v.title, sub: v.channel, img: v.img, kind: 'wide', open: () => Y.play(v)}));
+        const shown = found.slice(0, 30);
+        return shown.map((v) => ({title: v.title, sub: v.channel, img: v.img, kind: 'wide', open: () => Y.play(v, {list: shown}), embed: {kind: 'youtube', id: v.id}}));
       }});
     } catch (e) {}
     const yt = list.find((p) => p.name === 'yt');

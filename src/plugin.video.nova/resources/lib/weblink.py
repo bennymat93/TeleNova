@@ -60,12 +60,14 @@ def open_url(url):
         return False
 
 
-def show(url, title='TeleNova'):
-    """opens the page and shows its address with a QR code (for a phone) until the viewer closes the window"""
+def show(url, title='TeleNova', launch=True, note=''):
+    """opens the page and shows its address with a QR code (for a phone) until the viewer closes the window.
+    6.7.5: launch=False never leaves Kodi - the window only shows the address and the code (used for the
+    "available on <service>" information of a paid / app-only service); note replaces the line above the code."""
     import xbmcgui
     from urllib.parse import quote
     from .common import ui_lang
-    opened = open_url(url)
+    opened = open_url(url) if launch else False
     he, ru = ui_lang() == 'he', ui_lang() == 'ru'
     line = ('הדף נפתח בדפדפן של המכשיר. אפשר גם לסרוק את הקוד בטלפון:' if he else
             'Страница открыта в браузере устройства. Можно также отсканировать код телефоном:' if ru else
@@ -73,6 +75,7 @@ def show(url, title='TeleNova'):
            ('סרקו את הקוד בטלפון, או הקלידו את הכתובת בדפדפן:' if he else
             'Отсканируйте код телефоном или введите адрес в браузере:' if ru else
             'Scan the code with a phone, or type the address in a browser:')
+    line = note or line
 
     class Win(xbmcgui.WindowDialog):
         def __init__(self):

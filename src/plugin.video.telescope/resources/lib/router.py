@@ -1503,6 +1503,40 @@ def _checks_text(stats):
 LAST_EARLY = None
 
 
+def _perf(stage, extra=''):
+    """6.7.5: one [TN-PERF] line in the Kodi log (tnperf.py); never in the way of what it measures"""
+    try:
+        from . import tnperf
+        tnperf.mark(stage, extra)
+    except Exception:
+        pass
+
+
+def _warm(s):
+    """6.7.5 (D3): asks the engine to fetch the first and last chunks of a Telegram row now (answers at once,
+    costs nothing when asked twice). Direct links and Real-Debrid rows have nothing to warm."""
+    try:
+        if not s or s.get('url') or s.get('backend') not in (None, 'tg') or s.get('chat_id') is None:
+            return False
+        rpc.call('warm', chat=s['chat_id'], msg=s['msg_id'], timeout=3)
+        return True
+    except Exception:
+        return False
+
+
+def _tested_rows(job_id, early):
+    """6.7.5 (D1): the list was shown before the link test. When the test has finished by the time a row is
+    pressed, its results are used for the chain (nextlink.merge_tested); otherwise the early rows as they are."""
+    try:
+        st = rpc.call('find_status', job=job_id, timeout=5)
+    except Exception:
+        return early
+    if not st.get('done') or st.get('error'):
+        return early
+    from . import nextlink
+    return nextlink.merge_tested(early, st.get('result') or [])
+
+
 def _wait_job(job_id, title, early=False):
     """early: 6.7.1 - return the matched rows as soon as the service publishes them (before the link test);
     LAST_EARLY then names the job, which goes on testing."""
@@ -1517,16 +1551,18 @@ def _wait_job(job_id, title, early=False):
             if early and not st.get('done') and st.get('partial'):
                 LAST_STATS = st.get('stats') or {}
                 LAST_EARLY = job_id
+                _perf('list_partial', 'rows=%d' % len(st['partial']))
                 return st['partial']
             if st.get('done'):
                 if st.get('error'):
                     raise rpc.RPCError(st['error'])
                 LAST_STATS = st.get('stats') or {}
+                _perf('list_full', 'rows=%d' % len(st.get('result') or []))
                 return st.get('result') or []
             if dlg.iscanceled():
                 rpc.call('find_cancel', job=job_id)
                 return None
-            xbmc.sleep(200)
+            xbmc.sleep(100)         # 6.7.5 (D9): was 200 - the list opens up to 0.1 s sooner
     finally:
         dlg.close()
 
@@ -1537,15 +1573,21 @@ def play(p):
     if p.get('_all'):
         target['all'] = True        # 6.7.3: "show hidden (N)" was pressed - the list without "only good links"
     title = target['title'] or ''
+    _perf('click', 'play')
+    autoplay = common.setting_bool('autoplay', False) and not p.get('select')
     if p.get('type') == 'tv':
         target.update(season=int(p['season']), episode=int(p['episode']), episode_runtime=int(p.get('ert') or 0))
         title = '%s S%02dE%02d' % (title, target['season'], target['episode'])
     try:
         job = rpc.call('find_start', target=target)
-        sources = _wait_job(job, title)
+        # 6.7.5 (D1): the picker opens with the matched rows as soon as the engine has them - the link test goes
+        # on behind it (the rows say "not tested"; a link that fails is followed by the next one, _play_chain).
+        # Auto-play still waits for the test: it needs a tested first row.
+        sources = _wait_job(job, title, early=not autoplay)
     except rpc.RPCError as exc:
         _rpc_fail_play(exc)
         return
+    early_job = job if LAST_EARLY == job else None
     if sources is None:
         return _resolve_fail()
     if not sources:
@@ -1567,10 +1609,10 @@ def play(p):
             why += '\n%s: %s' % (L(30110), asked)
         xbmcgui.Dialog().ok(common.ADDON_NAME, '%s\n%s\n%s' % (L(30078), title, why))
         return _resolve_fail()
-    autoplay = common.setting_bool('autoplay', False) and not p.get('select')
     from . import recommend
     everything = sources
     sources = recommend.only(everything, _hidden_kinds())
+    _warm(next((s for s in sources if s.get('backend') in (None, 'tg') and not s.get('url')), None))
     choice = 0
     if not autoplay or sources[0].get('probe') != 'ok':
         while True:
@@ -1619,6 +1661,11 @@ def play(p):
         common.set_video_info(li, info)
         li.setContentLookup(False)
         return li
+    _perf('picked', 'row=%d of %d' % (choice + 1, len(sources)))
+    if 0 <= choice < len(sources):
+        _warm(sources[choice])
+    if early_job:
+        sources = _tested_rows(early_job, sources)
     _play_chain(sources, choice, want, item)
 
 
@@ -1632,6 +1679,7 @@ class _StartWatch(xbmc.Player):
 
     def onAVStarted(self):
         self.state = 'ok'
+        _perf('av_started')
 
     def onPlayBackError(self):
         self.state = 'error'
@@ -1677,6 +1725,7 @@ def _play_chain(rows, at, want, item, watch_cls=None):
     if not path:
         gave_up(failed)
         return _resolve_fail()
+    _perf('resolved', 'link=%d of %d' % (pos + 1, len(order)))
     watch = None
     if pos + 1 < len(order):
         try:
@@ -1713,6 +1762,12 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         if pos + 1 >= len(order):
             return gave_up([L(30989)])      # the last link of the chain failed inside Kodi too
         grace = STOP_GRACE
+        bad_row = rows[order[pos]]
+        if bad_row.get('backend') == 'rd':      # 6.7.5: its resolved address is not kept for the next press
+            try:
+                rpc.call('rd_forget', cand={'url': bad_row.get('url'), 'rd': bad_row.get('rd')}, timeout=5)
+            except Exception:
+                pass
         note(pos + 2, len(order), L(30989))
         path, pos, failed = nextlink.walk(rows, order, open_row, note, start=pos + 1,
                                           errors=(rpc.RPCError, KeyError, TypeError))
@@ -1800,6 +1855,7 @@ def playrd(p):
         common.notify('%s - %s' % (L(30172), common.scrub(exc)[:80]))
         return _resolve_fail()
     s = dict(s, backend='rd')
+    _perf('click', 'playrd')
     from . import nextlink
     rows = _job_rows(p.get('job'))
     at = nextlink.find(rows, s)
@@ -1831,12 +1887,14 @@ def _resolve_fail():
 
 
 def playtg(p):
+    _perf('click', 'playtg')
     try:
         li = common.make_listitem(p.get('name') or 'Telegram',
                                   path=rpc.stream_url(int(p['chat']), int(p['msg']), p.get('name')))
     except rpc.RPCError as exc:
         return _rpc_fail_play(exc)
     li.setContentLookup(False)
+    _perf('resolved', 'telegram')
     xbmcplugin.setResolvedUrl(HANDLE, True, li)
 
 
@@ -1872,10 +1930,27 @@ def _hub_notice(text, target):
     xbmcplugin.addDirectoryItem(HANDLE, target, li, isFolder=True)
 
 
+HUB_JOB, HUB_PARTIAL = 'TeleScope.hub.job', 'TeleScope.hub.partial'
+
+
+def _hub_state(job, partial):
+    """6.7.5: what the hub listing in progress is, for the add-on that reads it: the search job (for the RPC
+    find_cancel) and whether the rows it got are the untested early ones ('1'), the tested list ('0') or not
+    there yet ('')."""
+    try:
+        win = xbmcgui.Window(10000)
+        win.setProperty(HUB_JOB, str(job or ''))
+        win.setProperty(HUB_PARTIAL, partial)
+    except Exception:
+        pass
+
+
 def hub(p):
     """Non-interactive listing for hubs that read this add-on as a directory (Files.GetDirectory):
     ?mode=hub&q=<free text>                       -> Telegram files for the text (episode text is matched exactly)
     ?mode=hub&type=movie|tv&tmdb=..[&season&episode][&title][&year]  -> verified sources for that exact title
+    6.7.5: &partial=1 with a title -> the matched rows before the link test (plot ends with the line "tested=0",
+    item property tested=0); the job keeps testing, Home-window properties TeleScope.hub.job / .partial say which
     No dialogs are opened; an unavailable service simply yields an empty folder."""
     from .parser import parse as parse_name, find_se, title_part
     from . import matcher
@@ -1906,15 +1981,30 @@ def hub(p):
             job = rpc.call('find_start', target=target, timeout=20)
             deadline = time.time() + (10.5 if target.get('opts') else 75)
             res = []
+            # 6.7.5 (D1 / S7): partial=1 - the matched rows are returned as soon as the engine has them, before
+            # the link test; the job goes on testing (it is NOT cancelled) and a later call without partial=1
+            # gets the tested list from the engine's cache. The caller learns which it got, and the job to cancel
+            # (RPC find_cancel) when it stops waiting, from the Home window: TeleScope.hub.job / .partial.
+            want_partial = p.get('partial') in ('1', 'true')
+            untested = False
+            _hub_state(job, '')
             while time.time() < deadline:
                 st = rpc.call('find_status', job=job, timeout=15)
                 if st.get('done'):
                     res = st.get('result') or []
                     break
-                xbmc.sleep(300)
+                if want_partial and st.get('partial'):
+                    res, untested = st['partial'], True
+                    break
+                xbmc.sleep(100 if want_partial else 300)
             else:
                 rpc.call('find_cancel', job=job, timeout=10)
+            _hub_state(job, '1' if untested else '0')
+            warmed = False
             for s in res:
+                tested = '0' if (untested or s.get('probe') in (None, 'untested')) and s.get('backend') != 'rd' else '1'
+                if not warmed and not untested:
+                    warmed = _warm(s)       # (D3) the first Telegram row of a tested list
                 if s.get('backend') == 'rd':
                     path = url(mode='playrd', s={'url': s.get('url'), 'rd': s.get('rd'), 'file': s.get('file')},
                                name=s.get('file') or '', season=target.get('season'), episode=target.get('episode'),
@@ -1924,8 +2014,12 @@ def hub(p):
                 label = _plain_label(s, title or s.get('file') or '')
                 li = common.make_listitem(label, path=path)
                 li.setProperty('IsPlayable', 'true')
+                li.setProperty('tested', tested)
                 common.set_art(li)
-                common.set_video_info(li, {'title': label, 'plot': '%s\n%s' % (s.get('file') or '', s.get('chat_title') or ''),
+                plot = '%s\n%s' % (s.get('file') or '', s.get('chat_title') or '')
+                if untested or tested == '0':
+                    plot += '\ntested=0'     # the mark a reader of the directory (Files.GetDirectory) can see
+                common.set_video_info(li, {'title': label, 'plot': plot,
                                            'duration': s.get('duration') or 0, 'mediatype': 'video'})
                 xbmcplugin.addDirectoryItem(HANDLE, path, li, isFolder=False)
         else:

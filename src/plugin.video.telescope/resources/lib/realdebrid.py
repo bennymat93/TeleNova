@@ -21,7 +21,7 @@ API = 'https://api.real-debrid.com/rest/1.0'
 OAUTH = 'https://api.real-debrid.com/oauth/v2'
 CLIENT = 'X245A4XAIBGVM'               # RD's client id for open-source apps (documented at api.real-debrid.com)
 TORRENTIO = 'https://torrentio.strem.fun'
-VIDEO = re.compile(r'\.(mkv|mp4|avi|m4v|ts|webm|mov|wmv|mpg|mpeg)$', re.I)
+from .parser import VIDEO_EXT_RX as VIDEO         # 6.7.5: the engine's one list of video extensions
 TRACKERS = ('udp://tracker.opentrackr.org:1337/announce', 'udp://open.stealth.si:80/announce',
             'udp://tracker.torrent.eu.org:451/announce')
 
@@ -377,10 +377,63 @@ class RealDebrid(object):
             return RealDebrid.DEAD_GONE
         return 0
 
+    # 6.7.5 (D6): a link that was resolved a moment ago is not resolved again - pressing the same row twice, or a
+    # hub that lists and then plays, cost a full round of requests each time. Kept in memory only, 5 minutes.
+    RESOLVED_TTL, RESOLVED_MAX = 300, 64
+    POLL = (0.3, 0.3, 0.3, 0.3, 0.5)        # seconds between two looks at a torrent; the last one repeats
+
+    def _resolved_key(self, cand, want):
+        key = self.link_key(cand)
+        if not key:
+            return ''
+        want = want or {}
+        return '%s|%s|%s' % (key, want.get('season'), want.get('episode'))
+
+    def _resolved_get(self, key):
+        hit = self.__dict__.setdefault('_resolved', {}).get(key) if key else None
+        if hit and hit[0] > time.time():
+            return hit[1]
+        if hit:
+            self._resolved.pop(key, None)
+        return None
+
+    def _resolved_put(self, key, url):
+        if not key or not url:
+            return
+        box = self.__dict__.setdefault('_resolved', {})
+        box[key] = (time.time() + self.RESOLVED_TTL, url)
+        if len(box) > self.RESOLVED_MAX:
+            for k in sorted(box, key=lambda k: box[k][0])[:len(box) - self.RESOLVED_MAX]:
+                box.pop(k, None)
+
+    def forget(self, cand):
+        """the player could not play what resolve() gave for this link: the next press resolves it anew"""
+        key = self.link_key(cand or {})
+        box = self.__dict__.setdefault('_resolved', {})
+        gone = [k for k in list(box) if key and k.split('|', 1)[0] == key]
+        for k in gone:
+            box.pop(k, None)
+        return bool(gone)
+
+    @staticmethod
+    def download_host(url):
+        """True when the address is already a file at a debrid service (not the add-on's own host)"""
+        return bool(DEBRID_HOST.search(_host_path(url)[0]))
+
+    def _pause(self, n):
+        time.sleep(self.POLL[min(n, len(self.POLL) - 1)])
+
     def resolve(self, cand, want=None, wait=8.0):
         """A candidate -> a direct HTTPS link Kodi can play. Raises RDError (the caller tries the next source)."""
+        rkey = self._resolved_key(cand, want)
+        known = self._resolved_get(rkey)
+        if known:
+            self.log('rd: link resolved less than %d min ago - used again' % (self.RESOLVED_TTL // 60))
+            return known
         try:
-            return self._resolve(cand, want, wait)
+            url = self._resolve(cand, want, wait)
+            self._resolved_put(rkey, url)
+            return url
         except RDError as exc:
             keep, key = self.dead_for(str(exc)), self.link_key(cand)
             if keep and key:
@@ -388,12 +441,12 @@ class RealDebrid(object):
                 self.log('rd: link remembered as unplayable for %d h: %s' % (keep // 3600, str(exc)[:40]))
             raise
 
-    def _tiny(self, url, loc, cand, headers=None):
+    def _tiny(self, url, loc, cand, headers=None, limit=4):
         """6.7.2: the file the link leads to is a few MB where a film was promised (a stand-in video). Asked with
         one HEAD (4 s); no answer = not known = fine."""
         try:
             if headers is None:
-                h = self.http.head(loc, allow_redirects=True, timeout=4)
+                h = self.http.head(loc, allow_redirects=True, timeout=limit)
                 headers, loc = h.headers, getattr(h, 'url', None) or loc
             size = int((headers or {}).get('Content-Length') or 0)
         except Exception:
@@ -414,7 +467,13 @@ class RealDebrid(object):
             if loc.startswith('http') and placeholder_why(url, loc):
                 raise RDError('placeholder video (%s)' % ('infringing' if 'infring' in loc.lower() else 'add-on'))
             if r.status_code in (301, 302, 303, 307, 308) and loc.startswith('http') and 'failed' not in loc.lower():
-                if self._tiny(url, loc, cand):
+                # 6.7.5 (D6): the size question (one HEAD). At a debrid service's own file its only use is "a few MB
+                # where the list promised a film" - so with no promised size it is not asked at all, and with one
+                # it gets 1.5 s instead of 4 (no answer = not known = fine, as before)
+                at_debrid = self.download_host(loc)
+                if at_debrid and int(cand.get('size') or 0) <= 200 * MB:
+                    return loc
+                if self._tiny(url, loc, cand, limit=1.5 if at_debrid else 4):
                     raise RDError('placeholder video (tiny file)')
                 return loc
             if 'infring' in loc.lower():
@@ -444,8 +503,10 @@ class RealDebrid(object):
             try:
                 info = self.api('GET', '/torrents/info/%s' % tid)
                 end = time.time() + 4
+                n = 0
                 while info.get('status') == 'magnet_conversion' and time.time() < end:
-                    time.sleep(0.5)
+                    self._pause(n)                # 6.7.5: 0.3 s (was 0.5)
+                    n += 1
                     info = self.api('GET', '/torrents/info/%s' % tid)
                 files = [(f['id'], f.get('path'), f.get('bytes') or 0) for f in info.get('files') or []]
                 idx = ref.get('idx')
@@ -457,13 +518,15 @@ class RealDebrid(object):
                     raise RDError('no video in torrent')
                 self.api('POST', '/torrents/selectFiles/%s' % tid, {'files': str(chosen[0])})
                 end = time.time() + wait
+                n = 0
                 while True:
                     info = self.api('GET', '/torrents/info/%s' % tid)
                     if info.get('status') == 'downloaded' and info.get('links'):
                         return self.unrestrict(info['links'][0])
                     if info.get('status') in ('error', 'magnet_error', 'virus', 'dead') or time.time() > end:
                         raise RDError('not cached at Real-Debrid')
-                    time.sleep(0.7)
+                    self._pause(n)                # 6.7.5: a cached torrent is ready within a second - 0.3 s (was 0.7)
+                    n += 1
             except Exception:
                 try:                              # nothing half-added stays in the account
                     if not (info.get('status') == 'downloaded'):

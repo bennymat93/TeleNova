@@ -131,10 +131,19 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   ok(/let up = netUp\(\);/.test(pj) && /if \(!up\) \{ text = t\('pl_err_net'\); sub = ''; errCard\(kind, text, sub, at\); return; \}\s*if \(canSwitch\(\)\) \{/.test(pj) && /await switchLink\('failed', keep\)/.test(pj), 'player.js: a failed link moves on inside the player (not while offline)');
   ok(/netDoubt\(\{code: info\.code, hls: info\.hls, probe\}\) && o\.links && typeof o\.links\.online === 'function'/.test(pj) && /online: \(\) => netReach\(\),/.test(sj), 'a link that did not answer is blamed only when the internet is there');
   ok(/const at = pos0 > 0 \? pos0 : keepAt\(\{started: s\.started, pos: 0, want: wantAt\(\), zero: s\.zeroAsk\}\);/.test(pj), 'player.js: a link that failed before it started keeps the position it was asked for (engine, Retry)');
-  ok(/subsUnbind\(\);.*\s*dropCompat\(\);\s*if \(s\.hls\) \{ try \{ s\.hls\.destroy\(\)/.test(pj) && /s\.aiAgain = b === 'ai';\s*s\.subsInit = false;/.test(pj), 'player.js: the subtitles of the file end with it and the next link looks for its own');
+  ok(/subsUnbind\(\);.*\s*dropCompat\(\); dropEmbed\(\);\s*if \(s\.hls\) \{ try \{ s\.hls\.destroy\(\)/.test(pj) && /s\.aiAgain = b === 'ai';\s*s\.subsInit = false;/.test(pj), 'player.js: the subtitles of the file end with it and the next link looks for its own');
   ok(/showCard\(\{kind: 'switch', text: t\('pl_next_try'\), buttons: \[\{label: t\('pl_cancel'\), pri: true, act: cancelSwitch\}\]\}\)/.test(pj), 'player.js: the move can be cancelled');
   ok(/if \(s\.cardKind === 'switch'\) \{ cancelSwitch\(\); return; \}/.test(pj), 'player.js: Back cancels the move');
   ok(/if \(phCheck\(\)\) return;/.test(pj) && /on\(v, 'ended', \(\) => \{\s*if \(!alive\(\) \|\| s\.switching\) return;/.test(pj), 'player.js: a stand-in video never leaves a resume point or a watched mark');
+  // 6.7.5: the same single way on for the new cases - a check that ran alongside (o.pre), an embedded player that gave
+  // up, a link whose host the engine cannot read; the next link may be a file, a Telegram file or an embedded video
+  ok(/function preBad\(why\) \{[\s\S]{0,900}?switchLink\(why, at\)\.then\(/.test(pj), 'player.js: o.pre "bad" moves on through switchLink');
+  ok(/if \(kind === 'embed' && netUp\(\) && canSwitch\(\)\) \{[\s\S]{0,300}?await switchLink\('failed', keep\)/.test(pj), 'player.js: a failed embedded player moves on through switchLink');
+  ok(/if \(!nx \|\| !\(nx\.url \|\| nx\.tg \|\| nx\.embed\)\)/.test(pj) && /setProbe\(nx\.probe\);/.test(pj) && /o\.embed = nx\.embed \|\| null; o\.probe = nx\.probe \|\| null; o\.pre = nx\.pre \|\| null;/.test(pj),
+    'player.js: the next link brings its own kind, link test and running check');
+  ok(/s\.linkGen\+\+;[^\n]*\n\s*perfMark\('switch', why\);\s*subsUnbind\(\);/.test(pj), 'player.js: a move ends the checks of the link it leaves (linkGen) before anything else');
+  eq([P.keepAt({started: false, pos: 0, want: 600}), P.pickEngine({vd: {play: 'no', why: 'video'}, url: 'https://h/a.mkv', compat: true, cors: false})], [600, ['none']],
+    'a link that never started keeps the position asked for; a "no" on a host without CORS has no engine (the next link)');
   // the short AI jobs of the catalogue (plots) and of the Telegram search (naming a film) ask for the fast model
   const cj = fs.readFileSync(path.join(WEB, 'catalog.js'), 'utf8'), tj = fs.readFileSync(path.join(WEB, 'tgsearch.js'), 'utf8');
   const aiCalls = (src) => src.split('\n').filter((l) => /A\.(?:text|translateLines)\(/.test(l));

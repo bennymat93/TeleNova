@@ -85,9 +85,51 @@ Provider shapes (all methods async, all optional except where the kind needs the
 | WP-8 | `yt.js`, `topics.js`, `hub.js` | yt: `youtube`; topics: `topics`; hub: `hub`, `search` | yt: `search`, `source`; hub: `search` (e.g. dailymotion) |
 | WP-9 | `services.js`, `library.js`, `backup.js`, `gdrive.js`, `help.js`, `status.js` | services: `services`, `device`; `library`; `backup`; `gdrive`; `help`; `status` | gdrive: `service` |
 | WP-10 | `worker/` | | reads `TN.settings.helper()` |
+| 6.7.5 | `perf.js` (loaded by index.html, not a module) | | `self.TNPerf`: start timing, see below |
+| 6.7.5 | `embedplay.js` | | `window.TNEmbed`: the official YouTube / Dailymotion embedded players behind the player's own controls (no stream extraction) |
+| 6.7.5 | `nativeplay.js` | | `service` (`nativeplay`), `self.TNNPlay`: the app shells' player bridge; inert until an app ships `TeleNovaNative.player` (v >= 1) |
 
 Main menu (Kodi root order): hub, searchhist, movies, tv, live, radio, telegram, history, favs, library, users, services,
 backup, gdrive, status, help, device, settings, bn (Download Kodi), about. Page keys with no module are "coming soon".
 
 Sync schema: new synced fields (resume points, provider toggles, pins) need `syncdoc.js` + `syncdoc.py` together - ask WP-0.
 Until then `providers_off` and `device` are this browser's settings only.
+
+## 6.7.5: start timing, embeds, "everything plays inside the app"
+
+**`self.TNPerf` (perf.js).** One record per press on Play, each stage with the milliseconds since the click. Every caller
+guards it: `const P = self.TNPerf; P && P.mark('src_set');`
+
+| Call | What it does |
+|---|---|
+| `begin(kind, meta)` -> id | `kind`: `link`, `tg`, `hls`, `live`, `rd`, `embed`. `meta`: `{title, host, from}`. Records `click`. An open record is closed as `switched`. |
+| `mark(stage, extra?)` | The first time of a stage wins; unknown stages are kept. `extra`: a short word, or `{x, n, host, id}`. With `id` (what `begin` returned) a mark of an older start is dropped. A stage up to 30 s after `end('playing')` joins that record. |
+| `end(outcome)` | `playing`, `error`, `closed`, `switched`. Writes the record. |
+| `current()`, `last(n)`, `summary(rec)`, `text(rec)`, `clear()` | `summary` -> `{total, linkReady, engineReady, firstFrame, steps, slowest}`; `last()` = the newest record, `last(n)` = a list, newest first. |
+| `make({now, wall, load, save})` | A separate instance with an injected clock and storage (Node tests). |
+
+- Stages: `click`, `pre`, `rd`, `module`, `open`, `tg_source`, `tg_part0`, `sniff`, `link_ready`, `engine_pick`, `engine_ready`,
+  `src_set`, `manifest`, `metadata`, `first_frame`, `playing`, `resume_seek`, `subs_start`, `switch`, `error`.
+- Kept: the last 20 records in this browser (`pl_perf`). Never kept: addresses, tokens, Telegram ids. An address given as
+  `host` or as a note is cut down to its host name; long opaque strings and long numbers are dropped.
+- Views: the player's own panel (setting `player_debug` or `#pldebug=1`), and "Start timing" with Copy on the System
+  status page.
+- Live channels mark their stages in `openChannel` (app.js) and in the channel sheet of `iptv.js`.
+
+**`window.TNEmbed` (embedplay.js)** - contract: `can(urlOrItem)` -> `{kind: 'youtube' | 'dailymotion', id}` or `null`;
+`create(kind, id, hostEl, {start, muted, lang})` -> Promise of an engine with `el, play, pause, seek, time, duration,
+paused, setRate, rates, setVolume, mute, qualities, setQuality, captions, on(evt, fn), destroy`. The player hosts it in
+place of the `<video>`: `player.open({embed: {kind, id}, title})`. The trailer of a title opens this way (app.js
+`openTrailer`), with the plain frame in a sheet as the fallback.
+
+**Everything plays inside the app (rule).** No module opens something to play in a new window, another site or another
+app: no `window.open`, no `target="_blank"`, no `location` change, no `vlc://` / `intent://` link. A result that
+nothing on this device can play says why (an information line, "copy the address"); a paid service is an information
+line on the web and the in-app official player inside the app shells. `src/qa/web/t_noexternal.js` scans `web/*.js`
+and fails on a new use; what is not playback (sign-in windows, setup pages of a key, TMDb / IMDb pages, the Kodi
+download) is listed there, one entry per use with its reason.
+
+**`nativeplay.js`.** `supported()` is true only with `TeleNovaNative.player.v >= 1`. `caps()`, `takes(caps, container)`,
+`attach(v, url, opts)` -> the handle shape of `compat.attach` with `engine: 'nshell'` (the same patched `<video>`
+properties and events). `tgInfo(key)` / `tgRead(key, start, end, {b64: true} | {push: url})` hand Telegram bytes to the
+shell (`push` only to 127.0.0.1 / localhost). The bridge's times are in seconds; the events are listed at the top of the file.

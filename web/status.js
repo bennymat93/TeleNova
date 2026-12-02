@@ -55,7 +55,10 @@
          st_hist: 'היסטוריה', st_users: 'משתמשים', st_need_key: 'צריך מפתח TMDb', st_fix: 'הגדרה', st_services: 'שירותים וחיבורים',
          st_speed: 'בדיקת מהירות', st_speed_go: 'התחלת הבדיקה', st_speed_stop: 'עצירה', st_speed_hint: 'זמן תגובה, ג\'יטר, הורדה והעלאה מול Cloudflare. הבדיקה מורידה עד 50MB.',
          st_ping: 'זמן תגובה', st_jitter: 'ג\'יטר', st_down: 'הורדה', st_up: 'העלאה', st_ms: '%s ms', st_mbps: '%s Mbps', st_speed_fail: 'אין חיבור לאינטרנט או שהבדיקה נכשלה',
-         st_v_ok: 'מתאים', st_v_weak: 'גבולי', st_v_no: 'לא מספיק', st_u_sd: 'SD / רדיו', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'טלוויזיה חיה'},
+         st_v_ok: 'מתאים', st_v_weak: 'גבולי', st_v_no: 'לא מספיק', st_u_sd: 'SD / רדיו', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'טלוויזיה חיה',
+         st_perf: 'זמני פתיחה', st_perf_hint: 'כמה זמן עבר מהלחיצה על ניגון ועד התמונה, שלב אחרי שלב, ב-20 ההפעלות האחרונות במכשיר הזה. נשמר רק שם השרת, בלי כתובות ובלי מפתחות.',
+         st_perf_copy: 'העתקה', st_perf_clear: 'ניקוי', st_perf_none: 'עדיין אין מדידות. נגן משהו וחזור לכאן.', st_perf_total: 'עד התמונה: %s', st_perf_slow: 'השלב האיטי: %s (%s)',
+         st_perf_out_playing: 'מתנגן', st_perf_out_error: 'נכשל', st_perf_out_closed: 'נסגר', st_perf_out_switched: 'עבר לקישור אחר'},
     en: {st_g_app: 'The app', st_g_conn: 'Connections', st_g_svc: 'Services', st_g_content: 'Content', st_ver: 'Version', st_ver_same: 'Up to date (%s)', st_ver_new: 'A new version is out: %s',
          st_ver_unknown: '%s (could not check against the server)', st_update: 'Update now', st_sw: 'Offline cache', st_sw_on: 'Active - the site opens without a network too', st_sw_off: 'Not active (needs https)',
          st_store: 'Browser storage', st_store_of: '%s of %s', st_net: 'Internet', st_online: 'Online (%s ms)', st_offline: 'Offline', st_tg: 'Telegram',
@@ -68,7 +71,10 @@
          st_hist: 'History', st_users: 'Users', st_need_key: 'Needs a TMDb key', st_fix: 'Set up', st_services: 'Services and connections',
          st_speed: 'Speed test', st_speed_go: 'Start the test', st_speed_stop: 'Stop', st_speed_hint: 'Latency, jitter, download and upload against Cloudflare. The test downloads up to 50 MB.',
          st_ping: 'Latency', st_jitter: 'Jitter', st_down: 'Download', st_up: 'Upload', st_ms: '%s ms', st_mbps: '%s Mbps', st_speed_fail: 'No internet connection or the test failed',
-         st_v_ok: 'good', st_v_weak: 'borderline', st_v_no: 'not enough', st_u_sd: 'SD / radio', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'Live TV'},
+         st_v_ok: 'good', st_v_weak: 'borderline', st_v_no: 'not enough', st_u_sd: 'SD / radio', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'Live TV',
+         st_perf: 'Start timing', st_perf_hint: 'How long it took from the press on Play to the picture, stage by stage, for the last 20 starts on this device. Only the host name is kept: no addresses, no keys.',
+         st_perf_copy: 'Copy', st_perf_clear: 'Clear', st_perf_none: 'Nothing measured yet. Play something and come back.', st_perf_total: 'To the picture: %s', st_perf_slow: 'Slowest stage: %s (%s)',
+         st_perf_out_playing: 'playing', st_perf_out_error: 'failed', st_perf_out_closed: 'closed', st_perf_out_switched: 'moved to another link'},
     ru: {st_g_app: 'Приложение', st_g_conn: 'Подключения', st_g_svc: 'Сервисы', st_g_content: 'Контент', st_ver: 'Версия', st_ver_same: 'Актуальная (%s)', st_ver_new: 'Вышла новая версия: %s',
          st_ver_unknown: '%s (не удалось сверить с сервером)', st_update: 'Обновить сейчас', st_sw: 'Офлайн-кэш', st_sw_on: 'Активен - сайт открывается и без сети', st_sw_off: 'Не активен (нужен https)',
          st_store: 'Хранилище браузера', st_store_of: '%s из %s', st_net: 'Интернет', st_online: 'В сети (%s мс)', st_offline: 'Нет сети', st_tg: 'Telegram',
@@ -81,7 +87,10 @@
          st_hist: 'История', st_users: 'Пользователи', st_need_key: 'Нужен ключ TMDb', st_fix: 'Настроить', st_services: 'Сервисы и подключения',
          st_speed: 'Тест скорости', st_speed_go: 'Начать тест', st_speed_stop: 'Стоп', st_speed_hint: 'Задержка, джиттер, загрузка и отдача через Cloudflare. Тест скачивает до 50 МБ.',
          st_ping: 'Задержка', st_jitter: 'Джиттер', st_down: 'Загрузка', st_up: 'Отдача', st_ms: '%s мс', st_mbps: '%s Мбит/с', st_speed_fail: 'Нет интернета или тест не удался',
-         st_v_ok: 'подходит', st_v_weak: 'на грани', st_v_no: 'недостаточно', st_u_sd: 'SD / радио', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'Прямой эфир'},
+         st_v_ok: 'подходит', st_v_weak: 'на грани', st_v_no: 'недостаточно', st_u_sd: 'SD / радио', st_u_hd: 'HD (720p)', st_u_fhd: 'Full HD (1080p)', st_u_uhd: '4K', st_u_live: 'Прямой эфир',
+         st_perf: 'Время запуска', st_perf_hint: 'Сколько прошло от нажатия «Воспроизвести» до картинки, по этапам, для последних 20 запусков на этом устройстве. Сохраняется только имя сервера: без адресов и ключей.',
+         st_perf_copy: 'Копировать', st_perf_clear: 'Очистить', st_perf_none: 'Замеров пока нет. Включите что-нибудь и вернитесь сюда.', st_perf_total: 'До картинки: %s', st_perf_slow: 'Самый долгий этап: %s (%s)',
+         st_perf_out_playing: 'играет', st_perf_out_error: 'ошибка', st_perf_out_closed: 'закрыто', st_perf_out_switched: 'переход на другую ссылку'},
   });
   const t = TN.t, S = TN.settings;
   const sval = (k) => String(S.get(k, '') || '').trim();
@@ -362,6 +371,39 @@
     });
     sp.append(el('h2', '', t('st_speed')), el('p', 'hint', t('st_speed_hint')), go, bar, grid, uses, msg);
     view.append(sp);
+    // ---------------- 6.7.5: start timing (perf.js): the last starts, stage by stage, with Copy for a report
+    const PF = root.TNPerf;
+    if (PF && PF.last) {
+      const pp = el('div', 'panel settings'); pp.style.marginTop = '18px'; pp.style.maxWidth = '760px'; pp.id = 'st_perf';
+      const body = el('div', 'st_list');
+      const fmt = (n) => (n == null ? '–' : n >= 10000 ? (n / 1000).toFixed(1) + ' s' : t('st_ms', Math.round(n)));
+      const report = () => ['BN Stream Web ' + TN.version + ' | ' + (TN.shell ? TN.shell() : '') + ' | ' + new Date().toISOString().slice(0, 16).replace('T', ' ')]
+        .concat(PF.last(20).map((r) => PF.text(r))).join('\n\n');
+      const draw = () => {
+        body.textContent = '';
+        const recs = PF.last(20);
+        if (!recs.length) { body.append(el('p', 'hint', t('st_perf_none'))); return; }
+        for (const r of recs) {
+          const s = PF.summary(r), row = el('details', 'panel');
+          const head = el('summary');
+          head.style.cursor = 'pointer';
+          const name = el('b', '', [r.kind, r.host || '', r.title || ''].filter(Boolean).join(' · '));
+          name.dir = 'auto';
+          const tag = el('span', 'tag' + (r.out === 'playing' ? '' : r.out === 'error' ? ' st_bad' : ' st_dim'), t('st_perf_out_' + (r.out || 'closed')));
+          head.append(name, ' ', tag, ' ', el('span', 'hint', t('st_perf_total', fmt(s.total)) + (s.slowest ? ' · ' + t('st_perf_slow', s.slowest.stage, fmt(s.slowest.took)) : '')));
+          const pre = el('pre', '', PF.text(r));
+          pre.dir = 'ltr'; pre.style.cssText = 'overflow:auto;text-align:left;font-size:12px;margin:8px 0 0;white-space:pre';
+          row.append(head, pre);
+          body.append(row);
+        }
+      };
+      const pacts = el('div', 'links');
+      pacts.append(TN.button('btn', t('st_perf_copy'), () => { if (TN.copy) TN.copy(report()); }),
+        TN.button('btn ghost', t('st_perf_clear'), () => { if (PF.clear) PF.clear(); draw(); }));
+      pp.append(el('h2', '', t('st_perf')), el('p', 'hint', t('st_perf_hint')), pacts, body);
+      view.append(pp);
+      draw();
+    }
     if (TN.params(arg).speed) go.click();
     await Promise.all(jobs);
   }

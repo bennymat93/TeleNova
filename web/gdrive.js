@@ -74,8 +74,8 @@
          gd_popup: 'הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר, או בחרו "כניסה באותה לשונית".', gd_bad_client: 'זה לא נראה כמו מזהה לקוח של Google',
          gd_acc: 'מחובר: %s', gd_space: '%s מתוך %s בשימוש', gd_keep: 'גיבויים לשמור', gd_auto: 'גיבוי שבועי אוטומטי', gd_auto_hint: 'כשעמוד זה נפתח ואתם מחוברים, נוצר גיבוי אם האחרון בן יותר משבוע (דפדפן לא רץ ברקע).',
          gd_on: 'פעיל', gd_off: 'כבוי', gd_sync: 'סנכרון עכשיו', gd_synced: 'סונכרנו %s מועדפים ו-%s פריטי היסטוריה', gd_sync_hint: 'ממזג את המועדפים וההיסטוריה של המשתמש הפעיל עם התיקייה "BN Stream/Sync".',
-         gd_upload: 'העלאת סרטון', gd_uploading: 'מעלה... %s%', gd_up: 'תיקייה למעלה', gd_play: 'נגן', gd_loading: 'טוען את הסרטון... %s%', gd_open_drive: 'פתיחה ב-Google Drive', gd_download: 'הורדה',
-         gd_too_big: 'הדפדפן הזה לא יכול להזרים את הקובץ (אין Service Worker) והוא גדול מדי לטעינה מלאה. אפשר לפתוח אותו ב-Google Drive.',
+         gd_upload: 'העלאת סרטון', gd_uploading: 'מעלה... %s%', gd_up: 'תיקייה למעלה', gd_play: 'נגן', gd_loading: 'טוען את הסרטון... %s%', gd_open_drive: 'פתיחה ב-Google Drive', gd_copy_link: 'העתקת הקישור ב-Drive', gd_copied: 'הקישור הועתק', gd_no_play: 'הנגן לא נטען או שגודל הקובץ לא ידוע. נסו שוב.', gd_download: 'הורדה',
+         gd_too_big: 'הדפדפן הזה לא יכול להזרים את הקובץ (אין Service Worker) והוא גדול מדי לטעינה מלאה. אפשר להעתיק את הקישור שלו ב-Drive.',
          gd_expired: 'החיבור ל-Google פג (הוא תקף לשעה). התחברו שוב.', gd_closed: 'חלון הכניסה נסגר', gd_denied: 'הכניסה לא אושרה',
          gd_only_own: 'Google מציג לאתר רק קבצים שהאתר (או Kodi מאותו פרויקט) העלה. העלו סרטון מכאן כדי לנגן אותו בכל מכשיר.'},
     en: {gd_s1: 'Google Cloud Console > APIs & Services > Library: enable the Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, type: Web application (not Desktop app).', gd_s3: 'Add the JavaScript origin and the redirect URI above exactly as shown (use the copy buttons).', gd_s4: 'Save, copy the Client ID and paste it here.', gd_mismatch: 'The error redirect_uri_mismatch means the client is not a Web application client (for example the Kodi Desktop client) or the redirect URI was not added to it.',
@@ -88,8 +88,8 @@
          gd_popup: 'The browser blocked the sign-in window. Allow pop-ups for this site, or choose "Sign in in this tab".', gd_bad_client: 'This does not look like a Google client id',
          gd_acc: 'Signed in: %s', gd_space: '%s of %s used', gd_keep: 'Backups to keep', gd_auto: 'Automatic weekly backup', gd_auto_hint: 'When this page opens and you are signed in, a backup is made if the last one is older than a week (a browser does not run in the background).',
          gd_on: 'On', gd_off: 'Off', gd_sync: 'Sync now', gd_synced: 'Synced %s favourites and %s history items', gd_sync_hint: 'Merges the active user\'s favourites and history with the "BN Stream/Sync" folder.',
-         gd_upload: 'Upload a video', gd_uploading: 'Uploading... %s%', gd_up: 'Up one folder', gd_play: 'Play', gd_loading: 'Loading the video... %s%', gd_open_drive: 'Open in Google Drive', gd_download: 'Download',
-         gd_too_big: 'This browser cannot stream the file (no service worker) and it is too large to load whole. It can be opened in Google Drive.',
+         gd_upload: 'Upload a video', gd_uploading: 'Uploading... %s%', gd_up: 'Up one folder', gd_play: 'Play', gd_loading: 'Loading the video... %s%', gd_open_drive: 'Open in Google Drive', gd_copy_link: 'Copy the Drive link', gd_copied: 'Link copied', gd_no_play: 'The player did not load, or the file size is unknown. Try again.', gd_download: 'Download',
+         gd_too_big: 'This browser cannot stream the file (no service worker) and it is too large to load whole. Its Drive link can be copied.',
          gd_expired: 'The Google sign-in expired (it lasts one hour). Sign in again.', gd_closed: 'The sign-in window was closed', gd_denied: 'The sign-in was not approved',
          gd_only_own: 'Google shows the site only the files the site (or Kodi from the same project) uploaded. Upload a video here to play it on any device.'},
     ru: {gd_s1: 'Google Cloud Console > APIs & Services > Library: включите Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, тип: Web application (не Desktop app).', gd_s3: 'Добавьте JavaScript origin и redirect URI, указанные выше, точно как есть (кнопки копирования).', gd_s4: 'Сохраните, скопируйте Client ID и вставьте его сюда.', gd_mismatch: 'Ошибка redirect_uri_mismatch означает, что клиент не типа Web application (например, Desktop-клиент Kodi) или в нём не добавлен redirect URI.',
@@ -102,8 +102,8 @@
          gd_popup: 'Браузер заблокировал окно входа. Разрешите всплывающие окна или выберите «Войти в этой вкладке».', gd_bad_client: 'Это не похоже на идентификатор клиента Google',
          gd_acc: 'Вход выполнен: %s', gd_space: 'Занято %s из %s', gd_keep: 'Сколько копий хранить', gd_auto: 'Автоматическая еженедельная копия', gd_auto_hint: 'Когда эта страница открыта и вход выполнен, копия создаётся, если последней больше недели (браузер не работает в фоне).',
          gd_on: 'Вкл', gd_off: 'Выкл', gd_sync: 'Синхронизировать', gd_synced: 'Синхронизировано: избранное — %s, история — %s', gd_sync_hint: 'Объединяет избранное и историю активного пользователя с папкой «BN Stream/Sync».',
-         gd_upload: 'Загрузить видео', gd_uploading: 'Загрузка... %s%', gd_up: 'На папку выше', gd_play: 'Смотреть', gd_loading: 'Загрузка видео... %s%', gd_open_drive: 'Открыть в Google Drive', gd_download: 'Скачать',
-         gd_too_big: 'Этот браузер не может передавать файл потоком (нет service worker), а для полной загрузки он слишком велик. Его можно открыть в Google Drive.',
+         gd_upload: 'Загрузить видео', gd_uploading: 'Загрузка... %s%', gd_up: 'На папку выше', gd_play: 'Смотреть', gd_loading: 'Загрузка видео... %s%', gd_open_drive: 'Открыть в Google Drive', gd_copy_link: 'Скопировать ссылку Drive', gd_copied: 'Ссылка скопирована', gd_no_play: 'Плеер не загрузился или размер файла неизвестен. Попробуйте ещё раз.', gd_download: 'Скачать',
+         gd_too_big: 'Этот браузер не может передавать файл потоком (нет service worker), а для полной загрузки он слишком велик. Можно скопировать его ссылку Drive.',
          gd_expired: 'Вход в Google истёк (он действует один час). Войдите снова.', gd_closed: 'Окно входа закрыто', gd_denied: 'Вход не подтверждён',
          gd_only_own: 'Google показывает сайту только файлы, загруженные сайтом (или Kodi из того же проекта). Загрузите видео отсюда, чтобы смотреть его на любом устройстве.'},
   });
@@ -111,6 +111,11 @@
   const client = () => pickClient(S.get('gdrive_web_client', ''));
   const redirectUri = () => new URL('gdrive_cb.html', location.href.split('#')[0].split('?')[0]).href;
   const fail = (code, msg) => Object.assign(new Error(msg || code), {code});
+  // R3: a Drive file is never opened in another tab; its address can be copied instead
+  const copyBtn = (cls, link) => TN.button(cls, t('gd_copy_link'), async (e) => {
+    const u = TN.httpsOnly(link) || '';
+    try { await navigator.clipboard.writeText(u); if (e && e.target) e.target.textContent = t('gd_copied'); } catch (er) { window.prompt(t('gd_copy_link'), u); }
+  });
   let tok = null;                                    // {token, until}
   function loadTok() {
     try { const s = JSON.parse(sessionStorage.getItem('tn_gd') || 'null'); tok = s && s.token && s.until > Date.now() ? {token: String(s.token), until: Number(s.until)} : null; } catch (e) { tok = null; }
@@ -254,7 +259,7 @@
     say = say || (() => {});
     const size = Number(f.size) || 0, mime = mimeOf(f);
     const pl = await TN.provider('player').catch(() => null);
-    if (!pl || !pl.open || !size) { if (f.webViewLink) window.open(TN.httpsOnly(f.webViewLink), '_blank', 'noopener'); return; }
+    if (!pl || !pl.open || !size) throw fail('no_player', t('gd_no_play'));      // R3: nothing is handed to another tab
     const tgp = await TN.provider('tgplay').catch(() => null);
     const title = f.name || 'Google Drive', resumeKey = 'gd:' + f.id;
     if (tgp && tgp.openSource) {
@@ -421,18 +426,18 @@
           say(t('gd_wait'));
           try { await play(v, say); say(''); } catch (e) {
             err(e);
-            if (e && e.code === 'too_big' && v.webViewLink) { const a = el('a', 'btn', t('gd_open_drive')); a.href = TN.httpsOnly(v.webViewLink); a.target = '_blank'; a.rel = 'noopener noreferrer'; msg.append(' ', a); a.focus(); }
+            if (e && e.code === 'too_big' && v.webViewLink) { const a = copyBtn('btn', v.webViewLink); msg.append(' ', a); a.focus(); }
           }
         });
         r.append(nm, el('span', 'hint', [sizeText(v.size), (v.modifiedTime || '').slice(0, 10)].filter(Boolean).join(' · ')), playBtn);
-        if (v.webViewLink) { const a = el('a', 'btn ghost', t('gd_open_drive')); a.href = TN.httpsOnly(v.webViewLink); a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); }
+        if (v.webViewLink) r.append(copyBtn('btn ghost', v.webViewLink));
         fl.append(r);
       }
       for (const x of rest) {
         const r = el('div', 'panel gd_row');
         const nm = el('b', '', x.name); nm.dir = 'auto';
         r.append(nm, el('span', 'hint', sizeText(x.size)));
-        if (x.webViewLink) { const a = el('a', 'btn ghost', t('gd_open_drive')); a.href = TN.httpsOnly(x.webViewLink); a.target = '_blank'; a.rel = 'noopener noreferrer'; r.append(a); }
+        if (x.webViewLink) r.append(copyBtn('btn ghost', x.webViewLink));
         fl.append(r);
       }
       if (here === rootId && !vids.length) view.append(el('p', 'hint', t('gd_only_own')));

@@ -22,7 +22,17 @@
 //                 the one that plays fails (an error, a stall, a stand-in video). {next(why, {signal, onTry(n, of)})
 //                 -> Promise<null | {url, tg, mime, size, bitrate, release, embeddedHe, n, of}>, judge({duration})
 //                 -> '' | why, played({duration}), more() -> rows are left that only the list can start}
-// Also: close(), resumeOf(key), saveResume(key, pos, dur), watched(key), vlcLink(url), kodiLink(url), clock(s).
+//   6.7.5:
+//   o.probe       the link test of this link, {ok, sniff, verdict, at} or null: the engine is picked from it (pickEngine)
+//                 before anything is loaded; a known "the browser cannot" never sets v.src
+//   o.pre         Promise<{state: 'good'|'bad'|'unknown', why?, probe?}> or null: a check that still runs while the player
+//                 opens. 'bad' -> the next link (or the card); a verdict of "no" -> the built-in engine at once
+//   o.perf        the TNPerf id of this start (perf.js); the player only marks its stages
+//   o.embed       {kind: 'youtube'|'dailymotion', id}: the official embedded player (web/embedplay.js, self.TNEmbed)
+//                 hosted in place of the <video>, under the same toolbar, resume point, subtitles and failover.
+//                 o.links.next() may give {embed, probe, pre} too.
+// Everything plays inside this overlay: the player never opens a tab, another app or another page.
+// Also: close(), resumeOf(key), saveResume(key, pos, dur), watched(key), clock(s), pickEngine(x), bytesOk(url, probe, origin).
 //
 // Subtitles go through subs.js (service 'subs'): the automatic flow at the start (track inside the file -> best human
 // subtitle in the viewer's language -> AI), the picker, the timing offset (remembered per video), the appearance.
@@ -67,19 +77,8 @@
     if (/\/tgstream\/[A-Za-z0-9_-]{8,64}$/.test(u)) return 'tg';
     return /^https?:\/\//i.test(u) ? 'http' : '';
   }
-  const isAndroid = (ua) => /Android/i.test(String(ua || ''));
-  // an address that hands a media link to an app. Android: an intent for that app; elsewhere VLC's own scheme.
-  function intentLink(url, pkg) {
-    const m = /^(https?):\/\/(.+)$/i.exec(String(url || ''));
-    return m ? 'intent://' + m[2] + '#Intent;scheme=' + m[1].toLowerCase() + ';type=video/' + '*;package=' + pkg + ';end' : '';
-  }
-  function vlcLink(url, ua) {
-    if (linkKind(url) !== 'http') return '';
-    return isAndroid(ua) ? intentLink(url, 'org.videolan.vlc') : 'vlc://' + url;
-  }
-  // Kodi opens a link by itself only on Android (its "open with" intent); elsewhere '' (the card explains the other ways)
-  function kodiLink(url, ua) { return linkKind(url) === 'http' && isAndroid(ua) ? intentLink(url, 'org.xbmc.kodi') : ''; }
-  function m3uText(url, title) { return '#EXTM3U\n#EXTINF:-1,' + String(title || 'video').replace(/[\r\n]+/g, ' ') + '\n' + url + '\n'; }
+  // 6.7.5: the links that handed a video to VLC / Kodi (vlcLink, kodiLink, intentLink, m3uText) are gone: everything
+  // plays inside the app
   // shift every cue of a VTT text by sec seconds (kept for callers of the first player)
   function shiftVtt(vtt, sec) {
     if (!sec) return vtt;
@@ -139,10 +138,12 @@
     return LETTER[letter] || '';
   }
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-  function stepSpeed(rate, dir) {
-    let i = SPEEDS.indexOf(rate);
-    if (i < 0) i = SPEEDS.indexOf(1);
-    return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))];
+  // list: the speeds an embedded player offers (the steps are taken through them)
+  function stepSpeed(rate, dir, list) {
+    const L = Array.isArray(list) && list.length > 1 && list.indexOf(1) >= 0 ? list.slice().sort((a, b) => a - b) : SPEEDS;
+    let i = L.indexOf(rate);
+    if (i < 0) i = L.indexOf(1);
+    return L[Math.max(0, Math.min(L.length - 1, i + dir))];
   }
   // 6.7.4: where the next link starts when the player moves on by itself: the position reached when the film really
   // played; otherwise (nothing played yet, or what played was a stand-in video) the position this player was asked
@@ -171,7 +172,68 @@
     if (x.busy || x.source === 'ai_audio') return 'ai';
     return x.embOn ? 'emb' : '';
   }
-  const pure = {keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, vlcLink, kodiLink, intentLink, m3uText, shiftVtt, errorKind,
+  // ------------------------------------------------------------ 6.7.5: which engine plays a source
+  const isDashUrl = (url, mime) => /\.mpd(\?|#|$)/i.test(String(url || '')) || /dash\+xml/i.test(String(mime || ''));
+  // the MP4 family by name or type: these start in the <video> at once (the sniff runs alongside)
+  const isMp4Family = (name, mime) => /\.(mp4|m4v|mov)(\?|#|$)/i.test(String(name || '')) || /^video\/(mp4|x-m4v|quicktime)\b/i.test(String(mime || ''));
+  // can the page read the bytes of this address (the built-in engine needs them)? true | false | undefined (not known).
+  // probe = the link test ({ok: true} read them, {ok: null} a host without CORS); origin = this page's origin
+  function bytesOk(url, probe, origin) {
+    const u = String(url || ''), k = linkKind(u);
+    if (k === 'blob' || k === 'tg') return true;
+    if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) return true;                    // a relative address: this site
+    if (origin && u.indexOf(String(origin).replace(/\/+$/, '') + '/') === 0) return true;
+    if (probe && probe.ok === true) return true;
+    if (probe && probe.ok === null) return false;
+    return undefined;
+  }
+  // containers the app's own (native) player takes before the browser is asked
+  const NSHELL_CT = ['mkv', 'avi', 'ts', 'm2ts', 'flv', 'mpegps', 'asf', 'rm'];
+  // the engines to try, in order. x = {sn (sniff), vd (verdict {play, why, web}), url, mime, live, ios, tv,
+  // native (caps of the app's player, or null), compat (the built-in engine works in this browser), cors (bytesOk),
+  // embed ({kind, id}: an official embedded player)} -> ['embed'] | ['hls'] | some of 'nshell', 'video', 'compat' | ['none']
+  // A file the browser plays never gets 'compat' first (it would lose AI subtitles, PiP and AirPlay); a host whose
+  // bytes cannot be read (cors === false) never gets 'compat' at all.
+  function pickEngine(x) {
+    x = x || {};
+    if (x.embed) return ['embed'];
+    if (isHlsUrl(x.url, x.mime)) return ['hls'];
+    const sn = x.sn || null, vd = x.vd || null, ct = (sn && sn.container) || '';
+    const no = !!(vd && vd.play === 'no');
+    const engine = !!x.compat && x.cors !== false && !(vd && vd.web === false);
+    if (isDashUrl(x.url, x.mime)) return engine ? ['compat'] : ['video'];
+    const caps = x.native && x.native.containers;
+    const out = [];
+    if (caps && ct && caps.indexOf(ct) >= 0 && (no || NSHELL_CT.indexOf(ct) >= 0)) out.push('nshell');
+    if (!no || x.tv) out.push('video');                 // smart TVs: their own player first, always
+    if (engine) out.push('compat');
+    return out.length ? out : ['none'];
+  }
+  // the address a viewer knows an embedded video by (the subtitle server and "copy link" use it; nothing is fetched)
+  function embedPage(em) {
+    const id = encodeURIComponent(String((em && em.id) || ''));
+    if (!id) return '';
+    // a YouTube playlist (embedplay.js: 'list:<playlist id>[:<first video>]') has its own page address
+    const lm = em.kind === 'youtube' ? /^list:([A-Za-z0-9_-]{10,64})(?::([A-Za-z0-9_-]{11}))?$/.exec(String(em.id)) : null;
+    if (lm) return lm[2] ? 'https://www.youtube.com/watch?v=' + lm[2] + '&list=' + lm[1] : 'https://www.youtube.com/playlist?list=' + lm[1];
+    return em.kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + id : em.kind === 'dailymotion' ? 'https://www.dailymotion.com/video/' + id : '';
+  }
+  const EMBED_NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion'};
+  // captions of an embedded video as WebVTT text. cues = [{start, end, text}] (seconds)
+  function cuesToVtt(cues) {
+    const ts = (x) => { x = Math.max(0, Number(x) || 0); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s = x % 60;
+      return pad2(h) + ':' + pad2(m) + ':' + s.toFixed(3).padStart(6, '0'); };
+    let out = 'WEBVTT\n\n';
+    for (const c of cues || []) {
+      const a = Number(c && c.start), b = Number(c && c.end), tx = String((c && c.text) || '').replace(/\r/g, '').replace(/\n{2,}/g, '\n').replace(/-->/g, '->').trim();
+      if (!(a >= 0) || !(b > a) || !tx) continue;
+      out += ts(a) + ' --> ' + ts(b) + '\n' + tx + '\n\n';
+    }
+    return out;
+  }
+  // a start position that is worth a seek before the first picture (A4)
+  const startAt = (rp) => (rp && rp.t > 0 && (!rp.d || rp.t < rp.d * DONE) ? rp.t : 0);
+  const pure = {pickEngine, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -261,8 +323,64 @@
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
       pl_keys: 'Клавиши: Пробел пуск / пауза · ← → 10 с · ↑ ↓ громкость · F полный экран · M звук · C субтитры · N далее · Esc назад'},
   });
+  // 6.7.5: engines, formats, the official embedded players (YouTube / Dailymotion), start timing
+  TN.i18n.add({
+    he: {pl_fmt_engine: 'מפעיל נגן תאימות (%s)…', pl_fmt_unsupported: 'סוג הקובץ הזה (%s) לא מתנגן בדפדפן. נסו קישור אחר.',
+      pl_fmt_nocors: 'השרת של הקישור לא מאפשר את נגן התאימות. נסו קישור אחר.', pl_fmt_heavy: 'הקובץ כבד מדי למכשיר הזה (%s). בחרו איכות נמוכה יותר.',
+      pl_fmt_native: 'מתנגן בנגן של האפליקציה', pl_dbg_title: 'זמני פתיחה',
+      pl_embed_load: 'טוען את הנגן של %s…',
+      pl_embed_fail: 'הנגן של %s לא נטען או שהסרטון לא זמין להטמעה. בדקו את החיבור ונסו שוב.',
+      pl_embed_tap: 'הקישו על הסרטון כדי להתחיל',
+      pl_embed_basic: 'הסרטון מתנגן עם הכפתורים של %s עצמו; הכפתורים, ההמשך מאותה נקודה והכתוביות שלנו לא זמינים בסרטון הזה.',
+      pl_speed_no: 'הנגן של %s לא מאפשר לשנות את המהירות הזו',
+      pl_ai_embed: 'אין לסרטון הזה כתוביות לתרגם מהן, ואת הקול של סרטון %s אי אפשר לקרוא מתוך הדף. תרגום AI לא זמין לסרטון הזה.',
+      pl_cc_none: 'לסרטון הזה אין כתוביות משלו.', pl_cc_own: 'הכתוביות של %s (בשפה שלך, גם בתרגום אוטומטי)'},
+    en: {pl_fmt_engine: 'Starting the compatibility player (%s)…', pl_fmt_unsupported: 'This file type (%s) cannot play in the browser. Try another link.',
+      pl_fmt_nocors: 'This link\'s server does not allow the compatibility player. Try another link.', pl_fmt_heavy: 'This file is too heavy for this device (%s). Pick a lower quality.',
+      pl_fmt_native: 'Playing in the app\'s player', pl_dbg_title: 'Start timing',
+      pl_embed_load: 'Loading the %s player…',
+      pl_embed_fail: 'The %s player did not load, or the video cannot be embedded. Check the connection and try again.',
+      pl_embed_tap: 'Tap the video to start',
+      pl_embed_basic: 'This video plays with the buttons of %s itself; our buttons, resume point and subtitles are not available for it.',
+      pl_speed_no: 'The %s player does not allow this speed',
+      pl_ai_embed: 'This video has no captions to translate from, and the sound of a %s video cannot be read from the page. AI translation is not available for this video.',
+      pl_cc_none: 'This video has no captions of its own.', pl_cc_own: 'The captions of %s (in your language, auto-translated when needed)'},
+    ru: {pl_fmt_engine: 'Запуск плеера совместимости (%s)…', pl_fmt_unsupported: 'Этот формат (%s) не воспроизводится в браузере. Попробуйте другую ссылку.',
+      pl_fmt_nocors: 'Сервер этой ссылки не разрешает плеер совместимости. Попробуйте другую ссылку.', pl_fmt_heavy: 'Файл слишком тяжёлый для этого устройства (%s). Выберите качество ниже.',
+      pl_fmt_native: 'Воспроизводится в плеере приложения', pl_dbg_title: 'Время запуска',
+      pl_embed_load: 'Загружается плеер %s…',
+      pl_embed_fail: 'Плеер %s не загрузился, или видео нельзя встроить. Проверьте соединение и попробуйте снова.',
+      pl_embed_tap: 'Нажмите на видео, чтобы начать',
+      pl_embed_basic: 'Это видео идёт с кнопками самого %s; наши кнопки, продолжение с того же места и субтитры для него недоступны.',
+      pl_speed_no: 'Плеер %s не позволяет такую скорость',
+      pl_ai_embed: 'У этого видео нет субтитров для перевода, а звук видео %s нельзя прочитать со страницы. Перевод ИИ для этого видео недоступен.',
+      pl_cc_none: 'У этого видео нет собственных субтитров.', pl_cc_own: 'Субтитры %s (на вашем языке, при необходимости с автопереводом)'},
+  });
   const t = TN.t, esc = TN.esc;
   const RES = 'player_resume';
+  // 6.7.5: start timing (web/perf.js, self.TNPerf): a missing module costs nothing
+  // perfId: the id of the start this player belongs to (o.perf); a mark or an end of an older player never lands on
+  // the record of a newer start
+  let perfId = '';
+  const perfMark = (stage, x) => {
+    try {
+      const P = G.TNPerf;
+      if (!P || !P.mark) return;
+      const extra = {};
+      if (x != null && x !== '') extra.x = String(x);
+      if (perfId) extra.id = perfId;
+      P.mark(stage, extra);
+    } catch (e) { /* timing never breaks playing */ }
+  };
+  const perfEnd = (how, id) => {
+    try {
+      const P = G.TNPerf;
+      if (!P || !P.end || !id) return;
+      const c = P.current ? P.current() : null;
+      if (c && c.id === id) P.end(how);
+    } catch (e) { /* the same */ }
+  };
+  const ORIGIN = (() => { try { return new URL(location.href).origin; } catch (e) { return ''; } })();
   const doc = document, html = doc.documentElement;
   const isTv = () => html.classList.contains('tv') || html.getAttribute('data-shell') === 'tv';
   const isPhone = () => html.getAttribute('data-shell') === 'phone' || html.classList.contains('phone') ||
@@ -376,6 +494,8 @@
   async function open(o) {
     o = o || {};
     const reuse = end(true);
+    perfId = typeof o.perf === 'string' ? o.perf : '';
+    perfMark('module');
     style();
     try { if (TN.stopRadio) TN.stopRadio(); } catch (e) { /* no radio */ }
     const id = ++seq, tv = isTv();
@@ -389,6 +509,10 @@
     const poster = o.poster ? TN.httpsOnly(o.poster) : '';
     if (poster) v.poster = poster;
     const tap = el('div', 'pl-tap'), spin = el('div', 'pl-spin'), flashEl = el('div', 'pl-flash');
+    // 6.7.5: an embedded player sits where the picture is, under the tap layer (our controls get every press); the
+    // subtitles of subs.js are drawn over it by a clock
+    const embedBox = el('div', 'pl-embed'), cuesEl = el('div', 'pl-cues');
+    embedBox.hidden = true; cuesEl.hidden = true; cuesEl.setAttribute('aria-live', 'off');
     flashEl.setAttribute('aria-hidden', 'true');
     const big = el('button', 'pl-big'); big.type = 'button'; big.innerHTML = ico('play'); big.setAttribute('aria-label', t('pl_play')); big.hidden = true;
     const bigTxt = el('div', 'pl-bigtxt', t('pl_tap')); bigTxt.hidden = true;
@@ -396,8 +520,17 @@
     card.hidden = true; panel.hidden = true; card.setAttribute('role', 'alertdialog'); panel.setAttribute('role', 'dialog');
     bottom.dir = 'ltr';
     const s = {id, o, root, v, key: o.resumeKey || '', live: !!o.live, hls: null, cleanup: [], opener: doc.activeElement, url: '', started: false, failed: false,
-      extra: (o.subs || []).slice(), found: null, subsErr: '', subsBusy: '', nextReq: null, nextOff: false, seekTo: null, seekN: 0, seekAt: 0, tgh: null, tgp: null, sniff: null};
+      extra: (o.subs || []).slice(), found: null, subsErr: '', subsBusy: '', nextReq: null, nextOff: false, seekTo: null, seekN: 0, seekAt: 0, tgh: null, tgp: null, sniff: null,
+      probe: null, verdict: null, alive: null, embed: null, linkGen: 0, atAsk: 0};
     session = s;
+    // 6.7.5: what is known about the link that plays: codec facts (s.sniff, s.verdict: they do not change) and the
+    // moment it last answered (s.alive = {ok, at})
+    const setProbe = (p) => {
+      s.probe = p || null; s.sniff = (p && p.sniff) || null; s.verdict = (p && p.verdict) || null;
+      s.alive = p && p.ok === true && p.at > 0 ? {ok: true, at: p.at} : null;
+      s.noCors = false;
+    };
+    setProbe(o.probe);
     s.pos = () => (s.seekTo != null ? s.seekTo : v.currentTime || 0);
     const alive = () => session === s;
     const on = (target, type, fn, opt) => { target.addEventListener(type, fn, opt); s.cleanup.push(() => target.removeEventListener(type, fn, opt)); };
@@ -444,8 +577,9 @@
     row.append(zs, zc, ze);
     top.append(castB, pipB);
     bottom.append(status, seekRow, row);
-    root.append(v, tap, spin, big, bigTxt, flashEl, top, bottom, card, panel);
+    root.append(v, embedBox, cuesEl, tap, spin, big, bigTxt, flashEl, top, bottom, card, panel);
     doc.body.append(root);
+    perfMark('open');
     try { if (reuse) history.replaceState({tnPlayer: id}, ''); else history.pushState({tnPlayer: id}, ''); } catch (e) { /* no history API */ }
     root.focus({preventScroll: true});
 
@@ -480,7 +614,9 @@
     on(root, 'mousemove', poke); on(root, 'focusin', poke);
 
     // ---------- play / pause / seek / volume
-    function toggle() { iosPlayback(); if (s.failed) return; if (v.paused || v.ended) play(); else v.pause(); poke(); }
+    // 6.7.5: the engine's sound is unlocked inside the tap itself (compat.js TNCompat.unlock: synchronous, safe to repeat)
+    function unlock() { try { const c = G.TNCompat; if (c && typeof c.unlock === 'function') c.unlock(); } catch (e) { /* no engine yet */ } }
+    function toggle() { iosPlayback(); unlock(); if (s.failed) return; if (v.paused || v.ended) play(); else v.pause(); poke(); }
     function play() {
       const p = v.play();
       if (p && p.catch) p.catch((e) => { if (alive() && e && e.name === 'NotAllowedError') { big.hidden = false; bigTxt.hidden = false; spin.hidden = true; big.focus({preventScroll: true}); } });
@@ -497,7 +633,7 @@
     root.addEventListener('pointerdown', anyGesture, {capture: true, passive: true});
     root.addEventListener('keydown', anyGesture, {capture: true, passive: true});
     s.cleanup.push(() => { root.removeEventListener('pointerdown', anyGesture, {capture: true}); root.removeEventListener('keydown', anyGesture, {capture: true}); });
-    big.addEventListener('click', (e) => { e.stopPropagation(); compatSound(); bigTxt.textContent = t('pl_tap'); big.hidden = true; bigTxt.hidden = true; play(); root.focus({preventScroll: true}); });
+    big.addEventListener('click', (e) => { e.stopPropagation(); unlock(); compatSound(); bigTxt.textContent = t('pl_tap'); big.hidden = true; bigTxt.hidden = true; play(); root.focus({preventScroll: true}); });
     const total = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
     function seekTo(x, quiet) {
       const d = total();
@@ -591,6 +727,7 @@
             if (held >= 2) { held = null; return; }
             try { v.playbackRate = 2; } catch (er) { /* refused */ }
             swallow = true;
+            if (v.playbackRate !== 2) { held = null; return; }      // an embedded player without this speed: nothing is claimed
             flash('2×');
           }, 500);
         }
@@ -618,18 +755,23 @@
 
     // ---------- full screen, picture in picture, another screen
     const fsEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+    // 6.7.5: an engine that draws the picture itself (compat.js, the app's player, an embedded player): the <video>
+    // has no source then, so iPhone's system player, PiP and AirPlay have nothing to show
+    const engineOn = () => !!(s.compat || s.embed);
     function fullscreen() {
       try {
+        if (root.classList.contains('pl-fill')) { root.classList.remove('pl-fill'); onFs(); return; }
         if (fsEl()) { (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); return; }
         const req = root.requestFullscreen || root.webkitRequestFullscreen;
         if (req && !isIphone) {
           const p = req.call(root);
           const lock = () => { try { if (isPhone() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not supported */ } };
           if (p && p.then) p.then(lock, () => {}); else lock();
-        } else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();       // iPhone: the system player
+        } else if (engineOn()) { root.classList.add('pl-fill'); onFs(); }     // iPhone, engine mode: the overlay fills the page
+        else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();       // iPhone: the system player
       } catch (e) { /* refused */ }
     }
-    const onFs = () => { const f = !!fsEl(); setIco(fullB, f ? 'unfull' : 'full', t(f ? 'pl_l_unfull' : 'pl_l_full')); fullB.setAttribute('aria-label', t(f ? 'pl_unfull' : 'pl_full')); fullB.title = t(f ? 'pl_unfull' : 'pl_full'); };
+    const onFs = () => { const f = !!fsEl() || root.classList.contains('pl-fill'); setIco(fullB, f ? 'unfull' : 'full', t(f ? 'pl_l_unfull' : 'pl_l_full')); fullB.setAttribute('aria-label', t(f ? 'pl_unfull' : 'pl_full')); fullB.title = t(f ? 'pl_unfull' : 'pl_full'); };
     on(doc, 'fullscreenchange', onFs); on(doc, 'webkitfullscreenchange', onFs);
     function pip() {
       try {
@@ -644,9 +786,18 @@
         else if (v.remote && v.remote.prompt) v.remote.prompt().catch(() => {});
       } catch (e) { /* refused */ }
     }
-    if (G.WebKitPlaybackTargetAvailabilityEvent) on(v, 'webkitplaybacktargetavailabilitychanged', (e) => { castB.hidden = e.availability !== 'available'; });
+    // 6.7.5: PiP and "another screen" are hidden while an engine plays and come back when the <video> plays again
+    let engUi = null;
+    const setCast = (hide) => { if (engUi) engUi.cast = hide; else castB.hidden = hide; };
+    function engineUi(want) {
+      if (want) { if (!engUi) engUi = {pip: pipB.hidden, cast: castB.hidden}; pipB.hidden = true; castB.hidden = true; return; }
+      if (!engUi || engineOn()) return;
+      pipB.hidden = engUi.pip; castB.hidden = engUi.cast; engUi = null;
+      if (root.classList.contains('pl-fill')) { root.classList.remove('pl-fill'); onFs(); }
+    }
+    if (G.WebKitPlaybackTargetAvailabilityEvent) on(v, 'webkitplaybacktargetavailabilitychanged', (e) => { setCast(e.availability !== 'available'); });
     else if (v.remote && v.remote.watchAvailability) {
-      v.remote.watchAvailability((ok) => { if (alive()) castB.hidden = !ok || linkKind(s.url) !== 'http'; }).catch(() => {});
+      v.remote.watchAvailability((ok) => { if (alive()) setCast(!ok || linkKind(s.url) !== 'http'); }).catch(() => {});
     }
 
     // ---------- cards (resume, autoplay, error, next episode)
@@ -664,9 +815,11 @@
       let first = null;
       (c.buttons || []).forEach((b) => {
         if (!b) return;
-        const e = el(b.href ? 'a' : 'button', 'pl-cbtn' + (b.pri ? ' pl-pri' : ''), b.label);
-        if (b.href) { e.href = b.href; if (b.download) e.download = b.download; else { e.target = '_blank'; e.rel = 'noopener noreferrer'; } } else e.type = 'button';
-        e.addEventListener('click', (ev) => { ev.stopPropagation(); if (!b.href) ev.preventDefault(); if (!b.keep) hideCard(); if (b.act) b.act(e); });
+        // 6.7.5: nothing on a card leaves the app (no new tab, no other app): a button, or a file saved to the device
+        const dl = !!(b.href && b.download);
+        const e = el(dl ? 'a' : 'button', 'pl-cbtn' + (b.pri ? ' pl-pri' : ''), b.label);
+        if (dl) { e.href = b.href; e.download = b.download; } else e.type = 'button';
+        e.addEventListener('click', (ev) => { ev.stopPropagation(); if (!dl) ev.preventDefault(); if (!b.keep) hideCard(); if (b.act) b.act(e); });
         bs.append(e);
         if (b.pri && !first) first = e;
       });
@@ -701,20 +854,12 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(() => flash(t('pl_copied')), manual); else manual();
       return anchor;
     }
+    // 6.7.5: everything plays inside the app: no VLC / Kodi / share / playlist hand-off any more. What stays is the
+    // address itself, copied only when the viewer asks for it.
     function elsewhereButtons() {
       if (linkKind(s.url) !== 'http') return [];
-      const u = s.url, out = [{label: t('pl_copy'), act: copyLink, keep: true}];
-      const vl = vlcLink(u, UA), kd = kodiLink(u, UA);
-      if (vl) out.push({label: t('pl_vlc'), href: vl, keep: true, act: () => flash(t('pl_vlc_how'))});
-      if (kd) out.push({label: t('pl_kodi'), href: kd, keep: true});
-      else out.push({label: t('pl_kodi'), keep: true, act: () => cardNote(t('pl_kodi_how'))});
-      let m3u = '';
-      try { m3u = URL.createObjectURL(new Blob([m3uText(u, o.title)], {type: 'audio/x-mpegurl'})); s.cleanup.push(() => URL.revokeObjectURL(m3u)); } catch (e) { m3u = ''; }
-      if (m3u && !isAndroid(UA) && !/iPhone|iPad|iPod/.test(UA)) out.push({label: t('pl_m3u'), href: m3u, download: String(o.title || 'video').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.m3u', keep: true});
-      if (navigator.share) out.push({label: t('pl_share'), act: share, keep: true});
-      return out;
+      return [{label: t('pl_copy'), act: copyLink, keep: true}];
     }
-    function share() { try { navigator.share({title: o.title || '', url: s.url}).catch(() => {}); } catch (e) { /* refused */ } }
     // 6.6: a Telegram download / save shows the shared progress sheet (web/progress.js: percent, smoothed time left,
     // Cancel); without it the old percent line in the status. on(percent, doneBytes, size) is tgplay's onProgress
     function progress(title, ctl, steps) {
@@ -731,7 +876,7 @@
     // Telegram files: open in Telegram, save to the device (then VLC / Kodi), download into memory and play here
     function tgButtons(why) {
       if (!s.tgp) return [];
-      const out = [], link = (s.tgh && s.tgh.tgLink) || '';
+      const out = [];
       const ref = s.tgh ? {key: s.tgh.key} : tgRef();
       // 6.2.1: a hard reload (Shift+Reload) leaves the page without its service worker: a normal reload gives it back
       // only when reloading can help (TGPLAY_NO_SW_RELOAD); a browser without service workers loops on reload
@@ -747,7 +892,7 @@
           pg.done();
           if (!alive()) { if (f.revoke) f.revoke(); return; }
           if (f.kind === 'blob') { s.cleanup.push(f.revoke); say(''); s.failed = false; start(f.url, s.tgh ? s.tgh.mime : ''); }
-          else { spin.hidden = true; say(''); showCard({kind: 'error', text: t('pl_tg_big', sizeText(f.size || 0)), buttons: [f.url ? {label: t('pl_tg_open'), href: f.url, pri: true, keep: true} : null, {label: t('pl_close'), act: () => leave()}]}); }
+          else { spin.hidden = true; say(''); showCard({kind: 'error', text: t('pl_tg_big', sizeText(f.size || 0)), buttons: [{label: t('pl_close'), pri: true, act: () => leave()}]}); }
         } catch (e) { if (alive()) { spin.hidden = true; say(''); fail('tg', {text: s.tgp.errorText ? s.tgp.errorText(e) : t('pl_fail')}); } }
       }});
       if (s.tgp.save) out.push({label: t('pl_tg_save'), keep: true, act: async () => {
@@ -764,7 +909,6 @@
           if (e && e.code === 'TGPLAY_TOO_BIG') flash(t('pl_tg_big', sizeText(e.size || 0))); else flash(s.tgp.errorText ? s.tgp.errorText(e) : t('pl_fail'));
         }
       }});
-      if (link) out.push({label: t('pl_tg_open'), href: link, keep: true});
       if (why === 'login') return [{label: t('pl_tg_login'), pri: true, act: () => leave(() => TN.go('tglogin'))}];
       return out;
     }
@@ -772,7 +916,14 @@
 
     // ---------- errors
     const CODEC_NAME = {hevc: 'HEVC (H.265)', av1: 'AV1', mpeg4: 'MPEG-4 (XviD / DivX)', mpeg2: 'MPEG-2', h264: 'H.264', vp9: 'VP9', ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', truehd: 'TrueHD',
-      avi: 'AVI', flv: 'FLV', ts: 'MPEG-TS', mkv: 'MKV'};
+      avi: 'AVI', flv: 'FLV', ts: 'MPEG-TS', mkv: 'MKV', m2ts: 'M2TS', mpegps: 'MPEG-PS', mpegvideo: 'MPEG video', asf: 'WMV / ASF', rm: 'RealMedia', mov: 'MOV', ogg: 'Ogg',
+      mp4: 'MP4', webm: 'WebM'};
+    // what the engine is started for, in words: the codec or the file type the browser refused
+    function engineWhy() {
+      const sn = s.sniff || {}, vd = s.verdict || {};
+      const x = vd.why === 'video' ? sn.video : vd.why === 'audio' ? (sn.audio || [])[0] : sn.container;
+      return CODEC_NAME[x] || String(x || sn.container || '').toUpperCase() || 'MKV / HEVC / AC3';
+    }
     function whyText(why) {
       const sn = s.sniff || {};
       if (why === 'video') return t('pl_why_video', CODEC_NAME[sn.video] || sn.video || '?');
@@ -795,22 +946,29 @@
     }
     // 5.1: what the browser cannot decode (MKV / AVI / TS, HEVC, AC3 / E-AC3 / DTS) plays through compat.js - once per
     // source, from the position reached; the <video> element then answers for that engine, so everything else stays
-    function dropCompat() { if (s.compat) { const h = s.compat; s.compat = null; try { h.detach(); } catch (e) { /* gone */ } } }
+    function dropCompat() { if (s.compat) { const h = s.compat; s.compat = null; try { h.detach(); } catch (e) { /* gone */ } engineUi(false); } }
     s.cleanup.push(dropCompat);
-    async function tryCompat(at) {
-      if (s.compatTried || !alive()) return false;
+    // known: the engine starts because of what the link test said (no failed <video> attempt came first)
+    async function tryCompat(at, known) {
+      if (s.compatTried || !alive() || s.embed) return false;
       s.compatTried = true;
       const url = s.url;
       if (!url || isHlsUrl(url, s.mime)) return false;
+      // 6.7.5: a host that does not let the page read its bytes cannot feed the engine: no 20 s of retries first
+      const cors = bytesOk(url, s.probe, ORIGIN);
+      if (cors === false) { s.noCors = true; return false; }
       s.compatBusy = true;   // 6.1.5: the watchdog waits while the engine attaches
       let pg = null;
       // 6.5.1: leaving the player (Back / another route) closes the sheet quietly; it never shows 'Failed' later
-      const here = () => alive() && s.url === url;
+      // 6.7.5: also not for a link the player has left meanwhile (switchLink keeps s.url until the next link starts)
+      const gen = s.linkGen;
+      const here = () => alive() && s.url === url && s.linkGen === gen && !s.switching;
       const closePg = (bad) => { if (pg) { const g = pg; pg = null; try { if (bad && here()) g.fail(); else g.done(); } catch (e) { /* gone */ } } };
       try {
         const cp = await TN.provider('compat').catch(() => null);
-        if (!cp || !cp.supported() || !alive() || s.url !== url) return false;
-        hideCard(); spin.hidden = false; say(t('pl_compat'));
+        if (!cp || !cp.supported() || !alive()) return false;
+        if (!here()) return true;
+        hideCard(); spin.hidden = false; say(known ? t('pl_fmt_engine', engineWhy()) : t('pl_compat'));
         // 6.6: Telegram streams show the preparation steps in the shared progress sheet (engine, file, start)
         pg = s.tgh ? progress(t('plp_engine'), null, [t('plp_load'), t('plp_read'), t('plp_start')]) : null;
         if (pg) s.cleanup.push(() => closePg(false));
@@ -818,20 +976,36 @@
         if (pg && typeof cp.ready === 'function') cp.ready().then(() => { if (pg && here()) pg.step(1); }, () => {});
         else if (pg) pg.step(1);
         // 6.1.5: an engine that does not come up in 40 s is not waited for: the error card / notice instead
-        const pr = cp.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, langs: [TN.lang()]});
+        // 6.7.5: the file type goes with it (MPEG-TS / MPEG-PS are known to the engine by their extension only)
+        const sn = s.sniff;
+        let ext = '';
+        try { ext = sn && sn.container && typeof cp.extOf === 'function' ? cp.extOf(sn.container) || '' : ''; } catch (e) { ext = ''; }
+        const aopt = {at: at > 0 ? at : 0, live: s.live, langs: [TN.lang()], perf: o.perf, cors};
+        if (ext) aopt.ext = ext;
+        let rate0 = 1;                                    // the speed the viewer chose goes over to the engine with the position
+        try { rate0 = Number(v.playbackRate) || 1; } catch (e) { rate0 = 1; }
+        const pr = cp.attach(v, new URL(url, location.href).href, aopt);
+        pr.catch((e) => { if (/nocors/i.test(String((e && (e.code || e.message)) || '')) && s.url === url) s.noCors = true; });
         let dl = 0;
         const h = await Promise.race([pr, new Promise((res) => { dl = setTimeout(() => res(null), 40000); })]);   // 6.5.1: >= attach's own 25 s load + 12 s play
         clearTimeout(dl);
-        if (!h) { pr.then((x) => x && x.detach(), () => {}); say(''); closePg(true); return false; }
+        if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } say(''); closePg(true); return false; }
         if (pg && here()) pg.step(2);
         closePg(false);
-        if (!alive() || s.url !== url) { h.detach(); return true; }
+        if (!here()) { h.detach(); return true; }
         s.compat = h; s.failed = false;
-        say(''); spin.hidden = true; flash(t('pl_compat_on'));
+        if (rate0 !== 1) {
+          // the engine drops a speed that is set before its clock runs: it is given again once the picture moves
+          const again = () => { try { if (s.compat !== h) v.removeEventListener('timeupdate', again); else if (v.currentTime > at0 + 0.2) { v.removeEventListener('timeupdate', again); v.playbackRate = rate0; } } catch (e) { /* the engine has no such speed */ } };
+          let at0 = 0;
+          try { v.playbackRate = rate0; at0 = Number(v.currentTime) || 0; v.addEventListener('timeupdate', again); s.cleanup.push(() => v.removeEventListener('timeupdate', again)); } catch (e) { /* the engine has no such speed */ }
+        }
+        engineUi(true);
+        say(''); spin.hidden = true; flash(t(h.engine === 'nshell' ? 'pl_fmt_native' : 'pl_compat_on'));
         // 6.1.5: iOS holds the engine's sound until a tap
         if (typeof h.suspended === 'function' && typeof h.resumeAudio === 'function' && h.suspended()) { bigTxt.textContent = t('pl_tap_sound'); big.hidden = false; bigTxt.hidden = false; }
         return true;
-      } catch (e) { say(''); closePg(true); return false; } finally { s.compatBusy = false; }
+      } catch (e) { if (alive() && !here()) { closePg(false); return true; } say(''); closePg(true); return false; } finally { s.compatBusy = false; }
     }
     // kind: 'media' (the <video> / hls.js gave up: looked into first) | 'tg' | 'login' | 'nosw' | 'open'
     async function fail(kind, info) {
@@ -841,7 +1015,7 @@
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true;
       // 6.7.4: a link that never started has no position of its own: the one it was asked for (an earlier move, the
       // resume point) - for the engine, the Retry button and the card after a cancelled move
-      const pos0 = s.pos();
+      const pos0 = info.pos > 0 ? info.pos : s.pos();
       const at = pos0 > 0 ? pos0 : keepAt({started: s.started, pos: 0, want: wantAt(), zero: s.zeroAsk});
       try { v.pause(); } catch (e) { /* nothing plays */ }
       let text = info.text || t('pl_fail'), sub = '';
@@ -856,17 +1030,52 @@
           s.tgRetryNew = true;
         }
       }
-      if (kind === 'media') {
-        say(t('pl_loading'));
-        const probe = await diagnose();
+      perfMark('error', kind);
+      if (kind === 'embed' && netUp() && canSwitch()) {
+        const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
+        s.afterSwitch = () => errCard(kind, text, sub, at);
+        if (await switchLink('failed', keep)) return;
         if (!alive()) return;
-        say('');
-        if (probe && probe.sniff) s.sniff = probe.sniff;
+      }
+      // an embedded video that cannot play here (removed, its owner forbids embedding) and never started: the next
+      // result by itself, with the reason (the caller's list of tried videos ends the chain). Not for a player that
+      // did not load (the connection): that is not the video's fault
+      if (kind === 'embed' && !s.started && o.autoAlt && o.alt && !o.links && !s.linksOff && info.reason !== 'timeout' && netUp()) {
+        flash(t('pl_next_try')); const a = o.alt, why = {text, reason: info.reason || ''};
+        setTimeout(() => { if (alive()) leave(() => a(why)); }, 900);
+        return;
+      }
+      if (kind === 'media') {
+        // 6.7.5: the codec facts of a link do not change (s.sniff), and a link that answered under a minute ago is
+        // not asked again (s.alive): the link test runs here only when one of the two is missing
+        let probe = null;
+        const engineWas = !!s.compat;                   // (an error of the engine itself is a failure like any other)
+        if (s.sniff && s.alive && s.alive.ok && Date.now() - s.alive.at < 60000) probe = {ok: true, sniff: s.sniff, verdict: s.verdict, at: s.alive.at};
+        // a host that was there a moment ago but lets the page read nothing (no CORS): a second test would say the same
+        else if (s.probe && s.probe.ok === null && s.probe.at > 0 && Date.now() - s.probe.at < 60000) probe = s.probe;
+        else {
+          say(t('pl_loading'));
+          probe = await diagnose();
+          if (!alive()) return;
+          say('');
+          if (probe && probe.sniff) { s.sniff = probe.sniff; s.verdict = probe.verdict || s.verdict; }
+          if (probe) { s.probe = probe; s.alive = probe.ok === true ? {ok: true, at: Date.now()} : null; }
+        }
+        if (s.compat && !engineWas) return;             // the engine took the file over while the link was tested
         const k = errorKind({code: info.code, hls: info.hls, probe});
-        if ((k.kind === 'codec' || info.code === 4) && k.kind !== 'dead' && k.kind !== 'network' && !s.compatTried && (await tryCompat(at))) return;
+        // the engine only where the page can read the bytes; a host without CORS goes straight to the next link
+        let noEngine = '';
+        if ((k.kind === 'codec' || info.code === 4) && k.kind !== 'dead' && k.kind !== 'network') {
+          if (bytesOk(s.url, probe || s.probe, ORIGIN) === false) noEngine = 'nocors';
+          else if (probe && probe.verdict && probe.verdict.web === false) noEngine = 'unsupported';
+          else if (!s.compatTried && (await tryCompat(at))) return;
+          if (!noEngine && s.noCors) noEngine = 'nocors';
+        }
         if (!alive()) return;
         text = t(k.kind === 'dead' ? 'pl_err_dead' : k.kind === 'network' ? 'pl_err_net' : k.kind === 'codec' ? 'pl_err_codec' : 'pl_fail');
         sub = whyText(k.why);
+        if (noEngine === 'nocors') { text = t('pl_fmt_nocors'); }
+        else if (noEngine === 'unsupported') { text = t('pl_fmt_unsupported', CODEC_NAME[(s.sniff || {}).container] || (s.sniff || {}).container || '?'); sub = ''; }
         // 6.7.4: the next link inside the player, from the same place - also when the film had already started. Not
         // while this device is offline (the link is not what failed then). The browser's own "online" stays true on a
         // Wi-Fi without internet: when nothing of the link answered, the list is asked whether the internet is there
@@ -896,11 +1105,13 @@
     function errCard(kind, text, sub, at) {
       if (!alive()) return;
       s.failed = true; spin.hidden = true;
+      perfDone('error');
       const buttons = [];
-      const viaEngine = kind === 'media' && s.compatTried;
-      if (kind === 'media' || kind === 'tg') buttons.push({label: t('pl_retry'), pri: !o.alt, act: () => {
+      const viaEngine = kind === 'media' && s.compatTried && !s.noCors && bytesOk(s.url, s.probe, ORIGIN) !== false;
+      if (kind === 'media' || kind === 'tg' || kind === 'embed') buttons.push({label: t('pl_retry'), pri: !o.alt, act: () => {
         s.failed = false; hideCard();
-        if (s.tgRetryNew && o.tg) { s.tgRetryNew = false; const old = s.tgh; s.tgh = null; if (old && s.tgp) { try { s.tgp.close(old.key); } catch (e) { /* gone */ } } openTg(); }
+        if (kind === 'embed') openEmbed(at);
+        else if (s.tgRetryNew && o.tg) { s.tgRetryNew = false; const old = s.tgh; s.tgh = null; if (old && s.tgp) { try { s.tgp.close(old.key); } catch (e) { /* gone */ } } openTg(); }
         // 6.5.1: the engine failed: Retry tries the engine again (start() would keep compatTried and stay native)
         else if (viaEngine && s.url) { s.compatTried = false; dropCompat(); tryCompat(at).then((ok) => { if (!ok && alive()) fail('media', {code: 4}); }); }
         else if (s.tgh || !o.tg) start(s.url, s.mime, at); else openTg();
@@ -936,8 +1147,10 @@
       swCtl = ctl; s.switching = true; s.failed = true;
       s.wdGen = (s.wdGen || 0) + 1;                   // the watchdog and the pending seeks of the failed link end here
       if (s.netSet) { v.removeEventListener('loadedmetadata', s.netSet); s.netSet = null; s.netWait = false; }
+      s.linkGen++;                                    // a check of the failed link (o.pre) has nothing to say any more
+      perfMark('switch', why);
       subsUnbind();                                   // before the file and its hls object go
-      dropCompat();
+      dropCompat(); dropEmbed();
       if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
       big.hidden = true; bigTxt.hidden = true; spin.hidden = false;
@@ -948,19 +1161,20 @@
       if (!alive() || swCtl !== ctl) return true;
       swCtl = null; s.switching = false;
       if (s.cardKind === 'switch') hideCard();
-      if (!nx || !(nx.url || nx.tg)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
+      if (!nx || !(nx.url || nx.tg || nx.embed)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
       const label = t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
       flash(label); say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
-      s.failed = false; s.started = false; s.tgRetryNew = false; s.sniff = null; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
+      s.failed = false; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
+      setProbe(nx.probe);
       s.swAt = at > 0 ? at : 0;
       if (s.swAt > 0) s.zeroAsk = false;
-      o.url = nx.url || ''; o.tg = nx.tg || null; o.mime = nx.mime || '';
+      o.url = nx.url || ''; o.tg = nx.tg || null; o.mime = nx.mime || ''; o.embed = nx.embed || null; o.probe = nx.probe || null; o.pre = nx.pre || null;
       if (nx.size != null) o.size = nx.size;
       if (nx.bitrate != null) o.bitrate = nx.bitrate;
       if (o.meta && nx.release) o.meta = Object.assign({}, o.meta, {release: nx.release, embeddedHe: !!nx.embeddedHe});
-      if (o.tg) openTg(); else start(o.url, o.mime, s.swAt);
+      if (o.embed) openEmbed(); else if (o.tg) openTg(); else startLink(o.url, o.mime, s.swAt);
       return true;
     }
     // what plays is not the film (far too short for it): the next link before a second of it is shown
@@ -979,7 +1193,7 @@
     // it plays, but half of it: no picture (HEVC in a browser without it) or no sound (AC3 / DTS)
     let softDone = false;
     function softCheck() {
-      if (softDone || !alive() || s.failed || v.paused || !(v.currentTime > 4) || s.live) return;
+      if (softDone || !alive() || s.failed || s.embed || v.paused || !(v.currentTime > 4) || s.live) return;
       const audioOnly = /^audio\//.test(s.mime || '');
       let kind = '';
       if (!audioOnly && v.videoWidth === 0 && v.readyState >= 2) kind = 'nopicture';
@@ -1010,7 +1224,7 @@
     // built-in engine like a file the browser refuses. Only when data is there (not a slow network) for ~8 s.
     let stuckN = 0;
     const stuckT = setInterval(() => {
-      if (!alive() || s.failed || s.compat || s.compatTried || s.hls || s.live || v.paused || v.seeking) { stuckN = 0; return; }
+      if (!alive() || s.failed || s.compat || s.embed || s.compatTried || s.hls || s.live || v.paused || v.seeking) { stuckN = 0; return; }
       let ahead = 0;
       try { for (let i = 0; i < v.buffered.length; i++) ahead = Math.max(ahead, v.buffered.end(i)); } catch (e) { /* none */ }
       // 6.1.5: no clearInterval here - the watchdog in start() handles the network case
@@ -1023,7 +1237,8 @@
       if (!alive()) return;
       s.url = url; s.mime = mime || '';
       s.failed = false; softDone = false;
-      dropCompat();
+      s.atAsk = at > 0 ? at : 0;
+      dropCompat(); dropEmbed();
       if (url !== s.compatUrl) { s.compatTried = false; s.compatUrl = url; }
       if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
       spin.hidden = false;
@@ -1036,7 +1251,8 @@
       const begin = () => {
         if (at > 0) {
           const gen = s.wdGen;
-          const set = () => { if (!alive() || s.wdGen !== gen) return; try { v.currentTime = at; } catch (e) { /* later */ } };
+          // 6.7.5: the place was asked for right after v.src (srcAt); here only when that did not take (off by > 2 s)
+          const set = () => { if (!alive() || s.wdGen !== gen || s.atOff === gen) return; try { if (Math.abs((v.currentTime || 0) - at) > 2) v.currentTime = at; } catch (e) { /* later */ } perfMark('resume_seek'); };
           if (v.readyState >= 1) set();
           else { v.addEventListener('loadedmetadata', set, {once: true}); s.cleanup.push(() => v.removeEventListener('loadedmetadata', set)); }
           // Safari's own HLS may ignore a seek made at loadedmetadata: once more at canplay when it did not take
@@ -1049,7 +1265,10 @@
         }
         play();
       };
-      if (isHlsUrl(url, mime) && iosHls) { v.src = url; begin(); watch(); }
+      // 6.7.5 (A4): a plain file is asked for at the resume point before its first byte arrives, so the browser's first
+      // range request is the right one (no load at 0 and a second one after the seek)
+      const srcAt = () => { perfMark('src_set'); if (at > 0) { try { v.currentTime = at; } catch (e) { /* at loadedmetadata */ } } firstFrameOf(); };
+      if (isHlsUrl(url, mime) && iosHls) { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }
       else if (isHlsUrl(url, mime)) {
         ensureHls().then((Hls) => {
           if (!alive() || s.url !== url) return;
@@ -1063,7 +1282,8 @@
             // to hls.js as startPosition so the first segment fetched is the right one (no fetch-at-0-then-seek);
             // startFragPrefetch asks for the first segment while the codecs are still being set up
             const weak = lastBw > 0 && lastBw < 2000000;
-            const h = new Hls({enableWorker: true, capLevelToPlayerSize: true, startLevel: -1, lowLatencyMode: false, startFragPrefetch: true,
+            // 6.7.5 (A10): with a measured line the first segment is not spent on a bandwidth test at the lowest level
+            const h = new Hls({enableWorker: true, capLevelToPlayerSize: true, startLevel: -1, lowLatencyMode: false, startFragPrefetch: true, testBandwidth: !(lastBw > 0),
               startPosition: at > 0 ? at : -1,
               abrEwmaDefaultEstimate: Math.max(300000, Math.min(lastBw || 1000000, 8000000)), abrBandWidthFactor: 0.8, abrBandWidthUpFactor: 0.6,
               maxBufferLength: weak ? 90 : 60, maxMaxBufferLength: weak ? 240 : 180, backBufferLength: 30, maxBufferHole: 0.5, nudgeMaxRetry: 12,
@@ -1098,13 +1318,141 @@
               fail('media', {hls: d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media'});
             });
             // 6.1.6: hls.js already starts at the resume point (startPosition), so no second seek here
-            h.on(Hls.Events.MANIFEST_PARSED, () => { if (alive()) play(); });
+            h.on(Hls.Events.MANIFEST_PARSED, () => { if (alive()) { perfMark('manifest'); play(); } });
             h.on(Hls.Events.LEVEL_LOADED, (ev, d) => { if (d && d.details && d.details.live && !s.live) { s.live = true; draw(); } });
             h.loadSource(url);
-            h.attachMedia(v); watch();          // 6.1.7: the watchdog covers hls.js too
-          } else { v.src = url; begin(); watch(); }        // Safari / iOS / TVs with their own HLS
+            h.attachMedia(v); perfMark('src_set'); firstFrameOf(); watch();          // 6.1.7: the watchdog covers hls.js too
+          } else { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }        // Safari / iOS / TVs with their own HLS
         });
-      } else { v.src = url; begin(); watch(); }
+      } else { v.src = url; srcAt(); begin(); watch(); }
+    }
+    // ---------- 6.7.5 (A2 / A3): the engine by what is already known about the link; nothing waits before it
+    const nativeSvc = async () => {
+      try {
+        const b = G.TeleNovaNative && G.TeleNovaNative.player;
+        if (!b || !(b.v >= 1)) return null;
+        const np = G.TNNPlay || (await TN.provider('nativeplay').catch(() => null));      // web/nativeplay.js
+        if (!np || typeof np.supported !== 'function' || !np.supported() || typeof np.attach !== 'function') return null;
+        return {np, caps: typeof np.caps === 'function' ? await np.caps() : null};
+      } catch (e) { return null; }
+    };
+    // the app's own player (P1, only where the shell has the bridge): the same handle as the built-in engine
+    async function tryNative(nat, at) {
+      const url = s.url, gen = s.linkGen;
+      s.compatBusy = true;
+      try {
+        hideCard(); spin.hidden = false;
+        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()]});
+        if (!h || typeof h.detach !== 'function') return false;
+        if (!alive() || s.url !== url || s.linkGen !== gen || s.switching) { h.detach(); return true; }
+        s.compat = h; s.failed = false; engineUi(true);
+        say(''); spin.hidden = true; flash(t('pl_fmt_native'));
+        return true;
+      } catch (e) { return false; } finally { s.compatBusy = false; }
+    }
+    // the engines of pickEngine, one after the other; -> true when one of them took the file (or the player moved on)
+    async function runOrder(order, at, cp, nat) {
+      const url = s.url;
+      for (const eng of order) {
+        if (!alive() || s.url !== url) return true;
+        if (eng === 'video') { start(url, s.mime, at); return true; }
+        if (eng === 'nshell' && nat && (await tryNative(nat, at))) return true;
+        if (eng === 'compat') {
+          if (cp && typeof cp.warm === 'function') { try { cp.warm(s.sniff || undefined); } catch (e) { /* the attach loads it */ } }
+          if (await tryCompat(at, true)) return true;
+        }
+      }
+      return false;
+    }
+    async function startLink(url, mime, at) {
+      if (!alive()) return;
+      const gen = ++s.linkGen, pre = o.pre;
+      const vd = s.verdict, no = !!(vd && vd.play === 'no');
+      const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
+      // the usual case costs nothing: a file the browser plays (or nothing known yet) starts in the <video> at once
+      if (isHlsUrl(url, mime) || (!no && !bridge && !isDashUrl(url, mime))) {
+        perfMark('engine_pick', isHlsUrl(url, mime) ? 'hls' : 'video');
+        start(url, mime, at);
+        watchPre(pre, url, gen);
+        return;
+      }
+      // a known "the browser cannot": v.src is never set
+      s.url = url; s.mime = mime || ''; s.failed = false; s.atAsk = at > 0 ? at : 0;
+      dropCompat(); dropEmbed();
+      if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
+      s.compatTried = false; s.compatUrl = url;
+      s.wdGen = (s.wdGen || 0) + 1;
+      spin.hidden = false;
+      s.picking = gen;                                // engineNow() stays away while this start chooses
+      watchPre(pre, url, gen);
+      let took = false;
+      try {
+        const cp = await TN.provider('compat').catch(() => null);
+        const nat = bridge ? await nativeSvc() : null;
+        if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
+        const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
+        perfMark('engine_pick', order[0]);
+        took = await runOrder(order, at, cp, nat);
+      } finally { if (s.picking === gen) s.picking = 0; }
+      if (took) return;
+      if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
+      s.compatTried = true;                           // nothing here plays it: the message, the next link
+      fail('media', {code: 4});
+    }
+    // the browser started a file that the check now says it cannot play: the engine takes it from the same place
+    async function engineNow() {
+      if (!alive() || s.compat || s.compatTried || s.compatBusy || s.failed || s.switching || s.embed || s.hls || tv || s.picking === s.linkGen) return;
+      const url = s.url, gen = s.linkGen;
+      const cp = await TN.provider('compat').catch(() => null);
+      if (!alive() || s.linkGen !== gen || s.url !== url || s.compat || s.compatTried || s.compatBusy || s.failed || s.switching) return;
+      const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime: s.mime, live: s.live, tv, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
+      const at = s.pos() > 0 ? s.pos() : s.atAsk;
+      if (order[0] === 'compat') {
+        perfMark('engine_pick', 'compat');
+        if (typeof cp.warm === 'function') { try { cp.warm(s.sniff || undefined); } catch (e) { /* the attach loads it */ } }
+        if (!(await tryCompat(at, true)) && alive() && s.url === url && !s.failed && !s.compat) fail('media', {code: 4});
+      } else if (order[0] === 'none' && !s.started) {
+        s.compatTried = true; s.wdGen = (s.wdGen || 0) + 1;
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
+        fail('media', {code: 4});
+      }
+    }
+    // o.pre: the check that still runs while the link starts. The picture stays covered until it answers (800 ms at
+    // most), so a stand-in video is not shown for a moment before the player moves on.
+    function watchPre(pre, url, gen) {
+      if (!pre || typeof pre.then !== 'function') return;
+      root.classList.add('pl-prewait');
+      let tm = 0;
+      const show = () => { clearTimeout(tm); root.classList.remove('pl-prewait'); };
+      tm = setTimeout(show, 800);
+      s.cleanup.push(show);
+      pre.then((r) => {
+        show();
+        if (!alive() || s.linkGen !== gen || s.url !== url || !r) return;
+        const p = r.probe;
+        if (p && p.sniff) { s.sniff = p.sniff; s.verdict = p.verdict || null; }
+        if (p) s.probe = p;
+        if (r.state === 'good' || (p && p.ok === true)) s.alive = {ok: true, at: Date.now()};
+        if (r.state === 'bad') { preBad(r.why || (p && p.why) || 'failed'); return; }
+        if (s.verdict && s.verdict.play === 'no') engineNow();
+      }, show);
+    }
+    // the link is a stand-in video or does not answer: the next one, before a second of it is shown
+    function preBad(why) {
+      if (!alive() || s.failed || s.switching) return;
+      const at = keepAt({started: false, pos: 0, want: wantAt() || s.atAsk, zero: s.zeroAsk});
+      const text = /placeholder|tiny|short/.test(String(why)) ? t('pl_ph') : t('pl_err_dead');
+      const stop = () => { s.failed = true; s.wdGen = (s.wdGen || 0) + 1; dropCompat(); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ } big.hidden = true; bigTxt.hidden = true; };
+      if (netUp() && canSwitch()) {
+        s.afterSwitch = () => errCard('media', text, '', at);
+        switchLink(why, at).then((done) => { if (!done && alive()) { stop(); if (s.afterSwitch) s.afterSwitch(); else errCard('media', text, '', at); } });
+        return;
+      }
+      stop();
+      if (!s.started && o.autoAlt && o.alt && !s.linksOff && (!o.links || (typeof o.links.more === 'function' && o.links.more()))) {
+        flash(t('pl_next_try')); const a = o.alt; setTimeout(() => { if (alive()) leave(() => a()); }, 900); return;
+      }
+      errCard('media', text, '', at);
     }
     // 6.1.5: one watchdog per start(): no progress before the first frame (20 s, Telegram 40 s) or a clock that stands
     // still while playing (25 s: one reload from the same place, then the error card)
@@ -1115,7 +1463,7 @@
       const wd = setInterval(() => {
         if (!alive() || s.wdGen !== gen) { clearInterval(wd); return; }
         // 6.1.5: also idle during blocked autoplay (paused / big play button) and a compat attach; a network reload keeps counting
-        if (s.failed || s.compat || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking)) { mark = -1; since = Date.now(); return; }
+        if (s.failed || s.compat || s.embed || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking)) { mark = -1; since = Date.now(); return; }
         const now = Date.now();
         if (!s.started) {
           const k = sig();
@@ -1139,21 +1487,31 @@
       s.cleanup.push(() => clearInterval(wd));
     }
     // 6.5.1: -> true when the engine took (or is taking) this Telegram stream; false: the <video> path as before
-    async function directCompat(h) {
+    // 6.7.5: what the first part of a Telegram file says ({sn, vd}, or null). h.head: the part a link test already read
+    // (tgplay keeps it); otherwise part 0 through the stream's own cache - one read either way
+    async function tgSniff(h) {
+      const src = await TN.provider('sources').catch(() => null);
+      if (!src || !src.sniff || !alive() || s.tgh !== h) return null;
+      let head = h.head || null;
+      if (!head) { if (!s.tgp.probe) return null; head = (await s.tgp.probe({key: h.key})).head; }
+      if (!alive() || s.tgh !== h) return null;
+      const sn = src.sniff(head), vd = src.verdict(sn, (m) => !!v.canPlayType(m));
+      s.sniff = sn; s.verdict = vd; s.alive = {ok: true, at: Date.now()};
+      perfMark('sniff');
+      return {sn, vd};
+    }
+    async function directCompat(h, at) {
       try {
         const cp = await TN.provider('compat').catch(() => null);
         if (!cp || !cp.supported() || !alive()) return false;
         if (typeof cp.warm === 'function') cp.warm();     // the engine script loads while part 0 is sniffed
-        const src = await TN.provider('sources').catch(() => null);
-        if (!src || !src.sniff || !s.tgp.probe || !alive()) return false;
-        const p = await s.tgp.probe({key: h.key});
+        const x = await tgSniff(h);
         if (!alive()) return true;
-        const sn = src.sniff(p.head), vd = src.verdict(sn, (m) => !!v.canPlayType(m));
-        if (!vd || vd.play !== 'no') return false;
-        s.sniff = sn;
+        if (!x || !x.vd || x.vd.play !== 'no' || x.vd.web === false) return false;
         s.url = h.url; s.mime = h.mime || ''; s.failed = false; s.compatTried = false; s.compatUrl = h.url;
         s.wdGen = (s.wdGen || 0) + 1;
-        if (!(await tryCompat(s.swAt || 0)) && alive()) fail('media', {code: 4});
+        perfMark('engine_pick', 'compat');
+        if (!(await tryCompat(at, true)) && alive()) fail('media', {code: 4});
         return true;
       } catch (e) { return false; }
     }
@@ -1182,9 +1540,16 @@
         say('');
         // 6.5.1: a file this browser cannot play (MKV / HEVC / AC3 on iOS ...) goes straight to the engine: no wait for
         // a WebKit error, part 0 is read once (probe reads through the stream's cache)
-        if (h.playable !== 'yes' && (await directCompat(h))) return;
-        if (!alive()) return;
-        start(h.url, h.mime, s.swAt || 0);      // 6.7.4: a link the player moved to starts where the last one stopped
+        const at = s.swAt > 0 ? s.swAt : at0;       // 6.7.4: a link the player moved to starts where the last one stopped
+        const gen0 = ++s.linkGen;
+        // 6.7.5 (A5): the MP4 family starts in the <video> at once; its first part is looked at alongside, and only a
+        // "the browser cannot" (HEVC without support, AC3 only ...) hands it to the engine - nothing is loaded for a yes
+        const fam = isMp4Family(h.name, h.mime);
+        if (!fam && h.playable !== 'yes' && (await directCompat(h, at))) return;
+        if (!alive() || s.linkGen !== gen0) return;
+        perfMark('engine_pick', 'video');
+        start(h.url, h.mime, at);
+        if (fam && h.playable !== 'yes') tgSniff(h).then((x) => { if (x && x.vd && x.vd.play === 'no' && alive() && s.tgh === h && s.linkGen === gen0) engineNow(); }, () => {});
         // 6.2.1: added after start() and tied to its gen, so a compat / source switch never reports a foreign length
         if (typeof tgp.setDuration === 'function') {
           const gen = s.wdGen;
@@ -1200,17 +1565,293 @@
       }
     }
 
+    // ---------- 6.7.5: the official embedded players (YouTube IFrame API, Dailymotion player) inside this player.
+    // web/embedplay.js (self.TNEmbed) makes the engine: eng = {play, pause, seek, time, duration, paused, setRate, rates,
+    // setVolume, mute, qualities, setQuality, captions, on, destroy}. Here the <video> element answers for it, the way it
+    // does for compat.js: its properties are patched and its events fired, so the toolbar, the keys, the resume point,
+    // the watchdogs and subs.js work unchanged. No stream is extracted: the picture is the provider's own player.
+    const EMBED_PROPS = ['currentTime', 'duration', 'paused', 'ended', 'volume', 'muted', 'playbackRate', 'readyState', 'videoWidth', 'videoHeight',
+      'buffered', 'error', 'play', 'pause', 'seeking'];
+    function embedAttach(eng, at) {
+      const st = {t: at > 0 ? at : 0, dur: NaN, paused: true, ended: false, vol: v.volume, muted: v.muted, rate: 1, ready: 0, seeking: false, seekAt: 0, err: null, dead: false, q: null};
+      const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
+      const num = (fn, d) => { try { const x = Number(fn()); return isFinite(x) ? x : d; } catch (e) { return d; } };
+      const call = (name, a) => { try { if (typeof eng[name] === 'function') return eng[name](a); } catch (e) { /* the embed is not ready for it */ } return undefined; };
+      const meta = () => { if (st.ready < 1) { st.ready = 1; fire('loadedmetadata'); } };
+      function sync() {
+        if (st.dead) return;
+        const d = num(() => eng.duration(), NaN);
+        if (d > 0 && d !== st.dur) { st.dur = d; meta(); fire('durationchange'); }
+        const x = num(() => eng.time(), st.t);
+        if (st.seeking) {                               // the embed still reports the old place for a moment
+          // (the engine sets its own clock at once, and a report already on its way can put the old place back:
+          // the first 400 ms after a seek say nothing about where the embed is)
+          const age = Date.now() - st.seekAt;
+          if (age < 1500 && (st.inSeek || age < 400 || Math.abs(x - st.t) > 2)) return;
+          st.seeking = false; fire('seeked');
+        }
+        if (x !== st.t) { st.t = x; fire('timeupdate'); }
+        // it runs although no 'playing' was heard (it came before this listener): the same as that event
+        if (st.paused && !st.ended && typeof eng.paused === 'function' && num(() => (eng.paused() ? 1 : 0), 1) === 0) nowPlaying();
+        // embedplay.js lets the taps through to the service's own player (autoplay refused, sound held, no API): our
+        // tap layer steps aside with it, and comes back with it
+        if (typeof eng.direct === 'function') tapAside(!!eng.isDirect);
+      }
+      function nowPlaying() { st.paused = false; st.ended = false; st.err = null; meta(); st.ready = 4; fire('play'); fire('playing'); }
+      const on = (ev, fn) => { try { eng.on(ev, fn); } catch (e) { /* an engine without this event */ } };
+      const hint = (e) => { tapAside(true, (e && e.text) || t('pl_embed_tap')); };
+      on('ready', sync);
+      on('time', sync);
+      on('blocked', hint); on('needgesture', hint);
+      on('rate', (r) => { const x = Number(r); if (x > 0 && x !== st.rate) { st.rate = x; fire('ratechange'); } });
+      on('playing', () => { nowPlaying(); sync(); });
+      on('pause', () => { if (st.paused) return; st.paused = true; fire('pause'); });
+      on('buffering', () => { if (!st.paused) fire('waiting'); });
+      on('ended', () => { st.ended = true; st.paused = true; fire('pause'); fire('ended'); });
+      on('error', (e) => { if (st.err) return; st.err = {code: 4, message: String((e && (e.message || e.code)) || e || 'embed').slice(0, 120), text: String((e && e.text) || '').slice(0, 300)}; fire('error'); });
+      const poll = setInterval(sync, 250);
+      const saved = {};
+      const def = (name, d) => { saved[name] = Object.getOwnPropertyDescriptor(v, name); Object.defineProperty(v, name, Object.assign({configurable: true, enumerable: true}, d)); };
+      def('currentTime', {get: () => st.t, set: (x) => { const to = Math.max(0, Number(x) || 0); st.t = to; st.seeking = true; st.seekAt = Date.now(); fire('seeking'); st.inSeek = true; try { call('seek', to); } finally { st.inSeek = false; } }});
+      def('duration', {get: () => st.dur});
+      def('paused', {get: () => st.paused});
+      def('ended', {get: () => st.ended});
+      def('seeking', {get: () => st.seeking});
+      def('readyState', {get: () => st.ready});
+      def('videoWidth', {get: () => 16});
+      def('videoHeight', {get: () => 9});
+      def('error', {get: () => st.err});
+      def('buffered', {get: () => ({length: 0, start: () => 0, end: () => 0})});
+      def('volume', {get: () => st.vol, set: (x) => { st.vol = Math.max(0, Math.min(1, Number(x) || 0)); call('setVolume', st.vol); fire('volumechange'); }});
+      def('muted', {get: () => st.muted, set: (x) => { st.muted = !!x; call('mute', st.muted); fire('volumechange'); }});
+      // a speed the embed cannot do (Dailymotion has none; YouTube only its own list) is not kept as if it were set
+      def('playbackRate', {get: () => st.rate, set: (x) => {
+        const want = Number(x) || 1, rs = (() => { const l = call('rates'); return Array.isArray(l) ? l.map(Number) : []; })();
+        if (want !== st.rate && !(rs.length && rs.indexOf(want) < 0) && call('setRate', want) !== false) st.rate = want;
+        fire('ratechange');
+      }});
+      def('play', {value: () => { let r = null; try { r = eng.play(); } catch (e) { return Promise.reject(e); } return r && typeof r.then === 'function' ? r : Promise.resolve(); }, writable: true});
+      def('pause', {value: () => { call('pause'); }, writable: true});
+      call('setVolume', st.vol); call('mute', st.muted);
+      const list = (name) => { const l = call(name); return Array.isArray(l) ? l : []; };
+      return {eng, time: () => num(() => eng.time(), st.t),
+        rates: () => { const r = list('rates').map(Number).filter((x) => x > 0); return r.length ? r : [1]; },
+        qualities: () => list('qualities'), quality: () => { const q = call('quality'); return q != null && q !== '' ? q : st.q; }, setQuality: (q) => { st.q = q; call('setQuality', q); },
+        captions: () => { try { return Promise.resolve(typeof eng.captions === 'function' ? eng.captions() : []).then((l) => (Array.isArray(l) ? l : []), () => []); } catch (e) { return Promise.resolve([]); } },
+        detach() {
+          if (st.dead) return;
+          st.dead = true;
+          clearInterval(poll);
+          for (const name of EMBED_PROPS) {
+            if (!(name in saved)) continue;
+            try { if (saved[name]) Object.defineProperty(v, name, saved[name]); else delete v[name]; } catch (e) { /* the element is going away */ }
+          }
+          call('destroy');
+        }};
+    }
+    // the taps go into the embedded player itself (true) or to our own tap layer (false); text: what the viewer is told
+    function tapAside(want, text) {
+      const is = root.classList.contains('pl-embed-tap');
+      if (want) {
+        if (!is) { root.classList.add('pl-embed-tap'); spin.hidden = true; poke(); }
+        if (text) { s.tapHint = text; say(text); }
+      } else if (is) {
+        root.classList.remove('pl-embed-tap');
+        if (s.tapHint && status.textContent === s.tapHint) say('');
+        s.tapHint = '';
+      }
+    }
+    // the service's own captions (YouTube draws them inside its frame, with its own automatic translation): on in the
+    // viewer's language, or off. -> true when done
+    async function embedCc(want) {
+      const h = s.embed, cc = h && h.eng && h.eng.cc;
+      if (!cc || typeof cc.set !== 'function') return false;
+      try {
+        if (!want) { if (typeof cc.off === 'function') cc.off(); h.ccOn = false; return true; }
+        const lang = S && S.prefLang ? S.prefLang() : TN.lang();
+        const list = (typeof cc.list === 'function' ? await cc.list() : []) || [];
+        if (!alive() || s.embed !== h || !list.length) return false;
+        const two = (l) => String(l || '').slice(0, 2).toLowerCase().replace('iw', 'he');
+        const own = list.find((x) => two(x.lang) === lang);
+        if (own) cc.set(own.lang); else cc.set((list.find((x) => two(x.lang) === 'en') || list[0]).lang, lang);
+        h.ccOn = true;
+        return true;
+      } catch (e) { return false; }
+    }
+    function overlaySync() {
+      if (s.ovl && s.ovl.h !== s.embed) { try { s.ovl.stop(); } catch (e) { /* gone */ } s.ovl = null; cuesEl.hidden = true; cuesEl.innerHTML = ''; }
+      if (s.embed && !s.ovl && S && typeof S.overlay === 'function') {
+        const h = s.embed;
+        s.ovl = {h, stop: S.overlay(v, {host: cuesEl, clock: () => h.time()}).stop};
+        cuesEl.hidden = false;
+      }
+    }
+    function dropEmbed() {
+      const h = s.embed;
+      if (h) {
+        s.embed = null;
+        try { h.detach(); } catch (e) { /* gone */ }
+        overlaySync();
+        engineUi(false);
+      }
+      // also when no engine was attached yet (the embed failed while it loaded): the box and its marks never stay
+      // over the next link
+      embedBox.hidden = true; embedBox.innerHTML = '';
+      root.classList.remove('pl-embedded'); root.classList.remove('pl-embed-basic');
+      tapAside(false);
+      // the captions of the embedded video end with it: not offered for (or attached to) another upload
+      if (Array.isArray(s.extra) && s.extra.some((x) => x && x.embedCc)) {
+        const sel = s.subSel && s.subSel.ref && s.subSel.ref.embedCc;
+        s.extra = s.extra.filter((x) => !(x && x.embedCc));
+        if (s.lastPick && s.lastPick.embedCc) s.lastPick = null;
+        if (sel) {
+          try { if (S) S.off(v, s.hls); } catch (e) { /* gone */ }
+          s.subSel = {kind: 'off'}; s.subPrev = null; s.subsInit = false;
+        }
+        if (s.panelKind === 'subs') { try { redraw(); } catch (e) { /* the panel is closing */ } }
+      }
+    }
+    s.cleanup.push(dropEmbed);
+    const embedName = () => EMBED_NAME[(o.embed || {}).kind] || 'video';
+    // why: the reason in words when the embedded player gave one (removed, private, embedding refused, blocked here)
+    function embedFail(why, reason) {
+      if (!alive() || s.failed) return;
+      const text = String(why || (v.error && v.error.text) || '') || t('pl_embed_fail', embedName());
+      // the place reached, read before the embed's clock goes with it (the next link / Retry continue from there)
+      let pos = 0;
+      try { pos = s.live || embedList() ? 0 : Number(s.pos()) || 0; } catch (e) { pos = 0; }
+      dropEmbed();
+      spin.hidden = true; say('');
+      fail('embed', {text, pos, reason: reason || ''});
+    }
+    // a whole YouTube playlist: one resume point cannot say which of its videos it belongs to, so none is kept
+    const embedList = () => !!(o.embed && /^list:/.test(String(o.embed.id || '')));
+    // Dailymotion's player that does not answer the control protocol ("basic"): its own buttons inside our frame. Our
+    // bar would cover them and do nothing, so it steps aside and the line says so (never a silent half player)
+    function embedBasic(e) {
+      if (!alive() || !s.embed) return;
+      const eng = s.embed.eng || {};
+      root.classList.add('pl-embed-basic');
+      tapAside(true, (e && e.text) || eng.basicText || t('pl_embed_basic', embedName()));
+      if (!noted) { noted = true; noteHistory(); }
+    }
+    async function openEmbed(atGiven) {
+      const em = o.embed || {};
+      const gen = ++s.linkGen, mine = () => alive() && s.linkGen === gen;
+      dropCompat(); dropEmbed();
+      if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
+      // the page address of the video: what "copy link" gives and what the subtitle server is asked about
+      s.url = embedPage(em); s.mime = ''; s.failed = false; s.compatTried = true; s.compatUrl = s.url;
+      s.wdGen = (s.wdGen || 0) + 1;
+      const at = atGiven > 0 ? atGiven : s.swAt > 0 ? s.swAt : at0;
+      s.atAsk = at;
+      say(t('pl_embed_load', embedName())); spin.hidden = false;
+      perfMark('engine_pick', 'embed');
+      let tm = 0;
+      try {
+        if (!G.TNEmbed) await TN.loadScript('embedplay.js');
+        const E = G.TNEmbed;
+        if (!mine()) return;
+        if (!E || typeof E.create !== 'function' || !s.url) throw new Error('embed');
+        embedBox.innerHTML = ''; embedBox.hidden = false;
+        root.classList.add('pl-embedded');
+        const making = Promise.resolve(E.create(em.kind, em.id, embedBox, {start: at, muted: false, lang: TN.lang()}));
+        const eng = await Promise.race([making, new Promise((res, rej) => { tm = setTimeout(() => {
+          making.then((late) => { try { late.destroy(); } catch (e2) { /* gone */ } }, () => {});
+          rej(new Error('timeout'));
+        }, 30000); })]);
+        clearTimeout(tm);
+        if (!mine()) { try { eng.destroy(); } catch (e) { /* gone */ } return; }
+        if (!eng || typeof eng.time !== 'function' || typeof eng.on !== 'function') throw new Error('embed');
+        perfMark('src_set');
+        s.embed = embedAttach(eng, at);
+        engineUi(true);
+        overlaySync();
+        say('');
+        // (its 'basic' event may have come before anyone listened: the flag is looked at here)
+        try { eng.on('basic', embedBasic); } catch (e) { /* an engine without this event */ }
+        if (eng.basic) embedBasic();
+        play();
+        // a browser that lets an embedded player start only from a tap inside it (iPhone): the tap layer steps aside
+        // until the picture runs, and the line says what to do. embedplay.js reports that itself ('blocked'); an engine
+        // that does not gets the same after 4 s without a picture
+        const tapT = setTimeout(() => {
+          if (!mine() || !s.embed || s.started || s.failed || typeof eng.direct === 'function') return;
+          tapAside(true, t('pl_embed_tap'));
+        }, 4000);
+        s.cleanup.push(() => clearTimeout(tapT));
+        subsSvc().then(() => { if (mine()) { overlaySync(); embedCaptions(); } });
+      } catch (e) {
+        clearTimeout(tm);
+        if (mine()) embedFail(e && typeof e.text === 'string' ? e.text : '', e && (e.reason || e.message) === 'timeout' ? 'timeout' : String((e && e.reason) || ''));
+      }
+    }
+    // the video's own captions (when the embedded player gives them) join the subtitle list as "came with the video"
+    function embedCaptions() {
+      const h = s.embed;
+      if (!h) return Promise.resolve();
+      if (h.capsP) return h.capsP;
+      const ccFetch = async (url) => {
+        if (!/^https:\/\//i.test(String(url))) throw new Error('captions');
+        const r = await fetch(url, {credentials: 'omit', referrerPolicy: 'no-referrer'});
+        if (!r.ok) throw new Error('captions ' + r.status);
+        const tx = await r.text();
+        if (/^\uFEFF?WEBVTT/.test(tx)) return tx;
+        if (S && typeof S.textToVtt === 'function') return S.textToVtt(tx);
+        throw new Error('captions');
+      };
+      h.capsP = h.captions().then((list) => {
+        if (!alive() || s.embed !== h) return;
+        const out = list.filter((c) => c && (Array.isArray(c.cues) || c.url)).map((c) => {
+          const x = {label: String(c.label || c.lang || 'CC'), lang: String(c.lang || '').slice(0, 2).toLowerCase().replace('iw', 'he'), source: 'given', embedCc: true};
+          if (Array.isArray(c.cues)) x.vtt = cuesToVtt(c.cues); else { let m = null; x.fetchVtt = () => (m = m || ccFetch(c.url).catch((e) => { m = null; throw e; })); }
+          return x;
+        });
+        h.capsDone = true;
+        s.extra = s.extra.filter((x) => !x.embedCc).concat(out);
+        if (s.panelKind === 'subs') redraw();
+      });
+      return h.capsP;
+    }
+
     // ---------- media events
+    if (embedList()) s.key = '';                      // (no resume point for a playlist: see embedList)
     const rp = s.live ? null : resumeOf(s.key);
+    const at0 = startAt(rp);                          // 6.7.5 (A4): the resume point is asked for at the start
     let lastSave = 0, lastMs = 0, noted = false;
+    // ---- 6.7.5: start timing. The first picture: the browser's own frame callback, else the first moving clock; in
+    // engine mode the engine's 'playing'. The record is closed once (playing / error / closed).
+    let perfOpen = true, ffGen = -1;
+    const myPerf = perfId;
+    function perfDone(how) { if (!perfOpen) return; perfOpen = false; perfEnd(how, myPerf); dbgDraw(); }
+    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); if (s.started) perfDone('playing'); };
+    function firstFrameOf() {
+      const gen = s.linkGen;
+      try { if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(() => { if (alive() && s.linkGen === gen && !engineOn()) firstFrame(); }); } catch (e) { /* the clock below */ }
+    }
+    s.cleanup.push(() => perfDone('closed'));
+    const dbgEl = TN.settings.get('player_debug', false) === true || /[#&?]pldebug=1\b/.test(String(location.hash || '')) ? el('pre', 'pl-dbg') : null;
+    function dbgDraw() {
+      if (!dbgEl) return;
+      let x = '';
+      try { const P = G.TNPerf; const rec = P && ((P.current && P.current()) || (P.last && P.last(1)[0])); x = rec && P.text ? String(P.text(rec)) : ''; } catch (e) { x = ''; }
+      dbgEl.textContent = t('pl_dbg_title') + (x ? '\n' + x : '');
+    }
+    if (dbgEl) { dbgEl.dir = 'ltr'; root.append(dbgEl); dbgDraw(); const di = setInterval(dbgDraw, 500); s.cleanup.push(() => clearInterval(di)); }
     on(v, 'loadedmetadata', () => {
       if (!alive()) return;
+      perfMark('metadata');
       if (phCheck()) return;                          // 6.7.4: a stand-in video: no resume, no subtitles, the next link
-      say(''); draw();
+      say(s.embed && s.tapHint ? s.tapHint : ''); draw();   // (what an embed asks of the viewer stays on screen)
       if (rp && !s.resumed && total() && rp.t < total() * DONE) {
         s.resumed = true;
-        try { v.currentTime = rp.t; } catch (e) { /* not seekable */ }
+        try { if (Math.abs((v.currentTime || 0) - rp.t) > 2) v.currentTime = rp.t; } catch (e) { /* not seekable */ }
         showCard({kind: 'resume', text: t('pl_resume', clock(rp.t)), ms: 8000, buttons: [{label: t('pl_continue'), pri: true}, {label: t('pl_start'), act: () => { seekTo(0, true); }}]});
+      } else if (rp && !s.resumed && !(s.swAt > 0) && s.atAsk > 0 && total() && !s.userSeek) {
+        // the place asked for at the start does not belong to this file (it is shorter): from its beginning
+        s.atOff = s.wdGen; s.atAsk = 0;
+        try { v.currentTime = 0; } catch (e) { /* not seekable */ }
       }
       initSubs();
     });
@@ -1223,6 +1864,7 @@
         try { o.links.played({duration: total()}); } catch (e) { /* not kept */ }
       }
       if (!s.dragging && s.seekTo == null) draw();
+      if (ffGen !== s.linkGen && v.currentTime > 0 && !v.paused) firstFrame();
       const now = Date.now(), d = total();
       if (d && !s.live && now - lastSave > 5000 && s.started) { lastSave = now; saveResume(s.key, v.currentTime, d); }
       if (now - lastMs > 4000) { lastMs = now; mediaPos(); }
@@ -1236,6 +1878,10 @@
       if (!alive()) return;
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true; s.started = true;
       if (!s.playT0) s.playT0 = Date.now();
+      perfMark('playing');
+      if (engineOn()) firstFrame();
+      if (ffGen === s.linkGen) perfDone('playing'); else setTimeout(() => { if (alive() && s.started) perfDone('playing'); }, 1500);
+      if (s.embed && !(s.embed.eng && typeof s.embed.eng.direct === 'function')) tapAside(false);
       drawPlay(); poke(); wake(true); mediaMeta();
       if (!noted) { noted = true; noteHistory(); }
     });
@@ -1243,11 +1889,13 @@
     on(v, 'pause', () => { if (!alive()) return; drawPlay(); poke(); wake(false); if (total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); });
     on(v, 'waiting', () => { if (alive() && !s.failed) spin.hidden = false; });
     on(v, 'seeking', () => { if (alive() && !s.failed) spin.hidden = false; });
-    on(v, 'seeked', () => { if (alive() && !v.paused && v.readyState >= 3) spin.hidden = true; });
+    // (an embedded player never fires 'canplay': a seek while paused would leave the spinner on)
+    on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; });
     on(v, 'canplay', () => { if (alive()) spin.hidden = true; });
     on(v, 'playing', () => { s.netWait = false; });   // 6.1.5
     on(v, 'error', () => {
       if (!alive() || s.hls || !v.error) return;
+      if (s.embed) { embedFail(); return; }           // the embedded player gave up (a removed video, embedding refused)
       // 6.1.5: a dropped connection on a plain file: the same link again after 1, 2, 4 s, from the same place
       if (v.error.code === 2 && !s.compat && !isHlsUrl(s.url, s.mime) && (s.netTries || 0) < 3) {
         const url = s.url, at = s.pos ? s.pos() : v.currentTime, was = !v.paused, gen = s.wdGen;
@@ -1350,7 +1998,7 @@
         season: m.season, episode: m.episode, release: m.release || o.release || '', url: linkKind(s.url) === 'http' ? s.url : '', position: v.currentTime || 0};
     };
     const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
-    async function subsSvc() { if (!S) S = await TN.provider('subs').catch(() => null); return S; }
+    async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) overlaySync(); } return S; }
     // 6.7.3: what is chosen in the subtitle menu - {kind: 'off'|'emb'|'given'|'found'|'ai', ref (the list entry)}.
     // The mark follows this (and the AI state of subs.js), never a comparison of labels.
     s.subSel = {kind: 'off'}; s.subPrev = null; s.aiSeq = 0; s.pickSeq = 0; s.aiBusy = false; s.aiPhase = 'idle';
@@ -1471,11 +2119,16 @@
       const sv = await subsSvc();
       if (!sv || !alive()) return;
       aiWatch(sv);
+      perfMark('subs_start');
+      if (s.embed) { try { await embedCaptions(); } catch (e) { /* no captions */ } if (!alive()) return; }
       if (!sv.autoOn || !sv.autoOn()) return;
       try {
-        if (s.extra.length) {
+        // a subtitle that came with the video; of an embedded video's own captions only one in the viewer's language
+        const wantCc = sv.prefLang ? sv.prefLang() : TN.lang();
+        const x0 = s.extra.find((x) => !x.embedCc) || s.extra.find((x) => x.embedCc && x.lang === wantCc) || null;
+        if (x0) {
           // the viewer may choose something (AI, another subtitle, none) while this one downloads: then it stays away
-          const x = s.extra[0], seq0 = s.aiSeq, pseq0 = s.pickSeq;
+          const x = x0, seq0 = s.aiSeq, pseq0 = s.pickSeq;
           if (x.vtt == null) x.vtt = await x.fetchVtt();
           if (alive() && seq0 === s.aiSeq && pseq0 === s.pickSeq && s.subSel.kind === 'off') {
             sv.attach(v, String(x.vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || 'given', ref: x});
@@ -1526,6 +2179,7 @@
       if (!S) return;
       aiCancel();                                      // an AI run that listens or translates stops here
       S.off(v, s.hls);
+      if (s.embed && s.embed.ccOn) embedCc(false);
       s.subSel = {kind: 'off'};
       forgetSeries();
       if (s.panelKind === 'subs') redraw();
@@ -1578,6 +2232,7 @@
           return;
         }
         aiCancel();                                      // now the AI run (stopped by the new track) is over for the player too
+        if (s.embed && s.embed.ccOn) embedCc(false);     // the service's own captions do not stay under ours
         s.lastPick = x; s.subSel = {kind: kindOf(x), ref: x}; s.subsBusy = ''; say(''); flash(t('pl_subs_on', x.label || ''));
         forgetSeries();
       } catch (e) {
@@ -1667,7 +2322,9 @@
         try {
           const src = cur.srcVtt ? await cur.srcVtt() : cur.vtt != null ? cur.vtt : await cur.fetchVtt();
           if (!live()) return false;
-          const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, aiTok: tok});
+          // an embedded player has its own clock: the translation runs ahead of that one
+          const emb = s.embed;
+          const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, aiTok: tok, clock: emb ? () => emb.time() : null});
           const ok = await run.first;
           if (!live()) return false;
           if (!ok) { whyText = sv.aiState(v).err || new Error('AI'); return false; }
@@ -1676,6 +2333,8 @@
       };
       const viaSound = async () => {
         // AI from the SOUND of the video (aisubs.js): Gemini hears and translates - live TV included, no PC
+        // 6.7.5: the sound of an embedded player never reaches the page: said in words, never a silent failure
+        if (s.embed) { whySound = {code: 'embed', text: t('pl_ai_embed', embedName())}; return false; }
         try {
           if (!G.TNAISubs) await TN.loadScript('aisubs.js');
           if (!live()) return false;
@@ -1707,9 +2366,11 @@
       if (opt.auto) {                                  // the usual automatic flow goes on instead
         s.subSel = {kind: 'off'}; s.lastPick = null; s.subPrev = null;
         sv.aiClaim(v); sv.setAi(v, {phase: 'idle'});
+        if (s.embed && !whyText) flash(t('pl_ai_embed', embedName()));
         return false;
       }
       await aiFail(whyText || whySound);
+      if (alive() && s.embed && !whyText && (await embedCc(true)) && alive()) { flash(t('pl_cc_own', embedName())); if (s.panelKind === 'subs') redraw(); }
       return false;
     }
     async function searchSubs() {
@@ -1763,6 +2424,15 @@
         if (emb.length) { body.append(heading(t('pl_subs_inside'))); emb.forEach((x) => body.append(item(x, sel.kind === 'emb' && x.on))); }
         else if ((o.meta && o.meta.embeddedHe) || (s.sniff && s.sniff.subs && s.sniff.he)) body.append(el('p', 'pl-pmsg', t('pl_subs_inside_no')));
         if (s.extra.length) { body.append(heading(t('pl_subs_given'))); s.extra.forEach((x) => body.append(item(x, picked(x)))); }
+        else if (s.embed && s.embed.capsDone && !(s.embed.eng && s.embed.eng.cc)) body.append(el('p', 'pl-pmsg', t('pl_cc_none')));
+        if (s.embed && s.embed.eng && s.embed.eng.cc) {
+          const h = s.embed;
+          body.append(prow(t('pl_cc_own', embedName()), !!h.ccOn, async () => {
+            if (h.ccOn) await embedCc(false);
+            else if (await embedCc(true)) { if (S.current(v)) subsOff(); flash(t('pl_cc_own', embedName())); } else flash(t('pl_cc_none'));
+            if (alive() && s.panelKind === 'subs') redraw();
+          }, 'pl-sw'));
+        }
         if (online.length) { body.append(heading(t('pl_subs_online'))); online.slice(0, 40).forEach((x) => body.append(item(x, picked(x)))); }
         else if (s.found && !s.subsBusy) body.append(el('p', 'pl-pmsg', t('pl_subs_none') + (s.subsErr ? ' · ' + s.subsErr : '')));
         else if (!s.found && !s.subsBusy && !hasId()) body.append(el('p', 'pl-pmsg', t('pl_subs_need_id')));
@@ -1815,15 +2485,23 @@
         if (list.length > 1) list.forEach((a) => body.append(prow(a.label, a.on, () => { a.pick(); flash(a.label); setTimeout(() => { if (alive() && s.panelKind === 'audio') redraw(); }, 150); })));
         else {
           const sn = s.sniff, many = !!(sn && sn.audio && sn.audio.length > 1);
-          body.append(el('p', 'pl-pmsg', list.length === 1 && !many ? t('pl_audio_one') : t('pl_audio_none')));
-          addElsewhere(body);
+          body.append(el('p', 'pl-pmsg', (list.length === 1 && !many) || s.embed ? t('pl_audio_one') : t('pl_audio_none')));
+          if (!s.embed) addElsewhere(body);
         }
       }},
       gear: {title: () => t('pl_settings'), draw(body) {
         body.append(heading(t('pl_speed')));
         const line = el('div', 'pl-line pl-prowset');
-        SPEEDS.forEach((r) => line.append(chip(r === 1 ? t('pl_normal') : r + '×', v.playbackRate === r, () => { setRate(r); redraw(); })));
+        (s.embed ? s.embed.rates() : SPEEDS).forEach((r) => line.append(chip(r === 1 ? t('pl_normal') : r + '×', v.playbackRate === r, () => { setRate(r); redraw(); })));
         body.append(line);
+        if (s.embed) {                                  // the qualities the embedded player itself offers
+          const qs = s.embed.qualities();
+          if (qs.length > 1) {
+            body.append(heading(t('pl_quality')));
+            const qn = (q) => String(q && typeof q === 'object' ? (q.label || q.id || '') : q);
+            qs.forEach((q) => body.append(prow(qn(q), qn(s.embed.quality()) === qn(q), () => { if (s.embed) { s.embed.setQuality(q); flash(t('pl_quality') + ' ' + qn(q)); redraw(); } })));
+          }
+        }
         if (s.hls && s.hls.levels && s.hls.levels.length > 1) {
           body.append(heading(t('pl_quality')));
           body.append(prow(t('pl_auto'), s.hls.autoLevelEnabled, () => { s.hls.currentLevel = -1; redraw(); }));
@@ -1838,20 +2516,23 @@
           body.append(prow(t('pl_autonext'), an, () => { TN.settings.set('player_autonext', !an); redraw(); }, 'pl-sw'));
         }
         if (linkKind(s.url) === 'http' || s.tgp) { body.append(heading(t('pl_elsewhere'))); addElsewhere(body); }
-        if (v.videoWidth) body.append(el('p', 'pl-pmsg', v.videoWidth + ' × ' + v.videoHeight));
+        if (v.videoWidth && !s.embed) body.append(el('p', 'pl-pmsg', v.videoWidth + ' × ' + v.videoHeight));
         if (!tv && !isPhone()) body.append(el('p', 'pl-pmsg', t('pl_keys')));
       }},
     };
     function addElsewhere(body) {
       elsewhereButtons().concat(tgButtons('soft')).forEach((b) => {
-        const r = el(b.href ? 'a' : 'button', 'pl-prow pl-act');
-        if (b.href) { r.href = b.href; if (b.download) r.download = b.download; else { r.target = '_blank'; r.rel = 'noopener noreferrer'; } } else r.type = 'button';
+        const dl = !!(b.href && b.download);
+        const r = el(dl ? 'a' : 'button', 'pl-prow pl-act');
+        if (dl) { r.href = b.href; r.download = b.download; } else r.type = 'button';
         r.append(el('span', '', b.label));
-        r.addEventListener('click', (e) => { e.stopPropagation(); if (!b.href) e.preventDefault(); if (b.act) { closePanel(); b.act(r); } });
+        r.addEventListener('click', (e) => { e.stopPropagation(); if (!dl) e.preventDefault(); if (b.act) { closePanel(); b.act(r); } });
         body.append(r);
       });
     }
     function audioTracks() {
+      if (s.embed) return [];
+      if (s.compat && typeof s.compat.audios !== 'function') return [];
       if (s.compat) return s.compat.audios().map((a, i) => ({label: a.title || a.lang || t('pl_track', i + 1), on: a.on, pick: () => { s.compat.selectAudio(a.id); }}));
       if (s.hls && s.hls.audioTracks && s.hls.audioTracks.length) {
         return s.hls.audioTracks.map((a, i) => ({label: a.name || a.lang || t('pl_track', i + 1), on: s.hls.audioTrack === i, pick: () => { s.hls.audioTrack = i; }}));
@@ -1864,7 +2545,12 @@
       }
       return [];
     }
-    function setRate(r) { try { v.playbackRate = r; } catch (e) { /* refused */ } flash(t('pl_speed') + ' ' + r + '×'); }
+    function setRate(r) {
+      try { v.playbackRate = r; } catch (e) { /* refused */ }
+      // (an embedded player may refuse the speed: the flash says what is really set)
+      const now = s.embed ? Number(v.playbackRate) || 1 : r;
+      flash(now === r ? t('pl_speed') + ' ' + r + '×' : t('pl_speed_no', embedName()));
+    }
     function redraw() {
       const P = PANELS[s.panelKind];
       if (!P || panel.hidden) return;
@@ -1994,12 +2680,12 @@
         case 'volDown': setVol(v.volume - 0.05); break;
         case 'mute': setMuted(!v.muted); break;
         case 'fullscreen': if (canFull) fullscreen(); break;
-        case 'pip': if (canPip) pip(); break;
+        case 'pip': if (canPip && !engineOn()) pip(); break;
         case 'subsToggle': subsToggle(); break;
         case 'subsPanel': togglePanel('subs'); break;
         case 'audioPanel': togglePanel('audio'); break;
-        case 'slower': setRate(stepSpeed(v.playbackRate, -1)); break;
-        case 'faster': setRate(stepSpeed(v.playbackRate, 1)); break;
+        case 'slower': setRate(stepSpeed(v.playbackRate, -1, s.embed ? s.embed.rates() : null)); break;
+        case 'faster': setRate(stepSpeed(v.playbackRate, 1, s.embed ? s.embed.rates() : null)); break;
         case 'subEarlier': nudgeSub(-0.1); break;
         case 'subLater': nudgeSub(0.1); break;
         case 'jumpEnd': seekTo(total() - 5, true); break;
@@ -2026,12 +2712,13 @@
     // ---------- go
     say(t('pl_loading'));
     poke();
-    if (o.tg) openTg();
-    else if (o.url) start(o.url, o.mime || '');
+    if (o.embed) openEmbed();
+    else if (o.tg) openTg();
+    else if (o.url) startLink(o.url, o.mime || '', at0);
     else fail('open');
     return {video: v, close: () => { if (session === s) end(false); }};
   }
 
   TN.registerProvider('player', Object.assign({kinds: ['service'], label: 'Player', open, close: () => end(false), resumeOf, saveResume, watched,
-    playing: () => !!session}, pure, {vlcLink: (u) => vlcLink(u, UA), kodiLink: (u) => kodiLink(u, UA)}));
+    playing: () => !!session}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

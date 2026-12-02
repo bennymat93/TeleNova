@@ -43,6 +43,29 @@ def find(rows, row):
     return -1
 
 
+def merge_tested(early, final):
+    """6.7.5: the list was shown before the link test (early) and the test has finished since (final).
+    -> the early rows in their order (the viewer's choice keeps its place), each replaced by its tested twin;
+    a row the test dropped (dead, another film, not for this device) is marked probe='error', so the chain
+    does not walk into it by itself. An empty `final` says nothing: the early rows come back as they are."""
+    early = list(early or [])
+    if not final:
+        return early
+    by = {}
+    for r in final:
+        k = key(r)
+        if k and k not in by:
+            by[k] = r
+    out = []
+    for r in early:
+        k = key(r)
+        if k and k in by:
+            out.append(by[k])
+        else:
+            out.append(dict(r, probe='error', dropped=True))
+    return out
+
+
 def chain(rows, start, cap=CAP):
     """the indexes to try: the chosen row first (whatever it is - the viewer pressed it), then the good rows after
     it. At most `cap`, each link once, always forward."""
