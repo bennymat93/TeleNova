@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback netCb;
 
     private final Chrome chrome = new Chrome();
+    private NativePlayer nplay;               // 6.7.6: Media3 under the page (NativePlayer.java)
     private OfficialPlayer official;          // 6.7: a service's own web player inside the app (OfficialPlayer.java)
     private boolean officialFs;               // the full-screen view shown is the official player's
     private View customView;
@@ -161,6 +162,8 @@ public class MainActivity extends Activity {
                 if (web != null) { web.requestFocus(); web.evaluateJavascript("try{window.TN&&TN.officialList&&TN.officialList()}catch(e){}", null); }
             }
         });
+        nplay = new NativePlayer(this, rootView, web, 0xff0b0d12);
+        rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (nplay != null) nplay.relayout(); });
         rootView.addView(official.box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
         if (Build.VERSION.SDK_INT >= 35) {               // edge to edge (targetSdk 35): the page sits inside the bars / keyboard
@@ -213,6 +216,7 @@ public class MainActivity extends Activity {
         boolean inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
         if (official != null) official.onStop(inPip);
         if (inPip) return;   // the small window goes on playing
+        if (nplay != null) nplay.pause();
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
     }
@@ -224,6 +228,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (official != null) official.close();
+        if (nplay != null) nplay.close();
         ui.removeCallbacks(liveTimeout);
         ui.removeCallbacks(backOnlineRetry);
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
@@ -719,7 +724,14 @@ public class MainActivity extends Activity {
                     if (official.isOpen()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     return;
                 case "officialClose": official.close(); return;
-                case "officialShow": official.show(); return;         // back from our channel list without a new channel
+                case "officialShow": official.show(); return;
+                case "np-caps": value(reply, k, NativePlayer.caps().toString()); return;
+                case "np-open": {
+                    JSONObject r = nplay.open(o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o"));
+                    value(reply, k, r.toString());
+                    return;
+                }
+                case "np-cmd": nplay.cmd(o.optInt("pid"), o.optString("name"), o.opt("value")); return;         // back from our channel list without a new channel
                 case "osk": {                                 // the page's own keyboard (web/osk.js) opened / closed
                     boolean on = o.optBoolean("on");
                     if (web instanceof TnWebView && ((TnWebView) web).noIme != on) {

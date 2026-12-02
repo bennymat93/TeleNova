@@ -312,7 +312,14 @@
     helper: HELPER,
     platform: 'android',
     save: function (blob, name) { return save(blob, name); },
-    files: function () { post({t: 'files'}); }
+    files: function () { post({t: 'files'}); },
+    // 6.7.6: the app's own player (Media3) under the page; contract in web/nativeplay.js, times in seconds
+    player: {
+      v: 1,
+      caps: function () { return askV({t: 'np-caps'}, 5000); },
+      open: function (o) { return askV({t: 'np-open', o: o}, 20000).then(function (r) { return r || {error: 'source'}; }); },
+      cmd: function (id, name, value) { post({t: 'np-cmd', pid: id, name: String(name), value: value === undefined ? null : value}); return Promise.resolve(); }
+    }
   };
 
   window.TNShell = {
