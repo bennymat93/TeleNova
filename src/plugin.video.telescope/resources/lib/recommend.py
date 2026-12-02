@@ -186,6 +186,33 @@ def kinds(rows):
     return out
 
 
+HIDDEN_ORDER = ('needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack')
+
+
+def hidden_info(stats):
+    """6.7.3: the "show hidden (N)" row -> (N, [(reason, count)] in a fixed order). N = rows left out by "only good
+    links" (stats['hidden_n']; an older service only sent the counts by reason - then the largest of them, a row
+    can carry two reasons)."""
+    why = (stats or {}).get('hidden') or {}
+    if not isinstance(why, dict):
+        return 0, []
+    pairs = []
+    for k in list(HIDDEN_ORDER) + sorted(x for x in why if x not in HIDDEN_ORDER):
+        try:
+            n = int(why.get(k) or 0)
+        except (TypeError, ValueError):
+            n = 0
+        if n > 0:
+            pairs.append((k, n))
+    try:
+        total = int((stats or {}).get('hidden_n') or 0)
+    except (TypeError, ValueError):
+        total = 0
+    if total <= 0 and pairs:
+        total = max(n for _, n in pairs)
+    return (total, pairs) if pairs else (0, [])
+
+
 def only(rows, hidden):
     """the rows whose source is not hidden; when that would leave nothing, all of them"""
     hidden = set(hidden or ())

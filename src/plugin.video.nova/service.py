@@ -42,9 +42,31 @@ def _rpc(method, params=None):
 _HIST_LOCK = threading.Lock()       # 3.3: history.json is written in a thread - one writer at a time
 
 
+AI_SHOWS = os.path.join(PROFILE, 'ai_shows.json')      # shows the viewer asked AI subtitles for (aistatus.py)
+
+
 def status(text):
-    """Status visible to skins as $INFO[Window(Home).Property(NovaTV.AISubs)]."""
+    """'' = no AI subtitles are being made. 6.7.3: the property is JSON (ai_status); skins read NovaTV.AISubsText."""
     WIN.setProperty('NovaTV.AISubs', text)
+    if not text:
+        WIN.clearProperty('NovaTV.AISubsText')
+
+
+def ai_status(phase, **kw):
+    """6.7.3: ONE status of the AI subtitles - Window(Home).Property(NovaTV.AISubs) = JSON {phase, pct, provider,
+    ready_min, stage, err} for the BN subtitle window, NovaTV.AISubsText = the same as a readable line (he/en/ru)"""
+    from resources.lib import aistatus
+    from resources.lib.common import ui_lang
+    text = aistatus.pack(phase, **kw)
+    WIN.setProperty('NovaTV.AISubs', text)
+    WIN.setProperty('NovaTV.AISubsText', aistatus.text(aistatus.parse(text), ui_lang()))
+    return text
+
+
+def _sub_now():
+    """-> (index of the showing subtitle track or None, subtitles enabled)"""
+    r = _rpc('Player.GetProperties', {'playerid': 1, 'properties': ['currentsubtitle', 'subtitleenabled']}) or {}
+    return (r.get('currentsubtitle') or {}).get('index'), bool(r.get('subtitleenabled'))
 
 
 def forget_file_settings(path):
@@ -79,11 +101,12 @@ def youtube_id(text):
 class Flow:
     """Subtitles for ONE video. A flow never touches a later video: every step checks it still owns the player."""
 
-    def __init__(self, player, forced):
+    def __init__(self, player, forced, auto=False):
         self.p = player
         self.gen = player.gen
         self.file = player.file
         self.forced = forced
+        self.auto = auto            # forced by "AI for this show" (remembered), not by a press: fails quietly
         self.cancelled = False
         self.held = False
         self.held_at = 0
@@ -134,6 +157,46 @@ class Flow:
             self.release()
             if self.p.flow is self and not self.alive():
                 status('')
+            elif self.p.flow is self and '"finding"' in WIN.getProperty('NovaTV.AISubs'):
+                status('')          # ended before the server took the job and nobody said why: no row left "contacting"
+
+    def fail(self, text, toast=True, icon=None):
+        """a hard failure of the AI subtitles: the reason stays on the AI row of the BN subtitle window (with a
+        retry) until the next try / the next video; the toast is the short notice"""
+        if self.same_video():
+            ai_status('failed', err=text)
+        if toast:
+            xbmcgui.Dialog().notification('TeleNova', text, icon or xbmcgui.NOTIFICATION_WARNING, 6000)
+
+    def restore(self, prev):
+        """a hard failure only: the subtitle that showed before the AI track took its place is shown again.
+        When nothing showed before, the part of the AI track that did arrive stays on screen (better than nothing)."""
+        if not prev or not self.same_video():
+            return
+        index, enabled = prev
+        if not enabled or index is None:
+            return
+        try:
+            if not self.p.isPlayingVideo():
+                return
+            # only while the AI track is still what is on screen: a subtitle the viewer picked meanwhile (or his
+            # "subtitles off") is never replaced by the track that showed before the AI one
+            from resources.lib import aistatus
+            r = _rpc('Player.GetProperties', {'playerid': 1, 'properties': ['currentsubtitle', 'subtitleenabled']}) or {}
+            cur = r.get('currentsubtitle') or {}
+            try:
+                ai_index = int(WIN.getProperty('NovaTV.AITrack'))
+            except ValueError:
+                ai_index = None
+            if not aistatus.may_restore(True, WIN.getProperty('NovaTV.AIForgot') == self.file, cur.get('index'),
+                                        ai_index, bool(r.get('subtitleenabled')), cur.get('name') or ''):
+                log('AI subtitles failed - the viewer chose another subtitle / none meanwhile: left as it is')
+                return
+            self.p.setSubtitleStream(int(index))
+            self.p.showSubtitles(True)
+            log('AI subtitles failed - back to the previous subtitle (track %s)' % index)
+        except RuntimeError:
+            pass
 
     # ------------------------------------------------------------ 4.0: what the video really carries
     def _reader(self):
@@ -288,19 +351,31 @@ class Flow:
         if '/live/' in self.file and xbmcgui.Window(10000).getProperty('BN.LiveSubs'):
             return                                   # NovaTV's live-subtitle stream carries its own subtitles
         if xbmc.getCondVisibility('PVR.IsPlayingTV | PVR.IsPlayingRadio | VideoPlayer.Content(livetv)'):
-            if self.forced:
-                xbmcgui.Dialog().notification('TeleNova', T('ai_nolive'), xbmcgui.NOTIFICATION_WARNING, 4000)
+            if self.forced and not self.auto:
+                self.fail(T('ai_nolive'))
             return                                   # live TV: no end, nothing to transcribe ahead
         path = self.file
         network = path.startswith(('http://', 'https://'))
-        use_ai = self.forced or ADDON.getSettingBool('ai_subs')
         import requests
+        from resources.lib import aistatus
         base = ADDON.getSetting('sub_server').rstrip('/')
         # a stream of this box itself (the Telegram engine's local proxy) can be read by the subtitle server only
         # when that server runs on this same machine
         local_stream = path.startswith(('http://127.0.0.1', 'http://localhost'))
         server_local = '127.0.0.1' in base or 'localhost' in base
         ai_possible = network and (not local_stream or server_local)
+        if self.forced and self.auto and not aistatus.auto_stays_forced(ai_possible, lambda: _server_up(base)):
+            # 6.7.4: a remembered show on a video AI cannot read, or while the subtitle server is off (_server_up
+            # tries one re-discovery): the normal order runs as if nothing was remembered - no toast, no failed row
+            log('AI subs: remembered show, AI not available now (%s) - the normal order'
+                % ('stream of this box' if not ai_possible else 'subtitle server not reachable'))
+            self.forced = False
+        if not self.alive():
+            return
+        use_ai = self.forced or ADDON.getSettingBool('ai_subs')
+        if self.forced and not self.auto:
+            WIN.clearProperty('NovaTV.AIForgot')     # a press is the viewer's newest word: AI
+            WIN.setProperty('NovaTV.AIPick', self.file)
         if not self.forced:
             # 3.1.1 - the start of a video, in order, nothing here pauses the video before step 3:
             # 1. this video's own Hebrew track: chosen as soon as the player lists it (about a second) - done,
@@ -371,10 +446,10 @@ class Flow:
         if not network:
             log('AI subs: not a network stream (%s)' % path[:60])
             if self.forced:
-                xbmcgui.Dialog().notification('TeleNova', T('ai_nonet'), xbmcgui.NOTIFICATION_WARNING, 5000)
+                self.fail(T('ai_nonet'), toast=not self.auto)
             return
         if self.forced and not ai_possible:
-            xbmcgui.Dialog().notification('TeleNova', T('ai_noserver'), xbmcgui.NOTIFICATION_WARNING, 5000)
+            self.fail(T('ai_noserver'), toast=not self.auto)
             return
         if self.forced:
             discover_server()                   # the button: re-find the PC if its address changed
@@ -390,6 +465,9 @@ class Flow:
         mode = WIN.getProperty('NovaTV.AIMode') or 'ai'          # 'mt' = machine translation only (Auto, no AI)
         WIN.clearProperty('NovaTV.AIMode')
         job['mode'] = mode
+        ai_status('finding', mode=mode)
+        # what showed before the AI track: put back only when the AI subtitles fail for good
+        prev, switched = _sub_now(), False
         yid = youtube_id(path + ' ' + xbmc.getInfoLabel('Player.FilenameAndPath') + ' ' +
                          xbmc.getInfoLabel('Player.FolderPath'))
         if yid:
@@ -400,12 +478,20 @@ class Flow:
             job_id = r.json()['id']
         except Exception as e:
             log('AI subs server: %s' % e, xbmc.LOGWARNING)
-            xbmcgui.Dialog().notification('TeleNova', T('ai_noserver'), xbmcgui.NOTIFICATION_WARNING, 5000)
+            self.fail(T('ai_noserver'), toast=not self.auto)      # a remembered show fails quietly (row only)
             return
-        xbmcgui.Dialog().notification('TeleNova', T('ai_forced') if self.forced else T('ai_start'),
+        # "by your request" only when somebody really pressed; a remembered show starts like the automatic flow
+        xbmcgui.Dialog().notification('TeleNova', T('ai_forced') if self.forced and not self.auto else T('ai_start'),
                                       xbmcgui.NOTIFICATION_INFO, 5000)
-        status('%s 0%%' % T('ai_progress'))
+        remembered, pending = False, False      # "AI for this show" written once; a part that waits in the menu
+
+        def kept():
+            """the viewer's own subtitle stays on screen (aistatus.keeps_choice): his last choice wins both ways"""
+            return aistatus.keeps_choice(self.forced, other, WIN.getProperty('NovaTV.SubsChosen') == self.file,
+                                         WIN.getProperty('NovaTV.AIForgot') == self.file,
+                                         WIN.getProperty('NovaTV.AIPick') == self.file)
         loaded_upto, last_note, down_since, warned = -1.0, 0, 0, False
+        info = {'phase': 'translating', 'mode': mode}
         other = False       # Hebrew from another source (All_Subs / YouTube captions) arrived before the AI
         # 3.3: loaded_upto also moves when there were no cues yet - "ready"/"stored" need a file that really exists
         have_file, srt_path = False, ''
@@ -431,20 +517,27 @@ class Flow:
             except Exception:
                 down_since = down_since or time.time()
                 if time.time() - down_since > 120 and not warned:
-                    xbmcgui.Dialog().notification('TeleNova', T('ai_noserver'), xbmcgui.NOTIFICATION_WARNING, 5000)
+                    if not self.auto:
+                        xbmcgui.Dialog().notification('TeleNova', T('ai_noserver'), xbmcgui.NOTIFICATION_WARNING, 5000)
                     warned = True
+                    ai_status('waiting', **dict((k, v) for k, v in info.items() if k not in ('phase', 'err')))
                     discover_server()
                     base = ADDON.getSetting('sub_server').rstrip('/')
                 if mon.waitForAbort(5):
                     return
                 continue
             pct = int(st.get('progress', 0))
-            status('%s %d%%' % (T('ai_progress'), pct))
-            now = time.time()
-            if now - last_note > 60 and st.get('state') != 'done':
-                xbmcgui.Dialog().notification(T('ai_progress'), '%d%% · %s' % (pct, st.get('stage', '')),
-                                              xbmcgui.NOTIFICATION_INFO, 3000, False)
-                last_note = now
+            info = aistatus.from_server(st, mode)
+            # made in the background while a subtitle the viewer has / chose keeps showing: the menu marks that one
+            info['bg'] = kept()
+            if st.get('state') not in ('done', 'error'):
+                line = ai_status(**info)
+                now = time.time()
+                if now - last_note > 60:
+                    from resources.lib.common import ui_lang
+                    xbmcgui.Dialog().notification(T('ai_progress'), aistatus.text(aistatus.parse(line), ui_lang()),
+                                                  xbmcgui.NOTIFICATION_INFO, 3000, False)
+                    last_note = now
             ready = float(st.get('ready_until', 0))
             done = st.get('state') == 'done'
             if self.still_held() and self.bar:
@@ -455,7 +548,8 @@ class Flow:
                 other = True
                 log('AI subtitles: Hebrew from another source is already showing - AI continues in the background')
             first = loaded_upto < 0 and ready > 0
-            if first or ready - loaded_upto >= 120 or (done and ready > loaded_upto):
+            # 6.7.4: a part that waited in the menu is put on screen as soon as the viewer presses the AI row
+            if first or ready - loaded_upto >= 120 or (done and ready > loaded_upto) or (pending and not kept()):
                 try:
                     data = requests.get('%s/jobs/%s/srt' % (base, job_id), timeout=20).content
                     if not self.alive():
@@ -467,27 +561,52 @@ class Flow:
                         if done:
                             raise RuntimeError('empty result')
                     else:
-                        # a new name per version: Kodi does not reload a path it already has; the name is what
-                        # the subtitle list shows ("BN AI" = complete, "BN AI 12m" = first 12 minutes)
-                        name = ('BN AI' if job.get('mode') != 'mt' else 'BN auto') + ('' if done else ' %dm' % max(1, int(ready // 60)))
-                        srt_path = os.path.join(ai_dir, name + '.he.srt')
+                        # 6.7.3: ONE reusable track named "BN AI" instead of a new "BN AI 12m" per part (they piled
+                        # up in the subtitle list). Kodi keys an external subtitle by its path and does not re-read
+                        # the path that is showing, so the parts alternate between two folders: same name, and the
+                        # player re-opens the file because the path differs from the one on screen. At most two
+                        # entries exist; the BN subtitle window folds them into its single AI row.
+                        # The folder is NOT a counter of parts: it is always the one Kodi did not load last
+                        # (NovaTV.AILoaded - kept across flows / retries, also set by the menus when they load the
+                        # file). A part that waits in the menu overwrites the waiting file and flips nothing.
+                        name = 'BN AI' if job.get('mode') != 'mt' else 'BN auto'
+                        srt_path = aistatus.slot_path(ai_dir, name + '.he.srt', WIN.getProperty('NovaTV.AILoaded'))
+                        os.makedirs(os.path.dirname(srt_path), exist_ok=True)
                         with open(srt_path, 'wb') as f:
                             f.write(data)
                         WIN.setProperty('NovaTV.AISrt', srt_path)          # the BN subtitle window offers it
-                        if not self.forced and (other or WIN.getProperty('NovaTV.SubsChosen') == self.file):
+                        if kept():
                             # the viewer picked a subtitle by hand: keep it; the AI file waits in the BN menu
                             log('AI subtitles ready up to %ds - kept the viewer\'s choice' % ready)
                             loaded_upto = ready
                             have_file = True
+                            pending = True
                         else:
+                            pending = False
                             before = len(p.getAvailableSubtitleStreams())
                             p.setSubtitles(srt_path)      # adds the file and makes it the active track
+                            WIN.setProperty('NovaTV.AILoaded', srt_path)
                             p.chosen = self.gen
                             p.showSubtitles(True)
                             mon.waitForAbort(1)
                             if not self.same_video() or not p.isPlayingVideo():
                                 return              # the video is closing: never touch the player mid-close (crash)
                             shown = len(p.getAvailableSubtitleStreams()) > before or _current_sub_is(name)
+                            if shown:
+                                switched = True
+                                at = _sub_now()[0]
+                                if at is not None:
+                                    WIN.setProperty('NovaTV.AITrack', str(at))
+                                show = job['title'] if tag.getTVShowTitle() else ''
+                                # once per video, and never again after the viewer went back to a human subtitle /
+                                # none (subsmenu sets NovaTV.AIForgot) - a later part must not undo his "forget"
+                                if aistatus.may_remember(self.forced, self.auto, job.get('mode'), remembered,
+                                                         WIN.getProperty('NovaTV.AIForgot') == self.file, show):
+                                    remembered = True
+                                    try:            # "AI for this show": the next episodes start with AI by themselves
+                                        aistatus.remember(AI_SHOWS, show)
+                                    except Exception as e:
+                                        log('AI show memory: %s' % e, xbmc.LOGWARNING)
                             log('AI subtitles loaded up to %ds (%s)%s' % (ready, 'button' if self.forced else 'auto',
                                                                           '' if shown else ' - Kodi did not list the track'))
                             loaded_upto = ready
@@ -499,8 +618,9 @@ class Flow:
                 except Exception as e:
                     log('AI subs load: %s' % e, xbmc.LOGWARNING)
                     if done:
-                        status('')
-                        xbmcgui.Dialog().notification('TeleNova', T('ai_empty'), xbmcgui.NOTIFICATION_WARNING, 6000)
+                        self.fail(T('ai_empty'), toast=not self.auto)
+                        if switched:
+                            self.restore(prev)
                         return
             if done and have_file:
                 try:                                   # every created subtitle also goes to the subtitle store
@@ -514,16 +634,18 @@ class Flow:
                 except Exception as e:
                     log('subtitle store: %s' % e, xbmc.LOGWARNING)
             if done:
-                status('')
                 if have_file:
+                    status('')
                     xbmcgui.Dialog().notification('TeleNova', T('ai_ready'), xbmcgui.NOTIFICATION_INFO, 4000)
                 else:
-                    xbmcgui.Dialog().notification('TeleNova', T('ai_empty'), xbmcgui.NOTIFICATION_WARNING, 6000)
+                    self.fail(T('ai_empty'), toast=not self.auto)
                 return
             if st.get('state') == 'error':
-                status('')
-                xbmcgui.Dialog().notification('TeleNova', '%s: %s' % (T('error'), st.get('error', '')[:80]),
-                                              xbmcgui.NOTIFICATION_ERROR, 6000)
+                # the real reason stays on the AI row of the BN subtitle window (press = retry)
+                reason = aistatus.clean_err(st.get('error')) or T('error')
+                self.fail(reason, toast=not self.auto, icon=xbmcgui.NOTIFICATION_ERROR)
+                if switched:
+                    self.restore(prev)
                 return
             if mon.waitForAbort(5):
                 return
@@ -842,7 +964,15 @@ class Player(xbmc.Player):
             self.record_history()
         except Exception as e:
             log('history: %s' % e, xbmc.LOGWARNING)
-        self.start_flow(forced=False)
+        # 6.7.3: the viewer asked for AI subtitles on an earlier episode of this show -> AI again, without a press
+        again = False
+        try:
+            from resources.lib import aistatus
+            show = self.getVideoInfoTag().getTVShowTitle()
+            again = bool(show) and aistatus.remembered(AI_SHOWS, show)
+        except Exception as e:
+            log('AI show memory: %s' % e, xbmc.LOGWARNING)
+        self.start_flow(forced=again, auto=again)
 
     def begin(self, path):
         with self.lock:
@@ -852,7 +982,11 @@ class Player(xbmc.Player):
             self.file, self.active, self.flow = path, True, None
         status('')
         WIN.clearProperty('NovaTV.AISrt')            # the previous video's AI file is not offered here
+        WIN.clearProperty('NovaTV.AITrack')
+        WIN.clearProperty('NovaTV.AILoaded')         # which AI file Kodi holds (the next part goes to the other folder)
         WIN.clearProperty('NovaTV.SubsChosen')
+        WIN.clearProperty('NovaTV.AIForgot')         # 6.7.4: "left AI" / "pressed the AI row" belong to one playback
+        WIN.clearProperty('NovaTV.AIPick')
         WIN.clearProperty('NovaTV.HebInside')        # 4.0: the verdict about the embedded tracks belongs to one video
         WIN.clearProperty('NovaTV.SubsManual')
         self.not_hebrew = set()                      # tracks labelled Hebrew whose text is not (subprobe)
@@ -1003,11 +1137,11 @@ class Player(xbmc.Player):
             note('first')           # after the retry was started: reading the log never delays it
         threading.Thread(target=again, daemon=True).start()
 
-    def start_flow(self, forced):
+    def start_flow(self, forced, auto=False):
         with self.lock:
             if self.flow:
                 self.flow.cancelled = True
-            flow = self.flow = Flow(self, forced)
+            flow = self.flow = Flow(self, forced, auto)
         threading.Thread(target=flow.run, daemon=True).start()
 
     def ai_now(self):
@@ -1015,6 +1149,7 @@ class Player(xbmc.Player):
         path = self.playing_file()
         log('AI subtitles requested for %s' % path[:80])
         if not path:
+            status('')
             xbmcgui.Dialog().notification('TeleNova', T('ai_noplay'), xbmcgui.NOTIFICATION_WARNING, 4000)
             return
         if not (self.active and path == self.file):     # started before the service was running

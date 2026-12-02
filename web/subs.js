@@ -35,6 +35,13 @@
 //   S.translate(srtOrCues, toLang, {signal, onProgress}) -> VTT (the whole file)
 //   S.live(video, srtOrCues, lang, {key, label, say}) -> {stop(), track, first}   real time (6.7)
 //   S.ktuvitLogin(email, password) / S.ktuvitLogout()
+//   6.7.3 - the one place that knows what the AI subtitles are doing on a <video>:
+//   S.aiState(video) -> {phase, mode: 'text'|'audio'|'server', lang, provider, model, done, total, lead, pct, until,
+//                        cached, text, err: {code, text, hard}}
+//     phase: idle | finding | server | listening | prep | translating | on | waiting | fallback | done | failed
+//   S.onAi(video, fn(state)) -> unsubscribe();  S.setAi(video, patch[, token]);  S.aiClaim(video) -> token (a newer
+//   claim makes the updates of an older run fall on the floor);  S.adopt(video, track, {label, lang, source, stop})
+//   registers a track somebody else made (aisubs.js) so S.current / S.detach / S.off see it and stop its run.
 (function (G) {
   const TN = G.TN;
   const LANG3 = {he: 'heb', en: 'eng', ru: 'rus'};
@@ -428,19 +435,28 @@
   //   aborted when a seek leaves the batch outside the new window; onLine (the first batch only): lines as they stream in;
   //   adaptive: the measured ms per line of the normal batches -> the fast model when a big batch would not finish
   //   in half of the current lead
-  //   -> {tick(), seek(), stop(), done, firstDone: Promise<boolean>, stats: {calls: [{from, n, fast}]}}
+  //   6.7.3: onState({done, total, lead, busy, ok?, first?, err?, seek?, cached?}) after every batch, error and seek;
+  //   a key / billing refusal (nokey, badkey, billing, denied) stops the run: firstDone -> false when nothing came yet
+  //   -> {tick(), seek(), stop(), done, firstDone: Promise<boolean>, lead(), progress(), stats: {calls: [{from, n, fast}]}}
   S._liveCore = function (o) {
     const cues = o.cues || [], WIN = o.window || 180, FIRST = o.first || 60, BIG = o.big || 40, MAXBUSY = o.busy || 2;
     const clock = o.clock || (() => Date.now());
     const done = Object.assign({}, o.done || {}), inflight = new Set();
     const stats = {calls: []};
     let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false, urgent = false, msLine = 0;
+    let doneN = Object.keys(done).length, calls = 0;
+    const HARD = {nokey: 1, badkey: 1, billing: 1, denied: 1};
     const flights = new Set();                       // {idx, ctl} of the batches in flight
     let firstResolve;
     const firstDone = new Promise((r) => { firstResolve = r; });
     const idxAt = (p) => { let i = 0; while (i < cues.length && cues[i].end < p) i++; return i; };
     const pending = (i) => i < cues.length && done[i] == null && !inflight.has(i);
     const lead = (p) => { let i = idxAt(p); while (i < cues.length && done[i] != null) i++; return i < cues.length ? cues[i].start - p : Infinity; };
+    const posNow = () => Math.max(0, Number(o.now()) || 0);
+    const report = (x) => {
+      if (!o.onState) return;
+      try { o.onState(Object.assign({done: doneN, total: cues.length, lead: lead(posNow()), busy}, x)); } catch (e) { /* the caller's display */ }
+    };
     function pick() {
       const p = Math.max(0, Number(o.now()) || 0);
       let i = idxAt(p);
@@ -456,11 +472,11 @@
     function pump() {
       while (!stopped && (busy < MAXBUSY || (urgent && busy < MAXBUSY + 1))) {
         const b = pick();
-        if (!b) { if (!firstOk && !busy) { firstOk = true; firstResolve(true); } return; }   // all there already (the cache)
+        if (!b) { if (!firstOk && !busy) { firstOk = true; firstResolve(true); report({cached: calls === 0}); } return; }   // all there already (the cache)
         b.idx.forEach((i) => inflight.add(i));
         if (b.first) firstSent = true;
         urgent = false;
-        busy++;
+        busy++; calls++;
         const t0 = clock();
         stats.calls.push({from: b.idx[0], n: b.idx.length, fast: b.fast});
         const fl = {idx: b.idx, ctl: typeof AbortController === 'function' ? new AbortController() : null};
@@ -477,16 +493,20 @@
           if (stopped || (fl.ctl && fl.ctl.signal.aborted)) return;
           b.idx.forEach((i, k) => {
             const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text;
+            if (done[i] == null) doneN++;
             done[i] = x;
             if (o.add && early[i] !== x) o.add(i, x, early[i] != null);   // third arg: replaces a streamed line
           });
           if (!b.fast && b.idx.length) { const m = (clock() - t0) / b.idx.length; msLine = msLine ? (msLine + m) / 2 : m; }
           if (b.first && !firstOk) { firstOk = true; if (clock() - t0 > (o.slowMs || 6000)) slow = true; firstResolve(true); }
+          report({ok: true, first: b.first});
         }, (e) => {
           if (stopped || (fl.ctl && fl.ctl.signal.aborted)) { if (b.first) firstSent = false; return; }   // aborted by a seek
           if (b.first) firstSent = false;            // the next pick is a small fast one again
           if (o.onError) o.onError(e);
-          if (e && (e.code === 'nokey' || e.code === 'badkey')) { stopped = true; firstResolve(false); }
+          const hard = !!(e && HARD[e.code]);
+          if (hard) { stopped = true; firstResolve(false); }
+          report({err: e, hard});
         }).then(() => { flights.delete(fl); b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
       }
     }
@@ -504,12 +524,18 @@
       }
       if (firstOk) { firstSent = false; urgent = true; }
       pump();
+      report({seek: true});
     };
-    const stop = () => { stopped = true; for (const fl of flights) if (fl.ctl) fl.ctl.abort(); };
-    return {tick: pump, seek, stop, done, firstDone, stats, get busy() { return busy; }, get msPerLine() { return msLine; }};
+    // a stopped run settles firstDone too (false; nothing happens when it already resolved): nobody waits for ever
+    const stop = () => { stopped = true; for (const fl of flights) if (fl.ctl) fl.ctl.abort(); firstResolve(false); };
+    return {tick: pump, seek, stop, done, firstDone, stats, lead: () => lead(posNow()), progress: () => ({done: doneN, total: cues.length}),
+      get busy() { return busy; }, get msPerLine() { return msLine; }, get stopped() { return stopped; }};
   };
-  // the real-time translation on a <video>: an empty track at once, the lines added as each batch returns.
-  // input = SRT / VTT text or cues. opts = {key (the video), label, say(text)} -> {stop(), track, first, core}
+  // the real-time translation on a <video>. input = SRT / VTT text or cues.
+  // opts = {key (the video), label, say(text), aiTok} -> {stop(), track, first: Promise<boolean>, core}
+  // 6.7.3: the subtitle that is showing stays until the first translated lines are there (first -> true: the new track
+  // takes over; first -> false: the new track is removed and nothing changed on screen). What happens on the way is in
+  // S.aiState(video).
   S.live = async function (video, input, lang, opts) {
     opts = opts || {};
     if (!aiReady()) throw needKeyErr();
@@ -517,18 +543,21 @@
     const cues = (typeof input === 'string' ? T.parse(input) : input).slice().sort((a, b) => a.start - b.start);
     if (!cues.length) throw new Error('empty subtitle');
     lang = lang || appLang();
-    S.attach(video, 'WEBVTT\n\n', {label: opts.label || t('subs_ai'), lang, key: opts.key, source: 'subs_ai'});
-    const st = state.get(video);
+    const old = pending.get(video);
+    if (old) old.cancel();
+    const tok = opts.aiTok || S.aiClaim(video);
+    const st = makeTrack(video, 'WEBVTT\n\n', {label: opts.label || t('subs_ai'), lang, key: opts.key, source: 'subs_ai', ref: opts.ref});
+    st.ai = true; st.aiTok = tok;
     // 6.7.1: the rules version is part of the key - a new prompt does not reuse translations made with the old one
     const id = 'tn_subsai:' + ((AI() && AI().PROMPT_VER) || '') + ':' + lang + ':' + String(opts.key || '').slice(0, 200) + ':' + cues.length + ':' + Math.round(cues[0].start);
     let cached = {};
     try { cached = (opts.key && JSON.parse(localStorage.getItem(id) || 'null')) || {}; } catch (e) { cached = {}; }
-    let saveT = 0, core = null;
+    let saveT = 0, core = null, dead = false, live = false;
     const save = () => { if (!opts.key || !core) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(id, JSON.stringify(core.done)); } catch (e) { /* full */ } }, 1500); };
     const C = G.VTTCue || G.TextTrackCue;
     const shown = {};                                   // 6.7.2: index -> the cue on the track (a streamed line is replaced)
     const add = (i, text, replace) => {
-      if (!st || state.get(video) !== st) return;
+      if (dead) return;
       const c = cues[i], off = st.offset || 0;
       try {
         if (shown[i]) {                                 // any older cue for this line (a failed / aborted streamed flight too)
@@ -542,19 +571,83 @@
       } catch (e) { /* a cue the browser refuses */ }
       save();
     };
-    const say = (e) => { if (opts.say) { try { opts.say(AI().explain(e)); } catch (e2) { /* the player is gone */ } } };
+    const SOFT = {rate: 1, quota_day: 1, overloaded: 1}, HARD = {nokey: 1, badkey: 1, billing: 1, denied: 1};
+    const errOf = (e, hard) => ({code: String((e && e.code) || ''), text: S.aiExplain(e), hard: !!hard, provider: String((e && e.provider) || '')});
+    const say = (e) => {
+      if (dead) return;
+      const code = e && e.code;
+      if (SOFT[code]) setAi(video, {phase: 'waiting', until: Date.now() + (Number(e.retryAfter) || 30000), provider: (e && e.provider) || S.aiState(video).provider, err: errOf(e, false)}, tok);
+      else if (!HARD[code]) setAi(video, {err: errOf(e, false)}, tok);
+      if (opts.say) { try { opts.say(S.aiExplain(e)); } catch (e2) { /* the player is gone */ } }
+    };
+    const onProvider = (p, m, full) => {
+      if (!dead) {
+        const fb = p === 'gtx' || full === false;       // said as it is: these lines are not the AI's
+        setAi(video, Object.assign({provider: p || '', model: m || '', phase: fb ? 'fallback' : 'translating'}, fb ? {fb: true} : {}), tok);
+      }
+      if (opts.onProvider) { try { opts.onProvider(p, m, full); } catch (e) { /* the caller's display */ } }
+    };
+    let lastErr = null;
+    const onState = (x) => {
+      if (dead) return;
+      if (x.err) { lastErr = x.err; if (x.hard && live) setAi(video, {phase: 'failed', err: errOf(x.err, true)}, tok); return; }
+      const cur = S.aiState(video).phase, patch = {done: x.done, total: x.total, lead: x.lead};
+      if (x.cached) patch.cached = true;
+      if (x.done >= x.total) patch.phase = 'done';
+      else if (cur === 'done' || (x.ok && cur === 'waiting') || cur === 'finding') patch.phase = 'translating';
+      setAi(video, patch, tok);
+    };
     const ctx = aiContext(opts);
-    core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say,
+    const nCached = Object.keys(cached).length;
+    setAi(video, {phase: 'translating', mode: 'text', lang, provider: '', model: '', done: nCached, total: cues.length, lead: 0, pct: 0, until: 0,
+      cached: nCached > 0, text: '', err: null}, tok);
+    core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say, onState,
       translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say, signal: f.signal, onLine: f.onLine,
-        context: ctx || undefined, onProvider: opts.onProvider})});
+        context: ctx || undefined, onProvider})});
     for (const k of Object.keys(cached)) add(Number(k), cached[k]);
-    const onTime = () => core.tick(), onSeek = () => core.seek();
+    let lastTick = 0;
+    const onTime = () => {
+      core.tick();
+      const n = Date.now();
+      if (n - lastTick < 1000 || dead) return;
+      lastTick = n;
+      const ph = S.aiState(video).phase;
+      if (ph === 'translating' || ph === 'fallback' || ph === 'done') setAi(video, {lead: core.lead()}, tok);
+    };
+    const onSeek = () => core.seek();
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('seeked', onSeek);
-    core.tick();
-    const stop = () => { core.stop(); video.removeEventListener('timeupdate', onTime); video.removeEventListener('seeked', onSeek); };
+    const stop = () => {
+      if (dead) return;
+      dead = true;
+      core.stop(); video.removeEventListener('timeupdate', onTime); video.removeEventListener('seeked', onSeek);
+      if (pending.get(video) === pend) pending.delete(video);
+    };
     st.stopLive = stop;
-    return {stop, track: st.track, first: core.firstDone, core};
+    // the new track takes the screen (the one before it goes away)
+    const commit = () => {
+      if (dead || live) return;
+      live = true;
+      if (pending.get(video) === pend) pending.delete(video);
+      S.detach(video);
+      state.set(video, st);
+      showOnly(video, st.track);
+      applyStyle();                                     // the viewer's size / colour, also when this is the first subtitle of the page
+    };
+    const pend = {cancel() { if (live) return; stop(); dropTrack(st); }};
+    pending.set(video, pend);
+    if (nCached) commit();                              // lines from the device are there at once
+    core.tick();
+    const first = core.firstDone.then((ok) => {
+      if (dead) return false;
+      if (ok) { commit(); return true; }
+      const e = lastErr || needKeyErr();
+      // lines from the device were on screen already (commit ran): that track goes too, nothing half-translated stays
+      if (live) { if (state.get(video) === st) S.detach(video); else stop(); } else pend.cancel();
+      setAi(video, {phase: 'failed', err: errOf(e, true)}, tok);
+      return false;
+    });
+    return {stop, track: st.track, first, core};
   };
   const subsAi = {
     kinds: ['subs'], label: 'AI', langs: ['he', 'ru', 'en'],
@@ -621,8 +714,8 @@
       const gk = geminiKey(), A = AI(), ck = A ? A.keys().claude : '';
       if (gk) job.gemini_key = gk;                 // request body only, as Kodi sends it; never in the address
       if (ck) { job.claude_key = ck; job.claude_model = A.claudeModel(); job.ai_provider = A.pref(); }   // 6.7 (same rule)
-      return [{
-        label: 'BN AI', lang: 'he', source: 'subsrv', score: -0.5,
+      const entry = {
+        label: 'BN AI', lang: 'he', source: 'subsrv', score: -0.5, onProgress: null,     // onProgress(percent, stage): this entry's own job
         fetchVtt: memo(async () => {
           const opt = (m, b) => ({method: m, via: 'direct', timeout: 20000, body: b ? JSON.stringify(b) : undefined,
             headers: Object.assign({}, b ? {'Content-Type': 'application/json'} : {}, srv.token ? {'X-BN-Token': srv.token} : {})});
@@ -639,6 +732,7 @@
             if (!r.ok) throw new Error('AI server ' + r.status);
             const st = (await r.json()) || {};
             if (subsrv.onProgress) subsrv.onProgress(Number(st.progress) || 0);
+            if (entry.onProgress) { try { entry.onProgress(Number(st.progress) || 0, String(st.stage || '').slice(0, 60)); } catch (e) { /* the caller's display */ } }
             if (st.state === 'error') throw new Error('AI server: ' + String(st.stage || 'error').slice(0, 60));
             if (st.state === 'done' || Number(st.ready_until) > 0) {
               const f = await S._fetch(`${base}/jobs/${id}/srt`, Object.assign(opt('GET'), {timeout: 30000}));
@@ -651,7 +745,8 @@
           }
           throw new Error('AI server: timeout');
         }),
-      }];
+      };
+      return [entry];
     },
   };
 
@@ -680,26 +775,90 @@
 
   // ------------------------------------------------------------ tracks on a <video>
   const state = new WeakMap();      // video -> {track, el, url, cues: [{cue, start, end}], offset}
-  S.attach = function (video, vtt, opts) {
-    opts = opts || {};
-    S.detach(video);
+  const pending = new WeakMap();    // video -> {cancel()}: an AI track that waits for its first lines (S.live)
+  const ours = typeof WeakSet === 'function' ? new WeakSet() : {add() {}, has: () => false};   // tracks made here or adopted
+  // ---- 6.7.3: the AI subtitle state of a video (one source of truth for the menu mark, the status line, the chip)
+  const aiSt = new WeakMap();       // video -> {state, subs: Set<fn>, tok}
+  const aiIdle = () => ({phase: 'idle', mode: '', lang: '', provider: '', model: '', done: 0, total: 0, lead: 0, pct: 0, until: 0, cached: false, text: '', fb: false, back: false, err: null});
+  const aiBox = (video) => { let b = aiSt.get(video); if (!b) { b = {state: aiIdle(), subs: new Set(), tok: null}; aiSt.set(video, b); } return b; };
+  function setAi(video, patch, tok) {
+    if (!video) return;
+    const b = aiBox(video);
+    if (tok && b.tok !== tok) return;                 // an older run: a newer one owns the display
+    b.state = patch && patch.phase === 'idle' ? aiIdle() : Object.assign({}, b.state, patch);
+    const snap = Object.assign({}, b.state);
+    for (const fn of Array.from(b.subs)) { try { fn(snap); } catch (e) { /* the listener's own problem */ } }
+  }
+  S.setAi = setAi;
+  S.aiState = (video) => Object.assign({}, video && aiSt.get(video) ? aiSt.get(video).state : aiIdle());
+  S.onAi = (video, fn) => { const b = aiBox(video); b.subs.add(fn); return () => { b.subs.delete(fn); }; };
+  S.aiClaim = (video) => { const tok = {}; aiBox(video).tok = tok; return tok; };
+  S.aiExplain = (e) => {
+    const A = AI();
+    let x = '';
+    try { x = A && A.explain && e && e.code ? A.explain(e) : ''; } catch (e2) { x = ''; }
+    return String(x || errMsg(e) || 'AI').slice(0, 200);
+  };
+  // a <track> of ours that is not on screen yet and replaced nothing
+  function makeTrack(video, vtt, opts) {
     const url = URL.createObjectURL(new Blob([vtt], {type: 'text/vtt'}));
     const el = document.createElement('track');
     el.kind = 'subtitles'; el.label = opts.label || 'TeleNova'; el.srclang = opts.lang || 'he'; el.src = url;
     el.dataset.tn = 'subs';
     video.appendChild(el);
-    const st = {el, url, track: el.track, cues: null, offset: 0, label: el.label, lang: el.srclang, key: String(opts.key || ''), source: opts.source || ''};
-    state.set(video, st);
-    const tl = video.textTracks || [];
-    for (let i = 0; i < tl.length; i++) if (tl[i] !== el.track) tl[i].mode = 'disabled';
-    el.track.mode = opts.select === false ? 'hidden' : 'showing';
+    try { ours.add(el.track); } catch (e) { /* no track object */ }
+    const st = {el, url, track: el.track, cues: null, offset: 0, label: el.label, lang: el.srclang, key: String(opts.key || ''), source: opts.source || '',
+      ref: opts.ref || null, ai: !!opts.ai, aiTok: opts.aiTok || null};
+    el.track.mode = 'hidden';
     // every video starts clean (Kodi: forget_file_settings); only this video's own remembered offset comes back
-    const keep = st.key ? Number((offsets()[st.key] || {}).o) || 0 : 0;
-    st.offset = keep;
-    el.addEventListener('load', () => { st.cues = null; if (st.offset) S.setOffset(video, st.offset); }, {once: true});
+    st.offset = st.key ? Number((offsets()[st.key] || {}).o) || 0 : 0;
+    el.addEventListener('load', () => { st.cues = null; if (st.offset && state.get(video) === st) S.setOffset(video, st.offset); }, {once: true});
+    return st;
+  }
+  function dropTrack(st) {
+    try { st.track.mode = 'disabled'; if (st.el) st.el.remove(); } catch (e) { /* gone */ }
+    if (st.url) URL.revokeObjectURL(st.url);
+  }
+  function showOnly(video, track) {
+    const tl = video.textTracks || [];
+    for (let i = 0; i < tl.length; i++) if (tl[i] !== track) tl[i].mode = 'disabled';
+    try { track.mode = 'showing'; } catch (e) { /* gone */ }
+  }
+  // opts = {label, lang, key, source, select = true, ref (the list entry it came from), ai, aiTok}
+  S.attach = function (video, vtt, opts) {
+    opts = opts || {};
+    S.detach(video);
+    const st = makeTrack(video, vtt, opts);
+    state.set(video, st);
+    if (opts.select === false) { const tl = video.textTracks || []; for (let i = 0; i < tl.length; i++) if (tl[i] !== st.track) tl[i].mode = 'disabled'; }
+    else showOnly(video, st.track);
     applyStyle();
-    return el.track;
+    return st.track;
   };
+  // a track made elsewhere (aisubs.js: the AI that listens) becomes the current one: S.current knows it, S.detach /
+  // S.off stop its run. opts = {label, lang, source, stop(), ref, aiTok}
+  S.adopt = function (video, track, opts) {
+    opts = opts || {};
+    S.detach(video);
+    try { ours.add(track); } catch (e) { /* not an object */ }
+    // grow: lines keep arriving from outside, so the offset is worked out per cue at every change (S.setOffset)
+    const st = {el: null, url: '', track, cues: null, offset: 0, label: opts.label || track.label || 'AI', lang: opts.lang || track.language || '', key: '',
+      source: opts.source || 'ai_audio', ref: opts.ref || null, ai: true, aiTok: opts.aiTok || null, stopLive: opts.stop || null, grow: true, base: null};
+    try { st.offset = Number(track.__tnOff) || 0; } catch (e) { st.offset = 0; }
+    state.set(video, st);
+    showOnly(video, track);
+    applyStyle();
+    return track;
+  };
+  // the current track of ours on screen again (after something else hid it)
+  // a track made elsewhere is ours from the moment it exists (never listed as a track "inside the file")
+  S.own = function (track) { try { if (track) ours.add(track); } catch (e) { /* not an object */ } };
+  // an AI track that still waits for its first lines is dropped (nothing on screen changes)
+  S.cancelPending = function (video) {
+    const pend = pending.get(video);
+    if (pend) { pending.delete(video); try { pend.cancel(); } catch (e) { /* gone */ } }
+  };
+  S.show = function (video) { const st = state.get(video); if (st) showOnly(video, st.track); return !!st; };
   // remembered subtitle offsets, per video key (sub_offsets.json of the build): {key: {o: seconds, at: ms}}, 200 newest
   function offsets() { return (TN && TN.get('subs_offsets', {})) || {}; }
   function rememberOffset(key, sec) {
@@ -724,7 +883,7 @@
     const tl = (video && video.textTracks) || [];
     for (let i = 0; i < tl.length; i++) {
       const tr = tl[i];
-      if ((mine && tr === mine.track) || !/^(subtitles|captions)$/.test(tr.kind)) continue;
+      if ((mine && tr === mine.track) || ours.has(tr) || tr.__tnAi || tr === video.__tnAiTrack || !/^(subtitles|captions)$/.test(tr.kind)) continue;
       out.push({label: tr.label || tr.language || 'Track ' + (i + 1), lang: String(tr.language || '').slice(0, 2).toLowerCase().replace('iw', 'he'), embedded: true,
         on: tr.mode === 'showing',
         select() { S.detach(video); for (let j = 0; j < tl.length; j++) tl[j].mode = tl[j] === tr ? 'showing' : 'disabled'; }});
@@ -749,21 +908,38 @@
   };
   S.prefLang = prefLang;
   S.detach = function (video) {
+    const pend = pending.get(video);
+    if (pend) { pending.delete(video); try { pend.cancel(); } catch (e) { /* gone */ } }   // an AI track still waiting for its first lines
     const st = state.get(video);
     if (!st) return;
-    if (st.stopLive) { try { st.stopLive(); } catch (e) { /* stopped */ } }
-    try { st.track.mode = 'disabled'; st.el.remove(); } catch (e) { /* gone */ }
-    URL.revokeObjectURL(st.url);
     state.delete(video);
+    if (st.stopLive) { try { st.stopLive(); } catch (e) { /* stopped */ } }
+    dropTrack(st);
+    // its AI run is over (a failure stays on display until the viewer answers it)
+    if (st.aiTok && S.aiState(video).phase !== 'failed') setAi(video, {phase: 'idle'}, st.aiTok);
   };
-  S.current = (video) => { const st = state.get(video); return st ? {label: st.label, offset: st.offset, lang: st.lang, source: st.source} : null; };
+  S.current = (video) => { const st = state.get(video); return st ? {label: st.label, offset: st.offset, lang: st.lang, source: st.source, ref: st.ref || null, ai: !!st.ai} : null; };
   S.offset = (video) => (state.get(video) || {}).offset || 0;
   S.setOffset = function (video, sec) {
     const st = state.get(video);
     if (!st) return 0;
     const cl = st.track.cues;
     const want = Math.max(-600, Math.min(600, Math.round((Number(sec) || 0) * 10) / 10));
+    // a track that grows (the AI that listens): aisubs.js adds the lines to come with this offset, and the lines that
+    // are there are moved from their own base times (kept per cue), so a second nudge never shifts a line twice
+    if (st.grow) { try { st.track.__tnOff = want; } catch (e) { /* a frozen object */ } }
     if (!cl || !cl.length) { st.offset = want; rememberOffset(st.key, want); return st.offset; }
+    if (st.grow) {
+      const base = st.base || (st.base = typeof WeakMap === 'function' ? new WeakMap() : new Map()), was = st.offset || 0;
+      st.cues = Array.from(cl, (c) => {
+        // a line of aisubs.js carries its own base, and aisubs.js shortens it when the next line starts inside it:
+        // read it at every nudge (a kept copy would bring the old, longer end back)
+        if (c.__tnBase) return {cue: c, start: c.__tnBase[0], end: c.__tnBase[1]};
+        let b = base.get(c);
+        if (!b) { b = {start: c.startTime - was, end: c.endTime - was}; base.set(c, b); }
+        return {cue: c, start: b.start, end: b.end};
+      });
+    }
     if (!st.cues) st.cues = Array.from(cl, (c) => ({cue: c, start: c.startTime, end: c.endTime}));
     st.offset = want;
     // set end first when moving later so start <= end holds at every step
@@ -834,13 +1010,14 @@
     const list = opts.list || await S.find(q);
     const T = await srt();
     for (const cand of S.pickAuto(list, lang)) {
+      if (opts.alive && !opts.alive()) return null;       // the viewer chose something meanwhile: no next candidate
       try {
         if (cand.live && cand.srcVtt) {             // 6.7: AI translation in real time (Gemini or Claude)
           say(t('subs_ai_run', 0));
           const src = await cand.srcVtt();
           if (opts.alive && !opts.alive()) return null;
-          const run = await S.live(video, src, cand.lang, {key: opts.key, label: cand.label, say});
-          if (!(await run.first)) { S.detach(video); continue; }
+          const run = await S.live(video, src, cand.lang, {key: opts.key, label: cand.label, say, ref: cand});
+          if (!(await run.first)) continue;               // nothing was put on screen
           return cand;
         }
         if (cand.source === 'subsrv') subsrv.onProgress = (p) => say(t('subs_srv_wait', p));
@@ -848,7 +1025,7 @@
         const sc = T.scriptOf(T.parse(vtt));
         if (sc && sc !== lang && cand.lang === lang && LANG3[lang]) continue;        // labelled wrong: not this one
         if (opts.alive && !opts.alive()) return null;
-        S.attach(video, vtt, {label: cand.label, lang: cand.lang, key: opts.key, source: cand.source});
+        S.attach(video, vtt, {label: cand.label, lang: cand.lang, key: opts.key, source: cand.source, ref: cand, ai: cand.source === 'subsrv'});
         return cand;
       } catch (e) { /* the next candidate */ }
     }
@@ -897,17 +1074,17 @@
         subsAi.onProgress = (p) => { if (s.source === 'subs_ai') { msg.textContent = t('subs_ai_run', p); if (pg) pg.set(+p || 0, 100); } };
         try {
           if (s.live && s.srcVtt) {                  // 6.7: real time - the track fills from the playback position
-            const run = await S.live(video, await s.srcVtt(), s.lang, {label: s.label, say: (x) => { msg.textContent = x; }});
+            const run = await S.live(video, await s.srcVtt(), s.lang, {label: s.label, ref: s, say: (x) => { msg.textContent = x; }});
             const ok = await run.first;
             if (!ok) throw new Error(msg.textContent || 'AI');
-          } else S.attach(video, await s.fetchVtt(), {label: s.label, lang: s.lang});
+          } else S.attach(video, await s.fetchVtt(), {label: s.label, lang: s.lang, ref: s});
           msg.textContent = t('subs_loaded', s.label);
           mark(b);
           if (pg) pg.done(true);
         } catch (e) { msg.textContent = t('subs_failed', errMsg(e)); if (pg) pg.fail(t('subs_failed', errMsg(e))); }
       });
       b.innerHTML = `<span class="tag">${TN.esc(s.lang || '?')}</span><span class="tag">${TN.esc(SOURCES[s.source] ? SOURCES[s.source].label : t('subs_ai'))}</span><span dir="auto">${TN.esc(s.label)}</span>`;
-      if (cur && cur.label === s.label) b.setAttribute('aria-pressed', 'true');
+      if (cur && (cur.ref ? cur.ref === s : cur.label === s.label)) b.setAttribute('aria-pressed', 'true');
       list.append(b);
     }
     const errs = Object.entries(errors).map(([n, m]) => `${SOURCES[n] ? SOURCES[n].label : n}: ${m}`);

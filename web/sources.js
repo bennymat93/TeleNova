@@ -352,6 +352,52 @@
     for (const [k, r] of byKey) { out.push(r); keys.push(k); }
     return [out, keys];
   }
+  // 6.7.3: the link list under the hand (keys, focus, scroll position, taps) - the pure parts
+  // listStep: the row the focus goes to for a key, from row i of n. -1 = not ours (the page's own focus moving decides:
+  // Up on the first row goes to the header, Down on the last row to what is below the list)
+  function listStep(i, n, key, page) {
+    if (!(n > 0) || !(i >= 0) || i >= n) return -1;
+    const p = Math.max(1, Math.floor(page) || 1);
+    if (key === 'ArrowDown') return i + 1 < n ? i + 1 : -1;
+    if (key === 'ArrowUp') return i > 0 ? i - 1 : -1;
+    if (key === 'Home') return 0;
+    if (key === 'End') return n - 1;
+    if (key === 'PageDown') return Math.min(n - 1, i + p);
+    if (key === 'PageUp') return Math.max(0, i - p);
+    return -1;
+  }
+  // nearKey: the row that stands in for `key` after a redraw: itself when it stayed, else the next row of the old order
+  // that stayed, else the one before it, else the first row. null = the list is empty
+  function nearKey(before, key, after) {
+    const have = new Set(after);
+    if (have.has(key)) return key;
+    const i = (before || []).indexOf(key);
+    if (i >= 0) {
+      for (let j = i + 1; j < before.length; j++) if (have.has(before[j])) return before[j];
+      for (let j = i - 1; j >= 0; j--) if (have.has(before[j])) return before[j];
+    }
+    return after && after.length ? after[0] : null;
+  }
+  // anchorAt: which box holds the scroll position through a redraw: the preferred one (under the pointer / focused)
+  // when it is on the screen, else the one in the middle of the screen (rows that grow then push the others by the
+  // least), else the first one on the screen. boxes = [{top, bottom}], top / bottom = the visible band. -1 = none
+  function anchorAt(boxes, top, bottom, prefer) {
+    const on = (b) => !!b && b.bottom > top && b.top < bottom;
+    if (prefer >= 0 && on(boxes[prefer])) return prefer;
+    const mid = (top + bottom) / 2;
+    let first = -1;
+    for (let i = 0; i < boxes.length; i++) {
+      if (!on(boxes[i])) continue;
+      if (boxes[i].top <= mid && boxes[i].bottom > mid) return i;
+      if (first < 0) first = i;
+    }
+    return first;
+  }
+  // a row that jumped by a good part of its height may sit under a finger that aimed at another row: taps on it are
+  // ignored for a moment (rowJumped marks, tapTooSoon asks)
+  const TAP_GUARD_MS = 400;
+  const rowJumped = (height, shift) => Math.abs(Number(shift) || 0) > Math.max(16, 0.4 * (Number(height) || 0));
+  const tapTooSoon = (movedAt, now) => { const d = now - (Number(movedAt) || 0); return d >= 0 && d < TAP_GUARD_MS; };
   // link test results: a working link is trusted 6 hours, a failed one 20 minutes. store = {get(k, d), put(k, v)}
   const LINK_OK_MS = 6 * 3600 * 1000, LINK_FAIL_MS = 20 * 60 * 1000;
   function linkCache(store, now, max) {
@@ -558,7 +604,8 @@
   }
   const pure = {placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
-    LINK_OK_MS, LINK_FAIL_MS};
+    LINK_OK_MS, LINK_FAIL_MS,
+    listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -996,7 +1043,27 @@
     s.id = 'src_style';
     s.textContent = '.src_box{padding:16px}.src_g{margin:16px 0 6px;font-size:15px;color:var(--muted)}' +
       '.src_row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;width:100%;min-height:48px;background:var(--panel);border:0;border-radius:10px;padding:10px 12px;margin:6px 0;color:inherit;font:inherit;text-align:start;cursor:pointer}' +
-      '.src_row:focus-visible,.src_row:hover{outline:2px solid var(--accent);outline-offset:1px}.src_row.dead{opacity:.55}' +
+      '.src_row:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.src_row.dead{opacity:.55}' +
+      // 6.7.3: the list under the hand - a sticky compact header (title + the action row), rows that land below it when
+      // the keys move the focus, a pressed and a chosen state, 44 px controls for a finger, no scroll anchoring by the
+      // browser (pick() keeps the position itself, the same way in every browser)
+      '.src_box{overflow-anchor:none}' +
+      '.src_head{position:sticky;top:0;z-index:3;margin:-16px -16px 6px;padding:12px 16px 6px;background:var(--s1,var(--panel));box-shadow:0 1px 0 var(--line,rgba(128,128,128,.3))}' +
+      'html[dir="rtl"] .src_head{padding-left:62px}html[dir="ltr"] .src_head{padding-right:62px}' +
+      'html[data-shell="tv"][dir="rtl"] .src_head{padding-left:5rem}html[data-shell="tv"][dir="ltr"] .src_head{padding-right:5rem}' +
+      // the heading is one line in two parts: a long title is cut with an ellipsis, the episode code after it never is
+      '.src_box .src_head h3{display:flex;align-items:baseline;white-space:nowrap;overflow:hidden}html[dir="rtl"] .src_head h3{text-align:right}html[dir="ltr"] .src_head h3{text-align:left}' +
+      '.src_head h3 .src_ht{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.src_head h3 .src_hc{flex:0 0 auto;white-space:pre}' +
+      '.src_row{scroll-margin:calc(var(--src-hh,96px) + 8px) 0 10px;contain:layout style;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transition:background-color .12s,transform .08s}' +
+      '.src_box button,.src_box summary,.src_box select,.src_box input{scroll-margin-top:calc(var(--src-hh,96px) + 8px)}' +
+      // (the head's own buttons are sticky: a margin they can never reach would scroll the list at every focus)
+      '.src_box .src_head button{scroll-margin-top:0}' +
+      '@media (hover:hover){.src_row:hover{background:var(--panel2)}}' +
+      '.src_row:active{background:var(--panel2);transform:scale(.985)}html.lite .src_row,html.tv .src_row{transition:none}html.lite .src_row:active,html.tv .src_row:active{transform:none}' +
+      '.src_row.picked{background:var(--panel2);box-shadow:inset 0 0 0 2px var(--accent)}' +
+      '@media (pointer:coarse){.src_ib{min-width:44px;min-height:44px;justify-content:center}.src_lnk,.src_kinds .btn,.src_info .btn,.src_errbox>summary{min-height:44px}}' +
+      'html[data-shell="phone"] .src_ib{min-width:44px;min-height:44px;justify-content:center}html[data-shell="phone"] .src_lnk,html[data-shell="phone"] .src_kinds .btn,html[data-shell="phone"] .src_info .btn,html[data-shell="phone"] .src_errbox>summary{min-height:44px}' +
+      '.src_more{margin:6px 0}' +
       '.src_rec{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid currentColor;white-space:nowrap}' +
       '.src_rec.top{color:#3ddc84;background:rgba(61,220,132,.12)}.src_rec.good{color:#b6e36b;background:rgba(182,227,107,.10)}.src_rec.fair{color:#ffc857;background:rgba(255,200,87,.10)}.src_rec.low{color:var(--muted)}' +
       '.src_row b{overflow-wrap:anywhere;font-weight:500}.src_meta{grid-column:1/-1;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}' +
@@ -1062,6 +1129,8 @@
     const b = document.createElement('button');
     b.className = 'src_row' + (r.dead || (r.probe && r.probe.ok === false) ? ' dead' : '');
     b.innerHTML = rowHtml(r);
+    b._k = rowKey(r);
+    b._mv = Date.now();                           // a row that has just appeared: see tapTooSoon
     b.onclick = () => play(r, q, ctx);
     r.el = b;
     return b;
@@ -1179,6 +1248,7 @@
     return best;
   }
   let current = null, liveNet = 0;
+  let picked = null;                              // 6.7.3: {q, k} - the row chosen last (marked in the list of the same title)
   const links = linkCache({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
   const testable = (r) => !!(r.tg || (r.url && (r.status === 'cached' || r.status === 'direct')));
   async function pick(req, opts) {
@@ -1187,8 +1257,9 @@
     current = ctl;
     style();
     const SKEL = '<div class="src_skel" aria-hidden="true"></div>'.repeat(5);
-    TN.modal(`<div class="src_box"><h3 dir="auto" id="src_h">${esc(req.title || t('src_title'))}</h3><div id="src_resume"></div>` +
-      `<div class="src_top" id="src_top"></div><div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_list">${SKEL}</div><div id="src_errs"></div>` +
+    // 6.7.3: the title and the action row stay at the top of the sheet while the list scrolls (.src_head)
+    TN.modal(`<div class="src_box"><div class="src_head" id="src_head"><h3 id="src_h"><span class="src_ht" dir="auto">${esc(req.title || t('src_title'))}</span><span class="src_hc"></span></h3><div class="src_top" id="src_top"></div></div><div id="src_resume"></div>` +
+      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_errs"></div>` +
       `<div class="links"><button class="btn ghost" id="src_set">${TN.icon ? TN.icon('settings') : ''}<span>${esc(t('src_settings'))}</span></button>` +
       (req.id ? `<button class="btn ghost" id="src_det">${esc(t('src_details'))}</button>` : '') + '</div><div id="src_setbox"></div></div>');
     const $ = (id) => document.getElementById(id);
@@ -1196,6 +1267,161 @@
     let q = req, last = null, showAll = false, shown = [], autoDone = !!(opts && opts.noAuto), net = 0;
     const ctx = {rows: shown, onPlay: () => quiet()};           // one object: the rows' click handlers see the newest list
     $('src_set').onclick = () => { const b = $('src_setbox'); if (b.firstChild) b.innerHTML = ''; else settingsPanel(b, () => last && draw(last)); };
+    // 6.7.3: every change of the list (rows arriving, a test result, "show hidden") goes through view(): the row the
+    // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
+    // not take a tap for a moment
+    const box = sheet.closest('.src_box'), head = $('src_head');
+    const sheetEl = document.getElementById('sheet');
+    const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
+    const pickId = () => keyOf(q) || titleOf(q);
+    const kOf = (el) => (el && el.getAttribute ? el.getAttribute('data-k') : '') || '';
+    const byK = (k) => { const all = box.querySelectorAll('[data-k]'); for (let i = 0; i < all.length; i++) if (all[i].getAttribute('data-k') === k) return all[i]; return null; };
+    function snapView() {
+      const a = document.activeElement, fo = a && a !== document.body && box.contains(a) ? a : null;
+      const sr = scroller.getBoundingClientRect();
+      const vt = sr.top + (head ? head.offsetHeight : 0), vb = sr.bottom;
+      const els = Array.from(sheet.querySelectorAll('.src_row')), boxes = els.map((el) => el.getBoundingClientRect());
+      const s = {keys: els.map((el) => el._k), focus: fo, frow: fo && fo._k ? fo._k : '', fk: fo ? kOf(fo) : '', tops: new Map(), anc: null, under: false};
+      { const under = $('src_more'); s.under = !!(fo && under && under.contains(fo)); }       // an expander under the list has the focus
+      // the filters panel (under the list) is on the screen: a change made in it must not throw the view to the top
+      { const sb = $('src_setbox'), r = sb && sb.firstChild ? sb.getBoundingClientRect() : null; s.inSet = !!(r && r.height > 0 && r.bottom > vt && r.top < vb); }
+      els.forEach((el, i) => s.tops.set(el._k, [boxes[i].top, boxes[i].height]));
+      if (scroller.scrollTop > 0) {
+        const below = $('src_more');                // (a button under the list does not hold the view: the rows above it do)
+        const fr = fo && !fo._k && s.fk && !(head && head.contains(fo)) && !(below && below.contains(fo)) ? fo.getBoundingClientRect() : null;
+        if (fr && fr.bottom > vt && fr.top < vb) s.anc = {k: s.fk, top: fr.top};          // a focused button of the sheet (an expander)
+        else {
+          // the rows on the screen, the holder first: when it leaves the list the next one that stayed holds the view
+          let pi = -1;                              // the row under the mouse / the last touch: the one a tap is aimed at
+          if (ptr && (ptr.mouse || Date.now() - ptr.t < 3000)) pi = boxes.findIndex((b) => b.top <= ptr.y && b.bottom > ptr.y);
+          const i = anchorAt(boxes, vt, vb, pi >= 0 ? pi : (fo ? els.indexOf(fo) : -1));
+          if (i >= 0) {
+            const rows = [[els[i]._k, boxes[i].top]];
+            for (let j = 0; j < els.length && rows.length < 24; j++) if (j !== i && boxes[j].bottom > vt && boxes[j].top < vb) rows.push([els[j]._k, boxes[j].top]);
+            s.anc = {rows};
+          }
+        }
+      }
+      return s;
+    }
+    function restoreView(s, fresh) {
+      const els = Array.from(sheet.querySelectorAll('.src_row')), by = new Map();
+      els.forEach((el) => by.set(el._k, el));
+      const after = els.map((el) => el._k);
+      // a new order / filter is another list: it is seen from its top (the row that held the view means nothing in it)
+      if (fresh) scroller.scrollTop = 0;
+      else if (s.anc) {
+        let el = null, was = s.anc.top;
+        if (s.anc.rows) {
+          const hit = s.anc.rows.find((x) => by.has(x[0]));
+          if (hit) { el = by.get(hit[0]); was = hit[1]; } else { el = by.get(nearKey(s.keys, s.anc.rows[0][0], after)); was = s.anc.rows[0][1]; }
+        } else el = byK(s.anc.k);
+        if (el) { const d = el.getBoundingClientRect().top - was; if (Math.abs(d) >= 1) scroller.scrollTop += d; }
+      }
+      // the focus (after the view is in place: it must land on something the viewer sees)
+      const a = document.activeElement;
+      if (s.focus && (!s.focus.isConnected || !a || a === document.body)) {            // the focused control was replaced
+        const sr0 = scroller.getBoundingClientRect(), vt = sr0.top + (head ? head.offsetHeight : 0), vb = sr0.bottom;
+        const seen = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.height > 0 && r.top < vb - 4 && r.bottom > vt + 4; };
+        let to = null;
+        if (s.frow) to = fresh ? els[0] : by.get(nearKey(s.keys, s.frow, after));
+        else {
+          to = s.fk ? byK(s.fk) : null;
+          // the same button may now stand far off the screen ("show hidden" pressed under the list: its replacement
+          // is below the rows that joined), or be gone: the focus goes to the first row that joined, else to a row
+          // on the screen - never to something out of sight
+          if (!(to && head && head.contains(to)) && !seen(to)) {
+            const old = new Set(s.keys), vis = els.filter(seen);
+            const near = s.under ? (vis.find((el) => !old.has(el._k)) || vis[vis.length - 1]) : vis[0];
+            if (near) to = near;
+          }
+        }
+        if (!to) to = els[0] || top.querySelector('button') || $('src_set');
+        if (to && to !== a) { try { to.focus({preventScroll: true}); } catch (e) { try { to.focus(); } catch (e2) { /* no focus */ } } }
+      }
+      const sr = scroller.getBoundingClientRect(), now = Date.now();
+      for (const el of els) {
+        const was = s.tops.get(el._k);
+        if (!was) continue;
+        const r = el.getBoundingClientRect();
+        if (r.bottom > sr.top && r.top < sr.bottom && rowJumped(was[1], r.top - was[0])) el._mv = now;
+      }
+      if (head) { const hh = head.offsetHeight; if (hh !== box._hh) { box._hh = hh; box.style.setProperty('--src-hh', hh + 'px'); } }
+      listTop = listAt();
+    }
+    // what stands above the list also changes by itself (a progress bar that closes a moment after the search ends):
+    // the list is held in place then too; at the very top it cannot be, so the rows do not take a tap for a moment
+    const listAt = () => sheet.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    let listTop = listAt(), listMv = 0;
+    const hold = () => {
+      if (viewDepth || !alive()) return;
+      const now = listAt(), d = now - listTop;
+      listTop = now;
+      if (Math.abs(d) < 1) return;
+      const before = scroller.scrollTop;
+      if (before > 0) scroller.scrollTop = before + d;
+      if (Math.abs(scroller.scrollTop - before - d) > 16) listMv = Date.now();
+    };
+    {
+      const above = ['src_resume', 'src_auto', 'src_kinds', 'src_prog', 'src_pg', 'src_head'].map($).filter(Boolean), obs = [];
+      // (both: a size observer sees everything but waits for a frame; a tree observer answers at once, also in a
+      // background tab)
+      if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(hold); above.forEach((el) => ro.observe(el)); obs.push(ro); }
+      if (typeof MutationObserver === 'function') { const mo = new MutationObserver(hold); above.forEach((el) => mo.observe(el, {childList: true, subtree: true})); obs.push(mo); }
+      ctl.signal.addEventListener('abort', () => obs.forEach((o) => o.disconnect()), {once: true});
+    }
+    let ptr = null;
+    const onPtr = (e) => { ptr = {y: e.clientY, t: Date.now(), mouse: e.pointerType === 'mouse'}; };
+    const offPtr = (e) => { if (e.pointerType === 'mouse') ptr = null; };
+    scroller.addEventListener('pointermove', onPtr, {passive: true});
+    scroller.addEventListener('pointerdown', onPtr, {passive: true});
+    scroller.addEventListener('pointerleave', offPtr, {passive: true});
+    ctl.signal.addEventListener('abort', () => { scroller.removeEventListener('pointermove', onPtr); scroller.removeEventListener('pointerdown', onPtr); scroller.removeEventListener('pointerleave', offPtr); }, {once: true});
+    let viewDepth = 0, freshTop = false;
+    function view(fn) {
+      if (viewDepth || !alive()) return fn();
+      let snap = null;
+      try { snap = snapView(); } catch (e) { snap = null; }
+      viewDepth++;
+      try { return fn(); } finally {
+        viewDepth--;
+        const fresh = freshTop;
+        freshTop = false;
+        if (snap && alive()) { try { restoreView(snap, fresh && !snap.inSet); } catch (e) { /* the sheet changed under us */ } }
+      }
+    }
+    // a tap chooses exactly the row under it: not a row that has just moved there; the chosen row is marked (and
+    // found again when the viewer comes back to this list from the player)
+    const tap = (r, el, e) => {
+      if (e && e.detail > 0 && tapTooSoon(Math.max(el._mv || 0, listMv), Date.now())) return;     // (a key press has detail 0: the focus says which row)
+      sheet.querySelectorAll('.src_row.picked').forEach((x) => { x.classList.remove('picked'); x.removeAttribute('aria-current'); });
+      el.classList.add('picked'); el.setAttribute('aria-current', 'true');
+      picked = {q: pickId(), k: el._k};
+      return play(r, q, ctx);
+    };
+    // keys on the list: Up / Down row by row, Home / End / PageUp / PageDown; at the ends the page's own focus
+    // moving takes over (the header above, the buttons below)
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!/^(ArrowDown|ArrowUp|Home|End|PageDown|PageUp)$/.test(e.key)) return;
+      const a = document.activeElement, tag = a && a.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const els = Array.from(sheet.querySelectorAll('.src_row'));
+      if (!els.length) return;
+      const i = els.indexOf(a);
+      let j = -1;
+      if (i >= 0) {
+        const rh = a.offsetHeight + 12, room = scroller.clientHeight - (head ? head.offsetHeight : 0);
+        j = listStep(i, els.length, e.key, Math.max(1, Math.floor(room / rh) - 1));
+      } else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = els.length - 1;
+      if (j < 0) return;
+      e.preventDefault();
+      if (j !== i) { try { els[j].focus({preventScroll: true}); } catch (e2) { els[j].focus(); } }
+      if (e.key === 'Home') scroller.scrollTop = 0;
+      else { try { els[j].scrollIntoView({block: 'nearest'}); } catch (e2) { els[j].scrollIntoView(false); } }
+    };
+    box.addEventListener('keydown', onKey);
     if ($('src_det')) $('src_det').onclick = () => TN.openTitle(req.type === 'tv' ? 'tv' : 'movie', req.id);
     const alive = () => current === ctl && document.body.contains(sheet);
     // 6.5.1: automatic play never takes a viewer who is already using the list (see startAuto)
@@ -1248,14 +1474,14 @@
     const newTester = () => workPool(3, async (r) => {
       if (!alive()) return;
       const k = rowKey(r);
-      testingKeys.add(k); r.testing = true; patch(r);
+      testingKeys.add(k); r.testing = true; view(() => patch(r));
       let p = null;
       try { p = await testRow(r, ctl.signal); } catch (e) { p = null; }
       testingKeys.delete(k); r.testing = false;
       if (!alive()) return;
       if (p) { probes.set(k, p); links.put(k, p); r.probe = p; if (p.ok === true || p.ok === false) health.note(r.from, p.ok === true); if (p.why) mem.put(k, false, p.why); }
       testN++;
-      patch(r);
+      view(() => patch(r));
       if (testPg) testPg.set(testN, testOf);
       if (tester && !tester.busy()) { if (testPg) { testPg.done(true); testPg = null; } }
       later();
@@ -1271,14 +1497,34 @@
       tester.add(rows, rowKey);
     }
     function stopTests() { if (tester) tester.stop(); tester = newTester(); testingKeys.clear(); shown.forEach((r) => { r.testing = false; }); if (testPg) { testPg.done(false); testPg = null; } }
-    ctl.signal.addEventListener('abort', () => { if (tester) tester.stop(); clearTimeout(redrawT); }, {once: true});
+    ctl.signal.addEventListener('abort', () => { if (tester) tester.stop(); clearTimeout(redrawT); clearTimeout(fillT); }, {once: true});
 
     // keyed rows: one element per link, kept between draws; the order once drawn is frozen (new rows join below)
     const sections = new Map(), frozen = {}, firstSeen = new Map();
-    let layoutSig = '', firstPaint = 0;
+    let layoutSig = '', firstPaint = 0, fillT = 0, lastGroups = null;
+    // back from the player: the chosen row gets the focus, in the middle of the screen. A long list is built in pieces,
+    // so the request waits (wantPicked) until that row exists; the viewer moving on or touching the list ends it.
+    let wantPicked = false, pickedFrom = null;
+    const focusPicked = () => {
+      if (!wantPicked) return false;
+      const ae = document.activeElement;
+      if (touched || !alive() || !picked || picked.q !== pickId() || (pickedFrom && ae !== pickedFrom && sheet.contains(ae))) { wantPicked = false; return false; }
+      const was = sheet.querySelector('.src_row.picked');
+      if (!was) return false;
+      wantPicked = false;
+      try { was.focus({preventScroll: true}); was.scrollIntoView({block: 'center'}); } catch (e) { was.focus(); }
+      return true;
+    };
+    // 6.7.3: a long list is built in pieces (the first rows at once, the rest a moment later) so a weak device paints
+    // the top of the list without waiting for 150 rows
+    const CHUNK = document.documentElement.classList.contains('lite') || document.documentElement.classList.contains('tv') ? 16 : 32;
     const drawRows = (groups) => {
-      const sig = JSON.stringify([filters(), showAll]);
+      lastGroups = groups;
+      let budget = CHUNK, more = false;
+      // "show hidden" and "all of YouTube" keep the layout: the rows on the screen stay, the extra ones join below
+      const sig = JSON.stringify(Object.assign({}, filters(), {ytAll: 0}));
       if (sig !== layoutSig) {                    // the viewer changed the filter / order: a fresh layout
+        if (layoutSig) freshTop = true;             // (not the first paint) the new list is shown from its top: view()
         layoutSig = sig;
         for (const k of Object.keys(frozen)) delete frozen[k];
         sections.clear();
@@ -1317,34 +1563,59 @@
         for (const r of g.rows) {
           const k = rowKey(r);
           let el = sec.els.get(k);
-          if (!el) { el = rowEl(r, q, ctx); el._h = el.innerHTML; sec.els.set(k, el); } else {
+          if (!el) {
+            if (budget <= 0) { more = true; continue; }
+            budget--;
+            el = rowEl(r, q, ctx); el._h = el.innerHTML; sec.els.set(k, el);
+            if (picked && picked.k === k && picked.q === pickId()) { el.classList.add('picked'); el.setAttribute('aria-current', 'true'); }
+          } else {
             r.el = el;
-            el.onclick = () => play(r, q, ctx);
             patch(r);
           }
+          el.onclick = (e) => tap(r, el, e);
           const spot = prev ? prev.nextSibling : sec.box.firstChild;
           if (spot !== el) sec.box.insertBefore(el, spot);
           prev = el;
         }
         prevEnd = sec.box;
       }
+      if (wantPicked) { focusPicked(); if (!more) wantPicked = false; }
+      if (more && !fillT) fillT = setTimeout(() => { fillT = 0; if (alive() && lastGroups) view(() => drawRows(lastGroups)); }, 30);
     };
-    const draw = (out) => {
+    let bestNow = null;
+    const draw = (out) => view(() => drawNow(out));
+    const drawNow = (out) => {
       if (!alive()) { ctl.abort(); return; }
       last = out;
       q = out.req;
       const h = $('src_h');
-      if (h) h.textContent = q.title + (q.type === 'tv' ? ' · ' + epCode(q) : '');
-      const box = $('src_resume'), key = keyOf(q), rp = resumeOf(key);
-      if (box) {
-        box.innerHTML = '';
+      if (h) {
+        // two parts: the title gives way (ellipsis, the whole text in the tooltip), the episode code always shows
+        const hc = q.type === 'tv' ? ' · ' + epCode(q) : '', ht = q.title + hc;
+        let a = h.querySelector('.src_ht'), b = h.querySelector('.src_hc');
+        if (!a || !b) {
+          h.textContent = '';
+          a = document.createElement('span'); a.className = 'src_ht'; a.dir = 'auto';
+          b = document.createElement('span'); b.className = 'src_hc';
+          h.append(a, b);
+        }
+        if (a.textContent !== q.title) a.textContent = q.title;
+        if (b.textContent !== hc) b.textContent = hc;
+        if (h.title !== ht) h.title = ht;
+      }
+      const rbox = $('src_resume'), key = keyOf(q), rp = resumeOf(key);
+      const rsig = rp ? key + ':' + clock(rp.t) : '';
+      if (rbox && rbox._sig !== rsig) {
+        rbox._sig = rsig;
+        rbox.innerHTML = '';
         if (rp) {
           // 6.6: one thin line with a small "from start" link-button (was a full-size button)
           const p = document.createElement('p'); p.className = 'src_res'; p.textContent = t('src_resume', clock(rp.t)) + ' · ';
-          const b = TN.button('src_lnk', t('src_start_s'), () => { dropResume(key); draw(out); });
+          const b = TN.button('src_lnk', t('src_start_s'), () => { dropResume(key); draw(last); });
           b.title = t('src_start'); b.setAttribute('aria-label', t('src_start'));
+          b.setAttribute('data-k', 'resume');
           p.append(b);
-          box.append(p);
+          rbox.append(p);
         }
       }
       // the tests already known (this sheet or the link cache) travel to the rows of the newest answer
@@ -1358,21 +1629,23 @@
       const done = out.done >= out.total;
       if (!shown.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
       else if (!shown.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
-      const kb = $('src_kinds');
-      if (kb) {
+      // 6.7.3: the chips, the action row and the info line are rebuilt only when what they show changed: a button is
+      // not swapped under a finger between press and release, and the focus on it is not lost
+      const kb = $('src_kinds'), ksig = JSON.stringify([ar.kinds, ar.off]);
+      if (kb && kb._sig !== ksig) {
+        kb._sig = ksig;
         kb.innerHTML = '';
-        const f0 = filters();
         if (ar.kinds.length > 1) {                    // 6.1.3: filter by source
           const lab = document.createElement('span'); lab.className = 'hint'; lab.textContent = t('src_srcs'); kb.append(lab);
           const allOn = !ar.off.length;
-          const chip = (label, on, fn) => { const b = TN.button('btn' + (on ? '' : ' ghost'), label, fn); b.setAttribute('aria-pressed', on ? 'true' : 'false'); kb.append(b); };
-          chip(t('src_all'), allOn, () => { TN.settings.set('sources_hidden', []); draw(out); });
-          ar.kinds.forEach((k) => chip(groupLabel(k.name) + ' (' + k.n + ')', !allOn && !ar.off.includes(k.name), () => {
-            const hh = new Set(f0.hidden);
+          const chip = (id, label, on, fn) => { const b = TN.button('btn' + (on ? '' : ' ghost'), label, fn); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('data-k', 'kind:' + id); kb.append(b); };
+          chip('*', t('src_all'), allOn, () => { TN.settings.set('sources_hidden', []); draw(last); });
+          ar.kinds.forEach((k) => chip(k.name, groupLabel(k.name) + ' (' + k.n + ')', !allOn && !ar.off.includes(k.name), () => {
+            const hh = new Set(filters().hidden);
             if (allOn) { ar.kinds.forEach((x) => hh.add(x.name)); hh.delete(k.name); }      // from "all": this source only
             else if (hh.has(k.name)) hh.delete(k.name); else hh.add(k.name);
             const left = ar.kinds.filter((x) => !hh.has(x.name)).length;
-            TN.settings.set('sources_hidden', left ? [...hh] : []); draw(out);
+            TN.settings.set('sources_hidden', left ? [...hh] : []); draw(last);
           }));
         }
       }
@@ -1381,59 +1654,81 @@
         const cand = shown.filter((r) => testable(r) && !r.probe && !testingKeys.has(rowKey(r))).slice(0, 8);
         if (cand.length) tester.add(cand, rowKey);
       }
-      top.innerHTML = '';
-      const ib = (ico, label, full, fn) => {
+      const ib = (id, ico, label, full, fn) => {
         const b = TN.button('src_ib', '', fn);
         b.innerHTML = (TN.icon ? TN.icon(ico) : '') + '<span>' + esc(label) + '</span>';
-        b.title = full; b.setAttribute('aria-label', full);
+        b.title = full; b.setAttribute('aria-label', full); b.setAttribute('data-k', id);
         return b;
       };
       const usable = (r) => playable(r) && !r.ext && !r.yt && !r.dead && !(r.probe && (r.probe.ok === false || (r.probe.verdict && r.probe.verdict.play === 'no')));
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one
       const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find(usable);
-      if (best) top.append(TN.button('btn src_play', t('src_best'), () => play(best, q, ctx)));
-      if (shown.some(testable)) {
-        const busy = testing(), lt = busy ? t('src_stop') : t('src_test');
-        top.append(ib(busy ? 'stop' : 'check', lt, lt, () => { if (testing()) stopTests(); else runTest(); draw(out); }));
+      bestNow = best || null;
+      const canTest = shown.some(testable), busy = testing(), ord = filters().order;
+      const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0, ord].join();
+      if (top._sig !== tsig) {
+        top._sig = tsig;
+        top.innerHTML = '';
+        if (best) { const b = TN.button('btn src_play', t('src_best'), () => { if (bestNow) play(bestNow, q, ctx); }); b.setAttribute('data-k', 'best'); top.append(b); }
+        if (canTest) {
+          const lt = busy ? t('src_stop') : t('src_test');
+          top.append(ib('test', busy ? 'stop' : 'check', lt, lt, () => { if (testing()) stopTests(); else runTest(); draw(last); }));
+        }
+        top.append(ib('order', ord === 'best' ? 'star' : 'library', t('src_order'), t('src_order') + ': ' + t(ord === 'best' ? 'src_order_best' : 'src_order_src'),
+          () => { TN.settings.set('sources_order', filters().order === 'best' ? 'src' : 'best'); draw(last); }));
       }
-      const ord = filters().order;
-      top.append(ib(ord === 'best' ? 'star' : 'library', t('src_order'), t('src_order') + ': ' + t(ord === 'best' ? 'src_order_best' : 'src_order_src'),
-        () => { TN.settings.set('sources_order', ord === 'best' ? 'src' : 'best'); draw(out); }));
       if (TN.progress && $('src_pg')) {
         if (!done && out.total > 0) { if (!searchPg) searchPg = TN.progress.open({title: t('src_find'), host: $('src_pg')}); searchPg.set(out.done, out.total); }
         else if (done && searchPg) { searchPg.done(true); searchPg = null; }
       }
-      const prog = $('src_prog');
-      prog.textContent = '';
+      const prog = $('src_prog'), moreBox = $('src_more');
       let msg = !done ? (shown.length ? '' : t('src_loading', out.done, out.total)) : (shown.length ? '' : t('src_none'));
       if (net > 0 && shown.length) msg += (msg ? ' · ' : '') + t('src_net', Math.round(net / 1e5) / 10);
       if (done && !shown.length && !q.imdb && !TN.hasTmdbKey()) msg += ' ' + t('src_notmdb');
-      prog.append(msg);
-      // 6.7.1: rows are on the screen while some sources still search: one quiet line says how many
-      if (!done && shown.length) {
-        const s = document.createElement('span'); s.className = 'still-searching';
-        s.textContent = t('src_still', out.total - out.done);
-        prog.append(s);
+      const still = !done && shown.length ? out.total - out.done : 0;
+      // 6.7.2: "show hidden (N)" with the reasons counted
+      const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]) : [];
+      const less = !ar.hidden && showAll && filters().onlyGood;
+      const ytAll = filters().ytAll, ytBtn = !!(ar.ytMore || (ytAll && shown.filter((r) => r.yt).length > 2));
+      // the expanders: in the info line, and once more under a long list (where the extra rows join)
+      const expanders = (host, sfx) => {
+        const hid = (label, on) => { const b = TN.button('btn ghost', label, () => { showAll = on; draw(last); }); b.setAttribute('data-k', 'hid' + sfx); return b; };
+        if (ar.hidden) {
+          const p = document.createElement('span');
+          p.textContent = ' ' + (rs.length ? t('src_hidden_why', rs.join(' · ')) : t('src_hidden', ar.hidden)) + ' ';
+          p.append(hid(t('src_hidden_n', ar.hidden), true));
+          host.append(p);
+        } else if (less) host.append(hid(t('src_hidden_less'), false));
+        if (ytBtn) {
+          const b = TN.button('btn ghost', ytAll ? t('src_yt_less') : t('src_yt_more', ar.ytMore), () => { TN.settings.set('sources_ytall', !filters().ytAll); draw(last); });
+          b.setAttribute('data-k', 'yt' + sfx);
+          host.append(b);
+        }
+      };
+      const psig = JSON.stringify([msg, still, ar.hidden, rs, less, ytBtn, ytAll, ar.ytMore]);
+      if (prog._sig !== psig) {
+        prog._sig = psig;
+        prog.textContent = '';
+        prog.append(msg);
+        // 6.7.1: rows are on the screen while some sources still search: one quiet line says how many
+        if (still) {
+          const s = document.createElement('span'); s.className = 'still-searching';
+          s.textContent = t('src_still', still);
+          prog.append(s);
+        }
+        expanders(prog, '');
       }
-      if (ar.hidden) {
-        // 6.7.2: "show hidden (N)" with the reasons counted
-        const p = document.createElement('span');
-        const rs = Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]);
-        p.textContent = ' ' + (rs.length ? t('src_hidden_why', rs.join(' · ')) : t('src_hidden', ar.hidden)) + ' ';
-        p.append(TN.button('btn ghost', t('src_hidden_n', ar.hidden), () => { showAll = true; draw(out); }));
-        prog.append(p);
-      } else if (showAll && filters().onlyGood) {
-        prog.append(TN.button('btn ghost', t('src_hidden_less'), () => { showAll = false; draw(out); }));
-      }
-      if (ar.ytMore || (filters().ytAll && shown.filter((r) => r.yt).length > 2)) {
-        const all = filters().ytAll;
-        prog.append(TN.button('btn ghost', all ? t('src_yt_less') : t('src_yt_more', ar.ytMore), () => { TN.settings.set('sources_ytall', !all); draw(out); }));
+      const msig = shown.length > 8 ? JSON.stringify([ar.hidden, rs, less, ytBtn, ytAll, ar.ytMore]) : '';
+      if (moreBox && moreBox._sig !== msig) {
+        moreBox._sig = msig;
+        moreBox.textContent = '';
+        if (msig) expanders(moreBox, '2');
       }
       const eb = $('src_errs');
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);
         eb.setAttribute('data-n', String(out.errors.length));
-        eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary>${esc(t('src_errs_n', out.errors.length))}</summary>` +
+        eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
           out.errors.map((e) => `<p class="src_err" dir="auto">${esc(e.from)}: ${esc(t('src_err'))} (${esc(e.msg)})</p>`).join('') + '</details>' : '';
       }
       if (done && netDone && !testing() && !autoDone && !touched && filters().auto && best && !resumeBlocked()) { autoDone = true; startAuto(best); }
@@ -1446,7 +1741,12 @@
       draw(out);
       const first = sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');
-      if (first && alive() && (!sh || !sh.contains(document.activeElement) || document.activeElement.classList.contains('close'))) first.focus();
+      // 6.7.3: back from the player: the row that was chosen has the focus again, in the middle of the screen
+      // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)
+      wantPicked = !!(alive() && !touched && picked && picked.q === pickId());
+      pickedFrom = null;
+      if (!focusPicked() && first && alive() && (!sh || !sh.contains(document.activeElement) || document.activeElement.classList.contains('close'))) first.focus();
+      if (wantPicked) { if (fillT) pickedFrom = document.activeElement; else wantPicked = false; }
       return out;
     } catch (e) { return null; }
   }

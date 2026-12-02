@@ -158,7 +158,7 @@
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
-      pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין כרגע: שרת התרגום (המחשב בבית) לא ענה, ואין כתובית לתרגם ממנה. ודאו שהמחשב דולק, או חפשו כתובית.',
+      pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
@@ -184,7 +184,7 @@
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
-      pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available now: the translation server (the PC at home) did not answer, and there is no subtitle to translate from. Check that the PC is on, or search for a subtitle.',
+      pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
@@ -210,7 +210,7 @@
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
-      pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ сейчас недоступен: сервер перевода (домашний ПК) не ответил, и нет субтитров для перевода. Проверьте, что ПК включён, или найдите субтитры.',
+      pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
@@ -416,6 +416,15 @@
     root.focus({preventScroll: true});
 
     const say = (x) => { status.textContent = x || ''; };
+    // 6.7.3: what the AI subtitles are doing, always in sight: a chip (a dot while the controls are hidden)
+    const aiChip = el('div', 'pl-aichip'), aiTxt = el('span', 'pl-aitxt');
+    aiChip.hidden = true; aiChip.setAttribute('role', 'status'); aiTxt.dir = 'auto';
+    const aiRetryB = el('button', 'pl-cbtn pl-airetry', t('pl_retry')), aiCloseB = el('button', 'pl-cbtn pl-aix', '×');
+    aiRetryB.type = 'button'; aiCloseB.type = 'button'; aiCloseB.setAttribute('aria-label', t('pl_close')); aiRetryB.hidden = true; aiCloseB.hidden = true;
+    aiRetryB.addEventListener('click', (e) => { e.stopPropagation(); aiNow(); });
+    aiCloseB.addEventListener('click', (e) => { e.stopPropagation(); if (S) S.setAi(v, {phase: 'idle'}); root.focus({preventScroll: true}); });
+    aiChip.append(el('span', 'pl-aidot'), aiTxt, aiRetryB, aiCloseB);
+    root.append(aiChip);
     let flashT = 0;
     function flash(x) { flashEl.textContent = x; flashEl.classList.add('pl-show'); clearTimeout(flashT); flashT = setTimeout(() => flashEl.classList.remove('pl-show'), 1100); }
     s.cleanup.push(() => clearTimeout(flashT));
@@ -1207,131 +1216,347 @@
     };
     const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
     async function subsSvc() { if (!S) S = await TN.provider('subs').catch(() => null); return S; }
-    async function attachGiven(x) {
-      const sv = await subsSvc();
-      if (!sv) return;
-      if (x.vtt == null) x.vtt = await x.fetchVtt();
-      if (alive()) sv.attach(v, String(x.vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || 'given'});
+    // 6.7.3: what is chosen in the subtitle menu - {kind: 'off'|'emb'|'given'|'found'|'ai', ref (the list entry)}.
+    // The mark follows this (and the AI state of subs.js), never a comparison of labels.
+    s.subSel = {kind: 'off'}; s.subPrev = null; s.aiSeq = 0; s.pickSeq = 0; s.aiBusy = false; s.aiPhase = 'idle';
+    const isAiEntry = (x) => !!x && (x.ai === true || x.source === 'subs_ai' || x.source === 'subsrv');
+    const kindOf = (x) => (x.embedded ? 'emb' : s.extra.indexOf(x) >= 0 ? 'given' : 'found');
+    function selNow(emb) {
+      const k = s.subSel.kind;
+      if (k === 'ai' || !S) return s.subSel;
+      emb = emb || S.embedded(v, s.hls);
+      const on = emb.find((x) => x.on);
+      if (on) return {kind: 'emb', ref: on};
+      const cur = S.current(v);
+      if (!cur) return {kind: 'off'};
+      if ((k === 'given' || k === 'found') && s.subSel.ref) return s.subSel;
+      return cur.ref ? {kind: kindOf(cur.ref), ref: cur.ref} : {kind: 'off'};
+    }
+    // "AI for this series": the next episode starts with it ({key: {lang, at}}, the 200 newest)
+    const seriesKey = () => { const m = o.meta || {}; const id = m.tmdb || m.id || m.imdb; return id && (m.type === 'tv' || m.season != null) ? String(id) : ''; };
+    function rememberSeries(lang) {
+      const k = seriesKey();
+      if (!k) return;
+      const all = TN.get('subs_ai_series', {}) || {};
+      all[k] = {lang, at: Date.now()};
+      const ks = Object.keys(all);
+      if (ks.length > 200) ks.sort((x, y) => all[x].at - all[y].at).slice(0, ks.length - 200).forEach((x) => delete all[x]);
+      TN.put('subs_ai_series', all);
+    }
+    function forgetSeries() {
+      const k = seriesKey();
+      if (!k) return;
+      const all = TN.get('subs_ai_series', {}) || {};
+      if (all[k]) { delete all[k]; TN.put('subs_ai_series', all); }
+    }
+    // ---- the AI status in words
+    const provName = (p) => ({gemini: 'Gemini', claude: 'Claude', gtx: 'Google Translate'}[p] || 'AI');
+    const leadTxt = (x) => { if (x === Infinity) return '✓'; const n = Math.max(0, Math.round(Number(x) || 0)); return Math.floor(n / 60) + ':' + pad2(n % 60); };
+    function aiText(a) {
+      const n = a.total ? ' · ' + a.done + '/' + a.total : '';
+      switch (a.phase) {
+        case 'finding': return t('pl_ai_find');
+        case 'server': return t('pl_ai_srv', Math.round(Number(a.pct) || 0));
+        case 'listening': return t('pl_ai_listen');
+        case 'prep': return a.text || t('pl_ai_wait');
+        case 'translating': return t('pl_ai_tr', provName(a.provider), a.done || 0, a.total || 0, leadTxt(a.lead));
+        case 'fallback': return t('pl_ai_fb', provName(a.err && a.err.provider), provName('gtx')) + n;
+        case 'waiting': return t('pl_ai_quota', provName(a.provider), Math.max(0, Math.ceil(((a.until || 0) - Date.now()) / 1000)));
+        case 'on': return a.mode === 'audio' && a.text ? a.text : t('pl_ai_done');
+        case 'done': return (a.fb ? t('pl_ai_fb', provName(a.err && a.err.provider), provName('gtx')) : a.cached && !a.provider ? t('pl_ai_cached') : t('pl_ai_done') + (a.provider ? ' · ' + provName(a.provider) : '')) + n;
+        case 'failed': return t('pl_ai_fail', (a.err && a.err.text) || '') + (a.back ? ' · ' + t('pl_ai_back') : '');
+        default: return '';
+      }
+    }
+    function paintAi(a) {
+      const ph = s.aiBusy && a.phase === 'failed' ? 'finding' : a.phase;      // one path gave up, the next one is being tried
+      const txt = ph === a.phase ? aiText(a) : t('pl_ai_find');
+      aiChip.hidden = ph === 'idle';
+      aiTxt.textContent = txt;
+      aiChip.classList.toggle('pl-fail', ph === 'failed');
+      aiChip.classList.toggle('pl-soft', ph === 'waiting' || ph === 'fallback');
+      aiRetryB.hidden = aiCloseB.hidden = ph !== 'failed';
+      const line = s.panelKind === 'subs' && !panel.hidden ? panel.querySelector('.pl-aistat') : null;
+      if (line) { line.textContent = txt; line.hidden = ph === 'idle'; }
+      return ph;
+    }
+    function onAiState(a) {
+      if (!alive()) return;
+      // the AI that was on screen gave up for good: back to what was there before, with the reason
+      if (a.phase === 'failed' && s.subSel.kind === 'ai' && !s.aiBusy) { aiFail(a.err); return; }
+      const ph = paintAi(a), changed = ph !== s.aiPhase;
+      s.aiPhase = ph;
+      clearInterval(s.aiTickT); s.aiTickT = 0;
+      if (ph === 'waiting') s.aiTickT = setInterval(() => { if (alive() && S) paintAi(S.aiState(v)); else clearInterval(s.aiTickT); }, 1000);
+      if (!changed) return;
+      aiChip.classList.add('pl-exp');                    // readable for 4 s after every change, then a dot while the controls hide
+      clearTimeout(s.aiExpT); s.aiExpT = setTimeout(() => aiChip.classList.remove('pl-exp'), 4000);
+      if (s.panelKind === 'subs') redraw();
+    }
+    function aiWatch(sv) {
+      if (s.aiWatched) return;
+      s.aiWatched = true;
+      const un = sv.onAi(v, onAiState);
+      let rt = 0;
+      const later = () => { clearTimeout(rt); rt = setTimeout(() => { if (alive() && s.panelKind === 'subs') redraw(); }, 60); };
+      const tl = v.textTracks;
+      if (tl && tl.addEventListener) { tl.addEventListener('addtrack', later); tl.addEventListener('change', later); }
+      s.cleanup.push(() => {
+        un(); clearTimeout(rt); clearTimeout(s.aiExpT); clearInterval(s.aiTickT); s.aiSeq++;
+        if (tl && tl.removeEventListener) { tl.removeEventListener('addtrack', later); tl.removeEventListener('change', later); }
+        try { sv.detach(v); } catch (e) { /* gone */ }
+      });
+    }
+    // an AI run in flight (or on screen) is over: another subtitle or none was chosen
+    function aiCancel() {
+      s.aiSeq++; s.aiBusy = false; s.subPrev = null;
+      if (S) { S.aiClaim(v); if (S.aiState(v).phase !== 'idle') S.setAi(v, {phase: 'idle'}); }
     }
     async function initSubs() {
       if (s.subsInit) return;
       s.subsInit = true;
       const sv = await subsSvc();
       if (!sv || !alive()) return;
-      s.cleanup.push(() => { try { sv.detach(v); } catch (e) { /* gone */ } });
+      aiWatch(sv);
       if (!sv.autoOn || !sv.autoOn()) return;
       try {
-        if (s.extra.length) { await attachGiven(s.extra[0]); s.lastPick = s.extra[0]; if (alive()) flash(t('pl_subs_on', s.extra[0].label || '')); return; }
+        if (s.extra.length) {
+          // the viewer may choose something (AI, another subtitle, none) while this one downloads: then it stays away
+          const x = s.extra[0], seq0 = s.aiSeq, pseq0 = s.pickSeq;
+          if (x.vtt == null) x.vtt = await x.fetchVtt();
+          if (alive() && seq0 === s.aiSeq && pseq0 === s.pickSeq && s.subSel.kind === 'off') {
+            sv.attach(v, String(x.vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || 'given', ref: x});
+            s.lastPick = x; s.subSel = {kind: 'given', ref: x}; flash(t('pl_subs_on', x.label || ''));
+          }
+          return;
+        }
         const emb = await sv.auto(v, subQuery(), {hls: s.hls, embeddedOnly: true});
         if (emb) { if (alive()) flash(t('pl_subs_on', emb.label)); return; }
-        if (!hasId()) return;
+        // the viewer chose AI for this series: the next episode starts with it
+        const sk = seriesKey();
+        if (sk && (TN.get('subs_ai_series', {}) || {})[sk] && s.subSel.kind === 'off') {
+          // aiNow raises aiSeq once at its start; any other move of the counters means the viewer chose something
+          // meanwhile (off, another subtitle, AI by hand): that is not a failure, so the automatic flow stays away
+          const want = s.aiSeq + 1, p0 = s.pickSeq;
+          if (await aiNow({auto: true})) return;
+          if (!alive() || s.aiSeq !== want || s.pickSeq !== p0) return;
+        }
+        if (!hasId() || s.subSel.kind !== 'off') return;
+        const seq = s.aiSeq, pseq = s.pickSeq, mine = () => alive() && seq === s.aiSeq && pseq === s.pickSeq;
         s.subsBusy = t('pl_subs_searching'); say(s.subsBusy);
-        const errors = {};
-        s.found = await sv.find(subQuery(), {errors});
-        s.subsErr = Object.keys(errors).map((k) => errors[k]).filter(Boolean).join(' · ');
+        if (!s.found) {
+          const errors = {};
+          s.found = await sv.find(subQuery(), {errors});
+          s.subsErr = Object.keys(errors).map((k) => errors[k]).filter(Boolean).join(' · ');
+        }
         if (!alive()) return;
-        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, alive, say: (x) => { if (alive()) { s.subsBusy = x; say(x); } }});
+        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, alive: () => mine() && s.subSel.kind === 'off',
+          say: (x) => { if (mine()) { s.subsBusy = x; say(x); } }});
         if (!alive()) return;
-        s.subsBusy = ''; say('');
-        if (got) { s.lastPick = got; flash(t('pl_subs_on', got.label || '')); }
+        if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }   // (a subtitle the viewer picked meanwhile owns the line)
+        if (got && mine() && s.subSel.kind === 'off') {
+          if (isAiEntry(got)) {
+            s.subSel = {kind: 'ai'}; s.lastPick = {ai: true};
+            // a live translation that gave up before this one worked left "failed": the server's subtitles are on now
+            const ph = sv.aiState(v).phase;
+            if (ph === 'failed' && !got.live) { sv.aiClaim(v); sv.setAi(v, {phase: 'idle'}); }
+            if (sv.aiState(v).phase === 'idle') sv.setAi(v, {phase: 'on', mode: 'server'});
+          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; }
+          flash(t('pl_subs_on', got.label || ''));
+        } else if (!got && sv.aiState(v).phase === 'failed' && s.subSel.kind === 'off') sv.setAi(v, {phase: 'idle'});   // nobody asked for it: no sticky failure
       } catch (e) { if (alive()) { s.subsBusy = ''; say(''); } }
       if (alive() && s.panelKind === 'subs') redraw();
     }
-    function subsOn() { return !!(S && (S.current(v) || S.embedded(v, s.hls).some((x) => x.on))); }
+    function subsOn() { return !!(S && (s.subSel.kind === 'ai' || S.current(v) || S.embedded(v, s.hls).some((x) => x.on))); }
+    function subsOff() {
+      if (!S) return;
+      aiCancel();                                      // an AI run that listens or translates stops here
+      S.off(v, s.hls);
+      s.subSel = {kind: 'off'};
+      forgetSeries();
+      if (s.panelKind === 'subs') redraw();
+    }
     async function subsToggle() {
       const sv = await subsSvc();
       if (!sv || !alive()) return;
-      if (subsOn()) { sv.off(v, s.hls); flash(t('pl_subs_off')); if (s.panelKind === 'subs') redraw(); return; }
-      // on again: what was showing, else a track of the file, else the best one found, else the list
+      if (subsOn()) { subsOff(); flash(t('pl_subs_off')); return; }
+      // on again: what was showing (the AI too), else a track of the file, else the best one found, else the list
       if (s.lastPick) { pickSub(s.lastPick); return; }
       const emb = sv.embedded(v, s.hls), want = sv.prefLang ? sv.prefLang() : TN.lang();
       if (emb.length) { pickSub(emb.find((x) => x.lang === want) || emb[0]); return; }
-      if (s.found && s.found.length) { pickSub(s.found[0]); return; }
+      const human = (s.found || []).filter((x) => !isAiEntry(x));
+      if (human.length) { pickSub(human[0]); return; }
       openPanel('subs');
+    }
+    // puts one list entry on screen; throws when it cannot
+    // ok(): asked again after the download - false when the viewer chose something else meanwhile (-> false, untouched)
+    async function applySub(x, ok) {
+      if (x.embedded) { x.select(); return true; }
+      const vtt = x.vtt != null ? x.vtt : await x.fetchVtt();
+      if (!alive() || (ok && !ok())) return false;
+      S.attach(v, String(vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || '', ref: x});
+      return true;
     }
     async function pickSub(x) {
       const sv = await subsSvc();
       if (!sv || !alive()) return;
+      if (isAiEntry(x)) { aiNow(); return; }
+      aiWatch(sv);
+      // 6.7.3: AI subtitles that are on screen stay (with their status) until the new subtitle is really there - a
+      // download that fails changes nothing. Only an AI chain still looking for a way is given up at once.
+      const cut = s.aiBusy;
+      if (cut) { aiCancel(); if (sv.cancelPending) sv.cancelPending(v); }
+      const pseq = ++s.pickSeq, seq = s.aiSeq, mine = () => alive() && pseq === s.pickSeq && seq === s.aiSeq;
+      // the mark never stays on an AI row that is neither on screen nor on its way
+      const unmarkAi = () => {
+        const cur = S.current(v);
+        if (s.subSel.kind !== 'ai' || s.aiBusy || (cur && cur.ai)) return;
+        s.subSel = {kind: 'off'};
+        const now = selNow();
+        s.subSel = now; s.lastPick = now.kind === 'off' ? null : now.ref; s.subPrev = null;
+      };
       s.subsBusy = t('pl_subs_loading'); say(s.subsBusy); if (s.panelKind === 'subs') redraw();
       try {
-        if (x.embedded) x.select();
-        else if (x.live && x.srcVtt && sv.live) {         // 6.7: AI translation in real time (Gemini or Claude)
-          const src = await x.srcVtt();
-          if (!alive()) return;
-          await sv.live(v, String(src), x.lang || '', {label: x.label || 'AI', key: s.key, say: (m) => { if (alive() && m) flash(m); }});
-        } else {
-          const vtt = x.vtt != null ? x.vtt : await x.fetchVtt();
-          if (!alive()) return;
-          sv.attach(v, String(vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || ''});
+        const put = await applySub(x, mine);
+        if (!alive()) return;
+        if (!put || !mine()) {                           // something else was chosen while this one downloaded
+          if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); if (s.panelKind === 'subs') redraw(); }
+          return;
         }
-        s.lastPick = x; s.subsBusy = ''; say(''); flash(t('pl_subs_on', x.label || ''));
+        aiCancel();                                      // now the AI run (stopped by the new track) is over for the player too
+        s.lastPick = x; s.subSel = {kind: kindOf(x), ref: x}; s.subsBusy = ''; say(''); flash(t('pl_subs_on', x.label || ''));
+        forgetSeries();
       } catch (e) {
         if (!alive()) return;
-        s.subsBusy = ''; say('');
+        if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }
+        if (mine()) unmarkAi();
         flash(t('pl_subs_failed', String((e && e.message) || '').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80)));
       }
       if (alive() && s.panelKind === 'subs') redraw();
     }
-    // 5.2: "AI translation now" - one press at any moment of any video. In order: an AI subtitle the search offers
-    // (the owner's subtitle server, or Gemini over the best English subtitle); else the subtitle that is on now,
-    // translated into the viewer's language; else one clear line that says what is missing.
-    async function aiNow() {
+    // what was on before the AI press comes back; -> true when a subtitle is showing again
+    async function restorePrev(prev) {
+      prev = prev && prev.kind !== 'ai' ? prev : {kind: 'off'};
+      s.subSel = prev.kind === 'off' ? {kind: 'off'} : {kind: prev.kind, ref: prev.ref};
+      s.lastPick = prev.pick && !prev.pick.ai ? prev.pick : (prev.kind === 'off' ? null : prev.ref);
+      const cur = S.current(v);
+      try {
+        if (prev.kind === 'off') { if (cur) S.off(v, s.hls); return false; }
+        if (prev.kind === 'emb') { if (prev.ref && prev.ref.select) prev.ref.select(); return true; }
+        if (cur && cur.ref === prev.ref) { S.show(v); return true; }
+        await applySub(prev.ref);
+        return true;
+      } catch (e) { s.subSel = {kind: 'off'}; return false; }
+    }
+    async function aiFail(e) {
+      const err = e && typeof e.text === 'string' && e.text ? {code: String(e.code || ''), text: e.text, hard: true}
+        : {code: String((e && e.code) || ''), text: e ? S.aiExplain(e) : t('pl_ai_none'), hard: true};
+      const prev = s.subPrev;
+      s.subPrev = null; s.aiSeq++; s.aiBusy = false;
+      S.aiClaim(v);                                    // nothing of the run that failed writes the status any more
+      const back = await restorePrev(prev);
+      if (!alive()) return;
+      S.setAi(v, {phase: 'failed', err, back});
+      if (s.panelKind === 'subs') redraw();
+    }
+    // "AI translation now" - one press at any moment of any video. 6.7.3: the mark moves to the AI row on the press, and
+    // the ways are a real chain, each tried when the one before it could not: (1) the owner's AI server, (2) the
+    // translation of a subtitle in another language, in real time, (3) the sound of the video itself (aisubs.js). The
+    // subtitle that was showing stays on screen until one of them has lines, and comes back - with the actual reason and
+    // a Retry button - only when all of them failed. opt.auto: started by the player (the next episode of a series the
+    // viewer chose AI for): no tap, so no new AudioContext, and a failure is silent. -> true when AI subtitles are on.
+    async function aiNow(opt) {
+      opt = opt || {};
       // the sound of the video may be read by aisubs.js: iOS lets a page start audio work only inside the tap itself
-      try { if (!G.__tnAiCtx && (G.AudioContext || G.webkitAudioContext)) G.__tnAiCtx = new (G.AudioContext || G.webkitAudioContext)(); if (G.__tnAiCtx.state === 'suspended') G.__tnAiCtx.resume(); } catch (e) { /* no Web Audio */ }
+      if (!opt.auto) { try { if (!G.__tnAiCtx && (G.AudioContext || G.webkitAudioContext)) G.__tnAiCtx = new (G.AudioContext || G.webkitAudioContext)(); if (G.__tnAiCtx.state === 'suspended') G.__tnAiCtx.resume(); } catch (e) { /* no Web Audio */ } }
       const sv = await subsSvc();
-      if (!sv || !alive()) return;
-      s.subsBusy = t('pl_ai_wait'); say(s.subsBusy); if (s.panelKind === 'subs') redraw();
-      if (!s.found && hasId()) { const errors = {}; try { s.found = await sv.find(subQuery(), {errors}); } catch (e) { s.found = []; } }
-      if (!alive()) return;
-      let ai = (s.found || []).filter((x) => x.source === 'subsrv').concat((s.found || []).filter((x) => x.source === 'subs_ai'));
-      // 5.2.2: the owner's AI server listens to the video itself - any video with a public address, catalogue title or
-      // not, from the place the viewer is at
-      if (!ai.some((x) => x.source === 'subsrv') && /^https:\/\//i.test(String(s.url || '')) && !/^blob:/.test(s.url)) {
-        try {
-          const srv = await TN.provider('subsrv');
-          const more = srv && srv.find ? await srv.find(Object.assign({}, subQuery(), {url: s.url, title: o.title || '', position: v.currentTime || 0})) : [];
-          ai = more.concat(ai);
-        } catch (e) { /* the other ways below */ }
-      }
-      if (!alive()) return;
-      if (ai.length) { await pickSub(ai[0]); return; }
-      const cur = s.lastPick && !s.lastPick.embedded ? s.lastPick : (s.found || []).concat(s.extra || []).find((x) => !x.embedded && x.source !== 'subs_ai');
+      if (!sv || !alive()) return false;
+      aiWatch(sv);
+      const seq = ++s.aiSeq, live = () => alive() && seq === s.aiSeq;
       const want = sv.prefLang ? sv.prefLang() : TN.lang();
-      if (cur && (sv.live || sv.translate) && cur.lang !== want) {
+      const before = selNow();
+      if (before.kind !== 'ai') s.subPrev = {kind: before.kind, ref: before.ref, pick: s.lastPick};
+      s.subSel = {kind: 'ai'}; s.lastPick = {ai: true}; s.aiBusy = true;
+      const tok = sv.aiClaim(v);
+      sv.setAi(v, {phase: 'idle'}, tok);
+      sv.setAi(v, {phase: 'finding', lang: want}, tok);  // the listener marks the AI row and shows the status at once
+      if (s.panelKind === 'subs') redraw();
+      let whyText = null, whySound = null;
+      const viaServer = async () => {
+        // the owner's AI server listens to the video itself - any video with a public address, from the place the viewer is at
+        let c = (s.found || []).find((x) => x.source === 'subsrv');
+        if (!c && /^https:\/\//i.test(String(s.url || ''))) {
+          try {
+            const srv = await TN.provider('subsrv');
+            const more = srv && srv.find ? await srv.find(Object.assign({}, subQuery(), {url: s.url, title: o.title || '', position: v.currentTime || 0})) : [];
+            c = more[0];
+          } catch (e) { /* the other ways below */ }
+        }
+        if (!c || !live()) return false;
+        c.onProgress = (pct) => { if (live()) sv.setAi(v, {phase: 'server', mode: 'server', pct}, tok); };
+        sv.setAi(v, {phase: 'server', mode: 'server', pct: 0}, tok);
         try {
-          const src = cur.vtt != null ? cur.vtt : await cur.fetchVtt();
-          if (!alive()) return;
-          if (sv.live) {                                // 6.7: real time from the playback position (Gemini or Claude)
-            const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, say: (m) => { if (alive() && m) flash(m); }});
-            if (!(await run.first)) throw new Error('AI');
-          } else {
-            const vtt = await sv.translate(String(src), want, {onProgress: (pc) => { if (alive()) { s.subsBusy = t('pl_ai_wait') + ' ' + pc + '%'; say(s.subsBusy); } }});
-            if (!alive()) return;
-            sv.attach(v, String(vtt), {label: t('pl_ai_now'), lang: want, key: s.key, source: 'subs_ai'});
-          }
-          if (!alive()) return;
-          s.subsBusy = ''; say(''); flash(t('pl_subs_on', t('pl_ai_now')));
-          if (s.panelKind === 'subs') redraw();
-          return;
-        } catch (e) { /* the line below says what is missing */ }
-      }
-      if (!alive()) return;
-      // 6.1: AI from the SOUND of the video (aisubs.js): Gemini hears and translates - live TV included, no PC
-      if (!s.aiAudio) {
+          const vtt = await c.fetchVtt();
+          if (!live()) return false;
+          sv.attach(v, String(vtt), {label: c.label || 'BN AI', lang: c.lang || want, key: s.key, source: 'subsrv', ref: c, ai: true, aiTok: tok});
+          sv.setAi(v, {phase: 'on', mode: 'server', pct: 100}, tok);
+          return true;
+        } catch (e) { if (live()) sv.setAi(v, {phase: 'finding'}, tok); return false; } finally { c.onProgress = null; }
+      };
+      const viaText = async () => {
+        if (!sv.live) return false;
+        const list = (s.found || []).concat(s.extra || []);
+        const usable = (x) => !!x && !x.embedded && !isAiEntry(x) && x.lang !== want && (x.vtt != null || typeof x.fetchVtt === 'function');
+        const prevRef = s.subPrev && (s.subPrev.kind === 'given' || s.subPrev.kind === 'found') ? s.subPrev.ref : null;
+        const cur = list.find((x) => x.source === 'subs_ai' && x.srcVtt) || (usable(prevRef) ? prevRef : list.find((x) => usable(x) && x.lang === 'en') || list.find(usable));
+        if (!cur) return false;
+        try {
+          const src = cur.srcVtt ? await cur.srcVtt() : cur.vtt != null ? cur.vtt : await cur.fetchVtt();
+          if (!live()) return false;
+          const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, aiTok: tok});
+          const ok = await run.first;
+          if (!live()) return false;
+          if (!ok) { whyText = sv.aiState(v).err || new Error('AI'); return false; }
+          return true;
+        } catch (e) { whyText = e; return false; }
+      };
+      const viaSound = async () => {
+        // AI from the SOUND of the video (aisubs.js): Gemini hears and translates - live TV included, no PC
         try {
           if (!G.TNAISubs) await TN.loadScript('aisubs.js');
-          const run = await G.TNAISubs.start({video: v, hls: s.hls || null, url: s.url, live: !!s.live, compat: !!s.compat,
-            lang: sv.prefLang ? sv.prefLang() : TN.lang(), title: o.title || ''},
-            (kind, text) => { if (!alive()) return; if (kind === 'on' || kind === 'wait') { s.subsBusy = ''; say(''); } if (text && kind !== 'on') flash(text); });
-          if (!alive()) { run.stop(); return; }
-          s.aiAudio = run; s.cleanup.push(() => { if (s.aiAudio) { s.aiAudio.stop(); s.aiAudio = null; } });
-          s.subsBusy = ''; say('');
-          if (s.panelKind === 'subs') redraw();
-          return;
-        } catch (e) { if (e && (e.code === 'nokey' || e.code === 'noaudio' || e.code === 'cannot')) { s.subsBusy = ''; say(''); if (s.panelKind === 'subs') redraw(); return; } }
+          if (!live()) return false;
+          sv.setAi(v, {phase: 'listening', mode: 'audio', err: null}, tok);
+          const run = await G.TNAISubs.start({video: v, hls: s.hls || null, url: s.url, live: !!s.live, compat: !!s.compat, lang: want, title: o.title || '',
+            onAi: (p) => { if (!live()) return; if (p.phase === 'failed') whySound = p.err; sv.setAi(v, Object.assign({mode: 'audio'}, p), tok); }});
+          // cancelled while it started: the run ends and its track never shows (aisubs.js left the screen alone)
+          if (!live()) { run.stop(); try { run.track.mode = 'disabled'; } catch (e) { /* gone */ } return false; }
+          sv.adopt(v, run.track, {label: run.track.label, lang: want, source: 'ai_audio', stop: run.stop, aiTok: tok});
+          return true;
+        } catch (e) { if (!whySound) whySound = e; return false; }
+      };
+      let ok = false;
+      try {
+        if (!s.found && hasId()) { try { s.found = await sv.find(subQuery(), {errors: {}}); } catch (e) { s.found = []; } }
+        if (live()) ok = await viaServer();
+        if (!ok && live()) ok = await viaText();
+        if (!ok && live() && (!opt.auto || G.__tnAiCtx)) ok = await viaSound();
+      } catch (e) { whyText = whyText || e; }
+      if (!live()) return false;
+      s.aiBusy = false;
+      if (ok) {
+        rememberSeries(want);
+        paintAi(sv.aiState(v));
+        if (!opt.auto) flash(t('pl_subs_on', t('pl_ai_now')));
+        if (s.panelKind === 'subs') redraw();
+        return true;
       }
-      s.subsBusy = ''; say(''); flash(t('pl_ai_none'));
-      if (s.panelKind === 'subs') redraw();
+      if (opt.auto) {                                  // the usual automatic flow goes on instead
+        s.subSel = {kind: 'off'}; s.lastPick = null; s.subPrev = null;
+        sv.aiClaim(v); sv.setAi(v, {phase: 'idle'});
+        return false;
+      }
+      await aiFail(whyText || whySound);
+      return false;
     }
     async function searchSubs() {
       const sv = await subsSvc();
@@ -1371,24 +1596,32 @@
     const PANELS = {
       subs: {title: () => t('pl_subs'), draw(body) {
         if (!S) { body.append(el('p', 'pl-pmsg', t('pl_loading'))); subsSvc().then(() => { if (alive() && s.panelKind === 'subs') redraw(); }); return; }
-        const curS = S.current(v), emb = S.embedded(v, s.hls);
-        const anyOn = !!curS || emb.some((x) => x.on);
-        body.append(prow(t('pl_subs_off'), !anyOn, () => { S.off(v, s.hls); redraw(); }));
+        const curS = S.current(v), emb = S.embedded(v, s.hls), sel = selNow(emb);
+        const picked = (x) => (sel.kind === 'given' || sel.kind === 'found') && sel.ref === x;
+        const online = (s.found || []).filter((x) => !isAiEntry(x));      // the AI ways are the one AI row below
+        body.append(prow(t('pl_subs_off'), sel.kind === 'off', () => subsOff()));
         if (s.subsBusy) body.append(el('p', 'pl-pmsg', s.subsBusy));
         const item = (x, onNow) => {
           const b = prow(x.label || '?', onNow, () => pickSub(x));
           if (x.lang) { const tg = el('span', 'pl-tag', x.lang); b.append(tg); }
           return b;
         };
-        if (emb.length) { body.append(heading(t('pl_subs_inside'))); emb.forEach((x) => body.append(item(x, x.on))); }
+        if (emb.length) { body.append(heading(t('pl_subs_inside'))); emb.forEach((x) => body.append(item(x, sel.kind === 'emb' && x.on))); }
         else if ((o.meta && o.meta.embeddedHe) || (s.sniff && s.sniff.subs && s.sniff.he)) body.append(el('p', 'pl-pmsg', t('pl_subs_inside_no')));
-        if (s.extra.length) { body.append(heading(t('pl_subs_given'))); s.extra.forEach((x) => body.append(item(x, !!curS && curS.label === (x.label || 'sub')))); }
-        if (s.found && s.found.length) { body.append(heading(t('pl_subs_online'))); s.found.slice(0, 40).forEach((x) => body.append(item(x, !!curS && curS.label === x.label))); }
+        if (s.extra.length) { body.append(heading(t('pl_subs_given'))); s.extra.forEach((x) => body.append(item(x, picked(x)))); }
+        if (online.length) { body.append(heading(t('pl_subs_online'))); online.slice(0, 40).forEach((x) => body.append(item(x, picked(x)))); }
         else if (s.found && !s.subsBusy) body.append(el('p', 'pl-pmsg', t('pl_subs_none') + (s.subsErr ? ' · ' + s.subsErr : '')));
         else if (!s.found && !s.subsBusy && !hasId()) body.append(el('p', 'pl-pmsg', t('pl_subs_need_id')));
-        if (s.found && s.found.length && s.subsErr) body.append(el('p', 'pl-pmsg', s.subsErr));
+        if (online.length && s.subsErr) body.append(el('p', 'pl-pmsg', s.subsErr));
         body.append(prow(t('pl_subs_find'), null, () => searchSubs(), 'pl-act'));
-        body.append(prow('✦ ' + t('pl_ai_now'), null, () => aiNow(), 'pl-act'));
+        // the AI row is a choice like the others: marked from the press, its status on the line under it
+        const ai = S.aiState ? S.aiState(v) : {phase: 'idle'}, aiPh = s.aiBusy && ai.phase === 'failed' ? 'finding' : ai.phase;
+        const aiRow = prow('✦ ' + t('pl_ai_now') + ' · ' + String(S.prefLang ? S.prefLang() : TN.lang()).toUpperCase(), sel.kind === 'ai', () => aiNow(), 'pl-airow');
+        const aiStat = el('p', 'pl-pmsg pl-aistat', aiPh === 'idle' ? '' : aiPh === ai.phase ? aiText(ai) : t('pl_ai_find'));
+        aiStat.hidden = aiPh === 'idle'; aiStat.dir = 'auto';
+        if (aiPh === 'failed') aiStat.classList.add('pl-fail');
+        body.append(aiRow, aiStat);
+        if (aiPh === 'failed') body.append(prow(t('pl_retry'), null, () => aiNow(), 'pl-act pl-airetry'));
         const fileIn = el('input'); fileIn.type = 'file'; fileIn.accept = '.srt,.vtt,.ass,.ssa,.sub,.txt,.zip'; fileIn.hidden = true;
         fileIn.addEventListener('change', async () => {
           const f = fileIn.files && fileIn.files[0];

@@ -356,7 +356,8 @@ def tg_search(p):
 
 def _refresh_when_done(job_id, limit=90):
     """6.7.1: after a list shown before its link test: waits (in this plugin call, after the list is on screen)
-    for the job, then refreshes the list when it is still the one on screen."""
+    for the job, then refreshes the list when it is still the one on screen.
+    6.7.3: the refresh keeps the focused row (listfocus.py) - it used to jump back to the top of the list."""
     path = xbmc.getInfoLabel('Container.FolderPath')
     mon = xbmc.Monitor()
     end_at = time.time() + limit
@@ -367,7 +368,8 @@ def _refresh_when_done(job_id, limit=90):
             return
         if st.get('done'):
             if not st.get('error') and xbmc.getInfoLabel('Container.FolderPath') == path:
-                xbmc.executebuiltin('Container.Refresh')
+                from . import listfocus
+                listfocus.refresh_keep(mon)
             return
         if mon.waitForAbort(1):
             return
@@ -1488,7 +1490,7 @@ def _source_line2(s):
         where = '%s @%s' % (L(30137), s['via_bot'])
     if s.get('backend') == 'rd':
         where = s.get('chat_title') or 'Real-Debrid'
-    return DOT.join(x for x in [where, s.get('file') or ''] if x)
+    return DOT.join(x for x in [_notgood_tag(s), where, s.get('file') or ''] if x)
 
 
 def _checks_text(stats):
@@ -1532,6 +1534,8 @@ def _wait_job(job_id, title, early=False):
 def play(p):
     target = {'type': p.get('type'), 'title': p.get('title'), 'year': int(p['year']) if p.get('year') else None,
               'tmdb': p.get('tmdb'), 'imdb': p.get('imdb'), 'refresh': bool(p.get('refresh'))}
+    if p.get('_all'):
+        target['all'] = True        # 6.7.3: "show hidden (N)" was pressed - the list without "only good links"
     title = target['title'] or ''
     if p.get('type') == 'tv':
         target.update(season=int(p['season']), episode=int(p['episode']), episode_runtime=int(p.get('ert') or 0))
@@ -1581,6 +1585,14 @@ def play(p):
                 li = common.make_listitem(_source_label(s), _source_line2(s))
                 li.setArt({'icon': common.ICON, 'thumb': common.ICON})
                 items.append(li)
+            # 6.7.3: the rows "only good links" left out are one press away, with the reasons they were left out
+            hid_n, hid_why = (0, []) if p.get('_all') else recommend.hidden_info(LAST_STATS)
+            hid_at = -1
+            if hid_n:
+                li = common.make_listitem('[COLOR gold]%s[/COLOR]' % Lf(30976, hid_n), _hidden_text(hid_why))
+                li.setArt({'icon': 'DefaultAddonsSearch.png', 'thumb': 'DefaultAddonsSearch.png'})
+                hid_at = len(items)
+                items.append(li)
             head = '%s - %d %s' % (L(30079), len(sources), L(30083))
             checks = _checks_text(LAST_STATS)
             if checks:
@@ -1588,6 +1600,8 @@ def play(p):
             choice = xbmcgui.Dialog().select(head, items, useDetails=True)
             if choice < 0:
                 return _resolve_fail()
+            if choice == hid_at:
+                return play(dict(p, _all='1', select='1'))
             if len(kinds) > 1:
                 if choice == 0:
                     _choose_kinds(kinds)
@@ -1618,6 +1632,23 @@ def play(p):
     common.set_video_info(li, info)
     li.setContentLookup(False)
     xbmcplugin.setResolvedUrl(HANDLE, True, li)
+
+
+HIDDEN_WHY = {'needrd': 30978, 'notcached': 30979, 'seeds': 30980, 'trailer': 30981, 'sample': 30982, 'junk': 30983,
+                 'year': 30984, 'episode': 30985, 'pack': 30986}
+
+
+def _hidden_text(pairs):
+    """the second line of the "show hidden (N)" row: why the rows were left out, with how many each"""
+    return DOT.join('%s %d' % (L(HIDDEN_WHY[k]) if k in HIDDEN_WHY else k, n) for k, n in pairs)
+
+
+def _notgood_tag(s):
+    """a row of the unfiltered list that "only good links" would hide says why, in orange"""
+    why = [w for w in (s.get('notgood') or []) if isinstance(w, str)]
+    if not why:
+        return ''
+    return '[COLOR orange]%s[/COLOR]' % ', '.join(L(HIDDEN_WHY[k]) if k in HIDDEN_WHY else k for k in why)
 
 
 def _hidden_kinds():

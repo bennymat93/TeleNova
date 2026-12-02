@@ -329,7 +329,135 @@
     await sleep(300);
     ok(asked === null && !S.current(h9.video), 'G: with automatic subtitles off nothing is searched');
     h9.close(); await sleep(300);
-    S.find = realFind; delete cfg.subs_auto;
+    delete cfg.subs_auto;
+
+    // ---------------------------------------------------------------- G2. AI subtitles (6.7.3): the mark, the status, failure, the sound, the series
+    {
+      let aiMode = 'ok', aiCalls = 0, gate = null;
+      self.TNAI = {PROMPT_VER: 't1', keys: () => ({any: true, gemini: '', claude: ''}), pref: () => 'gemini', claudeModel: () => '',
+        explain: (e) => 'KEY REFUSED ' + (e && e.code),
+        translateLines: async (lines, lang, o2) => {
+          aiCalls++;
+          if (gate) await gate;
+          if (aiMode === 'badkey') throw Object.assign(new Error('bad'), {code: 'badkey', provider: 'gemini'});
+          if (o2.onProvider) o2.onProvider(aiMode === 'gtx' ? 'gtx' : 'gemini', 'm', aiMode !== 'gtx');
+          return lines.map((l) => 'EN ' + l);
+        }};
+      const HE3 = 'WEBVTT\n\n00:00:01.000 --> 00:00:50.000\nשלום לכולם\n\n00:01:00.000 --> 00:01:50.000\nברוכים הבאים\n\n00:02:00.000 --> 00:03:00.000\nלהתראות\n';
+      const clearAiCache = () => Object.keys(localStorage).filter((k) => /^tn_subsai:/.test(k)).forEach((k) => localStorage.removeItem(k));
+      clearAiCache();
+      const ha = await P.open({url: media, mime: 'audio/wav', title: 'AI film', resumeKey: 'movie:901', meta: {type: 'movie', title: 'AI film'},
+        subs: [{label: 'Given he', lang: 'he', vtt: HE3}]});
+      const va = ha.video, ra = rootEl(), pa = ra.querySelector('.pl-panel'), chipA = ra.querySelector('.pl-aichip');
+      ok(await until(() => S.current(va) && S.current(va).label === 'Given he') && chipA && chipA.hidden, 'G2: the given subtitle is on, no AI chip');
+      key('s');
+      const rowOf = (re) => Array.from(pa.querySelectorAll('.pl-prow')).find((b) => re.test(b.textContent));
+      const checked = (re) => { const b = rowOf(re); return !!b && b.getAttribute('aria-checked') === 'true'; };
+      ok(rowOf(/AI translation now/) && rowOf(/AI translation now/).getAttribute('role') === 'radio' && checked(/Given he/) && !checked(/AI translation now/), 'G2: the AI row is a choice like the others, not marked yet');
+      let open1; gate = new Promise((r) => { open1 = r; });
+      rowOf(/AI translation now/).click();
+      ok(await until(() => checked(/AI translation now/) && !checked(/Given he/) && !checked(/No subtitles/), 1500), 'G2: the mark moves to the AI row on the press');
+      ok(await until(() => aiCalls > 0, 2000) && checked(/AI translation now/) && S.current(va).label === 'Given he' && Array.from(va.textTracks).some((x) => x.label === 'Given he' && x.mode === 'showing'),
+        'G2: while the first lines are on their way the subtitle that was showing stays on screen');
+      ok(!chipA.hidden && chipA.textContent && !pa.querySelector('.pl-aistat').hidden && /Translating/.test(pa.querySelector('.pl-aistat').textContent), 'G2: the chip and the status line say what is happening: ' + chipA.textContent);
+      open1(); gate = null;
+      ok(await until(() => S.current(va) && S.current(va).ai && S.aiState(va).phase === 'done', 4000), 'G2: the AI track takes over when its lines are there');
+      ok(/Gemini/.test(pa.querySelector('.pl-aistat').textContent) && /3\/3/.test(pa.querySelector('.pl-aistat').textContent) && !chipA.hidden && checked(/AI translation now/),
+        'G2: the status line names the provider and n/total: ' + pa.querySelector('.pl-aistat').textContent);
+      ok(Array.from(va.textTracks).filter((x) => x.mode === 'showing').length === 1 && va.textTracks.length === 1, 'G2: one track on screen, the old one is gone');
+      key('Escape'); key('s');
+      ok(!pa.hidden && document.activeElement === rowOf(/AI translation now/), 'G2: reopening the panel lands on the AI row');
+      va.currentTime = 100;
+      await until(() => !va.seeking && Math.abs(va.currentTime - 100) < 5, 2000); await sleep(150);
+      ok(checked(/AI translation now/) && !checked(/No subtitles/), 'G2: a seek does not move the mark');
+      rowOf(/No subtitles/).click();
+      ok(await until(() => !S.current(va) && chipA.hidden && checked(/No subtitles/)), 'G2: "No subtitles" turns the AI off (status gone, the mark on it)');
+      key('Escape');
+      await sleep(1700);                                 // the finished lines were written to this device
+      const before = aiCalls;
+      key('c');
+      ok(await until(() => S.current(va) && S.current(va).ai, 3000) && aiCalls === before, 'G2: C returns to the AI; lines kept on the device are not asked for again');
+      key('s');
+      ok(await until(() => checked(/AI translation now/), 1500) && /Saved AI translation/.test(pa.querySelector('.pl-aistat').textContent),
+        'G2: the row is marked again and the lines are said as saved');
+      // a refused key: back to the previous subtitle with the reason and Retry
+      rowOf(/Given he/).click();
+      ok(await until(() => S.current(va) && S.current(va).label === 'Given he' && checked(/Given he/) && chipA.hidden), 'G2: another subtitle picked: the mark and the status follow');
+      await sleep(1700); clearAiCache();
+      aiMode = 'badkey';
+      rowOf(/AI translation now/).click();
+      ok(await until(() => chipA.classList.contains('pl-fail') && !chipA.hidden, 4000), 'G2: a refused key ends as a failure on the chip');
+      ok(checked(/Given he/) && !checked(/AI translation now/) && S.current(va).label === 'Given he' && Array.from(va.textTracks).filter((x) => x.mode === 'showing').map((x) => x.label).join() === 'Given he',
+        'G2: the mark and the picture are back on the previous subtitle');
+      ok(/KEY REFUSED badkey/.test(chipA.textContent) && /Back to the previous subtitle/.test(chipA.textContent) && !chipA.querySelector('.pl-airetry').hidden && pa.querySelector('.pl-prow.pl-airetry') && /KEY REFUSED/.test(pa.querySelector('.pl-aistat').textContent),
+        'G2: the actual reason is shown, with Retry on the chip and in the menu: ' + chipA.textContent);
+      aiMode = 'ok';
+      chipA.querySelector('.pl-airetry').click();
+      ok(await until(() => S.current(va) && S.current(va).ai && checked(/AI translation now/) && !chipA.classList.contains('pl-fail'), 4000) && !pa.querySelector('.pl-prow.pl-airetry'), 'G2: Retry starts again and succeeds');
+      // every AI refused, Google Translate filled in: said as it is, the mark stays
+      rowOf(/No subtitles/).click();
+      await until(() => !S.current(va)); await sleep(1700); clearAiCache();
+      aiMode = 'gtx';
+      rowOf(/AI translation now/).click();
+      ok(await until(() => S.current(va) && S.current(va).ai && /continuing with Google Translate/.test(pa.querySelector('.pl-aistat').textContent), 4000) && checked(/AI translation now/) && !chipA.classList.contains('pl-fail'),
+        'G2: a fallback to Google Translate is labelled honestly and keeps the mark: ' + pa.querySelector('.pl-aistat').textContent);
+      aiMode = 'ok';
+      ha.close(); await sleep(300); clearAiCache();
+
+      // the sound path: no source subtitle at all
+      let stopped = 0, soundMode = 'ok';
+      self.TNAISubs = {start: async (o2) => {
+        if (soundMode === 'cannot') { o2.onAi({phase: 'failed', err: {code: 'cannot', text: 'CANNOT HEAR THIS VIDEO', hard: true}}); throw Object.assign(new Error('cannot'), {code: 'cannot'}); }
+        const tr = o2.video.addTextTrack('subtitles', 'AI (from the sound)', 'en');
+        tr.mode = 'showing';
+        o2.onAi({phase: 'listening', text: 'listening'});
+        return {stop() { stopped++; }, track: tr};
+      }};
+      const hb = await P.open({url: media, mime: 'audio/wav', title: 'No subs', meta: {type: 'movie', title: 'No subs'}});
+      const vb = hb.video, pb = rootEl().querySelector('.pl-panel'), chipB = rootEl().querySelector('.pl-aichip');
+      const rowB = (re) => Array.from(pb.querySelectorAll('.pl-prow')).find((b) => re.test(b.textContent));
+      const chkB = (re) => { const b = rowB(re); return !!b && b.getAttribute('aria-checked') === 'true'; };
+      await until(() => !vb.paused && vb.currentTime > 0.2);
+      key('s');
+      await until(() => rowB(/AI translation now/));
+      soundMode = 'cannot';
+      rowB(/AI translation now/).click();
+      ok(await until(() => chipB.classList.contains('pl-fail'), 3000) && /CANNOT HEAR THIS VIDEO/.test(chipB.textContent) && chkB(/No subtitles/) && !chkB(/AI translation now/) && !/Back to the previous/.test(chipB.textContent),
+        'G2: no way at all: the failure names the reason and the mark returns to "No subtitles": ' + chipB.textContent);
+      soundMode = 'ok';
+      rowB(/^Try again/).click();
+      ok(await until(() => S.current(vb) && S.current(vb).source === 'ai_audio' && chkB(/AI translation now/), 3000) && /listening to the sound/.test(pb.querySelector('.pl-aistat').textContent),
+        'G2: no source subtitle: the AI listens, the run is the current subtitle and the row is marked');
+      ok(!/Inside the file/.test(pb.textContent) && !chkB(/No subtitles/), 'G2: the listening track is not listed as a track of the file');
+      rowB(/No subtitles/).click();
+      ok(await until(() => stopped === 1 && !S.current(vb) && chkB(/No subtitles/) && chipB.hidden), 'G2: "No subtitles" stops the listening run');
+      hb.close(); await sleep(300);
+      delete self.TNAISubs;
+
+      // AI chosen for a series: the next episode starts with it; a human subtitle clears that
+      S.find = async () => [mk('He src', 'he', 'wizdom', 'שלום לכולם וברוכים הבאים')];
+      const hc = await P.open({url: media, mime: 'audio/wav', title: 'Show', resumeKey: 'tv:555:1:1', meta: {type: 'tv', id: 555, imdb: 'tt0000555', title: 'Show', season: 1, episode: 1}});
+      const pc = rootEl().querySelector('.pl-panel');
+      await until(() => !hc.video.paused && hc.video.currentTime > 0.2);
+      await sleep(400);
+      ok(!S.current(hc.video) && !store.subs_ai_series, 'G2: nothing in the viewer\'s language: no subtitle by itself, nothing remembered');
+      key('s');
+      (await until(() => Array.from(pc.querySelectorAll('.pl-prow')).find((b) => /AI translation now/.test(b.textContent)))).click();
+      ok(await until(() => S.current(hc.video) && S.current(hc.video).ai, 4000) && store.subs_ai_series && store.subs_ai_series['555'] && store.subs_ai_series['555'].lang === 'en', 'G2: AI on for an episode is remembered for the series');
+      hc.close(); await sleep(300);
+      const hd = await P.open({url: media, mime: 'audio/wav', title: 'Show', resumeKey: 'tv:555:1:2', meta: {type: 'tv', id: 555, imdb: 'tt0000555', title: 'Show', season: 1, episode: 2}});
+      const pd = rootEl().querySelector('.pl-panel');
+      ok(await until(() => S.current(hd.video) && S.current(hd.video).ai, 5000), 'G2: the next episode starts with the AI translation by itself');
+      key('s');
+      const rowD = (re) => Array.from(pd.querySelectorAll('.pl-prow')).find((b) => re.test(b.textContent));
+      ok(await until(() => rowD(/AI translation now/) && rowD(/AI translation now/).getAttribute('aria-checked') === 'true' && rowD(/He src/)), 'G2: and its row is the marked one');
+      rowD(/He src/).click();
+      ok(await until(() => S.current(hd.video) && S.current(hd.video).label === 'He src') && !(store.subs_ai_series || {})['555'] && rowD(/He src/).getAttribute('aria-checked') === 'true', 'G2: picking a human subtitle clears the series memory');
+      hd.close(); await sleep(300);
+      delete self.TNAI; clearAiCache();
+    }
+
+    S.find = realFind;
 
     // ---------------------------------------------------------------- H. the settings block on its own (Settings / Services page)
     const box = document.createElement('div');

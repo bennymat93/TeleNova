@@ -17,7 +17,7 @@ import xbmc
 import xbmcgui
 
 from . import playerctl, substore, subfix, syncmath
-from .common import ADDON, PROFILE, log
+from .common import ADDON, PROFILE, log, ui_lang
 
 WIN = xbmcgui.Window(10000)
 GOLD = 'FFE8BE5A'
@@ -313,15 +313,31 @@ def wizdom_download(sub_id):
     return subfix.decode_bytes(z.read(name))
 
 
-def load(path, player=None):
-    """activate a subtitle file now (no restart) and remember it as the viewer's choice"""
+def _human_choice(playing):
+    """a human subtitle / none was chosen in this menu - the same thing the BN subtitle window does: the parts of a
+    running AI job (pressed or remembered) wait instead of taking the screen back, "AI for this show" is forgotten"""
+    from . import aistatus
+    from .subsmenu import AI_SHOWS
+    aistatus.human_choice(WIN, playing, AI_SHOWS, xbmc.getInfoLabel('VideoPlayer.TVShowTitle'))
+
+
+def load(path, player=None, ai=None):
+    """activate a subtitle file now (no restart) and remember it as the viewer's choice.
+    ai = the file is one the service made (AI / machine translation); None = decided by NovaTV.AISrt"""
+    from . import aistatus
     p = player or _player()
     if not p:
         return False
     try:                # 3.3: called after dialogs - the video may have closed meanwhile
+        newest = aistatus.same_path(path, WIN.getProperty('NovaTV.AISrt'))
         p.setSubtitles(path)
         p.showSubtitles(True)
-        WIN.setProperty('NovaTV.SubsChosen', p.getPlayingFile())
+        playing = p.getPlayingFile()
+        WIN.setProperty('NovaTV.SubsChosen', playing)
+        if newest:
+            WIN.setProperty('NovaTV.AILoaded', path)     # the service writes its next part to the other folder
+        elif not ai:
+            _human_choice(playing)      # newer than a press on the AI row: the next AI part must not replace it
     except RuntimeError:
         return False
     return True
@@ -414,7 +430,11 @@ def picker(filter_lang=None, filter_src=None):
         if kind == 'stream':
             playerctl.rpc('Player.SetSubtitle', playerid=pid, subtitle=val['index'], enable=True)
             try:        # 3.3: the video may have closed while the list was open
-                WIN.setProperty('NovaTV.SubsChosen', _pl().getPlayingFile())
+                playing = _pl().getPlayingFile()
+                WIN.setProperty('NovaTV.SubsChosen', playing)
+                from . import aistatus
+                if not (aistatus.is_ai_track(val) or str(val.get('index')) == WIN.getProperty('NovaTV.AITrack')):
+                    _human_choice(playing)      # not the service's own track: the next AI part must not replace it
             except RuntimeError:
                 return
         elif kind == 'file':
@@ -429,8 +449,9 @@ def picker(filter_lang=None, filter_src=None):
 def _entry_actions(e):
     acts = ['הפעל', 'הגדר כמשנית (שתי כתוביות)', 'סנכרון מחדש', 'שינוי שם', 'מחיקה']
     j = _sel(os.path.basename(e['path']), acts)
+    own = e.get('source') in ('ai', 'auto')        # a stored file the service made is not "leaving AI"
     if j == 0:
-        load(e['path'])
+        load(e['path'], ai=own)
     elif j == 1:
         primary = WIN.getProperty('NovaTV.PrimaryFile')
         if not primary or not os.path.exists(primary):
@@ -447,7 +468,7 @@ def _entry_actions(e):
         load(path)
         WIN.setProperty('NovaTV.Dual', path)
     elif j == 2:
-        load(e['path'])
+        load(e['path'], ai=own)
         sync()
     elif j == 3:
         name = xbmcgui.Dialog().input('שם חדש', e['base'])
@@ -486,10 +507,12 @@ def subtitles():
     """the Subtitles menu of the spec (photo) + our actions"""
     while _player():
         pid, streams, cur, enabled = _tracks()
-        busy = WIN.getProperty('NovaTV.AISubs')
+        from . import aistatus          # 6.7.3: the property is JSON - the readable line comes from aistatus
+        # 6.7.4: "in progress:" only while work really goes on; a failure shows its reason in red, press = retry
+        note = aistatus.menu_row(aistatus.parse(WIN.getProperty('NovaTV.AISubs')), ui_lang())
         rows = []
-        if busy:
-            rows.append(('busy', '[COLOR %s]בהכנה: %s[/COLOR]' % (GOLD, busy)))
+        if note:
+            rows.append((note[0], '[COLOR %s]%s[/COLOR]' % ('FFFF6B6B' if note[0] == 'failed' else GOLD, note[1])))
         rows += [('auto', 'הורד כתובית (אוטומטי, ללא AI)'),
                  ('ai', 'כתוביות AI'),
                  ('pick', 'בחר כתובית (כל הרצועות והכתוביות שנוצרו)'),
@@ -504,7 +527,7 @@ def subtitles():
         if k == 'auto':
             auto_subtitles()
             return
-        if k == 'ai':
+        if k in ('ai', 'failed'):
             ai_subtitles()
             return
         if k == 'pick':
@@ -515,6 +538,12 @@ def subtitles():
             if j >= 0:
                 s = next(s for s in streams if (s.get('language') or '?') == langs[j])
                 playerctl.rpc('Player.SetSubtitle', playerid=pid, subtitle=s['index'], enable=True)
+                try:
+                    if not aistatus.is_ai_track(s):
+                        WIN.setProperty('NovaTV.SubsChosen', _pl().getPlayingFile())
+                        _human_choice(_pl().getPlayingFile())
+                except RuntimeError:
+                    return
         elif k in ('bg', 'size', 'opacity'):
             sid, name, opts = {'bg': ('subtitles.backgroundtype', 'רקע לכתובית', [(0, 'ללא'), (1, 'צל'), (2, 'מלבן'), (3, 'מלבן מלא')]),
                                'size': ('subtitles.fontsize', 'גודל כתובית', [34, 40, 46, 52, 58, 64, 72]),
@@ -532,6 +561,8 @@ def subtitles():
                 _pl().showSubtitles(not enabled)
                 if not enabled:
                     WIN.setProperty('NovaTV.SubsChosen', _pl().getPlayingFile())
+                else:
+                    _human_choice(_pl().getPlayingFile())    # off: a running AI job does not switch them on again
             except RuntimeError:
                 return
 

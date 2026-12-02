@@ -160,6 +160,29 @@ ok(typeof loaded['sources.js'].providers.sources.servicesPanel === 'function');
 const SB = loaded['subs.js'].providers.subs;
 ok(SB && typeof SB.settingsPanel === 'function' && typeof SB.auto === 'function' && typeof SB.embedded === 'function' && typeof SB.fromFile === 'function');
 for (const p of ['wizdom', 'opensubs', 'yify', 'ktuvit', 'subsrv', 'subs_ai']) ok(loaded['subs.js'].providers[p], 'subs provider ' + p);
+// 6.7.3: the AI subtitle state lives in subs.js (one source of truth), the player's words for it exist in he / en / ru
+ok(['aiState', 'onAi', 'setAi', 'aiClaim', 'adopt', 'show', 'aiExplain'].every((k) => typeof SB[k] === 'function'), 'subs: aiState / onAi / setAi / aiClaim / adopt / show');
+{
+  const vid = {}, seen = [];
+  ok(SB.aiState(vid).phase === 'idle', 'subs: a video starts idle');
+  const un = SB.onAi(vid, (a) => seen.push(a.phase + ':' + (a.pct || 0)));
+  const t1 = SB.aiClaim(vid);
+  SB.setAi(vid, {phase: 'server', pct: 40}, t1);
+  const t2 = SB.aiClaim(vid);
+  SB.setAi(vid, {phase: 'failed'}, t1);                 // an older run: ignored
+  SB.setAi(vid, {phase: 'translating'}, t2);
+  ok(seen.join() === 'server:40,translating:40' && SB.aiState(vid).phase === 'translating', 'subs: listeners get every change, an older run cannot write: ' + seen);
+  SB.setAi(vid, {phase: 'idle'});
+  ok(SB.aiState(vid).pct === 0 && SB.aiState(vid).err === null, 'subs: idle clears the state');
+  un(); SB.setAi(vid, {phase: 'finding'});
+  ok(seen.length === 3, 'subs: unsubscribe');
+}
+{
+  const tb = loaded['player.js'].tables[0];
+  for (const k of ['pl_ai_find', 'pl_ai_listen', 'pl_ai_tr', 'pl_ai_srv', 'pl_ai_quota', 'pl_ai_fb', 'pl_ai_cached', 'pl_ai_done', 'pl_ai_fail', 'pl_ai_back', 'pl_retry', 'pl_ai_none'])
+    for (const l of ['he', 'en', 'ru']) ok(tb[l] && typeof tb[l][k] === 'string' && tb[l][k].trim(), 'player text ' + l + '.' + k);
+  ok(!/PC at home|המחשב בבית|домашний ПК/.test(tb.he.pl_ai_none + tb.en.pl_ai_none + tb.ru.pl_ai_none), 'pl_ai_none no longer blames the PC server whatever the cause');
+}
 // the resume point the player writes is what store / syncdoc carry as 'progress'
 {
   const L = loaded['player.js'];

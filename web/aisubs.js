@@ -296,9 +296,29 @@
   }
 
   // ------------------------------------------------------------ one run
+  // 6.7.3: o.onAi({phase, text, done, lead, until, err}) - the same events in the words of subs.js S.aiState:
+  // wait -> listening, prep -> prep, on -> on (lines so far, seconds ready ahead of the picture), quota -> waiting (60 s),
+  // error / cannot / nokey / noaudio -> failed. The track stays hidden until the run really started (the subtitle that
+  // was showing is not touched when it cannot), and one track per video is reused.
+  const PHASE = {wait: 'listening', prep: 'prep', on: 'on', quota: 'waiting'};
   async function start(o, onState) {
     o = o || {};
-    const say = (k, extra) => { try { onState && onState(k, extra); } catch (e) { /* the player is gone */ } };
+    let track = null;
+    const say = (k, extra) => {
+      try { onState && onState(k, extra); } catch (e) { /* the player is gone */ }
+      if (!o.onAi) return;
+      try {
+        const ph = PHASE[k];
+        if (!ph) { o.onAi({phase: 'failed', text: '', err: {code: k, text: String(extra || k), hard: true}}); return; }
+        const p = {phase: ph, text: String(extra || ''), err: null};
+        if (k === 'quota') { p.until = Date.now() + 60000; p.provider = 'gemini'; }
+        if (k === 'on' && track) {
+          const cs = track.cues, n = cs ? cs.length : 0;
+          p.done = n; p.lead = n ? Math.max(0, cs[n - 1].endTime - (o.video.currentTime || 0)) : 0;
+        }
+        o.onAi(p);
+      } catch (e) { /* the player is gone */ }
+    };
     if (!geminiKey()) {
       // 6.7: a Claude key alone cannot hear (the Claude API takes text and images): said plainly, the text path stays
       const A = G.TNAI;
@@ -306,9 +326,12 @@
       say('nokey', tx('nokey')); throw Object.assign(new Error('nokey'), {code: 'nokey'});
     }
     const v = o.video, lang = o.lang || (TN.lang && TN.lang()) || 'he';
-    const track = v.addTextTrack('subtitles', tx('label'), lang);
-    for (const t of Array.from(v.textTracks)) if (t !== track && t.mode === 'showing') t.mode = 'disabled';
-    track.mode = 'showing';
+    track = v.__tnAiTrack && v.__tnAiTrack.language === lang ? v.__tnAiTrack : v.addTextTrack('subtitles', tx('label'), lang);
+    v.__tnAiTrack = track;
+    // ours from the first moment, also when the run fails below: never a track "inside the file" (subs.js S.embedded)
+    try { track.__tnAi = true; track.__tnOff = 0; if (G.TNSubs && G.TNSubs.own) G.TNSubs.own(track); } catch (e) { /* a frozen object */ }
+    track.mode = 'hidden';                             // shown below, once a way to hear the video was found
+    try { for (const c of Array.from(track.cues || [])) track.removeCue(c); } catch (e) { /* none */ }
     const ctl = new AbortController();
     let stopped = false, busy = 0, fails = 0, pausedUntil = 0, gate = null;
     const prev = [];
@@ -316,10 +339,23 @@
     const stops = [];
     const addCue = (s, e, t, keep) => {
       if (!(e > s)) return;
+      // the viewer's offset (subs.js S.setOffset writes track.__tnOff) moves what is shown; the comparisons and the
+      // cache stay in the video's own times (__tnBase of each cue)
+      const off = Number(track.__tnOff) || 0;
+      const base = (c) => c.__tnBase || (c.__tnBase = [c.startTime - off, c.endTime - off]);
       const list = Array.from(track.cues || []);
-      for (const c of list) if (Math.abs(c.startTime - s) < 2 && c.text === t) return;   // overlap of two chunks
-      for (const c of list) if (c.startTime < s && c.endTime > s - 0.05) c.endTime = Math.max(c.startTime + 0.6, s - 0.05);   // no overlap
-      try { const C = G.VTTCue || G.TextTrackCue; const q = new C(s, e, t); track.addCue(q); if (!keep) cache.cue(s, e, t); } catch (e2) { /* a cue the browser refuses */ }
+      for (const c of list) if (Math.abs(base(c)[0] - s) < 2 && c.text === t) return;   // overlap of two chunks
+      for (const c of list) {                            // no overlap
+        const b = base(c);
+        if (b[0] < s && b[1] > s - 0.05) { b[1] = Math.max(b[0] + 0.6, s - 0.05); c.endTime = Math.max(c.startTime + 0.01, b[1] + off); }
+      }
+      try {
+        const C = G.VTTCue || G.TextTrackCue;
+        const qs = Math.max(0, s + off), q = new C(qs, Math.max(qs + 0.01, e + off), t);
+        q.__tnBase = [s, e];
+        track.addCue(q);
+        if (!keep) cache.cue(s, e, t);
+      } catch (e2) { /* a cue the browser refuses */ }
     };
     // finished lines are kept on this device (per video and language): watching again costs nothing and starts at once
     const cache = (() => {
@@ -363,6 +399,8 @@
     };
     function stop() {
       if (stopped) return;
+      // a picture held for the first lines ('prep') plays on: nothing after a stop would release it
+      if (gate) { try { gate(); } catch (e) { /* gone */ } }
       stopped = true; ctl.abort();
       for (const f of stops) { try { f(); } catch (e) { /* gone */ } }
     }
@@ -526,6 +564,12 @@
       try { track.mode = 'disabled'; } catch (e) { /* gone */ }
       say('cannot', tx('cannot'));
       throw Object.assign(new Error('cannot'), {code: 'cannot'});
+    }
+    // 6.7.3: with o.onAi the caller owns the screen (subs.js S.adopt shows the track when the run is still wanted):
+    // a run cancelled while it started must not hide the subtitle the viewer picked meanwhile
+    if (!o.onAi) {
+      for (const t of Array.from(v.textTracks)) if (t !== track && t.mode === 'showing') t.mode = 'disabled';
+      track.mode = 'showing';
     }
     say('wait', tx('wait'));
     return {stop, track, how, _queue: queue};

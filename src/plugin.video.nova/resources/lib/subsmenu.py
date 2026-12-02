@@ -6,11 +6,13 @@ Plain Kodi dialogs only (Dialog.select with list items): the same look on every 
 """
 import json
 import os
+import time
 
 import xbmc
 import xbmcgui
 
-from .common import ui_lang
+from . import aistatus
+from .common import PROFILE, ui_lang
 
 S = {
     'title': ('כתוביות', 'Subtitles', 'Субтитры'),
@@ -32,6 +34,9 @@ LANG = {'heb': ('עברית', 'Hebrew', 'Иврит'), 'he': ('עברית', 'Heb
         'en': ('אנגלית', 'English', 'Английский'), 'rus': ('רוסית', 'Russian', 'Русский'), 'ru': ('רוסית', 'Russian', 'Русский'),
         'ara': ('ערבית', 'Arabic', 'Арабский'), 'fre': ('צרפתית', 'French', 'Французский'), 'spa': ('ספרדית', 'Spanish', 'Испанский'),
         'ger': ('גרמנית', 'German', 'Немецкий')}
+
+
+AI_SHOWS = os.path.join(PROFILE, 'ai_shows.json')      # shows the viewer wants AI subtitles for (aistatus.py)
 
 
 def s(k):
@@ -65,7 +70,7 @@ def tracks():
 
 def label(t, enabled):
     name = t.get('name') or ''
-    is_ai = 'BN AI' in name or name.startswith('ai_')
+    is_ai = aistatus.is_ai_track(t)
     what = s('ai_track') if is_ai else (s('external') if '(' in name else s('embedded'))
     text = '%s  ·  %s' % (lang_name(t.get('language')), name.split(' (')[0] or what)
     if is_ai:
@@ -75,54 +80,115 @@ def label(t, enabled):
     return text
 
 
+def _state(home):
+    """-> (status dict or None, saved AI file or '', index of the track the service loaded last or None,
+    pending = that file is newer than what Kodi loaded - the listed AI track shows an older part)"""
+    st = aistatus.parse(home.getProperty('NovaTV.AISubs'))
+    saved = home.getProperty('NovaTV.AISrt')
+    saved = saved if saved and os.path.exists(saved) else ''
+    try:
+        ai_index = int(home.getProperty('NovaTV.AITrack'))
+    except ValueError:
+        ai_index = None
+    return st, saved, ai_index, aistatus.is_pending(saved, home.getProperty('NovaTV.AILoaded'))
+
+
+def _rows(ts, enabled, home):
+    st, saved, ai_index, pending = _state(home)
+    words = {'none': s('none'), 'off': s('off'), 'on': s('on'), 'search': s('search'), 'delay': s('delay')}
+    rows, acts, pre, ai_at = aistatus.build(ts, enabled, st, bool(saved), ui_lang(), label, words, ai_index, pending)
+    return rows, acts, pre, ai_at, saved
+
+
+class _Watch(object):
+    """the list is a modal dialog: while it is open this thread keeps the AI row alive. Kodi's select dialog holds
+    its own copy of the rows (a setLabel on our ListItem never reaches the screen), so the list is closed and drawn
+    again with the focus where it was: at once when the rows themselves change (AI started / failed / finished, a
+    track arrived), and at most once per 5 s when only the live status (percent, stage) changed."""
+
+    def __init__(self, home, items, ai_at, sig):
+        import threading
+        self.home, self.items, self.ai_at, self.sig = home, items, ai_at, sig
+        self.row = items[ai_at].getLabel() if 0 <= ai_at < len(items) else ''
+        self.since = time.time()
+        self.redraw, self.focus = False, -1
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run)
+        self.thread.daemon = True
+        self.thread.start()
+
+    def run(self):
+        while not self.stop.wait(0.4):
+            try:
+                ts, enabled = tracks()
+                if ts is None:
+                    xbmc.executebuiltin('Dialog.Close(selectdialog,true)')
+                    return
+                rows, acts, _pre, ai_at, _saved = _rows(ts, enabled, self.home)
+                if aistatus.redraw_due(_sig(rows, acts, ai_at) != self.sig, rows[ai_at] != self.row,
+                                       time.time() - self.since):
+                    try:
+                        self.focus = int(xbmc.getInfoLabel('Container(3).CurrentItem') or 0) - 1
+                    except ValueError:
+                        self.focus = -1
+                    self.redraw = True
+                    xbmc.executebuiltin('Dialog.Close(selectdialog,true)')
+                    return
+            except Exception:
+                return
+
+    def end(self):
+        self.stop.set()
+        self.thread.join(2)
+
+
+def _sig(rows, acts, ai_at):
+    """what makes the list a different list: its actions and every text but the live AI status"""
+    return (tuple(acts), tuple(r for i, r in enumerate(rows) if i != ai_at),
+            (aistatus.parse(xbmcgui.Window(10000).getProperty('NovaTV.AISubs')) or {}).get('phase'))
+
+
+def _show_title():
+    return xbmc.getInfoLabel('VideoPlayer.TVShowTitle')
+
+
 def show():
     from .player_menus import _pl       # 3.3: the process's ONE Player (a Player per call crashed Kodi)
     player = _pl()
     if not player.isPlayingVideo():
         return xbmcgui.Dialog().notification('BN', s('noplay'), xbmcgui.NOTIFICATION_WARNING, 3000)
     home = xbmcgui.Window(10000)
+    keep = -1                           # the row the viewer was on when the list redrew itself
     while True:
         ts, enabled = tracks()
         if ts is None:
             return
-        rows, acts = [], []
-        busy = home.getProperty('NovaTV.AISubs')
-        if busy:
-            rows.append('[COLOR FFE8BE5A]%s[/COLOR]' % (s('ai_busy') % busy))
-            acts.append(('noop', None))
-        for t in ts:
-            rows.append(label(t, enabled))
-            acts.append(('track', t['index']))
-        if not ts:
-            rows.append('[COLOR grey]%s[/COLOR]' % s('none'))
-            acts.append(('noop', None))
-        saved = home.getProperty('NovaTV.AISrt')
-        if saved and os.path.exists(saved) and not any('BN AI' in (t.get('name') or '') for t in ts):
-            rows.append('[B]%s[/B]' % s('ai_saved'))
-            acts.append(('load', saved))
-        if ts:
-            rows.append(s('off') if enabled else s('on'))
-            acts.append(('toggle', None))
-        rows.append('[COLOR FFE8BE5A][B]%s[/B][/COLOR]' % s('ai_make'))
-        acts.append(('ai', None))
-        rows.append(s('search'))
-        acts.append(('search', None))
-        if ts:
-            rows.append(s('delay'))
-            acts.append(('delay', None))
-        pre = next((i for i, a in enumerate(acts) if a[0] == 'track' and ts[[t['index'] for t in ts].index(a[1])]['current']), 0)
-        i = xbmcgui.Dialog().select('BN – %s' % s('title'), rows, preselect=pre)
+        rows, acts, pre, ai_at, saved = _rows(ts, enabled, home)
+        if 0 <= keep < len(rows):
+            pre = keep
+        keep = -1
+        items = [xbmcgui.ListItem(r) for r in rows]
+        watch = _Watch(home, items, ai_at, _sig(rows, acts, ai_at))
+        try:
+            i = xbmcgui.Dialog().select('BN – %s' % s('title'), items, preselect=pre)
+        finally:
+            watch.end()
         if i < 0:
+            if watch.redraw:
+                keep = watch.focus
+                continue
             return
         kind, val = acts[i]
+        ai_pick = i == ai_at
         try:        # 3.3: the video may have closed while the list was open - the player calls then raise
             if kind == 'track':
                 player.setSubtitleStream(int(val))
                 player.showSubtitles(True)
                 home.setProperty('NovaTV.SubsChosen', player.getPlayingFile())   # the service keeps this choice
             elif kind == 'load':
-                player.setSubtitles(val)
+                player.setSubtitles(saved)
                 player.showSubtitles(True)
+                home.setProperty('NovaTV.AILoaded', saved)       # the service writes the next part to the other folder
                 home.setProperty('NovaTV.SubsChosen', player.getPlayingFile())
             elif kind == 'toggle':
                 player.showSubtitles(not enabled)
@@ -130,17 +196,30 @@ def show():
                     home.setProperty('NovaTV.SubsChosen', player.getPlayingFile())
         except RuntimeError:
             return
-        if kind in ('track', 'load', 'toggle'):
-            pass
-        elif kind == 'ai':
-            xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_now)')
+        try:
+            now_file = player.getPlayingFile()
+        except RuntimeError:
             return
+        if ai_pick:
+            # 6.7.4: a press on the AI row (start, show the track, load, or just "it is on") = the viewer wants AI:
+            # the service puts every new part on screen again, also when the job runs in the background
+            home.clearProperty('NovaTV.AIForgot')
+            home.setProperty('NovaTV.AIPick', now_file)
+        elif kind == 'track' or (kind == 'toggle' and enabled):
+            # a human subtitle / no subtitles was chosen: the show is no longer an "AI subtitles" show, and the parts
+            # of a running AI job wait in this window instead of taking the screen back (or re-remembering the show)
+            aistatus.human_choice(home, now_file, AI_SHOWS, _show_title())
+        if kind == 'ai':
+            # the list stays open: the mark moves to the AI row at once and the row shows the live status
+            home.setProperty('NovaTV.AISubs', aistatus.pack('finding'))
+            xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_now)')
+            keep = i
         elif kind == 'search':
             xbmc.executebuiltin('ActivateWindow(subtitlesearch)')
             return
         elif kind == 'delay':
             xbmc.executebuiltin('Action(SubtitleDelay)')
             return
-        else:
-            continue
+        elif kind == 'noop':
+            keep = i
         xbmc.sleep(400)            # show the list again with the new state: try another track right away

@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-6.7.2.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-6.7.3.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,20 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 6.7.2 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 6.7.2 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.2 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 6.7.3 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 6.7.3 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.3 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 6.7.2 | This repository |
+| `repository.telenova` | 6.7.3 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 6.7.3 (2026-12-02) - AI subtitles you can see, a link list that stays put
+
+- AI subtitles: the mark in the subtitle menu moves to the AI row the moment it is pressed, with a status line (contacting the server, translating with percent, waiting, failed with the real reason) and a small status chip on the picture; a failure offers Retry. The subtitle on screen stays until the translated lines are really there. Kodi shows the same status in the subtitle window and player menus, keeps one "BN AI" track, and makes AI subtitles again for the next episode of a show.
+- Link list: the title and action row stay at the top while the list scrolls; rows arriving, test results and "show hidden" no longer move the row under your hand; the chosen row is marked and focused again after the player. In Kodi the list refresh after link tests keeps the focused row instead of jumping to the top.
+- Kodi: "Only good links" switch in the Telegram engine settings (on by default) and a "Show hidden (N)" row with the reasons.
+- Checked by unit tests only; not yet checked in live playback.
 
 ## TeleNova 6.7.2 (2026-12-02) - Only good links, no placeholder videos
 

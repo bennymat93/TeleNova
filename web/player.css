@@ -76,3 +76,14 @@ html.tv .pl-prow,html[data-shell=tv] .pl-prow{min-height:64px}html.tv .pl-top,ht
 .pl-btn{min-width:max(44px,var(--ctl,44px));height:max(44px,var(--ctl,44px));border-radius:var(--r-ctl,10px)}
 html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
 .pl-card,.pl-panel{box-shadow:0 18px 40px rgba(0,0,0,.55)}
+/* 6.7.3: AI subtitles - the status chip on the picture (a dot while the controls are hidden, readable for 4 s after every
+ * change, a failure stays with Retry until answered), the AI row of the menu with its status line */
+.pl-aichip{position:absolute;z-index:2;top:calc(64px + env(safe-area-inset-top,0px));max-width:min(560px,calc(100% - 32px));display:flex;align-items:center;gap:8px;background:rgba(16,18,26,.82);border-radius:999px;padding:6px 14px 6px 10px;font-size:.88em;line-height:1.3;text-shadow:0 0 4px #000;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.pl-root[dir=ltr] .pl-aichip{left:calc(16px + env(safe-area-inset-left,0px))}.pl-root[dir=rtl] .pl-aichip{right:calc(16px + env(safe-area-inset-right,0px))}
+.pl-aidot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--accent,#4da3ff);animation:pl-aipulse 1.6s ease-in-out infinite}
+.pl-aichip.pl-soft .pl-aidot{background:#ffb300}.pl-aichip.pl-fail .pl-aidot{background:#ef5350;animation:none}.pl-aichip.pl-fail{border-radius:14px;flex-wrap:wrap;pointer-events:auto}
+.pl-aitxt{flex:1;min-width:0;overflow-wrap:anywhere;text-align:start}.pl-aichip .pl-cbtn{min-height:36px;padding:4px 12px;flex:none}.pl-aichip .pl-aix{min-width:36px;padding:4px 8px}
+.pl-root.pl-idle .pl-aichip:not(.pl-exp):not(.pl-fail){padding:6px;background:rgba(16,18,26,.5)}.pl-root.pl-idle .pl-aichip:not(.pl-exp):not(.pl-fail) .pl-aitxt{display:none}
+@keyframes pl-aipulse{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.pl-aidot{animation:none}}
+.pl-aistat{margin:0 6px 6px 34px;font-size:.85em;opacity:.85}.pl-root[dir=rtl] .pl-aistat{margin:0 34px 6px 6px}.pl-aistat.pl-fail{color:#ff8a80;opacity:1}
+@media (max-height:480px){.pl-aichip{top:calc(52px + env(safe-area-inset-top,0px));font-size:.8em}}

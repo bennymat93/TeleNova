@@ -10,6 +10,7 @@ The server re-streams the channel together with its subtitles (server/livesubs.p
 when it is said; the picture runs a few seconds behind the broadcast for that."""
 import json
 import re
+import time
 
 from .common import ADDON, ui_lang, log
 
@@ -33,12 +34,50 @@ S = {
                   'Сервер субтитров недоступен (ПК выключен?)'),
     'failed': ('לא ניתן ליצור כתוביות לערוץ הזה', 'Could not make subtitles for this channel',
                'Не удалось создать субтитры для этого канала'),
+    # 6.7.3: the two real steps of the start, and the real reason when it does not start
+    'step1': ('שלב 1 מתוך 2: מתחבר לשידור של הערוץ…', 'Step 1 of 2: connecting to the channel\'s stream…',
+              'Шаг 1 из 2: подключаюсь к эфиру канала…'),
+    'step2': ('שלב 2 מתוך 2: מכין את הכתוביות הראשונות…', 'Step 2 of 2: preparing the first subtitles…',
+              'Шаг 2 из 2: готовлю первые субтитры…'),
+    'why_server': ('השרת דיווח: %s', 'The server said: %s', 'Сервер сообщил: %s'),
+    'why_timeout': ('השרת לא הספיק להכין כתוביות תוך %d שניות (שידור איטי או שרת עמוס)',
+                    'The server had no subtitles ready after %d seconds (slow stream or busy server)',
+                    'Сервер не подготовил субтитры за %d с (медленный поток или сервер занят)'),
+    'why_noanswer': ('השרת הפסיק לענות באמצע ההכנה', 'The server stopped answering during the preparation',
+                     'Сервер перестал отвечать во время подготовки'),
+    'why_refused': ('השרת לא קיבל את הערוץ: %s', 'The server did not accept the channel: %s',
+                    'Сервер не принял канал: %s'),
+    'cancelled': ('ההכנה בוטלה', 'Preparation cancelled', 'Подготовка отменена'),
 }
 
 
 def s(key):
     i = {'he': 0, 'ru': 2}.get(ui_lang(), 1)
     return S[key][i]
+
+
+def start_text(segments):
+    """the progress window while the server prepares: (percent, step text) from the segments it has finished
+    (2 are needed) - real steps instead of a percent that only counted time"""
+    try:
+        n = max(0, int(segments or 0))
+    except (TypeError, ValueError):
+        n = 0
+    return (10, s('step1')) if n <= 0 else ((55, s('step2')) if n == 1 else (100, s('step2')))
+
+
+def why_text(kind, detail=''):
+    """the real reason a start failed -> one line for the viewer. kind: server (it reported an error) / refused (the
+    request itself failed) / timeout (detail = seconds) / noanswer"""
+    if kind == 'timeout':
+        return s('why_timeout') % int(detail or 0)
+    if kind == 'noanswer':
+        return s('why_noanswer')
+    text = (u'%s' % (detail or '')).strip()
+    text = text.splitlines()[-1].strip()[:160] if text else ''
+    if not text:
+        return s('failed')
+    return s('why_server' if kind == 'server' else 'why_refused') % text
 
 
 def _rpc(method, **params):
@@ -184,29 +223,47 @@ def start(mode):
                                  timeout=15).json()
     except Exception as e:
         log('live subtitles: %s' % e)
-        return xbmcgui.Dialog().notification(s('title'), s('failed'), xbmcgui.NOTIFICATION_ERROR, 5000)
-    sid = info.get('id')
+        return xbmcgui.Dialog().notification(s('title'), why_text('refused', type(e).__name__), xbmcgui.NOTIFICATION_ERROR, 7000)
+    sid = (info or {}).get('id')
+    if not sid:                                  # the server answered, but with a refusal instead of a session
+        log('live subtitles: no session: %s' % str(info)[:200])
+        return xbmcgui.Dialog().notification(s('title'), why_text('refused', (info or {}).get('error', '')),
+                                             xbmcgui.NOTIFICATION_ERROR, 7000)
     dlg = xbmcgui.DialogProgress()
-    dlg.create(s('title'), s('starting') + '\n' + s('starting2'))
-    ready = False
+    dlg.create(s('title'), s('step1') + '\n' + s('starting2'))
+    ready, why, silent, began = False, '', 0, time.time()
     for i in range(90):                          # the server needs 2 finished segments (~8-12 s)
         if dlg.iscanceled():
+            why = s('cancelled')
             break
         try:
             st = requests.get('%s/live/%s/status' % (base, sid), timeout=4).json()
+            silent = 0
         except Exception:
             st = {}
+            silent += 1
+            if silent >= 8:                      # ~4 s + the timeouts without one answer
+                why = why_text('noanswer')
+                break
         if st.get('error'):
+            why = why_text('server', st['error'])
+            log('live subtitles: server error: %s' % str(st['error'])[:300])
             break
         if st.get('ready'):
             ready = True
             break
-        dlg.update(min(95, i * 4))
+        pct, line = start_text(st.get('segments'))
+        dlg.update(min(95, pct + min(30, i)), line + '\n' + s('starting2'))
         xbmc.sleep(500)
+    else:
+        why = why_text('timeout', time.time() - began)
     dlg.close()
     if not ready:
         _stop_server({'sid': sid, 'server': base})
-        return xbmcgui.Dialog().notification(s('title'), s('failed'), xbmcgui.NOTIFICATION_ERROR, 5000)
+        cancelled = why == s('cancelled')
+        return xbmcgui.Dialog().notification(s('title'), why or s('failed'),
+                                             xbmcgui.NOTIFICATION_INFO if cancelled else xbmcgui.NOTIFICATION_ERROR,
+                                             3000 if cancelled else 8000)
     url = '%s/live/%s/master.m3u8' % (base, sid)
     li = xbmcgui.ListItem(ch['label'], path=url)
     li.setArt({'icon': ch.get('logo') or '', 'thumb': ch.get('logo') or ''})

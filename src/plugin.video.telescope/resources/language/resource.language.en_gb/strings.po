@@ -991,3 +991,47 @@ msgstr ""
 msgctxt "#30975"
 msgid "Hidden sources"
 msgstr ""
+
+msgctxt "#32122"
+msgid "Only good links (hide trailers, samples, wrong year or episode, links Real-Debrid has not got ready)"
+msgstr ""
+
+msgctxt "#30976"
+msgid "Show hidden (%d)"
+msgstr ""
+
+msgctxt "#30978"
+msgid "needs Real-Debrid"
+msgstr ""
+
+msgctxt "#30979"
+msgid "not ready on Real-Debrid"
+msgstr ""
+
+msgctxt "#30980"
+msgid "too few seeders"
+msgstr ""
+
+msgctxt "#30981"
+msgid "trailer"
+msgstr ""
+
+msgctxt "#30982"
+msgid "sample"
+msgstr ""
+
+msgctxt "#30983"
+msgid "extras, not the film"
+msgstr ""
+
+msgctxt "#30984"
+msgid "another year"
+msgstr ""
+
+msgctxt "#30985"
+msgid "another episode"
+msgstr ""
+
+msgctxt "#30986"
+msgid "whole season pack"
+msgstr ""

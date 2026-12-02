@@ -90,6 +90,7 @@ def _load_settings():
         'min_quality': [0, 480, 720, 1080, 2160][min(4, gi('min_quality', 0))], 'hide_cam': gb('hide_cam', True),
         'probe': gb('probe', True), 'probe_count': gi('probe_count', 6), 'probe_timeout': gi('probe_timeout', 6),
         'hide_slow': gb('hide_slow', True), 'keep_unprobed': gb('keep_unprobed', False),
+        'only_good': gb('only_good', True),          # 6.7.3: the settings switch of "only good links" (sources.only_good)
         'max_results': gi('max_results', 25), 'search_limit': gi('search_limit', 100),
         'search_timeout': gi('search_timeout', 12), 'max_aliases': gi('max_aliases', 4),
         'max_queries': gi('max_queries', 6), 'parallel': gi('parallel', 4), 'readahead': gi('readahead', 6),

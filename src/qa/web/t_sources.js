@@ -76,4 +76,42 @@ eq(S.onlyKinds([big, sure, dead], ['rd']).map((r) => r.label[0]).join(''), 'AC',
 eq(S.onlyKinds([big], ['tgsearch']).length, 1, 'hiding everything shows everything');
 yes(!S.recOf(row('slow.1080p.mp4', {status: 'cached', size: 4e9}), '', 3e6, 6000).safe, 'a connection slower than the file needs: not safe');
 eq([S.streamsOf({streams: {a: 1}}), S.streamsOf(null), S.streamsOf({}), S.streamsOf({streams: [1]})], [[], [], [], [1]], '6.2.1: streams that are not a list');
+// 6.7.3: the link list under the hand - keys, the row that keeps the focus / the scroll position, the tap guard
+{
+  // keys: row by row, no wrap (-1 = the page's own focus moving takes over at the ends), Home / End, pages clamped
+  eq([S.listStep(0, 150, 'ArrowDown'), S.listStep(148, 150, 'ArrowDown'), S.listStep(149, 150, 'ArrowDown')], [1, 149, -1], 'Down: the next row, nothing after the last');
+  eq([S.listStep(5, 150, 'ArrowUp'), S.listStep(0, 150, 'ArrowUp')], [4, -1], 'Up: the row before, nothing before the first');
+  eq([S.listStep(77, 150, 'Home'), S.listStep(77, 150, 'End'), S.listStep(0, 1, 'End'), S.listStep(0, 1, 'Home')], [0, 149, 0, 0], 'Home / End');
+  eq([S.listStep(10, 150, 'PageDown', 6), S.listStep(147, 150, 'PageDown', 6), S.listStep(10, 150, 'PageUp', 6), S.listStep(2, 150, 'PageUp', 6)], [16, 149, 4, 0], 'pages stop at the ends');
+  eq([S.listStep(3, 10, 'PageDown'), S.listStep(3, 10, 'PageDown', 0), S.listStep(3, 10, 'PageDown', 2.9)], [4, 4, 5], 'a page is at least one row, whole rows');
+  eq([S.listStep(3, 10, 'ArrowLeft'), S.listStep(3, 10, 'Enter'), S.listStep(-1, 10, 'ArrowDown'), S.listStep(10, 10, 'ArrowUp'), S.listStep(0, 0, 'Home')], [-1, -1, -1, -1, -1], 'other keys, no row, an empty list: not ours');
+  let at = 0;
+  for (let i = 0; i < 149; i++) at = S.listStep(at, 150, 'ArrowDown');
+  eq(at, 149, '150 rows are walked one by one');
+
+  // the row that stands in after a redraw
+  eq(S.nearKey(['a', 'b', 'c'], 'b', ['a', 'b', 'c', 'd']), 'b', 'the row stayed: itself (rows that arrive change nothing)');
+  eq(S.nearKey(['a', 'b', 'c', 'd'], 'b', ['a', 'c', 'd']), 'c', 'the row left: the next one of the old order');
+  eq(S.nearKey(['a', 'b', 'c', 'd'], 'c', ['a', 'b']), 'b', 'nothing after it stayed: the one before');
+  eq(S.nearKey(['a', 'b', 'c', 'd'], 'b', ['d', 'a']), 'd', 'the order of the new list does not matter, the old one does');
+  eq([S.nearKey(['a', 'b'], 'b', ['x', 'y']), S.nearKey(['a'], 'zz', ['x']), S.nearKey(['a'], 'a', []), S.nearKey(null, 'a', ['q'])], ['x', 'x', null, 'q'], 'a new list: its first row; an empty one: none');
+
+  // the row that holds the scroll position: under the pointer / focused when on the screen, else the middle one
+  const boxes = [];
+  for (let i = 0; i < 150; i++) boxes.push({top: -1000 + i * 100, bottom: -1000 + i * 100 + 90});       // rows 10..15 are on a 0..600 screen
+  eq(S.anchorAt(boxes, 0, 600, 12), 12, 'the preferred row is on the screen: that one');
+  eq(S.anchorAt(boxes, 0, 600, 80), 13, 'the preferred row is off the screen: the row in the middle');
+  eq(S.anchorAt(boxes, 0, 600, -1), 13, 'no preferred row: the row in the middle');
+  eq(S.anchorAt(boxes, 95, 600, -1), 13, 'under a sticky header the band is shorter, the middle moves with it');
+  eq(S.anchorAt([{top: 10, bottom: 100}, {top: 110, bottom: 200}, {top: 400, bottom: 500}], 0, 600, -1), 0, 'the middle falls in a gap: the first row on the screen');
+  eq(S.anchorAt([{top: 10, bottom: 100}, {top: 500, bottom: 590}], 0, 600, -1), 0, 'no row at the middle: the first one on the screen');
+  eq([S.anchorAt(boxes, 20000, 20600, 3), S.anchorAt([], 0, 600, 0), S.anchorAt(boxes, 0, 600, 999)], [-1, -1, 13], 'nothing on the screen / no rows / a bad index');
+
+  // the tap guard: a row that jumped by a good part of its height does not take a tap for a moment
+  yes(!S.rowJumped(120, 22) && !S.rowJumped(120, -40) && S.rowJumped(120, 60) && S.rowJumped(120, -123), 'one more line of badges is not a jump, half a row is');
+  yes(!S.rowJumped(20, 12) && S.rowJumped(20, 17) && !S.rowJumped(0, 0) && !S.rowJumped(100, NaN), 'short rows: 16 px at least');
+  eq([S.tapTooSoon(1000, 1000), S.tapTooSoon(1000, 1399), S.tapTooSoon(1000, 1400), S.tapTooSoon(0, 5000), S.tapTooSoon(undefined, 5000)], [true, true, false, false, false], 'ignored for TAP_GUARD_MS only');
+  yes(!S.tapTooSoon(5000, 1000), 'a clock that went back does not block taps');
+  eq(S.TAP_GUARD_MS, 400);
+}
 console.log('t_sources OK (' + n + ' checks)');

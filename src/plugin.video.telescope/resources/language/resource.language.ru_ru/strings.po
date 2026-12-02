@@ -991,3 +991,47 @@ msgstr "Показывать ссылки из"
 msgctxt "#30975"
 msgid "Hidden sources"
 msgstr "Скрытые источники"
+
+msgctxt "#32122"
+msgid "Only good links (hide trailers, samples, wrong year or episode, links Real-Debrid has not got ready)"
+msgstr "Только хорошие ссылки (скрывать трейлеры, сэмплы, не тот год или серию, не готовые в Real-Debrid)"
+
+msgctxt "#30976"
+msgid "Show hidden (%d)"
+msgstr "Показать скрытые (%d)"
+
+msgctxt "#30978"
+msgid "needs Real-Debrid"
+msgstr "нужен Real-Debrid"
+
+msgctxt "#30979"
+msgid "not ready on Real-Debrid"
+msgstr "не готово в Real-Debrid"
+
+msgctxt "#30980"
+msgid "too few seeders"
+msgstr "мало сидов"
+
+msgctxt "#30981"
+msgid "trailer"
+msgstr "трейлер"
+
+msgctxt "#30982"
+msgid "sample"
+msgstr "сэмпл"
+
+msgctxt "#30983"
+msgid "extras, not the film"
+msgstr "допы, не фильм"
+
+msgctxt "#30984"
+msgid "another year"
+msgstr "другой год"
+
+msgctxt "#30985"
+msgid "another episode"
+msgstr "другая серия"
+
+msgctxt "#30986"
+msgid "whole season pack"
+msgstr "сезон целиком"

@@ -991,3 +991,47 @@ msgstr "הצג קישורים מ-"
 msgctxt "#30975"
 msgid "Hidden sources"
 msgstr "מקורות מוסתרים"
+
+msgctxt "#32122"
+msgid "Only good links (hide trailers, samples, wrong year or episode, links Real-Debrid has not got ready)"
+msgstr "רק קישורים טובים (הסתר טריילרים, דוגמיות, שנה או פרק לא נכונים, קישורים שלא מוכנים ב-Real-Debrid)"
+
+msgctxt "#30976"
+msgid "Show hidden (%d)"
+msgstr "הצג מוסתרים (%d)"
+
+msgctxt "#30978"
+msgid "needs Real-Debrid"
+msgstr "דורש Real-Debrid"
+
+msgctxt "#30979"
+msgid "not ready on Real-Debrid"
+msgstr "לא מוכן ב-Real-Debrid"
+
+msgctxt "#30980"
+msgid "too few seeders"
+msgstr "מעט מדי משתפים"
+
+msgctxt "#30981"
+msgid "trailer"
+msgstr "טריילר"
+
+msgctxt "#30982"
+msgid "sample"
+msgstr "דוגמית"
+
+msgctxt "#30983"
+msgid "extras, not the film"
+msgstr "תוספות, לא הסרט"
+
+msgctxt "#30984"
+msgid "another year"
+msgstr "שנה אחרת"
+
+msgctxt "#30985"
+msgid "another episode"
+msgstr "פרק אחר"
+
+msgctxt "#30986"
+msgid "whole season pack"
+msgstr "חבילת עונה שלמה"

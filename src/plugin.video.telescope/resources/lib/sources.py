@@ -856,6 +856,13 @@ class Finder(object):
             req = dict(req)
             req.pop('opts')
             return clone.find(req, job)
+        if req.get('all') and self.s.get('only_good', True):
+            # 6.7.3: "show hidden (N)" - the same full search with the "only good links" filter off (not a reduced
+            # search: it learns and pages like any other; it has its own cache key below)
+            import copy
+            clone = copy.copy(self)
+            clone.s = dict(self.s, only_good=False)
+            return clone.find(req, job)
         if req.get('type') == 'free':            # 3.3.3: free-text file search runs as a job too (progress, link tests)
             return self.find_free(req, job)
         logged_in = bool(self.tg and getattr(self.tg, 'me', None))
@@ -872,10 +879,19 @@ class Finder(object):
         slow = self.link_hint()
         if slow:
             cache_key += ':slow%d' % max(1, slow // 250000)
+        if not self.s.get('only_good', True):
+            cache_key += ':all'          # 6.7.3: the unfiltered list never answers for the filtered one (or back)
         store_key = cache_key + ':fast' if self._reduced else cache_key
         if not req.get('refresh'):
-            hit = self.cache.get(cache_key) or (self.cache.get(store_key) if self._reduced else None)
+            used = cache_key
+            hit = self.cache.get(cache_key)
+            if not hit and self._reduced:
+                used, hit = store_key, self.cache.get(store_key)
             if hit:
+                # 6.7.3: the "show hidden (N)" row needs the counts with a cached list too
+                hid = self.cache.get(used + ':hidden')
+                if isinstance(hid, dict):
+                    job.stats = dict(job.stats or {}, **hid)
                 job.update(100, 'cached')
                 return hit
         job.update(3, 'metadata')
@@ -1131,6 +1147,8 @@ class Finder(object):
             self.log('recommendation: %s' % exc)
         if result:
             self.cache.set(store_key, result, 1800)
+            st = job.stats or {}
+            self.cache.set(store_key + ':hidden', {'hidden': st.get('hidden') or {}, 'hidden_n': st.get('hidden_n') or 0}, 1800)
         job.update(100, 'done')
         return result
 
@@ -1961,7 +1979,7 @@ class Finder(object):
             'langs': c.get('langs') or p.get('langs'), 'score': round(c['score'], 1),
             'probe': c.get('probe', 'untested'), 'speed': int(c.get('speed') or 0), 'smooth': c.get('smooth', True),
             'container': c.get('container'), 'season': p.get('season'), 'episode': p.get('episode'),
-            'ai': c.get('ai'), 'why': c.get('why'), 'mirrors': c.get('mirrors', [])[:5],
+            'ai': c.get('ai'), 'why': c.get('why'), 'notgood': c.get('notgood') or [], 'mirrors': c.get('mirrors', [])[:5],
             'url': c.get('url'), 'backend': c.get('backend', 'tg'), 'chiko': c.get('chiko', False),
             'loose': c.get('loose', False),
             # 3.3.3
@@ -2048,22 +2066,23 @@ class Finder(object):
     def only_good(self, cands, t, job=None):
         """6.7.2: the rows quality_reasons() finds nothing against, plus the count of the others by reason in
         job.stats['hidden'] (setting only_good, on by default). When every row would go, the list stays as it was."""
-        if not self.s.get('only_good', True):
-            return cands
         rd_on = bool(self.rd and self.rd.enabled)
         kept, why = [], {}
         for c in cands:
             r = quality_reasons(c, t, rd_on)
-            c['why'] = r
+            # 6.7.3: its own field - c['why'] is the matcher's list ("title 0.93" = the match percent of the row)
+            c['notgood'] = r
             if r:
                 for w in r:
                     why[w] = why.get(w, 0) + 1
             else:
                 kept.append(c)
+        if not self.s.get('only_good', True):
+            return cands                 # the unfiltered list: every row, the not-good ones marked with their reason
         if not kept:
             return cands
         if why and job is not None:
-            job.stats = dict(job.stats or {}, hidden=why)
+            job.stats = dict(job.stats or {}, hidden=why, hidden_n=len(cands) - len(kept))
             self.log('%d row(s) hidden as not good: %s' % (len(cands) - len(kept), why))
         return kept
 

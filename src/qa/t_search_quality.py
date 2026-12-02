@@ -140,6 +140,69 @@ class Reasons(unittest.TestCase):
         f.s = {'only_good': False}
         self.assertEqual(f.only_good([good, bad], self.mv, J()), [good, bad])
 
+    def test_hidden_row(self):
+        """6.7.3: the count for "show hidden (N)", the reason kept apart from the matcher's list, the unfiltered list"""
+        from resources.lib import recommend
+        f = sources.Finder.__new__(sources.Finder)
+        f.s, f.rd, f.log = {}, None, lambda *a: None
+
+        class J(object):
+            stats = None
+        j = J()
+        good = {'backend': 'tg', 'file': 'Film.1999.mkv', 'why': ['title 0.93'], 'parsed': {}}
+        both = {'backend': 'rd', 'file': 'Film.2021.trailer.mp4', 'caption': u'x\n\U0001f464 40', 'url': 'u', 'why': ['title 0.80']}
+        bad = {'backend': 'tg', 'file': 'Film.1999.sample.mkv', 'why': ['title 0.90']}
+        self.assertEqual(f.only_good([good, both, bad], self.mv, j), [good])
+        self.assertEqual(j.stats['hidden_n'], 2, 'rows, not reasons')
+        self.assertEqual(j.stats['hidden'], {'trailer': 1, 'year': 1, 'needrd': 1, 'sample': 1})
+        self.assertEqual(good['why'], ['title 0.93'], "the matcher's list (the match percent) is not overwritten")
+        self.assertEqual((good['notgood'], bad['notgood']), ([], ['sample']))
+        self.assertEqual(recommend.hidden_info(j.stats), (2, [('needrd', 1), ('trailer', 1), ('sample', 1), ('year', 1)]))
+        self.assertEqual(recommend.hidden_info({'hidden': {'trailer': 3, 'year': 2}}), (3, [('trailer', 3), ('year', 2)]),
+                         'an older service without hidden_n')
+        self.assertEqual(recommend.hidden_info({}), (0, []))
+        self.assertEqual(recommend.hidden_info({'hidden': {'trailer': 0}, 'hidden_n': 4}), (0, []))
+        self.assertEqual(recommend.hidden_info({'hidden': {'new_reason': 1}, 'hidden_n': 1}), (1, [('new_reason', 1)]))
+        # the list "show hidden" opens: every row, the not-good ones marked, nothing counted as hidden
+        f.s = {'only_good': False}
+        j2 = J()
+        self.assertEqual(f.only_good([good, bad], self.mv, j2), [good, bad])
+        self.assertEqual(bad['notgood'], ['sample'])
+        self.assertIsNone(j2.stats)
+
+    def test_wiring(self):
+        """6.7.3: the settings switch reaches sources.py, the strings exist in en / he / ru, the row is in the list"""
+        import io
+        import re
+        tele = os.path.join(HERE, '..', 'plugin.video.telescope')
+
+        def read(*parts):
+            with io.open(os.path.join(tele, *parts), encoding='utf-8') as fh:
+                return fh.read()
+        xml = read('resources', 'settings.xml')
+        m = re.search(r'<setting id="only_good" type="bool" label="(\d+)" default="true"/>', xml)
+        self.assertTrue(m, 'settings.xml: only_good, on by default')
+        self.assertIn("'only_good': gb('only_good', True)", read('resources', 'lib', 'service.py'))
+        router = read('resources', 'lib', 'router.py')
+        ids = set([m.group(1), '30976'] + re.findall(r"'\w+': (309[78]\d)", router.split('HIDDEN_WHY = ')[1].split('}')[0]))
+        self.assertEqual(len(ids), 11)
+        for lang in ('en_gb', 'he_il', 'ru_ru'):
+            po = read('resources', 'language', 'resource.language.%s' % lang, 'strings.po')
+            for i in ids:
+                got = re.search(r'msgctxt "#%s"\s+msgid "([^"]+)"\s+msgstr "([^"]*)"' % i, po)
+                self.assertTrue(got, '%s: string %s' % (lang, i))
+                self.assertEqual(bool(got.group(2)), lang != 'en_gb', '%s: %s translated' % (lang, i))
+            self.assertEqual(len(re.findall(r'msgctxt "#30976"', po)), 1)
+        self.assertEqual(set(eval(router.split('HIDDEN_WHY = ')[1].split('}')[0] + '}')),
+                         {'needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack'},
+                         'a text for every reason quality_reasons() can give')
+        self.assertIn("recommend.hidden_info(LAST_STATS)", router)
+        self.assertIn("return play(dict(p, _all='1', select='1'))", router)
+        self.assertIn("target['all'] = True", router)
+        src = read('resources', 'lib', 'sources.py')
+        self.assertIn("cache_key += ':all'", src)
+        self.assertIn("clone.s = dict(self.s, only_good=False)", src)
+
 
 if __name__ == '__main__':
     unittest.main()

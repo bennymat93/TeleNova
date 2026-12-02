@@ -205,6 +205,60 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     ok('real-time: a seek during in-flight batches gets the urgent fast batch');
   }
 
+  // ---- 6.7.3: the scheduler reports its state (the player's status line): done / total / lead, errors, cache, seek
+  {
+    const cues = Array.from({length: 300}, (_, i) => ({start: i * 4, end: i * 4 + 3, text: 'L' + i}));
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    let pos = 0;
+    const states = [], waits = [];
+    const core = S._liveCore({cues, now: () => pos, onState: (x) => states.push(x),
+      translate: (lines) => new Promise((r) => waits.push(() => r(lines)))});
+    core.tick();
+    await tick();
+    assert.strictEqual(states.length, 0, 'nothing to report before a batch returned');
+    waits.shift()();
+    await core.firstDone; await tick();
+    const s1 = states[states.length - 1];
+    assert.ok(s1.ok && s1.first && s1.done === 16 && s1.total === 300 && s1.lead > 60 && s1.lead <= 64, 'after the first batch: 16/300, the lead in seconds: ' + JSON.stringify(s1));
+    waits.shift()(); await tick();
+    const s2 = states[states.length - 1];
+    assert.ok(s2.done === 46 && s2.lead > 180 && core.progress().done === 46 && core.lead() === s2.lead, 'after the second: 46 lines, the 3-minute window ready');
+    pos = 800; core.seek(); await tick();
+    const s3 = states.find((x) => x.seek);
+    assert.ok(s3 && s3.lead <= 0 && s3.done === 46, 'a seek to lines not translated yet: the lead is gone (catching up)');
+    while (waits.length) { waits.shift()(); await tick(); }
+    assert.ok(states[states.length - 1].lead > 60 && states[states.length - 1].done > 46, 'and it rises again when the urgent batch is back');
+    ok('real-time: onState reports done / total / lead after every batch and on a seek');
+    // a passing refusal (rate) is reported and the run goes on; a refused key ends it (firstDone false)
+    const st2 = [];
+    let n2 = 0;
+    const core2 = S._liveCore({cues, now: () => 0, onState: (x) => st2.push(x), onError: () => {},
+      translate: (lines) => (++n2 === 1 ? Promise.reject(Object.assign(new Error('429'), {code: 'rate', retryAfter: 30000})) : Promise.resolve(lines))});
+    core2.tick();
+    assert.strictEqual(await core2.firstDone, true, 'a rate refusal does not end the run');
+    await tick();
+    const e2 = st2.find((x) => x.err);
+    assert.ok(e2 && e2.err.code === 'rate' && e2.err.retryAfter === 30000 && e2.hard === false && st2[st2.length - 1].done > 0, 'the error is reported with its wait, later batches continue');
+    for (const code of ['nokey', 'badkey', 'billing']) {
+      const st3 = [];
+      const core3 = S._liveCore({cues, now: () => 0, onState: (x) => st3.push(x), translate: () => Promise.reject(Object.assign(new Error(code), {code}))});
+      core3.tick();
+      assert.strictEqual(await core3.firstDone, false, code + ': nothing came, the run is over');
+      await tick();
+      assert.ok(st3.some((x) => x.err && x.err.code === code && x.hard === true) && core3.stopped && core3.stats.calls.length <= 2, code + ' is reported as final and is not asked again');
+    }
+    // everything on the device already: reported as cached, nothing sent
+    const all = {};
+    cues.forEach((c, i) => { all[i] = 'T' + i; });
+    const st4 = [];
+    let n4 = 0;
+    const core4 = S._liveCore({cues, done: all, now: () => 0, onState: (x) => st4.push(x), translate: (l) => { n4++; return Promise.resolve(l); }});
+    core4.tick();
+    assert.strictEqual(await core4.firstDone, true);
+    assert.ok(n4 === 0 && st4.length === 1 && st4[0].cached === true && st4[0].done === 300 && st4[0].lead === Infinity, 'all cached: one report, zero calls');
+    ok('real-time: rate goes on, a refused key ends the run, a full cache is said as cached');
+  }
+
   // ---- 6.7.2: seek aborts batches outside the window, the first batch streams lines, adaptive fast model
   {
     const cues = Array.from({length: 600}, (_, i) => ({start: i * 4, end: i * 4 + 3, text: 'L' + i}));
