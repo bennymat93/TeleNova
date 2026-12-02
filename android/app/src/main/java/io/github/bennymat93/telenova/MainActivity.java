@@ -352,6 +352,7 @@ public class MainActivity extends Activity {
 
     /** A request for the web folder of the site is answered from the APK (unless the site itself is shown). */
     private WebResourceResponse serve(WebResourceRequest r) {
+        if (AdBlock.blocked(r.getUrl())) return AdBlock.empty();   // 6.7.7: ad / tracker hosts (AdBlock.java)
         if (live) return null;
         Uri u = r.getUrl();
         String p = u.getPath();
