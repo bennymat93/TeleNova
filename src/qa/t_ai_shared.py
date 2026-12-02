@@ -53,8 +53,8 @@ for f in ('ai_models.json',):
 
 # ---- 2. the rules: static, long enough to be cached, and with the format
 asc = sum(1 for ch in R.RULES if ord(ch) < 128)
-est = asc / 3.6 + (len(R.RULES) - asc) * 0.9
-check(est > 3300, 'rules token estimate %d' % est)
+est = asc / 4.0 + (len(R.RULES) - asc) * 0.6   # conservative: Sonnet/Opus cache needs >= ~4096 tokens
+check(est >= 4200, 'rules token estimate %d' % est)
 check('N|translation' in R.RULES and u'¶' in R.RULES and 'Israeli' in R.RULES, 'rules hold format and register')
 
 # ---- 3. tags and line breaks survive
@@ -277,6 +277,48 @@ res = ns['gemini_check'](GFAKE, get=fget)
 check(got[0][2] == {'x-goog-api-key': GFAKE} and GFAKE not in got[0][0] and 'key' not in (got[0][1] or {}), 'key in the header')
 check(res[0] is False and GFAKE not in res[1] and '403' in res[1], 'clear message, key scrubbed: %r' % (res,))
 check(ns['gemini_check']('AQ.fake-new-style', get=lambda *a, **k: R2(200, {}))[0] is True, 'no AIza prefix required')
+
+
+# ---- 6.7.2: the shared PC translation cache in mtrans (fake HTTP): asked before the AI, filled after a full AI run
+class _FakeReq(object):
+    def __init__(self):
+        self.store, self.log = {}, []
+
+    def get(self, url, timeout=None):
+        self.log.append(('GET', url))
+        k = url.rsplit('/', 1)[1]
+        return R2(200, {'lines': self.store[k]}) if k in self.store else R2(404, {'error': 'miss'})
+
+    def put(self, url, json=None, timeout=None):
+        self.log.append(('PUT', url))
+        self.store[url.rsplit('/', 1)[1]] = json['lines']
+        return R2(200, {'ok': True})
+
+
+class _FakeClaude(object):
+    enabled = True
+    n = 0
+
+    def translate(self, lines, src, dst, context=None):
+        _FakeClaude.n += 1
+        return [u'שלום ' + str(i) for i, _ in enumerate(lines)]
+
+
+fr, old_req = _FakeReq(), M.requests
+M.requests = fr
+try:
+    M.use_shared_cache('http://pc:8765/')
+    k = M.cache_key(['one', 'two'], 'iw')
+    check(re.match(r'^[0-9a-f]{32}-iw-' + re.escape(R.PROMPT_VER) + '$', k), 'cache key shape %s' % k)
+    a = M.translate(['one', 'two'], 'en', 'iw', {}, claude=_FakeClaude())
+    n1 = _FakeClaude.n
+    check(n1 >= 1 and fr.log[0][0] == 'GET' and fr.log[-1][0] == 'PUT', 'miss -> AI -> stored')
+    st = {}
+    b = M.translate(['one', 'two'], 'en', 'iw', st, claude=_FakeClaude())
+    check(b == a and _FakeClaude.n == n1 and st.get('cache') == 2, 'second time from the shared cache, no AI call')
+finally:
+    M.requests = old_req
+    M.use_shared_cache('')
 
 print('t_ai_shared: %s' % ('OK' if not bad else 'FAILED'))
 for b in bad:

@@ -127,6 +127,17 @@ check(S._GEMINI_PARK.get(S.GEMINI_MODELS[0], 0) > 0 and all(GKEY not in p[0] for
       'parked, key in the header only, 30 s live timeout')
 check(posts[0][3]['systemInstruction']['parts'][0]['text'] == S.airules.RULES, 'gemini systemInstruction = shared rules')
 
+
+# ---- 6.7.2: the shared translation cache (/cache) and the second translation worker
+import tempfile as _tf
+S.TCACHE_DIR = _tf.mkdtemp()
+K = 'a' * 32 + '-iw-672.1'
+check(S.tcache_get(K) is None, 'cache miss')
+check(S.tcache_put(K, {'lines': [u'x', u'y']}) and S.tcache_get(K)['lines'] == [u'x', u'y'], 'cache put / get')
+check(not S.tcache_put('../evil-iw-1', {'lines': ['x']}) and S.tcache_get('../evil-iw-1') is None, 'bad key refused')
+check(not S.tcache_put(K, {'lines': [1]}), 'only strings')
+check('ThreadPoolExecutor(2)' in open(SRV, encoding='utf-8').read(), 'two translation workers')
+
 print('t_nova_subs_claude: %s' % ('OK' if not bad else 'FAILED'))
 for b in bad:
     print('  -', b)

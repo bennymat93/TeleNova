@@ -205,5 +205,37 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     ok('real-time: a seek during in-flight batches gets the urgent fast batch');
   }
 
+  // ---- 6.7.2: seek aborts batches outside the window, the first batch streams lines, adaptive fast model
+  {
+    const cues = Array.from({length: 600}, (_, i) => ({start: i * 4, end: i * 4 + 3, text: 'L' + i}));
+    let pos = 0, t = 0;
+    const sent = [], added = {}, sigs = [];
+    const core = S._liveCore({cues, now: () => pos, clock: () => t, busy: 2,
+      add: (i, x, rep) => { added[i] = (added[i] || []).concat([x + (rep ? '*' : '')]); },
+      translate: (lines, f) => {
+        sent.push({lines, fast: f.fast, first: f.first});
+        sigs.push(f.signal);
+        if (f.first) { f.onLine(0, 'S0'); return Promise.resolve(lines.map((x, k) => (k === 0 ? 'S0' : 'T' + x))); }
+        return new Promise((res, rej) => { f.signal.addEventListener('abort', () => rej(new Error('aborted'))); t += 40 * 2000; setTimeout(() => res(lines.map((x) => 'T' + x)), 5); });
+      }});
+    core.tick();
+    await core.firstDone;
+    assert.deepStrictEqual(added[0], ['S0'], 'a streamed line is shown once and not added again');
+    await new Promise((r) => setTimeout(r, 0));
+    const inflight = sigs.filter((x) => x && !x.aborted).length;
+    assert.ok(inflight >= 1, 'normal batches in flight');
+    pos = 1800; core.seek();                    // far away: the old batches are outside the new window
+    assert.ok(core.stats.aborted >= 1, 'batches outside the window aborted');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(sent.some((b) => b.first && b.lines[0] === 'L450'), 'the urgent batch at the new position');
+    await new Promise((r) => setTimeout(r, 30));
+    if (core.msPerLine > 0) {
+      const last = sent[sent.length - 1];
+      assert.ok(last.fast, 'measured 2 s per line against a short lead -> the fast model');
+    }
+    core.stop();
+    ok('real-time 6.7.2: seek aborts out-of-window batches, streamed first lines, adaptive fast model');
+  }
+
   console.log(`all ${n} passed`);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

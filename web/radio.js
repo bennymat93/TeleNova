@@ -237,7 +237,7 @@
   }
   const num = (n) => (TN.fmtNum ? TN.fmtNum(n) : Number(n || 0).toLocaleString());       // in the app's language
   function radioCard(s) {
-    const sub = [s.country, s.tags && String(s.tags).split(',')[0], Number(s.bitrate) ? t('radio_kbps', s.bitrate) : ''].filter(Boolean).join(' · ');
+    const sub = [s.country, s.tags && String(s.tags).split(',')[0], Number(s.bitrate) > 0 ? t('radio_kbps', s.bitrate) : ''].filter(Boolean).join(' · ');
     // (6.5.1: mono - a station without a logo shows its initials on a coloured plate, not the app icon again)
     const c = TN.card(TN.httpsOnly(s.favicon) || 'icon.png', s.name, sub, () => play(s), 'square' + (s.http_only ? ' dim' : ''), s.http_only ? t('radio_b_http') : '', {mono: true});
     c.classList.add('radio-card');

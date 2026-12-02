@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-6.7.1.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-6.7.2.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,20 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 6.7.1 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 6.7.1 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.1 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 6.7.2 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 6.7.2 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 6.7.2 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 6.7.1 | This repository |
+| `repository.telenova` | 6.7.2 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 6.7.2 (2026-12-02) - Only good links, no placeholder videos
+
+- Real-Debrid placeholder videos ("removed for copyright", "being downloaded") are recognised and skipped; bad links are remembered, links that played go first.
+- Search shows only good links by default, with "show hidden (N)" and the reason for each; YouTube results are folded to the best 1-2.
+- AI subtitles: Claude streams the first lines, cancels on seek, switches to the fast model when needed, shares translations through the PC cache, optional monthly budget cap; "auto" model in Kodi.
+- UI: compact home chips, live channels with now-playing and progress, two-column settings.
 
 ## TeleNova 6.7.1 (2026-12-02) - Smarter AI subtitles, faster search
 

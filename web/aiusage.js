@@ -5,11 +5,11 @@
 // API (self.TNAIUSAGE; require()-able in node): add(provider, model, {input, output, cache_read, cache_write})
 //   month(ym?) -> {provider: {model: {input, output, cache_read, cache_write, calls}}}
 //   summary(ym?) -> {tokens, usd, cacheHit (0..1), calls, byProvider: {claude: {tokens, usd}, gemini: {tokens}}}
-//   setPrices(json) / reset(ym?)
+//   setPrices(json) / reset(ym?) / budgetState(capUsd, ym?) -> 'ok' | 'fast' | 'free'  (6.7.2)
 (function (G) {
   if (G.TNAIUSAGE) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAIUSAGE; return; }
   let PRICE = {
-    'claude-opus-5-5': {in: 5, out: 25}, 'claude-sonnet-5-5': {in: 3, out: 15}, 'claude-haiku-5-5': {in: 1, out: 5},
+    'claude-opus-5-5': {in: 4, out: 20}, 'claude-sonnet-5-5': {in: 2, out: 10}, 'claude-haiku-5-5': {in: 0.1, out: 0.5},   // 6.7.2: list prices
   };
   let CACHE_READ = 0.1, CACHE_WRITE = 1.25;
   const mem = {};
@@ -56,6 +56,14 @@
     }
     s.cacheHit = inTok ? cached / inTok : 0;
     return s;
+  };
+  // 6.7.2: the optional monthly cap (USD; 0 / empty = off): 'ok' below 80%, 'fast' from 80% (the fast model only),
+  // 'free' from 100% (no paid AI - the free path)
+  U.budgetState = function (limit, when) {
+    const cap = Number(limit) || 0;
+    if (cap <= 0) return 'ok';
+    const used = U.summary(when).usd;
+    return used >= cap ? 'free' : used >= 0.8 * cap ? 'fast' : 'ok';
   };
   U.reset = (when) => write('ai_usage:' + (when || ym()), {});
   G.TNAIUSAGE = U;

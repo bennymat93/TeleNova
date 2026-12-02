@@ -66,7 +66,7 @@
     const seeds = /👤\s*(\d+)/.exec(title);
     const hash = s && /^[a-fA-F0-9]{40}$/.test(String(s.infoHash || '')) ? String(s.infoHash).toLowerCase() : '';
     const row = {label: String(file).trim(), quality: quality(all), lang: langs(all).join(','), size: sizeBytes(title) || Number(hint.videoSize) || 0,
-      seeds: seeds ? +seeds[1] : 0, status: url ? status : (status === 'direct' ? 'external' : status), url,
+      seeds: seeds ? +seeds[1] : 0, seedsKnown: !!seeds, status: url ? status : (status === 'direct' ? 'external' : status), url,
       ext: !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
       notWeb: !!hint.notWebReady};
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; }
@@ -128,6 +128,9 @@
   let netBps = 0, runtimeSec = 0;                  // this connection's speed (bits / s) and the title's length, 0 = unknown
   const rec = (r, pref) => (r.rec = recOf(r, pref, netBps, runtimeSec)).pct;
   const safeOf = (r) => (r.rec && r.rec.safe ? 0 : 1);
+  // 6.7.2: a link known to play (it passed the check before playing) first
+  // (a tested link is already ordered by safeOf / probeRank below, against the line's speed)
+  const verRank = (r) => (r.verified && !(r.probe && r.probe.ok === false) ? 0 : 1);
   // 6.1.3: one list over every source: what will play smoothly now first, then the number, then the old order
   function bestRows(rows, langPref, net, runtime) {
     if (net != null) netBps = net;
@@ -139,7 +142,7 @@
     // heavy one (4K remux) that would stall; 0 = fits with 1.5x, 1 = fits barely, 2 = does not fit
     const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0;
     const fitOf = (r) => { if (!line || r.status === 'external' || r.status === 'torrent') return r.status === 'external' || r.status === 'torrent' ? 3 : 0; if (!(Number(r.size) > 0)) return 1; const k = line / needMbit(r, runtimeSec); return k >= HEADROOM ? 0 : k >= 1 ? 1 : 2; };
-    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
+    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
       (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
@@ -164,7 +167,7 @@
     // 5.1: best recommendation first; the old order only settles a draw
     // 6.7.0: the class goes first (play < app < info, watch.js rankOf); a row without a badge is play (0), so the
     // existing sources keep exactly the order they had (Array.sort is stable)
-    return rows.slice().sort((a, b) => classRank(a) - classRank(b) || probeRank(a) - probeRank(b) || rec(b, pref) - rec(a, pref) || (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) ||
+    return rows.slice().sort((a, b) => classRank(a) - classRank(b) || verRank(a) - verRank(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || rec(b, pref) - rec(a, pref) || (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) ||
       has(b) - has(a) || q(b) - q(a) || (b.seeds || 0) - (a.seeds || 0) || (Number(b.size) || 0) - (Number(a.size) || 0));
   }
   // hints.merge_same_files / Finder.union_dedup: the same release (name without punctuation, size within 1 %) is one
@@ -410,7 +413,150 @@
   const deadlineOf = (g) => { const d = DEADLINES[g] || [8000, 25000]; return {soft: d[0], hard: d[1]}; };
   // the sources that need only a title (no IMDb id, no TMDb details): they start before the request is completed
   const TITLE_ONLY = ['ia', 'dm'];
-  const pure = {classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+
+  // ------------------------------------------------------------ 6.7.2: placeholder videos, result quality, memories
+  // Some Stremio add-ons answer a dead or not-ready debrid link with a short video of their own ("File was removed
+  // from debrid service due to copyright infringement", "Torrent is being downloaded..."): a redirect to /videos/*.mp4
+  // on the add-on's host, a few MB. Such a link is a failure, not a film. o = {url: asked, final: after the redirects,
+  // size: the real bytes (0 = unknown), want: the size the list promised (0 = unknown)} -> '' | 'placeholder' | 'tiny'
+  const DEBRID_HOST = /(^|\.)(real-debrid\.com|rdeb\.io|rdb\.so|alldebrid\.com|debrid\.it|premiumize\.me|torbox\.app|tb-cdn\.st|debrid-link\.(fr|com)|offcloud\.com|easydebrid\.com)$/i;
+  const PH_WORDS = /(infring|copyright|dmca|removed|being[_-]?downloaded|downloading|caching|not[_-]?cached|failed|error|unavailable|not[_-]?found|expired|limit|placeholder|no[_-]?results?|wait)/i;
+  function placeholderWhy(o) {
+    o = o || {};
+    let fin, org = null;
+    try { fin = new URL(o.final || o.url); } catch (e) { return ''; }
+    try { org = new URL(o.url); } catch (e) { /* none */ }
+    const path = decodeURIComponent(fin.pathname || '').toLowerCase();
+    const debrid = DEBRID_HOST.test(fin.hostname);
+    if (!debrid && /\/videos?\/[^/]+\.(mp4|mkv|webm|m4v)$/.test(path) && (PH_WORDS.test(path) || (o.final && o.final !== o.url && org && org.hostname === fin.hostname))) return 'placeholder';
+    if (!debrid && /(infring|copyright|dmca|being[_-]?downloaded)/.test(path)) return 'placeholder';
+    const size = Number(o.size) || 0, want = Number(o.want) || 0;
+    if (size > 0 && size < 25 * 1048576 && (want > 200 * 1048576 || (!debrid && o.final && org && fin.hostname !== org.hostname && size < 8 * 1048576))) return 'tiny';
+    return '';
+  }
+  // the first line of a many-line label (an add-on's title is "file name\nsize seeds source")
+  function firstLine(s) { const l = String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); return l[0] || ''; }
+  // how much of a title's words a row's label holds (0..1), the best over the title's names (Hebrew alternates too)
+  // a Hebrew word may carry one or two prefix letters (ו, ה, ב, ל, מ, ש, כ): "והבורר" holds "הבורר"
+  const HE_PREFIX = /^[והבלמשכ]{1,2}$/;
+  const words = (s) => normTitle(s).split(' ').filter((w) => w.length > 1 || /\d/.test(w));
+  const hasWord = (lw, w) => lw.has(w) || (/[א-ת]/.test(w) && [...lw].some((x) => x.length > w.length && x.endsWith(w) && HE_PREFIX.test(x.slice(0, x.length - w.length))));
+  function titleMatch(label, names) {
+    const lw = new Set(words(label)), ln = ' ' + normTitle(label) + ' ';
+    let best = -1;
+    for (const n of names || []) {
+      const k = normTitle(n);
+      if (!k) continue;
+      if (ln.includes(' ' + k + ' ')) return 1;
+      const nw = words(n);
+      if (!nw.length) continue;
+      best = Math.max(best, nw.filter((w) => hasWord(lw, w)).length / nw.length);
+    }
+    return best;                                   // -1 = no names to compare with
+  }
+  // "1:45:00" / "45:10" / seconds -> seconds (0 = unknown)
+  function durSec(d) {
+    if (typeof d === 'number') return d > 0 ? d : 0;
+    const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(String(d || '').trim());
+    return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) : 0;
+  }
+  const JUNK = [[/\b(trailer|teaser|promo|first look|tv spot)\b|טריילר|трейлер/i, 'trailer'], [/\bsample\b/i, 'sample'],
+    [/\b(featurette|behind the scenes|making of|bloopers?|extras?|bonus|soundtrack|ost|reaction|review|interview|explained|ending explained)\b|מאחורי הקלעים|ביקורת|обзор|реакция/i, 'junk']];
+  const TITLE_GROUPS = {ia: 1, dm: 1, yt: 1, tgsearch: 1};
+  const DUR_GROUPS = {ia: 1, dm: 1, yt: 1};
+  // why a row is hidden by default ("only good links"); [] = a good row. q = the request (title, original, alts, year,
+  // season, episode, runtime in minutes); o = {rdOn, bad: (row) -> reason | ''}
+  function judge(r, q, o) {
+    q = q || {}; o = o || {};
+    const why = [];
+    const label = String(r.file || r.label || '');
+    // the requested names are taken out first, so "The Interview" / "Extras" / "Bonus Family" do not hide their own rows
+    let all = label + ' ' + String(r.full || '');
+    for (const n of [q.title, q.original].concat(q.alts || [])) {
+      const w = String(n || '').replace(/[^0-9A-Za-z֐-׿Ѐ-ӿ]+/g, ' ').trim();
+      if (w) all = all.replace(new RegExp(w.split(' ').join('[\\s._-]+'), 'gi'), ' ');
+    }
+    for (const [re, w] of JUNK) if (re.test(all)) { why.push(w); break; }
+    if (tags(label).cam) why.push('cam');
+    const torrent = !!r.hash || r.status === 'rd' || r.status === 'torrent';
+    if (torrent && r.seedsKnown && (r.seeds || 0) < 3 && r.status !== 'cached') why.push('seeds');
+    const tv = q.type === 'tv' || q.season != null;
+    const y = parseInt(q.year, 10);
+    if (!tv && y) {
+      const ys = (label.match(/(?:^|[^0-9])((?:19|20)\d\d)(?![0-9]|[xX×]\d|p\b|[kK](?:bps)?\b)/g) || []).map((x) => +x.replace(/\D/g, ''));
+      if (ys.length && !ys.some((v) => Math.abs(v - y) <= 1)) why.push('year');
+    }
+    if (tv && q.season != null && q.episode != null) {
+      const m = /\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b/i.exec(label);
+      if (m) { const s = +(m[1] || m[3]), e = +(m[2] || m[4]); if (s !== +q.season || e !== +q.episode) why.push('episode'); }
+      else if (!(r.fileIdx >= 0) && (/\b(s\d{1,2}(?!\s*e\d)|season[ ._-]?\d+|complete)\b/i.test(label) || /(?:^|[^א-ת])עונה\s*\d+(?!.*פרק)/.test(label)) && !/פרק\s*\d+/.test(label)) why.push('pack');
+    }
+    if (torrent && !o.rdOn) why.push('needrd');
+    else if (torrent && r.status !== 'cached') why.push('notcached');
+    if ((r.probe && r.probe.ok === false) || r.dead) why.push(r.probe && r.probe.why ? r.probe.why : 'failed');
+    else if (o.bad) { const b = o.bad(r); if (b) why.push(b); }
+    if (TITLE_GROUPS[r.group]) {
+      const names = [q.title, q.original].concat(q.alts || []).filter(Boolean);
+      const m = titleMatch(label, names);
+      if (m >= 0 && m < 0.5) why.push('offtopic');
+    }
+    const run = (Number(q.runtime) || 0) * 60, d = durSec(r.dur);
+    if (DUR_GROUPS[r.group] && run > 0 && d > 0 && (d < run * 0.6 || d > run * 1.6)) why.push('duration');
+    return why;
+  }
+  // the links remembered as bad (a placeholder, a start that failed) or good (passed the check before playing).
+  // store = {get(k, d), put(k, v)}; bad: 3 days (a placeholder) / 1 day; good: 7 days
+  const MEM_BAD_MS = 86400000, MEM_PH_MS = 3 * 86400000, MEM_OK_MS = 7 * 86400000;
+  function linkMemory(store, now) {
+    now = now || Date.now;
+    const K = 'src_linkmem';
+    const load = () => { try { const v = store.get(K, {}); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+    const live = (e, tn) => e && tn - (e.t || 0) < (e.ok ? MEM_OK_MS : e.why === 'placeholder' || e.why === 'tiny' ? MEM_PH_MS : MEM_BAD_MS);
+    return {
+      get(key) { const e = key && load()[key]; return live(e, now()) ? e : null; },
+      bad(key) { const e = this.get(key); return e && !e.ok ? e.why || 'failed' : ''; },
+      good(key) { const e = this.get(key); return !!(e && e.ok); },
+      put(key, ok, why) {
+        if (!key) return;
+        const a = load(), tn = now();
+        a[key] = {t: tn, ok: !!ok, why: ok ? '' : String(why || 'failed').slice(0, 20)};
+        const kept = {};
+        Object.keys(a).filter((k) => live(a[k], tn)).sort((x, y) => a[y].t - a[x].t).slice(0, 400).forEach((k) => { kept[k] = a[k]; });
+        try { store.put(K, kept); } catch (e) { /* not kept */ }
+      },
+    };
+  }
+  // per source (an add-on server, Dailymotion, ...): how often its links worked. -> {note(from, ok), rank(from)}
+  // rank 0 = fine or not known yet, 1 = mostly fails (at least 3 failures and under a quarter good)
+  function sourceHealth(store, now) {
+    now = now || Date.now;
+    const K = 'src_health', TTL = 14 * 86400000;
+    const load = () => { try { const v = store.get(K, {}); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+    return {
+      note(from, ok) {
+        if (!from) return;
+        const a = load(), tn = now(), e = a[from] && tn - (a[from].t || 0) < TTL ? a[from] : {ok: 0, bad: 0};
+        if (ok) e.ok = Math.min(50, e.ok + 1); else e.bad = Math.min(50, e.bad + 1);
+        e.t = tn; a[from] = e;
+        const kept = {};
+        Object.keys(a).sort((x, y) => a[y].t - a[x].t).slice(0, 60).forEach((k) => { kept[k] = a[k]; });
+        try { store.put(K, kept); } catch (e2) { /* not kept */ }
+      },
+      rank(from) {
+        const e = from && load()[from];
+        if (!e || now() - (e.t || 0) > TTL) return 0;
+        return e.bad >= 3 && e.ok / (e.ok + e.bad) < 0.25 ? 1 : 0;
+      },
+    };
+  }
+  // 6.7.2: YouTube rows: the best 1-2 only unless the viewer opened the whole group. -> [rows, how many folded]
+  function compactYt(rows, all, keep) {
+    if (all) return [rows, 0];
+    let n = 0, more = 0;
+    const out = rows.filter((r) => { if (r.group !== 'yt' && !r.yt) return true; if (n < (keep || 2)) { n++; return true; } more++; return false; });
+    return [out, more];
+  }
+  const pure = {placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
@@ -436,6 +582,10 @@
       src_srcs: 'מקורות:', src_all: 'הכול', src_order: 'סדר', src_order_best: 'הטוב ביותר לחיבור שלי ראשון', src_order_src: 'לפי מקור',
       src_bestlist: 'כל המקורות · הטוב ביותר לחיבור הנוכחי ראשון', src_smooth: 'ינוגן חלק', src_net: 'החיבור עכשיו: %s מגה-ביט',
       src_autotest: 'בדוק אוטומטית את הקישורים המובילים בכל חיפוש',
+      src_onlygood: 'הצג רק קישורים טובים (המוסתרים זמינים בלחיצה)', src_hidden_n: 'הצג מוסתרים (%s)', src_hidden_less: 'רק קישורים טובים', src_hidden_why: 'הוסתרו: %s',
+      src_yt_more: 'הצג את כל YouTube (%s)', src_yt_less: 'YouTube: רק המובילים', src_ph_next: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט. מנסה את הבא...', src_ph_none: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט, ואין קישור טוב נוסף.',
+      src_why_trailer: 'טריילר', src_why_sample: 'דוגמית', src_why_junk: 'תוכן נלווה', src_why_cam: 'צילום קולנוע', src_why_seeds: 'מעט מפיצים', src_why_year: 'שנה אחרת', src_why_episode: 'פרק אחר', src_why_pack: 'חבילת עונה',
+      src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים'},
     en: {src_title: 'Sources', src_play: '▶ Play', src_find: 'Looking for sources...', src_none: 'No source that a browser can play was found.',
@@ -455,6 +605,10 @@
       src_srcs: 'Sources:', src_all: 'All', src_order: 'Order', src_order_best: 'Best for my connection first', src_order_src: 'By source',
       src_bestlist: 'All sources · best for this connection first', src_smooth: 'Plays smoothly', src_net: 'Connection now: %s Mbit',
       src_autotest: 'Test the top links by itself on every search',
+      src_onlygood: 'Show only good links (the hidden ones are one click away)', src_hidden_n: 'Show hidden (%s)', src_hidden_less: 'Only good links', src_hidden_why: 'Hidden: %s',
+      src_yt_more: 'Show all of YouTube (%s)', src_yt_less: 'YouTube: top ones only', src_ph_next: 'The link led to a stand-in video of the add-on, not the film. Trying the next one...', src_ph_none: 'The link led to a stand-in video of the add-on, not the film, and there is no other good link.',
+      src_why_trailer: 'trailer', src_why_sample: 'sample', src_why_junk: 'extras', src_why_cam: 'cinema recording', src_why_seeds: 'few seeders', src_why_year: 'other year', src_why_episode: 'other episode', src_why_pack: 'season pack',
+      src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders'},
     ru: {src_title: 'Источники', src_play: '▶ Смотреть', src_find: 'Ищем источники...', src_none: 'Не найдено источника, который браузер может воспроизвести.',
@@ -474,6 +628,10 @@
       src_srcs: 'Источники:', src_all: 'Все', src_order: 'Порядок', src_order_best: 'Лучшее для моего соединения первым', src_order_src: 'По источникам',
       src_bestlist: 'Все источники · лучшее для этого соединения первым', src_smooth: 'Без остановок', src_net: 'Соединение сейчас: %s Мбит',
       src_autotest: 'Проверять лучшие ссылки при каждом поиске',
+      src_onlygood: 'Показывать только хорошие ссылки (скрытые — одним нажатием)', src_hidden_n: 'Показать скрытые (%s)', src_hidden_less: 'Только хорошие ссылки', src_hidden_why: 'Скрыто: %s',
+      src_yt_more: 'Показать весь YouTube (%s)', src_yt_less: 'YouTube: только лучшие', src_ph_next: 'Ссылка привела к видео-заглушке дополнения, а не к фильму. Пробуем следующую...', src_ph_none: 'Ссылка привела к видео-заглушке дополнения, а не к фильму, и другой хорошей ссылки нет.',
+      src_why_trailer: 'трейлер', src_why_sample: 'отрывок', src_why_junk: 'доп. материалы', src_why_cam: 'запись из кинозала', src_why_seeds: 'мало сидов', src_why_year: 'другой год', src_why_episode: 'другая серия', src_why_pack: 'сезон целиком',
+      src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды'},
   });
@@ -481,7 +639,7 @@
   const cfg = (k, d) => TN.settings.get('sources_' + k, d);
   const filters = () => ({minq: Number(cfg('minq', 0)) || 0, hideCam: cfg('hidecam', true) !== false, lang: cfg('lang', '') || TN.lang(),
     strictLang: cfg('langonly', false) === true, tgFirst: cfg('tgfirst', true) !== false, auto: cfg('auto', false) === true,
-    order: cfg('order', 'best') === 'src' ? 'src' : 'best', hidden: [].concat(cfg('hidden', []) || []).map(String), autoTest: cfg('autotest', true) !== false});
+    order: cfg('order', 'best') === 'src' ? 'src' : 'best', onlyGood: cfg('onlygood', true) !== false, ytAll: cfg('ytall', false) === true, hidden: [].concat(cfg('hidden', []) || []).map(String), autoTest: cfg('autotest', true) !== false});
 
   // ------------------------------------------------------------ registry and addon servers
   const extra = new Map();                       // name -> fn(req, {signal}) -> rows
@@ -555,6 +713,8 @@
   const safeMsg = (e) => String((e && (e.code || e.message)) || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
   function norm(r, g, label) {
     const row = Object.assign({group: g, from: label}, r);
+    // 6.7.2: a many-line title shows its first line (the file name); the rest stays for the checks
+    if (/\n/.test(String(r.label || ''))) { row.full = String(r.label); row.label = firstLine(r.label); }
     row.lang = Array.isArray(r.lang) ? r.lang.join(',') : String(r.lang || '');
     row.quality = +r.quality || quality(String(r.quality || '') + ' ' + String(r.label || ''));
     const yid = ytId(r.url);
@@ -663,21 +823,41 @@
     runtimeSec = (Number(out.req && out.req.runtime) || 0) * 60;
     const off = new Set(f.hidden.filter((g) => kinds.some((k) => k.name === g)));
     const use = off.size >= kinds.length ? gs : gs.filter((g) => !off.has(g));     // hiding all = showing all
+    // 6.7.2: "only good links" - each row says why it is not good (shown with "show hidden"); the reasons are counted
+    const why = {}, rdOn = rdConnected();
+    // like Kodi Finder.only_good: when every row would go, the list stays as it was (the reasons still show per row)
+    let loose = false;
+    const keepGood = (raw) => {
+      const kept = showAll ? raw : filterRows(raw, f);
+      return kept.filter((r) => {
+        const k = rowKey(r);
+        r.verified = mem.good(k); r.sick = health.rank(r.from);
+        r.why = judge(r, out.req, {rdOn, bad: (x) => mem.bad(rowKey(x))});
+        if (showAll || loose || !f.onlyGood || !r.why.length) return true;
+        r.why.forEach((w) => { why[w] = (why[w] || 0) + 1; });
+        return false;
+      });
+    };
+    if (!showAll && f.onlyGood && use.some((g) => filterRows(out.groups[g], f).length) &&
+        !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
+    for (const k of Object.keys(why)) delete why[k];
     if (f.order === 'best') {
-      for (const g of use) { const raw = out.groups[g], kept = showAll ? raw : filterRows(raw, f); hidden += raw.length - kept.length; all = all.concat(kept); }
+      for (const g of use) { const raw = out.groups[g], kept = keepGood(raw); hidden += raw.length - kept.length; all = all.concat(kept); }
       const d = dedup(bestRows(all, f.lang));
-      return {groups: d[0].length ? [{name: '_best', rows: d[0].slice(0, 60)}] : [], hidden, folded: d[1], kinds, off: [...off]};
+      const [rows, ytMore] = compactYt(d[0], f.ytAll);
+      return {groups: rows.length ? [{name: '_best', rows: rows.slice(0, 60)}] : [], hidden, why, ytMore, folded: d[1], kinds, off: [...off]};
     }
     for (const g of use) {
-      const raw = out.groups[g], kept = showAll ? raw : filterRows(raw, f);
+      const raw = out.groups[g], kept = keepGood(raw);
       hidden += raw.length - kept.length;
       kept.forEach((r) => rec(r, f.lang));
       all = all.concat(g === 'tgsearch' ? kept.slice().sort((a, b) => probeRank(a) - probeRank(b) || rec(b, f.lang) - rec(a, f.lang)) : sortRows(kept, f.lang));
     }
     const d = dedup(all);
+    const [rows, ytMore] = compactYt(d[0], f.ytAll);
     const by = {};
-    for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, folded: d[1], kinds, off: [...off]};
+    for (const r of rows) (by[r.group] = by[r.group] || []).push(r);
+    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, ytMore, folded: d[1], kinds, off: [...off]};
   }
   async function iaRows(q) {
     const docs = await TN.archive({q: q.original || q.title, rows: 8});
@@ -735,7 +915,7 @@
 
   // ------------------------------------------------------------ link test (Finder.probe): first bytes, speed, header
   const canType = (m) => { try { return !!document.createElement('video').canPlayType(m); } catch (e) { return false; } };
-  async function probeUrl(url, signal) {
+  async function probeUrl(url, signal, want) {
     const ctl = new AbortController();
     const to = setTimeout(() => ctl.abort(), 12000);
     if (signal) signal.addEventListener('abort', () => ctl.abort(), {once: true});
@@ -743,6 +923,10 @@
     try {
       const r = await fetch(url, {headers: {Range: 'bytes=0-131071'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
       if (!r.ok) return {ok: false, status: r.status};
+      // 6.7.2: an add-on's stand-in video (redirect to its own /videos/*.mp4, a few MB) is a failure
+      const cr = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''), total = cr ? +cr[1] : (r.status === 200 ? Number(r.headers.get('content-length')) || 0 : 0);
+      const ph = want == null || want < 0 ? '' : placeholderWhy({url, final: r.url || url, size: total, want});
+      if (ph) { try { r.body && r.body.cancel && r.body.cancel(); } catch (e) { /* done */ } return {ok: false, status: 0, why: ph}; }
       const reader = r.body && r.body.getReader ? r.body.getReader() : null;
       let buf = new Uint8Array(0);
       if (reader) {
@@ -775,8 +959,33 @@
         return {ok: true, mbit: p.mbit, sniff: sn, verdict: verdict(sn, canType)};
       } catch (e) { return e && e.code === 'TGPLAY_BUSY' ? {ok: null} : {ok: false, status: 0}; }
     }
-    if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal);
+    if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal, viaAddon(r) ? Number(r.size) || 0 : -1);
     return {ok: null};
+  }
+  // 6.7.2: just before a debrid / add-on link plays: where does it lead, and how big is it? (2 bytes, at most 6 s)
+  // -> {bad: 'placeholder'|'tiny'|'failed'} | {good: true} (a real 200/206, no placeholder) | {} (unknown: no CORS,
+  // a network error, the timeout, 403/5xx...). Only a good answer may be remembered as "known to play".
+  function preflightOutcome(status, why) {
+    if (status === 404 || status === 410 || status === 451) return {bad: 'failed'};
+    if (status !== 200 && status !== 206) return {};
+    return why ? {bad: why} : {good: true};
+  }
+  async function preflight(r) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const x = await fetch(r.url, {headers: {Range: 'bytes=0-1'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
+      try { x.body && x.body.cancel && x.body.cancel(); } catch (e) { /* done */ }
+      const cr = /\/(\d+)\s*$/.exec(x.headers.get('content-range') || ''), total = cr ? +cr[1] : (x.status === 200 ? Number(x.headers.get('content-length')) || 0 : 0);
+      const ok = x.status === 200 || x.status === 206;
+      return preflightOutcome(x.status, ok ? placeholderWhy({url: r.url, final: x.url || r.url, size: total, want: r.size}) : '');
+    } catch (e) { return {}; } finally { clearTimeout(to); }
+  }
+  const viaAddon = (r) => !!r.url && !r.tg && (r.group === 'addons' || r.group === 'rd' || r.status === 'cached' || r.status === 'rd');
+  const mem = linkMemory({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
+  const health = sourceHealth({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
+  function rdConnected() {
+    try { if (TN.get('rd_token', '') || TN.get('rd_auth', null)) return true; } catch (e) { /* no store */ }
+    return false;
   }
   const tgRef = (x) => (x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id});
 
@@ -820,6 +1029,7 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
+  const WHY_TEXT = {trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   function rowHtml(r) {
@@ -841,9 +1051,10 @@
       p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
       v && v.play === 'no' ? bd(t('src_nocodec'), 'warn') : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
       r.status === 'external' ? `<span>${esc(t('src_newtab'))}</span>` : '',
+      (r.why || []).map((w) => bd(t(WHY_TEXT[w] || 'src_why_failed'), 'warn')).join(''),
       `<span dir="auto">${esc(r.from || '')}</span>`,
     ].filter(Boolean).join('');
-    return `<b dir="auto">${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(ST[r.status] || 'src_direct'))}</span>` +
+    return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(ST[r.status] || 'src_direct'))}</span>` +
       `<span class="src_meta">${bits}</span>`;
   }
   const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.hash || r.open || r.ext);
@@ -886,8 +1097,26 @@
     // 6.7.1: the other copies of the same release (dedup alternates) first, then the next rows of the list
     const alts = (r.alts || []).filter(ok);
     const after = alts.concat(rest.filter((x) => (ctx.rows || []).indexOf(x) > at));
-    const alt = after.length ? () => play(after[0], q, {rows: ctx.rows, tries: (ctx.tries || 0) + 1, onPlay: ctx.onPlay, tried: [...tried], at}) : null;
+    // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
+    const fail = (why) => { mem.put(rowKey(r), false, why); health.note(r.from, false); r.probe = {ok: false, status: 0, why}; };
+    const next = after.length ? () => play(after[0], q, {rows: ctx.rows, tries: (ctx.tries || 0) + 1, onPlay: ctx.onPlay, tried: [...tried], at}) : null;
+    // only a real start failure (the player passes a reason: o.alt('failed')) counts against the link; "next link" on the
+    // codec / no-sound card or by hand, while the stream plays, is not a failure
+    const alt = next ? (why) => { if (typeof why === 'string' && why) fail(why); return next(); } : null;
     let url = r.url || '', mime = '';
+    if (url && viaAddon(r) && !mem.good(rowKey(r))) {
+      const pf = await preflight(r), ph = pf.bad;
+      if (ph) {
+        fail(ph);
+        const msg = t(next && (ctx.tries || 0) < 5 ? 'src_ph_next' : 'src_ph_none');
+        if (TN.toast) { try { TN.toast(msg); } catch (e) { /* no toast */ } }
+        if (next && (ctx.tries || 0) < 5) return next();
+        TN.modal(`<div class="src_box"><p class="msg" role="status">${esc(msg)}</p><div class="links" id="src_pha"></div></div>`);
+        const a = document.getElementById('src_pha'); if (a) a.append(TN.button('btn', t('src_back'), () => pick(q)));
+        return;
+      }
+      if (pf.good) { mem.put(rowKey(r), true); health.note(r.from, true); }
+    }
     if (r.hash && !url) {                         // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
@@ -902,7 +1131,7 @@
         say(t('src_rd_ready'));
       } catch (e) {
         if (e && e.code === 'closed') return;
-        if (alt && (ctx.tries || 0) < 3 && e && e.code !== 'needs_helper' && e.code !== 'no_token' && document.getElementById('src_rdm')) { say(t('src_next_try')); return alt(); }
+        if (alt && (ctx.tries || 0) < 5 && e && e.code !== 'needs_helper' && e.code !== 'no_token' && document.getElementById('src_rdm')) { say(t('src_next_try')); return alt(); }
         say(e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired') ? e.message : t('src_err') + ': ' + safeMsg(e));
         return;
       }
@@ -916,7 +1145,8 @@
       netBw: Number(TN.get('net_bw', 0)) || liveNet || 0,
       bitrate: Number(r.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(r.size) * 8 / (Number(q.runtime) * 60)) : 0,
       meta: Object.assign({}, q, {release: r.label, embeddedHe: !!(p.sniff && p.sniff.subs && p.sniff.he)}),
-      back: () => pick(q), alt, autoAlt: (r.status === 'cached' || r.status === 'rd' || !!r.hash) && (ctx.tries || 0) < 3,
+      // 6.7.2: any link that fails before it starts moves on to the next good one by itself (up to 5 tries)
+      back: () => pick(q), alt, autoAlt: !!alt && (ctx.tries || 0) < 5,
       next: q.type === 'tv' ? () => nextEpisode(q) : null,
       history: key ? {key, label: (q.title || '') + (q.type === 'tv' ? ' · ' + t('src_ep', q.season + 'x' + q.episode) : ''), thumb: q.poster || '',
         fanart: q.backdrop || '', plot: q.plot || '',
@@ -1023,7 +1253,7 @@
       try { p = await testRow(r, ctl.signal); } catch (e) { p = null; }
       testingKeys.delete(k); r.testing = false;
       if (!alive()) return;
-      if (p) { probes.set(k, p); links.put(k, p); r.probe = p; }
+      if (p) { probes.set(k, p); links.put(k, p); r.probe = p; if (p.ok === true || p.ok === false) health.note(r.from, p.ok === true); if (p.why) mem.put(k, false, p.why); }
       testN++;
       patch(r);
       if (testPg) testPg.set(testN, testOf);
@@ -1186,9 +1416,18 @@
         prog.append(s);
       }
       if (ar.hidden) {
-        const p = document.createElement('span'); p.textContent = ' ' + t('src_hidden', ar.hidden) + ' ';
-        p.append(TN.button('btn ghost', t('src_show_all'), () => { showAll = true; draw(out); }));
+        // 6.7.2: "show hidden (N)" with the reasons counted
+        const p = document.createElement('span');
+        const rs = Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]);
+        p.textContent = ' ' + (rs.length ? t('src_hidden_why', rs.join(' · ')) : t('src_hidden', ar.hidden)) + ' ';
+        p.append(TN.button('btn ghost', t('src_hidden_n', ar.hidden), () => { showAll = true; draw(out); }));
         prog.append(p);
+      } else if (showAll && filters().onlyGood) {
+        prog.append(TN.button('btn ghost', t('src_hidden_less'), () => { showAll = false; draw(out); }));
+      }
+      if (ar.ytMore || (filters().ytAll && shown.filter((r) => r.yt).length > 2)) {
+        const all = filters().ytAll;
+        prog.append(TN.button('btn ghost', all ? t('src_yt_less') : t('src_yt_more', ar.ytMore), () => { TN.settings.set('sources_ytall', !all); draw(out); }));
       }
       const eb = $('src_errs');
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
@@ -1228,6 +1467,7 @@
         `<label class="sw"><input type="checkbox" id="src_ft"${f.tgFirst ? ' checked' : ''}><span>${esc(t('src_tgfirst'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fa"${f.auto ? ' checked' : ''}><span>${esc(t('src_auto'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fx"${f.autoTest ? ' checked' : ''}><span>${esc(t('src_autotest'))}</span></label>` +
+        `<label class="sw"><input type="checkbox" id="src_fg"${f.onlyGood ? ' checked' : ''}><span>${esc(t('src_onlygood'))}</span></label>` +
         `<h4>${esc(t('src_addons'))}</h4><div id="src_al"></div>` +
         `<form class="links" id="src_af"><input id="src_ai" type="url" inputmode="url" dir="ltr" placeholder="https://.../manifest.json" aria-label="${esc(t('src_addon_url'))}">` +
         `<button class="btn" type="submit">${esc(t('src_add'))}</button></form><p class="hint" id="src_am" role="status"></p><div id="src_rd"></div>` +
@@ -1240,6 +1480,7 @@
       el.querySelector('#src_ft').onchange = (e) => set('tgfirst', !!e.target.checked);
       el.querySelector('#src_fa').onchange = (e) => set('auto', !!e.target.checked);
       el.querySelector('#src_fx').onchange = (e) => set('autotest', !!e.target.checked);
+      el.querySelector('#src_fg').onchange = (e) => set('onlygood', !!e.target.checked);
       const list = el.querySelector('#src_al');
       addons().forEach((b) => {
         const row = document.createElement('div');

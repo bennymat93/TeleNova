@@ -168,7 +168,7 @@
   }
   function grid(title, n) { return TN.section(title, n); }
   // 6.5.1: the app's own menu tile (a line icon of the sprite in a rounded tile), as on Home and the "more" page
-  function menuBox() { const g = document.createElement('div'); g.className = 'menu'; TN.view().append(g); return g; }
+  function menuBox() { const g = document.createElement('div'); g.className = 'list compact tglist'; TN.view().append(g); return g; }
   function tile(g, icon, label, href) {
     const a = document.createElement('a');
     a.className = 'tile'; a.href = href;

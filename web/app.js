@@ -1270,7 +1270,11 @@ const HOME = {
       try { epg = await provider('epg'); if (epg && typeof epg.ready === 'function') await epg.ready(); } catch (e) { epg = null; }
       list.forEach((c) => {
         const el = chCard(c);
-        try { const nn = epg && epg.nowNext && epg.nowNext(c); if (nn && nn.now && nn.now.title) el.querySelector('.s').textContent = nn.now.title; } catch (e) {}
+        try { const nn = epg && epg.nowNext && epg.nowNext(c); if (nn && nn.now && nn.now.title) {
+          const s = el.querySelector('.s'); s.textContent = nn.now.title; s.classList.add('np');
+          const span = nn.now.stop - nn.now.start;
+          if (!nn.now.own && span > 0) { const pct = Math.min(100, Math.max(0, (Date.now() - nn.now.start) / span * 100)); s.insertAdjacentHTML('afterend', `<div class="prog lprog"><i style="width:${pct.toFixed(0)}%"></i></div>`); }
+        } } catch (e) {}
         sc.append(el);
       });
     }});
@@ -1318,7 +1322,7 @@ const HOME = {
   mainmenu(root) {
     // (6.5.1: the first-run "All in one" button moved into the welcome card / the banner of pageHome - one call to action)
     const box = document.createElement('div');
-    box.className = 'menu mainmenu';
+    box.className = 'menu mainmenu compact';
     box.setAttribute('role', 'navigation');
     box.setAttribute('aria-label', N('home_mainmenu'));
     for (const key of ['movies', 'tv', 'live', 'radio', 'telegram', 'youtube', 'hub', 'favs', 'history', 'services', 'settings']) {
@@ -1615,7 +1619,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-6.7.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-6.7.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -1958,10 +1962,13 @@ const SET_TABS = ['general', 'playback', 'accounts', 'data', 'app'];
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
-  tabChips(SET_TABS.map((k) => [k, N('set_' + k)]), tab, '#/settings/');
+  const two = document.createElement('div');
+  two.className = 'settings-2col';
+  view.append(two);
+  two.append(tabChips(SET_TABS.map((k) => [k, N('set_' + k)]), tab, '#/settings/'));
   const group = document.createElement('div');
   group.className = 'setgroup';
-  view.append(group);
+  two.append(group);
   const list = (title) => { const h = document.createElement('h2'); h.textContent = title; const l = document.createElement('div'); l.className = 'setlist'; group.append(h, l); return l; };
   const note = (text) => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; group.append(p); };
   if (tab === 'general') {
@@ -2736,7 +2743,7 @@ if ('MutationObserver' in window) {
 // one under / beside the current item). Only the two groups' rectangles are read per key press.
 // A module that wants a key for itself listens on its own element (or in the capture phase) and calls
 // preventDefault(): the handler below then leaves the event alone.
-const GROUP_SEL = '.row,.grid,.chips,.hlist,.menu,.actions,.links,.seg,.rail,.tabs,.top,.pagehead,.sug,.popmenu,.dialog,.toasts,.radiobar,.setlist,.ulist,.banner,.pl-controls,.pl-row,.pl-panel,.pl_bar,.pl_menu,form';
+const GROUP_SEL = '.row,.grid,.chips,.hlist,.menu,.tglist,.actions,.links,.seg,.rail,.tabs,.top,.pagehead,.sug,.popmenu,.dialog,.toasts,.radiobar,.setlist,.ulist,.banner,.pl-controls,.pl-row,.pl-panel,.pl_bar,.pl_menu,form';
 const grpLast = new WeakMap();
 let lastContent = null;
 document.addEventListener('focusin', (e) => {
@@ -2762,7 +2769,7 @@ function move(dir) {
     let target = null;
     if (g.classList.contains('row')) {
       if (horiz) { const j = i + ((dir === 'left') === rtl ? 1 : -1); if (j >= 0 && j < items.length) target = items[j]; else if ((dir === 'left') === rtl) return true; }   // the end of a row: no wrap, nothing happens
-    } else if ((g.classList.contains('grid') || g.classList.contains('menu')) && items.length === g.children.length && items.length > 1) {
+    } else if ((g.classList.contains('grid') || g.classList.contains('menu') || g.classList.contains('tglist')) && items.length === g.children.length && items.length > 1) {
       const top0 = items[0].getBoundingClientRect().top;
       let cols = 1;
       while (cols < items.length && Math.abs(items[cols].getBoundingClientRect().top - top0) < 4) cols++;

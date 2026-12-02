@@ -227,7 +227,7 @@
     seen[k] = keys; TN.put('watch_seen', seen);
     box.insertAdjacentHTML('beforeend', `<h3>${esc(t('w_title'))}</h3>`);
     if (fresh.length) box.insertAdjacentHTML('beforeend', `<p class="tag w-pill">${esc(t('w_avail_new', found.filter((s) => fresh.includes(s.key)).map(svcName).join(', ')))}</p>`);
-    const row = document.createElement('div'); row.className = 'links';
+    const row = document.createElement('div'); row.className = 'links w-chips';
     for (const s of found) row.append(appButton(s, info.title));
     if (!found.length) box.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('w_none'))}</p>`);
     box.append(row);
@@ -245,7 +245,7 @@
     const group = (title, keyName, items, def) => {
       const p = document.createElement('div'); p.className = 'panel';
       p.innerHTML = `<h3>${esc(title)}</h3>`;
-      const row = document.createElement('div'); row.className = 'links'; p.append(row);   // .links = wrap + gap (phone/TV)
+      const row = document.createElement('div'); row.className = 'links w-chips'; p.append(row);   // .links = wrap + gap (phone/TV)
       for (const [k, label] of items) {
         const on = csv(S.get(keyName, def)).has(k);
         const b = TN.button('btn' + (on ? '' : ' ghost'), (on ? '✓ ' : '') + label, () => {
@@ -265,7 +265,7 @@
     // where a paid service opens (single synced string "netflix:tv;prime:phone")
     const hint = parseHint(S.get('paid_hint', ''));
     const hp = document.createElement('div'); hp.className = 'panel'; hp.innerHTML = `<h3>${esc(t('w_where'))}</h3>`;
-    const hrow = document.createElement('div'); hrow.className = 'links'; hp.append(hrow);
+    const hrow = document.createElement('div'); hrow.className = 'links w-chips'; hp.append(hrow);
     for (const s of (d.paid || []).filter((x) => csv(paidOn()).has(x.key))) {
       for (const where of ['tv', 'phone']) {
         const b = TN.button('btn' + (hint[s.key] === where ? '' : ' ghost'), s.name + ' · ' + t(where === 'tv' ? 'w_tv' : 'w_phone'), () => {
@@ -283,13 +283,14 @@
     let ch = []; try { ch = await (await fetch('channels_il.json')).json(); } catch (e) {}
     if (!ctx.current()) return;
     const il = document.createElement('div'); il.className = 'panel'; il.innerHTML = `<h3>${esc(t('w_il'))}</h3>`;
-    const links = document.createElement('div'); links.className = 'links';
+    const links = document.createElement('div'); links.className = 'links w-chips';
     for (const r of rankRows(ilLineup(d, ch))) {
       links.append(r.kind === 'app' ? appButton(r.svc, '') : TN.button('btn', '▶ ' + r.label, async () => { const p = await TN.provider('iptv').catch(() => null); if (p) p.openKey(r.ch); }));
     }
     il.append(links); view.append(il);
     const bc = document.createElement('div'); bc.className = 'panel'; bc.innerHTML = `<h3>${esc(t('w_bc'))}</h3>`;
-    for (const b of d.bc_vod || []) { const a = document.createElement('a'); a.className = 'btn ghost'; a.target = '_blank'; a.rel = 'noopener'; a.href = b.web; a.textContent = b.name + ' ' + t('w_bcsite'); bc.append(a); }
+    const bcr = document.createElement('div'); bcr.className = 'links w-chips'; bc.append(bcr);
+    for (const b of d.bc_vod || []) { const a = document.createElement('a'); a.className = 'btn ghost'; a.target = '_blank'; a.rel = 'noopener'; a.href = b.web; a.textContent = b.name + ' ' + t('w_bcsite'); bcr.append(a); }
     view.append(bc);
     if (TN.hasTmdbKey && TN.hasTmdbKey()) attribution(view);
   }

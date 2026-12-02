@@ -40,7 +40,7 @@
     <setting id="sync_step" type="number" default="0.5" visible="false"/>
     <setting id="gemini_key" label="Gemini API key (optional)" type="text" option="hidden" default=""/>
     <setting id="claude_key" label="Claude API key (optional)" type="text" option="hidden" default=""/>
-    <setting id="claude_model" label="Claude model" type="labelenum" values="claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="claude-opus-5-5"/>
+    <setting id="claude_model" label="Claude model" type="labelenum" values="auto|claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="auto"/>
     <setting id="ai_provider" label="AI provider (auto = Gemini first, the other one when it fails)" type="labelenum" values="auto|gemini|claude" default="auto"/>
   </category>
   <category label="Sources">

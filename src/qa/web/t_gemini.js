@@ -145,9 +145,39 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; AI.reset(); };
   await AI.translateLines(['a'], 'he');
   const s = U.summary();
   assert.strictEqual(s.tokens, 1002000);
-  assert.ok(Math.abs(s.usd - (1000 * 1 + 1000000 * 0.1 + 1000 * 5) / 1e6) < 1e-9, 'usd ' + s.usd);
+  assert.ok(Math.abs(s.usd - (1000 * 0.1 + 1000000 * 0.1 * 0.1 + 1000 * 0.5) / 1e6) < 1e-9, 'usd ' + s.usd);
   assert.ok(s.cacheHit > 0.99);
   ok('usage meter: tokens, cache hit and an estimated cost per month');
+  // ---- 6.7.2: budget cap (off by default; 80% -> fast, 100% -> no Claude)
+  assert.strictEqual(U.budgetState(''), 'ok');
+  assert.strictEqual(U.budgetState(0.012), 'fast');
+  assert.strictEqual(U.budgetState(0.01), 'free');
+  reset({claude_key: FAKE_C, claude_model: 'claude-opus-5-5', ai_budget: '0.01'});
+  let nCalls = 0; handler = () => { nCalls++; return J({content: [{type: 'text', text: '1|x'}], stop_reason: 'end_turn'}); };
+  await assert.rejects(AI.text({system: 's', user: 'u'}), (e) => e.code === 'budget');
+  assert.strictEqual(nCalls, 0);
+  reset({claude_key: FAKE_C, claude_model: 'claude-opus-5-5', ai_budget: '0.012'});
+  assert.strictEqual(AI.claudeBody(Object.assign({}, {fast: true})).model, 'claude-haiku-5-5');
+  U.reset();
+  ok('budget cap: 80% the fast model, 100% no paid AI');
+  // ---- 6.7.2: streamed reply -> lines as they arrive
+  {
+    const enc = new TextEncoder();
+    const ev = (o) => 'event: x\ndata: ' + JSON.stringify(o) + '\n\n';
+    const parts = [ev({type: 'message_start', message: {model: 'claude-haiku-5-5', usage: {input_tokens: 5}}}),
+      ev({type: 'content_block_delta', delta: {type: 'text_delta', text: '1|one\n2|tw'}}),
+      ev({type: 'content_block_delta', delta: {type: 'text_delta', text: 'o\n'}}),
+      ev({type: 'message_delta', delta: {stop_reason: 'end_turn'}, usage: {output_tokens: 3}})];
+    let n = 0;
+    const reader = {read: async () => (n < parts.length ? {value: enc.encode(parts[n++]), done: false} : {done: true})};
+    const seen = [];
+    const j = await AI.claudeSse(reader, (t) => seen.push(t));
+    assert.strictEqual(AI.claudeText(j), '1|one\n2|two\n');
+    assert.strictEqual(j.stop_reason, 'end_turn');
+    assert.strictEqual(j.usage.output_tokens, 3);
+    assert.strictEqual(seen.length, 2);
+  }
+  ok('SSE stream: text_delta collected, usage and stop reason kept');
 
   // ---- model list file matches the built-in lists
   const j = require(path.join(WEB, 'data', 'ai_models.json'));

@@ -99,6 +99,7 @@ Done: sync phase 2 (clock-skew fix via the Telegram server offset, keyed list me
 
 ## Next
 
+6.7.2 (02/12): a. RD placeholder detection + good/bad link memory (web + telescope); b. "only good links" + "show hidden (N)" with reasons, source health, compact YouTube; c. UI part 2 partial (home chips, live now-playing, 2-col settings); d. Claude streaming, seek abort, adaptive fast model, pool of 2, shared /cache, budget cap, auto model in Kodi. Left: see HANDOFF open tasks a-d notes (live checks, hero/radio/TV UI, PC server side); e (QA + app builds) and f (Partner, parked) open.
 6.7.1 (02/12, interim): AI shared modules + auto model, search pipeline rewrite, UI redesign part 1. Open, in order (details + files in src/HANDOFF.md "open tasks"):
 a. Real-Debrid placeholder videos: detect before play, RD-cached rows by default, auto-failover, remember bad links (web sources.js/player.js, Kodi sources.py/player).
 b. Result quality: "only good links" + "show hidden (N)" with reasons, per-source health, verified-first ranking, YouTube compact group. No default torrent indexers.

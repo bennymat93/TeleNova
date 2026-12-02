@@ -164,6 +164,51 @@ SPEED_SAMPLE_MIN = 512 * 1024  # 3.3: a smaller sample says nothing about throug
 CHIKO_TAG = re.compile(u"\u05e6['\u05f3\u2019`]?\u05d9\u05e7\u05d5|chiko|chico", re.I)   # צ'יקו / ציקו
 
 
+# 6.7.2: "only good links" - why a row is left out of the list (the same rules as web/sources.js judge()):
+# a trailer / sample / extras, under 3 seeders, another year or episode, a season pack for an episode (Real-Debrid
+# rows; Telegram rows are matched by matcher.py), a torrent Real-Debrid has not got ready, a link remembered as bad.
+JUNK = ((re.compile(u'\\b(trailer|teaser|promo|first look|tv spot)\\b|טריילר|трейлер', re.I | re.U), 'trailer'),
+        (re.compile(r'\bsample\b', re.I), 'sample'),
+        (re.compile(r'\b(featurette|behind the scenes|making of|bloopers?|extras?|bonus|soundtrack|reaction|review|interview)\b', re.I), 'junk'))
+SEEDS = re.compile(u'\U0001f464\\s*(\\d+)')
+SE = re.compile(r'\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b', re.I)
+PACK = re.compile(r'\b(s\d{1,2}(?![ ._-]?e\d)|season[ ._-]?\d+|complete)\b', re.I)
+YEARS = re.compile(r'(?<![0-9])((?:19|20)\d\d)(?![0-9])')
+
+
+def quality_reasons(c, t, rd_on=True):
+    """[] = a good row; else the reasons (trailer, sample, junk, seeds, year, episode, pack, notcached, needrd)."""
+    name = u'%s %s' % (c.get('file') or '', (c.get('caption') or '').split('\n')[0])
+    why = []
+    for rx, w in JUNK:
+        if rx.search(name):
+            why.append(w)
+            break
+    if (c.get('backend') or '') != 'rd':
+        return why
+    m = SEEDS.search(c.get('caption') or '')
+    if m and int(m.group(1)) < 3 and not c.get('rd_cached'):
+        why.append('seeds')
+    fname = c.get('file') or ''
+    if t.get('kind') == 'episode' and t.get('season') is not None and t.get('episode') is not None:
+        m = SE.search(fname)
+        if m:
+            se = (int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4)))
+            if se != (int(t['season']), int(t['episode'])):
+                why.append('episode')
+        elif PACK.search(fname) and ((c.get('rd') or {}).get('idx') is None):
+            why.append('pack')
+    elif t.get('year'):
+        ys = [int(y) for y in YEARS.findall(fname)]
+        if ys and not any(abs(y - int(t['year'])) <= 1 for y in ys):
+            why.append('year')
+    if not rd_on:
+        why.append('needrd')
+    elif c.get('rd_cached') is not True and not c.get('url'):
+        why.append('notcached')
+    return why
+
+
 class Finder(object):
     _reduced = False              # 3.3: True on the clone that runs a search with per-request (reduced) options
 
@@ -1039,6 +1084,7 @@ class Finder(object):
         min_q = int(self.s.get('min_quality', 0))
         if min_q:
             accepted = [c for c in accepted if (c['parsed']['quality'] or 0) >= min_q or not c['parsed']['quality']]
+        accepted = self.only_good(accepted, t, job)
         if wiz_fut is not None and accepted:
             try:
                 self._mark_synced(accepted, wiz_fut.result(timeout=1.5))
@@ -1998,6 +2044,28 @@ class Finder(object):
                         mirrors.append(m)
             out.append(best)
         return out, folded
+
+    def only_good(self, cands, t, job=None):
+        """6.7.2: the rows quality_reasons() finds nothing against, plus the count of the others by reason in
+        job.stats['hidden'] (setting only_good, on by default). When every row would go, the list stays as it was."""
+        if not self.s.get('only_good', True):
+            return cands
+        rd_on = bool(self.rd and self.rd.enabled)
+        kept, why = [], {}
+        for c in cands:
+            r = quality_reasons(c, t, rd_on)
+            c['why'] = r
+            if r:
+                for w in r:
+                    why[w] = why.get(w, 0) + 1
+            else:
+                kept.append(c)
+        if not kept:
+            return cands
+        if why and job is not None:
+            job.stats = dict(job.stats or {}, hidden=why)
+            self.log('%d row(s) hidden as not good: %s' % (len(cands) - len(kept), why))
+        return kept
 
     def partial_rows(self, cands):
         """6.7.1: the rows as listed, before the link test, without touching the candidates themselves (union_dedup

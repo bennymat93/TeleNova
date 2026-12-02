@@ -26,6 +26,47 @@ TRACKERS = ('udp://tracker.opentrackr.org:1337/announce', 'udp://open.stealth.si
             'udp://tracker.torrent.eu.org:451/announce')
 
 
+# 6.7.2: some Stremio add-ons answer a dead or not-ready debrid link with a short video of their own ("File was
+# removed from debrid service due to copyright infringement", "Torrent is being downloaded..."): a redirect to
+# /videos/*.mp4 on the add-on's host, a few MB. Such a link is a failure, not a film (the same rule as web/sources.js).
+DEBRID_HOST = re.compile(r'(^|\.)(real-debrid\.com|rdeb\.io|rdb\.so|alldebrid\.com|debrid\.it|premiumize\.me|torbox\.app|'
+                         r'tb-cdn\.st|debrid-link\.(fr|com)|offcloud\.com|easydebrid\.com)$', re.I)
+PH_WORDS = re.compile(r'(infring|copyright|dmca|removed|being[_-]?downloaded|downloading|caching|not[_-]?cached|failed|'
+                      r'error|unavailable|not[_-]?found|expired|limit|placeholder|no[_-]?results?|wait)', re.I)
+MB = 1048576
+
+
+def _host_path(url):
+    try:
+        from urllib.parse import urlsplit, unquote
+        u = urlsplit(url or '')
+        return (u.hostname or '').lower(), unquote(u.path or '').lower()
+    except ValueError:
+        return '', ''
+
+
+def placeholder_why(asked, final=None, size=0, want=0):
+    """'' (fine / not known) | 'placeholder' | 'tiny'. asked = the add-on's link, final = where it led, size = the
+    real bytes (0 = unknown), want = the size the list promised (0 = unknown)"""
+    host, path = _host_path(final or asked)
+    org, _ = _host_path(asked)
+    if not host:
+        return ''
+    debrid = bool(DEBRID_HOST.search(host))
+    # 6.7.2: "led back to the add-on's own host" only counts for a real redirect (final given and != asked);
+    # with no redirect host == org always, which wrongly flagged a direct .../video/<film>.mp4 link
+    redirected = bool(final) and final != asked
+    if not debrid and re.search(r'/videos?/[^/]+\.(mp4|mkv|webm|m4v)$', path) and (
+            PH_WORDS.search(path) or (redirected and org == host)):
+        return 'placeholder'
+    if not debrid and re.search(r'(infring|copyright|dmca|being[_-]?downloaded)', path):
+        return 'placeholder'
+    size, want = int(size or 0), int(want or 0)
+    if 0 < size < 25 * MB and (want > 200 * MB or (not debrid and final and host != org and size < 8 * MB)):
+        return 'tiny'
+    return ''
+
+
 class RDError(Exception):
     pass
 
@@ -263,7 +304,7 @@ class RealDebrid(object):
     # Real-Debrid refuses some files it holds ("infringing_file") and an index sometimes lists a torrent that is not
     # there any more. Such a link failed at play time and was offered again in the next search. It is remembered:
     # a refusal for 30 days, "not there" for 6 hours.
-    DEAD_REFUSED, DEAD_GONE = 30 * 86400, 6 * 3600
+    DEAD_REFUSED, DEAD_GONE, DEAD_PLACEHOLDER = 30 * 86400, 6 * 3600, 3 * 86400
 
     def _dead_load(self):
         if getattr(self, '_dead', None) is None:
@@ -329,6 +370,8 @@ class RealDebrid(object):
         m = (message or '').lower()
         if 'infring' in m or 'virus' in m:
             return RealDebrid.DEAD_REFUSED
+        if 'placeholder' in m:                    # 6.7.2: the add-on's stand-in video, remembered 3 days
+            return RealDebrid.DEAD_PLACEHOLDER
         if any(x in m for x in ('not cached', 'no video in torrent', 'empty torrent', 'link refused', 'magnet_error',
                                 'no link', 'unavailable_file', 'hoster_unavailable')):
             return RealDebrid.DEAD_GONE
@@ -345,6 +388,18 @@ class RealDebrid(object):
                 self.log('rd: link remembered as unplayable for %d h: %s' % (keep // 3600, str(exc)[:40]))
             raise
 
+    def _tiny(self, url, loc, cand, headers=None):
+        """6.7.2: the file the link leads to is a few MB where a film was promised (a stand-in video). Asked with
+        one HEAD (4 s); no answer = not known = fine."""
+        try:
+            if headers is None:
+                h = self.http.head(loc, allow_redirects=True, timeout=4)
+                headers, loc = h.headers, getattr(h, 'url', None) or loc
+            size = int((headers or {}).get('Content-Length') or 0)
+        except Exception:
+            return False
+        return bool(placeholder_why(url, loc, size, cand.get('size') or 0))
+
     def _resolve(self, cand, want=None, wait=8.0):
         ref = cand.get('rd') or {}
         url = cand.get('url')
@@ -355,11 +410,18 @@ class RealDebrid(object):
             except requests.RequestException as exc:
                 raise RDError('network: %s' % type(exc).__name__)
             loc = r.headers.get('Location') or ''
+            # 6.7.2: a redirect to the add-on's own stand-in video is a failure (the caller tries the next link)
+            if loc.startswith('http') and placeholder_why(url, loc):
+                raise RDError('placeholder video (%s)' % ('infringing' if 'infring' in loc.lower() else 'add-on'))
             if r.status_code in (301, 302, 303, 307, 308) and loc.startswith('http') and 'failed' not in loc.lower():
+                if self._tiny(url, loc, cand):
+                    raise RDError('placeholder video (tiny file)')
                 return loc
             if 'infring' in loc.lower():
                 raise RDError('infringing_file')
             if r.status_code in (200, 206):
+                if self._tiny(url, None, cand, r.headers):
+                    raise RDError('placeholder video (tiny file)')
                 return url
             if r.status_code == 429 or r.status_code >= 500:     # 6.1.7: busy for a moment - not a dead link
                 raise RDError('network: http %d' % r.status_code)

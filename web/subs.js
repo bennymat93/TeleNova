@@ -359,29 +359,83 @@
     const T = await srt();
     const cues = typeof input === 'string' ? T.parse(input) : input;
     const lang = toLang || appLang();
-    const out = [];
-    const CHUNK = 40;
-    const ctx = aiContext(opts);
-    for (let i = 0; i < cues.length; i += CHUNK) {
-      const part = cues.slice(i, i + CHUNK);
-      const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict, whole: true,
-        context: ctx || undefined, onProvider: opts.onProvider});
-      part.forEach((c, k) => out.push({start: c.start, end: c.end, text: T.cleanText(String(tr[k] || ''))}));
-      if (opts.onProgress) opts.onProgress(Math.round(Math.min(1, (i + CHUNK) / cues.length) * 100));
+    // 6.7.2: the shared PC cache first; then batches of 40 with two in flight (a pool of 2), in file order
+    const texts = cues.map((c) => c.text);
+    const key = opts.noShared ? '' : await S._cacheKey(texts, lang).catch(() => '');
+    const hit = key ? await sharedCache('GET', key) : null;
+    if (hit && hit.length === cues.length) {
+      if (opts.onProgress) opts.onProgress(100);
+      return T.toVtt(cues.map((c, k) => ({start: c.start, end: c.end, text: T.cleanText(String(hit[k] || ''))})));
     }
-    return T.toVtt(out);
+    const res = new Array(cues.length);
+    const CHUNK = 40, POOL = opts.pool || 2;
+    const ctx = aiContext(opts);
+    let next = 0, doneN = 0, allAi = true;              // false once any chunk was filled by gtx or kept untranslated
+    const onProvider = (p, m, full) => {
+      if (full !== true || p === 'gtx') allAi = false;
+      if (opts.onProvider) { try { opts.onProvider(p, m, full); } catch (e) { /* the caller's display */ } }
+    };
+    const worker = async () => {
+      while (next < cues.length) {
+        const i = next; next += CHUNK;
+        const part = cues.slice(i, i + CHUNK);
+        const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict, whole: true,
+          context: ctx || undefined, onProvider});
+        part.forEach((c, k) => { res[i + k] = String(tr[k] || ''); });
+        doneN += part.length;
+        if (opts.onProgress) opts.onProgress(Math.round(Math.min(1, doneN / cues.length) * 100));
+      }
+    };
+    await Promise.all(Array.from({length: Math.max(1, Math.min(POOL, Math.ceil(cues.length / CHUNK)))}, worker));
+    // only a file the AI translated in full goes into the shared cache (Kodi mtrans: ai == len(norm)); a gtx or untranslated
+    // fallback would be served to every device as a hit until PROMPT_VER changes
+    if (key && allAi) sharedCache('PUT', key, res);            // not awaited: the viewer does not wait for it
+    return T.toVtt(cues.map((c, k) => ({start: c.start, end: c.end, text: T.cleanText(res[k] || '')})));
   };
+  // 6.7.2: the shared translation cache on the owner's PC server (GET/PUT /cache/<key>), the same key as Kodi mtrans:
+  // <sha256 of the lines (\n -> space, trimmed) joined by \n, 32 hex>-<lang, he = iw>-<PROMPT_VER>. Best effort only.
+  S._cacheKey = async function (lines, lang) {
+    const C = G.crypto && G.crypto.subtle;
+    if (!C || !G.TextEncoder) return '';
+    const norm = lines.map((x) => String(x || '').replace(/\n/g, ' ').trim()).join('\n');
+    const h = Array.from(new Uint8Array(await C.digest('SHA-256', new G.TextEncoder().encode(norm))))
+      .map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const l = String(lang || 'iw').toLowerCase() === 'he' ? 'iw' : String(lang || 'iw').toLowerCase().slice(0, 3);
+    const v = (AI() && AI().PROMPT_VER) || '';
+    return v ? h + '-' + l + '-' + v : '';
+  };
+  async function sharedCache(method, key, lines) {
+    if (!key) return null;
+    try {
+      const srv = await srvLookup(false);
+      if (!srv || !srv.url) return null;
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000);
+      const headers = Object.assign({}, srv.token ? {'X-BN-Token': srv.token} : {}, method === 'PUT' ? {'Content-Type': 'application/json'} : {});
+      const r = await fetch(srv.url + '/cache/' + key, {method, headers, signal: ctl.signal, credentials: 'omit', cache: 'no-store',
+        body: method === 'PUT' ? JSON.stringify({lines}) : undefined});
+      clearTimeout(tm);
+      if (method !== 'GET' || !r.ok) return null;
+      const j = await r.json();
+      return j && Array.isArray(j.lines) ? j.lines : null;
+    } catch (e) { return null; }
+  }
+  S._sharedCache = sharedCache;
   // The scheduler of the real-time translation, without the DOM (t_srt.js drives it):
   //   o = {cues: [{start, end, text}], now() -> playback seconds, translate(lines, {fast}) -> Promise<[string]>,
   //        add(i, text), done: {index: text} (the device cache), window = 180, first = 60, big = 40, busy = 2,
   //        slowMs = 6000 (a slower first batch -> the fast model for prefetch while the lead is under 90 s), clock() -> ms}
+  //   6.7.2: translate(lines, {fast, first, signal, onLine(k, text)}) - signal: each batch has its own AbortController,
+  //   aborted when a seek leaves the batch outside the new window; onLine (the first batch only): lines as they stream in;
+  //   adaptive: the measured ms per line of the normal batches -> the fast model when a big batch would not finish
+  //   in half of the current lead
   //   -> {tick(), seek(), stop(), done, firstDone: Promise<boolean>, stats: {calls: [{from, n, fast}]}}
   S._liveCore = function (o) {
     const cues = o.cues || [], WIN = o.window || 180, FIRST = o.first || 60, BIG = o.big || 40, MAXBUSY = o.busy || 2;
     const clock = o.clock || (() => Date.now());
     const done = Object.assign({}, o.done || {}), inflight = new Set();
     const stats = {calls: []};
-    let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false, urgent = false;
+    let busy = 0, stopped = false, firstSent = false, firstOk = false, slow = false, urgent = false, msLine = 0;
+    const flights = new Set();                       // {idx, ctl} of the batches in flight
     let firstResolve;
     const firstDone = new Promise((r) => { firstResolve = r; });
     const idxAt = (p) => { let i = 0; while (i < cues.length && cues[i].end < p) i++; return i; };
@@ -396,7 +450,8 @@
       const lim = first ? 20 : BIG, until = first ? Math.max(p, cues[i].start) + FIRST : p + WIN;
       const idx = [];
       for (let j = i; j < cues.length && idx.length < lim && pending(j) && cues[j].start <= until; j++) idx.push(j);
-      return {idx, fast: first || (slow && lead(p) < 90), first};
+      const ld = lead(p), tooSlow = msLine > 0 && ld !== Infinity && msLine * idx.length > ld * 500;   // 6.7.2: adaptive
+      return {idx, fast: first || (slow && ld < 90) || tooSlow, first};
     }
     function pump() {
       while (!stopped && (busy < MAXBUSY || (urgent && busy < MAXBUSY + 1))) {
@@ -408,22 +463,50 @@
         busy++;
         const t0 = clock();
         stats.calls.push({from: b.idx[0], n: b.idx.length, fast: b.fast});
-        Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast, first: b.first})).then((tr) => {
-          if (stopped) return;
-          b.idx.forEach((i, k) => { const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text; done[i] = x; if (o.add) o.add(i, x); });
+        const fl = {idx: b.idx, ctl: typeof AbortController === 'function' ? new AbortController() : null};
+        flights.add(fl);
+        const early = {};                              // lines shown while the first batch streams
+        const onLine = b.first ? (k, x) => {
+          const i = b.idx[k];
+          if (stopped || (fl.ctl && fl.ctl.signal.aborted) || i == null || done[i] != null || early[i] != null) return;
+          early[i] = x;
+          if (o.add) o.add(i, x);
+        } : undefined;
+        Promise.resolve().then(() => o.translate(b.idx.map((i) => cues[i].text), {fast: b.fast, first: b.first,
+          signal: fl.ctl ? fl.ctl.signal : undefined, onLine})).then((tr) => {
+          if (stopped || (fl.ctl && fl.ctl.signal.aborted)) return;
+          b.idx.forEach((i, k) => {
+            const x = tr && tr[k] != null ? String(tr[k]) : cues[i].text;
+            done[i] = x;
+            if (o.add && early[i] !== x) o.add(i, x, early[i] != null);   // third arg: replaces a streamed line
+          });
+          if (!b.fast && b.idx.length) { const m = (clock() - t0) / b.idx.length; msLine = msLine ? (msLine + m) / 2 : m; }
           if (b.first && !firstOk) { firstOk = true; if (clock() - t0 > (o.slowMs || 6000)) slow = true; firstResolve(true); }
         }, (e) => {
-          if (stopped) return;
+          if (stopped || (fl.ctl && fl.ctl.signal.aborted)) { if (b.first) firstSent = false; return; }   // aborted by a seek
           if (b.first) firstSent = false;            // the next pick is a small fast one again
           if (o.onError) o.onError(e);
           if (e && (e.code === 'nokey' || e.code === 'badkey')) { stopped = true; firstResolve(false); }
-        }).then(() => { b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
+        }).then(() => { flights.delete(fl); b.idx.forEach((i) => inflight.delete(i)); busy--; pump(); });
       }
     }
     // 6.7.1: a seek makes the next batch a small urgent one again (the fast model, the first line in seconds)
     // whatever is still in flight; that one batch may go one over MAXBUSY so it does not wait behind the old ones
-    const seek = () => { if (firstOk) { firstSent = false; urgent = true; } pump(); };
-    return {tick: pump, seek, stop() { stopped = true; }, done, firstDone, stats, get busy() { return busy; }};
+    // 6.7.2: batches wholly outside the new window are aborted at once (their lines are asked again when needed)
+    const seek = () => {
+      const p = Math.max(0, Number(o.now()) || 0);
+      for (const fl of flights) {
+        const a = cues[fl.idx[0]], z = cues[fl.idx[fl.idx.length - 1]];
+        if (fl.ctl && !fl.ctl.signal.aborted && a && z && (z.end < p || a.start > p + WIN)) {
+          fl.ctl.abort();
+          stats.aborted = (stats.aborted || 0) + 1;
+        }
+      }
+      if (firstOk) { firstSent = false; urgent = true; }
+      pump();
+    };
+    const stop = () => { stopped = true; for (const fl of flights) if (fl.ctl) fl.ctl.abort(); };
+    return {tick: pump, seek, stop, done, firstDone, stats, get busy() { return busy; }, get msPerLine() { return msLine; }};
   };
   // the real-time translation on a <video>: an empty track at once, the lines added as each batch returns.
   // input = SRT / VTT text or cues. opts = {key (the video), label, say(text)} -> {stop(), track, first, core}
@@ -443,12 +526,18 @@
     let saveT = 0, core = null;
     const save = () => { if (!opts.key || !core) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(id, JSON.stringify(core.done)); } catch (e) { /* full */ } }, 1500); };
     const C = G.VTTCue || G.TextTrackCue;
-    const add = (i, text) => {
+    const shown = {};                                   // 6.7.2: index -> the cue on the track (a streamed line is replaced)
+    const add = (i, text, replace) => {
       if (!st || state.get(video) !== st) return;
       const c = cues[i], off = st.offset || 0;
       try {
+        if (shown[i]) {                                 // any older cue for this line (a failed / aborted streamed flight too)
+          try { st.track.removeCue(shown[i]); } catch (e) { /* already gone */ }
+          if (st.cues) st.cues = st.cues.filter((x) => x.cue !== shown[i]);
+        }
         const q = new C(Math.max(0, c.start + off), Math.max(0.01, c.end + off), T.cleanText(text));
         st.track.addCue(q);
+        shown[i] = q;
         if (st.cues) st.cues.push({cue: q, start: c.start, end: c.end});
       } catch (e) { /* a cue the browser refuses */ }
       save();
@@ -456,7 +545,7 @@
     const say = (e) => { if (opts.say) { try { opts.say(AI().explain(e)); } catch (e2) { /* the player is gone */ } } };
     const ctx = aiContext(opts);
     core = S._liveCore({cues, done: cached, now: () => video.currentTime || 0, add, onError: say,
-      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say,
+      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say, signal: f.signal, onLine: f.onLine,
         context: ctx || undefined, onProvider: opts.onProvider})});
     for (const k of Object.keys(cached)) add(Number(k), cached[k]);
     const onTime = () => core.tick(), onSeek = () => core.seek();

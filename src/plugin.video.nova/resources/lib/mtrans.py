@@ -100,6 +100,46 @@ def use_claude(key, model='', provider='claude', have_gemini=False):
     return CLAUDE[0]
 
 
+SHARED = [None]              # 6.7.2: base address of the PC subtitle server's shared translation cache (None = off)
+
+
+def use_shared_cache(base):
+    """6.7.2: the PC server's /cache (http://PC:8765) - asked before any AI call, filled after one. '' = off."""
+    SHARED[0] = (base or '').strip().rstrip('/') or None
+    return SHARED[0]
+
+
+def _prompt_ver():
+    try:
+        from . import airules
+    except ImportError:
+        import airules
+    return airules.PROMPT_VER
+
+
+def cache_key(lines, dst):
+    """<sha256 of the normalised lines joined by \n, 32 hex>-<lang>-<PROMPT_VER>: the same key web/subs.js builds"""
+    import hashlib
+    h = hashlib.sha256('\n'.join(lines).encode('utf-8')).hexdigest()[:32]
+    return '%s-%s-%s' % (h, (dst or 'iw').lower()[:3], _prompt_ver())
+
+
+def _cache_get(key, n):
+    try:
+        r = requests.get('%s/cache/%s' % (SHARED[0], key), timeout=4)
+        got = r.json().get('lines') if r.status_code == 200 else None
+        return got if isinstance(got, list) and len(got) == n else None
+    except Exception:
+        return None
+
+
+def _cache_put(key, lines):
+    try:
+        requests.put('%s/cache/%s' % (SHARED[0], key), json={'lines': lines}, timeout=4)
+    except Exception:
+        pass
+
+
 def use_context(ctx):
     """the aictx.Context of the title (None = no context); Claude reads it and adds each finished batch"""
     CONTEXT[0] = ctx
@@ -146,8 +186,17 @@ def translate(lines, src='auto', dst='iw', stats=None, deadline=None, claude=Non
     """lines -> translated lines (same length). stats counts which engine did how many lines."""
     if requests is None:
         raise RuntimeError('requests is not available')
-    out, dead = [], set()
-    for batch in _batches([l.replace('\n', ' ').strip() for l in lines]):
+    norm = [l.replace('\n', ' ').strip() for l in lines]
+    c = claude or CLAUDE[0]
+    key = cache_key(norm, dst) if SHARED[0] and norm and c is not None and c.enabled else None
+    if key:                                              # 6.7.2: the PC server's shared cache before any AI call
+        hit = _cache_get(key, len(norm))
+        if hit is not None:
+            if stats is not None:
+                stats['cache'] = stats.get('cache', 0) + len(hit)
+            return hit
+    out, dead, ai = [], set(), 0
+    for batch in _batches(norm):
         res = None
         for name, fn in engines(claude):
             if name in dead or (deadline and time.time() > deadline and name not in ('google', 'claude')):
@@ -158,6 +207,7 @@ def translate(lines, src='auto', dst='iw', stats=None, deadline=None, claude=Non
                     res = r
                     if stats is not None:
                         stats[name] = stats.get(name, 0) + len(batch)
+                    ai += len(batch) if name == 'claude' else 0
                     break
             except Exception as exc:
                 if _fatal(name, exc):
@@ -167,6 +217,8 @@ def translate(lines, src='auto', dst='iw', stats=None, deadline=None, claude=Non
             if stats is not None:
                 stats['untranslated'] = stats.get('untranslated', 0) + len(batch)
         out.extend(res)
+    if key and ai == len(norm):                          # only a full AI translation is worth sharing
+        _cache_put(key, out)
     return out
 
 
