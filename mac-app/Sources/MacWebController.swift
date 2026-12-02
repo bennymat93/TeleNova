@@ -46,6 +46,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         }
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "telenova")
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: cfg)
+        AdBlock.install(on: webView)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true      // two-finger swipe = the page's own back

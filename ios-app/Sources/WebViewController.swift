@@ -75,6 +75,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "telenova")
 
         webView = WKWebView(frame: view.bounds, configuration: cfg)
+        AdBlock.install(on: webView)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.uiDelegate = self
