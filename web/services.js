@@ -7,6 +7,7 @@
 //   Gemini             TN.settings 'gemini_key'       (ai.js reads it for catalog.js / tgsearch.js / subs.js)
 //   Claude             TN.settings 'claude_key', 'claude_model', 'ai_provider' (6.7, ai.js; same treatment as Gemini)
 //   YouTube            TN.settings 'yt_key'           (yt.js)
+//   Dailymotion        TN.settings 'dm_player_id'     (6.7.6, embedplay.js: the owner's Player ID - a plain id, not a secret)
 //   helper Worker      TN.settings 'helper'
 //   OpenSubtitles      TN.settings 'subs_os_key'      (subs.js)
 //   AI subtitle server TN.settings 'subs_server_url'  (subs.js, https only)
@@ -84,7 +85,16 @@
     }
     return out;
   }
-  const core = {classify, httpsUrl, keyOk, cleanKey, summary, stHashes, stCached, ST_DEFAULT, KEY_RX};
+  // 6.7.6: a typed / pasted Dailymotion Player ID (or a player's whole embed code / address) -> the id, '' when it
+  // is not one. The same rule as TNEmbed.dmPlayerId (embedplay.js), kept here so this page needs no other file.
+  function dmPlayerId(v) {
+    let x = String(v == null ? '' : v).replace(/[\s\u00a0\u200b-\u200f\u2028\u2029\u2060\ufeff]+/g, '');
+    const m = /geo\.dailymotion\.com\/(?:libs\/)?player\/([A-Za-z0-9]+)\.(?:html|js)/i.exec(x);
+    if (m) x = m[1];
+    x = x.replace(/^["'`<]+|["'`>]+$/g, '');
+    return /^[A-Za-z0-9]{3,16}$/.test(x) ? x : '';
+  }
+  const core = {classify, httpsUrl, keyOk, cleanKey, summary, stHashes, stCached, ST_DEFAULT, KEY_RX, dmPlayerId};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -117,7 +127,7 @@
          sv_gem: 'Gemini AI', sv_gem_hint: 'מפתח חינמי לחיפוש חכם, לתרגום תקצירים ולתרגום כתוביות.',
          sv_claude: 'Claude AI', sv_claude_hint: 'מפתח API של Anthropic (בתשלום לפי שימוש). מתרגם כתוביות בזמן אמת, תקצירים וחיפוש חכם - כמו Gemini, וכל אחד מהם גיבוי לשני. תרגום מהקול נשאר עם Gemini בלבד.', sv_ai_pick: 'ספק ה-AI', sv_ai_pick_hint: 'כששני המפתחות שמורים: מי מתרגם קודם. השני נכנס אוטומטית כשהראשון נכשל.', sv_ai_auto: 'אוטומטי (Gemini קודם)', sv_ai_gem: 'Gemini קודם', sv_ai_cl: 'Claude קודם', sv_cl_model: 'מודל Claude', sv_cl_opus: 'Opus - האיכות הטובה ביותר', sv_cl_sonnet: 'Sonnet - איזון', sv_cl_haiku: 'Haiku - המהיר והזול ביותר', sv_cl_auto: 'אוטומטי - Haiku בזמן אמת, Sonnet לקובץ שלם', sv_key_busy: 'המפתח תקין - השירות עמוס כרגע (%s)', sv_usage: 'החודש: %s טוקנים · כ-$%s · מטמון %s%', sv_budget: 'תקרת תקציב חודשית ל-Claude', sv_budget_off: 'כבויה', sv_budget_hint: 'ב-80% מהתקרה עוברים למודל המהיר, ב-100% רק לתרגום החינמי (לפי הערכת מונה השימוש בדפדפן הזה)', sv_usage_none: 'החודש: עוד לא היה שימוש ב-AI בדפדפן הזה', sv_cl_badkey: 'המפתח נדחה (401): לא תקין או בוטל',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'מפתח חינמי לקטלוג המלא בעברית. בלי מפתח הקטלוג פועל דרך Cinemeta.',
-         sv_yt: 'YouTube', sv_yt_hint: 'מפתח YouTube Data API חינמי לחיפוש, לרשימות ערוצים ולשידורים חיים. ניגון עובד גם בלי.',
+         sv_dm: 'Dailymotion', sv_dm_hint: 'סרטוני Dailymotion מתנגנים דרך הנגן הרשמי של Dailymotion, שדורש Player ID משלכם: היכנסו ל-Dailymotion Studio, פתחו את Players, צרו נגן והדביקו כאן את המזהה שלו (לדוגמה x8lr5; אפשר גם להדביק את קוד ההטמעה כולו). גם הפרסומות והמראה של הנגן נקבעים שם: אם החשבון שלכם מאפשר, כבו את הפרסומות בהגדרות הנגן. בלי מזהה, תוצאות Dailymotion נשארות תחת "הצג מוסתרים".', sv_dm_ph: 'Player ID, לדוגמה x8lr5', sv_dm_bad: 'זה לא נראה כמו Player ID של Dailymotion (אותיות וספרות בלבד, לדוגמה x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'כדי לנגן קישור של Dailymotion צריך להגדיר Player ID של Dailymotion בשורה Dailymotion שבדף הזה', sv_yt: 'YouTube', sv_yt_hint: 'מפתח YouTube Data API חינמי לחיפוש, לרשימות ערוצים ולשידורים חיים. ניגון עובד גם בלי.',
          sv_helper: 'עוזר (Worker)', sv_helper_hint: 'כתובת https של Cloudflare Worker משלכם (התיקייה worker באתר הפרויקט). מאפשר Ktuvit, YouTube בלי מפתח, StremThru וחלק מ-Real-Debrid. ריק = בלי עוזר.',
          sv_helper_ok: 'העוזר ענה', sv_helper_bad: 'בכתובת הזאת אין עוזר של TeleNova',
          sv_iptv: 'IPTV (M3U + מדריך)', sv_iptv_hint: 'רשימות הערוצים והמדריך מנוהלים בעמוד הטלוויזיה החיה.',
@@ -159,7 +169,7 @@
          sv_gem: 'Gemini AI', sv_gem_hint: 'A free key for smart search, plot translation and subtitle translation.',
          sv_claude: 'Claude AI', sv_claude_hint: 'An Anthropic API key (paid per use). Translates subtitles in real time, plots and smart search - like Gemini, each the backup of the other. Translating from the sound stays with Gemini only.', sv_ai_pick: 'AI provider', sv_ai_pick_hint: 'With both keys saved: which one translates first. The other takes over by itself when the first fails.', sv_ai_auto: 'Automatic (Gemini first)', sv_ai_gem: 'Gemini first', sv_ai_cl: 'Claude first', sv_cl_model: 'Claude model', sv_cl_opus: 'Opus - best quality', sv_cl_sonnet: 'Sonnet - balanced', sv_cl_haiku: 'Haiku - fastest and cheapest', sv_cl_auto: 'Automatic - Haiku in real time, Sonnet for whole files', sv_key_busy: 'The key works - the service is busy right now (%s)', sv_usage: 'This month: %s tokens · about $%s · cache %s%', sv_budget: 'Monthly Claude budget cap', sv_budget_off: 'Off', sv_budget_hint: 'At 80% of the cap the fast model is used, at 100% only the free translation (by the usage-meter estimate of this browser)', sv_usage_none: 'This month: no AI use in this browser yet', sv_cl_badkey: 'The key was refused (401): wrong or revoked',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'A free key for the full catalogue in your language. Without one the catalogue runs on Cinemeta.',
-         sv_yt: 'YouTube', sv_yt_hint: 'A free YouTube Data API key for search, channel lists and live broadcasts. Playing works without it.',
+         sv_dm: 'Dailymotion', sv_dm_hint: 'Dailymotion videos play through the official Dailymotion player, which needs a Player ID of your own: sign in to Dailymotion Studio, open Players, create a player and paste its ID here (for example x8lr5; the whole embed code works too). The ads and the look of the player are set there as well: if your account allows it, turn the ads off in the player settings. Without an ID, Dailymotion results stay under "show hidden".', sv_dm_ph: 'Player ID, for example x8lr5', sv_dm_bad: 'This does not look like a Dailymotion Player ID (letters and digits only, for example x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'To play a Dailymotion link, set a Dailymotion Player ID in the Dailymotion row of this page', sv_yt: 'YouTube', sv_yt_hint: 'A free YouTube Data API key for search, channel lists and live broadcasts. Playing works without it.',
          sv_helper: 'Helper (Worker)', sv_helper_hint: 'The https address of your own Cloudflare Worker (the worker folder of the project). It enables Ktuvit, YouTube without a key, StremThru and part of Real-Debrid. Empty = no helper.',
          sv_helper_ok: 'The helper answered', sv_helper_bad: 'There is no TeleNova helper at this address',
          sv_iptv: 'IPTV (M3U + guide)', sv_iptv_hint: 'Channel lists and the guide are managed on the Live TV page.',
@@ -201,7 +211,7 @@
          sv_gem: 'Gemini AI', sv_gem_hint: 'Бесплатный ключ для умного поиска, перевода описаний и субтитров.',
          sv_claude: 'Claude AI', sv_claude_hint: 'API-ключ Anthropic (оплата за использование). Переводит субтитры в реальном времени, описания и умный поиск - как Gemini, и каждый страхует другого. Перевод по звуку остаётся только у Gemini.', sv_ai_pick: 'Провайдер ИИ', sv_ai_pick_hint: 'Когда сохранены оба ключа: кто переводит первым. Второй включается сам, если первый не справился.', sv_ai_auto: 'Автоматически (сначала Gemini)', sv_ai_gem: 'Сначала Gemini', sv_ai_cl: 'Сначала Claude', sv_cl_model: 'Модель Claude', sv_cl_opus: 'Opus - лучшее качество', sv_cl_sonnet: 'Sonnet - баланс', sv_cl_haiku: 'Haiku - самая быстрая и дешёвая', sv_cl_auto: 'Автоматически - Haiku в реальном времени, Sonnet для целого файла', sv_key_busy: 'Ключ работает - сервис сейчас занят (%s)', sv_usage: 'В этом месяце: %s токенов · около $%s · кэш %s%', sv_budget: 'Месячный лимит бюджета Claude', sv_budget_off: 'Выкл.', sv_budget_hint: 'При 80% лимита используется быстрая модель, при 100% только бесплатный перевод (по оценке счётчика этого браузера)', sv_usage_none: 'В этом месяце ИИ в этом браузере ещё не использовался', sv_cl_badkey: 'Ключ отклонён (401): неверный или отозван',
          sv_tmdb: 'TMDb', sv_tmdb_hint: 'Бесплатный ключ для полного каталога на вашем языке. Без ключа каталог работает через Cinemeta.',
-         sv_yt: 'YouTube', sv_yt_hint: 'Бесплатный ключ YouTube Data API для поиска, списков каналов и прямых эфиров. Воспроизведение работает и без него.',
+         sv_dm: 'Dailymotion', sv_dm_hint: 'Видео Dailymotion идут через официальный плеер Dailymotion, которому нужен ваш собственный Player ID: войдите в Dailymotion Studio, откройте Players, создайте плеер и вставьте сюда его ID (например x8lr5; можно вставить и весь код встраивания). Реклама и вид плеера настраиваются там же: если ваш аккаунт позволяет, отключите рекламу в настройках плеера. Без ID результаты Dailymotion остаются в разделе «показать скрытые».', sv_dm_ph: 'Player ID, например x8lr5', sv_dm_bad: 'Это не похоже на Player ID Dailymotion (только буквы и цифры, например x8lr5)', sv_dm_site: 'Dailymotion Studio', sv_dm_need: 'Чтобы открыть ссылку Dailymotion, укажите Player ID Dailymotion в строке Dailymotion на этой странице', sv_yt: 'YouTube', sv_yt_hint: 'Бесплатный ключ YouTube Data API для поиска, списков каналов и прямых эфиров. Воспроизведение работает и без него.',
          sv_helper: 'Помощник (Worker)', sv_helper_hint: 'Адрес https вашего Cloudflare Worker (папка worker проекта). Нужен для Ktuvit, YouTube без ключа, StremThru и части Real-Debrid. Пусто = без помощника.',
          sv_helper_ok: 'Помощник ответил', sv_helper_bad: 'По этому адресу нет помощника TeleNova',
          sv_iptv: 'IPTV (M3U + программа)', sv_iptv_hint: 'Списки каналов и программа настраиваются на странице прямого эфира.',
@@ -222,7 +232,7 @@
   const PAGES = {telegram: 'https://my.telegram.org/apps', rd: 'https://real-debrid.com/device', gemini: 'https://aistudio.google.com/apikey', claude: 'https://console.anthropic.com/settings/keys',
     tmdb: 'https://www.themoviedb.org/settings/api', opensubs: 'https://www.opensubtitles.com/consumers', ktuvit: 'https://www.ktuvit.me/',
     stremthru: 'https://github.com/MunifTanjim/stremthru', trakt: 'https://trakt.tv/activate', trakt_site: 'https://trakt.tv/',
-    yt: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', helper: 'https://developers.cloudflare.com/workers/'};
+    yt: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', dm: 'https://www.dailymotion.com/partner', helper: 'https://developers.cloudflare.com/workers/'};
 
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function linkBtn(cls, text, href) {
@@ -299,7 +309,7 @@
   function style() {
     if (document.getElementById('sv_css')) return;
     const s = el('style'); s.id = 'sv_css';
-    s.textContent = '.sv_list{display:grid;gap:12px;margin-top:10px;max-width:820px}.sv_row{display:grid;gap:8px}' +
+    s.textContent = '.sv_list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px;max-width:820px}.sv_row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}' +
       '.sv_head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sv_head b{font-size:1.05em}.sv_dim{background:var(--panel2);color:var(--muted)}' +
       '.sv_warn{background:#8a5a00;color:#fff}.sv_row input[type=text],.sv_row input[type=url],.sv_row input[type=password],.sv_row input[type=email]{flex:1 1 220px;min-width:0;min-height:44px;' +
       'background:var(--panel);color:var(--text);border:1px solid var(--muted);border-radius:10px;padding:9px 14px;font:inherit}' +
@@ -452,6 +462,37 @@
     return r;
   }
 
+  // 6.7.6: the Dailymotion Player ID - a plain id (shown as typed, not a secret), its shape checked before it is kept.
+  // Saved with S.set like every setting of this page, so it reaches the other devices with the sync (twins.js).
+  const dmSet = () => dmPlayerId(sval('dm_player_id')) || dmPlayerId((S.synced() || {}).dm_player_id);
+  function dmRow() {
+    const r = row(t('sv_dm'), t('sv_dm_hint'));
+    const form = el('form', 'links');
+    const inp = el('input'); inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.dir = 'ltr';
+    inp.setAttribute('autocapitalize', 'off'); inp.placeholder = t('sv_dm_ph'); inp.setAttribute('aria-label', t('sv_dm') + ' Player ID');
+    const save = el('button', 'btn', t('sv_save')); save.type = 'submit';
+    form.append(inp, save);
+    r.body.append(form);
+    const paint = () => {
+      const own = dmPlayerId(sval('dm_player_id')), cur = dmSet();
+      inp.value = cur;
+      r.setState(cur ? 'on' : 'off', own ? t('sv_set') : cur ? t('sv_acc') : t('sv_unset'));
+      del.hidden = !own;
+    };
+    const del = TN.button('btn ghost', t('sv_del'), () => { S.set('dm_player_id', ''); r.say(t('sv_deleted')); paint(); });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (!inp.value.trim()) return;
+      const v = dmPlayerId(inp.value);
+      if (!v) return r.say(t('sv_dm_bad'));
+      S.set('dm_player_id', v);
+      r.say(t('sv_saved')); paint(); toast(t('sv_saved'));
+    };
+    r.acts.append(del, linkBtn('btn ghost', t('sv_dm_site'), PAGES.dm));
+    paint();
+    return r;
+  }
+
   // ------------------------------------------------------------ pasted links
   async function openPasted(text, say) {
     const c = classify(text);
@@ -462,6 +503,7 @@
       return TN.go(TN.link('youtube', {url: c.url}));
     }
     if (c.kind === 'dailymotion') {
+      if (!dmSet()) return say(t('sv_dm_need'));          // 6.7.6: no Player ID, no player - say so instead of a dead frame
       const D = await TN.provider('dailymotion').catch(() => null) || (await TN.load('hub').catch(() => null), await TN.provider('dailymotion').catch(() => null));
       if (D && D.play) return D.play({id: c.id, title: 'Dailymotion'});
       const pd = await TN.provider('player').catch(() => null);          // R3: inside our player, never a new tab
@@ -707,6 +749,7 @@
     add(list, aiPickRow(synced));
     add(list, keyRow({name: t('sv_tmdb'), hint: t('sv_tmdb_hint'), setting: 'tmdb', kind: 'tmdb', page: PAGES.tmdb, test: testers.tmdb, synced: synced.tmdb_key || synced.tmdb_token || ''}));
     add(list, keyRow({name: t('sv_yt'), hint: t('sv_yt_hint'), setting: 'yt_key', kind: 'yt', page: PAGES.yt, test: testers.yt, synced: ''}));
+    add(list, dmRow());
     add(list, urlRow({name: t('sv_helper'), hint: t('sv_helper_hint'), setting: 'helper', placeholder: 'https://telenova-helper.<name>.workers.dev', test: testers.helper,
       page: PAGES.helper, onSave: () => paintSt()}));
 

@@ -98,8 +98,11 @@ S = {
     'tg_src': ('מקורות טלגרם (בחירה)', 'Telegram sources (choose)', 'Источники Telegram (выбор)'),
     'tg_menu': ('טלגרם – TeleScope AI', 'Telegram – TeleScope AI', 'Telegram – TeleScope AI'),
     'tg_searching': ('מחפש בטלגרם ובודק קישורים...', 'Searching Telegram and testing links...', 'Поиск в Telegram и проверка ссылок...'),
+    # 6.7.6: the 3 best links of each source; the rest of a source behind its own row
+    'more_n': ('הצג עוד %d מ-%s', 'Show %d more from %s', 'Показать ещё %d из %s'),
+    'less': ('הצג פחות מ-%s', 'Show fewer from %s', 'Свернуть: %s'),
     # 6.7.5
-    'untested': ('טרם נבדק', 'not tested yet', 'ещё не проверено'),
+    'untested':('טרם נבדק', 'not tested yet', 'ещё не проверено'),
     'nv_cant': ('לא ניתן לנגן במכשיר הזה', 'Cannot play on this device', 'Не воспроизводится на этом устройстве'),
     'nv_yt_addon': ('התוסף YouTube לא מותקן או כבוי, ולכן סרטוני YouTube לא מתנגנים כאן. התקינו אותו ממסך המקורות.',
                     'The YouTube add-on is not installed or is switched off, so YouTube videos cannot play here. '
@@ -297,6 +300,9 @@ def run_search(q, providers=None, per_timeout=12):
             else:
                 with gate:
                     results[p[0]] = _useful(read_dir(build_url(p, q)))
+                if p[0] == 'telescope':         # 6.7.6: Telegram / Real-Debrid / ... rows are told apart
+                    from . import hubwait
+                    hubwait.split_source(results[p[0]])
         except Exception as e:
             log('hub search %s: %s' % (p[0], e), xbmc.LOGWARNING)
             results[p[0]] = []
@@ -376,8 +382,11 @@ def _empty_row(handle):
     xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
 
 
-def _add_foreign(handle, p, it):
-    name = '%s  [COLOR grey]· %s[/COLOR]' % (it['label'], name_of(p).split(' – ')[0])
+def _add_foreign(handle, p, it, note=None):
+    """note: the grey source note after the label; '' = none (6.7.6: the group's heading already names the source)"""
+    if note is None:
+        note = name_of(p).split(' – ')[0]
+    name = ('%s  [COLOR grey]· %s[/COLOR]' % (it['label'], note)) if note else it['label']
     li = xbmcgui.ListItem(name)
     a = it.get('art') or {}
     if it.get('thumbnail') and 'thumb' not in a:
@@ -392,68 +401,191 @@ def _add_foreign(handle, p, it):
     xbmcplugin.addDirectoryItem(handle, it['file'], li, is_dir)
 
 
-def hub_results(handle, q, media_item, per_provider=8, season=None, episode=None):
-    """one merged list: movies & series (TMDb -> POV), every add-on, live channels, radio.
-    An episode search (season/episode given, or written in q) lists only exact season/episode matches."""
+# ------------------------------------------------------------------ 6.7.6: links by source, 3 best of each
+GROUP_COLOR = 'FF4FC3F7'        # the "show N more from ..." rows: one clear colour, apart from the gold headings
+HUB_CACHE, HUB_CACHE_FOR = 'NovaTV.hub.cache', 3600
+
+
+def kind_of(pair):
+    """the source of one row; pair = (provider, row). The Telegram engine's listing carries Telegram files,
+    Real-Debrid links and Stremio servers - each is its own source (hubwait.split_source)."""
+    p, it = pair
+    if p[0] == 'telescope':
+        return it.get('src') or ('rd' if 'mode=playrd' in (it.get('file') or '') else 'tg')
+    return p[0]
+
+
+def group_name(kind, p=None):
+    from . import srcgroups
+    if kind == 'live_tv':
+        return s('live')
+    if kind == 'radio':
+        return s('radio')
+    if p is not None and len(p) > 2 and p[0] != 'telescope':
+        return name_of(p).split(' – ')[0]
+    return srcgroups.name(kind)
+
+
+def group_text(what, kind, n, p=None):
+    name = group_name(kind, p)
+    return ('+  ' + s('more_n') % (n, name)) if what == 'more' else ('-  ' + s('less') % name)
+
+
+def pairs_of(found, cap=None):
+    """[(provider, row)] of [(provider, rows)]; cap = the most rows taken of a source that is not Telegram"""
+    return [(p, it) for p, items in found for it in (items if cap is None or p[0] == 'telescope' else items[:cap])]
+
+
+def _ctx(to, q, season=None, episode=None, m=None):
+    """what a "show N more" row needs to open the same list again (always in the same order: the address of a
+    row must come out the same every time, the focus is put back by it)"""
+    out = [('to', to), ('q', q or '')]
+    for k, v in (('s', season), ('e', episode), ('m', m)):
+        if v not in (None, ''):
+            out.append((k, str(v)))
+    return out
+
+
+def _grp_target(ctx, opened, kind, what):
+    from . import srcgroups
+    return 'plugin://plugin.video.nova/?' + urlencode([('a', 'grp')] + list(ctx) + [
+        ('x', srcgroups.dump(opened)), ('k', kind), ('was', what)])
+
+
+def grp(p):
+    """a "show N more from <source>" / "show fewer" row was pressed: the same list again with that group opened /
+    closed (the answers of the sources are kept for a few minutes - nothing is searched again) and the focus where
+    the viewer was (listfocus.update_keep)."""
+    from . import listfocus, srcgroups
+    to = p.get('to') if p.get('to') in ('hub_search', 'search') else 'hub_search'
+    ctx = _ctx(to, p.get('q') or '', p.get('s'), p.get('e'), p.get('m'))
+    opened = srcgroups.parse(p.get('x'))
+    key = ''
+    if p.get('was') == 'less':              # closed: the focus goes to the group's "show N more" row
+        key = _grp_target(ctx, srcgroups.toggle(opened, p.get('k')), srcgroups.norm(p.get('k')), 'more')
+    path = 'plugin://plugin.video.nova/?' + urlencode([('a', to)] + ctx[1:] + [('x', srcgroups.dump(opened)), ('c', '1')])
+    listfocus.update_keep(path, key, wait=30.0)     # a re-search (answers expired) may take 20 s
+
+
+def _cache_get(key):
+    try:
+        d = json.loads(_home(HUB_CACHE) or '{}')
+        if d.get('k') == key and 0 <= time.time() - float(d.get('t') or 0) < HUB_CACHE_FOR:
+            d['t'] = time.time()        # 6.7.6: kept while the viewer uses the list (sliding window)
+            _home(HUB_CACHE, json.dumps(d))
+            return d.get('v')
+    except Exception:
+        pass
+    return None
+
+
+def _cache_put(key, value):
+    try:
+        text = json.dumps({'k': key, 't': time.time(), 'v': value})
+        if len(text) < 2000000:
+            _home(HUB_CACHE, text)
+    except Exception:
+        pass
+
+
+def _found_pack(found):
+    return [[p[0], items] for p, items in found]
+
+
+def _found_unpack(packed):
+    by = dict((p[0], p) for p in PROVIDERS)
+    return [(by[pid], items) for pid, items in packed or [] if pid in by and items]
+
+
+def _draw_pair(handle, p, it):
+    if p[0] == 'live_tv':
+        li = xbmcgui.ListItem('%s  %s' % (it.get('channelnumber') or '', it['label']))
+        li.setArt({'icon': it.get('icon') or 'DefaultTVShows.png', 'thumb': it.get('icon') or 'DefaultTVShows.png'})
+        xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=tv_play&id=%d' % it['channelid'], li, False)
+    elif p[0] == 'radio':
+        li = xbmcgui.ListItem(it.get('name', '').strip())
+        li.setArt({'thumb': it.get('favicon') or 'DefaultAudio.png', 'icon': it.get('favicon') or 'DefaultAudio.png'})
+        li.setProperty('IsPlayable', 'true')
+        xbmcplugin.addDirectoryItem(handle, it.get('url_resolved') or it.get('url'), li, False)
+    else:
+        _add_foreign(handle, p, it, note=s('untested') if it.get('tested') is False else '')
+
+
+def draw_groups(handle, pairs, ctx, opened):
+    """the rows by source in the fixed order (Telegram, Real-Debrid, YouTube, the others, Dailymotion last): a
+    heading with the source's name and how many it has, its 3 best rows, then - when it has more - one clear row
+    that opens the rest in place. -> how many rows the sources have together."""
+    from . import srcgroups
+    entries = srcgroups.view(pairs, kind_of, opened)
+    cnt = dict(srcgroups.counts(pairs, kind_of))
+    first = {}
+    for pair in pairs:
+        first.setdefault(srcgroups.norm(kind_of(pair)), pair[0])
+    last = None
+    for what, kind, val in entries:
+        if kind != last:
+            _header(handle, '%s (%d)' % (group_name(kind, first.get(kind)), cnt.get(kind, 0)))
+            last = kind
+        if what == 'row':
+            _draw_pair(handle, val[0], val[1])
+            continue
+        li = xbmcgui.ListItem('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, group_text(what, kind, val, first.get(kind))))
+        li.setArt({'icon': 'DefaultFolder.png', 'thumb': 'DefaultFolder.png'})
+        li.setProperty('IsPlayable', 'false')
+        xbmcplugin.addDirectoryItem(handle, _grp_target(ctx, srcgroups.toggle(opened, kind), kind, what), li, False)
+    return len(pairs)
+
+
+def hub_results(handle, q, media_item, per_provider=3, season=None, episode=None, opened=None, cached=False):
+    """one merged list: movies & series (TMDb), then the links by source - Telegram, Real-Debrid, YouTube, the other
+    add-ons, live channels, radio, Dailymotion last - 3 best of each, the rest of a source one press away (6.7.6).
+    An episode search (season/episode given, or written in q) lists only exact season/episode matches.
+    cached: the list is drawn again after a "show N more" row - the answers kept from the search are used."""
     from .common import tmdb
     from . import epmatch
     want = epmatch.wanted(q, season, episode)
     if want != (None, None):
-        return hub_episode(handle, q, want, season, episode)
-    tm = {}
+        return hub_episode(handle, q, want, season, episode, opened=opened, cached=cached)
+    key = 'hub|%s' % q
+    data = _cache_get(key) if cached else None
+    if not isinstance(data, dict):
+        tm = {}
 
-    def tmdb_work():
-        try:
-            tm['r'] = tmdb('/search/multi', query=q).get('results', [])
-        except Exception:
-            tm['r'] = []
-    def radio_work():
-        tm['radio'] = _radio_matches(q)
-    th = threading.Thread(target=tmdb_work, daemon=True)
-    if is_on('tmdb'):
-        th.start()
-    rth = threading.Thread(target=radio_work, daemon=True)     # radio-browser runs beside the add-on searches
-    if is_on('radio'):
-        rth.start()
-    found = run_search(q)
-    if th.is_alive():
-        th.join(20)
+        def tmdb_work():
+            try:
+                tm['r'] = tmdb('/search/multi', query=q).get('results', [])
+            except Exception:
+                tm['r'] = []
+
+        def radio_work():
+            tm['radio'] = _radio_matches(q)
+        th = threading.Thread(target=tmdb_work, daemon=True)
+        if is_on('tmdb'):
+            th.start()
+        rth = threading.Thread(target=radio_work, daemon=True)     # radio-browser runs beside the add-on searches
+        if is_on('radio'):
+            rth.start()
+        found = run_search(q)
+        if th.is_alive():
+            th.join(20)
+        if rth.is_alive():
+            rth.join(10)
+        data = {'titles': [r for r in tm.get('r', []) if r.get('media_type') in ('movie', 'tv')],
+                'found': _found_pack(found),
+                'radio': [x for x in (tm.get('radio') or []) if x.get('url_resolved') or x.get('url')]}
+        _cache_put(key, data)
     total = 0
-    titles = [r for r in tm.get('r', []) if r.get('media_type') in ('movie', 'tv')]
+    titles = data.get('titles') or []
     if titles:
         _header(handle, '%s (%d)' % (s('movies_series'), len(titles)))
         for r in titles[:20]:
             media_item(r['media_type'], r)
         total += len(titles)
-    for p, items in found:
-        _header(handle, '%s (%d)' % (name_of(p), len(items)))
-        for it in items[:per_provider]:
-            _add_foreign(handle, p, it)
-        if len(items) > per_provider:
-            _header(handle, '   ' + s('more') % name_of(p).split(' – ')[0], build_url(p, q), True)
-        total += len(items)
+    pairs = pairs_of(_found_unpack(data.get('found')))
     live = _live_matches(q) if is_on('live_tv') else []
-    if live:
-        _header(handle, '%s (%d)' % (s('live'), len(live)))
-        for c in live:
-            li = xbmcgui.ListItem('%s  %s' % (c.get('channelnumber') or '', c['label']))
-            li.setArt({'icon': c.get('icon') or 'DefaultTVShows.png', 'thumb': c.get('icon') or 'DefaultTVShows.png'})
-            xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=tv_play&id=%d' % c['channelid'], li, False)
-        total += len(live)
-    if rth.is_alive():
-        rth.join(10)
-    radios = tm.get('radio') or []
-    if radios:
-        _header(handle, '%s (%d)' % (s('radio'), len(radios)))
-        for st in radios:
-            stream = st.get('url_resolved') or st.get('url')
-            if not stream:
-                continue
-            li = xbmcgui.ListItem(st.get('name', '').strip())
-            li.setArt({'thumb': st.get('favicon') or 'DefaultAudio.png', 'icon': st.get('favicon') or 'DefaultAudio.png'})
-            li.setProperty('IsPlayable', 'true')
-            xbmcplugin.addDirectoryItem(handle, stream, li, False)
-        total += len(radios)
+    pairs += [(('live_tv',), c) for c in live]
+    pairs += [(('radio',), st) for st in data.get('radio') or []]
+    total += draw_groups(handle, pairs, _ctx('hub_search', q, season, episode), opened)
     if not total:
         xbmcgui.Dialog().notification('TeleNova', s('none'), xbmcgui.NOTIFICATION_INFO, 4000)
     return total
@@ -548,9 +680,10 @@ def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title='', pa
     try:
         extra = {'partial': 1} if partial else {}
         items = _useful(read_dir(telegram_url(mediatype, tmdb_id, season, episode, title, **extra)))
+        from . import hubwait
         if partial:
-            from . import hubwait
             hubwait.split_tested(items)
+        hubwait.split_source(items)             # 6.7.6: Telegram / Real-Debrid / ... rows are told apart
     except Exception as e:
         log('telegram sources: %s' % e, xbmc.LOGWARNING)
         items = []
@@ -567,19 +700,22 @@ def play_with_fallback(pov_url, query, alt_query='', timeout=240, season=None, e
                          tmdb_id=tmdb_id, mediatype=mediatype, title=title)
 
 
-def hub_episode(handle, q, want, season=None, episode=None):
-    """episode search: every source, the text states the episode, and only exact matches are listed"""
+def hub_episode(handle, q, want, season=None, episode=None, opened=None, cached=False):
+    """episode search: every source, the text states the episode, and only exact matches are listed
+    (6.7.6: by source in the fixed order, 3 best of each, the rest of a source one press away)"""
     from . import epmatch
     explicit = season not in (None, '') or episode not in (None, '')
     query = epmatch.query_for(q, season, episode) if explicit else q
-    found = exact(run_search(query), want, show=q if explicit else '')
+    key = 'ep|%s|%s|%s' % (q, season, episode)
+    packed = _cache_get(key) if cached else None
+    if not isinstance(packed, list):
+        packed = _found_pack(exact(run_search(query), want, show=q if explicit else ''))
+        _cache_put(key, packed)
+    found = _found_unpack(packed)
     if not found:
         _header(handle, s('no_exact') % se_label(want))
         return
-    for p, items in found:
-        _header(handle, '%s (%d)' % (name_of(p), len(items)))
-        for it in items:
-            _add_foreign(handle, p, it)
+    draw_groups(handle, pairs_of(found), _ctx('hub_search', q, season, episode), opened)
 
 
 def fallback_pick(query, alt_query='', season=None, episode=None, show='', alt_show='', tmdb_id=None, mediatype='movie',
@@ -684,32 +820,47 @@ def play_item(it, meta=None):
 
 
 def _pick(found, exact_all=False, meta=None):
-    rows, labels, src = [], [], []
-    for p, items in found:
-        for it in (items if exact_all or p[0] == 'telescope' else items[:10]):   # every exact match is listed
-            rows.append(it)
-            src.append(p[0])
-            note = name_of(p).split(' – ')[0]
-            if it.get('tested') is False:           # 6.7.5: an early Telegram row - its link was not tested yet
-                note = '%s · %s' % (note, s('untested'))
-            labels.append('%s  [COLOR grey]· %s[/COLOR]' % (it['label'], note))
-    if not rows:
+    """the list of links of one title. 6.7.6: by source in the fixed order (Telegram, Real-Debrid, YouTube, the
+    others, Dailymotion last), the 3 best of each; "show N more from <source>" opens the rest in the same window
+    and the selection stays where it was."""
+    from . import srcgroups
+    pairs = pairs_of(found, None if exact_all else 10)       # every exact match is listed
+    if not pairs:
         xbmcgui.Dialog().ok('TeleNova', s('none'))
         return False
-    i = xbmcgui.Dialog().select(s('pick'), labels)
+    first = {}
+    for pair in pairs:
+        first.setdefault(srcgroups.norm(kind_of(pair)), pair[0])
+    opened, pre = [], -1
+    while True:
+        entries = srcgroups.view(pairs, kind_of, opened)
+        labels = []
+        for what, kind, val in entries:
+            if what != 'row':
+                labels.append('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, group_text(what, kind, val, first.get(kind))))
+                continue
+            note = group_name(kind, first.get(kind))
+            if val[1].get('tested') is False:       # 6.7.5: an early Telegram row - its link was not tested yet
+                note = '%s · %s' % (note, s('untested'))
+            labels.append('%s  [COLOR grey]· %s[/COLOR]' % (val[1]['label'], note))
+        i = xbmcgui.Dialog().select(s('pick'), labels, preselect=pre)
+        if i < 0 or entries[i][0] == 'row':
+            break
+        opened = srcgroups.toggle(opened, entries[i][1])
+        pre = srcgroups.focus_at(srcgroups.view(pairs, kind_of, opened), entries[i][1])
     # the list is no longer waited for (a row was chosen, or the window was closed): a Telegram search that is
     # still testing links stops, and the line is free for the file that starts now
     telegram_cancel()
     if i < 0:
         return False
-    it = rows[i]
-    _perf('picked', 'row=%d of %d' % (i + 1, len(rows)))
+    p, it = entries[i][2]
+    _perf('picked', 'row=%d of %d' % (i + 1, len(pairs)))
     if it.get('blocked'):                           # cannot play on this device: the reason, never a dead click
         why(it['blocked'])
         return False
     if it.get('filetype') == 'directory':
         xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % it['file'])
-    elif not (src[i] == 'telescope' and play_item(it, meta)):
+    elif not (p[0] == 'telescope' and play_item(it, meta)):
         xbmc.executebuiltin('PlayMedia(%s)' % it['file'])
     return True
 

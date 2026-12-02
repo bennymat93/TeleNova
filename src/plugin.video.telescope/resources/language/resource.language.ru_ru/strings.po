@@ -1047,3 +1047,11 @@ msgstr "Ни одна из %d опробованных ссылок не вос�
 msgctxt "#30989"
 msgid "Kodi could not play it"
 msgstr "Kodi не смог воспроизвести"
+
+msgctxt "#30990"
+msgid "Show %d more from %s"
+msgstr "Показать ещё %d из %s"
+
+msgctxt "#30991"
+msgid "Show fewer from %s"
+msgstr "Свернуть: %s"

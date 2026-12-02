@@ -320,12 +320,15 @@
   //   'external'  only a page on another site (not YouTube / Dailymotion, which play in our player's embed)
   //   'format'    the file's container has no engine here (by its first bytes when tested, else by its name)
   //   'noplay'    nothing to start at all
-  const HARD_WHY = {external: 1, format: 1, noplay: 1};
+  //   'needdm'    a Dailymotion row while no Dailymotion Player ID is set (env.dmReady === false)
+  const HARD_WHY = {external: 1, format: 1, noplay: 1, needdm: 1};
   const NO_WEB_EXT = /\.(wmv|asf|rm|rmvb)$/i;
   function unplayable(r, env) {
     env = env || {};
     if (!r) return 'noplay';
     if (r.kind === 'app' || r.badge === 'app' || r.badge === 'info') return '';        // an information row, not a link
+    // 6.7.6: Dailymotion plays only through the owner's partner player: without a Player ID the row is not a link
+    if (env.dmReady === false && (r.dm || r.status === 'dm' || (embedOf(r, env.can) || {}).kind === 'dailymotion')) return 'needdm';
     if (embedOf(r, env.can)) return '';
     if (!(r.tg || r.url || r.hash || typeof r.open === 'function')) return r.ext ? 'external' : 'noplay';
     const p = r.probe, sn = p && p.sniff, v = p && p.verdict ? p.verdict : sn && sn.container ? verdict(sn, env.canType) : null;
@@ -730,6 +733,26 @@
     const out = rows.filter((r) => { if (r.group !== 'yt' && !r.yt) return true; if (n < (keep || 2)) { n++; return true; } more++; return false; });
     return [out, more];
   }
+  // 6.7.6: every list of links is grouped by source in one fixed order - Telegram, Real-Debrid, YouTube, every other
+  // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
+  const SRC_FIRST = ['tgsearch', 'rd', 'yt'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 3;
+  function sourceOrder(names) {
+    const ns = Array.from(new Set((names || []).map(String)));
+    const fixed = SRC_FIRST.concat(SRC_MID, SRC_LAST);
+    return SRC_FIRST.filter((n) => ns.includes(n)).concat(SRC_MID.filter((n) => ns.includes(n)), ns.filter((n) => !fixed.includes(n)), SRC_LAST.filter((n) => ns.includes(n)));
+  }
+  // 6.7.6: a calm screen - each source shows its best links only (the first `keep` of its ranked rows); the rest of
+  // that source waits behind its own "show N more" button. open = the groups the viewer opened (a Set or a list).
+  // -> [{name, rows: the rows on the screen, total, more: how many wait, open}]
+  function cutGroups(groups, open, keep) {
+    keep = keep > 0 ? keep : GROUP_TOP;
+    const has = (n) => !!open && (typeof open.has === 'function' ? open.has(n) : [].concat(open).includes(n));
+    return (groups || []).map((g) => {
+      const all = g.rows || [], total = all.length, isOpen = total > keep && has(g.name);
+      const rows = isOpen || total <= keep ? all : all.slice(0, keep);
+      return {name: g.name, rows, total, more: total - rows.length, open: isOpen};
+    });
+  }
   // ------------------------------------------------------------ 6.7.4: the next link inside the player
   // The player keeps its window and asks for the next link when the one it plays fails (an error, a stall, a stand-in
   // video). The contract between sources.js and player.js (o.links of player.open):
@@ -793,9 +816,9 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
-    LINK_OK_MS, LINK_FAIL_MS,
+    LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -826,6 +849,8 @@
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
+      src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
+      src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
       src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
       src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
@@ -854,6 +879,8 @@
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
+      src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
+      src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
       src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
       src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
@@ -882,6 +909,8 @@
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
+      src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
+      src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
       src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
       src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
@@ -954,7 +983,6 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupOrder = () => (filters().tgFirst ? ['tgsearch', 'rd', 'addons', 'ia', 'yt', 'dm'] : ['rd', 'addons', 'tgsearch', 'ia', 'yt', 'dm']);
   const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
@@ -1071,8 +1099,8 @@
   // every row in the order of the screen: groups in order, filtered, sorted, the same release once
   function arrange(out, showAll) {
     const f = filters();
-    const names = Object.keys(out.groups), order = groupOrder();
-    const gs = order.filter((g) => names.includes(g)).concat(names.filter((g) => !order.includes(g)));
+    // 6.7.6: one fixed order of the sources, whatever the settings say (sourceOrder)
+    const gs = sourceOrder(Object.keys(out.groups));
     const kinds = gs.map((g) => ({name: g, n: out.groups[g].length})).filter((k) => k.n);
     let all = [], hidden = 0;
     netBps = liveNet;                              // 6.1.3: the speed measured for this search only (0 = not yet / unknown)
@@ -1102,23 +1130,17 @@
         !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
     for (const k of Object.keys(why)) delete why[k];
     cant = 0;
-    if (f.order === 'best') {
-      for (const g of use) { const raw = out.groups[g], kept = keepGood(raw); hidden += raw.length - kept.length; all = all.concat(kept); }
-      const d = dedup(bestRows(all, f.lang));
-      const [rows, ytMore] = compactYt(d[0], f.ytAll);
-      return {groups: rows.length ? [{name: '_best', rows: rows.slice(0, 60)}] : [], hidden, why, cant, ytMore, folded: d[1], kinds, off: [...off]};
-    }
+    // 6.7.6: always by source; inside a source the "best first" ranking (known to play, tested, fits the line, the
+    // recommendation number). The same release found in two sources stays in the earlier one.
     for (const g of use) {
       const raw = out.groups[g], kept = keepGood(raw);
       hidden += raw.length - kept.length;
-      kept.forEach((r) => rec(r, f.lang));
-      all = all.concat(g === 'tgsearch' ? kept.slice().sort((a, b) => probeRank(a) - probeRank(b) || rec(b, f.lang) - rec(a, f.lang)) : sortRows(kept, f.lang));
+      all = all.concat(bestRows(kept, f.lang));
     }
     const d = dedup(all);
-    const [rows, ytMore] = compactYt(d[0], f.ytAll);
     const by = {};
-    for (const r of rows) (by[r.group] = by[r.group] || []).push(r);
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, cant, ytMore, folded: d[1], kinds, off: [...off]};
+    for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
+    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
   }
   async function iaRows(q) {
     const docs = await TN.archive({q: q.original || q.title, rows: 8});
@@ -1187,12 +1209,37 @@
     try { const C = G.TNCompat; if (C && typeof C.supported === 'function') return !!C.supported(); } catch (e) { /* the checks below */ }
     try { return typeof G.WebAssembly === 'object' && !!G.WebAssembly && typeof G.BigInt === 'function' && !!(G.AudioContext || G.webkitAudioContext); } catch (e) { return false; }
   }
-  function devEnv() {
+  function devEnv0() {
     if (envMemo) return envMemo;
     let caps = null;
     try { const N = G.TNNPlay; if (N && Array.isArray(N.containers)) caps = N.containers.map(String); } catch (e) { caps = null; }
     envMemo = {engine: engineHere(), caps, can: embedCan, canType};
     return envMemo;
+  }
+  // 6.7.6: is a Dailymotion Player ID set (embedplay.js TNEmbed.dmReady)? Asked each time: the owner may set it now
+  // (embedplay.js loads with the first embed that plays: until then the same setting, 'dm_player_id', is read here -
+  // this browser's, else the account's synced one - and the script is fetched so its own check takes over)
+  let embedAsked = false, embedLoaded = null;
+  // the same rule as embedplay.js dmPlayerId (3-16 letters/digits; a pasted player address gives its id)
+  function dmPidOf(v) {
+    let s = String(v == null ? '' : v).replace(/\s+/g, '').split('').filter((c) => { const k = c.charCodeAt(0); return !((k >= 0x200b && k <= 0x200f) || k === 0x2060); }).join('');
+    const m = /geo\.dailymotion\.com\/(?:libs\/)?player\/([A-Za-z0-9]+)\.(?:html|js)/i.exec(s);
+    if (m) s = m[1];
+    s = s.replace(/^["'`<]+|["'`>]+$/g, '');
+    return /^[A-Za-z0-9]{3,16}$/.test(s) ? s : '';
+  }
+  const dmReady = () => {
+    const E = G.TNEmbed;
+    try {
+      if (E) return typeof E.dmReady === 'function' && !!E.dmReady();
+      // (once loaded, the open sheet is drawn again so its own check decides)
+      if (!embedAsked && TN.loadScript) { embedAsked = true; Promise.resolve(TN.loadScript('embedplay.js')).then(() => { if (embedLoaded) embedLoaded(); }).catch(() => {}); }
+      const S = TN.settings, ok = (v) => !!dmPidOf(v);
+      return ok(S.get('dm_player_id', '')) || (typeof S.synced === 'function' && ok((S.synced() || {}).dm_player_id));
+    } catch (e) { return false; }
+  };
+  function devEnv() {
+    return Object.assign({}, devEnv0(), {dmReady: dmReady()});
   }
   // inside one of the apps (Android / iOS / Mac shell)? There a paid service's row opens the app's own in-app
   // official player (watch.openApp, untouched); in a plain browser it is an information row that never leaves the page
@@ -1311,6 +1358,8 @@
     const s = document.createElement('style');
     s.id = 'src_style';
     s.textContent = '.src_box{padding:16px}.src_g{margin:16px 0 6px;font-size:15px;color:var(--muted)}' +
+      // 6.7.6: a source's "show N more" / "show less": the accent colour, a full row on a phone (the look: style.css .morebtn)
+      '.src_mb{scroll-margin:calc(var(--src-hh,96px) + 8px) 0 10px;touch-action:manipulation}.src_mb[hidden]{display:none}' +
       '.src_row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;width:100%;min-height:48px;background:var(--panel);border:0;border-radius:10px;padding:10px 12px;margin:6px 0;color:inherit;font:inherit;text-align:start;cursor:pointer}' +
       '.src_row:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.src_row.dead{opacity:.55}' +
       // 6.7.3: the list under the hand - a sticky compact header (title + the action row), rows that land below it when
@@ -1365,7 +1414,7 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
-  const WHY_TEXT = {external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
+  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   function rowHtml(r) {
@@ -1426,7 +1475,7 @@
     }
     // 6.7.5: a link nothing on this device can play says why - never a dead click, never another site
     const cant = unplayable(r, devEnv());
-    if (cant) { note(t(cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
+    if (cant) { note(t(cant === 'needdm' ? 'src_no_needdm' : cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
@@ -1443,7 +1492,11 @@
     const at = own >= 0 ? own : (typeof ctx.at === 'number' ? ctx.at : -1);
     // 6.7.1: the other copies of the same release (dedup alternates) first, then the next rows of the list
     const alts = (r.alts || []).filter(ok);
-    const after = alts.concat(rest.filter((x) => (ctx.rows || []).indexOf(x) > at));
+    // 6.7.6: the list is grouped by source, so a link known to play in another source (played / tested OK / cached)
+    // comes before the untested next rows of this source - else the 5-link chain never leaves the first group
+    const known = (x) => x.verified || (x.probe && x.probe.ok === true) || x.status === 'cached';
+    const cross = rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
+    const after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
     // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
@@ -1626,6 +1679,7 @@
     return best;
   }
   let current = null, liveNet = 0;
+  let openMemo = null;                            // 6.7.6: {q, set} - the groups opened for that title (pick() openG)
   let picked = null;                              // 6.7.3: {q, k} - the row chosen last (marked in the list of the same title)
   const links = linkCache({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
   const testable = (r) => !!(r.tg || (r.url && (r.status === 'cached' || r.status === 'direct')));
@@ -1666,7 +1720,10 @@
       els.forEach((el, i) => s.tops.set(el._k, [boxes[i].top, boxes[i].height]));
       if (scroller.scrollTop > 0) {
         const below = $('src_more');                // (a button under the list does not hold the view: the rows above it do)
-        const fr = fo && !fo._k && s.fk && !(head && head.contains(fo)) && !(below && below.contains(fo)) ? fo.getBoundingClientRect() : null;
+        // (6.7.6: a group's "show more" does not hold it either - the rows above it stay and the new ones join below;
+        // "show less" does: the button stays under the finger while the rows above it leave)
+        const grp = !!(fo && fo.classList && fo.classList.contains('src_mb')) && !mbHold;
+        const fr = fo && !fo._k && s.fk && !grp && !(head && head.contains(fo)) && !(below && below.contains(fo)) ? fo.getBoundingClientRect() : null;
         if (fr && fr.bottom > vt && fr.top < vb) s.anc = {k: s.fk, top: fr.top};          // a focused button of the sheet (an expander)
         else {
           // the rows on the screen, the holder first: when it leaves the list the next one that stayed holds the view
@@ -1784,7 +1841,7 @@
       if (!/^(ArrowDown|ArrowUp|Home|End|PageDown|PageUp)$/.test(e.key)) return;
       const a = document.activeElement, tag = a && a.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      const els = Array.from(sheet.querySelectorAll('.src_row'));
+      const els = Array.from(sheet.querySelectorAll('.src_row,.src_mb')).filter((el) => !el.hidden);       // (6.7.6: the groups' buttons are stops too)
       if (!els.length) return;
       const i = els.indexOf(a);
       let j = -1;
@@ -1907,6 +1964,25 @@
     // keyed rows: one element per link, kept between draws; the order once drawn is frozen (new rows join below)
     const sections = new Map(), frozen = {}, firstSeen = new Map();
     let layoutSig = '', firstPaint = 0, fillT = 0, lastGroups = null;
+    // 6.7.6: the sources the viewer opened ("show N more"): kept for the life of the sheet, so rows that arrive while
+    // the search runs never close a group; mbHold = a "show less" press holds its button in place (see snapView)
+    // (kept per title at module level: back from the player re-enters pick() and the opened groups stay open)
+    if (!openMemo || openMemo.q !== pickId()) openMemo = {q: pickId(), set: new Set()};
+    const openG = openMemo.set;
+    embedLoaded = () => { try { if (alive() && last) draw(last); } catch (e) { /* the sheet is gone */ } };
+    let mbHold = false, openBad = false;
+    const toggleGroup = (name) => {
+      const was = openG.has(name);
+      if (was) openG.delete(name); else openG.add(name);
+      mbHold = was;
+      try { if (last) draw(last); } finally { mbHold = false; }
+      // opened with the button in focus (a remote / the keyboard): the button is now under all the rows that joined,
+      // maybe far off the screen - the focus goes to the first row that joined, so "down" walks the new rows
+      if (!was) {
+        const sec = sections.get(name), first = sec && sec.box.children[GROUP_TOP];
+        if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } }
+      }
+    };
     // back from the player: the chosen row gets the focus, in the middle of the screen. A long list is built in pieces,
     // so the request waits (wantPicked) until that row exists; the viewer moving on or touching the list ends it.
     let wantPicked = false, pickedFrom = null;
@@ -1935,9 +2011,15 @@
         sections.clear();
         sheet.innerHTML = '';
       }
-      const lists = groups.map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return {name: g.name, rows}; });
+      // 6.7.6: the best three of each source; the rest of a source behind its own button (cutGroups)
+      // (back from the player: the group that holds the chosen row opens, so that row is drawn and gets the focus)
+      if (wantPicked && picked && picked.q === pickId()) {
+        groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= GROUP_TOP) openG.add(g.name); });
+      }
+      const lists = cutGroups(groups, openG, GROUP_TOP).map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return Object.assign({}, g, {rows}); });
       shown = [].concat(...lists.map((g) => g.rows));
-      ctx.rows = shown;
+      // (the links a failed start falls over to: every good link, the ones behind "show more" too - in the list's order)
+      { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(groups[i].rows.filter((r) => !vis.has(r))))); }
       const now = Date.now();
       if (shown.length && !firstPaint) firstPaint = now;
       shown.forEach((r) => {
@@ -1947,21 +2029,32 @@
       });
       sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
       const want = new Set(lists.map((g) => g.name));
-      for (const [name, sec] of sections) if (!want.has(name)) { sec.h.remove(); sec.box.remove(); sections.delete(name); }
+      for (const [name, sec] of sections) if (!want.has(name)) { sec.h.remove(); sec.box.remove(); sec.more.remove(); sections.delete(name); }
       let prevEnd = null;
       for (const g of lists) {
         let sec = sections.get(g.name);
         if (!sec) {
           const h = document.createElement('h4'); h.className = 'src_g';
           const box = document.createElement('div'); box.className = 'src_sec';
-          sec = {h, box, els: new Map()};
+          const gname = g.name;
+          const more = TN.button('src_mb morebtn', '', () => toggleGroup(gname));
+          more.setAttribute('data-k', 'more:' + gname);
+          more.hidden = true;
+          sec = {h, box, more, els: new Map()};
           sections.set(g.name, sec);
         }
         const at = prevEnd ? prevEnd.nextSibling : sheet.firstChild;
-        if (at !== sec.h) { sheet.insertBefore(sec.h, at); sheet.insertBefore(sec.box, sec.h.nextSibling); }
-        else if (sec.h.nextSibling !== sec.box) sheet.insertBefore(sec.box, sec.h.nextSibling);
-        const head = groupLabel(g.name) + ' (' + g.rows.length + ')';
+        if (at !== sec.h) sheet.insertBefore(sec.h, at);
+        if (sec.h.nextSibling !== sec.box) sheet.insertBefore(sec.box, sec.h.nextSibling);
+        if (sec.box.nextSibling !== sec.more) sheet.insertBefore(sec.more, sec.box.nextSibling);
+        const glabel = groupLabel(g.name), head = glabel + ' (' + g.total + ')';
         if (sec.h.textContent !== head) sec.h.textContent = head;
+        // the group's own button: "show N more from <source>" / "show less" - the same element for the life of the
+        // group (the focus stays on it), in the tab and arrow order right after the group's rows
+        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel) : '';
+        if (sec.more.textContent !== mtext) sec.more.textContent = mtext;
+        if (sec.more.hidden !== !mtext) sec.more.hidden = !mtext;
+        if (mtext) sec.more.setAttribute('aria-expanded', g.open ? 'true' : 'false');
         const keep = new Set(g.rows.map(rowKey));
         for (const [k, el] of sec.els) if (!keep.has(k)) { el.remove(); sec.els.delete(k); }
         let prev = null;
@@ -1982,7 +2075,7 @@
           if (spot !== el) sec.box.insertBefore(el, spot);
           prev = el;
         }
-        prevEnd = sec.box;
+        prevEnd = sec.more;
       }
       if (wantPicked) { focusPicked(); if (!more) wantPicked = false; }
       if (more && !fillT) fillT = setTimeout(() => { fillT = 0; if (alive() && lastGroups) view(() => drawRows(lastGroups)); }, 30);
@@ -2026,6 +2119,8 @@
       // the tests already known (this sheet or the link cache) travel to the rows of the newest answer
       for (const g of Object.keys(out.groups)) for (const r of out.groups[g]) {
         const k = rowKey(r);
+        // (a link is "new" by when the search brought it - not by when its group was opened or "show hidden" pressed)
+        if (!firstSeen.has(k)) firstSeen.set(k, Date.now());
         if (!r.probe) {
           const p = probes.get(k) || links.get(k);
           // (a kept test carries no verdict: it is worked out here, for this browser, from the file's first bytes)
@@ -2034,6 +2129,8 @@
         r.testing = testingKeys.has(k);
       }
       const ar = arrange(out, showAll);
+      // "show hidden" was pressed: a source whose hidden links would wait behind "show more" opens with it
+      if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(GROUP_TOP).some((r) => (r.why || []).length)) openG.add(g.name); }); }
       drawRows(ar.groups);
       const done = out.done >= out.total;
       if (!shown.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
@@ -2073,10 +2170,10 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find(usable) || shown.find(alive1);
+      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find((r) => usable(r) && r.verified) || shown.find(usable) || shown.find(alive1);
       bestNow = best || null;
-      const canTest = shown.some(testable), busy = testing(), ord = filters().order;
-      const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0, ord].join();
+      const canTest = shown.some(testable), busy = testing();
+      const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].join();
       if (top._sig !== tsig) {
         top._sig = tsig;
         top.innerHTML = '';
@@ -2085,8 +2182,6 @@
           const lt = busy ? t('src_stop') : t('src_test');
           top.append(ib('test', busy ? 'stop' : 'check', lt, lt, () => { if (testing()) stopTests(); else runTest(); draw(last); }));
         }
-        top.append(ib('order', ord === 'best' ? 'star' : 'library', t('src_order'), t('src_order') + ': ' + t(ord === 'best' ? 'src_order_best' : 'src_order_src'),
-          () => { TN.settings.set('sources_order', filters().order === 'best' ? 'src' : 'best'); draw(last); }));
       }
       if (TN.progress && $('src_pg')) {
         if (!done && out.total > 0) { if (!searchPg) searchPg = TN.progress.open({title: t('src_find'), host: $('src_pg')}); searchPg.set(out.done, out.total); }
@@ -2100,10 +2195,10 @@
       // 6.7.2: "show hidden (N)" with the reasons counted
       const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]) : [];
       const less = !ar.hidden && showAll && (filters().onlyGood || ar.cant > 0);
-      const ytAll = filters().ytAll, ytBtn = !!(ar.ytMore || (ytAll && shown.filter((r) => r.yt).length > 2));
+      const ytAll = false, ytBtn = false;          // 6.7.6: YouTube folds like every source (its own "show more")
       // the expanders: in the info line, and once more under a long list (where the extra rows join)
       const expanders = (host, sfx) => {
-        const hid = (label, on) => { const b = TN.button('btn ghost', label, () => { showAll = on; draw(last); }); b.setAttribute('data-k', 'hid' + sfx); return b; };
+        const hid = (label, on) => { const b = TN.button('btn ghost', label, () => { showAll = on; openBad = on; draw(last); }); b.setAttribute('data-k', 'hid' + sfx); return b; };
         if (ar.hidden) {
           const p = document.createElement('span');
           p.textContent = ' ' + (rs.length ? t('src_hidden_why', rs.join(' · ')) : t('src_hidden', ar.hidden)) + ' ';
@@ -2182,7 +2277,6 @@
         `<label class="sel"><span>${esc(t('src_lang'))}</span><select id="src_fl">${[['he', 'עברית'], ['en', 'English'], ['ru', 'Русский']].map(([v, l]) => opt(v, l, f.lang)).join('')}</select></label>` +
         `<label class="sw"><input type="checkbox" id="src_fo"${f.strictLang ? ' checked' : ''}><span>${esc(t('src_lang_only'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fc"${f.hideCam ? ' checked' : ''}><span>${esc(t('src_hidecam'))}</span></label>` +
-        `<label class="sw"><input type="checkbox" id="src_ft"${f.tgFirst ? ' checked' : ''}><span>${esc(t('src_tgfirst'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fa"${f.auto ? ' checked' : ''}><span>${esc(t('src_auto'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fx"${f.autoTest ? ' checked' : ''}><span>${esc(t('src_autotest'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fg"${f.onlyGood ? ' checked' : ''}><span>${esc(t('src_onlygood'))}</span></label>` +
@@ -2195,7 +2289,6 @@
       el.querySelector('#src_fl').onchange = (e) => set('lang', e.target.value);
       el.querySelector('#src_fo').onchange = (e) => set('langonly', !!e.target.checked);
       el.querySelector('#src_fc').onchange = (e) => set('hidecam', !!e.target.checked);
-      el.querySelector('#src_ft').onchange = (e) => set('tgfirst', !!e.target.checked);
       el.querySelector('#src_fa').onchange = (e) => set('auto', !!e.target.checked);
       el.querySelector('#src_fx').onchange = (e) => set('autotest', !!e.target.checked);
       el.querySelector('#src_fg').onchange = (e) => set('onlygood', !!e.target.checked);

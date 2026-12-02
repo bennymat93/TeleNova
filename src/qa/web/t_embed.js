@@ -6,6 +6,7 @@
 // text, never a link out), ended / buffering, playlists, iPhone (muted start, "tap for sound"), Dailymotion events,
 // its subtitle list, the "basic" fallback, the time-out, open() -> player.open({embed}), and that none of W5's
 // files opens a window, a tab or another address (owner rule R3).      node src/qa/web/t_embed.js
+// 6.7.6: Dailymotion through the owner's Player ID - geo.dailymotion.com/player/<id>.html?video=<id>, no id = no frame.
 const fs = require('fs'), path = require('path');
 const WEB = path.join(__dirname, '..', '..', '..', 'web');
 const bad = [];
@@ -265,40 +266,58 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     eng.destroy();
     E.cfg.blockedMs = keep;
   }
-  // ---- Dailymotion: the SDK protocol
+  // ---- 6.7.6 Dailymotion: the owner's Player ID (setting 'dm_player_id')
+  const GEO = 'https://geo.dailymotion.com';
+  const load = (w) => (w.frame().listeners.load || []).slice().forEach((f) => f({}));
   {
+    eq(['x8lr5', '  x8k2m9p\n', '<iframe src="https://geo.dailymotion.com/player/x8lr5.html?video=x8abc12"></iframe>', 'https://geo.dailymotion.com/libs/player/xAb12.js', '"x8lr5"',
+      '', 'ab', 'x8-lr5', 'https://www.dailymotion.com/video/x8abc12', 'x'.repeat(17), null].map(E.dmPlayerId),
+      ['x8lr5', 'x8k2m9p', 'x8lr5', 'xAb12', 'x8lr5', '', '', '', '', '', ''], 'dmPlayerId(): a plain id or a player\'s embed code, nothing else');
+    ok(E.dmReady() === false && E.dmSrc('x8abc12') === '', 'no Player ID: not ready, no address');
+    // no Player ID -> nothing is created, a clear reason
     const w = mkWorld();
+    const r = await E.create('dailymotion', 'x8abc12', w.host, {}).then(() => null, (e) => e);
+    ok(r && r.reason === 'need_pid' && r.text === E.text('emb_need_pid') && /Player ID/.test(r.text), 'no Player ID: create() says "needs a Dailymotion Player ID"');
+    eq(w.host.children.length, 0, 'no Player ID: no frame at all');
+    for (const l of ['he', 'en', 'ru']) ok(/Player ID/.test(E.TEXTS[l].emb_need_pid) && /Player ID/.test(E.TEXTS[l].emb_dm_noanswer) && /Player ID/.test(E.TEXTS[l].emb_basic), l + ': the Dailymotion texts name the Player ID');
+    // the setting: this browser's, else the account's synced one; a broken value is no id
+    const cfgS = {};
+    let synced = {};
+    globalThis.TN = {settings: {get: (k, d) => (k in cfgS ? cfgS[k] : d), synced: () => synced}};
+    ok(E.dmReady() === false, 'setting empty: not ready');
+    synced = {dm_player_id: 'xsync1'};
+    ok(E.dmReady() && /\/player\/xsync1\.html\?/.test(E.dmSrc('x8abc12')), 'the account\'s synced Player ID is used');
+    cfgS.dm_player_id = ' x8lr5 ';
+    ok(/\/player\/x8lr5\.html\?/.test(E.dmSrc('x8abc12')), 'this browser\'s own Player ID goes first (trimmed)');
+    cfgS.dm_player_id = '../../evil?x=';
+    synced = {};
+    ok(E.dmReady() === false && E.dmSrc('x8abc12') === '', 'a value that is not an id never reaches an address');
+    delete globalThis.TN;
+    ok(E.dmSrc('../x', {pid: 'x8lr5'}) === '', 'a bad video id: no address');
+  }
+  E.cfg.dmPlayerId = 'x8lr5';
+  // ---- Dailymotion: the official iframe embed of the owner's player; its own buttons once the frame has loaded
+  {
+    const keep = E.cfg.dmApiMs;
+    E.cfg.dmApiMs = 50;
+    const w = mkWorld();
+    let done = false;
     const p = E.create('dailymotion', 'x8abc12', w.host, {start: 12, muted: true});
+    p.then(() => { done = true; }, () => { done = true; });
     const fr = w.frame(), u = new URL(fr.src), q = u.searchParams;
-    eq([u.origin, u.pathname, q.get('api'), q.get('origin'), q.get('controls'), q.get('mute'), q.get('start'), q.get('autoplay')], [DM, '/embed/video/x8abc12', 'postMessage', 'https://app.example', 'false', 'true', '12', 'true'],
-      'the official embed with the postMessage API');
+    eq([u.origin, u.pathname, q.get('video'), q.get('mute'), q.get('startTime'), Array.from(q.keys()).sort().join()], [GEO, '/player/x8lr5.html', 'x8abc12', 'true', '12', 'mute,startTime,video'],
+      'the official embed: geo.dailymotion.com/player/<Player ID>.html?video=<id>');
     ok(fr.attrs.sandbox && !/allow-popups|allow-top-navigation/.test(fr.attrs.sandbox), 'Dailymotion frame: no pop-ups either');
-    const fid = q.get('id');
-    const send = (o, origin) => w.say(origin || DM, JSON.stringify(Object.assign({id: fid}, o)));
-    eq(w.sent(), [], 'nothing is sent before the player says it is ready');
-    w.say(DM, JSON.stringify({event: 'apiready', id: 'someone-else'}));
-    send({event: 'apiready'}, 'https://geo.dailymotion.com');
+    ok(fr.attrs.referrerpolicy === 'strict-origin-when-cross-origin', 'Dailymotion frame: a referrer is sent (its embed rules ask for one)');
+    await wait(200);
+    ok(!done, 'before the frame has loaded nothing is decided');
+    load(w);
     const eng = await p;
-    const ev = [];
-    ['playing', 'pause', 'ended', 'buffering'].forEach((k) => eng.on(k, () => ev.push(k)));
-    eng.on('error', (d) => ev.push('error:' + d.reason));
-    send({event: 'durationchange', duration: '300.5'}, 'https://geo.dailymotion.com');
-    w.say('https://geo.dailymotion.com', 'event=timeupdate&time=42.5&id=' + fid);
-    send({event: 'playing'}, 'https://geo.dailymotion.com');
-    ok(eng.duration() === 300.5 && eng.time() >= 42.5 && eng.time() < 43.5 && !eng.paused(), 'duration and time (JSON and query-string events)');
-    eng.pause(); eng.seek(60); eng.setVolume(0.5); eng.mute(false); eng.play();
-    eq(w.sent(), [{command: 'pause', parameters: []}, {command: 'seek', parameters: [60]}, {command: 'volume', parameters: [0.5]}, {command: 'muted', parameters: [false]}, {command: 'play', parameters: []}], 'SDK commands');
-    ok(fr.contentWindow.posted.every((x) => x[1] === 'https://geo.dailymotion.com'), 'commands go to the origin that answered');
-    send({event: 'qualitiesavailable', qualities: ['1080', '720', '380']}, 'https://geo.dailymotion.com');
-    ok(eng.qualities().join() === '1080,720,380' && eng.setQuality('720') === true && eng.setQuality('4320') === false, 'the quality list and choice');
-    ok(eng.setRate(2) === false && eng.rates().join() === '1', 'no speed command in this protocol');
-    send({event: 'waiting'}, 'https://geo.dailymotion.com');
-    send({event: 'playing'}, 'https://geo.dailymotion.com');
-    send({event: 'pause'}, 'https://geo.dailymotion.com');
-    send({event: 'video_end'}, 'https://geo.dailymotion.com');
-    send({event: 'end'}, 'https://geo.dailymotion.com');
-    send({event: 'error', code: 'DM007', title: 'x'}, 'https://geo.dailymotion.com');
-    eq(ev, ['playing', 'buffering', 'playing', 'pause', 'ended', 'error:geo'], 'events in order, the end once');
+    E.cfg.dmApiMs = keep;
+    ok(eng.basic === true && eng.isDirect && w.frame().src === fr.src, 'loaded, no script control: Dailymotion\'s own buttons, the taps go to the frame, the frame is not loaded again');
+    eng.play(); eng.seek(5);
+    eq(w.sent(), [], 'basic: no command is sent');
+    ok(eng.basicText === E.text('emb_basic'), 'basic: the words for it are on the engine (its event came before anyone could listen)');
     // subtitles from the public Data API
     let asked = '';
     globalThis.fetch = async (url) => { asked = String(url); return {ok: true, json: async () => ({list: [{language: 'en', language_label: 'English', url: 'https://static.example/s.srt'}, {language: 'he', url: 'http://bad/x.srt'}]})}; };
@@ -307,24 +326,66 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     globalThis.fetch = async () => { throw new Error('offline'); };
     eq(await eng.captions(), [], 'captions(): [] when the list cannot be read');
     eng.destroy();
+    ok(w.host.children.length === 0, 'destroy() takes the frame away');
   }
-  // ---- Dailymotion: no API answer -> its own buttons, still inside our player
+  // ---- Dailymotion: the frame never answers (no load) -> an error with its own words, the frame is removed
   {
-    const keep = E.cfg.dmApiMs;
-    E.cfg.dmApiMs = 50;
+    const keep = E.cfg.readyMs;
+    E.cfg.readyMs = 80;
     const w = mkWorld();
-    const first = [];
-    const p = E.create('dailymotion', 'x8abc12', w.host, {});
-    first.push(w.frame().src);
+    const r = await E.create('dailymotion', 'x8abc12', w.host, {}).then(() => null, (e) => e);
+    E.cfg.readyMs = keep;
+    ok(r && r.reason === 'timeout' && r.text === E.text('emb_dm_noanswer') && /Player ID/.test(r.text), 'no answer from the frame: an error that names the connection and the Player ID');
+    eq(w.host.children.length, 0, 'no answer: the frame is removed');
+  }
+  // ---- Dailymotion: a player that announces itself with the SDK messages is driven by our buttons
+  {
+    const w = mkWorld();
+    const p = E.create('dailymotion', 'x8abc12', w.host, {muted: true, pid: 'xOther9'});
+    const fr = w.frame();
+    ok(/\/player\/xOther9\.html\?/.test(fr.src), 'opts.pid goes before the setting');
+    const send = (o, origin) => w.say(origin || GEO, JSON.stringify(o));
+    eq(w.sent(), [], 'nothing is sent before the player says it is ready');
+    send({event: 'playing'});                                   // not announced yet: ignored
+    w.say('https://evil.example', JSON.stringify({event: 'apiready'}));
+    load(w);
+    send({event: 'apiready'});
     const eng = await p;
-    E.cfg.dmApiMs = keep;
-    const q = new URL(w.frame().src).searchParams;
-    ok(eng.basic === true && eng.isDirect && !q.get('api') && !q.get('controls') && w.frame().src !== first[0], 'basic: the frame is loaded again with Dailymotion\'s own buttons, taps go to it');
-    ok(w.frame().attrs.sandbox && !/allow-popups/.test(w.frame().attrs.sandbox), 'basic: still no pop-ups');
-    eng.play();
-    eq(w.sent(), [], 'basic: no command is sent');
-    ok(eng.basicText === E.text('emb_basic'), 'basic: the words for it are on the engine (its event came before anyone could listen)');
+    ok(eng.basic === false && !eng.isDirect && eng.paused(), 'announced: our own buttons; what came before the announcement or from another origin was ignored');
+    const ev = [];
+    ['playing', 'pause', 'ended', 'buffering'].forEach((k) => eng.on(k, () => ev.push(k)));
+    eng.on('error', (d) => ev.push('error:' + d.reason));
+    send({event: 'durationchange', duration: '300.5'});
+    w.say(GEO, 'event=timeupdate&time=42.5');
+    send({event: 'playing'});
+    ok(eng.duration() === 300.5 && eng.time() >= 42.5 && eng.time() < 43.5 && !eng.paused(), 'duration and time (JSON and query-string events)');
+    eng.pause(); eng.seek(60); eng.setVolume(0.5); eng.mute(false); eng.play();
+    eq(w.sent(), [{command: 'pause', parameters: []}, {command: 'seek', parameters: [60]}, {command: 'volume', parameters: [0.5]}, {command: 'muted', parameters: [false]}, {command: 'play', parameters: []}], 'SDK commands');
+    ok(fr.contentWindow.posted.every((x) => x[1] === GEO), 'commands go to the origin that answered');
+    send({event: 'qualitiesavailable', qualities: ['1080', '720', '380']});
+    ok(eng.qualities().join() === '1080,720,380' && eng.setQuality('720') === true && eng.setQuality('4320') === false, 'the quality list and choice');
+    ok(eng.setRate(2) === false && eng.rates().join() === '1', 'no speed command in this protocol');
+    send({event: 'waiting'});
+    send({event: 'playing'});
+    send({event: 'pause'});
+    send({event: 'video_end'});
+    send({event: 'end'});
+    send({event: 'error', code: 'DM007', title: 'x'});
+    eq(ev, ['playing', 'buffering', 'playing', 'pause', 'ended', 'error:geo'], 'events in order, the end once');
+    await wait(E.cfg.dmApiMs > 300 ? 0 : E.cfg.dmApiMs + 200);
+    ok(eng.basic === false, 'an announced player never falls back to "basic"');
     eng.destroy();
+  }
+  // ---- O4: the official parameters that cut promotion are on the YouTube frame; nothing of ours shows an ad
+  {
+    const w = mkWorld();
+    const p = E.create('youtube', VID, w.host, {});
+    const q = new URL(w.frame().src).searchParams;
+    eq([q.get('rel'), q.get('iv_load_policy'), q.get('modestbranding'), q.get('controls')], ['0', '3', '1', '0'], 'YouTube: rel=0 (no other channels\' videos at the end), no annotations, no big logo');
+    w.say(YT, JSON.stringify({event: 'onReady'}));
+    (await p).destroy();
+    const code = fs.readFileSync(path.join(WEB, 'embedplay.js'), 'utf8');
+    ok(!/doubleclick|googlesyndication|adsbygoogle|googletag|imasdk|adservice/i.test(code), 'embedplay.js: no ad code of our own');
   }
   // ---- open(): the player gets {embed}; nothing else is called
   {

@@ -346,7 +346,7 @@ def tg_search(p):
     if files is None:
         return end()
     _bot_join_row(LAST_STATS)
-    show_files(files)
+    show_files(files, group={'to': 'tg_search', 'q': q, 'x': p.get('x')})       # 6.7.6: 3 best of each source
     if not files:
         common.notify(L(30078))
     end('videos', cache=False)
@@ -512,13 +512,46 @@ def _file_label(c):
 
 
 # ------------------------------------------------------------------ telegram browsing
-def show_files(files):
-    seen = set()
+def _grp_url(to, q, opened, kind, what):
+    """the address of a "show N more" / "show fewer" row; opened = the open groups after the press"""
+    from . import srcgroups
+    return url(mode='grp', to=to, q=q, x=srcgroups.dump(opened), k=kind, was=what)
+
+
+def grp(p):
+    """6.7.6: a "show N more from <source>" / "show fewer" row was pressed: the same list again with that group
+    opened / closed, the focus kept (listfocus.update_keep)."""
+    from . import listfocus, srcgroups
+    to = p.get('to') if p.get('to') in ('tg_search',) else 'tg_search'
+    opened = srcgroups.parse(p.get('x'))
+    key = ''
+    if p.get('was') == 'less':          # closed: the focus goes to the group's "show N more" row
+        key = _grp_url(to, p.get('q') or '', srcgroups.toggle(opened, p.get('k')), p.get('k'), 'more')
+    listfocus.update_keep(url(mode=to, q=p.get('q') or '', x=srcgroups.dump(opened) or None), key)
+
+
+def show_files(files, group=None):
+    """group = {'to': mode, 'q': text, 'x': open groups} (6.7.6, a search list): the rows by source in the fixed
+    order, 3 best of each, the rest behind a "show N more from <source>" row. None: every row as it comes."""
+    seen, rows = set(), []
     for c in files:
         key = (c.get('chat_id'), c.get('msg_id'), c.get('url'))
         if key in seen:
             continue
         seen.add(key)
+        rows.append(c)
+    entries = [('row', '', c) for c in rows]
+    if group:
+        from . import recommend, srcgroups
+        opened = srcgroups.parse(group.get('x'))
+        entries = srcgroups.view(rows, recommend.kind, opened)
+    for what, kind, c in entries:
+        if what != 'row':
+            add_dir('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, _group_text(what, kind, c)),
+                    {'mode': 'grp', 'to': group['to'], 'q': group['q'],
+                     'x': srcgroups.dump(srcgroups.toggle(opened, kind)), 'k': kind, 'was': what},
+                    icon='DefaultFolder.png', folder=False)
+            continue
         c = _enrich(c)
         name = c.get('file') or c.get('caption', '')[:60]
         q = ({'mode': 'playurl', 'u': c['url'], 'name': c.get('file', '')} if c.get('url') else
@@ -1609,29 +1642,41 @@ def play(p):
             why += '\n%s: %s' % (L(30110), asked)
         xbmcgui.Dialog().ok(common.ADDON_NAME, '%s\n%s\n%s' % (L(30078), title, why))
         return _resolve_fail()
-    from . import recommend
+    from . import recommend, srcgroups
     everything = sources
-    sources = recommend.only(everything, _hidden_kinds())
+    # 6.7.6: Telegram, Real-Debrid, then the other sources - and the chain of "next links" walks in that order
+    sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
     _warm(next((s for s in sources if s.get('backend') in (None, 'tg') and not s.get('url')), None))
-    choice = 0
-    if not autoplay or sources[0].get('probe') != 'ok':
+    # auto-play is decided by the best-ranked row (before the regrouping), as before 6.7.6
+    ranked = recommend.only(everything, _hidden_kinds())
+    best = ranked[0] if ranked else None
+    choice = next((i for i, s in enumerate(sources) if s is best), 0)
+    if not autoplay or best is None or best.get('probe') != 'ok':
+        opened = srcgroups.parse(p.get('_x'))        # the groups the viewer opened ("show N more from ...")
+        pre = -1
         while True:
-            sources = recommend.only(everything, _hidden_kinds())
+            sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
             kinds = recommend.kinds(everything)
             items = []
             if len(kinds) > 1:          # 6.1.3: the first row filters the list by source
                 li = common.make_listitem('[COLOR gold]%s[/COLOR]' % Lf(30971, _kinds_text(kinds, _hidden_kinds())), L(30972))
                 li.setArt({'icon': 'DefaultAddonsSearch.png', 'thumb': 'DefaultAddonsSearch.png'})
                 items.append(li)
-            for s in sources:
-                li = common.make_listitem(_source_label(s), _source_line2(s))
-                li.setArt({'icon': common.ICON, 'thumb': common.ICON})
+            base = len(items)
+            # 6.7.6: the 3 best links of each source; the rest of a source behind its own clear row
+            entries = srcgroups.view(sources, recommend.kind, opened)
+            for what, kind, val in entries:
+                if what == 'row':
+                    li = common.make_listitem(_source_label(val), _source_line2(val))
+                    li.setArt({'icon': common.ICON, 'thumb': common.ICON})
+                else:
+                    li = _group_item(what, kind, val)
                 items.append(li)
             # 6.7.3: the rows "only good links" left out are one press away, with the reasons they were left out
             hid_n, hid_why = (0, []) if p.get('_all') else recommend.hidden_info(LAST_STATS)
             hid_at = -1
             if hid_n:
-                li = common.make_listitem('[COLOR gold]%s[/COLOR]' % Lf(30976, hid_n), _hidden_text(hid_why))
+                li = common.make_listitem('[COLOR FF9AA3B2]%s[/COLOR]' % Lf(30976, hid_n), _hidden_text(hid_why))
                 li.setArt({'icon': 'DefaultAddonsSearch.png', 'thumb': 'DefaultAddonsSearch.png'})
                 hid_at = len(items)
                 items.append(li)
@@ -1639,16 +1684,22 @@ def play(p):
             checks = _checks_text(LAST_STATS)
             if checks:
                 head += DOT + checks
-            choice = xbmcgui.Dialog().select(head, items, useDetails=True)
+            choice = xbmcgui.Dialog().select(head, items, preselect=pre, useDetails=True)
             if choice < 0:
                 return _resolve_fail()
             if choice == hid_at:
-                return play(dict(p, _all='1', select='1'))
-            if len(kinds) > 1:
-                if choice == 0:
-                    _choose_kinds(kinds)
-                    continue
-                choice -= 1
+                return play(dict(p, _all='1', select='1', _x=srcgroups.dump(opened)))
+            if len(kinds) > 1 and choice == 0:
+                _choose_kinds(kinds)
+                pre = 0
+                continue
+            what, kind, val = entries[choice - base]
+            if what != 'row':               # "show N more from ..." / "show fewer": the same list, the group toggled
+                opened = srcgroups.toggle(opened, kind)
+                at = srcgroups.focus_at(srcgroups.view(sources, recommend.kind, opened), kind)
+                pre = base + at if at >= 0 else -1
+                continue
+            choice = next(i for i, s in enumerate(sources) if s is val)
             break
     want = {'season': target.get('season'), 'episode': target.get('episode')}
 
@@ -1792,6 +1843,29 @@ def _notgood_tag(s):
     if not why:
         return ''
     return '[COLOR orange]%s[/COLOR]' % ', '.join(L(HIDDEN_WHY[k]) if k in HIDDEN_WHY else k for k in why)
+
+
+def _src_kind(s):
+    from . import recommend
+    return recommend.kind(s)
+
+
+GROUP_COLOR = 'FF4FC3F7'    # 6.7.6: the "show N more" rows - one clear colour, apart from the gold service rows
+
+
+def _group_text(what, kind, n):
+    from . import srcgroups
+    name = _kind_name(kind) if kind in ('tg', 'rd', 'stremio') else srcgroups.name(kind)
+    if what == 'more':
+        return '+  %s' % Lf(30990, n, name)
+    return '-  %s' % Lf(30991, name)
+
+
+def _group_item(what, kind, n):
+    """6.7.6: the row that opens / closes the rest of one source's links"""
+    li = common.make_listitem('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, _group_text(what, kind, n)))
+    li.setArt({'icon': 'DefaultFolder.png', 'thumb': 'DefaultFolder.png'})
+    return li
 
 
 def _hidden_kinds():
@@ -2017,6 +2091,10 @@ def hub(p):
                 li.setProperty('tested', tested)
                 common.set_art(li)
                 plot = '%s\n%s' % (s.get('file') or '', s.get('chat_title') or '')
+                src = _src_kind(s)
+                if src != 'tg':             # 6.7.6: the hub groups the rows by source (nova hubwait.split_source)
+                    plot += '\nsrc=%s' % src
+                    li.setProperty('src', src)
                 if untested or tested == '0':
                     plot += '\ntested=0'     # the mark a reader of the directory (Files.GetDirectory) can see
                 common.set_video_info(li, {'title': label, 'plot': plot,
@@ -2095,7 +2173,7 @@ MODES = {
     'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
     'noop': lambda p: None,            # a heading row
-    'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'playrd': playrd,
+    'grp': grp, 'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'playrd': playrd,
 }
 
 

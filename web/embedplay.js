@@ -1,5 +1,5 @@
 'use strict';
-// TeleNova web 6.7.5: YouTube and Dailymotion INSIDE our own player (owner rules R2 + R3).
+// TeleNova web 6.7.6: YouTube and Dailymotion INSIDE our own player (owner rules R2 + R3).
 // The picture is always the service's own official embedded player in a frame; this file wraps it in one small
 // engine shape so player.js drives it with the same toolbar, resume store and subtitle clock as a <video>.
 // No stream address is ever read or extracted, and nothing here opens a window, a tab or another app:
@@ -12,6 +12,10 @@
 //   open(o)                           plays through player.open({embed}) - or, when the player module is missing,
 //                                     in a small host of our own (still inside the app)
 //   text(key, ...args), reason(kind, code), cfg
+//   dmReady()                         -> is a Dailymotion Player ID set (setting 'dm_player_id')? Without one no
+//                                     Dailymotion video can play: text('emb_need_pid') says why
+//   dmPlayerId(typed)                 -> the Player ID in what was typed / pasted, '' when there is none
+//   dmSrc(videoId, {pid, muted, start}) -> the embed address, '' without a Player ID
 // }
 // eng = {kind, id, el, play(), pause(), seek(sec), time(), duration(), paused(), setRate(x), rates(), setVolume(0..1),
 //   mute(bool), qualities(), setQuality(q), captions() -> Promise<[{lang, label, url}]>, on(evt, fn), destroy(),
@@ -26,10 +30,15 @@
 //   Content-Security-Policy allows no script from youtube.com, so the frame is spoken to directly with the same
 //   postMessage messages the API's own script (iframe_api / www-widgetapi) sends - no outside script is loaded.
 //   Host: youtube-nocookie.com (already in frame-src).
-// Dailymotion: the postMessage protocol of Dailymotion's JS SDK (api=postMessage, JSON {command, parameters}; events
-//   {event, id, ...}). The newer "Player Embed Script" needs a Player ID of a Dailymotion partner account, which
-//   the app does not have. NOT VERIFIED on a device: whether today's player still answers that protocol. If it stays
-//   silent the engine falls back to "basic": Dailymotion's own buttons, still inside our player.
+// Dailymotion (6.7.6): the official iframe embed of a Player the owner created in Dailymotion Studio:
+//   https://geo.dailymotion.com/player/<Player ID>.html?video=<video id> (developers.dailymotion.com/docs/iframe-web,
+//   read 2026-12). The Player ID is the setting 'dm_player_id' (a plain id, not a secret). Without one nothing is
+//   created: create() rejects with reason 'need_pid' and dmReady() is false (lists keep such rows out of the way).
+//   The documented iframe has no script control (the SDK script is not loaded: the page's Content-Security-Policy
+//   allows no outside script), so once the frame has loaded the engine is "basic": Dailymotion's own buttons, still
+//   inside our player. Should the frame announce itself with the old SDK messages ('apiready'), they are used.
+//   Ads, logo, autoplay and the end screen of that player are set by the owner in Dailymotion Studio, not here.
+//   A frame that never loads is an error with its own text. NOT VERIFIED on a device with a real Player ID.
 // Captions: YouTube gives a page no caption text (the Data API's captions.download needs the video owner's OAuth
 //   login; reading the player's timedtext addresses would be scraping) -> captions() is [] and cc.* switches
 //   YouTube's OWN captions (with its own auto-translation) on and off. Dailymotion's public Data API lists subtitle
@@ -39,10 +48,13 @@
   const YT_ORIGIN = 'https://www.youtube-nocookie.com';
   const DM_ORIGINS = ['https://www.dailymotion.com', 'https://geo.dailymotion.com'];
   const DM_API = 'https://api.dailymotion.com/';
-  const YT_ID = /^[A-Za-z0-9_-]{11}$/, DM_ID = /^[a-zA-Z0-9]{5,12}$/;
+  const DM_PLAYER = 'https://geo.dailymotion.com';
+  const YT_ID = /^[A-Za-z0-9_-]{11}$/, DM_ID = /^[a-zA-Z0-9]{5,12}$/, DM_PID = /^[A-Za-z0-9]{3,16}$/;
   // a whole YouTube playlist is the id 'list:<playlist id>' (or 'list:<playlist id>:<first video>')
   const YT_LIST = /^list:((?:PL|UU|FL|OLAK5uy_|RD|LL)[A-Za-z0-9_-]{10,60})(?::([A-Za-z0-9_-]{11}))?$/;
-  const cfg = {sandbox: true, readyMs: 15000, dmApiMs: 7000, helloMs: 400, blockedMs: 2500};
+  // dmApiMs: how long after the Dailymotion frame loaded an 'apiready' is waited for; dmPlayerId: a Player ID that
+  // goes before the setting (tests)
+  const cfg = {sandbox: true, readyMs: 15000, dmApiMs: 2500, helloMs: 400, blockedMs: 2500, dmPlayerId: ''};
   const startAsk = new Map();                   // 'kind:id' -> seconds: a link that carried its own start time (open() -> create())
 
   // ------------------------------------------------------------ texts (he / en / ru in step)
@@ -53,7 +65,8 @@
       emb_sound: 'הקישו על הסרטון כדי להפעיל את הקול', emb_blocked: 'הקישו כדי להתחיל לנגן',
       emb_nocaps_yt: 'YouTube לא מוסר לאפליקציה את הטקסט של הכתוביות, ולכן אי אפשר להציג אותן בעיצוב שלנו או לתרגם אותן ישירות. אפשר להפעיל את הכתוביות של YouTube עצמו (כולל תרגום אוטומטי), או תרגום AI דרך שרת התרגום.',
       emb_nocaps: 'לסרטון הזה אין כתוביות, ואת הקול של נגן חיצוני אי אפשר לשמוע כדי לתרגם אותו.',
-      emb_basic: 'הנגן של Dailymotion לא ענה לכפתורים שלנו. אם הסרטון מופיע, הוא מתנגן עם הכפתורים של Dailymotion עצמו (בלי הכפתורים והכתוביות שלנו). אם המסגרת ריקה או כתוב בה Forbidden, הטמעת הסרטון נדחתה והוא לא יכול להתנגן כאן.',
+      emb_basic: 'הסרטון מתנגן עם הכפתורים של Dailymotion עצמו (הכפתורים והכתוביות שלנו לא מגיעים לנגן שלו). אם המסגרת ריקה או מופיעה בה שגיאה, בדקו את ה-Player ID של Dailymotion בהגדרות, או שבעל הסרטון לא מאפשר הטמעה.',
+      emb_need_pid: 'נדרש Player ID של Dailymotion (הגדרות)', emb_dm_noanswer: 'הנגן של Dailymotion לא ענה. בדקו את החיבור ואת ה-Player ID בהגדרות ונסו שוב.',
       emb_cc_own: 'הכתוביות של %s', emb_cc_off: 'כיבוי הכתוביות של %s', emb_play: 'נגן', emb_pause: 'השהה', emb_mute: 'השתק', emb_unmute: 'קול',
       emb_speed: 'מהירות', emb_next: 'הסרטון הבא'},
     en: {emb_no_embed: 'The owner of this video does not allow it to be shown inside other apps, so it cannot play here.',
@@ -62,7 +75,8 @@
       emb_sound: 'Tap the video to turn the sound on', emb_blocked: 'Tap to start playing',
       emb_nocaps_yt: 'YouTube does not give an app the text of its captions, so they cannot be shown in our style or translated directly. You can turn on YouTube\'s own captions (with its automatic translation), or AI translation through the translation server.',
       emb_nocaps: 'This video has no subtitles, and the sound of an outside player cannot be heard in order to translate it.',
-      emb_basic: 'Dailymotion\'s player did not answer our buttons. If the video shows, it plays with Dailymotion\'s own buttons (without our buttons and subtitles). If the frame is empty or says Forbidden, Dailymotion refused the embed and this video cannot play here.',
+      emb_basic: 'This video plays with Dailymotion\'s own buttons (our buttons and subtitles do not reach its player). If the frame is empty or shows an error, check the Dailymotion Player ID in Settings, or the owner of the video does not allow embedding.',
+      emb_need_pid: 'Needs a Dailymotion Player ID (Settings)', emb_dm_noanswer: 'The Dailymotion player did not answer. Check the connection and the Player ID in Settings, then try again.',
       emb_cc_own: '%s\'s own captions', emb_cc_off: 'Turn %s\'s captions off', emb_play: 'Play', emb_pause: 'Pause', emb_mute: 'Mute', emb_unmute: 'Sound',
       emb_speed: 'Speed', emb_next: 'Next video'},
     ru: {emb_no_embed: 'Владелец этого видео не разрешает показывать его в других приложениях, поэтому здесь оно не воспроизводится.',
@@ -71,7 +85,8 @@
       emb_sound: 'Коснитесь видео, чтобы включить звук', emb_blocked: 'Коснитесь, чтобы начать воспроизведение',
       emb_nocaps_yt: 'YouTube не передаёт приложению текст субтитров, поэтому их нельзя показать в нашем оформлении или перевести напрямую. Можно включить собственные субтитры YouTube (с его автопереводом) или перевод ИИ через сервер перевода.',
       emb_nocaps: 'У этого видео нет субтитров, а звук внешнего плеера нельзя услышать, чтобы перевести его.',
-      emb_basic: 'Плеер Dailymotion не ответил нашим кнопкам. Если видео видно, оно идёт с кнопками самого Dailymotion (без наших кнопок и субтитров). Если рамка пустая или в ней написано Forbidden, Dailymotion отказал во встраивании, и это видео здесь не воспроизводится.',
+      emb_basic: 'Видео идёт с кнопками самого Dailymotion (наши кнопки и субтитры до его плеера не доходят). Если рамка пустая или в ней ошибка, проверьте Player ID Dailymotion в настройках, либо владелец видео не разрешает встраивание.',
+      emb_need_pid: 'Нужен Player ID Dailymotion (Настройки)', emb_dm_noanswer: 'Плеер Dailymotion не ответил. Проверьте соединение и Player ID в настройках и попробуйте ещё раз.',
       emb_cc_own: 'Субтитры %s', emb_cc_off: 'Выключить субтитры %s', emb_play: 'Пуск', emb_pause: 'Пауза', emb_mute: 'Без звука', emb_unmute: 'Звук',
       emb_speed: 'Скорость', emb_next: 'Следующее видео'},
   };
@@ -84,6 +99,38 @@
     return String(TEXTS.en[key] || key).replace(/%s/g, () => (i < args.length ? String(args[i++]) : ''));
   }
   const NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion'};
+
+  // ------------------------------------------------------------ the Dailymotion Player ID (setting 'dm_player_id')
+  // what was typed or pasted -> the Player ID, '' when it is not one. The whole embed code / address of a player
+  // (geo.dailymotion.com/player/<id>.html, .../libs/player/<id>.js) is accepted too.
+  function dmPlayerId(v) {
+    let s = String(v == null ? '' : v).replace(/[\s\u00a0\u200b-\u200f\u2028\u2029\u2060\ufeff]+/g, '');
+    const m = /geo\.dailymotion\.com\/(?:libs\/)?player\/([A-Za-z0-9]+)\.(?:html|js)/i.exec(s);
+    if (m) s = m[1];
+    s = s.replace(/^["'`<]+|["'`>]+$/g, '');
+    return DM_PID.test(s) ? s : '';
+  }
+  // the Player ID in force: this browser's setting, else the account's synced one
+  function dmPid() {
+    if (cfg.dmPlayerId) return dmPlayerId(cfg.dmPlayerId);
+    const S = G.TN && G.TN.settings;
+    if (!S || typeof S.get !== 'function') return '';
+    try {
+      const own = dmPlayerId(S.get('dm_player_id', ''));
+      if (own) return own;
+      return typeof S.synced === 'function' ? dmPlayerId((S.synced() || {}).dm_player_id) : '';
+    } catch (e) { return ''; }
+  }
+  const dmReady = () => !!dmPid();
+  // the official embed address of one video in the owner's player ('' without a Player ID)
+  function dmSrc(id, o) {
+    o = o || {};
+    const pid = dmPlayerId(o.pid) || dmPid();
+    if (!pid || !DM_ID.test(String(id || ''))) return '';
+    const p = {video: String(id), mute: o.muted ? 'true' : 'false'};
+    if (o.start > 0) p.startTime = String(Math.floor(o.start));
+    return DM_PLAYER + '/player/' + encodeURIComponent(pid) + '.html?' + Object.keys(p).map((k) => k + '=' + encodeURIComponent(p[k])).join('&');
+  }
 
   // ------------------------------------------------------------ pure helpers (node: t_embed.js)
   function startOf(u) {
@@ -381,17 +428,10 @@
     return b;
   }
 
-  // ------------------------------------------------------------ Dailymotion (JS SDK postMessage protocol)
+  // ------------------------------------------------------------ Dailymotion (the owner's Player, official iframe embed)
   function dailymotion(id, hostEl, opts) {
     const b = base('dailymotion', id, hostEl, opts), eng = b.eng, st = b.st;
-    const fid = 'tnemb' + Math.random().toString(36).slice(2, 10);
-    const params = (own) => {
-      const p = {autoplay: 'true', mute: st.muted ? 'true' : 'false', 'queue-enable': 'false', 'queue-autoplay-next': 'false', 'sharing-enable': 'false',
-        'ui-logo': 'false', 'ui-start-screen-info': 'false', 'endscreen-enable': 'false'};
-      if (!own) { p.api = 'postMessage'; p.id = fid; p.controls = 'false'; if (pageOrigin()) p.origin = pageOrigin(); }
-      if (st.t > 0) p.start = String(Math.floor(st.t));
-      return 'https://www.dailymotion.com/embed/video/' + encodeURIComponent(id) + '?' + Object.keys(p).map((k) => k + '=' + encodeURIComponent(p[k])).join('&');
-    };
+    const src = dmSrc(id, {pid: opts.pid, muted: st.muted, start: st.t});
     let origin = '', apiReady = false, queue = [], silent = null;
     const send = (command, parameters) => {
       if (eng.basic) return;
@@ -403,7 +443,7 @@
       if (DM_ORIGINS.indexOf(e.origin) < 0 || typeof e.data !== 'string' || eng.basic) return;
       let d;
       if (e.data.charAt(0) === '{') { try { d = JSON.parse(e.data); } catch (err) { return; } } else d = qsDecode(e.data);
-      if (!d || !d.event || (d.id && d.id !== fid)) return;
+      if (!d || !d.event || (!apiReady && d.event !== 'apiready')) return;     // only a player that announced itself is listened to
       origin = origin || e.origin;
       if (silent) { b.stop(silent); silent = null; }
       switch (d.event) {
@@ -424,17 +464,23 @@
         default: break;
       }
     };
-    // no answer at all: this player does not speak the protocol (any more) -> Dailymotion's own buttons, in our frame
-    const born = Date.now();
-    silent = b.every(500, () => {
-      if (Date.now() - born < cfg.dmApiMs) return;
-      b.stop(silent); silent = null;
+    // the frame loaded and announced nothing (the documented iframe has no script control): Dailymotion's own
+    // buttons, in our frame. A frame that never loads never gets here: create() ends it with 'emb_dm_noanswer'.
+    const basic = () => {
       eng.basic = true; queue = [];
       eng.basicText = text('emb_basic');         // (the 'basic' event below comes before create() resolves: the host reads the flag)
-      b.frame.src = params(true);
       eng.direct(true, 'basic');
       b.set.ready();
       b.emit('basic', {text: text('emb_basic')});
+    };
+    b.frame.addEventListener('load', () => {
+      if (st.dead || apiReady || eng.basic || silent) return;
+      const at = Date.now();
+      silent = b.every(100, () => {
+        if (Date.now() - at < cfg.dmApiMs) return;
+        b.stop(silent); silent = null;
+        if (!apiReady && !st.dead) basic();
+      });
     });
     eng.play = () => { st.want = true; send('play'); };
     eng.pause = () => { st.want = false; send('pause'); };
@@ -453,8 +499,8 @@
         .catch(() => []);
     };
     eng.cc = {list: () => Promise.resolve([]), set: (lang) => send('subtitle', [String(lang || '')]), off: () => send('subtitle', [''])};
-    b.frame.src = params(false);
-    eng.src = b.frame.src;
+    b.frame.src = src;
+    eng.src = src;
     return b;
   }
 
@@ -463,6 +509,10 @@
     opts = Object.assign({}, opts || {});
     if (!valid(kind, id)) return Promise.reject(Object.assign(new Error('embed: bad id'), {reason: 'gone', text: reasonText(kind, 'gone')}));
     if (!hostEl || typeof hostEl.appendChild !== 'function') return Promise.reject(new Error('embed: no host'));
+    // Dailymotion plays only through the owner's own Player: without its id there is nothing to show
+    if (kind === 'dailymotion' && !(dmPlayerId(opts.pid) || dmPid())) {
+      return Promise.reject(Object.assign(new Error('embed: need_pid'), {kind, code: 'need_pid', reason: 'need_pid', text: text('emb_need_pid'), message: text('emb_need_pid')}));
+    }
     if (opts.muted == null) opts.muted = isApple();          // iPhone / iPad start only without sound; "tap for sound" follows
     const asked = startAsk.get(kind + ':' + id);
     startAsk.delete(kind + ':' + id);
@@ -479,7 +529,7 @@
         eng.destroy();
         reject(e);
       };
-      const tm = setTimeout(() => fail({kind, code: 'timeout', reason: 'timeout', text: reasonText(kind, 'timeout')}), cfg.readyMs);
+      const tm = setTimeout(() => fail({kind, code: 'timeout', reason: 'timeout', text: kind === 'dailymotion' ? text('emb_dm_noanswer') : reasonText(kind, 'timeout')}), cfg.readyMs);
       eng.on('error', (err) => fail(err));
       eng.on('ready', () => {
         if (done) return;
@@ -573,7 +623,7 @@
     });
   }
 
-  const api = {can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, _qsDecode: qsDecode};
+  const api = {can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, dmReady, dmPlayerId, dmSrc, _qsDecode: qsDecode};
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.TNEmbed = api;
 })(typeof self !== 'undefined' ? self : globalThis);

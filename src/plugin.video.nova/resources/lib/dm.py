@@ -12,6 +12,14 @@ FIELDS = 'id,title,thumbnail_large_url,duration,owner.screenname,description'
 PLAY = 'plugin://plugin.video.dailymotion_com/?mode=playVideo&url=%s'
 
 
+def player_id(value):
+    """6.7.6: the owner's Dailymotion Player ID (setting dm_player_id, synced between devices; the web app builds
+    the official embed address with it). A plain id, not a secret: letters and digits only, 3-24 of them.
+    -> the id, or '' when the text is not one (never put into an address as it is)."""
+    v = str(value or '').strip()
+    return v if 3 <= len(v) <= 24 and v.isascii() and v.isalnum() else ''
+
+
 def _clock(secs):
     try:
         secs = int(secs or 0)

@@ -96,3 +96,55 @@ def refresh_keep(mon=None, wait=8.0):
         return True
     except Exception:
         return False
+
+
+def update_keep(path, key='', mon=None, wait=10.0):
+    """6.7.6: the list is replaced by `path` (the same list with a group of links opened or closed) and the focus
+    stays where the viewer was: on the row with the address `key` when it is given and present (the "show more"
+    row of a group that was just closed), otherwise at the same place in the list (the first row a just-opened
+    group added sits exactly where its "show more" row was). Never raises."""
+    import time
+    import xbmc
+    import xbmcgui
+    cid, pos, win_id, old = 0, None, 0, ''
+    try:
+        win_id = xbmcgui.getCurrentWindowId()
+        old = xbmc.getInfoLabel('Container.FolderPath')
+        cid = int(xbmcgui.Window(win_id).getFocusId() or 0)
+        if cid and xbmc.getCondVisibility('Control.HasFocus(%d)' % cid) and \
+                xbmc.getInfoLabel('Container(%d).NumAllItems' % cid):
+            cur = (xbmc.getInfoLabel('Container(%d).ListItem.FileNameAndPath' % cid),
+                   xbmc.getInfoLabel('Container(%d).ListItem.Label' % cid))
+            before = _rows(xbmc, cid)
+            pos = next((i for i, row in enumerate(before) if row == cur), None)
+            if pos is None:
+                pos = next((i for i, row in enumerate(before) if row[0] == cur[0]), None)
+        else:
+            cid = 0
+    except Exception:
+        cid = 0
+    # no ',replace': it rebuilds Back history from the path's parents (Back would skip the screen the search came from)
+    xbmc.executebuiltin('Container.Update(%s)' % path)
+    if not cid or pos is None:
+        return False
+    mon = mon or xbmc.Monitor()
+    end_at = time.time() + wait
+    try:
+        while True:
+            if mon.waitForAbort(0.15):
+                return False
+            now = xbmc.getInfoLabel('Container.FolderPath')
+            if (now == path or now != old) and not xbmc.getCondVisibility('Container(%d).IsUpdating' % cid):
+                break
+            if time.time() >= end_at:
+                return False
+        if xbmcgui.getCurrentWindowId() != win_id or xbmc.getCondVisibility('Window.IsActive(busydialog)'):
+            return False
+        after = _rows(xbmc, cid)
+        at = target(key, pos, after)
+        if at < 0:
+            return False
+        xbmc.executebuiltin('SetFocus(%d,%d,absolute)' % (cid, at))
+        return True
+    except Exception:
+        return False

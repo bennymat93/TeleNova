@@ -19,7 +19,7 @@
       cat_docu: 'תעודה', cat_on_air: 'משודרות עכשיו', cat_kids_tv: 'סדרות ילדים', cat_genres: 'לפי ז\'אנר', cat_langs: 'לפי שפה',
       cat_years: 'לפי שנה', cat_kukhnya: 'קוכניה (המטבח)', cat_movies: 'סרטים', cat_series: 'סדרות', cat_more: 'עוד',
       cat_empty: 'אין כאן כלום', cat_season: 'עונה', cat_episode: 'פרק', cat_watched: 'נצפה', cat_seasons: 'עונות',
-      cat_tg: 'קבצים בטלגרם', cat_no_key: 'לקטלוג המלא צריך מפתח TMDb (בהגדרות, או מחובר לחשבון). בינתיים - מהארכיון:',
+      cat_tg: 'קבצים בטלגרם', cat_grp_more: 'הצג עוד %s מ-%s', cat_grp_less: 'הצג פחות', cat_no_key: 'לקטלוג המלא צריך מפתח TMDb (בהגדרות, או מחובר לחשבון). בינתיים - מהארכיון:',
       cat_fav_add: 'הוסף למועדפים', cat_fav_rm: 'הסר ממועדפים', cat_q: 'חפש %s...', cat_plot_tr: 'תורגם אוטומטית',
       cat_settings: 'הגדרות', cat_play: 'נגן',
       cat_upcoming: 'בקרוב', cat_airing: 'משודרות היום', cat_tr: 'סדרות טורקיות', cat_ko: 'סדרות קוריאניות', cat_g_hebrew: 'עברית וישראל',
@@ -36,7 +36,7 @@
       cat_docu: 'Documentary', cat_on_air: 'On the air now', cat_kids_tv: 'Kids series', cat_genres: 'By Genre', cat_langs: 'By Language',
       cat_years: 'By Year', cat_kukhnya: 'Kukhnya (Kitchen)', cat_movies: 'Movies', cat_series: 'Series', cat_more: 'More',
       cat_empty: 'Nothing here', cat_season: 'Season', cat_episode: 'Episode', cat_watched: 'Watched', cat_seasons: 'Seasons',
-      cat_tg: 'Telegram files', cat_no_key: 'The full catalogue needs a TMDb key (in Settings, or a connected account). Meanwhile, from the Archive:',
+      cat_tg: 'Telegram files', cat_grp_more: 'Show %s more from %s', cat_grp_less: 'Show less', cat_no_key: 'The full catalogue needs a TMDb key (in Settings, or a connected account). Meanwhile, from the Archive:',
       cat_fav_add: 'Add to favourites', cat_fav_rm: 'Remove from favourites', cat_q: 'Search %s...', cat_plot_tr: 'machine translated',
       cat_settings: 'Settings', cat_play: 'Play',
       cat_upcoming: 'Upcoming', cat_airing: 'Airing today', cat_tr: 'Turkish series', cat_ko: 'Korean series', cat_g_hebrew: 'Hebrew & Israel',
@@ -53,7 +53,7 @@
       cat_docu: 'Документальные', cat_on_air: 'Сейчас в эфире', cat_kids_tv: 'Детские сериалы', cat_genres: 'По жанрам', cat_langs: 'По языку',
       cat_years: 'По году', cat_kukhnya: 'Кухня', cat_movies: 'Фильмы', cat_series: 'Сериалы', cat_more: 'Ещё',
       cat_empty: 'Здесь пусто', cat_season: 'Сезон', cat_episode: 'Серия', cat_watched: 'Просмотрено', cat_seasons: 'Сезоны',
-      cat_tg: 'Файлы в Telegram', cat_no_key: 'Для полного каталога нужен ключ TMDb (в настройках или через аккаунт). Пока - из архива:',
+      cat_tg: 'Файлы в Telegram', cat_grp_more: 'Показать ещё %s: %s', cat_grp_less: 'Показать меньше', cat_no_key: 'Для полного каталога нужен ключ TMDb (в настройках или через аккаунт). Пока - из архива:',
       cat_fav_add: 'В избранное', cat_fav_rm: 'Убрать из избранного', cat_q: 'Искать %s...', cat_plot_tr: 'машинный перевод',
       cat_settings: 'Настройки', cat_play: 'Смотреть',
       cat_upcoming: 'Скоро', cat_airing: 'Сегодня в эфире', cat_tr: 'Турецкие сериалы', cat_ko: 'Корейские сериалы', cat_g_hebrew: 'Иврит и Израиль',
@@ -573,17 +573,36 @@
     searchForm(m, q);
     if (!q) return;
     try { TN.store.addSearch(q); } catch (e) {}
-    const g = TN.section(t(m === 'movie' ? 'cat_movies' : 'cat_series'));
+    // 6.7.6: Telegram is always the first group of a result list; its best three files show, the rest wait behind
+    // one clear button ("show N more from Telegram")
     const tgBox = document.createElement('div');
     TN.view().append(tgBox);
+    const g = TN.section(t(m === 'movie' ? 'cat_movies' : 'cat_series'));
     const tgWork = (async () => {
       const p = await TN.provider('tgsearch');
       if (!p || !TN.providerOn('tgsearch') || typeof p.search !== 'function') return;
       if (!(self.EPMATCH || self.epmatch)) await TN.load('epmatch').catch(() => {});
       const rows = (await p.search(q, {limit: 60}) || []).filter((r) => statesEpisode(r.title || r.sub || '') === (m === 'tv')).slice(0, 30);
       if (!ctx.current() || !rows.length) return;
-      tgBox.innerHTML = `<h2>${esc(t('cat_tg'))} <small>${rows.length}</small></h2><div class="grid"></div>`;
-      for (const r of rows) tgBox.lastChild.append(TN.card(r.img || 'icon.png', r.title || '', r.sub || '', () => r.open && r.open(), 'wide'));
+      // (the group joins above the titles: a viewer who already scrolled keeps the place)
+      const sc = document.scrollingElement || document.documentElement, y0 = sc ? sc.scrollTop : 0;
+      tgBox.innerHTML = `<h2 class="grp_h">${esc(t('cat_tg'))} <small>${rows.length}</small></h2><div class="grid"></div>`;
+      const grid = tgBox.lastChild, TOP = 3;
+      const cardOf = (r) => TN.card(r.img || 'icon.png', r.title || '', r.sub || '', () => r.open && r.open(), 'wide');
+      const cells = rows.map(cardOf);
+      cells.slice(0, TOP).forEach((c) => grid.append(c));
+      if (rows.length > TOP) {
+        let open = false;
+        const b = TN.button('morebtn', t('cat_grp_more', rows.length - TOP, t('cat_tg')), () => {
+          open = !open;
+          if (open) cells.slice(TOP).forEach((c) => grid.append(c)); else cells.slice(TOP).forEach((c) => c.remove());
+          b.textContent = open ? t('cat_grp_less') : t('cat_grp_more', rows.length - TOP, t('cat_tg'));
+          b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+        b.setAttribute('aria-expanded', 'false');
+        tgBox.append(b);
+      }
+      if (sc && y0 > 0) { try { sc.scrollTop = y0 + tgBox.offsetHeight; } catch (e) { /* the place is not kept */ } }
     })().catch(() => {});
     let rows = [];
     try { rows = TN.hasTmdbKey() ? (await TN.tmdb(`/search/${m}`, {query: q})).results || [] : await cineSearch(m, q); } catch (e) {}

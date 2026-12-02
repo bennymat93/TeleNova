@@ -1047,3 +1047,11 @@ msgstr ""
 msgctxt "#30989"
 msgid "Kodi could not play it"
 msgstr ""
+
+msgctxt "#30990"
+msgid "Show %d more from %s"
+msgstr ""
+
+msgctxt "#30991"
+msgid "Show fewer from %s"
+msgstr ""

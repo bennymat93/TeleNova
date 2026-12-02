@@ -355,7 +355,7 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
   // ---- R2: YouTube / Dailymotion open in OUR player as an embed; nothing is opened outside
   {
     const ytPlayed = [];
-    const P = page({});
+    const P = page({cfg: {dm_player_id: 'x1abc'}});          // (6.7.6: Dailymotion plays only with a Player ID)
     P.providers.yt = {kinds: ['source'], play: (v) => ytPlayed.push(v)};
     await P.SRC.play({label: 'Film - full movie', yt: 'dQw4w9WgXcQ', status: 'yt', group: 'yt', dur: '1:38:00', why: [], open: () => { throw new Error('the old YouTube sheet'); }}, Q, {});
     eq(plain(P.opened[0].embed), {kind: 'youtube', id: 'dQw4w9WgXcQ'}, 'a YouTube row: player.open({embed})');
@@ -378,7 +378,7 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
     await P2.SRC.play({label: 'x', url: 'https://x.example/special', status: 'direct'}, {title: 'Film'}, {});
     eq(plain(P2.opened[0].embed), {kind: 'youtube', id: 'AAAAAAAAAAA'}, 'window.TNEmbed.can is used when present');
     // the player module did not load: YouTube's own embed sheet inside the app, or one clear line - never a new tab
-    const P3 = page({});
+    const P3 = page({cfg: {dm_player_id: 'x1abc'}});
     P3.providers.yt = {play: (v) => ytPlayed.push(v)};
     P3.providers.player = null;
     await P3.SRC.play({label: 'Film', yt: 'dQw4w9WgXcQ', status: 'yt'}, Q, {});
@@ -410,7 +410,7 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
   {
     const dmApi = async (url) => (/api\.dailymotion\.com/.test(url) ? {ok: true, status: 200, json: async () => ({list: [{id: 'x8abc', title: 'Film 2020 on DM', duration: 6000}]})} : Promise.reject(new TypeError('offline')));
     for (const onlygood of [true, false]) {
-      const P = page({fetch: dmApi, cfg: {sources_onlygood: onlygood, sources_autotest: false, sources_order: 'src'}});
+      const P = page({fetch: dmApi, cfg: {sources_onlygood: onlygood, sources_autotest: false, dm_player_id: 'x1abc'}});
       P.providers.addonx = {kinds: ['source'], label: 'Addon X', sources: async () => [
         {label: 'Film.2020.1080p.WEB.mkv', url: 'https://cdn.example/a.mkv', quality: 1080, size: 2e9},
         {label: 'Film 2020 page', ext: 'https://some.site/watch/1'},

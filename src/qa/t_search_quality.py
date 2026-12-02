@@ -197,7 +197,7 @@ class Reasons(unittest.TestCase):
                          {'needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack'},
                          'a text for every reason quality_reasons() can give')
         self.assertIn("recommend.hidden_info(LAST_STATS)", router)
-        self.assertIn("return play(dict(p, _all='1', select='1'))", router)
+        self.assertIn("return play(dict(p, _all='1', select='1'", router)      # 6.7.6: + the open groups (_x)
         self.assertIn("target['all'] = True", router)
         src = read('resources', 'lib', 'sources.py')
         self.assertIn("cache_key += ':all'", src)

@@ -3,6 +3,7 @@
 
   step()          when the list of links opens (D2): Telegram's early rows, the other sources, the limits
   split_tested()  which rows of the Telegram engine's listing are not link-tested yet (hub &partial=1)
+  split_source()  which source (Telegram / Real-Debrid / ...) each row of that listing comes from (6.7.6)
   kodi_major()    Kodi's main version from System.BuildVersion
   adaptive()      what a clear HLS / DASH address needs to play through inputstream.adaptive (D11)
   m3u_props()     the same, as #KODIPROP lines of the TV playlist
@@ -58,6 +59,29 @@ def split_tested(items):
             it['tested'] = True
             good += 1
     return items or [], good
+
+
+_SRC_LINE = re.compile(r'^src=([a-z0-9_-]{1,24})$')
+
+
+def split_source(items):
+    """6.7.6: which source each row of the Telegram engine's listing comes from: it['src'] = 'tg' | 'rd' |
+    'stremio' ... The engine writes the line "src=<name>" into the plot of a row that is not a Telegram file
+    (removed from the plot here); an engine that does not write it yet is read by the address of the row."""
+    for it in items or []:
+        lines = (it.get('plot') or '').split('\n')
+        src = ''
+        for i in range(len(lines) - 1, max(-1, len(lines) - 4), -1):
+            m = _SRC_LINE.match(lines[i].strip())
+            if m:
+                src = m.group(1)
+                del lines[i]
+                it['plot'] = '\n'.join(lines)
+                break
+        if not src:
+            src = 'rd' if 'mode=playrd' in (it.get('file') or '') else 'tg'
+        it['src'] = src
+    return items or []
 
 
 # ------------------------------------------------------------------ D11: inputstream.adaptive

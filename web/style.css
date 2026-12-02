@@ -1022,3 +1022,20 @@ html[data-shell="tv"] .setgroup{max-width:none}
 html[data-shell="tv"] .setrow{min-height:5rem;padding:.75rem 1.5rem}
 html[data-shell="tv"] .setrow .lab{flex:1 1 28rem}
 @media (min-width:1024px){html[data-shell="tv"] .settings-2col{grid-template-columns:22rem minmax(0,1fr);grid-gap:2.5rem;gap:2.5rem}}
+/* 6.7.6: results by source - a compact group heading (name + count) and one clear "show N more" button per source.
+   The button: accent text on a raised surface, the control height of the shell, a full row on a phone. */
+.grp_h{display:flex;align-items:baseline;gap:8px;margin:var(--gap) 0 8px}
+.grp_h small{color:var(--text3);font-weight:400}
+.morebtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ctl);margin:8px auto 4px;padding:0 20px;min-width:240px;max-width:100%;
+  background:var(--s2);color:var(--accent-text);border:0;border-radius:var(--r-s);box-shadow:var(--e1),inset 0 0 0 1px var(--accent-text);
+  font:inherit;font-weight:600;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.morebtn::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.morebtn[aria-expanded="true"]::after{transform:translateY(2px) rotate(-135deg)}
+.morebtn[hidden]{display:none}
+.morebtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:var(--e2),inset 0 0 0 1px var(--accent-text)}
+.morebtn:active{filter:brightness(.92)}
+@media (hover:hover){.morebtn:hover{background:var(--s3);box-shadow:var(--e2),inset 0 0 0 1px var(--accent-text)}}
+html[data-shell="phone"] .morebtn{width:100%;min-width:0}
+@media (max-width:560px){.morebtn{width:100%;min-width:0}}
+html[data-shell="tv"] .morebtn{min-width:24rem;padding:0 2rem}
+html[data-shell="tv"] .morebtn:focus,html[data-shell="tv"] .morebtn:focus-visible{outline:0;box-shadow:var(--glow,var(--e3));background:var(--accent);color:var(--on-accent)}

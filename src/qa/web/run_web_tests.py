@@ -14,6 +14,8 @@
   4b. t_twins.js       6.2.0: twins.js codecs and the settings side of the browser's sync loop (join rule, no session)
   4c. 6.7.5            t_perf (start timing), t_sniff, t_engine_pick, t_tg_first, t_rd_poll, t_nativeplay, t_embed,
                        t_noexternal (R3: nothing plays outside the app - no new window, no other player)
+  4d. 6.7.6            t_groups (results by source: Telegram, Real-Debrid, YouTube, the rest, Dailymotion last;
+                       three links per source and "show N more"; Dailymotion hidden without a Player ID)
                        the service worker caches every local file the page loads
 
 Needs Python 3 and Node 18+ (WebCrypto). fflate (the zlib / zip library the page loads from jsDelivr) is fetched once
@@ -123,7 +125,9 @@ def main():
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
-                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal'):
+                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
+                     # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
+                     't_groups'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

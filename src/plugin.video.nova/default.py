@@ -490,14 +490,15 @@ def list_(m, path, page='1', **filters):
     end('movies' if m == 'movie' else 'tvshows')
 
 
-def hub_search(q='', s=None, e=None):
+def hub_search(q='', s=None, e=None, x='', c=''):
     if not q:
         from resources.lib import searchhist                  # 4.0.7: history + completions while typing
         q = searchhist.ask(providers.s('hub_search'))
     if not q:
         return end()
     xbmcplugin.setPluginCategory(HANDLE, q)
-    providers.hub_results(HANDLE, q, media_item, season=s, episode=e)
+    # 6.7.6: x = the groups of links the viewer opened ("show N more from ..."), c = draw from the kept answers
+    providers.hub_results(HANDLE, q, media_item, season=s, episode=e, opened=x, cached=bool(c))
     end('videos', cache=False)
 
 
@@ -512,13 +513,13 @@ def play(m, id, q, alt='', s=None, e=None):
     providers.play_with_fallback('', q, alt, tmdb_id=id, mediatype='movie', title=re.sub(r'\s*\(?\d{4}\)?$', '', q))
 
 
-def search(m):
+def search(m, q='', x='', c=''):
     """category search (Movies / Series): TMDb titles of that kind, then the files the Telegram engine
     (TeleScope) finds for the same text - 3.0.0"""
     import threading
     from resources.lib import epmatch
     from resources.lib import searchhist
-    q = searchhist.ask(T('search'))
+    q = q or searchhist.ask(T('search'))
     if not q:
         return end()
     xbmcplugin.setPluginCategory(HANDLE, q)
@@ -528,13 +529,22 @@ def search(m):
         try:
             p = next(x for x in providers.PROVIDERS if x[0] == 'telescope')
             items = providers._useful(providers.read_dir(providers.build_url(p, q)))
+            __import__('resources.lib.hubwait', fromlist=['x']).split_source(items)     # 6.7.6
             # series search: files that state an episode; movie search: files that do not
             is_ep = lambda it: epmatch.parse(it.get('label') or '')[1] is not None
             tg['p'], tg['r'] = p, [it for it in items if is_ep(it) == (m == 'tv')]
         except Exception as e:
             log('category search telegram: %s' % e, xbmc.LOGWARNING)
     th = threading.Thread(target=tg_work, daemon=True)
-    if providers.telegram_on():
+    ckey = __import__("json").dumps(['search', m, q])
+    kept = providers._cache_get(ckey) if c else None      # 6.7.6: "show N more" - the kept Telegram rows, no new search
+    if kept:
+        try:
+            tg['p'] = next(x for x in providers.PROVIDERS if x[0] == 'telescope')
+            tg['r'] = kept
+        except Exception:
+            kept = None
+    if not kept and providers.telegram_on():
         th.start()
     try:
         rows = tmdb('/search/%s' % m, query=q).get('results', [])
@@ -546,10 +556,11 @@ def search(m):
         media_item(m, it, full.get(it['id']))
     if th.is_alive():
         th.join(14)
+    if tg.get('r') and not kept:
+        providers._cache_put(ckey, tg['r'][:60])
     if tg.get('r'):
-        providers._header(HANDLE, '%s (%d)' % (providers.s('tg'), len(tg['r'])))
-        for it in tg['r'][:30]:
-            providers._add_foreign(HANDLE, tg['p'], it)
+        # 6.7.6: Telegram, then Real-Debrid ... - 3 best of each, the rest of a source one press away
+        providers.draw_groups(HANDLE, [(tg['p'], it) for it in tg['r'][:60]], providers._ctx('search', q, m=m), x)
     if not rows and not tg.get('r'):
         xbmcgui.Dialog().notification('TeleNova', providers.s('none'), xbmcgui.NOTIFICATION_INFO, 4000)
     end('movies' if m == 'movie' else 'tvshows', cache=False)
@@ -812,7 +823,7 @@ def router(p):
         'tvradio': tvradio,
         'langs': lambda: langs(p['m']),
         'years': lambda: years(p['m']),
-        'search': lambda: search(p['m']),
+        'search': lambda: search(p['m'], p.get('q', ''), p.get('x', ''), p.get('c', '')),
         'seasons': lambda: seasons(p['id']),
         'episodes': lambda: episodes(p['id'], p['s']),
         'kukhnya': kukhnya,
@@ -855,7 +866,7 @@ def router(p):
         'prov_all_on': lambda: (providers.set_all(True), refresh()),
         'prov_all_off': lambda: (providers.set_all(False), refresh()),
         'prov_install_all': lambda: (providers.install_all(), refresh()),
-        'hub_search': lambda: hub_search(p.get('q', ''), p.get('s'), p.get('e')),
+        'hub_search': lambda: hub_search(p.get('q', ''), p.get('s'), p.get('e'), p.get('x', ''), p.get('c', '')),
         'ac': lambda: _sh().suggest(HANDLE, p.get('q', '')),             # 4.0.7: the keyboard's suggestion panel
         'ac_pick': lambda: _sh().pick(p.get('q', '')),
         'search_hist': lambda: _sh().menu(HANDLE, url),
@@ -882,6 +893,7 @@ def router(p):
         'yt_channel': lambda: providers.yt_channel(HANDLE, url, p['id'], p.get('token', '')),
         'yt_search': lambda: providers.yt_search(HANDLE, p['q']),
         'dm_search': lambda: providers.dm_search(HANDLE, p.get('q', '')),            # 6.7.5
+        'grp': lambda: providers.grp(p),                                             # 6.7.6: "show N more from <source>"
         'why': lambda: providers.why(p.get('r', '')),                                # 6.7.5: a row that cannot play here says why
         'ia_search': lambda: providers.ia_search(HANDLE, p.get('q', '')),
         'ia_item': lambda: providers.ia_item(HANDLE, p['id']),

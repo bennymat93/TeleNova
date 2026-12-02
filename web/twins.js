@@ -54,6 +54,8 @@
     ['free_on', NOVA, 'free_on', 's', ''],
     ['paid_hint', NOVA, 'paid_hint', 's', ''],
     ['watchlist_x', NOVA, 'watchlist_x', 's', ''],
+    // 6.7.6: the owner's Dailymotion Player ID (embedplay.js / Kodi dm.py): a plain id, the same on every device
+    ['dm_player_id', NOVA, 'dm_player_id', 's', ''],
   ].map((r) => Object.freeze(r)));
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));

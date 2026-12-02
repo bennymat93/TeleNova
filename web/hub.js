@@ -14,19 +14,19 @@
     he: {hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
-      hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
+      hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'נדרש Player ID של Dailymotion (הגדרות)', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
     en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
-      hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
+      hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Needs a Dailymotion Player ID (Settings)', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
     ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
-      hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
+      hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Нужен Player ID Dailymotion (Настройки)', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
       hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
   });
@@ -121,6 +121,8 @@
     if (!dir) return true;
     return dir.slice(1).some((src) => src === 'https:' || src === '*' || src === 'https://' + host || (src.startsWith('https://*.') && host.endsWith(src.slice(9))));
   }
+  // 6.7.6: Dailymotion plays only in the owner's partner player (embedplay.js TNEmbed.dmReady)
+  const dmOk = () => { try { return !!(self.TNEmbed && typeof self.TNEmbed.dmReady === 'function' && self.TNEmbed.dmReady()); } catch (e) { return false; } };
   const dmPage = (id) => 'https://www.dailymotion.com/video/' + encodeURIComponent(id);
   // ctx = {list, tried}: when the video cannot play here (removed, embedding forbidden) the next result of the list starts
   async function playDm(v, ctx) {
@@ -136,6 +138,8 @@
     if (nx) req.alt = (e) => { if (e && e.text) fail(e); return playDm(nx, {list, tried}); };
     try {
       if (!self.TNEmbed) await TN.loadScript('embedplay.js');
+      // 6.7.6: no Dailymotion Player ID - one plain message, no player and no run through the next results
+      if (!dmOk()) { fail({text: TN.t('hub_dm_pid')}); return; }
       return await self.TNEmbed.open(req);
     } catch (e) { fail(e); }
   }
@@ -153,6 +157,9 @@
   TN.registerProvider('dailymotion', {
     kinds: ['search'], label: 'Dailymotion', parse: parseDm, play: playDm, pick: pickDm,
     async search(q, {signal, limit = 20} = {}) {
+      // 6.7.6: without a Player ID the results could not play - none are listed (no dead ends)
+      try { if (!self.TNEmbed) await TN.loadScript('embedplay.js'); } catch (e) { return []; }
+      if (!dmOk()) return [];
       const qs = new URLSearchParams({search: q, fields: 'id,title,thumbnail_360_url,duration,owner.screenname,allow_embed', limit: Math.min(limit, 50),
         sort: 'relevance', family_filter: 'true'});
       const r = await fetch('https://api.dailymotion.com/videos?' + qs, {signal});
