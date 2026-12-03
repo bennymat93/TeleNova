@@ -202,12 +202,12 @@ class Flow:
     def _audio_fn(self, read, size, duration):
         """-> audio(t0, t1) for the engine, or None when the device cannot read this source"""
         from resources.lib import aiaudio
-        path = self.file.partition('|')[0]
+        path, headers = aiaudio.kodi_url(self.file)        # '|Referer=..' stream headers kept (7.0 fix)
         if '.m3u8' in path.lower():
             import requests
 
             def get(u):
-                r = requests.get(u, timeout=20, headers={'User-Agent': 'TeleNova-ai'})
+                r = requests.get(u, timeout=20, headers=headers)
                 r.raise_for_status()
                 return r.content
             return lambda a, b: aiaudio.hls_window(get, path, a, b)

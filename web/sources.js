@@ -776,6 +776,8 @@
     return {
       n: () => n, of: () => Math.min(max, n + left()), current: () => cur, tried: () => tried,
       left: () => (n >= max ? 0 : left()),
+      // 7.1: the rows still to come, in order (the start controller types its candidates from them)
+      peek: () => (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, max - n)),
       fail(why) { bad(cur, why || 'failed'); },
       async next(why, opt) {
         opt = opt || {};
@@ -1550,6 +1552,7 @@
           mem.put(rowKey(c), true); health.note(c.from, true);
         },
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
+        peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
       },
     };
     if (em) {
@@ -1908,14 +1911,41 @@
       warming = true; warmN++;
       Promise.resolve(TN.provider('tgplay')).then((tp) => (tp && tp.prewarm ? tp.prewarm(tgRef(r.tg)) : null)).catch(() => {}).then(() => { warming = false; });
     }
+    // 7.1 (V7.0 addendum): AI hearing of the first minutes, ahead, for the focused row - only when the AI is on and a key
+    // exists, one at a time, at most 2 per sheet, the first 120 s, cancelled when the focus leaves or the sheet closes.
+    // Consumes TNSubEngine.prefetch(ctx, {signal, maxSec}) when this build has it (feature-checked; else nothing).
+    let aiPre = null, aiPreN = 0;
+    const aiPreStop = () => { const a = aiPre; aiPre = null; if (a) { try { a.abort(); } catch (e) { /* done */ } } };
+    function aiOnHere() {
+      try {
+        const m = String((TN.settings && TN.settings.get ? TN.settings.get('ai_mode', '') : '') || TN.get('ai_mode', '') || '');
+        if (m !== 'auto' && m !== 'on' && TN.get('ai_auto', false) !== true) return false;
+        const K = G.TNAiKeys;
+        if (!K || typeof K.has !== 'function') return false;
+        const ps = typeof K.providers === 'function' ? K.providers() : ['gemini', 'claude'];
+        return ps.some((x) => K.has(x));
+      } catch (e) { return false; }
+    }
+    function aiPrefetch(r) {
+      const E = G.TNSubEngine;
+      if (!r || !r.url || r.tg || r.embed || aiPre || aiPreN >= 2 || saving() || !E || typeof E.prefetch !== 'function' || !aiOnHere()) return;
+      if (r.status === 'rd' || r.status === 'torrent' || r.status === 'external') return;   // never GET an uncached RD row (F2)
+      const ac = new AbortController(); aiPre = ac; aiPreN++;
+      try {
+        const kind = /\.m3u8(\?|$)/i.test(r.url) ? 'hls' : 'file';
+        Promise.resolve(E.prefetch({src: r.url, kind, titleId: req && req.id ? String((req.type || 'movie') + ':' + req.id) : ''}, {signal: ac.signal, maxSec: 120}))
+          .catch(() => null).then(() => { if (aiPre === ac) aiPre = null; });
+      } catch (e) { aiPre = null; }
+    }
     const onDwell = (e) => {
       const el = e && e.target && e.target.closest ? e.target.closest('.src_row') : null;
       clearTimeout(dwellT);
+      aiPreStop();                                  // the focus left the row it was for
       if (!el) return;
-      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); }, 600);
+      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); aiPrefetch(r); }, 250);
     };
     sheet.addEventListener('focusin', onDwell);
-    ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
+    ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
     let netDone = false;                         // auto-play waits for the speed reading
     liveNet = 0;

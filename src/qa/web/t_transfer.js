@@ -1,0 +1,187 @@
+// node src/qa/web/t_transfer.js - 7.1 Transfer & Sync (web/transfer.js) against the real Worker code (worker/index.js)
+// on in-memory Durable Objects: both handshakes end to end, a man in the middle, a wrong QR secret, a changed frame,
+// the payload classes, merge / replace, the tg_api guard, the Telegram token hand-off and the users-lock hook.
+// No network, no browser. Ends with TRANSFER TESTS OK.
+'use strict';
+const path = require('path');
+const {pathToFileURL} = require('url');
+const WEB = path.join(__dirname, '..', '..', '..', 'web');
+const WORKER = path.join(__dirname, '..', '..', '..', 'worker', 'index.js');
+let fails = 0;
+const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
+if (!globalThis.crypto || !globalThis.crypto.subtle) globalThis.crypto = require('crypto').webcrypto;
+
+function fakeLs(init) {
+  const m = new Map(Object.entries(init || {}));
+  return {get length() { return m.size; }, key: (i) => Array.from(m.keys())[i] || null, getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, _m: m};
+}
+
+(async () => {
+  const W = await import(pathToFileURL(WORKER).href);
+  const objs = new Map();
+  const XFER = {idFromName: (n) => n, get: (id) => {
+    if (!objs.has(id)) { const m = new Map(); objs.set(id, new W.XferHub({storage: {get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); },
+      delete: async (k) => { m.delete(k); }, list: async () => new Map(m), setAlarm: async () => {}}})); }
+    const o = objs.get(id); return {fetch: (u, init) => o.fetch(new Request(u, init))}; }};
+  const O = 'https://bennymat93.github.io', env = {ALLOW_ORIGINS: O, XFER};
+  let mitm = null;                                    // a hook that can rewrite what passes through the relay
+  const fetchFn = async (u, o) => {
+    o = Object.assign({}, o || {}); delete o.cache;
+    const url = 'https://w.dev' + new URL(u).pathname + new URL(u).search;
+    o.headers = Object.assign({origin: O, 'cf-connecting-ip': '10.0.0.1'}, o.headers || {});
+    if (mitm) { const r = await mitm(url, o); if (r) return r; }
+    return W.handle(new Request(url, o), env);
+  };
+  require(path.join(WEB, 'transfer.js'));
+  const X = globalThis.TNTransfer._core;
+  ok(typeof globalThis.TNTransfer.openReceive === 'function' && typeof globalThis.TNTransfer.openSend === 'function' && typeof globalThis.TNTransfer.openManual === 'function', 'contract: TNTransfer.openReceive / openSend / openManual');
+
+  // ---- crypto pieces
+  const A = await X.genKey(), B = await X.genKey();
+  const z1 = await X.dh(A.priv, B.pub), z2 = await X.dh(B.priv, A.pub);
+  ok(X.b64u(z1) === X.b64u(z2) && z1.length === 32, 'ECDH P-256: both sides get the same secret');
+  let bad = false; try { const p = B.pub.slice(); p[10] ^= 1; await X.dh(A.priv, p); } catch (e) { bad = true; }
+  ok(bad, 'a point off the curve is refused');
+  const T = new Uint8Array(32).fill(7);
+  const k1 = await X.deriveKeys(z1, T, null), k2 = await X.deriveKeys(z1, T, new Uint8Array(16));
+  ok(/^\d{3} \d{3}$/.test(k1.check) && X.b64u(k1.sr.e) !== X.b64u(k2.sr.e), 'keys + a 6-digit check; the QR secret changes the keys');
+  const fr = await X.sealFrame(k1.sr, 'sid', 'o', 3, 0, new TextEncoder().encode('hello'));
+  ok(new TextDecoder().decode((await X.openFrame(k1.sr, 'sid', 'o', 3, fr)).plain) === 'hello', 'a frame opens');
+  for (const [what, f] of [['changed byte', (x) => { x[3] ^= 1; }], ['other seq', null], ['other key', null]]) {
+    const c = fr.slice(); if (f) f(c);
+    let refused = false;
+    try { await X.openFrame(what === 'other key' ? k1.rs : k1.sr, 'sid', 'o', what === 'other seq' ? 4 : 3, c); } catch (e) { refused = e.code === 'seal'; }
+    ok(refused, 'a frame is refused: ' + what);
+  }
+  ok(X.parseQr('https://x/web/#xfer=' + 'a'.repeat(32) + '.' + X.b64u(new Uint8Array(16))) && !X.parseQr('#xfer=zz.1'), 'the QR text is recognised');
+
+  // ---- path A end to end: the sender shows a code, the receiver types it, both see one check, frames flow
+  const infoS = {kind: 'phone', shell: 'ios', name: 'iPhone · BN Stream'}, infoR = {kind: 'tv', shell: 'android', name: 'Android TV · BN Stream'};
+  let code = '';
+  const sP = X.senderByCode(infoS, {}, (c) => { code = c; }, fetchFn);
+  while (!code) await new Promise((r) => setTimeout(r, 20));
+  ok(/^\d{4}$/.test(code), 'path A: the sender shows a 4-digit code');
+  const [s, r] = await Promise.all([sP, X.receiverByCode(code, infoR, {}, fetchFn)]);
+  ok(s.check === r.check && s.peer.kind === 'tv' && r.peer.shell === 'ios', 'path A: both sides show the same check (' + s.check + ') and know each other');
+  await s.ch.send({t: 'ping', big: 'x'.repeat(2 * 1024 * 1024)});   // more than one frame
+  const got = await r.ch.recv();
+  ok(got.t === 'ping' && got.big.length === 2 * 1024 * 1024, 'path A: a 2 MB message crosses in several frames');
+  await r.ch.send({t: 'pong'});
+  ok((await s.ch.expect('pong')).t === 'pong', 'path A: and the other way');
+
+  // ---- a man in the middle who swaps the receiver's key: the checks differ (the sender must not confirm)
+  const evil = await X.genKey();
+  code = '';
+  mitm = async (url, o) => {
+    if (/\/join$/.test(url) && o.method === 'POST') { const b = JSON.parse(o.body); b.y = X.b64u(evil.pub); o.body = JSON.stringify(b); }
+    return null;
+  };
+  const s2P = X.senderByCode(infoS, {}, (c) => { code = c; }, fetchFn);
+  while (!code) await new Promise((r2) => setTimeout(r2, 20));
+  const [s2, r2] = await Promise.all([s2P, X.receiverByCode(code, infoR, {}, fetchFn)]);
+  ok(s2.check !== r2.check, 'man in the middle on the code path: the two checks differ');
+  mitm = null;
+  // ... and one who swaps the SENDER's revealed key: the commitment does not match
+  code = '';
+  mitm = async (url, o) => { if (/\/reveal$/.test(url)) { const b = JSON.parse(o.body); b.y = X.b64u(evil.pub); o.body = JSON.stringify(b); } return null; };
+  const s3P = X.senderByCode(infoS, {}, (c) => { code = c; }, fetchFn).catch(() => null);
+  while (!code) await new Promise((r3) => setTimeout(r3, 20));
+  let commitErr = '';
+  try { await X.receiverByCode(code, infoR, {}, fetchFn); } catch (e) { commitErr = e.code; }
+  ok(commitErr === 'commit', 'a swapped sender key breaks the commitment');
+  mitm = null; await s3P;
+  let codeErr = '';
+  try { await X.receiverByCode('0000' === code ? '0001' : '0000', infoR, {}, fetchFn); } catch (e) { codeErr = e.code; }
+  ok(codeErr === 'code', 'an unknown code is reported');
+
+  // ---- path B: the receiver shows a QR, the sender scans it; k authenticates both
+  const q = await X.receiverOpenQr(infoR, fetchFn);
+  ok(/#xfer=[0-9a-f]{32}\.[\w-]{22}$/.test(q.url), 'path B: the QR holds the session and k in the fragment');
+  const [rb, sb] = await Promise.all([X.receiverWaitQr(q, infoR, {}), X.senderByQr(q.url, infoS, {}, fetchFn)]);
+  await sb.ch.send({t: 'hi'});
+  ok((await rb.ch.recv()).t === 'hi' && rb.peer.kind === 'phone' && sb.peer.kind === 'tv', 'path B: connected, no check needed');
+  const q2 = await X.receiverOpenQr(infoR, fetchFn);
+  const wrongK = q2.url.replace(/\.[\w-]{22}$/, '.' + X.b64u(new Uint8Array(16).fill(9)));
+  const res = await Promise.allSettled([X.receiverWaitQr(q2, infoR, {}), X.senderByQr(wrongK, infoS, {}, fetchFn)]);
+  ok(res[0].status === 'rejected' && res[0].reason.code === 'mac', 'path B: a join without k is refused by the receiver');
+
+  // ---- what travels
+  ok(X.classify('bn_tg_session') === 'never' && X.classify('tn_tg_pending') === 'never' && X.classify('tn_aisubs:abc') === 'never' && X.classify('bn_helper_token') === 'never',
+    'NEVER: the Telegram session, a pending sign-in, caches, the helper token');
+  ok(X.classify('bn_zoom') === 'device' && X.classify('bn_lite') === 'device' && X.classify('bn_osk_lang') === 'device', 'DEVICE: this device\'s own choices');
+  ok(X.classify('bn_home_rows') === 'same_shell' && X.classify('bn_history') === 'copy' && X.classify('bn_tg_api') === 'copy', 'SAME_SHELL and COPY');
+  const sender = fakeLs({bn_cfg: JSON.stringify({lang: 'he', tmdb: 'K1', device: 'phone', zoom: 1.2, ai_pc_boost: true}), bn_tg_session: 'SECRET-SESSION',
+    bn_history: '[{"id":1}]', bn_tg_api: '{"id":"1"}', bn_zoom: '1.3', bn_home_rows: '["a"]', tn_aisubs_x: 'c', bn_users: '{"u":["a"]}'});
+  const p = await X.collect({}, {ls: sender, info: infoS, noIdb: true});
+  const blob = JSON.stringify(p);
+  ok(blob.indexOf('SECRET-SESSION') < 0 && !p.web.cfg.device && !p.web.cfg.zoom && p.web.cfg.tmdb === 'K1', 'collect: no session, no device keys; keys travel');
+  ok(p.manifest.settings.count === Object.keys(p.web.cfg).length && p.manifest.stores.count > 0, 'collect: a manifest per section');
+  const recv = fakeLs({bn_cfg: JSON.stringify({lang: 'en', device: 'tv', zoom: 2}), bn_history: '[{"id":2}]', bn_tg_api: '{"id":"9"}', bn_tg_session: 'MINE', bn_home_rows: '["tv"]'});
+  const out = await X.apply(p, 'merge', {ls: recv, info: infoR, tgOn: true, noIdb: true, noUndo: true});
+  const cfgR = JSON.parse(recv.getItem('bn_cfg'));
+  ok(cfgR.device === 'tv' && cfgR.zoom === 2 && cfgR.tmdb === 'K1' && cfgR.lang === 'he' && !('ai_pc_boost' in cfgR), 'merge: device keys kept, sender wins on values, a PC setting stays off a TV');
+  ok(recv.getItem('bn_tg_session') === 'MINE' && recv.getItem('bn_tg_api') === '{"id":"9"}', 'the receiver\'s session stays; tg_api is not overwritten while signed in');
+  ok(JSON.parse(recv.getItem('bn_history')).length === 2 && recv.getItem('bn_home_rows') === '["tv"]', 'merge: lists joined; a phone\'s home rows do not land on a TV');
+  ok(out.manifest.settings.count === p.manifest.settings.count && Array.isArray(out.manual), 'the receiver\'s manifest matches the sender\'s for settings');
+  const recv2 = fakeLs({bn_cfg: '{}', bn_old: '"x"', bn_tg_session: 'MINE', bn_zoom: '3'});
+  await X.apply(p, 'replace', {ls: recv2, info: infoS, tgOn: false, noIdb: true, noUndo: true});
+  ok(recv2.getItem('bn_old') === null && recv2.getItem('bn_tg_session') === 'MINE' && recv2.getItem('bn_zoom') === '3' && recv2.getItem('bn_tg_api') === '{"id":"1"}',
+    'replace: old copies go, the session and device keys stay, tg_api comes when not signed in');
+  // the users lock (builder U) filters what comes in
+  globalThis.TNUsersAcl = {filterIncoming: (w) => Object.assign({}, w, {stores: Object.assign({}, w.stores, {bn_users: {v: '{"u":[]}', c: 'copy'}})}), can: () => true};
+  const recv3 = fakeLs({});
+  await X.apply(p, 'merge', {ls: recv3, info: infoS, tgOn: false, noIdb: true, noUndo: true});
+  ok(recv3.getItem('bn_users') === '{"u":[]}', 'TNUsersAcl.filterIncoming is applied to incoming data');
+  delete globalThis.TNUsersAcl;
+
+  // ---- 7.1 fixes
+  // Replace touches only the sections that were sent
+  const pNo = await X.collect({stores: false, settings: false}, {ls: sender, info: infoS, noIdb: true});
+  ok(pNo.sections && pNo.sections.stores === false && pNo.sections.settings === false, 'collect: the section flags travel');
+  const recv5 = fakeLs({bn_cfg: JSON.stringify({tmdb: 'MINE', device: 'tv'}), bn_history: '[{"id":7}]', bn_favs: '[1]'});
+  await X.apply(pNo, 'replace', {ls: recv5, info: infoR, tgOn: false, noIdb: true, noUndo: true});
+  ok(recv5.getItem('bn_history') === '[{"id":7}]' && recv5.getItem('bn_favs') === '[1]', 'replace: unsent stores are not wiped');
+  ok(JSON.parse(recv5.getItem('bn_cfg')).tmdb === 'MINE', 'replace: unsent settings are not wiped');
+  // the lock fails closed: no users_ui.js on an owner-locked device -> no profiles in, and the sender says no
+  const recv6 = fakeLs({bn_users: '{"u":["mine"]}'});
+  await X.apply(p, 'replace', {ls: recv6, info: infoS, tgOn: false, noIdb: true, noUndo: true, noAclLoad: true, locked: true});
+  ok(recv6.getItem('bn_users') === '{"u":["mine"]}', 'apply: without the lock module a locked device takes no profiles');
+  globalThis.TNStore = {can: () => false, ownerLocked: () => true};
+  let refused = '';
+  try { await X.runSender({send: async () => { throw new Error('sent'); }}, {}, {status: () => {}}); } catch (e) { refused = e.code || e.message; }
+  ok(refused === 'locked', 'runSender: TNStore.can decides when users_ui.js is not loaded (' + refused + ')');
+  delete globalThis.TNStore;
+  ok(X.classify('bn_pin_tries') === 'never', 'the PIN counter never travels');
+  // the confirmation taps (DOM paths: checked in the source; the browser run is the integrator's)
+  {
+    const SRC = require('fs').readFileSync(path.join(WEB, 'transfer.js'), 'utf8');
+    const vq = SRC.slice(SRC.indexOf('const viaQr'), SRC.indexOf('if (scanned)'));
+    ok(/x_qr_yes/.test(vq) && vq.indexOf('send(conn)') > vq.indexOf("btn('btn', tt('x_qr_yes'"), 'QR / #xfer= path: a tap naming the peer before anything is sent');
+    ok(/receiverUi\(s, conn\.check/.test(SRC) && /x_check_recv_yes/.test(SRC), 'code path: the receiver confirms the 6 digits with the Receive tap');
+    ok((SRC.match(/x_qr_yes:/g) || []).length === 3 && (SRC.match(/x_check_recv_yes:/g) || []).length === 3, 'new strings in he / en / ru');
+  }
+
+  // ---- the whole session, with Telegram's token handed to the sender and accepted there
+  globalThis.localStorage = fakeLs({bn_cfg: JSON.stringify({tmdb: 'K2'}), bn_history: '[{"id":5}]'});
+  let accepted = null, hook = null, tgState = 'on';
+  globalThis.TG = {status: () => ({state: tgState}), acceptToken: async (t) => { accepted = Array.from(t).join(); tgState = 'on'; return {ok: true}; },
+    onLoginToken: (fn) => { hook = fn; return () => { hook = null; }; }, login: async () => { tgState = 'login'; hook(new Uint8Array([1, 2, 3]), 0); }};
+  code = '';
+  const sP4 = X.senderByCode(infoS, {}, (c) => { code = c; }, fetchFn);
+  while (!code) await new Promise((r4) => setTimeout(r4, 20));
+  const [s4, r4] = await Promise.all([sP4, X.receiverByCode(code, infoR, {}, fetchFn)]);
+  const calls = [];
+  const senderRun = X.runSender(s4.ch, {tmlib: false, aicache: false}, {status: (k) => calls.push('s:' + k), result: (d) => calls.push('diff:' + d.length)});
+  // the receiver is a different "device": same globals here, so the receiver flips Telegram off before it starts
+  const recvRun = (async () => {
+    await new Promise((rr) => setTimeout(rr, 10)); tgState = 'off';
+    await X.runReceiver(r4.ch, {status: (k) => calls.push('r:' + k), preview: async (pv) => { calls.push('preview:' + pv.counts.settings); return 'merge'; }, applied: () => calls.push('applied')});
+  })();
+  await Promise.all([senderRun, recvRun]);
+  ok(calls.indexOf('preview:1') >= 0 && calls.indexOf('applied') >= 0 && calls.indexOf('diff:0') >= 0, 'session: preview, apply, and the sender sees everything arrived');
+  ok(accepted === '1,2,3' && calls.indexOf('r:x_tg_ok') >= 0, 'Telegram: the receiver\'s login token is accepted by the sender (no session copied)');
+
+  console.log(fails ? 'TRANSFER TESTS FAILED ' + fails : 'TRANSFER TESTS OK');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL crashed', e && e.stack); process.exit(1); });

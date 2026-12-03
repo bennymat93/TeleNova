@@ -441,6 +441,11 @@ pre.close()
 check(ran[-1] == 'Dialog.Close(1191)' and not w.p, 'pre-roll: closed, properties cleared')
 check(aipre.hold_secs(True) == 23.0, 'pre-roll: strict hold adds at most 8 s')
 
+u, h = aiaudio.kodi_url('http://h/a.m3u8|Referer=http%3A%2F%2Fr%2F&User-Agent=UA1&X-Bad=1')
+check(u == 'http://h/a.m3u8' and h == {'Referer': 'http://r/', 'User-Agent': 'UA1'}, 'audio: kodi_url keeps Referer/UA')
+check(aiaudio.kodi_url('http://h/b.mp4') == ('http://h/b.mp4', {'User-Agent': 'TeleNova-ai'}), 'audio: kodi_url default UA')
+check(aiaudio.kodi_url('http://h/c|Cookie=a%2525b')[1].get('Cookie') == 'a%25b', 'audio: kodi_url decodes once, as Kodi')
+
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%s - %d failure(s)' % ('FAIL' if bad else 'PASS', len(bad)))
 sys.exit(1 if bad else 0)

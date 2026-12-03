@@ -4,6 +4,11 @@
 //   opts: {method, headers, body, cookie, via: 'auto'|'direct'|'helper'|'try', timeout(ms), signal, orDirect}
 //     via 'try'  = ask the host itself first even when it is on the no-CORS list, the helper only when that fails
 //                  (Real-Debrid: some of its API answers browsers, some does not)
+//     via 'media' = 7.1 (V7.0 D2): a media byte range for the AI audio reader (audiofetch.js). opts.range = [start, end]
+//                  (inclusive, <= 1 MiB). GET only, never the helper Worker (media bytes do not go through it): the host
+//                  itself first, then the app shell's media-range relay when the page runs inside the app
+//                  (self.TNMediaRelay.range({url, start, end, headers}) -> Promise<ArrayBuffer | Uint8Array>, feature
+//                  checked). Returns a 206 Response; throws .code 'needs_media_relay' when neither can read the host.
 //     orDirect   = when the helper refuses the host (not on its list), fall back to a direct request
 //   Returns a normal Response. Throws Error with .code === 'needs_helper' when the host has no CORS and no helper
 //   URL is set, .code === 'helper_refused' when the Worker rejects the host/origin.
@@ -60,8 +65,38 @@
     return r;
   }
 
+  const MEDIA_MAX = 1048576;
+  async function mediaRange(url, opts) {
+    const rg = Array.isArray(opts.range) ? opts.range : [0, 131071];
+    const start = Math.max(0, Math.floor(Number(rg[0]) || 0));
+    const end = Math.min(start + MEDIA_MAX - 1, Math.floor(Number(rg[1])));
+    if (!(end >= start)) throw err('bad_range', 'bad range');
+    const headers = Object.assign({}, opts.headers || {}, {Range: 'bytes=' + start + '-' + end});
+    const relay = () => {
+      const R = G.TNMediaRelay;
+      if (!R || typeof R.range !== 'function') throw err('needs_media_relay', 'needs media relay');
+      return Promise.resolve(R.range({url: String(url), start, end, headers: opts.headers || {}})).then((buf) => {
+        if (opts.signal && opts.signal.aborted) throw err('aborted', 'aborted');
+        return new Response(buf, {status: 206, headers: {'Content-Range': 'bytes ' + start + '-' + end + '/*'}});
+      });
+    };
+    const host = hostOf(url);
+    if (directFailed.has(host)) return relay();
+    if (!/^https?:\/\//i.test(String(url))) throw err('bad_url', 'http(s) only');
+    const to = withTimeout(opts);
+    try {
+      return await fetch(url, {method: 'GET', headers, signal: to.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store'});
+    } catch (e) {
+      if (opts.signal && opts.signal.aborted) throw e;
+      if (e && e.name === 'AbortError') throw err('timeout', 'timeout');
+      if (!directOk.has(host)) directFailed.add(host);
+      return relay();
+    } finally { to.done(); }
+  }
+
   async function hfetch(url, opts) {
     opts = opts || {};
+    if (opts.via === 'media') return mediaRange(url, opts);
     if (!/^https:\/\//i.test(String(url))) throw err('bad_url', 'https only');
     const base = helperUrl();
     const via = opts.via || 'auto';

@@ -85,7 +85,7 @@ ok(/if \(!R \|\| typeof R\.preroll !== 'function' \|\| !ENG\(\)\) \{[\s\S]*?retu
 // 7.0 live check: the first play() right after the page loads waits for the scripts (3 s at most), then plays with
 // the engine starting on the fly (aiLate) - the "AI on" setting is never lost to the script race
 ok(/s\.preWait = Date\.now\(\);/.test(src) && /Date\.now\(\) - s\.preWait < 3000/.test(src) && /function aiLate\(\)/.test(src), 'the first play() waits for the AI scripts, else the engine starts late');
-ok(/s\.failed = true;\s*preCancel\(\);/.test(src) && /swCtl = ctl; s\.switching = true; s\.failed = true;\s*preCancel\(\);/.test(src), 'a failed / switched link cancels the pre-roll');
+ok(/s\.failed = true;\s*preCancel\(\);/.test(src) && /swCtl = ctl; s\.switching = true; s\.failed = true;\s*const keepPre = fast && s\.pre && s\.pre\.active\(\);\s*if \(!keepPre\) preCancel\(\);/.test(src), 'a failed / switched link cancels the pre-roll (7.1: a fast promotion by the start controller keeps it)');
 ok(/if \(alive\(\) && !s\.failed\) playNow\(\);/.test(src), 'the pre-roll end never plays a failed link');
 ok(/aiWanted\(\) && !wantSubHere\(\);/.test(src), 'the app-player hold skips the pre-roll when a target-language subtitle exists');
 ok(/s\.cleanup\.push\(\(\) => \{ offs\.forEach[^\n]*engStop\(\); \}\);/.test(src), 'the engine stops with the session');

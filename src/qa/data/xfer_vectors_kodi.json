@@ -1,0 +1,46 @@
+{
+ "about": "nova transfer.py contract vectors (see the header of transfer.py)",
+ "priv_s": "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433",
+ "priv_r": "c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53",
+ "ys": "04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3",
+ "yr": "04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab",
+ "z": "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de",
+ "sid": "0123456789abcdef0123456789abcdef",
+ "ns": "000102030405060708090a0b0c0d0e0f",
+ "k": "6465666768696a6b6c6d6e6f70717273",
+ "info_s": {
+  "kind": "kodi",
+  "name": "Salon",
+  "shell": "kodi",
+  "ver": "7.0.1"
+ },
+ "info_r": {
+  "kind": "phone",
+  "name": "iPhone",
+  "shell": "ios",
+  "ver": "7.0.1"
+ },
+ "canon_info_s": "{\"kind\":\"kodi\",\"name\":\"Salon\",\"shell\":\"kodi\",\"ver\":\"7.0.1\"}",
+ "cs": "806ef04879f52e6bd6a607d63bdfff782b7c3c7a5f36106fdead5dac707d4c19",
+ "t": "53ca118f756658b6d4f774bc3976176d7c1c7e8c8eae52981a21bfb4572fc04d",
+ "keys_a": {
+  "eS": "12b2c7a7859c2c50ea0a49465f08314bf35ca7ddaece5cb1ec0d3b3dae04bab6",
+  "mS": "6c6db0206f22ee39e60c0248c23c3d5111422a6140e5d28752fad28107c13a97",
+  "eR": "64c4851de73fe54be1489ead16d098323be8a9b0a4e77eceba6f6a9b89ee0f11",
+  "mR": "d68bf149ff414d247d7e8fd72ab6f880cc97d59b9ceb9cb9d6994f659e271aea",
+  "check": "642486846eb68f047f78ff6432f7d814757baed9fa0350e365388b03ef123171"
+ },
+ "digits_a": "115332",
+ "t_b": "4e4727bb343e1c03fef39133cb646ab164bfe5b41ee11462c5ded058b64d6428",
+ "keys_b": {
+  "eS": "548372b9ad0c879c41c126bddc200a1caab3b3a9075134d119635f9b24d5fbf9",
+  "mS": "66780d50b358edb085a8cc51591bc198a9aa4d3187db8371629492b27ec770cc",
+  "eR": "9981ec7540a198577d429308ef6a08d25d5e8ee3643ed700e94ce78bd506c16e",
+  "mR": "69296bcdb9fcd970da8d93bd59e248828b4789cc8cad02effc8a04a565a2e3c5",
+  "check": "4c44365b55401c629bec0fd525c35fa87a62b6b75c227e17b5d977bdbc0d73a1"
+ },
+ "mac_s": "85786ba07b6a47cb7b464c7ce4ad52424460ecc0d0837faf83bb227931b16b4a",
+ "mac_r": "a5ee6aba144aa6dd29677c9428e0206d1d8411e51ad7469c13fdcea77f82b32b",
+ "frame_plain": "hello transfer",
+ "frame_s0": "010000000000000000a666c11981ba0d320fd4ffb4706a148c3795b071385bf1f76ee26a15b6e228a63b3a7f01b0c7c2c2574de0db30c7"
+}

@@ -133,3 +133,17 @@ download) is listed there, one entry per use with its reason.
 `attach(v, url, opts)` -> the handle shape of `compat.attach` with `engine: 'nshell'` (the same patched `<video>`
 properties and events). `tgInfo(key)` / `tgRead(key, start, end, {b64: true} | {push: url})` hand Telegram bytes to the
 shell (`push` only to 127.0.0.1 / localhost). The bridge's times are in seconds; the events are listed at the top of the file.
+
+**7.1 `startctl.js`** (`TNStart`, start within 5 s): pure controller fed by `player.js` (`stBegin` / `stSig` / `stTick`,
+every 250 ms); answers `promote` / `scout` / `status` / `miss` / `tg_health` / `giveup`. A promotion is
+`switchLink(why, at, {fast: true})`: no card, the AI pre-roll stays with its cap, the AI engine restarts on the new link
+(any move restarts a running engine). Never for live channels or embeds. Candidate rows need `sources.js`
+`links.left()` / `links.scout()` (not built yet: placeholders).
+
+**7.1 `transfer.js`** (`TNTransfer`: `openReceive`, `openSend`, `openManual`, `takeHash`, `undo`): loaded on demand by
+the Transfer & Sync box (`app.js transferBox`) and by `#xfer=` (`app.js takeXfer`). Users data (`bn_users`, `bn_acl`,
+`bn_data_*`) goes through `TNUsersAcl.filterIncoming` (loaded first): merged and returned final; `bn_user` never comes
+in; a device with an owner PIN never takes another device's lock; Replace never wipes profiles or the lock.
+
+**7.1 `users_ui.js`** (`TNUsersAcl`, `TNUsersUI`): the owner lock UI; the store gates are in `store.js` (`can`,
+incl. `'transfer'`). The acl travels in the sync document (`websync.js localDoc` / `host.acl` / `host.setAcl`).

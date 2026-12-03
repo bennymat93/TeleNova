@@ -193,6 +193,7 @@ def root():
     # type, the status page and the update report (each was its own line in the main menu)
     folder(_t(*BK_TITLE), url(a='bk_menu'), icon('backup'), plot=T('d_bk_menu'))
     folder(_t(*SYS_TITLE), url(a='sys_menu'), 'DefaultAddonProgram.png', plot=T('d_sys_menu'))
+    _xfer_row()                                 # 7.0.1: Transfer & Sync, right after "settings and system"
     upd = _t('עדכון מלא של הבילד', 'Update the whole build', 'Полное обновление сборки')
     folder('[COLOR gold]%s[/COLOR]' % upd, url(a='sysreport'), 'DefaultAddonsUpdates.png',
            plot=sysupdate.s('running'), plain=upd)
@@ -219,8 +220,27 @@ BK_TITLE = ('גיבוי, שחזור ו-Google Drive', 'Backup, restore and Googl
 SYS_TITLE = ('הגדרות ומערכת', 'Settings and system', 'Настройки и система')
 
 
+def _xfer_row():
+    """7.0.1: the gold "Transfer & Sync" row (same name on every device)"""
+    from resources.lib import transfer
+    folder('[COLOR gold]%s[/COLOR]' % transfer.s('title'), url(a='xfer'), icon('backup'), plot=transfer.s('about'),
+           plain=transfer.s('title'))
+
+
+def _owner_gate(what='export_all'):
+    """7.0.1 (design_users B2): actions over every profile's lists need the owner once an owner PIN exists"""
+    try:
+        from resources.lib import acl, users
+        root = users._root()
+        return users.gate(root, what, users.store_current(root))
+    except Exception as e:
+        log('owner gate: %s' % type(e).__name__)
+        return True
+
+
 def sys_menu():
     from resources.lib import profiles
+    _xfer_row()
     folder(T('kodi_settings'), url(a='kodi_settings'), 'DefaultAddonProgram.png', plot=T('d_kodi_settings'))
     folder('%s: %s' % (_t('סוג מכשיר', 'Device type', 'Тип устройства'), profiles.label(profiles.current(), ui_lang())),
            url(a='profile_pick'), 'DefaultAddonProgram.png', plot=T('d_profile_pick'))
@@ -912,7 +932,8 @@ def router(p):
         'gd_browse': lambda: _gd().browse(HANDLE, url, p.get('id', '')),
         'gd_play': lambda: _gd().play(HANDLE, p['id'], p.get('name', '')),
         'bk_do': lambda: backup.backup(),
-        'bk_restore': lambda: backup.restore(),
+        'bk_restore': lambda: _owner_gate() and backup.restore(),
+        'xfer': lambda: __import__('resources.lib.transfer', fromlist=['x']).entry(p.get('m') or 'menu'),   # 7.0.1
         'bk_auto': lambda: backup.auto_backup(every_days=0),
         'clip_paste': lambda: __import__('resources.lib.clipui', fromlist=['x']).paste_now(),
         'clip_menu': lambda: __import__('resources.lib.clipui', fromlist=['x']).history_menu(),
@@ -930,7 +951,7 @@ def router(p):
     simple[a]()
 
 
-ACTIONS = {'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
+ACTIONS = {'xfer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy'}
 

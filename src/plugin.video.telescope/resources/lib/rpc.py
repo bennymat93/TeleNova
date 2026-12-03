@@ -20,11 +20,13 @@ START_WAIT = 75         # seconds a call waits for an engine that says it is sti
 START_PAUSE = 2.0
 
 
-def call(method, timeout=90, **params):
+def call(method, timeout=90, start_wait=None, **params):
     """6.5.1: three different endings instead of one "service not running, restart Kodi":
     RPCError('service_starting') - the engine answers but is still starting / restarting after START_WAIT seconds
     RPCError('timeout')          - the engine took the call and did not answer within `timeout`
-    RPCError('service_down')     - nothing answers on the port (three tries)"""
+    RPCError('service_down')     - nothing answers on the port (three tries)
+    7.0.1 (fast start K7): start_wait=N gives up on a still-starting engine after N s instead of START_WAIT, so a
+    press of Play walks on to the next link instead of waiting 75 s."""
     import requests         # 3.3: loaded on first use - a static menu makes no request
     last = None
     attempt = 0
@@ -48,7 +50,7 @@ def call(method, timeout=90, **params):
         except (requests.ConnectionError, requests.Timeout, RPCError) as exc:
             last = exc
             if isinstance(exc, RPCError) and str(exc) == 'service_starting':
-                if time.time() - began >= START_WAIT:
+                if time.time() - began >= (START_WAIT if start_wait is None else start_wait):
                     raise
                 time.sleep(START_PAUSE)    # the engine is alive: asked again, not counted as a failed try
                 continue

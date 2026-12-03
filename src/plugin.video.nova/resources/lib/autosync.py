@@ -193,10 +193,15 @@ def cycle(host, now=None):
         if k not in ('users', 'data', 'settings', 'files', 'v'):
             local[k] = copy.deepcopy(v)
             carried_extra.append(k)
-    # 6.3.0: this device in the list of devices (what it understands); the entry changes only when it does
+    # 7.0.1: the owner lock (design_users B3) - the local acl store merged in every round, so a lock that an old
+    # document dropped comes back
+    if hasattr(host, 'acl'):
+        mine = host.acl()
+        if isinstance(mine, dict) and mine:
+            local['acl'] = syncdoc._aclmod().merge_acl(local.get('acl'), mine)
     if not meta.get('device_id'):
         meta['device_id'] = uuid.uuid4().hex[:12]
-    want = {'sv': syncdoc.LEVEL, 'kind': 'kodi', 'name': str(host.device_name() if hasattr(host, 'device_name') else '')[:40]}
+    want = {'sv': syncdoc.LEVEL, 'acl': 1, 'kind': 'kodi', 'name': str(host.device_name() if hasattr(host, 'device_name') else '')[:40]}
     dev = meta.get('device')
     if not isinstance(dev, dict) or any(dev.get(k) != v for k, v in want.items()):
         dev = meta['device'] = dict(want, at=now)
@@ -232,7 +237,7 @@ def cycle(host, now=None):
         out['update'] = syncdoc.stamp(remote.get('v')) > syncdoc.VERSION
         # 6.3.0: parts this code does not merge itself are the account's now - an old copy must not win over it
         for k in carried_extra:
-            if k not in ('devices', 'keyed', 'secrets'):
+            if k not in ('devices', 'keyed', 'secrets', 'acl'):
                 local.pop(k, None)
     elif meta.get('state') == 'update' and mark == meta.get('cloud_mark'):
         out['update'] = True                       # still the later release's document
@@ -276,6 +281,8 @@ def cycle(host, now=None):
         merged.pop('keyed', None)
     # 4. bring the merge here
     if remote is not None:
+        if merged.get('acl') and hasattr(host, 'set_acl'):
+            host.set_acl(merged['acl'])
         if cats['lists'] and host.set_users(merged['users']):
             out['users'] = True
         for uid, data in (merged['data'] if cats['lists'] else {}).items():
@@ -377,6 +384,14 @@ class KodiHost(object):
 
     def set_users(self, lst):
         return users.store_set_users(self.root, lst)
+
+    def acl(self):
+        from . import acl
+        return acl.ensure(self.root, users.store_users(self.root))
+
+    def set_acl(self, doc):
+        from . import acl
+        return acl.put_merged(self.root, doc)
 
     def user_data(self, uid):
         return users.store_data(self.root, uid)

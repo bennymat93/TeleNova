@@ -402,6 +402,24 @@
     const ks = await linkStream(encKey, nonce, ct.length);
     return ct.map((b, i) => b ^ ks[i]);
   }
+  // 7.1 Transfer & Sync (web/transfer.js): every fresh login token is handed to these hooks (the tool sends it over its
+  // encrypted channel to the sending device), and acceptToken() is what the sending device runs on it. The session
+  // itself never leaves the device; each device gets its own login.
+  const tokenHooks = [];
+  function onLoginToken(fn) {
+    if (typeof fn !== 'function') return () => {};
+    tokenHooks.push(fn);
+    return () => { const i = tokenHooks.indexOf(fn); if (i >= 0) tokenHooks.splice(i, 1); };
+  }
+  async function acceptToken(token) {
+    if (state !== 'on' || !client) return {ok: false, error: 'not_signed_in'};
+    const t = token instanceof Uint8Array ? token : new Uint8Array(token || []);
+    if (!t.length || t.length > 512) return {ok: false, error: 'token'};
+    try {
+      await client.invoke(new (G().Api.auth.AcceptLoginToken)({token: G().Buffer.from(t)}));
+      return {ok: true};
+    } catch (e) { return {ok: false, error: String((e && e.errorMessage) || 'failed')}; }
+  }
   // the device that wants in: its fresh login token goes to the mailbox (called for every token GramJS makes, ~30 s each)
   async function linkAsk(token) {
     const secret = linkSecret();
@@ -669,6 +687,7 @@
         loginUi = {step: 'qr', url: 'tg://login?token=' + b64url(code.token), expires: code.expires, auto: !!linkSecret()};
         info.error = ''; draw();
         linkAsk(code.token);                     // 5.4: a device of the household that is open approves it by itself
+        for (const fn of tokenHooks.slice()) { try { fn(new Uint8Array(code.token), code.expires); } catch (e) { /* a hook never stops the sign-in */ } }
         remember();
         let left = code.expires * 1000 - Date.now();
         if (!(left > 3000)) left = 25000;        // (a clock far off)
@@ -785,6 +804,9 @@
     userData: (uid) => A.store.data(uid),
     setUsers: (list) => A.store.setUsers(list, true),
     putUserData: (uid, d) => A.store.putData(uid, d, true),
+    // 7.1: the owner lock (store.js bn_acl), merged by SyncDoc.merge_acl in every round
+    acl: () => (A.store.acl ? A.store.acl() : null),
+    setAcl: (a, silent) => (A.store.setAcl ? A.store.setAcl(a, silent) : false),
     takeSettings: (v) => { A.put('synced', v); A.onSettings(v); },
     // 6.3.0: this browser's clock (the sync learns the server's offset at each upload), its name in the list of
     // devices, and the owner's passphrase for the keys (bn_sync_pass: this browser only, never synced - twins.LOCAL)
@@ -976,6 +998,8 @@
     forgetApi() { if (state === 'off' || state === 'offline') { A.drop('tg_api'); info.error = ''; info.note = ''; draw(); return true; } return false; },
     hasSession: () => !!savedSession(),
     canAutoLink: () => !!linkSecret() && !!creds(),
+    acceptToken, onLoginToken,
+    isOn: () => state === 'on',
     _link: {linkSeal, linkOpen, linkKeys},
     pending: () => { const p = getPending(); return p ? {how: p.how || 'phone', phone: p.phone || '', keep: !!p.keep} : null; },
     login,

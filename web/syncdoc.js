@@ -10,9 +10,11 @@
 // Pure: no DOM, no storage, no network. Runs in the browser (window.SyncDoc) and in Node (require). Tested against
 // the Python original in src/qa/web/.
 (function (root) {
-  const VERSION = 2, LEVEL = 3, MAX_HISTORY = 500, MAX_SEARCHES = 60, MAX_REMOVED = 1000, DAY = 86400, MAX_TOMBS = 300;
+  // 7.1 (users owner lock, design_users B3): VERSION = the newest document version this code understands (read-only
+  // check in websync.js); BASE_V = what it writes. A merge writes 3 only once the owner has a PIN (acl.pin[admin]).
+  const VERSION = 3, BASE_V = 2, LEVEL = 3, MAX_HISTORY = 500, MAX_SEARCHES = 60, MAX_REMOVED = 1000, DAY = 86400, MAX_TOMBS = 300;
   // 6.3.0: the parts this code merges by their own rule; any other top-level part passes through (syncdoc.py KNOWN)
-  const KNOWN = ['v', 'users', 'data', 'settings', 'files', 'devices', 'keyed'];
+  const KNOWN = ['v', 'users', 'data', 'settings', 'files', 'devices', 'keyed', 'acl'];
   const WHO = ['v', 'devices', 'device', 'stamp'];
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const dict = () => Object.create(null);          // a map whose keys come from other devices ("__proto__" is a key like any other)
@@ -378,21 +380,23 @@
   }
 
   // ---------------------------------------------------------------- the whole document
-  const empty = () => ({v: VERSION, users: [], data: dict(), settings: dict(), files: dict()});
+  const empty = () => ({v: BASE_V, users: [], data: dict(), settings: dict(), files: dict()});
   function merge(a, b) {
     a = truthy(a) ? a : empty(); b = truthy(b) ? b : empty();
-    const users = merge_users(get(a, 'users'), get(b, 'users'));
+    const acl = merge_acl(get(a, 'acl'), get(b, 'acl'));
+    const users = merge_users_acl(merge_users(get(a, 'users'), get(b, 'users')), acl);
     const dead = new Set(users.filter((u) => u.deleted).map((u) => u.id));
     const da = asDict(get(a, 'data')), db = asDict(get(b, 'data')), data = dict();
     // a deleted user's content is not kept anywhere; content of a user this copy has not heard of yet is kept
     for (const uid of new Set(Object.keys(da).concat(Object.keys(db)))) if (!dead.has(uid)) data[uid] = merge_user_data(get(da, uid), get(db, uid));
     const sa = asDict(get(a, 'settings')), sb = asDict(get(b, 'settings')), settings = dict();
     for (const aid of new Set(Object.keys(sa).concat(Object.keys(sb)))) settings[aid] = merge_stamped(get(sa, aid), get(sb, aid));
-    const out = {v: Math.max(VERSION, stamp(get(a, 'v')), stamp(get(b, 'v'))), users, data, settings, files: merge_stamped(get(a, 'files'), get(b, 'files'))};
+    const out = {v: Math.max(BASE_V, stamp(get(a, 'v')), stamp(get(b, 'v')), acl_locked(acl) ? 3 : 0), users, data, settings, files: merge_stamped(get(a, 'files'), get(b, 'files'))};
     const devices = merge_devices(get(a, 'devices'), get(b, 'devices'));
     if (Object.keys(devices).length) out.devices = devices;
     const keyed = merge_keyed(get(a, 'keyed'), get(b, 'keyed'));
     if (Object.keys(keyed).length) out.keyed = keyed;
+    if (Object.keys(acl).length) out.acl = acl;
     // 6.3.0 (B3): a part this code does not know passes through; both copies have it: the larger canonical text
     for (const k of new Set(Object.keys(a).concat(Object.keys(b)))) {
       if (KNOWN.includes(k)) continue;
@@ -400,6 +404,54 @@
       else out[k] = cmpStr(canon(a[k]), canon(b[k])) >= 0 ? a[k] : b[k];
     }
     return out;
+  }
+  // ---------------------------------------------------------------- 7.1: the users owner lock (design_users B3)
+  // "acl": {rev, admin: [uid, at], names: {uid: [name, at]}, pin: {uid: [{s,i,h} | null, at]}, avatar: {uid: [{c,e}, at]},
+  //         recovery: [{s,i,h}, at], ops: {uid: {del: at, ren: at}}, claim: [{by, name}, at]}
+  // Every field merges the merge_stamped way (later time wins, equal times: the larger canonical text); per uid for
+  // names / pin / avatar; ops: the later time per uid and op. rev = the larger (display only: a "+1" on every merge
+  // would never let two devices agree on the same text).
+  function pickPair(x, y) {
+    const ok = (p) => isPair(p);
+    if (!ok(x)) return ok(y) ? [y[0], stamp(y[1])] : null;
+    if (!ok(y)) return [x[0], stamp(x[1])];
+    return cmpTuple([stamp(y[1]), canon(y[0])], [stamp(x[1]), canon(x[0])]) > 0 ? [y[0], stamp(y[1])] : [x[0], stamp(x[1])];
+  }
+  function merge_acl(a, b) {
+    a = asDict(a); b = asDict(b);
+    const out = dict();
+    if (!Object.keys(a).length && !Object.keys(b).length) return out;
+    const rev = Math.max(stamp(get(a, 'rev')), stamp(get(b, 'rev')));
+    if (rev) out.rev = rev;
+    for (const k of ['admin', 'recovery', 'claim']) { const p = pickPair(get(a, k), get(b, k)); if (p) out[k] = p; }
+    for (const k of ['names', 'pin', 'avatar']) { const m = merge_stamped(get(a, k), get(b, k)); if (Object.keys(m).length) out[k] = m; }
+    const oa = asDict(get(a, 'ops')), ob = asDict(get(b, 'ops')), ops = dict();
+    for (const uid of new Set(Object.keys(oa).concat(Object.keys(ob)))) {
+      const e = dict();
+      for (const op of ['del', 'ren']) { const t = Math.max(stamp(get(oa[uid], op)), stamp(get(ob[uid], op))); if (t) e[op] = t; }
+      if (Object.keys(e).length) ops[uid] = e;
+    }
+    if (Object.keys(ops).length) out.ops = ops;
+    return out;
+  }
+  const acl_admin = (acl) => { const p = get(acl, 'admin'); return isPair(p) && typeof p[0] === 'string' ? p[0] : ''; };
+  const acl_pin = (acl, uid) => { const p = get(get(acl, 'pin'), uid); return isPair(p) && isDict(p[0]) ? p[0] : null; };
+  const acl_locked = (acl) => !!(acl_admin(acl) && acl_pin(acl, acl_admin(acl)));
+  // a protected user (has a PIN, is the owner, or any owner PIN exists) is deleted / renamed only by a device that
+  // stamped the op in acl.ops (a new device whose gates passed); an old device's delete or rename is undone
+  function merge_users_acl(users, acl) {
+    if (!Object.keys(asDict(acl)).length) return users;
+    const locked = acl_locked(acl), admin = acl_admin(acl);
+    return users.map((u) => {
+      if (!(locked || u.id === admin || acl_pin(acl, u.id))) return u;
+      const ops = asDict(get(get(acl, 'ops'), u.id)), nu = Object.assign({}, u);
+      if (nu.deleted && stamp(get(ops, 'del')) < stamp(nu.deleted) - 5) nu.deleted = 0;
+      const nm = get(get(acl, 'names'), u.id);
+      if (isPair(nm) && typeof nm[0] === 'string' && nm[0] !== nu.name && stamp(get(ops, 'ren')) < stamp(nu.renamed) - 5) {
+        nu.name = nm[0]; nu.renamed = Math.max(stamp(nu.renamed), stamp(nm[1])) + 1;
+      }
+      return nu;
+    });
   }
   // 6.3.0: {id: {sv, kind, name, at}} x2 -> per device the entry with the later 'at'
   function merge_devices(a, b) {
@@ -565,7 +617,7 @@
     return out;
   }
 
-  const api = {VERSION, LEVEL, DAY, KNOWN, KEYED, MAX_HISTORY, MAX_SEARCHES, MAX_REMOVED, PyFloat, parse, canon, copy, cmpStr, when, num, stamp, strip, dict, get,
+  const api = {VERSION, BASE_V, LEVEL, merge_acl, merge_users_acl, acl_admin, acl_pin, acl_locked, DAY, KNOWN, KEYED, MAX_HISTORY, MAX_SEARCHES, MAX_REMOVED, PyFloat, parse, canon, copy, cmpStr, when, num, stamp, strip, dict, get,
                merge_devices, merge_keyed, capable, items_of, flat_of, flat_pair, keyed_ops, settle,
                merge_users, live_users, merge_history, progress_of, with_progress, progress_points, merge_removed, merge_favourites, merge_searches, merge_marks, merge_user_data,
                merge_stamped, stamp_changes, empty, merge, same, changed_settings};

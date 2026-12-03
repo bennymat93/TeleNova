@@ -1742,6 +1742,8 @@ class _StartWatch(xbmc.Player):
         self.state = self.state or 'stopped'
 
 
+RD_PLAY_TIMEOUT = 10    # 7.0.1: rd_resolve at Play (was 40)
+PLAY_START_WAIT = 4     # 7.0.1: seconds Play waits for an engine still starting before the next link
 START_WAIT = 45         # seconds a started link gets to say "playing" or "error"; silence = hands off
 STOP_GRACE = 3          # seconds a "stopped" waits for an "error" / "playing" that belongs to the same start
 STOP_GRACE_BUSY = 15    # the same when another video was playing: its stop is reported before the new link's fate
@@ -1901,7 +1903,9 @@ def _rd_resolve(s, want=None):
     dlg = xbmcgui.DialogProgressBG()
     dlg.create('Real-Debrid', s.get('file') or '')
     try:
-        return rpc.call('rd_resolve', cand=cand, want=want or {}, timeout=40)['url']
+        # 7.0.1 (fast start K3/K7): 10 s, and 4 s for an engine still starting - the chain walks on instead
+        return rpc.call('rd_resolve', cand=cand, want=want or {}, timeout=RD_PLAY_TIMEOUT,
+                        start_wait=PLAY_START_WAIT)['url']
     finally:
         dlg.close()
 

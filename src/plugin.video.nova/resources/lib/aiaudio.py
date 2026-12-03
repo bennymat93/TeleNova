@@ -17,6 +17,8 @@ PUBLIC API
     mp4_adts(table, t0, t1, read) -> {'codec', 'data', 't0'}
     mkv_audio(data, t_scale_ns=1000000) -> {'codec', 'data', 't0', 'track'}   built on subprobe's EBML reader
     extract(read, size, t0, t1, duration=0) -> {'codec', 'data', 't0', 'mime'}   one call for files
+    kodi_url(path) -> (url, headers)           splits Kodi's 'url|Referer=..&User-Agent=..' (kept: UA, Referer,
+                                               Origin, Cookie, Authorization); UA defaults to 'TeleNova-ai'
 """
 import struct
 
@@ -24,6 +26,27 @@ try:
     from . import subprobe
 except (ImportError, ValueError):
     import subprobe
+
+_KEEP = ('user-agent', 'referer', 'origin', 'cookie', 'authorization')
+
+
+def kodi_url(path):
+    """'url|Referer=x&User-Agent=y' -> (url, {header: value}); the stream headers Kodi plays with are kept so the
+    audio is read the way the player reads it (hosts that check Referer answer 403 otherwise)"""
+    try:
+        from urllib.parse import parse_qsl
+    except ImportError:                                  # pragma: no cover
+        from urlparse import parse_qsl
+
+    url, _, opts = (path or '').partition('|')
+    headers = {}
+    for k, v in (parse_qsl(opts, keep_blank_values=True) if opts else []):
+        if k.strip().lower() in _KEEP and v:
+            headers[k.strip()] = v                 # 7.0.1: parse_qsl already decoded it once, as Kodi does
+    if not any(k.lower() == 'user-agent' for k in headers):
+        headers['User-Agent'] = 'TeleNova-ai'
+    return url, headers
+
 
 MAX_BYTES = 6 * 1048576          # one unit's audio upload cap (inline Gemini request)
 MIME = {'aac': 'audio/aac', 'mp3': 'audio/mp3'}

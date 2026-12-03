@@ -34,10 +34,11 @@ import json
 import math
 import re
 
-VERSION = 2
+VERSION = 3                      # 7.0.1: the highest document version this code understands (3 = owner lock)
+BASE_V = 2                       # 7.0.1: what is written until an owner PIN exists (6.5.0+ devices stay writers)
 LEVEL = 3                        # 6.3.0: the sync level of this code: unknown keys pass, devices, keyed lists, secrets
 MAX_HISTORY, MAX_SEARCHES, MAX_REMOVED = 500, 60, 1000
-KNOWN = ('v', 'users', 'data', 'settings', 'files', 'devices', 'keyed')
+KNOWN = ('v', 'users', 'data', 'settings', 'files', 'devices', 'keyed', 'acl')
 WHO = ('v', 'devices', 'device', 'stamp')     # who wrote a copy and when: never a difference of content (same())
 DAY = 86400
 
@@ -255,7 +256,7 @@ def stamp_changes(meta, current, now, first=0):
 
 # ------------------------------------------------------------------ the whole document
 def empty():
-    return {'v': VERSION, 'users': [], 'data': {}, 'settings': {}, 'files': {}}
+    return {'v': BASE_V, 'users': [], 'data': {}, 'settings': {}, 'files': {}}
 
 
 def merge_devices(a, b):
@@ -289,9 +290,31 @@ def capable(doc, level=LEVEL):
     return all(isinstance(e, dict) and stamp(e.get('sv')) >= level for e in devs.values())
 
 
+_ACL = []
+
+
+def _aclmod():
+    """acl.py beside this file (also when this module is loaded on its own, as qa/t_syncdoc.py does)"""
+    if not _ACL:
+        try:
+            from . import acl as m
+        except ImportError:
+            import importlib.util
+            import os
+            sp = importlib.util.spec_from_file_location('acl', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'acl.py'))
+            m = importlib.util.module_from_spec(sp)
+            sp.loader.exec_module(m)
+        _ACL.append(m)
+    return _ACL[0]
+
+
 def merge(a, b):
     a, b = a or empty(), b or empty()
+    _acl = _aclmod()                             # 7.0.1: the owner lock (design_users B3)
+    lock = _acl.merge_acl(a.get('acl'), b.get('acl'))
     users = merge_users(a.get('users'), b.get('users'))
+    if lock:
+        users = _acl.merge_users_acl(users, lock)    # before `dead`: a refused delete keeps the user's lists
     dead = set(u['id'] for u in users if u.get('deleted'))
     data = {}
     for uid in set(list((a.get('data') or {}).keys()) + list((b.get('data') or {}).keys())):
@@ -302,7 +325,8 @@ def merge(a, b):
     settings = {}
     for aid in set(list((a.get('settings') or {}).keys()) + list((b.get('settings') or {}).keys())):
         settings[aid] = merge_stamped((a.get('settings') or {}).get(aid), (b.get('settings') or {}).get(aid))
-    out = {'v': max(VERSION, stamp(a.get('v')), stamp(b.get('v'))), 'users': users, 'data': data, 'settings': settings,
+    v = max(BASE_V, stamp(a.get('v')), stamp(b.get('v')), VERSION if _acl.owner_locked(lock) else 0)
+    out = {'v': v, 'users': users, 'data': data, 'settings': settings,
            'files': merge_stamped(a.get('files'), b.get('files'))}
     devices = merge_devices(a.get('devices'), b.get('devices'))
     if devices:
@@ -310,6 +334,8 @@ def merge(a, b):
     keyed = merge_keyed(a.get('keyed'), b.get('keyed'))
     if keyed:
         out['keyed'] = keyed
+    if lock:
+        out['acl'] = lock
     # 6.3.0 (B3): a part this code does not know passes through; both copies have it: the larger canonical text
     for k in set(list(a.keys()) + list(b.keys())):
         if k in KNOWN:

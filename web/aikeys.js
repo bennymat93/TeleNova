@@ -115,5 +115,65 @@
     get() { try { return JSON.parse(localStorage.getItem('tn_ai_park') || '{}'); } catch (e) { return {}; } },
     set(o) { try { localStorage.setItem('tn_ai_park', JSON.stringify(o)); } catch (e) {} },
   };
-  root.TNAiKeys = make(getSetting, store);
+  const made = make(getSetting, store);
+  // 7.0.1: the key rows inside the player's AI panel (mountUi(el, {lang})). A key is typed into a password field,
+  // cleaned, saved to the same settings as the Accounts page ('<p>_key' first, then '<p>_keys') and the field is
+  // emptied; no key text is ever shown, only how many keys there are and whether one is resting.
+  const UI = {
+    he: {n: '%s מפתחות', one: 'מפתח אחד', none: 'אין מפתח', add: 'הוספה', ph: 'הדביקו מפתח %s', ok: 'נשמר', bad: 'זה לא נראה כמו מפתח %s',
+         rest: '%s במנוחה (מכסה)', refused: '%s נדחו', more: 'ניהול מלא: חשבונות ושירותים'},
+    en: {n: '%s keys', one: '1 key', none: 'No key', add: 'Add', ph: 'Paste a %s key', ok: 'Saved', bad: 'This does not look like a %s key',
+         rest: '%s resting (quota)', refused: '%s refused', more: 'Full management: Accounts & services'},
+    ru: {n: 'ключей: %s', one: '1 ключ', none: 'Нет ключа', add: 'Добавить', ph: 'Вставьте ключ %s', ok: 'Сохранено', bad: 'Это не похоже на ключ %s',
+         rest: 'на паузе: %s (квота)', refused: 'отклонено: %s', more: 'Полное управление: «Аккаунты и сервисы»'},
+  };
+  const NAME = {gemini: 'Gemini', claude: 'Claude'};
+  function mountUi(box, o) {
+    const lang = (o && o.lang) || (TN && TN.lang ? TN.lang() : 'he');
+    const L = UI[lang] || UI.he, f = (s, x) => String(s).replace('%s', x);
+    const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    const paint = () => {
+      box.textContent = '';
+      for (const p of PROVIDERS) {
+        const st = made.status(p), n = st.length;
+        const row = mk('div', 'pl-aikey');
+        const head = mk('div', 'pl-aikey-h');
+        head.append(mk('b', '', NAME[p]), mk('span', 'pl-aikey-n' + (n ? '' : ' pl-aikey-0'), n === 0 ? L.none : n === 1 ? L.one : f(L.n, n)));
+        const parked = st.filter((x) => x.parked && x.reason !== 'auth').length, refused = st.filter((x) => x.parked && x.reason === 'auth').length;
+        if (parked) head.append(mk('span', 'pl-aikey-w', f(L.rest, parked)));
+        if (refused) head.append(mk('span', 'pl-aikey-e', f(L.refused, refused)));
+        const line = mk('div', 'pl-aikey-in');
+        const inp = mk('input', 'pl-aiq');
+        inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.dir = 'ltr';
+        inp.placeholder = f(L.ph, NAME[p]); inp.setAttribute('aria-label', inp.placeholder);
+        const btn = mk('button', 'pl-cbtn', L.add); btn.type = 'button';
+        const msg = mk('p', 'pl-pmsg');
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const Sv = root.TNServices, clean = Sv && typeof Sv.cleanKey === 'function' ? Sv.cleanKey : (x) => String(x || '').trim();
+          const k = clean(inp.value);
+          inp.value = '';
+          const okShape = Sv && typeof Sv.keyOk === 'function' ? Sv.keyOk(p, k) : k.length >= 20;
+          if (!k || k.length < 20) { msg.textContent = f(L.bad, NAME[p]); return; }
+          try {
+            const S = TN.settings;
+            if (!String(S.get(p + '_key', '') || '').trim()) S.set(p + '_key', k);
+            else if (splitKeys([S.get(p + '_key', '')].concat(splitKeys(S.get(p + '_keys', '')))).indexOf(k) < 0) S.set(p + '_keys', splitKeys(S.get(p + '_keys', '')).concat([k]).join('\n'));
+          } catch (er) { return; }
+          paint();
+          const m2 = box.querySelectorAll('.pl-aikey .pl-pmsg')[PROVIDERS.indexOf(p)];
+          if (m2) m2.textContent = okShape ? L.ok : L.ok + ' · ' + f(L.bad, NAME[p]);
+        });
+        inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') btn.click(); });
+        line.append(inp, btn);
+        row.append(head, line, msg);
+        box.append(row);
+      }
+      const more = mk('a', 'pl-aikey-more', L.more); more.href = '#/settings/accounts';
+      box.append(more);
+    };
+    paint();
+    return box;
+  }
+  root.TNAiKeys = Object.freeze(Object.assign({}, made, {mountUi}));
 })(typeof globalThis !== 'undefined' ? globalThis : this);

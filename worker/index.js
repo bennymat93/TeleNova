@@ -179,6 +179,8 @@ export async function handle(request, env) {
     if (request.method === 'DELETE') { await env.DROP.delete('l:' + m[1]); return new Response(null, {status: 204, headers: h}); }
     return fail(405, 'method', origin, okOrigins);
   }
+  // 7.1 Transfer & Sync: the rendezvous of two devices (web/transfer.js). Only opaque bytes pass; see XferHub below.
+  if (url.pathname === '/xfer' || url.pathname.startsWith('/xfer/')) return xferRoute(request, env, url, origin, okOrigins);
   const target = allowed(request.headers.get('x-tn-target') || '', env);
   if (!target) return fail(403, 'host', origin, okOrigins);
 
@@ -225,6 +227,188 @@ export async function handle(request, env) {
   }
   if (!h.has('cache-control')) h.set('cache-control', 'no-store');
   return new Response(res.body, {status: res.status, headers: h});
+}
+
+// ------------------------------------------------------------------------------------------------ 7.1 Transfer & Sync
+// The relay of the Transfer & Sync tool. It never sees anything it could read: the two devices agree a key with
+// ECDH P-256 and every message is sealed on the device (web/transfer.js). Here there is only a 4-digit code table,
+// one session per transfer, first join wins, messages read once, limits per network, nothing kept after 15 minutes.
+//   POST /xfer/open {role:'send'|'recv', info, c?}  -> {sid, code?, exp}   (only a sender gets a code)
+//   GET  /xfer/code/<4 digits>                      -> {sid, c, info}      (the code is used up when found)
+//   POST /xfer/<sid>/join {info, y, mac?}           -> 204, the second join 409
+//   POST /xfer/<sid>/reveal {y, n?, mac?, info?}     -> 204 (the opener's half, once)
+//   GET  /xfer/<sid>/peer?as=o|j                    -> {join?, reveal?}
+//   PUT/GET /xfer/<sid>/m/<o|j>/<seq>               -> a frame (1 MB at most, 25 MB a session), read once (204 = not yet)
+//   DELETE /xfer/<sid>
+// Durable Objects (binding XFER, class XferHub; SQLite storage, which the free plan has) when bound; otherwise the
+// same in a separate KV namespace XFERKV with no atomic claims (a stated race); otherwise 503 'no_xfer'.
+export const XFER = {CODE_TTL: 600, SESSION_TTL: 900, FRAME_MAX: 1024 * 1024, SESSION_MAX: 25 * 1024 * 1024,
+  OPEN_PER_HOUR: 20, MISS_10MIN: 5, MISS_DAY: 20, MISS_ALL_10MIN: 100};
+// 7.1 (fix): the limits count per network, not per address - an IPv6 client owns a whole /64, so the key is the /64
+// (IPv4: the address). A global miss budget (MISS_ALL_10MIN over every network) keeps a guess of all 10,000 codes
+// far beyond a code's 10 minutes even from many networks.
+export function netKey(ip) {
+  ip = String(ip || 'x').trim().toLowerCase();
+  if (ip.indexOf(':') < 0) return ip;
+  let head = ip.split('%')[0], parts;
+  if (head.indexOf('::') >= 0) { const ab = head.split('::'), a = ab[0] ? ab[0].split(':') : [], b = ab[1] ? ab[1].split(':') : [];
+    parts = a.concat(new Array(Math.max(0, 8 - a.length - b.length)).fill('0'), b); } else parts = head.split(':');
+  return parts.slice(0, 4).map((x) => (x || '0').replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+const hex = (n) => { const r = new Uint8Array(n); crypto.getRandomValues(r); return Array.from(r, (b) => b.toString(16).padStart(2, '0')).join(''); };
+const xjson = (obj, status, h) => { h.set('content-type', 'application/json'); return new Response(JSON.stringify(obj), {status: status || 200, headers: h}); };
+const cleanInfo = (i) => { const o = {}; i = i && typeof i === 'object' ? i : {};
+  for (const k of ['kind', 'shell', 'name', 'ver']) if (i[k] != null) o[k] = String(i[k]).slice(0, k === 'name' ? 40 : 24); return o; };
+const B64 = /^[A-Za-z0-9_-]{8,200}$/;
+
+// the store a hub works on: DO storage (get/put/delete, values structured) or a KV namespace (JSON / bytes, TTL)
+function kvStore(kv) {
+  return {
+    async get(k) { const v = await kv.get(k, 'arrayBuffer'); if (!v) return undefined; const u = new Uint8Array(v);
+      if (u[0] === 1) return u.slice(1); return JSON.parse(new TextDecoder().decode(u.subarray(1))); },
+    async put(k, v, ttl) { let body; if (v instanceof Uint8Array) { body = new Uint8Array(v.length + 1); body[0] = 1; body.set(v, 1); }
+      else { const t = new TextEncoder().encode(JSON.stringify(v)); body = new Uint8Array(t.length + 1); body.set(t, 1); }
+      await kv.put(k, body, {expirationTtl: Math.max(60, ttl || XFER.SESSION_TTL)}); },
+    async delete(k) { await kv.delete(k); },
+  };
+}
+// all the rules, on any store; `now` is injectable for the tests
+export async function xferOp(st, op, a, now) {
+  now = now || Date.now();
+  const live = (v) => v && v.exp > now;
+  if (op === 'limit') {                              // a = {ip, what:'open'|'miss'}; true when still allowed
+    if (a.what === 'open') {
+      const k = 'lo:' + netKey(a.ip) + ':' + Math.floor(now / 3600000), n = (await st.get(k)) || 0;
+      if (n >= XFER.OPEN_PER_HOUR) return false;
+      await st.put(k, n + 1, 3700); return true;
+    }
+    const net = netKey(a.ip), slot = Math.floor(now / 600000);
+    const k1 = 'lm:' + net + ':' + slot, k2 = 'ld:' + net + ':' + Math.floor(now / 86400000), k3 = 'lg:' + slot;
+    const n1 = (await st.get(k1)) || 0, n2 = (await st.get(k2)) || 0, n3 = (await st.get(k3)) || 0;
+    if (a.count) { await st.put(k1, n1 + 1, 700); await st.put(k2, n2 + 1, 86500); await st.put(k3, n3 + 1, 700); }
+    return n1 < XFER.MISS_10MIN && n2 < XFER.MISS_DAY && n3 < XFER.MISS_ALL_10MIN;
+  }
+  if (op === 'alloc') {                              // a = {sid, c, info}: a random free code
+    for (let i = 0; i < 40; i++) {
+      const r = new Uint16Array(1); crypto.getRandomValues(r);
+      const code = String(r[0] % 10000).padStart(4, '0');
+      if (live(await st.get('c:' + code))) continue;
+      await st.put('c:' + code, {sid: a.sid, c: a.c, info: a.info, exp: now + XFER.CODE_TTL * 1000}, XFER.CODE_TTL);
+      return code;
+    }
+    return '';
+  }
+  if (op === 'take') {
+    const v = await st.get('c:' + a.code);
+    if (v) await st.delete('c:' + a.code);          // a miss leaves the table alone
+    return live(v) ? {sid: v.sid, c: v.c, info: v.info} : null;
+  }
+  const sk = 's:' + a.sid, s = await st.get(sk);
+  if (op === 'init') { await st.put(sk, {exp: now + XFER.SESSION_TTL * 1000, role: a.role, info: a.info, bytes: 0}, XFER.SESSION_TTL); return true; }
+  if (!live(s)) return {status: 404, error: 'gone'};
+  const save = () => st.put(sk, s, Math.ceil((s.exp - now) / 1000));
+  if (op === 'join') { if (s.join) return {status: 409, error: 'taken'}; s.join = a.body; await save(); return {status: 204}; }
+  if (op === 'reveal') { if (s.reveal) return {status: 409, error: 'taken'}; s.reveal = a.body; await save(); return {status: 204}; }
+  if (op === 'peer') return {status: 200, body: a.as === 'o' ? {join: s.join || null} : {reveal: s.reveal || null, role: s.role, info: s.info}};
+  if (op === 'put') {
+    if (!s.join) return {status: 409, error: 'alone'};
+    if (s.bytes + a.bytes.length > XFER.SESSION_MAX) return {status: 413, error: 'size'};
+    const mk = 'm:' + a.sid + ':' + a.dir + ':' + a.seq;
+    if (await st.get(mk)) return {status: 409, error: 'seq'};
+    s.bytes += a.bytes.length; await save();
+    await st.put(mk, a.bytes, Math.ceil((s.exp - now) / 1000));
+    return {status: 204};
+  }
+  if (op === 'get') { const mk = 'm:' + a.sid + ':' + a.dir + ':' + a.seq, v = await st.get(mk);
+    if (!v) return {status: 204}; await st.delete(mk); return {status: 200, bytes: v}; }
+  if (op === 'del') { await st.delete(sk); return {status: 204}; }
+  return {status: 400, error: 'op'};
+}
+// the Durable Object: one instance holds the code table and the limits ('hub'), one instance per session
+export class XferHub {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const st = this.state.storage, op = req.headers.get('x-op'), a = JSON.parse(req.headers.get('x-a') || '{}');
+    if (op === 'put') a.bytes = new Uint8Array(await req.arrayBuffer());
+    const store = {get: (k) => st.get(k), put: (k, v) => st.put(k, v), delete: (k) => st.delete(k)};
+    const r = await xferOp(store, op, a);
+    try { await st.setAlarm(Date.now() + (XFER.SESSION_TTL + 60) * 1000); } catch (e) { /* no alarms: entries still expire by their time */ }
+    if (r && r.bytes) return new Response(r.bytes, {headers: {'x-st': String(r.status)}});
+    return new Response(JSON.stringify(r === undefined ? null : r));
+  }
+  async alarm() {                                    // nothing is kept: the instance empties itself after its time
+    const st = this.state.storage, now = Date.now();
+    try { const all = await st.list(); for (const [k, v] of all) if (!(v && v.exp > now) || k.startsWith('l')) await st.delete(k); } catch (e) { /* the next alarm */ }
+  }
+}
+function xferBackend(env) {
+  if (env.XFER && env.XFER.idFromName) {
+    return async (name, op, a) => {
+      const stub = env.XFER.get(env.XFER.idFromName(name));
+      const head = Object.assign({}, a); delete head.bytes;
+      const r = await stub.fetch('https://xfer/', {method: 'POST', headers: {'x-op': op, 'x-a': JSON.stringify(head)}, body: a.bytes || null});
+      if (r.headers.get('x-st')) return {status: 200, bytes: new Uint8Array(await r.arrayBuffer())};
+      return r.json();
+    };
+  }
+  if (env.XFERKV) { const st = kvStore(env.XFERKV); return (name, op, a) => xferOp(st, op, a); }
+  return null;
+}
+async function xferRoute(request, env, url, origin, okOrigins) {
+  const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
+  const call = xferBackend(env);
+  if (!call) return fail(503, 'no_xfer', origin, okOrigins);
+  const ip = request.headers.get('cf-connecting-ip') || 'x', p = url.pathname, M = request.method;
+  const body = async () => { const len = Number(request.headers.get('content-length') || 0); if (len > 4096) return null;
+    try { const t = await request.text(); return t.length > 4096 ? null : JSON.parse(t); } catch (e) { return null; } };
+  if (p === '/xfer/open' && M === 'POST') {
+    const b = await body();
+    if (!b || (b.role !== 'send' && b.role !== 'recv')) return fail(400, 'body', origin, okOrigins);
+    if (b.role === 'send' && !(typeof b.c === 'string' && B64.test(b.c))) return fail(400, 'c', origin, okOrigins);
+    if (!(await call('hub', 'limit', {ip, what: 'open'}))) return fail(429, 'busy', origin, okOrigins);
+    const sid = hex(16), info = cleanInfo(b.info);
+    await call(sid, 'init', {sid, role: b.role, info});
+    const out = {sid, exp: Date.now() + XFER.SESSION_TTL * 1000};
+    if (b.role === 'send') { out.code = await call('hub', 'alloc', {sid, c: b.c, info}); if (!out.code) return fail(503, 'codes', origin, okOrigins); }
+    return xjson(out, 200, h);
+  }
+  let m = /^\/xfer\/code\/(\d{4})$/.exec(p);
+  if (m && M === 'GET') {
+    if (!(await call('hub', 'limit', {ip, what: 'miss'}))) return fail(429, 'busy', origin, okOrigins);
+    const r = await call('hub', 'take', {code: m[1]});
+    if (!r) { await call('hub', 'limit', {ip, what: 'miss', count: true}); return fail(404, 'code', origin, okOrigins); }
+    return xjson(r, 200, h);
+  }
+  m = /^\/xfer\/([0-9a-f]{32})(?:\/(join|reveal|peer|m\/([oj])\/(\d{1,6})))?$/.exec(p);
+  if (!m) return fail(404, 'path', origin, okOrigins);
+  const sid = m[1], what = m[2] || '';
+  const reply = (r) => r.status === 204 ? new Response(null, {status: 204, headers: h}) : r.status === 200 ? xjson(r.body, 200, h) : fail(r.status, r.error, origin, okOrigins);
+  if (!what && M === 'DELETE') return reply(await call(sid, 'del', {sid}));
+  if ((what === 'join' || what === 'reveal') && M === 'POST') {
+    const b = await body();
+    if (!b || typeof b.y !== 'string' || !B64.test(b.y)) return fail(400, 'body', origin, okOrigins);
+    const keep = {y: b.y};
+    for (const k of ['n', 'mac']) if (typeof b[k] === 'string' && B64.test(b[k])) keep[k] = b[k];
+    if (b.info) keep.info = cleanInfo(b.info);
+    return reply(await call(sid, what, {sid, body: keep}));
+  }
+  if (what === 'peer' && M === 'GET') return reply(await call(sid, 'peer', {sid, as: url.searchParams.get('as') === 'o' ? 'o' : 'j'}));
+  if (m[3]) {
+    const a = {sid, dir: m[3], seq: Number(m[4])};
+    if (M === 'PUT') {
+      const buf = new Uint8Array(await request.arrayBuffer());
+      if (!buf.length || buf.length > XFER.FRAME_MAX) return fail(413, 'size', origin, okOrigins);
+      a.bytes = buf;
+      return reply(await call(sid, 'put', a));
+    }
+    if (M === 'GET') {
+      const r = await call(sid, 'get', a);
+      if (r.status !== 200) return reply(r);
+      h.set('content-type', 'application/octet-stream');
+      return new Response(r.bytes, {headers: h});
+    }
+  }
+  return fail(405, 'method', origin, okOrigins);
 }
 
 export default {fetch: (request, env) => handle(request, env)};

@@ -19,3 +19,14 @@ enabled = false
 [[kv_namespaces]]
 binding = "DROP"
 id = "813c28ff59674bcc88f8a4990181e506"
+
+# 7.1 Transfer & Sync (web/transfer.js): the rendezvous of two devices - a 4-digit code table, one object per session,
+# first join wins, frames read once, nothing kept after 15 minutes. The Worker only ever sees sealed bytes.
+# SQLite-backed Durable Objects are available on the free plan.
+[[durable_objects.bindings]]
+name = "XFER"
+class_name = "XferHub"
+
+[[migrations]]
+tag = "xfer-v1"
+new_sqlite_classes = ["XferHub"]

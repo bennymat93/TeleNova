@@ -6,6 +6,17 @@
 // The same users, history, favourites and search history as the Kodi build (store.js, in the build's shapes), and,
 // when the viewer connects a Telegram account, the build's continuous sync (websync.js + tg.js). See README.md.
 // Syntax: ES2019 at most in this file (old TV browsers); version.js shows a plain panel when even that fails.
+// 7.0.1: in a browser TAB (iPhone Safari 26 and others) the page must not run under the status bar: with
+// viewport-fit=cover Safari draws its blurred glass edge over our top bar, so Back and the user button could not be
+// seen or tapped (owner's screenshot 03/12). Cover stays only for the installed app (home-screen PWA) and our shells.
+(function () {
+  try {
+    const app = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || /TeleNovaApp\//.test(navigator.userAgent || '');
+    if (app) return;
+    const m = document.querySelector('meta[name="viewport"]');
+    if (m && /viewport-fit=cover/.test(m.content)) m.setAttribute('content', m.content.replace(/,?\s*viewport-fit=cover/, ''));
+  } catch (e) { /* the page keeps its viewport */ }
+})();
 const L = {
   he: {home: 'תפריט ראשי', back: 'חזרה לתפריט הראשי', movies: 'סרטים', tv: 'סדרות', live: 'טלוויזיה', radio: 'רדיו',
        favs: 'מועדפים', history: 'היסטוריה', users: 'משתמשים', bn: 'BN Stream', settings: 'הגדרות', search: 'חיפוש בכל המקורות...', results: 'תוצאות עבור',
@@ -301,7 +312,8 @@ let hls = null;
 
 // 4.2: the build's document model. Users and each user's lists live in store.js (in the build's shapes), merged by
 // syncdoc.js; `synced` is what the account's document lets a browser read (the TMDb key, the metadata language).
-const SD = window.SyncDoc, WS = window.WebSync.make(SD), store = window.Store.make(safeStore, SD);
+const SD = window.SyncDoc, WS = window.WebSync.make(SD), store = window.Store.make(safeStore, SD, {session: (() => { try { return window.sessionStorage; } catch (e) { return null; } })()});
+window.TNStore = store;                            // 7.1: users_ui.js (window.TNUsersAcl) works on this store
 store.migrate();                               // the 3.x favourites of this browser become the first user's
 // resume points (player.js / sources.js keep them in 'player_resume') travel inside the active user's history entries
 // as Kodi's 'progress' field (syncdoc with_progress / progress_points), so "continue watching" crosses devices.
@@ -1412,7 +1424,44 @@ function menuGroups(into) {
     box.className = 'menu';
     MENU.filter((m) => m[2] === g).forEach((m) => box.append(menuTile(m[0], m[1])));
     into.append(h, box);
+    if (g === 'system') into.append(transferBox(box));
   }
+}
+// 7.1: Transfer & Sync - one box below the last row of the System tiles, centred (its width = one tile, kept in the
+// CSS custom property --xfer-w). Up from it lands on the tile above its middle (data-nav-up="overlap", see move()).
+const XFER_T = {he: ['העברה וסנכרון', 'העברת הגדרות וחשבונות למכשיר אחר'], en: ['Transfer & Sync', 'Move settings and accounts to another device'],
+                ru: ['Перенос и синхронизация', 'Перенос настроек и аккаунтов на другое устройство']};
+function transferBox(grid) {
+  const row1 = document.createElement('div');
+  row1.className = 'xferrow';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tile tile_xfer';
+  b.setAttribute('data-key', 'm:transfer');
+  b.setAttribute('data-nav-up', 'overlap');
+  const tx = XFER_T[cfg.lang] || XFER_T.en;
+  b.innerHTML = `<span class="ic">${icon('device')}</span><b>${esc(tx[0])}</b><small>${esc(tx[1])}</small>`;
+  b.onclick = () => {
+    // 7.1: transfer.js loads on demand; the box opens the receiver (code box + QR); the sender / manual windows are inside
+    (window.TNTransfer ? Promise.resolve(window.TNTransfer) : loadScript('transfer.js').then(() => window.TNTransfer, () => null)).then((T) => {
+      if (T && typeof T.openReceive === 'function') { try { T.openReceive(); } catch (e) { toast(String(e && e.message || e), {kind: 'err'}); } }
+      else toast(N('core_soon') || tx[0], {kind: 'info'});
+    });
+  };
+  row1.append(b);
+  // width = one tile; centre = the middle of the last row of tiles (--xfer-x, from the row's start edge)
+  const fit = () => {
+    const ts = Array.from(grid.querySelectorAll('.tile')), t = ts[0];
+    if (!t || !t.offsetWidth) return;
+    row1.style.setProperty('--xfer-w', t.offsetWidth + 'px');
+    const lastTop = Math.max.apply(null, ts.map((x) => x.offsetTop)), last = ts.filter((x) => Math.abs(x.offsetTop - lastTop) < 4);
+    const gr = grid.getBoundingClientRect(), rs = last.map((x) => x.getBoundingClientRect());
+    const mid = (Math.min.apply(null, rs.map((r) => r.left)) + Math.max.apply(null, rs.map((r) => r.right))) / 2 - gr.left;
+    row1.style.setProperty('--xfer-x', (cfg.lang === 'he' ? gr.width - mid : mid) + 'px');
+  };
+  setTimeout(fit, 0);
+  window.addEventListener('resize', fit);
+  return row1;
 }
 // 5.1: display size. 100 % by default; the viewer changes it with - / + or by typing a percentage (50-200), kept in
 // the browser settings of this device (never synced). CSS zoom scales the whole interface, the player included.
@@ -1858,7 +1907,25 @@ function pageMine(arg) {
 // users: the build's model (users.py) - everyone has their own history, favourites and searches
 const userName = (u) => String(u.name || '') || X('u_main');
 const initial = (name) => Array.from(String(name || '').trim())[0] || '';
+// 7.1: the Users page with the owner lock lives in users_ui.js (loaded on demand); this list is the fallback when it
+// cannot be loaded (offline before it was cached)
+let usersUiLoading = null;
+function loadUsersUi() {
+  if (window.TNUsersUI) return Promise.resolve(window.TNUsersUI);
+  if (!usersUiLoading) usersUiLoading = loadScript('users_ui.js').then(() => window.TNUsersUI || null, () => { usersUiLoading = null; return null; });
+  return usersUiLoading;
+}
+function usersCtx() {
+  return {store, view, page, esc, button, labelButton, toast, focusEl, confirmBox, drawMe, userName, initial, X, N, fmt, lang: cfg.lang,
+          rerender: () => { if (location.hash.indexOf('#/users') === 0) pageUsers(); }};
+}
 function pageUsers() {
+  if (window.TNUsersUI && window.TNUsersUI.render) {
+    try { window.TNUsersUI.render(usersCtx()); return; } catch (e) { /* the plain list below */ }
+  } else loadUsersUi().then((ui) => { if (ui && location.hash.indexOf('#/users') === 0) pageUsers(); });
+  pageUsersPlain();
+}
+function pageUsersPlain() {
   page('users');
   view.insertAdjacentHTML('beforeend', `<p class="hint">${esc(X('users_about'))}</p><div class="panel ulist" id="ulist"></div><p class="err" id="unote" role="alert"></p>`);
   const box = $('#ulist'), cur = store.current(), live = store.live();
@@ -1868,7 +1935,7 @@ function pageUsers() {
     f.className = 'uform';
     f.innerHTML = `<input type="text" maxlength="30" autocomplete="off" dir="auto" aria-label="${esc(X('u_name'))}" placeholder="${esc(X('u_name'))}">`;
     f.firstChild.value = value;
-    const cancel = button('btn ghost', X('u_cancel'), () => pageUsers());
+    const cancel = button('btn ghost', X('u_cancel'), () => pageUsersPlain());
     cancel.type = 'button';
     f.append(button('btn', X('u_save'), null), cancel);
     f.onsubmit = (e) => {
@@ -1906,7 +1973,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-7.0.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-7.0.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2802,6 +2869,8 @@ function drawMe() {
   const me = store.live().find((u) => u.id === store.current()), name = me ? userName(me) : '';
   const av = $('#avatar'), dot = $('#medot');
   if (av) { if (initial(name)) av.textContent = initial(name); else av.innerHTML = icon('user'); }
+  // 7.1: a lock badge on the avatar when the active profile has a PIN
+  try { if (av) av.classList.toggle('ulocked', !!(me && store.hasPin && store.hasPin(me.id))); } catch (e) {}
   $('#me').setAttribute('aria-label', N('m_users') + (name ? ': ' + name : ''));
   $('#me').title = name;
   let st = '';
@@ -2923,8 +2992,16 @@ function afterRender() {
     }, 4000);
   } else if (info.nav) { try { view.focus({preventScroll: true}); } catch (e) {} }
 }
+// 7.1: a phone camera opened '#xfer=<sid>.<k>' (the receiver's QR): transfer.js takes the fragment out and opens the sender
+function takeXfer() {
+  const h = location.hash;
+  if (!/^#xfer=/.test(h)) return false;
+  try { history.replaceState({i: hIdx}, '', location.pathname + location.search + '#/'); } catch (e) { /* kept below */ }
+  loadScript('transfer.js').then(() => { if (window.TNTransfer) window.TNTransfer.takeHash(h); }, () => toast(X('tg_offline') || 'offline', {kind: 'err'}));
+  return true;
+}
 function route(keep) {
-  if (takePair() || takeSetup()) return route();
+  if (takePair() || takeSetup() || takeXfer()) return route();
   if (keep !== true) { closeModal(); closePop(); closeSearchLayer(); }
   const here = hereNow(), p = here.key, a = here.arg;
   markNav(p, a);
@@ -3088,11 +3165,22 @@ function move(dir) {
     const r = el.getBoundingClientRect();           // loose (or of a group around the current one): only near the screen
     if (r.bottom > -vh && r.top < 2 * vh) { cands.push(el); rects.push(r); }
   }
+  // 7.1: Up from the centred Transfer box: the tile of the last row whose centre is nearest its centre
+  if (dir === 'up' && cur.getAttribute && cur.getAttribute('data-nav-up') === 'overlap') {
+    const above = cur.parentElement && cur.parentElement.previousElementSibling;
+    const tiles = above && above.classList.contains('menu') ? Array.from(above.children).filter((el) => all.indexOf(el) >= 0) : [];
+    if (tiles.length) {
+      const rs = tiles.map((el) => el.getBoundingClientRect()), lastTop = Math.max.apply(null, rs.map((r) => r.top)), mid = (cr.left + cr.right) / 2;
+      let best = -1, bd = Infinity;
+      rs.forEach((r, i) => { if (Math.abs(r.top - lastTop) < 4) { const d = Math.abs((r.left + r.right) / 2 - mid); if (d < bd) { bd = d; best = i; } } });
+      if (best >= 0) return focusEl(tiles[best]);
+    }
+  }
   const k = SC.pickDir(cr, rects, dir);
   if (k < 0) return false;
   const pick = cands[k], items = buckets.get(pick);
   if (!items) return focusEl(pick);
-  let target = grpLast.get(pick);
+  let target = dir === 'up' && cur.getAttribute && cur.getAttribute('data-nav-up') === 'overlap' ? null : grpLast.get(pick);   // 7.1: the centred Transfer box
   if (!target || items.indexOf(target) < 0) target = null;
   if (!target && (pick.id === 'rail' || pick.id === 'tabs')) { const c = pick.querySelector('[aria-current="page"]'); if (c && items.indexOf(c) >= 0) target = c; }
   if (!target) {

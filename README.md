@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-7.0.0.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-7.0.1.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,21 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 7.0.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 7.0.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.0 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 7.0.1 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 7.0.1 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.1 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 7.0.0 | This repository |
+| `repository.telenova` | 7.0.1 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 7.0.1 (2026-12-03) - Transfer & Sync, a lock for users, faster starts
+
+- **Transfer & Sync** (System screen, web and Kodi): move every setting, account and API key to another device. The receiving device shows a 4-digit code box and a QR; the sending device shows the code and can scan the QR. End-to-end encrypted (the relay only sees sealed bytes), a 6-digit check on both screens, limited tries. Telegram is never copied: the new device signs in with a Telegram login token approved by the old one. Merge or Replace, with undo for 24 hours, and a "set up by hand" list.
+- **Users lock**: an owner PIN and optional per-profile PINs (stored only as hashes), a recovery code, synced to every device; only the owner or the profile's own PIN can change, switch to or delete a profile.
+- **Faster starts** (web): a start controller with hard deadlines that moves to the next link early; Kodi: shorter Real-Debrid / engine waits, AI audio now keeps the link's Referer.
+- Fixes: the AI panel shows why it failed and lets you add a key; iPhone Safari top bar no longer hidden.
+- Not checked live yet; see `src/HANDOFF.md` for what is left.
 
 ## TeleNova 7.0.0 (2026-12-03) - V7.0: AI subtitles 2.0
 - **One AI engine on every device, no PC needed.** Web `web/subengine.js` (TNSubEngine) with `audiofetch.js` (reads only the audio of HLS / MP4 links), `aicache.js` (per-title cache), `tmlib.js` (translation library), `aikeys.js` (several keys per provider, rotation), `airesolve.js` (which subtitle source wins); Kodi twin `aieng.py` + `aiaudio.py`, `aigem.py`, `aikeys.py`, `ailib.py`, `aiwire.py`, `aipre.py`. The ASUS PC server is an optional booster only (`ai_pc_boost`).

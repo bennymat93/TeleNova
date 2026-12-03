@@ -219,8 +219,13 @@
     } catch (e) { return false; }
   }
   // v: the player's <video>; url: https / same-origin / blob address. Resolves when the first picture or sound is ready.
+  // 7.1 (start within 5 s, F5): opts.signal (AbortSignal) - a losing engine start stops and is destroyed at once, and
+  // never plays after the abort (no second audible stream, no leaked bandwidth). Rejects with code 'aborted'.
+  const abortErr = () => { const e = new Error('aborted'); e.code = 'aborted'; return e; };
   async function attach(v, url, opts) {
     opts = opts || {};
+    const sig = opts.signal || null;
+    if (sig && sig.aborted) throw abortErr();
     if (!supported()) throw new Error('unsupported');
     if (opts.cors === false) throw nocors();   // 6.7.5: the link test already saw that the host forbids reading
     warm(); // 6.1.6: the decoder CDN connection opens while the engine script loads
@@ -232,6 +237,7 @@
     if (can === false) throw nocors();
     if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
     const AV = await libReady;
+    if (sig && sig.aborted) throw abortErr();
     mark('engine_ready');
     const doc = v.ownerDocument;
     const box = doc.createElement('div');
@@ -359,6 +365,7 @@
       box.remove(); cues.remove();
     }
     const onSize = () => { try { player.resize(box.clientWidth, box.clientHeight); } catch (e) { /* not ready */ } };
+    let onAbort = null;
     G.addEventListener('resize', onSize);
     const api = {detach: () => { G.removeEventListener('resize', onSize); detach(); }, engine: player, info: () => st.info,
       // embedded subtitle streams of the file: [{id, lang, title}], and choosing one (-1 = none)
@@ -368,7 +375,12 @@
       audios: () => (player.getStreams() || []).filter((x) => String(x.mediaType).toLowerCase() === 'audio')
         .map((x) => ({id: x.id, lang: String((x.metadata || {}).language || ''), title: String((x.metadata || {}).title || ''), on: x.id === player.getSelectedAudioStreamId()})),
       selectAudio: (id) => run(() => player.selectAudio(id)).then(() => { applyVol(); if (suspended()) fire('needgesture'); }),
-      resumeAudio, suspended};
+      resumeAudio, suspended,
+      // 7.1 (V7.0 hooks): the watchdog reads the engine's own clock; subtitle streams for the AI's text source
+      state: () => ({ready: st.ready, t: st.t, paused: !!st.paused, dur: st.dur, dead: !!st.dead, moved: st.moved || 0}),
+      textStreams: () => api.subtitles().map((x) => Object.assign({kind: 'text'}, x))};
+    if (sig) { onAbort = () => { try { player.pause(); } catch (e) { /* not playing */ } api.detach(); }; sig.addEventListener('abort', onAbort, {once: true}); }
+    const cut = () => { if (sig && sig.aborted) throw abortErr(); };
     try {
       // 6.1.5: deadlines - the wasm decoders come from jsDelivr (libmedia 1.3.1 takes wasmBaseUrl / getWasm, a URL
       // only, no fetch timeout), so a hang there is caught here
@@ -379,6 +391,7 @@
       const ext = String(opts.ext || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       if (ext) how.ext = ext;
       await deadline(player.load(url, how), 25000, 'load timeout');
+      cut();
       if (st.dead) throw new Error('closed');
       const streams = player.getStreams() || [];
       const d = fromMs(player.getDuration());
@@ -394,7 +407,9 @@
       if (st.t > 0) { st.pendingSeek = null; await player.seek(toMs(st.t)); }
       applyVol();
       st.pausedSincePlay = false; // 6.1.5: a pause during the awaits below must stay
+      cut();
       await deadline(player.play({subtitle: subId >= 0}), 12000, 'play timeout');
+      if (sig && sig.aborted) { try { player.pause(); } catch (e) { /* stopped */ } throw abortErr(); }
       if (suspended()) fire('needgesture');
       if (subId >= 0) { try { await player.selectSubtitle(subId); } catch (e) { /* the default one stays */ } } else { try { player.setSubtitleEnable(false); } catch (e) { /* none */ } }
       try { st.info.mse = !!player.isMSE(); } catch (e) { /* unknown */ }
@@ -404,8 +419,10 @@
       // 6.1.5: a jump asked for while the file was opening (after the seek above) is done now
       if (st.pendingSeek != null) { const to = st.pendingSeek; st.pendingSeek = null; v.currentTime = to; }
       onSize();
+      if (sig && onAbort) sig.removeEventListener('abort', onAbort);
       return api;
     } catch (e) {
+      if (sig && onAbort) sig.removeEventListener('abort', onAbort);
       api.detach();
       throw e;
     }

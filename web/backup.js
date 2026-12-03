@@ -165,7 +165,7 @@
   TN.i18n.add({
     he: {bk_intro: 'גיבוי של המשתמשים, ההיסטוריה, המועדפים והחיפושים, באותו מבנה של הגיבוי ב-Kodi: אפשר לשחזר אותו ב-Kodi, ולשחזר כאן גיבוי שנעשה ב-Kodi.',
          bk_make: 'הורדת גיבוי', bk_restore: 'שחזור מקובץ', bk_made: 'הגיבוי נשמר (%s)', bk_bad: 'זה אינו קובץ גיבוי של BN Stream',
-         bk_h_move: 'העברת כל ההגדרות למכשיר אחר', bk_move_intro: 'כל ההגדרות, המפתחות והחיבורים (Real-Debrid, פרטי טלגרם, שרתים) עוברים למכשיר השני בסריקה אחת וקוד בן 6 ספרות. במכשיר הזה שום דבר לא משתנה.',
+         bk_h_move: 'העברת כל ההגדרות למכשיר אחר', bk_xfer_send: 'שליחה מהמכשיר הזה', bk_xfer_recv: 'זה המכשיר החדש - קבלה', bk_move_intro: 'כל ההגדרות, המפתחות והחיבורים (Real-Debrid, פרטי טלגרם, שרתים) עוברים למכשיר השני בסריקה אחת וקוד בן 6 ספרות. במכשיר הזה שום דבר לא משתנה.',
          bk_move_show: 'הצג קוד להעברה', bk_move_scan: '1. סרקו את הקוד במצלמה של המכשיר השני (או פתחו בו את הקישור).', bk_move_noqr: 'פתחו את הקישור במכשיר השני:', bk_move_pin_is: '2. הקלידו שם את הקוד:',
          bk_move_copy: 'העתק קישור', bk_move_copied: 'הקישור הועתק', bk_move_note: 'הקישור מוצפן בקוד. אל תשלחו את הקישור והקוד יחד למי שאינו אתם. טלגרם: המכשיר השני מתחבר בעצמו באישור אחד – חיבור טלגרם לא מועתק, כדי שלא יתנתקו שני המכשירים.',
          bk_move_got: 'התקבלו הגדרות ממכשיר אחר. הקלידו את הקוד בן 6 הספרות שמופיע בו:', bk_move_pin: 'קוד בן 6 ספרות', bk_move_take: 'קבל את ההגדרות', bk_move_wait: 'רגע…',
@@ -191,7 +191,7 @@
          bk_no_crypto: 'הדפדפן הזה לא תומך בהצפנה הדרושה (צריך https)'},
     en: {bk_intro: 'A backup of the users, history, favourites and searches, in the same shape as the Kodi backup: it restores in Kodi, and a Kodi backup restores here.',
          bk_make: 'Download a backup', bk_restore: 'Restore from a file', bk_made: 'Backup saved (%s)', bk_bad: 'This is not a BN Stream backup file',
-         bk_h_move: 'Move the whole setup to another device', bk_move_intro: 'Every setting, key and connection (Real-Debrid, the Telegram details, servers) goes to the other device with one scan and a 6-digit code. Nothing changes on this device.',
+         bk_h_move: 'Move the whole setup to another device', bk_xfer_send: 'Send from this device', bk_xfer_recv: 'This is the new device - receive', bk_move_intro: 'Every setting, key and connection (Real-Debrid, the Telegram details, servers) goes to the other device with one scan and a 6-digit code. Nothing changes on this device.',
          bk_move_show: 'Show the transfer code', bk_move_scan: '1. Scan this with the camera of the other device (or open the link on it).', bk_move_noqr: 'Open this link on the other device:', bk_move_pin_is: '2. Type this code there:',
          bk_move_copy: 'Copy the link', bk_move_copied: 'Link copied', bk_move_note: 'The link is sealed with the code. Do not send the link and the code together to anyone else. Telegram: the other device signs in by itself with one confirmation - a Telegram login is never copied, so that neither device is signed out.',
          bk_move_got: 'A setup from another device arrived. Type the 6-digit code it shows:', bk_move_pin: '6-digit code', bk_move_take: 'Take the setup', bk_move_wait: 'One moment…',
@@ -217,7 +217,7 @@
          bk_no_crypto: 'This browser lacks the encryption this needs (https is required)'},
     ru: {bk_intro: 'Резервная копия пользователей, истории, избранного и поисков в том же формате, что в Kodi: её можно восстановить в Kodi, а копию из Kodi — здесь.',
          bk_make: 'Скачать копию', bk_restore: 'Восстановить из файла', bk_made: 'Копия сохранена (%s)', bk_bad: 'Это не файл резервной копии BN Stream',
-         bk_h_move: 'Перенести все настройки на другое устройство', bk_move_intro: 'Все настройки, ключи и подключения (Real-Debrid, данные Telegram, серверы) переходят на другое устройство одним сканированием и кодом из 6 цифр. На этом устройстве ничего не меняется.',
+         bk_h_move: 'Перенести все настройки на другое устройство', bk_xfer_send: 'Отправить с этого устройства', bk_xfer_recv: 'Это новое устройство - получить', bk_move_intro: 'Все настройки, ключи и подключения (Real-Debrid, данные Telegram, серверы) переходят на другое устройство одним сканированием и кодом из 6 цифр. На этом устройстве ничего не меняется.',
          bk_move_show: 'Показать код переноса', bk_move_scan: '1. Отсканируйте камерой другого устройства (или откройте на нём ссылку).', bk_move_noqr: 'Откройте эту ссылку на другом устройстве:', bk_move_pin_is: '2. Введите там код:',
          bk_move_copy: 'Скопировать ссылку', bk_move_copied: 'Ссылка скопирована', bk_move_note: 'Ссылка зашифрована кодом. Не отправляйте ссылку и код вместе посторонним. Telegram: другое устройство входит само одним подтверждением - вход Telegram не копируется, чтобы оба устройства не вышли из аккаунта.',
          bk_move_got: 'Получены настройки с другого устройства. Введите код из 6 цифр, который оно показывает:', bk_move_pin: 'Код из 6 цифр', bk_move_take: 'Принять настройки', bk_move_wait: 'Секунду…',
@@ -353,27 +353,6 @@
   };
   const u8b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
   const b64u8 = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
-  async function transferOut() {
-    const r = new Uint32Array(1);
-    crypto.getRandomValues(r);
-    const pin = String(r[0] % 1000000).padStart(6, '0');
-    const base = location.origin + location.pathname + '#setup=';
-    try {
-      const zip = new Uint8Array(await (await makeZip()).arrayBuffer());
-      if (zip.length <= 2 * 1024 * 1024) {
-        const big = new Uint8Array(await (await exportCfg(pin, {full: true, zip: u8b64(zip)})).arrayBuffer());
-        for (const b of DROP_BASES()) {
-          try {
-            const res = await fetch(b + '/drop', {method: 'POST', body: big, cache: 'no-store'});
-            const id = res.ok ? String(((await res.json()) || {}).id || '') : '';
-            if (/^[0-9a-f]{32}$/.test(id)) return {pin, link: base + '@' + id, size: big.length, full: true};
-          } catch (e) { /* the next address, or the link-only way below */ }
-        }
-      }
-    } catch (e) { /* the link-only way below */ }
-    const bytes = new Uint8Array(await (await exportCfg(pin, {full: true})).arrayBuffer());
-    return {pin, link: base + b64u(bytes), size: bytes.length, full: false};
-  }
   let dropBytes = null, dropId = '';             // a drop is read once: kept here so a mistyped code can be typed again
   async function transferIn(text, pin) {
     let bytes;
@@ -437,34 +416,17 @@
       setTimeout(() => { try { inp.focus(); } catch (e) { /* not focusable */ } }, 50);
     };
     if (pendingSetup()) receive(pendingSetup());
-    acts.append(TN.button('btn', t('bk_move_show'), async () => {
-      out.textContent = ''; box.say(t('bk_move_wait'));
+    // 7.1: the old PIN hand-over (a 6-digit PIN sealing the whole setup on the helper for 15 minutes, open to an
+    // offline guess of all 10^6 PINs) is retired. Sending opens the Transfer & Sync tool (web/transfer.js: ECDH, a
+    // 4-digit code + 6-digit check, or the receiver's QR). Links of the old kind are still received above.
+    const xfer = async (how) => {
       try {
-        const tr = await transferOut();
-        const c = el('canvas'), q = el('div', 'qrbox'), pin = el('div', 'rd_code', tr.pin);
-        pin.dir = 'ltr'; pin.style.cssText = 'font-size:34px;font-weight:700;letter-spacing:6px;margin:8px 0';
-        c.setAttribute('role', 'img'); c.setAttribute('aria-label', t('bk_h_move'));
-        q.append(c);
-        let drawn = false;
-        try {                                    // the same pinned library the Telegram sign-in draws its code with
-          if (!root.qrcode) await TN.loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k');
-          const qr = root.qrcode(0, 'L');
-          qr.addData(tr.link); qr.make();
-          const n = qr.getModuleCount(), cell = 4, pad = 4 * cell, g = c.getContext('2d');
-          c.width = c.height = n * cell + 2 * pad;
-          g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
-          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect(pad + x * cell, pad + y * cell, cell, cell);
-          c.style.width = 'min(100%, 300px)'; c.style.height = 'auto'; c.style.background = '#fff'; q.style.maxWidth = '100%'; q.style.overflow = 'hidden';
-          drawn = true;
-        } catch (e) { /* too long for a code, or offline: the link below still works */ }
-        const copy = TN.button('btn ghost', t('bk_move_copy'), async () => { try { await navigator.clipboard.writeText(tr.link); copy.textContent = t('bk_move_copied'); } catch (e) { box.say(tr.link); } });
-        out.append(el('p', '', t(drawn ? 'bk_move_scan' : 'bk_move_noqr')));
-        if (drawn) out.append(q);
-        out.append(el('p', 'hint', t('bk_move_pin_is')), pin, copy, el('p', 'hint', t(tr.full ? 'bk_move_full' : 'bk_move_part')), el('p', 'hint', t('bk_move_note')));
-        box.say('');
-        result({ok: true, op: 'move_send', extra: [[t('bk_move_pin'), tr.pin || '']]});
-      } catch (e) { box.say(cfgError(e)); result({ok: false, op: 'move_send', error: e}); }
-    }));
+        if (!root.TNTransfer) await TN.loadScript('transfer.js');
+        root.TNTransfer[how]();
+      } catch (e) { box.say(cfgError(e)); }
+    };
+    acts.append(TN.button('btn', t('bk_xfer_send'), () => xfer('openSend')));
+    acts.append(TN.button('btn', t('bk_xfer_recv'), () => xfer('openReceive')));
     acts.append(TN.button('btn ghost', t('bk_move_paste'), async () => {
       let text = '';
       try { text = await navigator.clipboard.readText(); } catch (e) { text = ''; }

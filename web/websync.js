@@ -47,9 +47,11 @@
       const doc = SD.empty();
       doc.users = host.users();
       for (const u of SD.live_users(doc.users)) doc.data[u.id] = host.userData(u.id);
+      // 7.1: the owner lock travels with the users (SyncDoc.merge_acl); an empty one is left out (old documents stay as they were)
+      if (host.acl) { const a = host.acl(); if (a && typeof a === 'object' && Object.keys(a).length) doc.acl = a; }
       return doc;
     }
-    const sig = (host) => { const d = localDoc(host); return hash(SD.canon([d.users, d.data])); };
+    const sig = (host) => { const d = localDoc(host); return hash(SD.canon([d.users, d.data, d.acl || null])); };
     // {tmdb_key, tmdb_token, content_lang} out of the document's settings - values that really are settings (strings), never a LOCAL one
     function reads(settings) {
       const out = {}, nova = SD.get(settings, NOVA);
@@ -396,6 +398,7 @@
         for (const spec of SD.KEYED) { const items = SD.settle(merged, spec); if (items) kl[spec[0]] = items; }
         if (port) for (const u of units(port, merged)) if (keyedSpecs(u).length) forced.add(u.id);
       } else delete merged.keyed;
+      if (host.setAcl && merged.acl && host.setAcl(merged.acl, true)) out.users = true;   // 7.1: before the users (the fallback reads the locks)
       if (host.setUsers(merged.users)) out.users = true;
       for (const uid of Object.keys(merged.data)) if (host.putUserData(uid, merged.data[uid])) out.data.push(uid);
       if (port) { out.settings = applyFrom(port, meta, merged, forced); meta.ssig = ssig(port); }

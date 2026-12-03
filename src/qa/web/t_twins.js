@@ -270,7 +270,7 @@ const account = () => ({v: 2, users: [{id: 'u1', name: '', created: 1, renamed: 
   {
     const f = browser({gemini_key: 'F'}, {});
     f.doc = account();
-    f.doc.v = 3;
+    f.doc.v = SD.VERSION + 1;   // 7.1: VERSION is 3 (owner lock); "later" = above it
     f.doc.future = {x: 1};
     const r = await WS.cycle(f, 1000);
     ok(r.state === 'update' && !r.pushed && f.n === 0, 'B3: a later version is never written over');

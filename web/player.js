@@ -253,6 +253,7 @@
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
       pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
+      pl_st_find: 'מחפש קישור…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
@@ -280,6 +281,7 @@
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
       pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
+      pl_st_find: 'Finding a link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
@@ -307,6 +309,7 @@
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
       pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
+      pl_st_find: 'Ищем ссылку…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
@@ -329,21 +332,21 @@
       pl_ai_pair: '%s ← %s', pl_ai_search: 'חיפוש שפה', pl_ai_freq: 'נפוצות', pl_ai_all: 'כל השפות', pl_ai_src: 'שפת המקור', pl_ai_dst: 'לתרגם אל',
       pl_ai_draft: 'טיוטה', pl_ai_refined: 'משופר', pl_ai_pct: '%s% תורגם', pl_ai_model: 'עובד עכשיו: %s', pl_ai_preset: 'רמה',
       pl_ai_fast: 'מהיר', pl_ai_bal: 'מאוזן', pl_ai_best: 'מיטבי', pl_ai_keys: 'מפתחות API', pl_ai_keys_none: 'הוספת מפתחות נוספים זמינה בהגדרות ← תרגום AI.',
-      pl_ai_log: 'יומן תיקונים', pl_ai_log_none: 'הכול תקין', pl_ai_playnow: 'נגן עכשיו', pl_ai_noai: 'בלי AI', pl_ai_prep: 'מכין תרגום AI',
+      pl_ai_log: 'יומן תיקונים', pl_ai_log_none: 'הכול תקין', pl_ai_log_empty: 'אין עדיין רישומים', pl_ai_addkey: 'הוספת מפתח', pl_ai_retry: 'נסו שוב', pl_ai_playnow: 'נגן עכשיו', pl_ai_noai: 'בלי AI', pl_ai_prep: 'מכין תרגום AI',
       pl_ai_lib: '%s% מהספרייה', pl_ai_secs: 'מתחיל בעוד %s שנ׳', pl_ai_state_prep: 'מכין', pl_ai_state_on: 'פעיל', pl_ai_state_ref: 'משפר', pl_ai_state_err: 'תקלה',
       pl_ai_state_off: 'כבוי', pl_ai_on_now: 'תרגום AI הופעל', pl_ai_off_now: 'תרגום AI כובה', pl_ai_from: 'ממשיך מהמיקום הנוכחי'},
     en: {pl_ai_btn: 'AI', pl_ai_title: 'AI translation', pl_ai_onoff: 'AI translation on', pl_ai_lang: 'Language', pl_ai_auto: 'Auto-detect', pl_ai_auto_is: 'Detected: %s',
       pl_ai_pair: '%s → %s', pl_ai_search: 'Search languages', pl_ai_freq: 'Frequent', pl_ai_all: 'All languages', pl_ai_src: 'Source language', pl_ai_dst: 'Translate to',
       pl_ai_draft: 'Draft', pl_ai_refined: 'Refined', pl_ai_pct: '%s% translated', pl_ai_model: 'Working now: %s', pl_ai_preset: 'Level',
       pl_ai_fast: 'Fast', pl_ai_bal: 'Balanced', pl_ai_best: 'Best', pl_ai_keys: 'API keys', pl_ai_keys_none: 'Extra keys can be added in Settings → AI translation.',
-      pl_ai_log: 'Recovery log', pl_ai_log_none: 'All good', pl_ai_playnow: 'Play now', pl_ai_noai: 'Without AI', pl_ai_prep: 'Preparing AI translation',
+      pl_ai_log: 'Recovery log', pl_ai_log_none: 'All good', pl_ai_log_empty: 'Nothing logged yet', pl_ai_addkey: 'Add a key', pl_ai_retry: 'Try again', pl_ai_playnow: 'Play now', pl_ai_noai: 'Without AI', pl_ai_prep: 'Preparing AI translation',
       pl_ai_lib: '%s% from the library', pl_ai_secs: 'Starts in %s s', pl_ai_state_prep: 'Preparing', pl_ai_state_on: 'On', pl_ai_state_ref: 'Refining', pl_ai_state_err: 'Problem',
       pl_ai_state_off: 'Off', pl_ai_on_now: 'AI translation on', pl_ai_off_now: 'AI translation off', pl_ai_from: 'Continuing from the current position'},
     ru: {pl_ai_btn: 'ИИ', pl_ai_title: 'Перевод ИИ', pl_ai_onoff: 'Перевод ИИ включён', pl_ai_lang: 'Язык', pl_ai_auto: 'Автоопределение', pl_ai_auto_is: 'Определён: %s',
       pl_ai_pair: '%s → %s', pl_ai_search: 'Поиск языка', pl_ai_freq: 'Частые', pl_ai_all: 'Все языки', pl_ai_src: 'Язык оригинала', pl_ai_dst: 'Переводить на',
       pl_ai_draft: 'Черновик', pl_ai_refined: 'Улучшен', pl_ai_pct: 'Переведено %s%', pl_ai_model: 'Сейчас работает: %s', pl_ai_preset: 'Уровень',
       pl_ai_fast: 'Быстро', pl_ai_bal: 'Баланс', pl_ai_best: 'Лучше всего', pl_ai_keys: 'Ключи API', pl_ai_keys_none: 'Дополнительные ключи можно добавить в Настройки → Перевод ИИ.',
-      pl_ai_log: 'Журнал восстановлений', pl_ai_log_none: 'Всё в порядке', pl_ai_playnow: 'Смотреть сейчас', pl_ai_noai: 'Без ИИ', pl_ai_prep: 'Готовлю перевод ИИ',
+      pl_ai_log: 'Журнал восстановлений', pl_ai_log_none: 'Всё в порядке', pl_ai_log_empty: 'Записей пока нет', pl_ai_addkey: 'Добавить ключ', pl_ai_retry: 'Повторить', pl_ai_playnow: 'Смотреть сейчас', pl_ai_noai: 'Без ИИ', pl_ai_prep: 'Готовлю перевод ИИ',
       pl_ai_lib: '%s% из библиотеки', pl_ai_secs: 'Старт через %s с', pl_ai_state_prep: 'Готовлю', pl_ai_state_on: 'Включён', pl_ai_state_ref: 'Улучшаю', pl_ai_state_err: 'Сбой',
       pl_ai_state_off: 'Выключен', pl_ai_on_now: 'Перевод ИИ включён', pl_ai_off_now: 'Перевод ИИ выключен', pl_ai_from: 'Продолжаю с текущего места'},
   });
@@ -1189,11 +1192,15 @@
     s.cleanup.push(() => { const c = swCtl; swCtl = null; if (c) { try { c.abort(); } catch (e) { /* done */ } } });
     // -> true: handled (the next link starts, or the viewer cancelled and sees the card, or the player is gone);
     //    false: no link is left - the caller shows its card
-    async function switchLink(why, at) {
+    // 7.1 (start within 5 s): sw.fast = a promotion by the start controller (startctl.js) - no switch card, and the AI
+    // engine (when on) restarts on the new link while the pre-roll stays up with its cap (F9)
+    async function switchLink(why, at, sw) {
       if (!canSwitch() || s.switching) return false;
+      const fast = !!(sw && sw.fast);
       const ctl = new AbortController();
       swCtl = ctl; s.switching = true; s.failed = true;
-      preCancel();
+      const keepPre = fast && s.pre && s.pre.active();
+      if (!keepPre) preCancel();
       s.wdGen = (s.wdGen || 0) + 1;                   // the watchdog and the pending seeks of the failed link end here
       if (s.netSet) { v.removeEventListener('loadedmetadata', s.netSet); s.netSet = null; s.netWait = false; }
       s.linkGen++;                                    // a check of the failed link (o.pre) has nothing to say any more
@@ -1204,13 +1211,19 @@
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
       big.hidden = true; bigTxt.hidden = true; spin.hidden = false;
       const tell = (x) => { if (!alive() || swCtl !== ctl) return; say(x); const p = s.cardKind === 'switch' ? card.querySelector('p') : null; if (p) p.textContent = x; };
-      showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
+      if (!fast) showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
+      // 7.1 (cross-check): every move, not only a fast one - the engine read the dead link (its src), so it starts again
+      // on the new one; before this a slow failover left it listening to the link that had failed
+      const engWas = !!s.engOn;
+      if (engWas) engStop();
       let nx = null;
       try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(t('pl_switch', n, of))}); } catch (e) { nx = null; }
       if (!alive() || swCtl !== ctl) return true;
       swCtl = null; s.switching = false;
       if (s.cardKind === 'switch') hideCard();
       if (!nx || !(nx.url || nx.tg || nx.embed)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
+      // 7.1 (fix): the row is resolved now; a Telegram / embed row opens slowly and must not count as "no link yet"
+      if (fast) stSig('resolved', {kind: nx.embed ? 'embed' : nx.tg ? 'tg' : 'file'});
       const label = t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
       flash(label); say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
@@ -1224,6 +1237,8 @@
       if (nx.bitrate != null) o.bitrate = nx.bitrate;
       if (o.meta && nx.release) o.meta = Object.assign({}, o.meta, {release: nx.release, embeddedHe: !!nx.embeddedHe});
       if (o.embed) openEmbed(); else if (o.tg) openTg(); else startLink(o.url, o.mime, s.swAt);
+      if (engWas && alive()) { try { engStart(s.swAt || 0); } catch (e) { /* the 6.7 path */ } }
+      if (fast) perfMark('promote', why);
       return true;
     }
     // what plays is not the film (far too short for it): the next link before a second of it is shown
@@ -1316,6 +1331,10 @@
       };
       // 6.7.5 (A4): a plain file is asked for at the resume point before its first byte arrives, so the browser's first
       // range request is the right one (no load at 0 and a second one after the seek)
+      stBegin();
+      let host = '';
+      try { host = new URL(url, location.href).host; } catch (e) { host = ''; }
+      stSig('src_set', {host});
       const srcAt = () => { perfMark('src_set'); if (at > 0) { try { v.currentTime = at; } catch (e) { /* at loadedmetadata */ } } firstFrameOf(); };
       if (isHlsUrl(url, mime) && iosHls) { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }
       else if (isHlsUrl(url, mime)) {
@@ -1367,7 +1386,14 @@
               fail('media', {hls: d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media'});
             });
             // 6.1.6: hls.js already starts at the resume point (startPosition), so no second seek here
-            h.on(Hls.Events.MANIFEST_PARSED, () => { if (alive()) { perfMark('manifest'); play(); } });
+            h.on(Hls.Events.MANIFEST_PARSED, (ev, d) => {
+              if (!alive()) return;
+              perfMark('manifest');
+              // 7.1 (F24): the first level fits the line - the highest with bitrate <= bw / 4, else the lowest
+              const SC = stc();
+              if (SC && lastBw > 0 && d && d.levels && d.levels.length > 1) { try { const lv = SC.hlsStartLevel(d.levels, lastBw); h.startLevel = lv; h.nextLoadLevel = lv; } catch (e) { /* hls.js decides */ } }
+              play();
+            });
             h.on(Hls.Events.LEVEL_LOADED, (ev, d) => { if (d && d.details && d.details.live && !s.live) { s.live = true; draw(); } });
             h.loadSource(url);
             h.attachMedia(v); perfMark('src_set'); firstFrameOf(); watch();          // 6.1.7: the watchdog covers hls.js too
@@ -1578,6 +1604,9 @@
         let otm = 0;
         const opening = tgp.open(tgRef(), {onEvent: (ev) => {
           if (!alive() || !ev) return;
+          // 7.1 (fix): the start controller hears a FLOOD wait (F13) and the first Telegram part (no false tg_health)
+          if (ev.type === 'flood') { const nw = G.performance && performance.now ? performance.now() : Date.now(); stSig('flood', {until: nw + (Number(ev.seconds) || 0) * 1000}); }
+          if (ev.type === 'read' && ev.need !== false) stSig('tg_part', {});
           if (ev.type === 'flood' || ev.type === 'error') { say(ev.text || ''); poke(); } else if (ev.type === 'read') { if (ev.need !== false) s.tgRead = (s.tgRead || 0) + 1;   // 6.5.1: read-ahead is not progress
             if (status.textContent && !s.subsBusy) say(''); }
         }});
@@ -1877,7 +1906,107 @@
     let perfOpen = true, ffGen = -1;
     const myPerf = perfId;
     function perfDone(how) { if (!perfOpen) return; perfOpen = false; perfEnd(how, myPerf); dbgDraw(); }
-    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); if (s.started) perfDone('playing'); };
+    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); if (s.started) perfDone('playing'); };
+    // ---------- 7.1 "start within 5 s": the start controller (web/startctl.js, self.TNStart). Optional: without it the
+    // 6.7.5 start runs as before. Consumed: TNStart.make/begin/signal/step/hlsStartLevel; o.links.left() when the
+    // chain has it (else more()); o.links.scout(n, {mode, bytes, signal}) -> Promise<'ok'|'bad'|'timeout'> when present.
+    function stc() { const C = G.TNStart; return C && typeof C.make === 'function' ? C : null; }
+    try { if (!G.TNStart && TN.loadScript) TN.loadScript('startctl.js').catch(() => null); } catch (e) { /* the 6.7.5 start */ }
+    function stPlat() {
+      const ua = String((navigator && navigator.userAgent) || '');
+      if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+      if (TN.isTv && TN.isTv()) return 'tv';
+      if (/Android/.test(ua)) return 'android';
+      return 'desktop';
+    }
+    function stBegin() {
+      const C = stc();
+      if (s.stc || s.stDone || !C || !o.links || s.live) return;
+      let bw = 0, bwT = 0, rtt = 0, dl = 0;
+      try { bw = Number(TN.get('net_bw', 0)) || 0; bwT = Number(TN.get('net_bw_t', 0)) || 0; } catch (e) { bw = 0; }
+      try { const c = navigator.connection; if (c) { rtt = Number(c.rtt) || 0; dl = Number(c.downlink) || 0; } } catch (e) { /* unknown */ }
+      const t0 = G.performance && performance.now ? () => performance.now() : () => Date.now();
+      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat()});
+      let left = 0;
+      try { left = typeof o.links.left === 'function' ? Number(o.links.left()) || 0 : (typeof o.links.more === 'function' && o.links.more() ? C.CHAIN_MAX - 1 : 0); } catch (e) { left = 0; }
+      const kind = o.embed ? 'embed' : o.tg ? 'tg' : isHlsUrl(o.url, o.mime) ? 'hls' : 'file';
+      const cands = [];
+      // 7.1 (fix): real kinds and status when the chain can tell them (Telegram rows, RD placeholders)
+      let peek = null;
+      try { peek = typeof o.links.peek === 'function' ? o.links.peek() : null; } catch (e) { peek = null; }
+      if (Array.isArray(peek)) left = Math.min(left || peek.length, peek.length);
+      for (let i = 1; i <= Math.min(left, C.CHAIN_MAX - 1); i++) {
+        const p = peek && peek[i - 1] ? peek[i - 1] : null;
+        cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : ''});
+      }
+      ctl.begin({kind: s.kind || 'movie', primary: {idx: 0, kind, bitrate: Number(o.bitrate) || 0}, candidates: cands});
+      s.stc = ctl;
+      const iv = setInterval(stTick, 250);
+      s.stIv = iv;
+      s.cleanup.push(() => { clearInterval(iv); stAbort(); });
+    }
+    function stSig(ev, info) { const c = s.stc; if (!c) return; try { c.signal(ev, info || {}); } catch (e) { /* the old start */ } if (ev === 'frame') stEnd(); }
+    function stAbort() { const a = s.stScout; s.stScout = null; if (a) { try { a.abort(); } catch (e) { /* done */ } } }
+    function stEnd() {
+      if (!s.stc) return;
+      const st = s.stc.state();
+      if (st.net != null) perfMark('budget', String(Math.round(st.net)) + (st.net <= 5000 ? ' ok' : ' miss'));
+      clearInterval(s.stIv); stAbort(); s.stc = null; s.stDone = true;
+      if (s.stSaid) { s.stSaid = false; say(''); }
+    }
+    function stTick() {
+      const c = s.stc;
+      if (!c || !alive()) return;
+      if (s.started && !v.paused && v.currentTime > 0) { stSig('frame'); return; }
+      // bytes: what the element (or the Telegram stream) holds so far
+      try {
+        let n = 0;
+        if (s.tgh && s.tgRead) n = Number(s.tgRead) || 0;
+        else if (v.buffered && v.buffered.length) {
+          // 7.1 (fix): the span held around the play head, not the absolute end (a resume at 3600 s is not 900 MB)
+          const b = v.buffered, ct = Number(v.currentTime) || 0;
+          let span = 0;
+          for (let i = 0; i < b.length; i++) { const st = b.start(i), en = b.end(i); if (ct >= st - 0.5 && ct <= en + 0.5) { span = Math.max(0, en - Math.max(st, ct)); break; } }
+          if (!span && b.length) span = Math.max(0, b.end(b.length - 1) - b.start(b.length - 1));
+          n = Math.round(span * ((Number(o.bitrate) || 2e6) / 8));
+        }
+        if (n > 0) c.signal('bytes', {n});
+      } catch (e) { /* nothing buffered */ }
+      if (document.hidden || (!big.hidden && !s.started)) c.signal('blocked'); else c.signal('unblocked');
+      let acts = [];
+      try { acts = c.step() || []; } catch (e) { acts = []; }
+      acts.forEach(stAct);
+    }
+    function stAct(a) {
+      if (!a || !alive()) return;
+      if (a.a === 'status') { if (!s.started && !s.cardKind) { say(t.apply(null, [a.key].concat(a.args || []))); s.stSaid = true; } return; }
+      if (a.a === 'miss') { perfMark('budget_miss', a.stage); return; }
+      if (a.a === 'heavy' || a.a === 'stuck') { if (!s.started && !s.cardKind) { say(t(a.a === 'heavy' ? 'pl_st_heavy' : 'pl_st_stuck')); s.stSaid = true; } return; }
+      if (a.a === 'tg_health') { try { if (G.TG && typeof G.TG.health === 'function') { const r = G.TG.health(); if (r && r.catch) r.catch(() => null); } } catch (e) { /* the 30 s path */ } return; }
+      if (a.a === 'scout') {
+        if (typeof o.links.scout !== 'function') { c0(a, 'timeout'); return; }
+        stAbort();
+        const ac = new AbortController(); s.stScout = ac;
+        let p = null;
+        try { p = o.links.scout(a.idx, {mode: a.mode, bytes: a.bytes, signal: ac.signal}); } catch (e) { p = null; }
+        Promise.resolve(p).then((v2) => c0(a, v2 || 'timeout'), () => c0(a, 'timeout'));
+        return;
+      }
+      if (a.a === 'promote') {
+        if (s.switching) return;                       // a move is on its way already: it is not "no link left"
+        perfMark('hedge', a.why);
+        const at = s.swAt > 0 ? s.swAt : s.atAsk || 0;
+        // 7.1 (fix): no next link after the teardown -> the normal "no link left" card, never a dead black player
+        switchLink(a.why, at, {fast: true}).then((done) => {
+          if (done || !alive()) return;
+          stEnd();
+          if (!s.cardKind) errCard('media', t('pl_err_dead'), '', at);
+        });
+        return;
+      }
+      if (a.a === 'giveup') stEnd();
+    }
+    function c0(a, verdict) { const c = s.stc; if (c) { try { c.signal('scout', {idx: a.idx, verdict, bytes: a.bytes}); } catch (e) { /* gone */ } } }
     function firstFrameOf() {
       const gen = s.linkGen;
       try { if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(() => { if (alive() && s.linkGen === gen && !engineOn()) firstFrame(); }); } catch (e) { /* the clock below */ }
@@ -1891,9 +2020,10 @@
       dbgEl.textContent = t('pl_dbg_title') + (x ? '\n' + x : '');
     }
     if (dbgEl) { dbgEl.dir = 'ltr'; root.append(dbgEl); dbgDraw(); const di = setInterval(dbgDraw, 500); s.cleanup.push(() => clearInterval(di)); }
+    on(v, 'loadeddata', () => { if (alive() && s.pre && s.pre.active()) { perfMark('held_ready'); stSig('held_ready'); } });
     on(v, 'loadedmetadata', () => {
       if (!alive()) return;
-      perfMark('metadata');
+      perfMark('metadata'); stSig('metadata');
       if (phCheck()) return;                          // 6.7.4: a stand-in video: no resume, no subtitles, the next link
       say(s.embed && s.tapHint ? s.tapHint : ''); draw();   // (what an embed asks of the viewer stays on screen)
       if (rp && !s.resumed && total() && rp.t < total() * DONE) {
@@ -2190,8 +2320,27 @@
           }
           return;
         }
+        // 7.1 (V7.0 G6, airesolve.js): the plan decides the search and the AI together. A built-in track in the
+        // target language -> the AI stays dormant and nothing is searched; otherwise the search runs while the AI
+        // warms up in parallel (scripts + engine), never one after the other
+        let plan = null;
+        try {
+          const R = AIR();
+          if (R && typeof R.decide === 'function') {
+            let embT = [];
+            try { embT = S && S.embedded ? S.embedded(v, s.hls) || [] : []; } catch (e) { embT = []; }
+            try { if (s.compat && typeof s.compat.textStreams === 'function') embT = embT.concat(s.compat.textStreams()); } catch (e) { /* none */ }
+            plan = R.decide({want: aiDst(), embedded: embT, given: (s.extra || []).filter((x) => x && !x.embedCc), found: s.found || null,
+              aiOn: aiWanted(), keys: aiKeys(), live: !!s.live, embed: !!s.embed});
+            s.g6 = plan;
+            if (!s.g6m && typeof R.create === 'function') { try { s.g6m = R.create({}); } catch (e) { s.g6m = null; } }
+            if (s.g6m) { try { s.g6m.feed('facts', {want: aiDst(), embedded: embT, given: s.extra || [], found: s.found || null, aiOn: aiWanted(), keys: aiKeys(), live: !!s.live, embed: !!s.embed}); } catch (e) { /* the plan above */ } }
+            if (plan.ai === 'text' || plan.ai === 'sound' || plan.ai === 'warm') { try { if (TN.loadAi) TN.loadAi().catch(() => null); } catch (e) { /* later */ } }
+          }
+        } catch (e) { plan = null; }
         const emb = await sv.auto(v, subQuery(), {hls: s.hls, embeddedOnly: true});
         if (emb) { if (alive()) flash(t('pl_subs_on', emb.label)); return; }
+        if (plan && plan.mode === 'native') return;    // (a picture track in the language: the browser shows it; no search, no AI)
         // the viewer chose AI for this series: the next episode starts with it
         const sk = seriesKey();
         // 6.7.4: also when the AI was on for the link the player just left
@@ -2209,6 +2358,7 @@
           const errors = {};
           s.found = await sv.find(subQuery(), {errors});
           s.subsErr = Object.keys(errors).map((k) => errors[k]).filter(Boolean).join(' · ');
+          if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }
         if (!alive()) return;
         const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, alive: () => mine() && s.subSel.kind === 'off',
@@ -2476,8 +2626,11 @@
     s.aiEng = {phase: 'off'}; s.aiProg = null; s.aiLog = []; s.engOn = false; s.pre = null; s.preDone = false;
     function aiCtx(at) {
       const kind = s.live ? 'live' : s.embed ? 'embed' : isHlsUrl(s.url, s.mime) ? 'hls' : 'file';
-      const emb = s.embed;
-      return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, hls: s.hls || null, compat: !!s.compat,
+      const emb = s.embed, ek = o.embed || {};
+      // 7.0.1: a YouTube video with no captions at all is heard by Gemini from its public address (the engine reads
+      // it as {fileUri}); before this the embed path always ended in "only captions can be translated"
+      const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
+      return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
         quality: aiPreset(), hold: {maxMs: PRE_MS}, playing: () => !v.paused && !(s.pre && s.pre.active())};
     }
@@ -2645,7 +2798,8 @@
       s.preDone = true;                                // once per player: a later link plays without a second pre-roll
       if (s.live && !s.started) { aiLate(); return false; }          // live: no pre-roll, the engine starts on the fly
       if (s.started || s.live || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return false;
-      const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { preHide(why); if (alive() && !s.failed) playNow(); }});
+      const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { perfMark('ai_preroll_end', why); stSig('preroll_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
+      perfMark('ai_preroll'); stSig('preroll_on'); stSig('eng_on');
       s.pre = pr; pr.begin(); pr.request();
       if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
       preShow();
@@ -2922,7 +3076,24 @@
       const model = el('p', 'pl-pmsg pl-aimodel'), stat = el('p', 'pl-pmsg pl-aistat2');
       model.dir = 'ltr'; stat.dir = 'auto';
       st.append(top1, bar, model, stat);
-      body.append(st);
+      // 7.0.1: an error says WHY and what to do (it used to show only "Problem" over "All good")
+      const errNow = look === 'err' ? (a.err || (s.aiProg && s.aiProg.err) || null) : null;
+      if (errNow) {
+        const eb = el('div', 'pl-aierr');
+        const et = el('p', 'pl-aierr-t', String(errNow.text || errNow.message || errNow.code || t('pl_ai_state_err')));
+        et.dir = 'auto'; eb.append(et);
+        const acts = el('div', 'pl-cbtns');
+        if (errNow.code === 'nokey') {
+          const go = el('button', 'pl-cbtn pl-pri', t('pl_ai_addkey')); go.type = 'button';
+          go.addEventListener('click', (e) => { e.stopPropagation(); const k = body.querySelector('.pl-aikeys input'); if (k) { k.scrollIntoView({block: 'center'}); k.focus(); } });
+          acts.append(go);
+        } else {
+          const again = el('button', 'pl-cbtn pl-pri', t('pl_ai_retry')); again.type = 'button';
+          again.addEventListener('click', (e) => { e.stopPropagation(); try { const K = G.TNAiKeys; if (K && K.reset) K.reset(); } catch (er) { /* none */ } aiToggle(); setTimeout(() => { if (!aiIsOn()) aiToggle(); }, 60); closePanel(); });
+          acts.append(again);
+        }
+        eb.append(acts); body.append(st, eb);
+      } else body.append(st);
       body.append(prow(t('pl_ai_onoff'), aiIsOn(), () => aiToggle(), 'pl-sw'));
       const lb = prow(t('pl_ai_lang'), null, () => { s.langKind = 'dst'; openPanel('ailang'); }, 'pl-act pl-ailangb');
       const pair = el('span', 'pl-aipair', t('pl_ai_pair', langName(aiSrc() === 'auto' ? (a.srcLang || (a.lang && a.lang.src) || 'auto') : aiSrc()), langName(aiDst())));
@@ -2955,7 +3126,7 @@
       body.append(kb);
       body.append(heading(t('pl_ai_log')));
       const lg = el('ul', 'pl-ailog');
-      if (!s.aiLog.length) lg.append(el('li', 'pl-ailog0', t('pl_ai_log_none')));
+      if (!s.aiLog.length) lg.append(el('li', 'pl-ailog0', look === 'err' ? t('pl_ai_log_empty') : t('pl_ai_log_none')));
       s.aiLog.slice(0, 8).forEach((x) => { const li = el('li'); const tm = el('time', '', clock((x.at - (s.playT0 || x.at)) / 1000)); const tx = el('span', '', x.text); tx.dir = 'auto'; li.append(tm, tx); lg.append(li); });
       body.append(lg);
       aiPanelPaint();

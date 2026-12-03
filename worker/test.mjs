@@ -1,5 +1,5 @@
 // node test.mjs - offline checks of the Worker with a mocked upstream fetch
-import {handle, allowed, SECRET_HOSTS} from './index.js';
+import {handle, allowed, SECRET_HOSTS, XferHub, xferOp, XFER, netKey} from './index.js';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const O = 'https://bennymat93.github.io', env = {ALLOW_ORIGINS: O, ALLOW_HOSTS: ''};
 let seen = null;
@@ -74,4 +74,69 @@ ok((await handle(new Request('https://w.dev/aio/short', {headers: {origin: O}}),
 ok((await handle(new Request(vid, {headers: {origin: 'https://other.io'}}), dEnv)).status === 403, 'aio: another origin gets nothing');
 const pg = await handle(new Request('https://w.dev/ping', {headers: {origin: O}}), env);
 ok((await pg.json()).app === 'telenova-helper', 'ping');
+// ---- 7.1 Transfer & Sync relay, on mocked Durable Objects (one in-memory storage per name) and on the KV fallback
+{
+  const objs = new Map();
+  const XFERNS = {idFromName: (n) => n, get: (id) => {
+    if (!objs.has(id)) { const m = new Map(); objs.set(id, new XferHub({storage: {get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); },
+      delete: async (k) => { m.delete(k); }, list: async () => new Map(m), setAlarm: async () => {}}})); }
+    const o = objs.get(id); return {fetch: (u, init) => o.fetch(new Request(u, init))}; }};
+  for (const [label, xEnv] of [['do', Object.assign({}, env, {XFER: XFERNS})], ['kv', Object.assign({}, env, {XFERKV: DROP})]]) {
+    const X = (p, o = {}) => handle(new Request('https://w.dev' + p, {method: o.m || 'GET', headers: Object.assign({origin: O, 'cf-connecting-ip': o.ip || '9.9.9.' + label.length}, o.h || {}), body: o.b}), xEnv);
+    const J = (o) => JSON.stringify(o);
+    const open = await X('/xfer/open', {m: 'POST', b: J({role: 'send', c: 'Y29tbWl0bWVudA', info: {kind: 'phone', shell: 'web', name: 'x'.repeat(80)}})});
+    const o = await open.json();
+    ok(open.status === 200 && /^[0-9a-f]{32}$/.test(o.sid) && /^\d{4}$/.test(o.code), label + ': a sender gets a session and a 4-digit code');
+    const look = await X('/xfer/code/' + o.code); const lk = await look.json();
+    ok(look.status === 200 && lk.sid === o.sid && lk.c === 'Y29tbWl0bWVudA' && lk.info.name.length === 40, label + ': the code finds the session, its commitment and a trimmed name');
+    ok((await X('/xfer/code/' + o.code)).status === 404, label + ': a code works once');
+    ok((await X('/xfer/' + o.sid + '/m/o/0', {m: 'PUT', b: new Uint8Array([1])})).status === 409, label + ': no frames before the other device joins');
+    ok((await X('/xfer/' + o.sid + '/join', {m: 'POST', b: J({y: 'cmVjZWl2ZXJrZXk', info: {kind: 'tv'}})})).status === 204, label + ': the first join is taken');
+    ok((await X('/xfer/' + o.sid + '/join', {m: 'POST', b: J({y: 'YXR0YWNrZXJrZXk'})})).status === 409, label + ': a second join is refused');
+    const pj = await (await X('/xfer/' + o.sid + '/peer?as=o')).json();
+    ok(pj.join && pj.join.y === 'cmVjZWl2ZXJrZXk' && pj.join.info.kind === 'tv', label + ': the opener sees the join');
+    ok((await X('/xfer/' + o.sid + '/reveal', {m: 'POST', b: J({y: 'c2VuZGVya2V5MTIz', n: 'bm9uY2Vub25jZQ'})})).status === 204, label + ': the opener reveals its half');
+    const pr = await (await X('/xfer/' + o.sid + '/peer?as=j')).json();
+    ok(pr.reveal && pr.reveal.n === 'bm9uY2Vub25jZQ' && pr.role === 'send', label + ': the joiner sees it');
+    ok((await X('/xfer/' + o.sid + '/m/o/0')).status === 204, label + ': no frame yet -> 204');
+    ok((await X('/xfer/' + o.sid + '/m/o/0', {m: 'PUT', b: new Uint8Array([7, 7, 7])})).status === 204, label + ': a frame is left');
+    ok((await X('/xfer/' + o.sid + '/m/o/0', {m: 'PUT', b: new Uint8Array([8])})).status === 409, label + ': the same seq cannot be replaced');
+    const fr = await X('/xfer/' + o.sid + '/m/o/0');
+    ok(fr.status === 200 && new Uint8Array(await fr.arrayBuffer()).join() === '7,7,7', label + ': and read');
+    ok((await X('/xfer/' + o.sid + '/m/o/0')).status === 204, label + ': once');
+    ok((await X('/xfer/' + o.sid + '/m/j/0', {m: 'PUT', b: new Uint8Array(XFER.FRAME_MAX + 1)})).status === 413, label + ': a frame over 1 MB is refused');
+    ok((await X('/xfer/' + o.sid, {m: 'DELETE'})).status === 204 && (await X('/xfer/' + o.sid + '/peer?as=o')).status === 404, label + ': DELETE ends the session');
+    const rv = await (await X('/xfer/open', {m: 'POST', b: J({role: 'recv', info: {kind: 'tv'}})})).json();
+    ok(rv.sid && !rv.code, label + ': a receiver (QR path) gets a session and no code');
+    ok((await X('/xfer/open', {m: 'POST', b: J({role: 'send'})})).status === 400, label + ': a sender must commit');
+    ok((await X('/xfer/open', {m: 'POST', b: J({role: 'recv'}), h: {origin: 'https://other.io'}})).status === 403, label + ': another origin is refused');
+    let st = 0; for (let i = 0; i < 8; i++) st = (await X('/xfer/code/' + String(9000 + i), {ip: '7.7.7.7'})).status;
+    ok(st === 429, label + ': code guessing from one network stops after 5 misses');
+    ok((await X('/xfer/code/0001', {ip: '7.7.7.8'})).status === 404, label + ': other networks are not');
+    let os = 0; for (let i = 0; i < 22; i++) os = (await X('/xfer/open', {m: 'POST', ip: '6.6.6.6', b: J({role: 'recv'})})).status;
+    ok(os === 429, label + ': at most 20 sessions an hour from one network');
+  }
+  ok((await handle(new Request('https://w.dev/xfer/open', {method: 'POST', headers: {origin: O}, body: '{"role":"recv"}'}), env)).status === 503, 'xfer: no backend -> 503');
+  const mem = new Map(), mst = {get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); }, delete: async (k) => { mem.delete(k); }};
+  await xferOp(mst, 'init', {sid: 'a', role: 'send', info: {}}, 1000);
+  ok((await xferOp(mst, 'peer', {sid: 'a', as: 'o'}, 1000 + XFER.SESSION_TTL * 1000 + 1)).status === 404, 'xfer: a session ends after 15 minutes');
+  const code = await xferOp(mst, 'alloc', {sid: 'a', c: 'x', info: {}}, 1000);
+  ok((await xferOp(mst, 'take', {code}, 1000 + XFER.CODE_TTL * 1000 + 1)) === null, 'xfer: a code ends after 10 minutes');
+  // 7.1 (fix): the limits are per /64, plus a global miss budget
+  ok(netKey('2001:db8:1:2:aaaa::1') === netKey('2001:db8:1:2:ffff:1:2:3'), 'xfer: one /64 is one network');
+  ok(netKey('2001:db8:1:2::1') !== netKey('2001:db8:1:3::1'), 'xfer: another /64 is another network');
+  ok(netKey('1.2.3.4') === '1.2.3.4', 'xfer: IPv4 stays the address');
+  const lm = new Map(), lst = {get: async (k) => lm.get(k), put: async (k, v) => { lm.set(k, v); }, delete: async (k) => { lm.delete(k); }};
+  let rot = true;
+  for (let i = 0; i < 12; i++) rot = await xferOp(lst, 'limit', {ip: '2001:db8:9:9:' + i.toString(16) + '::1', what: 'miss', count: true}, 5000);
+  ok(rot === false, 'xfer: rotating addresses inside one /64 does not reset the miss limit');
+  const gm = new Map(), gst = {get: async (k) => gm.get(k), put: async (k, v) => { gm.set(k, v); }, delete: async (k) => { gm.delete(k); }};
+  let gl = true;
+  for (let i = 0; i < XFER.MISS_ALL_10MIN + 2; i++) gl = await xferOp(gst, 'limit', {ip: '10.0.' + (i >> 8) + '.' + (i & 255), what: 'miss', count: true}, 5000);
+  ok(gl === false, 'xfer: the global miss budget stops a many-network guess');
+  const cm = new Map(), cst = {get: async (k) => cm.get(k), put: async (k, v) => { cm.set(k, v); }, delete: async (k) => { cm.delete(k); }};
+  const c2 = await xferOp(cst, 'alloc', {sid: 'b', c: 'x', info: {}}, 1000);
+  const other = String((Number(c2) + 1) % 10000).padStart(4, '0');
+  ok((await xferOp(cst, 'take', {code: other}, 1000)) === null && cm.has('c:' + c2), 'xfer: a miss leaves the live code in place');
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

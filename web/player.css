@@ -157,3 +157,16 @@ html.tv .pl-pre,html[data-shell=tv] .pl-pre{width:min(760px,70vw);padding:32px 4
 .pl-root video::-webkit-media-text-track-container{transition:transform .15s}
 .pl-root:not(.pl-idle) video::-webkit-media-text-track-container{transform:translateY(calc(-1 * max(120px, 15%)))}
 html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[data-shell=tv] .pl-root:not(.pl-idle) video::-webkit-media-text-track-container{transform:translateY(calc(-1 * max(170px, 24%)))}
+
+/* 7.0.1: AI panel - the reason of an error with its action, and the key rows */
+.pl-aierr{margin:8px 0 4px;padding:10px 12px;border-radius:10px;background:rgba(220,60,60,.14);border:1px solid rgba(220,60,60,.45)}
+.pl-aierr-t{margin:0 0 8px;font-size:.86rem;line-height:1.35}
+.pl-aikeys .pl-aikey{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.pl-aikey-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.84rem}
+.pl-aikey-n{opacity:.75}
+.pl-aikey-0{color:#f2b84b;opacity:1}
+.pl-aikey-w{color:#f2b84b;font-size:.76rem}
+.pl-aikey-e{color:#ff7a7a;font-size:.76rem}
+.pl-aikey-in{display:flex;gap:6px;margin-top:6px}
+.pl-aikey-in .pl-aiq{flex:1;min-width:0}
+.pl-aikey-more{display:inline-block;margin-top:8px;font-size:.78rem;color:inherit;opacity:.8}

@@ -6,6 +6,12 @@
 //                favourites [{kind, id, label, extra, added}] + removed [{kind, id, removed}]        (default.py fav_add / fav_rm)
 //                searches   [{q, ts}] + marks {history_cleared, searches_cleared, searches_removed}  (searchhist.py, users.mark)
 // and the rules of the search suggestions (searchhist.py: match, titles_of, merge).
+// 7.1 users owner lock (design_users B2): the local acl store bn_acl (same shape as the document's "acl", merged by
+// SyncDoc.merge_acl), the unlock state of this device (memory + opt.session, a sessionStorage-like object; never synced)
+// and the gates: create / rename / remove / switchTo / setPin / setAvatar / setOwner throw Error('locked') when
+// can(action, uid) says no - the UI (users_ui.js) is not the only check. PIN hashing (PBKDF2) lives in users_ui.js;
+// this file stores and compares nothing secret, it only keeps the hashes and who is unlocked.
+//   can(action, uid): 'switch' | 'rename' | 'avatar' | 'pin' | 'delete' | 'create' | 'owner' | 'backup_all' | 'see'
 // Pure logic over a localStorage-like object: runs in the browser (window.Store) and in Node (tests: src/qa/web/t_store.js).
 (function (root) {
   function make(storage, SD, opt = {}) {
@@ -37,9 +43,113 @@
       return Array.isArray(u) && u.length ? u : [{id: FIRST, name: '', created: 1, renamed: 0, deleted: 0}];
     }
     const live = () => users().filter((u) => isDict(u) && !Number(u.deleted || 0));
+    // ------------------------------------------------------------ 7.1 acl (owner lock)
+    const OWNER_MS = 600;                          // an owner unlock lasts 10 minutes (seconds, on this device's clock)
+    const session = opt.session || null;
+    let unlockMem = null;
+    const nowLocal = () => (opt.now ? opt.now() : Date.now() / 1000);
+    function acl() { const a = read('acl', null); return isDict(a) ? a : SD.dict(); }
+    function setAcl(a, silent) {                   // the merged acl from the sync (or a transfer, already filtered)
+      const m = SD.merge_acl ? SD.merge_acl(acl(), a) : a;
+      if (SD.canon(m) === SD.canon(acl())) return false;
+      write('acl', m);
+      if (!silent) changed('acl');
+      return true;
+    }
+    const pinOf = (uid) => (SD.acl_pin ? SD.acl_pin(acl(), uid) : null);
+    const ownerId = () => { const o = SD.acl_admin ? SD.acl_admin(acl()) : ''; return o && live().some((u) => u.id === o) ? o : ''; };
+    const ownerLocked = () => !!(ownerId() && pinOf(ownerId()));
+    const hasPin = (uid) => !!pinOf(uid);
+    function unlockState() {
+      if (unlockMem) return unlockMem;
+      try { const v = session && JSON.parse(session.getItem('bn_unlock') || 'null'); if (isDict(v)) unlockMem = v; } catch (e) {}
+      return unlockMem || {};
+    }
+    function saveUnlock(v) {
+      unlockMem = v;
+      try { if (session) { if (v) session.setItem('bn_unlock', JSON.stringify(v)); else session.removeItem('bn_unlock'); } } catch (e) {}
+    }
+    const ownerOpen = () => !ownerLocked() || Number(unlockState().owner_until || 0) > nowLocal();
+    const profileOpen = (uid) => !hasPin(uid) || unlockState().uid === uid;
+    // called by users_ui.js after it checked a PIN against the stored hash
+    function grant(uid) { const u = Object.assign({}, unlockState()); u.uid = uid; saveUnlock(u); changed('unlock'); }
+    function grantOwner() { const u = Object.assign({}, unlockState()); u.owner_until = nowLocal() + OWNER_MS; saveUnlock(u); changed('unlock'); }
+    function lock() { saveUnlock(null); changed('unlock'); }
+    function can(action, uid) {
+      const owner = ownerOpen();
+      switch (action) {
+        case 'see': return true;
+        case 'switch': return profileOpen(uid) || owner;
+        case 'rename': case 'avatar':
+          if (hasPin(uid)) return (read('user', null) === uid && unlockState().uid === uid) || owner;
+          return owner;
+        case 'pin': return (read('user', null) === uid && profileOpen(uid)) || owner;
+        case 'delete': return owner && uid !== ownerId() && uid !== current() && live().length > 1;
+        case 'create': case 'owner': case 'backup_all': case 'transfer': return owner;   // 7.1: sending every profile = the owner's
+        default: return false;
+      }
+    }
+    const gate = (action, uid) => { if (!can(action, uid)) throw new Error('locked'); };
+    // every local acl write: at = max(now, previous at + 1), so it beats a forged / older stamp of the same field
+    function aclPut(field, uid, value) {
+      const a = acl(), t0 = Math.floor(clock());
+      if (uid == null) {
+        const prev = Array.isArray(a[field]) ? SD.stamp(a[field][1]) : 0;
+        a[field] = [value, Math.max(t0, prev + 1)];
+      } else {
+        if (!isDict(a[field])) a[field] = SD.dict();
+        const prev = Array.isArray(a[field][uid]) ? SD.stamp(a[field][uid][1]) : 0;
+        a[field][uid] = [value, Math.max(t0, prev + 1)];
+      }
+      a.rev = SD.stamp(a.rev) + 1;
+      write('acl', a);
+      changed('acl');
+    }
+    function aclOp(uid, op, at) {
+      const a = acl();
+      if (!isDict(a.ops)) a.ops = SD.dict();
+      if (!isDict(a.ops[uid])) a.ops[uid] = SD.dict();
+      a.ops[uid][op] = Math.max(at, SD.stamp(a.ops[uid][op]));
+      write('acl', a);
+    }
+    function setPin(uid, rec) { gate('pin', uid); aclPut('pin', uid, isDict(rec) ? rec : null); if (!rec && unlockState().uid === uid) grant(uid); }
+    function setAvatar(uid, av) { gate('avatar', uid); aclPut('avatar', uid, isDict(av) ? {c: String(av.c || ''), e: cut(String(av.e || ''), 2)} : null); }
+    function avatar(uid) { const p = SD.get(acl().avatar, uid); return Array.isArray(p) && isDict(p[0]) ? p[0] : null; }
+    // the owner role: claimed from the Users page with a new PIN (and a recovery hash); `force` = a reclaim checked by
+    // the sync passphrase / the recovery code in users_ui.js (the owner PIN is not known then)
+    function setOwner(uid, pinRec, recoveryRec, device, force) {
+      if (!force) gate('owner', uid);
+      if (!live().some((u) => u.id === uid)) throw new Error('no such user');
+      aclPut('admin', null, uid);
+      if (pinRec) aclPut('pin', uid, pinRec);
+      if (recoveryRec) aclPut('recovery', null, recoveryRec);
+      if (device) aclPut('claim', null, {by: String(device.by || ''), name: String(device.name || '')});
+      grantOwner(); grant(uid);
+    }
+    function setRecovery(rec) { gate('owner', ownerId()); aclPut('recovery', null, rec); }
+    // B4: the first round without an acl: a weak owner (stamp 1) = the first live user by created / id
+    function ensureAcl() {
+      const a = acl();
+      if (Array.isArray(a.admin)) return false;
+      const l = live().slice().sort((x, y) => SD.num(x.created) - SD.num(y.created) || SD.cmpStr(String(x.id), String(y.id)));
+      if (!l.length) return false;
+      a.admin = [l[0].id, 1];
+      if (!SD.stamp(a.rev)) a.rev = 1;
+      write('acl', a);
+      return true;
+    }
+    // B2 fallback: the first live user WITHOUT a PIN that is not the owner; none: '' (no profile - the Users page shows
+    // the picker, no lists). Without any acl lock the old rule stays (the first live user).
+    function fallback(list) {
+      const l = list.filter((u) => isDict(u) && !Number(u.deleted || 0));
+      const anyLock = ownerLocked() || l.some((u) => hasPin(u.id));
+      if (!anyLock) return l.length ? l[0].id : FIRST;
+      const ok = l.find((u) => !hasPin(u.id) && u.id !== ownerId());
+      return ok ? ok.id : '';
+    }
     function current() {
       const cur = read('user', null), ids = live().map((u) => u.id);
-      return ids.includes(cur) ? cur : (ids.length ? ids[0] : FIRST);
+      return ids.includes(cur) ? cur : fallback(users());
     }
     const cleanName = (name) => cut(tidy(name), 30);
     function newId() {
@@ -48,6 +158,7 @@
       return 'u' + [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
     }
     function create(name) {
+      gate('create', '');
       name = cleanName(name);
       if (!name) throw new Error('empty name');
       const list = users();
@@ -62,20 +173,27 @@
       name = cleanName(name);
       if (!name) throw new Error('empty name');
       const list = users();
-      for (const u of list) if (u.id === uid) { u.name = name; u.renamed = Math.floor(clock()); }
+      gate('rename', uid);
+      const t = Math.floor(clock());
+      for (const u of list) if (u.id === uid) { u.name = name; u.renamed = t; }
       write('users', list);
+      if (Object.keys(acl()).length) { aclOp(uid, 'ren', t); aclPut('names', uid, name); }
       changed('users');
     }
     function remove(uid) {                         // marked deleted (the mark reaches the other devices); the content here is removed
       if (live().length <= 1 || uid === current()) throw new Error('cannot delete the only / the active user');
-      const list = users();
-      for (const u of list) if (u.id === uid) u.deleted = Math.floor(clock());
+      gate('delete', uid);
+      const list = users(), t = Math.floor(clock());
+      for (const u of list) if (u.id === uid) u.deleted = t;
+      if (Object.keys(acl()).length) aclOp(uid, 'del', t);
       write('users', list);
       drop('data_' + uid);
       changed('users');
     }
     function switchTo(uid) {
       if (uid === current() || !live().some((u) => u.id === uid)) return false;
+      gate('switch', uid);
+      if (unlockState().uid && unlockState().uid !== uid) { const u = Object.assign({}, unlockState()); delete u.uid; saveUnlock(u); }   // a profile unlock ends at the next switch
       write('user', uid);
       changed('user');
       return true;
@@ -101,11 +219,11 @@
       write('users', list);
       const alive = list.filter((u) => !Number(u.deleted || 0)).map((u) => u.id);
       for (const u of list) if (Number(u.deleted || 0)) drop('data_' + u.id);
-      if (!alive.includes(cur) && alive.length) write('user', alive[0]);
+      if (!alive.includes(cur) && alive.length) { const f = fallback(list); if (f) write('user', f); else drop('user'); }
       if (!silent) changed('users');
       return true;
     }
-    const edit = (f) => { const uid = current(), d = data(uid); f(d); putData(uid, d); };
+    const edit = (f) => { const uid = current(); if (!uid) return; const d = data(uid); f(d); putData(uid, d); };
 
     // ------------------------------------------------------------ history
     function addHistory(e) {
@@ -253,7 +371,9 @@
             addHistory, clearHistory, history: () => data(current()).history,
             favs: () => data(current()).favourites, isFav, addFav, removeFav, clearFavs,
             searches: () => data(current()).searches, addSearch, removeSearch, clearSearches, clean, match, titlesOf, mergeSuggest,
-            art, setArt, migrate, onChange: (f) => listeners.push(f)};
+            art, setArt, migrate, onChange: (f) => listeners.push(f),
+            acl, setAcl, ensureAcl, can, grant, grantOwner, lock, hasPin, pinOf, ownerId, ownerLocked, ownerOpen, setPin, setAvatar, avatar, setOwner, setRecovery,
+            unlockState};
   }
   const api = {make};
   if (typeof module === 'object' && module.exports) module.exports = api;

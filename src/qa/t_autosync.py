@@ -486,7 +486,7 @@ cl6 = Cloud()
 H1 = Device('H1', cl6)
 autosync.cycle(H1, 95000)
 fut = json.loads(json.dumps(cl6.doc))
-fut['v'], fut['newpart'] = 3, {'x': 1}
+fut['v'], fut['newpart'] = syncdoc.VERSION + 1, {'x': 1}
 cl6.doc, cl6.n = fut, cl6.n + 1
 H1.sett['plugin.video.nova']['tmdb_key'] = 'LOCAL'
 puts = cl6.puts

@@ -1058,3 +1058,37 @@ html[data-shell="tv"] .morebtn:focus,html[data-shell="tv"] .morebtn:focus-visibl
 .cw-mini .cw-txt small{font-size:.7rem;color:var(--muted,var(--fg2));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cw-mini .cw-bar{position:absolute;bottom:0;inset-inline-start:0;height:2px;background:var(--accent);border-radius:0 2px 2px 0}
 html[data-shell="desktop"] .cw-mini{width:260px}
+
+/* 7.1: Transfer & Sync box under the System tiles - one tile wide (--xfer-w), its centre at the middle of the last
+   row (--xfer-x, set by app.js transferBox); both custom properties have plain fallbacks */
+.xferrow{position:relative;margin-top:var(--gap);min-height:132px}
+.xferrow .tile_xfer{position:absolute;top:0;inset-inline-start:var(--xfer-x,50%);width:var(--xfer-w,240px);max-width:100%;transform:translateX(-50%)}
+html[dir="rtl"] .xferrow .tile_xfer{transform:translateX(50%)}
+html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:72px}
+
+/* 7.1: Users owner lock (users_ui.js) */
+.users2 .ucards{margin-top:var(--sp-4)}
+.ucard{position:relative;display:flex;flex-direction:column;align-items:stretch;background:var(--s1);border:1px solid var(--line);border-radius:var(--r)}
+.ucard.on{border-color:var(--accent-text)}
+.ucard-main{display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--sp-4) var(--sp-2) var(--sp-2);background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:var(--r)}
+.ucard-main b{font-size:var(--fs-3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ucard-more{position:absolute;top:4px;inset-inline-end:4px;width:36px;height:36px;border-radius:50%;background:var(--s2);border:0;color:inherit;font-size:20px;cursor:pointer}
+.uav{display:flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;background:var(--uav,#0090ff);color:#fff;font-size:32px;font-weight:700}
+.ubadges{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;min-height:22px}
+.uowner{background:var(--accent-text);color:var(--bg,#000)}
+.ulock{font-size:14px}
+.umenu{display:flex;flex-direction:column;gap:4px;padding:var(--sp-2)}
+.uadd{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-4)}
+#avatar.ulocked{box-shadow:0 0 0 2px var(--accent-text)}
+.pinpad-wrap{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:16px}
+.pinpad{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-4);width:100%;max-width:340px;text-align:center}
+.pinpad h2{margin:0 0 6px}
+.pindots{font-size:24px;letter-spacing:8px;min-height:32px;direction:ltr}
+.pinkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:var(--sp-2) 0;direction:ltr}
+.pinkey{min-height:56px;font-size:24px;border-radius:var(--r);background:var(--s2);border:1px solid var(--line);color:inherit;cursor:pointer}
+.pinkey:focus-visible,.pinkey:focus{outline:3px solid var(--accent-text);outline-offset:2px}
+.pinkey.ok{background:var(--accent-text);color:var(--bg,#000)}
+.pinacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.pinpad.shake{animation:pinshake .35s}
+@keyframes pinshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media (prefers-reduced-motion:reduce){.pinpad.shake{animation:none}}
