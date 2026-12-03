@@ -326,6 +326,8 @@
     inp.value = q || '';
     f.onsubmit = (e) => { e.preventDefault(); const v = inp.value.trim(); if (v) TN.go(link({m, v: 'search', q: v})); };
     TN.view().append(f);
+    // V7.1 (4ז): the AI search-type picker on the same row, limited to this catalogue's kind (absent = the plain box)
+    try { Promise.resolve(TN.provider('aisearch')).then((p) => (p && p.mount ? p.mount(f, {box: 'catalog', scope: m}) : null)).catch(() => {}); } catch (e) { /* the text search stays */ }
     return inp;
   }
 

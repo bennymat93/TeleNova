@@ -264,7 +264,12 @@
     f.append(TN.button('btn', TN.t('core_search_go'), null));
     f.onsubmit = (e) => { e.preventDefault(); TN.doSearch(f.firstChild.value); };
     TN.view().append(f);
+    mountAi(f, {box: 'hub'});
     return f;
+  }
+  // V7.1 (4ז): the AI search-type picker on the same row (aisearch.js / searchui.js, loaded on demand; absent = the plain box)
+  function mountAi(f, o) {
+    try { Promise.resolve(TN.provider('aisearch')).then((p) => (p && p.mount ? p.mount(f, o) : null)).catch(() => {}); } catch (e) { /* the text search stays */ }
   }
   function go(q) {
     const tgt = linkTarget(q);
@@ -487,5 +492,5 @@
     }
   });
 
-  self.TNHub = {rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards};     // for the tests
+  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards};     // for the tests
 })(self.TN);

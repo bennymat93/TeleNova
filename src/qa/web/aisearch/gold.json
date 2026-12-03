@@ -1,0 +1,66 @@
+{
+  "_doc": "V7.1 (4ז) AI search accuracy set for live_aisearch.js (manual; real keys from environment variables, never printed). TMDb ids are recalled from memory: verified stays false until a live run confirms them (design_aisearch §11). No film stills are committed; clip cases (official trailer links) are added after a live check.",
+  "verified": false,
+  "targets": {"desc_top1": 0.8, "desc_top5": 0.95, "quote_top1": 0.8, "quote_top5": 0.95, "actor_top1": 1.0, "similar_any": 0.8, "mood_ok": 0.8},
+  "desc": [
+    {"q": "a man stranded on Mars grows potatoes", "id": 286217, "media": "movie"},
+    {"q": "אסטרונאוט שנתקע על מאדים ומגדל תפוחי אדמה", "id": 286217, "media": "movie"},
+    {"q": "ארבעה ילדים נכנסים דרך ארון בגדים לעולם קסום עם אריה מדבר", "id": 411, "media": "movie"},
+    {"q": "a sad movie with a dog that waits for its owner at a train station every day", "id": 28178, "media": "movie", "top": 10},
+    {"q": "a ship hits an iceberg and a poor artist falls in love with a rich girl", "id": 597, "media": "movie"},
+    {"q": "thieves enter people's dreams to plant an idea", "id": 27205, "media": "movie"},
+    {"q": "a hacker learns the world is a computer simulation and takes a red pill", "id": 603, "media": "movie"},
+    {"q": "theme park with cloned dinosaurs breaks down during a storm", "id": 329, "media": "movie"},
+    {"q": "a clownfish father crosses the ocean to find his son", "id": 12, "media": "movie"},
+    {"q": "игрушки оживают, когда никого нет рядом, ковбой ревнует к космонавту", "id": 862, "media": "movie"},
+    {"q": "a banker is jailed for killing his wife and escapes through a tunnel after 19 years", "id": 278, "media": "movie"},
+    {"q": "a simple man with a low IQ is present at many historic events and loves Jenny", "id": 13, "media": "movie"},
+    {"q": "a teenager goes back in time in a DeLorean and must get his parents together", "id": 105, "media": "movie"},
+    {"q": "ילד נשאר לבד בבית בחג המולד ומגן עליו מפני שני פורצים", "id": 771, "media": "movie"},
+    {"q": "astronauts travel through a wormhole near Saturn to find a new home for humanity; a father and his daughter", "id": 157336, "media": "movie"},
+    {"q": "an old man ties balloons to his house and flies to South America with a boy scout", "id": 14160, "media": "movie"},
+    {"q": "a FedEx worker is stranded on an island and talks to a volleyball", "id": 8358, "media": "movie"},
+    {"q": "a man discovers his whole life is a TV show", "id": 37165, "media": "movie"},
+    {"q": "a weatherman lives the same day over and over", "id": 137, "media": "movie"},
+    {"q": "a chemistry teacher with cancer starts cooking meth", "id": 1396, "media": "tv"},
+    {"q": "six friends in New York and a coffee shop called Central Perk", "id": 1668, "media": "tv"},
+    {"q": "noble families fight for the iron throne while dragons are born and winter is coming", "id": 1399, "media": "tv"},
+    {"q": "kids in the 80s with walkie talkies, a girl with telekinesis and a monster from the upside down", "id": 66732, "media": "tv"},
+    {"q": "сериал про офис бумажной компании, снятый как документальный", "id": 2316, "media": "tv"},
+    {"q": "a great white shark attacks a beach town and the police chief hunts it", "id": 578, "media": "movie"}
+  ],
+  "quote": [
+    {"q": "I'll be back", "id": 218, "media": "movie"},
+    {"q": "May the Force be with you", "id": 11, "media": "movie"},
+    {"q": "I'm gonna make him an offer he can't refuse", "id": 238, "media": "movie"},
+    {"q": "Here's looking at you, kid", "id": 289, "media": "movie"},
+    {"q": "You talkin' to me?", "id": 103, "media": "movie"},
+    {"q": "Houston, we have a problem", "id": 568, "media": "movie"},
+    {"q": "There's no place like home", "id": 630, "media": "movie"},
+    {"q": "You can't handle the truth!", "id": 881, "media": "movie"},
+    {"q": "The first rule is: you do not talk about it", "id": 550, "media": "movie"},
+    {"q": "I feel the need, the need for speed", "id": 744, "media": "movie"}
+  ],
+  "actor": [
+    {"q": "גל גדות", "person": 90633},
+    {"q": "Gal Gadot", "person": 90633},
+    {"q": "טום הנקס", "person": 31},
+    {"q": "Леонардо Ди Каприо", "person": 6193},
+    {"q": "Keanu Reeves", "person": 6384}
+  ],
+  "similar": [
+    {"q": "The Martian", "expect_any": [49047, 157336]},
+    {"q": "Toy Story", "expect_any": [863, 10193]},
+    {"q": "The Matrix", "expect_any": [604, 605]},
+    {"q": "Breaking Bad", "expect_any": [60059]},
+    {"q": "Friends", "expect_any": [2316, 1400, 1100]}
+  ],
+  "mood": [
+    {"q": "a light family comedy, under two hours", "genres": [35, 10751], "params": {"with_runtime.lte": "<=130"}},
+    {"q": "סרט אימה מפחיד משנות השמונים", "genres": [27], "params": {"primary_release_date.gte": "1980"}},
+    {"q": "корейский триллер", "genres": [53], "params": {"with_original_language": "ko"}},
+    {"q": "an animated movie for small kids", "genres": [16], "params": {}},
+    {"q": "a highly rated war drama", "genres": [10752], "params": {"vote_average.gte": ">=7"}}
+  ],
+  "clip": []
+}
