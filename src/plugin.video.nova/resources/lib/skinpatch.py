@@ -42,7 +42,16 @@ def apply(xml):
     except Exception:
         LAST_ERRORS.append('ai_status')
         LAST['ai_status'] = 0
-    return n + LAST['menu'] + LAST['bn_player'] + LAST['ai_status']
+    try:                                    # v8 (4יא): the colour themes (colors/bn_<id>.xml), web theme ids
+        from . import bnthemes
+    except (ImportError, ValueError):
+        import bnthemes
+    try:
+        LAST['themes'] = bnthemes.install(os.path.dirname(os.path.normpath(xml)))
+    except Exception:
+        LAST_ERRORS.append('themes')
+        LAST['themes'] = 0
+    return n + LAST['menu'] + LAST['bn_player'] + LAST['ai_status'] + LAST['themes']
 
 
 LAST = {}               # 6.5.1: files changed by each step of the last apply() ({'depth': 2, ...})
@@ -175,7 +184,8 @@ def bn_player(xml):
     """the BN player style (one row of big buttons, name of the focused one, progress + times) - file shipped
     in resources/skin, registered in Includes.xml and selectable as __chooseplayer = __bnplayer"""
     n = 0
-    for fn in (BN_OSD, 'Custom_1190_BNLiveBar.xml', 'Custom_1191_BNAiPre.xml'):     # + live-TV bar (1.4.4), AI pre-roll (7.0)
+    for fn in (BN_OSD, 'Custom_1190_BNLiveBar.xml', 'Custom_1191_BNAiPre.xml',     # + live-TV bar (1.4.4), AI pre-roll (7.0)
+               'Custom_1192_BNSkip.xml'):                                           # + skip intro (4יג)
         src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'skin', fn)
         dst = os.path.join(xml, fn)
         body = open(src, encoding='utf-8', newline='').read()

@@ -1203,6 +1203,7 @@ class Player(xbmc.Player):
                 log('session reset: %s' % e, xbmc.LOGWARNING)
         threading.Thread(target=zero_state, daemon=True).start()
         threading.Thread(target=self.ab_loop, args=(gen,), daemon=True).start()
+        threading.Thread(target=self.skip_loop, args=(gen,), daemon=True).start()     # 4יג
 
         def again():
             # on playlist auto-advance (next episode) Kodi applies the item's saved subtitle state a moment
@@ -1218,6 +1219,92 @@ class Player(xbmc.Player):
                 except RuntimeError:
                     return
         threading.Thread(target=again, daemon=True).start()
+
+    def skip_loop(self, gen):
+        """4יג: Skip intro / recap / credits / Next episode. Chapters of the file (Player.ChapterName) or the times
+        learned from the viewer's own skips (setting 'skips', synced; skipintro.py). Sets BN.SkipKind / BN.SkipTo /
+        BN.SkipLabel for the OSD button (708) and opens the compact button 1192 when the OSD is closed."""
+        from resources.lib import skipintro as SK
+        if ADDON.getSetting('skip_button') == 'false' and ADDON.getSetting('skip_auto') != 'true':
+            return
+        try:
+            tag = self.getVideoInfoTag()
+            tmdb, season = tag.getUniqueID('tmdb') or '', tag.getSeason()
+            episode = tag.getMediaType() == 'episode' or season > 0
+            dur = self.getTotalTime()
+        except (RuntimeError, AttributeError):
+            tmdb, season, episode, dur = '', -1, False, 0
+        season = season if season and season > 0 else None
+        db = SK.load(ADDON.getSetting('skips'))
+        seg = SK.segments([], dur, db, tmdb, season)
+        names = {'he': {'intro': 'דלג על הפתיח', 'recap': 'דלג על הסיכום', 'credits': 'דלג לסוף', 'next': 'לפרק הבא'},
+                 'en': {'intro': 'Skip intro', 'recap': 'Skip recap', 'credits': 'Skip credits', 'next': 'Next episode'},
+                 'ru': {'intro': 'Пропустить заставку', 'recap': 'Пропустить пересказ', 'credits': 'Пропустить титры',
+                        'next': 'Следующая серия'}}
+        try:
+            from resources.lib.common import ui_lang
+            lab = names.get(ui_lang()) or names['en']
+        except Exception:
+            lab = names['he']
+        auto = ADDON.getSetting('skip_auto') == 'true'
+        last_t, shown, done, seen, seen_at = None, '', set(), '', 0.0
+        WIN.clearProperty('BN.SkipDone')
+        while gen == self.gen and not monitor().abortRequested():
+            try:
+                t = self.getTime() if self.isPlayingVideo() else None
+            except RuntimeError:
+                t = None
+            kind = to = None
+            if t is not None:
+                ck = SK.kind_of(xbmc.getInfoLabel('Player.ChapterName'))
+                if ck:
+                    kind, to = ('next' if ck == 'credits' and episode else ck), 'chapter'
+                else:
+                    kind, to = SK.state(seg, t, has_next=episode)
+                # learning: a forward jump the viewer made by hand (not our button) inside the first minutes
+                skipped = WIN.getProperty('BN.SkipDone')
+                if episode and last_t is not None and t - last_t > 15 and not skipped and ADDON.getSetting('skip_learn') != 'false':
+                    if SK.learn(db, tmdb, season, last_t, t):
+                        ADDON.setSetting('skips', SK.dump(db))
+                        seg = SK.segments([], dur, db, tmdb, season)
+                if skipped:
+                    WIN.clearProperty('BN.SkipDone')
+                last_t = t
+            if kind and auto and kind in ('intro', 'recap') and kind not in done:
+                done.add(kind)
+                WIN.setProperty('BN.SkipDone', '1')
+                if to == 'chapter':
+                    xbmc.executebuiltin('Action(ChapterOrBigStepForward)')
+                else:
+                    self.seekTime(float(to))
+                kind = None
+            if kind:
+                WIN.setProperty('BN.SkipKind', kind)
+                WIN.setProperty('BN.SkipTo', str(to))
+                WIN.setProperty('BN.SkipLabel', lab.get(kind, kind))
+                # the compact button only over the fullscreen video with no other dialog / OSD open, and only for
+                # SHOW_TIME seconds (it holds the focus, so OK must not stay bound to skip / Next for the whole segment)
+                if seen != kind:
+                    seen, seen_at = kind, time.time()
+                fresh = time.time() - seen_at <= SK.SHOW_TIME
+                if shown != kind and fresh and ADDON.getSetting('skip_button') != 'false':
+                    if xbmc.getCondVisibility(SK.COMPACT_OK):
+                        shown = kind
+                        xbmc.executebuiltin('ActivateWindow(1192)')
+                elif not fresh and xbmc.getCondVisibility('Window.IsActive(1192)'):
+                    xbmc.executebuiltin('Dialog.Close(1192)')
+            elif shown or seen or WIN.getProperty('BN.SkipKind'):
+                shown = seen = ''
+                if xbmc.getCondVisibility('Control.HasFocus(708)'):
+                    xbmc.executebuiltin('SetFocus(201)')  # 708 hides now: focus must not stay on a hidden control
+                WIN.clearProperty('BN.SkipKind')
+                if xbmc.getCondVisibility('Window.IsActive(1192)'):
+                    xbmc.executebuiltin('Dialog.Close(1192)')
+            if monitor().waitForAbort(1):
+                break
+        WIN.clearProperty('BN.SkipKind')
+        if xbmc.getCondVisibility('Window.IsActive(1192)'):
+            xbmc.executebuiltin('Dialog.Close(1192)')
 
     def ab_loop(self, gen):
         """A-B loop set in the player settings (Window property 'a,b'), bound to this video"""
@@ -1421,6 +1508,16 @@ class Monitor(xbmc.Monitor):
         super().__init__()
         self.player = player
 
+    def onSettingsChanged(self):
+        """v8: a theme / reduced-motion change (here or synced from another device) is applied at once"""
+        try:
+            from resources.lib import bnthemes
+            now = (bnthemes.norm(ADDON.getSetting('theme')), ADDON.getSetting('reduce_motion'))
+            if now != getattr(self, 'theme_seen', None):
+                self.theme_seen = now
+                bnthemes.apply(now[0], xbmc.executebuiltin, xbmc.executeJSONRPC, now[1] == 'true')
+        except Exception as e:
+            log('theme change: %s' % e, xbmc.LOGWARNING)
     def onNotification(self, sender, method, data):
         if sender == 'plugin.video.nova' and method.endswith('ai_now'):
             threading.Thread(target=self.player.ai_now, daemon=True).start()
@@ -1477,6 +1574,13 @@ def main():
             log('skin BN player: %s' % e2, xbmc.LOGWARNING)
     # 6.5.1: one line that says this service is up and which version it is (the log showed nothing after an update)
     log('service ready %s (skin patches: %d changed)' % (ADDON.getAddonInfo('version'), skin_n))
+    try:        # v8 (4יא): everyone moves to Nova Night once (they can switch back), then the chosen theme is applied
+        from resources.lib import bnthemes
+        _th = bnthemes.migrate(ADDON.getSetting, ADDON.setSetting)
+        bnthemes.apply(_th, xbmc.executebuiltin, xbmc.executeJSONRPC, ADDON.getSetting('reduce_motion') == 'true')
+        mon.theme_seen = (_th, ADDON.getSetting('reduce_motion'))
+    except Exception as e:
+        log('theme: %s' % e, xbmc.LOGWARNING)
     try:        # 6.5.1: a user switch that was cut is finished, temp files of failed writes are removed
         from resources.lib import users as _users
         if _users.store_recover(PROFILE):

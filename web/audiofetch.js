@@ -221,7 +221,7 @@
   }
   async function hlsReader(ctx, deps) {
     const f = deps.fetch || G.fetch;
-    const txt = async (u) => { const r = await f(u, {credentials: 'omit'}); if (!r.ok) throw new Error('http ' + r.status); return r.text(); };
+    const txt = async (u) => { const r = await f(u, {credentials: 'omit'}); if (!r.ok) throw Object.assign(new Error('http ' + r.status), {status: r.status}); return r.text(); };
     let url = ctx.src;
     let pl = parseM3u8(await txt(url), url);
     if (pl.master) {
@@ -372,11 +372,17 @@
     const f = deps.fetch || G.fetch;
     const url = ctx.src;
     let head;
-    try { head = await getBuf(url, {range: [0, 65535], fetch: f}); } catch (e) { return {how: 'none', why: e && e.status ? 'http' : 'cors'}; }
+    try { head = await getBuf(url, {range: [0, 65535], fetch: f}); } catch (e) { return {how: 'none', why: e && e.status ? 'http' : 'cors', status: (e && e.status) || 0}; }
     const d0 = head.buf;
-    if (d0[0] === 0x1a && d0[1] === 0x45 && d0[2] === 0xdf && d0[3] === 0xa3) return {how: 'none', why: 'mkv'};   // MKV: not done yet (subprobe twin)
     let total = 0;
     try { const cr = head.r.headers.get('content-range'); total = cr ? Number(String(cr).split('/')[1]) || 0 : 0; } catch (e) { total = 0; }
+    if (head.r.status === 200 && d0.length > 65536) return {how: 'none', why: 'norange'};     // the host ignores Range
+    if (d0[0] === 0x1a && d0[1] === 0x45 && d0[2] === 0xdf && d0[3] === 0xa3) {
+      // 7.1.4: MKV / WebM (EBML): a bigger head so Info + Tracks are usually inside it
+      let big = head;
+      try { big = await getBuf(url, {range: [0, MKV_HEAD - 1], fetch: f}); } catch (e) { big = head; }
+      return mkvReader(ctx, deps, big, total);
+    }
     // find moov: in the head, or at the offset the top-level boxes point to
     let moovBytes = null;
     let p = 0;
@@ -420,19 +426,339 @@
     };
   }
 
+  // ------------------------------------------------------------ 7.1.4: MKV / WebM - the audio track by EBML (port of
+  // aiaudio.py mkv_audio + subprobe.py): head -> Info/Tracks (SeekHead if needed) -> Cues -> cluster byte ranges ->
+  // the audio track's blocks. AAC -> ADTS (audio/aac), Opus -> Ogg (audio/ogg), MP3 -> audio/mpeg, FLAC -> audio/flac.
+  // AC-3 / E-AC-3 / DTS / TrueHD / Vorbis: Gemini does not take them (its audio list: wav, mp3, aiff, aac, ogg, flac)
+  // -> why 'codec' (the text path or the app does them).
+  const EB = {SEG: 0x18538067, SEEKHEAD: 0x114D9B74, SEEK: 0x4DBB, SEEKID: 0x53AB, SEEKPOS: 0x53AC, INFO: 0x1549A966, SCALE: 0x2AD7B1,
+    DUR: 0x4489, TRACKS: 0x1654AE6B, ENTRY: 0xAE, NUM: 0xD7, TYPE: 0x83, CODEC: 0x86, PRIV: 0x63A2, AUDIO: 0xE1, FREQ: 0xB5, CHAN: 0x9F,
+    DEF: 0x88, CUES: 0x1C53BB6B, CUEPT: 0xBB, CUETIME: 0xB3, CUEPOS: 0xB7, CUETRACK: 0xF7, CUECLU: 0xF1, CLUSTER: 0x1F43B675, TC: 0xE7,
+    SBLOCK: 0xA3, GROUP: 0xA0, BLOCK: 0xA1};
+  // an EBML element id (marker kept) or size (marker removed); null when cut
+  function vint(d, p, keep) {
+    if (p >= d.length) return null;
+    const b = d[p];
+    let len = 1, m = 0x80;
+    while (len <= 8 && !(b & m)) { len++; m >>= 1; }
+    if (len > 8 || p + len > d.length) return null;
+    let v = keep ? b : (b & (m - 1)), allOnes = (b & (m - 1)) === m - 1;
+    for (let i = 1; i < len; i++) { v = v * 256 + d[p + i]; if (d[p + i] !== 0xff) allOnes = false; }
+    return {v, len, unknown: !keep && allOnes};
+  }
+  // the children of [s, e): {id, s (data), e (data end), h (header start)}; an unknown size runs to e
+  function ebml(d, s, e) {
+    const out = [];
+    for (let p = s; p < e;) {
+      const id = vint(d, p, true); if (!id) break;
+      const sz = vint(d, p + id.len, false); if (!sz) break;
+      const ds = p + id.len + sz.len, de = sz.unknown ? e : ds + sz.v;
+      out.push({id: id.v, s: ds, e: Math.min(de, e), h: p, cut: de > e, size: sz.unknown ? -1 : sz.v});
+      if (sz.unknown) break;
+      p = de;
+    }
+    return out;
+  }
+  const uint = (d, s, e) => { let v = 0; for (let i = s; i < e; i++) v = v * 256 + d[i]; return v; };
+  const flt = (d, s, e) => { const dv = new DataView(d.buffer, d.byteOffset + s, e - s); return e - s === 4 ? dv.getFloat32(0) : e - s === 8 ? dv.getFloat64(0) : 0; };
+  const str = (d, s, e) => { let o = ''; for (let i = s; i < e && d[i]; i++) o += String.fromCharCode(d[i]); return o; };
+  const kid = (d, el, id) => ebml(d, el.s, el.e).find((x) => x.id === id);
+  function mkvTracks(d, el) {
+    const out = [];
+    for (const t of ebml(d, el.s, el.e)) {
+      if (t.id !== EB.ENTRY) continue;
+      const o = {num: 0, type: 0, codec: '', priv: null, freq: 0, chan: 0, def: true};
+      for (const c of ebml(d, t.s, t.e)) {
+        if (c.id === EB.NUM) o.num = uint(d, c.s, c.e);
+        else if (c.id === EB.TYPE) o.type = uint(d, c.s, c.e);
+        else if (c.id === EB.CODEC) o.codec = str(d, c.s, c.e);
+        else if (c.id === EB.PRIV) o.priv = d.slice(c.s, c.e);
+        else if (c.id === EB.DEF) o.def = uint(d, c.s, c.e) !== 0;
+        else if (c.id === EB.AUDIO) for (const a of ebml(d, c.s, c.e)) { if (a.id === EB.FREQ) o.freq = flt(d, a.s, a.e); else if (a.id === EB.CHAN) o.chan = uint(d, a.s, a.e); }
+      }
+      out.push(o);
+    }
+    return out;
+  }
+  const mkvKind = (codec) => (/^A_AAC/.test(codec) ? 'aac' : codec === 'A_OPUS' ? 'opus' : /^A_MPEG\/L3/.test(codec) ? 'mp3' : codec === 'A_FLAC' ? 'flac' : '');
+  function pickAudio(tracks) {
+    const au = tracks.filter((t) => t.type === 2);
+    if (!au.length) return {why: 'noaudio'};
+    const ok = au.filter((t) => mkvKind(t.codec));
+    if (!ok.length) return {why: 'codec', codec: au[0].codec};
+    return {t: ok.find((t) => t.def) || ok[0]};
+  }
+  const FREQS = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  function aacConf(t) {
+    if (t.priv && t.priv.length >= 2) return {obj: t.priv[0] >> 3, freq: ((t.priv[0] & 7) << 1) | (t.priv[1] >> 7), chan: (t.priv[1] >> 3) & 15};
+    const fi = FREQS.indexOf(Math.round(t.freq || 48000));
+    return {obj: /HE|SBR/.test(t.codec) ? 5 : 2, freq: fi < 0 ? 3 : fi, chan: t.chan || 2};
+  }
+  // the frames of one block (lacing: none / Xiph / fixed / EBML)
+  function blockFrames(d, s, e) {
+    const tn = vint(d, s, false); if (!tn) return null;
+    let p = s + tn.len;
+    const rel = ((d[p] << 8) | d[p + 1]) << 16 >> 16, flags = d[p + 2];
+    p += 3;
+    const lace = (flags >> 1) & 3, frames = [];
+    if (!lace) frames.push(d.subarray(p, e));
+    else {
+      const n = d[p++] + 1, sizes = [];
+      if (lace === 1) { for (let i = 0; i < n - 1; i++) { let sz = 0, b; do { b = d[p++]; sz += b; } while (b === 255 && p < e); sizes.push(sz); } }
+      else if (lace === 3) {
+        const f = vint(d, p, false); if (!f) return null; p += f.len; sizes.push(f.v);
+        for (let i = 1; i < n - 1; i++) { const x = vint(d, p, false); if (!x) return null; p += x.len; const half = Math.pow(2, 7 * x.len - 1) - 1; sizes.push(sizes[i - 1] + x.v - half); }
+      } else { const each = Math.floor((e - p) / n); for (let i = 0; i < n - 1; i++) sizes.push(each); }
+      let used = 0; for (const z of sizes) used += z;
+      sizes.push(e - p - used);
+      for (const z of sizes) { if (z < 0 || p + z > e) return null; frames.push(d.subarray(p, p + z)); p += z; }
+    }
+    return {track: tn.v, rel, frames};
+  }
+  // every audio block of the clusters inside buf (buf starts at file offset base): resync on the cluster id
+  function clusterBlocks(buf, track, scale) {
+    const out = [];
+    for (let p = 0; p + 4 < buf.length; p++) {
+      if (buf[p] !== 0x1f || buf[p + 1] !== 0x43 || buf[p + 2] !== 0xb6 || buf[p + 3] !== 0x75) continue;
+      const sz = vint(buf, p + 4, false); if (!sz) break;
+      const ds = p + 4 + sz.len, de = sz.unknown ? buf.length : Math.min(buf.length, ds + sz.v);
+      let tc = null;
+      for (const c of ebml(buf, ds, de)) {
+        if (c.id === EB.TC) tc = uint(buf, c.s, c.e);
+        else if (tc != null && (c.id === EB.SBLOCK || c.id === EB.GROUP)) {
+          const bl = c.id === EB.SBLOCK ? c : (ebml(buf, c.s, c.e).find((x) => x.id === EB.BLOCK));
+          if (!bl || bl.cut) continue;
+          const b = blockFrames(buf, bl.s, bl.e);
+          if (b && b.track === track) out.push({t: (tc + b.rel) * scale / 1e9, frames: b.frames});
+        }
+      }
+      if (de <= p + 4) break;
+      p = (sz.unknown ? ds : de) - 1;
+    }
+    return out;
+  }
+  // Ogg pages for Opus (RFC 7845): OpusHead, OpusTags, then the packets with 48 kHz granule positions
+  let CRC = null;
+  function oggCrc(b) {
+    if (!CRC) { CRC = new Uint32Array(256); for (let i = 0; i < 256; i++) { let r = i << 24; for (let k = 0; k < 8; k++) r = (r & 0x80000000) ? ((r << 1) ^ 0x04c11db7) : (r << 1); CRC[i] = r >>> 0; } }
+    let c = 0;
+    for (let i = 0; i < b.length; i++) c = ((c << 8) ^ CRC[((c >>> 24) ^ b[i]) & 255]) >>> 0;
+    return c >>> 0;
+  }
+  function oggPage(packets, granule, seq, type) {
+    const lace = [];
+    for (const pk of packets) { let n = pk.length; while (n >= 255) { lace.push(255); n -= 255; } lace.push(n); }
+    let body = 0; for (const pk of packets) body += pk.length;
+    const pg = new Uint8Array(27 + lace.length + body), dv = new DataView(pg.buffer);
+    pg.set([0x4f, 0x67, 0x67, 0x53, 0, type]);
+    dv.setUint32(6, granule % 4294967296, true); dv.setUint32(10, Math.floor(granule / 4294967296), true);
+    dv.setUint32(14, 0x544e4f41, true); dv.setUint32(18, seq, true);
+    pg[26] = lace.length; pg.set(lace, 27);
+    let p = 27 + lace.length; for (const pk of packets) { pg.set(pk, p); p += pk.length; }
+    dv.setUint32(22, oggCrc(pg), true);
+    return pg;
+  }
+  // the samples (48 kHz) of an Opus packet (TOC byte, RFC 6716 3.1)
+  function opusSamples(pk) {
+    if (!pk.length) return 0;
+    const c = pk[0] >> 3, fs = c < 12 ? [480, 960, 1920, 2880][c & 3] : c < 16 ? [480, 960][c & 1] : [120, 240, 480, 960][c & 3];
+    const k = pk[0] & 3, n = k === 0 ? 1 : k === 3 ? (pk[1] & 63) : 2;
+    return fs * n;
+  }
+  function opusOgg(head, frames) {
+    const tags = new Uint8Array(8 + 4 + 8 + 4); tags.set([79, 112, 117, 115, 84, 97, 103, 115, 8, 0, 0, 0, 84, 101, 108, 101, 78, 111, 118, 97, 0, 0, 0, 0]);
+    let hd = head && head.length >= 19 && str(head, 0, 8) === 'OpusHead' ? head : null;
+    if (!hd) { hd = new Uint8Array(19); hd.set([79, 112, 117, 115, 72, 101, 97, 100, 1, 2, 0x38, 1, 0x80, 0xbb, 0, 0, 0, 0, 0]); }
+    const pages = [oggPage([hd], 0, 0, 2), oggPage([tags], 0, 1, 0)];
+    let g = 0, seq = 2, cur = [], curLen = 0;
+    for (let i = 0; i < frames.length; i++) {
+      cur.push(frames[i]); curLen += frames[i].length; g += opusSamples(frames[i]);
+      if (cur.length >= 50 || curLen > 30000 || i === frames.length - 1) { pages.push(oggPage(cur, g, seq++, i === frames.length - 1 ? 4 : 0)); cur = []; curLen = 0; }
+    }
+    return concat(pages);
+  }
+  function mkvPack(t, blocks) {
+    const kind = mkvKind(t.codec), frames = [];
+    for (const b of blocks) for (const f of b.frames) frames.push(f);
+    if (kind === 'aac') { const a = aacConf(t), parts = []; for (const f of frames) parts.push(adtsHeader(f.length, a.obj, a.freq, a.chan), f); return {mime: 'audio/aac', bytes: concat(parts)}; }
+    if (kind === 'opus') return {mime: 'audio/ogg', bytes: opusOgg(t.priv, frames)};
+    if (kind === 'mp3') return {mime: 'audio/mpeg', bytes: concat(frames)};
+    if (kind === 'flac') return {mime: 'audio/flac', bytes: concat([t.priv || new Uint8Array(0)].concat(frames))};
+    return {mime: '', bytes: null};
+  }
+  const MKV_HEAD = 262144, MKV_WIN = 4194304;
+  async function mkvReader(ctx, deps, head, total) {
+    const f = deps.fetch || G.fetch, url = ctx.src;
+    let d = head.buf;
+    const top = ebml(d, 0, d.length), seg = top.find((x) => x.id === EB.SEG);
+    if (!seg) return {how: 'none', why: 'format'};
+    const segData = seg.s;
+    const kids = ebml(d, seg.s, Math.min(seg.e, d.length));
+    let info = kids.find((x) => x.id === EB.INFO && !x.cut), tracksEl = kids.find((x) => x.id === EB.TRACKS && !x.cut);
+    const seeks = {};
+    const sh = kids.find((x) => x.id === EB.SEEKHEAD && !x.cut);
+    if (sh) for (const s of ebml(d, sh.s, sh.e)) {
+      if (s.id !== EB.SEEK) continue;
+      const id = kid(d, s, EB.SEEKID), pos = kid(d, s, EB.SEEKPOS);
+      if (id && pos) seeks[uint(d, id.s, id.e)] = segData + uint(d, pos.s, pos.e);
+    }
+    // an element by the SeekHead: its header (16 bytes) then its body
+    const fetchEl = async (want) => {
+      const at = seeks[want];
+      if (at == null) return null;
+      const h = (await getBuf(url, {range: [at, at + 15], fetch: f})).buf;
+      const id = vint(h, 0, true), sz = id && vint(h, id.len, false);
+      if (!id || !sz || id.v !== want || sz.unknown || sz.v > 8388608) return null;
+      const body = (await getBuf(url, {range: [at, at + id.len + sz.len + sz.v - 1], fetch: f})).buf;
+      return {d: body, el: {id: want, s: id.len + sz.len, e: Math.min(body.length, id.len + sz.len + sz.v)}};
+    };
+    let infoD = d, tracksD = d;
+    if (!info) { const g = await fetchEl(EB.INFO); if (g) { infoD = g.d; info = g.el; } }
+    if (!tracksEl) { const g = await fetchEl(EB.TRACKS); if (g) { tracksD = g.d; tracksEl = g.el; } }
+    if (!tracksEl) return {how: 'none', why: 'format'};
+    let scale = 1000000, duration = 0;
+    if (info) for (const c of ebml(infoD, info.s, info.e)) { if (c.id === EB.SCALE) scale = uint(infoD, c.s, c.e) || scale; else if (c.id === EB.DUR) duration = flt(infoD, c.s, c.e); }
+    duration = duration * scale / 1e9;
+    const pick = pickAudio(mkvTracks(tracksD, tracksEl));
+    if (!pick.t) return {how: 'none', why: pick.why, codec: pick.codec || ''};
+    const t = pick.t;
+    // the cue points: [{t (s), pos (file offset)}], sorted, one per distinct position
+    let cues = [];
+    try {
+      let cEl = kids.find((x) => x.id === EB.CUES && !x.cut), cD = d;
+      if (!cEl) { const g = await fetchEl(EB.CUES); if (g) { cD = g.d; cEl = g.el; } }
+      if (cEl) {
+        for (const cp of ebml(cD, cEl.s, cEl.e)) {
+          if (cp.id !== EB.CUEPT) continue;
+          const ct = kid(cD, cp, EB.CUETIME), tp = kid(cD, cp, EB.CUEPOS), cl = tp && kid(cD, tp, EB.CUECLU);
+          if (ct && cl) cues.push({t: uint(cD, ct.s, ct.e) * scale / 1e9, pos: segData + uint(cD, cl.s, cl.e)});
+        }
+        cues.sort((a, b) => a.t - b.t);
+        cues = cues.filter((c, i) => !i || c.pos !== cues[i - 1].pos);
+      }
+    } catch (e) { cues = []; }
+    const firstCluster = (kids.find((x) => x.id === EB.CLUSTER) || {}).h || 0;
+    const rangeOf = (from, to) => {
+      if (cues.length) {
+        let a = 0;
+        for (let i = 0; i < cues.length; i++) if (cues[i].t <= from) a = i;
+        let b = cues.findIndex((c) => c.t > to + 1);
+        const s = cues[a].pos, e = b < 0 ? (total || s + MKV_WIN) : cues[b].pos;
+        return [s, Math.min(e, s + MKV_WIN * 4)];
+      }
+      // no cues: by the average byte rate (a little earlier), then the blocks' own times decide
+      if (!total || !duration) return [firstCluster || 0, (firstCluster || 0) + MKV_WIN];
+      const rate = total / duration, s = Math.max(firstCluster, Math.floor(from * rate) - 524288);
+      return [s, Math.min(total, Math.ceil(to * rate) + 524288)];
+    };
+    return {
+      how: 'mkv', live: false, duration, edge: () => duration, codec: t.codec,
+      async read(from, to, signal) {
+        const rg = rangeOf(from, to);
+        if (!(rg[1] > rg[0])) return null;
+        const blocks = [];
+        // in windows of 4 MB (the relay cap too)
+        for (let s = rg[0]; s < rg[1]; s += MKV_WIN) {
+          // read a little past the window so a cluster on the seam is whole
+          const e = Math.min(rg[1], s + MKV_WIN) - 1 + (s + MKV_WIN < rg[1] ? 262144 : 0);
+          const {buf} = await getBuf(url, {range: [s, e], signal, fetch: f});
+          for (const b of clusterBlocks(buf, t.num, scale)) if (!blocks.length || b.t > blocks[blocks.length - 1].t) blocks.push(b);
+          if (blocks.length && blocks[blocks.length - 1].t >= to) break;
+        }
+        const want = blocks.filter((b) => b.t >= from - 0.05 && b.t < to);
+        if (!want.length) return null;
+        const pk = mkvPack(t, want), last = want[want.length - 1];
+        return Object.assign(pk, {start: want[0].t, dur: Math.max(0.02, last.t + 0.02 - want[0].t)});
+      },
+      close() {}
+    };
+  }
+
+  // ------------------------------------------------------------ 7.1.4: the ranged relay (helper Worker /arelay) for a
+  // host with no CORS. NEVER Real-Debrid or another debrid CDN (design_rd.md: an RD link fetched from a shared Cloudflare
+  // IP = account sharing). deps.relay = async (url) -> a relay URL for it | null
+  const DEBRID = /(^|\.)(real-debrid\.com|rdeb\.io|alldebrid\.(com|fr)|debrid-link\.(com|fr)|premiumize\.me|torbox\.app|tb-cdn\.st|offcloud\.com|easydebrid\.com|debrider\.app)$/i;
+  const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } };
+  const relayable = (u) => { const h = hostOf(u); return !!h && /^https:/i.test(u) && !DEBRID.test(h) && !/\/tgstream\//.test(u); };
+  function relayFetch(f, relay) {
+    return async (u, init) => {
+      if (!relayable(u)) throw Object.assign(new Error('norelay'), {why: 'debrid'});
+      const ru = await relay(u);
+      if (!ru) throw Object.assign(new Error('norelay'), {why: 'norelay'});
+      return f(ru, init);
+    };
+  }
+
+  // the page's default relay: the helper Worker of the settings (TN.settings.helper()); one short-lived token per host
+  const relayTok = {};
+  function defaultRelay() {
+    let base = '';
+    try { const T = G.TN; base = T && T.settings && T.settings.helper ? String(T.settings.helper() || '') : ''; } catch (e) { base = ''; }
+    if (!/^https:\/\//i.test(base) || !G.fetch) return null;
+    base = base.replace(/\/+$/, '');
+    return async (u) => {
+      const h = hostOf(u);
+      if (!relayable(u)) return null;
+      let t = relayTok[h];
+      if (!t || t.exp < Date.now()) {
+        try {
+          const r = await G.fetch(base + '/arelay/reg', {method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'}, body: JSON.stringify({u})});
+          const j = r.ok ? await r.json() : null;
+          if (!j || !/^[0-9a-f]{32}$/.test(String(j.tok || ''))) return null;
+          t = relayTok[h] = {tok: j.tok, exp: Date.now() + 3 * 3600 * 1000};
+        } catch (e) { return null; }
+      }
+      return base + '/arelay/' + t.tok + '?u=' + encodeURIComponent(u);
+    };
+  }
   async function open(ctx, deps) {
-    deps = deps || {};
+    deps = Object.assign({}, deps || {});
+    if (!deps.relay && !deps.fetch && ctx && ctx.relay !== false) deps.relay = (ctx && typeof ctx.relay === 'function') ? ctx.relay : defaultRelay();
     ctx = ctx || {};
     if (ctx.kind === 'embed') return {how: 'none', why: 'embed'};
     const src = String(ctx.src || '');
     if (!src) return {how: 'none', why: 'nosrc'};
-    try {
-      if (ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src)) return await hlsReader(ctx, deps);
-      return await mp4Reader(ctx, deps);
-    } catch (e) { return {how: 'none', why: 'cors'}; }
+    if (/^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol))) return {how: 'none', why: 'mixed'};
+    const isHls = ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src);
+    const once = async (d) => {
+      try { return isHls ? await hlsReader(ctx, d) : await mp4Reader(ctx, d); }
+      catch (e) { return {how: 'none', why: e && e.status ? 'http' : 'cors', status: (e && e.status) || 0}; }
+    };
+    const first = await once(deps);
+    // 7.1.4: no CORS here -> the ranged relay of the helper Worker (never a debrid host); its reads go the same way
+    if (first.how === 'none' && first.why === 'cors' && typeof deps.relay === 'function') {
+      if (!relayable(src)) return Object.assign(first, {relay: 'debrid'});
+      const f = deps.fetch || G.fetch;
+      const viaRelay = await once(Object.assign({}, deps, {fetch: relayFetch(f, deps.relay)}));
+      if (viaRelay.how !== 'none') return Object.assign(viaRelay, {via: 'relay'});
+      return Object.assign(first, {relay: viaRelay.why});
+    }
+    return first;
+  }
+  // the code map for the player (he/en/ru): why -> {code, text, act}. act: 'text' (subtitles can still be translated),
+  // 'app' (the Kodi app / PC server reads it), 'wait' (retrying by itself), 'none'
+  const WHY = {
+    cors: {act: 'wait', he: 'השרת של הסרטון חוסם קריאה של הקול מהדפדפן. מנסה דרך מסלול עוקף…', en: 'The video server blocks reading its sound from the browser. Trying a bypass…', ru: 'Сервер видео не даёт браузеру читать звук. Пробую обходной путь…'},
+    debrid: {act: 'text', he: 'קישור Real-Debrid לא מאפשר קריאה של הקול מהדפדפן (ומסיבות אבטחת חשבון לא מעבירים אותו דרך שרת). משתמש בכתוביות טקסט אם יש, או באפליקציה.', en: 'A Real-Debrid link does not let the browser read its sound (and for account safety it is never passed through a server). Using text subtitles if any, or the app.', ru: 'Ссылка Real-Debrid не даёт браузеру читать звук (ради безопасности аккаунта её не пропускают через сервер). Беру текстовые субтитры, если есть, или приложение.'},
+    http: {act: 'wait', he: 'שרת הסרטון החזיר שגיאה (אולי הקישור פג). מנסה שוב…', en: 'The video server answered with an error (the link may have expired). Retrying…', ru: 'Сервер видео ответил ошибкой (ссылка могла устареть). Повторяю…'},
+    norange: {act: 'app', he: 'השרת של הסרטון לא תומך בקריאה חלקית - אפשר לתרגם רק באפליקציה.', en: 'The video server does not allow partial reads - only the app can do it.', ru: 'Сервер видео не поддерживает частичное чтение - только в приложении.'},
+    mixed: {act: 'app', he: 'קישור http לא מוצפן לא נקרא מתוך אתר https. נסו מקור אחר או את האפליקציה.', en: 'An unencrypted http link cannot be read from an https site. Try another source or the app.', ru: 'Незашифрованную http-ссылку нельзя читать с https-сайта. Другой источник или приложение.'},
+    codec: {act: 'text', he: 'פורמט הקול של הקובץ (למשל AC-3/DTS) לא נתמך לתמלול. מתרגם מכתוביות טקסט אם יש; אחרת - מקור אחר או האפליקציה.', en: 'The file’s sound format (e.g. AC-3/DTS) cannot be transcribed. Translating text subtitles if any; else another source or the app.', ru: 'Формат звука (например AC-3/DTS) не распознаётся. Перевожу текстовые субтитры, если есть; иначе другой источник или приложение.'},
+    encrypted: {act: 'text', he: 'הזרם מוצפן - הקול לא נקרא. מתרגם מכתוביות טקסט אם יש.', en: 'The stream is encrypted - its sound cannot be read. Translating text subtitles if any.', ru: 'Поток зашифрован - звук не читается. Перевожу текстовые субтитры, если есть.'},
+    nomoov: {act: 'app', he: 'מבנה הקובץ לא מוכר לקורא בדפדפן. נסו את האפליקציה.', en: 'The file layout is not readable in the browser. Try the app.', ru: 'Структура файла не читается в браузере. Попробуйте приложение.'},
+    format: {act: 'app', he: 'מבנה הקובץ לא מוכר לקורא בדפדפן. נסו את האפליקציה.', en: 'The file layout is not readable in the browser. Try the app.', ru: 'Структура файла не читается в браузере. Попробуйте приложение.'},
+    noaudio: {act: 'none', he: 'אין לסרטון הזה פס קול.', en: 'This video has no sound track.', ru: 'У этого видео нет звуковой дорожки.'},
+    empty: {act: 'wait', he: 'רשימת ההשמעה ריקה כרגע. מנסה שוב…', en: 'The playlist is empty right now. Retrying…', ru: 'Плейлист сейчас пуст. Повторяю…'},
+    embed: {act: 'text', he: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.', en: 'In an embedded player only the video’s own captions can be translated.', ru: 'Во встроенном плеере переводятся только субтитры самого видео.'},
+    nosrc: {act: 'wait', he: 'הסרטון עוד לא נטען. ממתין…', en: 'The video has not loaded yet. Waiting…', ru: 'Видео ещё не загружено. Жду…'},
+  };
+  // why -> {code, act, text} in the UI language (he default)
+  function explain(why, lang) {
+    const w = WHY[why] || WHY.format;
+    return {code: WHY[why] ? why : 'format', act: w.act, text: w[lang] || w.en};
   }
 
-  const AF = {open, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
+  const AF = {open, explain, WHY, relayable, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
     parseM3u8, mp4Index, coalesce};
   G.TNAudioFetch = AF;
   if (typeof module !== 'undefined' && module.exports) module.exports = AF;

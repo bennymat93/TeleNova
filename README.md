@@ -1,12 +1,50 @@
-# TeleNova 4.0
+# BN Stream / TeleNova 8.0
 
-Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one catalogue for movies and series,
-merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
+One app for movies, series, live TV and radio from **your own** sources - on the web, as an installed app (Android,
+iPhone / iPad, Mac) and in Kodi 21. Hebrew / English / Russian, right-to-left aware, one set of accounts and settings
+that syncs between every device.
 
-**Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-7.1.3.zip`, then install **NovaTV Wizard** from the repository.
+**Install in Kodi:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
+Install from zip file > `repository.telenova-8.0.0.zip`, then install **TeleNova Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
-[adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
+[adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html) · inside the app: the **?** button next to
+every title.
+
+## What is new in V8.0
+
+- **The Nova Night look** - deep-blue night with Nova gold, cards with depth and soft shadows, 3D icons that stay sharp
+  at 4K, smooth transitions, and a layout of its own for phones, tablets, computers and TVs. New app icon: **Orbit
+  Lens** (a sphere with an orbit ring).
+- **Themes** - Settings > Appearance: a theme picker with a live preview. Nova Night is the default (existing users are
+  moved to it once and can switch back), **Classic** keeps the 7.x look exactly, plus more original themes. The choice
+  syncs to every device; Kodi gets matching colour themes in the skin settings.
+- **A "?" next to every tool** - help on exactly that screen, window or settings group: topic tree, search inside help,
+  back / forward, breadcrumbs, related topics, deep links (`web/#/help/<topic>`) and a link to the full guide. Kodi
+  shows the same text from a "?" entry in every menu.
+- **Skip intro** - in series episodes, plus "skip recap" and "next episode" over the end credits.
+
+## Everything in one place (6.x - 8.0)
+
+| Area | What you get |
+| --- | --- |
+| Search | One search over the catalogue, Telegram, Real-Debrid, YouTube, your own sources, channels and radio; results grouped by source; paste any link |
+| AI search | Find a title by description, quote, actor, image, clip (link or file), audio, a similar title or a mood; every suggestion is checked against the catalogue |
+| Links | Every link scored 0-100% and marked verified / pending / hidden with the reason; the best verified one starts by itself, a failed one is replaced within seconds |
+| Real-Debrid | Cached files at full speed; the top three links are checked ahead without starting a download |
+| Torrents | magnet / torrent links from sources **you** added: Real-Debrid first, then your own engine (Torrest / TorrServer / Elementum in Kodi, TorrServer on the web), off until enabled per device, with an IP notice and an optional VPN requirement |
+| Player | Every file type (MKV, HEVC, AC3, DTS through the built-in player), keyboard and remote keys, picture in picture, skip intro, resume on every device |
+| Subtitles | Built-in, found automatically, or **AI subtitles** (Gemini + Claude, ready within 15 s, always ahead of playback, translation library in your Google Drive), manual and automatic sync |
+| Live TV and radio | Official free channels from Israel and the world with a programme guide, radio stations, your own M3U / Xtream lists |
+| Telegram | Search and play from your own channels and groups |
+| My sources | Stremio add-ons, M3U, EPG, Telegram channels, direct links, RSS, Jellyfin / Plex / Emby, files or QR - type detected, checked in depth, score and counters per source |
+| Accounts & services | Every connection on one screen; several AI keys rotate |
+| Transfer & sync | Move every setting to a new device with a 4-digit code or QR; history, favourites, resume points, settings and theme stay in sync |
+| Users & PIN | Several users, an owner code, optional personal PINs (stored as hashes only) |
+| Backup | Encrypted backup file or automatic Google Drive backup |
+| Self-repair | Hangs, broken storage and network faults are detected and fixed by themselves; System status shows the log |
+
+No DRM content is played, and TeleNova adds no sources of its own: what plays comes from the services and sources each
+user connects.
 
 ## Windows
 
@@ -15,31 +53,33 @@ It installs Kodi 21 when it is missing, downloads the build in two parts, joins 
 `build.json`, and creates a desktop shortcut. An existing `%APPDATA%\Kodi` folder is renamed to a backup
 folder, never deleted. For the Microsoft Store version of Kodi use the wizard inside Kodi instead.
 
-## Web version
+## Web version and apps
 
-[`web/`](https://bennymat93.github.io/TeleNova/web/) runs in any browser: phones, tablets, computers and TV browsers.
+[`web/`](https://bennymat93.github.io/TeleNova/web/) runs in any browser: phones, tablets, computers and TV browsers,
+and installs as an app (Add to Home Screen / Install app). The Android, iPhone / iPad and Mac apps show the live site
+in their own window with a built-in player, so every site update reaches them without reinstalling.
 
-- Layouts for small phones, phones on their side, tablets, wide desktop screens and televisions (10-foot view).
-- TV remotes and keyboards: the arrows move between items, Enter opens, Back / Escape returns.
-- Installable as an app (manifest + service worker); the shell opens without a connection.
-- Optional own TMDb key in Settings for the full movie and series catalogue with no server; without it the
-  catalogue comes from Cinemeta and the Internet Archive. Live TV: the build's own Israeli channel table + iptv-org;
-  radio: radio-browser. Since web 5.0 a connected Telegram account is also a source of films and episodes.
-- Since 4.1.2: the same users, history, favourites and search history as the Kodi build; connecting the household's
-  Telegram account (the build shows a pairing QR code) keeps the browser in the build's continuous sync. Details
-  and the verified hash of the bundled Telegram client: [`web/README.md`](web/README.md).
+- A layout per device (phone, tablet, desktop, TV 10-foot view), keyboard and remote navigation, reduced-motion and
+  high-contrast support.
+- Themes are CSS custom-property sets on `html[data-theme-pack]` (`window.TNTheme`); help is `window.TNHelp`
+  (`web/help.js`, texts in `web/data/help/he.json`, `en.json`, `ru.json` - the same texts make the topic chapters of
+  `guide.html`: `python src/qa/web/help/build_guide.py`).
+- The same users, history, favourites and search history as the Kodi build; details and the verified hash of the bundled
+  Telegram client: [`web/README.md`](web/README.md).
 
 ## Add-ons in this repository
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 7.1.3 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 7.1.3 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 7.1.3 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 8.0.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 8.0.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 8.0.0 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 7.1.3 | This repository |
+| `repository.telenova` | 8.0.0 | This repository |
 
-The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+The add-on ids are unchanged so that settings, history and favourites survive every update.
+
+# Release history
 
 ## TeleNova 7.1.1 (2026-12-03) - Real-Debrid pre-check of the top 3 links (no downloads started, torrents deleted at once)
 

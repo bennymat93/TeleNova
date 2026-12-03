@@ -194,12 +194,17 @@
         if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})};
         else {
           const AF = D.af();
-          r.reader = AF ? await AF.open(ctx) : null;
-          if (!r.reader || r.reader.how === 'none') {
-            if (!r.units.length) return fail(r, r.reader && r.reader.why === 'embed' ? 'embed' : 'cannot');
-            r.reader = null;                                 // cached only
-          }
+          r.reader = AF ? await openSound(r, AF) : null;
           r.gov = AF && AF.governor ? AF.governor(ctx.video, ctx.nativeBuf, ctx.src) : null;
+          if (!r.reader || r.reader.how === 'none') {
+            const why = (r.reader && r.reader.relay === 'debrid') ? 'debrid' : (r.reader && r.reader.why) || 'cannot';
+            r.reader = null;
+            // 7.1.4: before failing, the text path - subtitles found in any language / built-in text tracks / subsrv
+            if (await textInstead(r)) { /* translated from text */ }
+            else if (r.stopped) return snapshot();
+            else if (!r.units.length) { waitFail(r, why === 'embed' ? 'embed' : why); return snapshot(); }
+            else soundGuard(r, why);                           // cached part plays, the sound is retried for the rest
+          }
           if (r.reader && r.reader.duration && !r.duration) r.duration = r.reader.duration;
         }
       }
@@ -210,9 +215,62 @@
         G.addEventListener('offline', off); G.addEventListener('online', on);
         r.stopFns.push(() => { G.removeEventListener('offline', off); G.removeEventListener('online', on); });
       }
-      r.stopFns.push(D.every(() => tick(r), 250));
-      tick(r);
+      if (r.phase !== 'error') { r.ticking = true; r.stopFns.push(D.every(() => tick(r), 250)); tick(r); }
       return snapshot();
+    }
+    // 7.1.4: the sound reader with the page's relay (helper Worker, non-debrid hosts only), if the player gave one
+    async function openSound(r, AF) {
+      const deps = {};
+      if (typeof r.ctx.relay === 'function') deps.relay = r.ctx.relay;
+      try { return await AF.open(r.ctx, deps); } catch (e) { return {how: 'none', why: 'cors'}; }
+    }
+    async function textInstead(r) {
+      const tf = r.ctx.textFallback;
+      if (typeof tf !== 'function') return false;
+      let cues = null;
+      try { cues = await tf(); } catch (e) { cues = null; }
+      if (r.stopped || !Array.isArray(cues) || !cues.length) return false;
+      r.ctx.textCues = cues; r.text = true;
+      log(r, 'source', 'text', '');
+      return true;
+    }
+    // the specific reason (audiofetch's code map) in the UI language
+    function errOf(code) {
+      const AF = D.af();
+      if (AF && AF.WHY && AF.WHY[code]) { const x = AF.explain(code, uiLang()); return {code, text: x.text, act: x.act}; }
+      return {code, text: tx(code), act: code === 'nokey' ? 'none' : 'app'};
+    }
+    // not a final fail: the reason is shown, and the guardian keeps trying (sound again, text again) in the background
+    function waitFail(r, code) {
+      r.phase = 'error'; r.err = errOf(code); r.ready = true;
+      emitState(r, true);
+      soundGuard(r, code);
+    }
+    // 30 s, 60 s, 120 s, then every 3 min; it switches on silently (no pause, no gate) when the sound or a text opens
+    function soundGuard(r, code) {
+      if (code === 'noaudio' || code === 'embed' && !r.ctx.textFallback) return;
+      let next = D.now() + 30000, gap = 30000, busy = false;
+      const stopG = D.every(async () => {
+        if (r.stopped || busy || r.reader || D.now() < next) return;
+        if (r.text && r.phase !== 'error') { stopG(); return; }
+        busy = true;
+        try {
+          const AF = D.af();
+          const rd = AF && code !== 'embed' ? await openSound(r, AF) : null;
+          if (r.stopped) return;
+          if (rd && rd.how !== 'none') {
+            r.reader = rd;
+            if (rd.duration && !r.duration) r.duration = rd.duration;
+          } else if (!(await textInstead(r))) { gap = Math.min(180000, gap * 2); next = D.now() + gap; if (rd && rd.why && r.err && r.err.code !== rd.why && !r.units.length) { r.err = errOf(rd.why); emitState(r, true); } return; }
+          stopG();
+          r.err = null; r.phase = 'on'; r.ready = true;
+          log(r, 'source', 'resume', '');
+          if (!r.ticking) { r.ticking = true; r.stopFns.push(D.every(() => tick(r), 250)); }
+          tick(r);
+          emitState(r, true);
+        } finally { busy = false; }
+      }, 5000);
+      r.stopFns.push(stopG);
     }
     function fail(r, code) {
       r.phase = 'error'; r.err = {code, text: tx(code)}; r.ready = true;      // the player plays without AI
@@ -627,7 +685,7 @@
         model: r.model, provider: r.provider, libShare: r.allLines ? Math.round((r.libLines / r.allLines) * 100) : 0,
         k: r.K, kind: r.kind, src: r.srcLang || r.lang.src, dst: r.lang.dst, srcLang: r.srcLang, live: r.live,
         liveLead: r.live ? liveTarget(r) : 0, msg: r.msg, err: r.err, recover: r.recover.slice(), miss: r.miss, track: r.w ? r.w.track : null,
-        readyWhy: r.readyWhy || '', tier: r.tier, free: r.free};
+        readyWhy: r.readyWhy || '', tier: r.tier, free: r.free, kindText: !!r.text, via: (r.reader && r.reader.via) || ''};
     }
     let lastSig = '';
     function emitState(r, force) {
@@ -683,6 +741,13 @@
       _stats: stats,
       create,
       _clipTimes: clipTimes,
+      // 7.1.4: the player's error strings: code -> {text, act} in he/en/ru (audiofetch why codes + the engine's own)
+      codes(lang) {
+        const out = {}, AF = D.af(), L = lang || uiLang();
+        for (const k of ['nokey', 'cannot', 'embed', 'noear']) out[k] = {text: (TX[L] || TX.en)[k], act: k === 'nokey' ? 'none' : k === 'noear' ? 'wait' : 'app'};
+        if (AF && AF.WHY) for (const k of Object.keys(AF.WHY)) { const x = AF.explain(k, L); out[k] = {text: x.text, act: x.act}; }
+        return out;
+      },
     };
     return E;
   }

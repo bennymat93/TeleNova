@@ -579,6 +579,7 @@ function page(key, title, opts) {
   view.innerHTML = `<div class="pagehead${opts.solo === false ? '' : ' solo'}"><a class="backbtn" href="${esc(back)}" aria-label="${esc(N('core_back'))}">${icon('back')}<span>${esc(N('core_back'))}</span></a>` +
                    `<h1 dir="auto">${esc(text)}</h1><div class="pageacts"></div></div>`;
   if (opts.actions) { const box = view.querySelector('.pageacts'); [].concat(opts.actions).forEach((a) => a && box.append(a)); view.firstChild.classList.remove('solo'); }
+  if (key) { const hb = helpBtn('page_' + key), h1 = view.querySelector('.pagehead h1'); if (hb && h1) h1.after(hb); }   // v8: "?" beside every screen title
   setTitle(text);
   return view.firstChild;
 }
@@ -675,7 +676,7 @@ function row(title, opts) {
   h.className = 'rowh';
   h.innerHTML = `<span class="rowt" dir="auto">${esc(title)}${opts.count != null ? ` <small>${esc(opts.count)}</small>` : ''}</span>` +
     (more ? `<a class="more" href="${esc(more)}">${esc(N('core_see_all'))}${icon('next')}</a>` : '') +
-    `<span class="rownav" aria-hidden="true"><button type="button" tabindex="-1">${icon('back')}</button><button type="button" tabindex="-1">${icon('next')}</button></span>`;
+    `<span class="rownav" aria-hidden="true"><button type="button" tabindex="-1" aria-label="${esc(N('rownav_prev'))}">${icon('back')}</button><button type="button" tabindex="-1" aria-label="${esc(N('rownav_next'))}">${icon('next')}</button></span>`;
   const sc = document.createElement('div');
   sc.className = 'row';
   sc.setAttribute('role', 'list');
@@ -842,6 +843,7 @@ function modal(html, opts) {
     sheetOpener = a && a !== document.body ? a : null;
     modalEl.hidden = false;
     HTML.classList.add('locked');
+    try { if (matchMedia('(pointer:coarse)').matches) lockScroll(); } catch (e) {}
     try { history.pushState({i: hIdx, sheet: ++sheetSeq}, ''); } catch (e) {}
     emit('sheet', true);
   }
@@ -858,6 +860,7 @@ function closeModal(fromHistory) {
   modalEl.hidden = true;
   sheetOpen = false;
   HTML.classList.remove('locked', 'immersive');
+  unlockScroll();
   if (!was) return;
   const op = sheetOpener;
   sheetOpener = null;
@@ -2002,7 +2005,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-7.1.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-8.0.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2026,6 +2029,12 @@ async function pageTitle(arg, ctx) {
                                       include_video_language: `${cfg.lang},en,null`});
   } catch (e) {
     if (!ctx.current()) return;
+    // v8 (AUDIT S1#1): no TMDb key -> the key-less Cinemeta meta (TMDb id -> IMDb id through Wikidata), with episodes
+    if (errKind(e) === 'need-key') {
+      const cm = await cineTitle(type, id).catch(() => null);
+      if (!ctx.current()) return;
+      if (cm) { sk.remove(); drawCineTitle(type, id, cm, head); return; }
+    }
     sk.remove();
     state(null, {kind: errKind(e), title: e && e.status === 404 ? t('none') : undefined});
     return;
@@ -2047,13 +2056,14 @@ async function pageTitle(arg, ctx) {
     else { const rs = (d.content_ratings.results || []); const r = rs.find((x) => x.iso_3166_1 === 'IL') || rs.find((x) => x.iso_3166_1 === 'US'); cert = (r && r.rating) || ''; }
   } catch (e) {}
   const genres = (d.genres || []).map((g) => g.name).slice(0, 3).join(', ');
-  const meta = [year, mins ? mins + ' ' + N('core_min') : '', type === 'tv' && d.number_of_seasons ? N('title_seasons_n', d.number_of_seasons) : '', cert, d.vote_average ? '★ ' + Number(d.vote_average).toFixed(1) : '', genres];
+  const meta = [year, mins ? mins + ' ' + N('core_min') : '', type === 'tv' && d.number_of_seasons ? N('title_seasons_n', d.number_of_seasons) : '', cert, genres];
   head.querySelector('h1').textContent = title;
   setTitle(title);
   if (poster) store.setArt(kind, id, poster);
   const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
   const acts = h.acts;
   acts.id = 'acts';
+  addGem(h, d.vote_average, d.vote_count);
   view.append(h);
   const entry = {key: type + ':' + id, label: title, thumb: poster, plot: d.overview || '', fanart: d.backdrop_path ? IMG + 'w1280' + d.backdrop_path : ''};
   if (tr) { const tb = labelButton('btn ghost', 'play', t('trailer'), () => { openTrailer(tr.key, title); noteHistory(entry); }); tb.setAttribute('data-trailer', ''); acts.append(tb); }
@@ -2092,6 +2102,154 @@ async function pageTitle(arg, ctx) {
     `<a class="btn ghost" target="_blank" rel="noopener" href="https://www.themoviedb.org/${type}/${esc(id)}">TMDb</a>` +
     (d.imdb_id && /^tt\d+$/.test(d.imdb_id) ? `<a class="btn ghost" target="_blank" rel="noopener" href="https://www.imdb.com/title/${esc(d.imdb_id)}/">IMDb</a>` : '') + '</div>';
   view.append(sec);
+}
+
+// ---------------------------------------------------------------- v8 "Nova Night": rating gem (icon B motif) + key-less title
+I18N.add({
+  he: {gem_label: 'דירוג %s מתוך 10', gem_votes: '%s דירוגים', gem_few: 'מעט דירוגים', gem_none: 'אין דירוג', ep_nosyn: 'עדיין אין תקציר לפרק זה', ep_n: 'פרק %s', syn_more: 'עוד', syn_less: 'פחות', s_themepack: 'ערכת נושא', s_themepack_txt: 'בחרו מראה. השינוי נשמר ומסתנכרן בין המכשירים.', gem_tier: 'דירוג', cine_src: 'מידע מ-Cinemeta (בלי מפתח TMDb)', rownav_prev: 'הקודם', rownav_next: 'הבא', set_autoskip: 'דילוג אוטומטי על הפתיח', set_autoskip_txt: 'מדלג לבד על פתיח שזוהה בוודאות (פרק בקובץ, או אחרי שדילגתם פעמיים באותה עונה)'},
+  en: {gem_label: 'Rating %s out of 10', gem_votes: '%s ratings', gem_few: 'Few ratings', gem_none: 'No rating', ep_nosyn: 'No synopsis for this episode yet', ep_n: 'Episode %s', syn_more: 'More', syn_less: 'Less', s_themepack: 'Theme', s_themepack_txt: 'Pick a look. It is saved and synced across your devices.', gem_tier: 'Rating', cine_src: 'Info from Cinemeta (no TMDb key)', rownav_prev: 'Previous', rownav_next: 'Next', set_autoskip: 'Skip intros automatically', set_autoskip_txt: 'Skips an intro found for sure (a chapter in the file, or after you skipped twice in the same season)'},
+  ru: {gem_label: 'Рейтинг %s из 10', gem_votes: '%s оценок', gem_few: 'Мало оценок', gem_none: 'Нет рейтинга', ep_nosyn: 'Описания этой серии пока нет', ep_n: 'Серия %s', syn_more: 'Ещё', syn_less: 'Свернуть', s_themepack: 'Тема оформления', s_themepack_txt: 'Выберите оформление. Оно сохраняется и синхронизируется между устройствами.', gem_tier: 'Рейтинг', cine_src: 'Данные Cinemeta (без ключа TMDb)', rownav_prev: 'Назад', rownav_next: 'Вперёд', set_autoskip: 'Пропускать заставку автоматически', set_autoskip_txt: 'Пропускает заставку, найденную наверняка (глава в файле или после двух ваших пропусков в одном сезоне)'}
+});
+// TNHelp.button(topic) when help.js offers it (one line per tool / screen / group); nothing otherwise
+function helpBtn(topic, into) {
+  try { if (window.TNHelp && typeof TNHelp.button === 'function') { const b = TNHelp.button(topic); if (b && into) into.append(b); return b || null; } } catch (e) {}
+  return null;
+}
+const fmtVotes = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n); };
+function gemTier(s) { return !(s > 0) ? 'none' : s < 5 ? 'copper' : s < 6.5 ? 'amber' : s < 7.5 ? 'jade' : s < 8.5 ? 'teal' : 'nova'; }
+// ratingGem(score, votes, size) -> SVG string. Icon B "Orbit Lens": a lit sphere (the gem face) inside a tilted orbit
+// ring that carries the score arc. Colours come from tokens (--gem-*), the tier from data-tier. Size 28 = arc + number.
+let gemSeq = 0;
+function ratingGem(score, votes, size) {
+  score = Number(score) || 0; votes = Number(votes) || 0; size = size || 56;
+  const tier = gemTier(score), id = 'g' + (++gemSeq), few = score > 0 && votes > 0 && votes < 50;
+  const C = 2 * Math.PI * 42, len = score > 0 ? Math.max(0, Math.min(1, score / 10)) * C : 0;
+  const lab = score > 0 ? N('gem_label', score.toFixed(1)) + (votes ? ', ' + N('gem_votes', fmtVotes(votes)) : '') : N('gem_none');
+  const face = size > 28 ? `<radialGradient id="${id}f" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="var(--gem-l)"/><stop offset=".55" stop-color="var(--gem-m)"/><stop offset="1" stop-color="var(--gem-d)"/></radialGradient>` : '';
+  return `<span class="gem s${size > 28 ? (size >= 72 ? 'l' : 'm') : 's'}" data-tier="${tier}" role="img" aria-label="${esc(lab)}" style="--gem-size:${size}px;--gem-len:${len.toFixed(1)};--gem-c:${C.toFixed(1)}">` +
+    `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>${face}</defs>` +
+    `<circle class="gem-bezel" cx="50" cy="50" r="48"/><circle class="gem-track" cx="50" cy="50" r="42"/>` +
+    `<circle class="gem-arc${few ? ' few' : ''}" cx="50" cy="50" r="42" transform="rotate(-90 50 50)"/>` +
+    (size > 28 ? `<ellipse class="gem-orbit back" cx="50" cy="50" rx="38" ry="12" transform="rotate(-20 50 50)"/><circle class="gem-face" cx="50" cy="50" r="27" fill="url(#${id}f)"/>` +
+      `<ellipse class="gem-spec" cx="41" cy="38" rx="10" ry="6" transform="rotate(-25 41 38)"/><path class="gem-orbit front" d="M14 63 A38 12 -20 0 0 86 37" transform="rotate(0 50 50)"/>` : '') +
+    `<text x="50" y="50" class="gem-n" text-anchor="middle" dominant-baseline="central">${score > 0 ? score.toFixed(1) : '—'}</text></svg>` +
+    (size >= 56 ? `<small class="gem-v">${esc(score > 0 ? (few ? N('gem_few') : votes ? N('gem_votes', fmtVotes(votes)) : '') : N('gem_none'))}</small>` : '') + '</span>';
+}
+function addGem(h, score, votes) {
+  const m = h.querySelector('.hmeta');
+  if (!m) return;
+  const w = document.createElement('div');
+  w.className = 'gemrow';
+  w.innerHTML = ratingGem(score, votes, isTvShell() ? 96 : shellName === 'phone' ? 56 : 72);
+  m.parentNode.insertBefore(w, m.nextSibling);
+}
+// key-less title: TMDb id -> IMDb id (Wikidata P4947 film / P4983 series, CORS-open, cached) -> Cinemeta meta
+const CINE_BASE = 'https://v3-cinemeta.strem.io';
+async function tmdbToImdb(type, id) {
+  const k = 'imdbmap', map = get(k, {}) || {}, mk = type + ':' + id;
+  if (map[mk]) return map[mk];
+  const W = 'https://www.wikidata.org/w/api.php?format=json&origin=*&';
+  const s = await fetch(W + 'action=query&list=search&srsearch=' + encodeURIComponent('haswbstatement:' + (type === 'tv' ? 'P4983' : 'P4947') + '=' + id)).then((r) => r.json());
+  const q = s && s.query && s.query.search && s.query.search[0] && s.query.search[0].title;
+  if (!q || !/^Q\d+$/.test(q)) return '';
+  const c = await fetch(W + 'action=wbgetclaims&property=P345&entity=' + q).then((r) => r.json());
+  const v = c && c.claims && c.claims.P345 && c.claims.P345[0] && c.claims.P345[0].mainsnak.datavalue.value;
+  if (!/^tt\d+$/.test(v || '')) return '';
+  map[mk] = v;
+  try { put(k, map); } catch (e) {}
+  return v;
+}
+async function cineTitle(type, id) {
+  const tt = await tmdbToImdb(type, id);
+  if (!tt) return null;
+  const r = await fetch(`${CINE_BASE}/meta/${type === 'tv' ? 'series' : 'movie'}/${tt}.json`);
+  if (!r.ok) return null;
+  const j = await r.json();
+  return j && j.meta && j.meta.name ? j.meta : null;
+}
+// localised runtime ("175 min" -> "175 דק'") and genres through the catalogue's i18n where it has them
+function cineRuntime(s) { const m = /(\d+)/.exec(String(s || '')); return m ? m[1] + ' ' + N('core_min') : ''; }
+function synBlock(text, cls) {
+  const p = document.createElement('div');
+  p.className = 'syn ' + (cls || '');
+  const tx = document.createElement('p');
+  tx.dir = 'auto';
+  tx.className = 'syn-t' + (text ? '' : ' muted');
+  tx.textContent = text || N('ep_nosyn');
+  p.append(tx);
+  if (text && text.length > 120) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'syn-more'; b.textContent = N('syn_more'); b.setAttribute('aria-expanded', 'false');
+    b.onclick = () => { const o = p.classList.toggle('open'); b.textContent = N(o ? 'syn_less' : 'syn_more'); b.setAttribute('aria-expanded', String(o)); };
+    p.append(b);
+  }
+  return p;
+}
+function drawCineTitle(type, id, m, head) {
+  const title = m.name || '', year = String(m.releaseInfo || m.year || '').slice(0, 4);
+  head.querySelector('h1').textContent = title;
+  setTitle(title);
+  const score = parseFloat(m.imdbRating) || 0;
+  const genres = (m.genres || m.genre || []).slice(0, 2).map((g) => { try { const k = 'g_' + String(g).toLowerCase().replace(/[^a-z]/g, ''); const x = N(k); return x && x !== k ? x : g; } catch (e) { return g; } });
+  const h = hero({title, meta: [year, cineRuntime(m.runtime), m.certification || ''].concat(genres), text: m.description || '', backdrop: m.background || '', poster: m.poster || ''});
+  addGem(h, score, 0);
+  view.append(h);
+  const acts = h.acts;
+  acts.id = 'acts';
+  runHooks('title', acts, {type, id: String(id), title, detail: {id: Number(id), imdb_id: m.imdb_id || m.id, title, name: title, overview: m.description || '', release_date: year, first_air_date: year}, poster: m.poster || ''});
+  const first = acts.querySelector('[data-autofocus]') || acts.querySelector('.btn');
+  if (first) { first.classList.remove('ghost'); first.setAttribute('data-autofocus', ''); }
+  if (m.description) view.append(synBlock(m.description, 'plotfull'));
+  const note = document.createElement('p'); note.className = 'hint'; note.textContent = N('cine_src'); view.append(note);
+  if (type === 'tv') drawCineEpisodes(m);
+  const cast = (m.cast || []).slice(0, 20);
+  if (cast.length) { const sc = row(N('title_cast'), {shape: 'square'}); cast.forEach((c) => sc.append(card('', c, '', null, 'square cover round', '', {href: '#/search/' + encodeURIComponent(c), key: 'p:' + c}))); }
+}
+// per-episode synopsis (DESIGN 9.7): season chips + episode rows, synopsis always shown (2 lines + "more")
+function drawCineEpisodes(m) {
+  const eps = (m.videos || []).filter((v) => v.season > 0);
+  if (!eps.length) return;
+  const seasons = Array.from(new Set(eps.map((v) => v.season))).sort((a, b) => a - b);
+  const sec = document.createElement('section');
+  sec.className = 'eps';
+  const hd = document.createElement('h2'); hd.textContent = N('title_seasons'); sec.append(hd); helpBtn('episodes', hd);
+  const chips = document.createElement('div'); chips.className = 'chips eps-seasons'; chips.setAttribute('role', 'tablist');
+  const list = document.createElement('div'); list.className = 'eplist';
+  const draw = (s) => {
+    chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.s === String(s))));
+    list.replaceChildren();
+    eps.filter((v) => v.season === s).sort((a, b) => (a.episode || a.number) - (b.episode || b.number)).forEach((v) => {
+      const r = document.createElement('article');
+      r.className = 'eprow';
+      const n = v.episode || v.number, future = v.released && Date.parse(v.released) > Date.now();
+      r.innerHTML = `<div class="ep-still">${v.thumbnail ? `<img alt="" loading="lazy" decoding="async" src="${esc(v.thumbnail)}">` : ''}</div>` +
+        `<div class="ep-body"><div class="ep-hd"><span class="ep-n">${esc(N('ep_n', n))}</span><b class="ep-t" dir="auto">${esc(v.name || v.title || '')}</b>${parseFloat(v.rating) > 0 ? ratingGem(parseFloat(v.rating), 0, 28) : ''}</div>` +
+        `<div class="ep-meta">${v.released ? `<span class="pill${future ? ' muted' : ''}">${esc(new Date(v.released).toLocaleDateString(cfg.lang === 'he' ? 'he-IL' : cfg.lang))}</span>` : ''}</div></div>`;
+      const im = r.querySelector('.ep-still img');   // CSP blocks inline onerror: a broken still is removed here
+      if (im) im.addEventListener('error', () => im.remove(), {once: true});
+      r.querySelector('.ep-body').append(synBlock(v.overview || v.description || '', ''));
+      list.append(r);
+    });
+  };
+  seasons.forEach((s) => { const b = button('chip', N('title_season_n', s), () => draw(s)); b.dataset.s = String(s); b.setAttribute('role', 'tab'); chips.append(b); });
+  sec.append(chips, list);
+  view.append(sec);
+  draw(seasons[0]);
+}
+// iOS Safari ignores overflow:hidden for touch scrolling: fix the body in place while a sheet is open (AUDIT S2#9)
+let lockY = -1;
+function lockScroll() {
+  if (lockY >= 0) return;
+  lockY = window.pageYOffset || 0;
+  const b = document.body.style;
+  b.position = 'fixed'; b.top = -lockY + 'px'; b.insetInlineStart = '0'; b.width = '100%';
+}
+function unlockScroll() {
+  if (lockY < 0) return;
+  const y = lockY, b = document.body.style;
+  lockY = -1;
+  b.position = ''; b.top = ''; b.insetInlineStart = ''; b.width = '';
+  try { window.scrollTo({top: y, left: 0, behavior: 'instant'}); } catch (e) { window.scrollTo(0, y); }
 }
 
 // ---------------------------------------------------------------- Telegram (tg.js is loaded only when the viewer connects, or was connected)
@@ -2363,7 +2521,17 @@ function pageSettings(arg) {
     return;
   }
   if (tab === 'general') {
+    // v8: the theme pack picker (TNTheme, themes.js) - every theme with a live preview
+    if (window.TNTheme && typeof TNTheme.mountPicker === 'function') {
+      const tl = list(N('s_themepack'));
+      note(N('s_themepack_txt'));
+      const box = document.createElement('div');
+      box.className = 'themepick';
+      tl.append(box);
+      try { TNTheme.mountPicker(box); } catch (e) { box.remove(); }
+    }
     const l = list(N('set_general'));
+    helpBtn('settings_general', l.previousElementSibling);
     l.append(setRow(t('s_lang'), '', seg([['he', 'עברית'], ['en', 'English'], ['ru', 'Русский']], cfg.lang, (v) => { cfg.lang = v; put('cfg', cfg); applyCfg(); shell(); emit('settings', 'lang'); route(true); saved(); }, t('s_lang'))));
     l.append(setRow(t('s_theme'), '', seg([['auto', t('t_auto')], ['dark', t('t_dark')], ['light', t('t_light')]], cfg.theme, (v) => setCfg('theme', v), t('s_theme'))));
     l.append(setRow(N('set_zoom'), N('set_zoom_txt'), zoomControl()));
@@ -2403,6 +2571,12 @@ function pageSettings(arg) {
     l.append(setRow(t('s_live'), '', selectBox(Object.entries(t('lists')), cfg.live, (v) => setCfg('live', v), t('s_live'))));
     l.append(setRow(t('s_radio'), '', selectBox(Object.entries(t('countries')), cfg.radio, (v) => setCfg('radio', v), t('s_radio'))));
     l.append(setRow(t('s_family'), t('s_family_txt'), null));
+    {   // v8 (4יג): auto skip intro (web/skipintro.js reads cfg auto_skip_intro)
+      const sw = document.createElement('input');
+      sw.type = 'checkbox'; sw.className = 'switch'; sw.setAttribute('role', 'switch'); sw.checked = cfg.auto_skip_intro === true; sw.setAttribute('aria-label', N('set_autoskip'));
+      sw.onchange = () => setCfg('auto_skip_intro', sw.checked);
+      l.append(setRow(N('set_autoskip'), N('set_autoskip_txt'), sw, true));
+    }
     provider('subs').catch(() => {});      // (6.5.1: subs.js puts its settings block under this tab - make sure it is loaded)
   } else if (tab === 'accounts') {
     const me = store.live().find((u) => u.id === store.current());
@@ -2914,7 +3088,12 @@ const TN = Object.freeze({
   // texts
   i18n: I18N, t: N, lang: () => cfg.lang, rtl: () => cfg.lang === 'he', locale, fmtNum, fmtDate, fmtTime,
   // storage: per browser (bn_ prefix, JSON); the user's synced lists are in store
-  get, put(k, v) { put(k, v); syncPoke(k); }, drop(k) { drop(k); syncPoke(k); }, store, SyncDoc: SD, WebSync: WS,
+  get, put(k, v) {
+    put(k, v);
+    // v8: a theme pack written here (picker or a sync pull in this tab) is shown at once; it is a choice now, not the seed
+    if (k === 'theme_pack') { drop('theme_pack_seeded'); try { if (self.TNTheme && TNTheme.sync) TNTheme.sync(); } catch (e) {} }
+    syncPoke(k);
+  }, drop(k) { drop(k); syncPoke(k); }, store, SyncDoc: SD, WebSync: WS,
   // settings: this browser's (cfg) and the account's synced ones (read only here)
   settings: Object.freeze({
     get: (k, d) => (k in cfg ? cfg[k] : d),
@@ -2988,6 +3167,8 @@ function applyCfg() {
     const own = /light/.test(meta.getAttribute('media') || '') ? '#f4f5f8' : '#0b0d12';
     meta.setAttribute('content', cfg.theme === 'auto' ? own : light ? '#f4f5f8' : '#0b0d12');
   }
+  // v8: a theme pack owns the browser chrome colour (theme.js apply sets it from the pack's --bg)
+  try { if (self.TNTheme && TNTheme.current() !== 'classic') TNTheme.apply(TNTheme.current(), {instant: true}); } catch (e) {}
 }
 const navLabel = (k) => (k === '' ? N('nav_home') : k === 'hub' ? N('nav_search') : k === 'menu' ? N('nav_more') : k === 'mine' ? N('nav_mine') : N('m_' + k));
 function drawMe() {
@@ -3112,7 +3293,14 @@ function afterRender() {
       const a = document.activeElement;
       if (a && a !== document.body && view.contains(a)) return true;       // the page already put the focus somewhere
       const el = firstTarget();
-      if (!el) return false;
+      if (!el) {
+        if (!last) return false;
+        // AUDIT S1#2: an empty page never leaves the focus on <body> - the page heading takes it
+        const h = view.querySelector('h1') || view;
+        if (h !== view && !h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+        focusEl(h, true);
+        return true;
+      }
       focusEl(el);
       return true;
     }, 4000);

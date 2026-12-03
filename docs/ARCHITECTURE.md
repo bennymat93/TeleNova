@@ -277,6 +277,8 @@ and the registry `MODULES` (24 lazy modules, `loadModule`, `registerPage`, `regi
 
 `sw.js`: cache `bn-web-<WEB_VERSION>`, precache lists `SHELL` and `MODULES`, the `/tgstream/` Range proxy.
 
+**Help (V8.0, `web/help.js`).** `window.TNHelp`: `button(topicId, {label})` makes the themed "?" placed next to the title of every tool / screen / window / settings group; `open(topicId)` shows the viewer (a sheet on phones, a side panel on tablets and computers, a full-screen focusable panel on TV) with a topic tree, search, back / forward, breadcrumbs, related topics and a link to `guide.html#t-<topic>`; `topics()` lists the 42 topic ids. Deep link `#/help/<topic>`; `#/help/s=` / `q=` still open the 6.x guide (`data/help/guide.json`, `trouble.json`). Texts: `web/data/help/he.json`, `en.json`, `ru.json`; the same Hebrew text makes the topic chapters of `guide.html` (`src/qa/web/help/build_guide.py`) and Kodi's "?" text viewer (`src/qa/web/help/KODI_HOOKS.md`). The viewer's CSS uses theme tokens only, so every theme pack (`TNTheme`) styles it.
+
 ## 4. Data files and settings
 
 Profile folder of the hub = `userdata/addon_data/plugin.video.nova/`; of the engine = `.../plugin.video.telescope/`.
@@ -350,6 +352,7 @@ All under `src/qa/`. "Offline" = no Kodi, no account.
 | skin, profiles | `t_skinxml.py`, `skin_expr_check.py`, `t_profiles.py` | `t_view_live.py`, `shots.py`, `inspect_skin.py` |
 | build, site | `addonsdb.py`, `sitecheck.py` | `final_checks.py`, `wizard_test.py`, `release_check.ps1`, `android_qa.ps1` |
 | web: sync, sealed format, store, texts, SW cache | `web/run_web_tests.py` (runs `gen_fixtures.py`, `t_web.js`, `check_repack.py`, `t_store.js`, `t_mixed.py`, `t_texts.js`, static checks) | - |
+| web: help (V8.0) | `web/t_help.js` (topics complete in he / en / ru, search, navigation, tokens-only CSS, Kodi map), `web/help/build_guide.py --check` | - |
 | web: other modules | `web/t_matcher.js`, `t_sources.js`, `t_srt.js`, `t_tgsearch.js`, `t_player.js`, `t_player_dom*.js`, `t_live.js`, `t_content.js`, `t_playback.js` - run one by one, not called by `run_web_tests.py` | - |
 | helper Worker | `worker/test.mjs` | - |
 

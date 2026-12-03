@@ -175,3 +175,9 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
 .pl-line.pl-sync{display:grid;grid-template-columns:auto auto minmax(3.5em,1fr) auto auto;gap:6px;align-items:center}
 .pl-line.pl-sync>b{grid-column:1/-1}.pl-line.pl-sync>.pl-chip{padding:4px 8px;min-width:40px;white-space:nowrap}
 .pl-line.pl-sync>.pl-chip:last-child{grid-column:1/-1;justify-self:center}.pl-line.pl-sync>.pl-val{min-width:0;white-space:nowrap}
+/* V8 (4יג) Skip intro / recap / next episode - tokens only */
+.pl-skip{position:absolute;inset-inline-end:clamp(16px,4vw,64px);bottom:clamp(96px,14vh,180px);z-index:6;min-height:48px;padding:10px 22px;border-radius:var(--r-pill,999px);border:1px solid var(--line-strong,rgba(255,255,255,.35));background:var(--surface-glass,rgba(16,18,28,.72));color:var(--pl-skip-fg,#fff);font-family:inherit;font-weight:600;font-size:clamp(15px,1.4vw,22px);line-height:1.2;box-shadow:var(--shadow-2,0 8px 24px rgba(0,0,0,.45));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;transform:translateY(8px);transition:opacity var(--dur-2,.2s) var(--ease-out,ease-out),transform var(--dur-2,.2s) var(--ease-out,ease-out);cursor:pointer}
+.pl-skip.on{opacity:1;transform:none}
+.pl-skip:hover{background:var(--accent,#4da3ff);color:var(--on-accent,#000)}
+.pl-skip:focus-visible{outline:3px solid var(--accent,#4da3ff);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.pl-skip{transition:none;transform:none}}

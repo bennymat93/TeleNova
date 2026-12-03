@@ -108,6 +108,11 @@ export async function handle(request, env) {
     if (!/^https:\/\/[a-z0-9.-]+$/i.test(at) || !/^[\w-]{20,80}$/.test(tok)) return new Response(JSON.stringify({error: 'not_set'}), {status: 404, headers: h});
     return new Response(JSON.stringify({url: at, token: tok}), {headers: h});
   }
+  // 7.1.4: the ranged AUDIO relay for the AI subtitles (web/audiofetch.js), for a video host that sends no CORS.
+  // POST /arelay/reg {u} -> {tok}: the page registers the host of what it plays now (3 h). GET /arelay/<tok>?u=<url>
+  // with Range (at most 4 MB per request, 90 requests a minute per IP): only that host, https, never a debrid host
+  // (design_rd.md: RD links never pass through this shared IP), never an IP literal / local name.
+  if (url.pathname === '/arelay/reg' || url.pathname.startsWith('/arelay/')) return arelay(request, env, url, origin, okOrigins);
   // the drop box of a setup hand-over: POST /drop (sealed bytes, at most 3 MB) -> {id}; GET /drop/<id> -> the bytes,
   // once. 15 minutes at most. Ids are 128 random bits; the contents are sealed on the device.
   if (url.pathname === '/drop' || url.pathname.startsWith('/drop/')) {
@@ -412,6 +417,64 @@ async function xferRoute(request, env, url, origin, okOrigins) {
     }
   }
   return fail(405, 'method', origin, okOrigins);
+}
+
+export const DEBRID_HOSTS = /(^|\.)(real-debrid\.com|rdeb\.io|alldebrid\.(com|fr)|debrid-link\.(com|fr)|premiumize\.me|torbox\.app|tb-cdn\.st|offcloud\.com|easydebrid\.com|debrider\.app)$/i;
+const AR = {MAX: 4 * 1024 * 1024, PER_MIN: 90, TTL: 3 * 3600};
+const arRate = new Map();
+export function relayTarget(raw, host) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
+  if (DEBRID_HOSTS.test(h) || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.') || /(^|\.)(localhost|local|internal|lan|home)$/.test(h)) return null;
+  if (host && h !== host) return null;
+  return u;
+}
+async function arelay(request, env, url, origin, okOrigins) {
+  if (!env.DROP) return fail(503, 'store', origin, okOrigins);
+  const ip = request.headers.get('cf-connecting-ip') || 'x', minute = Math.floor(Date.now() / 60000);
+  const rk = ip + ':' + minute, cnt = (arRate.get(rk) || 0) + 1;
+  arRate.set(rk, cnt);
+  if (arRate.size > 5000) arRate.clear();
+  if (cnt > AR.PER_MIN) return fail(429, 'rate', origin, okOrigins);
+  if (url.pathname === '/arelay/reg') {
+    if (request.method !== 'POST') return fail(405, 'method', origin, okOrigins);
+    let b = null;
+    try { b = JSON.parse(await request.text()); } catch (e) { b = null; }
+    const t = b && relayTarget(String(b.u || ''), '');
+    if (!t) return fail(400, 'target', origin, okOrigins);
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    const tok = Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
+    await env.DROP.put('ar:' + tok, t.hostname.toLowerCase(), {expirationTtl: AR.TTL});
+    const h = cors(origin, okOrigins); h.set('content-type', 'application/json'); h.set('cache-control', 'no-store');
+    return new Response(JSON.stringify({tok}), {headers: h});
+  }
+  const m = /^\/arelay\/([0-9a-f]{32})$/.exec(url.pathname);
+  if (!m || request.method !== 'GET') return fail(404, 'none', origin, okOrigins);
+  const host = await env.DROP.get('ar:' + m[1]);
+  if (!host) return fail(403, 'token', origin, okOrigins);
+  let target = relayTarget(url.searchParams.get('u') || '', host);
+  if (!target) return fail(403, 'target', origin, okOrigins);
+  const rg = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('range') || '');
+  if (!rg || Number(rg[2]) < Number(rg[1]) || Number(rg[2]) - Number(rg[1]) + 1 > AR.MAX) return fail(416, 'range', origin, okOrigins);
+  let r = null;
+  for (let hop = 0; hop < 4; hop++) {
+    r = await fetch(target.toString(), {headers: {Range: rg[0], 'user-agent': 'Mozilla/5.0'}, redirect: 'manual'});
+    if (r.status < 300 || r.status >= 400) break;
+    // a redirect: only to the same rules (a redirect to a debrid host / a private name is refused)
+    const next = relayTarget(new URL(r.headers.get('location') || '', target).toString(), '');
+    if (!next) return fail(403, 'redirect', origin, okOrigins);
+    target = next;
+  }
+  if (!r || r.status !== 206) return fail(r && r.status === 200 ? 416 : 502, r && r.status === 200 ? 'norange' : 'upstream', origin, okOrigins);
+  const len = Number(r.headers.get('content-length') || 0);
+  if (len > AR.MAX) return fail(416, 'range', origin, okOrigins);
+  const h = cors(origin, okOrigins);
+  h.set('Access-Control-Expose-Headers', 'content-range, content-length');
+  for (const k of ['content-range', 'content-length', 'content-type']) { const v = r.headers.get(k); if (v) h.set(k, v); }
+  h.set('cache-control', 'no-store');
+  return new Response(r.body, {status: 206, headers: h});
 }
 
 export default {fetch: (request, env) => handle(request, env)};

@@ -1,26 +1,70 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>TeleNova 4.0</title></head><body>
-<h1>TeleNova 4.0</h1>
-<p>NovaTV Kodi build with the built-in TeleScope AI Telegram engine. Hebrew / English / Russian.</p>
-<p>Kodi: Settings &rarr; File manager &rarr; Add source &rarr; <code>https://bennymat93.github.io/TeleNova/</code> &rarr; Add-ons &rarr; Install from zip file.</p>
-<a href="repository.telenova-7.1.3.zip">repository.telenova-7.1.3.zip</a><br>
-<a href="build.json">build.json</a>
-<h2>What's in 3.1</h2>
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BN Stream / TeleNova 8.0</title>
+<meta name="description" content="BN Stream / TeleNova 8.0 - movies, series, live TV and radio from your own sources, on the web, in the apps and in Kodi.">
+<style>
+  :root { --bg:#0a0b14; --s1:#11131f; --s2:#181b2b; --line:rgba(255,255,255,.1); --t1:#f3f4fa; --t2:#b9bdd0; --gold:#f2b84b; --gold-text:#f2b84b; --on-gold:#1a1205; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f5f4f0; --s1:#ffffff; --s2:#ffffff; --line:rgba(20,18,40,.12); --t1:#14152a; --t2:#4a4d66; --gold-text:#8a5a00; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--t1); font: 17px/1.6 "Rubik", "Noto Sans Hebrew", "Heebo", system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: clamp(28px, 6vw, 44px); margin: .3em 0 .1em; }
+  h1 span { color: var(--gold-text); }
+  h2 { font-size: 1.3em; margin: 1.8em 0 .5em; color: var(--gold-text); }
+  .sub { color: var(--t2); margin: 0 0 1em; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--s2); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 2px 4px rgba(0,0,0,.25), 0 12px 32px rgba(0,0,0,.2); }
+  .card h3 { margin: 0 0 6px; font-size: 1.08em; }
+  .card p { margin: 0 0 10px; color: var(--t2); }
+  a { color: var(--gold-text); }
+  a.btn { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--gold); color: var(--on-gold); font-weight: 700; text-decoration: none; }
+  a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  code { direction: ltr; unicode-bidi: embed; background: var(--s1); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .9em; word-break: break-all; }
+  ul { padding-inline-start: 1.2em; } li { margin: 4px 0; }
+  [lang=en] { direction: ltr; text-align: left; }
+  footer { margin-top: 40px; color: var(--t2); font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>BN Stream / <span>TeleNova 8.0</span></h1>
+<p class="sub">סרטים, סדרות, טלוויזיה ורדיו מהמקורות שלכם – באתר, באפליקציות וב-Kodi. עברית, English, Русский.</p>
+<p><a class="btn" href="web/">פתיחת BN Stream באתר</a></p>
+
+<h2>מה חדש ב-V8.0</h2>
 <ul>
-<li>One product: NovaTV is now <b>TeleNova</b>. Every movie and episode opens its list of Telegram links (tested, exact season/episode), followed by the other sources.</li>
-<li>POV, its repository and the add-ons that gave no content were removed from the build (47 add-ons instead of 63).</li>
-<li>Much faster search: one Telegram request per query, a rate limit no longer freezes it, 12-second limit, the list opens as soon as Telegram answered.</li>
-<li>The build is downloaded in two parts and checked (SHA-256) by the wizard and by the Windows installer.</li>
+  <li><b>מראה חדש – Nova Night</b>: עומק, הצללות, אייקוני תלת-ממד חדים ב-4K, אנימציות, פריסה לכל מכשיר, ואייקון חדש "Orbit Lens".</li>
+  <li><b>ערכות נושא</b> עם תצוגה מקדימה חיה: Nova Night (ברירת מחדל), Classic (המראה של 7.x) ועוד ערכות מקוריות; הבחירה מסתנכרנת לכל המכשירים ול-Kodi.</li>
+  <li><b>לחצן "?" ליד כל כלי</b> – עזרה מלאה עם חיפוש וניווט, גם ב-Kodi.</li>
+  <li><b>דלג על הפתיח</b>, "דלג על הסיכום" ו"הפרק הבא".</li>
 </ul>
-<h2>Windows</h2>
-<a href="windows/TeleNova-Setup.cmd" download>TeleNova-Setup.cmd</a> &ndash; download and double-click: installs Kodi 21 if it is missing and the build. Previous Kodi data is kept as a backup folder.
-<h2>iOS</h2>
-<a href="ios/">Kodi 21.3 IPA</a>
-<h2>Mac</h2>
-<a href="mac/">BN Stream for Mac 7.0.1</a> &ndash; one zip for Apple silicon and Intel Macs, macOS 12 or later (first open: right-click &gt; Open).
-<h2>BN Stream Web (browser)</h2>
-<a href="web/">BN Stream Web</a> &ndash; phone, tablet, computer and TV browsers; can be installed as an app (Add to Home screen).
-<h2>&#1492;&#1493;&#1505;&#1508;&#1514; &#1502;&#1511;&#1493;&#1512;&#1493;&#1514; / Adding sources</h2>
-<a href="sources_guide.html">sources_guide.html</a>
-<h2>User guide / &#1502;&#1491;&#1512;&#1497;&#1498;</h2>
-<a href="guide.html">guide.html</a>
-</body></html>
+
+<h2>להתקנה</h2>
+<div class="grid">
+  <div class="card"><h3>בדפדפן ובאפליקציה המותקנת</h3><p>טלפון, טאבלט, מחשב ודפדפן טלוויזיה. אפשר להתקין כאפליקציה (הוספה למסך הבית / התקנת אפליקציה).</p><a href="web/">BN Stream Web</a></div>
+  <div class="card"><h3>Android</h3><p>טלפון, טאבלט, Android TV ורכב. מציג את האתר החי עם נגן מובנה – עדכונים מגיעים בלי התקנה מחדש.</p><a href="apk/TeleNova.apk">TeleNova.apk</a></div>
+  <div class="card"><h3>iPhone / iPad</h3><p>אפליקציה לא חתומה (הוראות חתימה בקובץ README), או Kodi 21.3.</p><a href="ios/">הורדות iOS</a></div>
+  <div class="card"><h3>Mac</h3><p>zip אחד ל-Apple silicon ול-Intel, macOS 12 ומעלה (פתיחה ראשונה: לחיצה ימנית ← פתיחה).</p><a href="mac/">BN Stream ל-Mac</a></div>
+  <div class="card"><h3>Windows + Kodi</h3><p>הורידו והפעילו – מתקין את Kodi 21 (אם חסר) ואת הבילד, עם בדיקת SHA-256.</p><a href="windows/TeleNova-Setup.cmd" download>TeleNova-Setup.cmd</a></div>
+  <div class="card"><h3>Kodi (כל מכשיר)</h3><p>הגדרות ← מנהל קבצים ← הוספת מקור <code>https://bennymat93.github.io/TeleNova/</code> ← תוספות ← התקנה מקובץ zip.</p><a href="repository.telenova-8.0.0.zip">repository.telenova-8.0.0.zip</a></div>
+</div>
+
+<h2>מדריכים</h2>
+<ul>
+  <li><a href="guide.html">המדריך המלא למשתמש</a> – כל כלי ומסך, צעד אחר צעד (אותו טקסט שבלחצן ה-? באפליקציה).</li>
+  <li><a href="sources_guide.html">הוספת מקורות</a></li>
+  <li><a href="privacy.html">פרטיות</a> · <a href="build.json">build.json</a></li>
+</ul>
+
+<section lang="en">
+<h2>In English</h2>
+<p>BN Stream / TeleNova 8.0 plays movies, series, live TV and radio from the services and sources <b>you</b> connect, on the web, in the Android / iOS / Mac apps and in Kodi 21. New in 8.0: the Nova Night look with themes (Classic keeps the 7.x look), a "?" help button next to every tool, and Skip intro. Start with <a href="web/">the web version</a> or read <a href="guide.html">the user guide</a> (Hebrew; the in-app help is in Hebrew, English and Russian).</p>
+</section>
+
+<footer>BN Stream / TeleNova 8.0 · אין ניגון תוכן מוגן DRM · התוכן תלוי בשירותים ובמקורות שכל משתמש מחבר</footer>
+</main>
+</body>
+</html>

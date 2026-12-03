@@ -2095,6 +2095,18 @@
       initSubs();
     });
     on(v, 'durationchange', () => { if (alive() && !phCheck()) draw(); }); on(v, 'progress', draw);
+    // V8 (4יג): Skip intro / Skip recap / Next episode at the credits (web/skipintro.js, self.TNSkip); optional
+    try {
+      const sk = () => G.TNSkip ? Promise.resolve(G.TNSkip) : TN.loadScript ? TN.loadScript('skipintro.js').then(() => G.TNSkip) : Promise.resolve(null);
+      sk().then((K) => {
+        if (!K || !alive() || s.skip) return;
+        const m = o.meta || {};
+        s.skip = K.attach({video: v, host: root, settings: TN.settings, lang: TN.lang(), series: seriesKey(), season: m.season, chapters: o.chapters || [],
+          onNext: o.next ? () => { if (s.nextReq) goNext(); } : null, canNext: () => !!s.nextReq,
+          blocked: () => !!(s.panelOpen && s.panelOpen()), focusOnShow: () => !!tv || (TN.input && TN.input() === 'key')});
+        s.cleanup.push(() => { try { s.skip.close(); } catch (e) { /* gone */ } s.skip = null; });
+      }).catch(() => null);
+    } catch (e) { /* no skip button */ }
     on(v, 'timeupdate', () => {
       if (!alive() || s.switching) return;
       // 6.7.4: half a minute of real playing: sources.js remembers the link as a good one

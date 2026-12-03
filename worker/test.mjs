@@ -139,4 +139,26 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   const other = String((Number(c2) + 1) % 10000).padStart(4, '0');
   ok((await xferOp(cst, 'take', {code: other}, 1000)) === null && cm.has('c:' + c2), 'xfer: a miss leaves the live code in place');
 }
+// 7.1.4: the ranged audio relay - one host per token, Range <= 4 MB, never a debrid host (also not by a redirect)
+{
+  const {relayTarget} = await import('./index.js');
+  ok(!relayTarget('https://abc.download.real-debrid.com/d/x.mkv', '') && !relayTarget('https://x.rdeb.io/a', '') && !relayTarget('https://192.168.1.2/a', '')
+     && !relayTarget('http://cdn.example.com/a', '') && !!relayTarget('https://cdn.example.com/a', ''), 'arelay: debrid / IP / http refused');
+  const rq = (path, o = {}) => new Request('https://w.dev' + path, {method: o.m || 'GET', headers: Object.assign({origin: O}, o.h || {}), body: o.b});
+  const bad = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://abc.download.real-debrid.com/d/x'})}), dEnv);
+  ok(bad.status === 400, 'arelay: an RD link cannot be registered');
+  const reg = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://cdn.example.com/s.mkv'})}), dEnv);
+  const {tok} = await reg.json();
+  ok(reg.status === 200 && /^[0-9a-f]{32}$/.test(tok), 'arelay: token for the playing host');
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (u, init) => { seen = {u, init};
+    if (u.includes('hop')) return new Response(null, {status: 302, headers: {location: 'https://z.download.real-debrid.com/x'}});
+    return new Response(new Uint8Array(100), {status: 206, headers: {'content-range': 'bytes 0-99/1000', 'content-length': '100'}}); };
+  const g = await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://cdn.example.com/s.mkv'), {h: {range: 'bytes=0-99'}}), dEnv);
+  ok(g.status === 206 && g.headers.get('content-range') === 'bytes 0-99/1000' && seen.init.headers.Range === 'bytes=0-99', 'arelay: ranged read relayed');
+  ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://other.example.com/s.mkv'), {h: {range: 'bytes=0-99'}}), dEnv)).status === 403, 'arelay: another host refused');
+  ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://cdn.example.com/s.mkv'), {h: {range: 'bytes=0-9999999'}}), dEnv)).status === 416, 'arelay: over 4 MB refused');
+  ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://cdn.example.com/hop'), {h: {range: 'bytes=0-9'}}), dEnv)).status === 403, 'arelay: a redirect to RD refused');
+  globalThis.fetch = saved;
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

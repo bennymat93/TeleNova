@@ -79,7 +79,7 @@
     function units(port, remote) {
       const out = [], twinned = new Set();
       for (const [wk, addon, kid, codec, flags] of TW.TWINS) {
-        if (banned(kid) || TW.SESSION_RX.test(wk)) continue;
+        if ((TW.KODI_SYNCED && TW.KODI_SYNCED.includes(kid) ? TW.SESSION_RX.test(kid) : banned(kid)) || TW.SESSION_RX.test(wk)) continue;
         twinned.add(wk);
         out.push({id: addon + '/' + kid, addon, kid, wk, codec, flags});
       }
@@ -154,7 +154,9 @@
         // 6.2.0: deleted here (was held, now gone): the account gets the empty form so Kodi clears it too
         if (P === undefined && isPair(m) && m[0] !== NONE) { const e = emptyOf(u); if (e !== undefined) P = e; }
         const c = canonOf(P);
-        if (!isPair(m)) m = [c, first || P === undefined ? 0 : stampNow];   // first look: untouched here (the join rule); a key new since: set here
+        // v8: a theme pack only seeded by the once-per-device migration is not a choice - stamp 0, the account's value wins
+        const seededDefault = u.wk === 'bn:theme_pack' && !!(port.get && port.get('theme_pack_seeded'));
+        if (!isPair(m)) m = [c, first || P === undefined || seededDefault ? 0 : stampNow];   // first look: untouched here (the join rule); a key new since: set here
         else if (m[0] !== c) m = [c, stampNow];                     // changed here since the last round
         // joining never erases - 6.2.0: only on this browser's first look and only over an empty value the account never
         // stamped; an account value cleared on purpose (stamp > 0) wins

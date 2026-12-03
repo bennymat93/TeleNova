@@ -74,8 +74,8 @@ const adts = (k) => { const h = AF.adtsHeader(20, 2, 4, 2), f = new Uint8Array(2
     const got = await rd.read(0, 1);
     ok(got.mime === 'audio/aac' && got.bytes.length === N * (SZ + 7) && got.requests === 2 && ranges.length === 2, 'samples read as ADTS frames in 2 ranged requests');
     ok(AF.adtsFrames(got.bytes).frames.length === N, 'the ADTS stream parses back into 6 frames');
-    const mkv = await AF.open({src: 'https://f/x.mkv'}, {fetch: async () => resp(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]), 206)});
-    ok(mkv.how === 'none' && mkv.why === 'mkv', 'MKV: refused honestly (not done yet)');
+    const mkv = await AF.open({src: 'https://f/x.mkv'}, {fetch: async () => resp(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x80]), 206)});
+    ok(mkv.how === 'none' && mkv.why === 'format', 'MKV: a broken EBML head -> format (not a crash)');
     const cors = await AF.open({src: 'https://f/y.mp4'}, {fetch: async () => { throw new TypeError('Failed to fetch'); }});
     ok(cors.how === 'none' && cors.why === 'cors', 'a host without CORS: "cors" (the app or Open in app)');
   }

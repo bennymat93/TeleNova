@@ -19,7 +19,11 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
                  'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
-                 'startctl.js', 'transfer.js', 'users_ui.js',
+                 'startctl.js', 'skipintro.js',
+                 // V8: themes, help, icon B, 3D icons
+                 'theme.js', 'themes/nova.css', 'themes/aurora.css', 'themes/neon.css', 'themes/velvet.css', 'themes/frost.css', 'themes/tiles.css', 'themes/ocean.css',
+                 'favicon.ico', 'favicon.svg', 'icons/apple-touch-icon.png', 'icons/icon-32.png', 'icons/icons3d.js', 'icons3d.svg',
+                 'data/help/he.json', 'data/help/en.json', 'data/help/ru.json', 'transfer.js', 'users_ui.js',
                  'netsched.js', 'clock.js',
                  // 7.0.2: Real-Debrid link verdicts (sources.js loads it through TN.load('rdv'))
                  'rdv.js',

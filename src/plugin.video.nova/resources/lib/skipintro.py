@@ -1,0 +1,134 @@
+# -*- coding: utf-8 -*-
+"""4יג: "Skip intro" / "Skip recap" / "Next episode" for the Kodi player (the twin of the web player's skip button).
+
+Pure Python (no Kodi modules), used by service.py: the service asks segments() once per playback and then
+state(t) every second; the OSD buttons are visible on the Home properties BN.SkipKind / BN.SkipTo (Includes_VideoOsdBN).
+
+Where the times come from, in order:
+ 1. chapters of the file named Intro / Opening / Recap / Previously / Credits / Outro / End (he/en/ru names too)
+ 2. learned skips: when the viewer skips by hand inside the first 6 minutes, the range is remembered for the whole
+    season (and the show as fallback) and offered from the next episode on.
+Record shape (synced with the web, settings key "skips", JSON): {"tv:<tmdb>:s<season>": {"intro": [a, b],
+ "recap": [a, b], "credits": <seconds before the end>, "n": <times confirmed>, "ts": <epoch>}} and "tv:<tmdb>"
+ for the whole show. Auto-skip is a separate setting ("skip_auto", off by default)."""
+import json
+import re
+import time
+
+KINDS = ('recap', 'intro', 'credits')
+_NAMES = {
+    'intro': r'\b(?:intro|opening|op|title sequence)\b|פתיח|פתיחה|заставка|вступление|опенинг',
+    'recap': r'\b(?:recap|previously)\b|סיכום|בפרקים הקודמים|ранее|в предыдущих',
+    'credits': r'\b(?:credits|outro|ending|end|ed)\b|כתוביות סיום|סיום|титры|концовка',
+}
+LEARN_WINDOW = 360          # a manual seek forward that starts inside the first 6 minutes may be an intro skip
+MIN_LEN, MAX_LEN = 15, 180  # an intro is 15 s .. 3 min
+SHOW_TIME = 12              # the button stays this long after the segment starts (then only in the OSD)
+# the compact button 1192 opens only over the fullscreen video, OSD closed, no other dialog (it takes the focus)
+COMPACT_OK = 'Window.IsActive(fullscreenvideo) + !Window.IsActive(videoosd) + !System.HasModalDialog'
+
+
+def kind_of(name):
+    n = (name or '').strip().lower()
+    for k in ('recap', 'intro', 'credits'):
+        if re.search(_NAMES[k], n):
+            return k
+    return None
+
+
+def from_chapters(chapters, duration):
+    """chapters: [(name, start_seconds), ...] sorted -> {kind: [a, b]} (credits run to the end)"""
+    out = {}
+    ch = sorted([(n, float(s)) for n, s in chapters or []], key=lambda x: x[1])
+    for i, (name, start) in enumerate(ch):
+        k = kind_of(name)
+        if not k or k in out:
+            continue
+        end = ch[i + 1][1] if i + 1 < len(ch) else float(duration or 0)
+        if end > start:
+            out[k] = [start, end]
+    return out
+
+
+def key(tmdb, season=None):
+    if not tmdb:
+        return ''
+    return 'tv:%s' % tmdb + (':s%d' % int(season) if season not in (None, '') else '')
+
+
+def load(raw):
+    try:
+        d = json.loads(raw or '{}')
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def dump(db):
+    return json.dumps(db, sort_keys=True, separators=(',', ':'))
+
+
+def learned(db, tmdb, season, duration):
+    """{kind: [a, b]} from the season record, else the show record"""
+    rec = db.get(key(tmdb, season)) or db.get(key(tmdb)) or {}
+    out = {}
+    for k in ('intro', 'recap'):
+        v = rec.get(k)
+        if isinstance(v, list) and len(v) == 2 and 0 <= v[0] < v[1]:
+            out[k] = [float(v[0]), float(v[1])]
+    c = rec.get('credits')
+    if isinstance(c, (int, float)) and 0 < c < 900 and duration and duration > c:
+        out['credits'] = [float(duration) - c, float(duration)]
+    return out
+
+
+def segments(chapters, duration, db, tmdb, season):
+    """chapters win, learned times fill the rest"""
+    seg = learned(db, tmdb, season, duration)
+    seg.update(from_chapters(chapters, duration))
+    return seg
+
+
+def state(seg, t, has_next=False):
+    """what the OSD shows at second t: (kind, seek_to) or (None, None). 'next' = credits of an episode that has one."""
+    for k in KINDS:
+        v = seg.get(k)
+        if v and v[0] <= t < v[1] - 1:
+            if k == 'credits':
+                return ('next', v[1]) if has_next else ('credits', v[1])
+            return k, v[1]
+    return None, None
+
+
+def learn(db, tmdb, season, frm, to, now=None):
+    """a manual forward seek frm -> to: remembered as this season's (and the show's) intro when it looks like one.
+    Returns True when the record changed."""
+    if not tmdb or frm is None or to is None:
+        return False
+    frm, to = float(frm), float(to)
+    if frm > LEARN_WINDOW or not (MIN_LEN <= to - frm <= MAX_LEN):
+        return False
+    rng = [round(frm, 1), round(to, 1)]
+    changed = False
+    for k in (key(tmdb, season), key(tmdb)):
+        if not k:
+            continue
+        rec = dict(db.get(k) or {})
+        old = rec.get('intro')
+        if old and abs(old[0] - rng[0]) <= 5 and abs(old[1] - rng[1]) <= 5:
+            rec['n'] = int(rec.get('n', 1)) + 1
+        else:
+            rec['intro'], rec['n'] = rng, 1
+        rec['ts'] = int(now if now is not None else time.time())
+        db[k] = rec
+        changed = True
+    return changed
+
+
+def merge(mine, theirs):
+    """sync: the newer record per key wins (same rule as the web)"""
+    out = dict(mine or {})
+    for k, v in (theirs or {}).items():
+        if isinstance(v, dict) and (k not in out or int(v.get('ts', 0)) > int(out[k].get('ts', 0))):
+            out[k] = v
+    return out

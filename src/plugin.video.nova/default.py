@@ -730,6 +730,7 @@ def episodes(tv_id, s):
             tag.setDuration(int(e['runtime']) * 60)
         if e.get('vote_average'):
             tag.setRating(float(e['vote_average']), int(e.get('vote_count') or 0), 'tmdb', True)
+            li.setProperty('bn.rating_pct', str(int(round(float(e['vote_average']) * 10))))   # v8 rating gem ring
         tag.setUniqueIDs({'tmdb': str(tv_id)}, 'tmdb')
         li.setProperty('IsPlayable', 'false')
         tgctx = [(providers.s('tg_src'), 'PlayMedia(%s)' % providers.telegram_url(
@@ -980,6 +981,9 @@ def router(p):
         'clip_paste': lambda: __import__('resources.lib.clipui', fromlist=['x']).paste_now(),
         'clip_menu': lambda: __import__('resources.lib.clipui', fromlist=['x']).history_menu(),
         'clip_copy': lambda: __import__('resources.lib.clipui', fromlist=['x']).copy_now(),
+        'help_topic': lambda: help_topic(p.get('t', 'home')),                       # v8: '?' in every BN menu / dialog
+        'skip_now': lambda: skip_now(),                                              # 4יג: Skip intro / Next episode
+        'theme_pick': lambda: theme_pick(),                                          # v8 (4יא): colour themes
     }
     if a == 'list':
         m, path = p.pop('m'), p.pop('path')
@@ -995,7 +999,55 @@ def router(p):
 
 ACTIONS = {'xfer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
-           'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy'}
+           'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
+           'help_topic', 'skip_now', 'theme_pick'}
+
+
+def help_topic(topic):
+    """v8: the '?' entry of a BN menu / dialog - the help text of that topic (web/data/help/<lang>.json when present)"""
+    from resources.lib import bnhelp
+    from resources.lib.common import ADDON_PATH
+    bnhelp.show(topic or 'home', ADDON_PATH, ui_lang())
+
+
+def skip_now():
+    """4יג: the Skip intro / recap / credits / Next episode button (BN.SkipKind / BN.SkipTo set by the service)"""
+    win = xbmcgui.Window(10000)
+    kind, to = win.getProperty('BN.SkipKind'), win.getProperty('BN.SkipTo')
+    win.setProperty('BN.SkipDone', to or '1')           # the service does not learn this seek as a manual skip
+    win.clearProperty('BN.SkipKind')
+    if kind == 'next':
+        return _pm().next_episode()
+    if to == 'chapter':                                 # the segment is a chapter of the file: to its end
+        return xbmc.executebuiltin('Action(ChapterOrBigStepForward)')
+    try:
+        xbmc.Player().seekTime(float(to))
+    except (RuntimeError, ValueError, TypeError):
+        pass
+
+
+def theme_pick():
+    """v8 (4יא): the colour themes of BN (the same ids as the web theme picker); the choice syncs (setting 'theme')"""
+    from resources.lib import bnthemes
+    from resources.lib.common import ADDON
+    lang = ui_lang()
+    cur = bnthemes.norm(ADDON.getSetting('theme'))
+    ids = bnthemes.ids()
+    rows = []
+    for i in ids:
+        it = xbmcgui.ListItem(bnthemes.label(i, lang), '* ' if i == cur else '')
+        rows.append(it)
+    help_row = {'he': '? עזרה - ערכות נושא', 'ru': '? Справка - темы'}.get(lang, '? Help - themes')
+    rows.append(xbmcgui.ListItem(help_row))
+    k = xbmcgui.Dialog().select({'he': 'ערכת נושא', 'ru': 'Тема'}.get(lang, 'Theme'), rows,
+                                preselect=ids.index(cur), useDetails=False)
+    if k == len(ids):
+        return help_topic('themes')
+    if k < 0:
+        return
+    ADDON.setSetting('theme', ids[k])
+    bnthemes.apply(ids[k], xbmc.executebuiltin, xbmc.executeJSONRPC,
+                   reduce_motion=ADDON.getSetting('reduce_motion') == 'true')
 
 
 def system_update():

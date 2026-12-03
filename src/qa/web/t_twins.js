@@ -28,7 +28,7 @@ eq(B.TWINS, [['tmdb', 'tmdb_key', 's'], ['gemini_key', 'gemini_key', 's'], ['cla
 for (const r of TW.TWINS) {
   ok(r.length === 5 && TW.CODECS[r[3]] || r[3] === 'iptv', 'row shape ' + r.join('|'));
   ok(!TW.SESSION_RX.test(r[0]) && !TW.SESSION_RX.test(r[2]), 'no session in the table ' + r[0]);
-  ok(!TW.isLocal(r[0]) && !TW.isLocal(r[2]), 'no device-only key in the table ' + r[0]);
+  ok(!TW.isLocal(r[0]) && (!TW.isLocal(r[2]) || (TW.KODI_SYNCED || []).includes(r[2])), 'no device-only key in the table ' + r[0]);
 }
 for (const k of ['tg_session', 'bn_tg_session', 'auth_key', 'string_session', 'session']) ok(TW.SESSION_RX.test(k) && TW.isLocal(k), 'session is excluded: ' + k);
 for (const k of ['device', 'zoom', 'theme', 'helper_token', 'player_resume', 'subs_offsets', 'tn_gd', 'tn_gd_state', 'art', 'rd_dead', 'user']) ok(TW.isLocal(k), 'device-only: ' + k);

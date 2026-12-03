@@ -39,6 +39,8 @@
     // use (redirect_uri_mismatch); the web keeps its own 'gdrive_web_client' (section "web", web devices only).
     ['bn:sources_addons', TELE, 'stremio_servers', 'nl', ''],
     ['bn:tg_pins', TELE, 'pinned_chats', 'pins', ''],
+    // V8: the theme pack (theme.js bn_theme_pack, short ids) <-> Kodi bnthemes 'theme' (long ids)
+    ['bn:theme_pack', NOVA, 'theme', 'theme', ''],
     ['bn:tg_bots', TELE, 'bots', 'bots', ''],
     ['bn:rd_token', TELE, 'rd_token', 's', ''],
     ['bn:rd_token', NOVA, 'rd_token', 's', 'm'],
@@ -73,7 +75,7 @@
   // stores of this browser that travel in section "web" as 'bn_<name>' (no Kodi twin)
   const WEB_STORES = Object.freeze(['radio_own', 'iptv_off', 'tg_link', 'mysrc', 'mysrc_tombs']);   // 7.0.3: My sources between browsers (mysrc_tokens never: secrets)
   // never synced: this device's screen, network, caches and pairings (bn_cfg keys and bn_* stores)
-  const LOCAL = Object.freeze(['device', 'zoom', 'theme', 'home_rows', 'net_bw', 'net_bw_t', 'player_vol', 'osk_lang', 'osk_show', 'install_seen', 'tv_offer',
+  const LOCAL = Object.freeze(['device', 'zoom', 'theme', 'theme_v8', 'home_rows', 'net_bw', 'net_bw_t', 'player_vol', 'osk_lang', 'osk_show', 'install_seen', 'tv_offer',
     'aio_done', 'clip_hist', 'art', 'rd_dead', 'subs_offsets', 'helper_token', 'tn_gd', 'tn_gd_state', 'tn_gdrive', 'user', 'player_resume',
     'subs_ktuvit', 'synced', 'sync_meta', 'cfg', 'iptv_probe',
     // 6.2.0: the same device-only keys as Kodi's autosync.LOCAL
@@ -104,7 +106,15 @@
   const nlSplit = (v) => (typeof v === 'string' ? v.split(/[\n,]+/).map((u) => u.trim()).filter(Boolean) : []);
   const nlUse = (u) => /^https?:\/\/[^\s]+$/i.test(u);
   const pinTok = (p) => (p.username ? botKey(p.username) : String(p.id));
+  // V8: web theme ids (theme.js) <-> Kodi ids (bnthemes.py); an unknown id is not sent / not taken
+  const THEME_IDS = Object.freeze({nova: 'nova-night', classic: 'classic', aurora: 'aurora-glass', neon: 'neon-noir',
+    velvet: 'cinema-velvet', frost: 'frost-light', tiles: 'tile-grid', ocean: 'ocean-depth'});
+  // Kodi ids that share a name with a web device-only key but ARE synced on Kodi's side (bnthemes 'theme' is the
+  // pack; the web's cfg 'theme' is this device's dark/light mode and stays LOCAL)
+  const KODI_SYNCED = Object.freeze(['theme']);
   const CODECS = {
+    theme: {enc: (v) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(THEME_IDS, v) ? THEME_IDS[v] : undefined),
+            dec: (v) => { const k = Object.keys(THEME_IDS).find((w) => THEME_IDS[w] === String(v || '').trim().toLowerCase()); return k; }},
     s: {enc: (v) => { const s = str(v); return s === undefined ? undefined : s.slice(0, MAXS); },
         dec: (v) => { const s = str(v); return s === undefined || s.length > MAXS ? undefined : s; }},
     b: {enc: (v) => (v === true || v === 'true' ? 'true' : v === false || v === 'false' ? 'false' : undefined),
@@ -203,7 +213,7 @@
     },
   };
 
-  const api = {TWINS, TNCFG, WEB_STORES, LOCAL, LOCAL_RX, KODI_LOCAL_RX, SESSION_RX, CODECS, IPTV, isLocal, botKey, NOVA, TELE, FILES, WEB};
+  const api = {THEME_IDS, KODI_SYNCED, TWINS, TNCFG, WEB_STORES, LOCAL, LOCAL_RX, KODI_LOCAL_RX, SESSION_RX, CODECS, IPTV, isLocal, botKey, NOVA, TELE, FILES, WEB};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNTwins = Object.freeze(api);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

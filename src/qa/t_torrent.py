@@ -22,6 +22,15 @@ import tn_fakekodi  # noqa: E402
 K = tn_fakekodi.install({30987: 'Link failed - trying link %d of %d', 30988: 'None of the %d links', 30989: 'Kodi failed',
                          31001: 'off', 31003: 'VPN required - none found', 31004: 'no torrent engine',
                          31013: 'torrent engine error', 31017: '%d peers'})
+# 7.2: a temp profile, so torrent_played.json (and any other state) is never written into the add-on folder
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+import atexit  # noqa: E402
+PROFILE_TMP = tempfile.mkdtemp(prefix='tn_torrent_')
+atexit.register(shutil.rmtree, PROFILE_TMP, True)
+_xa = sys.modules['xbmcaddon'].Addon
+_orig_info = _xa.getAddonInfo
+_xa.getAddonInfo = lambda self, k: PROFILE_TMP if k == 'profile' else _orig_info(self, k)
 T = importlib.import_module('resources.lib.torrent')
 E = importlib.import_module('resources.lib.torengine')
 NL = importlib.import_module('resources.lib.nextlink')

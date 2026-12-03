@@ -1100,3 +1100,176 @@ html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:
 .xferrow{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);min-height:0}
 .xferrow .tile_xfer{position:static;width:100%;max-width:none;transform:none!important;inset-inline-start:auto}
 html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:0}
+/* 7.1.3+ (owner 03/12): the two full-width boxes under System centre their icon + text as one group */
+html[data-shell="phone"] .xferrow .tile_xfer,html[data-shell="tablet"] .xferrow .tile_xfer{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:14px;text-align:center}
+html[data-shell="phone"] .xferrow .tile_xfer small,html[data-shell="tablet"] .xferrow .tile_xfer small{display:none}
+
+/* ================================================================ 9. v8 "Nova Night" layer (design/v8/DESIGN.md)
+   Theme packs are CSS custom-property sets on html[data-theme-pack="<id>"] (themes.js / web/themes/<id>.css).
+   "classic" (or no attribute) keeps the look above exactly; "nova" is the v8 default. Components below use tokens only. */
+:root{--m-micro:100ms;--m-focus:180ms;--m-enter:280ms;--m-exit:180ms;--m-hero:600ms;
+  --ease-enter:cubic-bezier(.05,.7,.1,1);--ease-exit:cubic-bezier(.3,0,.8,.15);
+  --glass:var(--s1);--glass-blur:none;--rim:inset 0 1px 0 rgba(255,255,255,.06);--glow-accent:none;
+  --accent-hi:var(--accent);--accent-lo:var(--accent);--indigo:#5b54d6;--indigo-hi:#8c86ff;--sheen:none;
+  --gem-bezel:var(--s1);--gem-track:var(--s3);--gem-text:#fff;--gem-stroke:rgba(0,0,0,.55);--gem-orbit:var(--accent);
+  --gem-l:#8a90ab;--gem-m:#6b7194;--gem-d:#3a3f58;--gem-arc:var(--gem-m);--gem-glow:rgba(0,0,0,.4);--hit:44px}
+html[data-theme-pack="nova"]{
+  --bg:#0a0b14;--s1:#11131f;--s2:#181b2b;--s3:#222639;--s4:#2c3149;--line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.22);
+  --text:#f3f4fa;--text2:#b9bdd0;--text3:#868ba3;--accent:#f2b84b;--accent-hi:#ffd98a;--accent-lo:#b97e1c;--on-accent:#1a1205;
+  --accent-text:#f2b84b;--focus:#f2b84b;--danger:#ff5d6c;--ok:#3ccb8f;--indigo:#5b54d6;--indigo-hi:#8c86ff;
+  --e1:0 1px 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);--e2:0 2px 4px rgba(0,0,0,.35),0 8px 24px rgba(4,4,20,.4);
+  --e3:0 4px 8px rgba(0,0,0,.4),0 16px 40px rgba(4,4,20,.5);--e4:0 8px 16px rgba(0,0,0,.45),0 28px 64px rgba(4,4,20,.55),0 0 0 1px rgba(255,217,138,.25);
+  --rim:inset 0 1px 0 rgba(255,255,255,.12);--glow-accent:0 6px 24px rgba(242,184,75,.35);
+  --glass:rgba(17,19,31,.62);--glass-blur:blur(24px) saturate(150%);--sheen:linear-gradient(160deg,rgba(255,255,255,.06),transparent 40%);
+  --bg-grad:radial-gradient(120% 80% at 0 0,#1a1840 0,#0a0b14 70%);--gem-bezel:#0d0f1a;--gem-track:#1d2133;--gem-orbit:#f2b84b}
+html[data-theme-pack="nova"][data-theme="light"]{color-scheme:light;
+  --bg:#f5f4f0;--s1:#fff;--s2:#fff;--s3:#eceaf2;--s4:#e2dfeb;--line:rgba(20,18,40,.1);--line-strong:rgba(20,18,40,.35);
+  --text:#14152a;--text2:#4a4d66;--text3:#6b6f88;--accent-text:#8a5a00;--focus:#8a5a00;--indigo:#4a43c4;
+  --glass:rgba(255,255,255,.92);--bg-grad:none;--gem-bezel:#22253a;--gem-track:#3a3f58;
+  --e1:0 1px 1px rgba(20,18,40,.14),0 2px 6px rgba(20,18,40,.1);--e2:0 2px 4px rgba(20,18,40,.14),0 8px 24px rgba(20,18,40,.16);
+  --e3:0 4px 8px rgba(20,18,40,.16),0 16px 40px rgba(20,18,40,.2);--rim:inset 0 1px 0 rgba(255,255,255,.8)}
+@media (prefers-color-scheme:light){html[data-theme-pack="nova"]:not([data-theme="dark"]){color-scheme:light;
+  --bg:#f5f4f0;--s1:#fff;--s2:#fff;--s3:#eceaf2;--s4:#e2dfeb;--line:rgba(20,18,40,.1);--line-strong:rgba(20,18,40,.35);
+  --text:#14152a;--text2:#4a4d66;--text3:#6b6f88;--accent-text:#8a5a00;--focus:#8a5a00;--indigo:#4a43c4;
+  --glass:rgba(255,255,255,.92);--bg-grad:none;--gem-bezel:#22253a;--gem-track:#3a3f58;--rim:inset 0 1px 0 rgba(255,255,255,.8)}}
+html[data-theme-pack="nova"] body{background:var(--bg-grad,none) fixed,var(--bg);font-family:"Rubik","Noto Sans Hebrew","Heebo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-contrast:more){:root{--text2:var(--text);--text3:var(--text2);--glass:var(--s1);--glass-blur:none}}
+
+/* --- depth: cards, sheets, bars (tokens only) */
+.card .img{box-shadow:var(--e1)}
+.card .img::after{content:"";position:absolute;inset:0;background:var(--sheen);pointer-events:none;border-radius:inherit}
+.sheet,.popmenu,.top,.tabs,.radiobar{box-shadow:var(--e2),var(--rim)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html:not(.lite):not([data-shell="tv"]) .sheet{background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}}
+@media (prefers-reduced-transparency:reduce){html .sheet{background:var(--s2);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.btn:not(.ghost){background-image:linear-gradient(to bottom,var(--accent-hi),var(--accent));box-shadow:inset 0 -3px 0 var(--accent-lo),var(--glow-accent)}
+.btn:not(.ghost):active{background:var(--accent-lo)}
+
+/* --- AUDIT S2#5: phone tab bar opaque enough, hairline + shadow; lite fallback opaque */
+html[data-shell="phone"] .tabs{border-top:1px solid var(--line)}
+:root[data-theme="light"][data-shell="phone"]:not(.lite) .tabs{background:rgba(255,255,255,.92)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"])[data-shell="phone"]:not(.lite) .tabs{background:rgba(255,255,255,.92)}}
+html.lite[data-shell="phone"] .tabs{background:var(--s1);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* v8: the white / near-black phone bar above is Classic's; every other pack uses its own surface (dark-only packs stay dark) */
+html[data-theme-pack]:not([data-theme-pack="classic"])[data-shell="phone"]:not(.lite) .tabs{background:var(--glass-solid);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+
+/* --- AUDIT S2#6: touch targets >= 44 px on coarse pointers */
+@media (pointer:coarse){
+  :root,html[data-shell="phone"],html[data-shell="tablet"]{--ctl:44px;--ctl-s:44px}
+  .chips button,.chip,.seg button,.rowh .more,.avatar,.rail a,.radio-tiles a,.backbtn,.syn-more,.iconbtn{min-height:44px;min-width:44px}
+  .seg button{min-height:44px}
+  button,a,[role="button"],input,select{touch-action:manipulation}
+  input,select,textarea{font-size:max(16px,1em)}}
+
+/* --- AUDIT S2#8: horizontal rows, overscroll containment + snap */
+.chips,.row{overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:var(--gutter);touch-action:pan-x pan-y}
+.chips>*,.row>*{scroll-snap-align:start}
+html[data-shell="tv"] .chips,html[data-shell="tv"] .row{scroll-snap-type:none}
+
+/* --- AUDIT S2#10: dvh after every 100vh full-height layer */
+.sheet.sz-player,html[data-shell="phone"] .sheet.sz-player{height:100vh;height:100dvh}
+.sheet.sz-player .player{max-height:100vh;max-height:100dvh}
+.pl-host{height:100vh;height:100dvh}
+html:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100dvh - 15rem)}
+html[data-shell="phone"] .sheet{max-height:100vh;max-height:100dvh}
+.sheet{overscroll-behavior:contain}
+html.locked .modal{touch-action:none}html.locked .modal .sheet{touch-action:auto}
+
+/* --- AUDIT S2#11: sticky stacking (netbar under the header, never over it) */
+.top.sub{z-index:30}
+.netbar{top:var(--top-h);z-index:29}
+
+/* --- AUDIT S3#12, S3#13 */
+.aio .kbtn:focus-visible,.kbtn:focus-visible,.osk_b:focus-visible,.osk button:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off)}
+.sheet .hd,.sheet .sheet-hd{padding-inline-end:56px}
+html[data-shell="phone"] .sheet .actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
+html[data-shell="phone"] .sheet .actions>[data-autofocus],html[data-shell="phone"] .sheet .actions>.btn:not(.ghost):first-child{grid-column:1 / -1}
+html[data-shell="phone"] .sheet .actions>*{width:100%;max-width:none}
+/* AUDIT S3#15 + S1#4: logo tiles on a tinted plate; a failed logo gets a monogram tile */
+.card.live .img,.card[data-shape="land"] .img.logo{background:radial-gradient(circle at 50% 40%,var(--s3),var(--s1))}
+.logo-mono{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:800;font-size:1.6em;color:var(--text2);background:linear-gradient(150deg,var(--s3),var(--s1));border-radius:inherit}
+
+/* --- rating gem (icon B "Orbit Lens" motif) */
+.gem{--gem-size:56px;display:inline-flex;flex-direction:column;align-items:center;gap:2px;vertical-align:middle;line-height:1}
+.gem svg{width:var(--gem-size);height:var(--gem-size);overflow:visible;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45)) drop-shadow(0 6px 14px var(--gem-glow))}
+.gem-bezel{fill:var(--gem-bezel)}
+.gem-track{fill:none;stroke:var(--gem-track);stroke-width:7}
+.gem-arc{fill:none;stroke:var(--gem-arc);stroke-width:7;stroke-linecap:round;stroke-dasharray:var(--gem-len) var(--gem-c);animation:gemArc var(--m-hero) var(--ease-enter) both}
+.gem-arc.few{stroke-dasharray:3 4}
+.gem-face{stroke:rgba(255,255,255,.28);stroke-width:1.2}
+.gem-spec{fill:rgba(255,255,255,.45)}
+.gem-orbit{fill:none;stroke:var(--gem-orbit);stroke-width:3;stroke-linecap:round}
+.gem-orbit.back{opacity:.35}
+.gem-n{font:800 26px/1 "Rubik",system-ui,sans-serif;fill:var(--gem-text);stroke:var(--gem-stroke);stroke-width:2.5px;paint-order:stroke;font-variant-numeric:tabular-nums}
+.gem.ss .gem-n{font-size:34px}
+.gem-v{font-size:var(--fs-1);color:var(--text3);font-weight:600}
+.gem[data-tier="none"]{--gem-l:#9ba0ba;--gem-m:#6b7194;--gem-d:#3a3f58}
+.gem[data-tier="copper"]{--gem-l:#f0a27a;--gem-m:#b5562c;--gem-d:#5e2711;--gem-glow:rgba(94,39,17,.55)}
+.gem[data-tier="amber"]{--gem-l:#ffd98a;--gem-m:#e39b22;--gem-d:#7a4a0c;--gem-glow:rgba(122,74,12,.55)}
+.gem[data-tier="jade"]{--gem-l:#9bf0b9;--gem-m:#2fb36d;--gem-d:#0f5a33;--gem-glow:rgba(15,90,51,.55)}
+.gem[data-tier="teal"]{--gem-l:#7ff3e0;--gem-m:#1fb8a6;--gem-d:#0b5e57;--gem-glow:rgba(11,94,87,.55)}
+.gem[data-tier="nova"]{--gem-l:#fff1c4;--gem-m:#f2b84b;--gem-d:#8a5a00;--gem-arc:var(--indigo-hi);--gem-glow:rgba(242,184,75,.4)}
+.gem:not([data-tier="nova"]){--gem-arc:var(--gem-m)}
+@keyframes gemArc{from{stroke-dasharray:0 var(--gem-c)}}
+.gemrow{margin:var(--sp-2) 0}
+
+/* --- synopsis blocks + episode rows (DESIGN 9.7 / 9.8) */
+.syn .syn-t{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:3.1em;line-height:1.55;color:var(--text2)}
+.syn.plotfull .syn-t{-webkit-line-clamp:5;max-height:7.75em;color:var(--text)}
+.syn.open .syn-t{-webkit-line-clamp:unset;max-height:none}
+.syn .syn-t.muted{color:var(--text3);font-style:italic}
+.syn-more{background:none;border:0;color:var(--accent-text);font:inherit;font-weight:600;padding:4px 0;cursor:pointer}
+.eps{margin-top:var(--sp-6)}
+.eps-seasons{position:sticky;top:var(--top-h);z-index:5;background:var(--bg)}
+.eps-seasons [aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
+.eplist{display:grid;gap:var(--sp-3);margin-top:var(--sp-3)}
+@media (min-width:1600px){.eplist{grid-template-columns:1fr 1fr}}
+.eprow{display:grid;grid-template-columns:clamp(144px,22vw,320px) 1fr;gap:var(--sp-4);padding:var(--sp-3);background:var(--s1);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--e1),var(--rim)}
+@media (max-width:360px){.eprow{grid-template-columns:1fr}}
+.ep-still{aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--s3);box-shadow:var(--e1)}
+.ep-still img{width:100%;height:100%;object-fit:cover;display:block}
+.ep-hd{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.ep-n{font-variant-numeric:tabular-nums;color:var(--text3);font-weight:600}
+.ep-t{flex:1;min-width:0}
+.ep-meta{display:flex;gap:var(--sp-2);margin:4px 0}
+.pill{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--r-pill);background:var(--s3);color:var(--text2);font-size:var(--fs-1)}
+.pill.muted{opacity:.7}
+html[data-shell="tv"] .eprow:focus-within .syn-t{-webkit-line-clamp:4;max-height:6.2em}
+
+/* --- theme picker container (TNTheme.mountPicker fills it) */
+.themepick{display:block;padding:var(--sp-2) 0}
+
+/* --- transitions: pages, sheets, menus, dialogs (origin-aware, 150-300 ms) */
+#view>*{animation:v8In var(--m-enter) var(--ease-enter) both}
+.modal:not([hidden]) .sheet{animation:v8Sheet var(--m-enter) var(--ease-enter) both}
+html[data-shell="phone"] .modal:not([hidden]) .sheet{animation-name:v8Up}
+.popmenu{animation:v8Pop var(--m-focus) var(--ease-enter) both;transform-origin:top}
+@keyframes v8In{from{opacity:0;transform:translateY(8px)}}
+@keyframes v8Sheet{from{opacity:0;transform:scale(.96)}}
+@keyframes v8Up{from{transform:translateY(24px);opacity:0}}
+@keyframes v8Pop{from{opacity:0;transform:scale(.95)}}
+html[data-shell="tv"] #view>*,html.lite #view>*{animation-duration:150ms;animation-name:v8Fade}
+html[data-shell="tv"] .modal .sheet,html.lite .modal .sheet{animation:v8Fade 150ms linear both}
+@keyframes v8Fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#view>*,.modal .sheet,.popmenu{animation:v8Fade 120ms linear both!important}.gem-arc{animation:none}}
+
+/* --- hover only on real pointers; press state everywhere */
+@media (hover:hover) and (pointer:fine){html[data-theme-pack="nova"] .card:hover .img{box-shadow:var(--e3)}}
+.btn:active,.chip:active,.card:active{transform:scale(.97);transition:transform var(--m-micro) var(--ease)}
+
+/* --- per-device layouts: width AND pointer/hover */
+@media (min-width:600px) and (max-width:1023px) and (pointer:coarse){.settings-2col,.title-2col{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:var(--sp-5)}}
+@media (min-width:1440px){#view{max-width:min(100%,2400px);margin-inline:auto}}
+@media (min-width:2560px){html:not([data-shell="tv"]){font-size:125%}:root{--card-w:clamp(200px,10vw,300px)}}
+@media (max-width:360px),(max-height:480px) and (orientation:landscape){:root{--gutter:12px;--card-w:96px}.hero .plot{-webkit-line-clamp:2}}
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse){html[data-shell="phone"]{--tabs-h:48px}.hero{min-height:0}}
+@media (horizontal-viewport-segments:2){#view{column-gap:env(viewport-segment-width 0 0,24px)}}
+html[data-shell="tv"] .gem{--gem-size:96px}
+/* 8.0 prep (owner 03/12): a clear gap between a page's search row and the tiles / grid under it */
+.hubform{margin-bottom:var(--sp-5,24px)}
+html[data-shell="phone"] .hubform{margin-bottom:20px}
+
+/* 8.0 release check: WebKit iPhone touch targets >= 44 px (chips, hub source buttons, help ?, sheet close/actions, brand) */
+html[data-shell="phone"] .chip,html[data-shell="phone"] .hub_src,html[data-shell="phone"] .src_play,html[data-shell="phone"] .brand{min-height:44px}
+html[data-shell="phone"] .tnh-q,html[data-shell="phone"] .ucard-more,html[data-shell="phone"] .close{min-width:44px;min-height:44px}
+html[data-shell="phone"] .sheet .btn{min-width:44px}

@@ -62,8 +62,8 @@
 			<control type="group">
 				<left>50</left><right>50</right><bottom>190</bottom><height>440</height>
 				<visible>String.IsEqual(Window(Home).Property(BN.OSDInfo),1)</visible>
-				<animation type="Visible" reversible="false"><effect type="fade" start="0" end="100" time="200"/><effect type="slide" start="0,40" end="0,0" time="220" tween="cubic" easing="out"/></animation>
-				<animation type="Hidden" reversible="false"><effect type="fade" start="100" end="0" time="150"/><effect type="slide" start="0,0" end="0,40" time="150" tween="cubic" easing="in"/></animation>
+				<animation type="Visible" reversible="false" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="0" end="100" time="200"/><effect type="slide" start="0,40" end="0,0" time="220" tween="cubic" easing="out"/></animation>
+				<animation type="Hidden" reversible="false" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="100" end="0" time="150"/><effect type="slide" start="0,0" end="0,40" time="150" tween="cubic" easing="in"/></animation>
 				<!-- depth: a dark copy offset down-right under the rounded panel -->
 				<control type="image">
 					<left>8</left><top>10</top><width>100%</width><height>100%</height>
@@ -138,7 +138,7 @@
 			</control>
 			<!-- the row -->
 			<!-- V7.0: the AI button (opens the AI panel directly; colour/label follow NovaTV.AIState) -->
-			<include content="BNText"><param name="id" value="707"/><param name="x" value="330"/><param name="w" value="100"/><param name="label" value="AI"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=ai_panel)"/><param name="left" value="706"/><param name="right" value="701"/></include>
+			<include content="BNText"><param name="id" value="707"/><param name="x" value="330"/><param name="w" value="100"/><param name="label" value="AI"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=ai_panel)"/><param name="left" value="709"/><param name="right" value="701"/></include>
 			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="סנכרון"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
 			<include content="BNText"><param name="id" value="702"/><param name="x" value="610"/><param name="w" value="160"/><param name="label" value="כתוביות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="601"/></include>
 			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="הקודם"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="702"/><param name="right" value="602"/></include>
@@ -154,7 +154,7 @@
 				<alttexturefocus>bn/play_fo.png</alttexturefocus><alttexturenofocus>bn/play_nf.png</alttexturenofocus>
 				<usealttexture>Player.Paused</usealttexture>
 				<onclick>PlayerControl(Play)</onclick>
-				<onleft>602</onleft><onright>604</onright><onup>Dialog.Close(videoosd)</onup>
+				<onleft>602</onleft><onright>604</onright><onup condition="!String.IsEmpty(Window(Home).Property(BN.SkipKind))">708</onup><onup condition="String.IsEmpty(Window(Home).Property(BN.SkipKind))">Dialog.Close(videoosd)</onup>
 			</control>
 			<include content="BNIconBtn"><param name="id" value="604"/><param name="x" value="1024"/><param name="icon" value="stop"/><param name="label" value="עצור"/><param name="action" value="PlayerControl(Stop)"/><param name="left" value="201"/><param name="right" value="605"/></include>
 			<include content="BNIconBtn"><param name="id" value="605"/><param name="x" value="1098"/><param name="icon" value="forward"/><param name="label" value="הרצה קדימה"/><param name="action" value="PlayerControl(Forward)"/><param name="left" value="604"/><param name="right" value="606"/></include>
@@ -165,13 +165,39 @@
 				<left>1586</left><bottom>40</bottom><width>120</width><height>56</height>
 				<label>מידע</label><font>font27</font><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
 				<texturefocus colordiffuse="33E8BE5A" border="20">bn/panel.png</texturefocus><texturenofocus />
-				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus(705)">Conditional</animation>
+				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus(705) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
 				<onclick condition="String.IsEqual(Window(Home).Property(BN.OSDInfo),1)">ClearProperty(BN.OSDInfo,home)</onclick>
 				<onclick condition="!String.IsEqual(Window(Home).Property(BN.OSDInfo),1)">SetProperty(BN.OSDInfo,1,home)</onclick>
 				<onleft>704</onleft><onright>706</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
 			<include content="BNLabel"><param name="id" value="705"/><param name="x" value="1586"/><param name="w" value="120"/><param name="label" value="מידע"/></include>
-			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="הגדרות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="707"/></include>
+			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="הגדרות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="709"/></include>
+			<!-- v8: help (?) - opens the help text of the player (bnhelp.py, topic "player") -->
+			<include content="BNText"><param name="id" value="709"/><param name="x" value="1806"/><param name="w" value="64"/><param name="label" value="?"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=player)"/><param name="left" value="706"/><param name="right" value="707"/></include>
+			<!-- 4יג: Skip intro / recap / credits / Next episode (service.py sets BN.SkipKind + BN.SkipLabel while inside a segment) -->
+			<control type="button" id="708">
+				<right>50</right><bottom>170</bottom><width>300</width><height>64</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label><font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
+				<texturefocus colordiffuse="FFF2B84B" border="20">bn/panel.png</texturefocus>
+				<texturenofocus colordiffuse="E6181B2B" border="20">bn/panel.png</texturenofocus>
+				<onclick>RunPlugin(plugin://plugin.video.nova/?a=skip_now)</onclick>
+				<ondown>201</ondown><onup>Dialog.Close(videoosd)</onup><onleft>201</onleft><onright>201</onright>
+				<visible>!String.IsEmpty(Window(Home).Property(BN.SkipKind))</visible>
+				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus(708) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
+			</control>
+			<!-- 708's text: a label on top (button labels are not bidi-shaped, Hebrew would show reversed) -->
+			<control type="label">
+				<right>50</right><bottom>170</bottom><width>300</width><height>64</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label><font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>FFF3F4FA</textcolor><visible>!String.IsEmpty(Window(Home).Property(BN.SkipKind)) + !Control.HasFocus(708)</visible>
+			</control>
+			<control type="label">
+				<right>50</right><bottom>170</bottom><width>300</width><height>64</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label><font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>FF1A1205</textcolor><visible>!String.IsEmpty(Window(Home).Property(BN.SkipKind)) + Control.HasFocus(708)</visible>
+				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus(708) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
+			</control>
 		</control>
 	</include>
 
@@ -181,7 +207,7 @@
 				<left>$PARAM[x]</left><bottom>40</bottom><width>$PARAM[w]</width><height>56</height>
 				<label>$PARAM[label]</label><font>font27</font><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
 				<texturefocus colordiffuse="33E8BE5A" border="20">bn/panel.png</texturefocus><texturenofocus />
-				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id])">Conditional</animation>
+				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id]) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
 				<onclick>$PARAM[action]</onclick>
 				<onleft>$PARAM[left]</onleft><onright>$PARAM[right]</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
@@ -194,7 +220,7 @@
 			<control type="label">
 				<left>$PARAM[x]</left><bottom>40</bottom><width>$PARAM[w]</width><height>56</height>
 				<label>$PARAM[label]</label><font>font27</font><align>center</align><aligny>center</aligny>
-				<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor><visible>Control.HasFocus($PARAM[id])</visible><animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id])">Conditional</animation>
+				<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor><visible>Control.HasFocus($PARAM[id])</visible><animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id]) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
 			</control>
 		</definition>
 	</include>
@@ -209,7 +235,7 @@
 			<control type="label">
 				<left>$PARAM[x]</left><bottom>40</bottom><width>$PARAM[w]</width><height>56</height>
 				<label>$PARAM[label]</label><font>font27</font><align>center</align><aligny>center</aligny>
-				<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor><visible>Control.HasFocus($PARAM[id])</visible><animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id])">Conditional</animation>
+				<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor><visible>Control.HasFocus($PARAM[id])</visible><animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus($PARAM[id]) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
 			</control>
 		</definition>
 	</include>
@@ -227,8 +253,8 @@
 			</control>
 			<control type="button" id="$PARAM[id]">
 				<left>$PARAM[x]</left><bottom>36</bottom><width>64</width><height>64</height>
-				<animation effect="zoom" start="100" end="112" time="160" tween="cubic" easing="out" center="auto">Focus</animation>
-				<animation effect="zoom" start="112" end="100" time="160" tween="cubic" easing="out" center="auto">UnFocus</animation>
+				<animation effect="zoom" start="100" end="112" time="160" tween="cubic" easing="out" center="auto" condition="!Skin.HasSetting(bn_reduce_motion)">Focus</animation>
+				<animation effect="zoom" start="112" end="100" time="160" tween="cubic" easing="out" center="auto" condition="!Skin.HasSetting(bn_reduce_motion)">UnFocus</animation>
 				<label>$PARAM[label]</label><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
 				<texturefocus>bn/$PARAM[icon]_fo.png</texturefocus><texturenofocus>bn/$PARAM[icon]_nf.png</texturenofocus>
 				<onclick>$PARAM[action]</onclick>

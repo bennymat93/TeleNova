@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 4יג: the compact "Skip intro / Skip recap / Next episode" button over the playing video (opened by service.py with
+     ActivateWindow(1192) while inside a segment, closed when it ends). OK = skip, Back = hide. Colours = v8 theme
+     tokens (colors/bn_<theme>.xml, bnthemes.py); animations off with the skin setting bn_reduce_motion. -->
+<window type="dialog" id="1192">
+	<defaultcontrol always="true">9201</defaultcontrol>
+	<zorder>2</zorder>
+	<onload>SetProperty(BN.SkipShown,1,home)</onload>
+	<onunload>ClearProperty(BN.SkipShown,home)</onunload>
+	<controls>
+		<control type="group">
+			<right>60</right><bottom>190</bottom><width>340</width><height>76</height>
+			<animation type="WindowOpen" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="0" end="100" time="200"/><effect type="slide" start="40,0" end="0,0" time="220" tween="cubic" easing="out"/></animation>
+			<animation type="WindowClose" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="100" end="0" time="150"/></animation>
+			<control type="image">
+				<left>-20</left><top>-14</top><width>380</width><height>110</height>
+				<texture colordiffuse="99000000" border="30">bn/panel.png</texture>
+			</control>
+			<control type="button" id="9201">
+				<left>0</left><top>0</top><width>340</width><height>76</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label>
+				<font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
+				<texturefocus colordiffuse="FFF2B84B" border="20">bn/panel.png</texturefocus>
+				<texturenofocus colordiffuse="E6181B2B" border="20">bn/panel.png</texturenofocus>
+				<onclick>RunPlugin(plugin://plugin.video.nova/?a=skip_now)</onclick>
+				<onclick>Dialog.Close(1192)</onclick>
+			</control>
+			<!-- button labels are not bidi-shaped (Hebrew shows reversed): the text is a label control on top -->
+			<control type="label">
+				<left>0</left><top>0</top><width>340</width><height>76</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label>
+				<font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>FFF3F4FA</textcolor><visible>!Control.HasFocus(9201)</visible>
+			</control>
+			<control type="label">
+				<left>0</left><top>0</top><width>340</width><height>76</height>
+				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label>
+				<font>font27</font><align>center</align><aligny>center</aligny>
+				<textcolor>FF1A1205</textcolor><visible>Control.HasFocus(9201)</visible>
+			</control>
+		</control>
+	</controls>
+</window>
