@@ -25,7 +25,11 @@ prepare() {
   for s in 16 32 128 256 512; do
     for k in 1 2; do
       local px=$((s * k)) f="icon_${s}x${s}@${k}x.png"
-      sips -z "$px" "$px" "$WEB/icon-512.png" --out "$set/$f" >/dev/null 2>&1 || sips -z "$px" "$px" "$WEB/icon-512.png" --out "$set/$f"
+      # 8.0.2: the v8 app icon "B Orbit Lens" (mac-app/icon = the designer's AppIcon.iconset), the web icon as a fallback
+      local own="icon/icon_${s}x${s}.png"
+      [ $k = 2 ] && own="icon/icon_${s}x${s}@2x.png"
+      if [ -f "$own" ]; then cp "$own" "$set/$f"
+      else sips -z "$px" "$px" "$WEB/icon-512.png" --out "$set/$f" >/dev/null 2>&1 || sips -z "$px" "$px" "$WEB/icon-512.png" --out "$set/$f"; fi
       [ $first = 1 ] || json="$json,"
       first=0
       json="$json{\"filename\":\"$f\",\"idiom\":\"mac\",\"scale\":\"${k}x\",\"size\":\"${s}x${s}\"}"

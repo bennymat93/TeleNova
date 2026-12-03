@@ -118,8 +118,8 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
 
 // 7.0.1: the media-range relay for the AI audio reader (web/helper.js via:'media', web/audiofetch.js). Media bytes
 // never go through the helper Worker; when a media host gives no browser CORS the page asks the app for one byte range.
-// Rules: only the one URL the page registered for the current play (TNMediaRelay.play), only the headers registered
-// with it, GET with Range only, at most 1 MiB per request, http(s) only, no cookies or cache of the app. A new play
+// Rules: when the page registered a play (TNMediaRelay.play) only that URL with its headers, otherwise any http(s)
+// URL with no headers (8.0.2); GET with Range only, at most 1 MiB per request, http(s) only, no cookies or cache of the app. A new play
 // replaces the registration; stop clears it.
 final class MediaRangeRelay: NSObject, URLSessionDataDelegate {
     static let shared = MediaRangeRelay()
@@ -172,8 +172,18 @@ final class MediaRangeRelay: NSObject, URLSessionDataDelegate {
 
     // {op:'mediaRange', url, start, end} -> {status, range, body (base64)} | {error}
     func range(_ msg: [String: Any], reply: @escaping ([String: Any]) -> Void) {
-        guard let want = playURL, let s = msg["url"] as? String, s == want.absoluteString || URL(string: s) == want else {
-            reply(["error": "not_registered"]); return
+        // 8.0.2: web/audiofetch.js reads any host (Real-Debrid included) without registering first. With a play
+        // registered only that URL (and its headers) is read; with none, any http(s) URL, with no headers at all -
+        // the same as a no-cors GET the page could start itself, minus the CORS check.
+        let s = (msg["url"] as? String) ?? ""
+        let want: URL
+        if let reg = playURL {
+            guard s == reg.absoluteString || URL(string: s) == reg else { reply(["error": "not_registered"]); return }
+            want = reg
+        } else {
+            guard let u = URL(string: s), let sc = u.scheme?.lowercased(), sc == "http" || sc == "https", u.host != nil,
+                  u.user == nil, u.password == nil else { reply(["error": "bad_url"]); return }
+            want = u
         }
         let start = (msg["start"] as? NSNumber)?.int64Value ?? -1
         var end = (msg["end"] as? NSNumber)?.int64Value ?? -1
@@ -181,7 +191,7 @@ final class MediaRangeRelay: NSObject, URLSessionDataDelegate {
         end = min(end, start + Int64(MediaRangeRelay.maxBytes) - 1)
         var req = URLRequest(url: want)
         req.httpMethod = "GET"
-        for (k, v) in playHeaders { req.setValue(v, forHTTPHeaderField: k) }
+        if playURL != nil { for (k, v) in playHeaders { req.setValue(v, forHTTPHeaderField: k) } }
         req.setValue("bytes=\(start)-\(end)", forHTTPHeaderField: "Range")
         req.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let task = session.dataTask(with: req)
