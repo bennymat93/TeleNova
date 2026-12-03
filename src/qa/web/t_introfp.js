@@ -37,8 +37,19 @@ assert.strictEqual(SK.external([{start: 20, end: 22, conf: 0.9}], 1400).length, 
   assert.strictEqual(r1.why, 'nomatch', 'first episode only stored');
   let got = null;
   const r2 = await FP.learn({src: 'u2', key: 's:1', ep: 2, AF: AF(ep2), get, set, onSeg: (l) => { got = l[0]; }});
-  assert(got && r2 === got && Math.abs(got.start - 55) <= 3.1 && Math.abs(got.end - 95) <= 3.1 && got.conf >= 0.8, 'learned ' + JSON.stringify(got));
+  // owner rule: one other episode is not enough -> found, but not sure (no button)
+  assert(got && r2 === got && Math.abs(got.start - 55) <= 3.1 && Math.abs(got.end - 95) <= 3.1 && !got.sure && got.conf < 0.8, 'one pair is unsure ' + JSON.stringify(got));
   assert.strictEqual(get('introfp', {})['s:1'].length, 2);
+  // a third episode confirmed by 2 earlier ones (same intro, <= 1 s) -> sure; the shared store gets it
+  const ep3 = cat([noise(27.9), T, noise(40)]), shared = {};
+  const ST = {get: async (k) => shared[k] || null, put: (k, v) => { shared[k] = v; }};
+  const r4 = await FP.learn({src: 'u4', key: 's:1', ep: 3, AF: AF(ep3), get, set, store: ST});
+  assert(r4 && r4.sure && r4.conf >= 0.8 && Math.abs(r4.start - 27.9) <= 3.1 && Math.abs(r4.end - 67.9) <= 3.1, 'two confirmations ' + JSON.stringify(r4));
+  assert(shared['s:1:3'] && shared['s:1:3'].sure, 'shared store written');
+  // the shared store answers first (another device found it): no audio read
+  let opened = 0; const AFx = {open: async () => { opened++; return null; }, decodeMono: async () => null};
+  const r5 = await FP.learn({src: 'u5', key: 's:1', ep: 3, AF: AFx, get, set, store: ST});
+  assert(r5.sure && opened === 0, 'store hit');
   const r3 = await FP.learn({src: 'u3', key: 's:2', ep: 1, AF: AF(ep2), get, set});
   assert.strictEqual(r3.why, 'nomatch', 'another season is not mixed');
   console.log('t_introfp OK');

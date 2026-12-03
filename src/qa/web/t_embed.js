@@ -147,6 +147,23 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     ok(w.host.children.length === 0 && (w.win.listeners.message || []).length === 0, 'destroy removes the frame and the listener');
     eng.destroy();
   }
+  // ---- V9: a playlist steps over an item the player refuses; the last item still reports the error
+  {
+    const w = mkWorld();
+    const p = E.create('youtube', 'list:PLabcdefghij', w.host, {muted: true, lang: 'en', ytKey: ''});
+    w.say(YT, JSON.stringify({event: 'initialDelivery', info: {duration: 100, playerState: -1, playlist: ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], playlistIndex: 0, videoData: {video_id: 'aaaaaaaaaaa'}}}));
+    w.say(YT, JSON.stringify({event: 'onReady'}));
+    const eng = await p;
+    const ev = [];
+    eng.on('skipped', (d) => ev.push('skip:' + d.id));
+    eng.on('error', (d) => ev.push('error:' + d.reason));
+    w.say(YT, JSON.stringify({event: 'onError', info: 150}));
+    ok(ev[0] === 'skip:aaaaaaaaaaa' && w.sent().some((m) => m.func === 'nextVideo') && !ev.some((x) => /^error/.test(x)), 'a refused playlist item is skipped, not an error: ' + ev);
+    w.say(YT, JSON.stringify({event: 'infoDelivery', info: {playlistIndex: 2, videoData: {video_id: 'ccccccccccc'}}}));
+    w.say(YT, JSON.stringify({event: 'onError', info: 150}));
+    ok(ev.includes('error:no_embed'), 'the last item of the list reports the error: ' + ev);
+    eng.destroy();
+  }
   // ---- an error before "ready" rejects; the time-out rejects
   {
     const w = mkWorld();

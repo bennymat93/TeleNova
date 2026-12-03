@@ -412,6 +412,7 @@ def media_root(m):
         folder(T('il_series'), url(a='list', m=m, path='/discover/tv', with_origin_country='IL',
                                     sort_by='popularity.desc', **{'vote_count.gte': 3}), icon('languages'), plot=T('d_il_series'))
         folder(T('on_air'), url(a='list', m=m, path='/tv/on_the_air'), icon('trending'), plot=T('d_on_air'))
+        folder(T('asia_series'), url(a='asia'), icon('languages'), plot=T('d_asia_series'))   # 4טז
         folder(T('kids_tv'), url(a='list', m=m, path='/discover/tv', with_genres=10762, sort_by='popularity.desc'),
                icon('genres'), plot=T('d_kids_tv'))
         folder(T('docu'), url(a='list', m=m, path='/discover/tv', with_genres=99, sort_by='popularity.desc'),
@@ -775,6 +776,80 @@ def episodes(tv_id, s):
     end('episodes', cache=False)
 
 
+# ------------------------------------------------------------------ 4טז: Asian series
+def asia_root():
+    from resources.lib import asia
+    for c in asia.COUNTRIES:
+        folder(asia.label(c[0], ui_lang()), url(a='asia_row', c=c[0]), icon('languages'), plot=T('d_asia_series'))
+    end(cache=False, title=T('asia_series'))
+
+
+def asia_row(code, page='1'):
+    """TMDb discover by origin country; the key-less curated list + Cinemeta when TMDb does not answer"""
+    from resources.lib import asia
+    try:
+        tmdb('/discover/tv', page=1, **asia.discover_params(code))
+    except Exception as e:
+        log('asia: TMDb unavailable (%s) - key-less list' % type(e).__name__)
+        return asia_kl(code)
+    xbmcplugin.setPluginCategory(HANDLE, asia.label(code, ui_lang()))
+    return list_('tv', '/discover/tv', page=page, **asia.discover_params(code))
+
+
+def _asia_get(u):
+    from resources.lib.common import _session
+    return _session().get(u, timeout=(4, 12)).json()
+
+
+def asia_kl(code):
+    from resources.lib import asia
+    rows = asia.keyless_rows(asia.load_list(), code)
+    for it in rows:
+        lab = '%s (%s)' % (it['name'], it['year']) if it['year'] else it['name']
+        folder(lab, url(a='asia_kl_s', id=it['id'], n=it['name']), plain=it['name'])
+    if not rows:
+        folder(T('empty'), url(a='noop'))
+    end('tvshows', cache=False, title=asia.label(code, ui_lang()))
+
+
+def asia_kl_seasons(imdb, name):
+    from resources.lib import asia
+    meta = asia.fetch_meta(imdb, _asia_get)
+    for n in asia.meta_seasons(meta):
+        li = xbmcgui.ListItem('%s %d' % (T('season'), n))
+        if meta.get('poster'):
+            li.setArt({'poster': meta['poster'], 'thumb': meta['poster'], 'fanart': meta.get('background') or ''})
+        li.getVideoInfoTag().setPlot(meta.get('description') or '')
+        xbmcplugin.addDirectoryItem(HANDLE, url(a='asia_kl_e', id=imdb, n=meta.get('name') or name, s=n), li, True)
+    if not meta:
+        folder(T('empty'), url(a='noop'))
+    end('seasons', cache=False, title=meta.get('name') or name)
+
+
+def asia_kl_episodes(imdb, name, s):
+    """episodes with their synopsis; play = the normal source search with the same title-variant rules"""
+    from resources.lib import asia
+    meta = asia.fetch_meta(imdb, _asia_get)
+    name = meta.get('name') or name
+    for ep in asia.meta_episodes(meta, s):
+        li = xbmcgui.ListItem('%dx%02d. %s' % (ep['s'], ep['e'], ep['name']))
+        if ep['thumb'] or meta.get('poster'):
+            li.setArt({'thumb': ep['thumb'] or meta.get('poster'), 'poster': meta.get('poster') or '',
+                       'fanart': meta.get('background') or ''})
+        tag = li.getVideoInfoTag()
+        tag.setMediaType('episode')
+        tag.setTitle(ep['name'])
+        tag.setTvShowTitle(name)
+        tag.setSeason(ep['s'])
+        tag.setEpisode(ep['e'])
+        tag.setPlot(ep['plot'] or meta.get('description') or '')
+        tag.setFirstAired(ep['aired'])
+        tag.setUniqueIDs({'imdb': imdb}, 'imdb')
+        li.setProperty('IsPlayable', 'false')
+        xbmcplugin.addDirectoryItem(HANDLE, url(a='play', m='episode', id='', s=ep['s'], e=ep['e'], q=name), li, False)
+    end('episodes', cache=False, title=name)
+
+
 def kukhnya():
     res = tmdb('/search/tv', query='Кухня', first_air_date_year=2012, language='ru-RU')
     hit = next((r for r in res.get('results', []) if r.get('original_language') == 'ru'), None)
@@ -915,6 +990,10 @@ def router(p):
         'seasons': lambda: seasons(p['id']),
         'episodes': lambda: episodes(p['id'], p['s']),
         'kukhnya': kukhnya,
+        'asia': asia_root,
+        'asia_row': lambda: asia_row(p['c'], p.get('page', '1')),
+        'asia_kl_s': lambda: asia_kl_seasons(p['id'], p.get('n', '')),
+        'asia_kl_e': lambda: asia_kl_episodes(p['id'], p.get('n', ''), p['s']),
         'history': history,
         'asleep': lambda: _sleepk().folder_rows(HANDLE, url),                                  # V9.0 4יד
         'sleep_stats': lambda: _sleepk().stats(),

@@ -4,6 +4,7 @@
 // registry / tombstones / migration, secrets never in rows or AI payloads, AI review with a fake TN.AI.text.
 const path = require('path');
 const assert = require('assert');
+const fs0 = require('fs');
 const M = require(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'));
 const vectors = require(path.join(__dirname, 'mysources', 'score_vectors.json'));
 let n = 0;
@@ -152,6 +153,76 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.ok(M.contentMatches('mixed', 'movie') && M.contentMatches('movie', 'video') && !M.contentMatches('live', 'movie') && M.contentMatches('radio', ''));
   ok('content matching');
 
+  // ---- 9.0.1: stream-only Stremio add-on (Torrentio-like, no catalogs): 10 fixed popular titles, rules, no /resolve fetch
+  {
+    const H40 = (i) => ('0123456789abcdef'.repeat(3) + String(i).padStart(8, '0')).slice(0, 40);
+    const KEY = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567';
+    const base = 'https://torr.test/sort=qualitysize|realdebrid=' + KEY;
+    const fetched = [];
+    const mf = async (u) => {
+      fetched.push(u);
+      if (/\/manifest\.json$/.test(u)) return JSON.stringify({name: 'Torr', types: ['movie', 'series'], resources: ['stream'], idPrefixes: ['tt'], catalogs: []});
+      const m = /\/stream\/(movie|series)\/([^/]+)\.json$/.exec(u);
+      if (!m) throw new Error('404');
+      const id = decodeURIComponent(m[2]);
+      if (id === 'tt0108778:1:1') return JSON.stringify({streams: []});            // a title with no streams
+      const st = [];
+      for (let i = 0; i < 4; i++) st.push({name: '[RD+] Torr\n1080p', title: id + ' 1080p ' + i, url: 'https://torr.test/resolve/realdebrid/' + KEY + '/' + H40(i) + '/null/0/f.mkv'});
+      st.push({name: '[RD download] Torr', title: id + ' 720p', url: 'https://torr.test/resolve/realdebrid/' + KEY + '/' + H40(9) + '/null/0/g.mkv'});
+      st.push({name: 'Torr', title: id + ' 480p', infoHash: H40(7)});
+      st.push({name: 'Direct', title: id + ' 1080p direct', url: 'https://cdn.test/' + id + '.mkv'});
+      st.push({name: 'Direct', title: id + ' dead 720p', url: 'https://cdn.test/dead/' + id + '.mkv'});
+      return JSON.stringify({streams: st});
+    };
+    const probed = [], steps = [];
+    const so = M.makeEntry(M.detectInput(base + '/manifest.json'), {});
+    const cs = await M.deepCheck(so, {fetchText: mf, now: () => 1e12, onStep: (x) => steps.push(x),
+      probe: async (u) => { probed.push(u); return /dead/.test(u) ? {status: 404} : {status: 206}; }});
+    const streamCalls = fetched.filter((u) => /\/stream\//.test(u));
+    assert.strictEqual(streamCalls.length, 10, 'ten fixed titles');
+    assert.ok(streamCalls.some((u) => /series\/tt0903747%3A1%3A1\.json$/.test(u)), 'series sampled as an episode');
+    assert.ok(!fetched.concat(probed).some((u) => /\/resolve\//.test(u)), 'a debrid /resolve url is never fetched');
+    assert.ok(!probed.some((u) => /^magnet:/.test(u)), 'a magnet is never probed');
+    // 9 titles x 8 streams = 72 rows; 36 [RD+] valid, 9 direct valid, 9 dead broken, 9 RD download + 9 torrent pending
+    assert.strictEqual(cs.total_est, 72); assert.strictEqual(cs.n, 72);
+    assert.strictEqual(cs.valid, 45); assert.strictEqual(cs.broken, 9); assert.strictEqual(cs.unknown, 18);
+    assert.strictEqual(cs.reasons.debrid_cached, 36); assert.strictEqual(cs.reasons.torrent, 9); assert.strictEqual(cs.reasons.debrid_uncached, 9); assert.strictEqual(cs.reasons.http_404, 9);
+    assert.strictEqual(cs.playable, 45, 'playable after filtering = valid');
+    assert.ok(cs.meta.streamOnly); assert.strictEqual(cs.meta.sampleTitles, 10); assert.strictEqual(cs.meta.titlesAnswered, 9);
+    assert.strictEqual(cs.byKind.movie.total + cs.byKind.series.total, 72); assert.strictEqual(cs.byKind.movie.total, 48);
+    assert.strictEqual(cs.byKind.movie.sampledValid, 30); assert.strictEqual(cs.byKind.series.sampledValid, 15);
+    assert.ok(cs.score > 40, 'score from real data ' + cs.score);
+    assert.deepStrictEqual(cs.nums.valid, {n: 45, of: 54});
+    assert.strictEqual(cs.nums.quantity.n, 72);
+    assert.ok(cs.nums.quality.of > 0 && cs.nums.quality.n <= cs.nums.quality.of);
+    assert.ok(steps.some((x) => x.phase === 'gather' && x.of === 10) && steps.some((x) => x.n === 72), 'live counts while checking');
+    ok('stream-only Stremio sampling: 10 titles, rules, counts, playable');
+    // the RD verifier, when present, settles pending debrid rows (no downloads: only its verdicts are read)
+    const cs2 = await M.deepCheck(so, {fetchText: mf, now: () => 1e12, probe: async () => ({status: 206}),
+      rdVerify: async (rows) => new Map(rows.map((r) => [r.url, {state: /\/g\.mkv$/.test(r.url) ? 'rejected' : 'verified', why: 'notcached'}]))});
+    assert.strictEqual(cs2.reasons.notcached, 9); assert.strictEqual(cs2.unknown, 9);
+    // only-pending source: validShare 0.5, not 0
+    assert.strictEqual(M.scoreOf({valid: 0, broken: 0, unknown: 10, pending: 10}).parts.validShare, 0.5);
+    ok('RD verify for debrid rows + pending-only score');
+    // bar numbers for every part
+    ['validShare', 'quantity', 'quality', 'unique'].forEach((k) => assert.ok(M.barNums(cs, k).d, 'numbers for ' + k));
+    assert.strictEqual(M.barNums(cs, 'validShare').pct, 83);
+    ok('bar numbers');
+    // masking: secrets never shown in clear
+    const mk = M.maskSecrets(base + '/manifest.json');
+    assert.ok(mk.indexOf(KEY) < 0 && /realdebrid=••••/.test(mk) && /sort=qualitysize/.test(mk), mk);
+    assert.strictEqual(M.maskSecrets('https://u:p@x.test/a.m3u?token=abc123&x=1&api_key=zz'), 'https://••••@x.test/a.m3u?token=••••&x=1&api_key=••••');
+    assert.ok(M.maskSecrets('https://x.test/eyJhbGciOiJIUzI1NiJ9abcdef1234/manifest.json').indexOf('eyJ') < 0, 'long key-like path segment');
+    assert.strictEqual(M.maskSecrets('https://x.test/live/channel/manifest.json'), 'https://x.test/live/channel/manifest.json');
+    assert.ok(M.hasSecrets(base) && !M.hasSecrets('https://x.test/list.m3u'));
+    assert.ok(M.redact(base).indexOf(KEY) < 0, 'logs / AI never carry the key');
+    assert.ok(JSON.stringify(M.aiPayload(so, cs, [])).indexOf(KEY) < 0);
+    const SRC = fs0.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'), 'utf8');
+    assert.ok(/maskedAddr\(s\.url\)/.test(SRC) && /ta\.value = shown \? real : maskSecrets\(real\)/.test(SRC), 'list + edit field show masked');
+    assert.ok(!/console\.(log|info|warn)\([^)]*url/i.test(SRC), 'no url in console logs');
+    ok('secret masking (list, edit field, logs)');
+  }
+
   // ---- the browser half loads against a fake TN: providers registered, migration on first read, search by content
   const vm = require('vm'), fs = require('fs');
   const store = {sources_addons: ['https://addon.test/manifest.json'], iptv_own: [{name: 'L', url: 'https://l.test/a.m3u'}]};
@@ -169,5 +240,59 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.strictEqual(hits.length, 1); assert.strictEqual(hits[0].source, 'Mine');
   assert.strictEqual((await reg.mysrc.search('big movie', {content: 'live'})).length, 0);
   ok('browser half: providers, search over enabled sources by content');
+
+  // ---- 9.0.1: every source the owner adds joins the search pool at once (each type -> its search path), and leaves
+  // it on Off / Delete; an edit moves it; the search cache never serves a removed source
+  {
+    const asked = [];
+    const FX = {
+      'https://st9.test/manifest.json': {name: 'St9', resources: ['catalog', 'stream'], types: ['movie'], catalogs: [{type: 'movie', id: 'c', extra: [{name: 'search'}]}]},
+      'https://st9.test/catalog/movie/c/search=dune.json': {metas: [{id: 'tt1160419', type: 'movie', name: 'Dune'}]},
+      'https://st9.test/stream/movie/tt1160419.json': {streams: [{url: 'https://cdn9.test/dune.mkv', title: '1080p'}]},
+    };
+    ctx.fetch = async (u) => { asked.push(u); const b = FX[u]; return {ok: !!b, status: b ? 200 : 404, text: async () => JSON.stringify(b || {})}; };
+    ctx.AbortController = AbortController;
+    store.mysrc = []; store.sources_addons = []; store.iptv_own = []; store.radio_own = []; store.epg_own = []; store.tg_pins = [];
+    const P = reg.mysrc;
+    const mk = (type, url, content, extra) => Object.assign(M.makeEntry({type, url}, {name: type + '9', content}), extra || {});
+    const eSt = P.saveEntry(mk('stremio', 'https://st9.test', 'movie'), null);
+    const eM3u = P.saveEntry(mk('m3u', 'https://tv9.test/list.m3u', 'live'), null, {index: [{n: 'News Nine HD', u: 'https://tv9.test/news.m3u8', k: 'live'}]});
+    const eRad = P.saveEntry(mk('radio', 'https://fm9.test/live.mp3', 'radio'), null);
+    const eEpg = P.saveEntry(mk('xmltv', 'https://epg9.test/guide.xml', 'live'), null);
+    const eTg = P.saveEntry(mk('tg', 'https://t.me/chan_nine', 'mixed'), null);
+    const eList = P.saveEntry(mk('json_list', 'https://j9.test/list.json', 'movie', {rows: [{name: 'Dune Part Two 2160p', url: 'https://j9.test/d2.mkv', kind: 'movie'}]}), null);
+    assert.deepStrictEqual(store.sources_addons, ['https://st9.test'], 'Stremio -> per-title link sheet pool');
+    assert.ok(store.iptv_own.some((x) => x.url === 'https://tv9.test/list.m3u'), 'M3U -> live (IPTV) pool');
+    assert.ok(store.radio_own.some((x) => x.url === 'https://fm9.test/live.mp3'), 'radio -> radio search');
+    assert.ok(store.epg_own.indexOf('https://epg9.test/guide.xml') >= 0, 'XMLTV -> guide');
+    assert.ok(store.tg_pins.some((x) => x.username === 'chan_nine'), 'Telegram -> pinned channels');
+    // global search: the Stremio add-on is queried (catalog search + /stream), the self list and the M3U index answer
+    const g = await P.search('dune', {content: 'movie'});
+    assert.ok(asked.indexOf('https://st9.test/catalog/movie/c/search=dune.json') >= 0 && asked.indexOf('https://st9.test/stream/movie/tt1160419.json') >= 0, 'Stremio queried by the global search');
+    assert.ok(g.some((x) => x.url === 'https://cdn9.test/dune.mkv') && g.some((x) => x.url === 'https://j9.test/d2.mkv'), 'rows from the add-on and the list');
+    // the link sheet path (sources.js mysrcRows: noStremio, the add-on is asked there through sources_addons)
+    asked.length = 0;
+    const ls = await P.search('dune', {content: 'movie', noStremio: true});
+    assert.ok(!asked.length && ls.some((x) => x.url === 'https://j9.test/d2.mkv'), 'link sheet: own list rows, no double Stremio query');
+    const lv = await P.search('news nine', {content: 'live'});
+    assert.ok(lv.some((x) => x.url === 'https://tv9.test/news.m3u8'), 'live search finds the M3U channel');
+    // Off -> out of every pool and of the (cached) search; On -> back
+    P.setOn(eList.id, false); P.setOn(eSt.id, false); P.setOn(eM3u.id, false); P.setOn(eRad.id, false);
+    assert.deepStrictEqual(store.sources_addons, []); assert.ok(!store.iptv_own.length && !store.radio_own.length);
+    assert.ok(!(await P.search('dune', {content: 'movie'})).length, 'switched-off sources are not searched (cache dropped)');
+    P.setOn(eSt.id, true); P.setOn(eList.id, true);
+    assert.deepStrictEqual(store.sources_addons, ['https://st9.test']);
+    assert.ok((await P.search('dune', {content: 'movie', noStremio: true})).some((x) => x.url === 'https://j9.test/d2.mkv'));
+    // edit: a new address replaces the old one in its pool
+    const moved = Object.assign({}, P.list().find((x) => x.id === eRad.id), {url: 'https://fm9.test/hq.mp3'});
+    P.setOn(eRad.id, true);
+    P.saveEntry(moved, P.list().find((x) => x.id === eRad.id));
+    assert.deepStrictEqual(store.radio_own.map((x) => x.url), ['https://fm9.test/hq.mp3'], 'edit moves the radio entry');
+    // delete: gone from the pools and the search
+    [eSt, eEpg, eTg, eList, eRad, eM3u].forEach((x) => P.deleteEntry(x.id));
+    assert.ok(!store.sources_addons.length && !store.epg_own.length && !store.tg_pins.length && !store.radio_own.length && !P.list().length);
+    assert.ok(!(await P.search('dune', {content: 'movie'})).length);
+    ok('every added source joins its search pools at once; off / edit / delete update them');
+  }
   console.log('MYSOURCES OK (' + n + ')');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -181,4 +181,25 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok((await rget(RDU, 'bytes=0-99')).status === 429, 'arelay RD: the per-title cap stops it (never the whole file)');
   globalThis.fetch = saved;
 }
+// 9.0.x (4טז): the shared intro store
+{
+  const mem = new Map(), kv = {get: async (k) => (mem.has(k) ? mem.get(k) : null), put: async (k, v) => { mem.set(k, v); }, delete: async (k) => { mem.delete(k); }};
+  const ie = Object.assign({}, env, {DROP: kv});
+  const ir = (key, m, b, ip) => handle(new Request('https://w.dev/intro/' + key, {method: m || 'GET', headers: {origin: O, 'cf-connecting-ip': ip || '1.2.3.4'}, body: b}), ie);
+  let r = await ir('tv-1399-s1-e2');
+  ok(r.status === 404 && (await r.json()).miss === true, 'intro: miss is 404 {miss:true}');
+  ok((await ir('tv-1399-s1-e2', 'PUT', JSON.stringify({start: 10, end: 60, sure: false, src: 'fp'}))).status === 400, 'intro: unsure web segment refused');
+  ok((await ir('tv-1399-s1-e2', 'PUT', JSON.stringify({s: 10, e: 60, kind: 'intro', conf: 'guess'}))).status === 400, 'intro: uncertain Kodi conf refused');
+  ok((await ir('tv-1399-s1-e2', 'PUT', JSON.stringify({start: 10, end: 900, sure: true, src: 'fp'}))).status === 400, 'intro: 15-min intro refused');
+  ok((await ir('tv-1399-s1-e2', 'PUT', JSON.stringify({s: 10, e: 60, kind: 'intro', conf: 'fingerprint', user: 'x', ip: '9'}))).status === 204, 'intro: Kodi form stored');
+  const g = await (await ir('tv-1399-s1-e2')).json();
+  ok(g.s === 10 && g.e === 60 && g.conf === 'fingerprint' && g.sure === true && g.start === 10 && !('user' in g) && !('ip' in g), 'intro: both forms answered, extra fields dropped');
+  ok((await ir(encodeURIComponent('Show Name:1:3'), 'PUT', JSON.stringify({start: 0, end: 85.24, sure: true, conf: 0.9, src: 'fp'}))).status === 204, 'intro: web form + colon key stored');
+  ok((await (await ir(encodeURIComponent('Show Name:1:3'))).json()).end === 85.2, 'intro: web key read back');
+  ok((await ir('a%2Fb', 'PUT', '{}')).status === 400, 'intro: bad key refused');
+  ok(![...mem.keys()].some((k) => k.includes('1.2.3.4')), 'intro: no raw IP kept');
+  let last = 0; for (let i = 0; i < 125; i++) last = (await ir('k-rate', 'PUT', JSON.stringify({s: 1, e: 30, kind: 'intro', conf: 'chapters'}), '5.6.7.8')).status;
+  ok(last === 429, 'intro: PUT rate limit');
+  ok((await ir('k-rate', 'DELETE')).status === 405, 'intro: no DELETE');
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

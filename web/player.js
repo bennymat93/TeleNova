@@ -17,6 +17,8 @@
 //   o.meta        {type, id (TMDb), imdb, title, year, season, episode, release, embeddedHe} for the subtitle search
 //   o.subs        [{label, lang, vtt | fetchVtt()}] subtitles that came with the video
 //   o.next        async () => next request or null (series): "Next episode" button, card and countdown
+//   o.neighbor    V9 (4טז) optional, (ep) => Promise<{src, mime} | null>: another episode of the same season, read by
+//                 the intro fingerprint (web/introwire.js) to confirm the intro in >= 2 other episodes
 //   o.back        () => the list of links ("Another link");  o.alt () => play the next link;  o.autoAlt: do that by itself
 //   o.links       6.7.4, from sources.js (linkChain): the next link inside this player, from the same position, when
 //                 the one that plays fails (an error, a stall, a stand-in video). {next(why, {signal, onTry(n, of)})
@@ -2147,13 +2149,16 @@
           const sk = s.skip, ctl = typeof AbortController === 'function' ? new AbortController() : null;
           s.cleanup.push(() => { if (ctl) ctl.abort(); });
           const ld = (n, g) => G[g] ? Promise.resolve(G[g]) : TN.loadScript ? TN.loadScript(n).then(() => G[g]) : Promise.resolve(null);
-          Promise.all([ld('introfp.js', 'TNIntroFP'), ld('audiofetch.js', 'TNAudioFetch')]).then((L) => {
-            const F = L[0], A = L[1], OC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
-            if (!F || !A || !F.learn || !alive() || s.skip !== sk) return null;
+          // V9 (4טז): introwire - shared store, intro DB, then the fingerprint against episodes N-1 / N+1 (N-2 / N+2) read
+          // through o.neighbor(ep) -> {src, mime}; sure (button) only when >= 2 other episodes agree within 1 s
+          Promise.all([ld('introfp.js', 'TNIntroFP'), ld('audiofetch.js', 'TNAudioFetch'), ld('introwire.js', 'TNIntroWire'), ld('introstore.js', 'TNIntroStore'), ld('introdb.js', 'TNIntroDB')]).then((L) => {
+            const F = L[0], A = L[1], W = L[2], OC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
+            if (!F || !A || !W || !alive() || s.skip !== sk) return null;
             let ac = null; try { ac = G.__tnAiCtx || (OC ? new OC(1, 1, 44100) : null); } catch (e) { ac = null; }
-            return F.learn({src: u, mime: s.mime, title: o.title, key: key + ':' + (m.season == null ? 1 : m.season), ep: Number(m.episode), AF: A, ac,
-              get: TN.get, set: TN.put, signal: ctl ? ctl.signal : undefined,
-              onSeg: (list) => { if (alive() && s.skip === sk && s.url === u) { s.fpSeg = list[0]; sk.addSegments(list); } }});
+            const proxy = {addSegments: (list) => { if (alive() && s.skip === sk && s.url === u) { s.fpSeg = list[0]; sk.addSegments(list); } }};
+            return W.run({skip: proxy, series: key, season: m.season == null ? 1 : m.season, ep: Number(m.episode), tmdb: m.id || m.tmdb || '',
+              src: u, mime: s.mime, title: o.title, duration: total() || undefined, neighbor: typeof o.neighbor === 'function' ? o.neighbor : null,
+              AF: A, FP: F, ac, get: TN.get, set: TN.put, signal: ctl ? ctl.signal : undefined}).then((r) => { s.fpWhy = r && r.why; return r; });
           }).catch(() => null);
         };
         on(v, 'playing', () => setTimeout(fingerprint, 4000));

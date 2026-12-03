@@ -1265,7 +1265,29 @@ class Player(xbmc.Player):
                 import urllib.request
                 req = urllib.request.Request(url, headers={'User-Agent': 'TeleNova', 'Accept': 'application/json'})
                 return json.loads(urllib.request.urlopen(req, timeout=8).read().decode('utf-8'))
-            community.update(SK.fetch_introdb(tmdb, season, ep_no, _get))
+            # TheIntroDB: exact episode match only (from_introdb); off unless the viewer turns it on (terms unverified)
+            if ADDON.getSetting('skip_introdb') == 'true':
+                community.update(SK.fetch_introdb(tmdb, season, ep_no, _get))
+            if not community:                   # shared intro store (helper route; flag off on 404)
+                def _sget(u):
+                    import urllib.request
+                    import urllib.error
+                    from resources.lib.transfer import HELPER, ORIGIN
+                    req = urllib.request.Request(u, headers={'Origin': ORIGIN, 'User-Agent': 'TeleNova',
+                                                             'Accept': 'application/json'})
+                    try:
+                        r = urllib.request.urlopen(req, timeout=8)
+                        return r.status, json.loads(r.read().decode('utf-8') or 'null')
+                    except urllib.error.HTTPError as he:
+                        try:
+                            return he.code, json.loads(he.read().decode('utf-8') or 'null')
+                        except ValueError:
+                            return he.code, None
+                try:
+                    from resources.lib.transfer import HELPER
+                    community.update(SK.store_get(HELPER, SK.store_key(tmdb, season, ep_no), _sget, dur))
+                except Exception:
+                    pass
         if episode and tmdb and season and ep_no:
             import threading
             threading.Thread(target=_cdb).start()

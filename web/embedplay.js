@@ -438,6 +438,10 @@
       else if (d.event === 'onStateChange') state(typeof d.info === 'number' ? d.info : Number(d.info));
       else if (d.event === 'onPlaybackRateChange') info({playbackRate: Number(d.info)});
       else if (d.event === 'onPlaybackQualityChange') info({playbackQuality: String(d.info || '')});
+      else if (d.event === 'onError' && lm && plist && pidx >= 0 && pidx < plist.length - 1 && skips < 25) {
+        // the player itself refused one item of a playlist (101/150 not embeddable, 100 gone): go on to the next
+        skips++; b.emit('skipped', {id: vid, why: String(typeof d.info === 'object' && d.info ? d.info.errorCode || d.info.code : d.info)}); cmd('nextVideo');
+      }
       else if (d.event === 'onError') b.set.error(typeof d.info === 'object' && d.info ? d.info.errorCode || d.info.code : d.info);
     };
     eng.play = () => { st.want = true; cmd('playVideo'); };
@@ -459,13 +463,20 @@
     };
     // 8.0.2: the Data API record of the video (title, description, length; a private / non-embeddable one is an
     // error before anything plays). Asked again for every next video of a playlist.
-    let metaNow = null;
+    let metaNow = null, skips = 0;
     const askMeta = (v) => {
       if (!v || !YT_ID.test(v)) return;
       ytMeta(v, opts).then((m) => {
         if (!m || st.dead || vid !== v) return;
         metaNow = m;
-        if (!m.ok) { b.set.error(m.privacy === 'private' ? 'PRIVATE' : 'NOEMBED'); return; }
+        if (!m.ok) {
+          // V9: inside a playlist a private / non-embeddable item is stepped over (the Data API says so) instead of
+          // ending the whole list on an error; the last item of the list still reports the error.
+          const last = plist && pidx >= 0 && pidx >= plist.length - 1;
+          if (lm && !last && skips < 25) { skips++; b.emit('skipped', {id: v, why: m.privacy === 'private' ? 'PRIVATE' : 'NOEMBED'}); cmd('nextVideo'); return; }
+          b.set.error(m.privacy === 'private' ? 'PRIVATE' : 'NOEMBED'); return;
+        }
+        skips = 0;
         if (m.duration > 0 && !(st.dur > 0)) st.dur = m.duration;
         b.emit('meta', m);
       }).catch(() => null);

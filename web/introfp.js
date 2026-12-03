@@ -123,19 +123,23 @@
       if (m && m.a.start < 600) all.push(m);
       if (m && m.a.start < 600 && (!best || m.conf > best.conf || (m.conf === best.conf && m.a.end - m.a.start > best.a.end - best.a.start))) best = m;
     }
-    // owner rule 03/12: sure only when confident and every other confident episode agrees on the edges within 1 s
-    if (best) best.sure = best.conf >= 0.8 && all.every((m) => m.conf < 0.8 || (Math.abs(m.a.start - best.a.start) <= 1 && Math.abs(m.a.end - best.a.end) <= 1));
+    // owner rule 03/12: sure only when the same intro is confirmed in >= 2 other episodes, all agreeing within 1 s
+    if (best) {
+      const ok = all.filter((m) => m.conf >= 0.8);
+      best.n = ok.length;
+      best.sure = best.conf >= 0.8 && ok.length >= 2 && ok.every((m) => Math.abs(m.a.start - best.a.start) <= 1 && Math.abs(m.a.end - best.a.end) <= 1);
+    }
     return best;
   }
-  // o: {src, mime, key, ep, AF (TNAudioFetch), ac (AudioContext), get, set, onSeg(list), signal}
-  async function learn(o) {
-    if (!o || !o.AF || !o.src || !o.key || o.ep == null) return null;
+  // the first HEAD_S seconds of one source -> {hs, pcm, sr} | {why}. o: {src, mime, title, AF, deps, ac, signal, head}
+  async function headHashes(o) {
     const r = await o.AF.open({src: o.src, mime: o.mime, title: o.title}, o.deps);
     if (!r || r.how === 'none' || typeof r.read !== 'function') return {why: (r && r.why) || 'none'};
-    let pcm = [], sr = 0;
+    const lim = o.head || HEAD_S, pcm = [];
+    let sr = 0;
     try {
-      for (let a = 0; a < HEAD_S; a += 60) {
-        if (o.signal && o.signal.aborted) return null;
+      for (let a = 0; a < lim; a += 60) {
+        if (o.signal && o.signal.aborted) return {why: 'abort'};
         const got = await r.read(a, a + 60, o.signal);
         if (!got || !got.bytes) break;
         const d = await o.AF.decodeMono(got.bytes, o.ac);
@@ -154,16 +158,32 @@
     const base = pcm[0].at >= 0 ? pcm[0].at : 0;
     let p = 0; const pos = pcm.map((c) => { const q = c.at >= 0 ? Math.max(0, c.at - base) : p; p = q + c.x.length; return q; });
     const all = new Float32Array(p); pcm.forEach((c, i) => all.set(c.x, pos[i]));
-    const hs = hashes(all, sr);
-    const m = against(o.get, o.key, o.ep, hs);
-    store(o.get, o.set, o.key, o.ep, hs);
+    return {hs: hashes(all, sr), pcm: all, sr};
+  }
+  // a matched run -> a segment; conf is capped below the button threshold unless the owner rule holds (m.sure)
+  function toSeg(m, pcm, sr) {
+    return {kind: 'intro', start: m.a.start < 2 ? 0 : snap(pcm, sr, m.a.start), end: snap(pcm, sr, m.a.end), conf: m.sure ? m.conf : Math.min(m.conf, 0.5), sure: !!m.sure, n: m.n || 0, src: 'fp'};
+  }
+  // o: {src, mime, key, ep, AF (TNAudioFetch), ac (AudioContext), get, set, onSeg(list), signal}
+  // the shared store (self.TNIntroStore, if loaded) is asked first and given every sure result
+  async function learn(o) {
+    if (!o || !o.AF || !o.src || !o.key || o.ep == null) return null;
+    const ST = o.store || root.TNIntroStore, sk = o.key + ':' + o.ep;
+    if (ST && typeof ST.get === 'function') {
+      try { const g = await ST.get(sk); if (g && g.sure && g.end > g.start) { if (o.onSeg) o.onSeg([g]); return g; } } catch (e) { /* offline */ }
+    }
+    const h = await headHashes(o);
+    if (!h.hs) return {why: h.why};
+    const m = against(o.get, o.key, o.ep, h.hs);
+    store(o.get, o.set, o.key, o.ep, h.hs);
     if (!m) return {why: 'nomatch'};
-    const seg = {kind: 'intro', start: m.a.start < 2 ? 0 : snap(all, sr, m.a.start), end: snap(all, sr, m.a.end), conf: m.sure ? m.conf : Math.min(m.conf, 0.5), src: 'fp'};
+    const seg = toSeg(m, h.pcm, h.sr);
+    if (seg.sure && ST && typeof ST.put === 'function') { try { ST.put(sk, seg); } catch (e) { /* not shared */ } }
     if (o.onSeg) o.onSeg([seg]);
     return seg;
   }
 
-  const api = {hashes, match, snap, bits, MIN_RUN, learn, against, store, pack, unpack, down};
+  const api = {hashes, match, snap, bits, MIN_RUN, learn, headHashes, toSeg, against, store, pack, unpack, down, HEAD_S};
   root.TNIntroFP = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

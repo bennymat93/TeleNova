@@ -23,6 +23,8 @@ _NAMES = {
 }
 LEARN_WINDOW = 360          # a manual seek forward that starts inside the first 6 minutes may be an intro skip
 MIN_LEN, MAX_LEN = 15, 180  # an intro is 15 s .. 3 min
+LEARN_MIN = 2              # owner rule 03/12: a learned range counts only after it repeated consistently
+LEARN_TOL = 2              # ... within this many seconds at both ends
 SHOW_TIME = 12              # the button stays this long after the segment starts (then only in the OSD)
 # the compact button 1192 opens only over the fullscreen video, OSD closed, no other dialog (it takes the focus)
 COMPACT_OK = 'Window.IsActive(fullscreenvideo) + !Window.IsActive(videoosd) + !System.HasModalDialog'
@@ -185,6 +187,11 @@ def learned(db, tmdb, season, duration):
     """{kind: [a, b]} from the season record, else the show record (Kodi keys, then web keys in the same db)"""
     rec = db.get(key(tmdb, season)) or db.get(key(tmdb)) or         from_web(db.get(web_key(tmdb, season))) or from_web(db.get(web_key(tmdb))) or {}
     out = {}
+    try:                                    # owner rule 03/12: not certain until confirmed by repeats -> no button
+        if int(rec.get('n', 1)) < LEARN_MIN:
+            return out
+    except (TypeError, ValueError):
+        return out
     for k in ('intro', 'recap'):
         v = rec.get(k)
         if isinstance(v, list) and len(v) == 2 and 0 <= v[0] < v[1]:
@@ -228,7 +235,7 @@ def learn(db, tmdb, season, frm, to, now=None):
             continue
         rec = dict(db.get(k) or {})
         old = rec.get('intro')
-        if old and abs(old[0] - rng[0]) <= 5 and abs(old[1] - rng[1]) <= 5:
+        if old and abs(old[0] - rng[0]) <= LEARN_TOL and abs(old[1] - rng[1]) <= LEARN_TOL:
             rec['n'] = int(rec.get('n', 1)) + 1
         else:
             rec['intro'], rec['n'] = rng, 1
@@ -272,15 +279,34 @@ def _pair(v):
     return [a, b] if 0 <= a < b else None
 
 
-def from_introdb(data, duration=0):
-    """tolerant parser of a TheIntroDB answer -> {kind: [a, b]} (only ranges of plausible length)"""
+def _same(v, want):
+    """True when the answer does not name the field, or names exactly the wanted value"""
+    if v is None or want is None:
+        return True
+    try:
+        return int(v) == int(want)
+    except (TypeError, ValueError):
+        return str(v) == str(want)
+
+
+def from_introdb(data, duration=0, tmdb=None, season=None, episode=None):
+    """tolerant parser of a TheIntroDB answer -> {kind: [a, b]} (only ranges of plausible length).
+    Owner rule 03/12: only an EXACT episode match counts - an answer that names another show / season / episode,
+    a list of several candidates, or a show-level (episode-less) entry when an episode was asked gives {}."""
     out = {}
     if isinstance(data, list):
-        data = data[0] if data and isinstance(data[0], dict) else {}
+        if len(data) != 1 or not isinstance(data[0], dict):
+            return out                      # several candidates (or none): not certain
+        data = data[0]
     if not isinstance(data, dict):
         return out
     if isinstance(data.get('data'), (dict, list)):
-        return from_introdb(data['data'], duration)
+        return from_introdb(data['data'], duration, tmdb, season, episode)
+    if not (_same(data.get('tmdb_id', data.get('tmdb')), tmdb) and _same(data.get('season', data.get('season_number')), season)
+            and _same(data.get('episode', data.get('episode_number')), episode)):
+        return out
+    if episode is not None and data.get('episode', data.get('episode_number', 0)) is None:
+        return out
     for k, names in (('intro', ('intro', 'opening')), ('recap', ('recap',)), ('credits', ('credits', 'outro'))):
         for n in names:
             v = data.get(n)
@@ -303,6 +329,76 @@ def fetch_introdb(tmdb, season, episode, get):
     if not tmdb or not season or not episode:
         return {}
     try:
-        return from_introdb(get(INTRODB_URL % (tmdb, int(season), int(episode))))
+        return from_introdb(get(INTRODB_URL % (tmdb, int(season), int(episode))), 0, tmdb, int(season), int(episode))
     except Exception:
         return {}
+
+
+# ---- 9.0.x: shared intro store (TeleNova helper; GET/PUT <helper>/intro/<key>, JSON {s, e, kind, conf}) ----
+# Feature flag: the route may not exist yet. The first 404 turns the store off for this process (store_on()).
+STORE = {'on': True}
+CERTAIN = ('chapters', 'introdb', 'fingerprint', 'learned', 'youtube')   # conf values that count as certain
+
+
+def store_key(tmdb, season, episode=None):
+    if not tmdb or not season:
+        return ''
+    return 'tv-%s-s%d' % (tmdb, int(season)) + ('-e%d' % int(episode) if episode else '')
+
+
+def from_store(rec, duration=0):
+    """one store record -> {kind: [s, e]} only when its conf is a certain source; {} otherwise"""
+    if not isinstance(rec, dict) or rec.get('conf') not in CERTAIN:
+        return {}
+    kind = rec.get('kind') or 'intro'
+    if kind not in KINDS:
+        return {}
+    p = _pair([rec.get('s'), rec.get('e')])
+    if not p:
+        return {}
+    if kind != 'credits' and not (MIN_LEN <= p[1] - p[0] <= MAX_LEN):
+        return {}
+    if duration and p[1] > duration + 5:
+        return {}
+    return {kind: p}
+
+
+def to_store(kind, rng, conf):
+    """the PUT body; None for anything that is not certain (never share a guess)"""
+    if conf not in CERTAIN or kind not in KINDS or not _pair(rng):
+        return None
+    return {'s': round(float(rng[0]), 1), 'e': round(float(rng[1]), 1), 'kind': kind, 'conf': conf}
+
+
+def store_get(helper, k, get, duration=0):
+    """get(url) -> (status, parsed JSON). {} when off, on 404 (and then off), or on any failure"""
+    if not STORE['on'] or not helper or not k:
+        return {}
+    try:
+        status, data = get('%s/intro/%s' % (helper.rstrip('/'), k))
+    except Exception:
+        return {}
+    if status == 404 and not (isinstance(data, dict) and data.get('miss')):
+        STORE['on'] = False                 # the route is not deployed: flag off
+        return {}
+    if status != 200:
+        return {}
+    out = {}
+    for rec in (data if isinstance(data, list) else [data]):
+        out.update(from_store(rec, duration))
+    return out
+
+
+def store_put(helper, k, kind, rng, conf, put):
+    """put(url, body) -> status. False when off / not certain / failed; a 404 turns the flag off"""
+    body = to_store(kind, rng, conf)
+    if not STORE['on'] or not helper or not k or body is None:
+        return False
+    try:
+        status = put('%s/intro/%s' % (helper.rstrip('/'), k), body)
+    except Exception:
+        return False
+    if status == 404:
+        STORE['on'] = False
+        return False
+    return 200 <= int(status) < 300

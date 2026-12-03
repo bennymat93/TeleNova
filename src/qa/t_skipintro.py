@@ -58,7 +58,30 @@ db = {}
 SK.learn(db, '42', 1, 20, 90, now=1)
 s = SK.segments([('Intro', 60), ('Body', 150)], 2500, db, '42', 1)
 check(s['intro'] == [60.0, 150.0], 'chapters win over learned')
-check(SK.segments([], 2500, db, '42', 1)['intro'] == [20.0, 90.0], 'learned when no chapters')
+check(SK.segments([], 2500, db, '42', 1) == {}, 'owner rule: one manual skip is not certain -> no button')
+SK.learn(db, '42', 1, 21, 91, now=2)
+check(SK.segments([], 2500, db, '42', 1)['intro'] == [20.0, 90.0], 'learned after a consistent repeat')
+d2 = {}
+SK.learn(d2, '43', 1, 20, 90, now=1)
+SK.learn(d2, '43', 1, 26, 96, now=2)
+check(SK.segments([], 2500, d2, '43', 1) == {}, 'inconsistent repeat (6 s off) restarts the count')
+# TheIntroDB: exact episode only
+check(SK.from_introdb({'season': 1, 'episode': 3, 'intro': [30, 120]}, 0, '9', 1, 3) == {'intro': [30.0, 120.0]}, 'introdb exact ep')
+check(SK.from_introdb({'season': 1, 'episode': 4, 'intro': [30, 120]}, 0, '9', 1, 3) == {}, 'introdb other ep -> nothing')
+check(SK.from_introdb({'tmdb_id': 8, 'intro': [30, 120]}, 0, '9', 1, 3) == {}, 'introdb other show -> nothing')
+check(SK.from_introdb([{'intro': [30, 120]}, {'intro': [40, 130]}], 0, '9', 1, 3) == {}, 'introdb several candidates -> nothing')
+check(SK.from_introdb({'episode': None, 'intro': [30, 120]}, 0, '9', 1, 3) == {}, 'introdb show-level entry -> nothing')
+# shared intro store client (flag off on 404)
+SK.STORE['on'] = True
+check(SK.store_key('9', 1, 3) == 'tv-9-s1-e3' and SK.store_key('', 1) == '', 'store key')
+check(SK.store_get('https://h', 'k', lambda u: (200, {'s': 30, 'e': 120, 'kind': 'intro', 'conf': 'fingerprint'})) == {'intro': [30.0, 120.0]}, 'store certain record')
+check(SK.store_get('https://h', 'k', lambda u: (200, {'s': 30, 'e': 120, 'kind': 'intro', 'conf': 'guess'})) == {}, 'store uncertain -> nothing')
+check(SK.store_get('https://h', 'k', lambda u: (404, {'miss': True})) == {} and SK.STORE['on'], 'store key miss keeps the flag')
+check(SK.store_put('https://h', 'k', 'intro', [30, 120], 'guess', lambda u, b: 200) is False, 'never PUT a guess')
+check(SK.store_put('https://h', 'k', 'intro', [30, 120], 'chapters', lambda u, b: 204) is True, 'PUT certain')
+check(SK.store_get('https://h', 'k', lambda u: (404, None)) == {} and not SK.STORE['on'], 'route 404 -> flag off')
+check(SK.store_get('https://h', 'k', lambda u: (200, {'s': 30, 'e': 120, 'kind': 'intro', 'conf': 'chapters'})) == {}, 'flag off -> no calls')
+SK.STORE['on'] = True
 check(SK.state(s, 60) == ('intro', 150.0) and SK.state(s, 149.5) == (None, None) and SK.state(s, 59.9) == (None, None),
       'state edges')
 

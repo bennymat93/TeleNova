@@ -192,6 +192,10 @@ export async function handle(request, env) {
   // for the player here. PUT / GET / DELETE /sleep/<32 hex>; 10 minutes; only whitelisted state fields are kept, so
   // heart-rate values can never be stored even if a client sent them. GET adds age_s (seconds since the PUT).
   if (url.pathname.startsWith('/sleep/')) return sleepRoute(request, env, url, origin, okOrigins);
+  // 9.0.x (4טז): the shared intro store. GET / PUT /intro/<key>; a small sure segment only (no personal data, no IP kept);
+  // PUT rate-limited per client (hashed address, 1 h); a missing key answers 404 {"miss":true} (Kodi reads a bare 404 as
+  // "route not deployed").
+  if (url.pathname.startsWith('/intro/')) return introRoute(request, env, url, origin, okOrigins);
   // 7.1 Transfer & Sync: the rendezvous of two devices (web/transfer.js). Only opaque bytes pass; see XferHub below.
   if (url.pathname === '/xfer' || url.pathname.startsWith('/xfer/')) return xferRoute(request, env, url, origin, okOrigins);
   const target = allowed(request.headers.get('x-tn-target') || '', env);
@@ -554,5 +558,57 @@ async function sleepRoute(request, env, url, origin, okOrigins) {
     return new Response(JSON.stringify(o), {headers: h});
   }
   if (request.method === 'DELETE') { await env.DROP.delete(k); return new Response(null, {status: 204, headers: h}); }
+  return fail(405, 'method', origin, okOrigins);
+}
+
+// 9.0.x (4טז): the shared intro store - only segments a client marked certain (owner rule 03/12). Accepts the web form
+// {start, end, sure: true, src: 'fp' | 'introdb' | ...} and the Kodi form {s, e, kind, conf: 'fingerprint' | ...}.
+export const INTRO = {CERTAIN: ['chapters', 'introdb', 'fingerprint', 'learned', 'youtube'], KINDS: ['intro', 'recap', 'credits'],
+  TTL: 180 * 86400, PUTS_PER_H: 120, MAX_BODY: 1024};
+const INTRO_SRC = {fp: 'fingerprint', chap: 'chapters', yt: 'youtube', learn: 'learned'};
+export function introKey(raw) {
+  let k; try { k = decodeURIComponent(raw); } catch (e) { return ''; }
+  return k.length >= 3 && k.length <= 120 && !/[\/\\\u0000-\u001f\u007f]/.test(k) ? k : '';
+}
+export function introClean(o) {
+  if (!o || typeof o !== 'object') return null;
+  const s = Number(o.s != null ? o.s : o.start), e = Number(o.e != null ? o.e : o.end), kind = o.kind || 'intro';
+  let src = typeof o.conf === 'string' ? o.conf : String(o.src || '');
+  src = INTRO_SRC[src] || src;
+  if (typeof o.conf !== 'string' && o.sure !== true) return null;            // the web form must say sure
+  if (!INTRO.CERTAIN.includes(src) || !INTRO.KINDS.includes(kind)) return null;
+  if (!isFinite(s) || !isFinite(e) || s < 0 || e > 36000 || e - s < 5) return null;
+  if (kind !== 'credits' && e - s > 300) return null;
+  return {s: Math.round(s * 10) / 10, e: Math.round(e * 10) / 10, kind, src};
+}
+async function introRoute(request, env, url, origin, okOrigins) {
+  const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
+  h.set('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+  if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
+  const key = introKey(url.pathname.slice('/intro/'.length));
+  if (!key) return fail(400, 'key', origin, okOrigins);
+  const k = 'i:' + key;
+  h.set('content-type', 'application/json');
+  if (request.method === 'GET') {
+    const s = await env.DROP.get(k);
+    let r = null; try { r = s ? JSON.parse(s) : null; } catch (e) { r = null; }
+    if (!r) return new Response('{"miss":true}', {status: 404, headers: h});
+    return new Response(JSON.stringify({s: r.s, e: r.e, kind: r.kind, conf: r.src, start: r.s, end: r.e, sure: true, src: r.src}), {headers: h});
+  }
+  if (request.method === 'PUT') {
+    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tn-intro:' + ip)));
+    const rk = 'ir:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const used = Number(await env.DROP.get(rk) || 0);
+    if (used >= INTRO.PUTS_PER_H) return fail(429, 'rate', origin, okOrigins);
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > INTRO.MAX_BODY) return fail(413, 'size', origin, okOrigins);
+    let o = null;
+    try { o = introClean(JSON.parse(new TextDecoder().decode(buf))); } catch (e) { o = null; }
+    if (!o) return fail(400, 'segment', origin, okOrigins);
+    await env.DROP.put(rk, String(used + 1), {expirationTtl: 3600});
+    await env.DROP.put(k, JSON.stringify(o), {expirationTtl: INTRO.TTL});
+    return new Response(null, {status: 204, headers: h});
+  }
   return fail(405, 'method', origin, okOrigins);
 }

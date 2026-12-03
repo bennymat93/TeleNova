@@ -20,6 +20,8 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
                  'startctl.js', 'skipintro.js', 'introfp.js',
+                 // 9.0.x (4טז): the certain-only skip layers (shared store, intro DB, neighbour fingerprint)
+                 'introstore.js', 'introdb.js', 'introwire.js',
                  // V9.0 (4יד): sleep watch (player.js loads sleep.js when the feature is on; sleepcore.js = the shared pure detector)
                  'sleep.js', 'sleepcore.js',
                  // V8: themes, help, icon B, 3D icons

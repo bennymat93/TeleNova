@@ -161,7 +161,7 @@ for t in TH.THEMES:
 db = {}
 SK.import_web(db, {'77|3': {'intro': {'start': 40, 'end': 95, 'n': 2}, 'at': 1700000000000}, 'bad': 1})
 check(db.get('tv:77:s3') == {'intro': [40.0, 95.0], 'n': 2, 'ts': 1700000000}, 'web skip_db -> Kodi key')
-check(SK.learned({'5|1': {'intro': {'start': 10, 'end': 70}, 'at': 1}}, '5', 1, 0) == {'intro': [10.0, 70.0]},
+check(SK.learned({'5|1': {'intro': {'start': 10, 'end': 70, 'n': 2}, 'at': 1}}, '5', 1, 0) == {'intro': [10.0, 70.0]},
       'learned reads a web record')
 w = SK.export_web({'tv:8:s2': {'intro': [20.0, 80.0], 'n': 1, 'ts': 9}})
 check(w == {'8|2': {'intro': {'start': 20, 'end': 80, 'n': 1}, 'at': 9000}}, 'Kodi -> web skip_db')

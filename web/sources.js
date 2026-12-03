@@ -372,6 +372,56 @@
     if (p.ok === false && (p.status === 404 || p.status === 410 || p.status === 451)) return {state: 'bad', why: 'failed'};
     return {state: 'unknown'};
   }
+  // 9.0.x Asian series: the absolute number of an episode (regular seasons before it + its number; season 0 =
+  // specials does not count) from TMDb's show.seasons; 0 when the seasons are not known
+  function absEpisode(show, season, episode) {
+    const ss = show && Array.isArray(show.seasons) ? show.seasons : null;
+    const s = Number(season), e = Number(episode);
+    if (!ss || !(s >= 1) || !(e >= 1)) return 0;
+    let n = 0;
+    for (const x of ss) if (x && x.season_number >= 1 && x.season_number < s) n += Number(x.episode_count) || 0;
+    return n + e;
+  }
+  const ASIA_LANG = ['ja', 'ko', 'zh', 'cn', 'th', 'tl', 'vi', 'id', 'ms'];
+  const ASIA_CTRY = ['JP', 'KR', 'CN', 'TW', 'HK', 'TH', 'PH', 'VN', 'ID', 'MY'];
+  // a show from East / South-East Asia (original language or country); anime = Japanese animation (TMDb genre 16)
+  function asianOf(show) {
+    if (!show) return {asian: false, anime: false};
+    const lang = String(show.original_language || '').toLowerCase();
+    const ctry = [].concat(show.origin_country || []).map((c) => String(c).toUpperCase());
+    const asian = ASIA_LANG.includes(lang) || ctry.some((c) => ASIA_CTRY.includes(c));
+    const anim = [].concat(show.genres || show.genre_ids || []).some((g) => Number(g && g.id != null ? g.id : g) === 16);
+    return {asian, anime: anim && (lang === 'ja' || ctry.includes('JP'))};
+  }
+  // the add-on ids to ask for, in order: IMDb id + season/episode first, then the absolute number as season 1 (many
+  // anime add-ons number one long season) when it differs
+  function episodeIds(req) {
+    const id = streamId(req);
+    if (!id) return [];
+    const out = [id];
+    if (req.type === 'tv' && req.abs && (req.anime || req.asian) && Number(req.abs) !== Number(req.episode)) out.push(`${req.imdb}:1:${req.abs}`);
+    return out;
+  }
+  // the episode after (season, last) from the show's seasons, across seasons, specials and empty seasons skipped
+  function nextInShow(show, season, last) {
+    const s = Number(season), e = Number(last);
+    const ss = ((show && show.seasons) || []).filter((x) => x && x.season_number >= 1).sort((a, b) => a.season_number - b.season_number);
+    const cur = ss.find((x) => x.season_number === s);
+    if (cur && e < (Number(cur.episode_count) || 0)) return {season: s, episode: e + 1};
+    const nx = ss.find((x) => x.season_number > s && (Number(x.episode_count) || 0) > 0);
+    return nx ? {season: nx.season_number, episode: 1} : null;
+  }
+  // Cinemeta search answer -> the IMDb id of the exact name (and year when known)
+  function cinemetaPick(metas, name, year) {
+    const want = normTitle(name);
+    for (const m of Array.isArray(metas) ? metas : []) {
+      const id = String((m && (m.imdb_id || m.id)) || '');
+      if (!/^tt\d+$/.test(id) || normTitle(m.name) !== want) continue;
+      if (year && m.releaseInfo && String(m.releaseInfo).slice(0, 4) !== String(year)) continue;
+      return id;
+    }
+    return '';
+  }
   function streamId(req) {
     if (!req.imdb) return '';
     return req.type === 'tv' ? `${req.imdb}:${req.season}:${req.episode}` : req.imdb;
@@ -427,6 +477,8 @@
         add(n + ' ' + seCode(s, e).toLowerCase());
         if (/[\u05d0-\u05ea]/.test(n)) add(n + ' עונה ' + s + ' פרק ' + e);
         else add(n + ' ' + s + 'x' + pad2(e));
+        // Asian / anime release names often carry the absolute number only ("Name - 27")
+        if (q.abs && (q.anime || q.asian) && Number(q.abs) !== e) { add(n + ' ' + pad2(q.abs)); add(n + ' e' + pad2(q.abs)); }
       } else {
         if (q.year) add(n + ' ' + q.year);
         add(n);
@@ -1006,7 +1058,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1144,8 +1196,16 @@
     return all.length <= ADDON_CAP;
   }
   async function addonRows(base, req, signal) {
-    const id = streamId(req);
-    if (!id) return [];
+    const ids = episodeIds(req);
+    if (!ids.length) return [];
+    for (let i = 0; i < ids.length; i++) {
+      let rows = [];
+      try { rows = await addonRowsFor(base, ids[i], req, signal); } catch (e) { if (i === ids.length - 1) throw e; }
+      if (rows.length || i === ids.length - 1) return rows;
+    }
+    return [];
+  }
+  async function addonRowsFor(base, id, req, signal) {
     // 6.2.1: the fetch itself is dropped after 25 s (find()'s withTimeout only stops waiting for it); no AbortSignal.any
     // (older Safari)
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -1181,7 +1241,45 @@
         q.show = q.type === 'tv' ? d : null;
       } catch (e) { /* the title stays as given */ }
     }
+    if (!q.imdb && q.title && typeof fetch === 'function') q.imdb = (await cinemetaImdb(q).catch(() => '')) || '';
+    if (q.type === 'tv') {
+      const a = asianOf(q.show);
+      q.asian = q.asian || a.asian; q.anime = q.anime || a.anime;
+      if ((q.asian || q.anime) && !q.abs) q.abs = absEpisode(q.show, q.season, q.episode);
+      // AI subtitles / skip intro hooks get the series keys
+      if (q.id) { q.seriesKey = q.seriesKey || 'tv:' + q.id; q.seasonKey = 'tv:' + q.id + ':' + q.season; }
+    }
     return q;
+  }
+  // no IMDb id from TMDb: Cinemeta's search by the English title, then the original one; exact name (and year) only
+  async function cinemetaImdb(q) {
+    const kind = q.type === 'tv' ? 'series' : 'movie';
+    for (const name of [q.title, q.original]) {
+      if (!name) continue;
+      const r = await fetch(`https://v3-cinemeta.strem.io/catalog/${kind}/top/search=${encodeURIComponent(name)}.json`, {credentials: 'omit', referrerPolicy: 'no-referrer'});
+      if (!r.ok) continue;
+      const hit = cinemetaPick((await r.json()).metas, name, q.year);
+      if (hit) return hit;
+    }
+    return '';
+  }
+  // V9 (4טז): another episode of the same season for the intro fingerprint (web/introwire.js): the plain https file
+  // rows found for that episode, the one whose name shares the most words with the playing row (same release group)
+  async function neighborSrc(q, r0, ep) {
+    if (!q || ep == null || ep < 1) return null;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => { if (ctl) ctl.abort(); }, 25000);
+    try {
+      const out = await find(Object.assign({}, q, {episode: ep}), {signal: ctl ? ctl.signal : undefined});
+      const words = (x) => String((x && (x.label || x.name || x.title)) || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^s\d+e\d+$/.test(w));
+      const mine = words(r0);
+      let best = null, bs = -1;
+      Object.keys(out.groups || {}).forEach((g) => (out.groups[g] || []).forEach((r) => {
+        if (!r || !/^https:\/\//.test(String(r.url || '')) || r.embed || /\.m3u8(\?|$)/i.test(r.url)) return;
+        const sc = words(r).filter((w) => mine.indexOf(w) >= 0).length;
+        if (sc > bs) { bs = sc; best = r; }
+      }));
+      return best ? {src: best.url, mime: best.mime || ''} : null;
+    } catch (e) { return null; } finally { clearTimeout(tm); }
   }
   async function nextEpisode(req) {
     if (req.type !== 'tv' || !req.id || !TN.hasTmdbKey()) return null;
@@ -1190,9 +1288,16 @@
       const season = await TN.tmdb(`/tv/${req.id}/season/${s}`);
       const today = new Date().toISOString().slice(0, 10);
       const eps = (season.episodes || []).filter((x) => !x.air_date || x.air_date <= today).map((x) => x.episode_number);
-      if (eps.includes(e + 1)) return Object.assign({}, req, {episode: e + 1, resumeKey: ''});
+      if (eps.includes(e + 1)) return Object.assign({}, req, {episode: e + 1, resumeKey: ''}, req.abs ? {abs: Number(req.abs) + 1} : {});
       const show = req.show || await TN.tmdb('/tv/' + req.id);
-      if ((show.number_of_seasons || 0) > s) return Object.assign({}, req, {season: s + 1, episode: 1, resumeKey: ''});
+      const nx = Array.isArray(show.seasons) ? nextInShow(show, s, Math.max(e, eps.length ? Math.max.apply(null, eps) : e))
+        : (show.number_of_seasons || 0) > s ? {season: s + 1, episode: 1} : null;
+      if (nx && nx.season !== s) {
+        const out = Object.assign({}, req, nx, {resumeKey: ''});
+        if (req.abs) out.abs = absEpisode(show, nx.season, nx.episode) || Number(req.abs) + 1;
+        if (req.id) out.seasonKey = 'tv:' + req.id + ':' + nx.season;
+        return out;
+      }
     } catch (er) { /* no next */ }
     return null;
   }
@@ -1959,6 +2064,7 @@
       // player, from the same position; see linkChain for the contract
       links: hand.links,
       next: q.type === 'tv' ? () => nextEpisode(q) : null,
+      neighbor: q.type === 'tv' && q.episode != null ? (ep) => neighborSrc(q, r, ep) : null,
       history});
   }
   // 6.7.5 (A3): the check that runs beside the start of a link. -> null (nothing to ask: a Telegram file, an HLS list,
@@ -2829,5 +2935,5 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     open: pick, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
-    servicesPanel: settingsPanel, testRow, probeUrl, startPre, devEnv, inShell, filters, altTitles, links}, pure));
+    servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -7,8 +7,8 @@
 //     2. what this viewer taught: a manual forward jump near the start of an episode (30..180 s long, starting in the
 //        first 10 minutes) is remembered per series + season in the synced settings ('skip_db', device-local: its format is not Kodi's 'skips'); one jump shows
 //        the button, two similar ones let "auto-skip intro" act on it
-//     A public intro-timestamp database was considered: none was found whose terms clearly allow use by a third-party
-//     app, so none is used. An audio fingerprint is a later step (not here).
+//     3. V9 outside segments (addSegments): audio fingerprint (introfp.js via introwire.js), the shared store, an intro DB
+//        - shown only when marked sure (owner rule 03/12); recap / credits likewise
 //   The button shows only inside the segment, is a real <button> (remote: OK / Enter), and the setting
 //   'auto_skip_intro' (default off) skips intro / recap without a press.
 // ES2019. Pure parts are exported for Node (t_skipintro.js).
@@ -75,7 +75,7 @@
   function external(list, duration) {
     const d = Number(duration) || 0;
     return (list || []).filter((g) => g && g.end > g.start && g.end - g.start >= 5 && (g.kind === 'credits' || g.end - g.start <= 600) && (!d || g.start < d))
-      .map((g) => ({kind: g.kind || 'intro', start: Number(g.start), end: d ? Math.min(Number(g.end), d) : Number(g.end), src: g.src || 'fp', sure: Number(g.conf) >= 0.8, conf: Number(g.conf) || 0}));
+      .map((g) => ({kind: g.kind || 'intro', start: Number(g.start), end: d ? Math.min(Number(g.end), d) : Number(g.end), src: g.src || 'fp', sure: g.sure !== false && Number(g.conf) >= 0.8, conf: Number(g.conf) || 0}));
   }
 
   function lkey(series, season) { return series ? String(series) + '|' + (season == null ? '' : String(season)) : ''; }
@@ -89,8 +89,10 @@
     let seg;
     if (cur && Math.abs(cur.start - from) <= 20 && Math.abs(cur.end - to) <= 20) {
       const n = (cur.n || 1) + 1;   // a running mean of similar jumps
-      seg = {start: Math.round(((cur.start * (n - 1)) + from) / n), end: Math.round(((cur.end * (n - 1)) + to) / n), n};
-    } else seg = {start: Math.round(from), end: Math.round(to), n: 1};
+      // dev: the widest disagreement seen between the jumps (owner rule: consistent repeats only)
+      const dev = Math.max(cur.dev || 0, Math.abs(cur.start - from), Math.abs(cur.end - to));
+      seg = {start: Math.round(((cur.start * (n - 1)) + from) / n), end: Math.round(((cur.end * (n - 1)) + to) / n), n, dev: Math.round(dev * 10) / 10};
+    } else seg = {start: Math.round(from), end: Math.round(to), n: 1, dev: 0};
     st[k] = {intro: seg, at: now || Date.now()};
     const keys = Object.keys(st);
     if (keys.length > MAX_SERIES) keys.sort((a, b) => (st[a].at || 0) - (st[b].at || 0)).slice(0, keys.length - MAX_SERIES).forEach((x) => { delete st[x]; });
@@ -99,7 +101,7 @@
 
   function learned(store, series, season) {
     const k = lkey(series, season), x = k && store && store[k] && store[k].intro;
-    return x ? {kind: 'intro', start: x.start, end: x.end, src: 'learned', sure: (x.n || 1) >= 2} : null;
+    return x ? {kind: 'intro', start: x.start, end: x.end, src: 'learned', sure: (x.n || 1) >= 2 && (x.dev == null ? false : x.dev <= 5)} : null;
   }
 
   // what to show at time t: the segment t is inside (credits only with a next episode or before the end)

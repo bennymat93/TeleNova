@@ -143,7 +143,7 @@ def main():
                      # 7.2 (4יב): torrent rows from the owner's own sources on this device's engine (mock engine / TorrServer)
                      't_torrent',
                      # V8 (4יג): skip intro / recap / next episode
-                     't_skipintro', 't_introfp',
+                     't_skipintro', 't_introfp', 't_introwire', 't_introcert',
                      # V8: themes, help, cross-impact
                      't_theme', 't_help', 't_cross800',
                      # 8.0.1: YouTube x AI text path x resume, themes x player, Asian rows, phone tab bar

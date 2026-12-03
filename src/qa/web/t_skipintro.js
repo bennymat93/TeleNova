@@ -148,3 +148,11 @@ ok(/loadScript\('skipintro\.js'\)/.test(P) && /K\.attach\(/.test(P) && /s\.skip\
 ok(/\.pl-skip\{/.test(fs.readFileSync(path.join(WEB, 'player.css'), 'utf8')), 'player.css styles the button');
 ok(/'skipintro\.js'/.test(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8')), 'sw.js caches skipintro.js');
 console.log('t_skipintro OK (' + n + ' checks)');
+// V9 owner rule: learned jumps only sure when consistent (<= 5 s apart); old entries without 'dev' are not sure
+{
+  const K2 = require('../../../web/skipintro.js');
+  let s = K2.learn({}, 'tz', 1, 60, 150, 1); s = K2.learn(s, 'tz', 1, 72, 160, 2);
+  if (K2.learned(s, 'tz', 1).sure) throw new Error('inconsistent jumps must not be sure');
+  if (K2.learned({'tz|1': {intro: {start: 60, end: 150, n: 3}}}, 'tz', 1).sure) throw new Error('legacy entry must not be sure');
+  console.log('t_skipintro owner-rule OK');
+}
