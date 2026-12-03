@@ -224,7 +224,8 @@
       const s = Number(v.season), e = Number(v.episode != null ? v.episode : v.number);
       if (!(s >= 0) || !(e > 0)) continue;
       (out[s] = out[s] || []).push({episode_number: e, name: v.name || v.title || '', air_date: String(v.released || v.firstAired || '').slice(0, 10),
-        overview: v.overview || v.description || '', still: TN.httpsOnly(v.thumbnail || ''), vote_average: Number(v.rating) || 0});
+        overview: v.overview || v.description || '', still: TN.httpsOnly(v.thumbnail || ''), vote_average: Number(v.rating) || 0,
+        runtime: Number(String(v.runtime || '').replace(/\D+/g, '')) || 0});
     }
     for (const k of Object.keys(out)) out[k].sort((a, b) => a.episode_number - b.episode_number);
     return out;
@@ -237,6 +238,44 @@
       .map(([key, ic, d]) => ({key, ic, def: Object.assign({m, v: 'cine', title: key}, d)}));
   }
   const pageTitle = (def) => (def.title ? t(def.title) : def.name || '');
+
+  // ------------------------------------------------------------- Asian series (4ב4ב): category -> grid -> series -> seasons -> episodes
+  // with a TMDb key: TMDb discover by origin country (anime: JP + genre 16); without one: the curated list
+  // web/data/asia_series.json (IMDb ids, src/tools/asia_series.py) whose series pages are Cinemeta's (meta videos[])
+  const ASIA = {kr: ['cat_ko', {with_origin_country: 'KR', 'vote_count.gte': 5}], cn: ['cat_cn', {with_origin_country: 'CN', 'vote_count.gte': 5}],
+                jp: ['cat_jp', {with_origin_country: 'JP', 'vote_count.gte': 5}], anime: ['cat_anime', {with_origin_country: 'JP', with_genres: '16', 'vote_count.gte': 5}]};
+  const ASIA_CATS = Object.keys(ASIA);
+  const asiaCat = (c) => (ASIA[c] ? c : 'kr');
+  const asiaLink = (c) => link({m: 'tv', v: 'asia', c: asiaCat(c)});
+  const asiaDef = (c) => Object.assign({m: 'tv', v: 'list', title: ASIA[asiaCat(c)][0]}, disc('tv', ASIA[asiaCat(c)][1]));
+  // a curated row -> the key-less catalogue row (poster by IMDb id from the public metahub image store)
+  function asiaNorm(r) {
+    const id = String((r && r.id) || '');
+    if (!IMDB.test(id) || !r.name) return null;
+    return {id, imdb: id, cine: true, media_type: 'tv', name: String(r.name), first_air_date: String(r.year || ''), overview: '',
+            poster: `https://images.metahub.space/poster/medium/${id}/img`};
+  }
+  let asiaData = null;
+  const asiaList = () => (asiaData = asiaData || fetch('data/asia_series.json').then((r) => {
+    if (!r.ok) throw new Error('asia ' + r.status);
+    return r.json();
+  }).catch((e) => { asiaData = null; throw e; }));
+  async function pageAsia(def, ctx) {
+    const c = asiaCat(def.c);
+    if (TN.hasTmdbKey()) return pageList(asiaDef(c), ctx);
+    style();
+    head(t(ASIA[c][0]), TN.link('topics', {s: 'asian'}));
+    TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('cat_keyless'))} <a href="#/services">${esc(t('cat_add_key'))}</a></p>`);
+    const g = TN.section(t(ASIA[c][0]));
+    const sk = TN.skeleton(8);
+    let d;
+    try { d = await asiaList(); } catch (e) { if (sk.isConnected) sk.remove(); return failed(ctx); }
+    if (!ctx.current()) return;
+    if (sk.isConnected) sk.remove();
+    const rows = (d[c] || []).map(asiaNorm).filter(Boolean);
+    for (const it of rows) g.append(titleCell(it, 'tv', ''));
+    if (!rows.length) TN.empty(g, t('cat_empty'));
+  }
 
   // ------------------------------------------------------------- small helpers
   const pool = async (items, n, fn) => {
@@ -823,7 +862,7 @@
     return p;
   }
   const VIEWS = {list: pageList, cine: pageList, genres: pageGenres, langs: pageLangs, years: pageYears, search: pageSearch, group: pageGroup,
-                 cgenres: pageCineGenres, cyears: pageCineYears, cseasons: pageCineSeasons, cepisodes: pageCineEpisodes,
+                 cgenres: pageCineGenres, cyears: pageCineYears, asia: pageAsia, cseasons: pageCineSeasons, cepisodes: pageCineEpisodes,
                  seasons: (d, c) => pageSeasons(d, c), episodes: pageEpisodes, kukhnya: pageKukhnya};
   // the lists that need the TMDb key; without one the same address shows the key-less root instead of an error
   const NEED_KEY = ['list', 'genres', 'langs', 'years', 'group', 'seasons', 'episodes', 'kukhnya'];
@@ -838,7 +877,7 @@
   });
   TN.registerProvider('catalog', {kinds: [], label: 'Catalog', roots, groupRows, GROUPS, link, fetchPage, query, years, hebrewPlots, statesEpisode,
                                   genreDef, langDef, yearDef, GENRES, LANGS, FIRST_YEAR, continueRows,
-                                  cineUrl, cineNorm, cinePage, cineSearch, cineMeta, cineSeasons, cineRoots, openCine, CINE_GENRES});
+                                  ASIA_CATS, asiaLink, asiaDef, asiaNorm, cineUrl, cineNorm, cinePage, cineSearch, cineMeta, cineSeasons, cineRoots, openCine, CINE_GENRES});
   // the title sheet's Play button and the history resume come from sources.js (TN.addTitleAction): load it with the
   // catalogue, so a film opened on a fresh page has its Play button
   TN.load('sources').catch(() => {});

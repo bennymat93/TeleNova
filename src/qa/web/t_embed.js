@@ -163,6 +163,53 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     const r3 = await E.create('youtube', 'bad', w2.host, {}).then(() => null, (e) => e);
     ok(r3 && r3.reason === 'gone', 'a bad id never makes a frame');
   }
+  // ---- 8.0.2 (4ב6): YouTube Data API v3 metadata, controls stay off
+  {
+    const calls = [];
+    const item = (o) => ({items: [Object.assign({id: VID, snippet: {title: 'T', description: 'line one\nmore', channelTitle: 'C', thumbnails: {high: {url: 'https://i/h.jpg'}, bad: {url: 'http://x'}}},
+      contentDetails: {duration: 'PT1H2M3S'}, status: {embeddable: true, privacyStatus: 'public'}}, o || {})]});
+    let answer = item();
+    const fetch = async (u, i) => { calls.push([u, i]); return {ok: true, json: async () => answer}; };
+    eq([E._isoDur('PT1H2M3S'), E._isoDur('PT45S'), E._isoDur('P1DT1M'), E._isoDur('x')], [3723, 45, 86460, 0], 'ISO 8601 durations');
+    eq(await E.ytMeta(VID, {fetch, ytKey: ''}), null, 'no key: no request, no verdict');
+    eq(calls.length, 0, 'no key: nothing asked');
+    const m = await E.ytMeta(VID, {fetch, ytKey: 'K-SECRET'});
+    eq([m.title, m.description, m.duration, m.thumbs, m.ok, m.privacy], ['T', 'line one\nmore', 3723, {high: 'https://i/h.jpg'}, true, 'public'], 'metadata parsed');
+    const [u0, i0] = calls[0];
+    ok(/^https:\/\/www\.googleapis\.com\/youtube\/v3\/videos\?/.test(u0) && /part=snippet,contentDetails,status/.test(u0) && !/K-SECRET/.test(u0) && i0.headers['X-Goog-Api-Key'] === 'K-SECRET', 'videos.list with the key in the header, never in the address');
+    await E.ytMeta(VID, {fetch, ytKey: 'K-SECRET'}); eq(calls.length, 1, 'kept in memory');
+    E._metaMemo.clear();
+    answer = item({status: {embeddable: false, privacyStatus: 'public'}});
+    eq((await E.ytMeta(VID, {fetch, ytKey: 'k'})).ok, false, 'not embeddable: not ok');
+    E._metaMemo.clear(); answer = {items: []};
+    const g = await E.ytMeta(VID, {fetch, ytKey: 'k'}); ok(g && !g.ok && g.privacy === 'private', 'no item: private / gone');
+    E._metaMemo.clear();
+    eq(await E.ytMeta(VID, {fetch: async () => ({ok: false, status: 403, json: async () => ({})}), ytKey: 'k'}), null, 'a refused key: no verdict');
+    // the engine: a non-embeddable video is refused before it plays; a good one emits 'meta'
+    const keepF = globalThis.fetch;
+    globalThis.fetch = fetch;
+    globalThis.TN = {settings: {get: (k, d) => (k === 'yt_key' ? 'k' : d)}};
+    E._metaMemo.clear(); answer = item({status: {embeddable: false, privacyStatus: 'public'}});
+    const w = mkWorld();
+    const r = await E.create('youtube', VID, w.host, {}).then(() => null, (e) => e);
+    ok(r && r.reason === 'no_embed' && w.host.children.length === 0, 'Data API: not embeddable -> refused, no frame left');
+    E._metaMemo.clear(); answer = item({status: {embeddable: true, privacyStatus: 'private'}});
+    const wp = mkWorld();
+    const rp = await E.create('youtube', VID, wp.host, {}).then(() => null, (e) => e);
+    ok(rp && rp.reason === 'gone', 'Data API: private -> refused');
+    E._metaMemo.clear(); answer = item();
+    const w2 = mkWorld();
+    const p2 = E.create('youtube', VID, w2.host, {});
+    ok(new URL(w2.frame().src).searchParams.get('controls') === '0', 'controls=0: only our toolbar');
+    const got = [];
+    await wait(5);
+    w2.say(YT, JSON.stringify({event: 'onReady'}));
+    const eng = await p2;
+    eng.on('meta', (x) => got.push(x));
+    ok(eng.meta() && eng.meta().title === 'T', 'eng.meta() holds the record');
+    eng.destroy();
+    globalThis.fetch = keepF; delete globalThis.TN; E._metaMemo.clear();
+  }
   // ---- a playlist
   {
     const w = mkWorld();

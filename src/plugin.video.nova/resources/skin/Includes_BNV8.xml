@@ -1,39 +1,68 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- BN v8 (4יא, design/v8/kodi/SKIN-MAPPING.md): rating ring with the B orb, quality badges, synopsis panel for the
-     video info dialog. Textures media/bn/v8_*.png are drawn at 2x (src/tools/bn_textures.py): exact on 4K, downsampled
-     on 1080p. Coordinates stay in the 1920x1080 skin space. Installed by skinpatch.v8_info (plugin.video.nova). -->
+     video info dialog, the episode list and the player OSD. Coordinates stay in the 1920x1080 skin space.
+     1080 / 2160 split: every texture exists twice - media/bn/v8_<name>.png drawn at 2x (exact on 4K screens) and
+     v8_<name>_hd.png at 1x (picked on screens up to 1080 lines: less texture memory, no downsampling shimmer).
+     The suffix comes from $VAR[BN_Sfx]. Textures: src/tools/bn_textures.py. Installed by skinpatch.v8_info. -->
 <includes>
-	<variable name="BN_RingTex">
-		<value condition="String.StartsWith(ListItem.Rating,10)">bn/v8_ring_100.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,9)">bn/v8_ring_90.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,8)">bn/v8_ring_80.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,7)">bn/v8_ring_70.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,6)">bn/v8_ring_60.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,5)">bn/v8_ring_50.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,4)">bn/v8_ring_40.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,3)">bn/v8_ring_30.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,2)">bn/v8_ring_20.png</value>
-		<value condition="String.StartsWith(ListItem.Rating,1)">bn/v8_ring_10.png</value>
-		<value>bn/v8_ring_00.png</value>
+	<!-- 1080 / 2160 texture split -->
+	<variable name="BN_Sfx">
+		<value condition="Integer.IsGreater(System.ScreenHeight,1080)"></value>
+		<value>_hd</value>
 	</variable>
-	<!-- 3D rating: B orb + gold ring arc (rating x 10 %), number on top, votes under it -->
+	<!-- the ring texture (without suffix / extension) for the listed item and for the playing video -->
+	<variable name="BN_RingTex">
+		<value condition="String.StartsWith(ListItem.Rating,10)">bn/v8_ring_100</value>
+		<value condition="String.StartsWith(ListItem.Rating,9)">bn/v8_ring_90</value>
+		<value condition="String.StartsWith(ListItem.Rating,8)">bn/v8_ring_80</value>
+		<value condition="String.StartsWith(ListItem.Rating,7)">bn/v8_ring_70</value>
+		<value condition="String.StartsWith(ListItem.Rating,6)">bn/v8_ring_60</value>
+		<value condition="String.StartsWith(ListItem.Rating,5)">bn/v8_ring_50</value>
+		<value condition="String.StartsWith(ListItem.Rating,4)">bn/v8_ring_40</value>
+		<value condition="String.StartsWith(ListItem.Rating,3)">bn/v8_ring_30</value>
+		<value condition="String.StartsWith(ListItem.Rating,2)">bn/v8_ring_20</value>
+		<value condition="String.StartsWith(ListItem.Rating,1)">bn/v8_ring_10</value>
+		<value>bn/v8_ring_00</value>
+	</variable>
+	<variable name="BN_RingTexPlayer">
+		<value condition="String.StartsWith(VideoPlayer.Rating,10)">bn/v8_ring_100</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,9)">bn/v8_ring_90</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,8)">bn/v8_ring_80</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,7)">bn/v8_ring_70</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,6)">bn/v8_ring_60</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,5)">bn/v8_ring_50</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,4)">bn/v8_ring_40</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,3)">bn/v8_ring_30</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,2)">bn/v8_ring_20</value>
+		<value condition="String.StartsWith(VideoPlayer.Rating,1)">bn/v8_ring_10</value>
+		<value>bn/v8_ring_00</value>
+	</variable>
+	<!-- "no synopsis yet" in the interface language (the add-on fills plot He -> En -> MT where it can) -->
+	<variable name="BN_NoPlot">
+		<value condition="String.StartsWith(System.Language,Hebrew)">אין עדיין תקציר לפרק הזה</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Описания этой серии пока нет</value>
+		<value>No synopsis for this episode yet</value>
+	</variable>
+	<!-- 3D rating: B orb + gold ring arc (rating x 10 %), number on top, votes under it.
+	     info = ListItem (lists, info dialog) or VideoPlayer (OSD); ring = the matching ring variable -->
 	<include name="BN_RatingGem">
 		<param name="x" default="0"/><param name="y" default="0"/><param name="size" default="150"/>
+		<param name="info" default="ListItem"/><param name="ring" default="BN_RingTex"/><param name="font" default="font37"/>
 		<definition>
 			<control type="group">
 				<left>$PARAM[x]</left><top>$PARAM[y]</top><width>$PARAM[size]</width><height>$PARAM[size]</height>
-				<visible>!String.IsEmpty(ListItem.Rating)</visible>
+				<visible>!String.IsEmpty($PARAM[info].Rating)</visible>
 				<animation effect="fade" start="0" end="100" time="240" tween="cubic" easing="out" condition="!Skin.HasSetting(bn_reduce_motion)">WindowOpen</animation>
-				<control type="image"><left>0</left><top>0</top><width>$PARAM[size]</width><height>$PARAM[size]</height><texture>bn/v8_orb.png</texture></control>
-				<control type="image"><left>0</left><top>0</top><width>$PARAM[size]</width><height>$PARAM[size]</height><texture>$VAR[BN_RingTex]</texture></control>
+				<control type="image"><left>0</left><top>0</top><width>$PARAM[size]</width><height>$PARAM[size]</height><texture>bn/v8_orb$VAR[BN_Sfx].png</texture></control>
+				<control type="image"><left>0</left><top>0</top><width>$PARAM[size]</width><height>$PARAM[size]</height><texture>$VAR[$PARAM[ring]]$VAR[BN_Sfx].png</texture></control>
 				<control type="label">
 					<left>0</left><top>0</top><width>$PARAM[size]</width><height>$PARAM[size]</height>
-					<label>[B]$INFO[ListItem.Rating][/B]</label><font>font37</font><align>center</align><aligny>center</aligny>
+					<label>[B]$INFO[$PARAM[info].Rating][/B]</label><font>$PARAM[font]</font><align>center</align><aligny>center</aligny>
 					<textcolor>FFF3F4FA</textcolor><shadowcolor>CC000000</shadowcolor>
 				</control>
 				<control type="label">
 					<left>-40</left><top>$PARAM[size]</top><width>230</width><height>34</height>
-					<label>$INFO[ListItem.Votes]</label><font>font12</font><align>center</align><aligny>center</aligny>
+					<label>$INFO[$PARAM[info].Votes]</label><font>font12</font><align>center</align><aligny>center</aligny>
 					<textcolor>FFB9BDD0</textcolor>
 				</control>
 			</control>
@@ -46,12 +75,12 @@
 			<control type="grouplist">
 				<left>$PARAM[x]</left><top>$PARAM[y]</top><width>600</width><height>32</height>
 				<orientation>horizontal</orientation><itemgap>10</itemgap><usecontrolwidth>true</usecontrolwidth>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_4k.png</texture><visible>String.IsEqual(ListItem.VideoResolution,4K)</visible></control>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_1080.png</texture><visible>String.IsEqual(ListItem.VideoResolution,1080)</visible></control>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_720.png</texture><visible>String.IsEqual(ListItem.VideoResolution,720)</visible></control>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_hdr.png</texture><visible>String.IsEqual(ListItem.HdrType,hdr10) | String.IsEqual(ListItem.HdrType,hlg)</visible></control>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_dv.png</texture><visible>String.IsEqual(ListItem.HdrType,dolbyvision)</visible></control>
-				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_51.png</texture><visible>Integer.IsGreaterOrEqual(ListItem.AudioChannels,6)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_4k$VAR[BN_Sfx].png</texture><visible>String.IsEqual(ListItem.VideoResolution,4K)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_1080$VAR[BN_Sfx].png</texture><visible>String.IsEqual(ListItem.VideoResolution,1080)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_720$VAR[BN_Sfx].png</texture><visible>String.IsEqual(ListItem.VideoResolution,720)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_hdr$VAR[BN_Sfx].png</texture><visible>String.IsEqual(ListItem.HdrType,hdr10) | String.IsEqual(ListItem.HdrType,hlg)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_dv$VAR[BN_Sfx].png</texture><visible>String.IsEqual(ListItem.HdrType,dolbyvision)</visible></control>
+				<control type="image"><width>66</width><height>32</height><texture>bn/v8_badge_51$VAR[BN_Sfx].png</texture><visible>Integer.IsGreaterOrEqual(ListItem.AudioChannels,6)</visible></control>
 			</control>
 		</definition>
 	</include>
@@ -61,6 +90,68 @@
 			<visible>!Skin.HasSetting(bn_v8_info_off)</visible>
 			<include content="BN_RatingGem"><param name="x" value="1720"/><param name="y" value="40"/><param name="size" value="150"/></include>
 			<include content="BN_Badges"><param name="x" value="1180"/><param name="y" value="72"/></include>
+		</control>
+	</include>
+	<!-- SKIN-MAPPING "episodes": the focused episode's card over the episode list (MyVideoNav, episodes only):
+	     glass panel, still with the watched tick and progress, S/E + title, meta line, synopsis (4 lines,
+	     "no synopsis yet" when the add-on had none), rating gem. Off: Skin.SetBool(bn_v8_episodes_off) -->
+	<include name="BN_EpisodesV8">
+		<control type="group">
+			<left>60</left><bottom>40</bottom><width>1180</width><height>300</height>
+			<visible>Container.Content(episodes) + !Skin.HasSetting(bn_v8_episodes_off) + !String.IsEmpty(ListItem.Label) + !ListItem.IsParentFolder</visible>
+			<animation type="Visible" reversible="false" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="0" end="100" time="200"/></animation>
+			<control type="image"><left>-40</left><top>-40</top><width>1260</width><height>380</height><texture border="64">bn/v8_shadow$VAR[BN_Sfx].png</texture></control>
+			<control type="image"><left>0</left><top>0</top><width>1180</width><height>300</height><texture border="48">bn/v8_glass$VAR[BN_Sfx].png</texture></control>
+			<!-- still 320x180 + watched tick + progress -->
+			<control type="image">
+				<left>30</left><top>30</top><width>384</width><height>216</height><aspectratio>scale</aspectratio>
+				<texture fallback="DefaultVideo.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+			</control>
+			<control type="image"><left>358</left><top>38</top><width>48</width><height>48</height><texture>bn/v8_watched$VAR[BN_Sfx].png</texture><visible>Integer.IsGreater(ListItem.PlayCount,0)</visible></control>
+			<control type="progress">
+				<left>30</left><top>250</top><width>384</width><height>8</height><info>ListItem.PercentPlayed</info>
+				<texturebg colordiffuse="40FFFFFF">colors/white.png</texturebg>
+				<midtexture border="8">bn/v8_bar$VAR[BN_Sfx].png</midtexture>
+				<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible>
+			</control>
+			<control type="label">
+				<left>440</left><top>26</top><width>560</width><height>48</height>
+				<label>[B]$INFO[ListItem.Season,S,]$INFO[ListItem.Episode,E,  ]$INFO[ListItem.Title][/B]</label>
+				<font>font27</font><textcolor>FFF3F4FA</textcolor><scroll>true</scroll>
+			</control>
+			<control type="label">
+				<left>440</left><top>74</top><width>560</width><height>34</height>
+				<label>$INFO[ListItem.Duration(mins), , min]$INFO[ListItem.Premiered,  ·  ]</label>
+				<font>font12</font><textcolor>FFB9BDD0</textcolor>
+			</control>
+			<control type="textbox">
+				<left>440</left><top>114</top><width>700</width><height>160</height>
+				<label>$INFO[ListItem.Plot]</label><font>font12</font><textcolor>FFF3F4FA</textcolor>
+				<autoscroll delay="6000" time="3000" repeat="8000">!Skin.HasSetting(bn_reduce_motion)</autoscroll>
+				<visible>!String.IsEmpty(ListItem.Plot)</visible>
+			</control>
+			<control type="label">
+				<left>440</left><top>114</top><width>700</width><height>40</height>
+				<label>$VAR[BN_NoPlot]</label><font>font12</font><textcolor>FF868BA3</textcolor>
+				<visible>String.IsEmpty(ListItem.Plot)</visible>
+			</control>
+			<include content="BN_RatingGem"><param name="x" value="1030"/><param name="y" value="20"/><param name="size" value="120"/><param name="font" value="font27"/></include>
+		</control>
+	</include>
+	<!-- SKIN-MAPPING "osd": drawn by the BN player (Includes_VideoOsdBN) - glass bar behind the bottom row, gold
+	     knob at the play head, 3D rating gem of the playing video at the top end, stream line. The AI (707) and
+	     Skip (708) buttons are in the row itself. -->
+	<include name="BN_OSDV8">
+		<control type="group">
+			<visible>!Skin.HasSetting(bn_v8_osd_off)</visible>
+			<control type="image"><left>20</left><bottom>-20</bottom><width>1880</width><height>230</height><texture border="64">bn/v8_shadow$VAR[BN_Sfx].png</texture></control>
+			<control type="image"><left>30</left><bottom>12</bottom><width>1860</width><height>170</height><texture border="48" colordiffuse="E6FFFFFF">bn/v8_glass$VAR[BN_Sfx].png</texture></control>
+			<include content="BN_RatingGem"><param name="x" value="1380"/><param name="y" value="22"/><param name="size" value="110"/><param name="info" value="VideoPlayer"/><param name="ring" value="BN_RingTexPlayer"/><param name="font" value="font27"/></include>
+			<control type="label">
+				<left>400</left><top>124</top><width>960</width><height>36</height>
+				<label>$INFO[VideoPlayer.VideoResolution,,p]$INFO[VideoPlayer.VideoCodec,  ·  ]$INFO[VideoPlayer.AudioCodec,  ·  ]$INFO[VideoPlayer.AudioChannels,  ·  ,ch]</label>
+				<font>font12</font><align>left</align><aligny>center</aligny><textcolor>FFB9BDD0</textcolor><shadowcolor>80000000</shadowcolor>
+			</control>
 		</control>
 	</include>
 </includes>

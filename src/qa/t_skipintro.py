@@ -1,0 +1,72 @@
+# -*- coding: utf-8 -*-
+"""4יג Kodi chapters logic (skipintro.py): chapter names he/en/ru, chapters -> segments, Player.Chapters marks,
+chapter_state (seek to the next chapter's start, 'chapter' fallback, credits -> next on episodes), segments order
+(chapters win over learned), state() edges, and the service wiring. No Kodi. Run: python t_skipintro.py"""
+import io
+import os
+import sys
+
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+HERE = os.path.dirname(os.path.abspath(__file__))
+NOVA = os.path.join(HERE, '..', 'plugin.video.nova')
+sys.path.insert(0, os.path.join(NOVA, 'resources', 'lib'))
+import skipintro as SK  # noqa: E402
+
+bad = []
+
+
+def check(ok, what):
+    print(('ok   ' if ok else 'FAIL ') + what)
+    if not ok:
+        bad.append(what)
+
+
+# names
+for n, k in (('Intro', 'intro'), ('Opening Credits', 'intro'), ('OP', 'intro'), ('פתיח', 'intro'), ('Заставка', 'intro'),
+             ('Previously on', 'recap'), ('בפרקים הקודמים', 'recap'), ('Recap', 'recap'), ('ED', 'credits'),
+             ('End Credits', 'credits'), ('Титры', 'credits'), ('כתוביות סיום', 'credits')):
+    check(SK.kind_of(n) == k, 'kind_of(%r) == %s' % (n, k))
+for n in ('Chapter 1', 'Chapter 02', '', None, 'Opener of the case', 'Endgame', 'Weekend', 'Legend'):
+    check(SK.kind_of(n) is None, 'kind_of(%r) is None' % (n,))
+
+# chapters -> segments
+seg = SK.from_chapters([('Chapter 1', 0), ('Intro', 60), ('Chapter 3', 150), ('Credits', 2400)], 2500)
+check(seg == {'intro': [60.0, 150.0], 'credits': [2400.0, 2500.0]}, 'segments from named chapters')
+check(SK.from_chapters([('Intro', 30), ('Chapter', 10)], 100) == {'intro': [30.0, 100.0]}, 'unsorted chapters sorted')
+check(SK.from_chapters([('Intro', 10), ('Opening', 20), ('X', 50)], 100) == {'intro': [10.0, 20.0]}, 'first intro kept')
+check(SK.from_chapters([('Credits', 100)], 100) == {}, 'empty segment at the end dropped')
+check(SK.from_chapters(None, 0) == {}, 'no chapters')
+
+# Player.Chapters marks
+check(SK.chapter_marks('0.00,2.40,6.00,96.00', 2500) == [0.0, 60.0, 150.0, 2400.0], 'percent marks -> seconds')
+check(SK.chapter_marks('', 2500) == [] and SK.chapter_marks('1,2', 0) == [] and SK.chapter_marks('x,,120,5', 100) == [5.0],
+      'bad marks ignored')
+
+# chapter_state
+marks = [0.0, 60.0, 150.0, 2400.0]
+check(SK.chapter_state('Intro', '2', marks, 2500) == ('intro', 150.0), 'intro chapter -> next chapter start')
+check(SK.chapter_state('Intro', '2', [], 2500) == ('intro', 'chapter'), 'no marks -> chapter action')
+check(SK.chapter_state('Intro', '4', marks, 2500) == ('intro', 'chapter'), 'last chapter -> chapter action')
+check(SK.chapter_state('Intro', 'x', marks, 2500) == ('intro', 'chapter'), 'bad index -> chapter action')
+check(SK.chapter_state('Credits', '4', marks, 2500, episode=True) == ('next', 2500.0), 'episode credits -> next')
+check(SK.chapter_state('Credits', '4', marks, 2500) == ('credits', 2500.0), 'film credits -> to the end')
+check(SK.chapter_state('Credits', '4', marks, 0) == ('credits', 'chapter'), 'credits, unknown duration')
+check(SK.chapter_state('Chapter 3', '3', marks, 2500) == (None, None), 'plain chapter -> nothing')
+
+# segments + state edges
+db = {}
+SK.learn(db, '42', 1, 20, 90, now=1)
+s = SK.segments([('Intro', 60), ('Body', 150)], 2500, db, '42', 1)
+check(s['intro'] == [60.0, 150.0], 'chapters win over learned')
+check(SK.segments([], 2500, db, '42', 1)['intro'] == [20.0, 90.0], 'learned when no chapters')
+check(SK.state(s, 60) == ('intro', 150.0) and SK.state(s, 149.5) == (None, None) and SK.state(s, 59.9) == (None, None),
+      'state edges')
+
+# service wiring
+svc = open(os.path.join(NOVA, 'service.py'), encoding='utf-8').read()
+check('SK.chapter_state(' in svc and "Player.Chapters'" in svc, 'service uses chapter_state + Player.Chapters')
+dfl = open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
+check("to == 'chapter'" in dfl and 'ChapterOrBigStepForward' in dfl, 'skip_now keeps the chapter fallback')
+
+print('\n%d failed' % len(bad) if bad else '\nall ok')
+sys.exit(1 if bad else 0)

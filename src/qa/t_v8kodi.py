@@ -176,5 +176,25 @@ ET.parse(os.path.join(NOVA, 'resources', 'skin', 'Includes_BNV8.xml'))
 for n in ['v8_glass', 'v8_focus', 'v8_orb', 'v8_btn_gold'] + ['v8_ring_%02d' % (i * 10) for i in range(11)]:
     check(os.path.isfile(os.path.join(NOVA, 'resources', 'skin', 'icons', n + '.png')), 'texture ' + n)
 
+# ------------------------------------------------------------ 4יא: 1080/2160 split, episodes card, OSD v8
+icons = os.path.join(NOVA, 'resources', 'skin', 'icons')
+v8 = open(os.path.join(NOVA, 'resources', 'skin', 'Includes_BNV8.xml'), encoding='utf-8').read()
+osd = open(os.path.join(NOVA, 'resources', 'skin', 'Includes_VideoOsdBN.xml'), encoding='utf-8').read()
+for n in ('v8_btn_indigo', 'v8_play', 'v8_knob', 'v8_watched', 'v8_bar', 'v8_orb', 'v8_glass', 'v8_ring_70'):
+    a, b = os.path.join(icons, n + '.png'), os.path.join(icons, n + '_hd.png')
+    ok = os.path.isfile(a) and os.path.isfile(b)
+    check(ok and Image.open(b).size[0] * 2 == Image.open(a).size[0], '4K + 1x twin: ' + n)
+check('name="BN_Sfx"' in v8 and 'System.ScreenHeight' in v8, 'texture suffix by screen height')
+for x, nm in ((v8, 'Includes_BNV8'), (osd, 'Includes_VideoOsdBN')):
+    refs = re.findall(r'bn/(v8_[a-z0-9_]+?)(\$VAR\[BN_Sfx\])?\.png', x)
+    check(refs and all(s for _, s in refs), nm + ': every v8 texture goes through BN_Sfx')
+check('name="BN_EpisodesV8"' in v8 and 'Container.Content(episodes)' in v8 and 'ListItem.Plot' in v8
+      and 'BN_NoPlot' in v8 and 'v8_watched' in v8, 'episodes card: synopsis + fallback + watched')
+check('name="BN_OSDV8"' in v8 and 'BN_RingTexPlayer' in v8 and '<include>BN_OSDV8</include>' in osd, 'OSD v8 gem')
+check('id="707"' in osd and 'v8_btn_indigo' in osd and 'v8_btn_gold' in osd, 'OSD: AI indigo + Skip gold')
+anims = re.findall(r'<animation\b[^>]*>', v8)
+check(all('bn_reduce_motion' in a for a in anims), 'BNV8: reduced motion on every animation')
+check(SP.V8_EPISODES_MARK == '<include>BN_EpisodesV8</include>', 'skinpatch registers the episodes card')
+
 print('\n%d failed' % len(bad) if bad else '\nall ok')
 sys.exit(1 if bad else 0)

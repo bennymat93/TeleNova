@@ -50,6 +50,48 @@ def from_chapters(chapters, duration):
     return out
 
 
+def chapter_marks(label, duration):
+    """Kodi's Player.Chapters (Kodi 20+): the chapter starts as percents "0.00,4.12,..." -> [seconds, ...] sorted.
+    Anything unreadable -> []."""
+    out = []
+    try:
+        dur = float(duration or 0)
+    except (TypeError, ValueError):
+        return []
+    if dur <= 0:
+        return []
+    for p in (label or '').split(','):
+        try:
+            v = float(p.strip())
+        except ValueError:
+            continue
+        if 0 <= v <= 100:
+            out.append(round(dur * v / 100.0, 3))
+    return sorted(set(out))
+
+
+def chapter_state(name, index, marks, duration, episode=False):
+    """the playing chapter (Player.ChapterName, 1-based Player.Chapter) -> (kind, seek_to) or (None, None).
+    seek_to = the next chapter's start in seconds when Player.Chapters gave the marks, else 'chapter' (the service
+    then uses Action(ChapterOrBigStepForward)). Credits of an episode offer 'next' and run to the end."""
+    k = kind_of(name)
+    if not k:
+        return None, None
+    if k == 'credits':
+        k = 'next' if episode else 'credits'
+        try:
+            return k, float(duration) if duration and float(duration) > 0 else 'chapter'
+        except (TypeError, ValueError):
+            return k, 'chapter'
+    try:
+        i = int(index)
+    except (TypeError, ValueError):
+        i = 0
+    if marks and 1 <= i < len(marks):
+        return k, marks[i]
+    return k, 'chapter'
+
+
 def key(tmdb, season=None):
     if not tmdb:
         return ''

@@ -1261,9 +1261,10 @@ class Player(xbmc.Player):
                 t = None
             kind = to = None
             if t is not None:
-                ck = SK.kind_of(xbmc.getInfoLabel('Player.ChapterName'))
+                ck, cto = SK.chapter_state(xbmc.getInfoLabel('Player.ChapterName'), xbmc.getInfoLabel('Player.Chapter'),
+                                           SK.chapter_marks(xbmc.getInfoLabel('Player.Chapters'), dur), dur, episode)
                 if ck:
-                    kind, to = ('next' if ck == 'credits' and episode else ck), 'chapter'
+                    kind, to = ck, cto
                 else:
                     kind, to = SK.state(seg, t, has_next=episode)
                 # learning: a forward jump the viewer made by hand (not our button) inside the first minutes

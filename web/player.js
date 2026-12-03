@@ -1900,6 +1900,9 @@
         // (its 'basic' event may have come before anyone listened: the flag is looked at here)
         try { eng.on('basic', embedBasic); } catch (e) { /* an engine without this event */ }
         if (eng.basic) embedBasic();
+        // 8.0.2 (4ב6): the YouTube Data API record (title, description) in the player's top bar
+        try { eng.on('meta', embedMeta); } catch (e) { /* an engine without this event */ }
+        if (typeof eng.meta === 'function' && eng.meta()) embedMeta(eng.meta());
         play();
         // a browser that lets an embedded player start only from a tap inside it (iPhone): the tap layer steps aside
         // until the picture runs, and the line says what to do. embedplay.js reports that itself ('blocked'); an engine
@@ -1914,6 +1917,19 @@
         clearTimeout(tm);
         if (mine()) embedFail(e && typeof e.text === 'string' ? e.text : '', e && (e.reason || e.message) === 'timeout' ? 'timeout' : String((e && e.reason) || ''));
       }
+    }
+    // the title line shows the video's own title when the caller gave none (or a playlist moved on); the description's
+    // first line under it, the whole description as the tooltip
+    function embedMeta(m) {
+      if (!alive() || !m || typeof m !== 'object') return;
+      const title = String(m.title || '').trim(), desc = String(m.description || '').trim();
+      if (title && (!o.title || embedList())) tB.textContent = title;
+      if (desc) {
+        const first = desc.split(/\r?\n/).find((x) => x.trim()) || '';
+        if (!o.sub) { tS.textContent = first.length > 140 ? first.slice(0, 139) + '…' : first; tS.hidden = false; }
+        titles.title = desc.slice(0, 1000);
+      }
+      s.embedMeta = m;
     }
     // the video's own captions (when the embedded player gives them) join the subtitle list as "came with the video"
     function embedCaptions() {
@@ -2105,6 +2121,20 @@
           onNext: o.next ? () => { if (s.nextReq) goNext(); } : null, canNext: () => !!s.nextReq,
           blocked: () => !!(s.panelOpen && s.panelOpen()), focusOnShow: () => !!tv || (TN.input && TN.input() === 'key')});
         s.cleanup.push(() => { try { s.skip.close(); } catch (e) { /* gone */ } s.skip = null; });
+        // 8.0.2 (4יג): the chapters of the file itself (MKV Chapters / MP4 chpl or chapter track), read with a few Range
+        // requests (web/audiofetch.js chapters()) once per link: Telegram /tgstream, direct and relay paths
+        let chUrl = '';
+        const fileChapters = () => {
+          const u = String(s.url || '');
+          if (!alive() || !s.skip || !u || u === chUrl || s.embed || o.embed || s.live || (o.chapters && o.chapters.length) || isHlsUrl(u, s.mime)) return;
+          chUrl = u;
+          const sk = s.skip;
+          const af = G.TNAudioFetch ? Promise.resolve(G.TNAudioFetch) : TN.loadScript ? TN.loadScript('audiofetch.js').then(() => G.TNAudioFetch) : Promise.resolve(null);
+          af.then((A) => (A && typeof A.chapters === 'function' ? A.chapters({src: u, mime: s.mime}) : []))
+            .then((list) => { if (alive() && s.skip === sk && s.url === u && list && list.length) sk.addChapters(list); }).catch(() => null);
+        };
+        on(v, 'loadedmetadata', fileChapters);
+        fileChapters();
       }).catch(() => null);
     } catch (e) { /* no skip button */ }
     on(v, 'timeupdate', () => {

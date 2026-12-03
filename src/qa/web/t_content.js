@@ -419,6 +419,22 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq(C.cineNorm({id: 'x', name: 'bad'}, 'movie'), null, 'catalog: a row without an IMDb id is dropped');
     eq(Object.keys(C.cineSeasons({videos: [{season: 1, episode: 2, name: 'b'}, {season: 1, episode: 1, name: 'a'}, {season: 2, number: 1}]})).length, 2, 'catalog: key-less seasons');
     ok(C.cineRoots('movie').length >= 6, 'catalog: the key-less root is never empty');
+    // 4ב4ב Asian series: category -> grid -> series page; TMDb discover with a key, the curated IMDb list without
+    eq(plain(C.ASIA_CATS), ['kr', 'cn', 'jp', 'anime'], 'asia: four categories');
+    eq([C.asiaDef('kr').path, C.asiaDef('kr').with_origin_country, C.asiaDef('anime').with_genres, C.asiaDef('cn').with_origin_country], ['/discover/tv', 'KR', '16', 'CN'], 'asia: TMDb discover by origin country');
+    eq(C.asiaDef('zz').with_origin_country, 'KR', 'asia: an unknown category falls back');
+    ok(/v=asia/.test(C.asiaLink('jp')) && /c=jp/.test(C.asiaLink('jp')), 'asia: category link');
+    const an = C.asiaNorm({id: 'tt10919420', name: 'Squid Game', year: '2021'});
+    eq([an.cine, an.media_type, an.name, an.first_air_date, /tt10919420/.test(an.poster)], [true, 'tv', 'Squid Game', '2021', true], 'asia: curated row -> key-less series row');
+    eq(C.asiaNorm({id: 'x', name: 'n'}), null, 'asia: a row without an IMDb id is dropped');
+    eq(C.cineSeasons({videos: [{season: 1, episode: 1, runtime: '62 min', overview: 'p', thumbnail: 'https://i/x.jpg', released: '2021-09-17T00:00:00Z', rating: 8}]})[1][0].runtime, 62, 'asia: episode runtime from Cinemeta');
+    const AJ = JSON.parse(read('data/asia_series.json'));
+    for (const c of C.ASIA_CATS) {
+      ok((AJ[c] || []).length >= 10, 'asia data: ' + c + ' has series');
+      ok((AJ[c] || []).every((r) => /^tt\d{5,10}$/.test(r.id) && r.name), 'asia data: ' + c + ' rows have IMDb ids');
+    }
+    eq(plain(sb.TNTopics.ASIA_SERIES.map((x) => x[0])), ['cn', 'kr', 'jp', 'anime'], 'topics: the Asian section opens series categories');
+    ok(/^#\/catalog\/.*v=asia/.test(sb.TNTopics.asiaHref('kr')), 'topics: Asian tile goes to the catalog series grid');
     eq([C.statesEpisode('Show.S01E02.720p'), C.statesEpisode('Film.2019.1080p')], [true, false], 'catalog: which Telegram files state an episode');
     eq(C.continueRows('tv').length, 0, 'catalog: no history, no "continue" row');
     // every local picture the catalogue points to

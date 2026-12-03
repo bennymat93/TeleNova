@@ -14,17 +14,17 @@
       topics_loading: 'טוען %s ערוצים...', topics_all: 'חיפוש בכל הנושאים', topics_latest: 'חדשות אחרונות', topics_channels: 'ערוצים',
       topics_keyless: 'בלי מפתח YouTube או עוזר אי אפשר למיין סרטונים, אבל כל ערוץ מתנגן כאן מהחדש לישן. מפתח חינמי במסך "שירותים" מוסיף רשימות, חיפוש ו"המדורגים ביותר".',
       topics_setup: 'הגדרת מפתח או עוזר', topics_fail: 'הרשימה לא נטענה. בדקו את החיבור, המפתח או העוזר.', topics_retry: 'נסו שוב', topics_go: 'חיפוש',
-      topics_ch_sub: 'כל הסרטונים, מהחדש לישן'},
+      topics_ch_sub: 'כל הסרטונים, מהחדש לישן', topics_series: 'סדרות – עונות ופרקים', topics_anime: 'אנימה'},
     en: {topics_title: 'News & knowledge', topics_search: 'Search this topic', topics_top: 'Top rated', topics_none: 'No videos here right now.',
       topics_loading: 'Loading %s channels...', topics_all: 'Search every topic', topics_latest: 'Latest news', topics_channels: 'Channels',
       topics_keyless: 'Without a YouTube key or the helper the videos cannot be sorted, but every channel plays here, newest first. A free key on the Services screen adds lists, search and "Top rated".',
       topics_setup: 'Set up a key or the helper', topics_fail: 'The list did not load. Check the connection, the key or the helper.', topics_retry: 'Try again', topics_go: 'Search',
-      topics_ch_sub: 'All videos, newest first'},
+      topics_ch_sub: 'All videos, newest first', topics_series: 'Series – seasons and episodes', topics_anime: 'Anime'},
     ru: {topics_title: 'Новости и знания', topics_search: 'Поиск по теме', topics_top: 'Самые популярные', topics_none: 'Здесь пока нет видео.',
       topics_loading: 'Загрузка каналов: %s...', topics_all: 'Поиск по всем темам', topics_latest: 'Последние новости', topics_channels: 'Каналы',
       topics_keyless: 'Без ключа YouTube или помощника видео нельзя отсортировать, но каждый канал воспроизводится здесь, от новых к старым. Бесплатный ключ на экране «Сервисы» добавляет списки, поиск и «Самые популярные».',
       topics_setup: 'Настроить ключ или помощник', topics_fail: 'Список не загрузился. Проверьте соединение, ключ или помощник.', topics_retry: 'Повторить', topics_go: 'Найти',
-      topics_ch_sub: 'Все видео, от новых к старым'},
+      topics_ch_sub: 'Все видео, от новых к старым', topics_series: 'Сериалы – сезоны и серии', topics_anime: 'Аниме'},
   });
   // the build's HUB list (topics.py), in its order
   const SECTIONS = [
@@ -37,6 +37,10 @@
     ['asian', ['סדרות אסיה', 'Asian dramas', 'Азиатские сериалы'], 'cn', 3],
   ];
   const IMG = (icon) => 'data/topics/img/topic_' + icon + '.png';
+  // 4ב4ב: the Asian section opens real series first (catalog.js v=asia: TMDb with a key, the curated IMDb list without),
+  // each one a series page -> seasons -> episodes -> play from every source; the YouTube channels stay as a second row
+  const ASIA_SERIES = [['cn', 'cn', 'china'], ['kr', 'kr', 'korea'], ['jp', 'jp', 'japan'], ['anime', 'jp', 'anime']];
+  const asiaHref = (c) => '#/catalog/' + new URLSearchParams({m: 'tv', v: 'asia', c});
   const li = (names) => names[{he: 0, en: 1, ru: 2}[TN.lang()] || (TN.lang() === 'he' ? 0 : 1)];
   const label = (e) => (e && (e[TN.lang()] || e.en || e.he)) || '';
 
@@ -282,13 +286,21 @@
     TN.page('', li(sec[1]));
     backTo('#/topics');
     searchBox(sec[0], '');
-    const g = TN.section('', (cfg.categories || []).length);
-    g.previousElementSibling.remove();
+    let g;
+    if (sec[0] === 'asian') {
+      const sg = TN.section(TN.t('topics_series'), ASIA_SERIES.length);
+      const names = Object.fromEntries((cfg.categories || []).map((c) => [c.id, label(c)]));
+      ASIA_SERIES.forEach(([c, icon, id]) => sg.append(TN.card(IMG(icon), id === 'anime' ? TN.t('topics_anime') : names[id] || id, null, () => TN.go(asiaHref(c)), 'square')));
+      g = TN.section(TN.t('topics_channels'), (cfg.categories || []).length);
+    } else {
+      g = TN.section('', (cfg.categories || []).length);
+      g.previousElementSibling.remove();
+    }
     if (cfg.top) g.append(TN.card(IMG('top'), label(cfg.top), null, () => TN.go(TN.link('topics', {s: sec[0], top: 1})), 'square'));
     (cfg.categories || []).forEach((c) => g.append(TN.card(IMG(c.icon), label(c), null, () => TN.go(TN.link('topics', {s: sec[0], c: c.id})), 'square')));
   });
 
   TN.registerProvider('topics', {kinds: [], label: TN.t('topics_title'), sections: SECTIONS, load, select, newestFirst, rankTop,
     searchLocal, pyRx, allChannels, categoryVideos, topVideos, searchSection, searchLoaded, searchAll, latestNews, everyChannel, uploadsOf});
-  self.TNTopics = {select, newestFirst, rankTop, searchLocal, pyRx, allChannels, uploadsOf, SECTIONS};     // for the tests
+  self.TNTopics = {ASIA_SERIES, asiaHref, select, newestFirst, rankTop, searchLocal, pyRx, allChannels, uploadsOf, SECTIONS};     // for the tests
 })(self.TN);

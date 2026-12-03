@@ -128,8 +128,20 @@ function fake() {
   x.close();
 }
 
+{
+  // 8.0.2: chapters read from the file arrive after attach (addChapters)
+  const f = fake(), cfg = {};
+  const S = {get: (k, d) => (k in cfg ? cfg[k] : d), set: (k, x) => { cfg[k] = x; }};
+  const x = K.attach({video: f.v, host: f.host, settings: S, lang: 'en', series: 'f1', season: 1});
+  f.v.currentTime = 10; x.tick(); ok(f.kids[0].hidden, 'no chapters yet: no button');
+  x.addChapters([{start: 0, end: 5, title: 'Recap'}, {start: 5, end: 20, title: 'Opening'}, {start: 20, title: 'Episode'}]);
+  x.tick(); eq(f.kids[0].textContent, 'Skip intro', 'file chapters: the button inside Opening');
+  f.kids[0].on.click({stopPropagation() {}}); eq(f.v.currentTime, 20, 'press: to the end of Opening');
+  x.close(); x.addChapters([{start: 0, title: 'Intro'}]);
+}
 // 6. the hook in player.js, the css and the offline cache
 const P = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
+ok(/sk\.addChapters\(list\)/.test(P) && /A\.chapters\(/.test(P), 'player.js feeds file chapters to TNSkip');
 ok(/loadScript\('skipintro\.js'\)/.test(P) && /K\.attach\(/.test(P) && /s\.skip\.close\(\)/.test(P), 'player.js loads, attaches and closes TNSkip');
 ok(/\.pl-skip\{/.test(fs.readFileSync(path.join(WEB, 'player.css'), 'utf8')), 'player.css styles the button');
 ok(/'skipintro\.js'/.test(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8')), 'sw.js caches skipintro.js');

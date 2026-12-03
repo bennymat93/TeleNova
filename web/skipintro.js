@@ -1,7 +1,8 @@
 'use strict';
 // V8 (4יג) "Skip intro" / "Skip recap" / "Next episode" for the web player (self.TNSkip).
 //   Where the segments come from, in order:
-//     1. chapters of the file: o.chapters [{start, end?, title}] or a <track kind="chapters"> on the <video> whose cue
+//     1. chapters of the file: o.chapters [{start, end?, title}], addChapters() (8.0.2: read from the MKV / MP4 itself
+//        by audiofetch.chapters) or a <track kind="chapters"> on the <video> whose cue
 //        titles say intro / opening / recap / credits (he / en / ru words)
 //     2. what this viewer taught: a manual forward jump near the start of an episode (30..180 s long, starting in the
 //        first 10 minutes) is remembered per series + season in the synced settings ('skip_db', device-local: its format is not Kodi's 'skips'); one jump shows
@@ -112,6 +113,7 @@
     const btn = doc.createElement('button');
     btn.type = 'button'; btn.className = 'pl-skip'; btn.hidden = true; btn.setAttribute('data-skip', '');
     o.host.appendChild(btn);
+    let fileCh = [];   // 8.0.2: chapters read from the file itself (audiofetch.chapters), added after attach
     let segs = [], shown = null, autoDone = {}, lastT = 0, preT = NaN, dead = false, played = false;   // played: a resume / failover seek before playback is never learned
     // 8.0.1: a chapters track switched on here loads its cues later: rebuild once they arrive
     const lateCues = (tr) => {
@@ -125,7 +127,7 @@
     };
     const rebuild = () => {
       const d = Number(v.duration) || 0;
-      segs = segments((o.chapters || []).concat(trackChapters(v, lateCues)), d);
+      segs = segments((o.chapters || []).concat(fileCh, trackChapters(v, lateCues)), d);
       if (!segs.some((g) => g.kind === 'intro')) { const l = learned(S.get(LEARN_KEY, {}), o.series, o.season); if (l) segs.push(l); }
       segs.sort((a, b) => a.start - b.start);
     };
@@ -180,6 +182,8 @@
     rebuild();
     return {
       tick, rebuild, button: btn, segments: () => segs.slice(),
+      // 8.0.2: chapters read from the file (MKV Chapters / MP4 chpl or chapter track) arrive after the start
+      addChapters(list) { if (dead || !Array.isArray(list) || !list.length) return; fileCh = list.slice(0, 200); rebuild(); },
       close() { dead = true; v.removeEventListener('timeupdate', tick); v.removeEventListener('seeked', seeking); v.removeEventListener('loadedmetadata', rebuild); v.removeEventListener('emptied', reload); v.removeEventListener('loadstart', reload); try { btn.remove(); } catch (e) { /* gone */ } }
     };
   }

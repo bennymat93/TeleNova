@@ -9,6 +9,7 @@ globalThis.self = globalThis;
 const AF = require(path.join(WEB, 'audiofetch.js'));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; console.log('ok', n, m); };
+const eq0 = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m);
 
 const resp = (body, status, headers) => ({ok: (status || 200) < 300, status: status || 200, headers: {get: (k) => (headers || {})[k.toLowerCase()] || null},
   text: async () => String(body), arrayBuffer: async () => (body instanceof Uint8Array ? body : new TextEncoder().encode(String(body))).buffer.slice(0)});
@@ -93,6 +94,32 @@ const adts = (k) => { const h = AF.adtsHeader(20, 2, 4, 2), f = new Uint8Array(2
   {
     const c = {mime: 'audio/aac', bytes: new Uint8Array(10)};
     ok(AF.pack(c).mime === 'audio/aac' && AF.pack(c).bytes === c.bytes, 'AAC is sent as it is');
+  }
+  // ---- 8.0.2 (4יג): chapters read from the file (fixtures made by ffmpeg: fixtures/chapters/*.mkv|mp4, see meta.txt)
+  {
+    const fs = require('fs'), D = path.join(__dirname, 'fixtures', 'chapters');
+    const served = (buf, log) => async (u, i) => {
+      const m = /bytes=(\d+)-(\d+)/.exec(i.headers.Range); const a = +m[1], b = Math.min(+m[2], buf.length - 1); const s = buf.subarray(a, b + 1);
+      if (log) log.push([a, b]);
+      return {status: 206, headers: {get: (k) => (k === 'content-range' ? 'bytes ' + a + '-' + b + '/' + buf.length : null)}, arrayBuffer: async () => s.buffer.slice(s.byteOffset, s.byteOffset + s.length)};
+    };
+    const want = [['Recap', 0], ['Opening', 5], ['Episode', 20], ['End Credits', 50]];
+    const K = require(path.join(WEB, 'skipintro.js'));
+    for (const name of ['ch.mkv', 'ch.mp4', 'ch_qt.mp4', 'ch_fs.mp4']) {
+      const buf = new Uint8Array(fs.readFileSync(path.join(D, name)));
+      for (const head of [262144, 300]) {
+        const log = [];
+        const list = await AF.chapters({src: 'https://h/tgstream/abcdefgh12' + name}, {fetch: served(buf, log), head, native: null});
+        ok(JSON.stringify(list.map((c) => [c.title, c.start])) === JSON.stringify(want), name + ' head ' + head + ': chapters ' + JSON.stringify(list));
+        ok(log.every(([a, b]) => b - a < 1048576), name + ': only small Range reads');
+        if (head === 300 && name === 'ch.mkv') ok(log.length === 2, 'mkv: Chapters past the head found through the SeekHead');
+        const segs = K.segments(list, 60);
+        ok(segs.some((g) => g.kind === 'intro' && g.start === 5 && g.end === 20) && segs.some((g) => g.kind === 'recap') && segs.some((g) => g.kind === 'credits'), name + ': skip segments intro / recap / credits');
+      }
+    }
+    eq0(await AF.chapters({src: 'https://h/live.m3u8'}, {fetch: async () => { throw new Error('no'); }}), [], 'HLS: no read');
+    eq0(await AF.chapters({src: 'https://h/x.mp4'}, {fetch: async () => ({status: 200, headers: {get: () => null}, arrayBuffer: async () => new Uint8Array(20).buffer}), native: null}), [], 'unknown bytes: none');
+    eq0(await AF.chapters({src: 'https://h/x.mkv'}, {fetch: async () => { throw new Error('cors'); }, native: null}), [], 'a refused read: none, no throw');
   }
   console.log('t_audiofetch OK (' + n + ' checks)');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

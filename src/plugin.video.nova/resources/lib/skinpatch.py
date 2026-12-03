@@ -247,6 +247,7 @@ AISTATE_XML = ('\t<control type="label"> ' + AISTATE_MARK + '\n'
 
 BN_V8 = 'Includes_BNV8.xml'
 V8_INFO_MARK = '<include>BN_InfoV8</include>'
+V8_EPISODES_MARK = '<include>BN_EpisodesV8</include>'
 
 
 def v8_info(xml):
@@ -267,15 +268,17 @@ def v8_info(xml):
         t = t[:i] + ('<include file="%s" />' % BN_V8) + nl + chr(9) + t[i:]
         open(p, 'w', encoding='utf-8', newline='').write(t)
         n += 1
-    p = os.path.join(xml, 'DialogVideoInfo.xml')
-    if os.path.exists(p):
-        t = open(p, encoding='utf-8', newline='').read()
-        i = t.rfind('</controls>')
-        if V8_INFO_MARK not in t and i > 0:
-            nl = chr(13) + chr(10) if chr(13) + chr(10) in t else chr(10)
-            t = t[:i] + chr(9) + V8_INFO_MARK + nl + chr(9) + t[i:]
-            open(p, 'w', encoding='utf-8', newline='').write(t)
-            n += 1
+    # info dialog + (SKIN-MAPPING "episodes") the focused episode's card over the episode list
+    for fn, mark in (('DialogVideoInfo.xml', V8_INFO_MARK), ('MyVideoNav.xml', V8_EPISODES_MARK)):
+        p = os.path.join(xml, fn)
+        if os.path.exists(p):
+            t = open(p, encoding='utf-8', newline='').read()
+            i = t.rfind('</controls>')
+            if mark not in t and i > 0:
+                nl = chr(13) + chr(10) if chr(13) + chr(10) in t else chr(10)
+                t = t[:i] + chr(9) + mark + nl + chr(9) + t[i:]
+                open(p, 'w', encoding='utf-8', newline='').write(t)
+                n += 1
     return n
 
 

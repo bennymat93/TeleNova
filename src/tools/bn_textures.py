@@ -159,9 +159,66 @@ def main():
         files['v8_badge_%s.png' % name] = badge(txt, fill, fg or (16, 16, 16, 255))
     for i in range(11):
         files['v8_ring_%02d.png' % (i * 10)] = ring(i * 10)
+    files['v8_btn_indigo.png'] = circle(INDIGO, ORB_HI)          # OSD AI button (indigo circle)
+    files['v8_play.png'] = circle(GOLD_LO, GOLD_HI)               # OSD centre play / pause (gold circle)
+    files['v8_knob.png'] = knob()
+    files['v8_watched.png'] = watched()
+    files['v8_bar.png'] = bar()
+    # 1080 / 2160 split (4יא): the 4K masters above + a 1x twin "<name>_hd.png" that Includes_BNV8 picks on
+    # screens up to 1080 lines (less texture memory on 1080p boxes, no downsampling shimmer)
+    for name, im in list(files.items()):
+        files[name[:-4] + '_hd.png'] = im.resize((max(1, im.size[0] // 2), max(1, im.size[1] // 2)), Image.LANCZOS)
     for name, im in sorted(files.items()):
         im.save(os.path.join(OUT, name), optimize=True)
     print('%d textures -> %s' % (len(files), OUT))
+
+
+def circle(lo, hi):
+    """a raised 3D circle button (drop shadow, radial body, top highlight), 256 px"""
+    n = 256
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    sh = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse((24, 36, n - 24, n - 12), fill=(0, 0, 0, 150))
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10)))
+    body = Image.new('RGBA', (n, n))
+    d = ImageDraw.Draw(body)
+    for r in range(108, 0, -2):
+        k = r / 108.0
+        d.ellipse((n / 2 - r - 18 * (1 - k), n / 2 - r - 22 * (1 - k), n / 2 + r - 18 * (1 - k), n / 2 + r - 22 * (1 - k)),
+                  fill=tuple(int(hi[i] * (1 - k) + lo[i] * k) for i in range(3)) + (255,))
+    mask = Image.new('L', (n, n), 0)
+    ImageDraw.Draw(mask).ellipse((20, 20, n - 20, n - 20), fill=255)
+    im.paste(body, (0, 0), mask)
+    ImageDraw.Draw(im).ellipse((21, 21, n - 21, n - 21), outline=(255, 255, 255, 60), width=3)
+    hl = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).ellipse((70, 44, 170, 100), fill=(255, 255, 255, 80))
+    im.alpha_composite(hl.filter(ImageFilter.GaussianBlur(8)))
+    return im
+
+
+def knob():
+    """the seek knob of the OSD progress bar, 64 px"""
+    n = 64
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    g = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    ImageDraw.Draw(g).ellipse((6, 6, n - 6, n - 6), fill=GOLD + (170,))
+    im.alpha_composite(g.filter(ImageFilter.GaussianBlur(5)))
+    ImageDraw.Draw(im).ellipse((14, 14, n - 14, n - 14), fill=GOLD_HI + (255,), outline=(255, 255, 255, 255), width=3)
+    return im
+
+
+def watched():
+    """the watched tick on an episode still, 96 px"""
+    n = 96
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse((4, 4, n - 4, n - 4), fill=(60, 203, 143, 240))
+    ImageDraw.Draw(im).line([(28, 50), (42, 64), (70, 34)], fill=(10, 11, 20, 255), width=9)
+    return im
+
+
+def bar():
+    """the gold progress fill (rounded ends), 9-slice border 8"""
+    return rrect((64, 16), 8, GOLD + (255,))
 
 
 if __name__ == '__main__':

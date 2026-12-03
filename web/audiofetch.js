@@ -922,6 +922,177 @@
     embed: {act: 'text', he: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.', en: 'In an embedded player only the video’s own captions can be translated.', ru: 'Во встроенном плеере переводятся только субтитры самого видео.'},
     nosrc: {act: 'wait', he: 'הסרטון עוד לא נטען. ממתין…', en: 'The video has not loaded yet. Waiting…', ru: 'Видео ещё не загружено. Жду…'},
   };
+  // ------------------------------------------------------------ 8.0.2 (4יג): chapters read from the file itself
+  // MKV: the Chapters element (EditionEntry > ChapterAtom > ChapterTimeStart/End + ChapterDisplay > ChapString), found
+  //   in the first bytes or through the SeekHead (one more Range read). MP4: the Nero 'chpl' box in moov/udta, else the
+  //   QuickTime chapter text track (tref 'chap' -> a text trak whose samples are a 2-byte length + the title).
+  // Only Range reads (head, moov, the chapter record): no stream extraction, nothing kept. -> [{start, end?, title}]
+  const CH = {SEG: 0x18538067, SEEKHEAD: 0x114D9B74, SEEK: 0x4DBB, SEEKID: 0x53AB, SEEKPOS: 0x53AC, CHAPTERS: 0x1043A770,
+    EDITION: 0x45B9, ATOM: 0xB6, TSTART: 0x91, TEND: 0x92, HIDDEN: 0x98, DISPLAY: 0x80, STRING: 0x85, CLUSTER: 0x1F43B675};
+  const utf8 = (d, s, e) => { try { return new TextDecoder('utf-8').decode(d.subarray(s, e)).replace(/\0+$/, ''); } catch (x) { return str(d, s, e); } };
+  // the bytes of a Chapters element -> chapters (the first edition that has visible atoms)
+  function mkvChapterList(d, s, e) {
+    for (const ed of ebml(d, s, e).filter((x) => x.id === CH.EDITION)) {
+      const out = [];
+      for (const at of ebml(d, ed.s, ed.e).filter((x) => x.id === CH.ATOM)) {
+        const kids = ebml(d, at.s, at.e);
+        const g = (id) => kids.find((x) => x.id === id);
+        const ts = g(CH.TSTART), te = g(CH.TEND), hid = g(CH.HIDDEN), disp = g(CH.DISPLAY);
+        if (!ts || (hid && uint(d, hid.s, hid.e))) continue;
+        const nm = disp && kid(d, disp, CH.STRING);
+        const c = {start: uint(d, ts.s, ts.e) / 1e9, title: nm ? utf8(d, nm.s, nm.e) : ''};
+        if (te) c.end = uint(d, te.s, te.e) / 1e9;
+        out.push(c);
+      }
+      if (out.length) return out;
+    }
+    return [];
+  }
+  // the head of an MKV -> {list} when Chapters is inside it, {at, size} when the SeekHead points elsewhere, null
+  function mkvChapterPlace(d) {
+    const top = ebml(d, 0, d.length);
+    const seg = top.find((x) => x.id === CH.SEG);
+    if (!seg) return null;
+    let at = -1;
+    for (const el of ebml(d, seg.s, seg.e)) {
+      if (el.id === CH.CHAPTERS) { if (!el.cut) return {list: mkvChapterList(d, el.s, el.e)}; return {at: el.h, size: el.e - el.h + (el.size - (el.e - el.s)) + 16}; }
+      if (el.id === CH.SEEKHEAD && !el.cut) {
+        for (const sk of ebml(d, el.s, el.e).filter((x) => x.id === CH.SEEK)) {
+          const id = kid(d, sk, CH.SEEKID), pos = kid(d, sk, CH.SEEKPOS);
+          if (id && pos && uint(d, id.s, id.e) === CH.CHAPTERS) at = seg.s + uint(d, pos.s, pos.e);
+        }
+      }
+      if (el.id === CH.CLUSTER) break;
+    }
+    return at >= 0 ? {at, size: 0} : {list: []};
+  }
+  // a moov box's bytes (d, box at 0) -> chapters from 'chpl' or the chapter text track; text samples need reads:
+  // returns {list} or {text: [{off, size, t, d}], ts}
+  function mp4ChapterPlace(d) {
+    const moov = boxes(d, 0, d.length).find((b) => b.type === 'moov');
+    if (!moov) return null;
+    const udta = child(d, moov, 'udta'), chpl = udta && child(d, udta, 'chpl');
+    if (chpl) {
+      const v = d[chpl.s];
+      let p = chpl.s + 4 + (v === 1 ? 4 : 0);
+      const n = d[p++], out = [];
+      for (let i = 0; i < n && p + 9 <= chpl.e; i++) {
+        const t = u32(d, p) * 4294967296 + u32(d, p + 4), len = d[p + 8];
+        out.push({start: t / 1e7, title: utf8(d, p + 9, Math.min(chpl.e, p + 9 + len))});
+        p += 9 + len;
+      }
+      if (out.length) return {list: out};
+    }
+    const traks = boxes(d, moov.s, moov.e).filter((b) => b.type === 'trak');
+    const tid = (tk) => { const h = child(d, tk, 'tkhd'); return h ? u32(d, h.s + (d[h.s] === 1 ? 20 : 12)) : 0; };
+    let want = [];
+    for (const tk of traks) {
+      const tref = child(d, tk, 'tref'), chap = tref && child(d, tref, 'chap');
+      if (chap) for (let p = chap.s; p + 4 <= chap.e; p += 4) want.push(u32(d, p));
+    }
+    for (const tk of traks) {
+      if (!want.includes(tid(tk))) continue;
+      const mdia = child(d, tk, 'mdia'), mdhd = mdia && child(d, mdia, 'mdhd'), minf = mdia && child(d, mdia, 'minf');
+      const stbl = minf && child(d, minf, 'stbl');
+      if (!mdhd || !stbl) continue;
+      const ts = (d[mdhd.s] === 1 ? u32(d, mdhd.s + 20) : u32(d, mdhd.s + 12)) || 1;
+      const stts = child(d, stbl, 'stts'), stsz = child(d, stbl, 'stsz'), stsc = child(d, stbl, 'stsc');
+      const stco = child(d, stbl, 'stco'), co64 = child(d, stbl, 'co64');
+      if (!stts || !stsz || !stsc || (!stco && !co64)) continue;
+      const fixed = u32(d, stsz.s + 4), cnt = Math.min(u32(d, stsz.s + 8), 500), sizes = [];
+      for (let i = 0; i < cnt; i++) sizes.push(fixed || u32(d, stsz.s + 12 + i * 4));
+      const chunks = [];
+      if (stco) { const n = u32(d, stco.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, stco.s + 8 + i * 4)); }
+      else { const n = u32(d, co64.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, co64.s + 8 + i * 8) * 4294967296 + u32(d, co64.s + 12 + i * 8)); }
+      const sc = []; { const n = u32(d, stsc.s + 4); for (let i = 0; i < n; i++) sc.push([u32(d, stsc.s + 8 + i * 12), u32(d, stsc.s + 12 + i * 12)]); }
+      const deltas = []; { const n = u32(d, stts.s + 4); for (let i = 0; i < n && deltas.length < cnt; i++) { const c = u32(d, stts.s + 8 + i * 8), dl = u32(d, stts.s + 12 + i * 8); for (let k = 0; k < c && deltas.length < cnt; k++) deltas.push(dl); } }
+      const text = [];
+      let si = 0, t = 0;
+      for (let ci = 0; ci < chunks.length && si < cnt; ci++) {
+        let per = 0;
+        for (const [first, n] of sc) { if (first - 1 <= ci) per = n; else break; }
+        let off = chunks[ci];
+        for (let k = 0; k < per && si < cnt; k++, si++) { text.push({off, size: sizes[si], t: t / ts, d: (deltas[si] || 0) / ts}); off += sizes[si]; t += deltas[si] || 0; }
+      }
+      if (text.length) return {text, ts};
+    }
+    return {list: []};
+  }
+  // read the chapters of a file. ctx {src, kind?, mime?}; deps {fetch?, head? (bytes, default 256 KB)}. Same paths as
+  // the sound reader where they cost nothing extra: direct (Telegram /tgstream is same-origin), the relay for a public
+  // https host, the native range reader; a debrid link only directly (its relay budget is kept for the sound).
+  async function chapters(ctx, deps) {
+    ctx = ctx || {}; deps = deps || {};
+    const src = String(ctx.src || '');
+    if (!src || ytWatch(src) || ctx.kind === 'embed' || ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src)) return [];
+    const HEAD = deps.head || 262144, f0 = deps.fetch || G.fetch;
+    const ways = [];
+    const mixed = /^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol));
+    if (f0 && !mixed) ways.push(f0);
+    if (f0 && !mixed && !deps.fetch && !isDebrid(src) && relayable(src)) { const rl = defaultRelay(); if (rl) ways.push(relayFetch(f0, rl)); }
+    const nat = deps.native !== undefined ? deps.native : nativeRange();
+    if (typeof nat === 'function') ways.push(nativeFetch(nat));
+    for (const f of ways) {
+      try {
+        const out = await chaptersVia(src, f, HEAD);
+        if (out) return out;
+      } catch (e) { /* the next way */ }
+    }
+    return [];
+  }
+  async function chaptersVia(src, f, HEAD) {
+    let total = 0;
+    const read = async (a, b) => {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const r = await f(src, {credentials: 'omit', headers: {Range: 'bytes=' + a + '-' + b}, signal: ctl ? ctl.signal : undefined});
+      if (!r || (r.status !== 206 && !(r.status === 200 && a === 0))) { if (ctl) ctl.abort(); throw new Error('range ' + (r && r.status)); }
+      try { const cr = r.headers.get('content-range'); if (cr) total = Number(String(cr).split('/')[1]) || total; } catch (x) { /* none */ }
+      const buf = new Uint8Array(await r.arrayBuffer());
+      return buf.length > b - a + 1 ? buf.subarray(0, b - a + 1) : buf;
+    };
+    const head = await read(0, HEAD - 1);
+    if (head.length < 12) return [];
+    if (head[0] === 0x1A && head[1] === 0x45 && head[2] === 0xDF && head[3] === 0xA3) {
+      const pl = mkvChapterPlace(head);
+      if (!pl) return [];
+      if (pl.list) return pl.list;
+      let d = await read(pl.at, pl.at + Math.max(65535, Math.min(pl.size || 0, 4194304)));
+      let el = ebml(d, 0, d.length)[0];
+      if (el && el.cut && el.size > 0 && el.size < 4194304) { d = await read(pl.at, pl.at + (el.s - el.h) + el.size - 1); el = ebml(d, 0, d.length)[0]; }
+      return el && el.id === CH.CHAPTERS ? mkvChapterList(d, el.s, el.e) : [];
+    }
+    if (typ(head, 4) !== 'ftyp') return null;      // not a file we know: another way will not help either
+    // walk the top boxes to moov (header reads only past the head)
+    let p = 0, moov = null;
+    for (let i = 0; i < 64; i++) {
+      let h = p + 16 <= head.length ? head.subarray(p, p + 16) : null;
+      if (!h) { if (total && p >= total) break; h = await read(p, p + 15); }
+      if (h.length < 8) break;
+      let size = u32(h, 0), hs = 8;
+      const ty = typ(h, 4);
+      if (size === 1 && h.length >= 16) { size = u32(h, 8) * 4294967296 + u32(h, 12); hs = 16; }
+      if (size === 0 && total) size = total - p;
+      if (size < hs) break;
+      if (ty === 'moov') {
+        if (size > 33554432) return [];
+        moov = p + size <= head.length ? head.subarray(p, p + size) : await read(p, p + size - 1);
+        break;
+      }
+      p += size;
+    }
+    if (!moov) return [];
+    const pl = mp4ChapterPlace(moov);
+    if (!pl) return [];
+    if (pl.list) return pl.list;
+    const a = Math.min.apply(null, pl.text.map((x) => x.off)), b = Math.max.apply(null, pl.text.map((x) => x.off + x.size));
+    if (b - a > 1048576) return [];
+    const d = await read(a, b - 1);
+    return pl.text.map((x) => {
+      const o = x.off - a, n = o + 2 <= d.length ? (d[o] << 8) | d[o + 1] : 0;
+      return {start: x.t, end: x.t + x.d, title: utf8(d, o + 2, Math.min(d.length, o + 2 + n))};
+    });
+  }
+
   // why -> {code, act, text} in the UI language (he default)
   function explain(why, lang) {
     const w = WHY[why] || WHY.format;
@@ -929,7 +1100,7 @@
   }
 
   const AF = {open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
-    parseM3u8, mp4Index, coalesce};
+    parseM3u8, mp4Index, coalesce, chapters, mkvChapterList, mkvChapterPlace, mp4ChapterPlace};
   G.TNAudioFetch = AF;
   if (typeof module !== 'undefined' && module.exports) module.exports = AF;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -24,7 +24,8 @@
 // events: 'ready', 'playing', 'pause', 'time' (sec), 'ended', 'error' ({kind, code, reason, text}), 'buffering',
 //   + extras: 'blocked' (autoplay refused: the shield steps aside, a tap on the video starts it), 'needgesture'
 //   (sound needs a tap ON the video: same),
-//   'rate', 'volume', 'qualities', 'ad' (bool), 'basic' (Dailymotion answered no API: its own buttons are shown).
+//   'rate', 'volume', 'qualities', 'ad' (bool), 'basic' (Dailymotion answered no API: its own buttons are shown),
+//   'meta' (8.0.2, YouTube with a Data API key: {title, description, duration, thumbs, embeddable, privacy}; eng.meta()).
 //
 // YouTube: the IFrame Player API protocol (enablejsapi=1, controls=0, playsinline=1, origin). The page's
 //   Content-Security-Policy allows no script from youtube.com, so the frame is spoken to directly with the same
@@ -184,7 +185,8 @@
   function reason(kind, code) {
     const c = String(code == null ? '' : code).toUpperCase();
     if (kind === 'youtube') {
-      if (c === '101' || c === '150' || c === '153') return 'no_embed';
+      if (c === '101' || c === '150' || c === '153' || c === 'NOEMBED') return 'no_embed';
+      if (c === 'PRIVATE') return 'gone';
       if (c === '100') return 'gone';
       if (c === '2') return 'gone';
       return 'failed';
@@ -327,6 +329,54 @@
     return {eng, st, emit, set, setT, freeze, every, stop, frame, wrap, doc};
   }
 
+  // ------------------------------------------------------------ 8.0.2 (4ב6): YouTube Data API v3 metadata
+  // videos.list part=snippet,contentDetails,status with the viewer's key (setting 'yt_key', sent in the
+  // X-Goog-Api-Key header as yt.js does, never in the address). -> {id, title, description, duration (s), thumbs,
+  // embeddable, privacy, live, ok} | null (no key / no answer). ok is false for a private or non-embeddable video:
+  // such a video is never framed (create() rejects with that reason). Kept 6 h per id in memory.
+  const YT_API = 'https://www.googleapis.com/youtube/v3/videos';
+  const metaMemo = new Map();
+  function isoDur(x) {
+    const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(String(x || ''));
+    return m ? (Number(m[1] || 0) * 86400 + Number(m[2] || 0) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0)) : 0;
+  }
+  function ytKey(opts) {
+    if (opts && typeof opts.ytKey === 'string') return opts.ytKey.trim();
+    try { const S = G.TN && G.TN.settings; return String((S && S.get ? S.get('yt_key', '') : '') || '').trim(); } catch (e) { return ''; }
+  }
+  function metaOf(item) {
+    if (!item || typeof item !== 'object') return null;
+    const sn = item.snippet || {}, cd = item.contentDetails || {}, stt = item.status || {};
+    const th = sn.thumbnails || {}, thumbs = {};
+    ['default', 'medium', 'high', 'standard', 'maxres'].forEach((k) => { if (th[k] && /^https:\/\//.test(String(th[k].url || ''))) thumbs[k] = String(th[k].url); });
+    const embeddable = stt.embeddable !== false, privacy = String(stt.privacyStatus || 'public');
+    return {id: String(item.id || ''), title: String(sn.title || ''), description: String(sn.description || ''), channel: String(sn.channelTitle || ''),
+      duration: isoDur(cd.duration), thumbs, embeddable, privacy, live: sn.liveBroadcastContent === 'live',
+      ok: embeddable && privacy !== 'private'};
+  }
+  async function ytMeta(id, opts) {
+    opts = opts || {};
+    if (!YT_ID.test(String(id || ''))) return null;
+    const key = ytKey(opts);
+    const f = opts.fetch || G.fetch;
+    if (!key || typeof f !== 'function') return null;
+    const hit = metaMemo.get(id);
+    if (hit && hit.until > Date.now()) return hit.v;
+    let v = null;
+    try {
+      const r = await f(YT_API + '?part=snippet,contentDetails,status&id=' + encodeURIComponent(id), {headers: {'X-Goog-Api-Key': key}, credentials: 'omit', referrerPolicy: 'no-referrer'});
+      if (!r || !r.ok) return null;                        // a bad key / quota: no verdict, the video is still tried
+      const j = await r.json();
+      const items = j && Array.isArray(j.items) ? j.items : null;
+      if (!items) return null;
+      // no item for a valid id: deleted or private
+      v = items.length ? metaOf(items[0]) : {id, title: '', description: '', channel: '', duration: 0, thumbs: {}, embeddable: false, privacy: 'private', live: false, ok: false, gone: true};
+    } catch (e) { return null; }
+    if (metaMemo.size > 300) metaMemo.clear();
+    metaMemo.set(id, {v, until: Date.now() + 6 * 3600 * 1000});
+    return v;
+  }
+
   // ------------------------------------------------------------ YouTube (IFrame Player API protocol)
   function youtube(id, hostEl, opts) {
     const b = base('youtube', id, hostEl, opts), eng = b.eng, st = b.st;
@@ -407,6 +457,22 @@
         if (st.muted || (was && !st.playing)) { eng.direct(true, 'sound'); b.emit('needgesture', {text: text('emb_sound')}); }
       }, 900);
     };
+    // 8.0.2: the Data API record of the video (title, description, length; a private / non-embeddable one is an
+    // error before anything plays). Asked again for every next video of a playlist.
+    let metaNow = null;
+    const askMeta = (v) => {
+      if (!v || !YT_ID.test(v)) return;
+      ytMeta(v, opts).then((m) => {
+        if (!m || st.dead || vid !== v) return;
+        metaNow = m;
+        if (!m.ok) { b.set.error(m.privacy === 'private' ? 'PRIVATE' : 'NOEMBED'); return; }
+        if (m.duration > 0 && !(st.dur > 0)) st.dur = m.duration;
+        b.emit('meta', m);
+      }).catch(() => null);
+    };
+    eng.meta = () => metaNow;
+    askMeta(vid);
+    eng.on('video', (x) => { metaNow = null; askMeta(x && x.id); });
     eng.next = () => { if (lm) cmd('nextVideo'); return !!lm; };
     eng.prev = () => { if (lm) cmd('previousVideo'); return !!lm; };
     eng.video = () => vid;
@@ -635,7 +701,7 @@
     });
   }
 
-  const api = {can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, dmReady, dmPlayerId, dmSrc, _qsDecode: qsDecode};
+  const api = {ytMeta, _isoDur: isoDur, _metaMemo: metaMemo, can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, dmReady, dmPlayerId, dmSrc, _qsDecode: qsDecode};
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.TNEmbed = api;
 })(typeof self !== 'undefined' ? self : globalThis);
