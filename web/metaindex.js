@@ -41,7 +41,36 @@
     if (f.lang || f.l) { const i = d.lang.indexOf(f.lang || f.l); if (i < 0) return null; c.li = i + 1; }
     const yr = +(f.year || f.y || 0), dec = +(f.decade || f.d || 0);
     if (yr) { c.y0 = c.y1 = yr; } else if (dec) { c.y0 = dec; c.y1 = dec + 9; }
+    c.flag = (+f.flag || 0) & 255;   // 9.4.1: record flags that must all be set (1 he, 2 ru, 4 img, 8 tmdb, 16 imdb, 32 hewiki, 64 series with counted episodes)
     return c;
+  }
+  // ---- 9.4.1 (4יז): the Global catalogue switches. Master 'gcat_on' + one per part; the same ids in Kodi (nova
+  // settings.xml) and in twins.js, so they sync. Off = the app as before 9.4 (TMDB / Cinemeta only).
+  const OPEN_PARTS = ['wikidata', 'tvmaze', 'animedb', 'archive'];
+  const GC_PARTS = OPEN_PARTS.concat(['tmdb']);
+  // the sources a record comes from: its key (primary source) plus every source id it carries
+  function srcsOf(ids) {
+    ids = ids || [];
+    const k = String(ids[0] || ''), out = [];
+    if (/^wQ\d/.test(k)) out.push('wikidata');
+    if (/^t\d/.test(k) || +ids[3]) out.push('tvmaze');
+    if (/^n[mk]?\d/.test(k) || +ids[4]) out.push('animedb');
+    if (/^i./.test(k) || ids[5]) out.push('archive');
+    return out;
+  }
+  // get(k, default) -> {on, parts: {wikidata: bool, ...}, all: every open part on}
+  function activeParts(get) {
+    const on = get('gcat_on', true) !== false && get('gcat_on', true) !== 'false';
+    const parts = {};
+    GC_PARTS.forEach((p) => { const v = get('gcat_' + p, true); parts[p] = on && v !== false && v !== 'false'; });
+    return {on, parts, all: on && OPEN_PARTS.every((p) => parts[p]), any: on && OPEN_PARTS.some((p) => parts[p])};
+  }
+  // a record is shown when at least one of its sources is on (a record no source claims follows the master)
+  function allowIds(ids, act) {
+    if (!act || act.all) return true;
+    if (!act.any) return false;
+    const s = srcsOf(ids);
+    return !s.length || s.some((p) => act.parts[p]);
   }
   function test(rec, c) {
     if (c.type && rec.type !== c.type) return false;
@@ -50,6 +79,7 @@
     if (c.li && rec.lang !== c.li) return false;
     if (c.y0 && (rec.year < c.y0 || rec.year > c.y1)) return false;
     if (c.he && !(rec.flags & 1)) return false;
+    if (c.flag && (rec.flags & c.flag) !== c.flag) return false;
     return true;
   }
   // which parts may hold matches (manifest.facetParts); all parts when the manifest has no list for that facet
@@ -88,7 +118,8 @@
     return out;
   }
   // index core over an io {json(url, o), bin(url)} (the browser's fetch, or a fixture in the tests)
-  function makeIndex(io, base) {
+  function makeIndex(io, base, actFn) {
+    const act = () => (actFn ? actFn() : null);
     let manP = null;
     const partP = new Map(), nameP = new Map(), searchP = new Map();
     const url = (p) => base() + p;
@@ -122,11 +153,12 @@
         get done() { return done; },
         async next(n) {
           n = n || 60;
-          if (!parts) { man = await manifest(); c = compile(filter, man); parts = c ? partsFor(filter, man) : []; }
+          const A = act();
+          if (!parts) { man = await manifest(); c = compile(filter, man); parts = c && (!A || A.any) ? partsFor(filter, man) : []; }
           const out = [];
           while (out.length < n && pi < parts.length) {
             const p = parts[pi], P = await part(p, lang), cnt = P.buf.byteLength / REC;
-            for (; off < cnt && out.length < n; off++) if (test(decode(P.buf, off), c)) out.push(rowAt(P, off, man.partSize, p));
+            for (; off < cnt && out.length < n; off++) if (test(decode(P.buf, off), c) && allowIds(P.ids[off], A)) out.push(rowAt(P, off, man.partSize, p));
             if (off >= cnt) { pi++; off = 0; }
           }
           if (pi >= parts.length) done = true;
@@ -138,20 +170,24 @@
       const man = await manifest();
       const f = filter || {}, keys = Object.keys(f).filter((k) => f[k] && !['q', 'src'].includes(k));
       const o = (man.counts && man.counts.open) || {};
-      if (!keys.length) return man.total;
-      if (keys.length === 1 && keys[0] === 'type') { const k = {1: 'm', 2: 's', 3: 'a', 4: 'p'}[TYPES[f.type]]; if (k && o[k] != null) return o[k]; }
+      const A = act();
+      if (A && !A.any) return 0;
+      const whole = !A || A.all;
+      if (whole && !keys.length) return man.total;
+      if (whole && keys.length === 1 && keys[0] === 'type') { const k = {1: 'm', 2: 's', 3: 'a', 4: 'p'}[TYPES[f.type]]; if (k && o[k] != null) return o[k]; }
       const c = compile(f, man);
       if (!c) return 0;
       let n = 0;
       for (const p of partsFor(f, man)) {
         const C = await core(p), cnt = C.b.byteLength / REC;
-        for (let i = 0; i < cnt; i++) if (test(decode(C.b, i), c)) n++;
+        for (let i = 0; i < cnt; i++) if (test(decode(C.b, i), c) && (whole || allowIds(C.ids[i], A))) n++;
       }
       return n;
     }
     async function search(q, lang, limit) {
       const toks = norm(q).slice(0, 6);
-      if (!toks.length) return [];
+      const A = act();
+      if (!toks.length || (A && !A.any)) return [];
       const man = await manifest();
       const cap = (man.search && man.search.cap) || 3000;
       const lists = await Promise.all(toks.map(async (tk) => {
@@ -165,7 +201,7 @@
       const byPart = new Map();
       for (const r of ranks) { const p = Math.floor(r / man.partSize); if (!byPart.has(p)) byPart.set(p, []); byPart.get(p).push(r % man.partSize); }
       const rows = [];
-      await Promise.all(Array.from(byPart).map(async ([p, is]) => { const P = await part(p, lang); is.forEach((i) => rows.push(rowAt(P, i, man.partSize, p))); }));
+      await Promise.all(Array.from(byPart).map(async ([p, is]) => { const P = await part(p, lang); is.forEach((i) => { if (allowIds(P.ids[i], A)) rows.push(rowAt(P, i, man.partSize, p)); }); }));
       const first = toks[0];
       const pre = (row) => (norm(row.name)[0] || '').indexOf(first) === 0 ? 0 : 1;
       return rows.sort((a, b) => pre(a) - pre(b) || a.r - b.r);
@@ -173,7 +209,38 @@
     async function* filterIt(filter, lang) { const cur = cursor(filter, lang); while (!cur.done) { const rows = await cur.next(60); if (rows.length) yield rows; } }
     return {manifest, part, cursor, filter: filterIt, count, search};
   }
-  const pure = {BASE, REC, TYPES, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad};
+  // 9.4.1 (0ה): endless lists that also work on iPhone WebKit - an IntersectionObserver where there is one, plus a
+  // capture-phase scroll / resize check (scroll events of a nested sheet do not bubble, IO with a scrolled ancestor
+  // has been missed there) and a visible "more" button as the last resort. step() returns a promise; alive() false
+  // ends it all. Returns stop().
+  function autoMore(G2, marker, step, alive, label) {
+    let busy = false, io = null, btn = null, stopped = false;
+    const near = () => { try { const r = marker.getBoundingClientRect(); return r.top < ((G2.innerHeight || 800) + 900) && r.bottom > -200; } catch (e) { return false; } };
+    function stop() { stopped = true; if (io) io.disconnect(); try { G2.document.removeEventListener('scroll', onScroll, true); G2.removeEventListener('resize', onScroll); } catch (e) {} }
+    function go() {
+      if (stopped || busy) return;
+      if (!alive() || !marker.isConnected) return stop();
+      busy = true;
+      Promise.resolve().then(step).catch(() => null).then((more) => {
+        busy = false;
+        if (more === false) return stop();
+        if (near()) setTimeout(go, 0);   // a short page on a tall screen: keep filling
+      });
+    }
+    let tm = 0;
+    function onScroll() { if (tm) return; tm = setTimeout(() => { tm = 0; if (near()) go(); }, 120); }
+    if (typeof G2.IntersectionObserver === 'function') { io = new G2.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, {rootMargin: '900px'}); io.observe(marker); }
+    try { G2.document.addEventListener('scroll', onScroll, {capture: true, passive: true}); G2.addEventListener('resize', onScroll, {passive: true}); } catch (e) {}
+    if (label && G2.document && marker.append) {
+      btn = G2.document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn ghost mi-morebtn'; btn.textContent = label;
+      btn.onclick = () => go();
+      marker.append(btn);
+    }
+    go();
+    return stop;
+  }
+  const pure = {BASE, REC, TYPES, OPEN_PARTS, GC_PARTS, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad, srcsOf, activeParts, allowIds, autoMore};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   const TN = G.TN;
@@ -186,21 +253,30 @@
       mi_none: 'אין תוצאות לסינון הזה', mi_off: 'הקטלוג הפתוח לא זמין כרגע (אין חיבור או שהמאגר עוד נבנה).', mi_q: 'חיפוש בקטלוג הפתוח...',
       mi_translate: 'תרגם', mi_auto_tr: 'תרגום אוטומטי', mi_from: 'מקור: %s', mi_full: 'עמוד מלא', mi_find: 'חיפוש מקורות', mi_eps: 'פרקים', mi_cast: 'שחקנים',
       mi_season: 'עונה %s', mi_no_plot: 'אין תקציר במקורות הפתוחים.', mi_tmdb_cards: 'שמות ופוסטרים מ-TMDB בכרטיסים', mi_label: 'קטלוג פתוח', mi_more: 'טוען עוד...',
-      mi_browse: 'עיון בקטלוג הפתוח (מאות אלפי כותרים)'},
+      mi_browse: 'עיון בקטלוג הפתוח (מאות אלפי כותרים)',
+      gc_master: 'מאגר תוכן גלובלי', gc_master_txt: 'כבוי - האפליקציה עובדת כמו קודם (TMDB / Cinemeta בלבד). מסונכרן לכל המכשירים ול-Kodi.',
+      gc_parts: 'חלקי המאגר', gc_wikidata: 'Wikidata (סרטים וסדרות, CC0)', gc_tvmaze: 'TVmaze (סדרות ופרקים)', gc_animedb: 'אנימה (anime-offline-database)',
+      gc_archive: 'Internet Archive (נחלת הכלל)', gc_tmdb: 'TMDB (ספירות הייצוא ועיון במפתח שלך)', gc_off: 'המאגר הגלובלי כבוי בהגדרות.', gc_open_set: 'פתיחת ההגדרות'},
     en: {mi_title: 'Open catalogue', mi_all: 'All', mi_m: 'Movies', mi_s: 'Series', mi_a: 'Anime', mi_p: 'Free classics', mi_genre: 'Genre', mi_country: 'Country',
       mi_lang: 'Language', mi_decade: 'Decade', mi_year: 'Year', mi_he: 'With a Hebrew name', mi_total: '%s titles', mi_asof: 'as of %s', mi_atleast: 'at least %s',
       mi_src_open: 'Open index', mi_src_tmdb: 'TMDB', mi_by_year: 'Continue by year', mi_top10k: 'TMDB shows only 10,000 results by popularity. Continuing by year, newest first.',
       mi_none: 'No results for this filter', mi_off: 'The open catalogue is not available right now (offline, or the index is still being built).', mi_q: 'Search the open catalogue...',
       mi_translate: 'Translate', mi_auto_tr: 'Auto-translation', mi_from: 'Source: %s', mi_full: 'Full page', mi_find: 'Find sources', mi_eps: 'Episodes', mi_cast: 'Cast',
       mi_season: 'Season %s', mi_no_plot: 'No synopsis in the open sources.', mi_tmdb_cards: 'Names and posters from TMDB on cards', mi_label: 'Open catalogue', mi_more: 'Loading more...',
-      mi_browse: 'Browse the open catalogue (hundreds of thousands of titles)'},
+      mi_browse: 'Browse the open catalogue (hundreds of thousands of titles)',
+      gc_master: 'Global catalogue', gc_master_txt: 'Off - the app works as before (TMDB / Cinemeta only). Synced to all your devices and Kodi.',
+      gc_parts: 'Parts of the catalogue', gc_wikidata: 'Wikidata (films and series, CC0)', gc_tvmaze: 'TVmaze (series and episodes)', gc_animedb: 'Anime (anime-offline-database)',
+      gc_archive: 'Internet Archive (public domain)', gc_tmdb: 'TMDB (export counts and browsing with your key)', gc_off: 'The global catalogue is off in Settings.', gc_open_set: 'Open settings'},
     ru: {mi_title: 'Открытый каталог', mi_all: 'Все', mi_m: 'Фильмы', mi_s: 'Сериалы', mi_a: 'Аниме', mi_p: 'Свободная классика', mi_genre: 'Жанр', mi_country: 'Страна',
       mi_lang: 'Язык', mi_decade: 'Десятилетие', mi_year: 'Год', mi_he: 'С названием на иврите', mi_total: '%s названий', mi_asof: 'на %s', mi_atleast: 'не менее %s',
       mi_src_open: 'Открытый индекс', mi_src_tmdb: 'TMDB', mi_by_year: 'Продолжить по годам', mi_top10k: 'TMDB показывает только 10 000 результатов по популярности. Продолжаем по годам, от новых к старым.',
       mi_none: 'Ничего не найдено', mi_off: 'Открытый каталог сейчас недоступен (нет связи или индекс ещё строится).', mi_q: 'Поиск в открытом каталоге...',
       mi_translate: 'Перевести', mi_auto_tr: 'Автоперевод', mi_from: 'Источник: %s', mi_full: 'Полная страница', mi_find: 'Найти источники', mi_eps: 'Эпизоды', mi_cast: 'Актёры',
       mi_season: 'Сезон %s', mi_no_plot: 'В открытых источниках нет описания.', mi_tmdb_cards: 'Названия и постеры из TMDB на карточках', mi_label: 'Открытый каталог', mi_more: 'Загружаем ещё...',
-      mi_browse: 'Открытый каталог (сотни тысяч названий)'},
+      mi_browse: 'Открытый каталог (сотни тысяч названий)',
+      gc_master: 'Глобальный каталог', gc_master_txt: 'Выключено - приложение работает как раньше (только TMDB / Cinemeta). Синхронизируется со всеми устройствами и Kodi.',
+      gc_parts: 'Части каталога', gc_wikidata: 'Wikidata (фильмы и сериалы, CC0)', gc_tvmaze: 'TVmaze (сериалы и эпизоды)', gc_animedb: 'Аниме (anime-offline-database)',
+      gc_archive: 'Internet Archive (общественное достояние)', gc_tmdb: 'TMDB (счётчики экспорта и просмотр с вашим ключом)', gc_off: 'Глобальный каталог выключен в настройках.', gc_open_set: 'Открыть настройки'},
   });
 
   const base = () => { const b = String(TN.settings.get('cat_base', '') || BASE); return /\/$/.test(b) ? b : b + '/'; };
@@ -216,7 +292,8 @@
     return p;
   }
   const io = {json: getJson, bin: (u) => TN.fetchT(u, {}, 30000, (r) => { if (!r.ok) throw new Error('catalog ' + r.status); return r.arrayBuffer(); })};
-  const IX = makeIndex(io, base);
+  const act = () => activeParts((k, d) => TN.settings.get(k, d));
+  const IX = makeIndex(io, base, act);
   const lang = () => (['he', 'en', 'ru'].includes(TN.lang()) ? TN.lang() : 'en');
 
   // ---- TMDB (viewer's own key) - through TN.meta.tmdb when present
@@ -225,7 +302,7 @@
   // lazy card upgrade: visible cards only, 4 at a time
   let upQ = [], upRun = 0, upIO = null;
   function upgrade(cardEl, row) {
-    if (!row.ids.tmdb || !tmdbCards() || !('IntersectionObserver' in G)) return;
+    if (!((row.ids.tmdb && tmdbCards()) || (!row.img && (row.ids.tvmaze || row.ids.imdb))) || !('IntersectionObserver' in G)) return;
     cardEl._row = row;
     if (!upIO) upIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { upIO.unobserve(e.target); upQ.push(e.target); pump(); } }), {rootMargin: '200px'});
     upIO.observe(cardEl);
@@ -235,6 +312,7 @@
       const el = upQ.shift(), row = el._row;
       if (!el.isConnected) continue;
       upRun++;
+      if (!(row.ids.tmdb && tmdbCards())) { poster(row).then((u) => { if (u && el.isConnected) TN.paint(el.querySelector('.img'), u); }).catch(() => {}).then(() => { upRun--; pump(); }); continue; }
       tmdb('/' + (row.type === 2 || row.type === 3 ? 'tv' : 'movie') + '/' + row.ids.tmdb).then((d) => {
         if (!el.isConnected || !d) return;
         const nm = d.title || d.name;
@@ -311,6 +389,7 @@
     box.querySelector('h2').textContent = row.name || '—';
     TN.modal(box);
     TN.paint(box.querySelector('.img'), row.img || 'icon.png');
+    if (!row.img) poster(row).then((u) => { if (u && box.isConnected) TN.paint(box.querySelector('.img'), u); }).catch(() => {});
     let man = null;
     try { man = await IX.manifest(); } catch (e) {}
     const d = (man && man.dict) || {genre: [], country: [], lang: []};
@@ -339,6 +418,15 @@
       }
     }
     if (row.ids.tvmaze && (row.type === 2 || row.type === 3) && !(row.ids.tmdb && TN.hasTmdbKey())) extraTvmaze(row, box.querySelector('.mi-extra'));
+  }
+  // 9.4.1 (0ה): a title with no picture in the index (often a Wikidata series) - TMDB with the viewer's key, then
+  // TVmaze, then Cinemeta's poster by IMDb id
+  async function poster(row) {
+    const isTv = row.type === 2 || row.type === 3;
+    if (row.ids.tmdb && TN.hasTmdbKey()) { try { const d = await tmdb('/' + (isTv ? 'tv' : 'movie') + '/' + row.ids.tmdb); if (d && d.poster_path) return TN.tmdbImg(d.poster_path, 'w342'); } catch (e) {} }
+    if (row.ids.tvmaze) { try { const d = await getJson('https://api.tvmaze.com/shows/' + row.ids.tvmaze, {ttl: 14 * 864e5}); const im = d && d.image && (d.image.medium || d.image.original); if (im) return String(im).replace(/^http:/, 'https:'); } catch (e) {} }
+    if (row.ids.imdb) { try { const d = await getJson('https://v3-cinemeta.strem.io/meta/' + (isTv ? 'series' : 'movie') + '/' + row.ids.imdb + '.json', {ttl: 14 * 864e5}); if (d && d.meta && d.meta.poster) return d.meta.poster; } catch (e) {} }
+    return '';
   }
   async function extraTvmaze(row, el) {
     try {
@@ -389,6 +477,20 @@
     const f = parse(arg);
     TN.page('browse', t('mi_title'));
     const view = TN.view();
+    const A = act();
+    if (!A.any && !(A.parts.tmdb && TN.hasTmdbKey())) {   // 9.4.1 (4יז): switched off in Settings
+      const p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = t('gc_off') + ' ';
+      const a = document.createElement('a');
+      a.href = '#/settings/stats';
+      a.textContent = t('gc_open_set');
+      p.append(a);
+      view.append(p);
+      return;
+    }
+    if (!A.any) f.src = 'tmdb';
+    if (!A.parts.tmdb) f.src = '';
     const form = document.createElement('form');
     form.className = 'hubform cat-form';
     form.setAttribute('role', 'search');
@@ -409,7 +511,7 @@
     try { man = await IX.manifest(); } catch (e) { man = null; }
     if (!ctx.current()) return;
     const useTmdb = TN.hasTmdbKey() && f.src === 'tmdb' && !f.q;
-    if (TN.hasTmdbKey() && !f.q) view.insertBefore(TN.chips([['open', t('mi_src_open')], ['tmdb', t('mi_src_tmdb')]], useTmdb ? 'tmdb' : 'open', (k) => TN.go(linkOf(Object.assign({}, f, {src: k === 'tmdb' ? 'tmdb' : ''}))), null), facets);
+    if (TN.hasTmdbKey() && !f.q && A.parts.tmdb && A.any) view.insertBefore(TN.chips([['open', t('mi_src_open')], ['tmdb', t('mi_src_tmdb')]], useTmdb ? 'tmdb' : 'open', (k) => TN.go(linkOf(Object.assign({}, f, {src: k === 'tmdb' ? 'tmdb' : ''}))), null), facets);
     if (!man && !useTmdb) { TN.state(null, {kind: navigator.onLine === false ? 'offline' : 'error', text: t('mi_off')}); return; }
     if (man) {
       const by = man.counts || {};
@@ -460,14 +562,11 @@
         if (r.done) { finished = true; more.remove(); if (!shown) TN.empty(grid, t('mi_none')); }
       } catch (e) { finished = true; more.textContent = TN.t('core_load_fail'); }
       busy = false;
-      // a short first page on a tall screen: keep filling while the marker is in view
-      if (!finished && more.isConnected && more.getBoundingClientRect().top < (G.innerHeight || 800) + 600) setTimeout(step, 0);
+      return !finished;
     }
-    await step();
-    if ('IntersectionObserver' in G && !finished) {
-      const io2 = new IntersectionObserver((es) => { if (!ctx.current() || !more.isConnected) return io2.disconnect(); if (es.some((e) => e.isIntersecting)) step(); }, {rootMargin: '800px'});
-      io2.observe(more);
-    }
+    // IntersectionObserver + scroll fallback + a "more" button (iPhone WebKit)
+    more.onclick = () => step();
+    autoMore(G, more, step, () => ctx.current() && !finished, null);
   }
   // TMDB /discover with the viewer's key: popularity (500 pages), then year by year, newest first
   function tmdbWalker(f, headEl, view) {
@@ -511,10 +610,14 @@
     kinds: ['search'], label: t('mi_label'),
     async search(q, o) {
       o = o || {};
+      if (!act().any) return [];
       const rows = await IX.search(q, lang(), o.limit || 20).catch(() => []);
       return rows.slice(0, o.limit || 20).map((r) => ({title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
         score: norm(r.name).join(' ') === norm(q).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
     },
     manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
+    active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,
   });
+  // the switches change what the index shows: drop nothing cached (the data is the same), just redraw an open browse page
+  if (TN.on) TN.on('settings', (k) => { if (/^gcat_/.test(String(k || '')) && /^#\/browse/.test(location.hash)) TN.go(location.hash); });
 })(typeof self !== 'undefined' ? self : globalThis);

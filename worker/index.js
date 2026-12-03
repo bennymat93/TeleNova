@@ -51,10 +51,26 @@ function cors(origin, okOrigins) {
   if (okOrigins.includes(origin)) h.set('Access-Control-Allow-Origin', origin);
   h.set('Vary', 'Origin');
   h.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, HEAD, OPTIONS');
-  h.set('Access-Control-Allow-Headers', ['x-tn-target', 'x-tn-cookie'].concat(PASS_REQ).join(', '));
+  h.set('Access-Control-Allow-Headers', ['x-tn-target', 'x-tn-cookie'].concat(PASS_REQ, WEBKIT_REQ).join(', '));
   h.set('Access-Control-Expose-Headers', PASS_RES.concat(['x-tn-set-cookie', 'x-tn-status']).join(', '));
   h.set('Access-Control-Max-Age', '86400');
   return h;
+}
+
+// 9.4.1 (0ה): iPhone / iPad WebKit adds Cache-Control and Pragma to a fetch made with {cache: 'no-store'} (and may
+// ask for If-None-Match / If-Modified-Since on a revalidation), so its preflight asked for headers the fixed list did
+// not name and the browser blocked /p. The preflight now answers every header the browser asks for, by name: that
+// is safe because the relay itself forwards only PASS_REQ (and the secrets only to their own hosts).
+const WEBKIT_REQ = ['cache-control', 'pragma', 'if-none-match', 'if-modified-since'];
+export function preflight(request, origin, okOrigins) {
+  const h = cors(origin, okOrigins);
+  const asked = String(request.headers.get('access-control-request-headers') || '').toLowerCase().split(',')
+    .map(s => s.trim()).filter(s => /^[a-z0-9-]{1,64}$/.test(s));
+  const all = ['x-tn-target', 'x-tn-cookie'].concat(PASS_REQ, WEBKIT_REQ);
+  asked.forEach(s => { if (!all.includes(s)) all.push(s); });
+  h.set('Access-Control-Allow-Headers', all.join(', '));
+  h.set('Vary', 'Origin, Access-Control-Request-Headers, Access-Control-Request-Method');
+  return new Response(null, {status: 204, headers: h});
 }
 
 function fail(status, code, origin, okOrigins) {
@@ -84,7 +100,7 @@ export async function handle(request, env) {
   const okOrigins = origins(env);
   const origin = request.headers.get('origin') || '';
   if (!okOrigins.includes(origin)) return fail(403, 'origin', origin, okOrigins);
-  if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin, okOrigins)});
+  if (request.method === 'OPTIONS') return preflight(request, origin, okOrigins);
 
   const url = new URL(request.url);
   if (url.pathname === '/ping') {

@@ -26,6 +26,12 @@ for (const t of ['https://evil.example/', 'http://api.real-debrid.com/x', 'https
 ok((await handle(new Request('https://w.dev/p', {headers: {origin: 'https://other.io', 'x-tn-target': 'https://api.real-debrid.com/'}}), env)).status === 403, 'other origin rejected');
 const pre = await handle(new Request('https://w.dev/p', {method: 'OPTIONS', headers: {origin: O}}), env);
 ok(pre.status === 204 && /x-tn-target/.test(pre.headers.get('access-control-allow-headers')), 'preflight');
+{ // 9.4.1 (0ה): the iPhone WebKit preflight of a {cache:'no-store'} fetch asks for cache-control + pragma
+  const p2 = await handle(new Request('https://w.dev/p', {method: 'OPTIONS', headers: {origin: O, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-tn-target,cache-control,pragma,x-odd-one'}}), env);
+  const ah = String(p2.headers.get('access-control-allow-headers'));
+  ok(p2.status === 204 && p2.headers.get('access-control-allow-origin') === O && ['x-tn-target', 'cache-control', 'pragma', 'x-odd-one'].every((x) => ah.split(', ').includes(x)), 'preflight: WebKit cache headers allowed');
+  ok((await handle(new Request('https://w.dev/p', {method: 'OPTIONS', headers: {origin: 'https://evil.io', 'access-control-request-headers': 'pragma'}}), env)).status === 403, 'preflight: other origin still rejected');
+}
 const rd = await handle(req('https://api.real-debrid.com/redir'), env);
 ok(rd.headers.get('x-tn-status') === '302' && (await rd.json()).redirect === null, 'redirect to non-allowlisted host blocked');
 ok(allowed('https://my.st.io/x', {ALLOW_HOSTS: 'my.st.io'}) !== null, 'ALLOW_HOSTS extra host');

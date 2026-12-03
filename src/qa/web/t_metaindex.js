@@ -124,6 +124,11 @@ const IX = MI.makeIndex(io, () => 'mem://');
     eq(every.length, fm.total, 'fixture: every record reached');
     for (const [k, ty] of [['m', 1], ['s', 2], ['a', 3], ['p', 4]]) eq(every.filter((r) => r.type === ty).length, fm.counts.open[k], 'fixture: counts.open.' + k);
     eq(every.filter((r) => r.rec.flags & 1).length, fm.counts.open.withHe, 'fixture: withHe');
+    eq(every.filter((r) => r.rec.flags & 64).length, fm.counts.open.withEps, 'fixture: withEps (flag 64)');
+    eq(await FIX.count({flag: 64}), fm.counts.open.withEps, 'fixture: count flag 64 = withEps');
+    const cE = FIX.cursor({flag: 64}, 'en'); let nE = 0;
+    while (!cE.done) nE += (await cE.next(500)).length;
+    eq(nE, fm.counts.open.withEps, 'fixture: Episodes list length = header count');
     for (const g of Object.keys(fm.counts.byGenre || {}).slice(0, 5)) eq(await FIX.count({g}), fm.counts.byGenre[g], 'fixture: count genre ' + g);
     for (const c of Object.keys(fm.counts.byCountry || {}).slice(0, 5)) {
       const i = fm.dict.country.indexOf(c) + 1;
@@ -133,7 +138,33 @@ const IX = MI.makeIndex(io, () => 'mem://');
     for (const r of named) ok((await FIX.search(r.name, 'en', 3000)).some((x) => x.r === r.r), 'fixture: search finds ' + r.name);
     ok(!every.some((r) => /\/t\/p\/|themoviedb/.test(r.img)), 'fixture: no TMDB image');
   }
-  // ES2019 guard on the V9.4 web files
+  // 9.4.1 (4יז): the Global catalogue switches - master + per part; counts, cursor and search follow them exactly
+  {
+    const S = {};
+    const get = (k, d) => (k in S ? S[k] : d);
+    const GX = MI.makeIndex(io, () => 'mem://', () => MI.activeParts(get));
+    const keys = async (f) => { const c = GX.cursor(f || {}, 'en'), out = []; while (!c.done) (await c.next(3)).forEach((r) => out.push(r.key)); return out; };
+    eq(MI.activeParts(get), {on: true, parts: {wikidata: true, tvmaze: true, animedb: true, archive: true, tmdb: true}, all: true, any: true}, 'switches: all on by default');
+    eq(MI.srcsOf(['wQ1', 0, '', 169, 0, '']), ['wikidata', 'tvmaze'], 'srcsOf: key + every source id');
+    eq(MI.srcsOf(['iNosferatu', 0, '', 0, 0, 'nosferatu']), ['archive'], 'srcsOf: archive');
+    eq(MI.srcsOf(['n5', 0, '', 0, 1, '']), ['animedb'], 'srcsOf: animedb');
+    eq((await keys()).length, 8, 'all on: every title');
+    S.gcat_wikidata = false;
+    eq(await keys(), ['t169', 'n5', 'iNosferatu'], 'wikidata off: only the other parts');
+    eq(await GX.count({}), 3, 'wikidata off: exact count');
+    eq(await GX.count({type: 'm'}), 0, 'wikidata off: count by type scans, not the build totals');
+    eq((await GX.search('matrix', 'en')).length, 0, 'wikidata off: search follows');
+    S.gcat_wikidata = 'false'; S.gcat_tvmaze = false;
+    eq(await keys(), ['n5', 'iNosferatu'], 'two parts off (a synced "false" string counts as off)');
+    S.gcat_wikidata = true; S.gcat_tvmaze = true; S.gcat_on = false;
+    eq(MI.activeParts(get).parts, {wikidata: false, tvmaze: false, animedb: false, archive: false, tmdb: false}, 'master off: every part off');
+    eq(await keys(), [], 'master off: nothing listed (the app as before 9.4)');
+    eq(await GX.count({}), 0, 'master off: count 0');
+    eq(await GX.search('matrix', 'en'), [], 'master off: no search');
+    delete S.gcat_on;
+    eq(await GX.count({flag: 8}), 2, 'flag filter (hasTmdb) for the TMDB rows');
+    eq(await GX.count({flag: 1}), await IX.count({he: '1'}), 'flag 1 = hasHe');
+  }  // ES2019 guard on the V9.4 web files
   for (const f of ['metaindex.js', 'stats.js']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''");
     ok(!/\?\.(?!\d)/.test(src), f + ': no ?.');

@@ -151,7 +151,9 @@ def main():
                      # V9.0 (4יד): sleep watch (detector, prompt gate, replay corpus, Worker /sleep mailbox)
                      't_sleep', 't_sleepcore', 't_cross900',
                      # V9.4: open metadata index client (#/browse) and System stats + credits
-                     't_metaindex', 't_stats', 't_cross940'):
+                     't_metaindex', 't_stats', 't_cross940',
+                     # 9.4.1: Global catalogue switches, full System data lists, sheet, iPhone endless lists
+                     't_v941'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)

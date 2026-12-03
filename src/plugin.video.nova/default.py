@@ -67,6 +67,14 @@ def _ais():                                     # 7.0.3 A: AI search (lazy)
     return aisearch
 
 
+def _cat_on():
+    try:
+        from resources.lib import catindex
+        return bool(catindex.kodi_parts() & set(catindex.INDEX_PARTS))
+    except Exception:
+        return True
+
+
 def _catm():                                    # V9.4: open catalogue (lazy)
     from resources.lib import catmenu
     return catmenu
@@ -239,9 +247,10 @@ def root():
     folder(T('series'), url(a='media_root', m='tv'), icon('series'), plot=T('d_series'))
     folder(T('tv'), url(a='tv_root'), icon('tv'), plot=T('d_tv'))
     folder(T('radio'), url(a='radio_root'), icon('radio'), plot=T('d_radio'))
-    folder(_t(u'קטלוג פתוח', 'Open catalogue', u'Открытый каталог'), url(a='cat_root'), icon('genres'),   # V9.4
-           plot=_t(u"מאות אלפי סרטים וסדרות לפי ז'אנר, מדינה, שפה ושנה", 'Hundreds of thousands of films and series by genre, country, language and year',
-                   u'Сотни тысяч фильмов и сериалов по жанру, стране, языку и году'))
+    if _cat_on():                               # V9.4.1 (4יז): master switch "Global catalogue" off = as before
+        folder(_t(u'קטלוג פתוח', 'Open catalogue', u'Открытый каталог'), url(a='cat_root'), icon('genres'),   # V9.4
+               plot=_t(u"מאות אלפי סרטים וסדרות לפי ז'אנר, מדינה, שפה ושנה", 'Hundreds of thousands of films and series by genre, country, language and year',
+                       u'Сотни тысяч фильмов и сериалов по жанру, стране, языку и году'))
     if providers.telegram_on():                 # 1.7.0: the Telegram engine's own menus (Chiko Media, my channels, login)
         folder(providers.s('tg_menu'), 'plugin://plugin.video.telescope/',
                'special://home/addons/plugin.video.telescope/resources/icon.png', plot=T('d_tg_menu'))

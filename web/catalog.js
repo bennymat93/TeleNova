@@ -311,7 +311,7 @@
       // reserve is on .cat-head, which follows the page direction - the h2 is dir=auto and may run the other way)
       '.cat-sheet{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:var(--sp-5);align-items:start;padding:var(--sp-5)}' +
       '.cat-sheet .img{aspect-ratio:2/3;border-radius:var(--r);background:var(--s2) center/cover no-repeat;box-shadow:var(--e2)}' +
-      '.cat-sheet .cat-txt{min-width:0}.cat-sheet .cat-head{padding-inline-end:40px}.cat-sheet h2{margin-top:0}' +
+      '.cat-sheet .cat-txt{min-width:0}.cat-sheet .cat-head{padding-inline-end:60px;min-height:44px}.cat-sheet h2{margin-top:0}' +
       '@media (max-width:520px){.cat-sheet{grid-template-columns:96px 1fr;gap:var(--sp-4);padding:var(--sp-4)}}.cat-rowcard{flex:0 0 auto;width:var(--card-w,150px)}' +
       '.cat-ep{display:grid;grid-template-columns:160px 1fr;gap:12px;align-items:start;text-align:start;width:100%}' +
       '.cat-ep .img{aspect-ratio:16/9;border-radius:8px;background:#222 center/cover no-repeat}.cat-ep p{margin:4px 0 0;opacity:.85;font-size:.92em}' +

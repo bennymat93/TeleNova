@@ -20,6 +20,16 @@
     <setting id="ticker" label="News and weather ticker at the bottom of the home screen" type="bool" default="false"/>
     <setting id="ticker_city" label="Weather city" type="text" default="באר שבע"/>
   </category>
+  <!-- V9.4.1 (4יז): the global (open) catalogue - master switch + one switch per part; ids = the web twins, synced -->
+  <category label="Global catalogue">
+    <setting id="gcat_on" label="Global catalogue (off = as before: TMDB / Cinemeta only)" type="bool" default="true"/>
+    <setting id="gcat_wikidata" label="   Wikidata films and series" type="bool" default="true" enable="eq(-1,true)"/>
+    <setting id="gcat_tvmaze" label="   TVmaze series" type="bool" default="true" enable="eq(-2,true)"/>
+    <setting id="gcat_animedb" label="   Anime (anime-offline-database)" type="bool" default="true" enable="eq(-3,true)"/>
+    <setting id="gcat_archive" label="   Free classics (Internet Archive)" type="bool" default="true" enable="eq(-4,true)"/>
+    <setting id="gcat_tmdb" label="   TMDB counts in System data" type="bool" default="true" enable="eq(-5,true)"/>
+    <setting label="Help: the catalogue and System data" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=catalog)"/>
+  </category>
   <!-- v8 (4יא, 4יג): theme ids = the web theme ids (bnthemes.py); theme / reduce_motion / skip_* / skips sync -->
   <category label="Appearance and player">
     <setting label="Theme: choose the colour theme (Nova Night, Classic and more)" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=theme_pick)"/>

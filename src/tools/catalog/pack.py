@@ -14,7 +14,7 @@ PART = 32768
 CAP = 3000
 BUDGET_WARN = 300 * 1024 * 1024
 BUDGET_FAIL = 400 * 1024 * 1024
-FLAG = {'he': 1, 'ru': 2, 'img': 4, 'tmdb': 8, 'imdb': 16, 'hewiki': 32}
+FLAG = {'he': 1, 'ru': 2, 'img': 4, 'tmdb': 8, 'imdb': 16, 'hewiki': 32, 'eps': 64}
 
 
 def _w(path, obj):
@@ -59,6 +59,8 @@ def pack(titles, out, build, tmdb=None, sources=None, eps_state=None, dist=None,
             if not s or s[-1] != p:
                 s.append(p)
 
+    eps = eps_state or {}
+    counts['withEps'] = 0
     for p in range(parts):
         chunk = titles[p * PS:(p + 1) * PS]
         buf = bytearray()
@@ -72,6 +74,10 @@ def pack(titles, out, build, tmdb=None, sources=None, eps_state=None, dist=None,
             c = t['countries']
             fl = ((FLAG['he'] if t['he'] else 0) | (FLAG['ru'] if t['ru'] else 0) | (FLAG['img'] if t['imgKind'] else 0) |
                   (FLAG['tmdb'] if t['tmdb'] else 0) | (FLAG['imdb'] if t['imdb'] else 0) | (FLAG['hewiki'] if t['hewiki'] else 0))
+            # 9.4.1: the series whose episodes are counted (so the Episodes window lists exactly those)
+            if t['tvmaze'] and str(t['tvmaze']) in eps:
+                fl |= FLAG['eps']
+                counts['withEps'] += 1
             buf += REC.pack(t['type'], t['year'] - 1870 if t['year'] else 0, gm, ci[c[0]] + 1 if c else 0,
                             ci[c[1]] + 1 if len(c) > 1 else 0, li[t['lang']] + 1 if t['lang'] else 0, fl, t['imgKind'], 0)
             ids.append([t['key'], t['tmdb'], t['imdb'], t['tvmaze'], t['anilist'], t['ia'], t['hewiki'],
@@ -115,7 +121,6 @@ def pack(titles, out, build, tmdb=None, sources=None, eps_state=None, dist=None,
         files.setdefault(skey(tok), []).append(tok)
     for k, toks in files.items():
         _w(os.path.join(out, 'search', k + '.json'), {'t': toks, 'r': [post[x] for x in toks]})
-    eps = eps_state or {}
     tvm_ids = set(t['tvmaze'] for t in titles if t['tvmaze'])
     counted = [eps[str(i)] for i in tvm_ids if str(i) in eps]
     counts['episodes'] = sum(counted)

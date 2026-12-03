@@ -1,10 +1,18 @@
 # TeleNova – Handoff
 
+## שוחרר 9.4.1 – 04/12: מתגי קטלוג ב-Kodi (4יז – בוצע) + חלון פרקים
+- **4יז בוצע**: Kodi `gcat_on` + `gcat_wikidata|tvmaze|animedb|archive|tmdb` (אותם מזהים כמו `web/twins.js`; `t_catindex_kodi` בודק שלא יסטו). נתוני המערכת ב-Kodi סופרים רק חלקים פעילים; כבוי ראשי = בלי שורות קטלוג. תוויות ההגדרות באנגלית בלבד (אין מנגנון תרגום ב-settings.xml).
+- **web נתוני המערכת – פרקים**: `pack.py` דגל רשומה `eps=64` + `counts.open.withEps`; `stats.js` כותרת = `withEps` ורשימה = `titleStream({flag:64})` (149 = 149 בפיקסצ'ר). חבילה ישנה בלי `withEps` → מספר בלבד. **צריך לבנות מחדש ולפרסם את הקטלוג החי עם pack.py החדש** (תלוי 0א).
+- `worker/index.js` + `worker/test.mjs` שונו בעץ (בדיקות עוברות) – **לא נפרס ב-wrangler** בשחרור הזה.
+- בדיקות: run_web_tests (WORKER/static/WEB OK), t_catindex_kodi, t_catalog 12, agentC test_all 33 / test_rd 10, t_profiles; Playwright Edge 1440 מול הפיקסצ'ר. לא נבדק: Kodi חי.
+- **סטטוס משימות פתוחות**: 0א פתוח (אישור בעלים); 0ב פתוח (לוגו TMDB רשמי); 0ג חלקי – חלון הפרקים תוקן, רדיו/TMDB/כל הכותרים עדיין חלון קיבוץ; 0ד חלקי – שמות מסננים he/en/ru (`catnames.py`) ונושא עזרה `catalog` נוספו, בדיקה חיה ב-Kodi פתוחה; 0ה פתוח.
+
 ## שוחרר 9.4.0 (V9.4) – 03/12: קטלוג פתוח גלובלי + נתוני המערכת
 - **קטלוג פתוח**: בונה ב-`src/tools/catalog/` (Python 3.8; `build.py --full|--light|--sample|--fixture`, חוזה ב-`SCHEMA.md`) ממקורות פתוחים בלבד: Wikidata (CC0, לפי טווחי שנים עם פיצול בזמן timeout), TVmaze (CC BY-SA), anime-offline-database (ODbL, הקובץ minified בלבד), Internet Archive (רק PD / CC), ספירות בלבד מקבצי ה-export של TMDB. בנייה ראשונה במחשב: **305,548 כותרים** (149,268 סרטים, 107,718 סדרות, 32,457 אנימה, 16,105 סרטים חופשיים); 281,911 פרקים (חלקי); Wikidata 1910–1997 נשאר לריצות הבאות. ספירות TMDB: 1,281,779 סרטים, 238,268 סדרות.
 - **פרסום האינדקס**: ריפו נפרד `bennymat93/TeleNova-catalog` (החלטה C3, לא ב-git של הריפו הזה). **עוד לא נוצר** – משימה 0א. עד אז מסכי הקטלוג (web + Kodi) מציגים "לא ניתן להגיע לקטלוג".
 - **web**: `web/metaindex.js` (`#/browse`, ספק חיפוש, גיליון פרטים), `web/stats.js` (`#/stats`, נתוני המערכת + קרדיטים). **Kodi**: `catindex.py`, `catmenu.py`, `sysstats_kodi.py`, הגדרה מוסתרת `cat_base`. Worker לא שונה (החלטה C2 – מגבלות התוכנית החינמית).
 - בדיקות: `t_metaindex.js`, `t_stats.js`, `t_cross940.js` (ב-run_web_tests), `qa/t_catindex_kodi.py`, `qa/catalog/t_catalog.py` (12).
+- **4יז Kodi (לשחרור הבא, 9.4.1)**: הגדרות > קטגוריה "Global catalogue" – `gcat_on` (ראשי, ברירת מחדל פעיל) ומתחתיו `gcat_wikidata|tvmaze|animedb|archive|tmdb` (אותם מזהים כמו ב-web; נכנסים לסנכרון אוטומטית כי לא ב-LOCAL – שורות twins.js קיימות ב-web (`gcat_*`), נבדק ב-t_catindex_kodi). חלק = מקור המפתח של הרשומה (`catindex.source_of`: wQ/t/n/i). כבוי ראשי = שורת "קטלוג פתוח" נעלמת מהתפריט, cat_root מודיע, נתוני המערכת בלי שורות קטלוג. חלק כבוי = הדפדוף/החיפוש מדלגים, ספירות נסרקות מחדש (מדויק) ובתפריטים מוסתרות, נתוני המערכת מציגים שורה לכל מקור פעיל (`manifest.sources[k].items`) במקום הסיכומים. מסנני ז'אנר/מדינה/שפה מציגים שמות he/en/ru (`catnames.py`, קוד לא מוכר = הקוד). נושא עזרה `catalog` (bnhelp, גם מהקטלוג ומההגדרות). בדיקות: הורחב `qa/t_catindex_kodi.py`.
 
 ### משימות פתוחות מ-9.4
 0א. **צריך אישור בעלים**: ליצור את הריפו `bennymat93/TeleNova-catalog`, להריץ `python src/tools/catalog/seed_repo.py <checkout>`, להפעיל Pages מ-Actions ולהריץ את ה-workflow `catalog` (mode full). הריצה הראשונה עוצרת את Wikidata אחרי 240 דק'; האינדקס מתמלא בריצות השבועיות.

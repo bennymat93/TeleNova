@@ -32,6 +32,12 @@ L = {
     'partial': (u'חלקי %d%%', 'partial %d%%', u'частично %d%%'),
     'asof': (u'נכון ל-%s', 'as of %s', u'на %s'),
     'na': (u'לא זמין', 'not available', u'недоступно'),
+    'src_wikidata': (u'כותרים מ-Wikidata', 'Titles from Wikidata', u'Названия из Wikidata'),
+    'src_tvmaze': (u'כותרים מ-TVmaze', 'Titles from TVmaze', u'Названия из TVmaze'),
+    'src_animedb': (u'כותרי אנימה (anime-offline-database)', 'Anime titles (anime-offline-database)',
+                    u'Аниме (anime-offline-database)'),
+    'src_archive': (u'כותרים מ-Internet Archive', 'Titles from Internet Archive', u'Названия из Internet Archive'),
+    'cat_off': (u'המאגר הגלובלי כבוי (הגדרות)', 'Global catalogue is off (settings)', u'Глобальный каталог выключен (настройки)'),
     'credits': (u'קרדיטים ורישיונות', 'Credits and licences', u'Авторы и лицензии'),
     'none': (u'ללא קטגוריה', 'Uncategorised', u'Без категории'),
 }
@@ -75,17 +81,33 @@ def group(pairs):
     return sorted(d.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
 
-def catalogue_rows(man):
-    """[(id, n, note)] from the manifest; [] when there is none"""
+SRC_KEYS = ('wikidata', 'tvmaze', 'animedb', 'archive')
+
+
+def catalogue_rows(man, parts=None):
+    """[(id, n, note)] from the manifest; [] when there is none or the global catalogue is off.
+    V9.4.1 (4יז): parts = the active parts (catindex.PARTS; None = all). TMDB rows only with 'tmdb'; the merged open
+    numbers only while every index part is on (they cover all parts); otherwise one exact row per active source."""
     if not man:
+        return []
+    if parts is None:
+        parts = set(SRC_KEYS + ('tmdb',))
+    if not parts:
         return []
     o = (man.get('counts') or {}).get('open') or {}
     t = man.get('tmdb') or {}
     rows = []
-    for k in ('movie', 'tv', 'person', 'collection'):
-        if k in t:
-            rows.append(('tmdb_' + k, t[k], t.get('date', '')))
+    if 'tmdb' in parts:
+        for k in ('movie', 'tv', 'person', 'collection'):
+            if k in t:
+                rows.append(('tmdb_' + k, t[k], t.get('date', '')))
     b = man.get('build', '')[:16].replace('T', ' ')
+    if not all(k in parts for k in SRC_KEYS):
+        src = man.get('sources') or {}
+        for k in SRC_KEYS:
+            if k in parts and k in src:
+                rows.append(('src_' + k, (src[k] or {}).get('items', 0), (src[k] or {}).get('date', '') or b))
+        return rows
     for k in ('m', 's', 'a', 'p'):
         rows.append(('open_' + k, o.get(k, 0), b))
     for k, src in (('with_he', 'withHe'), ('with_ru', 'withRu'), ('with_img', 'withImg')):
@@ -146,10 +168,21 @@ def _man():
         return None
 
 
+def _parts():
+    try:
+        from . import catindex
+        return catindex.kodi_parts()
+    except Exception:
+        return None
+
+
 def menu(handle, url, folder, end, lang):
-    man = _man()
-    if man:
-        for k, n, note in catalogue_rows(man):
+    parts = _parts()
+    man = _man() if parts != set() else None
+    if parts == set():
+        folder(s('cat_off', lang), url(a='help_topic', t='catalog'), 'DefaultMovies.png')
+    elif man:
+        for k, n, note in catalogue_rows(man, parts):
             if note.startswith('partial:'):
                 note = s('partial', lang) % int(note[8:])
             elif note:

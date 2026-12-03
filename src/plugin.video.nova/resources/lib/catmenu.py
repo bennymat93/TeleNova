@@ -7,7 +7,7 @@ import json
 import xbmcgui
 import xbmcplugin
 
-from . import catindex
+from . import catindex, catnames
 from .common import ui_lang
 
 L = {
@@ -26,6 +26,10 @@ L = {
     'off': (u'הקטלוג הפתוח לא זמין כרגע (אין רשת או שהאתר עוד לא פורסם)',
             'The open catalogue is not available now (no network, or the site is not published yet)',
             u'Открытый каталог сейчас недоступен (нет сети или сайт ещё не опубликован)'),
+    'master_off': (u'המאגר הגלובלי כבוי. אפשר להפעיל אותו בהגדרות: "מאגר תוכן גלובלי".',
+                   'The global catalogue is off. Turn it on in settings: "Global catalogue".',
+                   u'Глобальный каталог выключен. Включите его в настройках: «Глобальный каталог».'),
+    'help': (u'? עזרה: הקטלוג ונתוני המערכת', '? Help: the catalogue and System data', u'? Справка: каталог и данные системы'),
     'about': (u'מאגר מטא-דאטה פתוח: Wikidata (CC0), TVmaze (CC BY-SA), anime-offline-database (ODbL), Internet Archive.',
               'Open metadata index: Wikidata (CC0), TVmaze (CC BY-SA), anime-offline-database (ODbL), Internet Archive.',
               u'Открытый индекс метаданных: Wikidata (CC0), TVmaze (CC BY-SA), anime-offline-database (ODbL), Internet Archive.'),
@@ -44,9 +48,18 @@ def _idx():
     return catindex.kodi_index()
 
 
+def _n(n, idx):
+    """' (n)' from the manifest only while every part is on (the numbers cover all parts); else nothing"""
+    return ' (%s)' % _fmt(n) if idx.all_on() else ''
+
+
 def root(handle, url, folder, end):
+    if not catindex.kodi_parts():
+        xbmcgui.Dialog().notification('TeleNova', s('master_off'), xbmcgui.NOTIFICATION_INFO, 5000)
+        return end(cache=False, title=s('title'))
     try:
-        man = _idx().manifest()
+        idx = _idx()
+        man = idx.manifest()
     except Exception:
         xbmcgui.Dialog().notification('TeleNova', s('off'), xbmcgui.NOTIFICATION_WARNING, 5000)
         return end(cache=False, title=s('title'))
@@ -54,15 +67,17 @@ def root(handle, url, folder, end):
     plot = s('about') + '\n' + s('asof') % man.get('build', '')[:16].replace('T', ' ')
     folder(s('search'), url(a='cat_search'), 'DefaultAddonsSearch.png', plot=plot)
     for t, k in (('movie', 'm'), ('series', 's'), ('anime', 'a'), ('pd', 'p')):
-        folder('%s (%s)' % (s(t), _fmt(o.get(k, 0))), url(a='cat_list', f=json.dumps({'type': t})),
+        folder('%s%s' % (s(t), _n(o.get(k, 0), idx)), url(a='cat_list', f=json.dumps({'type': t})),
                'DefaultMovies.png' if t in ('movie', 'pd') else 'DefaultTVShows.png', plot=plot)
     for fk in ('genre', 'country', 'lang', 'decade', 'year'):
         folder(s(fk), url(a='cat_facet', k=fk), 'DefaultGenre.png', plot=plot)
+    folder(s('help'), url(a='help_topic', t='catalog'), 'DefaultAddonHelper.png', plot=s('about'))
     end(cache=False, title=s('title'))
 
 
 def facet(handle, url, folder, end, k):
-    man = _idx().manifest()
+    idx = _idx()
+    man = idx.manifest()
     c = man.get('counts') or {}
     tbl = c.get({'genre': 'byGenre', 'country': 'byCountry', 'lang': 'byLang', 'decade': 'byDecade', 'year': 'byYear'}[k]) or {}
     vals = list(tbl.items())
@@ -70,8 +85,10 @@ def facet(handle, url, folder, end, k):
         vals.sort(key=lambda kv: -int(kv[0]) if str(kv[0]).isdigit() else 0)
     else:
         vals.sort(key=lambda kv: -kv[1])
+    lang = ui_lang()
     for v, n in vals:
-        folder('%s (%s)' % (v, _fmt(n)), url(a='cat_list', f=json.dumps({k: v})), 'DefaultFolder.png')
+        folder('%s%s' % (catnames.label(k, v, lang), _n(n, idx)),   # V9.4.1: names, not codes
+               url(a='cat_list', f=json.dumps({k: v})), 'DefaultFolder.png')
     end(cache=False, title=s(k))
 
 

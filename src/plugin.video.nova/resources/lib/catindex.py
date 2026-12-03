@@ -15,6 +15,35 @@ REC_SIZE = 16
 TYPES = {1: 'movie', 2: 'series', 3: 'anime', 4: 'pd'}
 F_HE, F_RU, F_IMG, F_TMDB, F_IMDB, F_HEWIKI = 1, 2, 4, 8, 16, 32
 PAGE = 50
+# V9.4.1 (4יז): the parts of the catalogue the owner can switch off one by one (settings gcat_<part>, the same ids
+# as the web twins). A record belongs to the source of its key; 'tmdb' is the TMDB export counts of System data.
+PARTS = ('wikidata', 'tvmaze', 'animedb', 'archive', 'tmdb')
+INDEX_PARTS = PARTS[:4]
+MASTER = 'gcat_on'
+
+
+def source_of(key):
+    """the part a record comes from, by its key (SCHEMA.md ids/pNNN.json)"""
+    k = key or ''
+    if k.startswith('wQ'):
+        return 'wikidata'
+    if k.startswith('t'):
+        return 'tvmaze'
+    if k.startswith('n'):
+        return 'animedb'
+    if k.startswith('i'):
+        return 'archive'
+    return ''
+
+
+def active_parts(get):
+    """-> set of active parts from a setting reader get(id) -> str; empty when the master switch is off.
+    An unset setting counts as on (the defaults are on)."""
+    def on(k):
+        return str(get(k) or 'true').lower() not in ('false', '0', 'off')
+    if not on(MASTER):
+        return set()
+    return set(p for p in PARTS if on('gcat_' + p))
 UA = {'User-Agent': 'TeleNova-Kodi/9.4'}
 _FINALS = {u'ך': u'כ', u'ם': u'מ', u'ן': u'נ', u'ף': u'פ', u'ץ': u'צ', u'ё': u'е'}
 
@@ -50,7 +79,8 @@ def decode(buf):
 
 # ------------------------------------------------------------------ fetch + disk cache
 class Index(object):
-    def __init__(self, base=None, cache_dir=None, fetch=None):
+    def __init__(self, base=None, cache_dir=None, fetch=None, parts=None):
+        self.parts = set(parts) if parts is not None else set(INDEX_PARTS)   # V9.4.1: active index parts
         self.base = (base or DEFAULT_BASE).rstrip('/') + '/'
         self.cache_dir = cache_dir
         self._fetch = fetch or _http
@@ -133,6 +163,8 @@ class Index(object):
     def match(self, rec, flt):
         man = self.manifest()
         d = man['dict']
+        if not self.all_on() and source_of(rec.get('key')) not in self.parts:
+            return False
         if flt.get('type') and TYPES.get(rec['type']) != flt['type']:
             return False
         if flt.get('genre'):
@@ -157,6 +189,9 @@ class Index(object):
             return False
         return True
 
+    def all_on(self):
+        return all(p in self.parts for p in INDEX_PARTS)
+
     def page(self, flt, start=0, n=PAGE, lang='en'):
         """(rows, next_start) - rows of rank >= start that match, at most n; next_start None at the end"""
         ps = self.manifest()['partSize']
@@ -177,6 +212,8 @@ class Index(object):
         man = self.manifest()
         c = man.get('counts') or {}
         keys = [k for k in ('type', 'genre', 'country', 'lang', 'decade', 'year', 'hasHe') if flt.get(k) not in (None, '')]
+        if not self.all_on():                   # V9.4.1: manifest numbers cover every part - scan instead
+            keys = keys + ['_parts', '_scan']
         if not keys:
             return man.get('total', 0)
         if len(keys) == 1:
@@ -216,6 +253,8 @@ class Index(object):
         res = []
         for r in sorted(hit)[:cap]:
             rec = self.part(r // ps, lang)[r % ps]
+            if not self.all_on() and source_of(rec['key']) not in self.parts:
+                continue
             words = set()
             for nm in rec['names'].values():
                 words.update(tokens(nm))
@@ -308,4 +347,10 @@ def kodi_index():
     a = xbmcaddon.Addon('plugin.video.nova')
     base = (a.getSetting('cat_base') or '').strip() or DEFAULT_BASE
     cache = xbmcvfs.translatePath('special://profile/addon_data/plugin.video.nova/catindex')
-    return Index(base, cache)
+    return Index(base, cache, parts=kodi_parts() & set(INDEX_PARTS))
+
+
+def kodi_parts():
+    """V9.4.1: the active parts on this Kodi (empty = the master switch 'Global catalogue' is off)"""
+    import xbmcaddon
+    return active_parts(xbmcaddon.Addon('plugin.video.nova').getSetting)

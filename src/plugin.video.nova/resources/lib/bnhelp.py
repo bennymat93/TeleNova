@@ -10,10 +10,17 @@ import json
 import os
 import re
 
-TOPICS = ('player', 'skip-intro', 'themes', 'settings', 'sources', 'subtitles', 'search', 'episodes', 'info', 'home')
+TOPICS = ('player', 'skip-intro', 'themes', 'settings', 'sources', 'subtitles', 'search', 'episodes', 'info', 'home', 'catalog')
 
 BUILTIN = {
     'he': {
+        'catalog': ('הקטלוג הפתוח ונתוני המערכת', 'הקטלוג הפתוח: מאות אלפי סרטים וסדרות ממקורות פתוחים (Wikidata, TVmaze, '
+                    'anime-offline-database, Internet Archive) לפי סוג, ז׳אנר, מדינה, שפה, עשור ושנה, וחיפוש בעברית, אנגלית '
+                    'ורוסית. כותר עם מזהה TMDB נפתח כרגיל; אחר - תקציר ואז החיפוש הרגיל.\n\n'
+                    'הגדרות > "מאגר תוכן גלובלי": כבוי = התפריט והמספרים נעלמים והאפליקציה עובדת כמו קודם (TMDB/Cinemeta). '
+                    'מתחתיו מתג לכל חלק (Wikidata, TVmaze, אנימה, Internet Archive, ספירות TMDB). ההגדרות מסונכרנות בין המכשירים.\n\n'
+                    'נתוני המערכת (הגדרות ומערכת): מספרים מדויקים - רק של החלקים הפעילים - ועוד ערוצים, רדיו, מקורות ותוספים '
+                    'בקודי הזה. כשחלק כבוי, הספירות של הקטלוג מחושבות מחדש או מוסתרות - לעולם לא ניחוש.'),
         'player': ('הנגן', 'שמאל/ימין לאורך השורה, OK לבחירה, למעלה לסגירה. AI פותח את חלון הכתוביות החכמות. '
                            '"דלג על הפתיח" מופיע רק בזמן הפתיח.'),
         'skip-intro': ('דילוג על הפתיח', 'הזמנים נלקחים מפרקי הקובץ (Intro/Opening) או ממה שדילגת ידנית בפרק קודם '
@@ -22,6 +29,15 @@ BUILTIN = {
                                  'הבחירה מסונכרנת בין המכשירים.'),
     },
     'en': {
+        'catalog': ('Open catalogue and System data', 'The open catalogue: hundreds of thousands of films and series from open '
+                    'sources (Wikidata, TVmaze, anime-offline-database, Internet Archive) by type, genre, country, language, '
+                    'decade and year, with search in Hebrew, English and Russian. A title with a TMDB id opens as usual; '
+                    'otherwise a plot, then the normal search.\n\n'
+                    'Settings > "Global catalogue": off = the menu and its numbers go away and the app works as before '
+                    '(TMDB/Cinemeta). Under it, one switch per part (Wikidata, TVmaze, anime, Internet Archive, TMDB counts). '
+                    'These settings sync between devices.\n\n'
+                    'System data (Settings and system): exact numbers of the active parts only, plus the channels, radio, '
+                    'sources and add-ons on this Kodi. With a part off, catalogue counts are recounted or hidden - never guessed.'),
         'player': ('Player', 'Left/Right along the row, OK to choose, Up to close. AI opens the smart subtitles panel. '
                              '"Skip intro" shows only during the intro.'),
         'skip-intro': ('Skip intro', 'Times come from the file chapters (Intro/Opening) or from what you skipped by hand '
@@ -30,6 +46,15 @@ BUILTIN = {
                              'Synced across devices.'),
     },
     'ru': {
+        'catalog': ('Открытый каталог и данные системы', 'Открытый каталог: сотни тысяч фильмов и сериалов из открытых '
+                    'источников (Wikidata, TVmaze, anime-offline-database, Internet Archive) по типу, жанру, стране, языку, '
+                    'десятилетию и году, поиск на иврите, английском и русском. Название с id TMDB открывается как обычно; '
+                    'иначе - описание, затем обычный поиск.\n\n'
+                    'Настройки > «Глобальный каталог»: выкл. = меню и числа исчезают, приложение работает как раньше '
+                    '(TMDB/Cinemeta). Под ним переключатель для каждой части (Wikidata, TVmaze, аниме, Internet Archive, '
+                    'счётчики TMDB). Настройки синхронизируются между устройствами.\n\n'
+                    'Данные системы (Настройки и система): точные числа только активных частей, а также каналы, радио, '
+                    'источники и дополнения на этом Kodi. Если часть выключена, числа каталога пересчитываются или скрыты.'),
         'player': ('Плеер', 'Влево/вправо по ряду, OK - выбор, вверх - закрыть. AI открывает панель умных субтитров. '
                             '"Пропустить заставку" видна только во время заставки.'),
         'skip-intro': ('Пропуск заставки', 'Время берётся из глав файла (Intro/Opening) или из ручного пропуска в '

@@ -227,13 +227,62 @@ check(all(len(v) == 3 for v in SK.L.values()), 'every stats string he/en/ru')
 src = io.open(os.path.join(NOVA, 'resources', 'lib', 'catmenu.py'), encoding='utf-8').read()
 check(src.count("'next': (") == 1 and 'not available' in src, 'catalogue strings present')
 
+# --- V9.4.1 (4יז): master switch + per-part switches (ids = web twins), names of facet codes
+import catnames as CN  # noqa: E402
+check(CI.source_of('wQ1') == 'wikidata' and CI.source_of('t1') == 'tvmaze' and CI.source_of('n5') == 'animedb'
+      and CI.source_of('nm9') == 'animedb' and CI.source_of('iX') == 'archive', 'source of a key')
+cfg = {}
+check(CI.active_parts(cfg.get) == set(CI.PARTS), 'unset switches = all parts on')
+cfg = {'gcat_on': 'false'}
+check(CI.active_parts(cfg.get) == set(), 'master off = no part')
+cfg = {'gcat_on': 'true', 'gcat_tvmaze': 'false', 'gcat_tmdb': 'false'}
+act = CI.active_parts(cfg.get)
+check(act == {'wikidata', 'animedb', 'archive'}, 'per-part switches')
+ixp = CI.Index(site, None, parts=act & set(CI.INDEX_PARTS))
+ixp._man = dict(man)
+check(not ixp.all_on() and ix.all_on(), 'all_on only with every index part')
+keys = []
+cur = 0
+while cur is not None:
+    pg, cur = ixp.page({}, cur, 2, 'en')
+    keys += [r['key'] for r in pg]
+check('t1' not in keys and 'wQ83495' in keys and len(keys) == 5, 'a part off leaves its titles out of browsing')
+check(ixp.count({}) == 5 and ixp.count({'type': 'series'}) == 0, 'counts with a part off are rescanned, exact')
+check(not any(r['key'] == 't1' for r in ixp.search(u'שעת')) and any(r['key'] == 't1' for r in ix.search(u'שעת')),
+      'search skips a part that is off')
+man2 = dict(man, sources={'wikidata': {'items': 3, 'date': '2026-12-06'}, 'tvmaze': {'items': 1},
+                          'animedb': {'items': 1}, 'archive': {'items': 1}})
+ids_all = [r[0] for r in SK.catalogue_rows(man2)]
+check('tmdb_movie' in ids_all and 'open_m' in ids_all, 'System data: everything on = full rows')
+rows_p = SK.catalogue_rows(man2, act)
+ids_p = [r[0] for r in rows_p]
+check(not any(i.startswith('tmdb_') for i in ids_p) and 'open_m' not in ids_p and 'src_tvmaze' not in ids_p
+      and ('src_wikidata', 3, '2026-12-06') in rows_p, 'System data: only active parts, exact per-source numbers')
+check(SK.catalogue_rows(man2, set()) == [], 'System data: master off = no catalogue rows')
+check(CN.label('genre', 'scifi', 'he') == u'מדע בדיוני' and CN.label('country', 'IL', 'ru') == u'Израиль'
+      and CN.label('lang', 'ja', 'en') == 'Japanese' and CN.label('country', 'ZZ', 'he') == 'ZZ'
+      and CN.label('decade', '1990', 'he') == '1990', 'facet names he/en/ru, unknown code shown as is')
+gm = json.load(io.open(os.path.join(HERE, '..', 'tools', 'catalog', 'genre_map.json'), encoding='utf-8'))
+check(all(g in CN.GENRES for g in gm['codes']), 'every genre code of the builder has a name')
+check(all(len(v) == 3 for t in (CN.GENRES, CN.COUNTRIES, CN.LANGS) for v in t.values()), 'every name he/en/ru')
+sx = io.open(os.path.join(NOVA, 'resources', 'settings.xml'), encoding='utf-8').read()
+check(all('id="%s"' % k in sx for k in ['gcat_on'] + ['gcat_' + p for p in CI.PARTS]), 'master + part settings')
+tw = io.open(os.path.join(HERE, '..', '..', 'web', 'twins.js'), encoding='utf-8').read()
+check(CI.MASTER == 'gcat_on' and all("['%s', NOVA, '%s', 'b'" % (k, k) in tw
+                                     for k in ['gcat_on'] + ['gcat_' + p for p in CI.PARTS]),
+      'switch ids = web twins (gcat_*), synced web<->Kodi')
+import bnhelp as BH  # noqa: E402
+check('catalog' in BH.TOPICS and all('catalog' in BH.BUILTIN[l] for l in ('he', 'en', 'ru')), 'Kodi help topic catalog')
+dfl = io.open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
+check('if _cat_on():' in dfl, 'main menu hides the catalogue when the master switch is off')
+
 # --- wiring + syntax
 dflt = io.open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
 for a in ('cat_root', 'cat_facet', 'cat_list', 'cat_search', 'cat_item', 'stats', 'stats_credits'):
     check("'%s': lambda" % a in dflt, 'route ' + a)
 check("url(a='cat_root')" in dflt and "url(a='stats')" in dflt, 'menu rows for catalogue and System data')
 check('id="cat_base"' in io.open(os.path.join(NOVA, 'resources', 'settings.xml'), encoding='utf-8').read(), 'cat_base setting')
-for f in ('catindex.py', 'catmenu.py', 'sysstats_kodi.py'):
+for f in ('catindex.py', 'catmenu.py', 'sysstats_kodi.py', 'catnames.py', 'bnhelp.py'):
     code = io.open(os.path.join(NOVA, 'resources', 'lib', f), encoding='utf-8').read()
     try:
         ast.parse(code, feature_version=(3, 8))

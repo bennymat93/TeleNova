@@ -69,6 +69,14 @@
     ['ai_strict_hold', NOVA, 'ai_strict_hold', 'b', ''],
     ['ai_pc_boost', NOVA, 'ai_pc_boost', 'b', ''],
     ['ai_dst_lang', NOVA, 'ai_dst_lang', 's', ''],       // target language code ('he' default)
+    // 9.4.1 (4יז): the Global catalogue master switch and one per part (web metaindex.js / stats.js, Kodi catindex):
+    // the same ids in nova's settings.xml; off = the app as before 9.4 (TMDB / Cinemeta only)
+    ['gcat_on', NOVA, 'gcat_on', 'b', ''],
+    ['gcat_wikidata', NOVA, 'gcat_wikidata', 'b', ''],
+    ['gcat_tvmaze', NOVA, 'gcat_tvmaze', 'b', ''],
+    ['gcat_animedb', NOVA, 'gcat_animedb', 'b', ''],
+    ['gcat_archive', NOVA, 'gcat_archive', 'b', ''],
+    ['gcat_tmdb', NOVA, 'gcat_tmdb', 'b', ''],
   ].map((r) => Object.freeze(r)));
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));

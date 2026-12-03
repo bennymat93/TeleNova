@@ -66,9 +66,10 @@ for (const k of ['Wikidata', 'Wikipedia', 'TVmaze', 'anime-offline-database', 'I
 const mi = fs.readFileSync(path.join(WEB, 'metaindex.js'), 'utf8');
 ok(!/api\.themoviedb\.org/.test(mi) && !/api\.themoviedb\.org/.test(st), 'no direct TMDB address in the new files (only via TN.tmdb / TN.meta)');
 for (const line of mi.split('\n').filter((l) => /\btmdb\('/.test(l) && !/const tmdb =/.test(l))) ok(/hasTmdbKey\(\)|tmdbCards\(\)|useTmdb|M\(\)\.walk|discover/.test(line) || /pump|\.then\(\(d\)/.test(line), 'TMDB call guarded: ' + line.trim().slice(0, 70));
-ok(/if \(!row\.ids\.tmdb \|\| !tmdbCards\(\)/.test(mi), 'card upgrade only with a key');
+ok(/if \(!\(\(row\.ids\.tmdb && tmdbCards\(\)\) \|\|/.test(mi) && /if \(!\(row\.ids\.tmdb && tmdbCards\(\)\)\) \{ poster\(row\)/.test(mi), 'card upgrade: TMDB only with a key, else the open posters');
 ok(/const useTmdb = TN\.hasTmdbKey\(\)/.test(mi), 'the TMDB walk only with a key');
 // the browser side registers every row without throwing (a stub shell)
+let epsCheck = Promise.resolve();
 {
   const vm = require('vm');
   const reg = {};
@@ -82,6 +83,21 @@ ok(/const useTmdb = TN\.hasTmdbKey\(\)/.test(mi), 'the TMDB walk only with a key
   eq(new Set(rows.map((r) => r.id)).size, rows.length, 'row ids are unique');
   ok(rows.every((r) => typeof r.count === 'function' && typeof r.list === 'function' && /^st_/.test(r.label)), 'every row counts and lists');
   ok(rows.some((r) => r.group === 'cat') && rows.some((r) => r.group === 'live'), 'both groups');
+  // 9.4.1 gate: the Episodes window lists exactly the series it counts (flag 64); an old pack shows the number only
+  epsCheck = (async () => {
+    const ep = rows.find((r) => r.id === 'open.episodes');
+    let mf = {build: 'x', counts: {open: {episodes: 900, episodesShows: 149, episodesCoverage: 0.4, withEps: 149}}, sources: {}};
+    TN.provider = async () => ({manifest: async () => mf});
+    const L = await ep.list();
+    eq(L[0].n, 149, 'episodes: header = counted series');
+    ok(!!L[0].stream && !L[0].items, 'episodes: the list streams (flag 64 filter)');
+    ok(/stream: titleStream\(\{flag: 64\}\)/.test(fs.readFileSync(path.join(WEB, 'stats.js'), 'utf8')), 'episodes: streams flag 64, not every series');
+    mf = {build: 'x', counts: {open: {episodes: 900, episodesShows: 149, episodesCoverage: 0.4}}, sources: {}};
+    const O = await ep.list();
+    ok(O[0].n === 149 && !O[0].stream && O[0].items.length === 0, 'episodes: old pack -> number only');
+  })();
 }
+epsCheck.catch((e) => ok(false, 'episodes: ' + e.message)).then(() => {
 console.log(bad ? `t_stats: ${bad} of ${n} FAILED` : `t_stats: ${n} checks OK`);
 process.exit(bad ? 1 : 0);
+});

@@ -78,6 +78,8 @@ class T(unittest.TestCase):
         self.assertEqual(o['withRu'], sum(1 for r in recs if r[6] & 2))
         self.assertEqual(o['withImg'], sum(1 for r in recs if r[6] & 4))
         self.assertEqual(o['withTmdb'], sum(1 for r in recs if r[6] & 8))
+        # 9.4.1: flag 64 = the series whose episodes are counted; the Episodes window lists exactly these
+        self.assertEqual(o['withEps'], sum(1 for r in recs if r[6] & 64))
         g = m['dict']['genre']
         for i, code in enumerate(g):
             self.assertEqual(m['counts']['byGenre'].get(code, 0), sum(1 for r in recs if r[2] >> i & 1), code)
