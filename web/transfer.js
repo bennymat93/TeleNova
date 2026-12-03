@@ -112,10 +112,30 @@
     return out;
   }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  function Relay(base, fetchFn) {
+  // 9.0.2 (owner 03/12 "fails all the time"): every request has a time limit, and a dropped connection or a 5xx on a
+  // request that is safe to repeat (GET, PUT of a frame, DELETE) is tried again 3 more times (1, 2, 4 s apart)
+  const NET_MS = 20000;
+  function timed(f, u, o) {
+    if (typeof root.AbortController !== 'function') return f(u, o);
+    const ac = new root.AbortController(), t = setTimeout(() => { try { ac.abort(); } catch (e) { /* done */ } }, NET_MS);
+    return Promise.resolve(f(u, Object.assign({}, o, {signal: ac.signal}))).then((r) => { clearTimeout(t); return r; }, (e) => { clearTimeout(t); throw e; });
+  }
+  function Relay(base, fetchFn, pause) {
     const f = fetchFn || ((u, o) => root.fetch(u, o));
+    const nap = pause || wait;
     const call = async (path, opt) => {
-      const r = await f(base + path, Object.assign({cache: 'no-store'}, opt || {}));
+      opt = opt || {};
+      const again = !opt.method || opt.method === 'GET' || opt.method === 'PUT' || opt.method === 'DELETE';
+      let r = null;
+      for (let i = 0; ; i++) {
+        try { r = await timed(f, base + path, Object.assign({cache: 'no-store'}, opt)); } catch (e) {
+          if (!again || i >= 3) throw Object.assign(xerr('network'), {status: 0});
+          await nap(1000 * Math.pow(2, i)); continue;
+        }
+        if (again && i < 3 && (r.status >= 500 || r.status === 0)) { await nap(1000 * Math.pow(2, i)); continue; }
+        if (opt.method === 'PUT' && i > 0 && r.status === 409) return null;   // the earlier try of this frame landed
+        break;
+      }
       if (r.status === 204) return null;
       if (!r.ok) { let c = 'http_' + r.status; try { c = (await r.json()).error || c; } catch (e) { /* keep */ } throw Object.assign(xerr(c), {status: r.status}); }
       return (r.headers.get('content-type') || '').indexOf('json') >= 0 ? r.json() : new Uint8Array(await r.arrayBuffer());
@@ -140,7 +160,7 @@
       const r = Relay(b, fetchFn);
       try { return {relay: r, opened: await r.open(role, info, c)}; } catch (e) { last = e; if (e.status === 429) break; }
     }
-    throw last && last.status === 429 ? xerr('busy') : xerr('no_relay');
+    throw last && last.status === 429 ? xerr('busy') : last && last.code === 'network' ? xerr('network') : xerr('no_relay');
   }
   // poll until fn() gives something; stop() cancels
   async function until(fn, ctl, every, maxMs) {
@@ -210,14 +230,14 @@
     const YR = unb64u(j.y), iR = cleanInfo(j.info);
     const T = await transcript(opened.sid, cS, E.pub, YR, info, iR);
     const keys = await deriveKeys(await dh(E.priv, YR), T, null);
-    return {ch: Channel(relay, opened.sid, 'o', 'send', keys, ctl), peer: iR, check: keys.check};
+    return {ch: Object.assign(Channel(relay, opened.sid, 'o', 'send', keys, ctl), {peer: iR}), peer: iR, check: keys.check};
   }
   async function receiverByCode(code, info, ctl, fetchFn) {
     let last = null;
     for (const b of bases()) {
       const relay = Relay(b, fetchFn);
       let found;
-      try { found = await relay.code(String(code)); } catch (e) { last = e; if (e.status === 429) throw xerr('busy'); continue; }
+      try { found = await relay.code(String(code)); } catch (e) { last = e; if (e.status === 429) throw xerr('busy'); if (e.status === 404) break; continue; }
       const E = await genKey();
       await relay.join(found.sid, {y: b64u(E.pub), info: cleanInfo(info)});
       const r = await until(() => relay.peer(found.sid, 'j').then((p) => p && p.reveal), ctl, 1000, 120000);
@@ -228,7 +248,7 @@
       const keys = await deriveKeys(await dh(E.priv, YS), T, null);
       return {ch: Channel(relay, found.sid, 'j', 'recv', keys, ctl), peer: iS, check: keys.check};
     }
-    throw last && last.status === 404 ? xerr('code') : xerr('no_relay');
+    throw last && last.status === 404 ? xerr('code') : last && last.code === 'network' ? xerr('network') : xerr('no_relay');
   }
   // Path B (QR): the RECEIVER opens and shows '#xfer=<sid>.<k>'; the SENDER scans it and joins with a MAC.
   async function receiverOpenQr(info, fetchFn) {
@@ -258,7 +278,7 @@
       if (!same(await macR(p.k, p.sid, E.pub, YR, iR), unb64u(r.mac || ''))) throw xerr('mac');
       const T = await transcript(p.sid, null, E.pub, YR, info, iR);
       const keys = await deriveKeys(await dh(E.priv, YR), T, p.k);
-      return {ch: Channel(relay, p.sid, 'j', 'send', keys, ctl), peer: iR, check: ''};
+      return {ch: Object.assign(Channel(relay, p.sid, 'j', 'send', keys, ctl), {peer: iR}), peer: iR, check: ''};
     }
     throw last && last.status === 404 ? xerr('gone') : xerr('no_relay');
   }
@@ -509,7 +529,20 @@
     } catch (e) { if (isQuota(e)) throw quota(e); throw e; }
     let mine = {};
     try { mine = JSON.parse(ls.getItem('bn_cfg') || '{}') || {}; } catch (e) { mine = {}; }
-    const theirs = Object.assign({}, sentCfg ? web.cfg || {} : {});
+    let theirs = Object.assign({}, sentCfg ? web.cfg || {} : {});
+    // 9.0.2: from Kodi, web.cfg holds the add-on's own setting ids (all text): only the ids this browser already has
+    // come in, in this browser's types (true/false, numbers)
+    if (p.from && p.from.kind === 'kodi') {
+      const t2 = {};
+      for (const k of Object.keys(theirs)) {
+        if (!(k in mine) || typeof theirs[k] !== 'string') continue;
+        const was = mine[k], v = theirs[k];
+        if (typeof was === 'boolean') { if (v === 'true' || v === 'false') t2[k] = v === 'true'; }
+        else if (typeof was === 'number') { if (v !== '' && isFinite(Number(v))) t2[k] = Number(v); }
+        else if (typeof was === 'string') t2[k] = v;
+      }
+      theirs = t2;
+    }
     for (const k of CFG_DEVICE) delete theirs[k];
     if (theirs.ai_pc_boost != null && me.kind !== 'desktop') delete theirs.ai_pc_boost;   // a PC setting
     const keep = {};
@@ -587,7 +620,9 @@
       if (!(A && typeof A.unlock === 'function' && await A.unlock(null).catch(() => false))) throw xerr('locked');
     }
     ui.status('x_collect');
-    const p = await collect(opts);
+    const toKodi = !!(ch.peer && ch.peer.kind === 'kodi');
+    // 9.0.2: Kodi takes the settings only (its lists and profiles move with Sync): the rest is not sent
+    const p = await collect(toKodi ? Object.assign({}, opts, {stores: false, tmlib: false, aicache: false}) : opts);
     await ch.send({t: 'preview', from: p.from, counts: counts(p.manifest), tg: p.tg});
     ui.status('x_wait_ok');
     const ready = await ch.expect('ready');
@@ -599,7 +634,7 @@
       const a = p.manifest[k], b = (got.manifest || {})[k];
       if (!b || b.count !== a.count) diff.push(k + ' ' + (b ? b.count : 0) + '/' + a.count);
     }
-    ui.result(diff, ready.mode);
+    if (toKodi) ui.result([], ready.mode, ((got.manifest || {}).settings || {}).count || 0); else ui.result(diff, ready.mode);
     // Telegram: the receiver's fresh login tokens, accepted here (the session never moves)
     if (p.tg.on && root.TG && typeof TG.acceptToken === 'function') {
       const end = Date.now() + 3 * 60000;
@@ -667,7 +702,17 @@
     if (root.TN && TN.modal) TN.modal(box); else document.body.append(box);
     // the window closed (Back / X): everything it started stops
     if (root.TN && TN.on) { try { TN.on('sheet', (open) => { if (!open) close(); }); } catch (e) { /* stops on its own after 15 minutes */ } }
-    return {box, msg, ctl, say: (k, a) => { msg.textContent = k ? tt(k, a) : ''; }};
+    const out = {box, msg, ctl, say: (k, a) => { msg.textContent = k ? tt(k, a) : ''; }};
+    // 9.0.2: a failure says why and offers one tap to start again (the window is opened afresh)
+    out.fail = (e, again) => {
+      out.say(errText(e));
+      if (!again || e && e.code === 'cancel' || box.querySelector('[data-xf=retry]')) return;
+      const b = btn('btn', T('x_retry'), () => { ctl.stopped = true; try { TN.closeModal(); } catch (x) { /* closed */ } setTimeout(again, 0); });
+      b.setAttribute('data-xf', 'retry');
+      box.insertBefore(b, msg.nextSibling);
+      setTimeout(() => { try { b.focus(); } catch (x) { /* not focusable */ } }, 50);
+    };
+    return out;
   }
   async function drawQr(canvas, text) {
     if (!root.qrcode) await TN.loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k');
@@ -680,7 +725,7 @@
   const errText = (e) => {
     const c = (e && e.code) || '';
     return ({code: 'x_e_code', busy: 'x_e_busy', no_relay: 'x_e_relay', commit: 'x_e_auth', mac: 'x_e_auth', seal: 'x_e_auth', timeout: 'x_e_time',
-      gone: 'x_e_time', qr: 'x_e_qr', locked: 'x_e_locked', peer_cancel: 'x_e_peer', no_webcrypto: 'x_e_crypto', quota: 'x_e_quota'})[c] || 'x_e_fail';
+      gone: 'x_e_time', network: 'x_e_net', taken: 'x_e_taken', payload: 'x_e_fail', qr: 'x_e_qr', locked: 'x_e_locked', peer_cancel: 'x_e_peer', no_webcrypto: 'x_e_crypto', quota: 'x_e_quota'})[c] || 'x_e_fail';
   };
   const scanOk = () => typeof root.BarcodeDetector === 'function' && !!(root.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   // 7.0.3: the code's end time from the relay's exp (ms, or s; missing / bad = 10 minutes) and "m:ss" left - never
@@ -741,7 +786,7 @@
   function senderUi(s) {
     return {
       status: (k) => s.say(k),
-      result: (diff) => { s.box.append(el('p', '', diff.length ? tt('x_diff', diff.join(', ')) : T('x_all_ok'))); },
+      result: (diff, mode, kodiN) => { s.box.append(el('p', '', kodiN != null ? tt('x_to_kodi', kodiN) : diff.length ? tt('x_diff', diff.join(', ')) : T('x_all_ok'))); },
     };
   }
 
@@ -770,26 +815,41 @@
       const ui = receiverUi(s, conn.check || '');
       if (!conn.check) { const st0 = ui.status; const nm = conn.peer.name || '?'; ui.status = (k) => (k === 'x_wait_preview' ? s.say('x_qr_wait_peer', nm) : st0(k)); }
       try { await runReceiver(conn.ch, ui); } catch (e) {
-        s.say(errText(e)); conn.ch.send({t: 'cancel'}).catch(() => null);
+        s.fail(e, openReceive); conn.ch.send({t: 'cancel'}).catch(() => null);
         if (e && e.undo) s.box.append(btn('btn ghost', T('x_undo'), async () => { if (await undo().catch(() => false)) root.location.reload(); }));
       }
       if (q && conn.ch.sid !== q.sid) q.relay.end(q.sid);
     };
     // path A: the code the sender shows
+    // 9.0.2: one lookup at a time - a second input event (TV keyboards, autofill) while the first runs is ignored
+    // (it used to look the used-up code up again, say "Code not found" and clear the box mid-transfer)
+    let busy = false;
     inp.oninput = async () => {
+      if (busy || won) return;
       inp.value = inp.value.replace(/\D+/g, '').slice(0, 4);
-      if (inp.value.length !== 4 || won) return;
-      inp.disabled = true; s.say('x_joining');
+      if (inp.value.length !== 4) return;
+      busy = true; inp.disabled = true; s.say('x_joining');
       try { await go(await receiverByCode(inp.value, info, s.ctl)); }
-      catch (e) { if (!won) { s.say(errText(e)); inp.disabled = false; inp.value = ''; inp.focus(); } }
+      catch (e) {
+        if (!won && e.code !== 'cancel') {
+          s.say(errText(e));
+          if (e.code === 'code' || e.code === 'taken') inp.value = '';   // a wrong code is typed again; a network error keeps it
+          inp.disabled = false; try { inp.focus(); } catch (x) { /* not focusable */ }
+        }
+      } finally { busy = false; }
     };
+    inp.onkeydown = (ev) => { if (ev.key === 'Enter' && inp.value.length === 4 && !busy) inp.oninput(); };
     // path B: the QR the sender scans
     receiverOpenQr(info).then(async (qq) => {
       q = qq;
       await drawQr(canvas, q.url).catch(() => { right.remove(); });
       const conn = await receiverWaitQr(q, info, s.ctl);
       if (!won) await go(conn);
-    }).catch((e) => { if (!won && e.code !== 'cancel') { right.remove(); if (e.code === 'no_relay') s.say('x_e_relay'); } });
+    }).catch((e) => {
+      if (won || e.code === 'cancel') return;
+      right.remove();
+      if (e.code === 'busy' || e.code === 'no_relay' || e.code === 'network') s.say(errText(e));   // the code box still works
+    });
     return s;
   }
 
@@ -816,7 +876,7 @@
     const send = async (conn) => {
       code.remove(); left.remove(); clearInterval(timer);
       s.say('x_connected', conn.peer.name || '');
-      try { await runSender(conn.ch, opts, senderUi(s)); } catch (e) { s.say(errText(e)); conn.ch.send({t: 'cancel'}).catch(() => null); }
+      try { await runSender(conn.ch, opts, senderUi(s)); } catch (e) { s.fail(e, () => openSend(null)); conn.ch.send({t: 'cancel'}).catch(() => null); }
     };
     const viaQr = async (text) => {
       if (won) return; won = true;
@@ -828,7 +888,7 @@
       if (relayA && sidA) relayA.end(sidA);
       s.say('x_joining');
       let conn = null;
-      try { conn = await senderByQr(text, info, ctl); } catch (e) { s.say(errText(e)); return; }
+      try { conn = await senderByQr(text, info, ctl); } catch (e) { s.fail(e, () => openSend(null)); return; }
       // 7.1 (fix): a QR or a '#xfer=' link can be anyone's - nothing leaves this device before a tap that names the peer
       code.remove(); left.remove(); clearInterval(timer);
       s.say('x_qr_confirm', conn.peer.name || '?');
@@ -854,7 +914,7 @@
       const no = btn('btn ghost', T('x_check_no'), () => { yes.remove(); no.remove(); conn.ch.send({t: 'cancel'}).catch(() => null); conn.ch.close(); s.say('x_e_auth'); });
       s.box.insertBefore(no, s.msg); s.box.insertBefore(yes, no);
       setTimeout(() => { try { yes.focus(); } catch (e) { /* not focusable */ } }, 50);
-    }).catch((e) => { if (!won && e.code !== 'cancel') s.say(errText(e)); });
+    }).catch((e) => { if (!won && e.code !== 'cancel') { code.textContent = '····'; clearInterval(timer); left.textContent = ''; s.fail(e, () => openSend(null)); } });
     return s;
   }
 
@@ -913,7 +973,8 @@
         x_e_time: 'פג הזמן - התחילו מחדש', x_e_qr: 'זה לא קוד העברה', x_e_locked: 'רק הבעלים יכול לשלוח', x_e_peer: 'המכשיר השני ביטל', x_e_crypto: 'בדפדפן הזה אין את ההצפנה הדרושה (https)', x_e_quota: 'אין מספיק מקום באחסון של הדפדפן - שום דבר לא השתנה', x_e_fail: 'ההעברה נכשלה',
         x_m_tg: 'טלגרם', x_m_gd: 'Google Drive', x_m_helper: 'שרת העזר / המחשב', x_m_subs: 'שרת הכתוביות', x_m_device: 'הגדרות של המכשיר הזה שלא הועברו: %s', x_m_idb: 'נתונים שלא נשמרו: %s', x_m_idb_undo: 'גדול מדי לביטול, ולכן מוזג ולא הוחלף: %s',
         x_check_recv_yes: 'במכשיר השולח מופיע %s - קבלה', x_qr_confirm: 'לשלוח את כל ההגדרות והמפתחות אל %s?', x_qr_yes: 'שליחה אל %s', x_qr_no: 'לא לשלוח', x_send_qr_intro: 'המכשיר המקבל נסרק. אשרו כדי לשלוח.', x_qr_wait_peer: 'מחובר אל %s – אשרו את השליחה במכשיר השולח', x_send_here: 'שליחה מהמכשיר הזה', x_e_peer_no: 'השליחה בוטלה - שום דבר לא נשלח',
-        x_m_go: 'התחברות', x_m_none: 'אין פריטים פתוחים'},
+        x_m_go: 'התחברות', x_m_none: 'אין פריטים פתוחים',
+        x_retry: 'לנסות שוב', x_e_net: 'החיבור לשרת ההעברה נפל - בדקו את האינטרנט ונסו שוב', x_e_taken: 'מכשיר אחר כבר התחבר לקוד הזה - התחילו מחדש', x_to_kodi: '✓ Kodi קיבל %s הגדרות. רשימות ופרופילים עוברים בסנכרון.'},
       en: {m_xfer: 'Transfer & Sync', ms_xfer: 'Every setting to another device', x_title_recv: 'Receive from another device', x_title_send: 'Send to another device', x_title_manual: 'Items to finish',
         x_type_code: 'Type the 4-digit code shown on the sending device', x_or_scan: 'Or scan this with the sending device', x_send_intro: 'Type this code on the receiving device, or scan the code it shows.',
         x_code_left: 'The code works for %s more', x_scan: 'Scan the receiving device\'s code', x_cancel: 'Cancel', x_joining: 'Connecting...', x_connected: 'Connected to %s',
@@ -927,7 +988,8 @@
         x_e_time: 'Time ran out - start again', x_e_qr: 'This is not a transfer code', x_e_locked: 'Only the owner can send', x_e_peer: 'The other device cancelled', x_e_crypto: 'This browser lacks the needed encryption (https)', x_e_quota: 'The browser storage is full - nothing was changed', x_e_fail: 'The transfer failed',
         x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Helper server / PC', x_m_subs: 'Subtitle server', x_m_device: 'Settings of this device that did not move: %s', x_m_idb: 'Data not saved: %s', x_m_idb_undo: 'Too large to undo, so it was merged, not replaced: %s',
         x_check_recv_yes: 'The sending device shows %s - receive', x_qr_confirm: 'Send every setting and key to %s?', x_qr_yes: 'Send to %s', x_qr_no: "Don't send", x_send_qr_intro: 'The receiving device was scanned. Confirm to send.', x_qr_wait_peer: 'Connected to %s - confirm the transfer on the sending device', x_send_here: 'Send from this device', x_e_peer_no: 'Cancelled - nothing was sent',
-        x_m_go: 'Sign in', x_m_none: 'Nothing left to do'},
+        x_m_go: 'Sign in', x_m_none: 'Nothing left to do',
+        x_retry: 'Try again', x_e_net: 'The connection to the transfer server dropped - check the internet and try again', x_e_taken: 'Another device already joined this code - start again', x_to_kodi: '✓ Kodi took %s settings. Lists and profiles move with Sync.'},
       ru: {m_xfer: 'Перенос и синхронизация', ms_xfer: 'Все настройки на другое устройство', x_title_recv: 'Получить с другого устройства', x_title_send: 'Отправить на другое устройство', x_title_manual: 'Что осталось сделать',
         x_type_code: 'Введите 4-значный код с отправляющего устройства', x_or_scan: 'Или отсканируйте этот код отправляющим устройством', x_send_intro: 'Введите этот код на принимающем устройстве или отсканируйте его код.',
         x_code_left: 'Код действует ещё %s', x_scan: 'Сканировать код принимающего устройства', x_cancel: 'Отмена', x_joining: 'Подключение...', x_connected: 'Подключено к %s',
@@ -941,7 +1003,8 @@
         x_e_time: 'Время вышло - начните заново', x_e_qr: 'Это не код переноса', x_e_locked: 'Отправлять может только владелец', x_e_peer: 'Другое устройство отменило', x_e_crypto: 'В этом браузере нет нужного шифрования (https)', x_e_quota: 'Хранилище браузера заполнено - ничего не изменилось', x_e_fail: 'Перенос не удался',
         x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Сервер-помощник / ПК', x_m_subs: 'Сервер субтитров', x_m_device: 'Настройки этого устройства, которые не переносились: %s', x_m_idb: 'Не сохранено: %s', x_m_idb_undo: 'Слишком большое для отмены, поэтому объединено, а не заменено: %s',
         x_check_recv_yes: 'На отправляющем устройстве %s - получить', x_qr_confirm: 'Отправить все настройки и ключи на %s?', x_qr_yes: 'Отправить на %s', x_qr_no: 'Не отправлять', x_send_qr_intro: 'Принимающее устройство отсканировано. Подтвердите отправку.', x_qr_wait_peer: 'Подключено к %s — подтвердите отправку на отправляющем устройстве', x_send_here: 'Отправить с этого устройства', x_e_peer_no: 'Отменено - ничего не отправлено',
-        x_m_go: 'Войти', x_m_none: 'Ничего не осталось'},
+        x_m_go: 'Войти', x_m_none: 'Ничего не осталось',
+        x_retry: 'Повторить', x_e_net: 'Связь с сервером переноса прервалась - проверьте интернет и повторите', x_e_taken: 'К этому коду уже подключилось другое устройство - начните заново', x_to_kodi: '✓ Kodi принял настроек: %s. Списки и профили переносятся синхронизацией.'},
     });
   }
 

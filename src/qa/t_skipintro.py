@@ -98,8 +98,26 @@ def t_introdb_layer():
     assert SK.from_introdb({'data': {'intro': [{'start_ms': 5000, 'end_ms': 95000}]}}) == {'intro': [5.0, 95.0]}
     assert SK.from_introdb({'intro': {'start': 0, 'end': 5}}) == {}          # too short
     assert SK.fetch_introdb('1', 1, 2, lambda u: {'recap': [0, 40]}) == {'recap': [0.0, 40.0]}
+    SK.INTRODB_CACHE.clear()
     assert SK.fetch_introdb('1', 1, 2, lambda u: 1 / 0) == {}
     assert SK.fetch_introdb('', 1, 2, lambda u: {}) == {}
+    # the real answer (live 03/12/2026, Breaking Bad S01E02), exact match, null ends, cache
+    live = {'tmdb_id': 1396, 'type': 'tv', 'season': 1, 'episode': 2,
+            'intro': [{'start_ms': 314499, 'end_ms': 331115}], 'credits': [{'start_ms': 2848491, 'end_ms': None}]}
+    assert SK.from_introdb(live, 2900, '1396', 1, 2) == {'intro': [314.499, 331.115], 'credits': [2848.491, 2900.0]}
+    assert SK.from_introdb(live, 0, '1396', 1, 3) == {}
+    assert SK.from_introdb(live, 0, '1', 1, 2) == {}
+    assert SK.from_introdb({'intro': [{'start_ms': None, 'end_ms': 60000}]}) == {'intro': [0.0, 60.0]}
+    assert SK.from_introdb({'intro': [{'start_ms': 0, 'end_ms': 10000}]}) == {}    # too short
+    calls = []
+    def g(u):
+        calls.append(u)
+        assert u == 'https://api.theintrodb.org/v2/media?tmdb_id=1396&season=1&episode=2', u
+        return live
+    SK.INTRODB_CACHE.clear()
+    assert SK.fetch_introdb('1396', 1, 2, g)['intro'] == [314.499, 331.115]
+    assert SK.fetch_introdb('1396', 1, 2, g)['intro'] == [314.499, 331.115]
+    assert len(calls) == 1
 
 
 t_introdb_layer()

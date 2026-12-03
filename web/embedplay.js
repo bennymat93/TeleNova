@@ -218,6 +218,10 @@
     return undefined;
   }
   const isApple = () => { const n = G.navigator || {}; return /iPhone|iPad|iPod/.test(n.userAgent || '') || (/Macintosh/.test(n.userAgent || '') && n.maxTouchPoints > 1); };
+  // 9.0.2: the Android app's WebView (and any Android WebView) refuses to start a video with sound without a real tap:
+  // it starts muted there too, then "tap for sound" follows
+  const isAndroidView = () => { const n = G.navigator || {}; return !!G.TeleNovaAndroid || /TeleNovaAndroid/.test(n.userAgent || '') || (/Android/.test(n.userAgent || '') && /; wv\)/.test(n.userAgent || '')); };
+  const startMuted = () => isApple() || isAndroidView();
   const pageOrigin = () => { const o = G.location && G.location.origin; return /^https?:\/\//.test(o || '') ? o : ''; };
 
   // ------------------------------------------------------------ the shared part of both engines
@@ -432,6 +436,10 @@
       if (!heard) {
         heard = true; b.stop(helloT);
         ['onStateChange', 'onError', 'onPlaybackRateChange', 'onPlaybackQualityChange', 'onApiChange'].forEach((n) => cmd('addEventListener', [n]));
+        // 9.0.2: autoplay=1&mute=1&playsinline=1 in the address, and once the player answers: mute first, then play
+        // (the Android WebView starts a muted video without a tap; the order matters)
+        if (st.muted) cmd('mute');
+        if (st.want) cmd('playVideo');
       }
       if (d.event === 'initialDelivery' || d.event === 'infoDelivery' || d.event === 'apiInfoDelivery') { info(d.info); if (d.event !== 'apiInfoDelivery') b.set.ready(); }
       else if (d.event === 'onReady') b.set.ready();
@@ -602,7 +610,7 @@
     if (kind === 'dailymotion' && !(dmPlayerId(opts.pid) || dmPid())) {
       return Promise.reject(Object.assign(new Error('embed: need_pid'), {kind, code: 'need_pid', reason: 'need_pid', text: text('emb_need_pid'), message: text('emb_need_pid')}));
     }
-    if (opts.muted == null) opts.muted = isApple();          // iPhone / iPad start only without sound; "tap for sound" follows
+    if (opts.muted == null) opts.muted = startMuted();       // iPhone / iPad / Android WebView start only without sound; "tap for sound" follows
     const asked = startAsk.get(kind + ':' + id);
     startAsk.delete(kind + ':' + id);
     if (!(+opts.start > 0) && asked > 0) opts.start = asked;   // no resume point: the time the link itself asked for
@@ -666,7 +674,7 @@
     const sheet = TN.modal('<div class="player emb-mini" id="emb_stage"></div><div class="links" id="emb_bar"></div>' +
       '<p class="hint" id="emb_st" role="status"></p><h2 dir="auto">' + esc(o.title || '') + '</h2><p class="hint" dir="auto">' + esc(o.sub || '') + '</p>');
     const stage = sheet.querySelector('#emb_stage'), bar = sheet.querySelector('#emb_bar'), say = sheet.querySelector('#emb_st');
-    return create(o.kind, o.id, stage, {start: o.start || 0, muted: isApple() ? true : false, lang: TN.lang ? TN.lang() : 'en'}).then((eng) => {
+    return create(o.kind, o.id, stage, {start: o.start || 0, muted: startMuted(), lang: TN.lang ? TN.lang() : 'en'}).then((eng) => {
       if (!stage.isConnected) { eng.destroy(); return null; }
       const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60) % 60, h = Math.floor(s / 3600); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
       const pp = TN.button('btn', text('emb_pause'), () => (eng.paused() ? eng.play() : eng.pause()));

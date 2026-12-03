@@ -1264,7 +1264,7 @@ class Player(xbmc.Player):
             def _get(url):
                 import urllib.request
                 req = urllib.request.Request(url, headers={'User-Agent': 'TeleNova', 'Accept': 'application/json'})
-                return json.loads(urllib.request.urlopen(req, timeout=8).read().decode('utf-8'))
+                return json.loads(urllib.request.urlopen(req, timeout=2).read().decode('utf-8'))
             # TheIntroDB: exact episode match only (from_introdb); off unless the viewer turns it on (terms unverified)
             if ADDON.getSetting('skip_introdb') == 'true':
                 community.update(SK.fetch_introdb(tmdb, season, ep_no, _get))

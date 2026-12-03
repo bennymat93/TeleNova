@@ -1,5 +1,5 @@
 {
- "about": "nova transfer.py contract vectors (see the header of transfer.py)",
+ "about": "9.0.2 shared Kodi + web transfer vectors (transfer.py header; checked by qa/t_transfer.py and qa/web/t_transfer.js)",
  "priv_s": "c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433",
  "priv_r": "c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53",
  "ys": "04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3",
@@ -20,17 +20,17 @@
   "shell": "ios",
   "ver": "7.0.1"
  },
- "canon_info_s": "{\"kind\":\"kodi\",\"name\":\"Salon\",\"shell\":\"kodi\",\"ver\":\"7.0.1\"}",
- "cs": "806ef04879f52e6bd6a607d63bdfff782b7c3c7a5f36106fdead5dac707d4c19",
- "t": "53ca118f756658b6d4f774bc3976176d7c1c7e8c8eae52981a21bfb4572fc04d",
+ "info_text_s": "{\"kind\":\"kodi\",\"name\":\"Salon\",\"shell\":\"kodi\",\"ver\":\"7.0.1\"}",
+ "cs": "bc541b89863d78bb00d8e99140d6990996df86b414a30ed17ff9f4d2d43168a2",
+ "t": "cd9f05b3b2d436c6dd05217dfc301f3c1e395717bf6443e8903650cbae3bbbde",
  "keys_a": {
-  "eS": "12b2c7a7859c2c50ea0a49465f08314bf35ca7ddaece5cb1ec0d3b3dae04bab6",
-  "mS": "6c6db0206f22ee39e60c0248c23c3d5111422a6140e5d28752fad28107c13a97",
-  "eR": "64c4851de73fe54be1489ead16d098323be8a9b0a4e77eceba6f6a9b89ee0f11",
-  "mR": "d68bf149ff414d247d7e8fd72ab6f880cc97d59b9ceb9cb9d6994f659e271aea",
-  "check": "642486846eb68f047f78ff6432f7d814757baed9fa0350e365388b03ef123171"
+  "eS": "4da7b951339a9fdf56e00f40225952f1b3c2914743da4234e5a15365aea328a7",
+  "mS": "1ef66003646c3c0a3ac723be8072bdd7a7f320161d1641ea6c05fad703329f05",
+  "eR": "f0e0f23e790c1f17416f8180eb5e1d431324e64c4bfe358a7e86b65487fab7cf",
+  "mR": "b7db84833c9fca357f8ffd5b37260528372a282e2e0384d5d396b52f62c38993",
+  "check": "887331e435c92a6b22a73423586821647e17da850093f773c68d4e217ef46113"
  },
- "digits_a": "115332",
+ "digits_a": "250788",
  "t_b": "4e4727bb343e1c03fef39133cb646ab164bfe5b41ee11462c5ded058b64d6428",
  "keys_b": {
   "eS": "548372b9ad0c879c41c126bddc200a1caab3b3a9075134d119635f9b24d5fbf9",
@@ -42,5 +42,6 @@
  "mac_s": "85786ba07b6a47cb7b464c7ce4ad52424460ecc0d0837faf83bb227931b16b4a",
  "mac_r": "a5ee6aba144aa6dd29677c9428e0206d1d8411e51ad7469c13fdcea77f82b32b",
  "frame_plain": "hello transfer",
- "frame_s0": "010000000000000000a666c11981ba0d320fd4ffb4706a148c3795b071385bf1f76ee26a15b6e228a63b3a7f01b0c7c2c2574de0db30c7"
+ "frame_a_o_0": "004bf4056d7b654caeee0afdd2477d2c709bf188f7a506ca6347ba3963c57ed74da591f884189c5dc535a205c6ed3d",
+ "frame_b_j_3_more": "01accb40ab3920a4324ee6770e3c0aff14bec36c27b7bac0eae31a69c93a2c7c2f841f18b3612533d5"
 }

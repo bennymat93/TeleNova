@@ -251,7 +251,7 @@ export async function handle(request, env) {
 // ECDH P-256 and every message is sealed on the device (web/transfer.js). Here there is only a 4-digit code table,
 // one session per transfer, first join wins, messages read once, limits per network, nothing kept after 15 minutes.
 //   POST /xfer/open {role:'send'|'recv', info, c?}  -> {sid, code?, exp}   (only a sender gets a code)
-//   GET  /xfer/code/<4 digits>                      -> {sid, c, info}      (the code is used up when found)
+//   GET  /xfer/code/<4 digits>                      -> {sid, c, info}      (9.0.2: valid until it ends; one join only)
 //   POST /xfer/<sid>/join {info, y, mac?}           -> 204, the second join 409
 //   POST /xfer/<sid>/reveal {y, n?, mac?, info?}     -> 204 (the opener's half, once)
 //   GET  /xfer/<sid>/peer?as=o|j                    -> {join?, reveal?}
@@ -260,7 +260,7 @@ export async function handle(request, env) {
 // Durable Objects (binding XFER, class XferHub; SQLite storage, which the free plan has) when bound; otherwise the
 // same in a separate KV namespace XFERKV with no atomic claims (a stated race); otherwise 503 'no_xfer'.
 export const XFER = {CODE_TTL: 600, SESSION_TTL: 900, FRAME_MAX: 1024 * 1024, SESSION_MAX: 25 * 1024 * 1024,
-  OPEN_PER_HOUR: 20, MISS_10MIN: 5, MISS_DAY: 20, MISS_ALL_10MIN: 100};
+  OPEN_PER_HOUR: 60, MISS_10MIN: 5, MISS_DAY: 20, MISS_ALL_10MIN: 100};
 // 7.1 (fix): the limits count per network, not per address - an IPv6 client owns a whole /64, so the key is the /64
 // (IPv4: the address). A global miss budget (MISS_ALL_10MIN over every network) keeps a guess of all 10,000 codes
 // far beyond a code's 10 minutes even from many networks.
@@ -316,8 +316,9 @@ export async function xferOp(st, op, a, now) {
     return '';
   }
   if (op === 'take') {
+    // 9.0.2: a found code stays until it ends (10 minutes): a receiver whose connection dropped after the lookup can
+    // type it again. Only one device can join the session (join 409), so a second finder gains nothing.
     const v = await st.get('c:' + a.code);
-    if (v) await st.delete('c:' + a.code);          // a miss leaves the table alone
     return live(v) ? {sid: v.sid, c: v.c, info: v.info} : null;
   }
   const sk = 's:' + a.sid, s = await st.get(sk);
@@ -409,7 +410,12 @@ async function xferRoute(request, env, url, origin, okOrigins) {
     if (b.info) keep.info = cleanInfo(b.info);
     return reply(await call(sid, what, {sid, body: keep}));
   }
-  if (what === 'peer' && M === 'GET') return reply(await call(sid, 'peer', {sid, as: url.searchParams.get('as') === 'o' ? 'o' : 'j'}));
+  // 9.0.2: as=o|j; Kodi add-ons before 9.0.2 sent role=send|recv and get 400 'old' (they could never finish)
+  if (what === 'peer' && M === 'GET') {
+    const as = url.searchParams.get('as');
+    if (as !== 'o' && as !== 'j') return fail(400, 'old', origin, okOrigins);
+    return reply(await call(sid, 'peer', {sid, as}));
+  }
   if (m[3]) {
     const a = {sid, dir: m[3], seq: Number(m[4])};
     if (M === 'PUT') {

@@ -56,6 +56,37 @@ function fakeLs(init) {
   }
   ok(X.parseQr('https://x/web/#xfer=' + 'a'.repeat(32) + '.' + X.b64u(new Uint8Array(16))) && !X.parseQr('#xfer=zz.1'), 'the QR text is recognised');
 
+  // ---- 9.0.2: the vectors shared with the Kodi add-on (qa/t_transfer.py writes them): byte for byte the same protocol
+  {
+    const V = require(path.join(__dirname, '..', 'data', 'xfer_vectors.json'));
+    const hx = (h) => Uint8Array.from(Buffer.from(h, 'hex')), toHex = (u) => Buffer.from(u).toString('hex');
+    ok(toHex(await X.commit(hx(V.ys), hx(V.ns))) === V.cs, 'vectors: the commitment');
+    ok(JSON.stringify(X.cleanInfo(V.info_s)) === V.info_text_s, 'vectors: the info text');
+    const Ta = await X.transcript(V.sid, hx(V.cs), hx(V.ys), hx(V.yr), V.info_s, V.info_r);
+    ok(toHex(Ta) === V.t, 'vectors: the transcript (path A)');
+    const ka = await X.deriveKeys(hx(V.z), Ta, null);
+    ok(toHex(ka.sr.e) === V.keys_a.eS && toHex(ka.sr.m) === V.keys_a.mS && toHex(ka.rs.e) === V.keys_a.eR && toHex(ka.rs.m) === V.keys_a.mR, 'vectors: the keys (path A)');
+    ok(ka.check.replace(' ', '') === V.digits_a, 'vectors: the 6-digit check');
+    const Tb = await X.transcript(V.sid, null, hx(V.ys), hx(V.yr), V.info_s, V.info_r);
+    const kb = await X.deriveKeys(hx(V.z), Tb, hx(V.k));
+    ok(toHex(Tb) === V.t_b && toHex(kb.rs.m) === V.keys_b.mR, 'vectors: transcript and keys (path B)');
+    ok(toHex(await X.macS(hx(V.k), V.sid, hx(V.ys), V.info_s)) === V.mac_s && toHex(await X.macR(hx(V.k), V.sid, hx(V.ys), hx(V.yr), V.info_r)) === V.mac_r, 'vectors: macS / macR');
+    ok(toHex(await X.sealFrame(ka.sr, V.sid, 'o', 0, 0, new TextEncoder().encode(V.frame_plain))) === V.frame_a_o_0, 'vectors: a frame (opener, seq 0)');
+    const fj = await X.openFrame(kb.rs, V.sid, 'j', 3, hx(V.frame_b_j_3_more));
+    ok(fj.flags === 1 && new TextDecoder().decode(fj.plain) === 'שלום', 'vectors: a Kodi frame opens on the web (joiner, seq 3, more)');
+  }
+  // ---- 9.0.2: a dropped connection is tried again; a dead one says "network"
+  {
+    let n = 0;
+    const flaky = async (u, o) => { n++; if (n <= 2) throw new TypeError('Failed to fetch'); return fetchFn(u, o); };
+    const R = X.Relay('https://w.dev', flaky, async () => {});
+    let got = null; try { got = await R.get('0'.repeat(32), 'o', 0); } catch (e) { got = e; }
+    ok(n === 3 && got && got.status === 404, 'retry: two dropped requests are tried again (then the real answer)');
+    const dead = X.Relay('https://w.dev', async () => { throw new TypeError('Failed to fetch'); }, async () => {});
+    let e2 = null; try { await dead.get('0'.repeat(32), 'o', 0); } catch (e) { e2 = e; }
+    ok(e2 && e2.code === 'network', 'retry: a dead connection ends as "network" (a clear message + Try again)');
+  }
+
   // ---- path A end to end: the sender shows a code, the receiver types it, both see one check, frames flow
   const infoS = {kind: 'phone', shell: 'ios', name: 'iPhone · BN Stream'}, infoR = {kind: 'tv', shell: 'android', name: 'Android TV · BN Stream'};
   let code = '';
@@ -213,6 +244,14 @@ function fakeLs(init) {
     let rep = null;
     const r3 = await X.apply(p2, 'replace', {ls: fakeLs({bn_cfg: '{}'}), info: infoR, tgOn: true, idbCap: 5, idbDump: async () => ({s: {rows: [[1, 'x'.repeat(50)]]}}), saveUndo: async (snap, idb) => { rep = idb; }}).catch((e) => ({err: e}));
     ok(rep && !rep.tn_tmlib && r3.manual && r3.manual.some((m) => m.id === 'idb_undo'), 'a base too large to undo is merged, not replaced, and listed');
+  }
+  // 9.0.2: a payload from Kodi: only the ids this browser has, in its own types
+  {
+    const ls = fakeLs({bn_cfg: JSON.stringify({tmdb_key: '', autoplay: false, vol_step: 5, device: 'tv'})});
+    await X.apply({v: 1, app: 'tn-xfer', from: {kind: 'kodi'}, sections: {settings: true, stores: false}, web: {cfg: {tmdb_key: 'K', autoplay: 'true', vol_step: '7', junk_id: 'x', device: 'phone'}, stores: {}, idb: {}}},
+      'merge', {ls, info: {kind: 'phone'}, tgOn: true, noIdb: true, noUndo: true, noAclLoad: true, locked: false});
+    const c = JSON.parse(ls.getItem('bn_cfg'));
+    ok(c.tmdb_key === 'K' && c.autoplay === true && c.vol_step === 7 && !('junk_id' in c) && c.device === 'tv', 'from Kodi: known ids in their types, no unknown ids, device kept');
   }
   console.log(fails ? 'TRANSFER TESTS FAILED ' + fails : 'TRANSFER TESTS OK');
   process.exit(fails ? 1 : 0);

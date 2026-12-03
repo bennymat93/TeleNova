@@ -4,38 +4,28 @@
   SENDER shows its 4-digit code (Kodi has no camera, so a Kodi sender is always path A).
 Python 3.8, no Kodi import at module level (tests: qa/t_transfer.py with a fake Worker).
 
-==== Contract (shared with the web builder T: web/xfer.js; the Worker owner implements the endpoints) ====
+==== Contract (9.0.2: byte for byte web/transfer.js and worker/index.js; shared vectors qa/data/xfer_vectors.json,
+checked by qa/t_transfer.py AND qa/web/t_transfer.js; qa/web/t_transfer_kodi.js runs Kodi against the real Worker
+code and the web client) ====
 Rendezvous on HELPER (Origin header https://bennymat93.github.io sent by this client):
-  POST /xfer/open {role:'send'|'recv', kind, shell, name, ver, c?(b64u)}   -> {sid, code?(sender only), exp}
-  GET  /xfer/code/<4d>                                                  -> {sid, c, kind, shell, name} (consumes)
-  POST /xfer/<sid>/join   {role, y(b64u 65B point), info, mac?}          -> {ok}  (409 = taken)
-  POST /xfer/<sid>/reveal {role, y, n?(b64u 16B), info?, mac?}           -> {ok}
-  GET  /xfer/<sid>/peer?role=<me>&wait=25  -> {join: obj|null, reveal: obj|null}  posted by the OTHER role
-  PUT  /xfer/<sid>/m/<S|R>/<seq>  (octet-stream frame)   GET same ?wait=25 -> frame bytes | 204   (read once)
-  DELETE /xfer/<sid>
-Path A: sender open(c=cS) -> code; receiver code lookup -> join(recv, YR, infoR); sender sees join -> reveal(send,
-  YS, nS, infoS); receiver checks SHA256 commit. Both show the 6-digit check; the SENDER must confirm before data.
-Path B: receiver open(role recv) -> QR "<WEB>#xfer=<sid>.<b64u k(16)>"; sender join(send, YS, infoS, macS);
-  receiver verifies macS -> reveal(recv, YR, infoR, macR); sender verifies macR. No check digits.
-Crypto (byte exact; vectors in qa/data/xfer_vectors_kodi.json):
-  lp(x) = len(x) as 4-byte big endian || x;  info bytes = canonical JSON (sorted keys, separators ',' ':', UTF-8)
-  ECDH P-256 (p256.py): point = 65B uncompressed, z = 32B X
-  cS = SHA256("tn-xfer c" || lp(YS) || lp(nS))           (path B: cS = b'')
-  T  = SHA256(lp(sid) || lp(cS) || lp(YS) || lp(YR) || lp(infoS) || lp(infoR))     sid = ASCII
-  salt = T (path A) | SHA256(k || T) (path B);  OKM = HKDF-SHA256(z, salt, "tn-xfer v1", 160)
-  kE_S, kM_S, kE_R, kM_R, kCheck = OKM split in 32B;  check = int(kCheck[0:4] BE) % 10^6, 6 digits "482 193"
-  macS = HMAC(k, "S" || lp(sid) || lp(YS) || lp(infoS));  macR = HMAC(k, "R" || lp(sid) || lp(YS) || lp(YR) || lp(infoR))
-  frame = flags(1) || seq(8 BE) || ct || tag(32); ct = pt XOR keystream, block i = HMAC(kE_dir, seq8 || i8)
-  tag = HMAC(kM_dir, lp(sid) || dir(1 'S'|'R') || seq8 || flags1 || len4(ct) || ct); flags bit0 = last piece of message
-  message = zlib(canonical JSON), split in pieces of CHUNK bytes, seq counts frames per direction from 0
-Messages: S->R {t:'preview', counts, from, drop}; R->S {t:'ready', mode:'merge'|'replace'} | {t:'cancel'};
-  S->R {t:'payload', p}; R->S {t:'applied', manifest, manual}; Telegram as pairflow (token/verdict/need_password/
-  password/password_result); {t:'done', login}.
-Payload p: {v:1, app:'tn-xfer', from:{kind,shell,name,ver}, doc:{users, data, settings:{addon:{k:v}}, files, acl},
-  kodi:{zip: b64}? (Kodi->Kodi only), manifest:{section:{count, sha256}}, manual:[...]}; settings are plain values
-  inside the encrypted channel. Web stores ride in doc.settings['web'] (TWINS section) untouched by Kodi.
-Users data obeys the owner lock: acl.filter_incoming on apply; a sender that is not owner-unlocked sends only its
-  active profile's lists when an owner PIN exists (TNUsersAcl.can('export_all')).
+  POST /xfer/open {role:'send'|'recv', info:{kind,name,shell,ver}, c?}  -> {sid, code?(sender only), exp}
+  GET  /xfer/code/<4d>                     -> {sid, c, info} (used up)
+  POST /xfer/<sid>/join   {y, info, mac?}  -> 204 (409 = taken)
+  POST /xfer/<sid>/reveal {y, n?, info?, mac?} -> 204
+  GET  /xfer/<sid>/peer?as=o|j  -> o (opened the session): {join}; j (joined): {reveal, role, info}. No long poll:
+       the client waits POLL seconds between looks.
+  PUT/GET /xfer/<sid>/m/<o|j>/<seq>  frame bytes, written under the WRITER's place, read once (204 = not yet)
+Path A: the sender opens (c = cS) and is 'o'; Path B: the receiver opens and is 'o'.
+Crypto: info text = JSON of cleanInfo (kind, name, shell, ver; strings), lp(x) = len4 BE || x
+  cS = SHA256("tn-xfer c" || YS || nS);  T = SHA256(lp(sid) || lp(cS|'') || lp(YS) || lp(YR) || lp(infoS) || lp(infoR))
+  salt = T | SHA256(k || T);  OKM = HKDF-SHA256(z, salt, "tn-xfer v1", 160): eS mS (sender->receiver) eR mR check
+  macS = HMAC(k, "S" lp(sid) lp(YS) lp(infoS));  macR = HMAC(k, "R" lp(sid) lp(YS) lp(YR) lp(infoR))
+  frame = flags(1) || ct || tag(32); ct = pt XOR (block i = HMAC(e, seq8 || i8));
+  tag = HMAC(m, lp(sid) || place(1 'o'|'j') || seq8 || flags || len8(ct) || ct); flags bit0 = more pieces, bit1 = zlib
+Messages: preview {from, counts, tg} -> ready {mode} -> payload {p} -> applied {manifest} -> done; 'cancel' anywhere.
+Payload Kodi->Kodi: {v:1, app:'tn-xfer', from, doc:{users,data,settings,files,acl}, kodi:{zip}?, manifest}.
+  Kodi->browser: + web:{cfg: the nova settings, stores:{}, idb:{}}, sections; browser->Kodi: the web payload, of which
+  Kodi takes the bn_cfg ids its own settings also have (doc_from_web).
 Kodi entry points (default.py): transfer.entry('menu'|'receive'|'send'|'manual')
 """
 import base64
@@ -102,13 +92,32 @@ def hkdf(ikm, salt, info, length):
     return out[:length]
 
 
-# ------------------------------------------------------------------ crypto
+# ------------------------------------------------------------------ crypto (byte for byte web/transfer.js, 9.0.2)
+def clean_info(i):
+    """the Worker's / web's cleanInfo: only kind, name, shell, ver, as strings (name 40, others 24 chars)"""
+    i = i if isinstance(i, dict) else {}
+    o = {}
+    for k in ('kind', 'name', 'shell', 'ver'):
+        v = i.get(k)
+        if v is None:
+            continue
+        if isinstance(v, bool):
+            v = 'true' if v else 'false'
+        o[k] = str(v)[:40 if k == 'name' else 24]
+    return o
+
+
+def info_text(i):
+    """JSON.stringify(cleanInfo(i)) of the web: keys in the order kind, name, shell, ver (= sorted), no spaces"""
+    return canon(clean_info(i))
+
+
 def commit(ys, ns):
-    return hashlib.sha256(b'tn-xfer c' + lp(ys) + lp(ns)).digest()
+    return hashlib.sha256(b'tn-xfer c' + bytes(ys) + bytes(ns)).digest()
 
 
 def transcript(sid, cs, ys, yr, info_s, info_r):
-    return hashlib.sha256(lp(sid) + lp(cs) + lp(ys) + lp(yr) + lp(canon(info_s)) + lp(canon(info_r))).digest()
+    return hashlib.sha256(lp(sid) + lp(cs or b'') + lp(ys) + lp(yr) + lp(info_text(info_s)) + lp(info_text(info_r))).digest()
 
 
 def derive(z, t, k=None):
@@ -128,11 +137,11 @@ def shown(digits):
 
 
 def mac_s(k, sid, ys, info_s):
-    return hmac.new(k, b'S' + lp(sid) + lp(ys) + lp(canon(info_s)), hashlib.sha256).digest()
+    return hmac.new(k, b'S' + lp(sid) + lp(ys) + lp(info_text(info_s)), hashlib.sha256).digest()
 
 
 def mac_r(k, sid, ys, yr, info_r):
-    return hmac.new(k, b'R' + lp(sid) + lp(ys) + lp(yr) + lp(canon(info_r)), hashlib.sha256).digest()
+    return hmac.new(k, b'R' + lp(sid) + lp(ys) + lp(yr) + lp(info_text(info_r)), hashlib.sha256).digest()
 
 
 def _stream(ke, seq, n):
@@ -145,30 +154,37 @@ def _stream(ke, seq, n):
     return bytes(out[:n])
 
 
+def _xor(a, b):
+    return (int.from_bytes(a, 'big') ^ int.from_bytes(b, 'big')).to_bytes(len(a), 'big') if a else b''
+
+
 def _tag(km, sid, d, seq, flags, ct):
     return hmac.new(km, lp(sid) + d.encode('ascii') + seq.to_bytes(8, 'big') + bytes([flags]) +
-                    len(ct).to_bytes(4, 'big') + ct, hashlib.sha256).digest()
+                    len(ct).to_bytes(8, 'big') + ct, hashlib.sha256).digest()
 
 
-def seal(keys, sid, d, seq, pt, last):
-    ke, km = keys['e' + d], keys['m' + d]
-    ks = _stream(ke, seq, len(pt))
-    ct = bytes(a ^ b for a, b in zip(pt, ks))
-    flags = 1 if last else 0
-    return bytes([flags]) + seq.to_bytes(8, 'big') + ct + _tag(km, sid, d, seq, flags, ct)
+def _kd(keys, kdir):
+    """kdir 'S' = the sender->receiver keys (web keys.sr), 'R' = receiver->sender (web keys.rs)"""
+    return keys['e' + kdir], keys['m' + kdir]
 
 
-def open_frame(keys, sid, d, want_seq, frame):
-    """-> (plain, last); XferError on a bad tag / out-of-order frame"""
-    if len(frame) < 41:
-        raise XferError('short frame')
-    flags, seq, ct, tag = frame[0], int.from_bytes(frame[1:9], 'big'), frame[9:-32], frame[-32:]
-    if seq != want_seq:
-        raise XferError('order')
-    if not hmac.compare_digest(tag, _tag(keys['m' + d], sid, d, seq, flags, ct)):
-        raise XferError('tag')
-    ks = _stream(keys['e' + d], seq, len(ct))
-    return bytes(a ^ b for a, b in zip(ct, ks)), bool(flags & 1)
+def seal(keys, sid, kdir, d, seq, pt, flags):
+    """web sealFrame: flags(1) | ct | tag(32); d = the WRITER's place 'o' (opened the session) / 'j' (joined)"""
+    ke, km = _kd(keys, kdir)
+    ct = _xor(pt, _stream(ke, seq, len(pt)))
+    return bytes([flags]) + ct + _tag(km, sid, d, seq, flags, ct)
+
+
+def open_frame(keys, sid, kdir, d, seq, frame):
+    """-> (plain, flags); XferError on a short frame / bad tag (a frame of another seq or direction fails the tag)"""
+    frame = bytes(frame or b'')
+    if len(frame) < 33:
+        raise XferError('frame')
+    flags, ct, tag = frame[0], frame[1:-32], frame[-32:]
+    ke, km = _kd(keys, kdir)
+    if not hmac.compare_digest(tag, _tag(km, sid, d, seq, flags, ct)):
+        raise XferError('seal')
+    return _xor(ct, _stream(ke, seq, len(ct))), flags
 
 
 # ------------------------------------------------------------------ the Worker client
@@ -181,81 +197,97 @@ def _urllib_http(method, url, body=None, headers=None, timeout=35):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
-        return e.code, e.read() if hasattr(e, 'read') else b''
-    except (urllib.error.URLError, OSError) as e:
-        raise XferError('network: %s' % type(e).__name__)
+        try:
+            return e.code, e.read()
+        except Exception:
+            return e.code, b''
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise XferError('network')
+
+
+NET_TRIES = 4          # a dropped request is tried again (1, 2, 4 s apart) before the transfer gives up
 
 
 class Client(object):
-    def __init__(self, base=HELPER, http=None):
+    def __init__(self, base=HELPER, http=None, sleep=time.sleep):
         self.base = base.rstrip('/')
         self.http = http or _urllib_http
+        self.sleep = sleep
 
-    def _call(self, method, path, obj=None, raw=None, timeout=35):
+    def _call(self, method, path, obj=None, raw=None, timeout=20, retry=True):
         h = {'Origin': ORIGIN, 'User-Agent': 'TeleNova-xfer'}
         body = None
         if obj is not None:
-            body = canon(obj)
+            body = json.dumps(obj, separators=(',', ':')).encode('utf-8')
             h['Content-Type'] = 'application/json'
         elif raw is not None:
             body = raw
             h['Content-Type'] = 'application/octet-stream'
-        st, data = self.http(method, self.base + path, body, h, timeout)
-        return st, data
+        tries = NET_TRIES if retry else 1
+        for i in range(tries):
+            try:
+                st, data = self.http(method, self.base + path, body, h, timeout)
+            except XferError:
+                if i == tries - 1:
+                    raise
+                self.sleep(2 ** i)
+                continue
+            if st in (500, 502, 503, 504, 520, 522, 524) and i < tries - 1:
+                self.sleep(2 ** i)
+                continue
+            return st, data
+        raise XferError('network')
 
-    def _json(self, method, path, obj=None, timeout=35):
-        st, data = self._call(method, path, obj, timeout=timeout)
+    def _json(self, method, path, obj=None, timeout=20, retry=True):
+        st, data = self._call(method, path, obj, timeout=timeout, retry=retry)
         if st == 204:
             return None
-        if st == 409:
-            raise XferError('taken')
-        if st == 404:
-            raise XferError('not_found')
-        if st == 429:
-            raise XferError('limit')
         if st >= 400:
-            raise XferError('http %d' % st)
+            raise XferError({409: 'taken', 404: 'not_found', 429: 'limit', 413: 'too_big'}.get(st, 'http %d' % st))
         try:
             return json.loads((data or b'{}').decode('utf-8'))
         except ValueError:
             raise XferError('bad json')
 
     def open(self, role, info, c=None):
-        body = dict(info, role=role)
+        body = {'role': role, 'info': clean_info(info)}
         if c is not None:
             body['c'] = b64u(c)
-        return self._json('POST', '/xfer/open', body)
+        return self._json('POST', '/xfer/open', body, retry=False)   # each open counts against the network's limit
 
     def code(self, code):
         if not re.match(r'^\d{4}$', code or ''):
             raise XferError('bad code')
-        return self._json('GET', '/xfer/code/%s' % code)
+        return self._json('GET', '/xfer/code/%s' % code, retry=False)   # a found code is used up: never asked twice
 
     def join(self, sid, body):
-        return self._json('POST', '/xfer/%s/join' % sid, body)
+        return self._json('POST', '/xfer/%s/join' % sid, body, retry=False)
 
     def reveal(self, sid, body):
-        return self._json('POST', '/xfer/%s/reveal' % sid, body)
+        return self._json('POST', '/xfer/%s/reveal' % sid, body, retry=False)
 
-    def peer(self, sid, role, wait=WAIT):
-        return self._json('GET', '/xfer/%s/peer?role=%s&wait=%d' % (sid, role, wait), timeout=wait + 10) or {}
+    def peer(self, sid, as_):
+        """as_ 'o' (this side opened the session: -> {join}) / 'j' (joined: -> {reveal, role, info})"""
+        return self._json('GET', '/xfer/%s/peer?as=%s' % (sid, 'o' if as_ == 'o' else 'j')) or {}
 
     def put(self, sid, d, seq, frame):
         st, _ = self._call('PUT', '/xfer/%s/m/%s/%d' % (sid, d, seq), raw=frame)
+        if st == 409:
+            return                                     # an earlier try of this same frame already landed
         if st >= 400:
-            raise XferError('put %d' % st)
+            raise XferError({404: 'gone', 413: 'too_big'}.get(st, 'put %d' % st))
 
-    def get(self, sid, d, seq, wait=WAIT):
-        st, data = self._call('GET', '/xfer/%s/m/%s/%d?wait=%d' % (sid, d, seq, wait), timeout=wait + 10)
+    def get(self, sid, d, seq):
+        st, data = self._call('GET', '/xfer/%s/m/%s/%d' % (sid, d, seq))
         if st == 204:
             return None
         if st >= 400:
-            raise XferError('get %d' % st)
+            raise XferError('gone' if st == 404 else 'get %d' % st)
         return data
 
     def delete(self, sid):
         try:
-            self._call('DELETE', '/xfer/%s' % sid, timeout=10)
+            self._call('DELETE', '/xfer/%s' % sid, timeout=10, retry=False)
         except XferError:
             pass
 
@@ -264,66 +296,114 @@ def _sid_ok(sid):
     return bool(re.match(r'^[0-9a-f]{32}$', str(sid or '')))
 
 
+POLL = 1.2             # seconds between two looks at the relay (the Worker answers at once; it has no long poll)
+
+
 # ------------------------------------------------------------------ the encrypted channel (pairflow's ch interface)
 class Channel(object):
-    def __init__(self, client, sid, keys, me, peer_info, cancelled=lambda: False):
-        self.c, self.sid, self.keys = client, sid, keys
-        self.out_d = 'S' if me == 'send' else 'R'
-        self.in_d = 'R' if me == 'send' else 'S'
+    """me: 'o' opened the session / 'j' joined it; role 'send' / 'recv'. Frame flags: bit0 = more pieces follow,
+    bit1 = zlib (only towards another Kodi: a browser may lack the inflater)"""
+
+    def __init__(self, client, sid, keys, me, role, peer_info, cancelled=lambda: False, sleep=time.sleep):
+        self.c, self.sid, self.keys, self.me, self.role = client, sid, keys, me, role
+        self.peer_d = 'j' if me == 'o' else 'o'
+        self.k_out = 'S' if role == 'send' else 'R'
+        self.k_in = 'R' if role == 'send' else 'S'
         self.seq_out = self.seq_in = 0
-        self.peer_info = peer_info or {}
-        self.peer_name = str(self.peer_info.get('name') or '')[:40]
+        self.peer_info = clean_info(peer_info)
+        self.peer_name = self.peer_info.get('name', '')
         self.cancelled = cancelled
+        self.sleep = sleep
         self.sent = 0
 
     def send(self, obj):
-        pt = zlib.compress(canon(obj), 6)
-        self.sent += len(pt)
+        data = json.dumps(obj, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        flag = 0
+        if self.peer_info.get('kind') == 'kodi' and len(data) > 2048:
+            data, flag = zlib.compress(data, 6), 2
+        self.sent += len(data)
         if self.sent > MAX_SESSION:
             raise XferError('too_big')
-        pieces = [pt[i:i + CHUNK] for i in range(0, len(pt), CHUNK)] or [b'']
+        pieces = [data[i:i + CHUNK] for i in range(0, len(data), CHUNK)] or [b'']
         for i, piece in enumerate(pieces):
-            frame = seal(self.keys, self.sid, self.out_d, self.seq_out, piece, i == len(pieces) - 1)
-            self.c.put(self.sid, self.out_d, self.seq_out, frame)
+            more = 1 if i < len(pieces) - 1 else 0
+            frame = seal(self.keys, self.sid, self.k_out, self.me, self.seq_out, piece, flag | more)
+            self.c.put(self.sid, self.me, self.seq_out, frame)
             self.seq_out += 1
 
     def recv(self, timeout=120):
         end = time.time() + timeout
-        buf = b''
+        parts = []
         while True:
             if self.cancelled():
                 raise XferError('cancelled')
-            left = end - time.time()
-            if left <= 0:
-                raise XferError('timeout')
-            frame = self.c.get(self.sid, self.in_d, self.seq_in, int(min(WAIT, max(1, left))))
+            frame = self.c.get(self.sid, self.peer_d, self.seq_in)
             if frame is None:
+                if time.time() > end:
+                    raise XferError('timeout')
+                self.sleep(POLL)
                 continue
-            pt, last = open_frame(self.keys, self.sid, self.in_d, self.seq_in, frame)
+            pt, flags = open_frame(self.keys, self.sid, self.k_in, self.peer_d, self.seq_in, frame)
             self.seq_in += 1
-            buf += pt
-            if len(buf) > MAX_SESSION:
+            parts.append(pt)
+            if sum(len(p) for p in parts) > MAX_SESSION:
                 raise XferError('too_big')
-            if last:
-                try:
-                    return json.loads(zlib.decompress(buf).decode('utf-8'))
-                except (zlib.error, ValueError, UnicodeDecodeError):
-                    raise XferError('bad message')
+            if flags & 1:
+                continue
+            buf = b''.join(parts)
+            try:
+                if flags & 2:
+                    buf = zlib.decompress(buf)
+                return json.loads(buf.decode('utf-8'))
+            except (zlib.error, ValueError, UnicodeDecodeError):
+                raise XferError('bad message')
+
+    def expect(self, t, timeout=600):
+        """the next message of type t; a 'cancel' from the other side stops; others (a newer peer's extras) are skipped"""
+        end = time.time() + timeout
+        while True:
+            m = self.recv(max(1, end - time.time()))
+            if isinstance(m, dict) and m.get('t') == 'cancel':
+                raise XferError('peer_cancel')
+            if isinstance(m, dict) and m.get('t') == t:
+                return m
 
     def close(self):
         self.c.delete(self.sid)
 
 
 # ------------------------------------------------------------------ handshakes
-def _wait_peer(client, sid, me, part, timeout, cancelled):
+def _wait_peer(client, sid, as_, part, timeout, cancelled, sleep=time.sleep):
     end = time.time() + timeout
-    while time.time() < end:
+    while True:
         if cancelled():
             raise XferError('cancelled')
-        got = client.peer(sid, me, int(min(WAIT, max(1, end - time.time())))) or {}
-        if isinstance(got.get(part), dict):
-            return got[part]
-    raise XferError('timeout')
+        try:
+            got = client.peer(sid, as_) or {}
+        except XferError as e:
+            if str(e) in ('not_found', 'gone'):
+                raise XferError('gone')
+            got = {}                                   # a network blip: look again
+        v = got.get(part)
+        if isinstance(v, dict):
+            if part == 'reveal' and 'info' not in v and isinstance(got.get('info'), dict):
+                v = dict(v, info=got['info'])
+            return v
+        if time.time() > end:
+            raise XferError('timeout')
+        sleep(POLL)
+
+
+def _point(y):
+    from . import p256
+    y = bytes(y or b'')
+    if len(y) != 65 or y[0] != 4:
+        raise XferError('peer_key')
+    try:
+        p256.decode(y)
+    except Exception:
+        raise XferError('peer_key')
+    return y
 
 
 class Sender(object):
@@ -332,46 +412,46 @@ class Sender(object):
     def __init__(self, client, info, keypair=None, rand=os.urandom):
         from . import p256
         self.p = p256
-        self.client, self.info = client, info
+        self.client, self.info = client, clean_info(info)
         self.d, self.ys = keypair or p256.keypair(rand)
         self.ns = rand(16)
         self.cs = commit(self.ys, self.ns)
-        r = client.open('send', info, self.cs) or {}
+        r = client.open('send', self.info, self.cs) or {}
         self.sid, self.code, self.exp = r.get('sid'), str(r.get('code') or ''), r.get('exp')
         if not _sid_ok(self.sid) or not re.match(r'^\d{4}$', self.code):
             raise XferError('bad open')
 
     def wait(self, timeout=CODE_TTL, cancelled=lambda: False):
         """-> (peer info, check digits); the caller must get the user's yes before channel()"""
-        j = _wait_peer(self.client, self.sid, 'send', 'join', timeout, cancelled)
-        self.yr = unb64u(j.get('y'))
-        self.p.decode(self.yr)
-        self.peer_info = j.get('info') if isinstance(j.get('info'), dict) else {}
-        self.client.reveal(self.sid, {'role': 'send', 'y': b64u(self.ys), 'n': b64u(self.ns), 'info': self.info})
+        j = _wait_peer(self.client, self.sid, 'o', 'join', timeout, cancelled)
+        self.yr = _point(unb64u(j.get('y')))
+        self.peer_info = clean_info(j.get('info'))
+        self.client.reveal(self.sid, {'y': b64u(self.ys), 'n': b64u(self.ns)})
         z = self.p.shared(self.d, self.yr)
         self.keys = derive(z, transcript(self.sid, self.cs, self.ys, self.yr, self.info, self.peer_info))
         return self.peer_info, self.keys['digits']
 
     def channel(self, cancelled=lambda: False):
-        return Channel(self.client, self.sid, self.keys, 'send', self.peer_info, cancelled)
+        return Channel(self.client, self.sid, self.keys, 'o', 'send', self.peer_info, cancelled)
 
 
-def receiver_by_code(client, code, info, timeout=60, cancelled=lambda: False, keypair=None, rand=os.urandom):
+def receiver_by_code(client, code, info, timeout=120, cancelled=lambda: False, keypair=None, rand=os.urandom):
     """path A on the receiving device -> (Channel, peer info, check digits)"""
     from . import p256
+    info = clean_info(info)
     r = client.code(code) or {}
     sid, cs = r.get('sid'), unb64u(r.get('c'))
     if not _sid_ok(sid) or len(cs) != 32:
         raise XferError('bad code')
+    peer = clean_info(r.get('info'))
     d, yr = keypair or p256.keypair(rand)
-    client.join(sid, {'role': 'recv', 'y': b64u(yr), 'info': info})
-    rv = _wait_peer(client, sid, 'recv', 'reveal', timeout, cancelled)
-    ys, ns = unb64u(rv.get('y')), unb64u(rv.get('n'))
+    client.join(sid, {'y': b64u(yr), 'info': info})
+    rv = _wait_peer(client, sid, 'j', 'reveal', timeout, cancelled)
+    ys, ns = _point(unb64u(rv.get('y'))), unb64u(rv.get('n'))
     if not hmac.compare_digest(commit(ys, ns), cs):
         raise XferError('commit')
-    peer = rv.get('info') if isinstance(rv.get('info'), dict) else {}
     keys = derive(p256.shared(d, ys), transcript(sid, cs, ys, yr, peer, info))
-    return Channel(client, sid, keys, 'recv', peer, cancelled), peer, keys['digits']
+    return Channel(client, sid, keys, 'j', 'recv', peer, cancelled), peer, keys['digits']
 
 
 class QrReceiver(object):
@@ -380,51 +460,67 @@ class QrReceiver(object):
     def __init__(self, client, info, keypair=None, rand=os.urandom):
         from . import p256
         self.p = p256
-        self.client, self.info = client, info
+        self.client, self.info = client, clean_info(info)
         self.d, self.yr = keypair or p256.keypair(rand)
         self.k = rand(16)
-        r = client.open('recv', info) or {}
+        r = client.open('recv', self.info) or {}
         self.sid = r.get('sid')
         if not _sid_ok(self.sid):
             raise XferError('bad open')
         self.url = '%s#xfer=%s.%s' % (WEB, self.sid, b64u(self.k))
 
-    def poll(self, wait=5):
-        """one look; -> Channel when a sender joined (verified), None otherwise"""
-        got = self.client.peer(self.sid, 'recv', wait) or {}
+    def poll(self, wait=0):
+        """one look (then a pause of `wait` s when nobody joined); -> Channel when a sender joined (verified)"""
+        try:
+            got = self.client.peer(self.sid, 'o') or {}
+        except XferError as e:
+            if str(e) in ('not_found', 'gone'):
+                raise XferError('gone')
+            got = {}
         j = got.get('join')
         if not isinstance(j, dict):
+            if wait:
+                time.sleep(min(wait, POLL))
             return None
-        ys = unb64u(j.get('y'))
-        self.p.decode(ys)
-        peer = j.get('info') if isinstance(j.get('info'), dict) else {}
+        ys = _point(unb64u(j.get('y')))
+        peer = clean_info(j.get('info'))
         if not hmac.compare_digest(unb64u(j.get('mac')), mac_s(self.k, self.sid, ys, peer)):
+            self.client.delete(self.sid)              # the joiner learns at once (404)
             raise XferError('mac')
-        self.client.reveal(self.sid, {'role': 'recv', 'y': b64u(self.yr), 'info': self.info,
+        self.client.reveal(self.sid, {'y': b64u(self.yr), 'info': self.info,
                                       'mac': b64u(mac_r(self.k, self.sid, ys, self.yr, self.info))})
         keys = derive(self.p.shared(self.d, ys), transcript(self.sid, b'', ys, self.yr, peer, self.info), self.k)
-        return Channel(self.client, self.sid, keys, 'recv', peer)
+        return Channel(self.client, self.sid, keys, 'o', 'recv', peer)
 
     def close(self):
         self.client.delete(self.sid)
 
 
-def sender_by_qr(client, text, info, timeout=60, cancelled=lambda: False, keypair=None, rand=os.urandom):
+def parse_qr(text):
+    m = re.search(r'(?:#xfer=|bnstream://xfer/)([0-9a-f]{32})\.([A-Za-z0-9_-]{22})\b', text or '')
+    if not m:
+        return None
+    k = unb64u(m.group(2))
+    return (m.group(1), k) if len(k) == 16 else None
+
+
+def sender_by_qr(client, text, info, timeout=120, cancelled=lambda: False, keypair=None, rand=os.urandom):
     """path B on a sending device that scanned "...#xfer=<sid>.<k>" (Kodi has no scanner: used by tests / tools)"""
     from . import p256
-    m = re.search(r'xfer[=/]([0-9a-f]{32})\.([A-Za-z0-9_-]{22})', text or '')
-    if not m:
+    info = clean_info(info)
+    p = parse_qr(text)
+    if not p:
         raise XferError('bad qr')
-    sid, k = m.group(1), unb64u(m.group(2))
+    sid, k = p
     d, ys = keypair or p256.keypair(rand)
-    client.join(sid, {'role': 'send', 'y': b64u(ys), 'info': info, 'mac': b64u(mac_s(k, sid, ys, info))})
-    rv = _wait_peer(client, sid, 'send', 'reveal', timeout, cancelled)
-    yr = unb64u(rv.get('y'))
-    peer = rv.get('info') if isinstance(rv.get('info'), dict) else {}
+    client.join(sid, {'y': b64u(ys), 'info': info, 'mac': b64u(mac_s(k, sid, ys, info))})
+    rv = _wait_peer(client, sid, 'j', 'reveal', timeout, cancelled)
+    yr = _point(unb64u(rv.get('y')))
+    peer = clean_info(rv.get('info'))
     if not hmac.compare_digest(unb64u(rv.get('mac')), mac_r(k, sid, ys, yr, peer)):
         raise XferError('mac')
     keys = derive(p256.shared(d, yr), transcript(sid, b'', ys, yr, info, peer), k)
-    return Channel(client, sid, keys, 'send', peer, cancelled)
+    return Channel(client, sid, keys, 'j', 'send', peer, cancelled)
 
 
 # ------------------------------------------------------------------ what travels
@@ -495,12 +591,43 @@ def build_payload(host, to_kind, me, zip_fn=None, export_all=True):
         else:
             zb = None
     p['manifest'] = manifest(doc, zb)
+    if to_kind != 'kodi':
+        # 9.0.2: a browser / app receiver reads the web payload (web/transfer.js apply): the add-on's own settings go
+        # in web.cfg, and the browser takes only the ids it already knows. Lists and profiles move with Sync.
+        cfg = dict((doc['settings'].get('plugin.video.nova') or {}))
+        p['sections'] = {'settings': True, 'stores': False}
+        p['web'] = {'cfg': cfg, 'stores': {}, 'idb': {}}
+        p['tg'] = {'on': False}
+        p['manifest'] = {'settings': {'count': len(cfg), 'sha256': ''}}
     return p
+
+
+def _web_value(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return ('%d' % v) if float(v).is_integer() else str(v)
+    return v if isinstance(v, str) else None
+
+
+def doc_from_web(host, p):
+    """9.0.2: a payload from a browser / the app (web/transfer.js collect) -> the Kodi doc: the bn_cfg values whose
+    ids this add-on also has (strings; true / false; numbers), never a NEVER / DEVICE id"""
+    web = p.get('web') if isinstance(p.get('web'), dict) else {}
+    cfg = web.get('cfg') if isinstance(web.get('cfg'), dict) else {}
+    have = host.settings('plugin.video.nova') or {}
+    keep = {}
+    for k, v in cfg.items():
+        v = _web_value(v)
+        if v is None or k not in have or klass(k) in ('never', 'device', 'kodi'):
+            continue
+        keep[k] = v
+    return {'users': [], 'data': {}, 'settings': {'plugin.video.nova': keep}, 'files': {}}
 
 
 def preview(p):
     m = p.get('manifest') or {}
-    return {'t': 'preview', 'from': p.get('from') or {},
+    return {'t': 'preview', 'from': p.get('from') or {}, 'tg': p.get('tg') or {'on': False},
             'counts': dict((k, (v or {}).get('count', 0)) for k, v in m.items())}
 
 
@@ -517,7 +644,8 @@ def apply_payload(host, p, mode='merge', root=None, signed_in=False):
     from . import autosync, syncdoc
     if not isinstance(p, dict) or p.get('app') != 'tn-xfer':
         raise XferError('not a transfer')
-    doc = p.get('doc') or {}
+    from_web = 'doc' not in p and isinstance(p.get('web'), dict)
+    doc = doc_from_web(host, p) if from_web else (p.get('doc') or {})
     if root is not None:
         try:
             from . import acl
@@ -539,7 +667,7 @@ def apply_payload(host, p, mode='merge', root=None, signed_in=False):
             c = klass(k)
             if c in ('never', 'device') or not isinstance(v, str):
                 continue
-            if c == 'kodi' and (p.get('from') or {}).get('kind') != 'kodi':
+            if c == 'kodi' and (from_web or (p.get('from') or {}).get('kind') != 'kodi'):
                 continue
             if k in TG_GUARD and signed_in and have.get(k):
                 got[k] = have.get(k)
@@ -626,17 +754,14 @@ def run_sender(ui, client, host, eng, me, zip_fn=None, export_all=True):
         ui.status('preview')
         login_ok = bool(eng is not None and eng.authorized())
         ch.send(dict(preview(p), login=login_ok))
-        r = ch.recv(600)
-        if r.get('t') != 'ready':
-            raise XferError('cancelled')
+        ch.expect('ready', 600)
         ui.status('sending')
         ch.send({'t': 'payload', 'p': p})
-        ack = ch.recv(600)
-        if ack.get('t') != 'applied':
-            raise XferError('protocol')
-        diff = compare(p['manifest'], ack.get('manifest'))
+        ack = ch.expect('applied', 600)
+        to_kodi = str(peer.get('kind') or '') == 'kodi'
+        diff = compare(p['manifest'], ack.get('manifest')) if to_kodi else []
         login = 'skipped'
-        if login_ok and ack.get('want_login'):
+        if to_kodi and login_ok and ack.get('want_login'):
             login = pairflow._sender_login(ch, ui, eng)
         return {'ok': True, 'peer': peer, 'diff': diff, 'manifest': p['manifest'], 'login': login}
     except Exception as e:                     # XferError, pairing.PairError (the Telegram steps), network
@@ -654,9 +779,7 @@ def run_receiver(ui, ch, host, eng, mode_fn, root=None, check=None):
     try:
         if check:
             ui.status('check', digits=shown(check))
-        pv = ch.recv(600)
-        if pv.get('t') != 'preview':
-            raise XferError('protocol')
+        pv = ch.expect('preview', 600)
         # 7.0.3: the code path - nothing is taken until the viewer saw the same 6 digits on both screens (a relay in
         # the middle shows different digits). The QR path (check=None) carries its secret out of band.
         if check and hasattr(ui, 'confirm_recv') and not ui.confirm_recv(getattr(ch, 'peer_info', None) or {}, shown(check)):
@@ -671,9 +794,7 @@ def run_receiver(ui, ch, host, eng, mode_fn, root=None, check=None):
             raise XferError('cancelled')
         ch.send({'t': 'ready', 'mode': mode})
         ui.status('receiving')
-        msg = ch.recv(900)
-        if msg.get('t') != 'payload':
-            raise XferError('protocol')
+        msg = ch.expect('payload', 900)
         if hasattr(host, 'snapshot'):
             host.snapshot()
         signed = bool(eng and eng.authorized())
@@ -688,16 +809,15 @@ def run_receiver(ui, ch, host, eng, mode_fn, root=None, check=None):
                 login = 'failed: %s' % (str(e) or type(e).__name__)
             if login == 'ok' and 'telegram' in res['manual']:
                 res['manual'].remove('telegram')
-            try:
-                ch.send({'t': 'done', 'login': login})
-            except Exception:
-                pass
+        try:
+            ch.send({'t': 'done', 'login': login})      # a browser sender stops waiting for Telegram tokens
+        except Exception:
+            pass
         res.update(ok=True, login=login, peer=ch.peer_info)
-        return res
+        return res          # 9.0.2: the sender ends the session after reading 'applied' (an early end lost it)
     except Exception as e:
-        return {'ok': False, 'reason': str(e) or type(e).__name__}
-    finally:
         ch.close()
+        return {'ok': False, 'reason': str(e) or type(e).__name__}
 
 
 # ------------------------------------------------------------------ Kodi
@@ -748,6 +868,18 @@ STR = {
                          'The same 6 digits were not confirmed on both devices - nothing was taken',
                          'Одинаковые 6 цифр не подтверждены на обоих устройствах - ничего не принято'),
     'r_cancelled': ('בוטל', 'Cancelled', 'Отменено'),
+    'r_limit': ('יותר מדי ניסיונות מהרשת הזו – נסו שוב בעוד כמה דקות', 'Too many tries from this network - try again in a few minutes',
+                'Слишком много попыток из этой сети - повторите через несколько минут'),
+    'r_timeout': ('פג הזמן – המכשיר השני לא הגיב', 'Time ran out - the other device did not answer', 'Время вышло - другое устройство не ответило'),
+    'r_network': ('אין חיבור לשרת ההעברה', 'The transfer server is not reachable', 'Сервер переноса недоступен'),
+    'r_not_found': ('הקוד לא נמצא או שפג תוקפו', 'Code not found or expired', 'Код не найден или истёк'),
+    'r_gone': ('ההעברה הסתיימה בצד השני – התחילו מחדש', 'The other side ended the transfer - start again', 'Другая сторона завершила перенос - начните заново'),
+    'r_commit': ('האימות נכשל – ההעברה נעצרה', 'Verification failed - the transfer stopped', 'Проверка не прошла - перенос остановлен'),
+    'r_mac': ('האימות נכשל – ההעברה נעצרה', 'Verification failed - the transfer stopped', 'Проверка не прошла - перенос остановлен'),
+    'r_seal': ('האימות נכשל – ההעברה נעצרה', 'Verification failed - the transfer stopped', 'Проверка не прошла - перенос остановлен'),
+    'r_peer_cancel': ('המכשיר השני ביטל', 'The other device cancelled', 'Другое устройство отменило'),
+    'r_too_big': ('הנתונים גדולים מדי להעברה אחת', 'Too much data for one transfer', 'Слишком много данных для одного переноса'),
+    'retry': ('לנסות שוב?', 'Try again?', 'Попробовать снова?'),
     'restart': ('Kodi יופעל מחדש כשלא מנגן דבר כדי לסיים', 'Kodi restarts once nothing plays, to finish',
                 'Kodi перезапустится, когда ничего не играет'),
     'm_telegram': ('טלגרם – התחברות', 'Telegram - sign in', 'Telegram - вход'),
@@ -1080,9 +1212,9 @@ def receive_window(client, info):
     def watch():
         while not stop.is_set():
             try:
-                ch = qrs.poll(5)
+                ch = qrs.poll(POLL)
             except XferError:
-                ch = None
+                return                                # a bad / ended QR session: the code entry still works
             if ch is not None:
                 result['qr'] = ch
                 w.close()
@@ -1116,6 +1248,20 @@ def _mode(pv):
 
 
 def open_receive():
+    """9.0.2: a failure says why and offers to try again"""
+    import xbmcgui
+    while _open_receive() is False:
+        if not xbmcgui.Dialog().yesno(s('title'), s('retry')):
+            return
+
+
+def _fail(reason):
+    import xbmcgui
+    xbmcgui.Dialog().notification(s('title'), s('failed') % why(reason), xbmcgui.NOTIFICATION_WARNING, 6000)
+    return False
+
+
+def _open_receive():
     import xbmcgui
     from . import pairui
     client = Client()
@@ -1123,7 +1269,7 @@ def open_receive():
     try:
         got = receive_window(client, me)
     except XferError as e:
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(e))
+        return _fail(e)
     if not got:
         return
     ui = KodiUi()
@@ -1141,7 +1287,7 @@ def open_receive():
     finally:
         ui.close()
     if not res.get('ok'):
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(res.get('reason')))
+        return _fail(res.get('reason'))
     xbmcgui.Window(10000).setProperty('bn.sync.now', '1')
     _save_manual(res.get('manual') or [])
     xbmcgui.Dialog().ok(s('title'), s('done_recv') % (res.get('applied', 0), len(res.get('manual') or [])))
@@ -1152,6 +1298,13 @@ def open_receive():
 
 
 def open_send():
+    import xbmcgui
+    while _open_send() is False:
+        if not xbmcgui.Dialog().yesno(s('title'), s('retry')):
+            return
+
+
+def _open_send():
     import xbmcgui
     from . import pairui
     ui = KodiUi()
@@ -1170,7 +1323,9 @@ def open_send():
     finally:
         ui.close()
     if not res.get('ok'):
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(res.get('reason')))
+        if res.get('reason') == 'cancelled':
+            return None
+        return _fail(res.get('reason'))
     m = res.get('manifest') or {}
     total = sum((v or {}).get('count', 0) for k, v in m.items() if k != 'zip')
     msg = s('done_send') % ('✓ %d' % total)

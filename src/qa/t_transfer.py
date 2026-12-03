@@ -55,52 +55,67 @@ T = tr.transcript(sid, cs, YS, YR, infoS, infoR)
 kA = tr.derive(z, T)
 TB = tr.transcript(sid, b'', YS, YR, infoS, infoR)
 kB = tr.derive(z, TB, k)
-frame = tr.seal(kA, sid, 'S', 0, b'hello transfer', True)
-vec = {'about': 'nova transfer.py contract vectors (see the header of transfer.py)',
+frame = tr.seal(kA, sid, 'S', 'o', 0, b'hello transfer', 0)
+frame_j = tr.seal(kB, sid, 'R', 'j', 3, 'שלום'.encode('utf-8'), 1)
+vec = {'about': '9.0.2 shared Kodi + web transfer vectors (transfer.py header; checked by qa/t_transfer.py and qa/web/t_transfer.js)',
        'priv_s': '%064x' % I, 'priv_r': '%064x' % R, 'ys': YS.hex(), 'yr': YR.hex(), 'z': z.hex(), 'sid': sid,
-       'ns': ns.hex(), 'k': k.hex(), 'info_s': infoS, 'info_r': infoR, 'canon_info_s': tr.canon(infoS).decode('utf-8'),
+       'ns': ns.hex(), 'k': k.hex(), 'info_s': infoS, 'info_r': infoR, 'info_text_s': tr.info_text(infoS).decode('utf-8'),
        'cs': cs.hex(), 't': T.hex(), 'keys_a': dict((n, kA[n].hex()) for n in ('eS', 'mS', 'eR', 'mR', 'check')),
        'digits_a': kA['digits'], 't_b': TB.hex(), 'keys_b': dict((n, kB[n].hex()) for n in ('eS', 'mS', 'eR', 'mR', 'check')),
        'mac_s': tr.mac_s(k, sid, YS, infoS).hex(), 'mac_r': tr.mac_r(k, sid, YS, YR, infoR).hex(),
-       'frame_plain': 'hello transfer', 'frame_s0': frame.hex()}
-VF = os.path.join(HERE, 'data', 'xfer_vectors_kodi.json')
+       'frame_plain': 'hello transfer', 'frame_a_o_0': frame.hex(), 'frame_b_j_3_more': frame_j.hex()}
+VF = os.path.join(HERE, 'data', 'xfer_vectors.json')
 if not os.path.exists(VF):
     with open(VF, 'w', encoding='utf-8') as f:
         json.dump(vec, f, indent=1, ensure_ascii=False)
 with open(VF, encoding='utf-8') as f:
     stored = json.load(f)
-check(stored == json.loads(json.dumps(vec)), 'vectors: unchanged since they were published')
+check(stored == json.loads(json.dumps(vec)), 'vectors: unchanged since they were published (shared with the web test)')
 check(len(kA['digits']) == 6 and kA['digits'] != kB['digits'], 'check digits: 6, path A and B keys differ')
-pt, last = tr.open_frame(kA, sid, 'S', 0, frame)
-check(pt == b'hello transfer' and last, 'frame: opens')
-raises(lambda: tr.open_frame(kA, sid, 'S', 1, frame), 'frame: wrong order refused', tr.XferError)
-bad_frame = frame[:12] + bytes([frame[12] ^ 1]) + frame[13:]
-raises(lambda: tr.open_frame(kA, sid, 'S', 0, bad_frame), 'frame: changed byte refused', tr.XferError)
-raises(lambda: tr.open_frame(kA, sid, 'R', 0, frame), 'frame: other direction refused', tr.XferError)
-raises(lambda: tr.open_frame(kB, sid, 'S', 0, frame), 'frame: other keys refused', tr.XferError)
+check(cs == __import__('hashlib').sha256(b'tn-xfer c' + YS + ns).digest(), '9.0.2: the commitment has no length prefixes (as the web)')
+check(tr.info_text({'name': 'x', 'kind': 'kodi', 'profile': 'tv', 'ver': 7}) == b'{"kind":"kodi","name":"x","ver":"7"}',
+      '9.0.2: info text = the web cleanInfo JSON')
+pt, fl = tr.open_frame(kA, sid, 'S', 'o', 0, frame)
+check(pt == b'hello transfer' and fl == 0, 'frame: opens')
+raises(lambda: tr.open_frame(kA, sid, 'S', 'o', 1, frame), 'frame: wrong order refused', tr.XferError)
+bad_frame = frame[:3] + bytes([frame[3] ^ 1]) + frame[4:]
+raises(lambda: tr.open_frame(kA, sid, 'S', 'o', 0, bad_frame), 'frame: changed byte refused', tr.XferError)
+raises(lambda: tr.open_frame(kA, sid, 'S', 'j', 0, frame), 'frame: other place refused', tr.XferError)
+raises(lambda: tr.open_frame(kA, sid, 'R', 'o', 0, frame), 'frame: other direction keys refused', tr.XferError)
+raises(lambda: tr.open_frame(kB, sid, 'S', 'o', 0, frame), 'frame: other keys refused', tr.XferError)
 
 
 # ------------------------------------------------------------------ the in-memory Worker
 class Worker(object):
+    """9.0.2: the rules of worker/index.js xferOp / xferRoute (as=o|j, places o/j, info nested, no long poll)"""
     def __init__(self):
-        self.lock = threading.Condition()
+        self.lock = threading.Lock()
         self.s = {}
         self.codes = {}
         self.seen = []                      # every body, to prove k never travels
+        self.calls = 0
+        self.fail_next = 0                  # network drops to inject
 
     def http(self, method, url, body, headers, timeout):
+        self.calls += 1
+        if self.fail_next:
+            self.fail_next -= 1
+            raise tr.XferError('network')
         u = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(u.query))
         parts = u.path.strip('/').split('/')
         self.seen.append((method, url, body or b''))
         if headers.get('Origin') != 'https://bennymat93.github.io':
             return 403, b''
+        clean = lambda i: dict((k, str(v)[:40 if k == 'name' else 24]) for k, v in (i or {}).items() if k in ('kind', 'name', 'shell', 'ver'))
         with self.lock:
             if parts[1] == 'open':
                 o = json.loads(body)
+                if o.get('role') not in ('send', 'recv'):
+                    return 400, b'{"error":"body"}'
                 sid = os.urandom(16).hex()
-                self.s[sid] = {'open': o, 'join': None, 'reveal': None, 'm': {}}
-                out = {'sid': sid, 'exp': int(time.time()) + 600}
+                self.s[sid] = {'role': o['role'], 'info': clean(o.get('info')), 'c': o.get('c'), 'join': None, 'reveal': None, 'm': {}}
+                out = {'sid': sid, 'exp': int(time.time() * 1000) + 900000}
                 if o['role'] == 'send':
                     code = '%04d' % (len(self.codes) + 1234)
                     self.codes[code] = sid
@@ -108,48 +123,50 @@ class Worker(object):
                 return 200, json.dumps(out).encode()
             if parts[1] == 'code':
                 sid = self.codes.pop(parts[2], None)
-                if not sid:
-                    return 404, b''
-                o = self.s[sid]['open']
-                return 200, json.dumps({'sid': sid, 'c': o.get('c'), 'kind': o.get('kind'), 'name': o.get('name')}).encode()
+                if not sid or sid not in self.s:
+                    return 404, b'{"error":"code"}'
+                S = self.s[sid]
+                return 200, json.dumps({'sid': sid, 'c': S['c'], 'info': S['info']}).encode()
             sid = parts[1]
             S = self.s.get(sid)
+            if len(parts) > 2 and parts[2] == 'm' and parts[3] not in ('o', 'j'):
+                return 404, b'{"error":"path"}'
             if S is None:
-                return 404, b''
+                return 404, b'{"error":"gone"}'
             if method == 'DELETE':
                 self.s.pop(sid, None)
-                return 200, b'{}'
+                return 204, b''
             if parts[2] in ('join', 'reveal'):
-                if parts[2] == 'join' and S['join'] is not None:
-                    return 409, b''
-                S[parts[2]] = json.loads(body)
-                self.lock.notify_all()
-                return 200, b'{"ok":true}'
+                if S[parts[2]] is not None:
+                    return 409, b'{"error":"taken"}'
+                b = json.loads(body)
+                keep = dict((k, b[k]) for k in ('y', 'n', 'mac') if isinstance(b.get(k), str))
+                if b.get('info'):
+                    keep['info'] = clean(b['info'])
+                S[parts[2]] = keep
+                return 204, b''
             if parts[2] == 'peer':
-                me = q['role']
-                end = time.time() + min(float(q.get('wait', 1)), 2)
-                while True:
-                    out = dict((p, S[p]) for p in ('join', 'reveal') if S[p] and S[p].get('role') != me)
-                    if out or time.time() >= end:
-                        return 200, json.dumps({'join': out.get('join'), 'reveal': out.get('reveal')}).encode()
-                    self.lock.wait(0.05)
+                if q.get('as') == 'o':
+                    return 200, json.dumps({'join': S['join']}).encode()
+                return 200, json.dumps({'reveal': S['reveal'], 'role': S['role'], 'info': S['info']}).encode()
             if parts[2] == 'm':
                 key = (parts[3], int(parts[4]))
                 if method == 'PUT':
+                    if S['join'] is None:
+                        return 409, b'{"error":"alone"}'
+                    if key in S['m']:
+                        return 409, b'{"error":"seq"}'
                     S['m'][key] = body
-                    self.lock.notify_all()
-                    return 200, b''
-                end = time.time() + min(float(q.get('wait', 1)), 2)
-                while key not in S['m']:
-                    if time.time() >= end:
-                        return 204, b''
-                    self.lock.wait(0.05)
+                    return 204, b''
+                if key not in S['m']:
+                    return 204, b''
                 return 200, S['m'].pop(key)
         return 400, b''
 
 
+tr.POLL = 0.01
 W = Worker()
-client = tr.Client('https://w.example', W.http)
+client = tr.Client('https://w.example', W.http, sleep=lambda t: None)
 
 
 # ------------------------------------------------------------------ fake hosts
@@ -285,9 +302,12 @@ for _ in range(100):
         break
     time.sleep(0.02)
 rcv2 = Host({NOVA_ID: {'tmdb_key': ''}})
-ch2, _, _ = tr.receiver_by_code(client, ui_s2.code, me_r, 10)
+try:
+    ch2, _, _ = tr.receiver_by_code(client, ui_s2.code, me_r, 10)
+except tr.XferError:
+    ch2 = None                                         # the sender ended the session first
 th.join(10)
-r2 = tr.run_receiver(Ui(), ch2, rcv2, None, lambda pv: 'merge', None)
+r2 = tr.run_receiver(Ui(), ch2, rcv2, None, lambda pv: 'merge', None) if ch2 else {'ok': False}
 check(not out2['s']['ok'] and not r2['ok'] and rcv2.sett[NOVA_ID]['tmdb_key'] == '', 'A: a refused check sends nothing')
 
 # 7.0.3: the receiver also confirms the 6 digits; a "no" there cancels and nothing is applied
@@ -321,7 +341,7 @@ check(not (out4.get('s') or {}).get('ok'), '7.0.3: the sender learns the transfe
 
 # a code-guesser who does not hold the sender's commitment: the reveal does not match
 s3 = tr.Sender(client, me_s)
-W.s[s3.sid]['open']['c'] = tr.b64u(b'\x00' * 32)      # the Worker lies about the commitment
+W.s[s3.sid]['c'] = tr.b64u(b'\x00' * 32)      # the Worker lies about the commitment
 th = threading.Thread(target=lambda: s3.wait(5))
 th.start()
 raises(lambda: tr.receiver_by_code(client, s3.code, me_r, 5), 'A: a commitment that does not match is refused', tr.XferError)
@@ -394,6 +414,30 @@ check(_names == ['bn_backup.txt', 'addon_data/plugin.video.nova/settings.xml'], 
 check('addons/plugin.x/addon.xml' in _names2, 'zip filter: add-ons after the warning')
 check(('helper_token' in _priv) == (tr.klass('helper_token') in ('never', 'device')) and 'lang' not in _priv or tr.klass('lang') in ('never', 'device'),
       'zip: the sender private keys found')
+
+# 9.0.2: the failure modes of the owner's report (03/12)
+_s6 = tr.Sender(client, me_s)
+W.fail_next = 2
+check(tr.Client('https://w.example', W.http, sleep=lambda t: None).peer(_s6.sid, 'o') == {'join': None},
+      '9.0.2: two dropped requests are tried again (no error)')
+W.fail_next = 9
+raises(lambda: tr.Client('https://w.example', W.http, sleep=lambda t: None).peer('0' * 32, 'o'), '9.0.2: a dead network ends with "network"', tr.XferError)
+W.fail_next = 0
+slept = []
+s5 = tr.Sender(client, me_s)
+c0 = W.calls
+raises(lambda: tr._wait_peer(client, s5.sid, 'o', 'join', 0.05, lambda: False, sleep=lambda t: (slept.append(t), time.sleep(0.01))),
+       '9.0.2: nobody joins -> timeout', tr.XferError)
+check(slept and W.calls - c0 <= len(slept) + 1, '9.0.2: the wait sleeps between looks (no tight loop): %d calls' % (W.calls - c0))
+check(all(('r_' + r) in tr.STR for r in ('limit', 'timeout', 'network', 'gone', 'not_found', 'peer_cancel')), '9.0.2: limit / timeout have texts')
+pw = tr.build_payload(snd, 'phone', me_s, None)
+check(pw['web']['cfg'].get('tmdb_key') == 'TM' and 'readahead' not in pw['web']['cfg'] and pw['sections']['stores'] is False,
+      '9.0.2: Kodi -> browser carries web.cfg (copy keys only)')
+rw = Host({NOVA_ID: {'tmdb_key': '', 'readahead': '9', 'flag': 'false'}})
+webp = {'v': 1, 'app': 'tn-xfer', 'from': {'kind': 'phone'}, 'web': {'cfg': {'tmdb_key': 'W', 'readahead': 1, 'flag': True, 'unknown': 'x'}, 'stores': {}, 'idb': {}}}
+rr = tr.apply_payload(rw, webp, 'merge')
+check(rw.sett[NOVA_ID] == {'tmdb_key': 'W', 'readahead': '9', 'flag': 'true'}, '9.0.2: browser -> Kodi takes known ids, keeps device ids (%s)' % rw.sett[NOVA_ID])
+check(tr.parse_qr('https://x/web/#xfer=' + '0' * 32 + '.' + 'A' * 22) is not None and tr.parse_qr('#xfer=zz') is None, '9.0.2: QR text parsed as the web does')
 
 print('TRANSFER TESTS OK' if not bad else 'TRANSFER TESTS: %d problems' % len(bad))
 sys.exit(1 if bad else 0)

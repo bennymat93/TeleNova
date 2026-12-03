@@ -258,17 +258,26 @@ def merge(mine, theirs):
 
 
 # ---- 9.0: community intro database layer (TheIntroDB, by TMDB id + season + episode) ----
+# Verified live 03/12/2026: GET https://api.theintrodb.org/v2/media?tmdb_id=&season=&episode= (public, no key for reads;
+# rate limit header x-ratelimit-limit 30 per 10 s) -> {"tmdb_id":1396,"type":"tv","season":1,"episode":2,
+# "intro":[{"start_ms":314499,"end_ms":331115}],"credits":[{"start_ms":2848491,"end_ms":null}]}.
+# start_ms null = from the media start, end_ms null = to the media end; a kind with no data is omitted.
 INTRODB_URL = 'https://api.theintrodb.org/v2/media?tmdb_id=%s&season=%s&episode=%s'
+INTRODB_CACHE = {}          # (tmdb, season, episode) -> parsed result, per process
+END = 10 ** 7               # "to the media end" when the duration is not known (clamped by the caller)
 
 
-def _pair(v):
-    """[a, b] from {'start':a,'end':b} / {'start_ms':..} / [a, b]; None when not a valid range"""
+def _pair(v, duration=0):
+    """[a, b] from {'start':a,'end':b} / {'start_ms':..,'end_ms':..} / [a, b]; None when not a valid range.
+    start_ms null -> 0 (media start); end_ms null -> duration (or END when unknown)."""
     try:
         if isinstance(v, dict):
-            a = v.get('start', v.get('start_sec'))
-            b = v.get('end', v.get('end_sec'))
-            if a is None and v.get('start_ms') is not None:
-                a, b = v.get('start_ms') / 1000.0, (v.get('end_ms') or 0) / 1000.0
+            if 'start_ms' in v or 'end_ms' in v:
+                a = 0.0 if v.get('start_ms') is None else v['start_ms'] / 1000.0
+                b = (duration or END) if v.get('end_ms') is None else v['end_ms'] / 1000.0
+            else:
+                a = v.get('start', v.get('start_sec'))
+                b = v.get('end', v.get('end_sec'))
         elif isinstance(v, (list, tuple)) and len(v) == 2:
             a, b = v
         else:
@@ -312,7 +321,7 @@ def from_introdb(data, duration=0, tmdb=None, season=None, episode=None):
             v = data.get(n)
             if isinstance(v, list) and v and isinstance(v[0], (dict, list)) and not isinstance(v[0], (int, float)):
                 v = v[0]
-            p = _pair(v)
+            p = _pair(v, duration)
             if not p:
                 continue
             if k != 'credits' and not (MIN_LEN <= p[1] - p[0] <= MAX_LEN):
@@ -325,13 +334,22 @@ def from_introdb(data, duration=0, tmdb=None, season=None, episode=None):
 
 
 def fetch_introdb(tmdb, season, episode, get):
-    """get(url) -> parsed JSON or None (injected so tests need no network). {} on any failure."""
+    """get(url) -> parsed JSON or None (injected so tests need no network). {} on any failure.
+    Results (also empty ones) are cached per episode for this process."""
     if not tmdb or not season or not episode:
         return {}
     try:
-        return from_introdb(get(INTRODB_URL % (tmdb, int(season), int(episode))), 0, tmdb, int(season), int(episode))
-    except Exception:
+        key = (str(tmdb), int(season), int(episode))
+    except (TypeError, ValueError):
         return {}
+    if key in INTRODB_CACHE:
+        return dict(INTRODB_CACHE[key])
+    try:
+        res = from_introdb(get(INTRODB_URL % key), 0, key[0], key[1], key[2])
+    except Exception:
+        return {}                           # network error: not cached, may retry next time
+    INTRODB_CACHE[key] = res
+    return dict(res)
 
 
 # ---- 9.0.x: shared intro store (TeleNova helper; GET/PUT <helper>/intro/<key>, JSON {s, e, kind, conf}) ----

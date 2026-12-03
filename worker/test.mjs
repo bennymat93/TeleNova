@@ -89,7 +89,7 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
     ok(open.status === 200 && /^[0-9a-f]{32}$/.test(o.sid) && /^\d{4}$/.test(o.code), label + ': a sender gets a session and a 4-digit code');
     const look = await X('/xfer/code/' + o.code); const lk = await look.json();
     ok(look.status === 200 && lk.sid === o.sid && lk.c === 'Y29tbWl0bWVudA' && lk.info.name.length === 40, label + ': the code finds the session, its commitment and a trimmed name');
-    ok((await X('/xfer/code/' + o.code)).status === 404, label + ': a code works once');
+    ok((await X('/xfer/code/' + o.code)).status === 200, label + ': 9.0.2: a found code can be looked up again (a dropped receiver retries)');
     ok((await X('/xfer/' + o.sid + '/m/o/0', {m: 'PUT', b: new Uint8Array([1])})).status === 409, label + ': no frames before the other device joins');
     ok((await X('/xfer/' + o.sid + '/join', {m: 'POST', b: J({y: 'cmVjZWl2ZXJrZXk', info: {kind: 'tv'}})})).status === 204, label + ': the first join is taken');
     ok((await X('/xfer/' + o.sid + '/join', {m: 'POST', b: J({y: 'YXR0YWNrZXJrZXk'})})).status === 409, label + ': a second join is refused');
@@ -113,8 +113,9 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
     let st = 0; for (let i = 0; i < 8; i++) st = (await X('/xfer/code/' + String(9000 + i), {ip: '7.7.7.7'})).status;
     ok(st === 429, label + ': code guessing from one network stops after 5 misses');
     ok((await X('/xfer/code/0001', {ip: '7.7.7.8'})).status === 404, label + ': other networks are not');
-    let os = 0; for (let i = 0; i < 22; i++) os = (await X('/xfer/open', {m: 'POST', ip: '6.6.6.6', b: J({role: 'recv'})})).status;
-    ok(os === 429, label + ': at most 20 sessions an hour from one network');
+    let os = 0, os59 = 0; for (let i = 0; i < 62; i++) { if (i === 58) os59 = os; os = (await X('/xfer/open', {m: 'POST', ip: '6.6.6.6', b: J({role: 'recv'})})).status; }
+    ok(os59 === 200 && os === 429, label + ': 9.0.2: 60 sessions an hour from one network (a home of many devices), then 429');
+    ok((await X('/xfer/' + o.sid.replace(/./, 'f') + '/peer?role=send')).status === 400, label + ': 9.0.2: the old Kodi role= query gets a clear 400');
   }
   ok((await handle(new Request('https://w.dev/xfer/open', {method: 'POST', headers: {origin: O}, body: '{"role":"recv"}'}), env)).status === 503, 'xfer: no backend -> 503');
   const mem = new Map(), mst = {get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); }, delete: async (k) => { mem.delete(k); }};

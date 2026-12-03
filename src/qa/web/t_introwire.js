@@ -1,5 +1,5 @@
 'use strict';
-// V9 (4טז): introwire (layers) + introdb (parse, off by default) + introstore (local client) - owner certainty rule
+// V9 (4טז): introwire (layers) + introdb (parse, on since 03/12, exact match, cache, 2 s timeout) + introstore (local client) - owner certainty rule
 const assert = require('assert');
 const mem = {};
 globalThis.localStorage = {getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }};
@@ -26,12 +26,36 @@ const skip = () => { const s = {got: [], addSegments(l) { s.got = s.got.concat(l
 const p = DB.parse({intro: [{start_ms: 30000, end_ms: 120000}], credits: [{start_ms: 2500000, end_ms: null}], recap: [{start_ms: 0, end_ms: 3000}]}, 2600);
 assert.deepStrictEqual(p.map((g) => g.kind + g.start + '-' + g.end + g.sure), ['intro30-120true', 'credits2500-2600true']);
 assert.strictEqual(DB.parse({data: {intro: {start: 10, end: 700}}}).length, 0, 'a 690 s intro is not an intro');
-assert.strictEqual(DB.ENABLED, false, 'off until the terms are confirmed');
+assert.strictEqual(DB.ENABLED, true, 'on (owner approved 03/12)');
+// the real answer (live 03/12/2026, Breaking Bad S01E02)
+const live = {tmdb_id: 1396, type: 'tv', season: 1, episode: 2, intro: [{start_ms: 314499, end_ms: 331115}], credits: [{start_ms: 2848491, end_ms: null}]};
+const pl = DB.parse(live, 2900, {tmdb: '1396', season: 1, episode: 2});
+assert.deepStrictEqual(pl.map((g) => g.kind + Math.round(g.start) + '-' + Math.round(g.end)), ['intro314-331', 'credits2848-2900']);
+assert.strictEqual(DB.parse(live, 2900, {tmdb: '1396', season: 1, episode: 3}).length, 0, 'other episode -> nothing');
+assert.strictEqual(DB.parse(live, 2900, {tmdb: '99', season: 1, episode: 2}).length, 0, 'other show -> nothing');
+assert.strictEqual(DB.parse([live, live], 2900).length, 0, 'several candidates -> nothing');
+assert.strictEqual(DB.parse({intro: [{start_ms: 0, end_ms: 10000}]}).length, 0, 'a 10 s intro is too short');
+assert.strictEqual(DB.parse({intro: [{start_ms: null, end_ms: 90000}]})[0].start, 0, 'null start = media start');
 
 (async () => {
   let called = 0;
+  DB.ENABLED = false;
   assert.deepStrictEqual(await DB.lookup('1399', 1, 1, {fetch: async () => { called++; return null; }}), []);
   assert.strictEqual(called, 0, 'disabled: no request');
+  DB.ENABLED = true;
+  // cache: second lookup of the same episode makes no request; a 404 miss is cached too
+  let n = 0; const fl = async () => { n++; return {ok: true, status: 200, json: async () => live}; };
+  assert.strictEqual((await DB.lookup('1396', 1, 2, {fetch: fl, duration: 2900})).length, 2);
+  assert.strictEqual((await DB.lookup('1396', 1, 2, {fetch: fl, duration: 2900})).length, 2);
+  assert.strictEqual(n, 1, 'cached per episode');
+  let m = 0; const f404 = async () => { m++; return {ok: false, status: 404, json: async () => ({})}; };
+  await DB.lookup('7', 1, 1, {fetch: f404}); await DB.lookup('7', 1, 1, {fetch: f404});
+  assert.strictEqual(m, 1, '404 cached');
+  // timeout: a hanging API gives [] fast and is not cached
+  const t0 = Date.now();
+  assert.deepStrictEqual(await DB.lookup('8', 1, 1, {fetch: () => new Promise(() => {}), timeout: 50}), []);
+  assert(Date.now() - t0 < 1000, 'fast timeout');
+  assert.deepStrictEqual(await DB.lookup('9', 1, 1, {fetch: async () => { throw new Error('x'); }}), [], 'error -> []');
   const fx = async (u) => { assert(/tmdb_id=1399&season=1&episode=2$/.test(u), u); return {ok: true, json: async () => ({intro: [{start_ms: 5000, end_ms: 95000}]})}; };
   assert.strictEqual((await DB.lookup('1399', 1, 2, {fetch: fx, force: true}))[0].end, 95);
 
