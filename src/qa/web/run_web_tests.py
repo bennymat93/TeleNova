@@ -137,7 +137,9 @@ def main():
                      # 7.0.3: A AI search, R resilience, M My sources
                      't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
-                     't_v711'):
+                     't_v711',
+                     # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark
+                     't_v712'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

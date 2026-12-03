@@ -1092,3 +1092,6 @@ html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:
 .pinpad.shake{animation:pinshake .35s}
 @keyframes pinshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 @media (prefers-reduced-motion:reduce){.pinpad.shake{animation:none}}
+
+/* 7.1.2: the verified mark of a source row (checked on Real-Debrid / tested) - distinct from "Checking" */
+.src_bd.src_ver{background:#1b5e20;color:#fff;font-weight:600;box-shadow:inset 0 0 0 1px #3ddc84}

@@ -445,6 +445,19 @@
     try { if (G.TN && !G.TN.get('rd_token', '')) return false; } catch (e) { return false; }
     return Rv.state(x).state !== 'verified';
   }
+  // 7.1.2: an automatic move never takes an uncached RD row (rdv.js autoOk); without rdv.js: not an 'rd' row
+  function rdAuto(x) {
+    const Rv = G.TNRdv;
+    if (Rv && typeof Rv.autoOk === 'function') return Rv.autoOk(x);
+    return !!x && !(x.status === 'rd' && !x.rdOk && !x.verified && !(x.probe && x.probe.ok === true));
+  }
+  // 7.1.2: the row shows the verified mark (live: an RD ok verdict after the list was drawn counts too)
+  function rdVerified(r) {
+    if (!r) return false;
+    if (r.tier === 'verified' || r.rdOk) return true;
+    const Rv = G.TNRdv;
+    try { return !!(Rv && typeof Rv.state === 'function' && Rv.rdFlagged(r) && Rv.hashOf(r) && Rv.state(r).state === 'verified'); } catch (e) { return false; }
+  }
   function rowKey(r) {
     if (!r) return '';
     if (r.key) return String(r.key);
@@ -1004,7 +1017,7 @@
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
       src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
       src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
-      src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
+      src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_rd_nr_t: 'הקובץ לא מוכן ב-Real-Debrid', src_rd_nr: 'הקובץ הזה עוד לא מוכן ב-Real-Debrid. להתחיל להוריד אותו?', src_rd_nr_ok: 'כן, להוריד', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
       src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
       src_no_embed: 'הנגן לא נטען, ולכן הסרטון לא נפתח. בדקו את החיבור ונסו שוב.', src_engine: 'מתנגן בנגן התאימות',
@@ -1034,7 +1047,7 @@
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
       src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
       src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
-      src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
+      src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_rd_nr_t: 'Not ready on Real-Debrid', src_rd_nr: 'This file is not ready on Real-Debrid. Start downloading it?', src_rd_nr_ok: 'Yes, download', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
       src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
       src_no_embed: 'The player did not load, so the video did not open. Check the connection and try again.', src_engine: 'Plays in the compatibility player',
@@ -1064,7 +1077,7 @@
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
       src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
       src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
-      src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
+      src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_rd_nr_t: 'Не готово в Real-Debrid', src_rd_nr: 'Этот файл ещё не готов в Real-Debrid. Начать его загрузку?', src_rd_nr_ok: 'Да, загрузить', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
       src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
       src_no_embed: 'Плеер не загрузился, поэтому видео не открылось. Проверьте соединение и попробуйте снова.', src_engine: 'Играет в плеере совместимости',
@@ -1632,7 +1645,8 @@
       rc.safe ? bd(t('src_smooth'), 'good') : '',
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
       rc.slow ? bd(t('src_slow'), 'warn') : '',
-      r.tier === 'verified' && !(p && p.ok === true) ? bd(t('src_tier_verified'), 'good') : r.tier === 'pending' && !p && !r.testing ? bd(t('src_tier_pending')) : '',
+      // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
+      rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing ? bd(t('src_tier_pending')) : '',
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
       r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
       p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
@@ -1663,6 +1677,12 @@
     q = q || {};
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
     try { const C = G.TNCompat; if (C && C.unlock) C.unlock(); } catch (e) { /* no engine loaded */ }
+    // 7.1.2: an uncached RD row is never taken by an automatic move; a click asks first (default No)
+    if (!rdAuto(r)) {
+      if (ctx.auto) return pick(q);
+      const go = TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
+      if (!go) return;
+    }
     // 6.7.0: an APP row (official app / site of a service) never reaches the player.
     // 6.7.5: inside the apps it opens the app's own in-app official player (watch.openApp, as before); in a plain
     // browser it is information ("available on X") - nothing opens, nothing leaves the page
@@ -1688,7 +1708,7 @@
     if (!em && r.open && !r.url && !r.tg && !r.hash) return r.open();
     // 6.7.1: the rows already tried are never tried again; an alternate copy keeps its parent hit's position
     const tried = new Set(ctx.tried || []); tried.add(r);
-    const ok = (x) => !tried.has(x) && playable(x) && !x.yt && !x.dm && !(x.probe && x.probe.ok === false);
+    const ok = (x) => !tried.has(x) && playable(x) && !x.yt && !x.dm && !(x.probe && x.probe.ok === false) && rdAuto(x);
     const rest = (ctx.rows || []).filter((x) => x !== r && ok(x));
     const own = (ctx.rows || []).indexOf(r);
     const at = own >= 0 ? own : (typeof ctx.at === 'number' ? ctx.at : -1);
@@ -1746,7 +1766,7 @@
       if (typeof why === 'string' && why) chain.fail(why);
       const nx = after.find((x) => !chain.tried().has(x));
       if (!nx) return pick(q);
-      return play(nx, q, {rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
+      return play(nx, q, {auto: true, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
     } : null;
     const next = alt ? () => alt() : null;
     const key = keyOf(q);
@@ -2123,7 +2143,7 @@
         n--;
         if (n > 0) { now.textContent = t('src_auto_in', Math.ceil(n / 2)); return; }
         stopAuto();
-        if (filters().auto && !resumeBlocked() && shown.includes(row)) play(row, q, ctx);
+        if (filters().auto && !resumeBlocked() && shown.includes(row)) play(row, q, Object.assign({}, ctx, {auto: true}));
       }, 500);
     }
     // 6.7.5 (A12): the connection to the host of the top link, and of a link the focus rests on for 600 ms, is opened
@@ -2502,7 +2522,7 @@
         b.title = full; b.setAttribute('aria-label', full); b.setAttribute('data-k', id);
         return b;
       };
-      const alive1 = (r) => playable(r) && !r.yt && !r.dm && !r.dead && !(r.probe && r.probe.ok === false);
+      const alive1 = (r) => playable(r) && !r.yt && !r.dm && !r.dead && !(r.probe && r.probe.ok === false) && rdAuto(r);
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)

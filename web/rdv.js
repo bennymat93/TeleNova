@@ -404,7 +404,19 @@
     return {verify, pre, cleanup, resolve, check, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
   }
 
-  const pure = {NEVER_KEYS, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
+  // 7.1.2: may an AUTOMATIC move (fail-over, auto-play, the player's next link) take this row? Only a row that is
+  // not RD-native, or verified / cached. Never an uncached one ('rd' status) nor one the pre-check left pending (not
+  // in the account): resolving it calls selectFiles, which STARTS an RD download ("being downloaded" placeholder)
+  function autoOk(row, e) {
+    if (!row) return false;
+    if (!rdFlagged(row)) return true;
+    if (row.rdOk || row.verified || (row.probe && row.probe.ok === true) || (e && e.v === 'ok')) return true;
+    if (e && HIDE[e.v]) return false;
+    if (row.status === 'rd' || row.status === 'torrent') return false;
+    if (e && e.v === 'unknown' && e.why === 'pending') return false;
+    return true;
+  }
+  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -425,6 +437,7 @@
     async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
     async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
     state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
+    autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null); },
     async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
     cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
     async sweep() { const e = await engine(); return e ? e.sweep() : 0; },
