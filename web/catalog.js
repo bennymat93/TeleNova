@@ -455,10 +455,28 @@
     if (!docs.length) { if (g.previousElementSibling) g.previousElementSibling.remove(); g.remove(); return; }
     docs.forEach((d) => g.append(TN.card(`https://archive.org/services/img/${encodeURIComponent(d.identifier)}`, d.title, d.year || '', () => TN.openArchive(d))));
   }
+  // V9.4: the open metadata index (metaindex.js, #/browse) - hundreds of thousands of titles, with or without a key
+  function browseLinks(m) {
+    const ty = m === 'movie' ? 'm' : 's';
+    const bar = document.createElement('div');
+    bar.className = 'chips mi-entry';
+    const L = {he: ['קטלוג פתוח', 'אנימה', 'קלאסיקות חופשיות', 'מישראל'], en: ['Open catalogue', 'Anime', 'Free classics', 'From Israel'],
+      ru: ['Открытый каталог', 'Аниме', 'Свободная классика', 'Из Израиля']}[TN.lang()] || ['Open catalogue', 'Anime', 'Free classics', 'From Israel'];
+    [[L[0], {type: ty}], [L[1], {type: 'a'}], [L[2], {type: 'p'}], [L[3], {type: ty, c: 'IL'}]].forEach(([label, f]) => {
+      const a = document.createElement('a');
+      a.className = 'chip';
+      a.href = '#/browse/' + new URLSearchParams(f);
+      a.textContent = label;
+      bar.append(a);
+    });
+    TN.view().append(bar);
+    TN.load('metaindex').catch(() => {});   // its strings (mi_*) and the manifest come in the background
+  }
   async function pageRoot(m, ctx) {
     style();
     head(t(m === 'movie' ? 'cat_movies' : 'cat_series'));
     searchForm(m);
+    browseLinks(m);
     if (!TN.hasTmdbKey()) return noKey(m, ctx);
     menuOf(roots(m));
     drawContinue(m);

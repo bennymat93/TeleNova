@@ -149,7 +149,9 @@ def main():
                      # 8.0.1: YouTube x AI text path x resume, themes x player, Asian rows, phone tab bar
                      't_cross801',
                      # V9.0 (4יד): sleep watch (detector, prompt gate, replay corpus, Worker /sleep mailbox)
-                     't_sleep', 't_sleepcore', 't_cross900'):
+                     't_sleep', 't_sleepcore', 't_cross900',
+                     # V9.4: open metadata index client (#/browse) and System stats + credits
+                     't_metaindex', 't_stats', 't_cross940'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)

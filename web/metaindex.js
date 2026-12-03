@@ -1,0 +1,520 @@
+'use strict';
+// V9.4 (9.4.0): the open metadata index (TeleNova-catalog/v1, schema in src/tools/catalog/SCHEMA.md) - browse, search,
+// exact counts and a keyless detail sheet over ~500k open titles (Wikidata CC0, TVmaze CC BY-SA, anime-offline-database
+// ODbL, Internet Archive). The index holds NO TMDB content (TMDB terms: no shared cached data sets); with the viewer's own
+// TMDB key the cards are upgraded live (poster + localised name) and #/browse can walk all of TMDB /discover instead.
+// Page: #/browse/<type=m|s|a|p&g=<genre>&c=<ISO2>&l=<lang>&d=<decade>&y=<year>&he=1&q=<text>&src=open|tmdb>
+// Provider 'metaindex' (kinds ['search']): manifest(), part(p), cursor(filter), filter(filter) (async iterator), search(q),
+// count(filter), details(row), imgUrl(row), norm(s), base(). Pure helpers are require()-able in node (tests).
+(function (G) {
+  const BASE = 'https://bennymat93.github.io/TeleNova-catalog/v1/';
+  const REC = 16;
+  const TYPES = {m: 1, movie: 1, s: 2, tv: 2, series: 2, a: 3, anime: 3, p: 4, pd: 4};
+  const FINAL = {'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ'};
+
+  // ---- pure helpers (the same normalisation as src/tools/catalog and Kodi catindex.py)
+  function norm(s) {
+    let x = String(s == null ? '' : s).normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+    x = x.replace(/[ךםןףץ]/g, (c) => FINAL[c]).replace(/ё/g, 'е');
+    return x.replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((t) => Array.from(t).length >= 2);
+  }
+  const hex = (cps) => cps.map((c) => c.codePointAt(0).toString(16).padStart(4, '0')).join('');
+  function keyOf(token) {
+    const cps = Array.from(token);
+    return cps.length === 2 ? hex(cps) + '_' : hex(cps.slice(0, 3));
+  }
+  const pad = (p) => 'p' + String(p).padStart(3, '0');
+  function decode(buf, i) {
+    const v = new DataView(buf, i * REC, REC);
+    const y = v.getUint8(1);
+    return {type: v.getUint8(0), year: y ? 1870 + y : 0, genres: v.getUint32(2, true), country: v.getUint16(6, true), country2: v.getUint16(8, true),
+      lang: v.getUint16(10, true), flags: v.getUint8(12), imgKind: v.getUint8(13)};
+  }
+  // filter -> compiled test (indices against the manifest's dictionaries); null = the filter cannot match anything
+  function compile(f, man) {
+    f = f || {};
+    const d = (man && man.dict) || {genre: [], country: [], lang: []};
+    const c = {type: f.type ? TYPES[f.type] || 0 : 0, gbit: -1, ci: 0, li: 0, y0: 0, y1: 0, he: !!f.hasHe || f.he === '1' || f.he === true};
+    if (f.type && !c.type) return null;
+    if (f.genre || f.g) { const i = d.genre.indexOf(f.genre || f.g); if (i < 0) return null; c.gbit = i; }
+    if (f.country || f.c) { const i = d.country.indexOf(String(f.country || f.c).toUpperCase()); if (i < 0) return null; c.ci = i + 1; }
+    if (f.lang || f.l) { const i = d.lang.indexOf(f.lang || f.l); if (i < 0) return null; c.li = i + 1; }
+    const yr = +(f.year || f.y || 0), dec = +(f.decade || f.d || 0);
+    if (yr) { c.y0 = c.y1 = yr; } else if (dec) { c.y0 = dec; c.y1 = dec + 9; }
+    return c;
+  }
+  function test(rec, c) {
+    if (c.type && rec.type !== c.type) return false;
+    if (c.gbit >= 0 && !((rec.genres >>> c.gbit) & 1)) return false;
+    if (c.ci && rec.country !== c.ci && rec.country2 !== c.ci) return false;
+    if (c.li && rec.lang !== c.li) return false;
+    if (c.y0 && (rec.year < c.y0 || rec.year > c.y1)) return false;
+    if (c.he && !(rec.flags & 1)) return false;
+    return true;
+  }
+  // which parts may hold matches (manifest.facetParts); all parts when the manifest has no list for that facet
+  function partsFor(f, man) {
+    f = f || {};
+    let all = [];
+    for (let i = 0; i < ((man && man.parts) || 0); i++) all.push(i);
+    const fp = (man && man.facetParts) || {};
+    const want = [['g', f.genre || f.g], ['c', f.country ? String(f.country).toUpperCase() : f.c ? String(f.c).toUpperCase() : ''], ['l', f.lang || f.l],
+      ['d', f.decade || f.d || (f.year || f.y ? String(Math.floor(+(f.year || f.y) / 10) * 10) : '')]];
+    for (const [k, v] of want) {
+      if (!v || !fp[k] || !Object.keys(fp[k]).length) continue;
+      const ok = new Set(fp[k][String(v)] || []);
+      all = all.filter((p) => ok.has(p));
+    }
+    return all;
+  }
+  function imgUrl(ids, rec) {
+    if (!ids || !rec) return '';
+    const tt = ids[2], ia = ids[5], path = String(ids[7] || '');
+    const abs = /^https:\/\//.test(path) ? path : '';
+    switch (rec.imgKind) {
+      case 1: return /^tt\d+$/.test(tt) ? 'https://images.metahub.space/poster/medium/' + tt + '/img' : '';
+      case 2: return abs || (path ? 'https://static.tvmaze.com' + (path[0] === '/' ? '' : '/') + path : '');
+      case 3: return abs || (path ? 'https://cdn.myanimelist.net' + (path[0] === '/' ? '' : '/') + path : '');
+      case 4: return ia ? 'https://archive.org/services/img/' + encodeURIComponent(ia) : '';
+      default: return '';
+    }
+  }
+  // sorted ascending rank lists -> intersection
+  function intersect(lists) {
+    if (!lists.length) return [];
+    lists = lists.slice().sort((a, b) => a.length - b.length);
+    let out = lists[0];
+    for (let k = 1; k < lists.length; k++) { const s = new Set(lists[k]); out = out.filter((r) => s.has(r)); }
+    return out;
+  }
+  // index core over an io {json(url, o), bin(url)} (the browser's fetch, or a fixture in the tests)
+  function makeIndex(io, base) {
+    let manP = null;
+    const partP = new Map(), nameP = new Map(), searchP = new Map();
+    const url = (p) => base() + p;
+    function manifest(fresh) {
+      if (!manP || fresh) {
+        const p = io.json(url('manifest.json'), {fresh: true});
+        manP = p;
+        p.catch(() => { if (manP === p) manP = null; });
+      }
+      return manP;
+    }
+    function once(map, k, mk) { if (!map.has(k)) { const p = mk(); map.set(k, p); p.catch(() => map.delete(k)); } return map.get(k); }
+    const core = (p) => once(partP, p, () => Promise.all([io.bin(url('core/' + pad(p) + '.bin')), io.json(url('ids/' + pad(p) + '.json'))]).then(([b, ids]) => ({b, ids})));
+    const names = (lang, p) => once(nameP, lang + p, () => io.json(url('names/' + lang + '/' + pad(p) + '.json')).catch(() => []));
+    async function part(p, lang) {
+      const langs = [lang || 'en', 'en', 'o', 'he', 'ru'].filter((x, i, a) => a.indexOf(x) === i);
+      const [c, ...ns] = await Promise.all([core(p)].concat(langs.map((l) => names(l, p))));
+      return {buf: c.b, ids: c.ids, names: ns};
+    }
+    function rowAt(P, i, partSize, p) {
+      const rec = decode(P.buf, i), ids = P.ids[i] || [];
+      let name = '';
+      for (const ns of P.names) if (ns[i]) { name = ns[i]; break; }
+      return {r: p * partSize + i, key: ids[0] || '', type: rec.type, year: rec.year, name, img: imgUrl(ids, rec), rec,
+        ids: {tmdb: ids[1] || 0, imdb: ids[2] || '', tvmaze: ids[3] || 0, anilist: ids[4] || 0, ia: ids[5] || '', hewiki: ids[6] || '', wd: /^wQ\d+$/.test(ids[0] || '') ? ids[0].slice(1) : ''}};
+    }
+    // a resumable scan: next(n) -> up to n rows in rank order
+    function cursor(filter, lang) {
+      let parts = null, pi = 0, off = 0, c = null, done = false, man = null;
+      return {
+        get done() { return done; },
+        async next(n) {
+          n = n || 60;
+          if (!parts) { man = await manifest(); c = compile(filter, man); parts = c ? partsFor(filter, man) : []; }
+          const out = [];
+          while (out.length < n && pi < parts.length) {
+            const p = parts[pi], P = await part(p, lang), cnt = P.buf.byteLength / REC;
+            for (; off < cnt && out.length < n; off++) if (test(decode(P.buf, off), c)) out.push(rowAt(P, off, man.partSize, p));
+            if (off >= cnt) { pi++; off = 0; }
+          }
+          if (pi >= parts.length) done = true;
+          return out;
+        },
+      };
+    }
+    async function count(filter) {
+      const man = await manifest();
+      const f = filter || {}, keys = Object.keys(f).filter((k) => f[k] && !['q', 'src'].includes(k));
+      const o = (man.counts && man.counts.open) || {};
+      if (!keys.length) return man.total;
+      if (keys.length === 1 && keys[0] === 'type') { const k = {1: 'm', 2: 's', 3: 'a', 4: 'p'}[TYPES[f.type]]; if (k && o[k] != null) return o[k]; }
+      const c = compile(f, man);
+      if (!c) return 0;
+      let n = 0;
+      for (const p of partsFor(f, man)) {
+        const C = await core(p), cnt = C.b.byteLength / REC;
+        for (let i = 0; i < cnt; i++) if (test(decode(C.b, i), c)) n++;
+      }
+      return n;
+    }
+    async function search(q, lang, limit) {
+      const toks = norm(q).slice(0, 6);
+      if (!toks.length) return [];
+      const man = await manifest();
+      const cap = (man.search && man.search.cap) || 3000;
+      const lists = await Promise.all(toks.map(async (tk) => {
+        const k = keyOf(tk);
+        const d = await once(searchP, k, () => io.json(url('search/' + k + '.json')).catch(() => ({t: [], r: []})));
+        const two = Array.from(tk).length === 2, set = new Set();
+        (d.t || []).forEach((t, i) => { if (two ? t === tk : t.indexOf(tk) === 0) (d.r[i] || []).forEach((r) => set.add(r)); });
+        return Array.from(set).sort((a, b) => a - b).slice(0, cap);
+      }));
+      const ranks = intersect(lists).slice(0, limit || 120);
+      const byPart = new Map();
+      for (const r of ranks) { const p = Math.floor(r / man.partSize); if (!byPart.has(p)) byPart.set(p, []); byPart.get(p).push(r % man.partSize); }
+      const rows = [];
+      await Promise.all(Array.from(byPart).map(async ([p, is]) => { const P = await part(p, lang); is.forEach((i) => rows.push(rowAt(P, i, man.partSize, p))); }));
+      const first = toks[0];
+      const pre = (row) => (norm(row.name)[0] || '').indexOf(first) === 0 ? 0 : 1;
+      return rows.sort((a, b) => pre(a) - pre(b) || a.r - b.r);
+    }
+    async function* filterIt(filter, lang) { const cur = cursor(filter, lang); while (!cur.done) { const rows = await cur.next(60); if (rows.length) yield rows; } }
+    return {manifest, part, cursor, filter: filterIt, count, search};
+  }
+  const pure = {BASE, REC, TYPES, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad};
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
+
+  const TN = G.TN;
+  if (!TN) return;
+  const esc = TN.esc, t = (k, ...a) => TN.t(k, ...a);
+  TN.i18n.add({
+    he: {mi_title: 'קטלוג פתוח', mi_all: 'הכול', mi_m: 'סרטים', mi_s: 'סדרות', mi_a: 'אנימה', mi_p: 'קלאסיקות חופשיות', mi_genre: 'ז\'אנר', mi_country: 'מדינה',
+      mi_lang: 'שפה', mi_decade: 'עשור', mi_year: 'שנה', mi_he: 'עם שם בעברית', mi_total: '%s כותרים', mi_asof: 'נכון ל-%s', mi_atleast: 'לפחות %s',
+      mi_src_open: 'אינדקס פתוח', mi_src_tmdb: 'TMDB', mi_by_year: 'המשך לפי שנה', mi_top10k: 'TMDB מציג רק 10,000 תוצאות לפי פופולריות. ממשיכים לפי שנה, מהחדש לישן.',
+      mi_none: 'אין תוצאות לסינון הזה', mi_off: 'הקטלוג הפתוח לא זמין כרגע (אין חיבור או שהמאגר עוד נבנה).', mi_q: 'חיפוש בקטלוג הפתוח...',
+      mi_translate: 'תרגם', mi_auto_tr: 'תרגום אוטומטי', mi_from: 'מקור: %s', mi_full: 'עמוד מלא', mi_find: 'חיפוש מקורות', mi_eps: 'פרקים', mi_cast: 'שחקנים',
+      mi_season: 'עונה %s', mi_no_plot: 'אין תקציר במקורות הפתוחים.', mi_tmdb_cards: 'שמות ופוסטרים מ-TMDB בכרטיסים', mi_label: 'קטלוג פתוח', mi_more: 'טוען עוד...',
+      mi_browse: 'עיון בקטלוג הפתוח (מאות אלפי כותרים)'},
+    en: {mi_title: 'Open catalogue', mi_all: 'All', mi_m: 'Movies', mi_s: 'Series', mi_a: 'Anime', mi_p: 'Free classics', mi_genre: 'Genre', mi_country: 'Country',
+      mi_lang: 'Language', mi_decade: 'Decade', mi_year: 'Year', mi_he: 'With a Hebrew name', mi_total: '%s titles', mi_asof: 'as of %s', mi_atleast: 'at least %s',
+      mi_src_open: 'Open index', mi_src_tmdb: 'TMDB', mi_by_year: 'Continue by year', mi_top10k: 'TMDB shows only 10,000 results by popularity. Continuing by year, newest first.',
+      mi_none: 'No results for this filter', mi_off: 'The open catalogue is not available right now (offline, or the index is still being built).', mi_q: 'Search the open catalogue...',
+      mi_translate: 'Translate', mi_auto_tr: 'Auto-translation', mi_from: 'Source: %s', mi_full: 'Full page', mi_find: 'Find sources', mi_eps: 'Episodes', mi_cast: 'Cast',
+      mi_season: 'Season %s', mi_no_plot: 'No synopsis in the open sources.', mi_tmdb_cards: 'Names and posters from TMDB on cards', mi_label: 'Open catalogue', mi_more: 'Loading more...',
+      mi_browse: 'Browse the open catalogue (hundreds of thousands of titles)'},
+    ru: {mi_title: 'Открытый каталог', mi_all: 'Все', mi_m: 'Фильмы', mi_s: 'Сериалы', mi_a: 'Аниме', mi_p: 'Свободная классика', mi_genre: 'Жанр', mi_country: 'Страна',
+      mi_lang: 'Язык', mi_decade: 'Десятилетие', mi_year: 'Год', mi_he: 'С названием на иврите', mi_total: '%s названий', mi_asof: 'на %s', mi_atleast: 'не менее %s',
+      mi_src_open: 'Открытый индекс', mi_src_tmdb: 'TMDB', mi_by_year: 'Продолжить по годам', mi_top10k: 'TMDB показывает только 10 000 результатов по популярности. Продолжаем по годам, от новых к старым.',
+      mi_none: 'Ничего не найдено', mi_off: 'Открытый каталог сейчас недоступен (нет связи или индекс ещё строится).', mi_q: 'Поиск в открытом каталоге...',
+      mi_translate: 'Перевести', mi_auto_tr: 'Автоперевод', mi_from: 'Источник: %s', mi_full: 'Полная страница', mi_find: 'Найти источники', mi_eps: 'Эпизоды', mi_cast: 'Актёры',
+      mi_season: 'Сезон %s', mi_no_plot: 'В открытых источниках нет описания.', mi_tmdb_cards: 'Названия и постеры из TMDB на карточках', mi_label: 'Открытый каталог', mi_more: 'Загружаем ещё...',
+      mi_browse: 'Открытый каталог (сотни тысяч названий)'},
+  });
+
+  const base = () => { const b = String(TN.settings.get('cat_base', '') || BASE); return /\/$/.test(b) ? b : b + '/'; };
+  const M = () => G.TN && G.TN.meta;
+  // one network path: TN.meta.json (shared in-flight + IndexedDB) when meta.js is there, plain fetch otherwise
+  const mem = new Map();
+  async function getJson(u, o) {
+    o = o || {};
+    if (M() && M().json) return M().json(u, {ttl: o.fresh ? 0 : o.ttl || 7 * 864e5, timeout: 20000, fresh: !!o.fresh});
+    if (!o.fresh && mem.has(u)) return mem.get(u);
+    const p = TN.fetchT(u, o.fresh ? {cache: 'no-store'} : {}, 20000, (r) => { if (!r.ok) throw new Error('catalog ' + r.status); return r.json(); });
+    if (!o.fresh) { mem.set(u, p); p.catch(() => mem.delete(u)); }
+    return p;
+  }
+  const io = {json: getJson, bin: (u) => TN.fetchT(u, {}, 30000, (r) => { if (!r.ok) throw new Error('catalog ' + r.status); return r.arrayBuffer(); })};
+  const IX = makeIndex(io, base);
+  const lang = () => (['he', 'en', 'ru'].includes(TN.lang()) ? TN.lang() : 'en');
+
+  // ---- TMDB (viewer's own key) - through TN.meta.tmdb when present
+  const tmdb = (path, params) => (M() && M().tmdb ? M().tmdb(path, params) : TN.tmdb(path, params));
+  const tmdbCards = () => TN.hasTmdbKey() && TN.settings.get('mi_tmdb_cards', true) !== false;
+  // lazy card upgrade: visible cards only, 4 at a time
+  let upQ = [], upRun = 0, upIO = null;
+  function upgrade(cardEl, row) {
+    if (!row.ids.tmdb || !tmdbCards() || !('IntersectionObserver' in G)) return;
+    cardEl._row = row;
+    if (!upIO) upIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { upIO.unobserve(e.target); upQ.push(e.target); pump(); } }), {rootMargin: '200px'});
+    upIO.observe(cardEl);
+  }
+  function pump() {
+    while (upRun < 4 && upQ.length) {
+      const el = upQ.shift(), row = el._row;
+      if (!el.isConnected) continue;
+      upRun++;
+      tmdb('/' + (row.type === 2 || row.type === 3 ? 'tv' : 'movie') + '/' + row.ids.tmdb).then((d) => {
+        if (!el.isConnected || !d) return;
+        const nm = d.title || d.name;
+        if (nm) { const tt = el.querySelector('.t'); if (tt) tt.textContent = nm; el.title = nm; }
+        if (d.poster_path) TN.paint(el.querySelector('.img'), TN.tmdbImg(d.poster_path, 'w342'));
+      }).catch(() => {}).then(() => { upRun--; pump(); });
+    }
+  }
+  const typeName = (ty) => t(['', 'mi_m', 'mi_s', 'mi_a', 'mi_p'][ty] || 'mi_all');
+  function cardOf(row) {
+    const c = TN.card(row.img || 'icon.png', row.name || '—', [row.year || '', typeName(row.type)].filter(Boolean).join(' · '), () => details(row), '', '', {key: 'mi' + row.key, mono: !row.img});
+    upgrade(c, row);
+    return c;
+  }
+
+  // ---- detail sheet: synopsis by the fallback order (design 1.5), credits per block
+  const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  async function wikiTitle(row, l) {
+    if (l === 'he' && row.ids.hewiki) return row.ids.hewiki;
+    if (!row.ids.wd) return '';
+    const d = await getJson('https://www.wikidata.org/w/api.php?' + new URLSearchParams({action: 'wbgetentities', ids: row.ids.wd, props: 'sitelinks', sitefilter: l + 'wiki', format: 'json', origin: '*'}), {ttl: 30 * 864e5});
+    const e = d && d.entities && d.entities[row.ids.wd], s = e && e.sitelinks && e.sitelinks[l + 'wiki'];
+    return s ? s.title : '';
+  }
+  async function synopsis(row, l) {
+    const tries = [];
+    const isTv = row.type === 2 || row.type === 3;
+    if (row.ids.tmdb && TN.hasTmdbKey()) tries.push(async () => { const d = await tmdb('/' + (isTv ? 'tv' : 'movie') + '/' + row.ids.tmdb); return d && d.overview ? {text: d.overview, src: 'TMDB', lang: l, tmdb: d} : null; });
+    tries.push(async () => {
+      const ti = await wikiTitle(row, l);
+      if (!ti) return null;
+      const d = await getJson('https://' + l + '.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(ti.replace(/ /g, '_')), {ttl: 30 * 864e5});
+      return d && d.extract ? {text: d.extract, src: (l === 'he' ? 'ויקיפדיה' : 'Wikipedia') + ' · CC BY-SA 4.0', href: d.content_urls && d.content_urls.desktop && d.content_urls.desktop.page, lang: l} : null;
+    });
+    if (row.ids.tvmaze) tries.push(async () => { const d = await getJson('https://api.tvmaze.com/shows/' + row.ids.tvmaze, {ttl: 14 * 864e5}); return d && d.summary ? {text: strip(d.summary), src: 'TVmaze · CC BY-SA', href: d.url, lang: 'en'} : null; });
+    if (row.ids.anilist) tries.push(async () => {
+      const r = await TN.fetchT('https://graphql.anilist.co', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({query: 'query($id:Int){Media(id:$id){description(asHtml:false)}}', variables: {id: +row.ids.anilist}})}, 15000, (x) => x.json());
+      const s = r && r.data && r.data.Media && r.data.Media.description;
+      return s ? {text: strip(s), src: 'AniList', href: 'https://anilist.co/anime/' + row.ids.anilist, lang: 'en'} : null;
+    });
+    if (row.ids.ia) tries.push(async () => {
+      const d = await getJson('https://archive.org/metadata/' + encodeURIComponent(row.ids.ia) + '/metadata', {ttl: 30 * 864e5});
+      const m = d && d.result, s = m && [].concat(m.description || '')[0];
+      return s ? {text: strip(s), src: 'Internet Archive', href: [].concat(m.licenseurl || 'https://archive.org/details/' + row.ids.ia)[0], lang: 'en'} : null;
+    });
+    if (l !== 'en') tries.push(async () => { const r = await synopsisEn(row); return r; });
+    if (row.ids.imdb) tries.push(async () => { const d = await getJson('https://v3-cinemeta.strem.io/meta/' + (isTv ? 'series' : 'movie') + '/' + row.ids.imdb + '.json', {ttl: 14 * 864e5}); return d && d.meta && d.meta.description ? {text: d.meta.description, src: 'Cinemeta', lang: 'en'} : null; });
+    for (const f of tries) { try { const r = await f(); if (r && r.text) return r; } catch (e) { /* next source */ } }
+    return null;
+  }
+  async function synopsisEn(row) {
+    if (row.ids.tmdb && TN.hasTmdbKey()) { try { const d = await tmdb('/' + (row.type === 2 || row.type === 3 ? 'tv' : 'movie') + '/' + row.ids.tmdb, {language: 'en-US'}); if (d && d.overview) return {text: d.overview, src: 'TMDB', lang: 'en'}; } catch (e) {} }
+    try { const ti = await wikiTitle(row, 'en'); if (ti) { const d = await getJson('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(ti.replace(/ /g, '_')), {ttl: 30 * 864e5}); if (d && d.extract) return {text: d.extract, src: 'Wikipedia · CC BY-SA 4.0', href: d.content_urls && d.content_urls.desktop && d.content_urls.desktop.page, lang: 'en'}; } } catch (e) {}
+    return null;
+  }
+  // AI translation of a synopsis (the app's own AI keys), cached on this device, always labelled
+  const TRK = 'bn_mi_tr';
+  function trGet(k) { try { return (JSON.parse(localStorage.getItem(TRK) || '{}') || {})[k] || ''; } catch (e) { return ''; } }
+  function trPut(k, v) { try { const o = JSON.parse(localStorage.getItem(TRK) || '{}') || {}; o[k] = v; const ks = Object.keys(o); if (ks.length > 300) delete o[ks[0]]; localStorage.setItem(TRK, JSON.stringify(o)); } catch (e) {} }
+  async function translate(text, l) {
+    const AI = G.TNAI || (TN.loadAi ? await TN.loadAi() : null) || G.TNAI;
+    if (!AI) throw new Error('no ai');
+    if (AI.translateLines) { const out = await AI.translateLines([text], l, {fast: true}); if (out && out[0]) return out[0]; }
+    const r = await AI.text({system: 'Translate the film synopsis into ' + ({he: 'Hebrew', ru: 'Russian', en: 'English'})[l] + '. Reply with the translation only.', user: text, fast: true, maxTokens: 800});
+    return r && r.text ? r.text.trim() : '';
+  }
+  async function details(row) {
+    const l = lang();
+    const box = document.createElement('div');
+    box.className = 'cat-sheet mi-sheet';
+    box.innerHTML = `<div class="img"></div><div class="cat-txt"><div class="cat-head"><h2 dir="auto"></h2></div><p class="hint mi-meta" dir="auto"></p>` +
+      `<p class="mi-plot" dir="auto" aria-live="polite">…</p><p class="mi-cred hint"></p><div class="actions mi-acts"></div><div class="mi-extra"></div></div>`;
+    box.querySelector('h2').textContent = row.name || '—';
+    TN.modal(box);
+    TN.paint(box.querySelector('.img'), row.img || 'icon.png');
+    let man = null;
+    try { man = await IX.manifest(); } catch (e) {}
+    const d = (man && man.dict) || {genre: [], country: [], lang: []};
+    const gs = [];
+    for (let i = 0; i < 32; i++) if ((row.rec.genres >>> i) & 1 && d.genre[i]) gs.push(genreLabel(d.genre[i]));
+    box.querySelector('.mi-meta').textContent = [row.year || '', typeName(row.type), gs.join(', '), d.country[row.rec.country - 1] || '', d.lang[row.rec.lang - 1] || ''].filter(Boolean).join(' · ');
+    const acts = box.querySelector('.mi-acts');
+    if (row.ids.tmdb && TN.hasTmdbKey()) acts.append(TN.button('btn', t('mi_full'), () => { TN.closeModal(); TN.openTitle(row.type === 2 || row.type === 3 ? 'tv' : 'movie', row.ids.tmdb); }));
+    else if (row.ids.ia) acts.append(TN.button('btn', '▶ ' + t('mi_full'), () => { TN.closeModal(); TN.openArchive({identifier: row.ids.ia, title: row.name, year: row.year}); }));
+    acts.append(TN.button('btn ghost', t('mi_find'), () => { TN.closeModal(); TN.go('#/search/' + encodeURIComponent(row.name)); }));
+    const plotEl = box.querySelector('.mi-plot'), credEl = box.querySelector('.mi-cred');
+    const s = await synopsis(row, l).catch(() => null);
+    if (!box.isConnected) return;
+    if (!s) { plotEl.textContent = t('mi_no_plot'); credEl.textContent = ''; }
+    else {
+      plotEl.textContent = s.text;
+      credEl.innerHTML = s.href ? `<a href="${esc(s.href)}" target="_blank" rel="noopener">${esc(t('mi_from', s.src))}</a>` : esc(t('mi_from', s.src));
+      if (s.lang !== l) {
+        const k = row.key + '|' + l, have = trGet(k);
+        const show = (tx) => { plotEl.textContent = tx; credEl.insertAdjacentHTML('beforeend', ' · <b>' + esc(t('mi_auto_tr')) + '</b>'); };
+        if (have) show(have);
+        else acts.append(TN.button('btn ghost', t('mi_translate'), async (e) => {
+          const b = e && e.currentTarget; if (b) b.disabled = true;
+          try { const tx = await translate(s.text, l); if (tx && box.isConnected) { trPut(k, tx); show(tx); if (b) b.remove(); } } catch (er) { TN.toast(TN.t('core_load_fail')); if (b) b.disabled = false; }
+        }));
+      }
+    }
+    if (row.ids.tvmaze && (row.type === 2 || row.type === 3) && !(row.ids.tmdb && TN.hasTmdbKey())) extraTvmaze(row, box.querySelector('.mi-extra'));
+  }
+  async function extraTvmaze(row, el) {
+    try {
+      const [eps, cast] = await Promise.all([getJson('https://api.tvmaze.com/shows/' + row.ids.tvmaze + '/episodes', {ttl: 7 * 864e5}), getJson('https://api.tvmaze.com/shows/' + row.ids.tvmaze + '/cast', {ttl: 30 * 864e5}).catch(() => [])]);
+      if (!el.isConnected) return;
+      if (cast && cast.length) el.insertAdjacentHTML('beforeend', `<h3>${esc(t('mi_cast'))}</h3><p dir="auto">${esc(cast.slice(0, 12).map((c) => c.person && c.person.name).filter(Boolean).join(', '))}</p>`);
+      if (eps && eps.length) {
+        const bySeason = new Map();
+        eps.forEach((e) => { if (!bySeason.has(e.season)) bySeason.set(e.season, []); bySeason.get(e.season).push(e); });
+        let html = `<h3>${esc(t('mi_eps'))} (${esc(TN.fmtNum(eps.length))})</h3>`;
+        for (const [sn, list] of bySeason) html += `<details><summary>${esc(t('mi_season', sn))} · ${esc(TN.fmtNum(list.length))}</summary><ol class="mi-eps">` +
+          list.map((e) => `<li dir="auto">${esc((e.number || '') + '. ' + (e.name || ''))}${e.airdate ? ' <small>' + esc(e.airdate) + '</small>' : ''}</li>`).join('') + '</ol></details>';
+        el.insertAdjacentHTML('beforeend', html + '<p class="hint">TVmaze · CC BY-SA</p>');
+      }
+    } catch (e) { /* the sheet stays as it is */ }
+  }
+
+  // ---- labels for facets
+  const GENRE_L = {he: {action: 'אקשן', adventure: 'הרפתקאות', animation: 'אנימציה', comedy: 'קומדיה', crime: 'פשע', documentary: 'תעודה', drama: 'דרמה', family: 'משפחה',
+    fantasy: 'פנטזיה', history: 'היסטוריה', horror: 'אימה', music: 'מוזיקה', mystery: 'מסתורין', romance: 'רומנטיקה', 'science fiction': 'מדע בדיוני', thriller: 'מתח', war: 'מלחמה',
+    western: 'מערבון', kids: 'ילדים', reality: 'ריאליטי', news: 'חדשות', talk: 'אירוח', soap: 'אופרת סבון', biography: 'ביוגרפיה', sport: 'ספורט', musical: 'מחזמר', short: 'קצר', 'tv movie': 'סרט טלוויזיה', anime: 'אנימה', 'film noir': 'פילם נואר', superhero: 'גיבורי על', martial: 'אומנויות לחימה'},
+  ru: {action: 'Боевик', adventure: 'Приключения', animation: 'Мультфильм', comedy: 'Комедия', crime: 'Криминал', documentary: 'Документальный', drama: 'Драма', family: 'Семейный',
+    fantasy: 'Фэнтези', history: 'История', horror: 'Ужасы', music: 'Музыка', mystery: 'Детектив', romance: 'Мелодрама', 'science fiction': 'Фантастика', thriller: 'Триллер', war: 'Военный',
+    western: 'Вестерн', kids: 'Детский', reality: 'Реалити', news: 'Новости', talk: 'Ток-шоу', soap: 'Мыльная опера', biography: 'Биография', sport: 'Спорт', musical: 'Мюзикл', short: 'Короткометражка', 'tv movie': 'Телефильм', anime: 'Аниме', 'film noir': 'Нуар', superhero: 'Супергерои', martial: 'Боевые искусства'}};
+  function genreLabel(code) {
+    const k = String(code || '').toLowerCase().replace(/_/g, ' ');
+    const m = GENRE_L[lang()];
+    return (m && m[k]) || k.charAt(0).toUpperCase() + k.slice(1);
+  }
+  function countryLabel(cc) { try { return new Intl.DisplayNames([TN.locale()], {type: 'region'}).of(cc) || cc; } catch (e) { return cc; } }
+  function langLabel(lc) { try { return new Intl.DisplayNames([TN.locale()], {type: 'language'}).of(lc) || lc; } catch (e) { return lc; } }
+
+  // ---- #/browse
+  const parse = (arg) => { const o = {}; new URLSearchParams(arg || '').forEach((v, k) => { o[k] = v; }); return o; };
+  const linkOf = (f) => '#/browse/' + new URLSearchParams(Object.keys(f).filter((k) => f[k]).reduce((o, k) => { o[k] = f[k]; return o; }, {})).toString();
+  function chipRow(label, items, cur, key, f) {
+    const wrap = document.createElement('div');
+    wrap.className = 'mi-facet';
+    const sel = document.createElement('select');
+    sel.className = 'input';
+    sel.setAttribute('aria-label', label);
+    sel.innerHTML = `<option value="">${esc(label)}: ${esc(t('mi_all'))}</option>` + items.map(([v, n]) => `<option value="${esc(v)}"${String(v) === String(cur || '') ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    sel.onchange = () => { const nf = Object.assign({}, f); nf[key] = sel.value; delete nf.y; if (key === 'y') nf.y = sel.value; TN.go(linkOf(nf)); };
+    wrap.append(sel);
+    return wrap;
+  }
+  async function pageBrowse(arg, ctx) {
+    const f = parse(arg);
+    TN.page('browse', t('mi_title'));
+    const view = TN.view();
+    const form = document.createElement('form');
+    form.className = 'hubform cat-form';
+    form.setAttribute('role', 'search');
+    form.innerHTML = `<input type="search" dir="auto" class="input" autocomplete="off" enterkeyhint="search" aria-label="${esc(t('mi_q'))}" placeholder="${esc(t('mi_q'))}"><button class="btn">${esc(TN.t('cat_search') || 'Search')}</button>`;
+    form.querySelector('input').value = f.q || '';
+    form.onsubmit = (e) => { e.preventDefault(); TN.go(linkOf({q: form.querySelector('input').value.trim(), src: f.src})); };
+    view.append(form);
+    const types = [['', t('mi_all')], ['m', t('mi_m')], ['s', t('mi_s')], ['a', t('mi_a')], ['p', t('mi_p')]];
+    view.append(TN.chips(types, f.type || '', (k) => TN.go(linkOf(Object.assign({}, f, {type: k, q: ''}))), null));
+    const facets = document.createElement('div');
+    facets.className = 'mi-facets';
+    view.append(facets);
+    const headEl = document.createElement('p');
+    headEl.className = 'hint mi-total';
+    headEl.setAttribute('role', 'status');
+    view.append(headEl);
+    let man = null;
+    try { man = await IX.manifest(); } catch (e) { man = null; }
+    if (!ctx.current()) return;
+    const useTmdb = TN.hasTmdbKey() && f.src === 'tmdb' && !f.q;
+    if (TN.hasTmdbKey() && !f.q) view.insertBefore(TN.chips([['open', t('mi_src_open')], ['tmdb', t('mi_src_tmdb')]], useTmdb ? 'tmdb' : 'open', (k) => TN.go(linkOf(Object.assign({}, f, {src: k === 'tmdb' ? 'tmdb' : ''}))), null), facets);
+    if (!man && !useTmdb) { TN.state(null, {kind: navigator.onLine === false ? 'offline' : 'error', text: t('mi_off')}); return; }
+    if (man) {
+      const by = man.counts || {};
+      const opt = (dict, cnt, lab) => (dict || []).map((v) => [v, lab(v) + (cnt && cnt[v] != null ? ' (' + TN.fmtNum(cnt[v]) + ')' : '')]);
+      facets.append(chipRow(t('mi_genre'), opt(man.dict.genre, by.byGenre, genreLabel).sort((a, b) => a[1].localeCompare(b[1])), f.g, 'g', f));
+      facets.append(chipRow(t('mi_country'), opt(man.dict.country, by.byCountry, countryLabel).sort((a, b) => a[1].localeCompare(b[1])), f.c, 'c', f));
+      facets.append(chipRow(t('mi_lang'), opt(man.dict.lang, by.byLang, langLabel).sort((a, b) => a[1].localeCompare(b[1])), f.l, 'l', f));
+      const decs = [];
+      for (let y = Math.floor(new Date().getFullYear() / 10) * 10; y >= 1870; y -= 10) decs.push([String(y), y + 's' + (by.byDecade && by.byDecade[y] != null ? ' (' + TN.fmtNum(by.byDecade[y]) + ')' : '')]);
+      facets.append(chipRow(t('mi_decade'), decs, f.d, 'd', f));
+      if (f.d) { const ys = []; for (let y = +f.d + 9; y >= +f.d; y--) ys.push([String(y), String(y)]); facets.append(chipRow(t('mi_year'), ys, f.y, 'y', f)); }
+      const he = document.createElement('label');
+      he.className = 'mi-he';
+      he.innerHTML = `<input type="checkbox"${f.he ? ' checked' : ''}> ${esc(t('mi_he'))}`;
+      he.querySelector('input').onchange = (e) => TN.go(linkOf(Object.assign({}, f, {he: e.target.checked ? '1' : ''})));
+      facets.append(he);
+    }
+    const grid = TN.section(t('mi_title'));
+    const more = document.createElement('p');
+    more.className = 'hint mi-more';
+    more.textContent = t('mi_more');
+    view.append(more);
+    const asof = man ? t('mi_asof', TN.fmtDate ? TN.fmtDate(man.build) : man.build) : '';
+    let next;
+    if (f.q) {
+      const rows = await IX.search(f.q, lang(), 300).catch(() => []);
+      if (!ctx.current()) return;
+      headEl.textContent = t('mi_total', TN.fmtNum(rows.length)) + (asof ? ' · ' + asof : '');
+      rows.forEach((r) => grid.append(cardOf(r)));
+      if (!rows.length) TN.empty(grid, t('mi_none'));
+      more.remove();
+      return;
+    }
+    if (useTmdb) next = tmdbWalker(f, headEl, view);
+    else {
+      const cur = IX.cursor(f, lang());
+      next = async () => { const rows = await cur.next(60); return {rows, done: cur.done}; };
+      IX.count(f).then((n) => { if (headEl.isConnected) headEl.textContent = t('mi_total', TN.fmtNum(n)) + ' · ' + asof; }).catch(() => {});
+    }
+    let busy = false, finished = false, shown = 0;
+    const seen = new Set();
+    async function step() {
+      if (busy || finished || !ctx.current()) return;
+      busy = true;
+      try {
+        const r = await next();
+        r.rows.forEach((row) => { if (seen.has(row.key)) return; seen.add(row.key); grid.append(row.el || cardOf(row)); shown++; });
+        if (r.done) { finished = true; more.remove(); if (!shown) TN.empty(grid, t('mi_none')); }
+      } catch (e) { finished = true; more.textContent = TN.t('core_load_fail'); }
+      busy = false;
+      // a short first page on a tall screen: keep filling while the marker is in view
+      if (!finished && more.isConnected && more.getBoundingClientRect().top < (G.innerHeight || 800) + 600) setTimeout(step, 0);
+    }
+    await step();
+    if ('IntersectionObserver' in G && !finished) {
+      const io2 = new IntersectionObserver((es) => { if (!ctx.current() || !more.isConnected) return io2.disconnect(); if (es.some((e) => e.isIntersecting)) step(); }, {rootMargin: '800px'});
+      io2.observe(more);
+    }
+  }
+  // TMDB /discover with the viewer's key: popularity (500 pages), then year by year, newest first
+  function tmdbWalker(f, headEl, view) {
+    const m = f.type === 's' || f.type === 'a' ? 'tv' : 'movie';
+    const dateK = m === 'tv' ? 'first_air_date' : 'primary_release_date';
+    const base = {sort_by: 'popularity.desc', include_adult: 'false'};
+    if (f.c) base.with_origin_country = String(f.c).toUpperCase();
+    if (f.l) base.with_original_language = f.l;
+    if (f.type === 'a') { base.with_genres = '16'; base.with_original_language = 'ja'; }
+    if (f.y) { base[dateK + '.gte'] = f.y + '-01-01'; base[dateK + '.lte'] = f.y + '-12-31'; }
+    else if (f.d) { base[dateK + '.gte'] = f.d + '-01-01'; base[dateK + '.lte'] = (+f.d + 9) + '-12-31'; }
+    if (M() && M().walk) {
+      const it = M().walk(m, base);
+      return async () => { const r = await it.next(); const rows = (r.value || []).map((x) => tmRow(x, m)); return {rows, done: !!r.done}; };
+    }
+    let page = 0, pages = 1, year = 0, yearMode = false, total = null;
+    return async () => {
+      page++;
+      if (page > Math.min(pages, 500)) {
+        if (!yearMode && pages > 500 && !f.y) { yearMode = true; year = new Date().getFullYear() + 1; headEl.insertAdjacentHTML('beforeend', ' · ' + esc(t('mi_top10k'))); }
+        if (!yearMode) return {rows: [], done: true};
+        year--; page = 1; pages = 1;
+        if (year < 1870) return {rows: [], done: true};
+      }
+      const p = Object.assign({}, base, {page});
+      if (yearMode) { p[dateK + '.gte'] = year + '-01-01'; p[dateK + '.lte'] = year + '-12-31'; }
+      const d = await tmdb('/discover/' + m, p);
+      pages = d.total_pages || 1;
+      if (total == null) { total = d.total_results || 0; headEl.textContent = t('mi_total', TN.fmtNum(total)) + ' · TMDB'; }
+      return {rows: (d.results || []).map((x) => tmRow(x, m)), done: false};
+    };
+  }
+  function tmRow(x, m) {
+    const name = x.title || x.name || '', y = String(x.release_date || x.first_air_date || '').slice(0, 4);
+    const el = TN.card(x.poster_path ? TN.tmdbImg(x.poster_path, 'w342') : 'icon.png', name, y, () => TN.openTitle(m, x.id), '', '', {key: 'tm' + m + x.id});
+    return {key: 'tm' + m + x.id, el};
+  }
+
+  TN.registerPage('browse', (arg, ctx) => pageBrowse(arg, ctx));
+  TN.registerProvider('metaindex', {
+    kinds: ['search'], label: t('mi_label'),
+    async search(q, o) {
+      o = o || {};
+      const rows = await IX.search(q, lang(), o.limit || 20).catch(() => []);
+      return rows.slice(0, o.limit || 20).map((r) => ({title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
+        score: norm(r.name).join(' ') === norm(q).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
+    },
+    manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
+  });
+})(typeof self !== 'undefined' ? self : globalThis);

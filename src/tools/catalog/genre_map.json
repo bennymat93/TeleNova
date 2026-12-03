@@ -1,0 +1,20 @@
+{
+ "codes": ["action","adventure","animation","comedy","crime","documentary","drama","family","fantasy","history","horror","music","mystery","romance","scifi","thriller","war","western","tv_movie","kids","news","reality","soap","talk","biography","sport","musical","superhero","martial_arts","disaster","short","anime"],
+ "tmdb": {"action":28,"adventure":12,"animation":16,"comedy":35,"crime":80,"documentary":99,"drama":18,"family":10751,"fantasy":14,"history":36,"horror":27,"music":10402,"mystery":9648,"romance":10749,"scifi":878,"thriller":53,"war":10752,"western":37,"tv_movie":10770,"kids":10762,"news":10763,"reality":10764,"soap":10766,"talk":10767},
+ "keywords": [
+  ["superhero","superhero"],["martial arts","martial_arts"],["kung fu","martial_arts"],["wuxia","martial_arts"],["disaster","disaster"],
+  ["science fiction","scifi"],["sci-fi","scifi"],["cyberpunk","scifi"],["space opera","scifi"],["dystopia","scifi"],
+  ["anime","anime"],["animat","animation"],["cartoon","animation"],["documentar","documentary"],["docuseries","documentary"],
+  ["biograph","biography"],["biopic","biography"],["musical","musical"],["music","music"],["concert","music"],
+  ["action","action"],["adventure","adventure"],["swashbuckl","adventure"],["comedy","comedy"],["sitcom","comedy"],["satir","comedy"],["parody","comedy"],
+  ["crime","crime"],["gangster","crime"],["heist","crime"],["detective","mystery"],["mystery","mystery"],["whodunit","mystery"],["film noir","crime"],["police","crime"],
+  ["drama","drama"],["melodrama","drama"],["family","family"],["children","kids"],["fantasy","fantasy"],["fairy tale","fantasy"],
+  ["historical","history"],["history","history"],["period","history"],["horror","horror"],["slasher","horror"],["zombie","horror"],
+  ["romance","romance"],["romantic","romance"],["thriller","thriller"],["suspense","thriller"],["spy","thriller"],
+  ["war","war"],["western","western"],["news","news"],["reality","reality"],["game show","reality"],["soap opera","soap"],["telenovela","soap"],
+  ["talk show","talk"],["sport","sport"],["short film","short"]
+ ],
+ "tvmaze": {"Action":"action","Adventure":"adventure","Anime":"anime","Children":"kids","Comedy":"comedy","Crime":"crime","DIY":"reality","Drama":"drama","Espionage":"thriller","Family":"family","Fantasy":"fantasy","Food":"reality","History":"history","Horror":"horror","Legal":"drama","Medical":"drama","Music":"music","Mystery":"mystery","Nature":"documentary","Romance":"romance","Science-Fiction":"scifi","Sports":"sport","Supernatural":"fantasy","Thriller":"thriller","Travel":"documentary","War":"war","Western":"western"},
+ "animedb": {"action":"action","adventure":"adventure","comedy":"comedy","drama":"drama","fantasy":"fantasy","horror":"horror","mystery":"mystery","romance":"romance","science fiction":"scifi","sci-fi":"scifi","sports":"sport","thriller":"thriller","music":"music","historical":"history","military":"war","mecha":"scifi","psychological":"thriller","slice of life":"drama","martial arts":"martial_arts","super power":"superhero","kids":"kids"},
+ "_note": "keywords are matched in order against Wikidata P136 English labels (lower-case substring); first hits win, all hits set bits"
+}

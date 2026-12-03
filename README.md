@@ -7,11 +7,24 @@ that syncs between every device.
 **Install in Kodi:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
 > 8.0.1: YouTube player fills the frame and follows our controls; Korean / Chinese / Japanese / anime series rows; AI subtitles from text tracks; Kodi 3D rating badges.
 
-Install from zip file > `repository.telenova-9.0.2.zip`, then install **TeleNova Wizard** from the repository.
+Install from zip file > `repository.telenova-9.4.0.zip`, then install **TeleNova Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html) · inside the app: the **?** button next to
 every title.
 
+## What is new in V9.4
+
+- **Open global catalogue** - an index of hundreds of thousands of movies, series and anime (Hebrew / English / Russian
+  names, years, genres, countries, languages, episode counts) built only from open, licensed data: Wikidata (CC0),
+  TVmaze (CC BY-SA), anime-offline-database (ODbL) and Internet Archive (public domain / Creative Commons items only),
+  plus the exact TMDB title counts from TMDB's public daily exports (numbers only). Browse with filters that show exact
+  counts, infinite scroll and he/en/ru search (niqqud and ё aware). Synopses come from TMDB with your key, otherwise
+  from Wikipedia / TVmaze, always with the source named. The index is built by `src/tools/catalog/` and published by a
+  GitHub Actions workflow in the separate `TeleNova-catalog` repository (daily light run, weekly full run).
+- **System data** (Settings > System data; Kodi: Settings and system) - the real live numbers: titles, episodes, live
+  channels, radio, sources, add-ons, extensions, providers and tools. Unknown numbers show "—" with the reason. Tap a
+  number to see the items by category.
+- **Credits and licences** screen. This product uses the TMDB API but is not endorsed or certified by TMDB.
 ## What is new in V9.0
 
 - **Sleep watch ("I fell asleep watching")** - a watch or band that broadcasts live heart rate over standard Bluetooth
@@ -84,11 +97,11 @@ in their own window with a built-in player, so every site update reaches them wi
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 9.0.2 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 9.0.2 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 9.0.2 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 9.4.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 9.4.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 9.4.0 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 9.0.2 | This repository |
+| `repository.telenova` | 9.4.0 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive every update.
 

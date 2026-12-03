@@ -143,6 +143,9 @@ Router action (in `default.py` `router`): `'help_topic': lambda: helpv8.show(p.g
 | add-on settings, `sys_menu` | `settings` |
 | `speedtest`, `status.py show_dialog` | `status` |
 | `favs`, `history`, `watchlist` | `lists` |
+| `catindex` (Open catalogue, 9.4) | `catalog` |
+| `sysstats` (System stats, 9.4) | `stats` |
+| `sysstats` credits viewer (9.4) | `credits` |
 | "TeleNova in Kodi" (about the add-on) | `kodi` |
 | `help_trouble`, any error dialog with a "help" choice | `troubleshooting` |
 | privacy notes (history clear, cache clear) | `privacy` |

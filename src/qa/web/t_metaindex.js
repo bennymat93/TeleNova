@@ -1,0 +1,159 @@
+// V9.4 web/metaindex.js (the open metadata index client): run with node.
+//   node src/qa/web/t_metaindex.js
+// A small index is built here in memory in the SCHEMA.md format (16-byte records, ids / names / search files), then:
+// decoding, filters + facet part skipping, a resumable cursor in rank order, exact count(), search in he (niqqud,
+// final letters) / ru (ё) / en, image URLs per imgKind (never a TMDB path), and the ES2019 guard on the new files.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const WEB = path.join(__dirname, '..', '..', '..', 'web');
+const MI = require(path.join(WEB, 'metaindex.js'));
+let n = 0, bad = 0;
+function ok(c, what) { n++; if (!c) { bad++; console.log('FAIL ' + what); } }
+function eq(a, b, what) { try { assert.deepStrictEqual(a, b); ok(true, what); } catch (e) { ok(false, what + ' -> ' + JSON.stringify(a)); } }
+
+// ---- normalisation
+eq(MI.norm('הַמַּטְרִיקְס'), ['המטריקס'], 'he: niqqud dropped');
+eq(MI.norm('שלום עולם'), ['שלומ', 'עולמ'], 'he: final letters to regular');
+eq(MI.norm('Ёлки'), ['елки'], 'ru: ё -> е, lower case');
+eq(MI.norm('Amélie: (2001)'), ['amelie', '2001'], 'accents and punctuation');
+eq(MI.norm('A b cd'), ['cd'], 'tokens of 2+ characters only');
+eq(MI.keyOf('matrix'), '006d00610074', 'key: hex of the first 3 code points');
+eq(MI.keyOf('ab'), '00610062_', 'key: 2-char tokens');
+const vec = path.join(__dirname, '..', 'catalog', 'norm_vectors.json');
+if (fs.existsSync(vec)) {
+  const V = JSON.parse(fs.readFileSync(vec, 'utf8'));
+  (Array.isArray(V) ? V : V.vectors || []).forEach((v) => { const i = v.in, o = v.tokens; eq(MI.norm(i), o, 'shared vector ' + JSON.stringify(i)); });
+}
+
+// ---- a fixture index (2 parts x 4 records, partSize 4)
+const dict = {genre: ['action', 'comedy', 'drama'], country: ['US', 'IL', 'RU'], lang: ['en', 'he', 'ru']};
+const T = [   // type, year, genres bits, country idx+1, country2, lang+1, flags, imgKind, ids, names {he,en,ru,o}
+  [1, 1999, 1, 1, 0, 1, 4 | 8 | 16, 1, ['wQ83495', 603, 'tt0133093', 0, 0, '', 'מטריקס', ''], {he: 'הַמַּטְרִיקְס', en: 'The Matrix', ru: 'Матрица', o: 'The Matrix'}],
+  [2, 2008, 4, 1, 0, 1, 4, 2, ['t169', 0, 'tt0903747', 169, 0, '', '', '/uploads/images/medium_portrait/0/2400.jpg'], {he: '', en: 'Breaking Bad', ru: 'Во все тяжкие', o: 'Breaking Bad'}],
+  [1, 2014, 2 | 4, 2, 1, 2, 1, 0, ['wQ1', 0, '', 0, 0, '', '', ''], {he: 'גט', en: 'Gett', ru: '', o: 'גט'}],
+  [3, 1998, 1, 0, 0, 0, 4, 3, ['n5', 0, '', 0, 1, '', '', 'https://cdn.myanimelist.net/images/anime/4/19644.jpg'], {he: '', en: 'Cowboy Bebop', ru: 'Ковбой Бибоп', o: 'カウボーイビバップ'}],
+  [4, 1922, 0, 0, 0, 0, 4, 4, ['iNosferatu', 0, '', 0, 0, 'nosferatu', '', ''], {he: '', en: 'Nosferatu', ru: 'Носферату', o: 'Nosferatu'}],
+  [1, 2003, 1, 1, 0, 1, 4 | 8 | 16, 1, ['wQ2', 604, 'tt0234215', 0, 0, '', '', ''], {he: 'מטריקס רילודד', en: 'The Matrix Reloaded', ru: 'Матрица: Перезагрузка', o: 'The Matrix Reloaded'}],
+  [2, 2019, 4, 3, 0, 3, 2, 0, ['wQ3', 0, '', 0, 0, '', '', ''], {he: '', en: 'Ёлки series', ru: 'Ёлки', o: 'Ёлки'}],
+  [1, 2016, 2, 2, 0, 2, 1, 0, ['wQ4', 0, '', 0, 0, '', '', ''], {he: 'שלום עולם', en: 'Hello World', ru: '', o: 'שלום עולם'}],
+];
+const PS = 4, parts = 2;
+const files = {};
+const toks = new Map();
+for (let p = 0; p < parts; p++) {
+  const buf = new ArrayBuffer(PS * 16), v = new DataView(buf), ids = [], names = {he: [], en: [], ru: [], o: []};
+  for (let i = 0; i < PS; i++) {
+    const r = T[p * PS + i], o = i * 16;
+    v.setUint8(o, r[0]); v.setUint8(o + 1, r[1] ? r[1] - 1870 : 0); v.setUint32(o + 2, r[2], true); v.setUint16(o + 6, r[3], true); v.setUint16(o + 8, r[4], true);
+    v.setUint16(o + 10, r[5], true); v.setUint8(o + 12, r[6]); v.setUint8(o + 13, r[7]); v.setUint16(o + 14, 0, true);
+    ids.push(r[8]);
+    for (const l of ['he', 'en', 'ru', 'o']) { names[l].push(r[9][l]); MI.norm(r[9][l]).forEach((tk) => { if (!toks.has(tk)) toks.set(tk, new Set()); toks.get(tk).add(p * PS + i); }); }
+  }
+  files['core/' + MI.pad(p) + '.bin'] = buf;
+  files['ids/' + MI.pad(p) + '.json'] = ids;
+  for (const l of ['he', 'en', 'ru', 'o']) files['names/' + l + '/' + MI.pad(p) + '.json'] = names[l];
+}
+for (const [tk, rs] of toks) {
+  const k = MI.keyOf(tk), f = files['search/' + k + '.json'] = files['search/' + k + '.json'] || {t: [], r: []};
+  f.t.push(tk); f.r.push(Array.from(rs).sort((a, b) => a - b));
+}
+const open = {m: 0, s: 0, a: 0, p: 0};
+T.forEach((r) => { open[{1: 'm', 2: 's', 3: 'a', 4: 'p'}[r[0]]]++; });
+files['manifest.json'] = {schema: 1, build: '2026-12-06T04:12:00Z', partSize: PS, parts, total: T.length, dict, counts: {open},
+  facetParts: {g: {}, c: {IL: [0, 1], RU: [1], US: [0, 1]}, l: {}, d: {}}, search: {keyLen: 3, cap: 3000}};
+let fetched = [];
+const io = {json: async (u) => { fetched.push(u); const k = u.replace('mem://', ''); if (!(k in files)) throw new Error('404 ' + k); return JSON.parse(JSON.stringify(files[k])); },
+  bin: async (u) => { fetched.push(u); return files[u.replace('mem://', '')]; }};
+const IX = MI.makeIndex(io, () => 'mem://');
+
+(async () => {
+  // decoding
+  const d0 = MI.decode(files['core/p000.bin'], 0);
+  eq([d0.type, d0.year, d0.genres, d0.country, d0.lang, d0.flags, d0.imgKind], [1, 1999, 1, 1, 1, 28, 1], 'record round-trip');
+  eq(MI.decode(files['core/p001.bin'], 0).year, 1922, 'year offset 1870');
+  // filters
+  const man = await IX.manifest();
+  ok(MI.compile({g: 'nope'}, man) === null, 'unknown genre -> no match');
+  eq(MI.partsFor({c: 'RU'}, man), [1], 'facetParts skip a part');
+  eq(MI.partsFor({g: 'action'}, man), [0, 1], 'no facet list -> every part');
+  const all = async (f) => { const c = IX.cursor(f, 'en'), out = []; while (!c.done) (await c.next(3)).forEach((r) => out.push(r)); return out; };
+  eq((await all({})).map((r) => r.r), [0, 1, 2, 3, 4, 5, 6, 7], 'cursor: every rank, in order, in pages of 3');
+  eq((await all({type: 'm'})).map((r) => r.name), ['The Matrix', 'Gett', 'The Matrix Reloaded', 'Hello World'], 'type filter');
+  eq((await all({c: 'IL'})).map((r) => r.key), ['wQ1', 'wQ4'], 'country filter (primary or second)');
+  eq((await all({c: 'US'})).map((r) => r.key), ['wQ83495', 't169', 'wQ1', 'wQ2'], 'second country counts too');
+  eq((await all({g: 'drama', d: '2010'})).map((r) => r.key), ['wQ1', 'wQ3'], 'genre + decade combine');
+  eq((await all({he: '1'})).map((r) => r.key), ['wQ1', 'wQ4'], 'hasHe flag');
+  eq((await all({y: '1922'})).map((r) => r.type), [4], 'exact year');
+  // exact counts
+  for (const f of [{}, {type: 'm'}, {type: 's'}, {c: 'IL'}, {g: 'action'}, {g: 'drama', d: '2010'}, {l: 'ru'}, {he: '1'}]) eq(await IX.count(f), (await all(f)).length, 'count() is exact ' + JSON.stringify(f));
+  eq(await IX.count({type: 'a'}), open.a, 'count(type) = manifest counts.open');
+  // search
+  const s = async (q, l) => (await IX.search(q, l || 'en')).map((r) => r.key);
+  eq(await s('המטריקס', 'he'), ['wQ83495'], 'he search');
+  eq(await s('הַמַּטְרִיקְס', 'he'), ['wQ83495'], 'he search with niqqud');
+  eq(await s('matrix'), ['wQ83495', 'wQ2'], 'en search, prefix rank order');
+  eq(await s('матрица'), ['wQ83495', 'wQ2'], 'ru search');
+  eq(await s('елки'), ['wQ3'], 'ru: е finds ё');
+  eq(await s('שלום עולם'), ['wQ4'], 'he: final letters, two tokens intersect');
+  eq(await s('matrix reloaded'), ['wQ2'], 'two tokens intersect');
+  eq(await s('reload'), ['wQ2'], 'token prefix');
+  eq(await s('zz'), [], 'no hit');
+  eq((await IX.search('матрица', 'ru'))[0].name, 'Матрица', 'names in the UI language');
+  eq((await IX.search('gett', 'ru'))[0].name, 'Gett', 'fallback to en when the language has no name');
+  // images: never a TMDB path
+  const rows = await all({});
+  eq(rows.map((r) => r.img), ['https://images.metahub.space/poster/medium/tt0133093/img', 'https://static.tvmaze.com/uploads/images/medium_portrait/0/2400.jpg', '',
+    'https://cdn.myanimelist.net/images/anime/4/19644.jpg', 'https://archive.org/services/img/nosferatu', 'https://images.metahub.space/poster/medium/tt0234215/img', '', ''], 'image per imgKind');
+  ok(!rows.some((r) => /themoviedb|tmdb\.org|\/t\/p\//.test(r.img)), 'no TMDB image in the index');
+  eq(rows[0].ids, {tmdb: 603, imdb: 'tt0133093', tvmaze: 0, anilist: 0, ia: '', hewiki: 'מטריקס', wd: 'Q83495'}, 'ids');
+  // one fetch per file (the part promises are shared)
+  fetched = [];
+  await Promise.all([IX.part(0, 'en'), IX.part(0, 'en')]);
+  eq(fetched.length, 0, 'parts already fetched are not fetched again');
+  // the builder's own fixture (src/qa/web/fixtures/catalog/v1, B1), when it is there: counts and search agree
+  const FX = path.join(__dirname, 'fixtures', 'catalog', 'v1');
+  if (fs.existsSync(path.join(FX, 'manifest.json'))) {
+    const fio = {json: async (u) => JSON.parse(fs.readFileSync(path.join(FX, u.replace('fx://', '')), 'utf8')),
+      bin: async (u) => { const b = fs.readFileSync(path.join(FX, u.replace('fx://', ''))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }};
+    const FIX = MI.makeIndex(fio, () => 'fx://');
+    const fm = await FIX.manifest();
+    const cAll = FIX.cursor({}, 'en'), every = [];
+    while (!cAll.done) (await cAll.next(500)).forEach((r) => every.push(r));
+    eq(every.length, fm.total, 'fixture: every record reached');
+    for (const [k, ty] of [['m', 1], ['s', 2], ['a', 3], ['p', 4]]) eq(every.filter((r) => r.type === ty).length, fm.counts.open[k], 'fixture: counts.open.' + k);
+    eq(every.filter((r) => r.rec.flags & 1).length, fm.counts.open.withHe, 'fixture: withHe');
+    for (const g of Object.keys(fm.counts.byGenre || {}).slice(0, 5)) eq(await FIX.count({g}), fm.counts.byGenre[g], 'fixture: count genre ' + g);
+    for (const c of Object.keys(fm.counts.byCountry || {}).slice(0, 5)) {
+      const i = fm.dict.country.indexOf(c) + 1;
+      eq(every.filter((r) => r.rec.country === i || r.rec.country2 === i).length, fm.counts.byCountry[c], 'fixture: byCountry ' + c);
+    }
+    const named = every.filter((r) => r.name && MI.norm(r.name).length).slice(0, 8);
+    for (const r of named) ok((await FIX.search(r.name, 'en', 3000)).some((x) => x.r === r.r), 'fixture: search finds ' + r.name);
+    ok(!every.some((r) => /\/t\/p\/|themoviedb/.test(r.img)), 'fixture: no TMDB image');
+  }
+  // ES2019 guard on the V9.4 web files
+  for (const f of ['metaindex.js', 'stats.js']) {
+    const src = fs.readFileSync(path.join(WEB, f), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/'(?:[^'\\\n]|\\.)*'/g, "''");
+    ok(!/\?\.(?!\d)/.test(src), f + ': no ?.');
+    ok(!/\?\?/.test(src), f + ': no ??');
+    ok(!/allSettled|\b\d+n\b/.test(src), f + ': no allSettled / BigInt');
+  }
+  // the browser side loads in a stub shell and registers the page and the search provider
+  {
+    const vm = require('vm');
+    const reg = {}, pages = {};
+    const TN = {esc: String, t: (k) => k, i18n: {add() {}}, registerPage(k, f) { pages[k] = f; }, registerProvider(nm, impl) { reg[nm] = impl; }, settings: {get: (k, d) => d},
+      lang: () => 'he', hasTmdbKey: () => false, fetchT: async () => { throw new Error('no network in tests'); }};
+    const ctx = {TN, console, URLSearchParams, Intl, DataView, ArrayBuffer, Promise};
+    ctx.self = ctx;
+    try { vm.runInNewContext(fs.readFileSync(path.join(WEB, 'metaindex.js'), 'utf8'), ctx); ok(true, 'metaindex.js loads in a shell'); } catch (e) { ok(false, 'metaindex.js loads in a shell: ' + e.message); }
+    ok(typeof pages.browse === 'function', 'page #/browse registered');
+    ok(reg.metaindex && reg.metaindex.kinds.indexOf('search') >= 0 && typeof reg.metaindex.search === 'function', 'search provider registered');
+    eq(reg.metaindex ? (await reg.metaindex.search('matrix')).length : -1, 0, 'offline search -> [] (never throws into the hub)');
+    eq(reg.metaindex.base(), MI.BASE, 'default base URL');
+  }
+  console.log(bad ? `t_metaindex: ${bad} of ${n} FAILED` : `t_metaindex: ${n} checks OK`);
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.log('FAIL ' + (e && e.stack)); process.exit(1); });

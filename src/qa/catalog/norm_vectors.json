@@ -1,0 +1,151 @@
+[
+ {
+  "in": "המטריקס",
+  "norm": "המטריקס",
+  "tokens": [
+   "המטריקס"
+  ]
+ },
+ {
+  "in": "הַמַּטְרִיקְס",
+  "norm": "המטריקס",
+  "tokens": [
+   "המטריקס"
+  ]
+ },
+ {
+  "in": "שָׁלוֹם",
+  "norm": "שלומ",
+  "tokens": [
+   "שלומ"
+  ]
+ },
+ {
+  "in": "מלך האריות",
+  "norm": "מלכ האריות",
+  "tokens": [
+   "מלכ",
+   "האריות"
+  ]
+ },
+ {
+  "in": "ארץ",
+  "norm": "ארצ",
+  "tokens": [
+   "ארצ"
+  ]
+ },
+ {
+  "in": "Матрица",
+  "norm": "матрица",
+  "tokens": [
+   "матрица"
+  ]
+ },
+ {
+  "in": "Ёлки",
+  "norm": "елки",
+  "tokens": [
+   "елки"
+  ]
+ },
+ {
+  "in": "ЁЛКИ!",
+  "norm": "елки ",
+  "tokens": [
+   "елки"
+  ]
+ },
+ {
+  "in": "The Matrix (1999)",
+  "norm": "the matrix  1999 ",
+  "tokens": [
+   "the",
+   "matrix",
+   "1999"
+  ]
+ },
+ {
+  "in": "Amélie",
+  "norm": "amelie",
+  "tokens": [
+   "amelie"
+  ]
+ },
+ {
+  "in": "Pokémon: Mewtwo",
+  "norm": "pokemon  mewtwo",
+  "tokens": [
+   "pokemon",
+   "mewtwo"
+  ]
+ },
+ {
+  "in": "Spider-Man: No Way Home",
+  "norm": "spider man  no way home",
+  "tokens": [
+   "spider",
+   "man",
+   "no",
+   "way",
+   "home"
+  ]
+ },
+ {
+  "in": "ﬁve ½",
+  "norm": "five 1 2",
+  "tokens": [
+   "five"
+  ]
+ },
+ {
+  "in": "I",
+  "norm": "i",
+  "tokens": []
+ },
+ {
+  "in": "Ödön & Co.",
+  "norm": "odon   co ",
+  "tokens": [
+   "odon",
+   "co"
+  ]
+ },
+ {
+  "in": "千と千尋の神隠し",
+  "norm": "千と千尋の神隠し",
+  "tokens": [
+   "千と千尋の神隠し"
+  ]
+ },
+ {
+  "in": "Léon: The Professional",
+  "norm": "leon  the professional",
+  "tokens": [
+   "leon",
+   "the",
+   "professional"
+  ]
+ },
+ {
+  "in": "קפה, תה וסוכר",
+  "norm": "קפה  תה וסוכר",
+  "tokens": [
+   "קפה",
+   "תה",
+   "וסוכר"
+  ]
+ },
+ {
+  "in": "WALL·E",
+  "norm": "wall e",
+  "tokens": [
+   "wall"
+  ]
+ },
+ {
+  "in": "",
+  "norm": "",
+  "tokens": []
+ }
+]

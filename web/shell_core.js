@@ -80,7 +80,8 @@
   // where "back" leads from a page, and which bar item it lights up
   const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
                   services: 'menu', backup: 'menu', gdrive: 'backup', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
-                  about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings'};
+                  about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings',
+                  browse: 'movies', stats: 'settings'};
   function parentOf(key, arg) {
     key = String(key || '');
     if (!key) return '';

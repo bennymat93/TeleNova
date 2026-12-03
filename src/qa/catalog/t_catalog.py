@@ -1,0 +1,192 @@
+# -*- coding: utf-8 -*-
+"""Unit tests for the open-catalogue builder (offline). Run: python src/qa/catalog/t_catalog.py"""
+import gzip
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+TOOLS = os.path.join(ROOT, 'src', 'tools', 'catalog')
+sys.path.insert(0, TOOLS)
+
+import build  # noqa: E402
+import merge  # noqa: E402
+import pack  # noqa: E402
+import tmdb_exports  # noqa: E402
+import wikidata  # noqa: E402
+from util import norm, tokens  # noqa: E402
+
+FIX = os.path.join(ROOT, 'src', 'qa', 'web', 'fixtures', 'catalog', 'v1')
+BT = '2026-12-01T00:00:00Z'
+
+
+def tree_hash(d):
+    h = hashlib.sha256()
+    for root, dirs, files in sorted(os.walk(d)):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(root, f)
+            h.update(os.path.relpath(p, d).replace('\\', '/').encode())
+            with open(p, 'rb') as fh:
+                b = fh.read()
+            h.update(b if f.endswith('.bin') else b.replace(b'\r\n', b'\n'))   # git autocrlf safe
+    return h.hexdigest()
+
+
+class T(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.a = os.path.join(cls.tmp, 'a')
+        cls.b = os.path.join(cls.tmp, 'b')
+        cls.man = build.main(['--fixture', '--out', cls.a, '--build-time', BT, '--part-size', '600'])
+        build.main(['--fixture', '--out', cls.b, '--build-time', BT, '--part-size', '600'])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_norm_vectors(self):
+        for v in json.load(io.open(os.path.join(HERE, 'norm_vectors.json'), encoding='utf-8')):
+            self.assertEqual(norm(v['in']), v['norm'], v['in'])
+            self.assertEqual(tokens(v['in']), v['tokens'], v['in'])
+
+    def test_deterministic(self):
+        self.assertEqual(tree_hash(self.a), tree_hash(self.b))
+
+    def test_committed_fixture_is_current(self):
+        self.assertEqual(tree_hash(self.a), tree_hash(FIX), 'rebuild: build.py --fixture --out ' + FIX +
+                         ' --build-time ' + BT + ' --part-size 600')
+
+    def test_counts_equal_records(self):
+        m = self.man
+        recs = []
+        for p in range(m['parts']):
+            recs += pack.read_core(os.path.join(self.a, 'core', 'p%03d.bin' % p))
+        self.assertEqual(len(recs), m['total'])
+        o = m['counts']['open']
+        for i, k in enumerate('msap'):
+            self.assertEqual(o[k], sum(1 for r in recs if r[0] == i + 1), k)
+        self.assertEqual(o['withHe'], sum(1 for r in recs if r[6] & 1))
+        self.assertEqual(o['withRu'], sum(1 for r in recs if r[6] & 2))
+        self.assertEqual(o['withImg'], sum(1 for r in recs if r[6] & 4))
+        self.assertEqual(o['withTmdb'], sum(1 for r in recs if r[6] & 8))
+        g = m['dict']['genre']
+        for i, code in enumerate(g):
+            self.assertEqual(m['counts']['byGenre'].get(code, 0), sum(1 for r in recs if r[2] >> i & 1), code)
+        c = m['dict']['country']
+        for cc, n in m['counts']['byCountry'].items():
+            ix = c.index(cc) + 1
+            self.assertEqual(n, sum((r[3] == ix) + (r[4] == ix) for r in recs), cc)
+        # facetParts: every part holding a value is listed, and none other
+        ps = m['partSize']
+        for cc, parts in m['facetParts']['c'].items():
+            ix = c.index(cc) + 1
+            real = sorted(set(j // ps for j, r in enumerate(recs) if ix in (r[3], r[4])))
+            self.assertEqual(parts, real)
+        names = []
+        for p in range(m['parts']):
+            names += json.load(io.open(os.path.join(self.a, 'names', 'he', 'p%03d.json' % p), encoding='utf-8'))
+        self.assertEqual(len(names), m['total'])
+        self.assertEqual(o['withHe'], sum(1 for x in names if x))
+
+    def test_no_tmdb_content(self):
+        for root, _, files in os.walk(self.a):
+            for f in files:
+                if f.endswith('.json') and f != 'manifest.json':
+                    t = io.open(os.path.join(root, f), encoding='utf-8').read()
+                    for bad in ('poster_path', '/t/p/', 'overview', 'image.tmdb.org', 'backdrop'):
+                        self.assertNotIn(bad, t, f)
+        mt = self.man['tmdb']
+        self.assertTrue(all(isinstance(v, (int, bool)) or k == 'date' for k, v in mt.items()))
+
+    def test_adult_excluded(self):
+        allnames = ''
+        for root, _, files in os.walk(os.path.join(self.a, 'names')):
+            for f in files:
+                allnames += io.open(os.path.join(root, f), encoding='utf-8').read()
+        self.assertNotIn('Adult thing', allnames)
+        self.assertNotIn('"Bad"', allnames)
+
+    def test_struct_roundtrip(self):
+        self.assertEqual(pack.REC.size, 16)
+        b = pack.REC.pack(3, 129, 0x80000001, 65535, 2, 7, 63, 4, 0)
+        self.assertEqual(pack.REC.unpack(b), (3, 129, 0x80000001, 65535, 2, 7, 63, 4, 0))
+
+    def test_search_files(self):
+        q = tokens(u'הַמַּטְרִיקְס')[0]   # niqqud variant
+        k = pack.skey(q)
+        d = json.load(io.open(os.path.join(self.a, 'search', k + '.json'), encoding='utf-8'))
+        r = d['r'][d['t'].index(q)]
+        ids = json.load(io.open(os.path.join(self.a, 'ids', 'p000.json'), encoding='utf-8'))
+        self.assertEqual(ids[r[0]][0], 'wQ83495')
+        d2 = json.load(io.open(os.path.join(self.a, 'search', pack.skey(u'матрица') + '.json'), encoding='utf-8'))
+        self.assertEqual(d2['r'][d2['t'].index(u'матрица')], r)
+        for f in os.listdir(os.path.join(self.a, 'search')):
+            d = json.load(io.open(os.path.join(self.a, 'search', f), encoding='utf-8'))
+            self.assertEqual(d['t'], sorted(d['t']))
+            for lst in d['r']:
+                self.assertEqual(lst, sorted(lst))
+                self.assertLessEqual(len(lst), 3000)
+
+    def test_wikidata_split_on_timeout(self):
+        import re
+        import urllib.parse
+        calls = []
+
+        def fake(url, data=None, **kw):
+            q = urllib.parse.parse_qs(data.decode())['query'][0]
+            calls.append(q)
+            if 'VALUES ?item' in q:                                  # detail batch
+                items = re.findall(r'wd:(Q\d+)', q.split('VALUES ?item')[1].split('}')[0])
+                b = [{'item': {'value': 'http://www.wikidata.org/entity/' + x}, 'en': {'value': 'T ' + x},
+                      'genres': {'value': 'drama film'}} for x in items]
+                if items and items[0] == 'Q5':
+                    b[0]['adult'] = {'value': 'http://www.wikidata.org/entity/Q185529'}
+                return json.dumps({'results': {'bindings': b}}).encode()
+            if '"2000-01-01T' in q and '"2001-01-01T' in q:        # whole year -> WDQS timeout
+                raise urllib.error.HTTPError(url, 500, 'x', None, None)
+            return json.dumps({'results': {'bindings': [{'item': {'value': 'http://www.wikidata.org/entity/Q%d' % len(calls)},
+                                                          'date': {'value': '2000-05-01T00:00:00Z'},
+                                                          'klass': {'value': 'http://www.wikidata.org/entity/Q11424'}}]}}).encode()
+        rows = wikidata.fetch_range('m', '2000-01-01', '2001-01-01', fetch=fake, pause=0)
+        self.assertEqual(len(rows), 12)                              # split into 12 months, one item each
+        self.assertEqual(rows[0]['year'], 2000)
+        titles, st = merge.merge(rows, [], [], [])
+        self.assertEqual(len(titles) + st['adultDropped'], 12)
+
+    def test_size_budget(self):
+        self.assertLess(sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(self.a) for f in fs), pack.BUDGET_WARN)
+
+    def test_tmdb_export_counter(self):
+        raw = b'{"id":1,"adult":false}\n{"id":2,"adult":true}\n{"id":3}\n{"id": 4, "adult": true}\n\n'
+        self.assertEqual(tmdb_exports.count_stream(io.BytesIO(gzip.compress(raw))), 2)
+
+        def opener(url):
+            if '12_03_2026' in url:
+                raise urllib.error.HTTPError(url, 403, 'no', None, None)
+            return io.BytesIO(gzip.compress(raw))
+        import datetime
+        out = tmdb_exports.run(datetime.date(2026, 12, 3), opener=opener)
+        self.assertEqual(out['date'], '2026-12-02')
+        self.assertEqual(out['movie'], 2)
+        self.assertEqual(set(out), {'date', 'adultExcluded', 'movie', 'tv', 'person', 'collection', 'network', 'company', 'keyword'})
+
+    def test_py38_syntax(self):
+        import ast
+        for f in os.listdir(TOOLS):
+            if f.endswith('.py'):
+                src = io.open(os.path.join(TOOLS, f), encoding='utf-8').read()
+                ast.parse(src, f, feature_version=(3, 8))
+                self.assertNotIn(':=', src.replace("':='", ''), f)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=1)

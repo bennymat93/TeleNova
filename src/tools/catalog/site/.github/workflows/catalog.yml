@@ -1,0 +1,74 @@
+name: catalog
+on:
+  schedule:
+    - cron: '0 3 * * 0'      # weekly full build, Sunday 03:00 UTC
+    - cron: '30 9 * * *'     # daily light build after TMDB exports (~08:00 UTC)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: full | light
+        default: full
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'    # code is 3.8-compatible; 3.8 is not offered on ubuntu-24.04
+      - name: Restore source cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: catalog-cache-${{ github.run_id }}
+          restore-keys: catalog-cache-
+      - name: Pick mode
+        id: mode
+        run: |
+          M="${{ github.event.inputs.mode }}"
+          if [ -z "$M" ]; then
+            if [ "${{ github.event.schedule }}" = "0 3 * * 0" ]; then M=full; else M=light; fi
+          fi
+          if [ "$M" = light ] && [ ! -f .cache/wd_all.json ]; then M=full; fi
+          if [ "$M" = full ]; then
+            # Wikidata is the slow source (WDQS rate limits): refresh recent years every week and every other
+            # chunk once it is 4 weeks old, so one run stays well inside the 6 h job limit.
+            Y=$(date -u +%Y)
+            for f in .cache/wd/wd_*.json; do
+              [ -e "$f" ] || continue
+              last=$(basename "$f" .json | awk -F_ '{print $NF}')
+              if [ "$last" -ge $((Y-2)) ] || [ -n "$(find "$f" -mtime +27)" ]; then rm -f "$f"; fi
+            done
+            rm -rf .cache/anime .cache/ia .cache/tvm
+          fi
+          echo "mode=$M" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: python tools/build.py --${{ steps.mode.outputs.mode }} --out public/v1 --cache .cache
+      - name: Site files
+        run: cp index.html README.md LICENSES.md public/ && touch public/.nojekyll
+      - name: Save source cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: catalog-cache-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeleNova open catalogue</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 16px;background:#fff;color:#111}
+@media(prefers-color-scheme:dark){body{background:#111;color:#eee}a{color:#8cf}}</style>
+<h1>TeleNova open catalogue</h1><p id="s">Loading…</p>
+<p><a href="v1/manifest.json">manifest.json</a> · <a href="LICENSES.md">Licences</a></p>
+<script>fetch('v1/manifest.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(m){var o=m.counts.open;
+document.getElementById('s').textContent=m.total.toLocaleString()+' titles ('+o.m.toLocaleString()+' movies, '+o.s.toLocaleString()+' series, '+o.a.toLocaleString()+' anime, '+o.p.toLocaleString()+' public-domain films) - built '+m.build})</script>

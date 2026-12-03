@@ -2005,7 +2005,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.0.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.4.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2499,9 +2499,10 @@ function syncPanel(group) {
 }
 const saved = () => toast(N('core_saved'), {kind: 'ok', ms: 2000});
 function setCfg(k, v) { cfg[k] = v; put('cfg', cfg); applyCfg(); emit('settings', k); syncPoke('cfg', k); saved(); }
-const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'app'];   // 7.0.3 M: 'sources' = My sources (mysources.js)
+const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'stats', 'app'];   // V9.4: 'stats' = System stats (stats.js)   // 7.0.3 M: 'sources' = My sources (mysources.js)
 // 7.0.3 M: the tab label until i18n.js carries set_sources
-const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מקורות שלי', en: 'My sources', ru: 'Мои источники'})[cfg.lang] || 'My sources' : N('set_' + k));
+const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מקורות שלי', en: 'My sources', ru: 'Мои источники'})[cfg.lang] || 'My sources'
+  : k === 'stats' ? ({he: 'נתוני המערכת', en: 'System stats', ru: 'Статистика'})[cfg.lang] || 'System stats' : N('set_' + k));
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
@@ -2515,6 +2516,12 @@ function pageSettings(arg) {
   const list = (title) => { const h = document.createElement('h2'); h.textContent = title; const l = document.createElement('div'); l.className = 'setlist'; group.append(h, l); return l; };
   const note = (text) => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; group.append(p); };
   // 7.0.3 M: My sources - the one place to add / check / remove a source (single-tool rule)
+  // V9.4: System stats - exact catalogue (snapshot) and live counts, each opens a categorised list; credits below
+  if (tab === 'stats') {
+    provider('stats').then((M) => { if (M && M.settingsPanel && group.isConnected) return M.settingsPanel(group); note(N('core_load_fail')); })
+      .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
+    return;
+  }
   if (tab === 'sources') {
     provider('mysources').then((M) => { if (M && M.settingsPanel && group.isConnected) return M.settingsPanel(group); note(N('core_load_fail')); })
       .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
@@ -2612,6 +2619,11 @@ function pageSettings(arg) {
     l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
+    // V9.4: credits and licences (TMDB notice and logo, open-data licences) - stats.js draws them
+    const ch = document.createElement('h2');
+    ch.textContent = ({he: 'קרדיטים ורישיונות', en: 'Credits and licences', ru: 'Авторы и лицензии'})[cfg.lang] || 'Credits and licences';
+    group.append(ch);
+    provider('stats').then((M) => { if (M && M.credits && group.isConnected) M.credits(group); }).catch(() => {});
   }
 }
 
@@ -2788,6 +2800,8 @@ const MODULES = {
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
+  metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova-catalog/v1)
+  stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3081,6 +3095,7 @@ const TN = Object.freeze({
   version: WEB_VERSION,
   // registry
   registerPage, registerProvider, providers, provider, providerOn,
+  modules: () => JSON.parse(JSON.stringify(MODULES)),   // V9.4: a copy of the module registry (System stats)
   setProviderOn(name, onOff) { const off = new Set(cfg.providers_off || []); if (onOff) off.delete(name); else off.add(name); cfg.providers_off = [...off]; put('cfg', cfg); emit('providers', null); },
   load: loadModule,
   addTitleAction(fn) { HOOKS.title.push(fn); },

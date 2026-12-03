@@ -23,7 +23,8 @@
         "aisearch.image",
         "aisearch.actor",
         "aisearch.describe",
-        "aisearch.social"
+        "aisearch.social",
+        "catalog"
       ]
     },
     {
@@ -70,7 +71,9 @@
         "backup",
         "settings",
         "status",
-        "lists"
+        "lists",
+        "stats",
+        "credits"
       ]
     },
     {
@@ -1927,6 +1930,121 @@
         "privacy"
       ],
       "kodi": "Kodi: Settings > Sleep (off by default) and the 'Fell asleep' folder; Kodi listens to a sensor hub by its code."
+    },
+    "catalog": {
+      "title": "Open catalogue",
+      "summary": "Browse and search hundreds of thousands of movies, series and anime from open sources - even without a TMDB key.",
+      "steps": [
+        "Movies or Series > Open catalogue, or the search screen > Open catalogue.",
+        "Pick a type, genre, country, language, decade or year - filters combine.",
+        "Scroll - more results load by themselves. At the top: the exact number of results.",
+        "Tap a title for details: synopsis, episodes and cast, and Find sources."
+      ],
+      "options": [
+        [
+          "Open index / TMDB",
+          "With a TMDB key you can switch to browsing all of TMDB."
+        ],
+        [
+          "Translate",
+          "When there is no synopsis in your language - an auto-translation, labelled as such."
+        ]
+      ],
+      "tips": [
+        "Search finds Hebrew, English and Russian names, even with vowel marks."
+      ],
+      "limits": [
+        "The index is rebuilt weekly; the numbers are exact as of the build time."
+      ],
+      "trouble": [
+        [
+          "The catalogue does not load",
+          "Check the connection; if the index is still being built, try later."
+        ],
+        [
+          "No poster",
+          "Some titles have no open image; with a TMDB key the card is upgraded."
+        ]
+      ],
+      "related": [
+        "search",
+        "stats",
+        "credits"
+      ],
+      "kodi": "Kodi: Open catalogue in the main menu."
+    },
+    "stats": {
+      "title": "System stats",
+      "summary": "The exact numbers of what the app holds: movies, series, episodes, channels, radio, sources, extensions and tools.",
+      "steps": [
+        "Settings > System stats.",
+        "Tap a number to open a window with every item by category.",
+        "In the window: category chips with exact counts and a filter box."
+      ],
+      "options": [
+        [
+          "Catalogue (snapshot)",
+          "Exact as of the build time shown on the row."
+        ],
+        [
+          "On this device (live)",
+          "Computed now and updated when something changes."
+        ],
+        [
+          "Refresh",
+          "Loads the catalogue numbers again."
+        ]
+      ],
+      "tips": [
+        "\"—\" means it cannot be known right now (offline, no key) - never a guess."
+      ],
+      "limits": [
+        "The episode count is partial until every series was scanned (shown as a percentage)."
+      ],
+      "trouble": [
+        [
+          "A number shows —",
+          "Go online or tap Refresh."
+        ]
+      ],
+      "related": [
+        "catalog",
+        "credits",
+        "status"
+      ],
+      "kodi": "Kodi: System stats in the main menu."
+    },
+    "credits": {
+      "title": "Credits and licences",
+      "summary": "Where the data comes from and under which licence: TMDB, Wikidata, Wikipedia, TVmaze, anime-offline-database, the Internet Archive and more.",
+      "steps": [
+        "Settings > App, or at the bottom of System stats.",
+        "Every source with a link and its licence."
+      ],
+      "options": [
+        [
+          "TMDB",
+          "This product uses the TMDB API but is not endorsed or certified by TMDB."
+        ]
+      ],
+      "tips": [
+        "Synopses from Wikipedia and TVmaze are credited next to the text."
+      ],
+      "limits": [
+        "TMDB data is not part of the open index - it loads with your own key only."
+      ],
+      "trouble": [
+        [
+          "No logo",
+          "The logo loads from the app; reload the page."
+        ]
+      ],
+      "related": [
+        "catalog",
+        "stats",
+        "privacy"
+      ],
+      "kodi": "Kodi: System stats > Credits."
     }
   }
 }

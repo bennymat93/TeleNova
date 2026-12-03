@@ -35,11 +35,11 @@
   // ------------------------------------------------------------ pure: V8 topics
   // every topic, in tree order; data/help/<lang>.json must hold exactly these (t_help.js checks it)
   const TOPIC_IDS = ['home', 'install', 'devices', 'themes', 'help',
-    'search', 'aisearch', 'aisearch.image', 'aisearch.actor', 'aisearch.describe', 'aisearch.social',
+    'search', 'aisearch', 'aisearch.image', 'aisearch.actor', 'aisearch.describe', 'aisearch.social', 'catalog',
     'title', 'links', 'links.status', 'realdebrid', 'torrents', 'player', 'player.toolbar', 'player.keys', 'player.skipintro',
     'subs', 'subs.ai', 'subs.language', 'subs.sync', 'continue', 'sleep',
     'livetv', 'radio', 'telegram', 'youtube', 'mysources', 'mysources.score',
-    'accounts', 'transfer', 'sync', 'users', 'backup', 'settings', 'status', 'lists',
+    'accounts', 'transfer', 'sync', 'users', 'backup', 'settings', 'status', 'lists', 'stats', 'credits',
     'kodi', 'troubleshooting', 'privacy'];
   const ID_RE = /^[a-z][a-z0-9]*(\.[a-z0-9]+)*$/;
   const PARTS = ['summary', 'steps', 'options', 'tips', 'limits', 'trouble', 'kodi'];

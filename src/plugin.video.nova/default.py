@@ -67,6 +67,16 @@ def _ais():                                     # 7.0.3 A: AI search (lazy)
     return aisearch
 
 
+def _catm():                                    # V9.4: open catalogue (lazy)
+    from resources.lib import catmenu
+    return catmenu
+
+
+def _sst():                                     # V9.4: System data (lazy)
+    from resources.lib import sysstats_kodi
+    return sysstats_kodi
+
+
 def _mysrc():                                   # 7.0.3 M: My sources (lazy)
     from resources.lib import mysources
     return mysources
@@ -229,6 +239,9 @@ def root():
     folder(T('series'), url(a='media_root', m='tv'), icon('series'), plot=T('d_series'))
     folder(T('tv'), url(a='tv_root'), icon('tv'), plot=T('d_tv'))
     folder(T('radio'), url(a='radio_root'), icon('radio'), plot=T('d_radio'))
+    folder(_t(u'קטלוג פתוח', 'Open catalogue', u'Открытый каталог'), url(a='cat_root'), icon('genres'),   # V9.4
+           plot=_t(u"מאות אלפי סרטים וסדרות לפי ז'אנר, מדינה, שפה ושנה", 'Hundreds of thousands of films and series by genre, country, language and year',
+                   u'Сотни тысяч фильмов и сериалов по жанру, стране, языку и году'))
     if providers.telegram_on():                 # 1.7.0: the Telegram engine's own menus (Chiko Media, my channels, login)
         folder(providers.s('tg_menu'), 'plugin://plugin.video.telescope/',
                'special://home/addons/plugin.video.telescope/resources/icon.png', plot=T('d_tg_menu'))
@@ -296,6 +309,9 @@ def sys_menu():
     folder('%s: %s' % (_t('סוג מכשיר', 'Device type', 'Тип устройства'), profiles.label(profiles.current(), ui_lang())),
            url(a='profile_pick'), 'DefaultAddonProgram.png', plot=T('d_profile_pick'))
     folder(status.s('title'), url(a='status'), 'DefaultAddonService.png', plot=T('d_status'))
+    folder(_t(u'נתוני המערכת', 'System data', u'Данные системы'), url(a='stats'), 'DefaultAddonProgram.png',   # V9.4
+           plot=_t(u'מספרים מדויקים: קטלוג, ערוצים, רדיו, מקורות, תוספים', 'Exact numbers: catalogue, channels, radio, sources, add-ons',
+                   u'Точные числа: каталог, каналы, радио, источники, дополнения'))
     folder(sysupdate.s('title'), url(a='sysreport'), 'DefaultAddonsUpdates.png', plot=sysupdate.s('running'))
     end(cache=False, title=_t(*SYS_TITLE))
 
@@ -1099,6 +1115,15 @@ def router(p):
         'help_topic': lambda: help_topic(p.get('t', 'home')),                       # v8: '?' in every BN menu / dialog
         'skip_now': lambda: skip_now(),                                              # 4יג: Skip intro / Next episode
         'theme_pick': lambda: theme_pick(),                                          # v8 (4יא): colour themes
+        # V9.4: open catalogue + System data
+        'cat_root': lambda: _catm().root(HANDLE, url, folder, end),
+        'cat_facet': lambda: _catm().facet(HANDLE, url, folder, end, p.get('k', 'genre')),
+        'cat_list': lambda: _catm().listing(HANDLE, url, end, p.get('f', '{}'), p.get('start', 0)),
+        'cat_search': lambda: _catm().search(HANDLE, url, end, p.get('q', '')),
+        'cat_item': lambda: _catm().item(p.get('r', 0)),
+        'stats': lambda: (_sst().cats(HANDLE, url, folder, end, ui_lang(), p['k'], p.get('c')) if p.get('k')
+                          else _sst().menu(HANDLE, url, folder, end, ui_lang())),
+        'stats_credits': lambda: _sst().credits(ui_lang()),
     }
     if a == 'list':
         m, path = p.pop('m'), p.pop('path')
@@ -1115,7 +1140,7 @@ def router(p):
 ACTIONS = {'xfer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
-           'help_topic', 'skip_now', 'theme_pick'}
+           'help_topic', 'skip_now', 'theme_pick', 'cat_item', 'stats_credits'}
 
 
 def help_topic(topic):

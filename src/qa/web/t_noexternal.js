@@ -30,6 +30,9 @@ const ALLOW = {
     [/gd_console/, 'the setup page of the viewer\'s own Google key'],
   ],
   'gdrive_cb.js': [['*', 'the return page of the Google sign-in (no playback)']],
+  // V9.4: attribution links the data licences require (TMDB notice, CC BY-SA / ODbL credits) - information pages, not players
+  'metaindex.js': [[/mi_from/, 'the credit link of a synopsis (Wikipedia / TVmaze / AniList / Internet Archive licence page)']],
+  'stats.js': [[/c\.href/, 'Credits and licences: each data source and its licence page']],
   'services.js': [
     [/\/\^https:\/\.test\(href\)/, 'linkBtn: the setup pages of the services\' keys'],
   ],
