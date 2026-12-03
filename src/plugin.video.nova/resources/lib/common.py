@@ -389,6 +389,70 @@ def save(name, data):
                 pass
 
 
+_MIME = {'mp4': 'video/mp4', 'm4v': 'video/mp4', 'mkv': 'video/x-matroska', 'webm': 'video/webm', 'avi': 'video/x-msvideo',
+         'ts': 'video/mp2t', 'mov': 'video/quicktime', 'm3u8': 'application/vnd.apple.mpegurl', 'mpd': 'application/dash+xml'}
+
+
+def no_lookup(li, name):
+    """7.0.2 (K5): a played ListItem skips Kodi's HEAD/GET content lookup; mime from the file name when known"""
+    import re as _re
+    m = _re.search(r'\.([a-z0-9]{2,4})(?:$|[?#|])', (name or '').lower())
+    mime = _MIME.get(m.group(1)) if m else None
+    try:
+        if mime:
+            li.setMimeType(mime)
+        li.setContentLookup(False)
+    except Exception:
+        pass
+    return li
+
+
+def update(name, fn, default):
+    """7.0.2 (harmony F): read-modify-write under a lock file, so two Kodi processes (plugin + service) never save
+    over each other's change. fn(data) returns the new data (or None = changed in place). Lock: O_EXCL file, waits
+    up to 2 s, a lock older than 10 s is stale and taken over. Returns the saved data."""
+    lock = _path(name + '.lock')
+    end, got = time.time() + 2.0, False
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            got = True
+            break
+        except OSError:
+            try:
+                if time.time() - os.path.getmtime(lock) > 10:
+                    # rename-then-remove: only one process can rename the stale lock away, so a second process
+                    # that saw the same old mtime can never delete a fresh lock another process just created
+                    grave = '%s.stale.%d.%d' % (lock, os.getpid(), int(time.time() * 1000))
+                    os.rename(lock, grave)
+                    if time.time() - os.path.getmtime(grave) > 10:
+                        os.remove(grave)
+                        continue
+                    try:                        # we grabbed a FRESH lock (raced): put it back if the name is free
+                        os.rename(grave, lock)
+                    except OSError:
+                        os.remove(grave)
+                    continue
+            except OSError:
+                pass
+            if time.time() > end:
+                break                           # never block the UI: save without the lock (as before 7.0.2)
+            time.sleep(0.05)
+    try:
+        data = load(name, default)
+        out = fn(data)
+        if out is None:
+            out = data
+        save(name, out)
+        return out
+    finally:
+        if got:
+            try:
+                os.remove(lock)
+            except OSError:
+                pass
+
+
 def flag(key, value=None):
     """one-time answers (device type, app offer) in firstrun.json, written at once. Kodi's add-on settings were
     not always flushed to disk on Android when the app was closed, so the questions came back on every start."""

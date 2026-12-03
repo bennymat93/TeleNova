@@ -1,0 +1,33 @@
+{
+  "_about": "7.0.2 link-filter eval corpus. Each case is a recorded probe answer (final host, path, real size, promised size, type) with a human label: good = a real film/episode that plays, bad = a stand-in, error page or removed file. p2 cases run through rdv.p2Verdict, ph cases through sources.placeholderWhy. Synthetic hosts (.test) and recorded shapes only; no tokens.",
+  "p2": [
+    {"id": "rd-direct-film", "label": "good", "p": {"finalHost": "x7.download.real-debrid.com", "path": "/d/ABC/Dune.2021.2160p.mkv", "size": 18e9, "promised": 18e9, "type": "video/x-matroska"}},
+    {"id": "rd-force-download", "label": "good", "p": {"finalHost": "x2.download.real-debrid.com", "path": "/d/X/Film.mp4", "size": 2e9, "promised": 2.1e9, "type": "application/force-download"}},
+    {"id": "rd-pack-size-title", "label": "good", "p": {"finalHost": "x1.download.real-debrid.com", "path": "/d/E/Show.S02E03.mkv", "size": 1.4e9, "promised": 52e9, "type": "video/x-matroska"}},
+    {"id": "rd-word-in-name-wait", "label": "good", "p": {"finalHost": "x3.download.real-debrid.com", "path": "/d/W/Waiting.for.Godot.1977.mkv", "size": 1.1e9, "promised": 1.1e9}},
+    {"id": "rd-word-error", "label": "good", "p": {"finalHost": "x3.download.real-debrid.com", "path": "/d/W/Fatal.Error.2019.mp4", "size": 9e8, "promised": 9e8}},
+    {"id": "stremthru-proxy", "label": "good", "p": {"finalHost": "stremthru.test", "path": "/v0/proxy/Film.mkv", "size": 4e9, "promised": 4e9, "type": "video/x-matroska"}},
+    {"id": "mediaflow-proxy", "label": "good", "p": {"finalHost": "mediaflow.test", "path": "/proxy/stream/Ep.mkv", "size": 7e8, "promised": 7.5e8}},
+    {"id": "cors-opaque", "label": "good", "p": {"opaque": true}},
+    {"id": "short-film-small", "label": "good", "p": {"finalHost": "x4.download.real-debrid.com", "path": "/d/S/Short.Film.2018.mp4", "size": 4e7, "promised": 4e7}},
+    {"id": "unknown-size", "label": "good", "p": {"finalHost": "x5.download.real-debrid.com", "path": "/d/U/Movie.mkv", "size": 0, "promised": 0}},
+    {"id": "tio-infringement", "label": "bad", "p": {"finalHost": "torrentio.strem.fun", "path": "/videos/failed_infringement_v2.mp4", "size": 1.6e6, "promised": 3e9, "type": "video/mp4"}},
+    {"id": "tio-downloading", "label": "bad", "p": {"finalHost": "torrentio.strem.fun", "path": "/videos/downloading_v2.mp4", "size": 1.2e6, "promised": 3e9, "type": "video/mp4"}},
+    {"id": "tio-failed-download", "label": "bad", "p": {"finalHost": "torrentio.strem.fun", "path": "/videos/failed_download_v2.mp4", "size": 1.2e6, "promised": 3e9}},
+    {"id": "tio-failed-opening", "label": "bad", "p": {"finalHost": "torrentio.strem.fun", "path": "/videos/failed_opening_v2.mp4", "size": 1.1e6, "promised": 2e9}},
+    {"id": "addon-videos-path", "label": "bad", "p": {"finalHost": "comet.test", "path": "/static/videos/not_cached.mp4", "size": 3e6, "promised": 2e9}},
+    {"id": "html-error", "label": "bad", "p": {"finalHost": "addon.test", "path": "/resolve/x", "size": 4000, "promised": 2e9, "type": "text/html; charset=utf-8"}},
+    {"id": "json-error", "label": "bad", "p": {"finalHost": "addon.test", "path": "/resolve/y", "size": 200, "promised": 2e9, "type": "application/json"}},
+    {"id": "tiny-offhost", "label": "bad", "p": {"finalHost": "addon.test", "path": "/stream/abc.mp4", "size": 5e6, "promised": 3e9}},
+    {"id": "tiny-on-rd", "label": "bad", "p": {"finalHost": "x9.download.real-debrid.com", "path": "/d/T/x.mp4", "size": 8e6, "promised": 4e9}}
+  ],
+  "ph": [
+    {"id": "tio-placeholder", "label": "bad", "o": {"url": "https://torrentio.strem.fun/resolve/realdebrid/K/h/null/0/a.mkv", "final": "https://torrentio.strem.fun/videos/failed_infringement_v2.mp4", "size": 1500000, "want": 3000000000}},
+    {"id": "videos-same-host-redirect", "label": "bad", "o": {"url": "https://addon.test/r/1", "final": "https://addon.test/videos/x.mp4", "size": 2000000, "want": 2000000000}},
+    {"id": "word-waiting-film", "label": "good", "o": {"url": "https://cdn.test/videos/waiting.for.godot.mp4", "final": "https://cdn.test/videos/waiting.for.godot.mp4", "size": 900000000, "want": 900000000}},
+    {"id": "word-terror-film", "label": "good", "o": {"url": "https://cdn.test/videos/terror.2020.mp4", "final": "https://cdn.test/videos/terror.2020.mp4", "size": 900000000, "want": 900000000}},
+    {"id": "word-limitless-film", "label": "good", "o": {"url": "https://cdn.test/videos/limitless.2011.mkv", "final": "https://cdn.test/videos/limitless.2011.mkv", "size": 1200000000, "want": 1200000000}},
+    {"id": "rd-pack-episode", "label": "good", "o": {"url": "https://x.download.real-debrid.com/d/e.mkv", "final": "https://x.download.real-debrid.com/d/e.mkv", "size": 1400000000, "want": 52000000000}},
+    {"id": "dmca-path", "label": "bad", "o": {"url": "https://addon.test/r/2", "final": "https://other.test/dmca_notice.mp4", "size": 1000000, "want": 0}}
+  ]
+}

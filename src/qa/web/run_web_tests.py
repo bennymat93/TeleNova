@@ -131,7 +131,9 @@ def main():
                      # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end
                      't_subengine', 't_audiofetch', 't_airesolve', 't_preroll', 't_tmlib', 't_aikeys', 't_ai_e2e',
                      # 7.1: start within 5 s, Transfer & Sync, Users owner lock, and the cross-impact checks between them
-                     't_faststart', 't_transfer', 't_users_acl', 't_cross701'):
+                     't_faststart', 't_scout', 't_transfer', 't_users_acl', 't_cross701',
+                     # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
+                     't_rdv', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

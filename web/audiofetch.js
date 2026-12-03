@@ -206,7 +206,10 @@
       } catch (e) { return 60; }
     };
     const tg = /\/tgstream\//.test(String(src || ''));
-    return {ahead, slots: () => { const a = ahead(); return a >= 30 ? (tg ? 2 : 3) : 1; }};
+    // 7.0.2 (harmony 5): 0 while the picture rebuffers (under 5 s ahead, playing) and the subtitles are well ahead
+    // (lead > 20 s): the AI reader never competes with a starving player
+    const rebuf = () => { try { return !!video && !video.paused && !video.ended && (video.readyState < 3 || ahead() < 5); } catch (e) { return false; } };
+    return {ahead, slots: (lead) => { const a = ahead(); if (a < 5 && rebuf() && (lead == null || lead > 20)) return 0; return a >= 30 ? (tg ? 2 : 3) : 1; }};
   }
   // C3: what goes up - the original AAC / MP3 as it is (Opus re-encode not implemented: no Ogg muxer yet)
   const pack = (chunk) => ({mime: chunk.mime, bytes: chunk.bytes});

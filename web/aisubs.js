@@ -232,6 +232,10 @@
         const b = base(c);
         if (b[0] < s && b[1] > s - 0.05) { b[1] = Math.max(b[0] + 0.6, s - 0.05); c.endTime = Math.max(c.startTime + 0.01, b[1] + off); }
       }
+      // 7.0.2 harmony E: one cue writer (subs.js S.out = TN.subsOut) when the page has it
+      let O = null;
+      try { const f = (G.TN && typeof G.TN.subsOut === 'function') ? G.TN.subsOut : (G.TNSubs && typeof G.TNSubs.out === 'function') ? G.TNSubs.out : null; O = f ? f(track) : null; } catch (e3) { O = null; }
+      if (O) { if (O.put(s, e, t) && !keep) cache.cue(s, e, t); return; }
       try {
         const C = G.VTTCue || G.TextTrackCue;
         const qs = Math.max(0, s + off), q = new C(qs, Math.max(qs + 0.01, e + off), t);

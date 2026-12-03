@@ -9,6 +9,7 @@ import xbmcgui
 from resources.lib.common import monitor
 import xbmcplugin
 
+from resources.lib.common import update as _cupdate
 from resources.lib.common import (T, tmdb, art, load, save, now_str, MEDIA, log, IMG, ui_lang, plain_of, gold_item)
 
 
@@ -775,16 +776,17 @@ def favs(kind=None):
 
 
 def fav_add(kind, id, label, extra=''):
-    data = load('favourites.json', [])
-    if not any(f['kind'] == kind and str(f['id']) == str(id) for f in data):
-        data.insert(0, {'kind': kind, 'id': id, 'label': label, 'extra': extra, 'added': now_str()})
-        save('favourites.json', data)
+    def add(data):              # 7.0.2: under common.update's lock (service / sync may write at the same time)
+        if not any(f['kind'] == kind and str(f['id']) == str(id) for f in data):
+            data.insert(0, {'kind': kind, 'id': id, 'label': label, 'extra': extra, 'added': now_str()})
+        return data
+    _cupdate('favourites.json', add, [])
     xbmcgui.Dialog().notification('TeleNova', T('fav_added'), icon('favourites'), 2500)
 
 
 def fav_rm(kind, id):
-    data = [f for f in load('favourites.json', []) if not (f['kind'] == kind and str(f['id']) == str(id))]
-    save('favourites.json', data)
+    _cupdate('favourites.json',
+             lambda data: [f for f in data if not (f['kind'] == kind and str(f['id']) == str(id))], [])
     _gd().remember_removed(kind, id)          # stays removed on the other devices after a Google Drive sync
     refresh()
 
@@ -850,7 +852,7 @@ def router(p):
         'episodes': lambda: episodes(p['id'], p['s']),
         'kukhnya': kukhnya,
         'history': history,
-        'history_clear': lambda: (save('history.json', []), _users().mark(_users()._root(), 'history_cleared'), refresh()),
+        'history_clear': lambda: (_cupdate('history.json', lambda d: [], []), _users().mark(_users()._root(), 'history_cleared'), refresh()),
         'users': lambda: (category(_users().s('title')), _users().menu(HANDLE, url)),                      # 4.1.0
         'pair_send': lambda: __import__('resources.lib.pairui', fromlist=['x']).send(),        # 4.2
         'pair_receive': lambda: __import__('resources.lib.pairui', fromlist=['x']).receive(),

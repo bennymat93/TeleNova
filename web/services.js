@@ -54,7 +54,8 @@
   };
   // 6.6.3: a pasted key often carries junk from the copy (phone line wraps, zero-width / no-break spaces, quotes,
   // a "x-api-key:" / "Bearer" label) - clean it before checking and saving
-  function cleanKey(v) {
+  // 7.0.2: shell_core.js owns it (ShellCore.cleanKey); this copy is the fallback when the core is not on the page
+  const cleanKey = (typeof self !== 'undefined' && self.ShellCore && self.ShellCore.cleanKey) || function cleanKey(v) {
     let s = String(v || '').replace(/[\s\u00a0\u200b-\u200f\u2028\u2029\u2060\ufeff]+/g, '');
     s = s.replace(/^(?:x-api-key:|x-goog-api-key:|apikey:|key[:=]|bearer)/i, '');
     s = s.replace(/^["'`\u201c\u201d\u2018\u2019<]+|["'`\u201c\u201d\u2018\u2019>]+$/g, '');

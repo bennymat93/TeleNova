@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-7.0.1.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-7.0.2.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,23 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 7.0.1 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 7.0.1 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.1 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 7.0.2 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 7.0.2 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.2 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 7.0.1 | This repository |
+| `repository.telenova` | 7.0.2 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 7.0.2 (2026-12-03) - Real-Debrid link verifier, subtitle sync, faster fail-over
+
+- **Real-Debrid link verifier** (web, new `web/rdv.js`): Real-Debrid rows are checked against Real-Debrid's own API; removed (copyright / virus), gone or stand-in files are hidden with a reason. Background checks only read your account list and never add a torrent, so they never start a Real-Debrid download; only your click may add one, and a torrent we added that is not ready is deleted at once. Unchecked Real-Debrid rows are never auto-played.
+- **Link filter**: stand-in words match whole words only (no more hiding "Wait Until Dark"), Telegram busy / flood errors no longer count against a link, labelled evaluation set in CI (0 good links hidden, 0 bad links shown on the corpus).
+- **Subtitle sync**: earlier / later buttons (0.1 / 0.5 s) and reset in the subtitles and AI panels, saved per title; automatic sync of found subtitles from 3 short Gemini speech samples (offset + 23.976/25 fps drift).
+- **Faster fail-over**: a first link that never answers now switches in about 1.7 s (was 36 s); a failing AI no longer holds the film for 15 s.
+- **Shared plumbing**: one network scheduler (playback first), one Telegram line and flood timer, one timer manager, quota-aware storage; transfer quota errors roll back with Undo.
+- **Kodi**: Real-Debrid error codes read first (copyright removals remembered 30 days), file locks for favourites / history / Drive sync, no content lookup on direct plays.
+- Not checked live with a real Real-Debrid account, real Gemini or on a TV; see `src/HANDOFF.md`.
 
 ## TeleNova 7.0.1 (2026-12-03) - Transfer & Sync, a lock for users, faster starts
 

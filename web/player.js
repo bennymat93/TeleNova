@@ -264,7 +264,7 @@
       pl_fit_cover: 'מילוי המסך', pl_autonext: 'נגן את הפרק הבא אוטומטית', pl_track: 'רצועה %s',
       pl_audio_none: 'הדפדפן לא מציג את רצועות השמע של הקובץ הזה. כדי לבחור שפה פתחו אותו בנגן אחר.', pl_audio_one: 'בקובץ הזה רצועת שמע אחת.',
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
-      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס',
+      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב',
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
       pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
@@ -292,7 +292,7 @@
       pl_fit_cover: 'Fill the screen', pl_autonext: 'Play the next episode automatically', pl_track: 'Track %s',
       pl_audio_none: 'This browser does not show the sound tracks of this file. To choose a language, open it in another player.', pl_audio_one: 'This file has one sound track.',
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
-      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset',
+      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed',
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
       pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
@@ -320,7 +320,7 @@
       pl_fit_cover: 'Заполнить экран', pl_autonext: 'Включать следующую серию автоматически', pl_track: 'Дорожка %s',
       pl_audio_none: 'Браузер не показывает звуковые дорожки этого файла. Чтобы выбрать язык, откройте его в другом плеере.', pl_audio_one: 'В этом файле одна звуковая дорожка.',
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
-      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс',
+      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен',
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
       pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
@@ -484,11 +484,14 @@
     if (s.panelOpen && s.panelOpen()) { s.closePanel(); try { history.pushState({tnPlayer: s.id}, ''); } catch (e) { /* no history */ } return; }
     end(true);
   });
+  // 7.0.2 fix: the network scheduler / TN.every({whilePlaying}) learn the play state (MODULES.md: player.js calls it)
+  function netPlay(st) { try { if (TN.net && typeof TN.net.setPlaying === 'function') TN.net.setPlaying(st); } catch (e) { /* no scheduler */ } }
   // closes the player. keepState: the history entry of the player is not taken back (the caller reuses or already left it)
   function end(keepState) {
     const s = session;
     if (!s) return false;
     session = null;
+    netPlay('closed');
     const mine = ourState(s);
     try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration); } catch (e) { /* no position */ }
     (s.cleanup || []).slice().reverse().forEach((f) => { try { f(); } catch (e) { /* the rest still runs */ } });
@@ -1921,6 +1924,16 @@
     }
     function stBegin() {
       const C = stc();
+      // 7.0.2 (harmony 1): the very first play could come before startctl.js arrived - wait for it up to 300 ms and
+      // begin then (only while this link is still starting: no frame yet, same link)
+      if (!C && !s.stLate && o.links && !s.live) {
+        s.stLate = true;
+        const gen0 = s.linkGen, late = stBegin;          // the same start, deferred (startLink stays the only caller)
+        let p = null;
+        try { p = TN.load ? TN.load('startctl') : TN.loadScript ? TN.loadScript('startctl.js') : null; } catch (e) { p = null; }
+        if (p && p.then) Promise.race([p, new Promise((r) => setTimeout(r, 300))]).then(() => { if (alive() && s.linkGen === gen0 && !s.started && stc()) late(); }, () => {});
+        return;
+      }
       if (s.stc || s.stDone || !C || !o.links || s.live) return;
       let bw = 0, bwT = 0, rtt = 0, dl = 0;
       try { bw = Number(TN.get('net_bw', 0)) || 0; bwT = Number(TN.get('net_bw_t', 0)) || 0; } catch (e) { bw = 0; }
@@ -2074,7 +2087,11 @@
     // (an embedded player never fires 'canplay': a seek while paused would leave the spinner on)
     on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; });
     on(v, 'canplay', () => { if (alive()) spin.hidden = true; });
-    on(v, 'playing', () => { s.netWait = false; });   // 6.1.5
+    on(v, 'playing', () => { s.netWait = false; if (alive()) netPlay('playing'); });   // 6.1.5
+    on(v, 'waiting', () => { if (alive()) netPlay('waiting'); });
+    on(v, 'stalled', () => { if (alive() && !v.paused) netPlay('stalled'); });
+    on(v, 'pause', () => { if (alive()) netPlay('pause'); });
+    on(v, 'ended', () => { if (alive()) netPlay('pause'); });
     on(v, 'error', () => {
       if (!alive() || s.hls || !v.error) return;
       if (s.embed) { embedFail(); return; }           // the embedded player gave up (a removed video, embedding refused)
@@ -2294,7 +2311,7 @@
       s.subSel = {kind: 'off'}; s.lastPick = null; s.subPrev = null;
       s.aiAgain = b === 'ai';
       s.subsInit = false;
-      if (s.panelKind === 'subs') redraw();
+      if (s.panelKind === 'subs' || s.panelKind === 'ai') redraw();
     }
     async function initSubs() {
       if (s.subsInit) return;
@@ -2410,6 +2427,40 @@
       S.attach(v, String(vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || '', ref: x});
       return true;
     }
+    // 7.0.2: automatic sync of a found / loaded subtitle (subs.js S.autoSync; a subtitle inside the file is the
+    // browser's own track, not ours: no auto-sync and no nudge row for it - not supported yet): 2-3 short Gemini ASR samples, their
+    // speech starts against the cue starts -> offset + drift, applied silently with a note in the panel; cached per
+    // title; re-checked every 10 min while playing. Only with a Gemini key, never for AI lines, never for live.
+    function autoSyncFor(x) {
+      if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; }
+      const A = G.TNAI;
+      if (!S || typeof S.autoSync !== 'function' || !A || typeof A.asr !== 'function' || s.live || isAiEntry(x)) return;
+      try { if (!(A.keys && A.keys().gemini)) return; } catch (e) { return; }
+      const cx = aiCtx(0);
+      let reader = null;
+      const heard = async (a, b, signal) => {
+        let audio = null;
+        if (cx.ytUrl) audio = {fileUri: cx.ytUrl, from: a, to: b, start: a, mime: 'video/*'};
+        else {
+          const AF = G.TNAudioFetch;
+          if (!AF || typeof AF.open !== 'function') return null;
+          if (!reader) reader = await AF.open(cx);
+          if (!reader || reader.how === 'none' || typeof reader.read !== 'function') return null;
+          audio = await reader.read(a, b, signal);
+        }
+        if (!audio || (!audio.bytes && !audio.fileUri)) return null;
+        const r = await A.asr(audio, {title: o.title || '', signal, timeout: 60000});
+        const E = G.TNSubEngine, fix = E && E._clipTimes && audio.fileUri ? E._clipTimes : null;
+        const cs = fix ? fix(r.cues || [], a, b) : (r.cues || []);
+        const base = audio.start != null ? audio.start : a;
+        return cs.map((c) => ({s: c.s + base, e: c.e + base}));
+      };
+      const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (s.embed && s.embed.duration ? Number(s.embed.duration()) || 0 : 0);
+      s.autoSync = S.autoSync(v, {asr: heard, dur, points: 3, len: 60, recheck: 600000,
+        t: (sy) => t('pl_autosync', (sy.offset > 0 ? '+' : '') + sy.offset.toFixed(1)) + (sy.rate !== 1 ? ' · ' + t('pl_autosync_fps') : '')});
+      s.autoSync.done.then(() => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); }, () => {});
+      s.cleanup.push(() => { if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; } });
+    }
     async function pickSub(x) {
       const sv = await subsSvc();
       if (!sv || !alive()) return;
@@ -2440,6 +2491,7 @@
         if (s.embed && s.embed.ccOn) embedCc(false);     // the service's own captions do not stay under ours
         s.lastPick = x; s.subSel = {kind: kindOf(x), ref: x}; s.subsBusy = ''; say(''); flash(t('pl_subs_on', x.label || ''));
         forgetSeries();
+        autoSyncFor(x);
       } catch (e) {
         if (!alive()) return;
         if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }
@@ -2632,7 +2684,7 @@
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
-        quality: aiPreset(), hold: {maxMs: PRE_MS}, playing: () => !v.paused && !(s.pre && s.pre.active())};
+        quality: aiPreset(), hold: {maxMs: PRE_MS}, playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
     }
     // 7.0 (live check): a bare link (no title key) still gets a stable cache id, so its second play starts from the
     // cache; only a hash of origin + path - never the query (signed links carry tokens), never a blob:/data: link
@@ -2803,9 +2855,17 @@
       s.pre = pr; pr.begin(); pr.request();
       if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
       preShow();
-      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; pr.tick(); prePaint(); }, 250);
+      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (preOutage()) { pr.go('error'); return; } pr.tick(); prePaint(); }, 250);
       s.cleanup.push(() => clearInterval(s.preT));
       return true;
+    }
+    // 7.0.2 (live check): the engine already reports an outage (3 units in a row failed: quota, no key, server) or
+    // the error phase -> the film starts now instead of waiting out the 15 s cap; the AI keeps retrying behind it
+    function preOutage() {
+      try {
+        const E = ENG(), st = E && typeof E.state === 'function' ? E.state() : null;
+        return !!(st && !st.ready && (st.phase === 'error' || (st.err && st.err.code)));
+      } catch (e) { return false; }
     }
     // 7.0 (live check): the first play() came before airesolve.js / subengine.js had loaded -> no pre-roll, but the
     // viewer's "AI on" still holds: the engine starts at the current position as soon as the scripts are in (once)
@@ -2883,7 +2943,10 @@
       st.querySelector('.pl-aibar i').style.width = pct + '%';
       const m = st.querySelector('.pl-aimodel'), model = p.model || a.model || '';
       m.textContent = model && look !== 'off' ? t('pl_ai_model', model) : ''; m.hidden = !m.textContent;
-      const line = st.querySelector('.pl-aistat2'), txt = s.engOn ? String(p.status || p.text || '') : (S && S.aiState && look !== 'off' ? aiText(S.aiState(v)) : '');
+      // 7.0.2 (live check): an engine outage (quota, no key, server) is said on the status line, not only in the log
+      let eErr = null;
+      try { const E = s.engOn ? ENG() : null, es = E && typeof E.state === 'function' ? E.state() : null; eErr = es && es.err && es.err.text ? es.err : null; } catch (e) { eErr = null; }
+      const line = st.querySelector('.pl-aistat2'), txt = s.engOn ? (eErr ? t('pl_ai_fail', eErr.text) : String(p.status || p.text || '')) : (S && S.aiState && look !== 'off' ? aiText(S.aiState(v)) : '');
       line.textContent = txt; line.hidden = !txt;
     }
     async function searchSubs() {
@@ -2896,9 +2959,22 @@
       s.subsBusy = '';
       if (alive() && s.panelKind === 'subs') redraw();
     }
+    // 7.0.2: one compact sync row (earlier/later 0.1/0.5 s, value, reset) for the subtitles AND the AI panel;
+    // the offset is saved per title by subs.js (subs_offsets); a silent auto-sync shows its note under it
+    function syncLine() {
+      const wrap = el('div', 'pl-syncbox'), line = el('div', 'pl-line pl-prowset pl-sync');
+      line.append(el('b', '', t('pl_offset')));
+      const off = S.offset(v);
+      line.append(chip('−0.5', null, () => nudgeSub(-0.5), t('pl_earlier') + ' 0.5'), chip('−0.1', null, () => nudgeSub(-0.1), t('pl_earlier') + ' 0.1'));
+      line.append(el('span', 'pl-val', t('pl_offset_val', (off > 0 ? '+' : '') + off.toFixed(1))), chip('+0.1', null, () => nudgeSub(0.1), t('pl_later') + ' 0.1'), chip('+0.5', null, () => nudgeSub(0.5), t('pl_later') + ' 0.5'), chip(t('pl_reset'), null, () => nudgeSub(0)));
+      wrap.append(line);
+      const note = S.syncNote ? S.syncNote(v) : null;
+      if (note) { const p = el('p', 'pl-pmsg pl-syncnote', note); p.dir = 'auto'; wrap.append(p); }
+      return wrap;
+    }
     function nudgeSub(d) {
       if (!S || !S.current(v)) { flash(t('pl_subs_off')); return; }
-      const o2 = S.setOffset(v, d === 0 ? 0 : S.offset(v) + d);
+      const o2 = d === 0 && S.resetSync ? S.resetSync(v) : S.setOffset(v, d === 0 ? 0 : S.offset(v) + d);   // 7.0.2 fix: Reset clears the drift too
       flash(t('pl_offset') + ' ' + t('pl_offset_val', (o2 > 0 ? '+' : '') + o2.toFixed(1)));
       if (s.panelKind === 'subs') redraw();
     }
@@ -2966,15 +3042,7 @@
           try { const x = await S.fromFile(f); s.extra.push(x); pickSub(x); } catch (e) { flash(t('pl_subs_failed', String((e && e.message) || '').slice(0, 60))); }
         });
         body.append(fileIn, prow(t('pl_subs_file'), null, () => fileIn.click(), 'pl-act'));
-        if (curS) {
-          const line = el('div', 'pl-line pl-prowset');
-          line.append(el('b', '', t('pl_offset')));
-          const off = S.offset(v);
-          line.append(chip('−0.5', null, () => nudgeSub(-0.5), t('pl_earlier') + ' 0.5'), chip('−0.1', null, () => nudgeSub(-0.1), t('pl_earlier') + ' 0.1'));
-          const val = el('span', 'pl-val', t('pl_offset_val', (off > 0 ? '+' : '') + off.toFixed(1)));
-          line.append(val, chip('+0.1', null, () => nudgeSub(0.1), t('pl_later') + ' 0.1'), chip('+0.5', null, () => nudgeSub(0.5), t('pl_later') + ' 0.5'), chip(t('pl_reset'), null, () => nudgeSub(0)));
-          body.append(line);
-        }
+        if (curS) body.append(syncLine());
         if (S.styleOptions) {
           body.append(heading(t('pl_look')));
           const so = S.styleOptions(), st = S.style();
@@ -3095,6 +3163,7 @@
         eb.append(acts); body.append(st, eb);
       } else body.append(st);
       body.append(prow(t('pl_ai_onoff'), aiIsOn(), () => aiToggle(), 'pl-sw'));
+      if (S && S.current && S.current(v)) body.append(syncLine());
       const lb = prow(t('pl_ai_lang'), null, () => { s.langKind = 'dst'; openPanel('ailang'); }, 'pl-act pl-ailangb');
       const pair = el('span', 'pl-aipair', t('pl_ai_pair', langName(aiSrc() === 'auto' ? (a.srcLang || (a.lang && a.lang.src) || 'auto') : aiSrc()), langName(aiDst())));
       pair.dir = 'auto'; lb.append(pair); body.append(lb);

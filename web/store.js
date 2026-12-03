@@ -375,7 +375,53 @@
             acl, setAcl, ensureAcl, can, grant, grantOwner, lock, hasPin, pinOf, ownerId, ownerLocked, ownerOpen, setPin, setAvatar, avatar, setOwner, setRecovery,
             unlockState};
   }
-  const api = {make};
+  // 7.0.2 (design_harmony 1D): TN.kv - one storage layer over a localStorage-like object.
+  //   def(key, {owner, cap, evictPrio, sync})  registers a key ('bn_' is added when missing); evictPrio: a number,
+  //        lower = dropped first when the storage is full (caches such as aicache / perf / aiusage); undefined = never
+  //   get(key, d) / set(key, value) / drop(key) / defs()
+  //   set() writes JSON; on QuotaExceededError it drops the evictable keys (lowest evictPrio first, never the key being
+  //   written), retries once, then throws an Error with code 'QUOTA'. A string over `cap` characters throws 'CAP'.
+  //   isQuota(e) tells a quota error of any browser.
+  function isQuota(e) {
+    if (!e) return false;
+    return e.code === 'QUOTA' || e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014;
+  }
+  function makeKv(storage) {
+    const DEFS = {};
+    const full = (k) => (/^bn_|^tn_/.test(k) ? k : 'bn_' + k);
+    const typed = (code, cause) => { const e = new Error(code); e.code = code; if (cause) e.cause = cause; return e; };
+    // 7.0.2 fix: {raw: true} keeps the key as given (no 'bn_'); a key ending in '*' is a prefix (evict drops every match)
+    function def(key, o) { const k = o && o.raw ? String(key) : full(String(key)); DEFS[k] =Object.assign({owner: '', cap: 0, evictPrio: undefined, sync: false}, o || {}); return k; }
+    function get(key, d) { try { const v = storage.getItem(full(key)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+    function evict(keep) {
+      const order = Object.keys(DEFS).filter((k) => k !== keep && typeof DEFS[k].evictPrio === 'number')
+        .sort((a, b) => DEFS[a].evictPrio - DEFS[b].evictPrio);
+      let n = 0;
+      const keysNow = () => { const out = []; try { for (let i = 0; i < storage.length; i++) { const x = storage.key(i); if (x != null) out.push(x); } } catch (e) {} return out; };
+      for (const k of order) {
+        try {
+          if (k.slice(-1) === '*') {
+            const p = k.slice(0, -1);
+            keysNow().filter((x) => x.indexOf(p) === 0 && x !== keep).forEach((x) => { storage.removeItem(x); n++; });
+          } else if (storage.getItem(k) != null) { storage.removeItem(k); n++; }
+        } catch (e) {}
+      }
+      return n;
+    }
+    function setRaw(k, text) {
+      const d = DEFS[k];
+      if (d && d.cap && text.length > d.cap) throw typed('CAP');
+      try { storage.setItem(k, text); return true; } catch (e) {
+        if (!isQuota(e)) throw e;
+        evict(k);
+        try { storage.setItem(k, text); return true; } catch (e2) { throw typed('QUOTA', e2); }
+      }
+    }
+    function set(key, v) { return setRaw(full(key), JSON.stringify(v)); }
+    function drop(key) { try { storage.removeItem(full(key)); } catch (e) {} }
+    return {def, get, set, setRaw: (k, text) => setRaw(String(k), String(text)), drop, evict, isQuota, defs: () => Object.assign({}, DEFS)};
+  }
+  const api = {make, makeKv, isQuota};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Store = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1033,6 +1033,8 @@ def ia_play(handle, u, t, identifier=''):
     tag = li.getVideoInfoTag()
     tag.setTitle(t)
     tag.setMediaType('movie')
+    from .common import no_lookup
+    no_lookup(li, u)                        # 7.0.2 (K5)
     xbmcplugin.setResolvedUrl(handle, True, li)
 
 

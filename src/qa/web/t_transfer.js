@@ -182,6 +182,38 @@ function fakeLs(init) {
   ok(calls.indexOf('preview:1') >= 0 && calls.indexOf('applied') >= 0 && calls.indexOf('diff:0') >= 0, 'session: preview, apply, and the sender sees everything arrived');
   ok(accepted === '1,2,3' && calls.indexOf('r:x_tg_ok') >= 0, 'Telegram: the receiver\'s login token is accepted by the sender (no session copied)');
 
+  // ---- 7.0.2 (design_harmony fixes 2-4): importAll, a full storage, undo of IndexedDB
+  {
+    const pp = await X.collect({}, {ls: sender, info: infoS, noIdb: true});
+    // fix 3: the Nth setItem throws QuotaExceededError -> everything is as before, and the error offers Undo
+    const before = {bn_cfg: JSON.stringify({lang: 'en', device: 'tv'}), bn_history: '[{"id":2}]', bn_home_rows: '["tv"]'};
+    const q = fakeLs(before);
+    let n = 0; const realSet = q.setItem;
+    q.setItem = (k, v) => { if (++n === 2) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } realSet(k, v); };
+    let qe = null;
+    try { await X.apply(pp, 'replace', {ls: q, info: infoR, tgOn: true, noIdb: true, noUndo: true}); } catch (e) { qe = e; }
+    const same = Object.keys(before).every((k) => q.getItem(k) === before[k]) && q.length === Object.keys(before).length;
+    ok(qe && qe.code === 'quota' && qe.undo === true && same, 'a full storage mid-transfer: state equals the snapshot, the error offers Undo');
+    // fix 2: with the page's TN.settings.importAll the settings go through it (not a raw bn_cfg write)
+    const prevTN = globalThis.TN; let got = null;
+    globalThis.TN = {settings: {importAll: (o, mode) => { got = {o, mode}; }}, t: (k) => k};
+    const lsReal = globalThis.localStorage; globalThis.localStorage = fakeLs({bn_cfg: '{"lang":"en"}'});
+    try { await X.apply(pp, 'merge', {info: infoR, tgOn: true, noIdb: true, noUndo: true, noAclLoad: true}); } catch (e) { got = {err: e}; }
+    ok(got && got.mode === 'replace' && got.o && got.o.tmdb === 'K1' && globalThis.localStorage.getItem('bn_cfg') === '{"lang":"en"}', 'settings go through TN.settings.importAll (the page cfg follows)');
+    globalThis.TN = prevTN; globalThis.localStorage = lsReal;
+    // fix 4: Replace keeps an IndexedDB dump in the undo snapshot; undo writes first and puts the base back
+    let saved = null; const loads = [];
+    const p2 = Object.assign({}, pp, {web: Object.assign({}, pp.web, {idb: {tn_tmlib: {s: {rows: [[1, 'new']]}}}})});
+    const u = fakeLs({bn_cfg: '{"lang":"en"}', bn_history: '[{"id":7}]'});
+    await X.apply(p2, 'replace', {ls: u, info: infoR, tgOn: true, idbDump: async () => ({s: {rows: [[1, 'old']]}}), saveUndo: async (snap, idb) => { saved = {at: Date.now(), data: snap, idb}; }}).catch(() => null);
+    ok(saved && saved.idb.tn_tmlib && saved.idb.tn_tmlib.s.rows[0][1] === 'old', 'Replace: the undo snapshot holds the IndexedDB rows it will replace');
+    const back = await X.undo({ls: u, snap: saved, idbLoad: async (name, dump, replace) => { loads.push([name, dump.s.rows[0][1], replace]); return 1; }});
+    ok(back && u.getItem('bn_history') === '[{"id":7}]' && loads.length === 1 && loads[0][0] === 'tn_tmlib' && loads[0][1] === 'old' && loads[0][2] === true, 'Undo: localStorage and tn_tmlib rows are restored');
+    // a dump over its cap: no Replace for that base, and the list says so
+    let rep = null;
+    const r3 = await X.apply(p2, 'replace', {ls: fakeLs({bn_cfg: '{}'}), info: infoR, tgOn: true, idbCap: 5, idbDump: async () => ({s: {rows: [[1, 'x'.repeat(50)]]}}), saveUndo: async (snap, idb) => { rep = idb; }}).catch((e) => ({err: e}));
+    ok(rep && !rep.tn_tmlib && r3.manual && r3.manual.some((m) => m.id === 'idb_undo'), 'a base too large to undo is merged, not replaced, and listed');
+  }
   console.log(fails ? 'TRANSFER TESTS FAILED ' + fails : 'TRANSFER TESTS OK');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed', e && e.stack); process.exit(1); });

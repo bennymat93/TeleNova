@@ -1,0 +1,30 @@
+'use strict';
+// node src/qa/web/t_scout.js - sources.js scoutRow: the start controller's quiet check of a waiting row
+const assert = require('assert');
+const S = require('../../../web/sources.js');
+let n = 0;
+const eq = (a, b, m) => { assert.strictEqual(a, b, m); n++; };
+const body = (len) => ({getReader: () => { let d = false; return {read: async () => (d ? {done: true} : (d = true, {value: new Uint8Array(len)})), cancel() {}}; }});
+const res = (status, len) => ({status, ok: status >= 200 && status < 300, body: body(len)});
+(async () => {
+  let seen = null;
+  eq(await S.scoutRow({url: 'https://h/a.mp4'}, {bytes: 131072}, async (u, o) => { seen = o; return res(206, 10); }), 'ok', 'bytes came: ok');
+  eq(seen.headers.Range, 'bytes=0-131071', 'ranged read within 128 KB');
+  eq(await S.scoutRow({url: 'https://h/a.mp4'}, {bytes: 9e9}, async (u, o) => { seen = o; return res(206, 10); }), 'ok', 'cap');
+  eq(seen.headers.Range, 'bytes=0-131071', 'never more than 128 KB');
+  eq(await S.scoutRow({url: 'https://h/a.mp4'}, {}, async () => res(404, 0)), 'bad', 'server said no: bad');
+  eq(await S.scoutRow({url: 'https://h/a.mp4'}, {}, async () => { throw new TypeError('cors'); }), 'timeout', 'CORS / network: timeout, never bad');
+  let called = 0;
+  const f = async () => { called++; return res(206, 1); };
+  eq(await S.scoutRow({tg: {peer: 1}, url: ''}, {}, f), 'timeout', 'telegram row not scouted');
+  eq(await S.scoutRow({url: 'https://h/x', status: 'rd'}, {}, f), 'timeout', 'RD row not scouted');
+  eq(await S.scoutRow({url: 'https://h/x', hash: 'abc'}, {}, f), 'timeout', 'torrent row not scouted');
+  eq(await S.scoutRow(null, {}, f), 'timeout', 'no row');
+  eq(called, 0, 'no fetch for skipped rows');
+  const t0 = Date.now();
+  eq(await S.scoutRow({url: 'https://h/a'}, {ms: 500}, (u, o) => new Promise((r, j) => o.signal.addEventListener('abort', () => j(new Error('abort'))))), 'timeout', 'hang: timeout');
+  assert.ok(Date.now() - t0 < 1500); n++;
+  const ac = new AbortController(); ac.abort();
+  eq(await S.scoutRow({url: 'https://h/a'}, {signal: ac.signal}, f), 'timeout', 'already cancelled');
+  console.log('t_scout: ' + n + ' passed');
+})().catch((e) => { console.error(e); process.exit(1); });

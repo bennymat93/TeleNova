@@ -432,13 +432,23 @@
     return out.slice(0, 10);
   }
   // one stable key per link (a Telegram message, a torrent, a URL...): the row keeps its place and its test by it
+  const maskTok = (u) => String(u).replace(/(realdebrid=)[A-Za-z0-9]{20,80}/g, '$1*').replace(/(\/realdebrid\/)[A-Za-z0-9]{20,80}(?=\/)/g, '$1*');
+  // 7.0.2: an RD row with no ok verdict yet (TNRdv loaded and an RD token set) - never played by itself (chain,
+  // start controller, "known to play"); a click still plays it (the click is the check)
+  function rdPending(x) {
+    const Rv = G.TNRdv;
+    if (!x || x.rdOk || (x.probe && x.probe.ok === true) || !Rv || typeof Rv.state !== 'function' || !Rv.rdFlagged(x) || !Rv.hashOf(x)) return false;
+    try { if (G.TN && !G.TN.get('rd_token', '')) return false; } catch (e) { return false; }
+    return Rv.state(x).state !== 'verified';
+  }
   function rowKey(r) {
     if (!r) return '';
     if (r.key) return String(r.key);
     const tg = r.tg;
     if (tg && (tg.chat_id != null || tg.peer)) return 'tg:' + (tg.chat_id != null ? tg.chat_id : tg.peer) + ':' + (tg.msg_id != null ? tg.msg_id : tg.msg);
     if (r.hash) return 'h:' + String(r.hash).toLowerCase() + ':' + (r.fileIdx == null ? '' : r.fileIdx);
-    if (r.url) return 'u:' + r.url;
+    // 7.0.2: the RD token inside an add-on url is masked, so the key (memory, tests, dead state) survives a token refresh
+    if (r.url) return 'u:' + maskTok(r.url);
     if (r.yt) return 'yt:' + r.yt;
     if (r.dm) return 'dm:' + r.dm;
     if (r.ext) return 'x:' + r.ext;
@@ -586,7 +596,8 @@
   // on the add-on's host, a few MB. Such a link is a failure, not a film. o = {url: asked, final: after the redirects,
   // size: the real bytes (0 = unknown), want: the size the list promised (0 = unknown)} -> '' | 'placeholder' | 'tiny'
   const DEBRID_HOST = /(^|\.)(real-debrid\.com|rdeb\.io|rdb\.so|alldebrid\.com|debrid\.it|premiumize\.me|torbox\.app|tb-cdn\.st|debrid-link\.(fr|com)|offcloud\.com|easydebrid\.com)$/i;
-  const PH_WORDS = /(infring|copyright|dmca|removed|being[_-]?downloaded|downloading|caching|not[_-]?cached|failed|error|unavailable|not[_-]?found|expired|limit|placeholder|no[_-]?results?|wait)/i;
+  // 7.0.2: whole words only ("waiting.for.godot", "terror", "limitless" are films), no lookbehind (old TV browsers)
+  const PH_WORDS = /(?:^|[^a-z])(infring\w*|copyright|dmca|removed|being[_-]?downloaded|downloading|caching|not[_-]?cached|failed\w*|error|unavailable|not[_-]?found|expired|limits?(?:_exceeded)?|placeholder|no[_-]?results?|wait)(?=[^a-z]|$)/i;
   function placeholderWhy(o) {
     o = o || {};
     let fin, org = null;
@@ -594,7 +605,11 @@
     try { org = new URL(o.url); } catch (e) { /* none */ }
     const path = decodeURIComponent(fin.pathname || '').toLowerCase();
     const debrid = DEBRID_HOST.test(fin.hostname);
-    if (!debrid && /\/videos?\/[^/]+\.(mp4|mkv|webm|m4v)$/.test(path) && (PH_WORDS.test(path) || (o.final && o.final !== o.url && org && org.hostname === fin.hostname))) return 'placeholder';
+    const small = (Number(o.size) || 0) > 0 && Number(o.size) < 60 * 1048576;   // a word alone is soft: it needs a small file
+    // 7.0.2 fix: an account-level stand-in (RD limits, a stale / refused token) says nothing about the link itself:
+    // 'account' is never remembered as bad and never hides the row (rdv.p2Verdict: temp / account)
+    if (!debrid && /\/videos?\/[^/]*(limits?_exceeded|failed_access|blocked_access)[^/]*\.(mp4|mkv|webm|m4v)$/.test(path)) return 'account';
+    if (!debrid && /\/videos?\/[^/]+\.(mp4|mkv|webm|m4v)$/.test(path) && ((PH_WORDS.test(path) && small) || (o.final && o.final !== o.url && org && org.hostname === fin.hostname))) return 'placeholder';
     if (!debrid && /(infring|copyright|dmca|being[_-]?downloaded)/.test(path)) return 'placeholder';
     const size = Number(o.size) || 0, want = Number(o.want) || 0;
     if (size > 0 && size < 25 * 1048576 && (want > 200 * 1048576 || (!debrid && o.final && org && fin.hostname !== org.hostname && size < 8 * 1048576))) return 'tiny';
@@ -808,6 +823,37 @@
       },
     };
   }
+  // 7.0.2 (live check): the start controller's quiet check of a row that waits in the chain (o.links.scout). Only a
+  // plain address is checked: a small ranged read (<= 128 KB), never a Telegram file, never a Real-Debrid / torrent row
+  // (background checks never start anything there). -> 'ok' (bytes came) | 'bad' (the server said no) | 'timeout'
+  // (anything else: CORS, slow, cancelled - a timeout never marks a row bad)
+  async function scoutRow(row, opt, fetchFn) {
+    opt = opt || {};
+    const f = fetchFn || (typeof fetch === 'function' ? fetch : null);
+    const url = String((row && row.url) || '');
+    if (!f || !row || row.tg || !/^https?:\/\//i.test(url) || row.rd || row.hash || /^(rd|torrent|external)$/.test(String(row.status || ''))) return 'timeout';
+    const bytes = Math.max(4096, Math.min(131072, Number(opt.bytes) || 65536));
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const sig = opt.signal;
+    const stop = () => { if (ac) { try { ac.abort(); } catch (e) { /* done */ } } };
+    if (sig) { if (sig.aborted) return 'timeout'; sig.addEventListener('abort', stop, {once: true}); }
+    const tm = setTimeout(stop, Math.max(500, Number(opt.ms) || 3000));
+    try {
+      const r = await f(url, {headers: {Range: 'bytes=0-' + (bytes - 1)}, signal: ac ? ac.signal : undefined, credentials: 'omit', cache: 'no-store'});
+      if (!r) return 'timeout';
+      if (r.status >= 400 && r.status !== 416) { try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) { /* done */ } return 'bad'; }
+      if (!r.ok || !r.body || !r.body.getReader) return r.ok ? 'ok' : 'timeout';
+      const rd = r.body.getReader();
+      const x = await rd.read();
+      try { rd.cancel(); } catch (e) { /* done */ }
+      return x && x.value && x.value.length ? 'ok' : 'timeout';
+    } catch (e) {
+      return 'timeout';
+    } finally {
+      clearTimeout(tm);
+      if (sig) sig.removeEventListener('abort', stop);
+    }
+  }
   // what plays is far shorter than the film the list promised: an add-on's stand-in video that passed the check before
   // playing (no CORS there). o = {duration: seconds, runtime: minutes (0 = unknown), want: promised bytes, addon}
   function playedWhy(o) {
@@ -818,7 +864,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -848,7 +894,7 @@
       src_onlygood: 'הצג רק קישורים טובים (המוסתרים זמינים בלחיצה)', src_hidden_n: 'הצג מוסתרים (%s)', src_hidden_less: 'רק קישורים טובים', src_hidden_why: 'הוסתרו: %s',
       src_yt_more: 'הצג את כל YouTube (%s)', src_yt_less: 'YouTube: רק המובילים', src_ph_next: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט. מנסה את הבא...', src_ph_none: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט, ואין קישור טוב נוסף.',
       src_why_trailer: 'טריילר', src_why_sample: 'דוגמית', src_why_junk: 'תוכן נלווה', src_why_cam: 'צילום קולנוע', src_why_seeds: 'מעט מפיצים', src_why_year: 'שנה אחרת', src_why_episode: 'פרק אחר', src_why_pack: 'חבילת עונה',
-      src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים',
+      src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
       src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
@@ -878,7 +924,7 @@
       src_onlygood: 'Show only good links (the hidden ones are one click away)', src_hidden_n: 'Show hidden (%s)', src_hidden_less: 'Only good links', src_hidden_why: 'Hidden: %s',
       src_yt_more: 'Show all of YouTube (%s)', src_yt_less: 'YouTube: top ones only', src_ph_next: 'The link led to a stand-in video of the add-on, not the film. Trying the next one...', src_ph_none: 'The link led to a stand-in video of the add-on, not the film, and there is no other good link.',
       src_why_trailer: 'trailer', src_why_sample: 'sample', src_why_junk: 'extras', src_why_cam: 'cinema recording', src_why_seeds: 'few seeders', src_why_year: 'other year', src_why_episode: 'other episode', src_why_pack: 'season pack',
-      src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length',
+      src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
       src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
@@ -908,7 +954,7 @@
       src_onlygood: 'Показывать только хорошие ссылки (скрытые — одним нажатием)', src_hidden_n: 'Показать скрытые (%s)', src_hidden_less: 'Только хорошие ссылки', src_hidden_why: 'Скрыто: %s',
       src_yt_more: 'Показать весь YouTube (%s)', src_yt_less: 'YouTube: только лучшие', src_ph_next: 'Ссылка привела к видео-заглушке дополнения, а не к фильму. Пробуем следующую...', src_ph_none: 'Ссылка привела к видео-заглушке дополнения, а не к фильму, и другой хорошей ссылки нет.',
       src_why_trailer: 'трейлер', src_why_sample: 'отрывок', src_why_junk: 'доп. материалы', src_why_cam: 'запись из кинозала', src_why_seeds: 'мало сидов', src_why_year: 'другой год', src_why_episode: 'другая серия', src_why_pack: 'сезон целиком',
-      src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина',
+      src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
       src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
@@ -1278,7 +1324,7 @@
       // 6.7.2: an add-on's stand-in video (redirect to its own /videos/*.mp4, a few MB) is a failure
       const cr = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''), total = cr ? +cr[1] : (r.status === 200 ? Number(r.headers.get('content-length')) || 0 : 0);
       const ph = want == null || want < 0 ? '' : placeholderWhy({url, final: r.url || url, size: total, want});
-      if (ph) { try { r.body && r.body.cancel && r.body.cancel(); } catch (e) { /* done */ } return {ok: false, status: 0, why: ph}; }
+      if (ph) { try { r.body && r.body.cancel && r.body.cancel(); } catch (e) { /* done */ } return ph === 'account' ? {status: 0, why: ph} : {ok: false, status: 0, why: ph}; }
       const reader = r.body && r.body.getReader ? r.body.getReader() : null;
       let buf = new Uint8Array(0);
       if (reader) {
@@ -1310,7 +1356,13 @@
         const p = await tp.probe(tgRef(r.tg), {signal});
         const sn = sniff(p.head);
         return {ok: true, mbit: p.mbit, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
-      } catch (e) { return e && e.code === 'TGPLAY_BUSY' ? {ok: null} : {ok: false, status: 0}; }
+      } catch (e) {
+        // 7.0.2 (harmony 6): a flood, no connection, another tab, no login, a login running or a gone message is not the
+        // link's fault: {ok:null} - not cached, no health note. Only a real read failure counts against the row.
+        const c = e && e.code;
+        if (/^(TGPLAY_BUSY|FLOOD|TG_FLOOD|TG_OFFLINE|TG_OTHER_TAB|TG_NO_LOGIN|TG_LOGIN_RUNNING|TGPLAY_GONE)$/.test(String(c || '')) || /FLOOD/i.test(String(c || (e && e.message) || ''))) return {ok: null, why: c || 'flood', soft: true};
+        return {ok: false, status: 0};
+      }
     }
     if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal, viaAddon(r) ? Number(r.size) || 0 : -1);
     return {ok: null};
@@ -1321,6 +1373,7 @@
   function preflightOutcome(status, why) {
     if (status === 404 || status === 410 || status === 451) return {bad: 'failed'};
     if (status !== 200 && status !== 206) return {};
+    if (why === 'account') return {};             // 7.0.2 fix: an account stand-in is not the link's fault
     return why ? {bad: why} : {good: true};
   }
   async function preflight(r, check) {
@@ -1416,7 +1469,7 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
-  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration'};
+  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder'};
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   function rowHtml(r) {
@@ -1496,7 +1549,7 @@
     const alts = (r.alts || []).filter(ok);
     // 6.7.6: the list is grouped by source, so a link known to play in another source (played / tested OK / cached)
     // comes before the untested next rows of this source - else the 5-link chain never leaves the first group
-    const known = (x) => x.verified || (x.probe && x.probe.ok === true) || x.status === 'cached';
+    const known = (x) => x.verified || x.rdOk || (x.probe && x.probe.ok === true) || (x.status === 'cached' && !rdPending(x));
     const cross = rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
     const after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
     // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
@@ -1517,8 +1570,18 @@
         probe: probeOut(x.probe, canType), pre: null, perf};
     };
     const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
+      // 7.0.2 fix: a pending RD row stays in the chain - its resolve below IS the RD check (a pending verdict is
+      // permanent for anything not in the account, since background checks never add)
       rows: after.filter((x) => (x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent'),
       resolve: async (x) => {
+        const Rv = G.TNRdv;
+        if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
+          const v = await Rv.resolve(x).catch(() => null);
+          if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
+          if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
+          // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
+          if (v && v.play && v.play !== x.url) x = Object.assign({}, x, {url: v.play});
+        }
         if (x.url && viaAddon(x) && !mem.good(rowKey(x))) {
           const pf = await preflight(x);
           if (pf.bad) return {bad: pf.bad};
@@ -1553,6 +1616,8 @@
         },
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
         peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
+        // 7.0.2: the quiet check the start controller asks for (idx 1 = the first row peek() gives)
+        scout: (idx, so) => scoutRow(chain.peek()[(Number(idx) || 1) - 1], so),
       },
     };
     if (em) {
@@ -1577,6 +1642,19 @@
         next: q.type === 'tv' ? () => nextEpisode(q) : null, history: film ? history : null});
     }
     let url = r.url || '', mime = '';
+    // 7.0.2 (design_rd B6): an RD row is played from its verified RD url (the click IS the check); a removed / gone /
+    // not-cached verdict moves on with its reason; temp / unknown keep the add-on url with the current token
+    const Rv = G.TNRdv;
+    if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
+      const v = await Promise.race([Rv.resolve(r).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
+      if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
+        failRow(r, 'rd_' + v.v);
+        if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);
+        note(t('src_err') + ': ' + v.v);
+        return;
+      }
+      if (v && v.play) { url = v.play; r.rdOk = !v.fallback; } else if (!v && Rv.swapToken) url = Rv.swapToken(url, TN.get('rd_token', ''));
+    }
     if (r.hash && !url) {                         // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
@@ -1685,7 +1763,10 @@
   let openMemo = null;                            // 6.7.6: {q, set} - the groups opened for that title (pick() openG)
   let picked = null;                              // 6.7.3: {q, k} - the row chosen last (marked in the list of the same title)
   const links = linkCache({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
-  const testable = (r) => !!(r.tg || (r.url && (r.status === 'cached' || r.status === 'direct')));
+  // 7.0.2 fix: never an RD-flagged add-on /resolve url in the background (fetching it adds the magnet and can START
+  // an RD download): those rows get their verdict from TNRdv (rdvKick, account list only)
+  const rdResolveRow = (r) => !!(r && r.url && G.TNRdv && G.TNRdv.rdFlagged(r) && (G.TNRdv.hashOf(r) || /\/resolve\//i.test(String(r.url))));
+  const testable = (r) => !!(r.tg || (r.url && (r.status === 'cached' || r.status === 'direct') && !rdResolveRow(r)));
   async function pick(req, opts) {
     if (current) current.abort();
     const ctl = new AbortController();
@@ -1933,7 +2014,12 @@
       const ac = new AbortController(); aiPre = ac; aiPreN++;
       try {
         const kind = /\.m3u8(\?|$)/i.test(r.url) ? 'hls' : 'file';
-        Promise.resolve(E.prefetch({src: r.url, kind, titleId: req && req.id ? String((req.type || 'movie') + ':' + req.id) : ''}, {signal: ac.signal, maxSec: 120}))
+        // 7.0.2 fix: the player's own cache key (resumeKey = keyOf: tv:id:S:E for an episode) and its target language
+        const nl = (c) => String(c || '').slice(0, 2).toLowerCase().replace('iw', 'he');
+        const cfg = (k) => { try { const v = TN.settings && TN.settings.get ? TN.settings.get(k, undefined) : undefined; return v === undefined || v === '' ? TN.get(k, '') : v; } catch (e) { return ''; } };
+        const dst = nl(cfg('ai_dst_lang')) || nl(TN.get('subs_lang', '')) || nl(TN.lang ? TN.lang() : '') || 'he';
+        const tid = req ? keyOf(req) || '' : '';
+        Promise.resolve(E.prefetch({src: r.url, kind, titleId: tid, lang: {src: 'auto', dst}}, {signal: ac.signal, upTo: 120}))
           .catch(() => null).then(() => { if (aiPre === ac) aiPre = null; });
       } catch (e) { aiPre = null; }
     }
@@ -1947,6 +2033,25 @@
     sheet.addEventListener('focusin', onDwell);
     ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
+    const rdvAsked = new Set();
+    let rdvRedraw = 0;
+    function rdvKick(rows) {
+      if (!rows.length || !TN.get('rd_token', '')) return;
+      rows.forEach((r) => rdvAsked.add(r));
+      const go = (Rv) => {
+        if (!Rv || !Rv.verify || ctl.signal.aborted) return;
+        // 7.0.2 fix: the verifier's own torrents (rdv_added only) are cleaned once a session: 24 h old, or a delete that failed
+        if (Rv.sweep && Date.now() - (G.__tnRdvSwept || 0) > 600000) { G.__tnRdvSwept = Date.now(); Promise.resolve().then(() => Rv.sweep()).catch(() => null); }
+        Rv.verify(rows, {signal: ctl.signal, onVerdict: (row) => {
+          const st = Rv.state(row);
+          if (st.state === 'rejected' && !(row.probe && row.probe.ok === false)) {
+            row.probe = {ok: false, status: 0, why: 'rd_' + st.why};
+            if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300);
+          } else if (st.state === 'verified') row.rdOk = true;
+        }}).catch(() => null);
+      };
+      try { if (G.TNRdv) go(G.TNRdv); else if (TN.load) Promise.resolve(TN.load('rdv')).then(() => go(G.TNRdv), () => null); } catch (e) { /* no verdicts */ }
+    }
     let netDone = false;                         // auto-play waits for the speed reading
     liveNet = 0;
     measureNet(ctl.signal).then((b) => { net = b; if (current === ctl) liveNet = b > 50000 ? b : 0; }).catch(() => {})
@@ -1971,7 +2076,8 @@
       try { p = await testRow(r, ctl.signal); } catch (e) { p = null; }
       testingKeys.delete(k); r.testing = false;
       if (!alive()) return;
-      if (p) { probes.set(k, p); links.put(k, p); r.probe = p; if (p.ok === true || p.ok === false) health.note(r.from, p.ok === true); if (p.why) mem.put(k, false, p.why); }
+      if (p && p.soft) { p = null; }                                   // 7.0.2: flood / offline: not cached, no health note
+      if (p) { probes.set(k, p); links.put(k, p); r.probe = p; if (p.ok === true || p.ok === false) health.note(r.from, p.ok === true); if (p.why && p.why !== 'account') mem.put(k, false, p.why); }
       testN++;
       view(() => patch(r));
       if (testPg) testPg.set(testN, testOf);
@@ -2190,6 +2296,9 @@
         const cand = shown.filter((r) => testable(r) && !r.probe && !testingKeys.has(rowKey(r))).slice(0, 8);
         if (cand.length) tester.add(cand, rowKey);
       }
+      // 7.0.2 (design_rd B5): Real-Debrid verdicts for the first RD rows - account list only, never an add-on /resolve,
+      // never a new magnet (TNRdv.verify noAdd). A removed / gone / not-cached verdict marks the row with its reason
+      rdvKick(shown.filter((r) => !rdvAsked.has(r)));
       const ib = (id, ico, label, full, fn) => {
         const b = TN.button('src_ib', '', fn);
         b.innerHTML = (TN.icon ? TN.icon(ico) : '') + '<span>' + esc(label) + '</span>';

@@ -1,0 +1,345 @@
+'use strict';
+// web/rdv.js - 7.0.2: Real-Debrid link verdicts (design_rd B1-B7). TNRdv.verify(rows) / TNRdv.resolve(row).
+// RD-native: the owner's own account is asked (torrents list, addMagnet, selectFiles, unrestrict). Rules:
+//  - never fetch an add-on's /resolve url here (that starts RD downloads); never touch RD download hosts from a Worker
+//  - a torrent this module added and that is not ready is deleted at once, WITHOUT the caller's abort signal
+//  - only torrents in rdv_added are ever deleted; the owner's own torrents are never touched
+//  - keys are token-free (ih:<hash>:<file>); every store here is device-only (NEVER_KEYS -> transfer NEVER_RX)
+// No DOM. fetch, clock and storage are injected, so Node tests run the same code.
+(function (G) {
+  const HEX40 = /^[a-f0-9]{40}$/i;
+  const VIDEO = /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm|wmv|mpg|mpeg)$/i;
+  const SAMPLE = /(^|[^a-z])(sample|trailer)([^a-z]|$)/i;
+  const NEVER_KEYS = ['rd_verdicts', 'rdv_added', 'rd_stats', 'rd_dead', 'src_linkmem', 'src_linktest', 'src_health'];
+  const MIN = 60000, H = 3600000;
+  const TTL = {ok: 6 * H, url: 20 * MIN, removed: 30 * 24 * H, gone: 6 * H, notcached: 30 * MIN, queued: 5 * MIN, placeholder: 3 * 24 * H};
+  const HIDE = {removed: 1, gone: 1, notcached: 1, placeholder: 1};          // verdicts that hide a row (with a reason)
+  const EAGER = 6;                                                            // rows verified without a scroll / dwell
+
+  // ---------------------------------------------------------------- identity (B1)
+  // the token segment of an RD-flagged add-on url, masked: the key survives a token refresh
+  function maskUrl(url) {
+    return String(url || '').replace(/(realdebrid=)[A-Za-z0-9]{20,80}/g, '$1*').replace(/(\/realdebrid\/)[A-Za-z0-9]{20,80}(?=\/)/g, '$1*');
+  }
+  function swapToken(url, tok) {
+    if (!tok) return url;
+    return String(url || '').replace(/(realdebrid=)[A-Za-z0-9]{20,80}/g, '$1' + tok).replace(/(\/realdebrid\/)[A-Za-z0-9]{20,80}(?=\/)/g, '$1' + tok);
+  }
+  function hashOf(row) {
+    const h = row && (row.ih || row.hash || row.infoHash);
+    if (h && HEX40.test(h)) return {ih: h.toLowerCase(), fi: row.fi != null ? +row.fi : null};
+    let path = '';
+    try { path = new URL(row.url).pathname; } catch (e) { return null; }
+    const seg = path.split('/');
+    const at = [];
+    seg.forEach((p, i) => { if (HEX40.test(p)) at.push(i); });
+    if (at.length !== 1) return null;                                         // exactly one hash segment, or nothing
+    let fi = null;
+    for (let i = at[0] + 1; i < seg.length; i++) if (/^\d+$/.test(seg[i])) { fi = +seg[i]; break; }
+    return {ih: seg[at[0]].toLowerCase(), fi};
+  }
+  function rdKey(row) {
+    const h = hashOf(row);
+    return h ? 'ih:' + h.ih + ':' + (h.fi == null ? '-' : h.fi) : '';
+  }
+  const rdFlagged = (row) => !!(row && (row.status === 'rd' || row.cached || row.rd || /\[RD\+?\]|realdebrid/i.test((row.label || '') + ' ' + (row.url || ''))));
+
+  // ---------------------------------------------------------------- RD answers -> verdicts (B2 table)
+  function codeVerdict(code, status) {
+    const c = +code;
+    if (c === 35 || c === 28) return 'removed';
+    if (c === 24 || c === 7 || c === 29 || c === 30) return 'gone';
+    if (c === 21) return 'busy';                                              // temp + stop adds for 5 min
+    if (c === 8) return 'token';
+    if (c === 9 || c === 14 || c === 22 || c === 23) return 'account';
+    if (c === 37) return 'ignore';
+    if (c === 34 || status === 429) return 'rate';
+    return 'temp';
+  }
+  const statusVerdict = (st) => (st === 'magnet_error' || st === 'dead' || st === 'virus' || st === 'error') ? 'gone' : st === 'downloaded' ? 'ok' : 'notcached';
+
+  // ---------------------------------------------------------------- P2: a probed add-on url (B3), pure
+  const RD_HOST = /(^|\.)(real-debrid\.com|rdeb\.io|rdb\.so)$/i;
+  const PH_NAMES = [
+    [/failed_infringement/i, 'removed'], [/(^|[^a-z])downloading([^a-z]|$)/i, 'notcached'], [/limits_exceeded/i, 'temp'],
+    [/failed_access|blocked_access/i, 'account'], [/failed_(download|rar|opening|unexpected|too_big)/i, 'gone'],
+  ];
+  // p = {opaque, finalHost, path, size, promised, type, duration}
+  function p2Verdict(p) {
+    if (!p || p.opaque) return {v: 'unknown'};                                // CORS-opaque: never hidden
+    const type = String(p.type || '').toLowerCase();
+    const path = String(p.path || '');
+    const name = decodeURIComponent(path.split('/').pop() || '');
+    const offRd = p.finalHost && !RD_HOST.test(p.finalHost);
+    for (let i = 0; i < PH_NAMES.length; i++) {
+      if (PH_NAMES[i][0].test(name) && (offRd || (p.size > 0 && p.size < 60e6))) {
+        const v = PH_NAMES[i][1];
+        return v === 'temp' || v === 'account' ? {v, why: v} : {v: v === 'notcached' ? 'notcached' : v, why: v, hide: true};
+      }
+    }
+    if (/^(text\/html|application\/json)/.test(type)) return {v: 'placeholder', why: 'notvideo', hide: true};
+    if (offRd) {
+      const tiny = p.size > 0 && p.size < 25e6 && p.promised > 200e6;
+      if (/\/videos?\//i.test(path) || tiny) return {v: 'placeholder', why: 'placeholder', hide: true};
+      return {v: 'ok', why: 'proxied'};                                       // an add-on's own proxy: suspect at most
+    }
+    if (p.size > 0 && p.size < 25e6 && p.promised > 200e6) return {v: 'placeholder', why: 'placeholder', hide: true};
+    return {v: 'ok'};
+  }
+  // which files of an RD torrent are selected the way Torrentio does it: every video, no samples (B2 step 3)
+  function videoIds(files) {
+    return (files || []).filter((f) => VIDEO.test(f.path || '') && !SAMPLE.test(f.path || '')).map((f) => f.id);
+  }
+  // the link of the wanted file: links follow the order of the selected files (as Kodi realdebrid.py)
+  function linkFor(info, fi) {
+    const sel = (info.files || []).filter((f) => f.selected);
+    const links = info.links || [];
+    if (!links.length) return '';
+    if (fi == null) {                                                        // no index: the biggest selected video
+      let best = 0;
+      sel.forEach((f, i) => { if (f.bytes > (sel[best] || {}).bytes) best = i; });
+      return links[best] || links[0];
+    }
+    const at = sel.findIndex((f) => f.id === fi + 1);                       // Torrentio's index is 0-based, RD ids 1-based
+    return at >= 0 ? links[at] || '' : '';
+  }
+
+  // ---------------------------------------------------------------- the engine
+  // deps: api(path,{method,body,signal}) -> json (throws {rdCode,status}), refresh(), now(), sleep(ms), load(k,d), save(k,v),
+  //       token() (for swapToken), log(line)
+  function create(deps) {
+    const now = deps.now || Date.now;
+    const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const load = deps.load || ((k, d) => d), save = deps.save || (() => {});
+    const inflight = {};
+    let verdicts = null, added = null, saveT = 0;
+    let busyUntil = 0, rateUntil = 0, rateStep = 0, accountOff = false;
+    let index = null, indexAt = 0, indexP = null;
+    const bucket = {left: 120, at: 0};
+    const stats = {calls: 0, deleted: 0, added: 0};
+
+    const V = () => verdicts || (verdicts = load('rd_verdicts', {}) || {});
+    const A = () => added || (added = load('rdv_added', {}) || {});
+    function flush() {                                                       // debounced: memory reads stay cheap (N6)
+      if (saveT) return;
+      saveT = 1;
+      Promise.resolve().then(() => {
+        saveT = 0;
+        const v = V(), ks = Object.keys(v);
+        if (ks.length > 600) ks.sort((a, b) => v[a].t - v[b].t).slice(0, ks.length - 600).forEach((k) => delete v[k]);
+        save('rd_verdicts', v); save('rdv_added', A());
+      });
+    }
+    function get(key) {
+      const e = key && V()[key];
+      if (!e) return null;
+      const ttl = e.v === 'notcached' && e.q ? TTL.queued : TTL[e.v];
+      if (!ttl || now() - e.t > ttl) return null;
+      return e;
+    }
+    function put(key, v, extra) {
+      if (!key || v === 'temp' || v === 'unknown' || v === 'rate' || v === 'busy' || v === 'account') return;
+      V()[key] = Object.assign({v, t: now()}, extra || {});
+      flush();
+    }
+    async function call(path, opts) {
+      if (accountOff) throw {verdict: 'account'};
+      if (now() < rateUntil) throw {verdict: 'rate'};
+      const t = now();
+      if (t - bucket.at >= MIN) { bucket.at = t; bucket.left = 120; }
+      if (bucket.left <= 0) throw {verdict: 'rate'};
+      bucket.left--; stats.calls++;
+      try { return await deps.api(path, opts || {}); } catch (e) {
+        const v = codeVerdict(e && e.rdCode, e && e.status);
+        if (v === 'token' && !(opts && opts.retried) && deps.refresh) {
+          await deps.refresh();
+          return call(path, Object.assign({}, opts, {retried: true}));
+        }
+        if (v === 'token' || v === 'account') { accountOff = true; if (deps.log) deps.log('rdv: account problem, checks stop for this session'); throw {verdict: 'account'}; }
+        if (v === 'busy') { busyUntil = now() + 5 * MIN; throw {verdict: 'temp'}; }
+        if (v === 'rate' || (v === 'temp' && e && e.status >= 500)) { rateUntil = now() + (rateStep++ ? 120000 : 60000); throw {verdict: 'rate'}; }
+        throw {verdict: v === 'ignore' ? 'temp' : v};
+      }
+    }
+    async function accountIndex(signal) {                                    // one /torrents call per minute
+      if (index && now() - indexAt < MIN) return index;
+      if (indexP) return indexP;
+      indexP = call('/torrents?limit=500', {signal}).then((list) => {
+        index = {};
+        // several entries for one hash: a 'downloaded' one wins over a stale / failed one
+        (list || []).forEach((t) => {
+          if (!t || !t.hash) return;
+          const k = t.hash.toLowerCase(), old = index[k];
+          if (!old || (old.status !== 'downloaded' && t.status === 'downloaded')) index[k] = t;
+        });
+        indexAt = now();
+        return index;
+      }).finally(() => { indexP = null; });
+      return indexP;
+    }
+    async function drop(id) {                                                // no abort signal: cleanup always finishes
+      if (!id || !A()[id]) return;
+      try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
+        A()[id].retry = 1; flush(); return;                                  // kept: sweep retries it (no 24 h wait)
+      }
+      delete A()[id]; flush();
+    }
+    async function unrestrict(link, signal) {
+      const j = await call('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(link), signal});
+      return j && j.download ? {url: j.download, name: j.filename, size: j.filesize, mime: j.mimeType} : null;
+    }
+    // the P1 chain for one hash. Returns {v, url?, why}
+    async function chain(h, o) {
+      const signal = o.signal;
+      const idx = await accountIndex(signal);
+      let have = idx[h.ih];
+      // 7.0.2 fix: the owner's account state is not a verdict on the link. A torrent WE added that is not ready
+      // (a cleanup that failed) is deleted now and the check goes on; the owner's own not-ready / failed entry,
+      // or a pack whose wanted file is not selected, says nothing: the add path below (a click) or 'unknown'
+      if (have && have.status !== 'downloaded' && A()[have.id]) { await drop(have.id); have = null; }
+      if (have && have.status === 'downloaded') {
+        const info = await call('/torrents/info/' + have.id, {signal});
+        const link = linkFor(info, h.fi);
+        if (link) {
+          if (A()[have.id]) A()[have.id].t = now();
+          const u = o.wantUrl ? await unrestrict(link, signal) : null;
+          return {v: 'ok', url: u && u.url, file: u, id: have.id, link};
+        }
+      }
+      if (now() < busyUntil) return {v: 'temp', why: 'busy'};
+      // 7.0.2 integrator: a background check never adds a magnet (selectFiles on an uncached torrent STARTS an RD
+      // download). Only a click (resolve) may add; verify() answers from the account list alone, else 'unknown'
+      if (o.noAdd) return {v: 'unknown', why: 'noadd'};
+      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      const id = add && add.id;
+      if (!id) return {v: 'temp'};
+      A()[id] = {ih: h.ih, t: now()}; stats.added++; flush();
+      let keep = false;
+      try {
+        const t0 = now();
+        let info = await call('/torrents/info/' + id);
+        while (info.status === 'magnet_conversion' && now() - t0 < 1500) { await sleep(300); info = await call('/torrents/info/' + id); }
+        if (info.status === 'waiting_files_selection') {
+          const ids = videoIds(info.files);
+          if (!ids.length) return {v: 'gone', why: 'novideo'};
+          await call('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + ids.join(',')});
+          info = await call('/torrents/info/' + id);
+        }
+        let queued = false;
+        if (info.status === 'queued' || info.status === 'downloading') { queued = info.status === 'queued'; await sleep(400); info = await call('/torrents/info/' + id); }
+        const v = statusVerdict(info.status);
+        if (v !== 'ok') return {v, why: v === 'notcached' ? info.status : info.status, q: queued};
+        const link = linkFor(info, h.fi);
+        if (!link) return {v: 'gone', why: 'nofile'};
+        keep = true;
+        const u = o.wantUrl ? await unrestrict(link) : null;
+        return {v: 'ok', url: u && u.url, file: u, id, link};
+      } finally { if (!keep) await drop(id); }
+    }
+    // one row: verdict from the store, else the chain (shared by verify and a click: in-flight map by rdKey)
+    function check(row, o) {
+      o = o || {};
+      const h = hashOf(row);
+      if (!h) return Promise.resolve({v: 'unknown', why: 'nohash'});
+      const key = 'ih:' + h.ih + ':' + (h.fi == null ? '-' : h.fi);
+      const e = get(key);
+      if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
+      if (e && e.v === 'ok' && e.url && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
+      const run = inflight[key];
+      if (run && (!o.wantUrl || run.wantUrl) && (o.noAdd || !run.noAdd)) return run.p;
+      const p = (async () => {
+        let r;
+        try {
+          let u = null, stale = false;
+          if (e && e.v === 'ok' && e.link && o.wantUrl) {                    // ok verdict, old url: one unrestrict
+            try { u = await unrestrict(e.link, o.signal); } catch (err) {
+              // 7.0.2 fix: the stored link died (the owner deleted that torrent): ask the account again, not 'gone'
+              if (!(err && err.verdict === 'gone')) throw err;
+              stale = true; index = null;
+            }
+          }
+          if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) r = {v: 'ok', url: u && u.url, file: u, id: e.id, link: e.link};
+          else r = await chain(h, o);
+        } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
+        r.key = key;
+        put(key, r.v, r.v === 'ok' ? {id: r.id, link: r.link, url: r.url || '', ut: r.url ? now() : 0} : {why: r.why, q: r.q ? 1 : 0});
+        return r;
+      })().finally(() => { if (inflight[key] && inflight[key].p === p) delete inflight[key]; });
+      inflight[key] = {p, wantUrl: !!o.wantUrl, noAdd: !!o.noAdd};
+      return p;
+    }
+    // background: the first EAGER RD rows (visible first), 3 at a time (2 for hash-mode rows). onVerdict(row, r) per row.
+    async function verify(rows, o) {
+      o = o || {};
+      const todo = (rows || []).filter((r) => r && !r.dead && rdFlagged(r) && hashOf(r)).slice(0, o.limit || EAGER);
+      const hashMode = todo.filter((r) => r.status === 'rd'), urlRows = todo.filter((r) => r.status !== 'rd');
+      const pool = async (list, n) => {
+        let i = 0;
+        const worker = async () => {
+          while (i < list.length) {
+            const row = list[i++];
+            if (o.signal && o.signal.aborted) return;
+            const r = await check(row, {signal: o.signal, noAdd: o.allowAdd !== true});
+            if (o.onVerdict) o.onVerdict(row, r);
+          }
+        };
+        const ws = [];
+        for (let k = 0; k < Math.min(n, list.length); k++) ws.push(worker());
+        await Promise.all(ws);
+      };
+      await Promise.all([pool(urlRows, 3), pool(hashMode, now() < busyUntil ? 0 : 2)]);
+      return todo.map((r) => ({row: r, verdict: get(rdKey(r))}));
+    }
+    // a click: the click IS P1. {url, file} on ok; {fallback:true, url:swapped add-on url} on temp/unknown; else {v, why}
+    async function resolve(row, o) {
+      const r = await check(row, Object.assign({}, o, {wantUrl: true}));
+      if (r.v === 'ok' && r.url) return Object.assign({}, r, {play: r.url});
+      if (r.v === 'temp' || r.v === 'unknown' || r.v === 'rate' || r.v === 'account' || (r.v === 'ok' && !r.url)) {
+        return Object.assign({}, r, {fallback: true, play: row.url ? swapToken(row.url, deps.token && deps.token()) : ''});
+      }
+      return r;
+    }
+    // verifier-added torrents: ok ones are kept 24 h after their last use, then removed (only ids we added)
+    async function sweep() {
+      const a = A();
+      const ids = Object.keys(a).filter((id) => now() - a[id].t > 24 * H || (a[id].retry && now() - a[id].t > MIN));
+      for (let i = 0; i < ids.length; i++) await drop(ids[i]);
+      return ids.length;
+    }
+    const verdictOf = (row) => get(rdKey(row));
+    // the reason a row is hidden by its RD verdict, or '' (states: verified | pending | rejected, with a reason)
+    function state(row) {
+      if (!rdFlagged(row)) return {state: 'pending'};
+      const e = verdictOf(row);
+      if (!e) return {state: 'pending'};
+      if (e.v === 'ok') return {state: 'verified', why: 'rd_ok'};
+      if (HIDE[e.v]) return {state: 'rejected', why: e.v === 'placeholder' ? 'placeholder' : e.v};
+      return {state: 'pending'};
+    }
+    return {verify, resolve, check, sweep, verdictOf, state, stats, put, get, _t: {rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
+  }
+
+  const pure = {NEVER_KEYS, TTL, EAGER, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
+  const TN = G.TN;
+  if (!TN) return;
+  let eng = null;
+  async function engine() {
+    if (eng) return eng;
+    const rd = await TN.provider('rd');
+    if (!rd || !rd.api) return null;
+    eng = create({
+      api: (p, o) => rd.api(p, o), refresh: () => rd.fresh && rd.fresh(), token: () => (TN.get('rd_token', '') || ''),
+      load: (k, d) => { try { return TN.get(k, d); } catch (e) { return d; } }, save: (k, v) => { try { TN.put(k, v); } catch (e) { /* full */ } },
+      log: (l) => { if (TN.log) TN.log(l); },
+    });
+    return eng;
+  }
+  async function hasRd() { const rd = await TN.provider('rd'); return !!(rd && rd.hasToken && rd.hasToken()); }
+  G.TNRdv = Object.assign({}, pure, {
+    async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
+    async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
+    state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
+    async sweep() { const e = await engine(); return e ? e.sweep() : 0; },
+  });
+})(typeof self !== 'undefined' ? self : globalThis);

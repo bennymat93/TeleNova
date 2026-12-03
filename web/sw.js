@@ -19,7 +19,10 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
                  'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
-                 'startctl.js', 'transfer.js', 'users_ui.js'];
+                 'startctl.js', 'transfer.js', 'users_ui.js',
+                 'netsched.js', 'clock.js',
+                 // 7.0.2: Real-Debrid link verdicts (sources.js loads it through TN.load('rdv'))
+                 'rdv.js'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.

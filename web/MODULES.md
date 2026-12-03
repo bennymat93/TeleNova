@@ -147,3 +147,33 @@ in; a device with an owner PIN never takes another device's lock; Replace never 
 
 **7.1 `users_ui.js`** (`TNUsersAcl`, `TNUsersUI`): the owner lock UI; the store gates are in `store.js` (`can`,
 incl. `'transfer'`). The acl travels in the sync document (`websync.js localDoc` / `host.acl` / `host.setAcl`).
+
+## 7.0.2: shared infrastructure (design_harmony 1A-1D, 2)
+
+Every API below exists on any page (a plain pass-through when its file is missing). Consume with feature checks.
+
+| API | File | Contract |
+|---|---|---|
+| `TN.net.fetch(url, {prio, host, key, signal, group, init})` | `netsched.js` | `prio` play / first / user / bg. Per-host cap 6, `helper` 2. While playing: bg waits, user 1 per host. While stalled: only play. Hidden: bg waits. Before first paint: bg waits (8 s at most). Same `key` in flight = one fetch (each caller gets a clone). |
+| `TN.net.run(fn(signal), opts)` | `netsched.js` | the same queue for any async job (pools of iptv / sources / audiofetch). |
+| `TN.net.group(name)` / `abort(name)` | `netsched.js` | `route` is aborted on every route; `play` when `setPlaying('closed')`. |
+| `TN.net.setPlaying(state)` | `netsched.js` | called by `player.js` (lane P) on playing / waiting / stalled / pause / closed. |
+| `TN.net.firstPaint()` | `netsched.js` | called by `app.js` after the first route drew (`TN.emit('firstpaint')` too; `TN.painted()`). |
+| `TN.every(fn, ms, {bg, whilePlaying, now})` → `stop()` | `clock.js` | one `visibilitychange` listener; bg timers skip hidden time and run once on return; TV low power (`cfg.low_power`) x3. |
+| `TN.kv.def(key, {owner, cap, evictPrio, sync})`, `get / set / setRaw / drop / evict / isQuota` | `store.js` `makeKv` | `set` catches a quota error, drops caches by `evictPrio` (aicache 1, perf 2, aiusage 3), retries once, then throws code `QUOTA`. |
+| `TN.settings.importAll(obj, mode)` | `app.js` | the only writer of a whole `bn_cfg` (`merge` / `replace`); the page's cfg follows, `settings` is emitted with `'*'`. Throws `QUOTA`. Used by `transfer.js` and `backup.js`. |
+| `TG.flood()` / `TG.noteFlood(sec)` | `tg.js` | one flood value (ms timestamp, 0 = none), set by a wrapper around `client.invoke` and by `tgplay` part reads. |
+| `TG.line(fn, {cls})` | `tg.js` | `play` at once; `probe` / `search` / `sync` at most 2 (1 while play runs) and fail fast with code `FLOOD` during a flood. |
+| BroadcastChannel `bn-tg` | `tg.js` | a visible tab without the lock sends `want`; a hidden holder that streams nothing frees it (`freed`). |
+| `TN.load(name)` / `TN.loadScript('<module>.js')` | `app.js` | one promise per module file: `startctl`, `transfer`, `users_ui`, `aicache`, `tmlib`, `audiofetch`, `subengine` are in `MODULES`; `TN.loadScript` of a module file shares that load. `ensureHls` keeps its own (SRI). |
+
+## 7.0.2: integration (Real-Debrid verdicts wired)
+- `rdv.js` (`window.TNRdv`, MODULES `rdv`, loaded on demand by sources.js through `TN.load('rdv')`, in sw.js MODULES).
+- sources.js: the sheet asks `TNRdv.verify(shown)` (account list only: `verify` never adds a magnet and never fetches an
+  add-on `/resolve`; `allowAdd: true` exists for tests only); a removed / gone / not-cached / stand-in verdict marks the
+  row `probe.why = 'rd_<verdict>'` (texts `src_why_rd_*` he/en/ru). `rdPending(row)`: an RD row with no ok verdict (RD
+  token set) is left out of the failover chain and of "known to play"; a click plays `TNRdv.resolve(row).play` (6 s cap),
+  a chained RD row is resolved by `TNRdv.resolve` instead of preflight on the add-on url.
+- `TN.subsOut(track)` = `TNSubs.out(track)` (harmony E). `ShellCore.cleanKey` (shell_core.js) is the one key cleaner;
+  services.js uses it (own copy as fallback).
+- transfer.js `NEVER_RX` + `rd_verdicts`, `rdv_added`, `rd_stats`, `src_linkmem`, `src_linktest`, `src_health` (`rd_dead` was there).

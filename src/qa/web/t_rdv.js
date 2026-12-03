@@ -1,0 +1,197 @@
+'use strict';
+// node src/qa/web/t_rdv.js - 7.0.2: web/rdv.js (Real-Debrid verdicts through the owner's account; design_rd B1-B9).
+// Fake RD API and a fake clock only: nothing leaves the machine.
+const assert = require('assert');
+const V = require('../../../web/rdv.js');
+let n = 0;
+const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const H1 = 'a'.repeat(40), H2 = 'b'.repeat(40), H3 = 'c'.repeat(40);
+const TOK = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnop';
+const TOK2 = 'ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvutsrqponmlk';
+const tio = (h, fi, tok) => `https://torrentio.strem.fun/resolve/realdebrid/${tok || TOK}/${h}/null/${fi}/Movie.2020.mkv`;
+
+// ---------------------------------------------------------------- keys are token-free (B1)
+eq(V.rdKey({url: tio(H1, 2)}), 'ih:' + H1 + ':2', 'hash + file from a Torrentio url');
+eq(V.rdKey({url: tio(H1, 2)}), V.rdKey({url: tio(H1, 2, TOK2)}), 'same key after a token refresh');
+eq(V.maskUrl(tio(H1, 0)), V.maskUrl(tio(H1, 0, TOK2)), 'masked url is the same across tokens');
+ok(V.maskUrl(tio(H1, 0)).indexOf(TOK) < 0, 'no token in the masked url');
+ok(V.swapToken(tio(H1, 0), TOK2).indexOf(TOK2) > 0, 'click swaps the current token in');
+eq(V.rdKey({url: `https://x.test/${H1}/${H2}/1/a.mkv`}), '', 'two hash segments: no key (ambiguous)');
+eq(V.rdKey({ih: H1.toUpperCase(), fi: 0, url: 'https://x.test/a'}), 'ih:' + H1 + ':0', 'row.ih wins');
+eq(V.rdKey({hash: H3}), 'ih:' + H3 + ':-', 'hash-mode row without a file index');
+['rd_verdicts', 'rdv_added', 'rd_stats', 'src_linkmem', 'src_linktest', 'src_health', 'rd_dead'].forEach((k) => ok(V.NEVER_KEYS.indexOf(k) >= 0, k + ' is never transferred'));
+
+// ---------------------------------------------------------------- codes (B2 table)
+eq([35, 28, 24, 7, 21, 8, 9, 22, 37, 34].map((c) => V.codeVerdict(c)), ['removed', 'removed', 'gone', 'gone', 'busy', 'token', 'account', 'account', 'ignore', 'rate']);
+eq(V.codeVerdict(undefined, 429), 'rate');
+eq(V.codeVerdict(undefined, 503), 'temp');
+
+// ---------------------------------------------------------------- P2 verdicts (B3): never hide good links
+eq(V.p2Verdict({opaque: true}).v, 'unknown', 'CORS-opaque is never hidden');
+eq(V.p2Verdict({finalHost: 'stremthru.test', path: '/s/Movie.mkv', size: 3e9, promised: 3e9, type: 'video/x-matroska'}).v, 'ok', 'proxied large file is ok');
+eq(V.p2Verdict({finalHost: 'x.download.real-debrid.com', path: '/d/Ep3.mkv', size: 1.5e9, promised: 50e9, type: 'application/force-download'}).v, 'ok', 'season-pack size in the title: not tiny; force-download is fine');
+eq(V.p2Verdict({finalHost: 'torrentio.strem.fun', path: '/videos/failed_infringement_v2.mp4', size: 2e6, promised: 2e9}).v, 'removed');
+eq(V.p2Verdict({finalHost: 'torrentio.strem.fun', path: '/videos/downloading_v2.mp4', size: 2e6, promised: 2e9}).v, 'notcached');
+eq(V.p2Verdict({finalHost: 'torrentio.strem.fun', path: '/videos/limits_exceeded_v2.mp4', size: 2e6}).hide, undefined, 'limits: temp, not hidden');
+eq(V.p2Verdict({finalHost: 'x.test', path: '/a', type: 'text/html'}).v, 'placeholder');
+eq(V.p2Verdict({finalHost: 'x.download.real-debrid.com', path: '/d/Waiting.for.Godot.mkv', size: 1e9}).v, 'ok', 'a word in a real film name on RD: ok');
+
+// ---------------------------------------------------------------- files
+const files = [{id: 1, path: '/S01E01.mkv', bytes: 9e8}, {id: 2, path: '/Sample/sample.mkv', bytes: 1e7}, {id: 3, path: '/S01E02.mkv', bytes: 9e8}, {id: 4, path: '/info.nfo', bytes: 1}];
+eq(V.videoIds(files), [1, 3], 'all videos, no samples (mirrors Torrentio)');
+const sel = files.map((f) => Object.assign({}, f, {selected: f.id === 1 || f.id === 3 ? 1 : 0}));
+eq(V.linkFor({files: sel, links: ['L1', 'L3']}, 2), 'L3', 'Torrentio index 2 -> RD id 3 -> second link');
+eq(V.linkFor({files: sel, links: ['L1', 'L3']}, 1), '', 'unselected file: no link');
+
+// ---------------------------------------------------------------- the engine on a fake RD
+function fakeRd(o) {
+  o = o || {};
+  let clock = 1e6, nextId = 1;
+  const torrents = Object.assign({}, o.account || {});   // id -> {hash, status, files, links}
+  const log = [];
+  const store = {};
+  const api = async (path, opts) => {
+    log.push((opts.method || 'GET') + ' ' + path + (opts.signal ? ' +sig' : ''));
+    clock += o.lat || 50;
+    if (o.fail && o.fail(path, log)) throw o.fail(path, log);
+    if (path.indexOf('/torrents?') === 0) return Object.keys(torrents).map((id) => ({id, hash: torrents[id].hash, status: torrents[id].status}));
+    if (path === '/torrents/addMagnet') {
+      const ih = /btih%3A([a-f0-9]{40})/.exec(opts.body)[1];
+      const id = 'T' + nextId++;
+      const plan = (o.plan || {})[ih] || {final: 'downloaded'};
+      torrents[id] = {hash: ih, status: 'waiting_files_selection', files: plan.files || [{id: 1, path: '/Movie.mkv', bytes: 2e9}], links: [], plan};
+      return {id};
+    }
+    let m = /^\/torrents\/info\/(.+)$/.exec(path);
+    if (m) { const t = torrents[m[1]]; return {status: t.status, files: t.files, links: t.links}; }
+    m = /^\/torrents\/selectFiles\/(.+)$/.exec(path);
+    if (m) {
+      const t = torrents[m[1]], ids = decodeURIComponent(opts.body.split('=')[1]).split(',').map(Number);
+      t.files = t.files.map((f) => Object.assign({}, f, {selected: ids.indexOf(f.id) >= 0 ? 1 : 0}));
+      t.status = t.plan.final;
+      t.links = t.status === 'downloaded' ? ids.map((i) => 'https://real-debrid.com/d/' + m[1] + '_' + i) : [];
+      return {};
+    }
+    m = /^\/torrents\/delete\/(.+)$/.exec(path);
+    if (m) { delete torrents[m[1]]; return {}; }
+    if (path === '/unrestrict/link') return {download: 'https://x1.download.real-debrid.com/d/' + decodeURIComponent(opts.body.slice(5)).split('/').pop() + '/f.mkv', filename: 'f.mkv', filesize: 2e9};
+    throw {status: 404};
+  };
+  const eng = V.create({api, now: () => clock, sleep: async (ms) => { clock += ms; }, load: (k, d) => store[k] || d, save: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); },
+    refresh: async () => { log.push('REFRESH'); }, token: () => TOK2});
+  return {eng, log, torrents, store, clock: () => clock, tick: (ms) => { clock += ms; }};
+}
+
+(async () => {
+  // cached torrent not in the account: add, select all videos, downloaded -> ok; kept (it was ok) for fast replays
+  let f = fakeRd();
+  let r = await f.eng.check({url: tio(H1, 0)});
+  eq(r.v, 'ok', 'cached -> ok');
+  ok(Object.keys(f.torrents).length === 1, 'an ok torrent is kept for replays');
+  // the click: a fresh url from unrestrict, no Torrentio hop
+  r = await f.eng.resolve({url: tio(H1, 0)});
+  ok(r.play && /download\.real-debrid\.com/.test(r.play) && !r.fallback, 'click plays the RD url');
+  ok(!f.log.some((l) => /resolve/.test(l)), 'never fetched a /resolve url');
+  // not cached: deleted at once, verdict notcached, delete runs without the abort signal
+  f = fakeRd({plan: {[H2]: {final: 'downloading'}}});
+  const ctl = new AbortController();
+  r = await f.eng.check({url: tio(H2, 0)}, {signal: ctl.signal});
+  eq(r.v, 'notcached');
+  eq(Object.keys(f.torrents).length, 0, 'not-cached torrent deleted');
+  ok(f.log.some((l) => l === 'DELETE /torrents/delete/T1'), 'delete has no signal');
+  // owner's own downloading torrent: not a verdict on the link (7.0.2 fix) - a background check says unknown (not
+  // stored, row not hidden), never deleted
+  f = fakeRd({account: {OWN: {hash: H3, status: 'downloading'}}});
+  r = await f.eng.check({hash: H3, status: 'rd'}, {noAdd: true});
+  eq(r.v, 'unknown', 'owner\'s downloading entry: unknown'); ok(f.torrents.OWN, 'the owner\'s torrent is untouched');
+  eq(f.eng.state({hash: H3, status: 'rd'}).state, 'pending', 'and the row is not hidden');
+  // a stale magnet_error entry of the owner never blocks a click: the add path runs and finds it cached
+  f = fakeRd({account: {OLD: {hash: H3, status: 'magnet_error'}}});
+  r = await f.eng.resolve({hash: H3, status: 'rd'});
+  ok(r.play && !r.fallback, 'stale owner entry: the click still plays'); ok(f.torrents.OLD, 'the owner\'s stale entry is untouched');
+  // two entries for one hash: the downloaded one wins
+  f = fakeRd({account: {A1: {hash: H3, status: 'downloaded', files: [{id: 1, path: '/a.mkv', selected: 1, bytes: 2e9}], links: ['https://real-debrid.com/d/own']}, A2: {hash: H3, status: 'dead'}}});
+  r = await f.eng.check({hash: H3, status: 'rd'}, {noAdd: true});
+  eq(r.v, 'ok', 'a downloaded duplicate wins over a dead one');
+  // owner's season pack with only E01 selected: E05 is unknown in the background, never 'gone'
+  f = fakeRd({account: {P: {hash: H3, status: 'downloaded', files: [{id: 1, path: '/E01.mkv', selected: 1, bytes: 1e9}, {id: 5, path: '/E05.mkv', selected: 0, bytes: 1e9}], links: ['https://real-debrid.com/d/e1']}}});
+  r = await f.eng.check({url: tio(H3, 4)}, {noAdd: true});
+  eq(r.v, 'unknown', 'unselected file of an owned pack: unknown, not gone');
+  // a stored ok verdict whose link died (code 24): the account is asked again, never 'gone' for 6 h
+  {
+    let dead = false;
+    f = fakeRd({fail: (p, log) => (dead && p === '/unrestrict/link' && log.filter((l) => /unrestrict/.test(l)).length === 1 ? {status: 404, rdCode: 24} : null)});
+    await f.eng.check({url: tio(H1, 0)});
+    f.tick(25 * 60e3); dead = true;
+    r = await f.eng.resolve({url: tio(H1, 0)});
+    ok(r.v === 'ok' && r.play, 'dead stored link: the chain runs again and plays (' + r.v + ')');
+  }
+  // owner's own downloaded torrent: one info + unrestrict, no addMagnet
+  f = fakeRd({account: {OWN: {hash: H3, status: 'downloaded', files: [{id: 1, path: '/a.mkv', selected: 1, bytes: 2e9}], links: ['https://real-debrid.com/d/own']}}});
+  r = await f.eng.resolve({hash: H3, status: 'rd'});
+  ok(r.play && !f.log.some((l) => /addMagnet/.test(l)), 'account hit: no addMagnet');
+  // code 35 -> removed, stored 30 days
+  f = fakeRd({fail: (p) => p === '/torrents/addMagnet' ? {status: 403, rdCode: 35} : null});
+  r = await f.eng.check({url: tio(H1, 0)});
+  eq(r.v, 'removed'); f.tick(29 * 24 * 3600e3); eq(f.eng.verdictOf({url: tio(H1, 0)}).v, 'removed', 'removed kept 30 days');
+  eq(f.eng.state({url: tio(H1, 0)}), {state: 'rejected', why: 'removed'}, 'rejected with a reason');
+  // code 21 -> temp and no adds for 5 min
+  f = fakeRd({fail: (p) => p === '/torrents/addMagnet' ? {status: 509, rdCode: 21} : null});
+  r = await f.eng.check({url: tio(H1, 0)});
+  eq(r.v, 'temp'); eq(f.eng.verdictOf({url: tio(H1, 0)}), null, 'temp is not stored');
+  const adds = f.log.filter((l) => /addMagnet/.test(l)).length;
+  await f.eng.check({url: tio(H2, 0)});
+  eq(f.log.filter((l) => /addMagnet/.test(l)).length, adds, 'code 21 stops adds');
+  // code 8 -> one refresh, then account (checks stop)
+  f = fakeRd({fail: (p) => /torrents\?/.test(p) ? {status: 401, rdCode: 8} : null});
+  r = await f.eng.check({url: tio(H1, 0)});
+  eq(r.v, 'account'); eq(f.log.filter((l) => l === 'REFRESH').length, 1, 'one refresh');
+  r = await f.eng.resolve({url: tio(H1, 0)});
+  ok(r.fallback && r.play.indexOf(TOK2) > 0, 'account problem: click falls back to the add-on url with the current token');
+  // in-flight dedup: a click adopts a running check
+  f = fakeRd({lat: 200});
+  const a = f.eng.check({url: tio(H1, 0)}), b = f.eng.check({url: tio(H1, 0)});
+  eq(await a, await b, 'same promise');
+  eq(f.log.filter((l) => /addMagnet/.test(l)).length, 1, 'one add for two asks');
+  // verify(): eager cap of 6, pending rows beyond it untouched
+  f = fakeRd();
+  const rows = [];
+  for (let i = 0; i < 10; i++) rows.push({url: tio(i.toString(16).repeat(40), 0), cached: true});
+  // 7.0.2 integrator: the background check never adds a magnet (that starts RD downloads); only the account list
+  await f.eng.verify(rows);
+  eq(f.log.filter((l) => /addMagnet|selectFiles/.test(l)).length, 0, 'background verify never adds a magnet');
+  const out = await f.eng.verify(rows, {allowAdd: true});
+  eq(out.length, 6, 'eager verify covers 6 rows');
+  eq(f.eng.state(rows[9]), {state: 'pending'}, 'row 10 stays pending');
+  // sweep: verifier-added ok torrents leave after 24 h idle
+  f.tick(25 * 3600e3);
+  eq(await f.eng.sweep(), 6, 'six old verifier torrents removed');
+  eq(Object.keys(f.torrents).length, 0);
+  // 7.0.2 fix: a cleanup delete that fails (rate) is retried by sweep after a minute, not after 24 h
+  {
+    let block = false;
+    f = fakeRd({plan: {[H2]: {final: 'downloading'}}, fail: (p) => (block && /delete/.test(p) ? {status: 429} : null)});
+    block = true;
+    r = await f.eng.check({url: tio(H2, 0)});
+    eq(r.v, 'notcached');
+    ok(Object.keys(f.torrents).length === 1 && f.store.rdv_added && Object.keys(f.store.rdv_added).length >= 0, 'failed delete: the torrent is still there');
+    block = false; f.tick(3 * 60e3);
+    eq(await f.eng.sweep(), 1, 'sweep retries the failed delete');
+    eq(Object.keys(f.torrents).length, 0, 'and it is gone');
+    // a not-ready torrent WE added that is still in the account is deleted on the next check, not read as a verdict
+    f = fakeRd({plan: {[H2]: {final: 'downloading'}}, fail: (p, log) => (/delete/.test(p) && log.filter((l) => /delete/.test(l)).length === 1 ? {status: 429} : null)});
+    await f.eng.check({url: tio(H2, 0)});
+    f.tick(31 * 60e3);
+    r = await f.eng.check({url: tio(H2, 0)}, {noAdd: true});
+    eq(r.v, 'unknown', 'our own leftover in the account is not a verdict');
+    eq(Object.keys(f.torrents).length, 0, 'and it is deleted on that check');
+  }
+  // the token bucket: 120 calls a minute at most
+  f = fakeRd();
+  const many = [];
+  for (let i = 0; i < 60; i++) many.push(f.eng.check({url: tio((1000 + i).toString(16).padStart(40, '0'), 0)}));
+  await Promise.all(many);
+  ok(f.log.length <= 120, 'at most 120 RD calls in a minute (' + f.log.length + ')');
+  console.log('t_rdv OK (' + n + ' checks)');
+})().catch((e) => { console.error('FAIL t_rdv:', e && e.stack || e); process.exit(1); });

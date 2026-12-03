@@ -159,7 +159,8 @@
     if (r.status === 204) return {};
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 && auth()) { TN.put('rd_auth', Object.assign(auth(), {exp: 1})); }
-    if (!r.ok) throw fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status));
+    // 7.0.2: keep RD's error_code and the HTTP status (TNRdv maps them: 35 removed, 21 too many downloads, 8 bad token...)
+    if (!r.ok) throw Object.assign(fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status)), {rdCode: j.error_code, status: r.status});
     return j;
   }
   const user = () => rdFetch('/user');
@@ -190,6 +191,7 @@
   }
 
   // ---------------------------------------------------------------- links
+  const DEAD_TTL = 6 * 3600 * 1000;
   const dead = () => TN.get('rd_dead', {}) || {};
   function markDead(hash) {
     if (!hash) return;
@@ -218,7 +220,7 @@
     const rows = ((j && j.streams) || []).map((s) => {
       const row = S.parseStream(s, 'Torrentio');
       if (!row.url && row.hash) { row.status = 'rd'; row.rd = true; }       // hash mode: RD is asked when the row is chosen
-      if (row.hash && gone[row.hash]) row.dead = true;
+      if (row.hash && gone[row.hash] && Date.now() - gone[row.hash] < DEAD_TTL) row.dead = true;   // 7.0.2: a dead mark expires (6 h)
       return row;
     });
     return rows.filter((x) => x.url || x.hash);
@@ -369,5 +371,5 @@
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode()});
 
   TN.registerProvider('rd', {kinds: ['source'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
-    deviceStart, devicePoll, state, keyMode, markDead, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo});
+    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo});
 })(typeof self !== 'undefined' ? self : globalThis);

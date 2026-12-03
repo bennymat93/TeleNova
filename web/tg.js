@@ -183,6 +183,93 @@
     });
   }
   function unlock() { if (releaseLock) { releaseLock(); releaseLock = null; } }
+
+  // ---------------------------------------------------------------- 7.0.2 (design_harmony 1B): one flood value, one line
+  // floodAll: until when (ms) Telegram asked this account to wait (FLOOD_WAIT_n on any request). Set by the invoke
+  // wrapper below and by TG.noteFlood(seconds) (tgplay's part reads); read by everyone as TG.flood().
+  // 7.0.2 fix: Telegram's flood is per method. floodPlay is fed only by part reads (upload.getFile, TG.noteFlood from
+  // tgplay) and is what TG.flood() gives the stream; a search / sync / sign-in flood only holds the background line.
+  let floodAll = 0, floodPlay = 0;
+  const FLOOD_CAP = 3600;                        // a longer answer is still at most an hour here
+  function noteFlood(sec, notPlay) {
+    const n = Math.min(Math.max(0, Number(sec) || 0), FLOOD_CAP);
+    if (n > 0) {
+      floodAll = Math.max(floodAll, Date.now() + n * 1000);
+      if (!notPlay) floodPlay = Math.max(floodPlay, Date.now() + n * 1000);
+    }
+    return floodAll;
+  }
+  const isPartRead = (req) => /^upload\.Get(Cdn)?File$/i.test(String((req && req.className) || ''));
+  const floodLeft = () => Math.max(0, floodAll - Date.now());
+  function floodOf(e) {
+    const m = e && /FLOOD_(?:PREMIUM_)?WAIT_?(\d+)?/.exec(String(e.errorMessage || e.message || ''));
+    if (!m) return 0;
+    return Number(e.seconds) || Number(m[1]) || 0;
+  }
+  // every request of a client goes through here: a FLOOD that reaches the code sets the shared value
+  function wrapInvoke(cl) {
+    if (!cl || cl.__tnWrapped || typeof cl.invoke !== 'function') return cl;
+    const raw = cl.invoke.bind(cl);
+    cl.invoke = (req, ...rest) => raw(req, ...rest).catch((e) => { const sec = floodOf(e); if (sec) noteFlood(sec, !isPartRead(req)); throw e; });
+    cl.__tnWrapped = true;
+    return cl;
+  }
+  // TG.line(fn, {cls}): who may talk to Telegram now. cls 'play' (a stream's parts; tgplay keeps its own PARALLEL
+  // limit and waits floods out itself) always runs at once. 'probe' | 'search' | 'sync': at most LINE_BG at a time,
+  // 1 while a play request runs, none while a stream waits; during a flood they fail fast with Error code 'FLOOD'
+  // (e.seconds = what is left) instead of sleeping inside a slot.
+  const LINE_BG = 2;
+  let linePlay = 0, lineBg = 0;
+  const lineQ = [];
+  function linePump() {
+    while (lineQ.length) {
+      const cap = linePlay > 0 ? 1 : LINE_BG;
+      if (lineBg >= cap) return;
+      const j = lineQ.shift();
+      if (floodLeft() > 0) { j.no(floodErr()); continue; }
+      lineBg++;
+      lineRun(j.fn).then(j.ok, j.no).finally(() => { lineBg--; linePump(); });
+    }
+  }
+  const lineRun = (fn) => { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } };
+  function floodErr() { const e = new Error('FLOOD'); e.code = 'FLOOD'; e.seconds = Math.ceil(floodLeft() / 1000); e.errorMessage = 'FLOOD_WAIT_' + e.seconds; return e; }
+  function line(fn, o) {
+    const cls = (o && o.cls) || 'sync';
+    if (cls === 'play') {
+      linePlay++;
+      return lineRun(fn).finally(() => { linePlay--; linePump(); });
+    }
+    if (floodLeft() > 0) return Promise.reject(floodErr());
+    return new Promise((ok, no) => { lineQ.push({fn, ok, no, cls}); linePump(); });
+  }
+
+  // ---------------------------------------------------------------- 7.0.2 (fix 9): the bn-tg lock is handed over
+  // A visible tab that finds the lock taken asks for it ('want' on BroadcastChannel 'bn-tg'); a hidden holder that
+  // streams nothing and runs no sign-in lets go ('freed'), and the asking tab connects. A holder that streams keeps it.
+  let chan = null;
+  const holderBusy = () => {
+    try { if (state === 'login' || info.busy) return true; const N = root.TN; return !!(N && typeof N.busy === 'function' && N.busy()); } catch (e) { return true; }
+  };
+  const docHidden = () => { try { return !!(root.document && root.document.hidden); } catch (e) { return false; } };
+  function channel() {
+    if (chan || typeof root.BroadcastChannel !== 'function') return chan;
+    try { chan = new root.BroadcastChannel('bn-tg'); } catch (e) { chan = null; return null; }
+    chan.onmessage = (ev) => {
+      const d = ev && ev.data;
+      if (!d || typeof d !== 'object') return;
+      // 7.0.2 fix: only a settled holder hands over ('connecting' would go on and connect without the lock); an
+      // in-flight resume is given up (resumeGen), and the former holder asks again later (retryLater)
+      if (d.t === 'want' && releaseLock && docHidden() && !holderBusy() && (state === 'on' || state === 'offline')) {
+        resumeGen++;
+        stopLoop();
+        close().then(() => { unlock(); set('other_tab'); retryLater(PERIOD); try { chan.postMessage({t: 'freed'}); } catch (e) { /* closed */ } });
+      } else if (d.t === 'freed' && state === 'other_tab' && !docHidden()) {
+        resume();
+      }
+    };
+    return chan;
+  }
+  function askLock() { const c = channel(); if (c && !docHidden()) { try { c.postMessage({t: 'want'}); } catch (e) { /* closed */ } } }
   // fresh: a new login. session: the not-yet-signed-in session a code was asked on (the code belongs to its key);
   // without it a fresh login starts on an empty session
   // 6.5.1: GramJS's connect() resolves false (and its later requests wait forever) when it could not connect, and
@@ -198,6 +285,7 @@
     const cl = new (G().TelegramClient)(new (G().sessions.StringSession)(fresh ? (session || '') : savedSession()), Number(c.id), c.hash,
                                         {connectionRetries: 5, floodSleepThreshold: 10, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
     client = cl;
+    wrapInvoke(cl);
     try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
     let ok = false;
     try { await withTimeout(cl.connect(), T_CONNECT, 'TG_CONNECT_FAILED'); ok = !!cl.connected; } catch (e) { ok = false; }
@@ -318,7 +406,7 @@
       round('visible');
       return true;
     }
-    if ((state === 'off' || state === 'offline') && A && creds() && savedSession()) { resume(); return true; }
+    if ((state === 'off' || state === 'offline' || state === 'other_tab') && A && creds() && savedSession()) { resume(); return true; }
     return false;
   }
   function wire() {
@@ -497,7 +585,8 @@
   }
   async function doResume() {
     if (state === 'on' || state === 'login' || !A || !creds() || !savedSession() || localCopy()) return;
-    if (!(await lock())) { set('other_tab'); retryLater(PERIOD); return; }
+    channel();
+    if (!(await lock())) { set('other_tab'); askLock(); retryLater(PERIOD); return; }
     const g = ++resumeGen;
     set('connecting', {error: ''});
     try {
@@ -967,6 +1056,12 @@
     busy: () => !!info.busy,
     // ---- for the other modules
     client: getClient,
+    // 7.0.2 (design_harmony 1B): the shared flood value (ms timestamp, 0 = none) and the line arbiter
+    flood: () => (floodPlay > Date.now() ? floodPlay : 0),        // the stream's gate (part reads only)
+    floodAny: () => (floodLeft() > 0 ? floodAll : 0),              // any method (the background line)
+    noteFlood: (sec) => noteFlood(sec),
+    line,
+    _wrapInvoke: wrapInvoke,                    // tests (src/qa/web/t_tgline.js)
     connected: () => state === 'on' && !!client,
     me: () => (me ? {id: me.id, name: me.name, username: me.username || ''} : null),
     on(fn) { listeners.push(fn); return () => { listeners = listeners.filter((f) => f !== fn); }; },

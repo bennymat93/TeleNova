@@ -83,6 +83,13 @@
   }
   // merge a read backup into the store -> number of users touched
   function restoreInto(store, SD, b) {
+    // 7.0.2 (transfer leftover): the users lock filters a restored backup as it does a transfer (protected users,
+    // a non-owner restores only the active profile's lists, the acl is merged, never replaced)
+    try {
+      const A = root.TNUsersAcl;
+      if (A && typeof A.filterIncoming === 'function') { const f = A.filterIncoming(b); if (f && typeof f === 'object' && f.data) b = f; }
+      if (b.acl && typeof store.setAcl === 'function') store.setAcl(b.acl);
+    } catch (e) { /* no lock module: as before */ }
     const users = SD.merge_users(store.users(), b.users);
     store.setUsers(users);
     const alive = new Set(store.live().map((u) => u.id));
@@ -275,13 +282,24 @@
     for (const [p, u8] of Object.entries(raw)) files[p] = F.strFromU8(u8);
     return readFiles(files, TN.SyncDoc);
   }
+  // 7.0.2 (fix 2): many settings at once go through TN.settings.importAll (one write, the page's cfg follows);
+  // an older app.js without it: one by one as before
+  function setMany(obj) {
+    if (!Object.keys(obj).length) return;
+    const S = TN.settings;
+    if (S && typeof S.importAll === 'function') { S.importAll(obj, 'merge'); return; }
+    for (const [k, v] of Object.entries(obj)) S.set(k, v);
+  }
   // used by gdrive.js too: bytes of a zip -> message
   async function restoreBytes(bytes, withCfg) {
     const b = await readZip(bytes);
     if (!b.ok) throw new Error(t('bk_bad'));
+    if (!root.TNUsersAcl && TN.loadScript) { try { await TN.loadScript('users_ui.js'); } catch (e) { /* no lock module */ } }
     const n = restoreInto(TN.store, TN.SyncDoc, b);
     if (withCfg && b.web && b.web.cfg && typeof b.web.cfg === 'object') {
-      for (const [k, v] of Object.entries(b.web.cfg)) if (!CFG_SKIP.includes(k) && !DEVICE_ONLY.includes(k) && /^[a-z][a-z0-9_]*$/.test(k)) TN.settings.set(k, v);
+      const take = {};
+      for (const [k, v] of Object.entries(b.web.cfg)) if (!CFG_SKIP.includes(k) && !DEVICE_ONLY.includes(k) && /^[a-z][a-z0-9_]*$/.test(k)) take[k] = v;
+      setMany(take);
     }
     return t('bk_done', n);
   }
@@ -317,7 +335,9 @@
     const packed = await SL.unpack(bytes, password || '');
     const got = kodiToWeb(packed);
     const xweb = (packed && packed.extra && packed.extra.web) || {};
-    for (const [k, v] of Object.entries(got.cfg)) if (!DEVICE_KEYS.includes(k)) TN.settings.set(k, v);
+    const take = {};
+    for (const [k, v] of Object.entries(got.cfg)) if (!DEVICE_KEYS.includes(k)) take[k] = v;
+    setMany(take);
     const names = got.names.slice();
     if (got.rd) {
       const R = await TN.provider('rd').catch(() => null);

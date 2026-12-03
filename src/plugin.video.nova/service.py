@@ -1363,9 +1363,13 @@ class Player(xbmc.Player):
                         entry['ts'] = users.history_ts(_root)
                     except Exception as e:
                         log('history clock: %s' % e, xbmc.LOGWARNING)
-                    hist = [h for h in load('history.json', []) if h.get('key') != key]
-                    hist.insert(0, entry)
-                    save('history.json', hist[:500])
+                    from resources.lib.common import update as _cupdate     # 7.0.2: cross-process lock
+
+                    def put(hist):
+                        hist = [h for h in hist if h.get('key') != key]
+                        hist.insert(0, entry)
+                        return hist[:500]
+                    _cupdate('history.json', put, [])
             except Exception as e:
                 log('history: %s' % e, xbmc.LOGWARNING)
         threading.Thread(target=write, daemon=True).start()

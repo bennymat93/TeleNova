@@ -1,0 +1,5 @@
+{
+  "_about": "Recorded RD API latencies (ms) for the first-screen simulation: the median of the owner-side shape (index once, then add/info/select/info per new hash). Synthetic numbers taken on the conservative side.",
+  "index": 280, "addMagnet": 190, "info": 120, "selectFiles": 150, "unrestrict": 160,
+  "rows": 6, "inAccount": 2
+}

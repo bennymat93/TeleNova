@@ -252,7 +252,16 @@
     return best;
   }
 
-  const api = {isTvUA, pickShell, posterSize, backdropSize, MENU, GROUPS, RAIL, TABS, PARENT, parentOf, backHash, navOwner,
+  // 7.0.2 (harmony): the one key cleaner (was services.js only): junk from a copy (line wraps, zero-width / no-break
+  // spaces, quotes, an "x-api-key:" / "Bearer" label) is taken off before a key is checked or saved
+  function cleanKey(v) {
+    let s = String(v || '').replace(/[\s\u00a0\u200b-\u200f\u2028\u2029\u2060\ufeff]+/g, '');
+    s = s.replace(/^(?:x-api-key:|x-goog-api-key:|apikey:|key[:=]|bearer)/i, '');
+    s = s.replace(/^["'`\u201c\u201d\u2018\u2019<]+|["'`\u201c\u201d\u2018\u2019>]+$/g, '');
+    return s;
+  }
+
+  const api = {cleanKey, isTvUA, pickShell, posterSize, backdropSize, MENU, GROUPS, RAIL, TABS, PARENT, parentOf, backHash, navOwner,
                PROVIDER_GROUP, providerOnIn, httpsOnly, picOf, histTarget, continueWatching, leftText, kodiPlay,
                HOME_ROWS, homeRows, moveRow, gridStep, pickDir, pickOverlap, wantLite, verLabel, pickLang, makeSafeStore};
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -1091,7 +1091,7 @@ function loadAi() {
   if (liveEngine()) return Promise.resolve(liveEngine());
   if (!aiLoading) {
     const need = [['TNAiKeys', 'aikeys.js'], ['TNAiCache', 'aicache.js'], ['TNLib', 'tmlib.js'], ['TNAudioFetch', 'audiofetch.js'], ['TNSubEngine', 'subengine.js']];
-    aiLoading = need.reduce((p, x) => p.then(() => (window[x[0]] ? null : loadScript(x[1]).catch(() => null))), Promise.resolve())
+    aiLoading = need.reduce((p, x) => p.then(() => (window[x[0]] ? null : loadAny(x[1]).catch(() => null))), Promise.resolve())
       .then(() => { const E = liveEngine(); if (!E) aiLoading = null; return E; });
   }
   return aiLoading;
@@ -1443,7 +1443,7 @@ function transferBox(grid) {
   b.innerHTML = `<span class="ic">${icon('device')}</span><b>${esc(tx[0])}</b><small>${esc(tx[1])}</small>`;
   b.onclick = () => {
     // 7.1: transfer.js loads on demand; the box opens the receiver (code box + QR); the sender / manual windows are inside
-    (window.TNTransfer ? Promise.resolve(window.TNTransfer) : loadScript('transfer.js').then(() => window.TNTransfer, () => null)).then((T) => {
+    (window.TNTransfer ? Promise.resolve(window.TNTransfer) : loadModule('transfer').then(() => window.TNTransfer, () => null)).then((T) => {
       if (T && typeof T.openReceive === 'function') { try { T.openReceive(); } catch (e) { toast(String(e && e.message || e), {kind: 'err'}); } }
       else toast(N('core_soon') || tx[0], {kind: 'info'});
     });
@@ -1459,8 +1459,18 @@ function transferBox(grid) {
     const mid = (Math.min.apply(null, rs.map((r) => r.left)) + Math.max.apply(null, rs.map((r) => r.right))) / 2 - gr.left;
     row1.style.setProperty('--xfer-x', (cfg.lang === 'he' ? gr.width - mid : mid) + 'px');
   };
-  setTimeout(fit, 0);
-  window.addEventListener('resize', fit);
+  // 7.0.2 fix (live check at 375 px): the first fit ran before the phone layout settled (box 239 px wide and 52 px off
+  // the middle of 168 px tiles) and only a window resize fixed it. Now the grid's own size changes re-fit the box too;
+  // the observer / listener let go once the page is left.
+  let ro = null;
+  const refit = () => {
+    if (!row1.isConnected && row1.dataset.fitted) { if (ro) ro.disconnect(); window.removeEventListener('resize', refit); return; }
+    fit(); if (row1.isConnected) row1.dataset.fitted = '1';
+  };
+  setTimeout(refit, 0);
+  setTimeout(refit, 400);
+  if (typeof window.ResizeObserver === 'function') { ro = new window.ResizeObserver(() => refit()); ro.observe(grid); }
+  window.addEventListener('resize', refit);
   return row1;
 }
 // 5.1: display size. 100 % by default; the viewer changes it with - / + or by typing a percentage (50-200), kept in
@@ -1912,7 +1922,7 @@ const initial = (name) => Array.from(String(name || '').trim())[0] || '';
 let usersUiLoading = null;
 function loadUsersUi() {
   if (window.TNUsersUI) return Promise.resolve(window.TNUsersUI);
-  if (!usersUiLoading) usersUiLoading = loadScript('users_ui.js').then(() => window.TNUsersUI || null, () => { usersUiLoading = null; return null; });
+  if (!usersUiLoading) usersUiLoading = loadModule('users_ui').then(() => window.TNUsersUI || null, () => { usersUiLoading = null; return null; });
   return usersUiLoading;
 }
 function usersCtx() {
@@ -1973,7 +1983,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-7.0.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-7.0.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2555,6 +2565,11 @@ const MODULES = {
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
   embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)
   nativeplay: {pages: [], kinds: ['service']},                                  // 6.7.5: the app shells' native player bridge (inert until an app ships it)
+  // 7.0.2 (design_harmony 2): every on-demand script goes through TN.load (one promise each, modState); TN.loadScript
+  // of '<module>.js' is the same load, so a second caller never adds a second <script> tag
+  startctl: {pages: [], kinds: []}, transfer: {pages: [], kinds: []}, users_ui: {pages: [], kinds: []},
+  aicache: {pages: [], kinds: []}, tmlib: {pages: [], kinds: []}, audiofetch: {pages: [], kinds: []}, subengine: {pages: [], kinds: []},
+  rdv: {pages: [], kinds: []},                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -2588,6 +2603,11 @@ function loadModule(name) {
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }
   return modState[name];
+}
+// 7.0.2: TN.loadScript - a module file ('startctl.js') shares its TN.load promise; anything else loads as before
+function loadAny(src, integrity) {
+  const m = !integrity && /^([a-z][a-z0-9_]*)\.js$/.exec(String(src || ''));
+  return m && MODULES[m[1]] ? loadModule(m[1]) : loadScript(src, integrity);
 }
 // the Library's switches (browser setting providers_off). A switch may stand for several providers: 'hub' covers
 // dailymotion / tmdb / archive, 'subs' covers every subtitle provider (SC.PROVIDER_GROUP).
@@ -2780,6 +2800,63 @@ function hlsWatch(h, onLower) {
     if (cur > 0) { h.autoLevelCapping = cur - 1; stalls = []; if (onLower) { try { onLower(); } catch (e) { /* the note is optional */ } } }
   });
 }
+// ---------------------------------------------------------------- 7.0.2: shared infrastructure (design_harmony 1A-1D)
+// TN.net (netsched.js), TN.every (clock.js), TN.kv (store.js makeKv) and TN.settings.importAll. Each falls back to a
+// plain pass-through when its file is missing (an old cached shell), so callers never need two paths.
+const NET = (() => {
+  const S = window.TNNetSched;
+  const helperHost = () => { try { return new URL(String(cfg.helper || 'https://telenova-helper.hmi-analyzer.workers.dev')).host; } catch (e) { return ''; } };
+  if (S && typeof S.make === 'function') { try { return S.make({helperHost}); } catch (e) { /* the fallback below */ } }
+  const groups = {};
+  const group = (n) => { if (!groups[n] || groups[n].signal.aborted) groups[n] = new AbortController(); return groups[n]; };
+  return {
+    fetch: (u, o) => fetch(u, Object.assign({}, (o && o.init) || {}, o && o.signal ? {signal: o.signal} : {})),
+    run: (fn, o) => Promise.resolve().then(() => fn((o && o.signal) || null)),
+    group, abort: (n) => { const g = groups[n]; delete groups[n]; if (g) g.abort(); },
+    setPlaying() {}, firstPaint() {}, stats: () => ({fallback: true}), pump() {},
+  };
+})();
+on('route', () => { try { NET.abort('route'); } catch (e) { /* nothing queued */ } });
+let painted = false;
+function firstPaint() { if (painted) return; painted = true; try { NET.firstPaint(); } catch (e) {} emit('firstpaint', null); }
+const CLOCK = (() => {
+  const C = window.TNClock;
+  const playing = () => { try { const st = NET.stats(); return !!st.playing; } catch (e) { return false; } };
+  const lowPower = () => IS_TV && !!cfg.low_power;
+  if (C && typeof C.make === 'function') { try { return C.make({playing, lowPower}); } catch (e) { /* below */ } }
+  return {every(fn, ms) { const h = setInterval(fn, ms); return () => clearInterval(h); }, count: () => 0};
+})();
+const KV = (() => {
+  const St = window.Store;
+  const kv = St && typeof St.makeKv === 'function' ? St.makeKv(localStorage) : null;
+  if (kv) {
+    // caches that may be dropped when the storage is full, cheapest first (design_harmony 1D)
+    // 7.0.2 fix: the REAL keys - the legacy AI line cache (tn_aisubs:*), perf.js (bn_pl_perf), aiusage.js (ai_usage:*)
+    [['tn_aisubs:*', 1, 'aicache'], ['bn_pl_perf', 2, 'perf'], ['ai_usage:*', 3, 'aiusage']]
+      .forEach((x) => kv.def(x[0], {owner: x[2], evictPrio: x[1], raw: true}));
+    kv.def('cfg', {owner: 'app', sync: true});
+  }
+  return kv;
+})();
+// 7.0.2 (fix 2): the only writer of a whole settings object (Transfer, backup "move"). It writes bn_cfg, brings the
+// in-memory cfg to the same state (so the next setCfg cannot overwrite what was imported), applies and announces.
+// mode 'merge' (default) keeps keys the import does not have; 'replace' drops them. Throws Error code 'QUOTA' when
+// the storage is full (nothing in memory changes then). Returns the list of keys that changed.
+function importAll(obj, mode) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('importAll: not an object');
+  const base = mode === 'replace' ? {} : Object.assign({}, get('cfg', {}));
+  const next = Object.assign(base, obj);
+  const text = JSON.stringify(next);
+  if (KV) KV.setRaw('bn_cfg', text);
+  else { try { localStorage.setItem('bn_cfg', text); } catch (e) { const q = new Error('QUOTA'); q.code = 'QUOTA'; throw q; } }
+  const changed = Object.keys(Object.assign({}, cfg, next)).filter((k) => JSON.stringify(cfg[k]) !== JSON.stringify(next[k]));
+  if (mode === 'replace') Object.keys(cfg).forEach((k) => { if (!(k in next)) delete cfg[k]; });
+  Object.assign(cfg, next);
+  try { applyCfg(); } catch (e) { /* drawn again on the reload */ }
+  emit('settings', '*');
+  changed.forEach((k) => syncPoke('cfg', k));
+  return changed;
+}
 const TN = Object.freeze({
   hlsCfg, hlsWatch, ensureHls, liveAi, liveAiCfg,
   progress: window.TNProgress || null,         // 6.6: the shared progress display (progress.js)
@@ -2800,14 +2877,19 @@ const TN = Object.freeze({
     get: (k, d) => (k in cfg ? cfg[k] : d),
     set(k, v) { cfg[k] = v; put('cfg', cfg); applyCfg(); emit('settings', k); syncPoke('cfg', k); },
     synced: () => Object.assign({}, synced),
+    importAll,
     // the helper Worker is built in: the project's own deployment (worker/) unless the viewer typed another address
     helper: () => httpsOnly(String(cfg.helper || 'https://telenova-helper.hmi-analyzer.workers.dev').replace(/\/+$/, '')),
   }),
   // HTML / UI helpers
   esc, $, button, card, section, page, chips, skeleton, empty, modal, closeModal, favButton, cssUrl, paint, httpsOnly, kodiOnly,
   view: () => view,
-  loadScript,
+  loadScript: loadAny,
   loadAi,
+  // 7.0.2 shared infrastructure (design_harmony 1A, 1C, 1D)
+  net: NET, every: (fn, ms, o) => CLOCK.every(fn, ms, o), kv: KV, painted: () => painted,
+  // 7.0.2 harmony E: the one cue writer (subs.js S.out); null when subs.js is not loaded
+  subsOut: (track) => (self.TNSubs && typeof self.TNSubs.out === 'function' ? self.TNSubs.out(track) : null),
   // 6.5.1: the app shells ask this before an automatic reload (network back on the bundled copy): true while a
   // Telegram sign-in / connect / sync runs or a Telegram stream is open. Never throws.
   busy() {
@@ -2967,6 +3049,7 @@ function firstTarget() {
   return null;
 }
 function afterRender() {
+  firstPaint();
   const info = pendingAfter;
   pendingAfter = null;
   if (!info) return;
@@ -2997,7 +3080,7 @@ function takeXfer() {
   const h = location.hash;
   if (!/^#xfer=/.test(h)) return false;
   try { history.replaceState({i: hIdx}, '', location.pathname + location.search + '#/'); } catch (e) { /* kept below */ }
-  loadScript('transfer.js').then(() => { if (window.TNTransfer) window.TNTransfer.takeHash(h); }, () => toast(X('tg_offline') || 'offline', {kind: 'err'}));
+  loadModule('transfer').then(() => { if (window.TNTransfer) window.TNTransfer.takeHash(h); }, () => toast(X('tg_offline') || 'offline', {kind: 'err'}));
   return true;
 }
 function route(keep) {
@@ -3324,6 +3407,8 @@ swSetup();
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there
 // on a fresh page load without waiting for the first title
 setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
+// 7.0.2 (fix 1): the start controller (8 KB) before the first Play can need it
+setTimeout(() => { loadModule('startctl').catch(() => {}); }, 300);
 // 6.5.1: the player module too (120 KB), a little later, so the first Play does not wait for it (not on a data saver)
 setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; loadModule('player').catch(() => {}); }, 5000);
 // 6.7.5: the small modules the first Play needs next (subtitles, the 21 KB compatibility layer - not its engine - and,

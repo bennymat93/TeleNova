@@ -51,6 +51,12 @@
   const wants = new Map();                       // 6.1.5: 'key:index' -> Range requests still waiting for it
   const reqs = new Map();                        // 6.1.5: request id from the SW -> ['key:index', ...]
   let floodUntil = 0;                            // 6.1.5: no new Telegram reads before this (FLOOD_WAIT)
+  // 7.0.2 (design_harmony 1B): the flood wait is one value for the page, owned by tg.js (TG.flood(), set by its
+  // invoke wrapper and by TG.noteFlood); the local value stays as the fallback for an older tg.js
+  const sharedFlood = () => { try { return typeof TG.flood === 'function' ? Number(TG.flood()) || 0 : 0; } catch (e) { return 0; } };
+  const flood = () => Math.max(floodUntil, sharedFlood());
+  // the Telegram line arbiter (TG.line): parts a stream needs are class 'play', link tests 'probe'; without it as before
+  const onLine = (fn, cls) => { try { if (typeof TG.line === 'function') return TG.line(fn, {cls}); } catch (e) { /* as before */ } return fn(); };
   const HEADS = 6, HEAD_AGE = 30 * 60000;        // 6.7.5: part 0 + source of the last tested files ('peer:msg')
   const heads = new Map();                       // 'peer:msg' -> {src, head, at}
   const tests = new Set();                       // 6.7.5: running link tests: {n (its queue entry), stop()}
@@ -88,8 +94,8 @@
   function pump() {
     // 6.1.6: read-ahead never takes the last free slot, so a part the video waits for starts at once
     while (active < PARALLEL && (hiQueue.length || (queue.length && lowActive < PARALLEL - 1))) {
-      if (Date.now() < floodUntil) {
-        if (!pumpTimer) pumpTimer = setTimeout(() => { pumpTimer = 0; pump(); }, floodUntil - Date.now() + 5);
+      if (Date.now() < flood()) {
+        if (!pumpTimer) pumpTimer = setTimeout(() => { pumpTimer = 0; pump(); }, flood() - Date.now() + 5);
         return;
       }
       const n = hiQueue.shift() || queue.shift();
@@ -103,7 +109,7 @@
     return new Promise((res, rej) => {
       const n = {key: o.key, id: o.id, rej, run: () => {
         const low = !o.hi; active++; if (low) lowActive++;   // 6.1.6
-        let p; try { p = Promise.resolve(fn()); } catch (e) { p = Promise.reject(e); }
+        let p; try { p = Promise.resolve(onLine(fn, o.test ? 'probe' : 'play')); } catch (e) { p = Promise.reject(e); }
         p.then(res, rej).finally(() => { active--; if (low) lowActive--; pump(); });
       }};
       if (o.id) queued.set(o.id, n);
@@ -117,7 +123,8 @@
     for (let tries = 0; ; tries++) {
       try { return await limit(fn, o); } catch (e) {
         if (!(e && e.code === 'FLOOD') || tries >= 2) throw e;
-        await sleep(Math.max(0, floodUntil - Date.now()));
+        if (o && o.test) throw e;                  // 7.0.2: a link test never waits a flood out (sources: "unknown", not broken)
+        await sleep(Math.max(0, flood() - Date.now()));
         if (o && o.key && !streams.has(o.key)) throw fail('TGPLAY_GONE');
       }
     }
@@ -301,12 +308,12 @@
     if (!s) { port.postMessage({known: false}); return; }
     if (d.tgplay === 'info') { port.postMessage({known: true, ok: true, size: s.size, mime: s.serveMime || s.mime}); return; }
     // 6.1.5: a long flood wait runs: tell the SW to ask again later instead of holding the request
-    if (floodUntil - Date.now() > 5000) { port.postMessage({known: true, ok: false, status: 503, wait: floodUntil - Date.now()}); return; }
+    if (flood() - Date.now() > 5000) { port.postMessage({known: true, ok: false, status: 503, wait: flood() - Date.now()}); return; }
     read(d.key, d.start, d.end, d.rid, d.open === true).then((b) => {
       const buf = b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
       port.postMessage({known: true, ok: true, bytes: buf}, [buf]);
     }, (e) => {
-      const w = floodUntil - Date.now();
+      const w = flood() - Date.now();
       port.postMessage(e && e.code === 'FLOOD' && w > 0 ? {known: true, ok: false, status: 503, wait: w} : {known: true, ok: false, status: 502});
     });
   }
@@ -464,6 +471,7 @@
           if (/FLOOD/.test(code) && e.seconds) {   // 6.1.5: never sleep here (inside limit): limitFlood waits it out
             const sec = Math.min(Number(e.seconds), 60);
             floodUntil = Math.max(floodUntil, Date.now() + sec * 1000);
+            try { if (typeof TG.noteFlood === 'function') TG.noteFlood(sec); } catch (e2) { /* the local value holds it */ }
             meta.floodUntil = floodUntil;
             note(meta, {type: 'flood', seconds: sec, text: TN.t('tgplay_flood', sec)});
             throw Object.assign(fail('FLOOD'), {seconds: sec, errorMessage: code});
@@ -584,6 +592,8 @@
       const src = await srcOf(ref);
       if (stop.aborted) throw fail('TGPLAY_STOPPED');
       let t0 = 0;   // when the read really started (not the wait in the queue)
+      // 7.0.2 (fix 6): a flood longer than 3 s: the test does not start (FLOOD = "unknown" for the sources tester)
+      if (flood() - Date.now() > 3000) throw Object.assign(fail('FLOOD'), {seconds: Math.ceil((flood() - Date.now()) / 1000)});
       const b = await limitFlood(() => { if (stop.aborted) throw fail('TGPLAY_STOPPED'); t0 = Date.now(); return src.readPart(0, PART, stop); }, {test: tst});
       if (stop.aborted) throw fail('TGPLAY_STOPPED');
       const sec = Math.max(0.05, (Date.now() - (t0 || Date.now())) / 1000);

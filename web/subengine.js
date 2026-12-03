@@ -45,6 +45,18 @@
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
 
+  // 7.0.2: Gemini on a YouTube clip (video_metadata start/end offset) may answer in the clip's clock (0..len) or in
+  // the video's clock (from..to). cues -> the same cues in the CLIP clock. The form most lines fit decides; a tie
+  // (from near 0, both fit) keeps them as they are (relative).
+  function clipTimes(cues, from, to) {
+    const len = to - from, list = cues || [];
+    if (!(from > 0) || !list.length) return list;
+    const fitsRel = list.filter((c) => c.s >= -1 && c.s <= len + 2).length;
+    const fitsAbs = list.filter((c) => c.s >= from - 2 && c.s <= to + 2).length;
+    if (fitsAbs > fitsRel) return list.map((c) => Object.assign({}, c, {s: c.s - from, e: c.e - from}));
+    return list.filter((c) => c.s >= -1 && c.s <= len + 2);
+  }
+
   function create(deps) {
     deps = deps || {};
     const D = {
@@ -99,6 +111,12 @@
         try { for (const c of Array.from(track.cues || [])) track.removeCue(c); } catch (e) { /* none */ }
       }
       const byId = new Map();
+      let outW = null;
+      const out = () => {
+        if (outW || !track) return outW;
+        try { const f = (G.TN && typeof G.TN.subsOut === 'function') ? G.TN.subsOut : (G.TNSubs && typeof G.TNSubs.out === 'function') ? G.TNSubs.out : null; outW = f ? f(track) : null; } catch (e) { outW = null; }
+        return outW;
+      };
       return {
         track,
         put(c) {
@@ -109,6 +127,9 @@
             if (old.text !== c.t) old.text = c.t;
             return;
           }
+          // 7.0.2 harmony E: one cue writer (subs.js S.out = TN.subsOut) when the page has it
+          const O = out();
+          if (O) { const q = O.put(c.s, c.e, c.t, {id: c.id}); if (q) byId.set(c.id, q); return; }
           try {
             const C = D.Cue();
             const qs = Math.max(0, c.s + off), q = new C(qs, Math.max(qs + 0.01, c.e + off), c.t);
@@ -168,7 +189,9 @@
       // the source
       if (!r.text) {
         if (r.kind === 'embed' && !ctx.ytUrl) return fail(r, 'embed');
-        if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, dur: b - a, start: a, mime: 'video/*'})};
+        // 7.0.2: no dur for a YouTube clip - ai.js parseAsr drops lines past dur, which threw away answers given in the
+        // video's own (absolute) clock; clipTimes() below decides relative vs absolute
+        if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})};
         else {
           const AF = D.af();
           r.reader = AF ? await AF.open(ctx) : null;
@@ -275,7 +298,9 @@
     function schedule(r, p, lead) {
       if (r.offline || (!r.reader && !r.text) || r.noEar && !r.text) return;
       const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
-      const slots = Math.min(r.K, r.gov && !r.text ? r.gov.slots() + (playing(r) ? 0 : KMAX) : KMAX);
+      // 7.0.2 (harmony 5): 0 governor slots (rebuffer, lead > 20 s) stay 0 - the next tick (250 ms) asks again
+      const gs = r.gov && !r.text ? r.gov.slots(r.lead) : KMAX;
+      const slots = Math.min(r.K, gs === 0 ? 0 : r.gov && !r.text ? gs + (playing(r) ? 0 : KMAX) : KMAX);
       while (r.inflight < slots) {
         const a = nextGap(r, Math.max(0, r.live ? Math.max(p, (r.liveFrom || p)) : p), end);
         if (a < 0 || a >= end - 0.5) break;
@@ -387,7 +412,7 @@
         const asr = await A.asr(audio, {combined, lang: r.lang.dst, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
           after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
         if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
-        let cs = asr.cues.map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
+        let cs = (audio.fileUri && audio.from != null ? clipTimes(asr.cues, audio.from, audio.to) : asr.cues).map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
           .filter((c) => { const m = (c.s + c.e) / 2; return m >= u.a && m < u.b; });
         // VAD snap (D1): where the sound can be decoded on this device
         if (AF && audio.bytes && audio.mime === 'audio/aac' && AF.decodeMono && r.ctx.vad !== false) {
@@ -632,10 +657,31 @@
       setQuality(q) { const r = run; if (r && /^(fast|balanced|best)$/.test(String(q))) { r.ctx.quality = String(q); emitState(r, true); } return snapshot(); },
       backToLive() { if (run && run.live) { run.backLive = true; emitState(run, true); } },
       cuesAt(t) { const r = run; if (!r) return []; return Array.from(r.cues.values()).filter((c) => c.s <= t && c.e > t).map((c) => ({s: c.s, e: c.e, t: c.t})); },
+      // 7.0.1 leftover: warm the first minutes of a title BEFORE it plays (a focused result row / the link sheet).
+      // A separate headless engine: no video, no track shown, the clock stands at 0; lines go to the cache (aicache)
+      // under titleId, so the real start finds them. Ends when [0, upTo] is covered, after maxMs, or on signal.
+      // -> Promise<{ok, covered}>. Nothing without a titleId or keys, never for live.
+      prefetch(ctx, o) {
+        o = o || {};
+        ctx = ctx || {};
+        const A = D.ai(), keys = A && A.keys ? A.keys() : {};
+        if (!ctx.titleId || ctx.kind === 'live' || !keys.any) return Promise.resolve({ok: false, covered: 0});
+        const sub = create(deps), upTo = o.upTo || 60, maxMs = o.maxMs || 120000;
+        const c2 = Object.assign({}, ctx, {video: null, track: {addCue() {}, removeCue() {}, cues: []}, show: false, clock: () => 0, playing: () => false, hold: {maxMs: 1}});
+        return new Promise((res) => {
+          let done = false, t1 = null, poll = null;
+          const end = () => { if (done) return; done = true; clearTimeout(t1); if (poll) poll(); const rr = sub._run(); const cov = rr ? coveredTo(rr, 0) : 0; sub.stop(); res({ok: cov >= upTo, covered: cov}); };
+          t1 = setTimeout(end, maxMs);
+          if (o.signal) { if (o.signal.aborted) return end(); o.signal.addEventListener('abort', end, {once: true}); }
+          poll = D.every(() => { const rr = sub._run(); if (!rr || rr.stopped || rr.err || (coveredTo(rr, 0) >= upTo)) end(); }, 500);
+          Promise.resolve(sub.start(c2)).catch(end);
+        });
+      },
       _tick() { if (run) tick(run); },
       _run: () => run,
       _stats: stats,
       create,
+      _clipTimes: clipTimes,
     };
     return E;
   }

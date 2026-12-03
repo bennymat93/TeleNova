@@ -281,7 +281,9 @@
   const NEVER_RX = [/^tg_session$/, /^tg_pending$/, /^tg_flood$/, /^helper_token$/, /^gd/, /^gdrive_token/, /^port$/, /^debug$/,
     /^synced$/, /^sync_meta$/, /^sync_local/, /^sync_state/, /^rd_dead/, /^iptv_probe/, /^tgsearch/, /^aisubs:/, /^subsai:/, /_cache$/,
     /^stream_/, /^ai_park$/, /^install_seen$/, /^tv_offer$/, /_done$/, /^brand_ver$/, /^player_ver$/, /^brand_offer$/, /^deps_zip$/,
-    /^wizard_shown$/, /^device_id$/, /^shell$/, /^setup$/, /^xfer_/, /^tg_auto$/, /^lock$/, /^tab_lock/, /^pin_tries$/];
+    /^wizard_shown$/, /^device_id$/, /^shell$/, /^setup$/, /^xfer_/, /^tg_auto$/, /^lock$/, /^tab_lock/, /^pin_tries$/,
+    // 7.0.2: Real-Debrid verdicts and link memory are about this device's account state (TNRdv.NEVER_KEYS)
+    /^rd_verdicts$/, /^rdv_added$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/];
   const DEVICE_RX = [/^device$/, /^zoom$/, /^lite$/, /^pl_perf$/, /^net_bw/, /^player_vol$/, /^osk_/, /^readahead$/, /^cache_mb$/,
     /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/];
   const SAME_SHELL_RX = [/^home_rows$/, /^clip_hist$/];
@@ -452,9 +454,30 @@
     const sentCfg = 'settings' in sec ? sec.settings !== false : Object.keys(web.cfg || {}).length > 0;
     const snap = {};
     for (const k of lsKeys(ls)) snap[k] = ls.getItem(k);
-    if (!(env && env.noUndo)) await saveUndo(snap).catch(() => null);
     const same = p.from && p.from.kind === me.kind;
     const done = {settings: 0, stores: 0}, manual = [];
+    // 7.0.2 (fix 4): the IndexedDB bases this transfer touches go into the undo snapshot too; a base over its cap is
+    // not kept, and then Replace is off for it (rows are merged, nothing is wiped) and the list says so
+    const idbUndo = {}, idbNoReplace = {};
+    if (!(env && env.noIdb)) {
+      for (const d of Object.keys(web.idb || {})) {
+        const spec = IDB_DBS.find((x) => x.name === d) || {};
+        const cap = (env && env.idbCap) || spec.maxOn || 20 * 1024 * 1024;
+        let dump = null;
+        try { dump = await ((env && env.idbDump) || idbDump)(d); } catch (e) { dump = null; }
+        if (dump && JSON.stringify(dump).length > cap) { idbNoReplace[d] = true; manual.push({id: 'idb_undo', why: d}); } else if (dump) idbUndo[d] = dump;
+      }
+    }
+    if (!(env && env.noUndo)) await ((env && env.saveUndo) || saveUndo)(snap, idbUndo).catch(() => null);
+    // 7.0.2 (fix 3): a full storage half way leaves this browser as it was (the snapshot is in memory), and the
+    // error says the Undo is still there
+    const restoreSnap = () => {
+      for (const k of Object.keys(snap)) { try { if (ls.getItem(k) !== snap[k]) ls.setItem(k, snap[k]); } catch (e) { /* best effort */ } }
+      for (const k of lsKeys(ls)) if (!(k in snap)) { try { ls.removeItem(k); } catch (e) { /* best effort */ } }
+    };
+    const quota = (e) => { restoreSnap(); const q = xerr('quota'); q.undo = true; q.cause = e; return q; };
+    const isQuota = (e) => !!e && (e.code === 'QUOTA' || e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014);
+    try {
     if (mode === 'replace' && sentStores) {
       for (const k of lsKeys(ls)) {
         if (k === 'bn_cfg') continue;
@@ -478,6 +501,7 @@
       ls.setItem(k, it.final || mode === 'replace' ? it.v : mergeText(ls.getItem(k), it.v));
       done.stores++;
     }
+    } catch (e) { if (isQuota(e)) throw quota(e); throw e; }
     let mine = {};
     try { mine = JSON.parse(ls.getItem('bn_cfg') || '{}') || {}; } catch (e) { mine = {}; }
     const theirs = Object.assign({}, sentCfg ? web.cfg || {} : {});
@@ -487,10 +511,15 @@
     for (const k of CFG_DEVICE) if (k in mine) keep[k] = mine[k];
     if (!('device' in keep)) keep.device = 'auto';
     const out = Object.assign({}, mode === 'replace' && sentCfg ? {} : mine, theirs, keep);
-    ls.setItem('bn_cfg', JSON.stringify(out));
+    // 7.0.2 (fix 2): the page's own settings object follows (TN.settings.importAll), so the next settings change
+    // cannot write the old values back over what came in; tests / a page without it write bn_cfg directly
+    const imp = !(env && env.ls) && root.TN && TN.settings && typeof TN.settings.importAll === 'function' ? TN.settings.importAll : null;
+    try {
+      if (imp) imp(out, 'replace'); else ls.setItem('bn_cfg', JSON.stringify(out));
+    } catch (e) { if (isQuota(e)) throw quota(e); throw e; }
     done.settings = Object.keys(theirs).length;
     for (const d of Object.keys(web.idb || {})) {
-      try { done[d] = env && env.noIdb ? 0 : await idbLoad(d, web.idb[d], mode === 'replace'); } catch (e) { manual.push({id: 'idb', why: d}); }
+      try { done[d] = env && env.noIdb ? 0 : await idbLoad(d, web.idb[d], mode === 'replace' && !idbNoReplace[d]); } catch (e) { manual.push({id: 'idb', why: d}); }
     }
     // what could not move: each item has a one-tap action in openManual()
     if (p.tg && p.tg.on && !signedIn) manual.push({id: 'telegram'});
@@ -513,15 +542,26 @@
       r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
     });
   }
-  async function saveUndo(snap) { const db = await undoDb(); const tx = db.transaction('snap', 'readwrite'); tx.objectStore('snap').put({at: Date.now(), data: snap}, 'last'); await new Promise((ok) => { tx.oncomplete = ok; tx.onerror = ok; }); db.close(); }
-  async function undo() {
-    const db = await undoDb();
-    const v = await idbReq(db.transaction('snap', 'readonly').objectStore('snap').get('last'));
-    db.close();
+  async function saveUndo(snap, idb) {
+    const db = await undoDb(); const tx = db.transaction('snap', 'readwrite');
+    tx.objectStore('snap').put({at: Date.now(), data: snap, idb: idb || {}}, 'last');
+    await new Promise((ok) => { tx.oncomplete = ok; tx.onerror = ok; }); db.close();
+  }
+  // 7.0.2 (fixes 3, 4): writes first, then removes (a full storage mid-way loses nothing more), then the IndexedDB
+  // bases the transfer touched are put back. env (tests): {ls, snap, idbLoad}.
+  async function undo(env) {
+    let v = env && env.snap;
+    if (!v) {
+      const db = await undoDb();
+      v = await idbReq(db.transaction('snap', 'readonly').objectStore('snap').get('last'));
+      db.close();
+    }
     if (!v || Date.now() - v.at > 86400000) return false;
-    const ls = root.localStorage;
+    const ls = (env && env.ls) || root.localStorage;
+    for (const k of Object.keys(v.data)) { if (ls.getItem(k) !== v.data[k]) ls.setItem(k, v.data[k]); }
     for (const k of lsKeys(ls)) if (!(k in v.data) && classify(k) !== 'never') ls.removeItem(k);
-    for (const k of Object.keys(v.data)) ls.setItem(k, v.data[k]);
+    const load = (env && env.idbLoad) || idbLoad;
+    for (const d of Object.keys(v.idb || {})) { try { await load(d, v.idb[d], true); } catch (e) { /* that base stays as the transfer left it */ } }
     return true;
   }
 
@@ -587,7 +627,9 @@
   }
 
   // ------------------------------------------------------------------------------------------ the windows
-  const T = (k, a) => { try { return root.TN && TN.t ? TN.t(k, a) : k; } catch (e) { return k; } };
+  // 7.0.2 fix (live check): TN.t(k, undefined) fills %s with "undefined" ("the code works for undefined more"), so
+  // an absent argument is not passed at all
+  const T = (k, a) => { try { return root.TN && TN.t ? (a === undefined ? TN.t(k) : TN.t(k, a)) : k; } catch (e) { return k; } };
   const tt = (k, a) => { let s = T(k); if (a != null) s = String(s).replace('%s', a); return s; };
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(cls, text, fn) { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
@@ -624,7 +666,7 @@
   const errText = (e) => {
     const c = (e && e.code) || '';
     return ({code: 'x_e_code', busy: 'x_e_busy', no_relay: 'x_e_relay', commit: 'x_e_auth', mac: 'x_e_auth', seal: 'x_e_auth', timeout: 'x_e_time',
-      gone: 'x_e_time', qr: 'x_e_qr', locked: 'x_e_locked', peer_cancel: 'x_e_peer', no_webcrypto: 'x_e_crypto'})[c] || 'x_e_fail';
+      gone: 'x_e_time', qr: 'x_e_qr', locked: 'x_e_locked', peer_cancel: 'x_e_peer', no_webcrypto: 'x_e_crypto', quota: 'x_e_quota'})[c] || 'x_e_fail';
   };
   const scanOk = () => typeof root.BarcodeDetector === 'function' && !!(root.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   async function scan(host, ctl) {
@@ -697,7 +739,10 @@
       row.remove();
       if (conn.check) check.textContent = tt('x_check_recv', conn.check);
       s.say('x_connected', conn.peer.name || '');
-      try { await runReceiver(conn.ch, receiverUi(s, conn.check || '')); } catch (e) { s.say(errText(e)); conn.ch.send({t: 'cancel'}).catch(() => null); }
+      try { await runReceiver(conn.ch, receiverUi(s, conn.check || '')); } catch (e) {
+        s.say(errText(e)); conn.ch.send({t: 'cancel'}).catch(() => null);
+        if (e && e.undo) s.box.append(btn('btn ghost', T('x_undo'), async () => { if (await undo().catch(() => false)) root.location.reload(); }));
+      }
       if (q && conn.ch.sid !== q.sid) q.relay.end(q.sid);
     };
     // path A: the code the sender shows
@@ -785,6 +830,7 @@
       subs: (it) => ({text: T('x_m_subs'), href: '#/settings', probe: it.url}),
       device: (it) => ({text: tt('x_m_device', it.n || 0)}),
       idb: (it) => ({text: tt('x_m_idb', it.why || '')}),
+      idb_undo: (it) => ({text: tt('x_m_idb_undo', it.why || '')}),
     };
     for (const it of st.items || []) {
       const a = (acts[it.id] || (() => ({text: it.id})))(it);
@@ -824,8 +870,8 @@
         x_done: 'הועברו %s פריטים. המכשיר הזה שמר את ההגדרות שלו (מסך, נגן, כניסות).', x_finish: 'פריטים להשלמה (%s)', x_reload: 'טעינה מחדש', x_undo: 'ביטול ההעברה',
         x_diff: 'חסרים במכשיר המקבל: %s', x_all_ok: '✓ הכול הגיע', x_tg_wait: 'מחבר את טלגרם דרך המכשיר השולח...', x_tg_ok: 'טלגרם מחובר', x_tg_manual: 'טלגרם: יש להתחבר ידנית (פריטים להשלמה)',
         x_e_code: 'הקוד לא נמצא או שפג תוקפו', x_e_busy: 'יותר מדי ניסיונות מהרשת הזו - נסו שוב בעוד כמה דקות', x_e_relay: 'שרת ההעברה לא זמין', x_e_auth: 'האימות נכשל - ההעברה נעצרה',
-        x_e_time: 'פג הזמן - התחילו מחדש', x_e_qr: 'זה לא קוד העברה', x_e_locked: 'רק הבעלים יכול לשלוח', x_e_peer: 'המכשיר השני ביטל', x_e_crypto: 'בדפדפן הזה אין את ההצפנה הדרושה (https)', x_e_fail: 'ההעברה נכשלה',
-        x_m_tg: 'טלגרם', x_m_gd: 'Google Drive', x_m_helper: 'שרת העזר / המחשב', x_m_subs: 'שרת הכתוביות', x_m_device: 'הגדרות של המכשיר הזה שלא הועברו: %s', x_m_idb: 'נתונים שלא נשמרו: %s',
+        x_e_time: 'פג הזמן - התחילו מחדש', x_e_qr: 'זה לא קוד העברה', x_e_locked: 'רק הבעלים יכול לשלוח', x_e_peer: 'המכשיר השני ביטל', x_e_crypto: 'בדפדפן הזה אין את ההצפנה הדרושה (https)', x_e_quota: 'אין מספיק מקום באחסון של הדפדפן - שום דבר לא השתנה', x_e_fail: 'ההעברה נכשלה',
+        x_m_tg: 'טלגרם', x_m_gd: 'Google Drive', x_m_helper: 'שרת העזר / המחשב', x_m_subs: 'שרת הכתוביות', x_m_device: 'הגדרות של המכשיר הזה שלא הועברו: %s', x_m_idb: 'נתונים שלא נשמרו: %s', x_m_idb_undo: 'גדול מדי לביטול, ולכן מוזג ולא הוחלף: %s',
         x_check_recv_yes: 'במכשיר השולח מופיע %s - קבלה', x_qr_confirm: 'לשלוח את כל ההגדרות והמפתחות אל %s?', x_qr_yes: 'שליחה אל %s', x_e_peer_no: 'השליחה בוטלה - שום דבר לא נשלח',
         x_m_go: 'התחברות', x_m_none: 'אין פריטים פתוחים'},
       en: {m_xfer: 'Transfer & Sync', ms_xfer: 'Every setting to another device', x_title_recv: 'Receive from another device', x_title_send: 'Send to another device', x_title_manual: 'Items to finish',
@@ -838,8 +884,8 @@
         x_done: '%s items moved. This device kept its own screen, player and sign-in settings.', x_finish: 'Items to finish (%s)', x_reload: 'Reload', x_undo: 'Undo the transfer',
         x_diff: 'Missing on the receiving device: %s', x_all_ok: '✓ Everything arrived', x_tg_wait: 'Signing Telegram in through the sending device...', x_tg_ok: 'Telegram is signed in', x_tg_manual: 'Telegram: sign in by hand (items to finish)',
         x_e_code: 'Code not found or expired', x_e_busy: 'Too many tries from this network - try again in a few minutes', x_e_relay: 'The transfer server is not reachable', x_e_auth: 'Verification failed - the transfer stopped',
-        x_e_time: 'Time ran out - start again', x_e_qr: 'This is not a transfer code', x_e_locked: 'Only the owner can send', x_e_peer: 'The other device cancelled', x_e_crypto: 'This browser lacks the needed encryption (https)', x_e_fail: 'The transfer failed',
-        x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Helper server / PC', x_m_subs: 'Subtitle server', x_m_device: 'Settings of this device that did not move: %s', x_m_idb: 'Data not saved: %s',
+        x_e_time: 'Time ran out - start again', x_e_qr: 'This is not a transfer code', x_e_locked: 'Only the owner can send', x_e_peer: 'The other device cancelled', x_e_crypto: 'This browser lacks the needed encryption (https)', x_e_quota: 'The browser storage is full - nothing was changed', x_e_fail: 'The transfer failed',
+        x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Helper server / PC', x_m_subs: 'Subtitle server', x_m_device: 'Settings of this device that did not move: %s', x_m_idb: 'Data not saved: %s', x_m_idb_undo: 'Too large to undo, so it was merged, not replaced: %s',
         x_check_recv_yes: 'The sending device shows %s - receive', x_qr_confirm: 'Send every setting and key to %s?', x_qr_yes: 'Send to %s', x_e_peer_no: 'Cancelled - nothing was sent',
         x_m_go: 'Sign in', x_m_none: 'Nothing left to do'},
       ru: {m_xfer: 'Перенос и синхронизация', ms_xfer: 'Все настройки на другое устройство', x_title_recv: 'Получить с другого устройства', x_title_send: 'Отправить на другое устройство', x_title_manual: 'Что осталось сделать',
@@ -852,8 +898,8 @@
         x_done: 'Перенесено элементов: %s. Это устройство сохранило свои настройки экрана, плеера и входа.', x_finish: 'Что осталось сделать (%s)', x_reload: 'Перезагрузить', x_undo: 'Отменить перенос',
         x_diff: 'Не хватает на принимающем устройстве: %s', x_all_ok: '✓ Всё дошло', x_tg_wait: 'Вход в Telegram через отправляющее устройство...', x_tg_ok: 'Telegram подключён', x_tg_manual: 'Telegram: войдите вручную (что осталось сделать)',
         x_e_code: 'Код не найден или истёк', x_e_busy: 'Слишком много попыток из этой сети - повторите через несколько минут', x_e_relay: 'Сервер переноса недоступен', x_e_auth: 'Проверка не прошла - перенос остановлен',
-        x_e_time: 'Время вышло - начните заново', x_e_qr: 'Это не код переноса', x_e_locked: 'Отправлять может только владелец', x_e_peer: 'Другое устройство отменило', x_e_crypto: 'В этом браузере нет нужного шифрования (https)', x_e_fail: 'Перенос не удался',
-        x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Сервер-помощник / ПК', x_m_subs: 'Сервер субтитров', x_m_device: 'Настройки этого устройства, которые не переносились: %s', x_m_idb: 'Не сохранено: %s',
+        x_e_time: 'Время вышло - начните заново', x_e_qr: 'Это не код переноса', x_e_locked: 'Отправлять может только владелец', x_e_peer: 'Другое устройство отменило', x_e_crypto: 'В этом браузере нет нужного шифрования (https)', x_e_quota: 'Хранилище браузера заполнено - ничего не изменилось', x_e_fail: 'Перенос не удался',
+        x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Сервер-помощник / ПК', x_m_subs: 'Сервер субтитров', x_m_device: 'Настройки этого устройства, которые не переносились: %s', x_m_idb: 'Не сохранено: %s', x_m_idb_undo: 'Слишком большое для отмены, поэтому объединено, а не заменено: %s',
         x_check_recv_yes: 'На отправляющем устройстве %s - получить', x_qr_confirm: 'Отправить все настройки и ключи на %s?', x_qr_yes: 'Отправить на %s', x_e_peer_no: 'Отменено - ничего не отправлено',
         x_m_go: 'Войти', x_m_none: 'Ничего не осталось'},
     });
@@ -863,7 +909,7 @@
     openReceive, openSend: () => openSend(null), openManual, takeHash, undo,
     _core: {b64u, unb64u, genKey, dh, commit, transcript, deriveKeys, macS, macR, sealFrame, openFrame, Relay, Channel, cleanInfo,
       senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText,
-      runSender, runReceiver, bases},
+      runSender, runReceiver, bases, undo},
   };
   root.TNTransfer = api;
   // a page opened straight on '#xfer=...' (a phone camera on the receiver's QR)

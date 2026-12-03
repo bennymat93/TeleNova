@@ -581,13 +581,14 @@
     const shown = {};                                   // 6.7.2: index -> the cue on the track (a streamed line is replaced)
     const add = (i, text, replace) => {
       if (dead) return;
-      const c = cues[i], off = st.offset || 0;
+      const c = cues[i], off = st.offset || 0, rt = st.rate || 1;   // 7.0.2 fix: the drift rate too (as S.setOffset)
       try {
         if (shown[i]) {                                 // any older cue for this line (a failed / aborted streamed flight too)
           try { st.track.removeCue(shown[i]); } catch (e) { /* already gone */ }
           if (st.cues) st.cues = st.cues.filter((x) => x.cue !== shown[i]);
         }
-        const q = new C(Math.max(0, c.start + off), Math.max(0.01, c.end + off), T.cleanText(text));
+        const q = new C(Math.max(0, c.start * rt + off), Math.max(0.01, c.end * rt + off), T.cleanText(text));
+        q.__tnBase = [c.start, c.end];                  // 7.0.2 fix: a nudge moves it from its base, never twice
         st.track.addCue(q);
         shown[i] = q;
         if (st.cues) st.cues.push({cue: q, start: c.start, end: c.end});
@@ -825,6 +826,13 @@
     try { x = A && A.explain && e && e.code ? A.explain(e) : ''; } catch (e2) { x = ''; }
     return String(x || errMsg(e) || 'AI').slice(0, 200);
   };
+  function subSig(text) {
+    const s = String(text || '');
+    let h = 5381;
+    const step = Math.max(1, Math.floor(s.length / 4096));
+    for (let i = 0; i < s.length; i += step) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return s.length.toString(36) + '.' + h.toString(36);
+  }
   // a <track> of ours that is not on screen yet and replaced nothing
   function makeTrack(video, vtt, opts) {
     const url = URL.createObjectURL(new Blob([vtt], {type: 'text/vtt'}));
@@ -837,8 +845,14 @@
       ref: opts.ref || null, ai: !!opts.ai, aiTok: opts.aiTok || null};
     el.track.mode = 'hidden';
     // every video starts clean (Kodi: forget_file_settings); only this video's own remembered offset comes back
-    st.offset = st.key ? Number((offsets()[st.key] || {}).o) || 0 : 0;
-    el.addEventListener('load', () => { st.cues = null; if (st.offset && state.get(video) === st) S.setOffset(video, st.offset); }, {once: true});
+    // 7.0.2 fix: a stable id of this subtitle FILE (the blob: url is new at every attach): the auto-sync cache key and
+    // the owner of a remembered drift rate (a rate found for subtitle A never stretches subtitle B of the same title)
+    st.sig = subSig(vtt);
+    const rem = st.key ? offsets()[st.key] || {} : {};
+    st.offset = Number(rem.o) || 0;
+    st.rate = rem.r && (!rem.rs || rem.rs === st.sig) ? Number(rem.r) || 1 : 1;
+    st.ready = new Promise((res) => { el.addEventListener('load', res, {once: true}); el.addEventListener('error', res, {once: true}); setTimeout(res, 5000); });
+    el.addEventListener('load', () => { st.cues = null; if ((st.offset || st.rate !== 1) && state.get(video) === st) S.setOffset(video, st.offset); }, {once: true});
     return st;
   }
   function dropTrack(st) {
@@ -890,7 +904,9 @@
   function rememberOffset(key, sec) {
     if (!TN || !key) return;
     const all = offsets();
-    if (sec) all[key] = {o: sec, at: Date.now()}; else delete all[key];
+    const old = all[key] || {};
+    if (sec || old.r) all[key] = {o: sec || 0, at: Date.now(), r: old.r}; else delete all[key];
+    if (all[key] && !all[key].r) delete all[key].r;
     const ks = Object.keys(all);
     if (ks.length > 200) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 200).forEach((k) => delete all[k]);
     TN.put('subs_offsets', all);
@@ -1015,15 +1031,200 @@
         return {cue: c, start: b.start, end: b.end};
       });
     }
-    if (!st.cues) st.cues = Array.from(cl, (c) => ({cue: c, start: c.startTime, end: c.endTime}));
+    // a cue that carries its base (S.live / S.out) is moved from it; else the times as loaded (no offset yet)
+    if (!st.cues || cl.length !== st.cues.length) st.cues = Array.from(cl, (c) => (c.__tnBase ? {cue: c, start: c.__tnBase[0], end: c.__tnBase[1]} : {cue: c, start: c.startTime, end: c.endTime}));
     st.offset = want;
     // set end first when moving later so start <= end holds at every step
+    const rt = st.rate || 1;                            // 7.0.2 auto-sync: a frame-rate drift (25 <-> 23.976) on top of the offset
     for (const o of st.cues) {
-      const s = Math.max(0, o.start + st.offset), e = Math.max(s + 0.01, o.end + st.offset);
+      const s = Math.max(0, o.start * rt + st.offset), e = Math.max(s + 0.01, o.end * rt + st.offset);
       if (s > o.cue.endTime) { o.cue.endTime = e; o.cue.startTime = s; } else { o.cue.startTime = s; o.cue.endTime = e; }
     }
     rememberOffset(st.key, st.offset);
     return st.offset;
+  };
+
+
+  // ------------------------------------------------------------ 7.0.2: one cue writer (harmony E) - TN.subsOut
+  // S.out(track) -> {put(s, e, text, meta) -> cue, drop(cue), clear(), count()}: every module that writes subtitle
+  // lines (subs.js AI translation, subengine.js, aisubs.js) goes through it. Times in are the VIDEO's own times; the
+  // viewer's offset (track.__tnOff) and an auto-sync drift (track.__tnRate) are applied here, the base is kept on the
+  // cue (__tnBase) so a later nudge never shifts a line twice. app.js exposes it as TN.subsOut (frozen TN).
+  S.out = function (track) {
+    const made = new Set();
+    const C = () => G.VTTCue || G.TextTrackCue;
+    return {
+      track,
+      put(s, e, text, meta) {
+        if (!track || !(e > s)) return null;
+        const off = Number(track.__tnOff) || 0, rt = Number(track.__tnRate) || 1;
+        try {
+          const K = C(), qs = Math.max(0, s * rt + off), q = new K(qs, Math.max(qs + 0.01, e * rt + off), String(text == null ? '' : text));
+          q.__tnBase = [s, e];
+          if (meta && meta.id != null) q.__tnId = meta.id;
+          track.addCue(q); made.add(q);
+          return q;
+        } catch (er) { return null; }                    // a cue the browser refuses
+      },
+      drop(q) { if (!q) return; try { track.removeCue(q); } catch (er) { /* gone */ } made.delete(q); },
+      clear() { made.forEach((q) => { try { track.removeCue(q); } catch (er) { /* gone */ } }); made.clear(); },
+      count: () => made.size,
+    };
+  };
+
+  // ------------------------------------------------------------ 7.0.2: automatic subtitle sync
+  // Language-free: the START times of speech heard by a short ASR sample (Gemini) are matched against the cue starts
+  // of the subtitle by a sliding count (no text comparison - the subtitle may be in another language). 2-3 sample
+  // points give an offset each; a line through them gives the drift, snapped to the known frame-rate ratios.
+  const RATES = [1, 25 / 23.976, 23.976 / 25, 25 / 24, 24 / 25];
+  // starts = cue starts (s), onsets = speech starts heard (s, same clock) -> {off, hits, n} best shift (onset - cue)
+  S.localOffset = function (starts, onsets, opts) {
+    opts = opts || {};
+    const max = opts.max != null ? opts.max : 12, step = opts.step || 0.1, tol = opts.tol || 0.35;
+    const cs = (starts || []).filter(isFinite).slice().sort((a, b) => a - b), os = (onsets || []).filter(isFinite);
+    if (!cs.length || os.length < 3) return null;
+    const near = (x) => { let lo = 0, hi = cs.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cs[m] < x) lo = m + 1; else hi = m; }
+      let d = Math.abs(cs[lo] - x); if (lo > 0) d = Math.min(d, Math.abs(cs[lo - 1] - x)); return d; };
+    let best = null;
+    for (let k = -Math.round(max / step); k <= Math.round(max / step); k++) {
+      const off = k * step;
+      let hits = 0, err = 0;
+      for (const o of os) { const d = near(o - off); if (d <= tol) { hits++; err += d; } }
+      if (!best || hits > best.hits || (hits === best.hits && (err < best.err - 1e-9 || (Math.abs(err - best.err) < 1e-9 && Math.abs(off) < Math.abs(best.off))))) best = {off: Math.round(off * 10) / 10, hits, err, n: os.length};
+    }
+    // weak evidence: under 3 matches or under 40% of what was heard -> nothing (rejection only on hard evidence)
+    if (!best || best.hits < 3 || best.hits < 0.4 * os.length) return null;
+    return {off: best.off, hits: best.hits, n: best.n};
+  };
+  // points = [{t (position of the sample, s), off (localOffset)}] -> {offset, rate} with shown = base * rate + offset
+  S.fitSync = function (points) {
+    const ps = (points || []).filter((p) => p && isFinite(p.t) && isFinite(p.off));
+    if (!ps.length) return null;
+    if (ps.length === 1) return {offset: ps[0].off, rate: 1};
+    let best = null;
+    for (const r of RATES) {
+      // shown(t) = t*r + off  and the truth needs shown(t) = t + o_i  ->  off = o_i + t - t*r ; spread = disagreement
+      const offs = ps.map((p) => p.off + p.t - p.t * r);
+      const m = offs.reduce((a, b) => a + b, 0) / offs.length;
+      const spread = Math.max.apply(null, offs.map((x) => Math.abs(x - m)));
+      if (!best || spread < best.spread - 0.05) best = {offset: Math.round(m * 10) / 10, rate: r, spread};
+    }
+    return best.spread <= 0.6 ? {offset: best.offset, rate: best.rate} : null;
+  };
+  // 7.0.2 fix: base cue starts + ASR samples [{at, on: [onset s]}] -> {offset, rate} | null. Each candidate rate scales
+  // the base starts FIRST (a 25 <-> 23.976 drift is ~4% of t: 75-230 s on a film, far over a plain search), then a
+  // constant offset up to +-60 s is searched per sample; the rate whose points agree (spread <= 0.6 s) with the most
+  // matches wins. With 2+ samples heard, a non-1 rate needs 2 agreeing points.
+  S.matchSync = function (starts, samples, len) {
+    const bs = (starts || []).filter(isFinite), ss = (samples || []).filter((x) => x && x.on && x.on.length);
+    if (!bs.length || !ss.length) return null;
+    len = len || 60;
+    let best = null;
+    for (const r of RATES) {
+      const pts = [];
+      for (const sm of ss) {
+        const win = bs.map((x) => x * r).filter((x) => x >= sm.at - 75 && x <= sm.at + len + 75);
+        const lo = S.localOffset(win, sm.on, {max: 60});
+        if (lo) pts.push(lo);
+      }
+      if (!pts.length || (r !== 1 && ss.length >= 2 && pts.length < 2)) continue;
+      const m = pts.reduce((a, p) => a + p.off, 0) / pts.length;
+      if (Math.max.apply(null, pts.map((p) => Math.abs(p.off - m))) > 0.6) continue;
+      const hits = pts.reduce((a, p) => a + p.hits, 0);
+      if (!best || hits > best.hits || (hits === best.hits && r === 1)) best = {offset: Math.round(m * 10) / 10, rate: r, hits};
+    }
+    return best ? {offset: best.offset, rate: best.rate} : null;
+  };
+  // for AI lines: each start moves to the nearest speech onset within max seconds (ends keep their length)
+  S.snapToOnsets = function (cues, onsets, max) {
+    max = max == null ? 0.5 : max;
+    const os = (onsets || []).filter(isFinite).slice().sort((a, b) => a - b);
+    return (cues || []).map((c) => {
+      let bestD = max + 1, to = c.s;
+      for (const o of os) { const d = Math.abs(o - c.s); if (d < bestD) { bestD = d; to = o; } }
+      if (bestD > max) return c;
+      const len = c.e - c.s;
+      return Object.assign({}, c, {s: to, e: to + len});
+    });
+  };
+  S.setSync = function (video, sync) {
+    const st = state.get(video);
+    if (!st || !sync) return 0;
+    st.rate = Number(sync.rate) || 1;
+    try { st.track.__tnRate = st.rate; } catch (e) { /* frozen */ }
+    if (sync.note != null) st.syncNote = sync.note;
+    if (st.key) { const all = offsets(); if (st.rate !== 1) all[st.key] = Object.assign(all[st.key] || {}, {r: st.rate, rs: st.sig || '', at: Date.now()}); else if (all[st.key]) { delete all[st.key].r; delete all[st.key].rs; } TN && TN.put('subs_offsets', all); }
+    const got = S.setOffset(video, sync.offset != null ? sync.offset : st.offset);
+    st.autoOff = got;                                   // what auto-sync set: a later different offset is the viewer's
+    return got;
+  };
+  // 7.0.2 fix: Reset = offset 0 AND no drift rate (setOffset(0) alone kept the stretch)
+  S.resetSync = function (video) {
+    const st = state.get(video);
+    if (!st) return 0;
+    st.syncNote = '';
+    const r = S.setSync(video, {offset: 0, rate: 1});
+    st.autoOff = undefined;
+    return r;
+  };
+  S.syncNote = (video) => (state.get(video) || {}).syncNote || '';
+  // the whole automatic run. o = {asr(from, to, signal) -> [{s, e}] in the video's clock, dur, points (2-3),
+  //   len (sample seconds, 60), recheck (ms, 0 = never), t (texts)} -> {stop(), done: Promise<{offset, rate}|null>}
+  // cached per video key: a second play applies the stored result at once and samples nothing
+  const SYNC_KEY = 'subs_autosync';
+  S.autoSync = function (video, o) {
+    o = o || {};
+    const st = state.get(video);
+    if (!st || typeof o.asr !== 'function') return {stop() {}, done: Promise.resolve(null)};
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let dead = false, timer = null;
+    const cacheId = st.key ? st.key + '|' + (st.sig || st.label || '') : '';
+    // 7.0.2 fix: the viewer's own offset wins - a manual offset (no auto-sync before it) or a nudge away from what
+    // auto-sync set is never overwritten by the cached result or the re-check
+    const manual = () => (st.autoOff != null ? Math.abs((st.offset || 0) - st.autoOff) >= 0.05 : !!st.offset);
+    const say = (sync) => (o.t ? o.t(sync) : 'Auto-sync ' + (sync.offset > 0 ? '+' : '') + sync.offset.toFixed(1) + ' s' + (sync.rate !== 1 ? ' (' + (sync.rate > 1 ? '23.976→25' : '25→23.976') + ')' : ''));
+    const apply = (sync) => { if (dead || state.get(video) !== st) return; S.setSync(video, {offset: sync.offset, rate: sync.rate, note: say(sync)}); };
+    const run = async () => {
+      let cl = st.track && st.track.cues;
+      // 7.0.2 fix: a blob <track> loads in a later task - wait for it (5 s at most) before reading its cues
+      if ((!cl || cl.length < 5) && st.ready) { await st.ready; cl = st.track && st.track.cues; }
+      if (!cl || cl.length < 5) return null;
+      // the cue starts WITHOUT the current sync: the base times
+      const rt = st.rate || 1, off = st.offset || 0;
+      const starts = st.cues ? st.cues.map((x) => x.start) : Array.from(cl, (c) => c.__tnBase ? c.__tnBase[0] : (c.startTime - off) / rt);
+      const dur = o.dur || starts[starts.length - 1] || 0, len = o.len || 60, n = Math.max(2, Math.min(3, o.points || 3));
+      const samples = [];
+      for (let i = 0; i < n && !dead; i++) {
+        const at = Math.max(0, Math.min(Math.max(0, dur - len), dur * (i + 1) / (n + 1)));
+        let heard = null;
+        try { heard = await o.asr(at, at + len, ctl && ctl.signal); } catch (e) { heard = null; }
+        if (heard && heard.length) samples.push({at, on: heard.map((h) => h.s)});
+      }
+      return dead ? null : S.matchSync(starts, samples, len);
+    };
+    const done = (async () => {
+      let cached = null;
+      try { cached = cacheId ? (TN && TN.get(SYNC_KEY, {}) || {})[cacheId] : null; } catch (e) { cached = null; }
+      if (cached && isFinite(cached.offset)) {
+        if (!manual() || Math.abs((st.offset || 0) - cached.offset) < 0.05) apply(cached);
+        return cached;
+      }
+      const sync = await run();
+      if (sync && !dead) {
+        // a manual offset the viewer set wins: auto-sync only applies over a clean (0) offset
+        if (!manual()) apply(sync);
+        if (cacheId && TN) { try { const all = TN.get(SYNC_KEY, {}) || {}; all[cacheId] = {offset: sync.offset, rate: sync.rate, at: Date.now()};
+          const ks = Object.keys(all); if (ks.length > 100) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 100).forEach((k) => delete all[k]); TN.put(SYNC_KEY, all); } catch (e) { /* storage */ } }
+      }
+      return sync;
+    })();
+    // periodic re-check (silent): once per recheck ms, through TN.every when the shell has it
+    if (o.recheck) {
+      const tick = () => { if (!dead && !manual()) run().then((sy) => { if (sy && !dead && !manual() && (Math.abs(sy.offset - (st.offset || 0)) >= 0.3 || sy.rate !== (st.rate || 1))) apply(sy); }, () => {}); };
+      try { timer = TN && typeof TN.every === 'function' ? TN.every(tick, o.recheck, {whilePlaying: true}) : null; } catch (e) { timer = null; }
+      if (!timer) { const id = setInterval(tick, o.recheck); timer = () => clearInterval(id); }
+    }
+    return {done, stop() { dead = true; if (ctl) { try { ctl.abort(); } catch (e) { /* done */ } } if (typeof timer === 'function') timer(); }};
   };
 
   // ------------------------------------------------------------ appearance (::cue)

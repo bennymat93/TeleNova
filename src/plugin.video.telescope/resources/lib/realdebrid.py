@@ -134,13 +134,25 @@ class RealDebrid(object):
             raise RDError('network: %s' % exc)
         if r.status_code == 401 and retry and self._refresh():
             return self.api(method, path, data, False)
+        body = {}
+        if r.status_code >= 400:
+            try:
+                body = r.json() or {}
+                if not isinstance(body, dict):
+                    body = {}
+            except ValueError:
+                body = {}
+        # 7.0.2 (design_rd B8): RD's own error_code first - a 403 "infringing" (35) or "virus" (28) is a verdict on
+        # the link, not on the account, and must reach dead_for so the link is remembered (not 'not_premium')
+        code = body.get('error_code')
+        if code in (35, 28):
+            raise RDError('rd %s: %s' % ('infringing' if code == 35 else 'file_not_allowed', body.get('error') or code))
+        if code == 24:                          # 7 (unknown_ressource) is a missing id, not a verdict on the file
+            raise RDError('rd unavailable_file: %s' % (body.get('error') or code))
         if r.status_code in (401, 403):
             raise RDError('bad_token' if r.status_code == 401 else 'not_premium')
         if r.status_code >= 400:
-            try:
-                msg = r.json().get('error') or r.status_code
-            except ValueError:
-                msg = r.status_code
+            msg = body.get('error') or r.status_code
             raise RDError('rd %s: %s' % (path.split('/')[1] if '/' in path else path, msg))
         if r.status_code == 204 or not r.content:
             return {}
@@ -368,7 +380,7 @@ class RealDebrid(object):
         """how long a failure keeps a link out of the lists: seconds, or 0 for a failure that says nothing about
         the link itself (network, login, premium)"""
         m = (message or '').lower()
-        if 'infring' in m or 'virus' in m:
+        if 'infring' in m or 'virus' in m or 'file_not_allowed' in m:
             return RealDebrid.DEAD_REFUSED
         if 'placeholder' in m:                    # 6.7.2: the add-on's stand-in video, remembered 3 days
             return RealDebrid.DEAD_PLACEHOLDER

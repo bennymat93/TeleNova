@@ -8,7 +8,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from .common import ADDON, PROFILE, load, save, log, ui_lang, now_str, monitor, gold_item, mark_plain
+from .common import ADDON, PROFILE, load, save, update, log, ui_lang, now_str, monitor, gold_item, mark_plain
 from . import gdrive
 
 S = {
@@ -290,11 +290,12 @@ def sync(d):
     fav_r, _ = _remote_json(d, folder, 'favourites.json')
     his_r, _ = _remote_json(d, folder, 'history.json')
     rem_r, _ = _remote_json(d, folder, 'favourites_removed.json')
-    removed = gdrive.merge_removed(load('favourites_removed.json', []), rem_r or [])
-    favs = gdrive.merge_favourites(load('favourites.json', []), fav_r or [], removed)
-    hist = gdrive.merge_history(load('history.json', []), his_r or [])
+    # 7.0.2 (harmony F): each merge+save runs under common.update's lock, AFTER the remote fetch and BEFORE the
+    # (slow) _push, so a history/favourite write from the service or plugin is never overwritten by a stale copy
+    removed = update('favourites_removed.json', lambda local: gdrive.merge_removed(local, rem_r or []), [])
+    favs = update('favourites.json', lambda local: gdrive.merge_favourites(local, fav_r or [], removed), [])
+    hist = update('history.json', lambda local: gdrive.merge_history(local, his_r or []), [])
     for name, data in (('favourites.json', favs), ('history.json', hist), ('favourites_removed.json', removed)):
-        save(name, data)
         _push(d, folder, name, data)
     state = load('gdrive_state.json', {})
     for name in SYNC_LATEST:                     # whole settings files: a change on one device is copied to the others
@@ -387,11 +388,15 @@ def play(handle, fid, name):
     d = drive()
     token = d._access()
     li = xbmcgui.ListItem(name, path='%s/files/%s?alt=media|Authorization=%s' % (gdrive.API, fid, quote('Bearer ' + token)))
+    from .common import no_lookup
+    no_lookup(li, name)                     # 7.0.2 (K5)
     xbmcplugin.setResolvedUrl(handle, True, li)
 
 
 def remember_removed(kind, id):
     """a removed favourite stays removed on every device after the next sync"""
-    data = [r for r in load('favourites_removed.json', []) if not (r.get('kind') == kind and str(r.get('id')) == str(id))]
-    data.insert(0, {'kind': kind, 'id': id, 'removed': now_str()})
-    save('favourites_removed.json', data[:1000])
+    def fn(cur):
+        data = [r for r in cur if not (r.get('kind') == kind and str(r.get('id')) == str(id))]
+        data.insert(0, {'kind': kind, 'id': id, 'removed': now_str()})
+        return data[:1000]
+    update('favourites_removed.json', fn, [])
