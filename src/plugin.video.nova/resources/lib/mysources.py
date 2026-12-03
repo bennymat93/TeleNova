@@ -1,0 +1,1020 @@
+# -*- coding: utf-8 -*-
+"""TeleNova V7.1 - "My sources" (HANDOFF 4ט2) for Kodi nova. Same model, detection, score formula, counts and
+totals as web/mysources.js (shared vectors in src/qa/web/mysources/). The pure core imports nothing from Kodi so
+src/qa/t_mysources.py runs it standalone; the screens (route()) import xbmc lazily.
+
+Boundaries: nothing bundled or suggested, no indexers; a low score never blocks adding; tokens / Xtream passwords
+live only in mysources_tokens.json (never synced, never logged, never inside a list row). Kodi has no CORS, so
+'unknown' here means only an opaque/odd answer; a timeout is 'broken'. Python 3.8.
+"""
+import json
+import math
+import re
+import threading
+import time
+
+try:                                    # py3 only add-on; the urllib import is lazy-safe for tests
+    from urllib.parse import unquote, urljoin, urlparse
+except ImportError:                     # pragma: no cover
+    unquote = urljoin = urlparse = None
+
+TYPES = ('stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
+         'list', 'jellyfin', 'emby', 'plex')
+KINDS = ('movie', 'series', 'live', 'radio', 'other')
+CONTENTS = ('movie', 'series', 'live', 'radio', 'mixed')
+FACADE = {'stremio': 'stremio_servers', 'm3u': 'iptv.json', 'xtream': 'iptv.json', 'xmltv': 'epg', 'tg': 'pinned_chats',
+          'radio': 'radio.json'}
+LOGICAL = {'stremio': 'stremio', 'm3u': 'iptv', 'xtream': 'iptv', 'xmltv': 'epg', 'tg': 'tg', 'radio': 'radio'}
+NEEDS_TOKEN = {'jellyfin': 'token', 'emby': 'token', 'plex': 'token', 'xtream': 'userpass'}
+LIM = {'sample': 100, 'conc': 6, 'item_s': 6.0, 'budget_s': 90.0, 'rows': 3000, 'dir_links': 300, 'dir_depth': 2,
+       'catalogs': 3, 'metas': 10, 'streams_per_title': 3}
+FILE, TOKENS_FILE = 'mysources.json', 'mysources_tokens.json'
+MEDIA_RX = re.compile(r'\.(mp4|mkv|avi|mov|m4v|webm|ts|m2ts|mpg|mpeg|wmv|flv|m3u8|mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)', re.I)
+AUDIO_RX = re.compile(r'\.(mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)', re.I)
+SECRET_KEYS = re.compile(r'^(username|user|password|pass|pwd|token|api_key|apikey|x-plex-token|x-emby-token)=', re.I)
+
+
+def _s(v):
+    return '' if v is None else str(v)
+
+
+def _clamp01(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return 0.0
+    if x != x or x < 0:
+        return 0.0
+    return 1.0 if x > 1 else x
+
+
+def js_round(x):
+    """Math.round of JS (half up), so web and Kodi give the same score"""
+    return int(math.floor(x + 0.5))
+
+
+def host_of(u):
+    m = re.match(r'^[a-z][a-z0-9+.-]*://([^/?#]+)', _s(u), re.I)
+    return re.sub(r'^[^@]*@', '', m.group(1)).lower() if m else ''
+
+
+def redact(u):
+    s = _s(u)
+    m = re.match(r'^([a-z][a-z0-9+.-]*)://([^/?#]+)([^?#]*)', s, re.I)
+    if not m:
+        return re.sub(r'[?#].*$', '', s)[:80]
+    path = '/'.join('*' if re.search(r'\d{3,}|[A-Za-z0-9_-]{24,}', p) else p for p in m.group(3).split('/'))
+    return m.group(1).lower() + '://' + re.sub(r'^[^@]*@', '', m.group(2)).lower() + path
+
+
+def norm_url(u):
+    s = re.sub(r'^stremio://', 'https://', _s(u).strip(), flags=re.I)
+    return re.sub(r'/+$', '', re.sub(r'#.*$', '', s)).lower()
+
+
+def addon_base(u):
+    s = re.sub(r'^stremio://', 'https://', _s(u).strip(), flags=re.I)
+    if not re.match(r'^https?://', s, re.I):
+        return ''
+    s = re.sub(r'[?#].*$', '', s)
+    s = re.sub(r'/manifest\.json$', '', s, flags=re.I)
+    return re.sub(r'/+$', '', s)
+
+
+def strip_secrets(u):
+    s = re.sub(r'^([a-z][a-z0-9+.-]*://)[^@/?#]*@', r'\1', _s(u), flags=re.I)
+    m = re.match(r'^([^?#]*)(\?[^#]*)?(#.*)?$', s, re.S)
+    if not m or not m.group(2):
+        return s
+    kept = [kv for kv in m.group(2)[1:].split('&') if kv and not SECRET_KEYS.match(kv)]
+    return m.group(1) + ('?' + '&'.join(kept) if kept else '') + (m.group(3) or '')
+
+
+# ---------------------------------------------------------------- detection (mirrors detectInput / detectContent)
+def detect_input(raw):
+    s = _s(raw).strip()
+    if not s:
+        return {'type': '', 'why': 'empty'}
+    if re.search(r'[\n\r]', s) or re.match(r'^(#EXTM3U|<\?xml|<tv[\s>]|<rss|<feed|[\[{])', s, re.I):
+        d = detect_content(text=s)
+        d.update({'text': s, 'pasted': True})
+        return d
+    m = re.match(r'^@([A-Za-z][A-Za-z0-9_]{3,31})$', s)
+    if m:
+        return {'type': 'tg', 'url': 'https://t.me/' + m.group(1), 'name': m.group(1), 'why': 'tg_at'}
+    m = re.match(r'^(?:https?://)?(?:t\.me|telegram\.me|telegram\.dog)/(\+[A-Za-z0-9_-]+|joinchat/[A-Za-z0-9_-]+|s/[A-Za-z][A-Za-z0-9_]{3,31}|[A-Za-z][A-Za-z0-9_]{3,31})(?:/\d+)?/?$', s, re.I)
+    if m:
+        cid = re.sub(r'^s/', '', m.group(1))
+        inv = bool(re.match(r'^\+|^joinchat', cid, re.I))
+        return {'type': 'tg', 'url': 'https://t.me/' + cid, 'name': '' if inv else cid, 'invite': inv, 'why': 'tg_link'}
+    if re.match(r'^stremio://', s, re.I) or re.search(r'/manifest\.json(\?.*)?$', s, re.I):
+        base = addon_base(s)
+        if base:
+            return {'type': 'stremio', 'url': base, 'why': 'manifest'}
+    if not re.match(r'^https?://', s, re.I):
+        if re.match(r'^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(/.*)?$', s, re.I):
+            d = detect_input('https://' + s)
+            d['fixed'] = 'https'
+            return d
+        return {'type': '', 'why': 'not_url'}
+
+    def out(d):
+        if re.match(r'^http://', s, re.I):
+            d['mixed'] = True
+        return d
+    m = re.match(r'^(https?://[^/?#]+)(?:/[^?#]*)?/(?:get|player_api)\.php\?([^#]*)$', s, re.I)
+    if m:
+        q = {}
+        for kv in m.group(2).split('&'):
+            if '=' in kv:
+                k, v = kv.split('=', 1)
+                q[k.lower()] = unquote(v.replace('+', ' '))
+        if q.get('username') and q.get('password'):
+            return out({'type': 'xtream', 'url': m.group(1), 'user': q['username'], 'pass': q['password'], 'why': 'xtream'})
+    if re.search(r':32400(/|$)|\.plex\.direct|app\.plex\.tv', s, re.I):
+        return out({'type': 'plex', 'url': re.sub(r'/web/.*$', '', re.sub(r'[?#].*$', '', s)), 'needs': 'token', 'why': 'plex'})
+    if re.search(r'/emby(/|$)', s, re.I):
+        return out({'type': 'emby', 'url': re.sub(r'/emby(/.*)?$', '/emby', re.sub(r'[?#].*$', '', s), flags=re.I), 'needs': 'token', 'why': 'emby'})
+    if re.search(r'/web/index\.html|/System/Info/Public', s, re.I):
+        return out({'type': 'jellyfin', 'url': re.sub(r'/(web/index\.html|System/Info/Public).*$', '', re.sub(r'[?#].*$', '', s), flags=re.I), 'needs': 'token', 'why': 'jellyfin'})
+    if re.search(r'\.(m3u8?)(\?|$)', s, re.I) and not re.search(r'/(hls|live|playlist|index|master|chunklist)[^/]*\.m3u8', s, re.I):
+        return out({'type': 'm3u', 'url': s, 'why': 'ext_m3u'})
+    if re.search(r'\.xml(\.gz)?(\?|$)|xmltv|epg', s, re.I) and not re.search(r'\.m3u', s, re.I):
+        return out({'type': 'xmltv', 'url': s, 'why': 'ext_xml'})
+    if re.search(r'\.(rss|atom)(\?|$)|/feed/?$|/rss/?$', s, re.I):
+        return out({'type': 'rss', 'url': s, 'why': 'ext_rss'})
+    if AUDIO_RX.search(s) or re.search(r'/(stream|listen|live)(\.mp3|\.aac)?$|icecast|shoutcast|:8000/|:8080/stream', s, re.I):
+        return out({'type': 'radio', 'url': s, 'why': 'ext_audio'})
+    if MEDIA_RX.search(s):
+        return out({'type': 'direct', 'url': s, 'why': 'ext_video'})
+    return out({'type': '', 'url': s, 'why': 'sniff'})
+
+
+def detect_content(text='', content_type='', status=0, headers=None):
+    ct = _s(content_type).lower()
+    h = dict((k.lower(), v) for k, v in (headers or {}).items())
+    t = _s(text).lstrip('﻿')[:65536].strip()
+    if status == 207:
+        return {'type': 'dir', 'why': 'webdav'}
+    if ct.startswith('audio/') or h.get('icy-name') or h.get('icy-br') or h.get('icy-metaint'):
+        return {'type': 'radio', 'why': 'ct_audio'}
+    if ct.startswith('video/'):
+        return {'type': 'direct', 'why': 'ct_video'}
+    if re.match(r'^#EXTM3U', t, re.I):
+        if re.search(r'#EXT-X-(TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)', t):
+            return {'type': 'direct', 'why': 'hls'}
+        return {'type': 'm3u', 'why': 'extm3u'}
+    if re.match(r'^(<\?xml[^>]*>\s*)?(<!DOCTYPE[^>]*>\s*)?<tv[\s>]', t, re.I):
+        return {'type': 'xmltv', 'why': 'tv_tag'}
+    if re.search(r'<rss[\s>]', t, re.I) or re.search(r'<feed[\s>].*xmlns=["\']http://www\.w3\.org/2005/Atom', t, re.I | re.S):
+        audio = bool(re.search(r'<enclosure[^>]+type=["\']audio/', t, re.I))
+        return {'type': 'rss', 'podcast': audio, 'content': 'radio' if audio else 'mixed', 'why': 'rss'}
+    if t[:1] in ('[', '{'):
+        try:
+            j = json.loads(text)
+        except ValueError:
+            j = None
+        if isinstance(j, dict) and (isinstance(j.get('streams'), list) or isinstance(j.get('metas'), list)):
+            return {'type': 'json_catalog', 'why': 'json_streams'}
+        if isinstance(j, dict) and j.get('id') and isinstance(j.get('resources'), list):
+            return {'type': 'stremio', 'why': 'json_manifest'}
+        if isinstance(j, dict) and re.search('jellyfin', _s(j.get('ProductName')), re.I):
+            return {'type': 'jellyfin', 'needs': 'token', 'why': 'jf_info'}
+        arr = j if isinstance(j, list) else (j.get('items') if isinstance(j, dict) and isinstance(j.get('items'), list) else None)
+        if arr and len([x for x in arr if isinstance(x, dict) and (x.get('url') or x.get('link'))]) >= min(3, len(arr)):
+            return {'type': 'json_list', 'why': 'json_array'}
+        return {'type': '', 'why': 'json_unknown'}
+    if re.search(r'<html|<!doctype html', t, re.I):
+        if re.search(r'<title>\s*Index of|<h1>\s*Index of', t, re.I):
+            return {'type': 'dir', 'why': 'index_of'}
+        if len(re.findall(r'<a\s[^>]*href=["\'][^"\']+\.(mp4|mkv|avi|mov|m4v|webm|ts|mp3|aac|m4a|flac|ogg)["\']', t, re.I)) > 3:
+            return {'type': 'dir', 'why': 'media_links'}
+        return {'type': '', 'why': 'web_page'}
+    lines = [l.strip() for l in t.splitlines() if l.strip()]
+    urls = [l for l in lines if re.match(r'^https?://\S+$', l, re.I)]
+    if urls and len(urls) >= max(1, len(lines) * 0.6):
+        return {'type': 'list', 'why': 'url_lines'}
+    return {'type': '', 'why': 'unknown'}
+
+
+# ---------------------------------------------------------------- parsing
+def kind_of_name(name, url, hint=''):
+    n = _s(name) + ' ' + _s(url)
+    if hint == 'radio' or AUDIO_RX.search(_s(url)):
+        return 'radio'
+    if re.search(r'/series/|\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2}\b|עונה|פרק\s*\d', n, re.I):
+        return 'series'
+    if re.search(r'/movie/|\b(19|20)\d{2}\b.*\.(mp4|mkv|avi)|\b(1080p|720p|2160p|BluRay|WEB-?DL|BRRip)\b', n, re.I):
+        return 'movie'
+    if re.search(r'\.(m3u8|ts)(\?|$)|/live/', _s(url), re.I):
+        return 'live'
+    return hint if hint in KINDS else 'other'
+
+
+def parse_m3u(text):
+    out, cur = [], None
+    for line in _s(text).splitlines():
+        l = line.strip()
+        if not l:
+            continue
+        if re.match(r'^#EXTINF', l, re.I):
+            def attr(k):
+                m = re.search(k + r'="([^"]*)"', l, re.I)
+                return m.group(1) if m else ''
+            dm = re.match(r'^#EXTINF:\s*(-?\d+)', l, re.I)
+            name = re.sub(r'^.*?,', '', l, count=1).strip() or attr('tvg-name')
+            cur = {'name': name, 'group': attr('group-title'), 'type': attr('tvg-type'), 'dur': int(dm.group(1)) if dm else -1}
+        elif not l.startswith('#'):
+            c = cur or {'name': l, 'group': '', 'type': '', 'dur': -1}
+            url = l
+            if re.match(r'^movies?$', c['type'], re.I) or re.search(r'/movie/', url, re.I):
+                kind = 'movie'
+            elif re.match(r'^series$', c['type'], re.I) or re.search(r'/series/', url, re.I):
+                kind = 'series'
+            elif re.search('radio', c['type'] + ' ' + c['group'], re.I) or AUDIO_RX.search(url):
+                kind = 'radio'
+            elif c['dur'] in (-1, 0):
+                if re.search(r'\bS\d{1,2}\s?E\d{1,3}\b', c['name'], re.I):
+                    kind = 'series'
+                elif re.search(r'vod|movie|סרט', c['group'], re.I):
+                    kind = 'movie'
+                else:
+                    kind = 'live'
+            else:
+                kind = kind_of_name(c['name'], url)
+            out.append({'name': c['name'] or url, 'url': url, 'kind': kind, 'group': c['group'] or ''})
+            cur = None
+            if len(out) >= LIM['rows']:
+                break
+    return out
+
+
+def parse_list(text):
+    out = []
+    for l in _s(text).splitlines():
+        l = l.strip()
+        if re.match(r'^https?://\S+$', l, re.I):
+            name = unquote(l.rstrip('/').split('/')[-1]) or l
+            out.append({'name': name, 'url': l, 'kind': kind_of_name(name, l), 'group': ''})
+    return out[:LIM['rows']]
+
+
+def parse_json_list(text):
+    try:
+        j = json.loads(text)
+    except ValueError:
+        return []
+    arr = j if isinstance(j, list) else (j.get('items') or j.get('streams') or []) if isinstance(j, dict) else []
+    out = []
+    for x in arr[:LIM['rows']]:
+        if isinstance(x, dict) and (x.get('url') or x.get('link')):
+            url = _s(x.get('url') or x.get('link'))
+            name = _s(x.get('name') or x.get('title') or url)
+            k = x.get('kind') or x.get('type')
+            out.append({'name': name, 'url': url, 'kind': k if k in KINDS else kind_of_name(name, url), 'group': _s(x.get('group') or '')})
+    return out
+
+
+def parse_dir(html, base):
+    items, subdirs = [], []
+    for m in re.finditer(r'<a\s[^>]*href=["\']([^"\'#]+)["\'][^>]*>([^<]*)<', _s(html), re.I):
+        if len(items) + len(subdirs) >= LIM['dir_links']:
+            break
+        href = m.group(1).replace('&amp;', '&')
+        if re.match(r'^(\?|\.\.?/?$|mailto:|javascript:)', href, re.I):
+            continue
+        url = urljoin(base, href)
+        if host_of(url) != host_of(base):
+            continue
+        if MEDIA_RX.search(url):
+            name = m.group(2).strip() or unquote(url.split('/')[-1])
+            items.append({'name': name, 'url': url, 'kind': kind_of_name(name, url), 'group': ''})
+        elif href.endswith('/') and url.startswith(re.sub(r'[^/]*$', '', base)) and len(url) > len(base):
+            subdirs.append(url)
+    return items, subdirs
+
+
+def parse_rss(xml):
+    out, newest = [], 0
+    for m in re.finditer(r'<(item|entry)[\s>].*?</\1>', _s(xml), re.I | re.S):
+        it = m.group(0)
+        tm = re.search(r'<title[^>]*>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>', it, re.I | re.S)
+        enc = re.search(r'<enclosure[^>]+url=["\']([^"\']+)["\'][^>]*>', it, re.I)
+        if not enc:
+            continue
+        typ = re.search(r'type=["\']([^"\']+)["\']', enc.group(0), re.I)
+        title = tm.group(1).strip() if tm else ''
+        url = enc.group(1).replace('&amp;', '&')
+        out.append({'name': title or url, 'url': url, 'kind': 'radio' if typ and typ.group(1).lower().startswith('audio/') else kind_of_name(title, url), 'group': ''})
+    return out, newest
+
+
+def parse_items(typ, text, base=''):
+    if typ in ('m3u', 'xtream'):
+        return parse_m3u(text)
+    if typ == 'dir':
+        return parse_dir(text, base)[0]
+    if typ == 'rss':
+        return parse_rss(text)[0]
+    if typ in ('json_list', 'json_catalog'):
+        return parse_json_list(text)
+    if typ == 'list':
+        return parse_list(text)
+    return []
+
+
+# ---------------------------------------------------------------- sampling, verdicts, score
+def sample(items, n=None):
+    n = n or LIM['sample']
+    items = list(items or [])
+    if len(items) <= n:
+        return items
+    groups = {}
+    order = []
+    for it in items:
+        g = _s(it.get('group') or it.get('kind'))
+        if g not in groups:
+            groups[g] = []
+            order.append(g)
+        groups[g].append(it)
+    per = int(math.ceil(float(n) / len(groups)))
+    lists = []
+    for g in order:
+        l = groups[g]
+        step = max(1, len(l) // per)
+        lists.append([x for i, x in enumerate(l) if i % step == 0])
+    out, i = [], 0
+    while len(out) < n:
+        anyone = False
+        for l in lists:
+            if i < len(l):
+                out.append(l[i])
+                anyone = True
+                if len(out) >= n:
+                    break
+        if not anyone:
+            break
+        i += 1
+    return out
+
+
+def verdict_of(r):
+    if not r:
+        return 'unknown'
+    if r.get('timeout'):
+        return 'broken'
+    if r.get('opaque'):
+        return 'unknown'
+    if r.get('error'):
+        return 'broken' if r.get('dns') else 'unknown'
+    if r.get('placeholder'):
+        return 'broken'
+    s = int(r.get('status') or 0)
+    if s in (200, 206):
+        return 'valid'
+    if 400 <= s < 600:
+        return 'broken'
+    return 'unknown'
+
+
+def score_of(p):
+    p = p or {}
+    valid, broken, unknown = float(p.get('valid') or 0), float(p.get('broken') or 0), float(p.get('unknown') or 0)
+    age = p.get('ageDays')
+    parts = {
+        'validShare': _clamp01(valid / max(1.0, valid + broken)),
+        'quantity': _clamp01(math.log10(1 + float(p.get('total_est') or 0)) / 4),
+        'quality': 0.5 if p.get('quality') is None else _clamp01(p['quality']),
+        'speed': 0.5 if p.get('mbit') is None else _clamp01(float(p['mbit']) / 5),
+        'fresh': 0.3 if age is None else (1.0 if age < 30 else 0.6 if age < 365 else 0.3),
+        'unique': 1.0 if p.get('dupShare') is None else _clamp01(1 - float(p['dupShare'])),
+    }
+    W = (('validShare', 0.40), ('quantity', 0.15), ('quality', 0.15), ('speed', 0.10), ('fresh', 0.10), ('unique', 0.10))
+    s = 0.0
+    for k, w in W:
+        s += w * parts[k]
+    checked, allc = valid + broken, valid + broken + unknown
+    conf = 'low' if checked < 10 or (allc and unknown / allc > 0.5) else 'ok'
+    return {'score': js_round(100 * s), 'conf': conf, 'parts': parts,
+            'why': [{'k': k, 'w': w, 'v': js_round(parts[k] * 100) / 100.0} for k, w in W]}
+
+
+def _empty_by_kind():
+    return dict((k, {'valid': 0, 'total': 0}) for k in KINDS)
+
+
+def check_items(items, probe, total=None, budget_s=None, conc=None, clock=None, stop=None, on_step=None):
+    """probe(url) -> dict; runs at most `conc` at once, stops at the time budget (partial)"""
+    clock = clock or time.time
+    t0, budget = clock(), budget_s or LIM['budget_s']
+    picks = sample(items)
+    res = {'n': len(picks), 'valid': 0, 'broken': 0, 'unknown': 0, 'sampled': len(picks), 'total_est': total or len(items),
+           'partial': False, 'byKind': _empty_by_kind()}
+    skinds = _empty_by_kind()
+    lock = threading.Lock()
+    queue = list(enumerate(picks))
+    done = [0]
+    active = [0, 0]
+
+    def worker():
+        while True:
+            with lock:
+                if not queue or (stop and stop()) or clock() - t0 > budget:
+                    return
+                _, it = queue.pop(0)
+                active[0] += 1
+                active[1] = max(active[1], active[0])
+            try:
+                v = verdict_of(probe(it['url']))
+            except Exception:
+                v = 'unknown'
+            with lock:
+                active[0] -= 1
+                res[v] += 1
+                k = it.get('kind') if it.get('kind') in KINDS else 'other'
+                skinds[k]['total'] += 1
+                if v == 'valid':
+                    skinds[k]['valid'] += 1
+                done[0] += 1
+            if on_step:
+                try:
+                    on_step(done[0], len(picks))
+                except Exception:
+                    pass
+    threads = [threading.Thread(target=worker) for _ in range(min(conc or LIM['conc'], len(picks)))]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    res['maxActive'] = active[1]
+    res['partial'] = done[0] < len(picks)
+    allk = _empty_by_kind()
+    for it in items:
+        allk[it.get('kind') if it.get('kind') in KINDS else 'other']['total'] += 1
+    scale = float(res['total_est']) / len(items) if items else 1.0
+    for k in KINDS:
+        tot = js_round(allk[k]['total'] * scale)
+        sk = skinds[k]
+        res['byKind'][k] = {'total': tot, 'valid': js_round(tot * float(sk['valid']) / sk['total']) if sk['total'] else 0}
+    return res
+
+
+def make_probe(opener=None, timeout=None):
+    """default probe for Kodi: GET Range 0-1, 6 s; any timeout = broken"""
+    def probe(url):
+        import socket
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(url, headers={'Range': 'bytes=0-1', 'User-Agent': 'Mozilla/5.0'})
+        try:
+            r = (opener or urllib.request.urlopen)(req, timeout=timeout or LIM['item_s'])
+            st = getattr(r, 'status', None) or r.getcode()
+            try:
+                r.close()
+            except Exception:
+                pass
+            return {'status': st}
+        except urllib.error.HTTPError as e:
+            return {'status': e.code}
+        except socket.timeout:
+            return {'timeout': True}
+        except urllib.error.URLError as e:
+            if isinstance(getattr(e, 'reason', None), socket.timeout):
+                return {'timeout': True}
+            return {'error': True, 'dns': isinstance(getattr(e, 'reason', None), socket.gaierror)}
+        except Exception:
+            return {'error': True}
+    return probe
+
+
+def gather(src, fetch_text, token=None):
+    """-> dict(items, total[, meta][, unsupported]); fetch_text(url, headers=None) -> str"""
+    t, base = src.get('type'), src.get('url') or ''
+    if src.get('rows'):
+        return {'items': src['rows'], 'total': len(src['rows'])}
+    if t == 'stremio':
+        b = addon_base(base)
+        man = json.loads(fetch_text(b + '/manifest.json'))
+        res_names = [r if isinstance(r, str) else (r or {}).get('name') for r in man.get('resources') or []]
+        cats = [c for c in man.get('catalogs') or [] if c.get('type') and c.get('id')]
+        meta = {'name': _s(man.get('name')), 'types': man.get('types') or [],
+                'search': any(any((e or {}).get('name') == 'search' for e in c.get('extra') or []) or 'search' in (c.get('extraSupported') or []) for c in cats)}
+        titles, count = [], 0
+        for c in cats[:LIM['catalogs']]:
+            try:
+                metas = json.loads(fetch_text('%s/catalog/%s/%s.json' % (b, c['type'], c['id']))).get('metas') or []
+            except Exception:
+                continue
+            count += len(metas)
+            titles += [(m.get('type') or c['type'], _s(m.get('id')), _s(m.get('name'))) for m in metas if m.get('id')]
+        items = []
+        if 'stream' in res_names:
+            for typ, tid, name in [x for x in titles if x[1].startswith('tt')][:LIM['metas']]:
+                try:
+                    streams = json.loads(fetch_text('%s/stream/%s/%s.json' % (b, typ, tid))).get('streams') or []
+                except Exception:
+                    continue
+                for s in [s for s in streams if s.get('url')][:LIM['streams_per_title']]:
+                    items.append({'name': _s(s.get('title') or s.get('name') or name), 'url': s['url'],
+                                  'kind': {'movie': 'movie', 'series': 'series', 'tv': 'live'}.get(typ, 'other'), 'group': tid})
+        return {'items': items, 'total': max(count, len(items)), 'meta': meta}
+    if t in ('radio', 'direct'):
+        return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'radio' if t == 'radio' else kind_of_name(src.get('name'), base), 'group': ''}], 'total': 1}
+    if t == 'tg':
+        return {'items': [], 'total': 0, 'unsupported': 'tg_line'}
+    if t in ('jellyfin', 'emby', 'plex'):
+        if not (token or {}).get('token'):
+            return {'items': [], 'total': 0, 'unsupported': 'need_token'}
+        if t == 'plex':
+            return {'items': [], 'total': 0, 'unsupported': 'plex_kodi'}   # Kodi: use the Plex add-on; counted on web
+        hdr = {'X-Emby-Token': token['token']}
+        j = json.loads(fetch_text(base.rstrip('/') + '/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio&Limit=100', hdr))
+        items = [{'name': _s(x.get('Name')), 'url': '%s/%s/%s/stream?static=true' % (base.rstrip('/'), 'Audio' if x.get('Type') == 'Audio' else 'Videos', x.get('Id')),
+                  'kind': {'Movie': 'movie', 'Audio': 'radio'}.get(x.get('Type'), 'series'), 'group': _s(x.get('Type'))} for x in j.get('Items') or []]
+        return {'items': items, 'total': int(j.get('TotalRecordCount') or len(items))}
+    if t == 'xtream':
+        tok = token or {}
+        if not tok.get('user') or not tok.get('pass'):
+            return {'items': [], 'total': 0, 'unsupported': 'need_token'}
+        from urllib.parse import quote
+        items = parse_m3u(fetch_text('%s/get.php?username=%s&password=%s&type=m3u_plus&output=ts' % (base.rstrip('/'), quote(tok['user']), quote(tok['pass']))))
+        return {'items': items, 'total': len(items)}
+    if t == 'xmltv':
+        x = _s(fetch_text(base))
+        ch = len(re.findall(r'<channel\s[^>]*id=', x, re.I))
+        return {'items': [], 'total': ch, 'xmltv': ch}
+    if t == 'dir':
+        seen, allit = set(), []
+
+        def walk(u, depth):
+            if u in seen or len(allit) >= LIM['dir_links']:
+                return
+            seen.add(u)
+            its, subs = parse_dir(fetch_text(u), u)
+            allit.extend(its[:LIM['dir_links'] - len(allit)])
+            if depth < LIM['dir_depth']:
+                for s in subs[:20]:
+                    try:
+                        walk(s, depth + 1)
+                    except Exception:
+                        pass
+        walk(base, 0)
+        return {'items': allit, 'total': len(allit)}
+    items = parse_items(t, fetch_text(base), base)
+    return {'items': items, 'total': len(items)}
+
+
+def deep_check(src, fetch_text, probe=None, token=None, existing=None, clock=None, on_step=None, stop=None):
+    clock = clock or time.time
+    check = {'at': int(clock() * 1000), 'score': 0, 'n': 0, 'valid': 0, 'broken': 0, 'unknown': 0, 'byKind': _empty_by_kind(),
+             'sampled': 0, 'total_est': 0, 'conf': 'low', 'why': score_of({})['why'], 'partial': False, 'err': ''}
+    try:
+        g = gather(src, fetch_text, token)
+    except Exception:
+        check['err'] = 'fetch'
+        return check
+    if g.get('unsupported'):
+        check['err'] = g['unsupported']
+        return check
+    items = g.get('items') or []
+    check['total_est'] = g.get('total') or len(items)
+    if g.get('meta'):
+        check['meta'] = g['meta']
+    if 'xmltv' in g:
+        check['byKind']['other'] = {'valid': g['xmltv'], 'total': g['xmltv']}
+        check['valid'] = g['xmltv']
+        check.update(dict((k, v) for k, v in score_of({'valid': 10 if g['xmltv'] else 0, 'broken': 0 if g['xmltv'] else 10, 'total_est': g['xmltv']}).items() if k in ('score', 'conf', 'why')))
+        return check
+    r = check_items(items, probe or make_probe(), total=check['total_est'], clock=clock, stop=stop, on_step=on_step)
+    for k in ('n', 'valid', 'broken', 'unknown', 'sampled', 'byKind', 'partial'):
+        check[k] = r[k]
+    keys = existing or set()
+    dup = (len([1 for it in items if norm_url(it['url']) in keys]) / float(len(items))) if items and keys else 0
+    named = [it for it in items if re.search(r'\b(2160p|4k|uhd|1080p|720p|480p|360p|sd)\b', it['name'], re.I)]
+    quality = (len([1 for it in named if re.search(r'\b(2160p|4k|uhd|1080p|720p)\b', it['name'], re.I)]) / float(len(named))) if named else None
+    sc = score_of({'valid': r['valid'], 'broken': r['broken'], 'unknown': r['unknown'], 'total_est': check['total_est'], 'quality': quality, 'dupShare': dup})
+    check.update({'score': sc['score'], 'conf': sc['conf'], 'why': sc['why']})
+    return check
+
+
+# ---------------------------------------------------------------- counts + totals (4ט2 addendum)
+def counts_of(src):
+    bk = ((src or {}).get('check') or {}).get('byKind') or {}
+    return dict((k, {'valid': max(0, int((bk.get(k) or {}).get('valid') or 0)), 'total': max(0, int((bk.get(k) or {}).get('total') or 0))}) for k in KINDS)
+
+
+def totals(lst):
+    per = _empty_by_kind()
+    unchecked = 0
+    for s in lst or []:
+        if not s or s.get('on') is False:
+            continue
+        if not s.get('check'):
+            unchecked += 1
+            continue
+        c = counts_of(s)
+        for k in KINDS:
+            per[k]['valid'] += c[k]['valid']
+            per[k]['total'] += c[k]['total']
+    allc = {'valid': sum(per[k]['valid'] for k in KINDS), 'total': sum(per[k]['total'] for k in KINDS)}
+    return {'per': per, 'all': allc, 'unchecked': unchecked}
+
+
+# ---------------------------------------------------------------- registry (same JSON as the web KEYED rows)
+def default_content(t):
+    return {'stremio': 'mixed', 'm3u': 'live', 'xtream': 'live', 'xmltv': 'live', 'radio': 'radio', 'tg': 'mixed', 'rss': 'mixed'}.get(t, 'mixed')
+
+
+def sanitize(lst):
+    if not isinstance(lst, list):
+        return []
+    seen, out = set(), []
+    for x in lst:
+        if not isinstance(x, dict) or not isinstance(x.get('id'), str) or not re.match(r'^[A-Za-z0-9_-]{1,40}$', x['id']):
+            continue
+        if x.get('type') not in TYPES or not (x.get('url') or x.get('rows')) or x['id'] in seen:
+            continue
+        seen.add(x['id'])
+        y = {'id': x['id'], 'type': x['type'], 'name': _s(x.get('name'))[:120], 'url': strip_secrets(_s(x.get('url'))),
+             'kinds': [k for k in (x.get('kinds') or []) if k in KINDS] if isinstance(x.get('kinds'), list) else [],
+             'content': x.get('content') if x.get('content') in CONTENTS else 'mixed', 'on': x.get('on') is not False,
+             'prio': int(x.get('prio') or 0), 'added': int(x.get('added') or 0),
+             'check': x.get('check') if isinstance(x.get('check'), dict) else None, 'ai': x.get('ai') if isinstance(x.get('ai'), dict) else None,
+             'target': x.get('target') if x.get('target') == 'self' or isinstance(x.get('target'), dict) else ({'store': LOGICAL[x['type']], 'key': _s(x.get('url'))} if x['type'] in FACADE else 'self')}
+        if x.get('local'):
+            y['local'] = True
+        if isinstance(x.get('rows'), list):
+            y['rows'] = x['rows'][:LIM['rows']]
+        out.append(y)
+    out.sort(key=lambda e: e['prio'])
+    return out
+
+
+def make_entry(det, name='', content='', now=None, eid=None, prio=0):
+    t = det.get('type')
+    url = strip_secrets(det.get('url') or '')
+    e = {'id': eid or ('ms%x%04x' % (int((now or time.time)() * 1000), id(det) & 0xffff)), 'type': t,
+         'name': _s(name or det.get('name') or host_of(url) or t)[:120], 'url': url, 'kinds': [],
+         'content': content if content in CONTENTS else det.get('content') or default_content(t), 'on': True, 'prio': prio,
+         'added': int((now or time.time)() * 1000), 'check': None, 'ai': None,
+         'target': {'store': LOGICAL[t], 'key': url} if t in FACADE else 'self'}
+    if det.get('rows'):
+        e['rows'] = det['rows'][:LIM['rows']]
+    return e
+
+
+def token_of(det):
+    if det.get('user') or det.get('pass'):
+        return {'user': _s(det.get('user')), 'pass': _s(det.get('pass'))}
+    if det.get('token'):
+        return {'token': _s(det['token'])}
+    return None
+
+
+def _renumber(lst):
+    for i, x in enumerate(lst):
+        x['prio'] = i
+    return lst
+
+
+def upsert(lst, e):
+    lst = [dict(x) for x in lst or []]
+    for i, x in enumerate(lst):
+        if x['id'] == e['id']:
+            lst[i] = e
+            return _renumber(lst)
+    lst.append(e)
+    return _renumber(lst)
+
+
+def remove(lst, eid, tombs=None, now=None):
+    t = dict(tombs or {})
+    t[eid] = int((now or time.time)() * 1000)
+    return _renumber([dict(x) for x in lst or [] if x['id'] != eid]), t
+
+
+def move(lst, eid, d):
+    lst = [dict(x) for x in lst or []]
+    idx = [i for i, x in enumerate(lst) if x['id'] == eid]
+    if not idx:
+        return lst
+    i = idx[0]
+    j = i + (-1 if d < 0 else 1)
+    if 0 <= j < len(lst):
+        lst[i], lst[j] = lst[j], lst[i]
+    return _renumber(lst)
+
+
+def toggle(lst, eid, on=None):
+    out = []
+    for x in lst or []:
+        y = dict(x)
+        if y['id'] == eid:
+            y['on'] = (not y.get('on', True)) if on is None else bool(on)
+        out.append(y)
+    return out
+
+
+def _hash(s):
+    h = 2166136261
+    for ch in s:
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xffffffff
+    digits = '0123456789abcdefghijklmnopqrstuvwxyz'
+    out = ''
+    while True:
+        h, r = divmod(h, 36)
+        out = digits[r] + out
+        if not h:
+            return out
+
+
+def migrate(lst, stores):
+    """the existing Kodi stores -> registry rows (check None); idempotent; same ids as web (FNV of type|url)"""
+    out = [dict(x) for x in lst or []]
+    have = set(x['type'] + '|' + norm_url(x['url']) for x in out)
+
+    def add(t, url, name, extra=None):
+        k = t + '|' + norm_url(url)
+        if not url or k in have:
+            return
+        have.add(k)
+        e = {'id': 'mig' + _hash(k), 'type': t, 'name': _s(name or host_of(url) or t)[:120], 'url': strip_secrets(url), 'kinds': [],
+             'content': default_content(t), 'on': True, 'prio': len(out), 'added': 0, 'check': None, 'ai': None,
+             'target': {'store': LOGICAL[t], 'key': strip_secrets(url)}}
+        e.update(extra or {})
+        out.append(e)
+    for u in stores.get('stremio_servers') or []:
+        b = addon_base(u)
+        if b:
+            add('stremio', b, host_of(b))
+    for x in stores.get('iptv') or []:
+        if isinstance(x, dict) and x.get('url'):
+            d = detect_input(x['url']) if re.search(r'/get\.php\?', _s(x['url']), re.I) else None
+            if d and d.get('type') == 'xtream':
+                add('xtream', d['url'], x.get('name'), {'needsMove': True})
+            else:
+                add('m3u', x['url'], x.get('name'))
+    for x in stores.get('radio') or []:
+        if isinstance(x, dict) and x.get('url'):
+            add('radio', x['url'], x.get('name'))
+    for x in stores.get('pinned_chats') or []:
+        if isinstance(x, dict) and x.get('username'):
+            add('tg', 'https://t.me/' + x['username'], x.get('title') or x['username'])
+    return _renumber(out)
+
+
+def match_index(index, q, content=''):
+    words = [w for w in _s(q).lower().split() if len(w) > 1]
+    if not words:
+        return []
+    out = []
+    for x in index or []:
+        n = _s(x.get('n') or x.get('name')).lower()
+        k = x.get('k') or x.get('kind')
+        if all(w in n for w in words) and (not content or content == 'mixed' or k in (content, 'other')):
+            out.append(x)
+    return out[:30]
+
+
+def content_matches(src_content, want):
+    return not want or want == 'mixed' or src_content == 'mixed' or src_content == want or \
+        (want == 'video' and src_content in ('movie', 'series', 'mixed'))
+
+
+def rule_classify(src, check):
+    bk = (check or {}).get('byKind') or {}
+    kinds = [k for k in KINDS if (bk.get(k) or {}).get('total')]
+    content = default_content(src.get('type'))
+    if len(kinds) == 1:
+        content = 'mixed' if kinds[0] == 'other' else kinds[0]
+    meta = (check or {}).get('meta') or {}
+    if len(meta.get('types') or []) == 1:
+        content = {'movie': 'movie', 'series': 'series', 'tv': 'live', 'channel': 'live'}.get(meta['types'][0], content)
+    return {'name': _s(meta.get('name') or src.get('name') or host_of(src.get('url')) or src.get('type'))[:60], 'content': content, 'cats': kinds, 'rules': True}
+
+
+# ================================================================ Kodi side (lazy imports; not unit tested)
+STR = {
+    'he': {'title': 'מקורות שלי', 'add': 'הוספת מקור', 'input': 'קישור / @ערוץ / manifest.json', 'checking': 'בודק…', 'add_q': 'להוסיף את המקור?',
+           'valid_of': '%s תקינים מתוך %s', 'score': 'ציון %s', 'score_est': 'ציון משוער %s', 'low': 'ציון נמוך – אפשר להוסיף בכל זאת.',
+           'not_checked': 'לא נבדק', 'on': 'פעיל', 'off': 'כבוי', 'edit': 'עריכה', 'recheck': 'בדיקה חוזרת', 'up': 'למעלה', 'down': 'למטה',
+           'del': 'מחיקה', 'del_q': 'למחוק את "%s"?', 'totals': 'סה"כ', 'grand': 'סה"כ כללי', 'token': 'מפתח גישה', 'user': 'שם משתמש', 'pass': 'סיסמה',
+           'k_movie': 'סרטים', 'k_series': 'סדרות/פרקים', 'k_live': 'ערוצי לייב', 'k_radio': 'רדיו', 'k_other': 'אחר', 'e_type': 'לא זוהה סוג המקור',
+           'e_fetch': 'לא הצלחתי לקרוא את המקור', 'file': 'בחירת קובץ', 'type': 'סוג'},
+    'en': {'title': 'My sources', 'add': 'Add a source', 'input': 'Link / @channel / manifest.json', 'checking': 'Checking…', 'add_q': 'Add this source?',
+           'valid_of': '%s valid of %s', 'score': 'Score %s', 'score_est': 'Estimated score %s', 'low': 'Low score - you can still add it.',
+           'not_checked': 'Not checked', 'on': 'On', 'off': 'Off', 'edit': 'Edit', 'recheck': 'Check again', 'up': 'Up', 'down': 'Down',
+           'del': 'Delete', 'del_q': 'Delete "%s"?', 'totals': 'Total', 'grand': 'Grand total', 'token': 'Access key', 'user': 'User name', 'pass': 'Password',
+           'k_movie': 'Movies', 'k_series': 'Series/episodes', 'k_live': 'Live channels', 'k_radio': 'Radio', 'k_other': 'Other', 'e_type': 'Source type not recognised',
+           'e_fetch': 'Could not read the source', 'file': 'Choose a file', 'type': 'Type'},
+    'ru': {'title': 'Мои источники', 'add': 'Добавить источник', 'input': 'Ссылка / @канал / manifest.json', 'checking': 'Проверка…', 'add_q': 'Добавить источник?',
+           'valid_of': '%s рабочих из %s', 'score': 'Оценка %s', 'score_est': 'Примерная оценка %s', 'low': 'Низкая оценка - добавить всё равно можно.',
+           'not_checked': 'Не проверено', 'on': 'Вкл', 'off': 'Выкл', 'edit': 'Изменить', 'recheck': 'Проверить снова', 'up': 'Вверх', 'down': 'Вниз',
+           'del': 'Удалить', 'del_q': 'Удалить «%s»?', 'totals': 'Итого', 'grand': 'Всего', 'token': 'Ключ доступа', 'user': 'Имя пользователя', 'pass': 'Пароль',
+           'k_movie': 'Фильмы', 'k_series': 'Сериалы/серии', 'k_live': 'ТВ-каналы', 'k_radio': 'Радио', 'k_other': 'Другое', 'e_type': 'Тип источника не определён',
+           'e_fetch': 'Не удалось прочитать источник', 'file': 'Выбрать файл', 'type': 'Тип'},
+}
+
+
+def _t(key):
+    try:
+        from resources.lib.common import ui_lang
+        lang = ui_lang()
+    except Exception:
+        lang = 'he'
+    return STR.get(lang, STR['en']).get(key) or STR['en'].get(key, key)
+
+
+def load_list():
+    from resources.lib import common
+    lst = common.load(FILE, None)
+    if lst is None:                     # first open: the existing stores come in once
+        lst = migrate([], _existing_stores())
+        common.save(FILE, lst)
+    return sanitize(lst)
+
+
+def save_list(lst):
+    from resources.lib import common
+    common.save(FILE, [dict((k, v) for k, v in x.items() if k not in ('needsMove',)) for x in lst])
+
+
+def _tokens():
+    from resources.lib import common
+    v = common.load(TOKENS_FILE, {})
+    return v if isinstance(v, dict) else {}
+
+
+def _put_token(eid, tok):
+    from resources.lib import common
+    t = dict(_tokens())
+    if tok:
+        t[eid] = tok
+    else:
+        t.pop(eid, None)
+    common.save(TOKENS_FILE, t)
+
+
+def _existing_stores():
+    from resources.lib import common
+    st = {'iptv': [], 'radio': [], 'pinned_chats': [], 'stremio_servers': []}
+    try:
+        v = common.load('iptv.json', [])
+        st['iptv'] = v if isinstance(v, list) else (v.get('own') or v.get('lists') or []) if isinstance(v, dict) else []
+    except Exception:
+        pass
+    try:
+        v = common.load('radio.json', {})
+        st['radio'] = v.get('own') if isinstance(v, dict) else []
+    except Exception:
+        pass
+    try:
+        import xbmcaddon
+        eng = xbmcaddon.Addon('plugin.video.telescope')
+        st['stremio_servers'] = [x.strip() for x in eng.getSetting('stremio_servers').replace('\n', ',').split(',') if x.strip()]
+    except Exception:
+        pass
+    return st
+
+
+def _fetch_text(url, headers=None):
+    import urllib.request
+    h = {'User-Agent': 'Mozilla/5.0'}
+    h.update(headers or {})
+    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=15) as r:
+        return r.read(4 * 1024 * 1024).decode('utf-8', 'replace')
+
+
+def _summary(src):
+    c = src.get('check')
+    if not c:
+        return _t('not_checked')
+    cs = counts_of(src)
+    parts = [(_t('score_est') if c.get('conf') == 'low' else _t('score')) % c.get('score', 0), _t('valid_of') % (c.get('valid', 0), c.get('n', 0))]
+    parts += ['%s: %s' % (_t('k_' + k), _t('valid_of') % (cs[k]['valid'], cs[k]['total'])) for k in KINDS if cs[k]['total']]
+    return ' · '.join(parts)
+
+
+def _engine_stremio(base, on):
+    """facade: keep TeleScope stremio_servers in step (replaces the unchecked services.py input; HOOKS.md)"""
+    try:
+        import xbmcaddon
+        eng = xbmcaddon.Addon('plugin.video.telescope')
+        cur = [x.strip() for x in eng.getSetting('stremio_servers').replace('\n', ',').split(',') if x.strip()]
+        cur = [x for x in cur if addon_base(x) != addon_base(base)] + ([base] if on else [])
+        eng.setSetting('stremio_servers', ','.join(cur[:40]))
+    except Exception:
+        pass
+
+
+def _do_check(src):
+    import xbmcgui
+    dp = xbmcgui.DialogProgress()
+    dp.create(_t('title'), _t('checking'))
+    try:
+        keys = set(norm_url(x['url']) for x in load_list() if x['id'] != src.get('id'))
+        return deep_check(src, _fetch_text, token=_tokens().get(src.get('id')) or src.get('_token'), existing=keys,
+                          on_step=lambda d, n: dp.update(int(100 * d / max(1, n)), _t('checking') + ' %d/%d' % (d, n)), stop=dp.iscanceled)
+    finally:
+        dp.close()
+
+
+def add_flow(preset_type=''):
+    import xbmcgui
+    d = xbmcgui.Dialog()
+    raw = d.input(_t('input'))
+    if not raw:
+        return
+    det = detect_input(raw)
+    if preset_type and not det.get('type'):
+        det['type'] = preset_type
+    if not det.get('type'):
+        try:
+            det.update(detect_content(text=_fetch_text(det.get('url') or raw)))
+        except Exception:
+            pass
+    if not det.get('type'):
+        i = d.select(_t('type'), list(TYPES))
+        if i < 0:
+            return
+        det['type'] = TYPES[i]
+    if NEEDS_TOKEN.get(det['type']) == 'token' and not det.get('token'):
+        det['token'] = d.input(_t('token'), option=xbmcgui.ALPHANUM_HIDE_INPUT) or ''
+    if NEEDS_TOKEN.get(det['type']) == 'userpass' and not det.get('pass'):
+        det['user'] = d.input(_t('user')) or ''
+        det['pass'] = d.input(_t('pass'), option=xbmcgui.ALPHANUM_HIDE_INPUT) or ''
+    if det.get('pasted'):
+        det['rows'] = parse_items(det['type'], det.get('text', ''), '')
+    lst = load_list()
+    e = make_entry(det, prio=len(lst))
+    e['_token'] = token_of(det)
+    c = _do_check(e)
+    e.pop('_token', None)
+    e['check'] = c
+    ai = rule_classify(e, c)
+    e['name'], e['content'] = ai['name'] or e['name'], ai['content']
+    body = _summary(e) + ('\n' + _t('low') if c.get('score', 0) < 30 or not c.get('valid') else '') + \
+        ('\n' + _t('e_' + c['err']) if c.get('err') in ('fetch', 'type') else '')
+    d.textviewer(e['name'], body)
+    if not d.yesno(_t('add'), _t('add_q')):       # never blocked by the score
+        return
+    tok = token_of(det)
+    if tok:
+        _put_token(e['id'], tok)
+    save_list(upsert(lst, e))
+    if e['type'] == 'stremio':
+        _engine_stremio(e['url'], True)
+
+
+def route(a, params):
+    """default.py: a in ('mysrc', 'mysrc_add', 'mysrc_del', 'mysrc_check', 'mysrc_move', 'mysrc_toggle')"""
+    import sys
+    import xbmc
+    import xbmcgui
+    import xbmcplugin
+    pid = params.get('id', '')
+    if a == 'mysrc_add':
+        add_flow(params.get('type', ''))
+        xbmc.executebuiltin('Container.Refresh')
+        return
+    lst = load_list()
+    src = ([x for x in lst if x['id'] == pid] or [None])[0]
+    if a == 'mysrc_del' and src and xbmcgui.Dialog().yesno(_t('del'), _t('del_q') % src['name']):
+        from resources.lib import common
+        lst, tombs = remove(lst, pid, common.load('mysources_tombs.json', {}))
+        common.save('mysources_tombs.json', tombs)
+        save_list(lst)
+        _put_token(pid, None)
+        if src['type'] == 'stremio':
+            _engine_stremio(src['url'], False)
+    elif a == 'mysrc_check' and src:
+        src['check'] = _do_check(src)
+        save_list(upsert(lst, src))
+    elif a == 'mysrc_move' and src:
+        save_list(move(lst, pid, int(params.get('d', '1'))))
+    elif a == 'mysrc_toggle' and src:
+        save_list(toggle(lst, pid))
+        if src['type'] == 'stremio':
+            _engine_stremio(src['url'], not src.get('on', True))
+    if a != 'mysrc':
+        xbmc.executebuiltin('Container.Refresh')
+        return
+    h = int(sys.argv[1])
+    base = sys.argv[0]
+    li = xbmcgui.ListItem('[B]+ %s[/B]' % _t('add'))
+    xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_add', li, False)
+    for s in lst:
+        label = '%s  [COLOR gray]%s · %s[/COLOR]' % (s['name'], s['type'], _t('on') if s.get('on', True) else _t('off'))
+        li = xbmcgui.ListItem(label)
+        li.setInfo('video', {'plot': _summary(s)})
+        u = lambda act, extra='': 'RunPlugin(%s?a=%s&id=%s%s)' % (base, act, s['id'], extra)
+        li.addContextMenuItems([(_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
+                                (_t('up'), u('mysrc_move', '&d=-1')), (_t('down'), u('mysrc_move', '&d=1')), (_t('del'), u('mysrc_del'))])
+        xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_check&id=' + s['id'], li, False)
+    tot = totals(lst)
+    lines = ['%s: %s' % (_t('k_' + k), _t('valid_of') % (tot['per'][k]['valid'], tot['per'][k]['total'])) for k in KINDS]
+    li = xbmcgui.ListItem('[B]%s: %s[/B]' % (_t('grand'), _t('valid_of') % (tot['all']['valid'], tot['all']['total'])))
+    li.setInfo('video', {'plot': '\n'.join(lines)})
+    xbmcplugin.addDirectoryItem(h, base + '?a=mysrc', li, False)
+    xbmcplugin.endOfDirectory(h)
