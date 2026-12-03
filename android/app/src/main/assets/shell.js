@@ -313,12 +313,27 @@
     platform: 'android',
     save: function (blob, name) { return save(blob, name); },
     files: function () { post({t: 'files'}); },
+    // 7.0.1: QR code -> its text (Google Play services scanner); only where Play services exist
+    scanQr: window.__tnQr ? function () { return askV({t: 'scanqr'}, 120000).then(function (v) { return typeof v === 'string' && v ? v : null; }); } : undefined,
     // 6.7.6: the app's own player (Media3) under the page; contract in web/nativeplay.js, times in seconds
     player: {
       v: 1,
       caps: function () { return askV({t: 'np-caps'}, 5000); },
       open: function (o) { return askV({t: 'np-open', o: o}, 20000).then(function (r) { return r || {error: 'source'}; }); },
       cmd: function (id, name, value) { post({t: 'np-cmd', pid: id, name: String(name), value: value === undefined ? null : value}); return Promise.resolve(); }
+    }
+  };
+
+  // 7.0.1: one GET with Range done by the app (web/helper.js via:'media'): http(s), no cookies, at most 1 MiB
+  window.TNMediaRelay = {
+    range: function (o) {
+      o = o || {};
+      return askV({t: 'mrange', o: {url: String(o.url || ''), start: o.start, end: o.end, headers: o.headers || null}}, 30000).then(function (r) {
+        if (!r || r.error) throw new Error('media relay: ' + (r && r.error || 'no answer'));
+        var bin = atob(r.b64 || ''), u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return {status: r.status, headers: r.headers || {}, body: u8.buffer};
+      });
     }
   };
 

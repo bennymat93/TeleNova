@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
                 || (um != null && um.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION);
         live = wantLive();
-        shellJs = readAsset("shell.js");
+        shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
 
         rootView = new FrameLayout(this);
         rootView.setBackgroundColor(0xff0b0d12);
@@ -726,6 +726,17 @@ public class MainActivity extends Activity {
                     return;
                 case "officialClose": official.close(); return;
                 case "officialShow": official.show(); return;
+                case "scanqr": { final String sk = k; Scanner.scan(this, txt -> value(reply, sk, txt == null ? "null" : JSONObject.quote(txt))); return; }
+                case "mrange": {
+                    final String mk = k; final JSONObject mo = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
+                    relays.execute(() -> {
+                        String res;
+                        try { res = MediaRelay.range(mo).toString(); } catch (Exception e) { res = "{\"error\":\"net\"}"; }
+                        final String r2 = res;
+                        ui.post(() -> value(reply, mk, r2));
+                    });
+                    return;
+                }
                 case "np-caps": value(reply, k, NativePlayer.caps().toString()); return;
                 case "np-open": {
                     JSONObject r = nplay.open(o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o"));
