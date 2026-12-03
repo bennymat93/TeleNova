@@ -86,7 +86,9 @@
   const TN = G.TN;
   if (!TN) return;
   const TORRENTIO = 'https://torrentio.strem.fun';
-  const RD = 'https://api.real-debrid.com/rest/1.0';
+  // dev-only: a local mock RD (livecheck) via localStorage 'tn_dev_rd'; inert on any non-local origin
+  const DEV_RD = (() => { try { const h = G.location && G.location.hostname; const v = (h === '127.0.0.1' || h === 'localhost') && G.localStorage.getItem('tn_dev_rd'); return v && /^http:\/\/127\.0\.0\.1:\d+$/.test(v) ? v + '/rest/1.0' : ''; } catch (e) { return ''; } })();
+  const RD = DEV_RD || 'https://api.real-debrid.com/rest/1.0';
   const OAUTH = 'https://api.real-debrid.com/oauth/v2';
   const CLIENT = 'X245A4XAIBGVM';               // RD's public client id for open-source apps (documented by RD)
   const GRANT = 'http://oauth.net/grant_type/device/1.0';
@@ -149,6 +151,7 @@
 
   // ---------------------------------------------------------------- RD REST (browser first, then the helper)
   async function call(url, opts) {
+    if (DEV_RD && String(url).indexOf(DEV_RD) === 0) return fetch(url, {method: opts.method, headers: opts.headers, body: opts.body, signal: opts.signal});
     const H = await helper();
     try { return await H.fetch(url, Object.assign({via: 'try', timeout: 25000}, opts)); } catch (e) {
       if (e && e.code === 'needs_helper') throw fail('needs_helper', t('rd_nohelper'));

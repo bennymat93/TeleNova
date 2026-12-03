@@ -135,7 +135,9 @@ def main():
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
                      't_rdv', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
-                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_leftovers703', 't_cross703', 't_fixes703'):
+                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_leftovers703', 't_cross703', 't_fixes703',
+                     # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
+                     't_v711'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

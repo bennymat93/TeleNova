@@ -2141,7 +2141,7 @@ class Finder(object):
             'he_audio_inside': bool(c.get('he_audio_inside')), 'year': p.get('year'),
             'title': p.get('title') or '',
             'rd': c.get('rd'), 'rd_cached': c.get('rd_cached'),
-            'rd_owned': bool(c.get('rd_owned')), 'probe_err': c.get('probe_err') or '',     # 7.0.3
+            'rd_owned': bool(c.get('rd_owned')), 'rd_pre': c.get('rd_pre') or '', 'probe_err': c.get('probe_err') or '',     # 7.0.3
             'he_sub_synced': c.get('he_sub_synced') or '',          # 4.0.5
             'heavy': bool(c.get('heavy')),                          # 5.0: more than this connection carries now
             # 4.3: the kind of HDR, the Dolby Vision profile, sound formats, seek state, device warning

@@ -2194,7 +2194,8 @@
     ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
     const rdvAsked = new Set();
-    let rdvRedraw = 0;
+    let rdvRedraw = 0, rdvCleanHooked = false, rdvPreCtl = null, rdvPreIv = 0;
+    const rdvTitle = String((q && (q.imdb || q.title || q.q)) || '') + (q && q.season != null ? ':' + q.season + ':' + q.episode : '');
     function rdvKick(rows) {
       if (!rows.length || !TN.get('rd_token', '')) return;
       rows.forEach((r) => rdvAsked.add(r));
@@ -2202,13 +2203,33 @@
         if (!Rv || !Rv.verify || ctl.signal.aborted) return;
         // 7.0.2 fix: the verifier's own torrents (rdv_added only) are cleaned once a session: 24 h old, or a delete that failed
         if (Rv.sweep && Date.now() - (G.__tnRdvSwept || 0) > 600000) { G.__tnRdvSwept = Date.now(); Promise.resolve().then(() => Rv.sweep()).catch(() => null); }
-        Rv.verify(rows, {signal: ctl.signal, onVerdict: (row) => {
+        const onV = (row) => {
           const st = Rv.state(row);
           if (st.state === 'rejected' && !(row.probe && row.probe.ok === false)) {
             row.probe = {ok: false, status: 0, why: 'rd_' + st.why};
             if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300);
-          } else if (st.state === 'verified') row.rdOk = true;
-        }}).catch(() => null);
+          } else if (st.state === 'verified') { row.rdOk = true; if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300); }
+        };
+        Rv.verify(rows, {signal: ctl.signal, onVerdict: onV}).catch(() => null);
+        // 7.1.1 (owner decision 03/12): the top 3 RD rows of this title are pre-checked (addMagnet -> info -> delete,
+        // never selectFiles, ~1 request/s); the sheet closing deletes whatever is still held, without the signal
+        if (Rv.pre) {
+          // livecheck fix: closing the sheet does not abort ctl (only play / the next draw does), so the pre-check has
+          // its own signal that also stops when the sheet is gone (checked every 400 ms), and then cleanup() runs
+          if (!rdvCleanHooked) {
+            rdvCleanHooked = true;
+            rdvPreCtl = new AbortController();
+            const stop = () => {
+              clearInterval(rdvPreIv);
+              if (rdvPreCtl.signal.aborted) return;
+              rdvPreCtl.abort();
+              try { Promise.resolve(Rv.cleanup && Rv.cleanup()).catch(() => null); } catch (e) { /* none */ }
+            };
+            rdvPreIv = setInterval(() => { if (!alive()) stop(); }, 400);
+            ctl.signal.addEventListener('abort', stop, {once: true});
+          }
+          Rv.pre(rows, {signal: rdvPreCtl.signal, title: rdvTitle, onVerdict: onV}).catch(() => null);
+        }
       };
       try { if (G.TNRdv) go(G.TNRdv); else if (TN.load) Promise.resolve(TN.load('rdv')).then(() => go(G.TNRdv), () => null); } catch (e) { /* no verdicts */ }
     }

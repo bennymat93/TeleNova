@@ -958,6 +958,16 @@
     });
   }
 
+  // 7.1: the channels of the viewer's own lists that the TV search leaves out: stations (radio="true") and channels
+  // whose every link (urls + http) the My sources check found broken. Pure (unit-tested: t_iptv_filter)
+  function ownSkip(own, bad) {
+    return (own || []).flatMap((d) => (d && d.items) || []).filter((c) => {
+      if (c.radio) return true;
+      if (!bad || !bad.size) return false;
+      const all = (c.urls || []).concat(c.http || []);
+      return all.length > 0 && all.every((u) => bad.has(u));
+    });
+  }
   TN.registerProvider('iptv', {
     kinds: ['search'], label: t('iptv_label'),
     async search(q, opts = {}) {
@@ -969,10 +979,15 @@
       // found broken are shown there (radio / hidden with the reason), not here as TV channels
       let bad = null;
       if (ids.length > 2 && typeof TN.providerOn === 'function' && TN.providerOn('mysources')) {
-        try { const M = await TN.provider('mysrc'); bad = M && M.brokenUrls ? M.brokenUrls() : null; } catch (e) { bad = null; }
+        try {
+          const M = await TN.provider('mysrc');
+          bad = M && M.brokenUrls ? M.brokenUrls() : null;
+          // 7.1.1: playlists checked before 7.1 have no broken list yet - re-checked once in the background (bounded)
+          if (M && M.recheckStale) Promise.resolve(M.recheckStale()).catch(() => null);
+        } catch (e) { bad = null; }
       }
       const seen = new Set(), out = [];
-      const skip = new Set(lists.slice(2).flatMap((d) => d.items).filter((c) => c.radio || (bad && bad.size && c.urls.concat(c.http).every((u) => bad.has(u)))));
+      const skip = new Set(ownSkip(lists.slice(2), bad));
       for (const c of lists.flatMap((d) => d.items)) {
         const hit = [c.name, c.name_he].concat(c.names || []).some((x) => x && x.toLowerCase().includes(n));
         const k = normKey(c.name);
@@ -988,6 +1003,6 @@
     async openKey(key) { const d = await load('tn'); const c = d.items.find((x) => x.key === key); if (c) open(c, {list: d.items, index: d.items.indexOf(c)}); return !!c; },
   });
   // tests
-  TN.registerProvider('iptv_lib', {kinds: [], parseM3u, merge, classify, displayName, probe, checkAll, isDead, isRestream, isPaidIl, norm,
+  TN.registerProvider('iptv_lib', {kinds: [], ownSkip, parseM3u, merge, classify, displayName, probe, checkAll, isDead, isRestream, isPaidIl, norm,
                                    tnChannel, addExtras, candidates, ytEmbed, helperHls, makoAsk, makoStream, makoResolve, LISTS});
 })(self.TN);

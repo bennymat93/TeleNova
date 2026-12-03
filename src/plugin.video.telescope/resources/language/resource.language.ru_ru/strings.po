@@ -1079,3 +1079,7 @@ msgstr "неподдерживаемый формат"
 msgctxt "#30997"
 msgid "Ready on Real-Debrid"
 msgstr "Готово в Real-Debrid"
+
+msgctxt "#30998"
+msgid "Checked on Real-Debrid"
+msgstr "Проверено в Real-Debrid"

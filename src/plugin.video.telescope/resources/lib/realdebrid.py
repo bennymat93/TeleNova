@@ -13,6 +13,7 @@ Real-Debrid does not search: it turns a torrent it already holds ("cached") into
 No Kodi module is imported here (tested outside Kodi). `store(key, value)` persists credentials.
 """
 import re
+import threading
 import time
 
 import requests
@@ -340,7 +341,7 @@ class RealDebrid(object):
             out += self.torrentio(kind, imdb, season, episode)
         out = self.alive(out)
         self.tag_owned(out)
-        return out
+        return self.precheck(out)            # 7.1.1: top-3 pre-verify (no download is ever started)
 
     # ------------------------------------------------------------------ 7.0.3: background RD look (no downloads)
     # Verification is never inside streams(): a daemon thread reads the account's OWN torrent list (one GET, 3 s)
@@ -382,6 +383,176 @@ class RealDebrid(object):
         th = threading.Thread(target=job, name='rd-owned', daemon=True)
         th.start()
         return th
+
+    # ------------------------------------------------------------------ 7.1.1: top-3 pre-verify (owner decision 03/12)
+    # Only the first PRE_TOP rows of a list, in a daemon thread, 3 s per call: addMagnet -> look at the torrent
+    # (at most 1.5 s of magnet_conversion) -> DELETE at once, always (also on cancel / error / timeout). selectFiles
+    # is NEVER called here - that is what starts a download of an uncached file. So the verdict is only:
+    #   'removed' (RD refuses the file: infringing / virus), 'gone' (magnet_error / dead), 'meta' (RD knew the
+    #   torrent's files at once - likely ready), 'slow' (no answer - stays "checking" until a click).
+    # A gap of PRE_GAP s between two adds and at most PRE_PER_MIN adds a minute; an RD "too many" / rate answer
+    # stops the checks for 5 min, an account answer for the session. Verdicts live in memory only (PRE_TTL).
+    PRE_TOP, PRE_GAP, PRE_PER_MIN, PRE_CONV = 3, 1.0, 12, 1.5
+    PRE_TTL = {'removed': 6 * 3600, 'gone': 6 * 3600, 'meta': 1800, 'ready': 1800, 'slow': 600}
+    PRE_HIDE = ('removed', 'gone')
+
+    def _pre_state(self):
+        st = self.__dict__.get('_pre')
+        if st is None:
+            st = self.__dict__.setdefault('_pre', {'memo': {}, 'busy': set(), 'adds': [], 'last': 0.0,
+                                                   'stop_until': 0.0, 'off': False, 'ids': set(),
+                                                   'cancel': threading.Event(), 'lock': threading.Lock()})
+        return st
+
+    def pre_verdict(self, h):
+        hit = self._pre_state()['memo'].get((h or '').lower())
+        if hit and hit[0] > time.time():
+            return hit[1]
+        return ''
+
+    def _pre_put(self, h, verdict):
+        st = self._pre_state()
+        ttl = self.PRE_TTL.get(verdict)
+        if not ttl:
+            return
+        st['memo'][h] = (time.time() + ttl, verdict)
+        if len(st['memo']) > 300:
+            for k in sorted(st['memo'], key=lambda k: st['memo'][k][0])[:len(st['memo']) - 300]:
+                st['memo'].pop(k, None)
+
+    def precheck(self, cands, start=True):
+        """apply known verdicts to the rows (a refused / gone torrent is left out; 'meta' is tagged rd_pre) and
+        start the background check of the top rows that have none yet. -> the rows that stay"""
+        if not self.s.get('rd_precheck', True):
+            return cands
+        out = []
+        for c in cands:
+            v = self.pre_verdict(hash_of(c))
+            if v in self.PRE_HIDE:
+                continue
+            if v in ('meta', 'ready'):
+                c['rd_pre'] = v
+            out.append(c)
+        if not start or not self.token:
+            return out
+        st = self._pre_state()
+        if st['off'] or st['stop_until'] > time.time():
+            return out
+        todo = []
+        for c in out[:self.PRE_TOP]:
+            h = hash_of(c)
+            if not h or c.get('rd_owned') or self.pre_verdict(h) or h in st['busy']:
+                continue
+            todo.append(h)
+        if todo:
+            with st['lock']:
+                st['busy'].update(todo)
+            st['cancel'].clear()
+            threading.Thread(target=self._pre_job, args=(todo,), name='rd-precheck', daemon=True).start()
+        return out
+
+    def precheck_cancel(self):
+        """the list was left / a row is being played: no new adds; a torrent already added is still deleted"""
+        self._pre_state()['cancel'].set()
+
+    def _pre_call(self, method, path, data=None):
+        """one RD call, CALL_S seconds -> (http status, json body or {}); raises on network trouble"""
+        r = self.http.request(method, API + path, data=data, timeout=self.CALL_S,
+                              headers={'Authorization': 'Bearer ' + self.token})
+        try:
+            body = r.json() if r.content else {}
+        except ValueError:
+            body = {}
+        return r.status_code, (body if isinstance(body, (dict, list)) else {})
+
+    def _pre_gate(self):
+        """rate limit: wait for the gap; False when the minute's budget is spent or the checks were stopped"""
+        st = self._pre_state()
+        now = time.time()
+        st['adds'] = [t for t in st['adds'] if t > now - 60]
+        if st['off'] or st['stop_until'] > now or len(st['adds']) >= self.PRE_PER_MIN or st['cancel'].is_set():
+            return False
+        wait = st['last'] + self.PRE_GAP - now
+        if wait > 0:
+            if st['cancel'].wait(wait):
+                return False
+        st['last'] = time.time()
+        st['adds'].append(st['last'])
+        return True
+
+    def _pre_job(self, hashes):
+        st = self._pre_state()
+        try:
+            for h in hashes:
+                if not self._pre_gate():
+                    break
+                try:
+                    v = self._pre_one(h)
+                except Exception as exc:
+                    self.log('rd: precheck error %s' % type(exc).__name__)
+                    v = ''
+                if v:
+                    self._pre_put(h, v)
+        finally:
+            with st['lock']:
+                st['busy'].difference_update(hashes)
+
+    def _pre_one(self, h):
+        st = self._pre_state()
+        magnet = 'magnet:?xt=urn:btih:%s&%s' % (h, '&'.join('tr=' + t for t in TRACKERS))
+        try:
+            code, body = self._pre_call('POST', '/torrents/addMagnet', {'magnet': magnet})
+        except requests.RequestException:
+            return ''                                     # temp - nothing known (see HANDOFF: a timed-out add)
+        ec = body.get('error_code') if isinstance(body, dict) else None
+        if code >= 400 or ec:
+            if ec in (35, 28):
+                return 'removed'
+            if ec in (24, 29, 30):
+                return 'gone'
+            if ec in (21, 34) or code == 429:             # too many active downloads / too many requests
+                st['stop_until'] = time.time() + 300
+                return ''
+            if ec in (8, 9, 14, 22, 23) or code in (401, 403):
+                st['off'] = True                          # account problem: no more checks this session
+                self.log('rd: precheck stopped - account answer')
+                return ''
+            return ''
+        tid = body.get('id') if isinstance(body, dict) else None
+        if not tid:
+            return ''
+        st['ids'].add(tid)
+        verdict = 'slow'
+        try:
+            end = time.time() + self.PRE_CONV
+            info = {}
+            while True:
+                code, info = self._pre_call('GET', '/torrents/info/%s' % tid)
+                status = info.get('status') if isinstance(info, dict) else ''
+                if status != 'magnet_conversion' or time.time() >= end:
+                    break
+                time.sleep(0.3)
+            if status in ('magnet_error', 'error', 'dead'):
+                verdict = 'gone'
+            elif status == 'virus':
+                verdict = 'removed'
+            elif status == 'downloaded':
+                verdict = 'ready'
+            elif status == 'waiting_files_selection' and any(VIDEO.search(f.get('path') or '')
+                                                              for f in info.get('files') or [] if isinstance(f, dict)):
+                verdict = 'meta'
+        except Exception:
+            pass
+        finally:                                          # never left in the account - not even on cancel / error
+            for attempt in (0, 1):
+                try:
+                    code, _ = self._pre_call('DELETE', '/torrents/delete/%s' % tid)
+                    if code < 400 or code == 404:
+                        st['ids'].discard(tid)
+                        break
+                except Exception:
+                    pass
+        return verdict
 
     # ------------------------------------------------------------------ play
     @staticmethod

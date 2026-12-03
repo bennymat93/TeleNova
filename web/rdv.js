@@ -12,9 +12,13 @@
   const SAMPLE = /(^|[^a-z])(sample|trailer)([^a-z]|$)/i;
   const NEVER_KEYS = ['rd_verdicts', 'rdv_added', 'rd_stats', 'rd_dead', 'src_linkmem', 'src_linktest', 'src_health'];
   const MIN = 60000, H = 3600000;
-  const TTL = {ok: 6 * H, url: 20 * MIN, removed: 30 * 24 * H, gone: 6 * H, notcached: 30 * MIN, queued: 5 * MIN, placeholder: 3 * 24 * H};
+  const TTL = {pre: 20 * MIN, preNo: 2 * H, ok: 6 * H, url: 20 * MIN, removed: 30 * 24 * H, gone: 6 * H, notcached: 30 * MIN, queued: 5 * MIN, placeholder: 3 * 24 * H};
   const HIDE = {removed: 1, gone: 1, notcached: 1, placeholder: 1};          // verdicts that hide a row (with a reason)
   const EAGER = 6;                                                            // rows verified without a scroll / dwell
+  // 7.1.1 (owner decision 03/12): pre-verify ONLY the top PRE_TOP RD rows per title while the link sheet is open:
+  // addMagnet -> info -> 'downloaded' = verified (unrestricted url kept for the click) -> delete at once. NEVER
+  // selectFiles here (that starts a download of an uncached file). ~1 request / PRE_GAP ms, PRE_CAP per minute.
+  const PRE_TOP = 3, PRE_GAP = 1000, PRE_CAP = 30;
 
   // ---------------------------------------------------------------- identity (B1)
   // the token segment of an RD-flagged add-on url, masked: the key survives a token refresh
@@ -116,7 +120,22 @@
     let busyUntil = 0, rateUntil = 0, rateStep = 0, accountOff = false;
     let index = null, indexAt = 0, indexP = null;
     const bucket = {left: 120, at: 0};
-    const stats = {calls: 0, deleted: 0, added: 0};
+    const stats = {calls: 0, deleted: 0, added: 0, pre: 0};
+    let preLast = -1e12, preMin = {at: -1e12, n: 0};
+    const preLive = {};                                                      // ids a pre-check added and has not deleted yet
+    const preTitles = {};                                                    // title -> count of rows pre-checked
+    // pace a pre-check request: ~1/s, PRE_CAP a minute. Throws {verdict:'rate'} over the cap, 'temp' on abort
+    async function pace(signal) {
+      if (signal && signal.aborted) throw {verdict: 'temp', why: 'aborted'};
+      const t = now();
+      if (t - preMin.at >= MIN) preMin = {at: t, n: 0};
+      if (preMin.n >= PRE_CAP) throw {verdict: 'rate'};
+      preMin.n++;
+      const wait = preLast + PRE_GAP - t;
+      preLast = Math.max(t, preLast + PRE_GAP);
+      if (wait > 0) await sleep(wait);
+      if (signal && signal.aborted) throw {verdict: 'temp', why: 'aborted'};
+    }
 
     const V = () => verdicts || (verdicts = load('rd_verdicts', {}) || {});
     const A = () => added || (added = load('rdv_added', {}) || {});
@@ -133,7 +152,7 @@
     function get(key) {
       const e = key && V()[key];
       if (!e) return null;
-      const ttl = e.v === 'notcached' && e.q ? TTL.queued : TTL[e.v];
+      const ttl = e.pre ? (e.v === 'ok' ? TTL.pre : Math.min(TTL[e.v] || TTL.preNo, e.v === 'removed' ? TTL.removed : TTL.preNo)) : e.v === 'notcached' && e.q ? TTL.queued : TTL[e.v];
       if (!ttl || now() - e.t > ttl) return null;
       return e;
     }
@@ -177,12 +196,18 @@
       }).finally(() => { indexP = null; });
       return indexP;
     }
-    async function drop(id) {                                                // no abort signal: cleanup always finishes
-      if (!id || !A()[id]) return;
-      try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
-        A()[id].retry = 1; flush(); return;                                  // kept: sweep retries it (no 24 h wait)
-      }
-      delete A()[id]; flush();
+    const dropping = {};                                                     // livecheck fix: one DELETE per id at a time
+    function drop(id) {                                                      // no abort signal: cleanup always finishes
+      if (!id || !A()[id]) return Promise.resolve();
+      if (dropping[id]) return dropping[id];
+      dropping[id] = (async () => {
+        try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
+          if (A()[id]) { A()[id].retry = 1; flush(); }                       // kept: sweep retries it (no 24 h wait)
+          return;
+        }
+        delete A()[id]; delete preLive[id]; flush();
+      })().finally(() => { delete dropping[id]; });
+      return dropping[id];
     }
     async function unrestrict(link, signal) {
       const j = await call('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(link), signal});
@@ -236,6 +261,60 @@
         return {v: 'ok', url: u && u.url, file: u, id, link};
       } finally { if (!keep) await drop(id); }
     }
+    // 7.1.1 pre-check of one hash (owner decision): never selectFiles; the torrent is deleted at once, abort or not
+    async function chainPre(h, o) {
+      const signal = o.signal;
+      await pace(signal);
+      const idx = await accountIndex(signal);
+      const have = idx[h.ih];
+      if (have && have.status === 'downloaded' && !A()[have.id]) {           // the owner's own copy: read-only
+        await pace(signal);
+        const info = await call('/torrents/info/' + have.id, {signal});
+        const link = linkFor(info, h.fi);
+        if (link) { await pace(signal); const u = await unrestrict(link, signal); return {v: 'ok', url: u && u.url, file: u, link, why: 'account'}; }
+        return {v: 'unknown', why: 'nofile'};
+      }
+      if (now() < busyUntil) return {v: 'temp', why: 'busy'};
+      await pace(signal);
+      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      const id = add && add.id;
+      if (!id) return {v: 'temp'};
+      A()[id] = {ih: h.ih, t: now(), pre: 1}; preLive[id] = 1; stats.added++; stats.pre++; flush();
+      try {
+        await pace(signal);
+        const info = await call('/torrents/info/' + id, {signal});
+        const st = info && info.status;
+        if (st === 'magnet_error' || st === 'dead' || st === 'virus' || st === 'error') return {v: 'gone', why: st};
+        if (st !== 'downloaded') return {v: 'unknown', why: 'pending'};          // waiting_files_selection etc.: until a click
+        const link = linkFor(info, h.fi);
+        if (!link) return {v: 'unknown', why: 'nofile'};
+        await pace(signal);
+        const u = await unrestrict(link, signal);
+        return {v: 'ok', url: u && u.url, file: u, link, why: 'cached'};
+      } finally { await drop(id); }                                          // drop() never carries the signal
+    }
+    // the sheet closed / playback started: delete whatever a pre-check added and still holds (signal-free)
+    async function cleanup() {
+      const ids = Object.keys(preLive);
+      for (let i = 0; i < ids.length; i++) await drop(ids[i]);
+      return ids.length;
+    }
+    // top PRE_TOP RD rows of a title, once per title per session. onVerdict(row, r) per row. Serial (pace = 1/s).
+    async function pre(rows, o) {
+      o = o || {};
+      const title = String(o.title || '');
+      const done = preTitles[title] || 0;
+      const todo = (rows || []).filter((r) => r && !r.dead && rdFlagged(r) && hashOf(r)).slice(0, Math.max(0, PRE_TOP - done));
+      preTitles[title] = done + todo.length;
+      const out = [];
+      for (let i = 0; i < todo.length; i++) {
+        if (o.signal && o.signal.aborted) break;
+        const r = await check(todo[i], {signal: o.signal, pre: true});
+        out.push({row: todo[i], r});
+        if (o.onVerdict) o.onVerdict(todo[i], r);
+      }
+      return out;
+    }
     // one row: verdict from the store, else the chain (shared by verify and a click: in-flight map by rdKey)
     function check(row, o) {
       o = o || {};
@@ -246,7 +325,12 @@
       if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
       if (e && e.v === 'ok' && e.url && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
       const run = inflight[key];
-      if (run && (!o.wantUrl || run.wantUrl) && (o.noAdd || !run.noAdd)) return run.p;
+      // livecheck fix: a pre-check must not take the background verify's no-add answer ('unknown') as its own;
+      // it waits for that run, then pre-checks if the account list said nothing
+      if (run && o.pre && run.noAdd && !o.waited) {
+        return run.p.catch(() => null).then((x) => (x && x.v !== 'unknown' && x.v !== 'temp' ? x : check(row, Object.assign({}, o, {waited: true}))));
+      }
+      if (run && (!o.wantUrl || run.wantUrl) && (o.noAdd || o.pre || !run.noAdd)) return run.p;
       const p = (async () => {
         let r;
         try {
@@ -259,10 +343,11 @@
             }
           }
           if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) r = {v: 'ok', url: u && u.url, file: u, id: e.id, link: e.link};
-          else r = await chain(h, o);
+          else r = o.pre ? await chainPre(h, o) : await chain(h, o);
         } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
         r.key = key;
-        put(key, r.v, r.v === 'ok' ? {id: r.id, link: r.link, url: r.url || '', ut: r.url ? now() : 0} : {why: r.why, q: r.q ? 1 : 0});
+        const pf = o.pre ? {pre: 1} : {};
+        put(key, r.v, r.v === 'ok' ? Object.assign({id: r.id, link: r.link, url: r.url || '', ut: r.url ? now() : 0}, pf) : Object.assign({why: r.why, q: r.q ? 1 : 0}, pf));
         return r;
       })().finally(() => { if (inflight[key] && inflight[key].p === p) delete inflight[key]; });
       inflight[key] = {p, wantUrl: !!o.wantUrl, noAdd: !!o.noAdd};
@@ -316,10 +401,10 @@
       if (HIDE[e.v]) return {state: 'rejected', why: e.v === 'placeholder' ? 'placeholder' : e.v};
       return {state: 'pending'};
     }
-    return {verify, resolve, check, sweep, verdictOf, state, stats, put, get, _t: {rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
+    return {verify, pre, cleanup, resolve, check, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
   }
 
-  const pure = {NEVER_KEYS, TTL, EAGER, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
+  const pure = {NEVER_KEYS, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -340,6 +425,8 @@
     async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
     async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
     state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
+    async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
+    cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
     async sweep() { const e = await engine(); return e ? e.sweep() : 0; },
   });
 })(typeof self !== 'undefined' ? self : globalThis);

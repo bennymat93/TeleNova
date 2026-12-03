@@ -115,7 +115,7 @@ class FakeHTTP(object):
 
 def make_rd(http, **kw):
     s = {'rd_enabled': True, 'rd_token': 'TOKEN-OLD', 'rd_torrentio_on': True, 'rd_torrentio_key': True,
-         'rd_cloud': True, 'rd_max': 15}
+         'rd_cloud': True, 'rd_max': 15, 'rd_precheck': False}   # 7.1.1: pre-verify tested in t_rd_precheck
     s.update(kw)
     saved = {}
     rd = realdebrid.RealDebrid(s, lambda k, v: saved.__setitem__(k, v), lambda m: tb.LOGGED.append((1, m)))

@@ -804,6 +804,7 @@ class Service(xbmc.Monitor):
             if method == 'rd_logout':
                 return rd.logout()
             if method == 'rd_resolve':
+                rd.precheck_cancel()             # 7.1.1: a row is played - no new pre-verify adds
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})

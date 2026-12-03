@@ -533,6 +533,11 @@
     }
     return check;
   }
+  // 7.1.1: an enabled M3U / Xtream source whose check predates the 7.1 live-check (no check.bad list) - pure
+  const STALE_MAX = 3;
+  function staleSources(list) {
+    return (list || []).filter((x) => x && x.on !== false && (x.type === 'm3u' || x.type === 'xtream') && x.check && !Array.isArray(x.check.bad));
+  }
   function pick(o, keys) { const r = {}; keys.forEach((k) => { r[k] = o[k]; }); return r; }
   // estimate of valid in the whole source from the sample share
   function estimate(check) {
@@ -723,7 +728,7 @@
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
-  const pure = {TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
+  const pure = {staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
     tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead};
 
@@ -958,6 +963,8 @@
     const X = root.TNTransfer;
     if (X && X.scanQr && 'BarcodeDetector' in root) tools.append(btn(t('ms_qr'), async () => { try { const v = await X.scanQr(); if (v) { ta.value = v; redetect(); } } catch (e) { /* closed */ } }, true));
     const typeSel = el('select'); typeSel.setAttribute('aria-label', t('ms_type'));
+    // 7.1.1: an empty first choice - a new input with no detected type never keeps the previous source's type
+    { const o0 = el('option', '', '—'); o0.value = ''; typeSel.append(o0); }
     TYPES.forEach((ty) => { const o = el('option', '', ty); o.value = ty; typeSel.append(o); });
     const nameIn = el('input'); nameIn.placeholder = t('ms_name'); nameIn.setAttribute('aria-label', t('ms_name')); nameIn.dir = 'auto';
     const contSel = el('select'); contSel.setAttribute('aria-label', t('ms_content'));
@@ -982,7 +989,7 @@
     }
     function redetect() {
       det = fileDet && ta.value === fileDet.url ? fileDet : detectInput(ta.value);
-      if (det.type) typeSel.value = det.type;
+      typeSel.value = det.type || '';                                         // 7.1.1: reset between sources
       if (det.name && !nameIn.value) nameIn.value = det.name;
       contSel.value = det.content || defaultContent(det.type || typeSel.value);
       tokenFields(typeSel.value);
@@ -1218,6 +1225,28 @@
     getList().forEach((x) => { if (x && x.on !== false && x.check && Array.isArray(x.check.bad)) x.check.bad.forEach((u) => s.add(u)); });
     return s;
   }
-  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, settingsPanel, openAdd, list: getList, brokenUrls, tokens: () => Object.keys(getTokens())}, pure));
+  // 7.1.1: playlists checked before 7.1 (no check.bad) are re-checked once, in the background, on the first search -
+  // at most STALE_MAX per session, one at a time - so their broken links / stations get filtered without "Check again"
+  let staleRun = null;
+  function recheckStale() {
+    if (staleRun) return staleRun;
+    const todo = staleSources(getList()).slice(0, STALE_MAX);
+    staleRun = (async () => {
+      let n = 0;
+      for (let i = 0; i < todo.length; i++) {
+        const s = todo[i];
+        try {
+          const c = await runCheck(s, null, null);
+          if (!c || !Array.isArray(c.bad)) continue;
+          if (c._index) idxPut(s.id, c._index);
+          putList(getList().map((x) => (x.id === s.id ? Object.assign({}, x, {check: c}) : x)));
+          n++;
+        } catch (e) { /* stays as it was; not retried this session */ }
+      }
+      return n;
+    })();
+    return staleRun;
+  }
+  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, settingsPanel, openAdd, list: getList, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
   TN.registerProvider('mysources', {kinds: ['service'], settingsPanel, openAdd});
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -102,6 +102,15 @@ for (const f of ['epg', 'iptv', 'radio']) vm.runInContext(fs.readFileSync(path.j
   // ================================================================ Live TV: lists
   const L = provs.iptv_lib, I = provs.iptv;
   ok(L && I && typeof pages.live === 'function', 'iptv registered: page live, provider iptv');
+  // 7.1.1: own-list filter - stations and channels whose every link the My sources check found broken
+  {
+    const A = {name: 'A', urls: ['u1'], http: []}, R = {name: 'R', urls: ['r'], http: [], radio: true}, B = {name: 'B', urls: ['b1'], http: ['b2']};
+    const Hf = {name: 'Half', urls: ['b1', 'ok'], http: []}, E = {name: 'E', urls: [], http: []};
+    const own = [{items: [A, R, B, Hf, E]}];
+    ok(L.ownSkip(own, null).map((c) => c.name).join() === 'R', 'ownSkip: no broken list - only stations');
+    ok(L.ownSkip(own, new Set(['b1', 'b2'])).map((c) => c.name).join() === 'R,B', 'ownSkip: all links broken hidden, one good link kept, no links never hidden');
+    ok(L.ownSkip([], new Set(['x'])).length === 0, 'ownSkip: no own lists');
+  }
   const rows = L.parseM3u(M3U_IL);
   ok(rows.length === 8 && rows[0].name === 'Kan 11 (1080p)' && rows[0].logo === 'https://img.example/kan.png' && rows[0].group === 'General', 'm3u parsed: ' + rows.length);
   const m = L.merge(rows, 'il', true);

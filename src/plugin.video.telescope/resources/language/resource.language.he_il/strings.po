@@ -1079,3 +1079,7 @@ msgstr "פורמט שלא מתנגן"
 msgctxt "#30997"
 msgid "Ready on Real-Debrid"
 msgstr "מוכן ב-Real-Debrid"
+
+msgctxt "#30998"
+msgid "Checked on Real-Debrid"
+msgstr "נבדק מראש ב-Real-Debrid"

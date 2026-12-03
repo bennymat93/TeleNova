@@ -420,6 +420,8 @@ def _status_tag(s):
     if s.get('backend') == 'rd':              # 3.3.4: cached at Real-Debrid - checked when played
         if s.get('rd_owned'):                 # 7.0.3: already downloaded in the account (no download started)
             return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30997), heavy)
+        if s.get('rd_pre') in ('meta', 'ready'):   # 7.1.1: pre-verified (added, looked at, deleted at once)
+            return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30998), heavy)
         return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30171), heavy)
     if s.get('probe') == 'ok':
         col = 'lime' if s.get('smooth', True) else 'orange'
