@@ -117,6 +117,32 @@
     // 6.7: a paid service's own web player inside the app; the page hears 'tn-official' {closed, to: 'close'|'guide'}
     official: function (o) { return mh.postMessage({op: 'official', url: String(o.url || ''), title: String(o.title || ''),
       service: String(o.service || ''), hosts: (o.hosts || []).map(String)}); },
-    officialClose: function () { return mh.postMessage({op: 'officialClose'}); }
+    officialClose: function () { return mh.postMessage({op: 'officialClose'}); },
+    // 7.0.1: one QR code from the camera for the Transfer & Sync tool -> Promise<string|null> (null = cancelled)
+    scanQr: function () { return mh.postMessage({op: 'scanQr'}).then(function (t) { return typeof t === 'string' ? t : null; }); }
+  };
+
+  // 7.0.1: the media-range relay for the AI audio reader (web/helper.js via:'media'). The page registers the URL and
+  // headers of the current play (play({url, headers}); play(null) = stop); range() reads only that URL, GET with
+  // Range, at most 1 MiB, and resolves with the bytes (Uint8Array).
+  var unb64m = function (s) {
+    var bin = atob(s || ''), a = new Uint8Array(bin.length), i = 0;
+    for (; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return a;
+  };
+  window.TNMediaRelay = {
+    v: 1, max: 1048576,
+    play: function (o) {
+      var h = {};
+      if (o && o.headers) Object.keys(o.headers).forEach(function (k) { h[k] = String(o.headers[k]); });
+      return mh.postMessage({op: 'mediaPlay', url: o && o.url ? String(o.url) : '', headers: h});
+    },
+    range: function (o) {
+      return mh.postMessage({op: 'mediaRange', url: String(o.url || ''), start: Number(o.start), end: Number(o.end)})
+        .then(function (r) {
+          if (!r || r.error) { var e = new Error((r && r.error) || 'media_relay'); e.code = (r && r.error) || 'media_relay'; throw e; }
+          return unb64m(r.body);
+        });
+    }
   };
 })();

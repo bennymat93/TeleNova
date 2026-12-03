@@ -50,6 +50,7 @@ targets:
         NSHighResolutionCapable: true
         NSSupportsAutomaticGraphicsSwitching: true
         ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (העברה וסנכרון)."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         CFBundleURLTypes:

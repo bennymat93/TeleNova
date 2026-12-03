@@ -1,9 +1,12 @@
 import UIKit
 import AVFoundation
 
-// Reads one QR code with the camera (the pairing code the Kodi build shows: <site>/web/#pair=...).
+// Reads one QR code with the camera: the pairing code the Kodi build shows (<site>/web/#pair=...), and since 7.0.1
+// the code of the Transfer & Sync tool (TeleNovaNative.scanQr, the text goes back to the page as it is).
 final class QRScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onCode: ((String) -> Void)?
+    var onCancel: (() -> Void)?
+    var heading = "סריקת קוד צימוד"
     private let session = AVCaptureSession()
     private var preview: AVCaptureVideoPreviewLayer?
     private var done = false
@@ -11,7 +14,7 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        title = "סריקת קוד צימוד"
+        title = heading
         navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(close))
         guard let cam = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: cam),
               session.canAddInput(input) else {
@@ -59,13 +62,19 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
         if session.isRunning { session.stopRunning() }
     }
 
-    @objc private func close() { dismiss(animated: true) }
+    @objc private func close() {
+        let c = onCancel
+        onCancel = nil
+        onCode = nil
+        dismiss(animated: true) { c?() }
+    }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject],
                         from connection: AVCaptureConnection) {
         guard !done, let o = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
               let s = o.stringValue, !s.isEmpty else { return }
         done = true
+        onCancel = nil
         session.stopRunning()
         dismiss(animated: true) { [onCode] in onCode?(s) }
     }

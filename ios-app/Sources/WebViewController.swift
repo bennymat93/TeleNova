@@ -511,6 +511,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "files": showFiles(); replyHandler(true, nil)
         case "import": importFiles(); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
+        case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
+        case "mediaPlay": let e = MediaRangeRelay.shared.register(body); replyHandler(e == nil ? true : nil, e)
+        case "mediaRange": MediaRangeRelay.shared.range(body) { replyHandler($0, nil) }
         case "official": replyHandler(openOfficial(body), nil)
         case "officialClose": official?.finish("close"); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
@@ -622,6 +625,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let nav = UINavigationController(rootViewController: s)
         nav.overrideUserInterfaceStyle = .dark
+        show(nav)
+    }
+
+    // 7.0.1: the Transfer & Sync tool (web/transfer.js) asks for one QR code; the text goes back as it is, nil = cancelled
+    private var qrAnswer: ((String?) -> Void)?
+    func scanQr(_ done: @escaping (String?) -> Void) {
+        if qrAnswer != nil { done(nil); return }        // one scanner at a time
+        qrAnswer = done
+        let s = QRScannerController()
+        s.heading = "סריקת קוד"
+        s.onCode = { [weak self] code in let d = self?.qrAnswer; self?.qrAnswer = nil; d?(code) }
+        s.onCancel = { [weak self] in let d = self?.qrAnswer; self?.qrAnswer = nil; d?(nil) }
+        let nav = UINavigationController(rootViewController: s)
+        nav.overrideUserInterfaceStyle = .dark
+        nav.modalPresentationStyle = .fullScreen        // no swipe-down that would leave the page waiting
         show(nav)
     }
 

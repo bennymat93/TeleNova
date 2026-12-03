@@ -40,7 +40,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         if #available(macOS 12.3, *) { cfg.preferences.isElementFullscreenEnabled = true }
         let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
-        cfg.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15 BNStreamMac/" + ver
+        cfg.applicationNameForUserAgent = "Version/17.0 Safari/605.1.15 BNStreamMac/" + ver + " TeleNovaApp/" + ver   // TeleNovaApp/: web/app.js keeps viewport-fit=cover
         if let u = Bundle.main.url(forResource: "bridge", withExtension: "js"), let src = try? String(contentsOf: u, encoding: .utf8) {
             cfg.userContentController.addUserScript(WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
@@ -336,6 +336,15 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         a.beginSheetModal(for: w) { r in completionHandler(r == .alertFirstButtonReturn ? f.stringValue : nil) }
     }
 
+    // 7.0.1: one QR code for the Transfer & Sync tool (QRScanner.swift), nil = cancelled
+    private var qrAnswer: ((String?) -> Void)?
+    private func scanQr(_ done: @escaping (String?) -> Void) {
+        if qrAnswer != nil { done(nil); return }        // one scanner at a time
+        qrAnswer = done
+        let sheet = QRScanSheet { [weak self] text in let d = self?.qrAnswer; self?.qrAnswer = nil; d?(text) }
+        presentAsSheet(sheet)
+    }
+
     // ------------------------------------------------------------------ bridge (bridge.js)
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -357,6 +366,9 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         case "play": setPlaying((body["on"] as? Bool) ?? false); replyHandler(true, nil)
         case "official": replyHandler(openOfficial(body), nil)
         case "officialClose": official?.finish("close"); replyHandler(true, nil)
+        case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
+        case "mediaPlay": let e = MediaRangeRelay.shared.register(body); replyHandler(e == nil ? true : nil, e)
+        case "mediaRange": MediaRangeRelay.shared.range(body) { replyHandler($0, nil) }
         default: replyHandler(nil, "unknown op")
         }
     }

@@ -66,7 +66,7 @@ targets:
           - bennymat93.github.io
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קוד הצימוד (QR) שמציג BN Stream במכשיר אחר."
+        NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (צימוד, העברה וסנכרון)."
         LSApplicationQueriesSchemes: [tg]
         CFBundleURLTypes:
           - CFBundleURLName: io.github.bennymat93.telenova
