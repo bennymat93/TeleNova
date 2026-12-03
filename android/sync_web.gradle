@@ -1,8 +1,7 @@
 // Copies the browser version (../web) into the APK at build time. Nothing under web/ is edited or kept in android/:
 // a new web release is picked up by simply building again (android/build.ps1).
 //   web/**                      -> assets/web/**            (served by the app on the site's own https origin)
-//   web/icon-192.png            -> launcher icon (old Android)
-//   web/icon-maskable-512.png   -> adaptive launcher icon foreground
+// 8.0.2: the launcher icon is the app's own (res/mipmap-*, design v8 "B Orbit Lens"), no longer made from web/
 // TN_WEB_DIR (optional): a clean copy of web/ to bundle instead of the working tree - build.ps1 -Committed makes one
 // from the last commit, so a release never carries another session's unfinished web edits.
 def webDir = System.getenv('TN_WEB_DIR') ? new File(System.getenv('TN_WEB_DIR')) : new File(rootProject.projectDir, '../web')
@@ -13,14 +12,6 @@ tasks.register('syncWeb', Sync) {
     from(webDir) {
         into 'assets/web'
         exclude 'tests/**', '**/*.md'
-    }
-    from(new File(webDir, 'icon-192.png')) {
-        into 'res/mipmap-xxxhdpi'
-        rename { 'ic_launcher_legacy.png' }
-    }
-    from(new File(webDir, 'icon-maskable-512.png')) {
-        into 'res/drawable-nodpi'
-        rename { 'ic_launcher_fg.png' }
     }
 }
 
