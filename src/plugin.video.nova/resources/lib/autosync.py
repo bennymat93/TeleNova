@@ -41,6 +41,8 @@ LOCAL = re.compile(r'^(debug|port|device_profile|deps_zip|wizard_shown|sub_serve
                    # 6.2.0: these depend on the box (a phone and a TV differ): lite mode, sounds, what opens at start,
                    # and the player's buffer / speed tuning
                    r'lite|ui_sounds|open_on_start|readahead|cache_mb|max_mbit|'
+                   # 8.0.1: skip_db = this box's copy of the web's learned skips (it travels in the "web" section)
+                   r'skip_db|'
                    # 7.2 (4יב): torrent playback is enabled / noticed / VPN-checked per device - never synced
                    r'torrent_\w+|torrserver_url|'
                    r'\w+_done|last_\w+|\w+_ts|\w+_time|kodion\..*|.*\.port)$')
@@ -55,6 +57,31 @@ def is_session(key):
 
 def syncable(settings):
     return dict((k, v) for k, v in (settings or {}).items() if not is_session(k) and not LOCAL.match(k))
+
+
+def bridge_skips(settings, nova, host, now):
+    """8.0.1 (4יג): the learned intro times between the web and Kodi. The web keeps them in its own setting
+    'skip_db' (no Kodi twin, so it travels in the document's "web" section); Kodi keeps 'skips'. The web map is
+    written here as the Kodi setting 'skip_db' (service.py imports it on the next episode) and Kodi's own records
+    go into the web map (newer wins per series / season). Returns True when the Kodi copy changed."""
+    from . import skipintro as SK
+    web = settings.get('web') if isinstance(settings.get('web'), dict) else None
+    pair = (web or {}).get('skip_db')
+    webdb = pair[0] if isinstance(pair, list) and len(pair) == 2 else {}
+    if isinstance(webdb, str):
+        webdb = SK.load(webdb)
+    webdb = webdb if isinstance(webdb, dict) else {}
+    wrote = False
+    if webdb:
+        raw = SK.dump(webdb)
+        if raw != (nova or {}).get('skip_db') and host.set_setting('plugin.video.nova', 'skip_db', raw):
+            wrote = True
+    exp = SK.export_web(SK.load((nova or {}).get('skips')), webdb)
+    if exp and syncdoc.canon(exp) != syncdoc.canon(webdb):
+        if web is None:
+            web = settings['web'] = {}
+        web['skip_db'] = [exp, int(now or time.time())]
+    return wrote
 
 
 def scrub(doc):
@@ -303,6 +330,12 @@ def cycle(host, now=None):
                 if host.set_setting(aid, k, v):
                     out['applied'] += 1
                     meta['settings'][aid][k] = merged['settings'][aid][k]
+        if cats['settings'] and 'plugin.video.nova' in current:
+            try:                                 # the raw settings: skip_db is device-only, so not in current
+                if bridge_skips(merged['settings'], host.settings('plugin.video.nova') or {}, host, now):
+                    out['applied'] += 1
+            except Exception:
+                pass
         for aid in merged['settings']:
             if aid in meta.get('settings', {}):
                 for k, pair in merged['settings'][aid].items():

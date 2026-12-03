@@ -50,22 +50,67 @@ def _strip(t):
 def candidates(addon_path, lang):
     root = os.path.normpath(addon_path)
     rel = os.path.join('data', 'help', '%s.json' % lang)
-    return [os.path.join(root, 'resources', 'web', rel), os.path.join(root, 'web', rel),
+    return [os.path.join(root, 'resources', 'help', 'web', '%s.json' % lang),
+            os.path.join(root, 'resources', 'web', rel), os.path.join(root, 'web', rel),
             os.path.join(os.path.dirname(root), 'web', rel),
             os.path.join(os.path.dirname(os.path.dirname(root)), 'web', rel)]
 
 
-def parse(data, topic):
+ALIASES = {'skip-intro': 'player.skipintro', 'sources': 'links', 'subtitles': 'subs', 'episodes': 'title',
+           'info': 'title'}
+HEAD = {'he': ('שלבים', 'אפשרויות', 'טיפים', 'מגבלות', 'פתרון בעיות'),
+        'en': ('Steps', 'Options', 'Tips', 'Limits', 'Troubleshooting'),
+        'ru': ('Шаги', 'Параметры', 'Советы', 'Ограничения', 'Если не работает')}
+
+
+def _pairs(v):
+    out = []
+    for x in v or []:
+        if isinstance(x, (list, tuple)) and x:
+            out.append('- %s: %s' % (x[0], x[1] if len(x) > 1 else ''))
+        elif x:
+            out.append('- %s' % x)
+    return out
+
+
+def _structured(v, lang):
+    """the web TNHelp topic shape {title, summary, steps, options, tips, limits, trouble, kodi} -> text"""
+    h = HEAD.get(lang) or HEAD['en']
+    parts = [_strip(v.get('summary') or '')]
+    if v.get('kodi'):
+        parts.append(_strip(v['kodi']))
+    steps = ['%d. %s' % (i + 1, _strip(x)) for i, x in enumerate(v.get('steps') or []) if x]
+    for name, lines in ((h[0], steps), (h[1], _pairs(v.get('options'))), (h[2], _pairs(v.get('tips'))),
+                        (h[3], _pairs(v.get('limits'))), (h[4], _pairs(v.get('trouble')))):
+        if lines:
+            parts.append('[B]%s[/B]' % name + chr(10) + chr(10).join(_strip(l) for l in lines))
+    return (chr(10) * 2).join(p for p in parts if p)
+
+
+def _topic_text(v, lang):
+    if any(k in v for k in ('summary', 'steps', 'options')):
+        return _structured(v, lang)
+    return _strip(v.get('body') or v.get('text') or v.get('html') or '')
+
+
+def parse(data, topic, lang='he'):
     """(title, text) of one topic from a parsed help file, or None"""
+    if isinstance(data, dict) and isinstance(data.get('topics'), dict):
+        t = data['topics']
+        key = topic if topic in t else ALIASES.get(topic)
+        v = t.get(key) if key else None
+        if isinstance(v, dict):
+            return (v.get('title') or topic, _topic_text(v, lang))
+        return None
     if isinstance(data, dict) and isinstance(data.get('topics'), list):
         for t in data['topics']:
             if isinstance(t, dict) and t.get('id') == topic:
-                return (t.get('title') or topic, _strip(t.get('body') or t.get('text') or t.get('html') or ''))
+                return (t.get('title') or topic, _topic_text(t, lang))
         return None
     if isinstance(data, dict) and topic in data:
         v = data[topic]
         if isinstance(v, dict):
-            return (v.get('title') or topic, _strip(v.get('body') or v.get('text') or v.get('html') or ''))
+            return (v.get('title') or topic, _topic_text(v, lang))
         return (topic, _strip(str(v)))
     return None
 
@@ -76,7 +121,7 @@ def find(topic, addon_path, lang='he'):
             if os.path.isfile(p):
                 try:
                     with io.open(p, encoding='utf-8') as f:
-                        r = parse(json.load(f), topic)
+                        r = parse(json.load(f), topic, lg)
                 except (IOError, OSError, ValueError):
                     r = None
                 if r and r[1]:

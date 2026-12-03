@@ -1273,3 +1273,8 @@ html[data-shell="phone"] .hubform{margin-bottom:20px}
 html[data-shell="phone"] .chip,html[data-shell="phone"] .hub_src,html[data-shell="phone"] .src_play,html[data-shell="phone"] .brand{min-height:44px}
 html[data-shell="phone"] .tnh-q,html[data-shell="phone"] .ucard-more,html[data-shell="phone"] .close{min-width:44px;min-height:44px}
 html[data-shell="phone"] .sheet .btn{min-width:44px}
+
+/* 8.0.x: iPhone home-screen app - bar pinned to the real bottom on short pages; chips snap; peek-safe live logos */
+html{min-height:100%;min-height:100dvh}
+html[data-shell="phone"] .tabs{bottom:0;-webkit-transform:translateZ(0);transform:translateZ(0)}
+.chips{scroll-snap-type:x proximity;overscroll-behavior-x:contain}.chips>*{scroll-snap-align:start}

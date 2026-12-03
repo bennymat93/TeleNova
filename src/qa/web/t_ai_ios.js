@@ -128,10 +128,11 @@ const ranged = (file, log) => async (url, init) => {
     const rd = await AF.open({src: 'https://files.example/kuhnya.mkv'}, {fetch, relay});
     ok(rd.how === 'mkv' && rd.via === 'relay' && asked.length > 0, 'no CORS -> the ranged relay reads it');
     ok((await rd.read(0, 2)).mime === 'audio/aac', 'reads go through the relay too');
+    // 8.0.1 (owner decision 03/12): a Real-Debrid link IS relayed now, in RD-safe mode (pieces <= 2 MB, one at a time)
     let relayed = 0;
-    const rdLink = await AF.open({src: 'https://abc.download.real-debrid.com/d/X/kuhnya.mkv'}, {fetch: async () => { throw new TypeError('x'); }, relay: async () => { relayed++; return 'https://relay/x'; }});
-    ok(rdLink.how === 'none' && rdLink.why === 'cors' && rdLink.relay === 'debrid' && relayed === 0, 'Real-Debrid link: never relayed (design_rd.md)');
-    ok(!AF.relayable('https://x.rdeb.io/a') && !AF.relayable('https://dl.torbox.app/a') && !AF.relayable('http://plain/a') && AF.relayable('https://cdn.example/a'), 'relay host rules');
+    const rdLink = await AF.open({src: 'https://abc.download.real-debrid.com/d/X/kuhnya.mkv'}, {pc: null, fetch, relay: async (u) => { relayed++; return 'https://relay/arelay?u=' + encodeURIComponent(u); }});
+    ok(rdLink.how === 'mkv' && rdLink.via === 'relay' && rdLink.safe === 'rd' && relayed > 0, 'Real-Debrid link: the RD-safe relay reads it');
+    ok(AF.relayable('https://x.rdeb.io/a') && !AF.relayable('http://plain/a') && AF.relayable('https://cdn.example/a') && AF.isDebrid('https://dl.torbox.app/a'), 'relay host rules');
     const http = await AF.open({src: 'https://files.example/gone.mp4'}, {fetch: async () => ({ok: false, status: 403, headers: {get: () => null}})});
     ok(http.why === 'http' && http.status === 403, 'HTTP error reported apart from CORS');
   }

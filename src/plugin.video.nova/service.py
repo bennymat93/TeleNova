@@ -1236,6 +1236,11 @@ class Player(xbmc.Player):
             tmdb, season, episode, dur = '', -1, False, 0
         season = season if season and season > 0 else None
         db = SK.load(ADDON.getSetting('skips'))
+        try:                                    # the web player's records (setting skip_db when synced) count too
+            if SK.import_web(db, SK.load(ADDON.getSetting('skip_db'))):
+                ADDON.setSetting('skips', SK.dump(db))
+        except Exception:
+            pass
         seg = SK.segments([], dur, db, tmdb, season)
         names = {'he': {'intro': 'דלג על הפתיח', 'recap': 'דלג על הסיכום', 'credits': 'דלג לסוף', 'next': 'לפרק הבא'},
                  'en': {'intro': 'Skip intro', 'recap': 'Skip recap', 'credits': 'Skip credits', 'next': 'Next episode'},

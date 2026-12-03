@@ -103,6 +103,31 @@ function fake() {
   y.close();
 }
 
+{
+  // 8.0.1 audit: real browser order - 'seeking', then 'timeupdate' (new spot), then 'seeked': still learned
+  const f = fake(), cfg = {};
+  const S = {get: (k, d) => (k in cfg ? cfg[k] : d), set: (k, x) => { cfg[k] = x; }};
+  const x = K.attach({video: f.v, host: f.host, settings: S, lang: 'en', series: 'tt9', season: 2});
+  f.v.currentTime = 40; x.tick(); f.v.currentTime = 130; f.v.fire('seeking'); x.tick(); f.v.fire('seeked');
+  ok(cfg.skip_db && cfg.skip_db['tt9|2'], 'seeking -> timeupdate -> seeked order is learned');
+  x.close();
+}
+{
+  // 8.0.1 audit: a disabled chapters track gets its cues later -> rebuilt when they load
+  const f = fake(), cfg = {};
+  const S = {get: (k, d) => (k in cfg ? cfg[k] : d), set: (k, x) => { cfg[k] = x; }};
+  const ls = {};
+  const tr = {kind: 'chapters', mode: 'disabled', cues: null, addEventListener: (e, h) => { ls[e] = h; }};
+  f.v.textTracks = [tr];
+  const x = K.attach({video: f.v, host: f.host, settings: S, lang: 'en', series: 's', season: 1});
+  ok(tr.mode === 'hidden' && typeof ls.cuechange === 'function', 'disabled chapters track: switched on and watched');
+  f.v.duration = 2600;
+  tr.cues = [{startTime: 0, endTime: 30, text: 'Chapter'}, {startTime: 30, endTime: 110, text: 'Opening'}, {startTime: 110, endTime: 2600, text: 'Part 1'}];
+  ls.cuechange(); f.v.currentTime = 50; x.tick();
+  eq(f.kids[0].textContent, 'Skip intro', 'late chapter cues give the button');
+  x.close();
+}
+
 // 6. the hook in player.js, the css and the offline cache
 const P = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
 ok(/loadScript\('skipintro\.js'\)/.test(P) && /K\.attach\(/.test(P) && /s\.skip\.close\(\)/.test(P), 'player.js loads, attaches and closes TNSkip');

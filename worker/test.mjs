@@ -1,5 +1,5 @@
 // node test.mjs - offline checks of the Worker with a mocked upstream fetch
-import {handle, allowed, SECRET_HOSTS, XferHub, xferOp, XFER, netKey} from './index.js';
+import {handle, allowed, SECRET_HOSTS, XferHub, xferOp, XFER, netKey, AR_RD} from './index.js';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const O = 'https://bennymat93.github.io', env = {ALLOW_ORIGINS: O, ALLOW_HOSTS: ''};
 let seen = null;
@@ -142,11 +142,11 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
 // 7.1.4: the ranged audio relay - one host per token, Range <= 4 MB, never a debrid host (also not by a redirect)
 {
   const {relayTarget} = await import('./index.js');
-  ok(!relayTarget('https://abc.download.real-debrid.com/d/x.mkv', '') && !relayTarget('https://x.rdeb.io/a', '') && !relayTarget('https://192.168.1.2/a', '')
-     && !relayTarget('http://cdn.example.com/a', '') && !!relayTarget('https://cdn.example.com/a', ''), 'arelay: debrid / IP / http refused');
+  ok(!!relayTarget('https://abc.download.real-debrid.com/d/x.mkv', '') && !relayTarget('https://192.168.1.2/a', '')
+     && !relayTarget('http://cdn.example.com/a', '') && !relayTarget('https://nas.local/a', '') && !!relayTarget('https://cdn.example.com/a', ''), 'arelay: IP / http / local refused, debrid allowed (RD-safe)');
   const rq = (path, o = {}) => new Request('https://w.dev' + path, {method: o.m || 'GET', headers: Object.assign({origin: O}, o.h || {}), body: o.b});
-  const bad = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://abc.download.real-debrid.com/d/x'})}), dEnv);
-  ok(bad.status === 400, 'arelay: an RD link cannot be registered');
+  const bad = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://192.168.1.2/d/x'})}), dEnv);
+  ok(bad.status === 400, 'arelay: an IP literal cannot be registered');
   const reg = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://cdn.example.com/s.mkv'})}), dEnv);
   const {tok} = await reg.json();
   ok(reg.status === 200 && /^[0-9a-f]{32}$/.test(tok), 'arelay: token for the playing host');
@@ -159,6 +159,26 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://other.example.com/s.mkv'), {h: {range: 'bytes=0-99'}}), dEnv)).status === 403, 'arelay: another host refused');
   ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://cdn.example.com/s.mkv'), {h: {range: 'bytes=0-9999999'}}), dEnv)).status === 416, 'arelay: over 4 MB refused');
   ok((await handle(rq('/arelay/' + tok + '?u=' + encodeURIComponent('https://cdn.example.com/hop'), {h: {range: 'bytes=0-9'}}), dEnv)).status === 403, 'arelay: a redirect to RD refused');
+  // 8.0.1 RD-safe mode: one exact URL per token, <= 2 MB a request, one at a time, a per-title cap
+  const RDU = 'https://abc.download.real-debrid.com/d/XYZ/film.mkv';
+  const rreg = await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: RDU})}), dEnv);
+  const rj = await rreg.json();
+  ok(rreg.status === 200 && rj.rd === true && rj.max === AR_RD.MAX && /^[0-9a-f]{32}$/.test(rj.tok), 'arelay RD: token in RD-safe mode');
+  const rget = (u, range) => handle(rq('/arelay/' + rj.tok + '?u=' + encodeURIComponent(u), {h: {range}}), dEnv);
+  const r1 = await rget(RDU, 'bytes=0-99');
+  ok(r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100, 'arelay RD: a small range is read');
+  ok((await rget('https://abc.download.real-debrid.com/d/OTHER/x.mkv', 'bytes=0-99')).status === 403, 'arelay RD: another RD URL on the same token refused');
+  ok((await rget(RDU, 'bytes=0-' + (AR_RD.MAX))).status === 416, 'arelay RD: over 2 MB refused');
+  let release; globalThis.fetch = (u, init) => new Promise((res) => { release = () => res(new Response(new Uint8Array(100), {status: 206, headers: {'content-range': 'bytes 0-99/1000', 'content-length': '100'}})); });
+  const pend = rget(RDU, 'bytes=0-99');
+  await new Promise((r) => setTimeout(r, 5));
+  ok((await rget(RDU, 'bytes=100-199')).status === 429, 'arelay RD: a parallel request is refused (busy)');
+  release(); ok((await pend).status === 206, '  and the first one completes');
+  const capKey = [...kv.keys()].find((k) => k.startsWith('arc:'));
+  ok(capKey && Number(kv.get(capKey)) === 200, 'arelay RD: bytes counted per URL');
+  kv.set(capKey, String(AR_RD.CAP - 50));
+  globalThis.fetch = async () => new Response(new Uint8Array(100), {status: 206, headers: {'content-range': 'bytes 0-99/1000', 'content-length': '100'}});
+  ok((await rget(RDU, 'bytes=0-99')).status === 429, 'arelay RD: the per-title cap stops it (never the whole file)');
   globalThis.fetch = saved;
 }
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

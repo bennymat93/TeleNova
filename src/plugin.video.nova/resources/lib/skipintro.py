@@ -68,9 +68,80 @@ def dump(db):
     return json.dumps(db, sort_keys=True, separators=(',', ':'))
 
 
+def web_key(tmdb, season=None):
+    """the web player's learned-skip key (skipintro.js lkey): "<tmdb>|<season>" ("<tmdb>|" for no season)"""
+    if not tmdb:
+        return ''
+    return '%s|%s' % (tmdb, '' if season in (None, '') else int(season))
+
+
+def from_web(rec):
+    """a web record {intro: {start, end, n}, at: <ms>} -> the Kodi shape {intro: [a, b], n, ts: <s>}"""
+    if not isinstance(rec, dict):
+        return None
+    x = rec.get('intro')
+    if isinstance(x, dict):
+        try:
+            a, b = float(x.get('start')), float(x.get('end'))
+        except (TypeError, ValueError):
+            return None
+        if not 0 <= a < b:
+            return None
+        at = rec.get('at') or 0
+        ts = int(at / 1000) if isinstance(at, (int, float)) and at > 1e11 else int(at or 0)
+        return {'intro': [a, b], 'n': int(x.get('n') or 1), 'ts': ts}
+    if isinstance(x, list):
+        return rec                          # already the Kodi shape
+    return None
+
+
+def to_web(rec):
+    """the Kodi shape -> the web record (so a web device reads what Kodi learned)"""
+    v = (rec or {}).get('intro')
+    if not (isinstance(v, list) and len(v) == 2):
+        return None
+    return {'intro': {'start': int(round(v[0])), 'end': int(round(v[1])), 'n': int(rec.get('n', 1))},
+            'at': int(rec.get('ts', 0)) * 1000}
+
+
+def import_web(db, webdb):
+    """merges the web 'skip_db' records into the Kodi db (newer wins per Kodi key). Returns True when db changed."""
+    changed = False
+    for k, v in (webdb or {}).items():
+        if not isinstance(k, str) or '|' not in k:
+            continue
+        tmdb, _, season = k.partition('|')
+        if not tmdb.isdigit():              # a web fallback id (imdb 'tt...', a list id): Kodi looks up tmdb ids only
+            continue
+        rec = from_web(v)
+        kk = key(tmdb, season if season.isdigit() else None)
+        cur = db.get(kk) if isinstance(db.get(kk), dict) else {}
+        if rec and kk and (not cur or int(rec.get('ts', 0)) > int(cur.get('ts', 0))):
+            nrec = dict(cur)                # the web knows the intro only: recap / credits learned here stay
+            nrec.update(rec)
+            if nrec != cur:
+                db[kk] = nrec
+                changed = True
+    return changed
+
+
+def export_web(db, webdb=None):
+    """the web 'skip_db' with the Kodi records added / updated (newer wins), as a new dict"""
+    out = dict(webdb or {})
+    for k, v in (db or {}).items():
+        m = re.match(r'^tv:([^:]+)(?::s(\d+))?$', k)
+        rec = to_web(v) if m else None
+        if not rec:
+            continue
+        wk = web_key(m.group(1), m.group(2))
+        if wk not in out or int(rec['at']) > int((out.get(wk) or {}).get('at', 0) or 0):
+            out[wk] = rec
+    return out
+
+
 def learned(db, tmdb, season, duration):
-    """{kind: [a, b]} from the season record, else the show record"""
-    rec = db.get(key(tmdb, season)) or db.get(key(tmdb)) or {}
+    """{kind: [a, b]} from the season record, else the show record (Kodi keys, then web keys in the same db)"""
+    rec = db.get(key(tmdb, season)) or db.get(key(tmdb)) or         from_web(db.get(web_key(tmdb, season))) or from_web(db.get(web_key(tmdb))) or {}
     out = {}
     for k in ('intro', 'recap'):
         v = rec.get(k)
@@ -129,6 +200,9 @@ def merge(mine, theirs):
     """sync: the newer record per key wins (same rule as the web)"""
     out = dict(mine or {})
     for k, v in (theirs or {}).items():
+        if isinstance(k, str) and '|' in k:     # a web-format record (skipintro.js) synced into the same map
+            import_web(out, {k: v})
+            continue
         if isinstance(v, dict) and (k not in out or int(v.get('ts', 0)) > int(out[k].get('ts', 0))):
             out[k] = v
     return out

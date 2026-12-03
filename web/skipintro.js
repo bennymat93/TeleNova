@@ -90,14 +90,14 @@
     return kind === 'credits' ? (hasNext ? L.credits : L.creditsEnd) : L[kind] || L.intro;
   }
 
-  function trackChapters(video) {
+  function trackChapters(video, onLate) {
     const out = [];
     try {
       const tt = video && video.textTracks;
       for (let i = 0; tt && i < tt.length; i++) {
         const tr = tt[i];
         if (tr.kind !== 'chapters') continue;
-        if (tr.mode === 'disabled') tr.mode = 'hidden';
+        if (tr.mode === 'disabled') { tr.mode = 'hidden'; if (typeof onLate === 'function') onLate(tr); }
         const cues = tr.cues;
         for (let j = 0; cues && j < cues.length; j++) out.push({start: cues[j].startTime, end: cues[j].endTime, title: cues[j].text});
       }
@@ -112,10 +112,20 @@
     const btn = doc.createElement('button');
     btn.type = 'button'; btn.className = 'pl-skip'; btn.hidden = true; btn.setAttribute('data-skip', '');
     o.host.appendChild(btn);
-    let segs = [], shown = null, autoDone = {}, lastT = 0, dead = false, played = false;   // played: a resume / failover seek before playback is never learned
+    let segs = [], shown = null, autoDone = {}, lastT = 0, preT = NaN, dead = false, played = false;   // played: a resume / failover seek before playback is never learned
+    // 8.0.1: a chapters track switched on here loads its cues later: rebuild once they arrive
+    const lateCues = (tr) => {
+      const again = () => { if (!dead) rebuild(); };
+      try {
+        const els = v.querySelectorAll ? v.querySelectorAll('track') : [];
+        for (let i = 0; i < els.length; i++) if (els[i].track === tr) els[i].addEventListener('load', again, {once: true});
+      } catch (e) { /* no elements */ }
+      try { if (tr.addEventListener) tr.addEventListener('cuechange', again, {once: true}); } catch (e) { /* old engine */ }
+      setTimeout(again, 1500);
+    };
     const rebuild = () => {
       const d = Number(v.duration) || 0;
-      segs = segments((o.chapters || []).concat(trackChapters(v)), d);
+      segs = segments((o.chapters || []).concat(trackChapters(v, lateCues)), d);
       if (!segs.some((g) => g.kind === 'intro')) { const l = learned(S.get(LEARN_KEY, {}), o.series, o.season); if (l) segs.push(l); }
       segs.sort((a, b) => a.start - b.start);
     };
@@ -152,16 +162,20 @@
       if (t > 0) played = true;
       lastT = t;
     };
+    // 8.0.1: 'timeupdate' fires before 'seeked' and moves lastT to the new spot, so the spot before the jump is kept
+    // when the seek starts ('seeking'; tick does not run while v.seeking)
+    const seekStart = () => { if (preT !== preT) preT = lastT; };
     const seeking = () => {
-      const t = Number(v.currentTime) || 0;
-      if (played && !shown && lastT === lastT && isManualSkip(lastT, t, v.duration) && o.series) {
-        try { S.set(LEARN_KEY, learn(S.get(LEARN_KEY, {}), o.series, o.season, lastT, t)); } catch (e) { /* not kept */ }
+      const t = Number(v.currentTime) || 0, from = preT === preT ? preT : lastT;
+      preT = NaN;
+      if (played && !shown && from === from && isManualSkip(from, t, v.duration) && o.series) {
+        try { S.set(LEARN_KEY, learn(S.get(LEARN_KEY, {}), o.series, o.season, from, t)); } catch (e) { /* not kept */ }
       }
       lastT = t;
     };
     // a failover / network retry reloads the same element (position 0, then a seek back): never learned as a skip
-    const reload = () => { played = false; lastT = NaN; };
-    v.addEventListener('timeupdate', tick); v.addEventListener('seeked', seeking); v.addEventListener('loadedmetadata', rebuild);
+    const reload = () => { played = false; lastT = NaN; preT = NaN; };
+    v.addEventListener('timeupdate', tick); v.addEventListener('seeking', seekStart); v.addEventListener('seeked', seeking); v.addEventListener('loadedmetadata', rebuild);
     v.addEventListener('emptied', reload); v.addEventListener('loadstart', reload);
     rebuild();
     return {

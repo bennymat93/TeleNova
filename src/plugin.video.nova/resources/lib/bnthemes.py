@@ -75,6 +75,27 @@ def skin_colors_name(tid):
     return 'bn_gold' if tid == CLASSIC else 'bn_' + tid.replace('-', '_')
 
 
+def _lum(argb):
+    def ch(h):
+        c = int(h, 16) / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    h = argb[-6:]
+    return 0.2126 * ch(h[0:2]) + 0.7152 * ch(h[2:4]) + 0.0722 * ch(h[4:6])
+
+
+def contrast(a, b):
+    la, lb = _lum(a), _lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def on_accent(tok):
+    """the text colour drawn on the accent focus texture: the most legible of white, t1, bg, near-black (WCAG AA:
+    Nova Night gold and Tile Grid green need dark text; white on them was 1.8:1 / 2.6:1)"""
+    acc = tok['accent']
+    cands = ('FFFFFFFF', tok['t1'], tok['bg'], 'FF101010')
+    return max(cands, key=lambda c: contrast(c, acc))
+
+
 def colors_xml(tid):
     tid = norm(tid)
     if tid == CLASSIC:
@@ -87,7 +108,7 @@ def colors_xml(tid):
     # light themes: fentastic 'white' is also drawn over video / images (volume icon, notifications) and focused
     # text sits on the accent focus texture, so both stay white there (white on the light accents >= 4.5:1)
     tok['white'] = 'FFFFFFFF' if light else tok['t1']
-    tok['ftext'] = 'FFFFFFFF' if light else tok['t1']
+    tok['ftext'] = on_accent(tok)
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<!-- BN v8 theme "%s" (written by plugin.video.nova bnthemes.py - do not edit) -->' % tid, '<colors>']
     for name, key in _MAP:

@@ -175,6 +175,12 @@
 			<!-- v8: help (?) - opens the help text of the player (bnhelp.py, topic "player") -->
 			<include content="BNText"><param name="id" value="709"/><param name="x" value="1806"/><param name="w" value="64"/><param name="label" value="?"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=player)"/><param name="left" value="706"/><param name="right" value="707"/></include>
 			<!-- 4יג: Skip intro / recap / credits / Next episode (service.py sets BN.SkipKind + BN.SkipLabel while inside a segment) -->
+			<!-- v8: 4K gold focus glow behind the skip button (texture drawn at 2x) -->
+			<control type="image">
+				<right>26</right><bottom>146</bottom><width>348</width><height>112</height>
+				<texture border="40">bn/v8_focus.png</texture>
+				<visible>!String.IsEmpty(Window(Home).Property(BN.SkipKind)) + Control.HasFocus(708)</visible>
+			</control>
 			<control type="button" id="708">
 				<right>50</right><bottom>170</bottom><width>300</width><height>64</height>
 				<label>$INFO[Window(Home).Property(BN.SkipLabel)]</label><font>font27</font><align>center</align><aligny>center</aligny>

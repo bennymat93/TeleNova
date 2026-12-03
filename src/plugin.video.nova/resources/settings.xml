@@ -29,6 +29,7 @@
     <setting id="skip_auto" label="Skip the intro automatically" type="bool" default="false"/>
     <setting id="skip_learn" label="Learn intro times from my manual skips" type="bool" default="true"/>
     <setting id="skips" type="text" default="" visible="false"/>
+    <setting id="skip_db" type="text" default="" visible="false"/>
     <setting label="Help (?) - themes and skip intro" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=themes)"/>
   </category>
   <category label="Subtitles">

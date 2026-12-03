@@ -2740,7 +2740,42 @@
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
-        quality: aiPreset(), hold: {maxMs: PRE_MS}, playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
+        quality: aiPreset(), hold: {maxMs: PRE_MS}, textFallback: aiTextCues, playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
+    }
+    // 8.0.1 (4ב5): the text path for the engine when the sound cannot be read (Real-Debrid without CORS, AC-3):
+    // cues of a track already on the video (found / embedded subtitles), else the subtitles that came with it
+    function vttCues(txt) {
+      const out = [], ts = (x) => { const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(x); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000 : NaN; };
+      String(txt || '').replace(/\r/g, '').split(/\n\s*\n/).forEach((blk) => {
+        const ls = blk.split('\n'), i = ls.findIndex((l) => l.indexOf('-->') > 0);
+        if (i < 0) return;
+        const pr = ls[i].split('-->'), a = ts(pr[0]), z = ts(pr[1] || ''), text = ls.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+        if (text && a >= 0 && z > a) out.push({start: a, end: z, text});
+      });
+      return out;
+    }
+    async function aiTextCues() {
+      try {
+        const tt = v.textTracks || [];
+        const dst = String(aiDst() || '').toLowerCase().slice(0, 2);
+        for (let i = 0; i < tt.length; i++) {
+          // 8.0.1: never the engine's own AI track (its cached lines would be fed back as the source) nor one already in the target language
+          const tr = tt[i];
+          if (!tr || tr.__tnAi || tr === v.__tnAiTrack || (dst && String(tr.language || '').toLowerCase().slice(0, 2) === dst)) continue;
+          const c = tr.cues;
+          if (c && c.length) return Array.prototype.map.call(c, (x) => ({start: x.startTime, end: x.endTime, text: String(x.text || '').replace(/<[^>]+>/g, '')})).filter((x) => x.text);
+        }
+      } catch (e) { /* no tracks */ }
+      const list = [].concat(s.extra || [], s.lastPick && !s.lastPick.ai ? [s.lastPick] : []);
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i] || {};
+        try {
+          const txt = x.vtt || (typeof x.fetchVtt === 'function' ? await x.fetchVtt() : '');
+          const cues = vttCues(txt);
+          if (cues.length) return cues;
+        } catch (e) { /* the next one */ }
+      }
+      return null;
     }
     // 7.0 (live check): a bare link (no title key) still gets a stable cache id, so its second play starts from the
     // cache; only a hash of origin + path - never the query (signed links carry tokens), never a blob:/data: link
@@ -2993,7 +3028,9 @@
       let eErr = null;
       try { const E = s.engOn ? ENG() : null, es = E && typeof E.state === 'function' ? E.state() : null; eErr = es && es.err && es.err.text ? es.err : null; } catch (e) { eErr = null; }
       const line = st.querySelector('.pl-aistat2'), txt = s.engOn ? (eErr ? t('pl_ai_fail', eErr.text) : String(p.status || p.text || '')) : (S && S.aiState && look !== 'off' ? aiText(S.aiState(v)) : '');
-      line.textContent = txt; line.hidden = !txt;
+      const dup = !!(panel.querySelector('.pl-aierr') && (eErr || look === 'err'));   // 8.0.1: the red box already says it
+      if (dup && eErr) { const bt = panel.querySelector('.pl-aierr-t'); if (bt && bt.textContent !== String(eErr.text)) bt.textContent = String(eErr.text); }   // 8.0.1: a newer reason replaces the old one in the box
+      line.textContent = dup ? '' : txt; line.hidden = dup || !txt;
     }
     async function searchSubs() {
       const sv = await subsSvc();

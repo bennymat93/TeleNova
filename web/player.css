@@ -181,3 +181,8 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
 .pl-skip:hover{background:var(--accent,#4da3ff);color:var(--on-accent,#000)}
 .pl-skip:focus-visible{outline:3px solid var(--accent,#4da3ff);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.pl-skip{transition:none;transform:none}}
+
+/* 8.0.1 (4ב5/4ב6): the phone AI/subtitle sheet sizes to its content (no empty area above, nothing cut);
+   the embedded YouTube frame keeps the video's aspect, centred, no strip in RTL */
+@media (max-width:600px){.pl-panel{height:auto;max-height:min(80%,calc(100% - 48px));bottom:0}.pl-pbody{flex:0 1 auto;min-height:0}}
+.pl-embed{display:flex;align-items:center;justify-content:center;direction:ltr;overflow:hidden}

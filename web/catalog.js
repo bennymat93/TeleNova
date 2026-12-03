@@ -22,7 +22,7 @@
       cat_tg: 'קבצים בטלגרם', cat_grp_more: 'הצג עוד %s מ-%s', cat_grp_less: 'הצג פחות', cat_no_key: 'לקטלוג המלא צריך מפתח TMDb (בהגדרות, או מחובר לחשבון). בינתיים - מהארכיון:',
       cat_fav_add: 'הוסף למועדפים', cat_fav_rm: 'הסר ממועדפים', cat_q: 'חפש %s...', cat_plot_tr: 'תורגם אוטומטית',
       cat_settings: 'הגדרות', cat_play: 'נגן',
-      cat_upcoming: 'בקרוב', cat_airing: 'משודרות היום', cat_tr: 'סדרות טורקיות', cat_ko: 'סדרות קוריאניות', cat_g_hebrew: 'עברית וישראל',
+      cat_upcoming: 'בקרוב', cat_airing: 'משודרות היום', cat_tr: 'סדרות טורקיות', cat_ko: 'סדרות קוריאניות', cat_cn: 'סדרות סיניות', cat_jp: 'סדרות יפניות (כולל אנימה)', cat_anime: 'אנימה', cat_g_hebrew: 'עברית וישראל',
       cat_g_russian: 'רוסית', cat_g_kids: 'ילדים', cat_he_movies: 'סרטים בעברית', cat_he_series: 'סדרות בעברית', cat_he_movies_top: 'סרטים בעברית - המדורגים ביותר',
       cat_he_series_top: 'סדרות בעברית - המדורגות ביותר', cat_anim_ilus: 'אנימציה (ישראל וארה"ב)', cat_ru_movies: 'סרטים רוסיים', cat_ru_series: 'סדרות רוסיות',
       cat_ru_movies_top: 'סרטים רוסיים - המדורגים ביותר', cat_ru_series_top: 'סדרות רוסיות - המדורגות ביותר', cat_soviet: 'סרטים סובייטיים', cat_anim: 'אנימציה',
@@ -39,7 +39,7 @@
       cat_tg: 'Telegram files', cat_grp_more: 'Show %s more from %s', cat_grp_less: 'Show less', cat_no_key: 'The full catalogue needs a TMDb key (in Settings, or a connected account). Meanwhile, from the Archive:',
       cat_fav_add: 'Add to favourites', cat_fav_rm: 'Remove from favourites', cat_q: 'Search %s...', cat_plot_tr: 'machine translated',
       cat_settings: 'Settings', cat_play: 'Play',
-      cat_upcoming: 'Upcoming', cat_airing: 'Airing today', cat_tr: 'Turkish series', cat_ko: 'Korean series', cat_g_hebrew: 'Hebrew & Israel',
+      cat_upcoming: 'Upcoming', cat_airing: 'Airing today', cat_tr: 'Turkish series', cat_ko: 'Korean series', cat_cn: 'Chinese series', cat_jp: 'Japanese series (incl. anime)', cat_anime: 'Anime', cat_g_hebrew: 'Hebrew & Israel',
       cat_g_russian: 'Russian', cat_g_kids: 'Kids', cat_he_movies: 'Hebrew films', cat_he_series: 'Hebrew series', cat_he_movies_top: 'Hebrew films - top rated',
       cat_he_series_top: 'Hebrew series - top rated', cat_anim_ilus: 'Animation (Israel & USA)', cat_ru_movies: 'Russian films', cat_ru_series: 'Russian series',
       cat_ru_movies_top: 'Russian films - top rated', cat_ru_series_top: 'Russian series - top rated', cat_soviet: 'Soviet films', cat_anim: 'Animation',
@@ -56,7 +56,7 @@
       cat_tg: 'Файлы в Telegram', cat_grp_more: 'Показать ещё %s: %s', cat_grp_less: 'Показать меньше', cat_no_key: 'Для полного каталога нужен ключ TMDb (в настройках или через аккаунт). Пока - из архива:',
       cat_fav_add: 'В избранное', cat_fav_rm: 'Убрать из избранного', cat_q: 'Искать %s...', cat_plot_tr: 'машинный перевод',
       cat_settings: 'Настройки', cat_play: 'Смотреть',
-      cat_upcoming: 'Скоро', cat_airing: 'Сегодня в эфире', cat_tr: 'Турецкие сериалы', cat_ko: 'Корейские сериалы', cat_g_hebrew: 'Иврит и Израиль',
+      cat_upcoming: 'Скоро', cat_airing: 'Сегодня в эфире', cat_tr: 'Турецкие сериалы', cat_ko: 'Корейские сериалы', cat_cn: 'Китайские сериалы', cat_jp: 'Японские сериалы (вкл. аниме)', cat_anime: 'Аниме', cat_g_hebrew: 'Иврит и Израиль',
       cat_g_russian: 'Русское', cat_g_kids: 'Детям', cat_he_movies: 'Фильмы на иврите', cat_he_series: 'Сериалы на иврите', cat_he_movies_top: 'Фильмы на иврите - лучшие',
       cat_he_series_top: 'Сериалы на иврите - лучшие', cat_anim_ilus: 'Мультфильмы (Израиль и США)', cat_ru_movies: 'Русские фильмы', cat_ru_series: 'Русские сериалы',
       cat_ru_movies_top: 'Русские фильмы - лучшие', cat_ru_series_top: 'Русские сериалы - лучшие', cat_soviet: 'Советские фильмы', cat_anim: 'Мультфильмы',
@@ -104,7 +104,10 @@
       r.push(['cat_il_series', 'globe', disc(m, {with_origin_country: 'IL', 'vote_count.gte': 3})],
              ['cat_on_air', 'live', {path: '/tv/on_the_air'}], ['cat_airing', 'tv', {path: '/tv/airing_today'}],
              ['cat_kids_tv', 'kids', disc(m, {with_genres: 10762})], ['cat_docu', 'film', disc(m, {with_genres: 99})],
-             ['cat_tr', 'globe', disc(m, {with_original_language: 'tr'})], ['cat_ko', 'globe', disc(m, {with_original_language: 'ko'})]);
+             ['cat_tr', 'globe', disc(m, {with_original_language: 'tr'})], ['cat_ko', 'globe', disc(m, {with_origin_country: 'KR', 'vote_count.gte': 5})],
+             ['cat_cn', 'globe', disc(m, {with_origin_country: 'CN', 'vote_count.gte': 5})],
+             ['cat_jp', 'globe', disc(m, {with_origin_country: 'JP', 'vote_count.gte': 5})],
+             ['cat_anime', 'kids', disc(m, {with_origin_country: 'JP', with_genres: '16', 'vote_count.gte': 5})]);
     }
     r.push(['cat_g_hebrew', 'globe', {v: 'group', g: 'hebrew'}], ['cat_g_russian', 'globe', {v: 'group', g: 'russian'}], ['cat_g_kids', 'kids', {v: 'group', g: 'kids'}],
            ['cat_genres', 'masks', {v: 'genres'}], ['cat_langs', 'globe', {v: 'langs'}], ['cat_years', 'calendar', {v: 'years'}]);

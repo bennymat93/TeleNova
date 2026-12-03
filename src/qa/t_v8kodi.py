@@ -154,5 +154,27 @@ for p in ('plugin.video.nova/icon.png', 'plugin.program.novawizard/icon.png', 'r
 for p in ('plugin.video.nova/fanart.jpg', 'plugin.video.telescope/resources/fanart.jpg'):
     check(Image.open(os.path.join(HERE, '..', p)).size == (3840, 2160), 'fanart 4K: ' + p)
 
+# ------------------------------------------------------------ v8 finish: AA on accent, web skip format, help shape
+for t in TH.THEMES:
+    if t[3]:
+        check(TH.contrast(TH.on_accent(t[3]), t[3]['accent']) >= 4.5, 'focused text AA on accent: ' + t[0])
+db = {}
+SK.import_web(db, {'77|3': {'intro': {'start': 40, 'end': 95, 'n': 2}, 'at': 1700000000000}, 'bad': 1})
+check(db.get('tv:77:s3') == {'intro': [40.0, 95.0], 'n': 2, 'ts': 1700000000}, 'web skip_db -> Kodi key')
+check(SK.learned({'5|1': {'intro': {'start': 10, 'end': 70}, 'at': 1}}, '5', 1, 0) == {'intro': [10.0, 70.0]},
+      'learned reads a web record')
+w = SK.export_web({'tv:8:s2': {'intro': [20.0, 80.0], 'n': 1, 'ts': 9}})
+check(w == {'8|2': {'intro': {'start': 20, 'end': 80, 'n': 1}, 'at': 9000}}, 'Kodi -> web skip_db')
+check('tv:77:s3' in SK.merge({}, {'77|3': {'intro': {'start': 1, 'end': 30}, 'at': 5}}), 'merge takes web records')
+r = HP.parse({'topics': {'player.skipintro': {'title': 'S', 'summary': 'sum', 'steps': ['a'], 'options': [['k', 'v']],
+                                              'tips': [], 'limits': [], 'trouble': [], 'kodi': ''}}}, 'skip-intro', 'en')
+check(r and r[0] == 'S' and 'sum' in r[1] and '1. a' in r[1] and '- k: v' in r[1], 'help: web topic shape + alias')
+for lg in ('he', 'en', 'ru'):
+    t, txt = HP.find('player', NOVA, lg)
+    check(len(txt) > 200, 'packaged help full topic: ' + lg)
+ET.parse(os.path.join(NOVA, 'resources', 'skin', 'Includes_BNV8.xml'))
+for n in ['v8_glass', 'v8_focus', 'v8_orb', 'v8_btn_gold'] + ['v8_ring_%02d' % (i * 10) for i in range(11)]:
+    check(os.path.isfile(os.path.join(NOVA, 'resources', 'skin', 'icons', n + '.png')), 'texture ' + n)
+
 print('\n%d failed' % len(bad) if bad else '\nall ok')
 sys.exit(1 if bad else 0)

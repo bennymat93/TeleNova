@@ -95,7 +95,7 @@ ok(typeof H.search === 'function' && typeof H.text === 'function' && typeof H.fo
 
 // ---- 3. static
 {
-  const src = fs.readFileSync(path.join(WEB, 'help.js'), 'utf8');
+  const src = fs.readFileSync(path.join(WEB, 'help.js'), 'utf8').replace(/\r/g, '');
   ok(!/\?\.[a-zA-Z_(\[]|\?\?/.test(src.replace(/'[^'\n]*'/g, "''")), 'ES2019: no ?. / ??');
   const cssStart = src.indexOf('s.textContent = ['), cssEnd = src.indexOf("].join('')", cssStart);
   const cssText = src.slice(cssStart, cssEnd);

@@ -173,7 +173,7 @@ else:
         shutil.copytree(src, tmp)
         n1 = sp.apply(tmp)
         last = dict(sp.LAST)
-        check(set(last) == {'expr', 'focus', 'wellformed', 'depth', 'includes', 'topbar', 'ai_button', 'menu', 'bn_player', 'ai_status', 'themes'},
+        check(set(last) == {'expr', 'focus', 'wellformed', 'depth', 'includes', 'topbar', 'ai_button', 'menu', 'bn_player', 'ai_status', 'themes', 'v8_info'},
               'apply: LAST names every step: %s' % sorted(last))
         check(sum(last.values()) == n1 and not sp.LAST_ERRORS, 'apply: the steps add up to the total (%d = %s)' % (n1, last))
         n2 = sp.apply(tmp)

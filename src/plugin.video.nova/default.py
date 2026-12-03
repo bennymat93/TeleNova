@@ -724,7 +724,8 @@ def episodes(tv_id, s):
         tag.setTvShowTitle(show.get('name') or '')
         tag.setSeason(int(s))
         tag.setEpisode(e['episode_number'])
-        tag.setPlot(e.get('overview') or plots.get(e['episode_number']) or show.get('overview') or '')
+        tag.setPlot(e.get('overview') or plots.get(e['episode_number']) or show.get('overview') or
+                    {'he': 'אין עדיין תקציר לפרק הזה', 'ru': 'Описания серии пока нет'}.get(ui_lang(), 'No synopsis yet'))
         tag.setFirstAired(e.get('air_date') or '')
         if e.get('runtime'):
             tag.setDuration(int(e['runtime']) * 60)

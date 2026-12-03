@@ -4,10 +4,11 @@
 //
 // PUBLIC API (self.TNAudioFetch; require()-able in node):
 //   open(ctx, deps?) -> Promise<reader | null>     ctx = {src, kind: 'file'|'hls'|'live'|'embed', video?, hls?, nativeBuf?() -> s}
-//     reader = {how: 'hls' | 'mp4' | 'none', live: bool, duration: s | 0, why?: string,
+//     reader = {how: 'hls' | 'mp4' | 'mkv' | 'yt' | 'none', via: 'direct'|'pc'|'relay'|'native'|'yt', live: bool, duration: s | 0, why?: string,
 //               read(from, to, signal) -> Promise<{mime, bytes, start, dur} | null>,   seconds of the video's own clock
 //               edge() -> s (live: the newest second the playlist holds), close()}
 //     open() returns {how: 'none', why} when the source cannot be read here ('cors', 'encrypted', 'codec', 'mkv', 'embed')
+//   plan(ctx) -> ['direct','pc','rdrelay'|'relay','native','text','retry'] | ['yt']  8.0.1: the reader chain for a URL
 //   governor(video, nativeBuf?) -> {slots() -> 1..3, ahead() -> s}   C2: prefetch competes with playback; >= 30 s
 //                                  buffered ahead -> up to 3 requests, else 1 (Telegram /tgstream/: at most 2)
 //   pack(chunk) -> {mime, bytes}   C3: the original AAC as it is (never WAV except a short first chunk); Opus via
@@ -206,10 +207,12 @@
       } catch (e) { return 60; }
     };
     const tg = /\/tgstream\//.test(String(src || ''));
+    // 8.0.1: a debrid link is read one request at a time (RD-safe mode, see the reader chain below)
+    const deb = isDebrid(String(src || ''));
     // 7.0.2 (harmony 5): 0 while the picture rebuffers (under 5 s ahead, playing) and the subtitles are well ahead
     // (lead > 20 s): the AI reader never competes with a starving player
     const rebuf = () => { try { return !!video && !video.paused && !video.ended && (video.readyState < 3 || ahead() < 5); } catch (e) { return false; } };
-    return {ahead, slots: (lead) => { const a = ahead(); if (a < 5 && rebuf() && (lead == null || lead > 20)) return 0; return a >= 30 ? (tg ? 2 : 3) : 1; }};
+    return {ahead, slots: (lead) => { const a = ahead(); if (a < 5 && rebuf() && (lead == null || lead > 20)) return 0; return deb ? 1 : a >= 30 ? (tg ? 2 : 3) : 1; }};
   }
   // C3: what goes up - the original AAC / MP3 as it is (Opus re-encode not implemented: no Ogg muxer yet)
   const pack = (chunk) => ({mime: chunk.mime, bytes: chunk.bytes});
@@ -674,72 +677,239 @@
     };
   }
 
-  // ------------------------------------------------------------ 7.1.4: the ranged relay (helper Worker /arelay) for a
-  // host with no CORS. NEVER Real-Debrid or another debrid CDN (design_rd.md: an RD link fetched from a shared Cloudflare
-  // IP = account sharing). deps.relay = async (url) -> a relay URL for it | null
+  // ------------------------------------------------------------ 8.0.1 (owner rule 03/12): ONE reader chain for every
+  // playback URL, whatever the source (catalog, My sources of any type, torrents/P2P, Telegram, IPTV/live, YouTube,
+  // Dailymotion, and any type added later). It is driven ONLY by ctx.src / ctx.kind / ctx.mime - never by where the
+  // row came from - so a new source type uses it with no change here:
+  //   1 direct read (the host itself, CORS)
+  //   2 blocked, debrid host: (a) the owner's PC subtitle server as a ranged fetch proxy, only when its /health answers
+  //     within 800 ms (the home IP: no account-sharing risk); (b) else the helper Worker relay in RD-safe mode
+  //   2' blocked, any other host: the helper Worker relay (/arelay)
+  //   3 the app shells' native reader (self.TNNative.mediaRange / self.TNMediaRelay.range), feature-checked, skipped
+  //     when absent (also the only way for an http link inside an https page)
+  //   4 the text path (subengine.js textInstead), 5 Gemini by URL for a public YouTube clip (here: reader how 'yt'),
+  //   6 the background retry (subengine.js soundGuard)
+  // WHY Real-Debrid is no longer refused by the relay (7.1.4 rule "never a debrid host", design_rd.md: an RD link read
+  // from a shared Cloudflare IP looks like account sharing): the owner decided 03/12 that AI subtitles must work for
+  // RD too, the best way with full function. So the risk is kept small instead of avoided: the home PC first; the
+  // Worker only reads small audio ranges (<= 2 MB a request), one request at a time page-wide, one RD URL per
+  // short-lived token (20 min), never the whole file (a per-title byte cap, also enforced by the Worker), and only
+  // what the scheduler asks for ahead (governor: 1 slot for debrid).
   const DEBRID = /(^|\.)(real-debrid\.com|rdeb\.io|alldebrid\.(com|fr)|debrid-link\.(com|fr)|premiumize\.me|torbox\.app|tb-cdn\.st|offcloud\.com|easydebrid\.com|debrider\.app)$/i;
   const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } };
-  const relayable = (u) => { const h = hostOf(u); return !!h && /^https:/i.test(u) && !DEBRID.test(h) && !/\/tgstream\//.test(u); };
+  const isDebrid = (u) => DEBRID.test(hostOf(u));
+  const RD = {MAX: 2097152, CAP: 1073741824, SHARE: 0.6, TTL: 20 * 60 * 1000};   // a title: <= 1 GB and <= 60% of the file
+  // the relay takes any public https host now (debrid in RD-safe mode); Telegram parts are the page's own stream
+  const relayable = (u) => { const h = hostOf(u); return !!h && /^https:/i.test(u) && !/\/tgstream\//.test(u); };
+  const rangeOf = (init) => {
+    const hd = (init && init.headers) || {};
+    const v = typeof hd.get === 'function' ? hd.get('range') : (hd.Range || hd.range);
+    const m = /bytes=(\d+)-(\d*)/.exec(String(v || ''));
+    return m ? [Number(m[1]), m[2] === '' ? -1 : Number(m[2])] : null;
+  };
+  const withRange = (init, a, b) => Object.assign({}, init || {}, {headers: Object.assign({}, (init && init.headers) || {}, {Range: 'bytes=' + a + '-' + b})});
+  function mkResp(bytes, a, total) {
+    const cr = 'bytes ' + a + '-' + (a + bytes.length - 1) + '/' + (total || '*');
+    if (G.Response) { try { return new G.Response(bytes, {status: 206, headers: {'content-range': cr}}); } catch (e) { /* the plain one */ } }
+    return {ok: true, status: 206, headers: {get: (k) => (String(k).toLowerCase() === 'content-range' ? cr : null)},
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      text: async () => new TextDecoder().decode(bytes)};
+  }
+  // one request at a time per lane ('rd' is page-wide: never two parallel requests to a debrid host)
+  const lanes = {};
+  const serial = (lane, fn) => { const p = (lanes[lane] || Promise.resolve()).then(fn, fn); lanes[lane] = p.then(() => null, () => null); return p; };
+  const spent = {};
+  // a fetch that splits any Range into pieces of at most o.max, read one after another on lane o.lane, counting the
+  // bytes of o.key against o.cap (RD-safe mode). A request with no Range asks the first piece only.
+  function chunked(f, o) {
+    return async (u, init) => {
+      const rg = rangeOf(init) || [0, o.max - 1];
+      const a = rg[0], b = rg[1] < 0 ? a + o.max - 1 : rg[1];
+      const parts = [];
+      let total = 0;
+      for (let s = a; s <= b; s += o.max) {
+        const e = Math.min(b, s + o.max - 1);
+        if (o.cap) {
+          const cap = total ? Math.min(o.cap, Math.floor(total * RD.SHARE)) : o.cap;
+          if ((spent[o.key] || 0) + (e - s + 1) > cap) throw Object.assign(new Error('rdcap'), {why: 'rdcap'});
+        }
+        const r = await serial(o.lane, () => f(u, withRange(init, s, e)));
+        if (r.status !== 206) { if (!parts.length) return r; break; }
+        const buf = new Uint8Array(await r.arrayBuffer());
+        if (o.cap) spent[o.key] = (spent[o.key] || 0) + buf.length;
+        try { const cr = r.headers.get('content-range'); if (cr) total = Number(String(cr).split('/')[1]) || total; } catch (x) { /* no total */ }
+        parts.push(buf);
+        if (buf.length < e - s + 1 || (init && init.signal && init.signal.aborted)) break;
+      }
+      return mkResp(concat(parts), a, total);
+    };
+  }
   function relayFetch(f, relay) {
     return async (u, init) => {
-      if (!relayable(u)) throw Object.assign(new Error('norelay'), {why: 'debrid'});
+      if (!relayable(u)) throw Object.assign(new Error('norelay'), {why: 'norelay'});
       const ru = await relay(u);
       if (!ru) throw Object.assign(new Error('norelay'), {why: 'norelay'});
       return f(ru, init);
     };
   }
 
-  // the page's default relay: the helper Worker of the settings (TN.settings.helper()); one short-lived token per host
+  // the page's default relay: the helper Worker of the settings (TN.settings.helper()). One token per host (3 h); a
+  // debrid URL gets its own token locked to that one URL (20 min) and replaces the previous debrid token.
   const relayTok = {};
-  function defaultRelay() {
+  function helperBase() {
     let base = '';
     try { const T = G.TN; base = T && T.settings && T.settings.helper ? String(T.settings.helper() || '') : ''; } catch (e) { base = ''; }
-    if (!/^https:\/\//i.test(base) || !G.fetch) return null;
-    base = base.replace(/\/+$/, '');
+    return /^https:\/\//i.test(base) && !/\.invalid(\/|$)/.test(base) ? base.replace(/\/+$/, '') : '';
+  }
+  function defaultRelay() {
+    const base = helperBase();
+    if (!base || !G.fetch) return null;
     return async (u) => {
-      const h = hostOf(u);
       if (!relayable(u)) return null;
-      let t = relayTok[h];
+      const deb = isDebrid(u), k = deb ? 'rd:' + u : hostOf(u);
+      let t = relayTok[k];
       if (!t || t.exp < Date.now()) {
+        if (deb) for (const x of Object.keys(relayTok)) if (x.indexOf('rd:') === 0) delete relayTok[x];   // one RD URL at a time
         try {
           const r = await G.fetch(base + '/arelay/reg', {method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'}, body: JSON.stringify({u})});
           const j = r.ok ? await r.json() : null;
           if (!j || !/^[0-9a-f]{32}$/.test(String(j.tok || ''))) return null;
-          t = relayTok[h] = {tok: j.tok, exp: Date.now() + 3 * 3600 * 1000};
+          t = relayTok[k] = {tok: j.tok, exp: Date.now() + (deb ? RD.TTL - 60000 : 3 * 3600 * 1000)};
         } catch (e) { return null; }
       }
       return base + '/arelay/' + t.tok + '?u=' + encodeURIComponent(u);
     };
   }
+
+  // the owner's PC subtitle server as a ranged fetch proxy: GET <srv>/range?u=<url> with Range + x-tn-token. Used only
+  // when <srv>/health answers within 800 ms (the whole lookup is capped at 800 ms, never awaited longer). The address:
+  // deps.pc (tests) / ctx.pcServer() / the one the viewer typed (TNSubs, subs_server_url) / the helper's /ai record
+  // (where the PC's tunnel says it is). Kept 10 min when found, 1 min when not.
+  let pcMemo = null;
+  const pcOk = (u) => /^https:\/\//i.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u);
+  async function pcBase(ctx, deps) {
+    if (deps.pc !== undefined) return deps.pc;
+    if (pcMemo && pcMemo.until > Date.now()) return pcMemo.v;
+    const f = G.fetch;
+    if (!f) return null;
+    let timer = null;
+    const look = (async () => {
+      let srv = null;
+      try { if (typeof ctx.pcServer === 'function') srv = await ctx.pcServer(); } catch (e) { srv = null; }
+      if (!srv) { try { const S = G.TNSubs && G.TNSubs._internal; const u = S && S.srvUrl ? S.srvUrl() : ''; if (u) srv = {url: u, token: ''}; } catch (e) { srv = null; } }
+      if (!srv) {
+        const base = helperBase();
+        if (base) { try { const r = await f(base + '/ai', {credentials: 'omit', cache: 'no-store'}); const j = r.ok ? await r.json() : null; if (j && j.url) srv = {url: String(j.url), token: String(j.token || '')}; } catch (e) { srv = null; } }
+      }
+      if (typeof srv === 'string') srv = {url: srv, token: ''};
+      if (!srv || !pcOk(String(srv.url || ''))) return null;
+      const url = String(srv.url).replace(/\/+$/, '');
+      const h = await f(url + '/health', {credentials: 'omit', cache: 'no-store'});
+      return h && h.ok ? {url, token: String(srv.token || '')} : null;
+    })().catch(() => null);
+    const v = await Promise.race([look, new Promise((res) => { timer = setTimeout(() => res(null), 800); })]);
+    if (timer) clearTimeout(timer);
+    pcMemo = {v, until: Date.now() + (v ? 600000 : 60000)};
+    return v;
+  }
+  const pcFetch = (f, pc) => (u, init) => f(pc.url + '/range?u=' + encodeURIComponent(u),
+    {credentials: 'omit', cache: 'no-store', signal: init && init.signal, headers: Object.assign({}, (init && init.headers) || {}, pc.token ? {'x-tn-token': pc.token} : {})});
+
+  // the app shells' native media-range reader (Android MediaRelay / iOS-Mac HelperRelay): fn({url, start, end, headers})
+  // -> bytes. Feature-checked; null in a plain browser.
+  function nativeRange() {
+    const N = G.TNNative, R = G.TNMediaRelay;
+    if (N && typeof N.mediaRange === 'function') return (o) => N.mediaRange(o);
+    if (R && typeof R.range === 'function') return (o) => R.range(o);
+    return null;
+  }
+  const nativeFetch = (fn) => async (u, init) => {
+    const rg = rangeOf(init) || [0, 1048575];
+    const buf = await fn({url: String(u), start: rg[0], end: rg[1], headers: {}});
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf || 0);
+    return mkResp(bytes, rg[0], 0);
+  };
+
+  // a public YouTube clip: Gemini reads it by its address (fileUri) - no bytes pass through the page
+  function ytWatch(u) {
+    const s = String(u || '');
+    let m = /^https?:\/\/(?:www\.|m\.|music\.)?youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)([\w-]{11})/i.exec(s);
+    if (!m) m = /^https?:\/\/youtu\.be\/([\w-]{11})/i.exec(s);
+    return m ? 'https://www.youtube.com/watch?v=' + m[1] : '';
+  }
+  const ytReader = (u) => ({how: 'yt', live: false, duration: 0, via: 'yt', edge: () => 0, close() {},
+    read: async (a, b) => ({fileUri: u, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})});
+
+  // which steps the chain would try for this context (no network) - for the registry check and the AI log
+  function plan(ctx, env) {
+    ctx = ctx || {}; env = env || {};
+    const src = String(ctx.src || '');
+    if (ytWatch(src) || ytWatch(ctx.ytUrl)) return ['yt'];
+    const out = [];
+    if (ctx.kind === 'embed') return ['text', 'retry'];
+    const mixed = /^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol));
+    if (!mixed) out.push('direct');
+    if (!mixed && isDebrid(src)) out.push('pc', 'rdrelay');
+    else if (!mixed && relayable(src)) out.push('relay');
+    if (env.native || nativeRange()) out.push('native');
+    return out.concat(['text', 'retry']);
+  }
+
   async function open(ctx, deps) {
     deps = Object.assign({}, deps || {});
-    if (!deps.relay && !deps.fetch && ctx && ctx.relay !== false) deps.relay = (ctx && typeof ctx.relay === 'function') ? ctx.relay : defaultRelay();
     ctx = ctx || {};
-    if (ctx.kind === 'embed') return {how: 'none', why: 'embed'};
+    if (!deps.relay && !deps.fetch && ctx.relay !== false) deps.relay = typeof ctx.relay === 'function' ? ctx.relay : defaultRelay();
     const src = String(ctx.src || '');
+    const yt = ytWatch(src) || ytWatch(ctx.ytUrl);
+    if (yt) return ytReader(yt);
+    if (ctx.kind === 'embed') return {how: 'none', why: 'embed'};
     if (!src) return {how: 'none', why: 'nosrc'};
-    if (/^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol))) return {how: 'none', why: 'mixed'};
-    const isHls = ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src);
+    const isHls = ctx.kind === 'hls' || ctx.kind === 'live' || /mpegurl/i.test(String(ctx.mime || '')) || /\.m3u8(\?|$)/i.test(src);
     const once = async (d) => {
       try { return isHls ? await hlsReader(ctx, d) : await mp4Reader(ctx, d); }
       catch (e) { return {how: 'none', why: e && e.status ? 'http' : 'cors', status: (e && e.status) || 0}; }
     };
+    const f = deps.fetch || G.fetch;
+    const native = deps.native !== undefined ? deps.native : nativeRange();
+    const tried = [];
+    const viaNative = async (miss) => {
+      if (typeof native !== 'function') return Object.assign(miss, {tried});
+      tried.push('native');
+      const r = await once(Object.assign({}, deps, {fetch: chunked(nativeFetch(native), {max: 1048576, lane: 'native'})}));
+      return r.how !== 'none' ? Object.assign(r, {via: 'native'}) : Object.assign(miss, {tried});
+    };
+    if (/^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol))) return viaNative({how: 'none', why: 'mixed'});
+    tried.push('direct');
     const first = await once(deps);
-    // 7.1.4: no CORS here -> the ranged relay of the helper Worker (never a debrid host); its reads go the same way
-    if (first.how === 'none' && first.why === 'cors' && typeof deps.relay === 'function') {
-      if (!relayable(src)) return Object.assign(first, {relay: 'debrid'});
-      const f = deps.fetch || G.fetch;
-      const viaRelay = await once(Object.assign({}, deps, {fetch: relayFetch(f, deps.relay)}));
-      if (viaRelay.how !== 'none') return Object.assign(viaRelay, {via: 'relay'});
-      return Object.assign(first, {relay: viaRelay.why});
+    if (first.how !== 'none') return Object.assign(first, {via: 'direct'});
+    if (first.why !== 'cors') return viaNative(first);
+    if (isDebrid(src)) {
+      const pc = await pcBase(ctx, deps);
+      if (pc && pc.url) {
+        tried.push('pc');
+        const r = await once(Object.assign({}, deps, {fetch: pcFetch(f, pc)}));
+        if (r.how !== 'none') return Object.assign(r, {via: 'pc'});
+      }
+      if (typeof deps.relay === 'function') {
+        tried.push('rdrelay');
+        const key = String(ctx.title || src.split('?')[0]);
+        const r = await once(Object.assign({}, deps, {fetch: chunked(relayFetch(f, deps.relay), {max: RD.MAX, cap: RD.CAP, key, lane: 'rd'})}));
+        if (r.how !== 'none') return Object.assign(r, {via: 'relay', safe: 'rd'});
+      }
+      first.relay = 'debrid';
+    } else if (relayable(src) && typeof deps.relay === 'function') {
+      tried.push('relay');
+      const r = await once(Object.assign({}, deps, {fetch: relayFetch(f, deps.relay)}));
+      if (r.how !== 'none') return Object.assign(r, {via: 'relay'});
+      first.relay = r.why;
     }
-    return first;
+    return viaNative(first);
   }
   // the code map for the player (he/en/ru): why -> {code, text, act}. act: 'text' (subtitles can still be translated),
   // 'app' (the Kodi app / PC server reads it), 'wait' (retrying by itself), 'none'
   const WHY = {
     cors: {act: 'wait', he: 'השרת של הסרטון חוסם קריאה של הקול מהדפדפן. מנסה דרך מסלול עוקף…', en: 'The video server blocks reading its sound from the browser. Trying a bypass…', ru: 'Сервер видео не даёт браузеру читать звук. Пробую обходной путь…'},
-    debrid: {act: 'text', he: 'קישור Real-Debrid לא מאפשר קריאה של הקול מהדפדפן (ומסיבות אבטחת חשבון לא מעבירים אותו דרך שרת). משתמש בכתוביות טקסט אם יש, או באפליקציה.', en: 'A Real-Debrid link does not let the browser read its sound (and for account safety it is never passed through a server). Using text subtitles if any, or the app.', ru: 'Ссылка Real-Debrid не даёт браузеру читать звук (ради безопасности аккаунта её не пропускают через сервер). Беру текстовые субтитры, если есть, или приложение.'},
+    debrid: {act: 'text', he: 'קול של קישור Real-Debrid לא נקרא כרגע (שרת הכתוביות במחשב לא עונה והממסר הבטוח נכשל). משתמש בכתוביות טקסט אם יש, ומנסה שוב ברקע.', en: 'The sound of this Real-Debrid link cannot be read right now (the PC subtitle server does not answer and the safe relay failed). Using text subtitles if any, retrying in the background.', ru: 'Звук этой ссылки Real-Debrid сейчас не читается (сервер субтитров на ПК не отвечает, безопасный ретранслятор не сработал). Беру текстовые субтитры, если есть, и повторяю в фоне.'},
     http: {act: 'wait', he: 'שרת הסרטון החזיר שגיאה (אולי הקישור פג). מנסה שוב…', en: 'The video server answered with an error (the link may have expired). Retrying…', ru: 'Сервер видео ответил ошибкой (ссылка могла устареть). Повторяю…'},
     norange: {act: 'app', he: 'השרת של הסרטון לא תומך בקריאה חלקית - אפשר לתרגם רק באפליקציה.', en: 'The video server does not allow partial reads - only the app can do it.', ru: 'Сервер видео не поддерживает частичное чтение - только в приложении.'},
     mixed: {act: 'app', he: 'קישור http לא מוצפן לא נקרא מתוך אתר https. נסו מקור אחר או את האפליקציה.', en: 'An unencrypted http link cannot be read from an https site. Try another source or the app.', ru: 'Незашифрованную http-ссылку нельзя читать с https-сайта. Другой источник или приложение.'},
@@ -758,7 +928,7 @@
     return {code: WHY[why] ? why : 'format', act: w.act, text: w[lang] || w.en};
   }
 
-  const AF = {open, explain, WHY, relayable, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
+  const AF = {open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
     parseM3u8, mp4Index, coalesce};
   G.TNAudioFetch = AF;
   if (typeof module !== 'undefined' && module.exports) module.exports = AF;

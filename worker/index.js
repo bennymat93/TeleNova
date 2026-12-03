@@ -110,8 +110,9 @@ export async function handle(request, env) {
   }
   // 7.1.4: the ranged AUDIO relay for the AI subtitles (web/audiofetch.js), for a video host that sends no CORS.
   // POST /arelay/reg {u} -> {tok}: the page registers the host of what it plays now (3 h). GET /arelay/<tok>?u=<url>
-  // with Range (at most 4 MB per request, 90 requests a minute per IP): only that host, https, never a debrid host
-  // (design_rd.md: RD links never pass through this shared IP), never an IP literal / local name.
+  // with Range (at most 4 MB per request, 90 requests a minute per IP): only that host, https, never an IP literal /
+  // local name. 8.0.1: a debrid host is no longer refused (owner decision 03/12: AI subtitles for Real-Debrid too, the
+  // best way with full function) but runs in RD-safe mode - see AR_RD below.
   if (url.pathname === '/arelay/reg' || url.pathname.startsWith('/arelay/')) return arelay(request, env, url, origin, okOrigins);
   // the drop box of a setup hand-over: POST /drop (sealed bytes, at most 3 MB) -> {id}; GET /drop/<id> -> the bytes,
   // once. 15 minutes at most. Ids are 128 random bits; the contents are sealed on the device.
@@ -421,15 +422,26 @@ async function xferRoute(request, env, url, origin, okOrigins) {
 
 export const DEBRID_HOSTS = /(^|\.)(real-debrid\.com|rdeb\.io|alldebrid\.(com|fr)|debrid-link\.(com|fr)|premiumize\.me|torbox\.app|tb-cdn\.st|offcloud\.com|easydebrid\.com|debrider\.app)$/i;
 const AR = {MAX: 4 * 1024 * 1024, PER_MIN: 90, TTL: 3 * 3600};
+// 8.0.1 RD-safe mode (a debrid link). The old rule refused debrid hosts outright (design_rd.md: an RD link read from
+// a shared Cloudflare IP can look like account sharing). The owner chose full function instead (03/12), so the risk is
+// kept small: the page tries the owner's own PC first; here a debrid token is locked to ONE exact URL and lives 20
+// minutes, a request is at most 2 MB, one request at a time per token (a second one in flight -> 429 'busy'), and a
+// title never gets more than CAP bytes (counted per URL for 6 h, so a fresh token does not reset it) - never the file.
+export const AR_RD = {MAX: 2 * 1024 * 1024, TTL: 20 * 60, CAP: 2 * 1024 * 1024 * 1024, CAP_TTL: 6 * 3600};
 const arRate = new Map();
+const arBusy = new Set();
 export function relayTarget(raw, host) {
   let u;
   try { u = new URL(raw); } catch (e) { return null; }
   const h = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
-  if (DEBRID_HOSTS.test(h) || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.') || /(^|\.)(localhost|local|internal|lan|home)$/.test(h)) return null;
+  if (/^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.') || /(^|\.)(localhost|local|internal|lan|home)$/.test(h)) return null;
   if (host && h !== host) return null;
   return u;
+}
+async function urlKey(u) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u));
+  return Array.from(new Uint8Array(d).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 async function arelay(request, env, url, origin, okOrigins) {
   if (!env.DROP) return fail(503, 'store', origin, okOrigins);
@@ -446,35 +458,58 @@ async function arelay(request, env, url, origin, okOrigins) {
     if (!t) return fail(400, 'target', origin, okOrigins);
     const a = new Uint8Array(16); crypto.getRandomValues(a);
     const tok = Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
-    await env.DROP.put('ar:' + tok, t.hostname.toLowerCase(), {expirationTtl: AR.TTL});
+    const rd = DEBRID_HOSTS.test(t.hostname);
+    if (rd) await env.DROP.put('ar:' + tok, JSON.stringify({h: t.hostname.toLowerCase(), rd: 1, u: t.toString()}), {expirationTtl: AR_RD.TTL});
+    else await env.DROP.put('ar:' + tok, t.hostname.toLowerCase(), {expirationTtl: AR.TTL});
     const h = cors(origin, okOrigins); h.set('content-type', 'application/json'); h.set('cache-control', 'no-store');
-    return new Response(JSON.stringify({tok}), {headers: h});
+    return new Response(JSON.stringify(rd ? {tok, rd: true, max: AR_RD.MAX, ttl: AR_RD.TTL} : {tok}), {headers: h});
   }
   const m = /^\/arelay\/([0-9a-f]{32})$/.exec(url.pathname);
   if (!m || request.method !== 'GET') return fail(404, 'none', origin, okOrigins);
-  const host = await env.DROP.get('ar:' + m[1]);
-  if (!host) return fail(403, 'token', origin, okOrigins);
-  let target = relayTarget(url.searchParams.get('u') || '', host);
+  const rec = await env.DROP.get('ar:' + m[1]);
+  if (!rec) return fail(403, 'token', origin, okOrigins);
+  let info = {h: rec};
+  if (rec.charAt(0) === '{') { try { info = JSON.parse(rec); } catch (e) { return fail(403, 'token', origin, okOrigins); } }
+  let target = relayTarget(url.searchParams.get('u') || '', info.h);
   if (!target) return fail(403, 'target', origin, okOrigins);
+  if (info.rd && target.toString() !== info.u) return fail(403, 'target', origin, okOrigins);   // one RD URL per token
+  const max = info.rd ? AR_RD.MAX : AR.MAX;
   const rg = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('range') || '');
-  if (!rg || Number(rg[2]) < Number(rg[1]) || Number(rg[2]) - Number(rg[1]) + 1 > AR.MAX) return fail(416, 'range', origin, okOrigins);
-  let r = null;
-  for (let hop = 0; hop < 4; hop++) {
-    r = await fetch(target.toString(), {headers: {Range: rg[0], 'user-agent': 'Mozilla/5.0'}, redirect: 'manual'});
-    if (r.status < 300 || r.status >= 400) break;
-    // a redirect: only to the same rules (a redirect to a debrid host / a private name is refused)
-    const next = relayTarget(new URL(r.headers.get('location') || '', target).toString(), '');
-    if (!next) return fail(403, 'redirect', origin, okOrigins);
-    target = next;
+  if (!rg || Number(rg[2]) < Number(rg[1]) || Number(rg[2]) - Number(rg[1]) + 1 > max) return fail(416, 'range', origin, okOrigins);
+  let capKey = '', used = 0;
+  if (info.rd) {
+    if (arBusy.has(m[1])) return fail(429, 'busy', origin, okOrigins);
+    capKey = 'arc:' + await urlKey(info.u);
+    used = Number(await env.DROP.get(capKey) || 0);
+    if (used + Number(rg[2]) - Number(rg[1]) + 1 > AR_RD.CAP) return fail(429, 'cap', origin, okOrigins);
+    arBusy.add(m[1]);
   }
-  if (!r || r.status !== 206) return fail(r && r.status === 200 ? 416 : 502, r && r.status === 200 ? 'norange' : 'upstream', origin, okOrigins);
-  const len = Number(r.headers.get('content-length') || 0);
-  if (len > AR.MAX) return fail(416, 'range', origin, okOrigins);
-  const h = cors(origin, okOrigins);
-  h.set('Access-Control-Expose-Headers', 'content-range, content-length');
-  for (const k of ['content-range', 'content-length', 'content-type']) { const v = r.headers.get(k); if (v) h.set(k, v); }
-  h.set('cache-control', 'no-store');
-  return new Response(r.body, {status: 206, headers: h});
+  try {
+    let r = null;
+    for (let hop = 0; hop < 4; hop++) {
+      r = await fetch(target.toString(), {headers: {Range: rg[0], 'user-agent': 'Mozilla/5.0'}, redirect: 'manual'});
+      if (r.status < 300 || r.status >= 400) break;
+      // a redirect: only to the same rules (never a private name / IP literal); a normal token never reaches a debrid
+      // host by a redirect (that would skip the RD-safe limits)
+      const next = relayTarget(new URL(r.headers.get('location') || '', target).toString(), '');
+      if (!next || (!info.rd && DEBRID_HOSTS.test(next.hostname))) return fail(403, 'redirect', origin, okOrigins);
+      target = next;
+    }
+    if (!r || r.status !== 206) return fail(r && r.status === 200 ? 416 : 502, r && r.status === 200 ? 'norange' : 'upstream', origin, okOrigins);
+    const len = Number(r.headers.get('content-length') || 0);
+    if (len > max) return fail(416, 'range', origin, okOrigins);
+    const h = cors(origin, okOrigins);
+    h.set('Access-Control-Expose-Headers', 'content-range, content-length');
+    for (const k of ['content-range', 'content-length', 'content-type']) { const v = r.headers.get(k); if (v) h.set(k, v); }
+    h.set('cache-control', 'no-store');
+    if (info.rd) {
+      // RD-safe: the bytes are read whole here (<= 2 MB) so the token is busy only while RD is being read
+      const buf = await r.arrayBuffer();
+      await env.DROP.put(capKey, String(used + buf.byteLength), {expirationTtl: AR_RD.CAP_TTL});
+      return new Response(buf, {status: 206, headers: h});
+    }
+    return new Response(r.body, {status: 206, headers: h});
+  } finally { if (info.rd) arBusy.delete(m[1]); }
 }
 
 export default {fetch: (request, env) => handle(request, env)};

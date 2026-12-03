@@ -42,6 +42,11 @@ def apply(xml):
     except Exception:
         LAST_ERRORS.append('ai_status')
         LAST['ai_status'] = 0
+    try:                                    # v8 (4יא): rating ring + badges in the video info dialog
+        LAST['v8_info'] = v8_info(xml)
+    except Exception:
+        LAST_ERRORS.append('v8_info')
+        LAST['v8_info'] = 0
     try:                                    # v8 (4יא): the colour themes (colors/bn_<id>.xml), web theme ids
         from . import bnthemes
     except (ImportError, ValueError):
@@ -51,7 +56,7 @@ def apply(xml):
     except Exception:
         LAST_ERRORS.append('themes')
         LAST['themes'] = 0
-    return n + LAST['menu'] + LAST['bn_player'] + LAST['ai_status'] + LAST['themes']
+    return n + LAST['menu'] + LAST['bn_player'] + LAST['ai_status'] + LAST['themes'] + LAST['v8_info']
 
 
 LAST = {}               # 6.5.1: files changed by each step of the last apply() ({'depth': 2, ...})
@@ -238,6 +243,40 @@ AISTATE_XML = ('\t<control type="label"> ' + AISTATE_MARK + '\n'
                '\t\t<label>AI  -  $INFO[' + AISTATE_PROP + ']</label>\n'
                '\t\t<visible>!String.IsEmpty(' + AISTATE_PROP + ')</visible>\n'
                '\t</control>\n\t')
+
+
+BN_V8 = 'Includes_BNV8.xml'
+V8_INFO_MARK = '<include>BN_InfoV8</include>'
+
+
+def v8_info(xml):
+    """v8 (SKIN-MAPPING "info"): Includes_BNV8.xml copied + registered in Includes.xml, and BN_InfoV8 (3D rating ring,
+    quality badges; textures media/bn/v8_*.png from bn_player) drawn last in DialogVideoInfo.xml. Idempotent."""
+    n = 0
+    src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'skin', BN_V8)
+    dst = os.path.join(xml, BN_V8)
+    body = open(src, encoding='utf-8', newline='').read()
+    if not os.path.exists(dst) or open(dst, encoding='utf-8', newline='').read() != body:
+        open(dst, 'w', encoding='utf-8', newline='').write(body)
+        n += 1
+    p = os.path.join(xml, 'Includes.xml')
+    t = open(p, encoding='utf-8', newline='').read()
+    if BN_V8 not in t:
+        i = t.index('<include file=')
+        nl = chr(13) + chr(10) if chr(13) + chr(10) in t else chr(10)
+        t = t[:i] + ('<include file="%s" />' % BN_V8) + nl + chr(9) + t[i:]
+        open(p, 'w', encoding='utf-8', newline='').write(t)
+        n += 1
+    p = os.path.join(xml, 'DialogVideoInfo.xml')
+    if os.path.exists(p):
+        t = open(p, encoding='utf-8', newline='').read()
+        i = t.rfind('</controls>')
+        if V8_INFO_MARK not in t and i > 0:
+            nl = chr(13) + chr(10) if chr(13) + chr(10) in t else chr(10)
+            t = t[:i] + chr(9) + V8_INFO_MARK + nl + chr(9) + t[i:]
+            open(p, 'w', encoding='utf-8', newline='').write(t)
+            n += 1
+    return n
 
 
 def ai_status_label(xml):

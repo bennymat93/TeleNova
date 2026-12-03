@@ -5,7 +5,9 @@ iPhone / iPad, Mac) and in Kodi 21. Hebrew / English / Russian, right-to-left aw
 that syncs between every device.
 
 **Install in Kodi:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-8.0.0.zip`, then install **TeleNova Wizard** from the repository.
+> 8.0.1: YouTube player fills the frame and follows our controls; Korean / Chinese / Japanese / anime series rows; AI subtitles from text tracks; Kodi 3D rating badges.
+
+Install from zip file > `repository.telenova-8.0.1.zip`, then install **TeleNova Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html) · inside the app: the **?** button next to
 every title.
@@ -71,11 +73,11 @@ in their own window with a built-in player, so every site update reaches them wi
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 8.0.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 8.0.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 8.0.0 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 8.0.1 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 8.0.1 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 8.0.1 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 8.0.0 | This repository |
+| `repository.telenova` | 8.0.1 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive every update.
 

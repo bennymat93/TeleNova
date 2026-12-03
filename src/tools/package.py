@@ -42,6 +42,24 @@ def zip_dir(base, dest, prefix=''):
                 z.writestr(info, f.read())
 
 
+def sync_help():
+    """v8: the web help topics (web/data/help/<lang>.json) ship inside plugin.video.nova (resources/help/web/) so
+    the Kodi "?" (bnhelp.py) shows the full topics on every device, not only next to a repo checkout."""
+    import shutil
+    src = os.path.join(ROOT, 'web', 'data', 'help')
+    dst = os.path.join(SRC, 'plugin.video.nova', 'resources', 'help', 'web')
+    if not os.path.isdir(src):
+        return
+    if not os.path.isdir(dst):
+        os.makedirs(dst)
+    for lang in ('he', 'en', 'ru'):
+        p = os.path.join(src, '%s.json' % lang)
+        if os.path.isfile(p):
+            with open(p, encoding='utf-8') as f:
+                json.load(f)                    # refuse to ship a broken file
+            shutil.copyfile(p, os.path.join(dst, '%s.json' % lang))
+
+
 def addon_xml(aid):
     with open(os.path.join(SRC, aid, 'addon.xml'), encoding='utf-8') as f:
         text = f.read().replace('\r\n', '\n')
@@ -50,6 +68,10 @@ def addon_xml(aid):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--help-only':
+        sync_help()
+        return
+    sync_help()
     stage = sys.argv[1]
     index = os.path.join(ROOT, 'repo', 'addons.xml')
     with open(index, encoding='utf-8') as f:
