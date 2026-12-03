@@ -404,8 +404,45 @@ def _empty_by_kind():
     return dict((k, {'valid': 0, 'total': 0}) for k in KINDS)
 
 
+_BT_HEX = re.compile(r'^[0-9a-fA-F]{40}$')
+
+
+def _bt_hash(h):
+    h = _s(h).strip()
+    return h.lower() if _BT_HEX.match(h) else ''
+
+
+def _bt_magnet(st):
+    """a Stremio stream with infoHash -> magnet link (fileIdx stays with the Stremio server that plays it)"""
+    from urllib.parse import quote
+    out = 'magnet:?xt=urn:btih:' + _bt_hash(st.get('infoHash'))
+    dn = (st.get('behaviorHints') or {}).get('filename') or ''
+    if dn:
+        out += '&dn=' + quote(_s(dn), safe='')
+    for x in (st.get('sources') or [])[:10]:
+        if isinstance(x, str) and x.startswith('tracker:'):
+            out += '&tr=' + quote(x[8:], safe='')
+    return out
+
+
+def is_torrent(url):
+    return _s(url).lower().startswith('magnet:')
+
+
 def check_items(items, probe, total=None, budget_s=None, conc=None, clock=None, stop=None, on_step=None):
-    """probe(url) -> dict; runs at most `conc` at once, stops at the time budget (partial)"""
+    """probe(url) -> dict; runs at most `conc` at once, stops at the time budget (partial).
+    7.2: torrent (magnet) rows are never probed and never counted broken - res['torrent'] = how many there are
+    (they play through Real-Debrid or a torrent engine)."""
+    tor = len([1 for it in items if is_torrent(it.get('url'))])
+    if tor:
+        items = [it for it in items if not is_torrent(it.get('url'))]
+    res = _check_items(items, probe, total, budget_s, conc, clock, stop, on_step)
+    if tor:
+        res['torrent'] = tor
+    return res
+
+
+def _check_items(items, probe, total=None, budget_s=None, conc=None, clock=None, stop=None, on_step=None):
     clock = clock or time.time
     t0, budget = clock(), budget_s or LIM['budget_s']
     picks = sample(items)
@@ -515,9 +552,13 @@ def gather(src, fetch_text, token=None):
                     streams = json.loads(fetch_text('%s/stream/%s/%s.json' % (b, typ, tid))).get('streams') or []
                 except Exception:
                     continue
-                for s in [s for s in streams if s.get('url')][:LIM['streams_per_title']]:
-                    items.append({'name': _s(s.get('title') or s.get('name') or name), 'url': s['url'],
-                                  'kind': {'movie': 'movie', 'series': 'series', 'tv': 'live'}.get(typ, 'other'), 'group': tid})
+                # 7.2 (4יב): infoHash streams are kept too (as a magnet: link, marked torrent) - never dropped
+                for s in [s for s in streams if s.get('url') or _bt_hash(s.get('infoHash'))][:LIM['streams_per_title']]:
+                    it = {'name': _s(s.get('title') or s.get('name') or name), 'url': s.get('url') or _bt_magnet(s),
+                          'kind': {'movie': 'movie', 'series': 'series', 'tv': 'live'}.get(typ, 'other'), 'group': tid}
+                    if is_torrent(it['url']):
+                        it['torrent'] = True
+                    items.append(it)
         return {'items': items, 'total': max(count, len(items)), 'meta': meta}
     if t in ('radio', 'direct'):
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'radio' if t == 'radio' else kind_of_name(src.get('name'), base), 'group': ''}], 'total': 1}
@@ -589,6 +630,8 @@ def deep_check(src, fetch_text, probe=None, token=None, existing=None, clock=Non
     r = check_items(items, probe or make_probe(), total=check['total_est'], clock=clock, stop=stop, on_step=on_step)
     for k in ('n', 'valid', 'broken', 'unknown', 'sampled', 'byKind', 'partial'):
         check[k] = r[k]
+    if r.get('torrent'):
+        check['torrent'] = r['torrent']              # 7.2: counted apart, never "broken"
     keys = existing or set()
     dup = (len([1 for it in items if norm_url(it['url']) in keys]) / float(len(items))) if items and keys else 0
     named = [it for it in items if re.search(r'\b(2160p|4k|uhd|1080p|720p|480p|360p|sd)\b', it['name'], re.I)]
@@ -869,19 +912,19 @@ def rule_classify(src, check):
 # ================================================================ Kodi side (lazy imports; not unit tested)
 STR = {
     'he': {'title': 'מקורות שלי', 'add': 'הוספת מקור', 'input': 'קישור / @ערוץ / manifest.json', 'checking': 'בודק…', 'add_q': 'להוסיף את המקור?',
-           'valid_of': '%s תקינים מתוך %s', 'score': 'ציון %s', 'score_est': 'ציון משוער %s', 'low': 'ציון נמוך – אפשר להוסיף בכל זאת.',
+           'torrent_n': '%s קישורי טורנט (ניגון דרך RD או מנוע טורנטים)', 'valid_of': '%s תקינים מתוך %s', 'score': 'ציון %s', 'score_est': 'ציון משוער %s', 'low': 'ציון נמוך – אפשר להוסיף בכל זאת.',
            'not_checked': 'לא נבדק', 'on': 'פעיל', 'off': 'כבוי', 'edit': 'עריכה', 'recheck': 'בדיקה חוזרת', 'up': 'למעלה', 'down': 'למטה',
            'del': 'מחיקה', 'del_q': 'למחוק את "%s"?', 'totals': 'סה"כ', 'grand': 'סה"כ כללי', 'token': 'מפתח גישה', 'user': 'שם משתמש', 'pass': 'סיסמה',
            'k_movie': 'סרטים', 'k_series': 'סדרות/פרקים', 'k_live': 'ערוצי לייב', 'k_radio': 'רדיו', 'k_other': 'אחר', 'e_type': 'לא זוהה סוג המקור',
            'e_fetch': 'לא הצלחתי לקרוא את המקור', 'file': 'בחירת קובץ', 'type': 'סוג'},
     'en': {'title': 'My sources', 'add': 'Add a source', 'input': 'Link / @channel / manifest.json', 'checking': 'Checking…', 'add_q': 'Add this source?',
-           'valid_of': '%s valid of %s', 'score': 'Score %s', 'score_est': 'Estimated score %s', 'low': 'Low score - you can still add it.',
+           'torrent_n': '%s torrent links (play with RD or a torrent engine)', 'valid_of': '%s valid of %s', 'score': 'Score %s', 'score_est': 'Estimated score %s', 'low': 'Low score - you can still add it.',
            'not_checked': 'Not checked', 'on': 'On', 'off': 'Off', 'edit': 'Edit', 'recheck': 'Check again', 'up': 'Up', 'down': 'Down',
            'del': 'Delete', 'del_q': 'Delete "%s"?', 'totals': 'Total', 'grand': 'Grand total', 'token': 'Access key', 'user': 'User name', 'pass': 'Password',
            'k_movie': 'Movies', 'k_series': 'Series/episodes', 'k_live': 'Live channels', 'k_radio': 'Radio', 'k_other': 'Other', 'e_type': 'Source type not recognised',
            'e_fetch': 'Could not read the source', 'file': 'Choose a file', 'type': 'Type'},
     'ru': {'title': 'Мои источники', 'add': 'Добавить источник', 'input': 'Ссылка / @канал / manifest.json', 'checking': 'Проверка…', 'add_q': 'Добавить источник?',
-           'valid_of': '%s рабочих из %s', 'score': 'Оценка %s', 'score_est': 'Примерная оценка %s', 'low': 'Низкая оценка - добавить всё равно можно.',
+           'torrent_n': '%s торрент-ссылок (через RD или торрент-движок)', 'valid_of': '%s рабочих из %s', 'score': 'Оценка %s', 'score_est': 'Примерная оценка %s', 'low': 'Низкая оценка - добавить всё равно можно.',
            'not_checked': 'Не проверено', 'on': 'Вкл', 'off': 'Выкл', 'edit': 'Изменить', 'recheck': 'Проверить снова', 'up': 'Вверх', 'down': 'Вниз',
            'del': 'Удалить', 'del_q': 'Удалить «%s»?', 'totals': 'Итого', 'grand': 'Всего', 'token': 'Ключ доступа', 'user': 'Имя пользователя', 'pass': 'Пароль',
            'k_movie': 'Фильмы', 'k_series': 'Сериалы/серии', 'k_live': 'ТВ-каналы', 'k_radio': 'Радио', 'k_other': 'Другое', 'e_type': 'Тип источника не определён',
@@ -974,6 +1017,8 @@ def _summary(src):
     cs = counts_of(src)
     parts = [(_t('score_est') if c.get('conf') == 'low' else _t('score')) % c.get('score', 0), _t('valid_of') % (c.get('valid', 0), c.get('n', 0))]
     parts += ['%s: %s' % (_t('k_' + k), _t('valid_of') % (cs[k]['valid'], cs[k]['total'])) for k in KINDS if cs[k]['total']]
+    if c.get('torrent'):
+        parts.append(_t('torrent_n') % c['torrent'])
     return ' · '.join(parts)
 
 

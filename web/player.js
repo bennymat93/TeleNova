@@ -586,6 +586,8 @@
     const s = {id, o, root, v, key: o.resumeKey || '', live: !!o.live, hls: null, cleanup: [], opener: doc.activeElement, url: '', started: false, failed: false,
       extra: (o.subs || []).slice(), found: null, subsErr: '', subsBusy: '', nextReq: null, nextOff: false, seekTo: null, seekN: 0, seekAt: 0, tgh: null, tgp: null, sniff: null,
       probe: null, verdict: null, alive: null, embed: null, linkGen: 0, atAsk: 0};
+    // 7.2: a P2P stream (sources.js, TNP2P.open) leaves the engine's swarm when the player is left (TorrServer 'rem')
+    if (o.p2p && typeof o.close === 'function') s.cleanup.push(() => { try { o.close(); } catch (e) { /* gone */ } });
     session = s;
     // 6.7.5: what is known about the link that plays: codec facts (s.sniff, s.verdict: they do not change) and the
     // moment it last answered (s.alive = {ok, at})
@@ -1268,6 +1270,8 @@
       s.swAt = at > 0 ? at : 0;
       if (s.swAt > 0) s.zeroAsk = false;
       o.url = nx.url || ''; o.tg = nx.tg || null; o.mime = nx.mime || ''; o.embed = nx.embed || null; o.probe = nx.probe || null; o.pre = nx.pre || null;
+      // 7.2 livecheck fix: a P2P link the player moved to also leaves the engine's swarm when the player is left
+      if (nx.p2p && typeof nx.close === 'function') { const c = nx.close; s.cleanup.push(() => { try { c(); } catch (e) { /* gone */ } }); }
       if (nx.size != null) o.size = nx.size;
       if (nx.bitrate != null) o.bitrate = nx.bitrate;
       if (o.meta && nx.release) o.meta = Object.assign({}, o.meta, {release: nx.release, embeddedHe: !!nx.embeddedHe});

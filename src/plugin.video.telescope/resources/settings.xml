@@ -45,6 +45,16 @@
         <setting id="os_enabled" type="bool" label="32119" default="false"/>
         <setting id="os_key" type="text" label="32120" default="" option="hidden" enable="eq(-1,true)"/>
     </category>
+    <category label="32130">
+        <setting id="torrent_p2p" type="bool" label="32131" default="false"/>
+        <setting id="torrent_engine" type="labelenum" label="32132" values="auto|torrest|torrserver|elementum" default="auto" enable="eq(-1,true)"/>
+        <setting id="torrserver_url" type="text" label="32133" default="" enable="eq(-2,true)"/>
+        <setting id="torrent_vpn_required" type="bool" label="32134" default="false" enable="eq(-3,true)"/>
+        <setting id="torrent_up_kbps" type="slider" label="32135" default="150" range="0,50,5000" option="int" enable="eq(-4,true)"/>
+        <setting id="torrent_keep" type="labelenum" label="32136" values="delete|keep" default="delete" enable="eq(-5,true)"/>
+        <setting id="torrent_cache_mb" type="slider" label="32137" default="2048" range="256,256,16384" option="int" enable="eq(-6,true)"/>
+        <setting id="torrent_notice_ok" type="text" default="" visible="false"/>
+    </category>
     <category label="32100">
         <setting id="bot_request" type="bool" label="32101" default="true"/>
         <setting id="bot_auto" type="bool" label="32102" default="true" enable="eq(-1,true)"/>

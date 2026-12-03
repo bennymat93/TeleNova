@@ -41,6 +41,8 @@ LOCAL = re.compile(r'^(debug|port|device_profile|deps_zip|wizard_shown|sub_serve
                    # 6.2.0: these depend on the box (a phone and a TV differ): lite mode, sounds, what opens at start,
                    # and the player's buffer / speed tuning
                    r'lite|ui_sounds|open_on_start|readahead|cache_mb|max_mbit|'
+                   # 7.2 (4יב): torrent playback is enabled / noticed / VPN-checked per device - never synced
+                   r'torrent_\w+|torrserver_url|'
                    r'\w+_done|last_\w+|\w+_ts|\w+_time|kodion\..*|.*\.port)$')
 # 6.2.0: the Telegram login never enters the document - checked before LOCAL, for settings AND files, on the way
 # out and on the way in (a copied session ends both logins: AUTH_KEY_DUPLICATED). Same rule in web/websync.js.

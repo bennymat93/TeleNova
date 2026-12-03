@@ -139,7 +139,9 @@ def main():
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
                      't_v711',
                      # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark
-                     't_v712'):
+                     't_v712',
+                     # 7.2 (4יב): torrent rows from the owner's own sources on this device's engine (mock engine / TorrServer)
+                     't_torrent'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

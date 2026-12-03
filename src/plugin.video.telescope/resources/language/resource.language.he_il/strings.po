@@ -1083,3 +1083,107 @@ msgstr "מוכן ב-Real-Debrid"
 msgctxt "#30998"
 msgid "Checked on Real-Debrid"
 msgstr "נבדק מראש ב-Real-Debrid"
+
+msgctxt "#31000"
+msgid "P2P verified"
+msgstr "P2P נבדק"
+
+msgctxt "#31001"
+msgid "torrent playback is off on this device"
+msgstr "ניגון טורנטים כבוי במכשיר הזה"
+
+msgctxt "#31002"
+msgid "the torrent notice was not accepted"
+msgstr "הודעת הטורנטים לא אושרה"
+
+msgctxt "#31003"
+msgid "VPN required - none found"
+msgstr "נדרש VPN - לא נמצא"
+
+msgctxt "#31004"
+msgid "no torrent engine (install Torrest, TorrServer or Elementum)"
+msgstr "אין מנוע טורנטים (התקינו Torrest, TorrServer או Elementum)"
+
+msgctxt "#31005"
+msgid "checking peers"
+msgstr "בודק עמיתים"
+
+msgctxt "#31006"
+msgid "torrent - not checked"
+msgstr "טורנט - לא נבדק"
+
+msgctxt "#31007"
+msgid "torrent: no metadata"
+msgstr "טורנט: אין מידע על הקבצים"
+
+msgctxt "#31008"
+msgid "torrent: no peers"
+msgstr "טורנט: אין עמיתים"
+
+msgctxt "#31010"
+msgid "torrent: another file"
+msgstr "טורנט: קובץ אחר"
+
+msgctxt "#31011"
+msgid "torrent: size differs"
+msgstr "טורנט: הגודל שונה"
+
+msgctxt "#31012"
+msgid "torrent: parts missing"
+msgstr "טורנט: חסרים חלקים"
+
+msgctxt "#31013"
+msgid "torrent engine error"
+msgstr "שגיאת מנוע טורנטים"
+
+msgctxt "#31014"
+msgid "Torrent playback is off on this device. Turn it on?"
+msgstr "ניגון טורנטים כבוי במכשיר הזה. להפעיל?"
+
+msgctxt "#31015"
+msgid "Torrent streaming shares your IP address with other peers and uploads while you watch. You are responsible for the content you play."
+msgstr "ניגון טורנט חושף את כתובת ה-IP שלך לעמיתים אחרים ומעלה נתונים בזמן הצפייה. האחריות לתוכן שמנוגן היא שלך."
+
+msgctxt "#31016"
+msgid "I understand"
+msgstr "הבנתי"
+
+msgctxt "#31017"
+msgid "%d peers"
+msgstr "%d עמיתים"
+
+msgctxt "#31018"
+msgid "Torrent"
+msgstr "טורנט"
+
+msgctxt "#32130"
+msgid "Torrents (your own sources only)"
+msgstr "טורנטים (רק מהמקורות שלך)"
+
+msgctxt "#32131"
+msgid "Play torrents on this device (P2P - shares your IP)"
+msgstr "לנגן טורנטים במכשיר הזה (P2P - חושף את ה-IP)"
+
+msgctxt "#32132"
+msgid "Torrent engine"
+msgstr "מנוע טורנטים"
+
+msgctxt "#32133"
+msgid "TorrServer address (http://host:8090)"
+msgstr "כתובת TorrServer (http://host:8090)"
+
+msgctxt "#32134"
+msgid "Play torrents only through a VPN (local check, a guess)"
+msgstr "לנגן טורנטים רק דרך VPN (בדיקה מקומית, הערכה)"
+
+msgctxt "#32135"
+msgid "Upload limit KB/s (Torrest / Elementum: set it in that add-on)"
+msgstr "הגבלת העלאה KB/s (ב-Torrest / Elementum: להגדיר בתוסף עצמו)"
+
+msgctxt "#32136"
+msgid "After watching"
+msgstr "אחרי הצפייה"
+
+msgctxt "#32137"
+msgid "Torrent cache MB"
+msgstr "מטמון טורנטים MB"

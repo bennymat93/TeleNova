@@ -1083,3 +1083,107 @@ msgstr "Готово в Real-Debrid"
 msgctxt "#30998"
 msgid "Checked on Real-Debrid"
 msgstr "Проверено в Real-Debrid"
+
+msgctxt "#31000"
+msgid "P2P verified"
+msgstr "P2P проверен"
+
+msgctxt "#31001"
+msgid "torrent playback is off on this device"
+msgstr "воспроизведение торрентов выключено на этом устройстве"
+
+msgctxt "#31002"
+msgid "the torrent notice was not accepted"
+msgstr "уведомление о торрентах не принято"
+
+msgctxt "#31003"
+msgid "VPN required - none found"
+msgstr "нужен VPN - не найден"
+
+msgctxt "#31004"
+msgid "no torrent engine (install Torrest, TorrServer or Elementum)"
+msgstr "нет торрент-движка (установите Torrest, TorrServer или Elementum)"
+
+msgctxt "#31005"
+msgid "checking peers"
+msgstr "проверка пиров"
+
+msgctxt "#31006"
+msgid "torrent - not checked"
+msgstr "торрент - не проверен"
+
+msgctxt "#31007"
+msgid "torrent: no metadata"
+msgstr "торрент: нет метаданных"
+
+msgctxt "#31008"
+msgid "torrent: no peers"
+msgstr "торрент: нет пиров"
+
+msgctxt "#31010"
+msgid "torrent: another file"
+msgstr "торрент: другой файл"
+
+msgctxt "#31011"
+msgid "torrent: size differs"
+msgstr "торрент: другой размер"
+
+msgctxt "#31012"
+msgid "torrent: parts missing"
+msgstr "торрент: не хватает частей"
+
+msgctxt "#31013"
+msgid "torrent engine error"
+msgstr "ошибка торрент-движка"
+
+msgctxt "#31014"
+msgid "Torrent playback is off on this device. Turn it on?"
+msgstr "Воспроизведение торрентов на этом устройстве выключено. Включить?"
+
+msgctxt "#31015"
+msgid "Torrent streaming shares your IP address with other peers and uploads while you watch. You are responsible for the content you play."
+msgstr "Торрент-стриминг показывает ваш IP-адрес другим пирам и раздаёт данные во время просмотра. Вы отвечаете за воспроизводимый контент."
+
+msgctxt "#31016"
+msgid "I understand"
+msgstr "Понятно"
+
+msgctxt "#31017"
+msgid "%d peers"
+msgstr "%d пиров"
+
+msgctxt "#31018"
+msgid "Torrent"
+msgstr "Торрент"
+
+msgctxt "#32130"
+msgid "Torrents (your own sources only)"
+msgstr "Торренты (только ваши источники)"
+
+msgctxt "#32131"
+msgid "Play torrents on this device (P2P - shares your IP)"
+msgstr "Воспроизводить торренты на этом устройстве (P2P - показывает IP)"
+
+msgctxt "#32132"
+msgid "Torrent engine"
+msgstr "Торрент-движок"
+
+msgctxt "#32133"
+msgid "TorrServer address (http://host:8090)"
+msgstr "Адрес TorrServer (http://host:8090)"
+
+msgctxt "#32134"
+msgid "Play torrents only through a VPN (local check, a guess)"
+msgstr "Торренты только через VPN (локальная проверка, оценка)"
+
+msgctxt "#32135"
+msgid "Upload limit KB/s (Torrest / Elementum: set it in that add-on)"
+msgstr "Лимит отдачи КБ/с (Torrest / Elementum: задайте в самом дополнении)"
+
+msgctxt "#32136"
+msgid "After watching"
+msgstr "После просмотра"
+
+msgctxt "#32137"
+msgid "Torrent cache MB"
+msgstr "Кэш торрентов МБ"

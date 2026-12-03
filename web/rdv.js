@@ -407,10 +407,15 @@
   // 7.1.2: may an AUTOMATIC move (fail-over, auto-play, the player's next link) take this row? Only a row that is
   // not RD-native, or verified / cached. Never an uncached one ('rd' status) nor one the pre-check left pending (not
   // in the account): resolving it calls selectFiles, which STARTS an RD download ("being downloaded" placeholder)
-  function autoOk(row, e) {
+  // 7.2 (4יב): route-aware - a torrent row this device's engine verified (row.p2p, torrent.js) moves automatically on
+  // the P2P route; a torrent row with only the RD route still never does
+  function autoOk(row, e, route) {
     if (!row) return false;
+    // route: torrent.js routeOf on this device ('' = no P2P route, the gate is closed); null only in pure callers
+    if (route === 'p2p' || (route == null && row.hash && !row.url && row.p2p && row.p2p.state === 'verified' && row.p2p.route !== 'off')) return true;
+    if (rdFlagged(row) && (row.rdOk || row.verified || (row.probe && row.probe.ok === true) || (e && e.v === 'ok'))) return true;
+    if (row.hash && !row.url) return false;                    // 7.2: an info-hash row with neither a P2P route nor an RD verdict
     if (!rdFlagged(row)) return true;
-    if (row.rdOk || row.verified || (row.probe && row.probe.ok === true) || (e && e.v === 'ok')) return true;
     if (e && HIDE[e.v]) return false;
     if (row.status === 'rd' || row.status === 'torrent') return false;
     if (e && e.v === 'unknown' && e.why === 'pending') return false;
@@ -437,7 +442,7 @@
     async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
     async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
     state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
-    autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null); },
+    autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null, G.TNP2P ? String(G.TNP2P.routeOf(row) || '') : ''); },
     async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
     cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
     async sweep() { const e = await engine(); return e ? e.sweep() : 0; },

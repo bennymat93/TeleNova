@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Plugin entry point: menus, catalogs, login UI, source selection and playback."""
 import json
+import os
 import re
 import sys
 import time
@@ -12,6 +13,7 @@ except ImportError:  # pragma: no cover
     from urlparse import parse_qsl
 
 import xbmc
+import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
@@ -410,6 +412,8 @@ def _kind_tag(s):
         return 'TM'
     if s.get('backend') == 'stremio':
         return 'SRV'
+    if s.get('backend') == 'torrent':
+        return 'P2P'
     if s.get('backend') == 'rd':
         return '[COLOR gold]RD[/COLOR]'
     return {'bot': L(30117), 'channel': L(30118), 'group': L(30119)}.get(s.get('chat_kind') or '', '')
@@ -417,6 +421,12 @@ def _kind_tag(s):
 
 def _status_tag(s):
     heavy = '  [COLOR orange]%s[/COLOR]' % L(30992) if s.get('heavy') else ''      # 7.0.3: kept, not dropped
+    if s.get('backend') == 'torrent':        # 7.2: verified / pending / rejected, always with the reason
+        p = s.get('p2p') or {}
+        if p.get('state') == 'verified':
+            return '[COLOR lime]%s %s %s[/COLOR]%s' % (TICK, L(31000), Lf(31017, max(p.get('seeds') or 0, p.get('peers') or 0)), heavy)
+        col = 'orange' if p.get('state') == 'rejected' else 'gray'
+        return '[COLOR %s]%s[/COLOR]%s' % (col, p2p_text(p.get('why') or 'p2p_unchecked'), heavy)
     if s.get('backend') == 'rd':              # 3.3.4: cached at Real-Debrid - checked when played
         if s.get('rd_owned'):                 # 7.0.3: already downloaded in the account (no download started)
             return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30997), heavy)
@@ -1797,11 +1807,14 @@ def _play_chain(rows, at, want, item, watch_cls=None):
     order = nextlink.chain(rows, at)
 
     def open_row(s):
-        if s.get('backend') != 'rd':
+        if s.get('backend') == 'torrent':       # 7.2 (4יב): Real-Debrid first, then the device's own engine
+            u = _torrent_route(s, want)
+        elif s.get('backend') != 'rd':
             u = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
         else:
             u = _rd_resolve(s, want)
-        if RANGE_CHECK_S and len(order) > 1:    # 7.0.3 (K1): only worth 2 s when there is a next link to walk to
+        # 7.0.3 (K1): only worth 2 s when there is a next link to walk to; 7.2: only an http url (never plugin://)
+        if RANGE_CHECK_S and len(order) > 1 and (u or '').startswith(('http://', 'https://')):
             v = range_check(u, RANGE_CHECK_S)
             if v.startswith('dead'):
                 raise rpc.RPCError(v)
@@ -1819,7 +1832,11 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         elif why:
             common.notify(why)
 
-    path, pos, failed = nextlink.walk(rows, order, open_row, note, errors=(rpc.RPCError, KeyError, TypeError))
+    try:
+        path, pos, failed = nextlink.walk(rows, order, open_row, note, errors=(rpc.RPCError, KeyError, TypeError))
+    except P2PRefused as e:         # the viewer said No to P2P: the press ends, no other link is started
+        common.notify(str(e))
+        return _resolve_fail()
     if not path:
         gave_up(failed)
         return _resolve_fail()
@@ -1867,17 +1884,104 @@ def _play_chain(rows, at, want, item, watch_cls=None):
             except Exception:
                 pass
         note(pos + 2, len(order), L(30989))
-        path, pos, failed = nextlink.walk(rows, order, open_row, note, start=pos + 1,
-                                          errors=(rpc.RPCError, KeyError, TypeError))
+        try:
+            path, pos, failed = nextlink.walk(rows, order, open_row, note, start=pos + 1,
+                                              errors=(rpc.RPCError, KeyError, TypeError))
+        except P2PRefused as e:
+            return common.notify(str(e))
         if not path:
             return gave_up(failed)
         watch.state = ''
         watch.play(path, item(path))
 
 
+# 7.2 (4יב): the P2P states of a torrent row (same keys as web/torrent.js)
+P2P_WHY = {'p2p_off': 31001, 'p2p_notice': 31002, 'vpn_needed': 31003, 'engine_missing': 31004, 'checking': 31005,
+           'p2p_unchecked': 31006, 'no_metadata': 31007, 'no_peers': 31008, 'seeds': 30980, 'file_mismatch': 31010,
+           'size_mismatch': 31011, 'pack': 30986, 'pieces_missing': 31012, 'engine_error': 31013}
+
+
+def p2p_text(why):
+    return L(P2P_WHY[why]) if why in P2P_WHY else (why or '')
+
+
+def _p2p_cfg():
+    from . import torrent
+    cfg = {}
+    for k, v in torrent.DEFAULTS.items():
+        if isinstance(v, bool):
+            cfg[k] = common.setting_bool(k, v)
+        elif isinstance(v, int):
+            cfg[k] = common.setting_int(k, v)
+        else:
+            cfg[k] = (common.setting(k, v) or '').strip()
+    return cfg
+
+
+class P2PRefused(Exception):
+    """the viewer answered No to the P2P enable / IP notice: ends the press, is NOT a failed link"""
+
+
+def _rd_connected():
+    return common.setting_bool('rd_enabled', True) and bool((common.setting('rd_token') or '').strip())
+
+
+def _torrent_route(s, want=None, rd_on=None, rd=None, p2p=None):
+    """7.2 fix: a torrent row is played (1) through Real-Debrid when it is connected - nothing reaches the swarm
+    from this device - and (2) only when RD cannot, through the device's P2P engine (enable + notice asked there)."""
+    if rd_on if rd_on is not None else _rd_connected():
+        t = s.get('torrent') or {}
+        try:
+            return (rd or _rd_resolve)(dict(s, backend='rd', url=None, rd={'hash': t.get('hash'), 'idx': t.get('idx')}), want)
+        except Exception as e:
+            common.log('play: torrent row - Real-Debrid could not play it (%s), P2P next' % common.scrub(e)[:60])
+    return (p2p or _torrent_open)(s, want)
+
+
+def _torrent_open(s, want=None, dialog=None, detect=None, vpn=None):
+    """7.2: a torrent row -> the url Kodi plays. The device enable and the one-time IP notice are asked here,
+    on the viewer's own press (the chain walks only into verified rows, whose gate is already open).
+    Raises rpc.RPCError with the honest reason."""
+    from . import torrent, torengine
+    dialog = dialog or xbmcgui.Dialog()
+    cfg = _p2p_cfg()
+    if not cfg['torrent_p2p']:
+        if not dialog.yesno(common.ADDON_NAME, L(31014)):
+            raise P2PRefused(p2p_text('p2p_off'))
+        common.set_setting('torrent_p2p', 'true')
+        cfg['torrent_p2p'] = True
+    if not cfg['torrent_notice_ok']:
+        if not dialog.yesno(common.ADDON_NAME, L(31015), yeslabel=L(31016)):
+            raise P2PRefused(p2p_text('p2p_notice'))
+        cfg['torrent_notice_ok'] = str(int(time.time()))
+        common.set_setting('torrent_notice_ok', cfg['torrent_notice_ok'])
+    found = vpn if vpn is not None else (torengine.vpn_present() if cfg['torrent_vpn_required'] else None)
+    eng = (detect or torengine.detect)(cfg['torrent_engine'], lambda i: bool(xbmc.getCondVisibility('System.HasAddon(%s)' % i)),
+                                       lambda i, k: xbmcaddon.Addon(i).getSetting(k), cfg['torrserver_url'])
+    why = torrent.gate(cfg, eng.name if eng else None, found)
+    if why:
+        raise rpc.RPCError(p2p_text(why))
+    try:
+        torengine.STATE = torengine.STATE or os.path.join(common.PROFILE, 'torrent_played.json')
+    except Exception:
+        pass
+    try:                            # the torrent_* settings: keep/delete the ones played before, upload cap, cache
+        torengine.cleanup(eng, cfg.get('torrent_keep') or 'delete', current=(s.get('torrent') or {}).get('hash'))
+        getattr(eng, 'apply', lambda c: False)(cfg)
+    except Exception:
+        pass
+    try:
+        return eng.open(s, want)
+    except torengine.EngineError as e:
+        raise rpc.RPCError(p2p_text(str(e)))
+    except Exception as e:
+        raise rpc.RPCError('%s: %s' % (p2p_text('engine_error'), common.scrub(e)[:40]))
+
+
 HIDDEN_WHY = {'needrd': 30978, 'notcached': 30979, 'seeds': 30980, 'trailer': 30981, 'sample': 30982, 'junk': 30983,
                  'year': 30984, 'episode': 30985, 'pack': 30986,
                  'mismatch': 30995, 'badfmt': 30996}            # 7.0.3: the link test's hides
+HIDDEN_WHY.update((k, v) for k, v in P2P_WHY.items() if k not in HIDDEN_WHY)    # 7.2: rejected torrent rows
 
 
 def _hidden_text(pairs):

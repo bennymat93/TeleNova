@@ -23,6 +23,8 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  'netsched.js', 'clock.js',
                  // 7.0.2: Real-Debrid link verdicts (sources.js loads it through TN.load('rdv'))
                  'rdv.js',
+                 // 7.2 (4יב): torrent rows (pure core) and the engine adapters of this device
+                 'torrent.js', 'p2p.js',
                  // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources
                  'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its

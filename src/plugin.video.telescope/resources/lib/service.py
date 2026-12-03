@@ -118,6 +118,11 @@ def _load_settings():
         # 4.0.4: optional services, off by default
         'st_enabled': gb('st_enabled', True), 'st_url': g('st_url').strip(),
         'os_enabled': gb('os_enabled', False), 'os_key': g('os_key').strip(),
+        # 7.2 (4יב): torrent rows of the owner's own sources - per device, never synced
+        'torrent_p2p': gb('torrent_p2p', False), 'torrent_engine': g('torrent_engine', 'auto').strip() or 'auto',
+        'torrserver_url': g('torrserver_url').strip(), 'torrent_vpn_required': gb('torrent_vpn_required', False),
+        'torrent_up_kbps': gi('torrent_up_kbps', 150), 'torrent_keep': g('torrent_keep', 'delete').strip() or 'delete',
+        'torrent_cache_mb': gi('torrent_cache_mb', 2048), 'torrent_notice_ok': g('torrent_notice_ok').strip(),
     }
 
 

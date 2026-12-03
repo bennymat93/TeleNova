@@ -1083,3 +1083,107 @@ msgstr ""
 msgctxt "#30998"
 msgid "Checked on Real-Debrid"
 msgstr ""
+
+msgctxt "#31000"
+msgid "P2P verified"
+msgstr ""
+
+msgctxt "#31001"
+msgid "torrent playback is off on this device"
+msgstr ""
+
+msgctxt "#31002"
+msgid "the torrent notice was not accepted"
+msgstr ""
+
+msgctxt "#31003"
+msgid "VPN required - none found"
+msgstr ""
+
+msgctxt "#31004"
+msgid "no torrent engine (install Torrest, TorrServer or Elementum)"
+msgstr ""
+
+msgctxt "#31005"
+msgid "checking peers"
+msgstr ""
+
+msgctxt "#31006"
+msgid "torrent - not checked"
+msgstr ""
+
+msgctxt "#31007"
+msgid "torrent: no metadata"
+msgstr ""
+
+msgctxt "#31008"
+msgid "torrent: no peers"
+msgstr ""
+
+msgctxt "#31010"
+msgid "torrent: another file"
+msgstr ""
+
+msgctxt "#31011"
+msgid "torrent: size differs"
+msgstr ""
+
+msgctxt "#31012"
+msgid "torrent: parts missing"
+msgstr ""
+
+msgctxt "#31013"
+msgid "torrent engine error"
+msgstr ""
+
+msgctxt "#31014"
+msgid "Torrent playback is off on this device. Turn it on?"
+msgstr ""
+
+msgctxt "#31015"
+msgid "Torrent streaming shares your IP address with other peers and uploads while you watch. You are responsible for the content you play."
+msgstr ""
+
+msgctxt "#31016"
+msgid "I understand"
+msgstr ""
+
+msgctxt "#31017"
+msgid "%d peers"
+msgstr ""
+
+msgctxt "#31018"
+msgid "Torrent"
+msgstr ""
+
+msgctxt "#32130"
+msgid "Torrents (your own sources only)"
+msgstr ""
+
+msgctxt "#32131"
+msgid "Play torrents on this device (P2P - shares your IP)"
+msgstr ""
+
+msgctxt "#32132"
+msgid "Torrent engine"
+msgstr ""
+
+msgctxt "#32133"
+msgid "TorrServer address (http://host:8090)"
+msgstr ""
+
+msgctxt "#32134"
+msgid "Play torrents only through a VPN (local check, a guess)"
+msgstr ""
+
+msgctxt "#32135"
+msgid "Upload limit KB/s (Torrest / Elementum: set it in that add-on)"
+msgstr ""
+
+msgctxt "#32136"
+msgid "After watching"
+msgstr ""
+
+msgctxt "#32137"
+msgid "Torrent cache MB"
+msgstr ""

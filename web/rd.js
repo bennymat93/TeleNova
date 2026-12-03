@@ -101,6 +101,7 @@
       rd_code_old: 'הקוד פג בלי שאושר.', rd_newcode: 'קוד חדש',
       rd_device: 'התחבר עם קוד', rd_device_go: 'פתחו את %s והקלידו את הקוד:', rd_device_wait: 'מחכה לאישור באתר Real-Debrid...',
       rd_device_ok: 'התחברת ל-Real-Debrid', rd_device_fail: 'ההתחברות לא הושלמה: %s', rd_cancel: 'ביטול', rd_or: 'או הדבקת טוקן:',
+      rd_tio_on: 'קישורי Torrentio', rd_tio_on_note: 'מציג קישורים מ-Torrentio דרך Real-Debrid (כבוי בהתקנה חדשה)',
       rd_keymode: 'לשאול את Torrentio עם המפתח שלי (מסמן אילו קישורים מוכנים, כמו ב-Kodi)',
       rd_keymode_note: 'גילוי נאות: Torrentio מקבל את המפתח רק בתוך נתיב הכתובת (לא בפרמטרים). כשהעוזר מוגדר, הבקשה עוברת דרכו; אחרת היא יוצאת ישר מהדפדפן ל-torrentio.strem.fun ב-https. כבוי: Torrentio נשאל בלי מפתח, והקישור שנבחר נבדק מול Real-Debrid עצמו.',
       rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_open_site: 'פתח את האתר',
@@ -113,6 +114,7 @@
       rd_code_old: 'The code expired before it was approved.', rd_newcode: 'New code',
       rd_device: 'Sign in with a code', rd_device_go: 'Open %s and type this code:', rd_device_wait: 'Waiting for the approval on the Real-Debrid site...',
       rd_device_ok: 'Signed in to Real-Debrid', rd_device_fail: 'The sign-in did not finish: %s', rd_cancel: 'Cancel', rd_or: 'Or paste a token:',
+      rd_tio_on: 'Torrentio links', rd_tio_on_note: 'Shows links from Torrentio through Real-Debrid (off on a new install)',
       rd_keymode: 'Ask Torrentio with my key (marks which links are ready, as in Kodi)',
       rd_keymode_note: 'Plainly: Torrentio accepts the key only inside the address path (not in parameters). With the helper set, the request goes through it; otherwise it leaves the browser straight to torrentio.strem.fun over https. Off: Torrentio is asked without a key and the chosen link is checked with Real-Debrid itself.',
       rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_open_site: 'Open the site',
@@ -125,6 +127,7 @@
       rd_code_old: 'Код истёк без подтверждения.', rd_newcode: 'Новый код',
       rd_device: 'Войти по коду', rd_device_go: 'Откройте %s и введите код:', rd_device_wait: 'Ждём подтверждения на сайте Real-Debrid...',
       rd_device_ok: 'Вход в Real-Debrid выполнен', rd_device_fail: 'Вход не завершён: %s', rd_cancel: 'Отмена', rd_or: 'Или вставьте токен:',
+      rd_tio_on: 'Ссылки Torrentio', rd_tio_on_note: 'Показывает ссылки Torrentio через Real-Debrid (выключено при новой установке)',
       rd_keymode: 'Спрашивать Torrentio с моим ключом (отмечает готовые ссылки, как в Kodi)',
       rd_keymode_note: 'Честно: Torrentio принимает ключ только внутри пути адреса (не в параметрах). Если помощник задан, запрос идёт через него; иначе прямо из браузера на torrentio.strem.fun по https. Выключено: Torrentio спрашивается без ключа, а выбранная ссылка проверяется в самом Real-Debrid.',
       rd_expired: 'Вход в Real-Debrid истёк. Войдите снова.', rd_notprem: 'Аккаунт не премиум', rd_open_site: 'Открыть сайт',
@@ -143,6 +146,11 @@
   }
   const signOut = () => setToken('');
   const keyMode = () => TN.get('rd_torrentio', true) !== false;
+  // 7.2 (4יב): Torrentio on / off (twin of Kodi's rd_torrentio_on)
+  // 7.2: decided at READ time and never written (torrent.js torrentioMigrate): an explicit value (this browser's switch or
+  // Kodi's, through sync) wins; else ON exactly when an RD token is here. Nothing is stored or stamped, so a browser that
+  // gets its token from sync later turns ON then, and no migrated default is ever pushed to the account
+  const torrentioOn = () => { try { const v = TN.get('rd_torrentio_on', null); return v === true || v === false ? v : !!String(TN.get('rd_token', '') || '').trim(); } catch (e) { return false; } };
   const fail = (code, msg) => Object.assign(new Error(msg || code), {code});
   const clean = (e) => String((e && (e.code || e.message)) || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -224,7 +232,7 @@
   }
   async function sources(req, o) {
     const signal = o && o.signal;
-    if (!hasToken()) return [];
+    if (!hasToken() || !torrentioOn()) return [];
     const S = await TN.provider('sources');
     const id = S.streamId(req);
     if (!id) return [];
@@ -319,6 +327,7 @@
       (on ? `<button class="btn ghost" id="rd_cl">${esc(t('rd_clear'))}</button>` : '') + '</div><div id="rd_devbox"></div>' +
       `<p class="hint">${esc(t('rd_or'))}</p><form class="links" id="rd_f"><input class="rd_in" id="rd_in" type="password" autocomplete="off" spellcheck="false" dir="ltr" ` +
       `placeholder="${esc(on ? '••••••••' : t('rd_token'))}" aria-label="${esc(t('rd_token'))}"><button class="btn ghost" type="submit">${esc(t('rd_save'))}</button></form>` +
+      `<label class="rd_sw"><input type="checkbox" id="rd_tio"${torrentioOn() ? ' checked' : ''}><span>${esc(t('rd_tio_on'))}<br><small class="hint">${esc(t('rd_tio_on_note'))}</small></span></label>` +
       `<label class="rd_sw"><input type="checkbox" id="rd_km"${keyMode() ? ' checked' : ''}><span>${esc(t('rd_keymode'))}<br><small class="hint">${esc(t('rd_keymode_note'))}</small></span></label>`;
     const st = el.querySelector('#rd_st'), box = el.querySelector('#rd_devbox');
     el.querySelector('#rd_f').onsubmit = (e) => {
@@ -337,6 +346,10 @@
       });
     };
     el.querySelector('#rd_km').onchange = (e) => TN.put('rd_torrentio', !!e.target.checked);
+    // 7.2 (4יב): this device's torrent playback settings sit under Real-Debrid (p2p.js draws them; per device)
+    const p2pBox = document.createElement('div'); p2pBox.id = 'rd_p2p'; p2pBox.className = 'rd_p2p'; el.appendChild(p2pBox);
+    try { Promise.resolve(TN.load('p2p')).then(() => { if (G.TNP2P && p2pBox.isConnected) G.TNP2P.settingsPanel(p2pBox); }, () => null); } catch (e) { /* no module */ }
+    el.querySelector('#rd_tio').onchange = (e) => { TN.put('rd_torrentio_on', !!e.target.checked); TN.emit('settings', 'rd'); };
     const cl = el.querySelector('#rd_cl');
     if (cl) cl.onclick = () => { signOut(); settingsPanel(el); };
     el.querySelector('#rd_dev').onclick = async () => {
@@ -400,7 +413,7 @@
     return matchOwn(ownCache.items, q);
   }
   // for the Services page: {on, text}
-  const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode()});
+  const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode(), torrentio: torrentioOn()});
 
   TN.registerProvider('rd', {kinds: ['source', 'search'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
     deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn});

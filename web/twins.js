@@ -46,6 +46,7 @@
     ['bn:rd_auth.sec', TELE, 'rd_client_secret', 's', ''],
     ['bn:rd_auth.refresh', TELE, 'rd_refresh', 's', ''],
     ['bn:rd_torrentio', TELE, 'rd_torrentio_key', 'b', ''],
+    ['bn:rd_torrentio_on', TELE, 'rd_torrentio_on', 'b', ''],         // 7.2: Torrentio on / off (web default off on a new install)
     ['bn:tg_api.id', TELE, 'api_id', 's', 'r'],
     ['bn:tg_api.hash', TELE, 'api_hash', 's', 'r'],
     ['bn:iptv_own', FILES, 'iptv.json', 'iptv', ''],
@@ -78,7 +79,9 @@
     // 6.2.0: the same device-only keys as Kodi's autosync.LOCAL
     'lite', 'ui_sounds', 'open_on_start', 'readahead', 'cache_mb', 'max_mbit',
     // 6.3.0: the owner's sync passphrase stays on this device
-    'sync_pass']);
+    'sync_pass',
+    // 7.2 (4יב): torrent playback is decided per device (enable, notice, VPN rule, engine, limits): never synced
+    'torrent_p2p', 'torrent_engine', 'torrserver_url', 'torrent_up_kbps', 'torrent_keep', 'torrent_cache_mb', 'torrent_vpn_required', 'torrent_notice_ok', 'torrent_wt', 'p2p_mem']);
   const LOCAL_RX = /^(tn_gd\w*|\w+_done|last_\w+|\w+_ts|\w+_time|debug|port|device_profile)$/;
   // 6.3.0 (B4): exactly Kodi's autosync.LOCAL (one list; src/qa/t_autosync.py runs both over the same keys)
   const KODI_LOCAL_RX = new RegExp('^(debug|port|device_profile|deps_zip|wizard_shown|sub_server|lite_done|depov_done|wizard_fix|tune_done|' +

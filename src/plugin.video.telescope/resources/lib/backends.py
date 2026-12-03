@@ -200,6 +200,12 @@ class StremioServers(object):
         for i, st in enumerate(data.get('streams') or []):
             link = st.get('url')
             if not link or not link.startswith('http'):
+                # 7.2 (4יב): an infoHash / magnet stream of the owner's own server is kept as a torrent row
+                # (played through RD or the device's own engine; never dropped silently)
+                from . import torrent
+                row = torrent.from_stream(st, host, i)
+                if row:
+                    out.append(row)
                 continue
             hints = st.get('behaviorHints') or {}
             text = '\n'.join(x for x in [st.get('title') or '', st.get('description') or '', st.get('name') or ''] if x)

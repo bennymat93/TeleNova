@@ -71,7 +71,13 @@
   }
   // a Stremio stream object -> one row. status: 'cached' (RD+), 'rd' (RD will download first), 'direct', 'torrent'
   // (an info hash only: plays through Real-Debrid when the viewer is signed in), 'external' (only a page link)
+  const tor = () => G.TNTorrent || (typeof module === 'object' && module.exports && typeof require === 'function' ? (() => { try { return require('./torrent.js'); } catch (e) { return null; } })() : null);
+  const srk = (r) => { const T = tor(); const k = T ? T.rankStatus(r) : r.status; return STATUS_RANK[k] || 0; };
   function parseStream(s, addon) {
+    // 7.2 (4יב): a magnet url from the owner's own source is an info-hash row (never a fetched url)
+    const TT = tor();
+    const mag = s && typeof s.url === 'string' && /^magnet:/i.test(s.url) && TT ? TT.parseMagnet(s.url) : null;
+    if (mag) s = Object.assign({}, s, {url: '', infoHash: mag.hash, sources: (s.sources || []).concat(mag.tr.map((t) => 'tracker:' + t))}, mag.dn && !(s.behaviorHints && s.behaviorHints.filename) ? {behaviorHints: Object.assign({}, s.behaviorHints, {filename: mag.dn})} : {});
     const name = String((s && s.name) || ''), title = String((s && (s.title || s.description)) || '');
     const all = name + '\n' + title;
     const hint = (s && s.behaviorHints) || {};
@@ -87,12 +93,13 @@
       seeds: seeds ? +seeds[1] : 0, seedsKnown: !!seeds, status: url ? status : (status === 'direct' ? 'external' : status), url,
       ext: !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
       notWeb: !!hint.notWebReady};
-    if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; }
+    if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
     return row;
   }
   // the order the build uses: tested-good first, dead last, cached first, then the wanted language, quality (the
   // 1080p ceiling first, like the hub), seeds, size
-  const STATUS_RANK = {tg: 0, cached: 0, direct: 1, yt: 1, dm: 1, rd: 2, external: 3, torrent: 4};
+  // 7.2: 'p2p' = a torrent row the device's engine verified (torrent.js rankStatus); torrent_bad = rejected
+  const STATUS_RANK = {tg: 0, cached: 0, direct: 1, yt: 1, dm: 1, p2p: 2, rd: 3, external: 4, torrent: 5, torrent_bad: 6};
   const probeRank = (r) => (r.dead || (r.probe && r.probe.ok === false) ? 2 : r.probe && r.probe.ok === true ? 0 : 1);
   // 5.1: how much a link is recommended, 0-100 (the same idea as the build's recommend.py, with what a browser knows):
   //   works 30 (tested here 30, cached 24, Telegram / direct not tested yet 15 / 14, Real-Debrid must download first 8,
@@ -111,15 +118,17 @@
     const p = r.probe || null;
     if (r.dead || (p && p.ok === false)) return {pct: 0, tier: 'low', flags: ['dead']};
     const flags = [];
+    const p2pv = !!(r.hash && !r.url && r.p2p && r.p2p.state === 'verified');
     let works;
     if (p && p.ok === true) { works = 30; flags.push('tested'); }
     else if (r.status === 'cached') { works = 24; flags.push('cached'); }
     else if (r.status === 'tg') works = 15;
     else if (r.status === 'direct' || r.status === 'yt' || r.status === 'dm') works = 14;
+    else if (p2pv) { works = 11; flags.push('p2p'); }               // 7.2: verified on this device's torrent engine
     else if (r.status === 'rd') works = 8;
     else works = 3;
     const untested = !(p && p.ok === true) && r.status !== 'cached';
-    const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0, src = p && p.mbit ? p.mbit : 0;
+    const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0, src = p && p.mbit ? p.mbit : p2pv && r.p2p.rate ? r.p2p.rate * 8 / 1e6 : 0;   // 7.2: the measured swarm rate
     const have = src && line ? Math.min(src, line) : src || line;
     let speed = 13;
     const need = needMbit(r, runtime || 0);
@@ -132,7 +141,7 @@
     const q = r.quality || 0, pic = q >= 2160 ? (p && p.ok === true && !(v && v.play === 'no') ? 10 : 8) : q >= 1080 ? 9 : q >= 720 ? 7 : q >= 480 ? 4 : q ? 2 : 5;
     let pct = works + speed + plays + lang + pic;
     if (untested) { pct = Math.min(pct, 60); flags.push('untested'); }
-    if (r.status === 'external' || r.status === 'torrent') pct = Math.min(pct, 30);
+    if (r.status === 'external' || (r.status === 'torrent' && !p2pv)) pct = Math.min(pct, 30);
     pct = Math.max(0, Math.min(100, Math.round(pct)));
     // 6.1.3: "safe" = it will play smoothly now: tested and answered (or cached at Real-Debrid), plays in this
     // browser, and the source and this connection give it half as much again as it needs (when known)
@@ -165,7 +174,7 @@
     const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0;
     const fitOf = (r) => { if (!line || r.status === 'external' || r.status === 'torrent') return r.status === 'external' || r.status === 'torrent' ? 3 : 0; if (!(Number(r.size) > 0)) return 1; const k = line / needMbit(r, runtimeSec); return k >= HEADROOM ? 0 : k >= 1 ? 1 : 2; };
     return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
-      (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) || q(b) - q(a) || i - j).map((x) => x[0]);
+      srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
   const kindOf = (r) => r.group || 'other';
@@ -189,7 +198,7 @@
     // 5.1: best recommendation first; the old order only settles a draw
     // 6.7.0: the class goes first (play < app < info, watch.js rankOf); a row without a badge is play (0), so the
     // existing sources keep exactly the order they had (Array.sort is stable)
-    return rows.slice().sort((a, b) => classRank(a) - classRank(b) || verRank(a) - verRank(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || rec(b, pref) - rec(a, pref) || (STATUS_RANK[a.status] || 0) - (STATUS_RANK[b.status] || 0) ||
+    return rows.slice().sort((a, b) => classRank(a) - classRank(b) || verRank(a) - verRank(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || rec(b, pref) - rec(a, pref) || srk(a) - srk(b) ||
       has(b) - has(a) || q(b) - q(a) || (b.seeds || 0) - (a.seeds || 0) || (Number(b.size) || 0) - (Number(a.size) || 0));
   }
   // hints.merge_same_files / Finder.union_dedup: the same release (name without punctuation, size within 1 %) is one
@@ -448,8 +457,12 @@
   // 7.1.2: an automatic move never takes an uncached RD row (rdv.js autoOk); without rdv.js: not an 'rd' row
   function rdAuto(x) {
     const Rv = G.TNRdv;
-    if (Rv && typeof Rv.autoOk === 'function') return Rv.autoOk(x);
-    return !!x && !(x.status === 'rd' && !x.rdOk && !x.verified && !(x.probe && x.probe.ok === true));
+    // livecheck fix: the P2P route of THIS device is passed on (no route = '' : gate closed or not verified), and with
+    // rdv.js not loaded (no RD account) an info-hash row moves on automatically only when its swarm was verified
+    const route = G.TNP2P && typeof G.TNP2P.routeOf === 'function' ? G.TNP2P.routeOf(x) : '';
+    if (Rv && typeof Rv.autoOk === 'function') return Rv.autoOk(x, undefined, route);
+    if (x && x.hash && !x.url) return route === 'p2p';
+    return !!x &&!(x.status === 'rd' && !x.rdOk && !x.verified && !(x.probe && x.probe.ok === true));
   }
   // 7.1.2: the row shows the verified mark (live: an RD ok verdict after the list was drawn counts too)
   function rdVerified(r) {
@@ -672,7 +685,7 @@
   const TITLE_GROUPS = {ia: 1, dm: 1, yt: 1, tgsearch: 1};
   const DUR_GROUPS = {ia: 1, dm: 1, yt: 1};
   // why a row is hidden by default ("only good links"); [] = a good row. q = the request (title, original, alts, year,
-  // season, episode, runtime in minutes); o = {rdOn, bad: (row) -> reason | ''}
+  // season, episode, runtime in minutes); o = {rdOn, p2pOn (7.2: torrent playback on for this device), bad: (row) -> reason | ''}
   function judge(r, q, o) {
     q = q || {}; o = o || {};
     // 7.0.3: reasons given before judge (the matcher, the IA year range) stay with the row: nothing vanishes
@@ -699,7 +712,12 @@
       if (m) { const s = +(m[1] || m[3]), e = +(m[2] || m[4]); if (s !== +q.season || e !== +q.episode) why.push('episode'); }
       else if (!(r.fileIdx >= 0) && (/\b(s\d{1,2}(?!\s*e\d)|season[ ._-]?\d+|complete)\b/i.test(label) || /(?:^|[^א-ת])עונה\s*\d+(?!.*פרק)/.test(label)) && !/פרק\s*\d+/.test(label)) why.push('pack');
     }
-    if (torrent && !o.rdOn) why.push('needrd');
+    // 7.2 (4יב): needrd / notcached are the RD route's reasons, given only when there is no P2P route either
+    const pv = torrent && !r.url ? r.p2p : null, p2pOn = pv ? pv.why !== 'p2p_off' : !!(torrent && !r.url && r.hash && o.p2pOn);
+    if (pv && pv.state === 'verified') { /* plays through this device's torrent engine */ }
+    else if (pv && pv.state === 'rejected') why.push('p2p_' + pv.why);
+    else if (p2pOn) { if (o.rdOn && r.status !== 'cached') why.push('notcached'); }
+    else if (torrent && !o.rdOn) why.push('needrd');
     else if (torrent && r.status !== 'cached') why.push('notcached');
     if ((r.probe && r.probe.ok === false) || r.dead) why.push(r.probe && r.probe.why ? r.probe.why : 'failed');
     else if (o.bad) { const b = o.bad(r); if (b) why.push(b); }
@@ -794,14 +812,20 @@
     const K = 'src_linkmem';
     const load = () => { try { const v = store.get(K, {}); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
     const live = (e, tn) => e && tn - (e.t || 0) < (e.ok ? MEM_OK_MS : e.why === 'placeholder' || e.why === 'tiny' ? MEM_PH_MS : MEM_BAD_MS);
+    // 7.2 (4יב): the same key on both routes; a P2P entry is kept apart (route 'p2p'), so a P2P failure never marks the
+    // RD route bad and the reverse; a reason about THIS device (no_browser_peers, engine_missing...) is never stored
+    const DEV = {no_browser_peers: 1, engine_missing: 1, p2p_off: 1, p2p_notice: 1, vpn_needed: 1, checking: 1, p2p_unchecked: 1, engine_error: 1};
+    const kOf = (key, route) => (route === 'p2p' ? key + '|p2p' : key);
     return {
-      get(key) { const e = key && load()[key]; return live(e, now()) ? e : null; },
-      bad(key) { const e = this.get(key); return e && !e.ok ? e.why || 'failed' : ''; },
-      good(key) { const e = this.get(key); return !!(e && e.ok); },
-      put(key, ok, why) {
+      get(key, route) { const e = key && load()[kOf(key, route)]; return live(e, now()) ? e : null; },
+      bad(key, route) { const e = this.get(key, route); return e && !e.ok ? e.why || 'failed' : ''; },
+      good(key, route) { const e = this.get(key, route); return !!(e && e.ok); },
+      put(key, ok, why, route) {
         if (!key) return;
+        const w = String(why || 'failed').replace(/^p2p_/, '');
+        if (!ok && route === 'p2p' && DEV[w]) return;
         const a = load(), tn = now();
-        a[key] = {t: tn, ok: !!ok, why: ok ? '' : String(why || 'failed').slice(0, 20)};
+        a[kOf(key, route)] = {t: tn, ok: !!ok, why: ok ? '' : String(why || 'failed').slice(0, 20)}; if (route) a[kOf(key, route)].route = route === 'p2p' ? 'p2p' : 'rd';
         const kept = {};
         Object.keys(a).filter((k) => live(a[k], tn)).sort((x, y) => a[y].t - a[x].t).slice(0, 400).forEach((k) => { kept[k] = a[k]; });
         try { store.put(K, kept); } catch (e) { /* not kept */ }
@@ -1012,6 +1036,12 @@
       src_onlygood: 'הצג רק קישורים טובים (המוסתרים זמינים בלחיצה)', src_hidden_n: 'הצג מוסתרים (%s)', src_hidden_less: 'רק קישורים טובים', src_hidden_why: 'הוסתרו: %s',
       src_yt_more: 'הצג את כל YouTube (%s)', src_yt_less: 'YouTube: רק המובילים', src_ph_next: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט. מנסה את הבא...', src_ph_none: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט, ואין קישור טוב נוסף.',
       src_why_trailer: 'טריילר', src_why_sample: 'דוגמית', src_why_junk: 'תוכן נלווה', src_why_cam: 'צילום קולנוע', src_why_seeds: 'מעט מפיצים', src_why_year: 'שנה אחרת', src_why_episode: 'פרק אחר', src_why_pack: 'חבילת עונה',
+      src_p2p_st: 'טורנט · במכשיר הזה', src_p2p_ok: 'טורנט נבדק · %s מקורות', pl_st_p2p: 'טורנט: מתחבר לעמיתים (%s) - פתיחה איטית יותר',
+      src_why_p2p_p2p_off: 'טורנט כבוי במכשיר', src_why_p2p_p2p_notice: 'יש לאשר את הודעת הטורנט', src_why_p2p_vpn_needed: 'נדרש VPN',
+      src_why_p2p_engine_missing: 'אין מנוע טורנט במכשיר', src_why_p2p_failed: 'הטורנט לא התנגן', src_why_p2p_checking: 'בודק טורנט...', src_why_p2p_p2p_unchecked: 'טורנט לא נבדק',
+      src_why_p2p_no_metadata: 'טורנט: אין מידע', src_why_p2p_no_peers: 'טורנט: אין עמיתים', src_why_p2p_seeds: 'טורנט: מעט מקורות',
+      src_why_p2p_file_mismatch: 'טורנט: קובץ לא תואם', src_why_p2p_size_mismatch: 'טורנט: גודל לא תואם', src_why_p2p_pack: 'טורנט: חבילה בלי הפרק',
+      src_why_p2p_pieces_missing: 'טורנט: חלקים חסרים', src_why_p2p_no_browser_peers: 'טורנט: אין עמיתים לדפדפן', src_why_p2p_engine_error: 'טורנט: שגיאת מנוע',
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
@@ -1042,6 +1072,12 @@
       src_onlygood: 'Show only good links (the hidden ones are one click away)', src_hidden_n: 'Show hidden (%s)', src_hidden_less: 'Only good links', src_hidden_why: 'Hidden: %s',
       src_yt_more: 'Show all of YouTube (%s)', src_yt_less: 'YouTube: top ones only', src_ph_next: 'The link led to a stand-in video of the add-on, not the film. Trying the next one...', src_ph_none: 'The link led to a stand-in video of the add-on, not the film, and there is no other good link.',
       src_why_trailer: 'trailer', src_why_sample: 'sample', src_why_junk: 'extras', src_why_cam: 'cinema recording', src_why_seeds: 'few seeders', src_why_year: 'other year', src_why_episode: 'other episode', src_why_pack: 'season pack',
+      src_p2p_st: 'Torrent · this device', src_p2p_ok: 'torrent checked · %s seeds', pl_st_p2p: 'Torrent: connecting to peers (%s) - slower start',
+      src_why_p2p_p2p_off: 'torrents off on this device', src_why_p2p_p2p_notice: 'accept the torrent notice first', src_why_p2p_vpn_needed: 'VPN required',
+      src_why_p2p_engine_missing: 'no torrent engine here', src_why_p2p_failed: 'torrent did not play', src_why_p2p_checking: 'checking torrent...', src_why_p2p_p2p_unchecked: 'torrent not checked',
+      src_why_p2p_no_metadata: 'torrent: no metadata', src_why_p2p_no_peers: 'torrent: no peers', src_why_p2p_seeds: 'torrent: too few seeds',
+      src_why_p2p_file_mismatch: 'torrent: file does not match', src_why_p2p_size_mismatch: 'torrent: size does not match', src_why_p2p_pack: 'torrent: pack without the episode',
+      src_why_p2p_pieces_missing: 'torrent: pieces missing', src_why_p2p_no_browser_peers: 'torrent: no browser peers', src_why_p2p_engine_error: 'torrent: engine error',
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
@@ -1072,6 +1108,12 @@
       src_onlygood: 'Показывать только хорошие ссылки (скрытые — одним нажатием)', src_hidden_n: 'Показать скрытые (%s)', src_hidden_less: 'Только хорошие ссылки', src_hidden_why: 'Скрыто: %s',
       src_yt_more: 'Показать весь YouTube (%s)', src_yt_less: 'YouTube: только лучшие', src_ph_next: 'Ссылка привела к видео-заглушке дополнения, а не к фильму. Пробуем следующую...', src_ph_none: 'Ссылка привела к видео-заглушке дополнения, а не к фильму, и другой хорошей ссылки нет.',
       src_why_trailer: 'трейлер', src_why_sample: 'отрывок', src_why_junk: 'доп. материалы', src_why_cam: 'запись из кинозала', src_why_seeds: 'мало сидов', src_why_year: 'другой год', src_why_episode: 'другая серия', src_why_pack: 'сезон целиком',
+      src_p2p_st: 'Торрент · это устройство', src_p2p_ok: 'торрент проверен · %s сидов', pl_st_p2p: 'Торрент: подключение к пирам (%s) - запуск медленнее',
+      src_why_p2p_p2p_off: 'торренты выключены на устройстве', src_why_p2p_p2p_notice: 'сначала примите уведомление', src_why_p2p_vpn_needed: 'нужен VPN',
+      src_why_p2p_engine_missing: 'нет торрент-движка', src_why_p2p_failed: 'торрент не запустился', src_why_p2p_checking: 'проверка торрента...', src_why_p2p_p2p_unchecked: 'торрент не проверен',
+      src_why_p2p_no_metadata: 'торрент: нет метаданных', src_why_p2p_no_peers: 'торрент: нет пиров', src_why_p2p_seeds: 'торрент: мало сидов',
+      src_why_p2p_file_mismatch: 'торрент: файл не совпадает', src_why_p2p_size_mismatch: 'торрент: размер не совпадает', src_why_p2p_pack: 'торрент: в паке нет серии',
+      src_why_p2p_pieces_missing: 'торрент: нет частей', src_why_p2p_no_browser_peers: 'торрент: нет пиров для браузера', src_why_p2p_engine_error: 'торрент: ошибка движка',
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
@@ -1294,7 +1336,7 @@
       return kept.filter((r) => {
         const k = rowKey(r);
         r.verified = mem.good(k); r.sick = health.rank(r.from);
-        r.why = judge(r, out.req, {rdOn, bad: (x) => mem.bad(rowKey(x)), device});
+        r.why = judge(r, out.req, {rdOn, p2pOn: TN.get('torrent_p2p', false) === true, bad: (x) => mem.bad(rowKey(x)), device});
         // 6.7.5: a link nothing here can play is hidden whatever the "only good links" setting says
         const hard = r.why.some((w) => HARD_WHY[w]);
         if (hard && showAll) cant++;
@@ -1334,8 +1376,13 @@
   }
   function mysrcToRows(hits, q) {
     const y = parseInt(q && q.year, 10);
-    return (hits || []).filter((h) => h && /^https?:\/\//i.test(String(h.url || ''))).slice(0, 40).map((h) => {
+    return (hits || []).filter((h) => h && /^(https?:\/\/|magnet:\?)/i.test(String(h.url || ''))).slice(0, 40).map((h) => {
       const label = String(h.title || h.url);
+      // 7.2 (4יב): a magnet from the owner's own source -> an info-hash row (RD or this device's torrent engine)
+      if (/^magnet:/i.test(String(h.url))) {
+        const tr = parseStream({url: String(h.url), title: label, fileIdx: h.fileIdx}, h.source || '');
+        return Object.assign(tr, {label, from: h.source || ''}, h.dead ? {pre: ['failed'], dead: true} : {});
+      }
       const row = {label, url: String(h.url), quality: quality(label), lang: '', size: 0, status: 'direct', from: h.source || ''};
       const ly = (label.match(/(?:19|20)\d\d/) || [])[0];
       if (y && ly && Math.abs(+ly - y) > 1) row.pre = ['year'];
@@ -1646,17 +1693,20 @@
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
       rc.slow ? bd(t('src_slow'), 'warn') : '',
       // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
-      rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing ? bd(t('src_tier_pending')) : '',
+      rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing && !(r.hash && !r.url && r.p2p && !TN.get('rd_token', '')) ? bd(t('src_tier_pending')) : '',
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
       r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
       p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
       // 6.7.5: what the browser itself does not play says where it does play (the compatibility engine), or that nothing here plays it
       v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
       r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
-      (r.why || []).map((w) => bd(t(WHY_TEXT[w] || 'src_why_failed'), 'warn')).join(''),
+      // 7.2 (4יב): the torrent route's state, never silent (verified with its seed count, or pending with the reason)
+      r.hash && !r.url && r.p2p && r.p2p.state === 'verified' ? bd(t('src_p2p_ok', r.p2p.seeds || r.p2p.peers || 0), 'good') : '',
+      r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
+      (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
       `<span dir="auto">${esc(r.from || '')}</span>`,
     ].filter(Boolean).join('');
-    return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(ST[r.status] || 'src_direct'))}</span>` +
+    return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>` +
       `<span class="src_meta">${bits}</span>`;
   }
   const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.dm || r.hash || r.open) && !unplayable(r, devEnv());
@@ -1723,6 +1773,18 @@
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
+      // http code for the local stream): that is a P2P failure, never the link's or RD's
+      if (G.TNTorrent && G.TNTorrent.isTorrent(x) && !/^(p2p|rd)_/.test(String(why || ''))) why = 'p2p_failed';
+      // 7.2: a P2P open failure is stored on the P2P route only; a reason about this device (engine missing / not
+      // running, WebTorrent with no url) charges neither the link nor the owner's source, and leaves the RD route alone
+      if (/^p2p_/.test(String(why || ''))) {
+        const w = String(why).replace(/^p2p_/, ''), devWhy = G.TNTorrent && G.TNTorrent.DEVICE_WHY ? G.TNTorrent.DEVICE_WHY.indexOf(w) >= 0 : w === 'engine_error';
+        mem.put(k, false, why, 'p2p');
+        x.p2p = {state: devWhy ? 'pending' : 'rejected', why: w, at: Date.now()};
+        if (!devWhy) health.note(x.from, false);
+        return;
+      }
       mem.put(k, false, why); links.put(k, {ok: false, status: 0}); health.note(x.from, false); x.probe = {ok: false, status: 0, why};
     };
     const fail = (why) => chain.fail(why);
@@ -1739,9 +1801,15 @@
     const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
       // 7.0.2 fix: a pending RD row stays in the chain - its resolve below IS the RD check (a pending verdict is
       // permanent for anything not in the account, since background checks never add)
-      rows: after.filter((x) => (x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent'),
+      // 7.2: a torrent row joins only when this device's engine verified it (torrent.js routeOf)
+      rows: after.filter((x) => ((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')),
       resolve: async (x) => {
         const Rv = G.TNRdv;
+        // 7.2: a P2P-verified torrent row opens on this device's engine (never through RD: that would start an RD download)
+        if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') {
+          const op = await G.TNP2P.open(x).catch(() => ({why: 'engine_error'}));
+          return op && op.url ? Object.assign(srcOf(x), {url: op.url, p2p: true, close: typeof op.close === 'function' ? op.close : null}) : {bad: 'p2p_' + ((op && op.why) || 'engine_error')};
+        }
         if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
           const v = await Rv.resolve(x).catch(() => null);
           if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
@@ -1828,6 +1896,22 @@
       }
       if (v && v.play) { url = v.play; r.rdOk = !v.fallback; } else if (!v && Rv.swapToken) url = Rv.swapToken(url, TN.get('rd_token', ''));
     }
+    // 7.2 (4יב) livecheck fix: the row the viewer pressed, with no Real-Debrid account and torrents enabled on this
+    // device, opens on the device's engine (the notice is asked first if needed); before this it always asked for RD
+    let p2pClose = null;
+    if (r.hash && !url && G.TNTorrent && G.TNTorrent.isTorrent(r) && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) === true) {
+      await TN.load('p2p').catch(() => null);
+      const op = G.TNP2P ? await G.TNP2P.open(r).catch(() => ({why: 'engine_error'})) : {why: 'engine_missing'};
+      if (!op || !op.url) {
+        const why = 'p2p_' + ((op && op.why) || 'engine_error');
+        failRow(r, why);
+        if (alt && (ctx.tries || 0) < 5 && !/^p2p_(p2p_off|p2p_notice|vpn_needed|engine_missing)$/.test(why)) return alt(why);
+        note(t('src_err') + ': ' + t(['src_why', why].join('_')));
+        return;
+      }
+      url = op.url; p2pClose = typeof op.close === 'function' ? op.close : null;
+      perfMark('p2p');
+    }
     if (r.hash && !url) {                         // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
@@ -1859,7 +1943,7 @@
     const p = r.probe || {};
     perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
-      resumeKey: key, poster: q.poster, size: r.size,
+      resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
       probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
@@ -2216,6 +2300,23 @@
     const rdvAsked = new Set();
     let rdvRedraw = 0, rdvCleanHooked = false, rdvPreCtl = null, rdvPreIv = 0;
     const rdvTitle = String((q && (q.imdb || q.title || q.q)) || '') + (q && q.season != null ? ':' + q.season + ':' + q.episode : '');
+    // 7.2 (4יב): torrent rows get a P2P state (pending with its reason; checked only after this device's enable, the
+    // one-time notice and the VPN rule - every check contacts the swarm); a redraw shows the verdicts
+    // every draw: rows that arrived later (slow add-ons, My sources, filters) or a gate that changed are kicked too
+    const p2pAsked = new Set();
+    let p2pRedraw = 0, p2pGate = null;
+    function p2pKick(rows) {
+      const isT = G.TNTorrent && G.TNTorrent.isTorrent ? G.TNTorrent.isTorrent : (r) => !!(r && r.hash && !r.url && !r.rd && r.status !== 'rd');
+      const gNow = G.TNP2P && G.TNP2P.gateNow ? G.TNP2P.gateNow() : '';
+      if (gNow !== p2pGate) { p2pGate = gNow; p2pAsked.clear(); }
+      const tr = rows.filter((r) => isT(r) && !p2pAsked.has(r) && !(r.p2p && (r.p2p.state === 'verified' || r.p2p.state === 'rejected')));
+      if (!tr.length) return;
+      tr.forEach((r) => p2pAsked.add(r));
+      const redraw = () => { if (!p2pRedraw) p2pRedraw = setTimeout(() => { p2pRedraw = 0; if (alive() && last) draw(last); }, 300); };
+      try {
+        Promise.resolve(TN.load('p2p')).then(() => G.TNP2P && G.TNP2P.kick(tr, {q, signal: ctl.signal, onRow: redraw})).then(redraw, () => null);
+      } catch (e) { /* no torrent engine module */ }
+    }
     function rdvKick(rows) {
       if (!rows.length || !TN.get('rd_token', '')) return;
       rows.forEach((r) => rdvAsked.add(r));
@@ -2515,6 +2616,7 @@
       // 7.0.2 (design_rd B5): Real-Debrid verdicts for the first RD rows - account list only, never an add-on /resolve,
       // never a new magnet (TNRdv.verify noAdd). A removed / gone / not-cached verdict marks the row with its reason
       rdvKick(shown.filter((r) => !rdvAsked.has(r)));
+      p2pKick(shown);
       ytKick([].concat(...Object.keys(out.groups || {}).map((g) => out.groups[g])).filter((r) => r && r.yt && !ytAsked.has(r)));
       const ib = (id, ico, label, full, fn) => {
         const b = TN.button('src_ib', '', fn);
@@ -2549,7 +2651,7 @@
       if (done && !shown.length && !q.imdb && !TN.hasTmdbKey()) msg += ' ' + t('src_notmdb');
       const still = !done && shown.length ? out.total - out.done : 0;
       // 6.7.2: "show hidden (N)" with the reasons counted
-      const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || 'src_why_failed') + ' ' + ar.why[w]) : [];
+      const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')) + ' ' + ar.why[w]) : [];
       const less = !ar.hidden && showAll && (filters().onlyGood || ar.cant > 0);
       const ytAll = false, ytBtn = false;          // 6.7.6: YouTube folds like every source (its own "show more")
       // the expanders: in the info line, and once more under a long list (where the extra rows join)

@@ -16,7 +16,7 @@ def key(row):
     row = row or {}
     if row.get('url'):
         return 'u:%s' % row['url']
-    ref = row.get('rd') or {}
+    ref = row.get('rd') or row.get('torrent') or {}       # 7.2: a torrent row has the same key as on web
     if ref.get('hash'):
         return 'h:%s:%s' % (str(ref['hash']).lower(), ref.get('idx'))
     if ref.get('torrent'):
@@ -29,7 +29,24 @@ def key(row):
 def good(row):
     """a row worth trying by itself: nothing against it ("only good links") and its link test did not fail"""
     row = row or {}
+    if row.get('backend') == 'torrent' and ((row.get('p2p') or {}).get('state')) != 'verified':
+        return False            # 7.2: only a P2P-verified torrent is walked into by itself
     return not row.get('notgood') and row.get('probe') not in BAD_PROBE
+
+
+def route(row):
+    """7.2: the route a link-memory entry is about ('p2p' / 'rd' / ''): a P2P failure never marks RD bad"""
+    b = (row or {}).get('backend')
+    return 'p2p' if b == 'torrent' else 'rd' if b == 'rd' else ''
+
+
+def mem_entry(row, ok, why=''):
+    """7.2: what is remembered of one play: {key, route, ok, why}; None when nothing may be remembered
+    (no_browser_peers / engine_missing describe this device, not the link)"""
+    k = key(row)
+    if not k or why in ('no_browser_peers', 'engine_missing'):
+        return None
+    return {'key': k, 'route': route(row), 'ok': bool(ok), 'why': why or ''}
 
 
 def find(rows, row):

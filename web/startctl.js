@@ -49,6 +49,8 @@
   }
   const tgPartDeadline = (bw) => Math.max(1500, loadDeadline(512 * 1024, bw, 0, 0) + 800);
   const engineDeadlines = (bw) => ({ready: 2000, load: loadDeadline(MB, bw, 0, 3000), play: 2000});
+  // 7.2 (4יב): a torrent row on this device's engine: metadata, then the first bytes (slower start, said honestly)
+  const p2pDeadlines = () => ({meta: 8000, firstBytes: 15000});
   // HLS first level: the highest with bitrate <= bw / 4 (6 s fragments, first fragment <= 1.5 s), else 0 (F24)
   function hlsStartLevel(levels, bw) {
     const b = Number(bw) || 0;
@@ -180,6 +182,15 @@
         if (!began || done) { const r = out; out = []; return r; }
         const t = el(), L = link, r0 = cur;
         if (blockAt) { const r = out; out = []; return r; }       // a big Play button: the viewer's time is not ours
+        // 7.2 (4יב): a torrent row (kind 'p2p'): an honest status line; picked by the viewer -> no promotion before the
+        // first bytes deadline (15 s), the miss is stage 'p2p' and never a link failure; auto-chosen -> the usual 3500
+        // switch to a ready non-torrent row
+        if (r0 && r0.kind === 'p2p' && L) {
+          if (L.fbAt < 0) status('pl_st_p2p', [Number(r0.peers) || 0]);
+          if (!r0.picked && L.fbAt < 0 && t >= LAST_SWITCH && t < LAST_SWITCH + (o.tick || 250) && cur === r0 && queue.some((x) => eligible(x) && x.kind !== 'p2p')) promote('p2p_slow', false);
+          if (cur === r0 && L.fbAt < 0 && t >= p2pDeadlines().firstBytes && !missed) { missed = true; push({a: 'miss', stage: 'p2p'}); card = 'stuck'; push({a: card}); }
+          if (cur === r0) { const r = out; out = []; return r; }
+        }
         // Telegram: a FLOOD wait longer than 3 s -> the next non-Telegram row at once (F13)
         if (r0 && r0.kind === 'tg' && tgBlocked() && t <= LAST_SWITCH) promote('flood', false);
         else if (L) {
@@ -237,7 +248,7 @@
     return ctl;
   }
 
-  const api = {make, fbDeadline, loadDeadline, tgPartDeadline, engineDeadlines, hlsStartLevel, usableBw, scoutMode, CHAIN_MAX, LAST_SWITCH};
+  const api = {make, fbDeadline, loadDeadline, tgPartDeadline, engineDeadlines, p2pDeadlines, hlsStartLevel, usableBw, scoutMode, CHAIN_MAX, LAST_SWITCH};
   G.TNStart = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : typeof window !== 'undefined' ? window : globalThis);

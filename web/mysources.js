@@ -332,8 +332,10 @@
     o = o || {};
     const now = o.now || Date.now;
     const t0 = now(), budget = o.budgetMs || LIM.budgetMs;
-    const picks = sample(items, o.sample || LIM.sample);
-    const res = {n: picks.length, valid: 0, broken: 0, unknown: 0, sampled: picks.length, total_est: o.total || items.length, partial: false, byKind: emptyByKind(), validUrls: [], brokenUrls: []};
+    // 7.2 (4יב): magnet links are never probed (a probe would be P2P activity) and never marked broken: counted apart
+    const torrents = items.filter((it) => /^magnet:/i.test(str(it && it.url))).length;
+    const picks = sample(items.filter((it) => !/^magnet:/i.test(str(it && it.url))), o.sample || LIM.sample);
+    const res = {torrents, n: picks.length, valid: 0, broken: 0, unknown: 0, sampled: picks.length, total_est: o.total || items.length, partial: false, byKind: emptyByKind(), validUrls: [], brokenUrls: []};
     const sampleKinds = emptyByKind();
     const stop = () => (o.signal && o.signal.aborted) || (now() - t0 > budget);
     let done = 0;
@@ -485,8 +487,9 @@
         if (ctx.signal && ctx.signal.aborted) break;
         try {
           const j = JSON.parse(await ctx.fetchText(base + '/stream/' + encodeURIComponent(ti.type) + '/' + encodeURIComponent(ti.id) + '.json', ctx));
-          (j.streams || []).filter((s) => s && s.url).slice(0, LIM.streamsPerTitle)
-            .forEach((s) => items.push({name: str(s.title || s.name || ti.name), url: str(s.url), kind: ti.type === 'series' ? 'series' : ti.type === 'movie' ? 'movie' : ti.type === 'tv' ? 'live' : 'other', group: ti.id}));
+          // 7.2 (4יב): an info-hash stream is kept as its magnet (played by RD or this device's torrent engine)
+          (j.streams || []).filter((s) => s && (s.url || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).slice(0, LIM.streamsPerTitle)
+            .forEach((s) => items.push({name: str(s.title || s.name || ti.name), url: s.url ? str(s.url) : magnetOf(s), kind: ti.type === 'series' ? 'series' : ti.type === 'movie' ? 'movie' : ti.type === 'tv' ? 'live' : 'other', group: ti.id}));
         } catch (e) { /* skip */ }
       }
     }
@@ -514,7 +517,7 @@
       return check;
     }
     const r = await checkItems(items, {probe: ctx.probe, total: check.total_est, signal: ctx.signal, now, budgetMs: ctx.budgetMs, conc: ctx.conc, onStep: ctx.onStep});
-    Object.assign(check, {n: r.n, valid: r.valid, broken: r.broken, unknown: r.unknown, sampled: r.sampled, byKind: r.byKind, partial: r.partial});
+    Object.assign(check, {torrents: r.torrents || 0, n: r.n, valid: r.valid, broken: r.broken, unknown: r.unknown, sampled: r.sampled, byKind: r.byKind, partial: r.partial});
     let ageDays = null;
     if (g.newest) ageDays = (now() - g.newest) / 864e5;
     let mbit = null;
@@ -707,15 +710,22 @@
     return (index || []).filter((x) => { const n = str(x.n).toLowerCase(); return words.every((w) => n.indexOf(w) >= 0) && (!want || x.k === want || x.k === 'other' || (want === 'video' && /^(movie|series|video|episode)$/.test(str(x.k)))); }).slice(0, limit || 30);   // 7.0.3 integration: the hub's 'video' category keeps films and series
   }
   // 7.1: index hits -> search rows; a link the check found broken is kept aside as dead (reason 'failed')
+  // 7.2: a Stremio info-hash stream -> magnet (its own trackers kept); the app adds no tracker or source of its own
+  function magnetOf(s) {
+    const tr = ((s && s.sources) || []).map(String).filter((x) => /^tracker:/i.test(x)).map((x) => '&tr=' + encodeURIComponent(x.slice(8)));
+    const dn = s && s.behaviorHints && s.behaviorHints.filename ? '&dn=' + encodeURIComponent(s.behaviorHints.filename) : '';
+    return 'magnet:?xt=urn:btih:' + str(s.infoHash).toLowerCase() + dn + tr.join('');
+  }
   function rowsOf(index, q, content, source) {
     return matchIndex(index, q, content).map((x) => (x.b ? {title: x.n, url: x.u, kind: x.k, source, dead: true, why: ['failed']} : {title: x.n, url: x.u, kind: x.k, source}));
   }
   // 7.1: a Stremio meta + its /stream answer -> playable rows (direct urls only)
   function stremioRows(meta, streams, source, n) {
     const kind = meta.type === 'series' ? 'series' : meta.type === 'tv' || meta.type === 'channel' ? 'live' : 'movie';
-    return (streams || []).filter((s) => s && /^https?:\/\//i.test(str(s.url))).slice(0, n || 3).map((s) => {
+    // 7.2 (4יב): an info-hash stream is kept as its magnet (it used to be dropped silently)
+    return (streams || []).filter((s) => s && (/^(https?:\/\/|magnet:\?)/i.test(str(s.url)) || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).slice(0, n || 3).map((s) => {
       const extra = str(s.title || s.name).split(/[\r\n]/)[0];
-      return {title: str(meta.name) + (extra ? ' - ' + extra : ''), url: str(s.url), kind, source, img: meta.poster || '', id: str(meta.id)};
+      return {title: str(meta.name) + (extra ? ' - ' + extra : ''), url: s.url ? str(s.url) : magnetOf(s), kind, source, img: meta.poster || '', id: str(meta.id)};
     });
   }
   // 7.1: rows -> the visible ones; the dead ones ride along as .dead and are counted in .hidden {n, why}
@@ -728,7 +738,7 @@
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
-  const pure = {staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
+  const pure = {magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
     tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead};
 

@@ -99,6 +99,10 @@ def rate(c, link=0, runtime=0):
     elif c.get('rd_cached') or probe == 'rd':
         works = 22.0
         flags.append('cached')
+    elif c.get('backend') == 'torrent':     # 7.2: debrid-cached > healthy torrent > the rest
+        verified = (c.get('p2p') or {}).get('state') == 'verified'
+        works = 20.0 if verified else 4.0
+        flags.append('p2p' if verified else 'p2p_wait')
     else:
         works = 10.0
         flags.append('untested')
@@ -109,6 +113,8 @@ def rate(c, link=0, runtime=0):
     cap = 100.0
     if 'untested' in flags:
         cap = min(cap, 60.0)
+    if 'p2p_wait' in flags:
+        cap = min(cap, 40.0)
     if c.get('loose') or match < 60:
         cap = min(cap, 45.0)
         flags.append('doubt')
@@ -138,6 +144,10 @@ def safe(c, link=0, runtime=0):
     if (c.get('match') or 85) < 60:
         return False
     probe = c.get('probe') or 'untested'
+    if c.get('backend') == 'torrent':       # 7.2: safe only when verified AND its measured rate is known and enough
+        need = _need(c, runtime)
+        return ((c.get('p2p') or {}).get('state') == 'verified' and bool(need)
+                and (c.get('speed') or 0) >= need * HEADROOM)
     if not (probe == 'ok' or c.get('rd_cached') or probe == 'rd'):
         return False
     need = _need(c, runtime)
@@ -169,7 +179,7 @@ def kind(c):
     return 'tg' if b in ('tg', 'telemedia') else b
 
 
-KIND_NAME = {'tg': 'Telegram', 'rd': 'Real-Debrid', 'stremio': 'Stremio'}
+KIND_NAME = {'tg': 'Telegram', 'rd': 'Real-Debrid', 'stremio': 'Stremio', 'torrent': 'Torrent'}
 
 
 def kinds(rows):

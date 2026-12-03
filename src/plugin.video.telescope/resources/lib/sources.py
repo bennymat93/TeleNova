@@ -10,6 +10,7 @@
     throughput measured against the file's bitrate -> broken / wrong / too-slow links dropped
  7. ranking (match confidence, quality, language preference, measured speed)
 """
+import os
 import re
 import time
 import uuid
@@ -246,7 +247,7 @@ def quality_reasons(c, t, rd_on=True):
         if rx.search(name):
             why.append(w)
             break
-    if (c.get('backend') or '') != 'rd':
+    if (c.get('backend') or '') not in ('rd', 'torrent'):      # 7.2: torrent rows are judged like RD rows
         return why
     m = SEEDS.search(c.get('caption') or '')
     if m and int(m.group(1)) < 3 and not c.get('rd_cached'):
@@ -258,12 +259,21 @@ def quality_reasons(c, t, rd_on=True):
             se = (int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4)))
             if se != (int(t['season']), int(t['episode'])):
                 why.append('episode')
-        elif PACK.search(fname) and ((c.get('rd') or {}).get('idx') is None):
+        elif PACK.search(fname) and ((c.get('rd') or c.get('torrent') or {}).get('idx') is None):
             why.append('pack')
     elif t.get('year'):
         ys = [int(y) for y in YEARS.findall(fname)]
         if ys and not any(abs(y - int(t['year'])) <= 1 for y in ys):
             why.append('year')
+    if c.get('backend') == 'torrent':     # 7.2: needrd / notcached are RD-route reasons; the P2P route has its own
+        from . import torrent
+        p2p = torrent.reasons(c)
+        # 7.2 fix: with Real-Debrid connected the row is played through RD first (router._torrent_route), so a
+        # swarm-health rejection of THIS device (peers / seeds / metadata / engine) does not hide it; a wrong file
+        # (file_mismatch / size_mismatch / pack) is about the link itself and still does
+        if rd_on:
+            p2p = [w for w in p2p if w not in ('no_peers', 'seeds', 'no_metadata', 'engine_error', 'pieces_missing')]
+        return why + p2p
     if not rd_on:
         why.append('needrd')
     elif c.get('rd_cached') is not True and not c.get('url'):
@@ -1609,7 +1619,9 @@ class Finder(object):
         for c in rd:
             c['probe'] = 'rd'                     # 3.3.4: cached at Real-Debrid; checked when played
             c['score'] += 5
-        cands = [c for c in cands if c.get('backend') != 'rd']
+        tor = [c for c in cands if c.get('backend') == 'torrent']
+        tor_t = self._p2p_start(tor, target)      # 7.2 (4יב): the swarm check (after the gate only) beside the tests
+        cands = [c for c in cands if c.get('backend') not in ('rd', 'torrent')]
         head, tail = cands[:n], cands[n:]
         futs = {}
         t0 = time.time()
@@ -1771,13 +1783,27 @@ class Finder(object):
             c['probe'] = 'untested'
         ok += tail
         ok += sorted(rd, key=lambda c: -c['score'])
+        if tor:
+            from . import torrent
+            if tor_t is not None:
+                tor_t.join(torrent.TOTAL_S + 2)
+            for c in tor:
+                c['probe'] = 'torrent'
+                if not c.get('p2p') or torrent.state(c) == 'checking':
+                    c['p2p'] = torrent.pending('p2p_unchecked')
+            # verified (playable now) before pending; rejected ones are hidden WITH their reason, never dropped
+            ok += sorted([c for c in tor if torrent.verified(c)], key=lambda c: -c['score'])
+            ok += sorted([c for c in tor if torrent.state(c) == 'pending'], key=lambda c: -c['score'])
+            hidden += [c for c in tor if torrent.state(c) == 'rejected']
+            checks['torrent'] = len(tor)
         # 7.0.3 (no silent drops): another film / a format that does not play is hidden WITH its reason - counted
         # into the "show hidden (N)" row (job.stats['hidden']), and listed with an orange reason in the unfiltered
         # list ("only good links" off). They used to vanish without a trace.
         if hidden:
             why = dict((job.stats or {}).get('hidden') or {})
             for c in hidden:
-                r = 'mismatch' if c.get('probe') == 'mismatch' else 'badfmt'
+                r = (((c.get('p2p') or {}).get('why') or 'engine_error') if c.get('backend') == 'torrent'
+                     else 'mismatch' if c.get('probe') == 'mismatch' else 'badfmt')
                 c['notgood'] = list(c.get('notgood') or []) + [r]
                 why[r] = why.get(r, 0) + 1
             if not self.s.get('only_good', True) or not ok:     # never "nothing found" over hidden rows
@@ -1793,6 +1819,58 @@ class Finder(object):
         self.log('probe: %(tested)d tested in %(seconds)ss - %(ok)d ok, %(dead)d dead, %(wrong)d wrong file, '
                  '%(mirror)d mirror retries, %(untested)d untested' % checks)
         return ok
+
+    def p2p_env(self):
+        """7.2: (settings, engine or None, vpn True/False/None) of this device. Engines are looked for only when
+        the device enable and the notice are there; the VPN only when it is required."""
+        from . import torrent, torengine
+        cfg = dict((k, self.s.get(k, v)) for k, v in torrent.DEFAULTS.items())
+        if torrent.gate(cfg, 'x', True) is not None:
+            return cfg, None, None
+        try:
+            import xbmc
+            import xbmcaddon
+        except ImportError:
+            return cfg, None, None
+
+        def has(i):
+            return bool(xbmc.getCondVisibility('System.HasAddon(%s)' % i))
+
+        def setting(i, k):
+            return xbmcaddon.Addon(i).getSetting(k)
+        try:                    # the playback marks (router): a check never removes a playing torrent
+            import xbmcvfs
+            torengine.STATE = torengine.STATE or os.path.join(
+                xbmcvfs.translatePath(xbmcaddon.Addon().getAddonInfo('profile')), 'torrent_played.json')
+        except Exception:
+            pass
+        eng = torengine.detect(cfg.get('torrent_engine'), has, setting, cfg.get('torrserver_url') or '')
+        vpn = torengine.vpn_present() if cfg.get('torrent_vpn_required') else None
+        return cfg, eng, vpn
+
+    def _p2p_start(self, tor, target=None):
+        """the P2P check of the torrent rows in a thread (None when there are none). Rows wait 'checking'."""
+        if not tor:
+            return None
+        from . import torrent, torengine
+        for c in tor:
+            c['p2p'] = torrent.pending('checking')
+        want = None
+        if target and target.get('kind') == 'episode':
+            want = {'season': target.get('season'), 'episode': target.get('episode')}
+
+        def run():
+            try:
+                cfg, eng, vpn = self.p2p_env()
+                n = torengine.check_rows(tor, eng, cfg, vpn, want)
+                self.log('p2p: %d torrent row(s), %d checked (%s)' % (len(tor), n, eng.name if eng else 'no engine'))
+            except Exception as e:
+                self.log('p2p check failed: %s' % e)
+                for c in tor:
+                    c['p2p'] = torrent.pending('p2p_unchecked')
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        return t
 
     def _warm_top(self, ok, count=2):
         """6.7.5 (D3): the first MiB of the two best tested Telegram rows goes into the stream cache while the
@@ -2141,6 +2219,7 @@ class Finder(object):
             'he_audio_inside': bool(c.get('he_audio_inside')), 'year': p.get('year'),
             'title': p.get('title') or '',
             'rd': c.get('rd'), 'rd_cached': c.get('rd_cached'),
+            'torrent': c.get('torrent'), 'p2p': c.get('p2p'), 'src': c.get('src') or '',      # 7.2 (4יב)
             'rd_owned': bool(c.get('rd_owned')), 'rd_pre': c.get('rd_pre') or '', 'probe_err': c.get('probe_err') or '',     # 7.0.3
             'he_sub_synced': c.get('he_sub_synced') or '',          # 4.0.5
             'heavy': bool(c.get('heavy')),                          # 5.0: more than this connection carries now

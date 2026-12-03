@@ -33,7 +33,7 @@ ok(/if \(!rdAuto\(r\)\) \{\s*if \(ctx\.auto\) return pick\(q\);\s*const go = TN\
 const playAt = S.indexOf('async function play(r, q, ctx)');
 ok(S.indexOf('if (!rdAuto(r))', playAt) < S.indexOf('Rv.resolve(r)', playAt), 'the confirm comes before any RD call');
 ok(/rdVerified\(r\) && !\(p && p\.ok === true\) \? `<span class="src_bd good src_ver">\u2713/.test(S), 'verified mark');
-ok(/: r\.tier === 'pending' && !p && !r\.testing \? bd\(t\('src_tier_pending'\)\)/.test(S), 'checking only when not verified');
+ok(/: r\.tier === 'pending' && !p && !r\.testing && !\(r\.hash && !r\.url && r\.p2p && !TN\.get\('rd_token', ''\)\) \? bd\(t\('src_tier_pending'\)\)/.test(S), 'checking only when not verified (7.2: not on a torrent row waiting for P2P without RD)');
 ['src_rd_nr_t', 'src_rd_nr', 'src_rd_nr_ok'].forEach((k) => ok(S.split(' ' + k + ": '").length === 4, k + ' in he/en/ru'));
 ok(/\.src_bd\.src_ver\{/.test(fs.readFileSync(path.join(WEB, 'style.css'), 'utf8')), 'mark style');
 

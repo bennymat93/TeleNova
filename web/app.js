@@ -1459,7 +1459,15 @@ function transferBox(grid) {
       else toast(N('core_soon') || tx[0], {kind: 'info'});
     });
   };
-  row1.append(b);
+  // 7.1.3 (owner 03/12): full-width boxes, same outer edges as the tiles above; the sleep-aware tool (V9.0) sits above
+  const sl = document.createElement('button');
+  sl.type = 'button';
+  sl.className = 'tile tile_xfer tile_sleep';
+  sl.setAttribute('data-key', 'm:sleep');
+  const st = ({he: ['מעקב ערנות', 'זיהוי הירדמות בצפייה עם שעון או צמיד'], en: ['Sleep watch', 'Pause when you fall asleep, with a watch or band'], ru: ['Контроль сна', 'Пауза, когда вы уснули, по часам или браслету']})[cfg.lang] || ['Sleep watch', ''];
+  sl.innerHTML = `<span class="ic">${icon('eye')}</span><b>${esc(st[0])}</b><small>${esc(st[1])}</small>`;
+  sl.onclick = () => { if (window.TNSleep && typeof window.TNSleep.open === 'function') window.TNSleep.open(); else toast(({he: 'הכלי בבנייה – מגיע בגרסה V9.0', en: 'Being built - coming in V9.0', ru: 'В разработке - появится в V9.0'})[cfg.lang] || 'V9.0', {kind: 'info'}); };
+  row1.append(sl, b);
   // width = one tile; centre = the middle of the last row of tiles (--xfer-x, from the row's start edge)
   const fit = () => {
     const ts = Array.from(grid.querySelectorAll('.tile')), t = ts[0];
@@ -1994,7 +2002,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-7.1.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-7.1.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2601,7 +2609,8 @@ const MODULES = {
   // of '<module>.js' is the same load, so a second caller never adds a second <script> tag
   startctl: {pages: [], kinds: []}, transfer: {pages: [], kinds: []}, users_ui: {pages: [], kinds: []},
   aicache: {pages: [], kinds: []}, tmlib: {pages: [], kinds: []}, audiofetch: {pages: [], kinds: []}, subengine: {pages: [], kinds: []},
-  rdv: {pages: [], kinds: []},                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
+  rdv: {pages: [], kinds: []},
+  p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
 };

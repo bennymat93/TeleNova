@@ -1,0 +1,188 @@
+/* TeleNova web - torrent rows from the owner's OWN sources (design 4יב). Pure core, no DOM, no network of its own.
+// The app adds NO torrent source or indexer: this file only decides what to do with infoHash / magnet rows that the
+// owner's Stremio add-ons and My sources entries already return.
+//
+// PUBLIC API (self.TNTorrent, module.exports under Node)
+//   parseMagnet(u) -> {hash, dn, tr[]} | null          hex (40) or base32 (32) btih, dn, tr
+//   gate(dev) -> '' | reason                            p2p_off, p2p_notice, vpn_needed, engine_missing
+//   pending(rows, dev)                                  every torrent row without a p2p state gets {state:'pending', why}
+//   verdict(meta, row, q) -> p2p                        verified / rejected with the reason (never silent)
+//   checkTop(rows, eng, dev, o) -> Promise              at most CHECK_TOP rows, MAX_SWARMS at once, behind the gate
+//   routeOf(row, dev) -> 'rd' | 'p2p' | ''              autoOk / chain use it; rankStatus(row) -> STATUS_RANK key
+//   split(rows) -> {shown, hidden}                      rows in == shown + hidden (never a silent drop)
+//   remember(why) -> bool                               device reasons are never stored in link memory
+//   torrentioMigrate(get) -> bool                       the first-run value of rd_torrentio_on (see below)
+//   torrServer({url, fetch, https}) -> engine adapter   {usable, why, detect, check, open, setLimits}
+//   validServerUrl(u, https) -> '' | reason
+// ENGINE ADAPTER: {name, detect() -> bool, check(row, signal) -> meta, open(row) -> {url, close()}, setLimits(s)}
+//   meta = {files: [{name, size}], peers, seeds, pieces: 0..1 share of the first ~3 min available, rate (bytes/s)}
+*/
+(function (G) {
+  'use strict';
+  const MIN_PEERS = 3, CHECK_TOP = 3, MAX_SWARMS = 3, META_MS = 10000, ALL_MS = 15000, SIZE_TOL = 0.03;
+  // per device, never synced (twins.js LOCAL): the keys and their defaults
+  const DEFAULTS = Object.freeze({torrent_p2p: false, torrent_engine: 'auto', torrserver_url: '', torrent_up_kbps: 150,
+    torrent_keep: 'delete', torrent_cache_mb: 2048, torrent_vpn_required: false, torrent_notice_ok: 0, torrent_wt: false});
+  const KEYS = Object.freeze(Object.keys(DEFAULTS));
+  const PENDING = Object.freeze(['p2p_off', 'p2p_notice', 'vpn_needed', 'engine_missing', 'checking', 'p2p_unchecked']);
+  const REJECT = Object.freeze(['no_metadata', 'no_peers', 'seeds', 'file_mismatch', 'size_mismatch', 'pack', 'pieces_missing', 'no_browser_peers', 'engine_error']);
+  const DEVICE_WHY = Object.freeze(['no_browser_peers', 'engine_missing', 'p2p_off', 'p2p_notice', 'vpn_needed', 'checking', 'p2p_unchecked', 'engine_error']);
+
+  const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  function b32hex(s) {
+    let bits = '', out = '';
+    for (const c of String(s).toUpperCase()) { const v = B32.indexOf(c); if (v < 0) return ''; bits += ('0000' + v.toString(2)).slice(-5); }
+    for (let i = 0; i + 4 <= bits.length; i += 4) out += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    return out.length === 40 ? out : '';
+  }
+  function parseMagnet(u) {
+    const s = String(u || '');
+    if (!/^magnet:\?/i.test(s)) return null;
+    let hash = '', dn = '';
+    const tr = [];
+    for (const part of s.slice(8).split('&')) {
+      const i = part.indexOf('='); if (i < 0) continue;
+      const k = part.slice(0, i).toLowerCase();
+      let v = part.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { /* raw */ }
+      if (k === 'xt' && !hash) { const m = /^urn:btih:([a-z0-9]+)$/i.exec(v); if (m) hash = m[1].length === 40 && /^[0-9a-f]+$/i.test(m[1]) ? m[1].toLowerCase() : m[1].length === 32 ? b32hex(m[1]) : ''; }
+      else if (k === 'dn') dn = v;
+      else if (k === 'tr' && /^(udp|https?|wss?):\/\//i.test(v)) tr.push(v);
+    }
+    return hash ? {hash, dn, tr} : null;
+  }
+  // a Stremio stream's `sources` (["tracker:udp://...", "dht:<hash>"]) -> tracker urls
+  const trackersOf = (s) => ((s && s.sources) || []).map((x) => String(x)).filter((x) => /^tracker:/i.test(x)).map((x) => x.slice(8));
+
+  // dev = {on, noticeAt, vpnRequired, vpn: true|false|null, engine: adapter|null}
+  function gate(dev) {
+    const d = dev || {};
+    if (!d.on) return 'p2p_off';
+    if (!d.noticeAt) return 'p2p_notice';
+    if (d.vpnRequired && d.vpn !== true) return 'vpn_needed';
+    if (!d.engine) return 'engine_missing';
+    return '';
+  }
+  // a Torrentio row (rd.js hash mode: rd / status 'rd') is the app's own indexer, not the owner's source: never P2P
+  const isTorrent = (r) => !!(r && r.hash && !r.url && !r.rd && r.status !== 'rd' && r.origin !== 'torrentio');
+  function pending(rows, dev) {
+    const why = gate(dev);
+    for (const r of rows || []) if (isTorrent(r) && !(r.p2p && r.p2p.state !== 'pending')) r.p2p = {state: 'pending', why: why || 'p2p_unchecked', at: Date.now()};
+    return rows;
+  }
+  const SXE = /\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b/i;
+  function pickFile(meta, row, q) {
+    const files = (meta && meta.files) || [];
+    if (row.fileIdx >= 0 && files[row.fileIdx]) return {f: files[row.fileIdx], i: row.fileIdx};
+    if (row.file) { const i = files.findIndex((f) => f.name === row.file || String(f.name).split('/').pop() === row.file); if (i >= 0) return {f: files[i], i}; }
+    const vids = files.map((f, i) => ({f, i})).filter((x) => /\.(mkv|mp4|m4v|avi|ts|webm|mov)$/i.test(x.f.name));
+    if (q && q.season != null && q.episode != null) {
+      const hit = vids.filter((x) => { const m = SXE.exec(x.f.name); return m && +(m[1] || m[3]) === +q.season && +(m[2] || m[4]) === +q.episode; });
+      return hit.length ? hit[0] : vids.length > 1 ? {pack: true} : vids[0] || null;
+    }
+    return vids.sort((a, b) => b.f.size - a.f.size)[0] || null;
+  }
+  function verdict(meta, row, q) {
+    const at = Date.now(), out = (state, why, x) => Object.assign({state, why, at}, x || {});
+    if (!meta || meta.error === 'timeout' || !meta.files) return out('rejected', meta && meta.error && meta.error !== 'timeout' ? meta.error : 'no_metadata');
+    const peers = meta.peers | 0, seeds = meta.seeds | 0, base = {peers, seeds, eng: meta.eng || ''};
+    if (meta.browserPeers === 0) return out('rejected', 'no_browser_peers', base);
+    if (!peers && !seeds) return out('rejected', 'no_peers', base);
+    if (Math.max(seeds, peers) < MIN_PEERS) return out('rejected', 'seeds', base);
+    const p = pickFile(meta, row, q);
+    if (!p) return out('rejected', 'file_mismatch', base);
+    if (p.pack) return out('rejected', 'pack', base);
+    if (q && q.season != null && q.episode != null) { const m = SXE.exec(p.f.name); if (m && (+(m[1] || m[3]) !== +q.season || +(m[2] || m[4]) !== +q.episode)) return out('rejected', 'file_mismatch', base); }
+    if (row.size > 0 && p.f.size > 0 && Math.abs(p.f.size - row.size) / row.size > SIZE_TOL) return out('rejected', 'size_mismatch', Object.assign(base, {size: p.f.size}));
+    if (meta.pieces != null && meta.pieces < 1) return out('rejected', 'pieces_missing', base);
+    return out('verified', 'ok', Object.assign(base, {file: p.f.name, fileIdx: p.i, size: p.f.size, rate: meta.rate || 0}));
+  }
+  const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => res({error: 'timeout'}), ms); Promise.resolve(p).then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); res({error: (e && e.code) || 'engine_error'}); }); });
+  // every call of eng.check contacts the swarm (IP exposed): only behind the gate, at most CHECK_TOP rows, MAX_SWARMS at once
+  async function checkTop(rows, eng, dev, o) {
+    const opt = o || {};
+    const list = (rows || []).filter(isTorrent);
+    pending(list, Object.assign({}, dev, {engine: eng}));
+    if (gate(Object.assign({}, dev, {engine: eng}))) return list;
+    const top = list.filter((r) => !(r.p2p && (r.p2p.state === 'verified' || r.p2p.state === 'rejected'))).slice(0, opt.top || CHECK_TOP);
+    top.forEach((r) => { r.p2p = {state: 'pending', why: 'checking', at: Date.now()}; });
+    let next = 0;
+    const lane = async () => {
+      while (next < top.length) {
+        const r = top[next++];
+        if (dev.onActivity) dev.onActivity('check', r);
+        const meta = await withTimeout(eng.check(r, opt.signal), Math.min(opt.metaMs || META_MS, opt.allMs || ALL_MS));
+        r.p2p = verdict(meta, r, opt.q);
+        if (opt.onRow) opt.onRow(r);
+      }
+    };
+    await Promise.all(Array.from({length: Math.min(MAX_SWARMS, top.length)}, lane));
+    list.forEach((r) => { if (r.p2p && r.p2p.why === 'checking') r.p2p = {state: 'pending', why: 'p2p_unchecked', at: Date.now()}; });
+    return list;
+  }
+  // which route can play this row automatically on this device
+  function routeOf(row, dev) {
+    if (!row) return '';
+    if (row.url && (row.status === 'cached' || row.rdOk || row.verified)) return 'rd';
+    if (isTorrent(row) && row.p2p && row.p2p.state === 'verified' && !gate(dev || {on: true, noticeAt: 1, engine: {}})) return 'p2p';
+    return '';
+  }
+  // the STATUS_RANK key: a verified torrent plays as 'p2p' (cached > direct > p2p > rd > external > torrent > rejected)
+  function rankStatus(row) {
+    if (!isTorrent(row) || !row.p2p) return row && row.status;
+    return row.p2p.state === 'verified' ? 'p2p' : row.p2p.state === 'rejected' ? 'torrent_bad' : row.status;
+  }
+  function split(rows) {
+    const shown = [], hidden = [];
+    for (const r of rows || []) (r && r.p2p && r.p2p.state === 'rejected' && !r.url ? hidden : shown).push(r);
+    return {shown, hidden};
+  }
+  const remember = (why) => DEVICE_WHY.indexOf(why) < 0;
+  // rd_torrentio_on, first run of 7.2 on this browser. The web never had an off switch: every browser with an RD token
+  // has been showing Torrentio rows. So: token present now -> ON (nothing the owner relies on disappears); no token ->
+  // OFF (new installs: the app adds no source of its own). An explicit earlier value always wins.
+  function torrentioMigrate(get) {
+    const cur = get('rd_torrentio_on', null);
+    if (cur === true || cur === false) return cur;
+    return !!String(get('rd_token', '') || '').trim();
+  }
+  // ---------------------------------------------------------------- TorrServer (the owner's own, by url)
+  const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i;
+  function validServerUrl(u, https) {
+    let x; try { x = new URL(String(u || '').trim()); } catch (e) { return 'bad_url'; }
+    if (!/^https?:$/.test(x.protocol) || !x.hostname) return 'bad_url';
+    if (https && x.protocol === 'http:' && !LOCAL.test(x.hostname)) return 'mixed_content';   // an https page can reach only http://localhost
+    return '';
+  }
+  // TorrServer MatriX API (POST /torrents {action}, GET /stream): paths from its docs, not verified against a live server
+  function torrServer(o) {
+    const why = validServerUrl(o.url, o.https);
+    const base = String(o.url || '').trim().replace(/\/+$/, '');
+    const f = o.fetch;
+    const post = async (path, body, signal) => { const r = await f(base + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal}); if (!r.ok) throw Object.assign(new Error('http'), {code: 'engine_error'}); return r.json(); };
+    const added = {};
+    return {
+      name: 'torrserver', usable: !why, why,
+      async detect() { if (why) return false; try { const r = await f(base + '/echo', {}); return !!r.ok; } catch (e) { return false; } },
+      async check(row, signal) {
+        const link = row.magnet || ('magnet:?xt=urn:btih:' + row.hash + (row.trackers || []).map((t) => '&tr=' + encodeURIComponent(t)).join(''));
+        const t = await post('/torrents', {action: 'add', link, save_to_db: false}, signal);
+        added[row.hash] = 1;
+        const files = ((t && t.file_stats) || []).map((x) => ({name: String(x.path || ''), size: +x.length || 0}));
+        const st = await post('/torrents', {action: 'get', hash: row.hash}, signal).catch(() => t);
+        const out = {files: files.length ? files : null, peers: +(st && (st.active_peers || st.total_peers)) || 0, seeds: +(st && st.connected_seeders) || 0, eng: 'torrserver'};
+        if (!o.keep) post('/torrents', {action: 'drop', hash: row.hash}).catch(() => {});   // drop the swarm right after the check
+        return out;
+      },
+      open(row) {
+        const idx = (row.p2p && row.p2p.fileIdx >= 0 ? row.p2p.fileIdx : row.fileIdx >= 0 ? row.fileIdx : 0) + 1;   // TorrServer counts files from 1
+        const name = encodeURIComponent(String((row.p2p && row.p2p.file) || row.file || 'video').split('/').pop());
+        return {url: base + '/stream/' + name + '?link=' + row.hash + '&index=' + idx + '&play', close: () => (o.keepAfter ? null : post('/torrents', {action: 'rem', hash: row.hash}).catch(() => {}))};
+      },
+      setLimits(s) { return post('/settings', {action: 'set', sets: {UploadRateLimit: s.torrent_up_kbps | 0, CacheSize: (s.torrent_cache_mb | 0) * 1048576}}).catch(() => null); },
+    };
+  }
+  const api = {MIN_PEERS, CHECK_TOP, MAX_SWARMS, META_MS, ALL_MS, DEFAULTS, KEYS, PENDING, REJECT, DEVICE_WHY, parseMagnet, trackersOf, gate, pending,
+    verdict, checkTop, routeOf, rankStatus, split, remember, torrentioMigrate, validServerUrl, torrServer, isTorrent};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else G.TNTorrent = api;
+})(typeof self !== 'undefined' ? self : this);
