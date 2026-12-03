@@ -69,4 +69,18 @@ dfl = open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
 check("to == 'chapter'" in dfl and 'ChapterOrBigStepForward' in dfl, 'skip_now keeps the chapter fallback')
 
 print('\n%d failed' % len(bad) if bad else '\nall ok')
+def t_introdb_layer():
+
+    assert SK.from_introdb({'intro': {'start': 30, 'end': 120}}) == {'intro': [30.0, 120.0]}
+    assert SK.from_introdb({'data': {'intro': [{'start_ms': 5000, 'end_ms': 95000}]}}) == {'intro': [5.0, 95.0]}
+    assert SK.from_introdb({'intro': {'start': 0, 'end': 5}}) == {}          # too short
+    assert SK.fetch_introdb('1', 1, 2, lambda u: {'recap': [0, 40]}) == {'recap': [0.0, 40.0]}
+    assert SK.fetch_introdb('1', 1, 2, lambda u: 1 / 0) == {}
+    assert SK.fetch_introdb('', 1, 2, lambda u: {}) == {}
+
+
+t_introdb_layer()
+print('t_introdb_layer OK')
+
 sys.exit(1 if bad else 0)
+

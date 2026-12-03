@@ -1204,6 +1204,7 @@ class Player(xbmc.Player):
         threading.Thread(target=zero_state, daemon=True).start()
         threading.Thread(target=self.ab_loop, args=(gen,), daemon=True).start()
         threading.Thread(target=self.skip_loop, args=(gen,), daemon=True).start()     # 4יג
+        threading.Thread(target=self.sleep_loop, args=(gen,), daemon=True).start()    # V9.0 4יד
 
         def again():
             # on playlist auto-advance (next episode) Kodi applies the item's saved subtitle state a moment
@@ -1219,6 +1220,15 @@ class Player(xbmc.Player):
                 except RuntimeError:
                     return
         threading.Thread(target=again, daemon=True).start()
+
+    def sleep_loop(self, gen):
+        """V9.0 (4יד): "Fell asleep" receiver - polls the hub's mailbox only while this video plays and the feature
+        is on; "Still watching?" prompt before any pause (sleepkodi.py / sleepwatch.py)"""
+        try:
+            from resources.lib import sleepkodi
+            sleepkodi.run(self, lambda: gen == self.gen)
+        except Exception as e:
+            log('sleep loop: %s' % e, xbmc.LOGWARNING)
 
     def skip_loop(self, gen):
         """4יג: Skip intro / recap / credits / Next episode. Chapters of the file (Player.ChapterName) or the times
@@ -1242,6 +1252,23 @@ class Player(xbmc.Player):
         except Exception:
             pass
         seg = SK.segments([], dur, db, tmdb, season)
+        # 9.0: community database (TheIntroDB) fills what neither chapters nor learned skips cover; background thread
+        ep_no = 0
+        try:
+            ep_no = self.getVideoInfoTag().getEpisode()
+        except (RuntimeError, AttributeError):
+            pass
+        community = {}
+
+        def _cdb():
+            def _get(url):
+                import urllib.request
+                req = urllib.request.Request(url, headers={'User-Agent': 'TeleNova', 'Accept': 'application/json'})
+                return json.loads(urllib.request.urlopen(req, timeout=8).read().decode('utf-8'))
+            community.update(SK.fetch_introdb(tmdb, season, ep_no, _get))
+        if episode and tmdb and season and ep_no:
+            import threading
+            threading.Thread(target=_cdb).start()
         names = {'he': {'intro': 'דלג על הפתיח', 'recap': 'דלג על הסיכום', 'credits': 'דלג לסוף', 'next': 'לפרק הבא'},
                  'en': {'intro': 'Skip intro', 'recap': 'Skip recap', 'credits': 'Skip credits', 'next': 'Next episode'},
                  'ru': {'intro': 'Пропустить заставку', 'recap': 'Пропустить пересказ', 'credits': 'Пропустить титры',
@@ -1266,6 +1293,10 @@ class Player(xbmc.Player):
                 if ck:
                     kind, to = ck, cto
                 else:
+                    if community:                   # community ranges only where the viewer's own data is missing
+                        for ck2, cv in list(community.items()):
+                            seg.setdefault(ck2, cv)
+                        community.clear()
                     kind, to = SK.state(seg, t, has_next=episode)
                 # learning: a forward jump the viewer made by hand (not our button) inside the first minutes
                 skipped = WIN.getProperty('BN.SkipDone')

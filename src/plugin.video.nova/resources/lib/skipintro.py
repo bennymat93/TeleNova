@@ -248,3 +248,61 @@ def merge(mine, theirs):
         if isinstance(v, dict) and (k not in out or int(v.get('ts', 0)) > int(out[k].get('ts', 0))):
             out[k] = v
     return out
+
+
+# ---- 9.0: community intro database layer (TheIntroDB, by TMDB id + season + episode) ----
+INTRODB_URL = 'https://api.theintrodb.org/v2/media?tmdb_id=%s&season=%s&episode=%s'
+
+
+def _pair(v):
+    """[a, b] from {'start':a,'end':b} / {'start_ms':..} / [a, b]; None when not a valid range"""
+    try:
+        if isinstance(v, dict):
+            a = v.get('start', v.get('start_sec'))
+            b = v.get('end', v.get('end_sec'))
+            if a is None and v.get('start_ms') is not None:
+                a, b = v.get('start_ms') / 1000.0, (v.get('end_ms') or 0) / 1000.0
+        elif isinstance(v, (list, tuple)) and len(v) == 2:
+            a, b = v
+        else:
+            return None
+        a, b = float(a), float(b)
+    except (TypeError, ValueError):
+        return None
+    return [a, b] if 0 <= a < b else None
+
+
+def from_introdb(data, duration=0):
+    """tolerant parser of a TheIntroDB answer -> {kind: [a, b]} (only ranges of plausible length)"""
+    out = {}
+    if isinstance(data, list):
+        data = data[0] if data and isinstance(data[0], dict) else {}
+    if not isinstance(data, dict):
+        return out
+    if isinstance(data.get('data'), (dict, list)):
+        return from_introdb(data['data'], duration)
+    for k, names in (('intro', ('intro', 'opening')), ('recap', ('recap',)), ('credits', ('credits', 'outro'))):
+        for n in names:
+            v = data.get(n)
+            if isinstance(v, list) and v and isinstance(v[0], (dict, list)) and not isinstance(v[0], (int, float)):
+                v = v[0]
+            p = _pair(v)
+            if not p:
+                continue
+            if k != 'credits' and not (MIN_LEN <= p[1] - p[0] <= MAX_LEN):
+                continue
+            if k == 'credits' and duration and p[1] > duration + 5:
+                continue
+            out[k] = p
+            break
+    return out
+
+
+def fetch_introdb(tmdb, season, episode, get):
+    """get(url) -> parsed JSON or None (injected so tests need no network). {} on any failure."""
+    if not tmdb or not season or not episode:
+        return {}
+    try:
+        return from_introdb(get(INTRODB_URL % (tmdb, int(season), int(episode))))
+    except Exception:
+        return {}

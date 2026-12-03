@@ -19,7 +19,9 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
                  'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
-                 'startctl.js', 'skipintro.js',
+                 'startctl.js', 'skipintro.js', 'introfp.js',
+                 // V9.0 (4יד): sleep watch (player.js loads sleep.js when the feature is on; sleepcore.js = the shared pure detector)
+                 'sleep.js', 'sleepcore.js',
                  // V8: themes, help, icon B, 3D icons
                  'theme.js', 'themes/nova.css', 'themes/aurora.css', 'themes/neon.css', 'themes/velvet.css', 'themes/frost.css', 'themes/tiles.css', 'themes/ocean.css',
                  'favicon.ico', 'favicon.svg', 'icons/apple-touch-icon.png', 'icons/icon-32.png', 'icons/icons3d.js', 'icons3d.svg',

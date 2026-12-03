@@ -37,7 +37,7 @@
   const TOPIC_IDS = ['home', 'install', 'devices', 'themes', 'help',
     'search', 'aisearch', 'aisearch.image', 'aisearch.actor', 'aisearch.describe', 'aisearch.social',
     'title', 'links', 'links.status', 'realdebrid', 'torrents', 'player', 'player.toolbar', 'player.keys', 'player.skipintro',
-    'subs', 'subs.ai', 'subs.language', 'subs.sync', 'continue',
+    'subs', 'subs.ai', 'subs.language', 'subs.sync', 'continue', 'sleep',
     'livetv', 'radio', 'telegram', 'youtube', 'mysources', 'mysources.score',
     'accounts', 'transfer', 'sync', 'users', 'backup', 'settings', 'status', 'lists',
     'kodi', 'troubleshooting', 'privacy'];

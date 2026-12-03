@@ -1469,7 +1469,7 @@ function transferBox(grid) {
   sl.setAttribute('data-key', 'm:sleep');
   const st = ({he: ['מעקב ערנות', 'זיהוי הירדמות בצפייה עם שעון או צמיד'], en: ['Sleep watch', 'Pause when you fall asleep, with a watch or band'], ru: ['Контроль сна', 'Пауза, когда вы уснули, по часам или браслету']})[cfg.lang] || ['Sleep watch', ''];
   sl.innerHTML = `<span class="ic">${icon('eye')}</span><b>${esc(st[0])}</b><small>${esc(st[1])}</small>`;
-  sl.onclick = () => { if (window.TNSleep && typeof window.TNSleep.open === 'function') window.TNSleep.open(); else toast(({he: 'הכלי בבנייה – מגיע בגרסה V9.0', en: 'Being built - coming in V9.0', ru: 'В разработке - появится в V9.0'})[cfg.lang] || 'V9.0', {kind: 'info'}); };
+  sl.onclick = () => go('#/sleep');                // V9.0 (4יד): web/sleep.js draws #/sleep (TNSleep.open() goes there too)
   row1.append(sl, b);
   // width = one tile; centre = the middle of the last row of tiles (--xfer-x, from the row's start edge)
   const fit = () => {
@@ -2005,7 +2005,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-8.0.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.0.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2787,6 +2787,7 @@ const MODULES = {
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;

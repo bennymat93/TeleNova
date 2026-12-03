@@ -123,6 +123,7 @@ Router action (in `default.py` `router`): `'help_topic': lambda: helpv8.show(p.g
 | OSD buttons (subtitles, AI, audio, links) | `player.toolbar` |
 | keys (keymap notes) | `player.keys` |
 | skip intro button / settings | `player.skipintro` |
+| Sleep category / "Fell asleep" folder (sleepkodi.py) | `sleep` |
 | subtitles menu | `subs` |
 | AI subtitles dialog (`aistatus.py` `menu_row`, `show_key`) | `subs.ai` |
 | subtitle language dialog | `subs.language` |

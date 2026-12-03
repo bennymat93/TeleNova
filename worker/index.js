@@ -188,6 +188,10 @@ export async function handle(request, env) {
     if (request.method === 'DELETE') { await env.DROP.delete('l:' + m[1]); return new Response(null, {status: 204, headers: h}); }
     return fail(405, 'method', origin, okOrigins);
   }
+  // V9.0 (4יד) sleep watch (web/sleep.js): a sensor hub (phone / iPad / PC next to the watch) leaves its latest STATE
+  // for the player here. PUT / GET / DELETE /sleep/<32 hex>; 10 minutes; only whitelisted state fields are kept, so
+  // heart-rate values can never be stored even if a client sent them. GET adds age_s (seconds since the PUT).
+  if (url.pathname.startsWith('/sleep/')) return sleepRoute(request, env, url, origin, okOrigins);
   // 7.1 Transfer & Sync: the rendezvous of two devices (web/transfer.js). Only opaque bytes pass; see XferHub below.
   if (url.pathname === '/xfer' || url.pathname.startsWith('/xfer/')) return xferRoute(request, env, url, origin, okOrigins);
   const target = allowed(request.headers.get('x-tn-target') || '', env);
@@ -513,3 +517,42 @@ async function arelay(request, env, url, origin, okOrigins) {
 }
 
 export default {fetch: (request, env) => handle(request, env)};
+
+// V9.0 (4יד): the sleep-watch mailbox (states only - see handle())
+export const SLEEP_STATES = ['NO_DATA', 'AWAKE', 'DROWSY', 'PROBABLY', 'DETECTED'];
+export function sleepClean(o) {
+  if (!o || typeof o !== 'object' || o.v !== 1 || !SLEEP_STATES.includes(o.state)) return null;
+  const n = (x, lo, hi) => (typeof x === 'number' && isFinite(x) && x >= lo && x <= hi ? Math.round(x) : null);
+  return {v: 1, seq: n(o.seq, 0, 1e9), state: o.state, conf: typeof o.conf === 'number' && o.conf >= 0 && o.conf <= 1 ? Math.round(o.conf * 100) / 100 : 0,
+    tier: o.tier === 'B' ? 'B' : 'C', onset_age_s: n(o.onset_age_s, 0, 86400), detect_age_s: n(o.detect_age_s, 0, 86400)};
+}
+async function sleepRoute(request, env, url, origin, okOrigins) {
+  const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
+  h.set('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
+  const m = /^\/sleep\/([0-9a-f]{32})$/.exec(url.pathname);
+  if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
+  if (!m) return fail(400, 'channel', origin, okOrigins);
+  const k = 's:' + m[1];
+  if (request.method === 'PUT') {
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > 512) return fail(413, 'size', origin, okOrigins);
+    let o = null;
+    try { o = sleepClean(JSON.parse(new TextDecoder().decode(buf))); } catch (e) { o = null; }
+    if (!o) return fail(400, 'state', origin, okOrigins);
+    o.at = Date.now();
+    await env.DROP.put(k, JSON.stringify(o), {expirationTtl: 600});
+    return new Response(null, {status: 204, headers: h});
+  }
+  if (request.method === 'GET') {
+    const s = await env.DROP.get(k);
+    if (!s) return new Response(null, {status: 204, headers: h});
+    let o;
+    try { o = JSON.parse(s); } catch (e) { return new Response(null, {status: 204, headers: h}); }
+    o.age_s = Math.max(0, Math.round((Date.now() - (o.at || 0)) / 1000));
+    delete o.at;
+    h.set('content-type', 'application/json');
+    return new Response(JSON.stringify(o), {headers: h});
+  }
+  if (request.method === 'DELETE') { await env.DROP.delete(k); return new Response(null, {status: 204, headers: h}); }
+  return fail(405, 'method', origin, okOrigins);
+}

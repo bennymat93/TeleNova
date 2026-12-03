@@ -1391,7 +1391,10 @@
     });
   }
   async function iaRows(q) {
-    const docs = await TN.archive({q: q.original || q.title, rows: 8});
+    // V9 (4ב4): Asian titles - the original (Hangul / Han / kana) is rarely in indexes: English / romanized title first
+    const nonLatin = /[Ѐ-ӿ֐-׿぀-ヿ㐀-鿿가-힯]/;
+    const qt = q.title && !nonLatin.test(q.title) ? q.title : (q.original && !nonLatin.test(q.original) ? q.original : q.title || q.original);
+    const docs = await TN.archive({q: qt, rows: 8});
     const y = parseInt(q.year, 10);
     // 7.0.3 (design_linkfilter rule 1, N5): an item outside the year range is a row with the reason 'year', not dropped
     return docs.map((d) => {

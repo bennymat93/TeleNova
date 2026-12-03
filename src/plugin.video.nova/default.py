@@ -35,6 +35,33 @@ accounts, iptv, radio, backup, libraries, providers, status, sysupdate = [
 HANDLE = int(sys.argv[1])
 
 
+def _sleepk():                                  # V9.0 4יד: "Fell asleep" (lazy)
+    from resources.lib import sleepkodi
+    return sleepkodi
+
+
+_SLEEP_MARKS = []
+
+
+def _sleep_mark(key):
+    """'☾ ' before a history row that carries a live "fell asleep" mark (the file is read once per listing)"""
+    if not _SLEEP_MARKS:
+        try:
+            from resources.lib import sleepwatch
+            _SLEEP_MARKS.append(set((r.get('content') or {}).get('key') for r in sleepwatch.marks(load('sleep.json', {}))))
+        except Exception:
+            _SLEEP_MARKS.append(set())
+    return u'☾ ' if key and key in _SLEEP_MARKS[0] else ''
+
+
+def _sleep_has():
+    try:
+        from resources.lib.common import ADDON as _A
+        return bool(_A.getSetting('sleep_on') == 'true' or _A.getSetting('sleep_link') or load('sleep.json', {}).get('rows'))
+    except Exception:
+        return False
+
+
 def _ais():                                     # 7.0.3 A: AI search (lazy)
     from resources.lib import aisearch
     return aisearch
@@ -206,6 +233,8 @@ def root():
         folder(providers.s('tg_menu'), 'plugin://plugin.video.telescope/',
                'special://home/addons/plugin.video.telescope/resources/icon.png', plot=T('d_tg_menu'))
     folder(T('history'), url(a='history'), icon('history'), plot=T('d_history'))
+    if _sleep_has():                            # V9.0 4יד: "Fell asleep" (only once there is a link or a mark)
+        folder(_sleepk().L('title'), url(a='asleep'), icon('history'), plot=_sleepk().L('from_sleep'))
     folder(T('favourites'), url(a='favs'), icon('favourites'), plot=T('d_favourites'))
     folder(_ws().s('w_watchlist'), url(a='watchlist'), icon('favourites'), plot=T('d_watchlist'))   # 6.7.0
     folder(_t(*SRC_TITLE), url(a='src_menu'), icon('libraries'), plot=T('d_src_menu'))
@@ -761,7 +790,7 @@ def history():
     if not items:
         folder(T('empty'), url(a='noop'))
     for h in items[:500]:
-        li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s' % (h['when'], h['label']))
+        li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s%s' % (h['when'], _sleep_mark(h.get('key')), h['label']))
         li.setArt({'thumb': h.get('thumb', ''), 'fanart': h.get('fanart', '')})
         li.getVideoInfoTag().setPlot('%s: %s\n%s' % (T('watched_at'), h['when'], h.get('plot', '')))
         target = h.get('play') or url(a='noop')
@@ -887,6 +916,12 @@ def router(p):
         'episodes': lambda: episodes(p['id'], p['s']),
         'kukhnya': kukhnya,
         'history': history,
+        'asleep': lambda: _sleepk().folder_rows(HANDLE, url),                                  # V9.0 4יד
+        'sleep_stats': lambda: _sleepk().stats(),
+        'sleep_pair': lambda: _sleepk().pair(),
+        'sleep_do': lambda: _sleepk().do(p.get('id', ''), p.get('do', '')),
+        'sleep_wipe': lambda: _sleepk().wipe(),
+        'sleep_settings': lambda: xbmc.executebuiltin('Addon.OpenSettings(plugin.video.nova)'),
         'history_clear': lambda: (_cupdate('history.json', lambda d: [], []), _users().mark(_users()._root(), 'history_cleared'), refresh()),
         'users': lambda: (category(_users().s('title')), _users().menu(HANDLE, url)),                      # 4.1.0
         'pair_send': lambda: __import__('resources.lib.pairui', fromlist=['x']).send(),        # 4.2

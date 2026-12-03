@@ -43,7 +43,8 @@
         "subs.ai",
         "subs.language",
         "subs.sync",
-        "continue"
+        "continue",
+        "sleep"
       ]
     },
     {
@@ -1862,6 +1863,70 @@
         "torrents"
       ],
       "kodi": ""
+    },
+    "sleep": {
+      "title": "Sleep watch",
+      "summary": "With a watch or band that broadcasts live heart rate, the player can notice that you fell asleep, ask 'Still watching?' and only then pause. It is an estimate, not a medical device.",
+      "steps": [
+        "More > Sleep watch > Setup: read and accept the consent (the feature stays off until you do).",
+        "Pick how the watch connects: Bluetooth in this browser, the app, or another device as a sensor hub.",
+        "Pair the watch, check the live reading, and calibrate (sitting, reclining, lying down, after moving).",
+        "The first evenings are learning mode: nothing pauses, the table only shows 'would have paused'."
+      ],
+      "options": [
+        [
+          "Sensitivity",
+          "Conservative (default) waits longer and almost never misfires; Standard reacts sooner."
+        ],
+        [
+          "Action",
+          "Pause, pause and open 'Fell asleep', stop, or mark only."
+        ],
+        [
+          "Resume point",
+          "From the estimated moment you fell asleep (default), with a margin, or from the stop point."
+        ],
+        [
+          "Active hours / naps",
+          "Only at night by default; naps can be allowed."
+        ],
+        [
+          "Sensor hub",
+          "A phone, iPad or computer next to the watch sends only a state (awake / asleep), never heart rate, using a link code."
+        ]
+      ],
+      "tips": [
+        "Apple Watch and Wear OS watches work through apps that broadcast heart rate over standard Bluetooth.",
+        "Answer 'I'm awake' when the prompt appears by mistake - detection becomes stricter for you.",
+        "The Accuracy tab shows how often the prompt was right."
+      ],
+      "limits": [
+        "Nothing pauses without the 'Still watching?' prompt first; any button press cancels it.",
+        "Live TV, radio and audio are never paused by default.",
+        "Fitbit, Oura and other watches that sync late cannot trigger a pause.",
+        "iPhone/iPad browsers have no Bluetooth: use a sensor hub or the app."
+      ],
+      "trouble": [
+        [
+          "It never pauses",
+          "Check the Setup tab: consent, a fresh reading, calibration, active hours, and that learning mode is over."
+        ],
+        [
+          "It asked while I was awake",
+          "Answer 'I'm awake' or mark 'I was awake' in the table; it learns, at most 1 bpm per week."
+        ],
+        [
+          "Kodi does not react",
+          "In Kodi > Sleep, enter the hub's code and make sure the hub screen stays on."
+        ]
+      ],
+      "related": [
+        "player",
+        "player.skipintro",
+        "continue",
+        "privacy"
+      ],
+      "kodi": "Kodi: Settings > Sleep (off by default) and the 'Fell asleep' folder; Kodi listens to a sensor hub by its code."
     }
   }
 }

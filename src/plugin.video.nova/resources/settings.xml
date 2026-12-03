@@ -32,6 +32,26 @@
     <setting id="skip_db" type="text" default="" visible="false"/>
     <setting label="Help (?) - themes and skip intro" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=themes)"/>
   </category>
+  <!-- V9.0 (4יד): "Fell asleep" - ids are the web twins (web settings tab "sleep"); calibration and the log stay on
+       the device and are never settings. Health data never enters Kodi: only the hub's state. -->
+  <category label="Sleep (fell asleep while watching)">
+    <setting id="sleep_on" label="Detect falling asleep during playback (opt-in, needs a linked watch/band hub)" type="bool" default="false"/>
+    <setting label="Link to the watch / sensor hub (code)" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=sleep_pair)"/>
+    <setting id="sleep_link" label="Hub link code" type="text" default=""/>
+    <setting id="sleep_delay" label="Wait after detection (minutes)" type="slider" range="0,1,60" option="int" default="15"/>
+    <setting id="sleep_prompt" label="&quot;Still watching?&quot; prompt time (seconds, always shown)" type="slider" range="30,10,180" option="int" default="90"/>
+    <setting id="sleep_action" label="Then" type="enum" values="Pause|Pause and open Fell asleep|Stop|Mark only" default="0"/>
+    <setting id="sleep_resume" label="Resume from" type="enum" values="Estimated sleep moment - margin|Stop - wait - margin|Stop point" default="0"/>
+    <setting id="sleep_margin" label="Resume margin (minutes)" type="slider" range="0,1,15" option="int" default="5"/>
+    <setting id="sleep_cool" label="After &quot;I am awake&quot;, do not ask again for (minutes)" type="slider" range="10,5,120" option="int" default="30"/>
+    <setting id="sleep_learn" label="Learning mode: only log for the first N sessions" type="slider" range="0,1,7" option="int" default="2"/>
+    <setting id="sleep_from" label="Active from (hour)" type="slider" range="0,1,23" option="int" default="20"/>
+    <setting id="sleep_to" label="Active until (hour)" type="slider" range="0,1,23" option="int" default="6"/>
+    <setting id="sleep_naps" label="Also outside these hours (naps)" type="bool" default="false"/>
+    <setting id="sleep_live" label="Also for live TV" type="bool" default="false"/>
+    <setting id="sleep_saver" label="Start the screensaver after the pause" type="bool" default="true"/>
+    <setting label="Fell asleep - list, accuracy and learning" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=asleep,return)"/>
+  </category>
   <category label="Subtitles">
     <setting id="ai_subs" label="AI Hebrew subtitles when none found" type="bool" default="true"/>
     <setting id="auto_align" label="Sync downloaded subtitles to the speech automatically" type="bool" default="true"/>

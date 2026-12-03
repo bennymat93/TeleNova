@@ -143,12 +143,16 @@ def main():
                      # 7.2 (4יב): torrent rows from the owner's own sources on this device's engine (mock engine / TorrServer)
                      't_torrent',
                      # V8 (4יג): skip intro / recap / next episode
-                     't_skipintro',
+                     't_skipintro', 't_introfp',
                      # V8: themes, help, cross-impact
                      't_theme', 't_help', 't_cross800',
                      # 8.0.1: YouTube x AI text path x resume, themes x player, Asian rows, phone tab bar
-                     't_cross801'):
+                     't_cross801',
+                     # V9.0 (4יד): sleep watch (detector, prompt gate, replay corpus, Worker /sleep mailbox)
+                     't_sleep', 't_sleepcore', 't_cross900'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
+        # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
+        run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

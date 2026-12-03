@@ -56,6 +56,28 @@
     return from >= 0 && from <= 600 && len >= 30 && len <= 180 && (!d || to < d * 0.5);
   }
 
+  // V9: chapters written in a video description (YouTube): lines '0:00 Intro' / '1:02:03 - Opening'; needs >= 2 stamps
+  // starting at 0:00 (YouTube's own rule) -> [{start, title}]
+  function descChapters(text) {
+    const out = [], TS = /[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?/;
+    String(text || '').split(/\r?\n/).forEach((ln) => {
+      const m = ln.match(TS);
+      if (!m) return;
+      const title = ln.replace(m[0], '').replace(/^[\s\-–—:|.]+|[\s\-–—:|]+$/g, '');
+      if (!title || title.length > 120) return;
+      out.push({start: m[1].split(':').map(Number).reduce((x, y) => x * 60 + y, 0), title});
+    });
+    out.sort((x, y) => x.start - y.start);
+    return out.length >= 2 && out[0].start === 0 ? out : [];
+  }
+
+  // V9: outside segments (audio fingerprint across episodes, shared store) -> kept only when sane; conf 0..1
+  function external(list, duration) {
+    const d = Number(duration) || 0;
+    return (list || []).filter((g) => g && g.end > g.start && g.end - g.start >= 5 && (g.kind === 'credits' || g.end - g.start <= 600) && (!d || g.start < d))
+      .map((g) => ({kind: g.kind || 'intro', start: Number(g.start), end: d ? Math.min(Number(g.end), d) : Number(g.end), src: g.src || 'fp', sure: Number(g.conf) >= 0.8, conf: Number(g.conf) || 0}));
+  }
+
   function lkey(series, season) { return series ? String(series) + '|' + (season == null ? '' : String(season)) : ''; }
 
   // learn = {key: {intro: {start, end, n}, at}} - returns a new object (the caller stores it)
@@ -113,7 +135,7 @@
     const btn = doc.createElement('button');
     btn.type = 'button'; btn.className = 'pl-skip'; btn.hidden = true; btn.setAttribute('data-skip', '');
     o.host.appendChild(btn);
-    let fileCh = [];   // 8.0.2: chapters read from the file itself (audiofetch.chapters), added after attach
+    let fileCh = [], extSegs = [];   // extSegs (V9): fingerprint / shared store / description   // 8.0.2: chapters read from the file itself (audiofetch.chapters), added after attach
     let segs = [], shown = null, autoDone = {}, lastT = 0, preT = NaN, dead = false, played = false;   // played: a resume / failover seek before playback is never learned
     // 8.0.1: a chapters track switched on here loads its cues later: rebuild once they arrive
     const lateCues = (tr) => {
@@ -127,8 +149,12 @@
     };
     const rebuild = () => {
       const d = Number(v.duration) || 0;
-      segs = segments((o.chapters || []).concat(fileCh, trackChapters(v, lateCues)), d);
-      if (!segs.some((g) => g.kind === 'intro')) { const l = learned(S.get(LEARN_KEY, {}), o.series, o.season); if (l) segs.push(l); }
+      segs = segments((o.chapters || []).concat(fileCh, descChapters(o.description), trackChapters(v, lateCues)), d);
+      // V9 layers, in order: chapters (file / description) -> outside (fingerprint, shared) -> learned
+      // owner rule 03/12: a button only when the detection is certain - file / description chapters always; fingerprint,
+      // intro DB and learned skips only when marked sure (otherwise no button and no auto-skip)
+      external(extSegs, d).forEach((g) => { if (g.sure && !segs.some((x) => x.kind === g.kind)) segs.push(g); });
+      if (!segs.some((g) => g.kind === 'intro')) { const l = learned(S.get(LEARN_KEY, {}), o.series, o.season); if (l && l.sure) segs.push(l); }
       segs.sort((a, b) => a.start - b.start);
     };
     // 'Next episode' only when there is one (o.canNext); else the credits button seeks past them
@@ -183,12 +209,13 @@
     return {
       tick, rebuild, button: btn, segments: () => segs.slice(),
       // 8.0.2: chapters read from the file (MKV Chapters / MP4 chpl or chapter track) arrive after the start
+      addSegments(list) { if (dead || !Array.isArray(list)) return; extSegs = list.slice(0, 20); rebuild(); },
       addChapters(list) { if (dead || !Array.isArray(list) || !list.length) return; fileCh = list.slice(0, 200); rebuild(); },
       close() { dead = true; v.removeEventListener('timeupdate', tick); v.removeEventListener('seeked', seeking); v.removeEventListener('loadedmetadata', rebuild); v.removeEventListener('emptied', reload); v.removeEventListener('loadstart', reload); try { btn.remove(); } catch (e) { /* gone */ } }
     };
   }
 
-  const api = {classify, segments, isManualSkip, learn, learned, at, label, attach, LEARN_KEY, AUTO_KEY, TXT};
+  const api = {descChapters, external, classify, segments, isManualSkip, learn, learned, at, label, attach, LEARN_KEY, AUTO_KEY, TXT};
   root.TNSkip = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

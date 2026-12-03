@@ -76,7 +76,9 @@ function fake() {
   const x = K.attach({video: f.v, host: f.host, settings: S, lang: 'ru', series: 'tt7', season: 1});
   f.v.currentTime = 62; x.tick(); f.v.currentTime = 150; f.v.fire('seeked');
   ok(cfg.skip_db && cfg.skip_db['tt7|1'], 'kept per series|season');
-  x.rebuild(); f.v.currentTime = 80; x.tick(); eq(f.kids[0].textContent, 'Пропустить заставку', 'learned button (ru)');
+  x.rebuild(); f.v.currentTime = 80; x.tick(); ok(f.kids[0].hidden !== false, 'owner rule: one manual jump -> no button yet');
+  cfg.skip_db = K.learn(cfg.skip_db, 'tt7', 1, 61, 149);
+  x.rebuild(); f.v.currentTime = 81; x.tick(); eq(f.kids[0].textContent, 'Пропустить заставку', 'second consistent jump -> learned button (ru)');
   x.close();
 }
 {

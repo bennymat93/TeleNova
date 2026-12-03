@@ -292,7 +292,7 @@
       pl_kodi_how: 'ב-Kodi: העתיקו את הקישור והדביקו אותו ב"Play URL" של ממשק הדפדפן של Kodi, או שתפו אותו לאפליקציית Kore / Yatse. כותר מהקטלוג ממשיך ב-BN Stream שב-Kodi מאותה נקודה (נקודת ההמשך מסונכרנת).',
       pl_vlc_how: 'אם VLC לא נפתח: העתיקו את הקישור ובחרו ב-VLC "פתח זרם רשת", או פתחו את קובץ רשימת הניגון.',
       pl_tg_open: 'פתח בטלגרם', pl_tg_dl: 'הורד ונגן כאן', pl_reload: 'טען מחדש את הדף', pl_tg_save: 'שמור למכשיר', pl_tg_progress: 'מוריד מטלגרם... %s%', pl_tg_big: 'הקובץ גדול מדי להורדה כאן (%s).',
-      pl_tg_saved: 'הקובץ נשמר. פתחו אותו ב-VLC או ב-Kodi.', pl_tg_login: 'התחברות לטלגרם', pl_subs_inside_no: 'בקובץ יש כנראה כתוביות עברית מובנות, אבל הדפדפן לא יודע להציג כתוביות שבתוך קובץ MKV. בחרו כתוביות מהרשת, או פתחו את הקובץ בנגן אחר (הגדרות ניגון).', pl_speed: 'מהירות', pl_normal: 'רגילה', pl_quality: 'איכות', pl_auto: 'אוטומטי', pl_fit: 'תמונה', pl_fit_contain: 'כל התמונה',
+      pl_tg_saved: 'הקובץ נשמר. פתחו אותו ב-VLC או ב-Kodi.', pl_tg_login: 'התחברות לטלגרם', pl_subs_inside_no: 'בקובץ יש כנראה כתוביות עברית מובנות, אבל הדפדפן לא יודע להציג כתוביות שבתוך קובץ MKV. בחרו כתוביות מהרשת, או פתחו את הקובץ בנגן אחר (הגדרות ניגון).', pl_speed: 'מהירות', pl_normal: 'רגילה', pl_quality: 'איכות', pl_auto: 'אוטומטי', pl_q_by_site: 'יוטיוב בוחר את האיכות לפי מהירות הרשת', pl_fit: 'תמונה', pl_fit_contain: 'כל התמונה',
       pl_fit_cover: 'מילוי המסך', pl_autonext: 'נגן את הפרק הבא אוטומטית', pl_track: 'רצועה %s',
       pl_audio_none: 'הדפדפן לא מציג את רצועות השמע של הקובץ הזה. כדי לבחור שפה פתחו אותו בנגן אחר.', pl_audio_one: 'בקובץ הזה רצועת שמע אחת.',
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
@@ -320,7 +320,7 @@
       pl_kodi_how: 'In Kodi: copy the link and paste it into "Play URL" of Kodi\'s web interface, or share it to the Kore / Yatse app. A title from the catalogue continues in BN Stream on Kodi from the same point (the resume point is synced).',
       pl_vlc_how: 'If VLC does not open: copy the link and choose "Open Network Stream" in VLC, or open the playlist file.',
       pl_tg_open: 'Open in Telegram', pl_tg_dl: 'Download and play here', pl_reload: 'Reload the page', pl_tg_save: 'Save to device', pl_tg_progress: 'Downloading from Telegram... %s%', pl_tg_big: 'The file is too large to download here (%s).',
-      pl_tg_saved: 'The file was saved. Open it in VLC or Kodi.', pl_tg_login: 'Connect Telegram', pl_subs_inside_no: 'This file probably has Hebrew subtitles inside, but a browser cannot show subtitles that are inside an MKV file. Choose subtitles found online, or open the file in another player (playback settings).', pl_speed: 'Speed', pl_normal: 'Normal', pl_quality: 'Quality', pl_auto: 'Automatic', pl_fit: 'Picture', pl_fit_contain: 'Whole picture',
+      pl_tg_saved: 'The file was saved. Open it in VLC or Kodi.', pl_tg_login: 'Connect Telegram', pl_subs_inside_no: 'This file probably has Hebrew subtitles inside, but a browser cannot show subtitles that are inside an MKV file. Choose subtitles found online, or open the file in another player (playback settings).', pl_speed: 'Speed', pl_normal: 'Normal', pl_quality: 'Quality', pl_auto: 'Automatic', pl_q_by_site: 'YouTube picks the quality for your connection', pl_fit: 'Picture', pl_fit_contain: 'Whole picture',
       pl_fit_cover: 'Fill the screen', pl_autonext: 'Play the next episode automatically', pl_track: 'Track %s',
       pl_audio_none: 'This browser does not show the sound tracks of this file. To choose a language, open it in another player.', pl_audio_one: 'This file has one sound track.',
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
@@ -348,7 +348,7 @@
       pl_kodi_how: 'В Kodi: скопируйте ссылку и вставьте её в «Play URL» веб-интерфейса Kodi или отправьте в приложение Kore / Yatse. Фильм из каталога продолжится в BN Stream на Kodi с того же места (точка продолжения синхронизируется).',
       pl_vlc_how: 'Если VLC не открылся: скопируйте ссылку и выберите в VLC «Открыть URL», либо откройте файл плейлиста.',
       pl_tg_open: 'Открыть в Telegram', pl_tg_dl: 'Скачать и смотреть здесь', pl_reload: 'Перезагрузить страницу', pl_tg_save: 'Сохранить на устройство', pl_tg_progress: 'Скачиваем из Telegram... %s%', pl_tg_big: 'Файл слишком большой для скачивания здесь (%s).',
-      pl_tg_saved: 'Файл сохранён. Откройте его в VLC или Kodi.', pl_tg_login: 'Подключить Telegram', pl_subs_inside_no: 'В файле, вероятно, есть встроенные субтитры на иврите, но браузер не умеет показывать субтитры внутри MKV. Выберите субтитры из сети или откройте файл в другом плеере (настройки воспроизведения).', pl_speed: 'Скорость', pl_normal: 'Обычная', pl_quality: 'Качество', pl_auto: 'Авто', pl_fit: 'Изображение', pl_fit_contain: 'Весь кадр',
+      pl_tg_saved: 'Файл сохранён. Откройте его в VLC или Kodi.', pl_tg_login: 'Подключить Telegram', pl_subs_inside_no: 'В файле, вероятно, есть встроенные субтитры на иврите, но браузер не умеет показывать субтитры внутри MKV. Выберите субтитры из сети или откройте файл в другом плеере (настройки воспроизведения).', pl_speed: 'Скорость', pl_normal: 'Обычная', pl_quality: 'Качество', pl_auto: 'Авто', pl_q_by_site: 'YouTube выбирает качество по скорости сети', pl_fit: 'Изображение', pl_fit_contain: 'Весь кадр',
       pl_fit_cover: 'Заполнить экран', pl_autonext: 'Включать следующую серию автоматически', pl_track: 'Дорожка %s',
       pl_audio_none: 'Браузер не показывает звуковые дорожки этого файла. Чтобы выбрать язык, откройте его в другом плеере.', pl_audio_one: 'В этом файле одна звуковая дорожка.',
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
@@ -1930,6 +1930,8 @@
         titles.title = desc.slice(0, 1000);
       }
       s.embedMeta = m;
+      // V9 (4יג): chapters written in the video description (0:00 Intro ...) feed the skip button (YouTube)
+      try { if (s.skip && G.TNSkip && desc) { const dc = G.TNSkip.descChapters(desc); if (dc.length) s.skip.addChapters(dc); } } catch (e) { /* no chapters */ }
     }
     // the video's own captions (when the embedded player gives them) join the subtitle list as "came with the video"
     function embedCaptions() {
@@ -2117,7 +2119,7 @@
       sk().then((K) => {
         if (!K || !alive() || s.skip) return;
         const m = o.meta || {};
-        s.skip = K.attach({video: v, host: root, settings: TN.settings, lang: TN.lang(), series: seriesKey(), season: m.season, chapters: o.chapters || [],
+        s.skip = K.attach({video: v, host: root, settings: TN.settings, lang: TN.lang(), series: seriesKey(), season: m.season, chapters: o.chapters || [], description: (s.embedMeta && s.embedMeta.description) || '',
           onNext: o.next ? () => { if (s.nextReq) goNext(); } : null, canNext: () => !!s.nextReq,
           blocked: () => !!(s.panelOpen && s.panelOpen()), focusOnShow: () => !!tv || (TN.input && TN.input() === 'key')});
         s.cleanup.push(() => { try { s.skip.close(); } catch (e) { /* gone */ } s.skip = null; });
@@ -2135,6 +2137,26 @@
         };
         on(v, 'loadedmetadata', fileChapters);
         fileChapters();
+        // V9 (4יג): audio fingerprint across the episodes of one season (web/introfp.js): the first 6 minutes of this
+        // episode are matched against the episodes watched before -> an intro segment, for any source audiofetch reads
+        let fpUrl = '';
+        const fingerprint = () => {
+          const u = String(s.url || ''), m = o.meta || {}, key = seriesKey();
+          if (!alive() || !s.skip || !u || u === fpUrl || s.embed || o.embed || s.live || !key || m.episode == null) return;
+          fpUrl = u;
+          const sk = s.skip, ctl = typeof AbortController === 'function' ? new AbortController() : null;
+          s.cleanup.push(() => { if (ctl) ctl.abort(); });
+          const ld = (n, g) => G[g] ? Promise.resolve(G[g]) : TN.loadScript ? TN.loadScript(n).then(() => G[g]) : Promise.resolve(null);
+          Promise.all([ld('introfp.js', 'TNIntroFP'), ld('audiofetch.js', 'TNAudioFetch')]).then((L) => {
+            const F = L[0], A = L[1], OC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
+            if (!F || !A || !F.learn || !alive() || s.skip !== sk) return null;
+            let ac = null; try { ac = G.__tnAiCtx || (OC ? new OC(1, 1, 44100) : null); } catch (e) { ac = null; }
+            return F.learn({src: u, mime: s.mime, title: o.title, key: key + ':' + (m.season == null ? 1 : m.season), ep: Number(m.episode), AF: A, ac,
+              get: TN.get, set: TN.put, signal: ctl ? ctl.signal : undefined,
+              onSeg: (list) => { if (alive() && s.skip === sk && s.url === u) { s.fpSeg = list[0]; sk.addSegments(list); } }});
+          }).catch(() => null);
+        };
+        on(v, 'playing', () => setTimeout(fingerprint, 4000));
       }).catch(() => null);
     } catch (e) { /* no skip button */ }
     on(v, 'timeupdate', () => {
@@ -2221,6 +2243,7 @@
     // leaving the page or hiding the tab: the position is kept
     const keepPos = () => { if (alive() && total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); };
     on(G, 'pagehide', keepPos);
+    try { if (G.TNSleep || (TN.loadScript && G.localStorage && G.localStorage.getItem('tn_sleep_on') === '1')) (G.TNSleep ? Promise.resolve(G.TNSleep) : TN.loadScript('sleep.js').then(() => G.TNSleep)).then((Z) => { const z = Z && alive() && Z.attach ? Z.attach({video: v, host: root, o, key: () => s.key, live: () => !!s.live, alive, keep: keepPos, blocked: () => !!(s.panelOpen && s.panelOpen())}) : null; if (z) s.cleanup.push(() => z.close()); }).catch(() => null); } catch (e) { /* V9.0 (4יד) sleep watch: optional */ }
     on(doc, 'visibilitychange', () => { if (doc.visibilityState === 'hidden') keepPos(); else if (!v.paused) wake(true); });
 
     // ---------- history (written when the picture starts; what Kodi wrote for the same key is kept)
@@ -3194,6 +3217,9 @@
             body.append(heading(t('pl_quality')));
             const qn = (q) => String(q && typeof q === 'object' ? (q.label || q.id || '') : q);
             qs.forEach((q) => body.append(prow(qn(q), qn(s.embed.quality()) === qn(q), () => { if (s.embed) { s.embed.setQuality(q); flash(t('pl_quality') + ' ' + qn(q)); redraw(); } })));
+          } else {                                       // V9: YouTube chooses the quality itself - say so, no dead option
+            body.append(heading(t('pl_quality')));
+            body.append(prow(t('pl_auto') + ' · ' + t('pl_q_by_site'), true, () => flash(t('pl_q_by_site'))));
           }
         }
         if (s.hls && s.hls.levels && s.hls.levels.length > 1) {
