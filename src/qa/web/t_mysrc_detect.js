@@ -32,4 +32,10 @@ assert.strictEqual(M.stripSecrets('https://u:p@h.test/a?token=SECRET&x=1'), 'htt
 assert.strictEqual(M.stripSecrets('https://h.test/get.php?username=A&password=B'), 'https://h.test/get.php');
 assert.ok(!/SECRET|FAKE/.test(M.redact('https://u:p@h.test/get.php?username=FAKE&password=SECRET')));
 n += 2;
+// live check 7.0.x: a bare .xml (podcast feed) is sniffed, only guide-like names are decided as xmltv
+assert.strictEqual(M.detectInput('https://h.test/podcast/feed.xml').type, '');
+assert.strictEqual(M.detectInput('https://h.test/epg.xml').type, 'xmltv');
+assert.strictEqual(M.detectInput('https://h.test/guide.xml.gz').type, 'xmltv');
+assert.strictEqual(M.detectInput('https://h.test/tv/xmltv.php').type, 'xmltv');
+n += 4;
 console.log('ok ' + n + ' mysrc detect checks');

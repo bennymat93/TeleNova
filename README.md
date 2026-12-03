@@ -4,7 +4,7 @@ Kodi 21 build and add-on repository: Hebrew / English / Russian interface, one c
 merged IPTV with automatic numbering, radio, AI Hebrew subtitles, and a built-in Telegram engine.
 
 **Install:** Kodi > Settings > File manager > Add source > `https://bennymat93.github.io/TeleNova/` > Add-ons >
-Install from zip file > `repository.telenova-7.0.2.zip`, then install **NovaTV Wizard** from the repository.
+Install from zip file > `repository.telenova-7.1.0.zip`, then install **NovaTV Wizard** from the repository.
 Guides: [user guide](https://bennymat93.github.io/TeleNova/guide.html) ·
 [adding sources](https://bennymat93.github.io/TeleNova/sources_guide.html)
 
@@ -33,13 +33,20 @@ folder, never deleted. For the Microsoft Store version of Kodi use the wizard in
 
 | Add-on | Version | What it does |
 | --- | --- | --- |
-| `plugin.video.nova` (TeleNova) | 7.0.2 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
-| `plugin.video.telescope` (TeleNova Telegram) | 7.0.2 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
-| `plugin.program.novawizard` (TeleNova Wizard) | 7.0.2 | Installs and updates the build (multi-part download, SHA-256 check) |
+| `plugin.video.nova` (TeleNova) | 7.1.0 | The hub: TMDb catalogue, every title opens its list of links, search across every source, IPTV, radio, history, favourites, accounts, subtitles |
+| `plugin.video.telescope` (TeleNova Telegram) | 7.1.0 | The Telegram engine: exact movie / episode matching, link testing, range-streaming proxy. Own settings screen |
+| `plugin.program.novawizard` (TeleNova Wizard) | 7.1.0 | Installs and updates the build (multi-part download, SHA-256 check) |
 | `resource.uisounds.nova` | 1.0.0 | Navigation sounds |
-| `repository.telenova` | 7.0.2 | This repository |
+| `repository.telenova` | 7.1.0 | This repository |
 
 The add-on ids are unchanged so that settings, history and favourites survive the update; only the names changed.
+
+## TeleNova 7.1.0 (2026-12-03) - V7.1: AI search, My sources, self-heal
+
+- **AI search** (חיפוש AI): a mode picker next to every search box - image (all image types), actor, free description, quote, clip link, similar, mood, now on air. Needs a Gemini or Claude key; every title is checked against a real catalogue, made-up titles are never shown. Quota or AI failure: a note, then plain text search.
+- **My sources** (מקורות שלי): add a Stremio add-on, M3U, RSS or direct link; type and name detected, a check counts valid links per kind, then the source joins every relevant search. Broken links are hidden with a reason; results play by kind (radio, live, film).
+- **Self-heal** (תיקון עצמי): global error capture, a guard per page, corrupted settings repaired to defaults, searches re-run when the network returns.
+- Not checked with real AI keys, real sources or on Kodi live; see `src/HANDOFF.md`.
 
 ## TeleNova 7.0.2 (2026-12-03) - Real-Debrid link verifier, subtitle sync, faster fail-over
 

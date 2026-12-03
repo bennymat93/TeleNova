@@ -407,7 +407,7 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     delete globalThis.TN;
   }
   // ---- R3 + the hard limits, in the text of W5's files
-  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+  const strip = (s) => s.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '/' ? ' ' : m)).replace(/(^|[^:\\])\/\/.*$/gm, '$1');
   for (const f of ['embedplay.js', 'yt.js', 'watch.js', 'hub.js', 'library.js', 'topics.js']) {
     const code = strip(fs.readFileSync(path.join(WEB, f), 'utf8'));
     ok(!/window\.open\s*\(|target\s*[=:]\s*['"]_blank|_blank|location\.(href|assign|replace)\s*[=(]/.test(code), f + ': nothing opens a window, a tab or another address');

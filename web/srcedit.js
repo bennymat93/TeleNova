@@ -22,7 +22,8 @@
       se_builtin: 'מובנה', se_tg_open: 'הערוצים והקבוצות שלי', se_tg_login: 'חיבור / חשבון טלגרם', se_yt_key: 'מפתח YouTube Data API (לא חובה – יש עוזר מובנה)',
       se_saved: 'נשמר', se_iptv_open: 'עריכת רשימות IPTV, Xtream ו-EPG', se_rd: 'Real-Debrid וחשבונות', se_lib: 'ספקים שבשימוש',
       info_title: 'מידע ועזרה', info_t: 'מדריך, מצב המערכת, אודות ועדכון', m_srcedit: 'עריכת מקורות', ms_srcedit: 'כל המקורות לפי סוג תוכן',
-      m_info: 'מידע ועזרה', ms_info: 'מדריך, מצב, עדכון'},
+      m_info: 'מידע ועזרה', ms_info: 'מדריך, מצב, עדכון',
+      se_mysrc: 'מקורות שלי', se_mysrc_t: 'הוספה, בדיקה והסרה של כל מקור במקום אחד'},   // 7.0.3 M
     en: {se_title: 'Edit sources', se_intro: 'Every source of the build by kind of content. In each: the sources there are, adding, editing, switching off, removing and checking - and a search of every source of the category at once.',
       se_video: 'Films and series', se_video_t: 'Catalogue, Telegram, Stremio servers, Real-Debrid, Internet Archive, Dailymotion, YouTube',
       se_live: 'Live TV', se_live_t: 'The build\'s channels, free lists, your own M3U, Xtream and the guide (EPG)',
@@ -36,7 +37,8 @@
       se_builtin: 'built in', se_tg_open: 'My channels and groups', se_tg_login: 'Telegram sign-in / account', se_yt_key: 'YouTube Data API key (optional - a helper is built in)',
       se_saved: 'Saved', se_iptv_open: 'Edit IPTV lists, Xtream and EPG', se_rd: 'Real-Debrid and accounts', se_lib: 'Providers in use',
       info_title: 'Information and help', info_t: 'Guide, system status, about and update', m_srcedit: 'Edit sources', ms_srcedit: 'Every source by kind of content',
-      m_info: 'Information and help', ms_info: 'Guide, status, update'},
+      m_info: 'Information and help', ms_info: 'Guide, status, update',
+      se_mysrc: 'My sources', se_mysrc_t: 'Add, check and remove every source in one place'},   // 7.0.3 M
     ru: {se_title: 'Редактор источников', se_intro: 'Все источники сборки по видам контента. В каждом: текущие источники, добавление, правка, отключение, удаление и проверка - и поиск сразу по всем источникам категории.',
       se_video: 'Фильмы и сериалы', se_video_t: 'Каталог, Telegram, серверы Stremio, Real-Debrid, Internet Archive, Dailymotion, YouTube',
       se_live: 'ТВ в прямом эфире', se_live_t: 'Каналы сборки, бесплатные списки, свой M3U, Xtream и телепрограмма (EPG)',
@@ -50,15 +52,16 @@
       se_builtin: 'встроено', se_tg_open: 'Мои каналы и группы', se_tg_login: 'Вход / аккаунт Telegram', se_yt_key: 'Ключ YouTube Data API (не обязателен - помощник встроен)',
       se_saved: 'Сохранено', se_iptv_open: 'Править списки IPTV, Xtream и EPG', se_rd: 'Real-Debrid и аккаунты', se_lib: 'Используемые провайдеры',
       info_title: 'Информация и помощь', info_t: 'Справка, состояние, о программе и обновление', m_srcedit: 'Редактор источников', ms_srcedit: 'Все источники по видам контента',
-      m_info: 'Информация и помощь', ms_info: 'Справка, состояние, обновление'},
+      m_info: 'Информация и помощь', ms_info: 'Справка, состояние, обновление',
+      se_mysrc: 'Мои источники', se_mysrc_t: 'Добавление, проверка и удаление всех источников в одном месте'},   // 7.0.3 M
   });
   const t = (k, ...a) => TN.t(k, ...a);
   const esc = TN.esc;
   // the search providers of each category (hub.js filters its search by this when #/search/cat=<cat>&q=...)
   const CATS = {
-    video: {providers: ['tmdb', 'tgsearch', 'archive', 'dailymotion', 'yt', 'topics'], icon: 'movies'},
-    live: {providers: ['iptv'], icon: 'live'},
-    radio: {providers: ['radio'], icon: 'radio'},
+    video: {providers: ['tmdb', 'tgsearch', 'archive', 'dailymotion', 'yt', 'topics', 'mysrc'], icon: 'movies'},   // 7.0.3 M: + mysrc ('rd' once rd.js has search)
+    live: {providers: ['iptv', 'mysrc'], icon: 'live'},
+    radio: {providers: ['radio', 'mysrc'], icon: 'radio'},
     tg: {providers: ['tgsearch'], icon: 'telegram'},
     yt: {providers: ['yt', 'topics'], icon: 'youtube'},
     subs: {providers: [], icon: 'settings'},
@@ -105,7 +108,8 @@
     const f = el('form', 'hubform');
     f.innerHTML = `<input type="search" autocomplete="off" dir="auto" placeholder="${esc(t('se_search'))}" aria-label="${esc(t('se_search'))}">`;
     f.append(btn(t('se_go'), null));
-    f.onsubmit = (e) => { e.preventDefault(); const q = f.firstChild.value.trim(); if (q) { TN.store.addSearch(q); TN.go('#/search/' + encodeURIComponent('cat=' + cat + '&q=' + q)); } };
+    f.onsubmit = (e) => { e.preventDefault(); const q = f.querySelector('input').value.trim(); if (q) { TN.store.addSearch(q); TN.go('#/search/' + encodeURIComponent('cat=' + cat + '&q=' + q)); } };
+    try { TN.provider('aisearch').then((p) => p && p.mount && p.mount(f, {box: 'srcedit'})).catch(() => {}); } catch (e) { void e; }   // 7.0.3 A (a failed mount leaves the plain box)
     into.append(f);
   }
 
@@ -115,6 +119,10 @@
     const view = TN.view();
     view.append(el('p', 'hint', t('se_intro')));
     const g = el('div', 'menu');
+    // 7.0.3 M (single-tool rule): My sources is the one place to add / check / remove a source
+    const ms = el('a', 'tile'); ms.href = '#/settings/sources';
+    ms.innerHTML = `<span class="ic">${TN.icon('settings')}</span><b>${esc(t('se_mysrc'))}</b><small>${esc(t('se_mysrc_t'))}</small>`;
+    g.append(ms);
     for (const k of Object.keys(CATS)) {
       const a = el('a', 'tile');
       a.href = '#/srcedit/' + k;
@@ -133,39 +141,17 @@
         row(p, label, t('se_builtin'), [providerSwitch(name, label)]);
       }
       const p2 = panel(view, t('se_rd') + ' · Stremio');
-      const S = await TN.provider('sources').catch(() => null);
-      if (S && S.settingsPanel) { const box = el('div'); p2.append(box); await S.settingsPanel(box); }
+      row(p2, t('se_mysrc'), t('se_mysrc_t'), [link(t('se_open'), '#/settings/sources')]);   // 7.0.3 M: the Stremio editor moved to My sources
       row(p2, t('se_rd'), '', [link(t('se_open'), '#/services', true)]);
     } else if (cat === 'live') {
       const p = panel(view, t('se_have'));
-      row(p, t('se_iptv_open'), 'M3U · Xtream · EPG (XMLTV)', [link(t('se_open'), '#/live/sources')]);
+      row(p, t('se_mysrc'), 'M3U · Xtream · EPG (XMLTV)', [link(t('se_open'), '#/settings/sources')]);   // 7.0.3 M
       row(p, t('se_live'), t('se_builtin'), [providerSwitch('iptv', t('se_live')), link(t('se_open'), '#/live', true)]);
     } else if (cat === 'radio') {
       const p = panel(view, t('se_have'));
       row(p, 'radio-browser.info', t('se_builtin'), [providerSwitch('radio', 'radio-browser'), link(t('se_open'), '#/radio', true)]);
       const p2 = panel(view, t('se_radio_own'));
-      const draw = () => {
-        p2.querySelectorAll('.hrow, form, .hint').forEach((x) => x.remove());
-        ownRadio().forEach((s, i) => {
-          const status = el('span', 'hint', '');
-          row(p2, s.name, s.url, [status, btn(t('se_check'), async () => { status.textContent = t('se_checking'); status.textContent = (await check(s.url)) ? t('se_ok') : t('se_bad'); }, true),
-            btn(t('se_remove'), () => { TN.put(OWN_RADIO, ownRadio().filter((x, j) => j !== i)); draw(); }, true)]);
-        });
-        const f = el('form', 'links'), n = el('input', 'bk_in'), u = el('input', 'bk_in'), msg = el('p', 'hint', t('se_radio_need_https'));
-        n.placeholder = t('se_radio_name'); u.placeholder = t('se_radio_url'); u.type = 'url'; u.dir = 'ltr';
-        f.append(n, u, btn(t('se_add'), null));
-        f.onsubmit = async (e) => {
-          e.preventDefault();
-          if (!/^https:\/\//i.test(u.value.trim()) || !n.value.trim()) { msg.textContent = t('se_radio_need_https'); return; }
-          msg.textContent = t('se_checking');
-          const ok = await check(u.value.trim());
-          TN.put(OWN_RADIO, ownRadio().concat([{name: n.value.trim(), url: u.value.trim()}]).slice(-50));
-          msg.textContent = t('se_saved') + ' · ' + t(ok ? 'se_ok' : 'se_bad');
-          draw();
-        };
-        p2.append(f, msg);
-      };
-      draw();
+      row(p2, t('se_mysrc'), t('se_mysrc_t'), [link(t('se_open'), '#/settings/sources')]);   // 7.0.3 M: own stations live in My sources
     } else if (cat === 'tg') {
       const p = panel(view, t('se_have'));
       row(p, t('se_tg_open'), t('se_tg_t'), [link(t('se_open'), '#/telegram')]);

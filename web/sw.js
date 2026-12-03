@@ -5,7 +5,7 @@
 // WP-3 (Telegram playback): the Range proxy for /tgstream/ below; nobody else edits this file.
 importScripts('version.js');
 const CACHE = 'bn-web-' + self.WEB_VERSION;
-const SHELL = ['./', 'index.html', 'style.css', 'player.css', 'progress.js', 'version.js', 'i18n.js', 'shell_core.js', 'app.js', 'osk.js', 'syncdoc.js', 'store.js', 'twins.js', 'websync.js', 'aictx.js', 'aiusage.js', 'ai.js', 'sealed.js', 'tg.js',
+const SHELL = ['./', 'index.html', 'style.css', 'player.css', 'progress.js', 'version.js', 'safe.js', 'i18n.js', 'shell_core.js', 'app.js', 'osk.js', 'syncdoc.js', 'store.js', 'twins.js', 'websync.js', 'aictx.js', 'aiusage.js', 'ai.js', 'sealed.js', 'tg.js',
                'channels_il.json', 'icon.png', 'icon-180.png', 'icon-192.png', 'manifest.webmanifest'];
 // every module file of the plan (web_plan.md section 3). Precached when it exists; a file a package has not written
 // yet is skipped without failing the install.
@@ -22,7 +22,9 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  'startctl.js', 'transfer.js', 'users_ui.js',
                  'netsched.js', 'clock.js',
                  // 7.0.2: Real-Debrid link verdicts (sources.js loads it through TN.load('rdv'))
-                 'rdv.js'];
+                 'rdv.js',
+                 // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources
+                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.

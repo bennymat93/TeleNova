@@ -101,7 +101,7 @@ const SIGNED = Object.assign({tg_session: 'OLD-SESSION'}, API);
     const b = boot({}, {kv: SIGNED});
     await b.TG.resume();
     const o = b.made[0] && b.made[0].opts;
-    ok(o && o.floodSleepThreshold === 10 && o.connectionRetries === 5, 'client options: floodSleepThreshold 10, connectionRetries 5');
+    ok(o && o.floodSleepThreshold === 0 && o.connectionRetries === 5, 'client options: floodSleepThreshold 0 (7.0.3, harmony 1B), connectionRetries 5');
     ok(b.TG.state() === 'on', 'a working connection signs in');
   }
   // ---- 1. connect() resolves false: offline, session kept, retry scheduled, getClient TG_OFFLINE

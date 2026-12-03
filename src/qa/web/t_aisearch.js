@@ -347,7 +347,7 @@ const codeOf = async (p) => { try { await p; return 'resolved'; } catch (e) { re
   const ids = [1, 2, 3, 4].map((i) => F.stash({size: i}));
   assert.strictEqual(F.unstash(ids[0]), null); assert.strictEqual(F.unstash(ids[3]).size, 4);
   const src = fs.readFileSync(path.join(WEB, 'aisearch.js'), 'utf8');
-  const block = /\/\/ PROMPTS-BEGIN[^\n]*\n\s*const PROMPTS = ([\s\S]*?);\n\s*\/\/ PROMPTS-END/.exec(src);
+  const block = /\/\/ PROMPTS-BEGIN[^\n]*\n\s*const PROMPTS = ([\s\S]*?);\r?\n\s*\/\/ PROMPTS-END/.exec(src);
   assert.deepStrictEqual(JSON.parse(block[1]), F.PROMPTS);
   assert.ok(/never identify or name a real person from their face/i.test(F.PROMPTS.image));
   assert.ok(!/(\?\.|\?\?|#[a-z_]+\s*[=(;])/.test(src.replace(/'[^'\n]*'|"[^"\n]*"|`[^`]*`|\/\/[^\n]*/g, '')), 'ES2019: no ?. ?? or #private');

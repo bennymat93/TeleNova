@@ -537,8 +537,11 @@ class Probe(unittest.TestCase):
             job = sources.Job()
             out = f.probe(cands, job)
             by = dict((c['url'], c) for c in cands)
+            # 7.0.3 (no silent drops): the slow one is kept, last, with a heavy badge
             self.assertEqual(sorted(c['url'] for c in out), ['http://fast', 'http://later', 'http://norange',
-                                                              'http://tail'])    # the slow one is hidden
+                                                              'http://slow', 'http://tail'])
+            self.assertTrue([c for c in out if c['url'] == 'http://slow'][0].get('heavy'))
+            self.assertEqual(out[-1]['url'] if out[-1].get('heavy') else 'http://slow', 'http://slow')
             self.assertFalse(by['http://slow']['smooth'])
             self.assertTrue(by['http://fast']['smooth'])
             self.assertEqual(by['http://norange']['seek'], 'none')

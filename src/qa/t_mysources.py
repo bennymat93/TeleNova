@@ -152,6 +152,29 @@ if node:
 else:
     print('skip parity (no node)')
 
+# 7.0.3 fixes: Kodi's real iptv.json shape + EPG + TeleScope's "@a,@b" pins migrate; write-through to the stores
+mg = M.migrate([], {'iptv': [{'name': 'L', 'url': 'https://l.test/a.m3u'}], 'epg': ['https://e.test/g.xml'],
+                    'pinned_chats': ['@chanone', '-100123', 'chantwo']})
+assert sorted(x['type'] for x in mg) == ['m3u', 'tg', 'tg', 'xmltv'], mg
+assert set(x['url'] for x in mg if x['type'] == 'tg') == {'https://t.me/chanone', 'https://t.me/chantwo'}
+iptv0 = {'m3u': [{'name': 'X', 'url': 'https://x.test/get.php?username=FAKEU&password=FAKEP&type=m3u_plus'}], 'epg': [], 'free': {'a': True}}
+xs = {'id': 'k2', 'type': 'xtream', 'url': 'https://x.test', 'name': 'X'}
+i1, r1, p1, st = M.facade_apply(xs, False, iptv0, {}, [])
+assert i1['m3u'] == [] and st and 'FAKEP' in st[0]['url']
+i2, _, _, st2 = M.facade_apply(xs, True, i1, {}, [], None, st)
+assert i2['m3u'] == iptv0['m3u'] and st2 == []
+i3, r3, p3, _ = M.facade_apply({'id': 'a', 'type': 'm3u', 'url': 'https://n.test/b.m3u', 'name': 'N'}, True, {}, {}, ['@x1234'])
+assert i3['m3u'] == [{'name': 'N', 'url': 'https://n.test/b.m3u'}]
+_, _, p4, _ = M.facade_apply({'id': 'b', 'type': 'tg', 'url': 'https://t.me/chanone'}, True, {}, {}, ['@x1234'])
+assert p4 == ['@x1234', '@chanone']
+_, _, p5, _ = M.facade_apply({'id': 'b', 'type': 'tg', 'url': 'https://t.me/chanone'}, False, {}, {}, p4)
+assert p5 == ['@x1234']
+_, r6, _, _ = M.facade_apply({'id': 'c', 'type': 'radio', 'url': 'https://r.test/s.mp3', 'name': 'R'}, True, {}, {'own': []}, [])
+assert r6['own'] == [{'url': 'https://r.test/s.mp3', 'name': 'R'}]
+i7, _, _, st7 = M.facade_apply({'id': 'd', 'type': 'xmltv', 'url': 'https://e.test/g.xml'}, False, {'epg': ['https://e.test/g.xml']}, {}, [])
+assert i7['epg'] == [] and st7 == ['https://e.test/g.xml']
+ok('migrate real iptv.json/epg/pins + facade write-through (m3u/xtream/xmltv/tg/radio)')
+
 assert M.match_index([{'n': 'Big Movie 1080p', 'k': 'movie'}, {'n': 'Radio', 'k': 'radio'}], 'big movie', 'movie')[0]['n'] == 'Big Movie 1080p'
 assert M.content_matches('mixed', 'movie') and not M.content_matches('live', 'movie')
 ok('search index + content matching')

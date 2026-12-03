@@ -194,7 +194,8 @@ class Reasons(unittest.TestCase):
                 self.assertEqual(bool(got.group(2)), lang != 'en_gb', '%s: %s translated' % (lang, i))
             self.assertEqual(len(re.findall(r'msgctxt "#30976"', po)), 1)
         self.assertEqual(set(eval(router.split('HIDDEN_WHY = ')[1].split('}')[0] + '}')),
-                         {'needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack'},
+                         {'needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack',
+                          'mismatch', 'badfmt'},          # 7.0.3: + the link test's hides
                          'a text for every reason quality_reasons() can give')
         self.assertIn("recommend.hidden_info(LAST_STATS)", router)
         self.assertIn("return play(dict(p, _all='1', select='1'", router)      # 6.7.6: + the open groups (_x)

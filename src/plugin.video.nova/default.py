@@ -33,6 +33,27 @@ accounts, iptv, radio, backup, libraries, providers, status, sysupdate = [
     _Lazy(n) for n in ('accounts', 'iptv', 'radio', 'backup', 'libraries', 'providers', 'status', 'sysupdate')]
 
 HANDLE = int(sys.argv[1])
+
+
+def _ais():                                     # 7.0.3 A: AI search (lazy)
+    from resources.lib import aisearch
+    return aisearch
+
+
+def _mysrc():                                   # 7.0.3 M: My sources (lazy)
+    from resources.lib import mysources
+    return mysources
+
+
+def _ais_pick():
+    """7.0.3 A (4z): the search-type picker on an empty search. None = cancelled, 'text' = the old search."""
+    try:
+        from resources.lib.common import ADDON
+        if ADDON.getSetting('ai_search_picker') == 'false':
+            return 'text'
+    except Exception:
+        pass
+    return _ais().pick_mode(providers.s('hub_search'))
 BASE = sys.argv[0]
 
 
@@ -512,6 +533,12 @@ def list_(m, path, page='1', **filters):
 
 
 def hub_search(q='', s=None, e=None, x='', c=''):
+    if not q:                                   # 7.0.3 A
+        m = _ais_pick()
+        if not m:
+            return end()
+        if m != 'text':
+            return _ais().run(HANDLE, m, '', media_item)
     if not q:
         from resources.lib import searchhist                  # 4.0.7: history + completions while typing
         q = searchhist.ask(providers.s('hub_search'))
@@ -540,6 +567,12 @@ def search(m, q='', x='', c=''):
     import threading
     from resources.lib import epmatch
     from resources.lib import searchhist
+    if not q:                                   # 7.0.3 A
+        pm = _ais_pick()
+        if not pm:
+            return end()
+        if pm != 'text':
+            return _ais().run(HANDLE, pm, '', media_item)
     q = q or searchhist.ask(T('search'))
     if not q:
         return end()
@@ -890,6 +923,13 @@ def router(p):
         'prov_all_on': lambda: (providers.set_all(True), refresh()),
         'prov_all_off': lambda: (providers.set_all(False), refresh()),
         'prov_install_all': lambda: (providers.install_all(), refresh()),
+        'ais': lambda: _ais().route(HANDLE, p, media_item),                     # 7.0.3 A
+        'mysrc': lambda: _mysrc().route('mysrc', p),                              # 7.0.3 M
+        'mysrc_add': lambda: _mysrc().route('mysrc_add', p),
+        'mysrc_del': lambda: _mysrc().route('mysrc_del', p),
+        'mysrc_check': lambda: _mysrc().route('mysrc_check', p),
+        'mysrc_move': lambda: _mysrc().route('mysrc_move', p),
+        'mysrc_toggle': lambda: _mysrc().route('mysrc_toggle', p),
         'hub_search': lambda: hub_search(p.get('q', ''), p.get('s'), p.get('e'), p.get('x', ''), p.get('c', '')),
         'ac': lambda: _sh().suggest(HANDLE, p.get('q', '')),             # 4.0.7: the keyboard's suggestion panel
         'ac_pick': lambda: _sh().pick(p.get('q', '')),

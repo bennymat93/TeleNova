@@ -513,6 +513,30 @@ def make_handler(app):
                 self.end_headers()
                 return
             start, end = rng if rng else (0, size - 1)
+            # 7.0.3 (fast start K1): Kodi's own player opening a chunk nobody has yet gets it within
+            # app.start_fail_s or a 503 - Kodi then reports onPlayBackError and the link chain walks on, instead of
+            # a black screen for 30-45 s. Other readers and HEAD are not touched.
+            # 7.0.3 fix: only the FIRST read of a file is gated (a seek mid-film, or a later range, waits as before),
+            # and '?wait=1' (a single link with nothing to fall back to) turns the gate off.
+            fail_s = getattr(app, 'start_fail_s', 0)
+            started = app.__dict__.setdefault('_started', {})
+            now = time.time()
+            if len(started) > 500:
+                for k in [k for k, t in started.items() if now - t > 3600]:
+                    started.pop(k, None)
+            first = now - started.get((chat, msg), 0) > 3600
+            if 'wait=1' in self.path.partition('?')[2]:
+                fail_s = 0
+            if fail_s and first and not head and (self.headers.get('User-Agent') or '').startswith('Kodi/') and \
+                    not app.store.has(chat, msg, start // CHUNK):
+                try:
+                    app.store.get(chat, msg, start // CHUNK, timeout=fail_s, retries=0)
+                except Exception as exc:
+                    app.log('start: no Telegram bytes in %ss (%s) - 503' % (fail_s, exc))
+                    self.close_connection = True
+                    return self._json(503, {'error': 'start_timeout'})
+            if not head:
+                started[(chat, msg)] = now
             self.send_response(206 if rng else 200)
             self.send_header('Content-Type', ctype)
             self.send_header('Accept-Ranges', 'bytes')
@@ -673,6 +697,7 @@ class App(object):
         self.rpc = rpc
         self.readahead = readahead
         self.chunk_timeout = chunk_timeout
+        self.start_fail_s = 4           # 7.0.3 (K1): see _stream; 0 turns it off
         self.store = ChunkStore(fetch, max_bytes=cache_mb * CHUNK, parallel=parallel, log=log)
         self._info_cache = collections.OrderedDict()
         self.server = None

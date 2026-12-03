@@ -16,7 +16,10 @@ const ALLOW = {
   'stremthru.elfhosted.com': null,
   'www.ktuvit.me': null,
   'epgshare01.online': null,
-  'www.youtube.com': ['/youtubei/v1/'],
+  'www.youtube.com': ['/youtubei/v1/', '/oembed'],   // 7.0.3 A: public oEmbed for the AI clip search
+  'www.tiktok.com': ['/oembed'],
+  'publish.twitter.com': ['/oembed'],
+  'vimeo.com': ['/api/oembed.json'],
   'youtubei.googleapis.com': ['/youtubei/v1/'],
 };
 

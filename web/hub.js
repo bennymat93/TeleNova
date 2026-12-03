@@ -16,19 +16,19 @@
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'נדרש Player ID של Dailymotion (הגדרות)', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
-      hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, Dailymotion, archive.org).'},
     en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Needs a Dailymotion Player ID (Settings)', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
-      hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, Dailymotion, archive.org).'},
     ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Нужен Player ID Dailymotion (Настройки)', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
-      hub_grp_more: 'Показать ещё %s: %s', hub_grp_less: 'Показать меньше', hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
+      hub_grp_more: 'Показать ещё %s: %s', hub_grp_less: 'Показать меньше', hub_hidden_failed: 'Скрыто ссылок: %s (не работают)', hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, Dailymotion, archive.org).'},
   });
   const PER_TIMEOUT = 20000;                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
@@ -260,16 +260,16 @@
     const f = document.createElement('form');
     f.className = 'hubform';
     f.innerHTML = `<input type="search" autocomplete="off" dir="auto" aria-label="${TN.esc(TN.t('m_hub'))}" placeholder="${TN.esc(TN.t('search'))}">`;
-    f.firstChild.value = q || '';
+    f.querySelector('input').value = q || '';
     f.append(TN.button('btn', TN.t('core_search_go'), null));
-    f.onsubmit = (e) => { e.preventDefault(); TN.doSearch(f.firstChild.value); };
+    f.onsubmit = (e) => { e.preventDefault(); TN.doSearch(f.querySelector('input').value); };
     TN.view().append(f);
     mountAi(f, {box: 'hub'});
     return f;
   }
   // V7.1 (4ז): the AI search-type picker on the same row (aisearch.js / searchui.js, loaded on demand; absent = the plain box)
   function mountAi(f, o) {
-    try { Promise.resolve(TN.provider('aisearch')).then((p) => (p && p.mount ? p.mount(f, o) : null)).catch(() => {}); } catch (e) { /* the text search stays */ }
+    try { Promise.resolve(TN.provider('aisearch')).then((p) => (p && p.mount ? p.mount(f, o) : null)).catch(() => {}); } catch (e) { void e; }   // the text search stays (7.0.3: no block comment - the test scanners pair it with an earlier /* in a pattern)
   }
   function go(q) {
     const tgt = linkTarget(q);
@@ -281,7 +281,7 @@
   TN.registerPage('hub', () => {
     TN.page('', TN.t('m_hub'));
     const f = box('');
-    f.onsubmit = (e) => { e.preventDefault(); go(f.firstChild.value); };
+    f.onsubmit = (e) => { e.preventDefault(); go(f.querySelector('input').value); };
     f.firstChild.focus();
     TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${TN.esc(TN.t('core_hub_txt'))} ${TN.esc(TN.t('hub_paste'))}</p>`);
     const recent = recentSearches(TN.store.searches(), 12);
@@ -366,7 +366,8 @@
     if (only) list = list.filter((p) => only.includes(p.name));
     if (!ctx.current()) return;
     const names = new Set(list.map((p) => p.name));
-    const jobs = list.map((p) => ({label: p.label || p.name, name: p.name, run: (o) => p.search(o.query, o)}));
+    const wantC = {video: 'video', live: 'live', radio: 'radio'}[cat] || '';   // 7.0.3 M: content filter for providers that declare content (mysrc)
+    const jobs = list.map((p) => ({label: p.label || p.name, name: p.name, run: (o) => p.search(o.query, wantC && p.content ? Object.assign({}, o, {content: wantC}) : o)}));
     for (const [k, fn, mod] of fallbacks) if (!names.has(mod) && TN.providerOn(mod) && (!only || only.includes(mod))) jobs.push({label: TN.t(k), name: mod, run: (o) => fn(o.query)});
     try {                                      // topics: only what this visit already loaded (no new requests)
       const tp = TN.providerOn('topics') && (!only || only.includes('topics')) ? await TN.provider('topics') : null;
@@ -454,6 +455,7 @@
       left--;
       if (!ctx.current()) return;
       status.textContent = left ? TN.t('hub_wait', left) : '';
+      const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
       items = rank(items.filter((it) => it && it.title && typeof it.open === 'function'), q);
       if (!items.length) {
         slots[i].remove(); slots[i] = null;
@@ -470,6 +472,7 @@
       dropSk();
       slots[i].append(h, g);
       groupCards(SRC, j, items, g, slots[i]);
+      if (hid) { const hn = document.createElement('p'); hn.className = 'hint'; hn.textContent = TN.t('hub_hidden_failed', hid.n); slots[i].append(hn); }
       const best = bestOf(groups.filter(Boolean), q);
       if (best.length >= 2 && groups.filter(Boolean).length > 1) {
         // 6.5.1: one shape for the whole "best matches" grid (posters next to 16:9 cards gave ragged rows): the cards'

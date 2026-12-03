@@ -275,7 +275,7 @@ doc['settings']['plugin.video.unknown'] = {'k': ['v', 10050]}
 doc['settings']['plugin.video.nova']['string_session'] = ['BAD-SESSION', 10050]
 doc['settings']['plugin.video.nova']['lite'] = ['false', 10050]
 doc['settings']['plugin.video.nova']['tmdb_key'] = ['T-WEB', 10050]
-doc['files']['radio.json'] = [{'own': [1]}, 10050]
+doc['files']['zzz_unknown.json'] = [{'own': [1]}, 10050]
 doc['files']['../evil.json'] = [{'x': 1}, 10050]
 doc['files']['tg_session'] = ['BAD-SESSION', 10050]
 cloud3.doc, cloud3.n = doc, cloud3.n + 1
@@ -283,7 +283,7 @@ r = autosync.cycle(K1, 10100)
 check(K1.sett['plugin.video.nova']['tmdb_key'] == 'T-WEB', 'a browser change of a twin setting reaches Kodi')
 check(K1.sett['plugin.video.nova']['lite'] == 'true', 'a device-only key from another peer is not applied: %r' % K1.sett['plugin.video.nova'].get('lite'))
 check('web' not in K1.sett and 'string_session' not in K1.sett['plugin.video.nova'], 'the web section / a session key are never applied')
-check('radio.json' not in K1.files and '../evil.json' not in K1.files, 'unknown files are not written to disk')
+check('zzz_unknown.json' not in K1.files and '../evil.json' not in K1.files, 'unknown files are not written to disk')
 K1.sett['plugin.video.nova']['gemini_key'] = 'G-K1'                # Kodi changes something and re-puts
 autosync.cycle(K1, 10200)
 autosync.cycle(K1, 10300)                                          # a round without a fetch
@@ -294,7 +294,7 @@ autosync.cycle(K1, 10600)
 d = cloud3.doc
 check(d['settings'].get('web') == {'channels': [['a', 'b'], 10050], 'subs_size': ['32', 10050]}, 'the web section survives Kodi merges and re-puts untouched: %r' % d['settings'].get('web'))
 check(d['settings'].get('plugin.video.unknown') == {'k': ['v', 10050]}, 'an unknown add-on section survives')
-check(d['files'].get('radio.json') == [{'own': [1]}, 10050], 'an unknown file survives')
+check(d['files'].get('zzz_unknown.json') == [{'own': [1]}, 10050], 'an unknown file survives')
 check(d['settings']['plugin.video.nova']['gemini_key'][0] == 'G-K1' and K1.sett['plugin.video.nova']['tmdb_key'] == 'T-K2', 'and normal sync still works')
 raw = json.dumps(d) + json.dumps(K1.meta) + json.dumps(K2.meta)
 check('BAD-SESSION' not in raw and 'SECRET-SESSION' not in raw and 'string_session' not in raw, 'a session key put by a peer is removed from the document and the meta')

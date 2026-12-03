@@ -170,3 +170,8 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
 .pl-aikey-in{display:flex;gap:6px;margin-top:6px}
 .pl-aikey-in .pl-aiq{flex:1;min-width:0}
 .pl-aikey-more{display:inline-block;margin-top:8px;font-size:.78rem;color:inherit;opacity:.8}
+/* 7.0.3: the subtitle sync row is a fixed grid (label / -0.5 -0.1 value +0.1 +0.5 / reset): it never breaks in the middle
+   of the buttons at any width (7.0.2: wrapped at 1440 inside the 380px panel) */
+.pl-line.pl-sync{display:grid;grid-template-columns:auto auto minmax(3.5em,1fr) auto auto;gap:6px;align-items:center}
+.pl-line.pl-sync>b{grid-column:1/-1}.pl-line.pl-sync>.pl-chip{padding:4px 8px;min-width:40px;white-space:nowrap}
+.pl-line.pl-sync>.pl-chip:last-child{grid-column:1/-1;justify-self:center}.pl-line.pl-sync>.pl-val{min-width:0;white-space:nowrap}

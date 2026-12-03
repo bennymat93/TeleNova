@@ -12,7 +12,7 @@
   const LOG_KEY = 'tn_errlog', BOOT_KEY = 'tn_boot', TRY_KEY = 'tn_safe_try', RELOAD_PREFIX = 'tn_reload:';
   const LOG_MAX = 50, WRITES_PER_MIN = 20, MSG_MAX = 160;
   const CACHE_PREFIXES = ['tn_aisubs:', 'tn_subsai:'];
-  const IGNORE_RE = /AbortError|NotAllowedError|TG_OFFLINE|TG_TIMEOUT|TG_CONNECT_FAILED|ResizeObserver loop/;
+  const IGNORE_RE = /AbortError|NotAllowedError|TG_OFFLINE|TG_TIMEOUT|TG_CONNECT_FAILED|ResizeObserver loop|Failed to fetch|NetworkError|Load failed|network error/i;
   // short, calm texts; the integrator moves them into i18n.js (HOOKS.md item S1) - these are the fallback
   const TEXT = {
     he: {res_safe_on: 'מצב בטוח: אחרי כמה תקלות בהפעלה האפליקציה נפתחה בלי משימות רקע. ההגדרות שלכם שמורות.',
@@ -193,7 +193,7 @@
       const msg = i.message || (err && (err.message || err.code)) || String(err == null ? '' : err);
       const name = (err && err.name) || '';
       const file = i.filename || '';
-      const ign = ignored(msg, name, file);
+      const ign = ignored(msg, name, file) || (kind === 'rejection' && err == null); // an empty rejection carries no evidence of a bad build
       const entry = {t: now(), k: kind, m: clean(msg), f: base(file), l: i.lineno || 0, v: version, r: route()};
       if (ign) entry.i = 1;
       writeLog(entry);
@@ -211,14 +211,15 @@
     function report(err, where) { return capture('report', {error: err instanceof Error ? err : new Error(String(err)), filename: where || ''}); }
     function booted() {
       bootedFlag = true;
-      if (boot.bad) { boot.bad = 0; lsSet(ls, BOOT_KEY, JSON.stringify(boot)); }
+      if (badThisLoad) return;                               // this load failed: keep the count (crash-loop guard)
+      if (boot.bad || boot.safe) { boot.bad = 0; boot.safe = false; lsSet(ls, BOOT_KEY, JSON.stringify(boot)); } // one clean boot ends safe mode
       lsDel(ss, TRY_KEY);
     }
     function leaveSafe() { boot = {v: version, bad: 0, safe: false}; lsSet(ls, BOOT_KEY, JSON.stringify(boot)); lsDel(ss, TRY_KEY); }
     // DOMContentLoaded: app.js crashed before it exported TN -> one reload straight into safe mode
     function rescue(hasApp) {
       if (hasApp || !appError || lsGet(ss, TRY_KEY)) return false;
-      lsSet(ss, TRY_KEY, '1');
+      if (!lsSet(ss, TRY_KEY, '1')) return false;            // no sessionStorage: a reload could loop forever
       boot.safe = true; lsSet(ls, BOOT_KEY, JSON.stringify(boot));
       reload();
       return true;

@@ -17,12 +17,12 @@ const GL = new Set(('window self document navigator location console setTimeout 
   'DecompressionStream CompressionStream ReadableStream BroadcastChannel MessageChannel clients skipWaiting registration addEventListener removeEventListener ' +
   'dispatchEvent createImageBitmap OffscreenCanvas Path2D MediaMetadata SubtleCrypto Uint8ClampedArray AggregateError EvalError scrollTo focus blur print stop').split(' '));
 const ALLOW = {'app.js': ['bn_'], 'player.js': ['ico', 'm3uText', 'sizeText'], 'sources.js': ['RD'], 'tg.js': ['PHONE_CODE_', 'PHONE_NUMBER_', 'API_ID_'],
-  'tgplay.js': ['USERNAME_']};      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
+  'tgplay.js': ['USERNAME_'], 'aisearch.js': ['status']};  // aisearch: /status(?:es)?/ in the X link regex      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
 let bad = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''")
+    // one pass: a '/*' inside a string ('image/*') is not a comment start
+    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '/' ? ' ' : "''"))
     .replace(/(^|[^:\\])\/\/.*$/gm, '$1');
   // template literals: keep the code inside ${...}, drop the text
   let code = '', i = 0, depth = [];

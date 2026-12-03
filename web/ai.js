@@ -218,7 +218,7 @@
       model: o.model || AI.pickClaude(o),
       max_tokens: o.maxTokens || 4096,
       system: [{type: 'text', text: String(o.system || 'You are a helpful assistant.'), cache_control: {type: 'ephemeral'}}],
-      messages: [{role: 'user', content: String(o.user || '')}],
+      messages: [{role: 'user', content: o.content || String(o.user || '')}],   // 7.0.3 A: Claude content blocks (images)
       output_config: {effort: o.effort || (o.whole ? 'medium' : 'low')},
     };
     if (o.thinking) body.thinking = o.thinking;          // V7.0 route(): Haiku draft = {type: 'disabled'} (effort low)

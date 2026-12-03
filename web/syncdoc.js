@@ -502,6 +502,8 @@
     ['iptv', 'files', 'iptv.json', 'rows', 'm3u'],
     ['epg', 'files', 'iptv.json', 'rows', 'epg'],          // 6.5.0: the IPTV guide list (same plain value as iptv)
     ['providers', 'files', 'providers.json', 'map', ''],
+    ['mysrc', 'files', 'mysources.json', 'rows', 'items'],   // 7.0.3 M: My sources, keyed by row id
+    ['radio', 'files', 'radio.json', 'rows', 'own'],         // 7.0.3 M: own radio stations, keyed by url
   ];
   const tokKey = (arg, t) => (arg === ',' ? t.replace(/^@+/, '').toLowerCase() : t);
   function items_of(spec, value) {
@@ -513,7 +515,9 @@
       const part = get(value, arg);
       for (const e of asList(part)) {
         if (typeof e === 'string') add(strip(e), e);
-        else if (isDict(e) && typeof get(e, 'url') === 'string') add(strip(e.url), e);
+        else if (isDict(e) && arg === 'items') {        // 7.0.3 M: My sources rows key by id (syncdoc.py parity)
+          if (typeof get(e, 'id') === 'string' && !get(e, 'local')) { const c = dict(); for (const k of Object.keys(e)) if (k !== '_index') c[k] = e[k]; add(strip(e.id), c); }
+        } else if (isDict(e) && typeof get(e, 'url') === 'string') add(strip(e.url), e);
       }
     } else if (kind === 'map') {
       if (isDict(value)) for (const k of Object.keys(value).sort(cmpStr)) add(k, value[k]);
@@ -526,7 +530,11 @@
     const out = dict();
     if (kind === 'rows') {
       if (isDict(base)) for (const k of Object.keys(base)) out[k] = base[k];
-      if (items.length || has(out, arg)) out[arg] = items.map((x) => x[1]);   // 6.5.0: no empty list the file never had
+      if (items.length || has(out, arg)) {
+        out[arg] = items.map((x) => x[1]);   // 6.5.0: no empty list the file never had
+        // 7.0.3 M (syncdoc.py parity): this device's local rows stay here
+        if (arg === 'items' && isDict(base) && Array.isArray(base[arg])) out[arg] = out[arg].concat(base[arg].filter((e) => isDict(e) && get(e, 'local')));
+      }
       return out;
     }
     for (const [k, v] of items) out[k] = v;

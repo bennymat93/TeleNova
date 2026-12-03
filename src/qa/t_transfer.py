@@ -290,6 +290,35 @@ th.join(10)
 r2 = tr.run_receiver(Ui(), ch2, rcv2, None, lambda pv: 'merge', None)
 check(not out2['s']['ok'] and not r2['ok'] and rcv2.sett[NOVA_ID]['tmdb_key'] == '', 'A: a refused check sends nothing')
 
+# 7.0.3: the receiver also confirms the 6 digits; a "no" there cancels and nothing is applied
+class RUi(Ui):
+    def __init__(self, yes):
+        Ui.__init__(self)
+        self.ryes, self.rseen = yes, None
+
+    def confirm_recv(self, peer, digits):
+        self.rseen = digits
+        return self.ryes
+
+
+ui_s4 = Ui()
+out4 = {}
+th = threading.Thread(target=lambda: out4.update(s=tr.run_sender(ui_s4, client, snd, Eng(False), me_s, None)))
+th.start()
+for _ in range(100):
+    if ui_s4.code:
+        break
+    time.sleep(0.02)
+rcv4 = Host({NOVA_ID: {'tmdb_key': ''}})
+ch4, _, dg4 = tr.receiver_by_code(client, ui_s4.code, me_r, 10)
+rui4 = RUi(False)
+r4 = tr.run_receiver(rui4, ch4, rcv4, None, lambda pv: 'merge', None, dg4)
+th.join(10)
+check(rui4.rseen == tr.shown(dg4), '7.0.3: the receiver is asked to confirm the same 6 digits')
+check(not r4['ok'] and r4.get('reason') == 'check_mismatch' and rcv4.sett[NOVA_ID]['tmdb_key'] == '',
+      '7.0.3: a receiver "no" applies nothing (%s)' % r4.get('reason'))
+check(not (out4.get('s') or {}).get('ok'), '7.0.3: the sender learns the transfer was cancelled')
+
 # a code-guesser who does not hold the sender's commitment: the reveal does not match
 s3 = tr.Sender(client, me_s)
 W.s[s3.sid]['open']['c'] = tr.b64u(b'\x00' * 32)      # the Worker lies about the commitment

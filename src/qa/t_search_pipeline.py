@@ -103,7 +103,8 @@ class Pipeline(unittest.TestCase):
         f._second_reads = lambda ok, *a, **k: ok        # (no network)
         f._pool = None                                  # a submit would fail: nothing may be submitted
         out = f.probe([dict(a), dict(b)], job)
-        self.assertEqual([c.get('probe') for c in out], ['ok'])
+        # 7.0.3 (no silent drops): an old cached 'error' is listed untested, after the tested row
+        self.assertEqual([c.get('probe') for c in out], ['ok', 'untested'])
         self.assertEqual(job.stats['checks']['cached'], 2)
         self.assertEqual(job.stats['checks']['dead'], 1)
 

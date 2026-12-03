@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="player.css">
 <script src="version.js" defer></script>
+<script src="safe.js" defer></script>
 <script src="i18n.js" defer></script>
 <script src="syncdoc.js" defer></script>
 <script src="store.js" defer></script>
@@ -127,6 +128,7 @@
   <b class="ptitle" id="ptitle" dir="auto"></b>
   <form id="search" class="search" role="search">
     <svg class="ico" aria-hidden="true" focusable="false"><use href="#i-search" xlink:href="#i-search"></use></svg>
+    <button class="ais-mbtn" id="smode" type="button" aria-haspopup="listbox" aria-expanded="false" disabled></button>
     <input id="q" type="search" autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug_list" dir="auto">
     <button class="iconbtn sclose" id="sclose" type="button"></button>
     <div id="sug" class="sug" hidden></div>

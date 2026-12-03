@@ -137,7 +137,25 @@ def poster(name):
     return os.path.join(MEDIA, 'radio', fn) if fn else None
 
 
+def own_stations():
+    """7.0.3 M (radio_own): the viewer's own stations from My sources (radio.json {"own": [{url, name}]}), synced
+    keyed by url. A bad file is an empty list."""
+    try:
+        v = load('radio.json', {})
+        rows = v.get('own') if isinstance(v, dict) else []
+        return [r for r in rows or [] if isinstance(r, dict) and isinstance(r.get('url'), str) and r['url'].strip()]
+    except Exception:
+        return []
+
+
 def menu(handle, url, folder, end):
+    for r in own_stations():                    # 7.0.3 M: own stations first, playable at once
+        name = readable(r.get('name')) or r['url']
+        li = xbmcgui.ListItem(name)
+        li.setArt({'icon': 'DefaultAudio.png', 'thumb': 'DefaultAudio.png'})
+        li.getMusicInfoTag().setTitle(name)
+        li.setProperty('IsPlayable', 'true')
+        xbmcplugin.addDirectoryItem(handle, r['url'].strip(), li, False)
     folder(T('israel'), url(a='radio_list', by='country', v='IL'), 'DefaultMusicGenres.png')
     folder(T('russia'), url(a='radio_list', by='country', v='RU'), 'DefaultMusicGenres.png')
     folder(T('hebrew'), url(a='radio_list', by='language', v='hebrew'), 'DefaultMusicGenres.png')

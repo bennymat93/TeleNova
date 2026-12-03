@@ -36,6 +36,24 @@
     async polishLines() { await wait(8, 15); return {changed: {}, provider: 'mock', model: 'mock-polish'}; },
     async freeTranslate(lines) { return lines.map((l) => 'FREE ' + l); },
   };
+  // AI search (aisearch.js): hedge answers per mode with real titles plus one invented title that verify() must drop.
+  // __aimock.find = {mode: [{title, year, type}]} overrides; {findQuota: true} -> a quota error, {findThrow: true} -> a crash
+  const FIND = {
+    actor: [{title: 'Inception', year: 2010, type: 'movie'}, {title: 'Titanic', year: 1997, type: 'movie'}, {title: 'Zzqx Imaginary Film', year: 2099, type: 'movie'}],
+    desc: [{title: 'The Martian', year: 2015, type: 'movie'}, {title: 'Qwvx Never Made', year: 2031, type: 'movie'}],
+    clip: [{title: 'Breaking Bad', year: 2008, type: 'tv', season: 9, episode: 99}, {title: 'Xyzzy Fake Show', year: 2040, type: 'tv'}],
+    quote: [{title: 'The Godfather', year: 1972, type: 'movie'}, {title: 'Plugh Invented Quote Movie', year: 2077, type: 'movie'}],
+    image: [{title: 'Jurassic Park', year: 1993, type: 'movie'}, {title: 'Frobozz Phantom Picture', year: 2088, type: 'movie'}],
+  };
+  AI.hedge = async function (cands, call) {
+    await wait(0.3, 0.8);
+    if (M.findQuota) throw Object.assign(new Error('quota'), {code: 'quota'});
+    if (M.findThrow) throw new TypeError('mock crash');
+    const mode = (/^(\w+)/.exec(String(M.lastMode || '')) || [])[1] || 'desc';
+    const list = (M.find && M.find[mode]) || FIND[mode] || FIND.desc;
+    M.calls.find = (M.calls.find || 0) + 1;
+    return {provider: 'gemini', model: 'mock-flash', value: {candidates: list.map((c) => Object.assign({original_title: c.title, evidence: 'mock', conf: 0.9, season: null, episode: null}, c)), clarify: []}};
+  };
   G.TNAI = Object.assign({}, G.TNAI || {}, AI);
   // measuring helper: opens the player on a link and samples currentTime / paused / the active AI cue every second
   M.setup = async (url, mime, title) => {

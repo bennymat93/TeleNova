@@ -415,7 +415,8 @@
         let cs = (audio.fileUri && audio.from != null ? clipTimes(asr.cues, audio.from, audio.to) : asr.cues).map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
           .filter((c) => { const m = (c.s + c.e) / 2; return m >= u.a && m < u.b; });
         // VAD snap (D1): where the sound can be decoded on this device
-        if (AF && audio.bytes && audio.mime === 'audio/aac' && AF.decodeMono && r.ctx.vad !== false) {
+        // 7.0.3: every container the browser's decoder takes (was AAC only), the cue STARTS move to the speech onsets
+        if (AF && audio.bytes && vadMime(audio.mime) && AF.decodeMono && AF.speechSegs && AF.align && r.ctx.vad !== false) {
           try {
             const d = await AF.decodeMono(audio.bytes);
             if (d) {
@@ -686,7 +687,10 @@
     return E;
   }
 
+  // 7.0.3: the audio the device's decodeAudioData reads (ADTS AAC, MP4 / M4A, MP3, WebM / Ogg Opus, WAV)
+  function vadMime(m) { return /^audio\/(aac|mp4|x-m4a|m4a|mpeg|mp3|webm|ogg|wav|x-wav|wave)(?![a-z0-9-])/i.test(String(m || '')); }
   const ENGINE = create();
+  ENGINE._vadMime = vadMime;
   G.TNSubEngine = ENGINE;
   if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
 })(typeof self !== 'undefined' ? self : globalThis);

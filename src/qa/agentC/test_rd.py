@@ -256,13 +256,17 @@ class FinderRDTests(unittest.TestCase):
                  {'file': 'rd 4K 25 GB', 'size': 25 * gb, 'backend': 'rd'},                           # 29 Mbit
                  {'file': 'rd remux 80 GB', 'size': 80 * gb, 'backend': 'rd'}]                        # 95 Mbit
         keep, dropped = f.playable(cands, 2 * hour)
-        self.assertEqual([c['file'] for c in keep], ['tg 4K web 8 GB / 2 h', 'tg 1080p no length', 'rd 4K 25 GB'])
+        # 7.0.3 (no silent drops): the too-heavy rows are kept, after the others, marked heavy
+        self.assertEqual([c['file'] for c in keep if not c.get('heavy')], ['tg 4K web 8 GB / 2 h', 'tg 1080p no length', 'rd 4K 25 GB'])
+        self.assertEqual([c['file'] for c in keep[3:]], ['tg remux 40 GB / 2 h', 'tg 30 GB no length', 'rd remux 80 GB'])
         self.assertEqual(dropped, 3)
+        for c in cands:
+            c.pop('heavy', None)
         keep, dropped = f.playable(cands, 0)                # runtime unknown: only files with their own length are judged
         self.assertEqual(dropped, 1)
         f.s = {'max_mbit': 0}                               # no limit set: Telegram's own limit still holds
         keep, dropped = f.playable(cands, 2 * hour)
-        self.assertEqual(sorted(c['file'] for c in keep), sorted(['tg 4K web 8 GB / 2 h', 'tg 1080p no length', 'rd 4K 25 GB', 'rd remux 80 GB']))
+        self.assertEqual(sorted(c['file'] for c in keep if not c.get('heavy')), sorted(['tg 4K web 8 GB / 2 h', 'tg 1080p no length', 'rd 4K 25 GB', 'rd remux 80 GB']))  # 7.0.3: heavy kept, marked
 
 
 class LiveIndexTest(unittest.TestCase):

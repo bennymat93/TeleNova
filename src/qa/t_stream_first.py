@@ -95,6 +95,7 @@ PERF = []
 app = stream.App(tg.fetch, lambda chat, msg: {'size': SIZE, 'file': 'film.mkv', 'mime': 'video/x-matroska'},
                  lambda m, p: None, lambda m: None, 'secret', cache_mb=64, parallel=8, readahead=8)
 app.perf = lambda stage, extra='': PERF.append((stage, extra))
+app.start_fail_s = 0            # 7.0.3: the 4 s start fail-fast changes the request order measured here (t_kodi703)
 port = app.serve(0)
 
 

@@ -261,6 +261,49 @@
 
   // ------------------------------------------------------------ owner actions
   let C = null;                                    // the app's helpers (render ctx)
+  // 7.0.3: a one-line text dialog inside the app (prompt() does nothing in the Android WebView / TV shells): a field,
+  // OK and Cancel; Enter = OK, Escape / Back = Cancel, Up / Down move between the field and the buttons (a TV remote).
+  // -> Promise<string> ('' = cancelled or empty)
+  function textBox(opt) {
+    opt = opt || {};
+    return new Promise((done) => {
+      const doc = root.document, prev = doc.activeElement;
+      const wrap = doc.createElement('div');
+      wrap.className = 'pinpad-wrap';
+      wrap.innerHTML = '<div class="pinpad tbox" role="dialog" aria-modal="true"><h2 dir="auto"></h2><p class="hint" dir="auto"></p>' +
+        '<input class="tbox-in" type="text" dir="auto" autocomplete="off" maxlength="40"><div class="pinacts"></div></div>';
+      const box = wrap.firstChild, inp = box.querySelector('input'), acts = box.querySelector('.pinacts');
+      box.querySelector('h2').textContent = opt.title || '';
+      box.querySelector('.hint').textContent = opt.text || '';
+      box.setAttribute('aria-label', opt.title || opt.text || '');
+      inp.setAttribute('aria-label', opt.title || opt.text || '');
+      inp.value = String(opt.value || '');
+      inp.style.cssText = 'font-size:22px;min-height:48px;width:100%;box-sizing:border-box;margin:8px 0;padding:6px 10px';
+      const mk = (txt, fn, cls) => { const b = doc.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; return b; };
+      const close = (v) => { wrap.remove(); doc.removeEventListener('keydown', onKey, true); try { if (prev && prev.focus) prev.focus(); } catch (e) {} done(v); };
+      const okB = mk(L('ok'), () => close(String(inp.value || '').trim()), 'btn');
+      const noB = mk(L('cancel'), () => close(''), 'btn ghost');
+      acts.append(okB, noB);
+      const order = [inp, okB, noB];
+      function onKey(e) {
+        const k = e.key, a = doc.activeElement;
+        if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack') close('');
+        else if (k === 'Enter' && a === inp) close(String(inp.value || '').trim());
+        else if (k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)) { const i = order.indexOf(a); order[Math.min(order.length - 1, i + 1)].focus(); }
+        else if (k === 'ArrowUp' || (k === 'Tab' && e.shiftKey)) { const i = order.indexOf(a); order[Math.max(0, i - 1)].focus(); }
+        else if ((k === 'ArrowLeft' || k === 'ArrowRight') && a !== inp) { (a === okB ? noB : okB).focus(); }
+        else return;
+        e.preventDefault(); e.stopPropagation();
+      }
+      doc.addEventListener('keydown', onKey, true);
+      doc.body.append(wrap);
+      try { inp.focus(); } catch (e) { /* not focusable */ }
+    });
+  }
+  function askName(ctx, value) {
+    if (C && C.promptBox) return Promise.resolve(C.promptBox({title: ctx.X('u_name'), text: '', value})).then((v) => String(v || '').trim());
+    return textBox({title: ctx.X('u_name'), value});
+  }
   function toastSafe(text, kind) { try { if (C && C.toast) C.toast(text, {kind: kind || 'info'}); } catch (e) {} }
   function rerender() { if (C && C.rerender) C.rerender(); }
   function devName() { try { return (C && C.deviceName && C.deviceName()) || (root.navigator ? String(root.navigator.platform || 'web') : 'web'); } catch (e) { return 'web'; } }
@@ -296,7 +339,7 @@
   }
   function askText(title, text) {
     if (C && C.promptBox) return C.promptBox({title, text});
-    try { return Promise.resolve(root.prompt(text) || ''); } catch (e) { return Promise.resolve(''); }
+    return textBox({title, text});
   }
   async function newRecovery() {
     const s = st();
@@ -376,8 +419,8 @@
     const add = root.document.createElement('div');
     add.className = 'uadd';
     if (s.can('create', '') || s.ownerLocked()) {
-      add.append(ctx.labelButton('btn ghost', 'plus', X('u_new'), () => guarded('create', '', () => {
-        const nm = root.prompt ? root.prompt(X('u_name')) : '';
+      add.append(ctx.labelButton('btn ghost', 'plus', X('u_new'), () => guarded('create', '', async () => {
+        const nm = await askName(ctx, '');
         if (!nm) return;
         const uid = s.create(nm);
         if (s.can('switch', uid)) s.switchTo(uid);
@@ -397,8 +440,8 @@
     const s = st(), X = ctx.X, owner = s.ownerId(), cur = s.current(), items = [];
     const locked = s.ownerLocked() && !s.ownerOpen();
     // B2: only the actions that are (or become, with the owner PIN) allowed
-    items.push([X('u_rename'), () => guarded('rename', u.id, () => {
-      const nm = root.prompt ? root.prompt(X('u_name'), String(u.name || '')) : '';
+    items.push([X('u_rename'), () => guarded('rename', u.id, async () => {
+      const nm = await askName(ctx, String(u.name || ''));
       if (nm) { s.rename(u.id, nm); ctx.drawMe(); rerender(); }
     })]);
     items.push([L('avatar'), () => guarded('avatar', u.id, () => {
@@ -433,6 +476,6 @@
   }
 
   root.TNUsersAcl = {can, unlock, isOwner, filterIncoming, hash, verify, recoveryCode, _setStore: (x) => { S = x; }, _rate: tries};
-  root.TNUsersUI = {render};
+  root.TNUsersUI = {render, textBox};
   if (typeof module === 'object' && module.exports) module.exports = {TNUsersAcl: root.TNUsersAcl, TNUsersUI: root.TNUsersUI};
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -121,6 +121,11 @@ S = {
 }
 
 
+def _mysrc_label():                     # 7.0.3 M
+    from resources.lib.common import T as _T
+    return _T('my_sources')
+
+
 def s(k):
     return S[k][{'he': 0, 'en': 1, 'ru': 2}[ui_lang()]]
 
@@ -1069,6 +1074,9 @@ def _row(handle, url, pid, label, flags, on, icon):
 def sources_screen(handle, url):
     """every source NovaTV searches: a green dot = searched, grey = ignored by every search"""
     st = status()
+    li = gold_item(_mysrc_label())                                      # 7.0.3 M: first row -> My sources
+    li.setArt({'icon': 'DefaultAddonService.png'})
+    xbmcplugin.addDirectoryItem(handle, url(a='mysrc'), li, True)
     for key, a, icon in (('install_all', 'prov_install_all', 'DefaultAddonService.png'),
                          ('all_on', 'prov_all_on', 'DefaultAddonService.png'), ('all_off', 'prov_all_off', 'DefaultAddonService.png')):
         li = gold_item(s(key))

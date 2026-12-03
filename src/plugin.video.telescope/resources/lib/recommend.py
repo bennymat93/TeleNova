@@ -186,7 +186,8 @@ def kinds(rows):
     return out
 
 
-HIDDEN_ORDER = ('needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack')
+HIDDEN_ORDER = ('needrd', 'notcached', 'seeds', 'trailer', 'sample', 'junk', 'year', 'episode', 'pack',
+                'mismatch', 'badfmt')            # 7.0.3: hidden by the link test, with the reason
 
 
 def hidden_info(stats):

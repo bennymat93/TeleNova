@@ -74,13 +74,27 @@ def _views(text):
     return int(float(m.group(1)) * {'': 1, 'K': 1e3, 'M': 1e6, 'B': 1e9}[m.group(2)])
 
 
+# 7.0.3 (4d): rows a viewer cannot open - members-only, a premiere / stream that has not started, paid-only. A search
+# never lists private videos; unlisted / age-limited ones carry no mark in a search answer, so they are not judged here.
+_BLOCK_RX = re.compile(r'BADGE_STYLE_TYPE_MEMBERS_ONLY|"upcomingEventData"|BADGE_STYLE_TYPE_YPC|"isPremium"\s*:\s*true'
+                       r'|PRIVACY_PRIVATE|"isPrivate"\s*:\s*true')
+
+
+def blocked(renderer):
+    """7.0.3: True when the renderer says the video cannot be watched by everyone (see _BLOCK_RX)"""
+    try:
+        return bool(_BLOCK_RX.search(json.dumps(renderer, ensure_ascii=False)))
+    except Exception:
+        return False
+
+
 def _items(data):
     """videos of a youtubei answer: id, title, thumb, channel (+ channel_id), duration ("21:33"), secs, views, age.
     Shorts (reel / shortsLockupViewModel / /shorts/ links) are never returned."""
     out, seen = [], set()
     for v in _walk(data, 'videoRenderer'):
         vid = v.get('videoId')
-        if not vid or vid in seen:
+        if not vid or vid in seen or blocked(v):
             continue
         seen.add(vid)
         thumbs = (v.get('thumbnail') or {}).get('thumbnails') or [{}]
@@ -94,7 +108,7 @@ def _items(data):
                     'plot': _text((v.get('detailedMetadataSnippets') or [{}])[0].get('snippetText'))})
     for v in _walk(data, 'lockupViewModel'):
         vid = v.get('contentId')
-        if not vid or vid in seen or v.get('contentType') not in (None, 'LOCKUP_CONTENT_TYPE_VIDEO'):
+        if not vid or vid in seen or v.get('contentType') not in (None, 'LOCKUP_CONTENT_TYPE_VIDEO') or blocked(v):
             continue
         seen.add(vid)
         meta = (v.get('metadata') or {}).get('lockupMetadataViewModel') or {}

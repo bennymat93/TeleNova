@@ -233,7 +233,39 @@
   }
   // a start position that is worth a seek before the first picture (A4)
   const startAt = (rp) => (rp && rp.t > 0 && (!rp.d || rp.t < rp.d * DONE) ? rp.t : 0);
-  const pure = {pickEngine, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  // 7.0.3 (resilience B6): the mid-play stall ladder after the first frame - a nudge at 8 s without the clock moving
+  // (the cheap retry: reload from the playhead / step 0.1 s), the reload at 25 s, then the failure card.
+  // st = {mark, since, nudged, retried} (kept by the caller); -> '' | 'nudge' | 'reload' | 'fail'
+  const STALL_NUDGE_MS = 8000, STALL_RELOAD_MS = 25000;
+  function stallStep(st, now, time) {
+    if (time !== st.mark) {
+      if (st.mark != null && Math.abs(time - st.mark) > 0.2) st.nudged = false;    // real progress, not the nudge's own step
+      st.mark = time; st.since = now; return '';
+    }
+    const idle = now - st.since;
+    if (!st.nudged && idle >= STALL_NUDGE_MS) { st.nudged = true; return 'nudge'; }
+    if (idle < STALL_RELOAD_MS) return '';
+    if (!st.retried) { st.retried = true; st.since = now; return 'reload'; }
+    return 'fail';
+  }
+  // 7.0.3: the AI button / badge state. A failure says "Problem" - never "Preparing" (7.0.2 bug: a failed run with
+  // the start still awaiting, or an engine state carrying err, kept the badge on "Preparing")
+  function aiLookOf(o) {
+    o = o || {};
+    if (o.engOn) {
+      const e = o.eng || {}, ph = String(e.phase || e.state || '');
+      if (/err|fail/.test(ph) || (e.err && ph !== 'off' && !/^(on|ready|live|playing|done)$/.test(ph))) return 'err';
+      if (/refin|polish/.test(ph)) return 'ref';
+      if (/^(on|ready|live|playing|done)$/.test(ph)) return 'on';
+      if (ph === 'off') return 'off';
+      return 'prep';
+    }
+    const a = o.legacy || {}, L = a.phase;
+    if (!L || L === 'idle') return 'off';
+    if (L === 'failed' || L === 'error' || (a.err && L !== 'on' && L !== 'done')) return 'err';
+    return L === 'on' || L === 'done' ? 'on' : 'prep';
+  }
+  const pure = {aiLookOf, stallStep, pickEngine, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -1540,11 +1572,12 @@
     function watch() {
       const gen = s.wdGen, tg = !!s.tgh;
       let mark = -1, since = Date.now(), retried = false;
+      const st = {mark: null, since: 0, nudged: false, retried: false};
       const sig = () => { let b = 0; try { for (let i = 0; i < v.buffered.length; i++) b = Math.max(b, v.buffered.end(i)); } catch (e) { /* none */ } return v.currentTime + '|' + b + '|' + (s.tgRead || 0); };
       const wd = setInterval(() => {
         if (!alive() || s.wdGen !== gen) { clearInterval(wd); return; }
         // 6.1.5: also idle during blocked autoplay (paused / big play button) and a compat attach; a network reload keeps counting
-        if (s.failed || s.compat || s.embed || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking) || (s.pre && s.pre.active())) { mark = -1; since = Date.now(); return; }
+        if (s.failed || s.compat || s.embed || s.compatBusy || doc.hidden || s.netBusy || (v.paused && !s.netWait) || !big.hidden || (s.started && v.seeking) || (s.pre && s.pre.active())) { mark = -1; since = Date.now(); st.mark = null; st.since = 0; return; }
         const now = Date.now();
         if (!s.started) {
           const k = sig();
@@ -1552,10 +1585,17 @@
           if (now - since >= (tg ? 40000 : 20000)) { clearInterval(wd); fail('media', {code: 2}); }
           return;
         }
-        if (v.currentTime !== mark) { mark = v.currentTime; since = now; return; }
-        if (now - since < 25000) return;
-        if (!retried) {
-          retried = true; since = now;
+        if (!st.since) { st.since = since; st.mark = mark; }
+        const act = stallStep(st, now, v.currentTime);
+        mark = st.mark; since = st.since;
+        if (act === 'nudge') {
+          const at = v.currentTime;
+          try { if (s.hls) s.hls.startLoad(at); else v.currentTime = at + 0.1; } catch (e) { /* the reload at 25 s */ }
+          return;
+        }
+        if (!act) return;
+        if (act === 'reload' && !retried) {
+          retried = true;
           const at = v.currentTime; spin.hidden = false;
           if (s.hls) { try { s.hls.recoverMediaError(); s.hls.startLoad(at); } catch (e) { /* the card next round */ } play(); return; }
           try { v.load(); } catch (e) { /* reloaded below */ }
@@ -2756,18 +2796,8 @@
     }
     // the look of the button: 'off' | 'prep' | 'on' | 'ref' | 'err' (the engine's state, else the 6.7 state of subs.js)
     function aiLook() {
-      if (s.engOn) {
-        const ph = String(s.aiEng.phase || s.aiEng.state || '');
-        if (/err|fail/.test(ph)) return 'err';
-        if (/refin|polish/.test(ph)) return 'ref';
-        if (/^(on|ready|live|playing|done)$/.test(ph)) return 'on';
-        if (ph === 'off') return 'off';
-        return 'prep';
-      }
-      const L = S && S.aiState ? S.aiState(v).phase : 'idle';
-      if (!L || L === 'idle') return 'off';
-      if (L === 'failed') return s.aiBusy ? 'prep' : 'err';
-      return L === 'on' || L === 'done' ? 'on' : 'prep';
+      const a = !s.engOn && S && S.aiState ? S.aiState(v) : null;
+      return aiLookOf({engOn: s.engOn, eng: s.aiEng, legacy: a});
     }
     function aiPct() {
       if (s.engOn) return Math.max(0, Math.min(100, Math.round(Number(s.aiProg && s.aiProg.pct) || 0)));

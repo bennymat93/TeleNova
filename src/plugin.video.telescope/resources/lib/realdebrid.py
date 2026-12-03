@@ -67,6 +67,54 @@ def placeholder_why(asked, final=None, size=0, want=0):
     return ''
 
 
+
+def run_bounded(calls, per_call=3.0):
+    """7.0.3 (Python 3.8): each call in its own daemon thread, answers through a Queue; a call that has not answered
+    within per_call seconds is given up (its thread ends by itself, never joined - no executor that Kodi waits for
+    on exit, no cancel_futures which is 3.9+). -> [(True, value) | (False, 'timeout' | error text)] in call order."""
+    import threading
+    try:
+        import queue
+    except ImportError:                 # pragma: no cover
+        import Queue as queue
+    q = queue.Queue()
+
+    def one(i, fn):
+        try:
+            q.put((i, True, fn()))
+        except Exception as exc:
+            q.put((i, False, '%s: %s' % (type(exc).__name__, str(exc)[:80])))
+    for i, fn in enumerate(calls):
+        threading.Thread(target=one, args=(i, fn), name='rd-call-%d' % i, daemon=True).start()
+    out = [(False, 'timeout')] * len(calls)
+    end = time.time() + max(0.05, float(per_call))
+    got = 0
+    while got < len(calls):
+        left = end - time.time()
+        if left <= 0:
+            break
+        try:
+            i, ok, val = q.get(timeout=left)
+        except queue.Empty:
+            break
+        out[i] = (ok, val)
+        got += 1
+    return out
+
+
+def hash_of(cand):
+    """the torrent hash of a candidate (key mode: from doc_id 'rd:<hash>:<idx>' or the Torrentio url; hash mode:
+    rd.hash) - '' when there is none"""
+    rd = cand.get('rd') if isinstance(cand.get('rd'), dict) else {}
+    h = rd.get('hash') or ''
+    if not h:
+        m = re.match(r'^rd:([a-fA-F0-9]{40}):', str(cand.get('doc_id') or ''))
+        h = m.group(1) if m else ''
+    if not h:
+        found = re.findall(r'/([a-fA-F0-9]{40})(?=/|$)', str(cand.get('url') or ''))
+        h = found[0] if len(found) == 1 else ''
+    return h.lower()
+
 class RDError(Exception):
     pass
 
@@ -290,7 +338,50 @@ class RealDebrid(object):
         out = []
         if self.s.get('rd_torrentio_on', True):
             out += self.torrentio(kind, imdb, season, episode)
-        return self.alive(out)
+        out = self.alive(out)
+        self.tag_owned(out)
+        return out
+
+    # ------------------------------------------------------------------ 7.0.3: background RD look (no downloads)
+    # Verification is never inside streams(): a daemon thread reads the account's OWN torrent list (one GET, 3 s)
+    # and the next listing marks rows whose torrent is already downloaded there ("ready on RD"). Nothing is added to
+    # the account here - no addMagnet, no add-on /resolve url (the 7.0.2 boundary).
+    OWNED_TTL, CALL_S = 600, 3.0
+
+    def tag_owned(self, cands):
+        own = getattr(self, '_owned', None)
+        if not own or own[0] < time.time():
+            self._owned_refresh()
+        hashes = own[1] if own else set()
+        for c in cands:
+            h = hash_of(c)
+            if h and h in hashes:
+                c['rd_owned'] = True
+        return cands
+
+    def _owned_refresh(self):
+        if getattr(self, '_owned_busy', False) or not self.token:
+            return None
+
+        def fetch():
+            r = self.http.request('GET', API + '/torrents?limit=200&filter=downloaded', timeout=self.CALL_S,
+                                  headers={'Authorization': 'Bearer ' + self.token})
+            items = r.json() if r.status_code == 200 else []
+            return set(str(t.get('hash') or '').lower() for t in items or [] if isinstance(t, dict)
+                       and t.get('status') == 'downloaded')
+
+        def job():
+            try:
+                ok, val = run_bounded([fetch], self.CALL_S)[0]
+                if ok:
+                    self._owned = (time.time() + self.OWNED_TTL, val)
+            finally:
+                self._owned_busy = False
+        import threading
+        self._owned_busy = True
+        th = threading.Thread(target=job, name='rd-owned', daemon=True)
+        th.start()
+        return th
 
     # ------------------------------------------------------------------ play
     @staticmethod

@@ -199,7 +199,8 @@
     const f = document.createElement('form');
     f.className = 'tgm-form';
     f.innerHTML = `<input type="search" dir="auto" placeholder="${esc(ph)}" aria-label="${esc(ph)}" value="${esc(value || '')}"><button class="btn" type="submit">${esc(btn || t('tgm_go'))}</button>`;
-    f.onsubmit = (e) => { e.preventDefault(); const q = f.firstChild.value.trim(); if (q) go(q); };
+    f.onsubmit = (e) => { e.preventDefault(); const q = f.querySelector('input').value.trim(); if (q) go(q); };
+    try { TN.provider('aisearch').then((p) => p && p.mount && p.mount(f, {box: 'telegram', onText: (q) => { if (String(q || '').trim()) go(String(q).trim()); }})).catch(() => {}); } catch (e) { void e; }   // 7.0.3 A (a failed mount leaves the plain box)
     TN.view().append(f);
     return f;
   }
@@ -321,7 +322,7 @@
     f.innerHTML = `<input dir="ltr" placeholder="${esc(t('tgm_join_ph'))}" aria-label="${esc(t('tgm_join'))}"><button class="btn" type="submit">${esc(t('tgm_join'))}</button><span class="hint" role="status"></span>`;
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const j = parseJoin(f.firstChild.value), st = f.lastChild;
+      const j = parseJoin(f.querySelector('input').value), st = f.lastChild;
       if (!j) { st.textContent = t('tgm_link_bad'); return; }
       st.textContent = t('tgm_loading');
       try {
@@ -344,7 +345,7 @@
       const ch = ((res && res.chats) || [])[0];
       if (ch && ctx.current()) TN.view().append(TN.button('btn', t('tgm_open_chat'), () => TN.go(L({v: 'chat', c: R.S.entityId(ch)}))));
     });
-    if (p.l) f.firstChild.value = p.l;
+    if (p.l) f.querySelector('input').value = p.l;
   }
   async function leave(R, ent) {
     const {c, Api} = R;
@@ -395,9 +396,9 @@
       f.innerHTML = `<input dir="auto" maxlength="4000" placeholder="${esc(t('tgm_saved_ph'))}" aria-label="${esc(t('tgm_saved_send'))}"><button class="btn" type="submit">${esc(t('tgm_send'))}</button><span class="hint" role="status"></span>`;
       f.onsubmit = async (e) => {                        // tgclient.py send_saved: a plain text to the account's own chat only
         e.preventDefault();
-        const text = f.firstChild.value.trim();
+        const text = f.querySelector('input').value.trim();
         if (!text) return;
-        try { await R.c.sendMessage('me', {message: text.slice(0, 4000), linkPreview: false, silent: true}); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_sent'); }
+        try { await R.c.sendMessage('me', {message: text.slice(0, 4000), linkPreview: false, silent: true}); f.querySelector('input').value = ''; f.lastChild.textContent = t('tgm_saved_sent'); }
         catch (err) { f.lastChild.textContent = t('tgm_err', errText(err)); }
       };
       TN.view().append(f);
@@ -478,7 +479,7 @@
       const f = document.createElement('form');
       f.className = 'tgm-form';
       f.innerHTML = `<input type="password" dir="ltr" autocomplete="off" placeholder="${esc(t('tgm_ai_key_ph'))}" aria-label="${esc(t('tgm_ai_key'))}"><button class="btn" type="submit">${esc(t('tgm_save'))}</button><span class="hint" role="status"></span>`;
-      f.onsubmit = (e) => { e.preventDefault(); const k = (self.TNServices && self.TNServices.cleanKey ? self.TNServices.cleanKey(f.firstChild.value) : f.firstChild.value.trim()); if (!k) return; TN.settings.set(/^sk-ant-/.test(k) ? 'claude_key' : 'gemini_key', k); f.firstChild.value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
+      f.onsubmit = (e) => { e.preventDefault(); const k = (self.TNServices && self.TNServices.cleanKey ? self.TNServices.cleanKey(f.querySelector('input').value) : f.querySelector('input').value.trim()); if (!k) return; TN.settings.set(/^sk-ant-/.test(k) ? 'claude_key' : 'gemini_key', k); f.querySelector('input').value = ''; f.lastChild.textContent = t('tgm_saved_ok'); if (p.q) TN.route(); };
       TN.view().append(f, el('p', 'hint', t('tgm_ai_key_hint')));
     };
     if (!S.geminiKey()) { note('msg', t('tgs_no_ai')); keyForm(); return; }

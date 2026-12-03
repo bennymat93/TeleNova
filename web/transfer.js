@@ -283,7 +283,10 @@
     /^stream_/, /^ai_park$/, /^install_seen$/, /^tv_offer$/, /_done$/, /^brand_ver$/, /^player_ver$/, /^brand_offer$/, /^deps_zip$/,
     /^wizard_shown$/, /^device_id$/, /^shell$/, /^setup$/, /^xfer_/, /^tg_auto$/, /^lock$/, /^tab_lock/, /^pin_tries$/,
     // 7.0.2: Real-Debrid verdicts and link memory are about this device's account state (TNRdv.NEVER_KEYS)
-    /^rd_verdicts$/, /^rdv_added$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/];
+    /^rd_verdicts$/, /^rdv_added$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/,
+    // 7.0.3: My-sources tokens / passwords stay on the device (sealed sync only, mysources HOOKS 7); the error log and
+    // boot record are local (safe HOOKS X1); YouTube verdicts are a cache
+    /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/];
   const DEVICE_RX = [/^device$/, /^zoom$/, /^lite$/, /^pl_perf$/, /^net_bw/, /^player_vol$/, /^osk_/, /^readahead$/, /^cache_mb$/,
     /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/];
   const SAME_SHELL_RX = [/^home_rows$/, /^clip_hist$/];
@@ -355,7 +358,9 @@
     return n;
   }
 
-  function lsKeys(ls) { const out = []; for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (/^(bn_|tn_)/.test(k)) out.push(k); } return out; }
+  // 7.0.3 (resilience X1): the local error log and boot record never leave the device
+  const LOCAL_ONLY_RX = /^tn_(errlog|boot)$/;
+  function lsKeys(ls) { const out = []; for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (/^(bn_|tn_)/.test(k) && !LOCAL_ONLY_RX.test(k)) out.push(k); } return out; }
   function deviceInfo() {
     const ua = (root.navigator && navigator.userAgent) || '';
     let kind = 'desktop';
@@ -537,9 +542,18 @@
   function undoDb() {
     return new Promise((ok, no) => {
       if (!root.indexedDB) return no(xerr('no_idb'));
-      const r = root.indexedDB.open('tn_xfer_undo', 1);
+      // 7.0.3 (resilience I1): never hangs - blocked or silent for 4 s = no undo (the caller's "no undo" path)
+      if (root.TNSafe && TNSafe.openIdb) {
+        return TNSafe.openIdb(root.indexedDB, 'tn_xfer_undo', 1, {timeout: 4000, upgrade: (d) => { if (!d.objectStoreNames.contains('snap')) d.createObjectStore('snap'); }})
+          .then((db) => (db ? ok(db) : no(xerr('no_idb'))), () => no(xerr('no_idb')));
+      }
+      let r;
+      try { r = root.indexedDB.open('tn_xfer_undo', 1); } catch (e) { return no(xerr('no_idb')); }
+      const to = setTimeout(() => no(xerr('no_idb')), 4000);
       r.onupgradeneeded = () => r.result.createObjectStore('snap');
-      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+      r.onsuccess = () => { clearTimeout(to); const db = r.result; db.onversionchange = () => { try { db.close(); } catch (e) { /* closed */ } }; ok(db); };
+      r.onerror = () => { clearTimeout(to); no(r.error); };
+      r.onblocked = () => { clearTimeout(to); no(xerr('no_idb')); };
     });
   }
   async function saveUndo(snap, idb) {
@@ -669,7 +683,18 @@
       gone: 'x_e_time', qr: 'x_e_qr', locked: 'x_e_locked', peer_cancel: 'x_e_peer', no_webcrypto: 'x_e_crypto', quota: 'x_e_quota'})[c] || 'x_e_fail';
   };
   const scanOk = () => typeof root.BarcodeDetector === 'function' && !!(root.navigator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  async function scan(host, ctl) {
+  // 7.0.3: the code's end time from the relay's exp (ms, or s; missing / bad = 10 minutes) and "m:ss" left - never
+  // "undefined" / "NaN:NaN" in the expiry line
+  function codeEnd(exp, now) {
+    let e = Number(exp);
+    if (!(e > 0)) return now + 600000;
+    if (e < 1e12) e *= 1000;
+    return Math.min(e, now + 600000);
+  }
+  function leftText(end, now) { const m = Math.max(0, Math.round((end - now) / 1000)) || 0; return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+  async function scan(host, ctl) { return scanAny(host, ctl, (x) => !!parseQr(x)); }
+  async function scanAny(host, ctl, ok) {
+    if (!root.BarcodeDetector || !(root.navigator && navigator.mediaDevices)) throw xerr('qr');
     const det = new root.BarcodeDetector({formats: ['qr_code']});
     const v = el('video'); v.setAttribute('playsinline', ''); v.muted = true;
     host.append(v);
@@ -679,7 +704,7 @@
       for (;;) {
         if (ctl.stopped) throw xerr('cancel');
         const codes = await det.detect(v).catch(() => []);
-        const hit = codes.map((c) => c.rawValue).find((t) => parseQr(t));
+        const hit = codes.map((c) => c.rawValue).find((t) => t && (!ok || ok(t)));
         if (hit) return hit;
         await wait(250);
       }
@@ -731,15 +756,20 @@
     right.append(canvas, el('p', 'hint', T('x_or_scan')));
     row.append(left, right);
     const check = el('div', 'xf_check');
-    s.box.append(row, check, s.msg, btn('btn ghost', T('x_cancel'), () => { s.ctl.stopped = true; try { TN.closeModal(); } catch (e) { /* closed */ } }));
+    // 7.0.3: a visible way to send FROM this device instead (the receive window is what opens first)
+    const sendHere = btn('btn ghost', T('x_send_here'), () => { s.ctl.stopped = true; if (q) { try { q.relay.end(q.sid); } catch (e) { /* gone */ } } try { TN.closeModal(); } catch (e) { /* closed */ } setTimeout(() => api.openSend(), 0); });
+    s.box.append(row, check, s.msg, sendHere, btn('btn ghost', T('x_cancel'), () => { s.ctl.stopped = true; try { TN.closeModal(); } catch (e) { /* closed */ } }));
     setTimeout(() => { try { inp.focus(); } catch (e) { /* not focusable */ } }, 60);
     let won = false, q = null;
     const go = async (conn) => {
       if (won) return; won = true;
-      row.remove();
+      row.remove(); sendHere.remove();
       if (conn.check) check.textContent = tt('x_check_recv', conn.check);
       s.say('x_connected', conn.peer.name || '');
-      try { await runReceiver(conn.ch, receiverUi(s, conn.check || '')); } catch (e) {
+      // 7.0.3: on the QR path the sender still has to confirm: say so, not "waiting for the sender"
+      const ui = receiverUi(s, conn.check || '');
+      if (!conn.check) { const st0 = ui.status; const nm = conn.peer.name || '?'; ui.status = (k) => (k === 'x_wait_preview' ? s.say('x_qr_wait_peer', nm) : st0(k)); }
+      try { await runReceiver(conn.ch, ui); } catch (e) {
         s.say(errText(e)); conn.ch.send({t: 'cancel'}).catch(() => null);
         if (e && e.undo) s.box.append(btn('btn ghost', T('x_undo'), async () => { if (await undo().catch(() => false)) root.location.reload(); }));
       }
@@ -771,13 +801,17 @@
     const box = (key, k) => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.checked = opts[k]; c.onchange = () => { opts[k] = c.checked; }; l.append(c, el('span', '', T(key))); list.append(l); };
     box('x_sec_settings', 'settings'); box('x_sec_stores', 'stores'); box('x_sec_tmlib', 'tmlib'); box('x_sec_ai', 'aicache');
     const scanHost = el('div');
-    s.box.append(el('p', '', T('x_send_intro')), code, left, scanHost, list, check, s.msg);
+    const intro = el('p', '', T('x_send_intro'));
+    s.box.append(intro, code, left, scanHost, list, check, s.msg);
     if (scanOk()) {
-      s.box.insertBefore(btn('btn', T('x_scan'), async () => {
+      const sb = btn('btn', T('x_scan'), async () => {
         try { await viaQr(await scan(scanHost, s.ctl)); } catch (e) { if (e.code !== 'cancel') s.say(errText(e)); }
-      }), scanHost);
+      });
+      sb.setAttribute('data-xf', 'scan');
+      s.box.insertBefore(sb, scanHost);
     }
-    s.box.append(btn('btn ghost', T('x_cancel'), () => { s.ctl.stopped = true; try { TN.closeModal(); } catch (e) { /* closed */ } }));
+    const cancelB = btn('btn ghost', T('x_cancel'), () => { s.ctl.stopped = true; try { TN.closeModal(); } catch (e) { /* closed */ } });
+    s.box.append(cancelB);
     let won = false, sidA = null, relayA = null, timer = null;
     const send = async (conn) => {
       code.remove(); left.remove(); clearInterval(timer);
@@ -786,6 +820,9 @@
     };
     const viaQr = async (text) => {
       if (won) return; won = true;
+      // 7.0.3: QR mode says what happens now (no "type this code"), and the scan button goes
+      intro.textContent = T('x_send_qr_intro'); code.remove(); left.remove(); clearInterval(timer);
+      Array.from(s.box.querySelectorAll('[data-xf=scan]')).forEach((b) => b.remove());
       s.ctl.stopped = true;                          // the code path stops
       const ctl = {stopped: false}; s.ctl = ctl;
       if (relayA && sidA) relayA.end(sidA);
@@ -795,15 +832,18 @@
       // 7.1 (fix): a QR or a '#xfer=' link can be anyone's - nothing leaves this device before a tap that names the peer
       code.remove(); left.remove(); clearInterval(timer);
       s.say('x_qr_confirm', conn.peer.name || '?');
-      const yes = btn('btn', tt('x_qr_yes', conn.peer.name || '?'), () => { yes.remove(); no.remove(); send(conn); });
-      const no = btn('btn ghost', T('x_cancel'), () => { yes.remove(); no.remove(); conn.ch.send({t: 'cancel'}).catch(() => null); conn.ch.close(); s.say('x_e_peer_no'); });
+      // 7.0.3: one "don't send" button here - the window's own Cancel is hidden while this question shows
+      cancelB.hidden = true;
+      const yes = btn('btn', tt('x_qr_yes', conn.peer.name || '?'), () => { yes.remove(); no.remove(); cancelB.hidden = false; send(conn); });
+      const no = btn('btn ghost', T('x_qr_no'), () => { yes.remove(); no.remove(); cancelB.hidden = false; conn.ch.send({t: 'cancel'}).catch(() => null); conn.ch.close(); s.say('x_e_peer_no'); });
       s.box.insertBefore(no, s.msg); s.box.insertBefore(yes, no);
       setTimeout(() => { try { no.focus(); } catch (e) { /* not focusable */ } }, 50);
     };
     if (scanned) { viaQr(scanned); return s; }
     senderByCode(info, s.ctl, (c, exp, relay, sid) => {
       code.textContent = c; relayA = relay; sidA = sid;
-      const tick = () => { const m = Math.max(0, Math.round((Math.min(exp, Date.now() + 600000) - Date.now()) / 1000)); left.textContent = tt('x_code_left', Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')); };
+      const endAt = codeEnd(exp, Date.now());
+      const tick = () => { left.textContent = tt('x_code_left', leftText(endAt, Date.now())); };
       tick(); timer = setInterval(tick, 1000);
     }).then((conn) => {
       if (won) return; won = true;
@@ -872,7 +912,7 @@
         x_e_code: 'הקוד לא נמצא או שפג תוקפו', x_e_busy: 'יותר מדי ניסיונות מהרשת הזו - נסו שוב בעוד כמה דקות', x_e_relay: 'שרת ההעברה לא זמין', x_e_auth: 'האימות נכשל - ההעברה נעצרה',
         x_e_time: 'פג הזמן - התחילו מחדש', x_e_qr: 'זה לא קוד העברה', x_e_locked: 'רק הבעלים יכול לשלוח', x_e_peer: 'המכשיר השני ביטל', x_e_crypto: 'בדפדפן הזה אין את ההצפנה הדרושה (https)', x_e_quota: 'אין מספיק מקום באחסון של הדפדפן - שום דבר לא השתנה', x_e_fail: 'ההעברה נכשלה',
         x_m_tg: 'טלגרם', x_m_gd: 'Google Drive', x_m_helper: 'שרת העזר / המחשב', x_m_subs: 'שרת הכתוביות', x_m_device: 'הגדרות של המכשיר הזה שלא הועברו: %s', x_m_idb: 'נתונים שלא נשמרו: %s', x_m_idb_undo: 'גדול מדי לביטול, ולכן מוזג ולא הוחלף: %s',
-        x_check_recv_yes: 'במכשיר השולח מופיע %s - קבלה', x_qr_confirm: 'לשלוח את כל ההגדרות והמפתחות אל %s?', x_qr_yes: 'שליחה אל %s', x_e_peer_no: 'השליחה בוטלה - שום דבר לא נשלח',
+        x_check_recv_yes: 'במכשיר השולח מופיע %s - קבלה', x_qr_confirm: 'לשלוח את כל ההגדרות והמפתחות אל %s?', x_qr_yes: 'שליחה אל %s', x_qr_no: 'לא לשלוח', x_send_qr_intro: 'המכשיר המקבל נסרק. אשרו כדי לשלוח.', x_qr_wait_peer: 'מחובר אל %s – אשרו את השליחה במכשיר השולח', x_send_here: 'שליחה מהמכשיר הזה', x_e_peer_no: 'השליחה בוטלה - שום דבר לא נשלח',
         x_m_go: 'התחברות', x_m_none: 'אין פריטים פתוחים'},
       en: {m_xfer: 'Transfer & Sync', ms_xfer: 'Every setting to another device', x_title_recv: 'Receive from another device', x_title_send: 'Send to another device', x_title_manual: 'Items to finish',
         x_type_code: 'Type the 4-digit code shown on the sending device', x_or_scan: 'Or scan this with the sending device', x_send_intro: 'Type this code on the receiving device, or scan the code it shows.',
@@ -886,7 +926,7 @@
         x_e_code: 'Code not found or expired', x_e_busy: 'Too many tries from this network - try again in a few minutes', x_e_relay: 'The transfer server is not reachable', x_e_auth: 'Verification failed - the transfer stopped',
         x_e_time: 'Time ran out - start again', x_e_qr: 'This is not a transfer code', x_e_locked: 'Only the owner can send', x_e_peer: 'The other device cancelled', x_e_crypto: 'This browser lacks the needed encryption (https)', x_e_quota: 'The browser storage is full - nothing was changed', x_e_fail: 'The transfer failed',
         x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Helper server / PC', x_m_subs: 'Subtitle server', x_m_device: 'Settings of this device that did not move: %s', x_m_idb: 'Data not saved: %s', x_m_idb_undo: 'Too large to undo, so it was merged, not replaced: %s',
-        x_check_recv_yes: 'The sending device shows %s - receive', x_qr_confirm: 'Send every setting and key to %s?', x_qr_yes: 'Send to %s', x_e_peer_no: 'Cancelled - nothing was sent',
+        x_check_recv_yes: 'The sending device shows %s - receive', x_qr_confirm: 'Send every setting and key to %s?', x_qr_yes: 'Send to %s', x_qr_no: "Don't send", x_send_qr_intro: 'The receiving device was scanned. Confirm to send.', x_qr_wait_peer: 'Connected to %s - confirm the transfer on the sending device', x_send_here: 'Send from this device', x_e_peer_no: 'Cancelled - nothing was sent',
         x_m_go: 'Sign in', x_m_none: 'Nothing left to do'},
       ru: {m_xfer: 'Перенос и синхронизация', ms_xfer: 'Все настройки на другое устройство', x_title_recv: 'Получить с другого устройства', x_title_send: 'Отправить на другое устройство', x_title_manual: 'Что осталось сделать',
         x_type_code: 'Введите 4-значный код с отправляющего устройства', x_or_scan: 'Или отсканируйте этот код отправляющим устройством', x_send_intro: 'Введите этот код на принимающем устройстве или отсканируйте его код.',
@@ -900,7 +940,7 @@
         x_e_code: 'Код не найден или истёк', x_e_busy: 'Слишком много попыток из этой сети - повторите через несколько минут', x_e_relay: 'Сервер переноса недоступен', x_e_auth: 'Проверка не прошла - перенос остановлен',
         x_e_time: 'Время вышло - начните заново', x_e_qr: 'Это не код переноса', x_e_locked: 'Отправлять может только владелец', x_e_peer: 'Другое устройство отменило', x_e_crypto: 'В этом браузере нет нужного шифрования (https)', x_e_quota: 'Хранилище браузера заполнено - ничего не изменилось', x_e_fail: 'Перенос не удался',
         x_m_tg: 'Telegram', x_m_gd: 'Google Drive', x_m_helper: 'Сервер-помощник / ПК', x_m_subs: 'Сервер субтитров', x_m_device: 'Настройки этого устройства, которые не переносились: %s', x_m_idb: 'Не сохранено: %s', x_m_idb_undo: 'Слишком большое для отмены, поэтому объединено, а не заменено: %s',
-        x_check_recv_yes: 'На отправляющем устройстве %s - получить', x_qr_confirm: 'Отправить все настройки и ключи на %s?', x_qr_yes: 'Отправить на %s', x_e_peer_no: 'Отменено - ничего не отправлено',
+        x_check_recv_yes: 'На отправляющем устройстве %s - получить', x_qr_confirm: 'Отправить все настройки и ключи на %s?', x_qr_yes: 'Отправить на %s', x_qr_no: 'Не отправлять', x_send_qr_intro: 'Принимающее устройство отсканировано. Подтвердите отправку.', x_qr_wait_peer: 'Подключено к %s — подтвердите отправку на отправляющем устройстве', x_send_here: 'Отправить с этого устройства', x_e_peer_no: 'Отменено - ничего не отправлено',
         x_m_go: 'Войти', x_m_none: 'Ничего не осталось'},
     });
   }
@@ -911,6 +951,10 @@
       senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText,
       runSender, runReceiver, bases, undo},
   };
+  // 7.0.3 (mysources HOOKS 8): the camera QR scanner for other screens -> Promise<text> (any QR, not only transfer
+  // codes); host = where the camera preview goes, ctl = {stopped} to cancel
+  api.scanQr = (host, ctl) => scanAny(host || document.body, ctl || {stopped: false});
+  api.codeEnd = codeEnd; api.leftText = leftText; api.lsKeys = lsKeys;
   root.TNTransfer = api;
   // a page opened straight on '#xfer=...' (a phone camera on the receiver's QR)
   try { if (root.location && /^#xfer=/.test(root.location.hash) && root.document) root.addEventListener('load', () => takeHash(root.location.hash)); } catch (e) { /* not a page */ }

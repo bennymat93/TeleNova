@@ -18,6 +18,14 @@ os.makedirs(PROFILE, exist_ok=True)
 
 # ---------------------------------------------------------------- i18n
 STRINGS = {
+    # 7.0.3 K: Kodi leftovers (My sources row, link filter, RD check, transfer confirm)
+    'my_sources':  ('מקורות שלי', 'My sources', 'Мои источники'),
+    'lf_untested': ('לא נבדק', 'not tested', 'не проверено'),
+    'lf_slow':     ('איטי', 'slow', 'медленно'),
+    'lf_hidden':   ('הוסתרו %d קישורים (%s)', '%d links hidden (%s)', 'Скрыто ссылок: %d (%s)'),
+    'lf_mismatch': ('לא תואם לכותר', 'does not match the title', 'не соответствует названию'),
+    'lf_badfmt':   ('פורמט שלא מתנגן', 'unplayable format', 'неподдерживаемый формат'),
+    'rd_cached':   ('מוכן ב-RD', 'ready on RD', 'готово в RD'),
     'movies':      ('סרטים', 'Movies', 'Фильмы'),
     'series':      ('סדרות', 'Series', 'Сериалы'),
     'tv':          ('ערוצי טלוויזיה', 'TV Channels', 'ТВ-каналы'),

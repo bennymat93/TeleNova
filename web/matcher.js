@@ -494,7 +494,23 @@
     return g[0].slice(0, limit).concat(g[1].slice(0, rdMax), g[2].slice(0, Math.max(5, Math.floor(limit / 2))));
   }
 
-  const M = {
+  // 7.0.3 (design_linkfilter rule 1): a matcher reject becomes a ROW with a reason, never a silent drop. The caller
+  // (tgsearch) keeps the candidate as {..., pre: [rejectWhy(reasons)]}; sources.judge shows it under "show hidden".
+  // -> the link-filter reason code (sources.js WHY_TEXT)
+  function rejectWhy(reasons) {
+    const r = String((reasons || []).join(' ')).toLowerCase();
+    if (/not a video/.test(r)) return 'format';
+    if (/trailer|sample/.test(r)) return 'trailer';
+    if (/extras|junk/.test(r)) return 'junk';
+    if (/too small/.test(r)) return 'tiny';
+    if (/season pack/.test(r)) return 'pack';
+    if (/episode|season/.test(r)) return 'episode';
+    if (/year/.test(r)) return 'year';
+    if (/duration|too short/.test(r)) return 'duration';
+    if (/title mismatch/.test(r)) return 'offtopic';
+    return 'offtopic';
+  }
+  const M = {rejectWhy,
     VIDEO_EXT, normalize, splitName, titlePart, parse, isJunkName, findYear, findQuality, seqRatio, titleSimilarity,
     bestTitleScore, containsAlias, isVideoFile, evaluate, languageBonus, episodeLabel, cleanQuery, planQueries,
     releaseName, playsBest, unionDedup, orderGroups,

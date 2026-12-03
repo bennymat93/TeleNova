@@ -332,6 +332,7 @@
                      `<button class="btn" type="submit">${esc(t('radio_go'))}</button>`;
     form.q.value = f.q || '';
     form.onsubmit = (e) => { e.preventDefault(); const q = form.q.value.trim(); if (q) go(Object.assign({q}, f.lang ? {lang: f.lang} : {})); };
+    try { TN.provider('aisearch').then((p) => p && p.mount && p.mount(form, {box: 'radio'})).catch(() => {}); } catch (e) { void e; }   // 7.0.3 A (a failed mount leaves the plain box)
     view.append(form);
     TN.chips([['favs', '★ ' + t('radio_favs')], ['recent', '↺ ' + t('radio_recent')]], special, (k) => go({v: k}));
     const countries = {};

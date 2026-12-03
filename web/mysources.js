@@ -19,7 +19,7 @@
   // the synced row names the target store logically; each platform maps it (web: FACADE, Kodi: its own files)
   const LOGICAL = {stremio: 'stremio', m3u: 'iptv', xtream: 'iptv', xmltv: 'epg', tg: 'tg', radio: 'radio'};
   const NEEDS_TOKEN = {jellyfin: 'token', emby: 'token', plex: 'token', xtream: 'userpass'};
-  const LIM = {sample: 100, conc: 6, itemMs: 6000, budgetMs: 90000, fullProbe: 8, rows: 3000, fileBytes: 2 * 1024 * 1024,
+  const LIM = {dirPages: 60, pageMs: 15000, sample: 100, conc: 6, itemMs: 6000, budgetMs: 90000, fullProbe: 8, rows: 3000, fileBytes: 2 * 1024 * 1024,
     localBytes: 256 * 1024, sniffBytes: 64 * 1024, catalogs: 3, metas: 10, streamsPerTitle: 3, dirDepth: 2, dirLinks: 300};
   const STORE = 'mysrc', TOKENS = 'mysrc_tokens', TOMBS = 'mysrc_tombs';
   const MEDIA_RX = /\.(mp4|mkv|avi|mov|m4v|webm|ts|m2ts|mpg|mpeg|wmv|flv|m3u8|mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)/i;
@@ -83,7 +83,8 @@
     if (/\/emby(\/|$)/i.test(s)) return out({type: 'emby', url: s.replace(/[?#].*$/, '').replace(/\/emby(\/.*)?$/i, '/emby'), needs: 'token', why: 'emby'});
     if (/\/web\/index\.html|\/System\/Info\/Public/i.test(s)) return out({type: 'jellyfin', url: s.replace(/[?#].*$/, '').replace(/\/(web\/index\.html|System\/Info\/Public).*$/i, ''), needs: 'token', why: 'jellyfin'});
     if (/\.(m3u8?)(\?|$)/i.test(s) && !/\/(hls|live|playlist|index|master|chunklist)[^/]*\.m3u8/i.test(s)) return out({type: 'm3u', url: s, why: 'ext_m3u'});
-    if (/\.xml(\.gz)?(\?|$)|xmltv|epg/i.test(s) && !/\.m3u/i.test(s)) return out({type: 'xmltv', url: s, why: 'ext_xml'});
+    // a bare .xml is often a podcast / RSS feed: only xmltv / epg / guide names (or .xml.gz) are decided here, the rest are sniffed
+    if (/\.xml\.gz(\?|$)|xmltv|epg|guide[^/]*\.xml/i.test(s) && !/\.m3u/i.test(s)) return out({type: 'xmltv', url: s, why: 'ext_xml'});
     if (/\.(rss|atom)(\?|$)|\/feed\/?$|\/rss\/?$/i.test(s)) return out({type: 'rss', url: s, why: 'ext_rss'});
     if (AUDIO_RX.test(s) || /\/(stream|listen|live)(\.mp3|\.aac)?$|icecast|shoutcast|:8000\/|:8080\/stream/i.test(s)) return out({type: 'radio', url: s, why: 'ext_audio'});
     if (MEDIA_RX.test(s)) return out({type: 'direct', url: s, why: 'ext_video'});
@@ -91,7 +92,12 @@
   }
   // detectContent({text, contentType, status, headers}) -> {type, why, ...} from fetched bytes
   function detectContent(o) {
-    o = o || {};
+    const r = detectContent0(o || {});
+    const ti = titleOf((o || {}).text);
+    if (ti && !r.title) r.title = ti;
+    return r;
+  }
+  function detectContent0(o) {
     const ct = str(o.contentType).toLowerCase();
     const h = o.headers || {};
     const t = firstChars(o.text, LIM.sniffBytes).trim();
@@ -135,6 +141,25 @@
     if (/\.(m3u8|ts)(\?|$)|\/live\//i.test(str(url))) return 'live';
     return hint && KINDS.indexOf(hint) >= 0 ? hint : 'other';
   }
+  // 7.1: a video file is a film or an episode, never 'other' / 'live'
+  function videoKind(name, url) { const k = kindOfName(name, url); return k === 'series' ? 'series' : k === 'radio' ? 'radio' : 'movie'; }
+  // 7.1: the source's own title (playlist #PLAYLIST / title attr, feed <title>, manifest name) -> '' when none
+  function titleOf(text) {
+    const t = firstChars(text, LIM.sniffBytes).trim();
+    let m;
+    if (/^#EXTM3U/i.test(t)) {
+      if ((m = /^#PLAYLIST:\s*(.+)$/im.exec(t))) return m[1].trim().slice(0, 120);
+      if ((m = /^#EXTM3U[^\n]*?\b(?:title|playlist-name|x-tvg-name)="([^"]+)"/i.exec(t))) return m[1].trim().slice(0, 120);
+      return '';
+    }
+    if (/<rss[\s>]|<feed[\s>]/i.test(t)) {
+      const head = t.split(/<(?:item|entry)[\s>]/i)[0];
+      m = /<title[^>]*>(?:<!\[CDATA\[)?([^]*?)(?:\]\]>)?<\/title>/i.exec(head);
+      return m ? decodeEnt(m[1]).trim().slice(0, 120) : '';
+    }
+    if (/^\{/.test(t)) { try { const j = JSON.parse(text); return j && typeof j.name === 'string' ? j.name.trim().slice(0, 120) : ''; } catch (e) { return ''; } }
+    return '';
+  }
   function parseM3u(text) {
     const out = [];
     let cur = null;
@@ -144,14 +169,14 @@
       if (/^#EXTINF/i.test(l)) {
         const attr = (k) => { const m = new RegExp(k + '="([^"]*)"', 'i').exec(l); return m ? m[1] : ''; };
         const dm = /^#EXTINF:\s*(-?\d+)/i.exec(l);
-        cur = {name: l.replace(/^.*?,/, '').trim() || attr('tvg-name'), group: attr('group-title'), type: attr('tvg-type'), dur: dm ? +dm[1] : -1};
+        cur = {name: l.replace(/^.*?,/, '').trim() || attr('tvg-name'), group: attr('group-title'), type: attr('tvg-type'), dur: dm ? +dm[1] : -1, radio: /^(true|1|yes)$/i.test(attr('radio'))};
       } else if (!l.startsWith('#')) {
         const c = cur || {name: l, group: '', type: '', dur: -1};
         const url = l;
         let kind;
         if (/^movies?$/i.test(c.type) || /\/movie\//i.test(url)) kind = 'movie';
         else if (/^series$/i.test(c.type) || /\/series\//i.test(url)) kind = 'series';
-        else if (/radio/i.test(c.type + ' ' + c.group) || AUDIO_RX.test(url)) kind = 'radio';
+        else if (c.radio || /radio/i.test(c.type + ' ' + c.group) || AUDIO_RX.test(url)) kind = 'radio';   // 7.1: radio="true" is a station, not Live
         else if (c.dur === -1 || c.dur === 0) kind = /\bS\d{1,2}\s?E\d{1,3}\b/i.test(c.name) ? 'series' : /vod|movie|סרט/i.test(c.group) ? 'movie' : 'live';
         else kind = kindOfName(c.name, url);
         out.push({name: c.name || url, url, kind, group: c.group || ''});
@@ -194,7 +219,7 @@
       if (isFinite(at) && at > newest) newest = at;
       if (!enc) continue;
       const url = decodeEnt(enc[1]);
-      out.push({name: decodeEnt(title).trim() || url, url, kind: /^audio\//i.test(type) ? 'radio' : kindOfName(title, url), group: '', at: isFinite(at) ? at : 0});
+      out.push({name: decodeEnt(title).trim() || url, url, kind: /^audio\//i.test(type) ? 'radio' : /^video\//i.test(type) || MEDIA_RX.test(url) && !AUDIO_RX.test(url) ? videoKind(title, url) : kindOfName(title, url), group: '', at: isFinite(at) ? at : 0});
     }
     return {items: out, newest};
   }
@@ -263,7 +288,7 @@
   // default probe: Range 0-1, 6 s; opaque / CORS = unknown (never valid)
   function makeProbe(fetchFn, opts) {
     opts = opts || {};
-    return async function probe(url, signal) {
+    return async function probe(url, signal, hdrs) {
       if (!fetchFn) return {error: true};
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let timedOut = false;
@@ -271,7 +296,7 @@
       const onAbort = () => { if (ctl) ctl.abort(); };
       if (signal) signal.addEventListener('abort', onAbort);
       try {
-        const r = await fetchFn(url, {method: 'GET', headers: {Range: 'bytes=0-1'}, signal: ctl ? ctl.signal : undefined, cache: 'no-store', redirect: 'follow'});
+        const r = await fetchFn(url, {method: 'GET', headers: Object.assign({Range: 'bytes=0-1'}, hdrs || {}), signal: ctl ? ctl.signal : undefined, cache: 'no-store', redirect: 'follow'});
         if (r.type === 'opaque' || r.type === 'opaqueredirect') return {opaque: true};
         let placeholder = '';
         if (opts.placeholderWhy && (r.status === 200 || r.status === 206)) {
@@ -308,15 +333,17 @@
     const now = o.now || Date.now;
     const t0 = now(), budget = o.budgetMs || LIM.budgetMs;
     const picks = sample(items, o.sample || LIM.sample);
-    const res = {n: picks.length, valid: 0, broken: 0, unknown: 0, sampled: picks.length, total_est: o.total || items.length, partial: false, byKind: emptyByKind(), validUrls: []};
+    const res = {n: picks.length, valid: 0, broken: 0, unknown: 0, sampled: picks.length, total_est: o.total || items.length, partial: false, byKind: emptyByKind(), validUrls: [], brokenUrls: []};
     const sampleKinds = emptyByKind();
     const stop = () => (o.signal && o.signal.aborted) || (now() - t0 > budget);
     let done = 0;
     res.maxActive = await pool(picks, o.conc || LIM.conc, async (it) => {
-      const v = verdictOf(await o.probe(it.url, o.signal));
+      const v = verdictOf(await o.probe(it.url, o.signal, it.headers));
       res[v]++;
       const k = KINDS.indexOf(it.kind) >= 0 ? it.kind : 'other';
       sampleKinds[k].total++;
+      if (v !== 'unknown') sampleKinds[k].tested = (sampleKinds[k].tested || 0) + 1;
+      if (v === 'broken' && res.brokenUrls.length < LIM.rows) res.brokenUrls.push(it.url);
       if (v === 'valid') { sampleKinds[k].valid++; if (res.validUrls.length < LIM.fullProbe) res.validUrls.push(it.url); }
       done++;
       if (o.onStep) { try { o.onStep({done, of: picks.length, valid: res.valid, broken: res.broken, unknown: res.unknown}); } catch (e) { /* ui only */ } }
@@ -329,7 +356,7 @@
     KINDS.forEach((k) => {
       const tot = Math.round(allKinds[k].total * scale);
       const sk = sampleKinds[k];
-      res.byKind[k] = {total: tot, valid: sk.total ? Math.round(tot * sk.valid / sk.total) : 0, sampled: sk.total, sampledValid: sk.valid};
+      res.byKind[k] = {total: tot, valid: sk.tested ? Math.round(tot * sk.valid / sk.tested) : 0, sampled: sk.total, sampledValid: sk.valid};
     });
     return res;
   }
@@ -367,6 +394,8 @@
   // ------------------------------------------------------------------ 4. per-type gathering (needs fetch)
   // gather(src, ctx) -> {items, total, newest?, meta?}; ctx = {fetchText(url, {headers, signal}), token, signal}
   async function gather(src, ctx) {
+    const now = ctx.now || Date.now, g0 = now(), gBudget = (ctx.budgetMs || LIM.budgetMs);
+    const over = () => (ctx.signal && ctx.signal.aborted) || now() - g0 > gBudget;
     const t = src.type, base = src.url;
     if (t === 'stremio') return gatherStremio(src, ctx);
     if (t === 'tg') return ctx.tgCount ? ctx.tgCount(src, ctx) : {items: [], total: 0, unsupported: 'tg_line'};
@@ -405,26 +434,28 @@
       if (!tok.user || !tok.pass) return {items: [], total: 0, unsupported: 'need_token'};
       const text = await ctx.fetchText(xtreamM3u(base, tok), ctx);
       const items = parseM3u(text);
-      return {items, total: items.length};
+      return {items, total: items.length, title: titleOf(text)};
     }
     if (t === 'dir') {
       const all = [];
       const seen = new Set();
       const walk = async (u, depth) => {
-        if (seen.has(u) || all.length >= LIM.dirLinks) return;
+        if (seen.has(u) || all.length >= LIM.dirLinks || seen.size >= LIM.dirPages || over()) return;
         seen.add(u);
         const p = parseDir(await ctx.fetchText(u, ctx), u);
         p.items.forEach((x) => { if (all.length < LIM.dirLinks) all.push(x); });
-        if (depth < LIM.dirDepth) for (const s of p.subdirs.slice(0, 20)) { if (ctx.signal && ctx.signal.aborted) return; try { await walk(s, depth + 1); } catch (e) { /* skip */ } }
+        if (depth < LIM.dirDepth) for (const s of p.subdirs.slice(0, 20)) { if (over()) return; try { await walk(s, depth + 1); } catch (e) { /* skip */ } }
       };
       await walk(base, 0);
       return {items: all, total: all.length};
     }
+    if (/^file:/i.test(str(src.url)) && !(src.rows && src.rows.length)) return {items: [], total: 0, unsupported: 'local'};   // a file whose rows are on another device
     const text = src.rows ? null : await ctx.fetchText(base, ctx);
     if (src.rows) return {items: src.rows, total: src.rows.length};
-    if (t === 'rss') { const r = parseRss(text); return {items: r.items, total: r.items.length, newest: r.newest}; }
+    const title = titleOf(text);
+    if (t === 'rss') { const r = parseRss(text); return {items: r.items, total: r.items.length, newest: r.newest, title}; }
     const items = parseItems(t, text, base);
-    return {items, total: items.length};
+    return {items, total: items.length, title};
   }
   function xtreamM3u(base, tok) {
     return base.replace(/\/+$/, '') + '/get.php?username=' + encodeURIComponent(tok.user) + '&password=' + encodeURIComponent(tok.pass) + '&type=m3u_plus&output=ts';
@@ -459,7 +490,7 @@
         } catch (e) { /* skip */ }
       }
     }
-    return {items, total: Math.max(metaCount, items.length), meta, titles: titles.length};
+    return {items, total: Math.max(metaCount, items.length), meta, titles: titles.length, title: meta.name};
   }
 
   // deepCheck(src, {fetchText, probe, signal, onStep, now, existingKeys, token, tgCount}) -> check object (never throws)
@@ -472,11 +503,12 @@
     if (g.unsupported) { check.err = g.unsupported; check.why = scoreOf({}).why; return check; }
     const items = g.items || [];
     check.total_est = g.total || items.length;
+    if (g.title) check.title = str(g.title).slice(0, 120);
     if (g.meta) check.meta = {name: g.meta.name, types: g.meta.types, search: g.meta.search.length > 0, titles: g.titles};
     if (g.xmltv) {
       check.xmltv = {channels: g.xmltv.channels.length, lastStop: g.xmltv.lastStop};
-      check.byKind.other = {total: g.xmltv.channels.length, valid: g.xmltv.lastStop > now() ? g.xmltv.channels.length : 0};
-      check.valid = check.byKind.other.valid; check.n = check.total_est;
+      const gv = g.xmltv.lastStop > now() ? g.xmltv.channels.length : 0;   // 7.0.3: a guide, not files: byKind stays empty
+      check.valid = gv; check.n = check.total_est;
       const fresh = g.xmltv.lastStop > now() ? 0 : 400;
       Object.assign(check, pick(scoreOf({valid: check.valid ? 10 : 0, broken: check.valid ? 0 : 10, total_est: check.total_est, ageDays: fresh}), ['score', 'conf', 'why']));
       return check;
@@ -490,7 +522,15 @@
     const sc = scoreOf({valid: r.valid, broken: r.broken, unknown: r.unknown, total_est: check.total_est, quality: qualityOf(items), mbit, ageDays, dupShare: dupShare(items, ctx.existingKeys)});
     Object.assign(check, pick(sc, ['score', 'conf', 'why']));
     // the search index of the 'self' types (names only; kept by the caller in IndexedDB)
-    if (!FACADE[src.type]) check._index = items.slice(0, LIM.rows).map((x) => ({n: x.name, u: x.url, k: x.kind}));
+    // 7.1: a link the check found broken stays in the index marked b:1 - the search hides it with the reason 'failed'
+    const bad = new Set(r.brokenUrls);
+    if (!FACADE[src.type]) check._index = items.slice(0, LIM.rows).map((x) => (bad.has(x.url) ? {n: x.name, u: x.url, k: x.kind, b: 1} : {n: x.name, u: x.url, k: x.kind}));
+    else if (src.type === 'm3u' || src.type === 'xtream') {
+      // 7.1 live-check: the playlist's channels are searched by iptv.js; My sources keeps only what that search must
+      // not show there - the stations (radio="true", found here as radio) and the links the check found broken
+      check._index = items.slice(0, LIM.rows).filter((x) => x.kind === 'radio' || bad.has(x.url)).map((x) => (bad.has(x.url) ? {n: x.name, u: x.url, k: x.kind, b: 1} : {n: x.name, u: x.url, k: x.kind}));
+      check.bad = r.brokenUrls.slice(0, 500);
+    }
     return check;
   }
   function pick(o, keys) { const r = {}; keys.forEach((k) => { r[k] = o[k]; }); return r; }
@@ -537,6 +577,7 @@
         check: x.check && typeof x.check === 'object' ? x.check : null, ai: x.ai && typeof x.ai === 'object' ? x.ai : null,
         target: x.target === 'self' || (x.target && typeof x.target === 'object') ? x.target : FACADE[x.type] ? {store: LOGICAL[x.type], key: str(x.url)} : 'self'};
       if (x.local) y.local = true;
+      if (x.tgId) y.tgId = str(x.tgId).slice(0, 40);
       if (Array.isArray(x.rows)) y.rows = x.rows.slice(0, LIM.rows);
       if (x.mod) y.mod = +x.mod || 0;
       return y;
@@ -553,7 +594,7 @@
   function makeEntry(det, o) {
     o = o || {};
     const type = det.type;
-    const e = {id: o.id || uid(), type, name: str(o.name || det.name || hostOf(det.url) || type), url: stripSecrets(det.url || ''), kinds: [],
+    const e = {id: o.id || uid(), type, name: str((o.name && !(det.title && o.name === hostOf(det.url)) ? o.name : '') || det.title || det.name || hostOf(det.url) || type), url: stripSecrets(det.url || ''), kinds: [],
       content: CONTENTS.indexOf(o.content) >= 0 ? o.content : det.content || defaultContent(type), on: true, prio: +o.prio || 0, added: (o.now || Date.now)(),
       check: o.check || null, ai: o.ai || null, target: FACADE[type] ? {store: LOGICAL[type], key: stripSecrets(det.url || '')} : 'self'};
     if (det.rows) e.rows = det.rows.slice(0, LIM.rows);
@@ -595,7 +636,7 @@
       const xt = /\/get\.php\?/i.test(str(x.url)) ? detectInput(x.url) : null;
       if (xt && xt.type === 'xtream') add('xtream', xt.url, x.name, {needsMove: true});   // credentials: one-time move offered in the UI
       else if (x.url) add('m3u', x.url, x.name);
-      else if (Array.isArray(x.rows)) add('m3u', 'file:' + str(x.name), x.name, {rows: [], local: true});
+      else if (Array.isArray(x.rows)) add('m3u', 'file:' + str(x.name), x.name, {rows: x.rows.slice(0, LIM.rows)});   // 7.0.3: the rows, not [] (counts, Off / Delete)
     });
     (stores.epg_own || []).forEach((x) => { const u = typeof x === 'string' ? x : x && x.url; if (u) add('xmltv', u, x && x.name); });
     (stores.radio_own || []).forEach((x) => { if (x && x.url) add('radio', x.url, x.name); });
@@ -613,7 +654,8 @@
     if (kinds.length === 1) content = kinds[0] === 'other' ? 'mixed' : kinds[0];
     else if (kinds.length && kinds.every((k) => k === 'movie' || k === 'series' || k === 'other')) content = tot('series') > tot('movie') ? 'series' : 'movie';
     if (check && check.meta && check.meta.types && check.meta.types.length === 1) content = {movie: 'movie', series: 'series', tv: 'live', channel: 'live'}[check.meta.types[0]] || content;
-    const name = (check && check.meta && check.meta.name) || src.name || hostOf(src.url) || src.type;
+    const own = src.name && src.name !== hostOf(src.url) ? src.name : '';
+    const name = (check && check.title) || (check && check.meta && check.meta.name) || own || hostOf(src.url) || src.type;
     return {name: str(name).slice(0, 60), content, cats: kinds, explain: '', fixes: [], rules: true};
   }
   function aiPayload(src, check, items) {
@@ -657,14 +699,33 @@
     const words = str(q).toLowerCase().split(/\s+/).filter((w) => w.length > 1);
     if (!words.length) return [];
     const want = content && content !== 'mixed' ? content : '';
-    return (index || []).filter((x) => { const n = str(x.n).toLowerCase(); return words.every((w) => n.indexOf(w) >= 0) && (!want || x.k === want || x.k === 'other'); }).slice(0, limit || 30);
+    return (index || []).filter((x) => { const n = str(x.n).toLowerCase(); return words.every((w) => n.indexOf(w) >= 0) && (!want || x.k === want || x.k === 'other' || (want === 'video' && /^(movie|series|video|episode)$/.test(str(x.k)))); }).slice(0, limit || 30);   // 7.0.3 integration: the hub's 'video' category keeps films and series
+  }
+  // 7.1: index hits -> search rows; a link the check found broken is kept aside as dead (reason 'failed')
+  function rowsOf(index, q, content, source) {
+    return matchIndex(index, q, content).map((x) => (x.b ? {title: x.n, url: x.u, kind: x.k, source, dead: true, why: ['failed']} : {title: x.n, url: x.u, kind: x.k, source}));
+  }
+  // 7.1: a Stremio meta + its /stream answer -> playable rows (direct urls only)
+  function stremioRows(meta, streams, source, n) {
+    const kind = meta.type === 'series' ? 'series' : meta.type === 'tv' || meta.type === 'channel' ? 'live' : 'movie';
+    return (streams || []).filter((s) => s && /^https?:\/\//i.test(str(s.url))).slice(0, n || 3).map((s) => {
+      const extra = str(s.title || s.name).split(/[\r\n]/)[0];
+      return {title: str(meta.name) + (extra ? ' - ' + extra : ''), url: str(s.url), kind, source, img: meta.poster || '', id: str(meta.id)};
+    });
+  }
+  // 7.1: rows -> the visible ones; the dead ones ride along as .dead and are counted in .hidden {n, why}
+  function splitDead(rows) {
+    const out = rows.filter((x) => !x.dead), dead = rows.filter((x) => x.dead);
+    out.dead = dead;
+    out.hidden = {n: dead.length, why: dead.length ? {failed: dead.length} : {}};
+    return out;
   }
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
   const pure = {TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
-    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash};
+    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   root.TNMySrc = pure;
@@ -674,7 +735,7 @@
   TN.i18n.add({
     he: {ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
       ms_add: 'הוספת מקור', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
-      ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה',
+      ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה', ms_save: 'שמירה',
       ms_checking: 'בודק %s מתוך %s…', ms_found: 'נמצאו %s פריטים בדגימה · %s תקינים · %s שבורים · %s לא נבדקו', ms_est: '≈ %s תקינים מתוך ~%s',
       ms_score: 'ציון %s', ms_score_est: 'ציון משוער %s', ms_low_warn: 'הציון נמוך או שאין פריטים תקינים – אפשר להוסיף בכל זאת.', ms_partial: 'הבדיקה נעצרה באמצע (מגבלת זמן) – התוצאה חלקית.',
       ms_valid_of: '%s תקינים מתוך %s', ms_not_checked: 'לא נבדק', ms_last: 'נבדק %s', ms_on: 'פעיל', ms_off: 'כבוי', ms_edit: 'עריכה', ms_recheck: 'בדיקה חוזרת',
@@ -687,7 +748,7 @@
       ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', ms_unknown_note: 'פריטים שלא ניתן היה לבדוק (חסימת דפדפן) לא נספרים כתקינים.'},
     en: {ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
       ms_add: 'Add a source', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
-      ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add',
+      ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add', ms_save: 'Save',
       ms_checking: 'Checking %s of %s…', ms_found: '%s items sampled · %s valid · %s broken · %s not checked', ms_est: '≈ %s valid of ~%s',
       ms_score: 'Score %s', ms_score_est: 'Estimated score %s', ms_low_warn: 'Low score or no valid items - you can still add it.', ms_partial: 'The check stopped early (time limit) - partial result.',
       ms_valid_of: '%s valid of %s', ms_not_checked: 'Not checked', ms_last: 'Checked %s', ms_on: 'On', ms_off: 'Off', ms_edit: 'Edit', ms_recheck: 'Check again',
@@ -700,7 +761,7 @@
       ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', ms_unknown_note: 'Items that could not be checked (browser blocking) are not counted as valid.'},
     ru: {ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
       ms_add: 'Добавить источник', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
-      ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить',
+      ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить', ms_save: 'Сохранить',
       ms_checking: 'Проверка %s из %s…', ms_found: 'В выборке %s · %s рабочих · %s нерабочих · %s не проверено', ms_est: '≈ %s рабочих из ~%s',
       ms_score: 'Оценка %s', ms_score_est: 'Примерная оценка %s', ms_low_warn: 'Низкая оценка или нет рабочих - добавить всё равно можно.', ms_partial: 'Проверка остановлена (лимит времени) - результат частичный.',
       ms_valid_of: '%s рабочих из %s', ms_not_checked: 'Не проверено', ms_last: 'Проверено %s', ms_on: 'Вкл', ms_off: 'Выкл', ms_edit: 'Изменить', ms_recheck: 'Проверить снова',
@@ -723,10 +784,17 @@
   const putToken = (id, tok) => { const all = Object.assign({}, getTokens()); if (tok) all[id] = tok; else delete all[id]; TN.put(TOKENS, all); };
   function ensureMigrated() {
     const l = TN.get(STORE, null);
-    if (Array.isArray(l)) return sanitize(l);
     const m = migrate([], {sources_addons: TN.get('sources_addons', []), iptv_own: TN.get('iptv_own', []), epg_own: TN.get('epg_own', []), radio_own: TN.get('radio_own', []), tg_pins: TN.get('tg_pins', [])});
-    putList(m);
-    return sanitize(m);
+    if (!Array.isArray(l)) { putList(m); return sanitize(m); }
+    // 7.0.3 (single tool): a source added later by the older pages (Live sources, Telegram pins, Kodi Stremio sync)
+    // joins the list; a tombstoned one stays out
+    const cur = sanitize(l), tombs = TN.get(TOMBS, {}) || {};
+    const have = new Set(cur.map((x) => x.type + '|' + normUrl(x.url || 'name:' + x.name)));
+    const add = m.filter((x) => !tombs[x.id] && !have.has(x.type + '|' + normUrl(x.url || 'name:' + x.name)) && !cur.some((y) => y.id === x.id));
+    if (!add.length) return cur;
+    const next = renumber(cur.concat(add));
+    putList(next);
+    return sanitize(next);
   }
   // ---- the search index of self sources: IndexedDB (never localStorage), memory fallback
   const MEM_IDX = new Map();
@@ -750,13 +818,28 @@
   // ---- facade adapters: keep the existing stores in step (their own search + Kodi keep working)
   function facadeWrite(e, on) {
     const st = FACADE[e.type];
-    if (!st || e.local) return;
+    if (!st || (e.local && on)) return;   // a local list is never re-written, but Off / Delete still removes it
     if (st === 'sources_addons') {
       const l = (TN.get(st, []) || []).filter((u) => addonBase(u) !== addonBase(e.url));
       TN.put(st, on ? l.concat([addonBase(e.url)]).slice(0, STREMIO_CAP) : l);
     } else if (st === 'iptv_own') {
-      if (e.type === 'xtream') return;   // the address is built from mysrc_tokens at fetch time (HOOKS.md: iptv.js)
-      const l = (TN.get(st, []) || []).filter((x) => !(x && normUrl(x.url) === normUrl(e.url)));
+      const cur = TN.get(st, []) || [];
+      if (e.type === 'xtream') {
+        // the address is built from mysrc_tokens at fetch time (HOOKS.md: iptv.js); Off / Delete removes a migrated
+        // get.php entry (with its password) from the synced store
+        if (!on) TN.put(st, cur.filter((x) => !(x && x.url && normUrl(stripSecrets(x.url)) === normUrl(e.url))));
+        return;
+      }
+      const fileLike = !e.url || /^file:/i.test(e.url);
+      if (fileLike) {
+        // 7.0.3: a pasted text / an uploaded file is keyed by its name and carries its rows (never url '' - that matched every file list)
+        const nm = str(e.name);
+        const l = cur.filter((x) => !(x && !x.url && str(x.name) === nm));
+        if (on && !(e.rows && e.rows.length)) return;
+        TN.put(st, on ? l.concat([{name: nm, rows: e.rows}]) : l);
+        return;
+      }
+      const l = cur.filter((x) => !(x && x.url && normUrl(x.url) === normUrl(e.url)));
       TN.put(st, on ? l.concat([{name: e.name, url: e.url}]) : l);
     } else if (st === 'epg_own') {
       const l = (TN.get(st, []) || []).filter((x) => normUrl(typeof x === 'string' ? x : x && x.url) !== normUrl(e.url));
@@ -766,24 +849,34 @@
       TN.put(st, on && /^https:\/\//i.test(e.url) ? l.concat([{name: e.name, url: e.url}]) : l);
     } else if (st === 'tg_pins') {
       const user = (/t\.me\/([A-Za-z][A-Za-z0-9_]{3,31})$/.exec(e.url) || [])[1];
-      const l = (TN.get(st, []) || []).filter((x) => !(x && (x.username === user || ('tg:' + x.id) === e.url)));
-      TN.put(st, on && user ? l.concat([{id: '@' + user, username: user, title: e.name}]) : on ? (TN.get(st, []) || []) : l);
+      const cur = TN.get(st, []) || [];
+      const tid = e.tgId || (/^tg:(.+)$/.exec(str(e.url)) || [])[1] || '';
+      const hit = (x) => !!(x && ((user && x.username === user) || ('tg:' + x.id) === e.url || (tid && String(x.id) === String(tid))));
+      if (!on) { TN.put(st, cur.filter((x) => !hit(x))); return; }
+      if (cur.some(hit)) return;                     // 7.0.3: an existing pin keeps its real chat id and fields
+      if (user) TN.put(st, cur.concat([{id: '@' + user, username: user, title: e.name}]));
+      else if (tid) TN.put(st, cur.concat([{id: /^-?\d+$/.test(tid) ? Number(tid) : tid, title: e.name}]));   // back On: re-added, not lost
     }
   }
 
   // ---- network for checks: direct fetch, then the local helper (iptv.fetchText) when CORS blocks
   async function fetchText(url, o) {
     o = o || {};
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ac ? setTimeout(() => ac.abort(), LIM.pageMs) : null;
+    const onAb = () => { if (ac) ac.abort(); };
+    if (o.signal && ac) o.signal.addEventListener('abort', onAb, {once: true});
     try {
-      const r = await fetch(url, {headers: o.headers || {}, signal: o.signal, cache: 'no-store'});
-      if (!r.ok) throw new Error('http ' + r.status);
+      const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
+      if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; throw he; }
       return await r.text();
     } catch (e) {
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path
+      if ((o.signal && o.signal.aborted) || (ac && ac.signal.aborted) || e.status) throw e;   // only a CORS / network failure tries the helper
       const I = await TN.provider('iptv').catch(() => null);
       if (I && I.fetchText) return I.fetchText(url);
       throw e;
-    }
+    } finally { if (tm) clearTimeout(tm); if (o.signal) o.signal.removeEventListener('abort', onAb); }
   }
   async function makeCtx(src, signal, onStep) {
     const S = await TN.provider('sources').catch(() => null);
@@ -793,11 +886,12 @@
     const keys = new Set(list.filter((x) => x.id !== src.id).map((x) => normUrl(x.url)));
     return {fetchText, probe: probe0, signal, onStep, token: tok, existingKeys: keys};
   }
-  const runCheck = async (src, signal, onStep) => {
+  const runCheck = async (src, signal, onStep, prio) => {
     const ctx = await makeCtx(src, signal, onStep);
-    // the harmony scheduler (TN.net) when present, else run directly
+    // the harmony scheduler (TN.net) when present, else run directly. 7.0.3 integration: TN.net knows
+    // 'play' | 'first' | 'user' | 'bg' - a button press is 'user', the idle re-check is 'bg' (waits while playing)
     const job = () => deepCheck(src, ctx);
-    return TN.net && TN.net.run ? TN.net.run(job, {prio: 'background', lane: 'probe'}) : job();
+    return TN.net && TN.net.run ? TN.net.run(job, {prio: prio || 'user', signal: signal || undefined}) : job();
   };
 
   // ---- UI bits
@@ -810,7 +904,7 @@
   }
   function scoreBadge(check) {
     const b = el('span', 'badge ms-' + band(check.score), t(check.conf === 'low' ? 'ms_score_est' : 'ms_score', check.score));
-    b.style.cssText = 'padding:2px 8px;border-radius:10px;font-weight:600;background:' + ({good: '#1b7f3b', mid: '#a66b00', low: '#a12a2a'})[band(check.score)] + ';color:#fff';
+    b.style.cssText = 'position:static;display:inline-block;padding:2px 8px;border-radius:10px;font-weight:600;background:' + ({good: '#1b7f3b', mid: '#a66b00', low: '#a12a2a'})[band(check.score)] + ';color:#fff';
     return b;
   }
   function breakdown(check) {
@@ -843,7 +937,7 @@
 
   // ---- the add / edit window
   function openAdd(edit) {
-    const box = el('div', 'ms-add');
+    const box = el('div', 'ms-add'); box.style.cssText = 'padding:16px 18px;box-sizing:border-box';   // the modal itself has no inner padding
     box.append(el('h2', '', edit ? t('ms_edit') : t('ms_add')));
     const ta = el('textarea'); ta.rows = 3; ta.dir = 'ltr'; ta.placeholder = t('ms_input'); ta.setAttribute('aria-label', t('ms_input')); ta.style.width = '100%';
     if (edit) ta.value = edit.url;
@@ -871,7 +965,8 @@
     const tokBox = el('div');
     const note = el('p', 'hint');
     const res = el('div'); res.setAttribute('aria-live', 'polite');
-    const grid = el('div'); grid.style.cssText = 'display:grid;gap:6px;grid-template-columns:1fr 1fr';
+    const grid = el('div'); grid.style.cssText = 'display:grid;gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)';   // minmax(0,..): a long option never widens the window past a phone screen
+    [typeSel, contSel, nameIn].forEach((x) => { x.style.minWidth = '0'; x.style.maxWidth = '100%'; x.style.boxSizing = 'border-box'; });
     grid.append(typeSel, contSel, nameIn);
     box.append(ta, tools, grid, tokBox, note, res);
     let det = null, check = null, ai = null, ctl = null;
@@ -911,6 +1006,7 @@
         try {
           const text = await fetchText(d.url, {});
           const c = detectContent({text});
+          if (c.title) { d.title = c.title; if (det) det.title = c.title; if (!nameIn.value || nameIn.value === hostOf(d.url)) nameIn.value = c.title; }
           if (c.type) { d.type = c.type; typeSel.value = c.type; tokenFields(c.type); }
         } catch (e) { /* the check reports it */ }
       }
@@ -927,7 +1023,8 @@
       res.replaceChildren(el('p', 'hint', t('ms_checking', 0, '…')));
       check = await runCheck(src, ctl.signal, (s) => { res.firstChild.textContent = t('ms_checking', s.done, s.of); });
       ai = await aiReview(src, check, check._index ? check._index.map((x) => ({name: x.n})) : [], {lang: TN.lang ? TN.lang() : 'he'});
-      if (!nameIn.value || nameIn.value === hostOf(d.url)) nameIn.value = ai.name;
+      if (check.title && det) det.title = check.title;
+      if (!nameIn.value || nameIn.value === hostOf(d.url)) nameIn.value = check.title || ai.name;
       contSel.value = ai.content;
       resultView(res, check, ai);
       if (check.err === 'fetch') {
@@ -941,8 +1038,10 @@
       let list = getList();
       if (d.type === 'stremio' && !edit && list.filter((x) => x.type === 'stremio').length >= STREMIO_CAP) { note.textContent = t('ms_full', STREMIO_CAP); return; }
       if (d.pasted && !d.rows) d.rows = parseItems(d.type, d.text, '');
-      const e = makeEntry(d, {id: edit && edit.id, name: nameIn.value, content: contSel.value, check: check ? Object.assign({}, check) : edit && edit.check, ai: ai ? {label: ai.name, explain: ai.explain, cats: ai.cats} : edit && edit.ai, prio: edit ? edit.prio : list.length});
-      if (edit) { e.on = edit.on; e.added = edit.added; if (normUrl(edit.url) !== normUrl(e.url)) facadeWrite(edit, false); }
+      // 7.0.3: editing a file / pasted source (name, content) keeps its rows and address
+      if (edit && !d.rows && (!edit.url || /^file:/i.test(edit.url)) && normUrl(d.url || '') === normUrl(edit.url || '')) { d.rows = edit.rows; d.url = edit.url; }
+      const e = makeEntry(d, {id: edit && edit.id, local: !!(edit && edit.local && d.rows === edit.rows), name: nameIn.value, content: contSel.value, check: check ? Object.assign({}, check) : edit && edit.check, ai: ai ? {label: ai.name, explain: ai.explain, cats: ai.cats} : edit && edit.ai, prio: edit ? edit.prio : list.length});
+      if (edit) { e.on = edit.on; e.added = edit.added; if (edit.tgId) e.tgId = edit.tgId; if (normUrl(edit.url) !== normUrl(e.url)) facadeWrite(edit, false); }
       if (check && check._index) idxPut(e.id, check._index);
       const tok = tokenOf(d);
       if (tok) putToken(e.id, tok);
@@ -954,7 +1053,7 @@
       TN.route(true);
     }
     const acts = el('div', 'actions'); acts.style.cssText = 'display:flex;gap:8px;margin-top:10px';
-    acts.append(btn(t('ms_check'), doCheck, true), btn(t('ms_add_go'), doAdd));   // Add is never disabled by a score
+    acts.append(btn(t('ms_check'), doCheck, true), btn(t(edit ? 'ms_save' : 'ms_add_go'), doAdd));   // Add is never disabled by a score
     box.append(acts);
     TN.modal(box, {size: 'l'});
     redetect();
@@ -975,7 +1074,7 @@
       if (s.check) {
         tx.append(el('br'), scoreBadge(s.check), el('span', '', ' ' + t('ms_valid_of', s.check.valid, s.check.n)));
         const cl = countsLine(countsOf(s)); if (cl) { const c = el('small', '', cl); c.style.display = 'block'; tx.append(c); }
-        tx.append(el('small', 'hint', t('ms_last', TN.fmtDate ? TN.fmtDate(s.check.at) : new Date(s.check.at).toLocaleDateString())));
+        const lc = el('small', 'hint', t('ms_last', TN.fmtDate ? TN.fmtDate(s.check.at) : new Date(s.check.at).toLocaleDateString())); lc.style.display = 'block'; tx.append(lc);
       } else tx.append(el('small', 'hint', ' · ' + t('ms_not_checked')));
       r.append(tx);
       const sw = btn(t(s.on ? 'ms_on' : 'ms_off'), () => { const l = toggle(getList(), s.id); putList(l); facadeWrite(Object.assign({}, s, {on: !s.on}), !s.on); TN.route(true); }, !s.on);
@@ -999,6 +1098,7 @@
           facadeWrite(s, false); putToken(s.id, null); idxDrop(s.id);
           TN.route(true);
         }, true));
+      [...r.childNodes].forEach((x) => { if (x.nodeType === 3) x.remove(); });   // append(null) adds a "null" text node (first / last row)
       [...r.querySelectorAll('button')].forEach((x) => { if (x.textContent === '▲') x.setAttribute('aria-label', t('ms_up')); if (x.textContent === '▼') x.setAttribute('aria-label', t('ms_down')); });
       into.append(r);
     });
@@ -1038,16 +1138,18 @@
       const due = getList().filter((s) => s.on && s.type !== 'tg' && (!s.check || Date.now() - s.check.at > 7 * 864e5))[0];
       if (!due) return;
       lastBg = Date.now();
-      runCheck(due, null, null).then((c) => { if (c._index) idxPut(due.id, c._index); putList(getList().map((x) => (x.id === due.id ? Object.assign({}, x, {check: c}) : x))); }).catch(() => {});
+      runCheck(due, null, null, 'bg').then((c) => { if (c._index) idxPut(due.id, c._index); putList(getList().map((x) => (x.id === due.id ? Object.assign({}, x, {check: c}) : x))); }).catch(() => {});
     } catch (e) { /* background only */ }
   }
-  if (root.requestIdleCallback) setInterval(() => root.requestIdleCallback(bgTick), 60000);
+  // 7.0.3 integration: the shared timer (TN.every pauses while playing / hidden); the old interval only without it
+  const idleTick = () => (root.requestIdleCallback ? root.requestIdleCallback(bgTick) : bgTick());
+  if (TN && typeof TN.every === 'function') { try { TN.every(idleTick, 60000, {bg: true}); } catch (e) { /* no clock */ } } else if (root.requestIdleCallback) setInterval(idleTick, 60000);
 
   // ---- the search provider: enabled 'self' sources by content (+ Stremio catalogs that declare search)
   const CACHE = new Map();
   async function search(q, o) {
     o = o || {};
-    const key = q + '|' + (o.content || '');
+    const key = q + '|' + (o.content || '') + (o.noStremio ? '|ns' : '');
     const hit = CACHE.get(key);
     if (hit && Date.now() - hit.at < 300000) return hit.rows;
     const rows = [];
@@ -1055,12 +1157,24 @@
     await Promise.all(list.map(async (s) => {
       try {
         if (s.type === 'stremio') {
-          const c = s.check && s.check.meta; if (!c || !c.search) return;
-          const j = JSON.parse(await fetchText(addonBase(s.url) + '/manifest.json', {signal: o.signal}));
-          for (const cat of (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search')).slice(0, 2)) {
-            const r = JSON.parse(await fetchText(addonBase(s.url) + '/catalog/' + cat.type + '/' + cat.id + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}));
-            (r.metas || []).slice(0, 10).forEach((m) => rows.push({title: str(m.name), id: str(m.id), type: m.type, poster: m.poster, source: s.name, addon: addonBase(s.url)}));
+          // 7.1: no saved check is not a reason to skip; the search catalogs' metas become playable rows via /stream
+          if (o.noStremio) return;   // the links page asks the same add-on itself (sources_addons facade)
+          const base = addonBase(s.url);
+          const j = JSON.parse(await fetchText(base + '/manifest.json', {signal: o.signal}));
+          const hasStream = (j.resources || []).some((r) => (typeof r === 'string' ? r : r && r.name) === 'stream');
+          const name = s.name && s.name !== hostOf(s.url) ? s.name : str(j.name) || s.name;
+          const metas = [];
+          for (const cat of (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search') || (x.extraSupported || []).indexOf('search') >= 0).slice(0, 2)) {
+            const r = JSON.parse(await fetchText(base + '/catalog/' + cat.type + '/' + cat.id + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}));
+            (r.metas || []).slice(0, 10).forEach((m) => { if (m && m.id && metas.length < 10) metas.push(Object.assign({type: cat.type}, m)); });
           }
+          if (!hasStream) return;
+          await Promise.all(metas.slice(0, 4).map(async (m) => {
+            try {
+              const r = JSON.parse(await fetchText(base + '/stream/' + encodeURIComponent(m.type) + '/' + encodeURIComponent(m.id) + '.json', {signal: o.signal}));
+              stremioRows(m, r.streams, name, LIM.streamsPerTitle).forEach((x) => rows.push(x));
+            } catch (e) { /* one title failing never breaks the search */ }
+          }));
         } else if (s.type === 'jellyfin' || s.type === 'emby') {
           const tok = getTokens()[s.id]; if (!tok || !tok.token) return;
           const j = JSON.parse(await fetchText(s.url.replace(/\/+$/, '') + '/Items?searchTerm=' + encodeURIComponent(q) + '&Recursive=true&Limit=30', {headers: {'X-Emby-Token': tok.token}, signal: o.signal}));
@@ -1069,16 +1183,41 @@
           const tok = getTokens()[s.id]; if (!tok || !tok.token) return;
           const j = JSON.parse(await fetchText(s.url.replace(/\/+$/, '') + '/hubs/search?query=' + encodeURIComponent(q), {headers: {'X-Plex-Token': tok.token, Accept: 'application/json'}, signal: o.signal}));
           ((j.MediaContainer || {}).Hub || []).forEach((h) => (h.Metadata || []).forEach((m) => rows.push({title: str(m.title), source: s.name, kind: h.type === 'movie' ? 'movie' : 'series', plexKey: m.key})));
-        } else if (!FACADE[s.type]) {
+        } else if (!FACADE[s.type] || s.type === 'm3u' || s.type === 'xtream') {
           let idx = await idxGet(s.id);
-          if (!idx && s.rows) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind}));
-          matchIndex(idx, q, o.content).forEach((x) => rows.push({title: x.n, url: x.u, kind: x.k, source: s.name}));
+          if (!idx && s.rows && !FACADE[s.type]) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind}));
+          rowsOf(idx, q, o.content, s.name).forEach((x) => rows.push(x));
         }
       } catch (e) { /* one source failing never breaks the search */ }
     }));
-    CACHE.set(key, {at: Date.now(), rows});
-    return rows;
+    // the hub draws only items with title + open(): rows with a direct url open in the channel player / radio bar
+    rows.forEach((x) => {
+      if (!x.url || x.open) return;
+      x.sub = x.sub || x.source || '';
+      x.kind = x.kind || '';
+      x.open = () => openRow(x);
+    });
+    const out = splitDead(rows);
+    CACHE.set(key, {at: Date.now(), rows: out});
+    return out;
   }
-  TN.registerProvider('mysrc', Object.assign({kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, settingsPanel, openAdd, list: getList, tokens: () => Object.keys(getTokens())}, pure));
+  // 7.1: a row plays like every other row: radio in the bar, live in the channel player, films / episodes through
+  // the sources player (direct link, fail-over, resume); the channel player only when that module is missing
+  async function openRow(x) {
+    if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});
+    if (x.kind !== 'live') {
+      const S = await Promise.resolve(TN.provider ? TN.provider('sources') : null).catch(() => null);
+      if (S && typeof S.play === 'function') return S.play({label: x.title, url: x.url, quality: 0, lang: '', size: 0, status: 'direct', from: x.source || '', group: 'mysrc'}, {title: x.title});
+    }
+    return TN.openChannel ? TN.openChannel({name: x.title, url: x.url}) : null;
+  }
+  // 7.1 live-check: links of the viewer's own playlists that the last check found broken - iptv.js leaves them out
+  // of its search (My sources shows them hidden with the reason 'failed')
+  function brokenUrls() {
+    const s = new Set();
+    getList().forEach((x) => { if (x && x.on !== false && x.check && Array.isArray(x.check.bad)) x.check.bad.forEach((u) => s.add(u)); });
+    return s;
+  }
+  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, settingsPanel, openAdd, list: getList, brokenUrls, tokens: () => Object.keys(getTokens())}, pure));
   TN.registerProvider('mysources', {kinds: ['service'], settingsPanel, openAdd});
 })(typeof self !== 'undefined' ? self : globalThis);

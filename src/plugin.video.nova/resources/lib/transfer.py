@@ -657,6 +657,14 @@ def run_receiver(ui, ch, host, eng, mode_fn, root=None, check=None):
         pv = ch.recv(600)
         if pv.get('t') != 'preview':
             raise XferError('protocol')
+        # 7.0.3: the code path - nothing is taken until the viewer saw the same 6 digits on both screens (a relay in
+        # the middle shows different digits). The QR path (check=None) carries its secret out of band.
+        if check and hasattr(ui, 'confirm_recv') and not ui.confirm_recv(getattr(ch, 'peer_info', None) or {}, shown(check)):
+            try:
+                ch.send({'t': 'cancel'})
+            except Exception:
+                pass
+            raise XferError('check_mismatch')
         mode = mode_fn(pv)
         if not mode:
             ch.send({'t': 'cancel'})
@@ -716,6 +724,9 @@ STR = {
     'check_q': ('שולח אל: %s[CR]ודא שבמכשיר השני מופיע [B]%s[/B]. לשלוח?',
                 'Sending to: %s[CR]Make sure the other device shows [B]%s[/B]. Send?',
                 'Отправка на: %s[CR]Убедитесь, что там показано [B]%s[/B]. Отправить?'),
+    'check_rq': ('מ: %s[CR]ודא שבמכשיר השולח מופיע [B]%s[/B]. לקבל?',          # 7.0.3: receiver confirms too
+                 'From: %s[CR]Make sure the sending device shows [B]%s[/B]. Receive?',
+                 'От: %s[CR]Убедитесь, что на отправителе показано [B]%s[/B]. Принять?'),
     'check': ('קוד אימות: %s – אותו קוד צריך להופיע במכשיר השולח', 'Check: %s - the sender must show the same',
               'Проверка: %s - у отправителя должно быть то же'),
     'from_q': ('מ: %s[CR]%s', 'From: %s[CR]%s', 'От: %s[CR]%s'),
@@ -733,6 +744,10 @@ STR = {
                   'Получено элементов: %d. Вручную: %d.'),
     'diff': ('הבדלים: %s', 'Differences: %s', 'Различия: %s'),
     'failed': ('ההעברה לא הושלמה: %s', 'The transfer did not finish: %s', 'Перенос не завершён: %s'),
+    'r_check_mismatch': ('לא אושר שאותן 6 ספרות מופיעות בשני המכשירים – לא התקבל דבר',
+                         'The same 6 digits were not confirmed on both devices - nothing was taken',
+                         'Одинаковые 6 цифр не подтверждены на обоих устройствах - ничего не принято'),
+    'r_cancelled': ('בוטל', 'Cancelled', 'Отменено'),
     'restart': ('Kodi יופעל מחדש כשלא מנגן דבר כדי לסיים', 'Kodi restarts once nothing plays, to finish',
                 'Kodi перезапустится, когда ничего не играет'),
     'm_telegram': ('טלגרם – התחברות', 'Telegram - sign in', 'Telegram - вход'),
@@ -751,6 +766,12 @@ STR = {
 def s(key):
     from .common import ui_lang
     return STR[key][{'he': 0, 'en': 1, 'ru': 2}.get(ui_lang(), 1)]
+
+
+def why(reason):
+    """a reason code -> the viewer's language when we have a text for it (else the code itself)"""
+    r = str(reason or '')
+    return s('r_' + r) if ('r_' + r) in STR else r
 
 
 def _me():
@@ -970,6 +991,10 @@ class KodiUi(object):
     def confirm_code(self, code, peer):
         return True
 
+    def confirm_recv(self, peer, digits):           # 7.0.3: the receiver's 6-digit confirmation
+        who = '%s · %s' % ((peer or {}).get('name') or '?', (peer or {}).get('kind') or '?')
+        return self.g.Dialog().yesno(s('title'), s('check_rq') % (who, digits))
+
     def ask_password(self, hint):
         return self.g.Dialog().input(s('password'), option=self.g.ALPHANUM_HIDE_INPUT) or None
 
@@ -1098,7 +1123,7 @@ def open_receive():
     try:
         got = receive_window(client, me)
     except XferError as e:
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % e)
+        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(e))
     if not got:
         return
     ui = KodiUi()
@@ -1116,7 +1141,7 @@ def open_receive():
     finally:
         ui.close()
     if not res.get('ok'):
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % res.get('reason'))
+        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(res.get('reason')))
     xbmcgui.Window(10000).setProperty('bn.sync.now', '1')
     _save_manual(res.get('manual') or [])
     xbmcgui.Dialog().ok(s('title'), s('done_recv') % (res.get('applied', 0), len(res.get('manual') or [])))
@@ -1145,7 +1170,7 @@ def open_send():
     finally:
         ui.close()
     if not res.get('ok'):
-        return xbmcgui.Dialog().ok(s('title'), s('failed') % res.get('reason'))
+        return xbmcgui.Dialog().ok(s('title'), s('failed') % why(res.get('reason')))
     m = res.get('manifest') or {}
     total = sum((v or {}).get('count', 0) for k, v in m.items() if k != 'zip')
     msg = s('done_send') % ('✓ %d' % total)

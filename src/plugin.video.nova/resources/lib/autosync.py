@@ -33,7 +33,8 @@ CATS = ('lists', 'settings', 'files')
 MAX_SKEW = 7 * 86400             # 6.3.0 (L1): a learned clock offset larger than this is a broken sample
 PERIOD = 90
 DOC_DEVICE = 'sync-v2'           # the engine keeps one file per "device" name: this name is the shared document
-FILES = ('iptv.json', 'providers.json', 'services.json', 'profiles.json')
+FILES = ('iptv.json', 'providers.json', 'services.json', 'profiles.json',
+         'mysources.json', 'radio.json')        # 7.0.3 M
 ADDONS = ('plugin.video.nova', 'plugin.video.telescope', 'service.subtitles.All_Subs')
 # settings that belong to one device or change by themselves: never synced
 LOCAL = re.compile(r'^(debug|port|device_profile|deps_zip|wizard_shown|sub_server|lite_done|depov_done|wizard_fix|tune_done|'

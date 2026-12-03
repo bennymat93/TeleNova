@@ -288,11 +288,19 @@
     return {cands: cleanCands(r.value.candidates, r.provider), clarify: r.value.clarify || [], used: {provider: r.provider, model: r.model}, models: 1};
   }
   F._ask = ask;
-  const withTimeout = (p, ms, signal) => new Promise((res, rej) => {
-    const t = setTimeout(() => rej(err('timeout')), ms);
-    p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(err('aborted')); }, {once: true});
+  // 7.0.3: fn(signal) gets its own signal, linked to the page's; the timeout ABORTS the AI calls (no paid call keeps running)
+  const withTimeout = (fn, ms, signal) => new Promise((res, rej) => {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const stop = () => { if (ac) { try { ac.abort(); } catch (e) { /* */ } } };
+    const onAbort = () => { clearTimeout(t); stop(); rej(err('aborted')); };
+    const t = setTimeout(() => { stop(); rej(err('timeout')); }, ms);
+    if (signal) { if (signal.aborted) return onAbort(); signal.addEventListener('abort', onAbort, {once: true}); }
+    const done = () => { clearTimeout(t); if (signal) signal.removeEventListener('abort', onAbort); };
+    let p;
+    try { p = Promise.resolve(fn(ac ? ac.signal : signal)); } catch (e) { p = Promise.reject(e); }
+    p.then((v) => { done(); res(v); }, (e) => { done(); rej(e); });
   });
+  F._withTimeout = withTimeout;
 
   // ------------------------------------------------------------ TMDb / Cinemeta checking
   async function tmdbGet(path, params, signal, st) {
@@ -384,10 +392,11 @@
         const prev = out.get(key);
         const by = new Set([].concat(c.by || [], prev ? prev.by : []));
         const sc = F.score(c, hit, {single, agree: by.size > 1});
+        const textOnly = by.size === 1 && by.has('text');   // 7.0.3: the plain-text fallback compares a row with itself
         if (prev && prev.score >= sc) { prev.by = Array.from(by); continue; }
         out.set(key, {media: type, id: hit.id, imdb: hit.imdb || (hit.cine ? hit.id : undefined), title: nameOf(hit) || c.title, year: yearOf(hit),
-          poster: img(hit), score: Math.round(sc * 1000) / 1000, band: sc >= HI ? 'hi' : 'mid', why: c.evidence || '',
-          season: c.season || undefined, episode: c.episode || undefined, src: hit.cine ? 'cinemeta' : 'tmdb', overview: String(hit.overview || '').slice(0, 300),
+          poster: img(hit), score: Math.round(sc * 1000) / 1000, band: sc >= HI && !textOnly ? 'hi' : 'mid', why: c.evidence || '',
+          season: type === 'tv' && c.type === 'tv' ? c.season || undefined : undefined, episode: type === 'tv' && c.type === 'tv' ? c.episode || undefined : undefined, src: hit.cine ? 'cinemeta' : 'tmdb', overview: String(hit.overview || '').slice(0, 300),
           vote_count: hit.vote_count || 0, by: Array.from(by)});
       }
     };
@@ -401,7 +410,7 @@
       if (!T) return;
       if (it.media === 'person') return T.go('#/find/' + new URLSearchParams({m: 'actor', q: it.title, pid: String(it.id)}));
       if (it.src === 'cinemeta') return getCat().then((c) => c && c.openCine ? c.openCine({id: it.id, imdb: it.id, cine: true, media_type: it.media, title: it.title}) : null);
-      if (it.media === 'tv' && it.season && it.episode && T.go) return T.go('#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id: String(it.id), s: String(it.season)}));
+      if (it.media === 'tv' && it.season && it.episode && it.epOk && T.go) return T.go('#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id: String(it.id), s: String(it.season)}));
       return T.openTitle(it.media, it.id);
     }}));
   };
@@ -513,8 +522,8 @@
     if (AI && AI.keys().any) {
       o.stage('ai');
       try {
-        res = await withTimeout(ask(AI, {mode, q, cands: o.strong ? AI.route('quality') : textCands(AI), after: 0, strong: o.strong, signal: o.signal}), 25000, o.signal);
-      } catch (e) { if (e && e.code === 'aborted') throw e; res = null; o.used.err = e && e.code; }
+        res = await withTimeout((sg) => ask(AI, {mode, q, cands: o.strong ? AI.route('quality') : textCands(AI), after: 0, strong: o.strong, signal: sg, timeout: 25000}), 25000, o.signal);
+      } catch (e) { if (e && e.code === 'aborted') throw e; res = null; o.used.err = e && e.code; o.note = e && e.code === 'quota' ? 'ais_note_quota' : 'ais_note_aierr'; }   // 7.0.3: say why the AI gave nothing
       if (res) {
         o.stage('verify');
         items = await F.verify(res.cands, {scope: o.scope, signal: o.signal, models: res.models});
@@ -522,7 +531,7 @@
         if (!items.some((x) => x.score >= SHOW_MIN) && !o.strong) {
           o.stage('retry');
           try {
-            const r2 = await withTimeout(ask(AI, {mode, q, cands: AI.route('quality'), after: 4000, signal: o.signal}), 25000, o.signal);
+            const r2 = await withTimeout((sg) => ask(AI, {mode, q, cands: AI.route('quality'), after: 4000, signal: sg, timeout: 25000}), 25000, o.signal);
             const more = await F.verify(r2.cands, {scope: o.scope, signal: o.signal, models: 1});
             items = merge(items, more); res.clarify = (res.clarify || []).concat(r2.clarify || []);
             o.used.provider = r2.used.provider; o.used.model = r2.used.model;
@@ -549,7 +558,7 @@
     let cands = mediaCands(AI);
     if (content === null) cands = cands.filter((c) => c.provider !== 'claude');
     if (!cands.length) throw err(content === null ? 'nogem' : 'nokey');
-    const res = await withTimeout(ask(AI, {mode, q, parts, content, cands, after: 4000, strong: o.strong, signal: o.signal}), 60000, o.signal);
+    const res = await withTimeout((sg) => ask(AI, {mode, q, parts, content, cands, after: 4000, strong: o.strong, signal: sg, timeout: 60000}), 60000, o.signal);
     o.used.provider = res.used.provider; o.used.model = res.used.model;
     o.stage('verify');
     let items = await F.verify(res.cands, {scope: o.scope, signal: o.signal, models: res.models});
@@ -557,14 +566,22 @@
     return {items, clarify: res.clarify};
   }
   async function episodeFix(items, cands, signal) {
+    // 7.0.3: the model's season/episode is shown only after TMDb confirms it (HANDOFF 4ז: no invented data)
+    for (const it of items) { if (it.media !== 'tv' || it.src !== 'tmdb' || it !== items[0]) { it.season = undefined; it.episode = undefined; } }
     const top = items[0];
-    if (!top || top.media !== 'tv' || top.src !== 'tmdb' || !top.season || top.episode) return items;
+    if (!top || top.media !== 'tv' || top.src !== 'tmdb' || !top.season) return items;
     try {
       const d = await tmdbGet('/tv/' + top.id + '/season/' + top.season, {}, signal);
-      const ev = (cands.find((c) => c.season === top.season) || {}).evidence || top.why;
-      const e = F.rankEpisodes((d && d.episodes) || [], ev);
-      if (e) top.episode = e.episode_number;
-    } catch (e) { if (e && e.code === 'aborted') throw e; }
+      const eps = (d && d.episodes) || [];
+      if (!eps.length) throw err('none');
+      if (top.episode && !eps.some((x) => x.episode_number === top.episode)) top.episode = undefined;
+      if (!top.episode) {
+        const ev = (cands.find((c) => c.season === top.season) || {}).evidence || top.why;
+        const e = F.rankEpisodes(eps, ev);
+        if (e) top.episode = e.episode_number;
+      }
+      top.epOk = !!top.episode;
+    } catch (e) { if (e && e.code === 'aborted') throw e; top.season = undefined; top.episode = undefined; top.epOk = false; }
     return items;
   }
 
@@ -577,9 +594,9 @@
       o.stage('ai');
       try {
         const r = await AI.hedge(AI.route('draft'), {system: PROMPTS.actor, user: q, json: true, maxTokens: 200, signal: o.signal},
-          (t) => { const j = F.parseJson(t); return j && typeof j.name === 'string' && j.name.trim() ? j : false; }, {after: 0});
+          (t) => { const j = F.parseJson(t); return j && typeof j.name === 'string' ? j : false; }, {after: 0});   // shape only (C4): "" = no match, not a broken model
         o.used.provider = r.provider; o.used.model = r.model;
-        if (norm(r.value.name) !== norm(q)) people = await find(r.value.name);
+        if (String(r.value.name).trim() && norm(r.value.name) !== norm(q)) people = await find(r.value.name);
       } catch (e) { if (e && e.code === 'aborted') throw e; }
     }
     if (!people.length) return {items: [], chips: []};
@@ -653,8 +670,8 @@
     if (AI && AI.keys().any) {
       o.stage('ai');
       try {
-        const r = await withTimeout(AI.hedge(AI.route('draft'), {system: PROMPTS.mood, user: q, json: true, maxTokens: 400, signal: o.signal},
-          (t) => F.parseJson(t) || false, {after: 0}), 25000, o.signal);
+        const r = await withTimeout((sg) => AI.hedge(AI.route('draft'), {system: PROMPTS.mood, user: q, json: true, maxTokens: 400, signal: sg, timeout: 25000},
+          (t) => F.parseJson(t) || false, {after: 0, signal: sg}), 25000, o.signal);
         o.used.provider = r.provider; o.used.model = r.model;
         if (o.scope === 'movie' || o.scope === 'tv') r.value.type = o.scope;
         type = r.value.type === 'tv' ? 'tv' : 'movie';
@@ -759,6 +776,7 @@
         const parts = prep.jpeg ? [{inline_data: {mime_type: 'image/jpeg', data: prep.jpeg.b64}}].concat((prep.extra || []).map((x) => ({inline_data: {mime_type: 'image/jpeg', data: x.b64}})))
           : [{inline_data: {mime_type: prep.raw.mime, data: prep.raw.b64}}];
         const content = prep.jpeg ? [{type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: prep.jpeg.b64}}] : null;
+        if (!content && !(AI && AI.keys().gemini)) throw err('nodecode');
         r = await mediaMode('image', q, parts, content, st, AI);
       } else if (mode === 'audio') {
         if (!AI || !AI.keys().gemini) throw err('nogem');
@@ -774,23 +792,43 @@
       } else r = await runLink(link, q, st, AI, o);
       let items = (r.items || []).filter((x) => x.score >= SHOW_MIN);
       const chips = (r.chips || []).concat(F.chipsFor(items, r.clarify, q));
-      if (!items.length && !r.person) throw err('none', {chips});
+      if (!items.length && !r.person) throw err('none', {chips, note: st.note});   // 7.0.3: the note says why (quota / AI down)
       const out = {items, chips, note: st.note, used: st.used, person: r.person || null, base: r.base || null, filters: r.filters || null};
       F.cachePut(ck, JSON.parse(JSON.stringify(out)));
       st.stage('done');
       return Object.assign(out, {items: F.attachOpen(items), cached: false});
     } catch (e) {
       if (o.signal && o.signal.aborted) throw err('aborted');
-      if (e && e.code && /^(nokey|nogem|notmdb|bad_file|too_big|fmt|lost|link_bad|link_private|offline|aborted|none)$/.test(e.code)) throw e;
+      if (e && e.code && /^(nokey|nogem|notmdb|bad_file|too_big|fmt|nodecode|lost|link_bad|link_private|offline|aborted|none)$/.test(e.code)) throw e;
       if (e && e.provider) throw Object.assign(err('none'), {ai: e});          // a provider error: AI.explain(e.ai) in the UI
       throw Object.assign(err('none'), {cause: e});
     }
+  };
+  // 7.0.3: a direct media link is never read past LINK_MAX (Content-Length first, then a counted stream)
+  const LINK_MAX = 100e6;
+  F.cappedBlob = async function (r, max, signal) {
+    const big = () => Object.assign(err('too_big'), {limit: max});
+    const len = Number(r.headers && r.headers.get && r.headers.get('content-length')) || 0;
+    if (len > max) { try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) { /* */ } throw big(); }
+    if (!r.body || !r.body.getReader) { const b = await r.blob(); if (b.size > max) throw big(); return b; }
+    const rd = r.body.getReader(), chunks = [];
+    let n = 0;
+    for (;;) {
+      if (signal && signal.aborted) { try { rd.cancel(); } catch (e) { /* */ } throw err('aborted'); }
+      const x = await rd.read();
+      if (x.done) break;
+      n += x.value.length;
+      if (n > max) { try { rd.cancel(); } catch (e) { /* */ } throw big(); }
+      chunks.push(x.value);
+    }
+    const type = (r.headers && r.headers.get && r.headers.get('content-type')) || '';
+    return new Blob(chunks, {type: type.split(';')[0]});
   };
   async function runLink(link, q, st, AI, o) {
     if (link.net === 'file') {
       // a direct media address: fetched, then the file path
       let blob = null;
-      try { const r = await helperFetch(link.canon, o.signal); blob = r && r.ok ? await r.blob() : null; } catch (e) { blob = null; }
+      try { const r = await helperFetch(link.canon, o.signal); blob = r && r.ok ? await F.cappedBlob(r, LINK_MAX, o.signal) : null; } catch (e) { if (e && e.code === 'too_big') throw e; blob = null; }
       if (!blob || !blob.size) throw err('link_private');
       const isAudio = /^audio\//.test(blob.type) || /\.(mp3|m4a|aac|ogg|opus|wav|flac)(\?|$)/i.test(link.canon);
       const id = F.stash(blob);

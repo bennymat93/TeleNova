@@ -16,8 +16,9 @@
   G.TNImg = M;
 })(typeof self !== 'undefined' ? self : globalThis, function (G) {
   const M = {};
-  const LIMIT_IMG = 50e6, LIMIT_VID = 200e6, LIMIT_AUD = 100e6, RAW_VID = 18e6, RAW_AUD = 10e6;
-  M.LIMITS = {image: LIMIT_IMG, video: LIMIT_VID, audio: LIMIT_AUD};
+  const LIMIT_IMG = 50e6, LIMIT_VID = 200e6, LIMIT_AUD = 100e6, RAW_VID = 14e6, RAW_AUD = 10e6, RAW_IMG = 14e6, DECODE_AUD = 25e6, CANVAS_MAX = 16e6;
+  // 7.0.3: raw uploads stay <= 14 MB (base64 +1/3 stays under Gemini's 20 MB inline request); audio decodes <= 25 MB of bytes
+  M.LIMITS = {image: LIMIT_IMG, video: LIMIT_VID, audio: LIMIT_AUD, raw: RAW_VID, rawImage: RAW_IMG, decodeAudio: DECODE_AUD};
   function err(code, extra) { const e = new Error('img: ' + code); e.code = code; return Object.assign(e, extra || {}); }
   const at = (u, i, s) => { for (let k = 0; k < s.length; k++) if (u[i + k] !== s.charCodeAt(k)) return false; return true; };
   const MIME = {jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', heic: 'image/heic', heif: 'image/heif',
@@ -343,7 +344,7 @@
   };
 
   // ------------------------------------------------------------ browser decode
-  const timeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(err('bad_file')), ms); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
+  const timeout = (p, ms, code) => new Promise((res, rej) => { const t = setTimeout(() => rej(err(code || 'bad_file')), ms); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
   async function bytesOf(file) {
     if (file instanceof Uint8Array) return file;
     if (file && typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
@@ -370,9 +371,22 @@
     const j = await toJpeg(c, o.quality);
     return {b64: M.b64(j), bytes: j.length, w: W, h: H};
   }
-  async function fromPixels(p, o) {
-    const c = canvas(p.w, p.h);
-    c.getContext('2d').putImageData(new G.ImageData(p.data, p.w, p.h), 0, 0);
+  // 7.0.3: a canvas above the browser's area limit has no 2d context: big decoded pixels are shrunk first (nearest sample)
+  M.shrinkPixels = function (p, maxArea) {
+    if (p.w * p.h <= maxArea) return p;
+    const s = Math.sqrt(maxArea / (p.w * p.h)), W = Math.max(1, Math.floor(p.w * s)), H = Math.max(1, Math.floor(p.h * s));
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) {
+      const sy = Math.min(p.h - 1, Math.floor(y / s)) * p.w;
+      for (let x = 0; x < W; x++) { const i = (sy + Math.min(p.w - 1, Math.floor(x / s))) * 4, j = (y * W + x) * 4; d[j] = p.data[i]; d[j + 1] = p.data[i + 1]; d[j + 2] = p.data[i + 2]; d[j + 3] = p.data[i + 3]; }
+    }
+    return {w: W, h: H, data: d};
+  };
+  async function fromPixels(p0, o) {
+    const p = M.shrinkPixels(p0, Math.min(CANVAS_MAX, 4 * o.maxEdge * o.maxEdge));
+    const c = canvas(p.w, p.h), x = c && c.getContext ? c.getContext('2d') : null;
+    if (!x) throw err('nodecode');
+    x.putImageData(new G.ImageData(p.data, p.w, p.h), 0, 0);
     return draw(c, p.w, p.h, o);
   }
   async function viaBitmap(blob, o) {
@@ -452,11 +466,12 @@
       if (s.kind === 'heic' || s.kind === 'heif' || s.kind === 'jxl') {
         const V = await vendor(s.kind);
         if (V && V.decode) { try { return await fromPixels(await V.decode(u), o); } catch (e) { /* raw below */ } }
-        if (s.kind !== 'jxl' && u.length <= 18e6) return null;                  // Gemini reads HEIC / HEIF itself
+        if (s.kind !== 'jxl' && u.length <= RAW_IMG) return null;                  // Gemini reads HEIC / HEIF itself
       }
       throw err('fmt', {kind: s.kind});
     };
-    const j = await timeout(work(), 15000);
+    let j;   // 7.0.3: a slow or failed decode says "cannot open here", never "no match"
+    try { j = await timeout(work(), 15000, 'nodecode'); } catch (e) { throw e && e.code ? e : err('nodecode'); }
     if (j) {
       out.jpeg = j;
       out.preview = 'data:image/jpeg;base64,' + j.b64;
@@ -483,7 +498,7 @@
     if (s.kind === 'audio') { const a = await M.audio(file); return {frames: [], wav: a.wav, raw: a.raw, secs: a.secs}; }
     const out = {frames: [], secs: 0};
     try { Object.assign(out, await frames(file, o)); } catch (e) { /* undecodable here */ }
-    if (size <= LIMIT_AUD) { try { const a = await M.audio(file, {maxSec: o.maxAudioSec}); out.wav = a.wav; } catch (e) { /* no sound track */ } }
+    if (size <= DECODE_AUD) { try { const a = await M.audio(file, {maxSec: o.maxAudioSec}); out.wav = a.wav; } catch (e) { /* no sound track */ } }
     if (!out.frames.length) {
       if (size > RAW_VID) throw err('fmt', {kind: 'video'});
       out.raw = {b64: M.b64(await bytesOf(file)), mime: s.mime === 'application/octet-stream' ? 'video/mp4' : s.mime};
@@ -520,7 +535,8 @@
     try {
       if (!AC) throw err('fmt');
       const ctx = AC === G.OfflineAudioContext || AC === G.webkitOfflineAudioContext ? new AC(1, 16000, 16000) : new AC();
-      const buf = await timeout(new Promise((res, rej) => { const p = ctx.decodeAudioData(u.slice().buffer, res, rej); if (p && p.then) p.then(res, rej); }), 15000);
+      const src = u.length > DECODE_AUD ? u.subarray(0, DECODE_AUD) : u;   // never the whole long track in PCM
+      const buf = await timeout(new Promise((res, rej) => { const p = ctx.decodeAudioData(src.slice().buffer, res, rej); if (p && p.then) p.then(res, rej); }), 15000);
       const ch = [];
       const cut = Math.min(buf.length, Math.floor(o.maxSec * buf.sampleRate));
       for (let c = 0; c < buf.numberOfChannels; c++) ch.push(buf.getChannelData(c).subarray(0, cut));

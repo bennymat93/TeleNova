@@ -210,6 +210,9 @@
   function wrapInvoke(cl) {
     if (!cl || cl.__tnWrapped || typeof cl.invoke !== 'function') return cl;
     const raw = cl.invoke.bind(cl);
+    // 7.0.3 (harmony 1B): floodSleepThreshold is 0, so GramJS never sleeps inside a call (holding a slot): every FLOOD
+    // reaches here at once and fails fast; only the play class waits it out - tgplay for its part reads, and TG.line
+    // 'play' before it takes its slot
     cl.invoke = (req, ...rest) => raw(req, ...rest).catch((e) => { const sec = floodOf(e); if (sec) noteFlood(sec, !isPartRead(req)); throw e; });
     cl.__tnWrapped = true;
     return cl;
@@ -218,7 +221,9 @@
   // limit and waits floods out itself) always runs at once. 'probe' | 'search' | 'sync': at most LINE_BG at a time,
   // 1 while a play request runs, none while a stream waits; during a flood they fail fast with Error code 'FLOOD'
   // (e.seconds = what is left) instead of sleeping inside a slot.
-  const LINE_BG = 2;
+  const LINE_BG = 2, PLAY_WAIT_MAX = 10;
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const floodPlayLeft = () => Math.max(0, floodPlay - Date.now());
   let linePlay = 0, lineBg = 0;
   const lineQ = [];
   function linePump() {
@@ -236,8 +241,11 @@
   function line(fn, o) {
     const cls = (o && o.cls) || 'sync';
     if (cls === 'play') {
-      linePlay++;
-      return lineRun(fn).finally(() => { linePlay--; linePump(); });
+      // 7.0.3: a play request waits a short part-read flood out before it takes its slot (never sleeps holding it)
+      const w = floodPlayLeft();
+      const go = () => { linePlay++; return lineRun(fn).finally(() => { linePlay--; linePump(); }); };
+      if (w > 0 && w <= PLAY_WAIT_MAX * 1000) return sleepMs(w + 50).then(go);
+      return go();
     }
     if (floodLeft() > 0) return Promise.reject(floodErr());
     return new Promise((ok, no) => { lineQ.push({fn, ok, no, cls}); linePump(); });
@@ -283,7 +291,7 @@
     if (stale && stale()) throw new Error('TG_OFFLINE');
     if (client) return client;
     const cl = new (G().TelegramClient)(new (G().sessions.StringSession)(fresh ? (session || '') : savedSession()), Number(c.id), c.hash,
-                                        {connectionRetries: 5, floodSleepThreshold: 10, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
+                                        {connectionRetries: 5, floodSleepThreshold: 0, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
     client = cl;
     wrapInvoke(cl);
     try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
@@ -527,17 +535,18 @@
     linkBusy = true;
     try {
       const {chan} = await linkKeys(secret);
-      const r = await fetch(LINK_BASE + '/link/' + chan, {cache: 'no-store'});
+      // 7.0.3 (resilience N1): each mailbox call ends within 10 s (one hang stopped link sign-in for the session)
+      const r = await withTimeout(fetch(LINK_BASE + '/link/' + chan, {cache: 'no-store'}), 10000, 'TG_TIMEOUT');
       if (r.status === 200) {
         const token = await linkOpen(secret, await r.arrayBuffer());       // throws for anything not sealed by this household
-        await fetch(LINK_BASE + '/link/' + chan, {method: 'DELETE', cache: 'no-store'}).catch(() => {});
-        await client.invoke(new (G().Api.auth.AcceptLoginToken)({token: G().Buffer.from(token)}));
+        await withTimeout(fetch(LINK_BASE + '/link/' + chan, {method: 'DELETE', cache: 'no-store'}), 10000, 'TG_TIMEOUT').catch(() => {});
+        await withTimeout(client.invoke(new (G().Api.auth.AcceptLoginToken)({token: G().Buffer.from(token)})), 10000, 'TG_TIMEOUT');
         info.note = A.X('tg_link_ok');
         draw();
         if (A.toast) { try { A.toast(A.X('tg_link_ok')); } catch (e) { /* the note is on the page */ } }
       }
     } catch (e) { /* an expired token or no connection: the asking device sends a new one */ }
-    linkBusy = false;
+    finally { linkBusy = false; }
   }
   // 6.5.1: the mailbox is not asked every 7 s for as long as the tab lives (about 12,000 requests a day on a TV that
   // stays open). Every 7 s for the first ~5 minutes after a sign-in / a return to the tab, then every 20 s (a login
@@ -580,7 +589,8 @@
   // comes while it runs waits for its real outcome instead of hearing "not signed in". It ends within 30 s.
   let resuming = null, resumeGen = 0;
   function resume() {
-    if (!resuming) resuming = doResume().finally(() => { resuming = null; });
+    // 7.0.3 (resilience B1): resume never rejects - a broken session at boot is reported, never an unhandled rejection
+    if (!resuming) resuming = doResume().catch((e) => { try { if (root.TNSafe && root.TNSafe.report) root.TNSafe.report(e, 'tg.resume'); } catch (x) { /* none */ } }).finally(() => { resuming = null; });
     return resuming;
   }
   async function doResume() {

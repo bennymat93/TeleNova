@@ -239,6 +239,7 @@ if R is not None:
     rpc.call = fake_call
     rpc.stream_url = lambda chat, msg, name='': 'http://127.0.0.1:1/stream/%s/%s' % (chat, msg)
     R.START_WAIT = 0.05
+    R.RANGE_CHECK_S = 0          # 7.0.3: the remote Range check is tested in t_kodi703.py (no network here)
 
     class Watch(object):
         """the Kodi player as the plugin sees it: `script` = what becomes of each started link, in order"""

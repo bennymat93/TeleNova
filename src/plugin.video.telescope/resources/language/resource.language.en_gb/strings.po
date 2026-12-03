@@ -1055,3 +1055,27 @@ msgstr ""
 msgctxt "#30991"
 msgid "Show fewer from %s"
 msgstr ""
+
+msgctxt "#30992"
+msgid "Heavy"
+msgstr ""
+
+msgctxt "#30993"
+msgid "Not tested"
+msgstr ""
+
+msgctxt "#30994"
+msgid "%d hidden: %s"
+msgstr ""
+
+msgctxt "#30995"
+msgid "does not match the title"
+msgstr ""
+
+msgctxt "#30996"
+msgid "unplayable format"
+msgstr ""
+
+msgctxt "#30997"
+msgid "Ready on Real-Debrid"
+msgstr ""

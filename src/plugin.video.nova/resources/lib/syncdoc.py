@@ -371,6 +371,8 @@ KEYED = (
     ('iptv', 'files', 'iptv.json', 'rows', 'm3u'),
     ('epg', 'files', 'iptv.json', 'rows', 'epg'),         # 6.5.0: the IPTV guide list (same plain value as iptv)
     ('providers', 'files', 'providers.json', 'map', ''),
+    ('mysrc', 'files', 'mysources.json', 'rows', 'items'),   # 7.0.3 M: My sources, keyed by row id
+    ('radio', 'files', 'radio.json', 'rows', 'own'),         # 7.0.3 M: own radio stations, keyed by url
 )
 MAX_TOMBS = 300
 
@@ -399,6 +401,9 @@ def items_of(spec, value):
         for e in part if isinstance(part, list) else []:
             if isinstance(e, str):
                 add(e.strip(), e)
+            elif isinstance(e, dict) and arg == 'items':           # 7.0.3 M: My sources rows key by id
+                if isinstance(e.get('id'), str) and not e.get('local'):
+                    add(e['id'].strip(), dict((k, v) for k, v in e.items() if k != '_index'))
             elif isinstance(e, dict) and isinstance(e.get('url'), str):
                 add(e['url'].strip(), e)
     elif kind == 'map':
@@ -416,6 +421,8 @@ def flat_of(spec, items, base):
         out = dict(base) if isinstance(base, dict) else {}
         if items or arg in out:                    # 6.5.0: an empty list the file never had is not added
             out[arg] = [v for _, v in items]
+            if arg == 'items' and isinstance(base, dict) and isinstance(base.get(arg), list):   # 7.0.3 M
+                out[arg] += [e for e in base[arg] if isinstance(e, dict) and e.get('local')]    # local rows stay here
         return out
     return dict((k, v) for k, v in items)
 

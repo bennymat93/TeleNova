@@ -177,3 +177,12 @@ Every API below exists on any page (a plain pass-through when its file is missin
 - `TN.subsOut(track)` = `TNSubs.out(track)` (harmony E). `ShellCore.cleanKey` (shell_core.js) is the one key cleaner;
   services.js uses it (own copy as fallback).
 - transfer.js `NEVER_RX` + `rd_verdicts`, `rdv_added`, `rd_stats`, `src_linkmem`, `src_linktest`, `src_health` (`rd_dead` was there).
+
+## 7.0.3: AI search, resilience, My sources (wired)
+| Module | File | Pages | Kinds | Notes |
+|---|---|---|---|---|
+| `aisearch` | `aisearch.js` (+ `searchui.js`, `imgnorm.js`, loaded by it) | `find` | `service` | `self.TNFind` / `TNFindUI` / `TNImg`; `mount(form, {box})` wraps a search box's `onsubmit` (top bar in app.js, yt / radio / topics / srcedit / telegram / hub / catalog boxes). `#smode` in index.html is the static picker button. |
+| `mysources` | `mysources.js` | `mysources` | `search`, `service` | providers `mysrc` (search + service, `content`) and `mysources` (`settingsPanel`, `openAdd`); Settings tab `sources`. The single place to add / check / remove a source; srcedit links to `#/settings/sources`. |
+| (shell) | `safe.js` | - | - | `self.TNSafe`, loaded right after version.js (sw.js SHELL). app.js: `SAFE` safe mode (no sw / preloads / TG.resume), `TNSafe.boundary` around every page render, `booted()` 8 s after start, idle `repairStorage()`. |
+
+- 7.0.3 integration: src/qa/web/t_cross703.js (AI x text search, My sources x verifier, sync KEYED web/Kodi parity for mysrc + radio, guards x playback, TN.net priorities); My sources checks run at TN.net 'user' (button) / 'bg' (idle re-check on TN.every).

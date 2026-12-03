@@ -460,9 +460,8 @@ def action(key):
             act = 'rd_account'
     if act == 'manage':
         if key == 'stremio':
-            a = _addon(ENGINE)
-            v = d.input('manifest.json', a.getSetting('stremio_servers') if a else '')
-            _engine_set('stremio_servers', v.strip())
+            # 7.0.3 M: one tool (4t2) - Stremio servers are added and checked in My sources
+            return xbmc.executebuiltin('RunPlugin(plugin://plugin.video.nova/?a=mysrc_add&type=stremio)')
         else:
             return accounts.action(key)
     elif act == 'rd_account':

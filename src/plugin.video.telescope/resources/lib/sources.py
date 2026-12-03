@@ -1207,7 +1207,7 @@ class Finder(object):
         accepted, unfit2 = self.device_fit(accepted)
         if heavy or heavy2:
             job.stats = dict(job.stats or {}, too_heavy=heavy + heavy2)
-            self.log('%d source(s) left out: data rate above what the source can deliver' % (heavy + heavy2))
+            self.log('%d source(s) kept with a heavy badge: data rate above what the source can deliver' % max(heavy, heavy2))
         if unfit or unfit2:
             job.stats = dict(job.stats or {}, device_hidden=unfit + unfit2)
             self.log('%d source(s) left out: this device cannot show them' % (unfit + unfit2))
@@ -1269,9 +1269,20 @@ class Finder(object):
             return 0
 
     def playable(self, cands, runtime):
+        """7.0.3 (no silent drops): rows above what the line carries are kept, last, with a "heavy" badge and a
+        score penalty. -> (rows, how many are heavy)"""
         from . import linkspeed
         tg_cap, other_cap = self.rate_caps()
-        return linkspeed.fit(cands, tg_cap, other_cap, runtime, slow=bool(getattr(self, '_link_rate', 0)))
+        keep, _n = linkspeed.fit(cands, tg_cap, other_cap, runtime, slow=bool(getattr(self, '_link_rate', 0)))
+        ids = set(id(c) for c in keep)
+        heavy = []
+        for c in cands:
+            if id(c) not in ids:
+                if not c.get('heavy'):
+                    c['heavy'] = True
+                    c['score'] = (c.get('score') or 0) - 20
+                heavy.append(c)
+        return keep + heavy, len(heavy)
 
     # ------------------------------------------------------------------ 4.3: the device
     def _caps(self):
@@ -1611,6 +1622,7 @@ class Finder(object):
             return None
         checks = {'tested': 0, 'ok': 0, 'dead': 0, 'wrong': 0, 'mirror': 0, 'untested': 0, 'cached': 0}
         ok = []
+        hidden = []             # 7.0.3: mismatch / bad-container rows, listed last with c["hidden"]
         unknown = []            # 6.7.5: answered, but the container is not one this table knows
         for c in head:
             known = link_cache_get(getattr(self, 'cache', None), c)       # 6.7.1: tested lately - not again
@@ -1619,8 +1631,13 @@ class Finder(object):
                 checks['cached'] += 1
                 if known['probe'] == 'ok':
                     ok.append(c)
-                else:
+                elif known['probe'] in ('mismatch', 'bad-container'):
+                    checks['wrong'] += 1
+                    hidden.append(c)            # 7.0.3: hidden with its reason, never silently gone
+                else:                           # an old 'error' verdict: listed untested
+                    c['probe'] = 'untested'
                     checks['dead'] += 1
+                    unknown.append(c)
                 continue
             fut = submit(c)
             if fut is not None:
@@ -1649,10 +1666,14 @@ class Finder(object):
                             pending.add(nf)
                             checks['mirror'] += 1
                             continue
-                    c['probe'] = 'error'
+                    # 7.0.3 (link filter, no silent drops): a failed read says nothing sure about the file - the
+                    # row is listed as untested (never cached as dead), with the reason kept for the details
+                    c['probe'] = 'untested'
+                    c['probe_err'] = str(exc)[:80]
                     checks['tested'] += 1
                     checks['dead'] += 1
-                    self.log('probe failed %s: %s' % (c['file'], exc))
+                    unknown.append(c)
+                    self.log('probe failed %s: %s - listed untested' % (c['file'], exc))
                     continue
                 checks['tested'] += 1
                 # 3.3: the time the download itself took - the clock here also counts the queue and the polling,
@@ -1670,6 +1691,7 @@ class Finder(object):
                 if not kind or kind in AUDIO_ONLY:
                     c['probe'] = 'bad-container'
                     checks['wrong'] += 1
+                    hidden.append(c)                    # 7.0.3: hidden with its reason, not removed
                     continue
                 c['container'] = kind
                 # 4.3: seek index / 'moov' place / Dolby Vision record, read from the same sample
@@ -1678,7 +1700,8 @@ class Finder(object):
                     c['probe'] = 'bad-container'
                     checks['wrong'] += 1
                     checks['broken'] = checks.get('broken', 0) + 1
-                    self.log('probe: %s dropped - %s' % (c['file'], broken))
+                    self.log('probe: %s hidden - %s' % (c['file'], broken))
+                    hidden.append(c)
                     continue
                 info = mediainfo.inspect(data)
                 if info:
@@ -1686,7 +1709,9 @@ class Finder(object):
                     if wrong:
                         c['probe'] = 'mismatch'
                         checks['wrong'] += 1
-                        self.log('probe: %s dropped - %s' % (c['file'], wrong))
+                        self.log('probe: %s hidden - %s' % (c['file'], wrong))
+                        c['hidden_why'] = str(wrong)[:80]
+                        hidden.append(c)
                         continue
                 c['probe'] = 'ok'
                 checks['ok'] += 1
@@ -1726,8 +1751,13 @@ class Finder(object):
         if os_on:
             ok = self._os_identify(ok, target, checks)
         if self.s.get('hide_slow', True):
-            ok = [c for c in ok if c.get('smooth', True)] or ok
-        ok.sort(key=lambda c: -c['score'])
+            # 7.0.3: a slow row is kept with a "heavy" badge (score already -15) and goes after the smooth ones
+            for c in ok:
+                if not c.get('smooth', True):
+                    c['heavy'] = True
+            ok.sort(key=lambda c: (bool(c.get('heavy')), -c['score']))
+        else:
+            ok.sort(key=lambda c: -c['score'])
         if not job.cancel:
             self._warm_top(ok)
         if not ok and late:
@@ -1741,6 +1771,21 @@ class Finder(object):
             c['probe'] = 'untested'
         ok += tail
         ok += sorted(rd, key=lambda c: -c['score'])
+        # 7.0.3 (no silent drops): another film / a format that does not play is hidden WITH its reason - counted
+        # into the "show hidden (N)" row (job.stats['hidden']), and listed with an orange reason in the unfiltered
+        # list ("only good links" off). They used to vanish without a trace.
+        if hidden:
+            why = dict((job.stats or {}).get('hidden') or {})
+            for c in hidden:
+                r = 'mismatch' if c.get('probe') == 'mismatch' else 'badfmt'
+                c['notgood'] = list(c.get('notgood') or []) + [r]
+                why[r] = why.get(r, 0) + 1
+            if not self.s.get('only_good', True) or not ok:     # never "nothing found" over hidden rows
+                ok += hidden                                  # listed: not counted into "show hidden (N)"
+            else:
+                job.stats = dict(job.stats or {}, hidden=why,
+                                 hidden_n=int((job.stats or {}).get('hidden_n') or 0) + len(hidden))
+        checks['hidden'] = len(hidden)
         checks['untested'] = len(late) + len(tail)
         checks['rd'] = len(rd)
         checks['seconds'] = round(time.time() - t0, 1)
@@ -2096,6 +2141,7 @@ class Finder(object):
             'he_audio_inside': bool(c.get('he_audio_inside')), 'year': p.get('year'),
             'title': p.get('title') or '',
             'rd': c.get('rd'), 'rd_cached': c.get('rd_cached'),
+            'rd_owned': bool(c.get('rd_owned')), 'probe_err': c.get('probe_err') or '',     # 7.0.3
             'he_sub_synced': c.get('he_sub_synced') or '',          # 4.0.5
             'heavy': bool(c.get('heavy')),                          # 5.0: more than this connection carries now
             # 4.3: the kind of HDR, the Dolby Vision profile, sound formats, seek state, device warning

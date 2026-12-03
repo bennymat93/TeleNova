@@ -140,7 +140,11 @@
     const fast = (!src || src >= need * HEADROOM) && (!line || line >= need * HEADROOM);
     const safe = !!(works2 && fast && !(v && v.play === 'no') && r.status !== 'external' && r.status !== 'torrent');
     if (safe) flags.push('safe');
-    return {pct, tier: pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe};
+    // 7.0.3 (link filter): a host measured slower than the file needs (40 KB/s = 0.3 Mbit) is never "highly
+    // recommended": it says it is slow and stays at most "fair"
+    const slow = src > 0 && src < need;
+    if (slow) { flags.push('slow'); pct = Math.min(pct, 69); }
+    return {pct, tier: slow ? (pct >= 50 ? 'fair' : 'low') : pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe, slow};
   }
   const REC_TEXT = {top: 'src_rec_top', good: 'src_rec_good', fair: 'src_rec_fair', low: 'src_rec_low'};
   let netBps = 0, runtimeSec = 0;                  // this connection's speed (bits / s) and the title's length, 0 = unknown
@@ -658,7 +662,8 @@
   // season, episode, runtime in minutes); o = {rdOn, bad: (row) -> reason | ''}
   function judge(r, q, o) {
     q = q || {}; o = o || {};
-    const why = [];
+    // 7.0.3: reasons given before judge (the matcher, the IA year range) stay with the row: nothing vanishes
+    const why = [].concat(r.pre || []).filter((w) => typeof w === 'string' && w);
     const label = String(r.file || r.label || '');
     // the requested names are taken out first, so "The Interview" / "Extras" / "Bonus Family" do not hide their own rows
     let all = label + ' ' + String(r.full || '');
@@ -674,7 +679,7 @@
     const y = parseInt(q.year, 10);
     if (!tv && y) {
       const ys = (label.match(/(?:^|[^0-9])((?:19|20)\d\d)(?![0-9]|[xX×]\d|p\b|[kK](?:bps)?\b)/g) || []).map((x) => +x.replace(/\D/g, ''));
-      if (ys.length && !ys.some((v) => Math.abs(v - y) <= 1)) why.push('year');
+      if (ys.length && !ys.some((v) => Math.abs(v - y) <= 1) && !why.includes('year')) why.push('year');
     }
     if (tv && q.season != null && q.episode != null) {
       const m = /\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b/i.exec(label);
@@ -695,6 +700,78 @@
     const run = (Number(q.runtime) || 0) * 60, d = durSec(r.dur);
     if (DUR_GROUPS[r.group] && run > 0 && d > 0 && (d < run * 0.6 || d > run * 1.6)) why.push('duration');
     return why;
+  }
+  // 7.0.3 (design_linkfilter 3.2): three visibility tiers. rejected = hidden with its reasons ("show hidden");
+  // verified = positive evidence (the test answered, a kept good start, cached or an RD ok verdict); pending = shown,
+  // never started by itself before a just-in-time check
+  function tierOf(r, hiddenNow) {
+    if (!r) return 'rejected';
+    if (hiddenNow || r.dead || (r.probe && r.probe.ok === false) || (r.why || []).some((w) => HARD_WHY[w])) return 'rejected';
+    if ((r.probe && r.probe.ok === true) || r.verified || (r.rdv && r.rdv.ok === true)) return 'verified';
+    return 'pending';
+  }
+  // the hidden rows counted once each, by their first reason ('pref' = the settings, 'cap' = past the group cap):
+  // the reasons always add up to the hidden count (7.0.2 bug: "hidden 1" for two hidden rows)
+  function hiddenCount(list) {
+    const why = {};
+    for (const h of list || []) { const w = h.w || 'failed'; why[w] = (why[w] || 0) + 1; }
+    return {n: (list || []).length, why};
+  }
+  const GROUP_CAP = 40;
+  // 7.0.3 (4ד): YouTube rows that cannot play in our player are rejected with the reason 'private': private, unlisted
+  // (only known with the viewer's key), not embeddable or age-restricted. With the viewer's own key: videos.list status
+  // + contentRating (the key goes in a header, never in a URL, never logged); without it: public oEmbed through the
+  // helper (401 / 403 = not embeddable or private, 404 = gone). Verdicts are kept 24 h.
+  function ytItemWhy(it) {
+    if (!it) return 'private';
+    const st = it.status || {}, cr = (it.contentDetails && it.contentDetails.contentRating) || {};
+    if (st.privacyStatus && st.privacyStatus !== 'public') return 'private';
+    if (st.embeddable === false) return 'private';
+    if (cr.ytRating === 'ytAgeRestricted') return 'private';
+    return '';
+  }
+  const ytOembedWhy = (status) => (status === 401 || status === 403 || status === 404 ? 'private' : '');
+  const YT_CHK_MS = 86400000, YT_CHK_K = 'src_ytchk';
+  // deps = {key, fetch(url, init) -> Response, helper(url) -> Response | null, store: {get, put}, now}
+  // -> {id: why} for the ids answered ('' = fine); an id with no answer is left out (stays as it is)
+  async function ytCheck(ids, deps) {
+    deps = deps || {};
+    const now = deps.now ? deps.now() : Date.now();
+    const st = deps.store;
+    let cache = {};
+    try { cache = (st && st.get(YT_CHK_K, {})) || {}; } catch (e) { cache = {}; }
+    const out = {}, ask = [];
+    for (const id of new Set((ids || []).filter((x) => /^[\w-]{11}$/.test(String(x))))) {
+      const c = cache[id];
+      if (c && now - c.t < YT_CHK_MS) out[id] = c.w || ''; else ask.push(id);
+    }
+    const keep = (id, w) => { out[id] = w; cache[id] = {t: now, w}; };
+    if (ask.length && deps.key && deps.fetch) {
+      for (let i = 0; i < ask.length; i += 50) {
+        const part = ask.slice(i, i + 50);
+        try {
+          const r = await deps.fetch('https://www.googleapis.com/youtube/v3/videos?part=status,contentDetails&id=' + part.join(','), {headers: {'X-Goog-Api-Key': deps.key}, credentials: 'omit'});
+          if (!r || !r.ok) continue;
+          const j = await r.json();
+          const by = {};
+          ((j && j.items) || []).forEach((it) => { if (it && it.id) by[it.id] = it; });
+          part.forEach((id) => keep(id, ytItemWhy(by[id])));       // not in the answer = private / deleted
+        } catch (e) { /* unknown: left as it is */ }
+      }
+    } else if (ask.length && deps.helper) {
+      await Promise.all(ask.slice(0, 8).map(async (id) => {
+        try {
+          const r = await deps.helper('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+          if (r && typeof r.status === 'number' && (r.ok || ytOembedWhy(r.status))) keep(id, r.ok ? '' : ytOembedWhy(r.status));
+        } catch (e) { /* unknown */ }
+      }));
+    }
+    if (st) {
+      const kept = {};
+      Object.keys(cache).filter((k) => now - cache[k].t < YT_CHK_MS).sort((a, b) => cache[b].t - cache[a].t).slice(0, 500).forEach((k) => { kept[k] = cache[k]; });
+      try { st.put(YT_CHK_K, kept); } catch (e) { /* not kept */ }
+    }
+    return out;
   }
   // the links remembered as bad (a placeholder, a start that failed) or good (passed the check before playing).
   // store = {get(k, d), put(k, v)}; bad: 3 days (a placeholder) / 1 day; good: 7 days
@@ -787,6 +864,14 @@
     let cur = o.first || null, n = Math.max(1, (Number(o.used) || 0) + 1), busy = false;
     if (cur) tried.add(cur);
     const left = () => queue.filter((x) => !tried.has(x)).length;
+    // 7.0.3 (design_faststart F3): warm(k) resolves the next k rows ahead under the chain's own signal - it never sets
+    // busy, shifts the queue or changes n / tried, so next() during a warm still finds its row; next() and take() reuse it
+    const warms = new Map(), wctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const resolveOf = (row, sig) => {
+      const w = warms.get(row);
+      if (w) { warms.delete(row); return w; }
+      return Promise.resolve().then(() => (o.resolve ? o.resolve(row, sig) : {})).catch(() => ({bad: 'failed'}));
+    };
     const bad = (row, why) => { if (!row || failed.has(row)) return; failed.add(row); if (o.onBad) { try { o.onBad(row, why); } catch (e) { /* not kept */ } } };
     return {
       n: () => n, of: () => Math.min(max, n + left()), current: () => cur, tried: () => tried,
@@ -794,6 +879,26 @@
       // 7.1: the rows still to come, in order (the start controller types its candidates from them)
       peek: () => (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, max - n)),
       fail(why) { bad(cur, why || 'failed'); },
+      warm(k) {
+        // never an RD / torrent row: resolving one adds a magnet at the debrid service (a download)
+        const rows = (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, Math.max(0, Math.min(max - n, Number(k) || 1))))
+          .filter((x) => x && x.status !== 'rd' && x.status !== 'torrent' && !x.hash);
+        rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (o.resolve ? o.resolve(row, wctl && wctl.signal) : {})).catch(() => ({bad: 'failed'}))); });
+        return rows.length;
+      },
+      warming: () => warms.size,
+      // take(row): this row next, out of order (a click on a warmed row); awaits its warm; null = it failed / not here
+      async take(row) {
+        if (!row || tried.has(row) || n >= max || !queue.includes(row)) return null;
+        tried.add(row); n++;
+        const i = queue.indexOf(row); if (i >= 0) queue.splice(i, 1);
+        const of = Math.min(max, n + left());
+        const res = await resolveOf(row, wctl && wctl.signal);
+        if (!res || res.bad) { bad(row, (res && res.bad) || 'failed'); return null; }
+        cur = row;
+        return Object.assign({}, res, {row, n, of});
+      },
+      stopWarm() { warms.clear(); if (wctl) { try { wctl.abort(); } catch (e) { /* done */ } } },
       async next(why, opt) {
         opt = opt || {};
         if (busy) return null;
@@ -810,7 +915,7 @@
             // a cancelled move does not wait for a check that is still on its way (it has its own timeout): the row
             // is back at once, so "next link" right after Cancel still finds it
             const sig = opt.signal;
-            const work = Promise.resolve().then(() => (o.resolve ? o.resolve(row, sig) : {})).catch(() => ({bad: 'failed'}));
+            const work = resolveOf(row, sig);
             const gone = sig ? new Promise((done) => { if (sig.aborted) done(null); else sig.addEventListener('abort', () => done(null), {once: true}); }) : null;
             res = await (gone ? Promise.race([work, gone]) : work);
             if (opt.signal && opt.signal.aborted) { tried.delete(row); n--; queue.unshift(row); return null; }
@@ -864,7 +969,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -899,7 +1004,7 @@
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
       src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
       src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
-      src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן',
+      src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
       src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
       src_no_embed: 'הנגן לא נטען, ולכן הסרטון לא נפתח. בדקו את החיבור ונסו שוב.', src_engine: 'מתנגן בנגן התאימות',
@@ -929,7 +1034,7 @@
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
       src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
       src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
-      src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play',
+      src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
       src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
       src_no_embed: 'The player did not load, so the video did not open. Check the connection and try again.', src_engine: 'Plays in the compatibility player',
@@ -959,7 +1064,7 @@
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
       src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
       src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
-      src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить',
+      src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
       src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
       src_no_embed: 'Плеер не загрузился, поэтому видео не открылось. Проверьте соединение и попробуйте снова.', src_engine: 'Играет в плеере совместимости',
@@ -974,8 +1079,15 @@
   // ------------------------------------------------------------ registry and addon servers
   const extra = new Map();                       // name -> fn(req, {signal}) -> rows
   function register(name, fn) { if (/^[a-z][a-z0-9_]*$/.test(name) && typeof fn === 'function') extra.set(name, fn); }
-  const addons = () => (TN.get('sources_addons', []) || []).map(addonBase).filter(Boolean).slice(0, 12);   // 6.2.0: synced lists can be longer
-  function setAddons(list) { TN.put('sources_addons', [...new Set((list || []).map(addonBase).filter(Boolean))].slice(0, 12)); }
+  // 7.0.3 (My sources hook 2): 40 add-ons, and a visible message past it (was a silent 12)
+  const ADDON_CAP = 40;
+  const addons = () => (TN.get('sources_addons', []) || []).map(addonBase).filter(Boolean).slice(0, ADDON_CAP);
+  function setAddons(list) {
+    const all = [...new Set((list || []).map(addonBase).filter(Boolean))];
+    if (all.length > ADDON_CAP && TN.toast) TN.toast(t('src_addons_full', ADDON_CAP), {kind: 'error'});
+    TN.put('sources_addons', all.slice(0, ADDON_CAP));
+    return all.length <= ADDON_CAP;
+  }
   async function addonRows(base, req, signal) {
     const id = streamId(req);
     if (!id) return [];
@@ -1031,7 +1143,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), ms);
@@ -1137,6 +1249,8 @@
     out.req = q;
     for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial) => p.sources(q, {signal, onPartial}));
     addons().forEach((b) => start('addons', addonName(b), () => addonRows(b, q, signal)));
+    // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
+    if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));
     if (q.type === 'movie' && q.title && !early.has('ia')) start('ia', 'Internet Archive', () => iaRows(q));
     if (q.title && !early.has('dm')) start('dm', 'Dailymotion', () => dmRows(q, signal));
     for (const [n, fn] of extra) start(n, n, (onPartial) => fn(q, {signal, onPartial}));
@@ -1157,11 +1271,13 @@
     const use = off.size >= kinds.length ? gs : gs.filter((g) => !off.has(g));     // hiding all = showing all
     // 6.7.2: "only good links" - each row says why it is not good (shown with "show hidden"); the reasons are counted
     const why = {}, rdOn = rdConnected(), env = devEnv();
+    let gone = [];                                 // 7.0.3: every hidden row once, with its first reason
     const device = (x) => unplayable(x, env);
     // like Kodi Finder.only_good: when every row would go, the list stays as it was (the reasons still show per row)
     let loose = false, cant = 0;                   // cant = rows shown (by "show hidden") that nothing here can play
     const keepGood = (raw) => {
       const kept = showAll ? raw : filterRows(raw, f);
+      if (!showAll && kept.length < raw.length) raw.forEach((r) => { if (!kept.includes(r)) { r.tier = 'rejected'; gone.push({r, w: 'pref'}); } });
       return kept.filter((r) => {
         const k = rowKey(r);
         r.verified = mem.good(k); r.sick = health.rank(r.from);
@@ -1169,33 +1285,58 @@
         // 6.7.5: a link nothing here can play is hidden whatever the "only good links" setting says
         const hard = r.why.some((w) => HARD_WHY[w]);
         if (hard && showAll) cant++;
-        if (showAll || (!hard && (loose || !f.onlyGood || !r.why.length))) return true;
-        r.why.forEach((w) => { why[w] = (why[w] || 0) + 1; });
+        if (showAll || (!hard && (loose || !f.onlyGood || !r.why.length))) { r.tier = tierOf(r, hard); return true; }
+        r.tier = 'rejected';
+        gone.push({r, w: r.why[0]});
         return false;
       });
     };
     if (!showAll && f.onlyGood && use.some((g) => filterRows(out.groups[g], f).length) &&
         !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
-    for (const k of Object.keys(why)) delete why[k];
+    gone = [];
     cant = 0;
     // 6.7.6: always by source; inside a source the "best first" ranking (known to play, tested, fits the line, the
     // recommendation number). The same release found in two sources stays in the earlier one.
     for (const g of use) {
       const raw = out.groups[g], kept = keepGood(raw);
-      hidden += raw.length - kept.length;
       all = all.concat(bestRows(kept, f.lang));
     }
     const d = dedup(all);
     const by = {};
     for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, 40)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
+    // 7.0.3: the group cap is counted (reason 'cap'), never silent; "show hidden" lifts it
+    const cap = showAll ? GROUP_CAP * 5 : GROUP_CAP;
+    for (const g of Object.keys(by)) by[g].slice(cap).forEach((r) => gone.push({r, w: 'cap'}));
+    const hc = hiddenCount(gone);
+    Object.assign(why, hc.why); hidden = hc.n;
+    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
+  }
+  // the owner's own sources (web/mysources.js 'mysrc' search): only rows with a direct url become links; nothing is
+  // bundled, nothing suggested. A missing module or a failing source gives no rows.
+  async function mysrcRows(q, signal) {
+    const M = await Promise.resolve(TN.provider('mysrc')).catch(() => null);
+    if (!M || !M.search) return [];
+    const hits = await M.search(q.title, {signal, content: q.type === 'tv' ? 'series' : 'movie', noStremio: true});
+    return mysrcToRows((hits || []).concat((hits && hits.dead) || []), q);
+  }
+  function mysrcToRows(hits, q) {
+    const y = parseInt(q && q.year, 10);
+    return (hits || []).filter((h) => h && /^https?:\/\//i.test(String(h.url || ''))).slice(0, 40).map((h) => {
+      const label = String(h.title || h.url);
+      const row = {label, url: String(h.url), quality: quality(label), lang: '', size: 0, status: 'direct', from: h.source || ''};
+      const ly = (label.match(/(?:19|20)\d\d/) || [])[0];
+      if (y && ly && Math.abs(+ly - y) > 1) row.pre = ['year'];
+      if (h.dead) { row.pre = (row.pre || []).concat('failed'); row.dead = true; }   // 7.1: found broken by the source check: hidden, reason shown
+      return row;
+    });
   }
   async function iaRows(q) {
     const docs = await TN.archive({q: q.original || q.title, rows: 8});
     const y = parseInt(q.year, 10);
-    return docs.filter((d) => !y || !d.year || Math.abs(parseInt(d.year, 10) - y) <= 1)
-      .map((d) => {
+    // 7.0.3 (design_linkfilter rule 1, N5): an item outside the year range is a row with the reason 'year', not dropped
+    return docs.map((d) => {
         const row = {label: d.title || d.identifier, quality: 0, lang: '', size: 0, status: 'direct'};
+        if (y && d.year && Math.abs(parseInt(d.year, 10) - y) > 1) row.pre = ['year'];
         if (d.identifier) row.key = 'ia:' + d.identifier;      // 6.7.4: two items with the same title are two rows
         // direct play: the item's best video file through the player (resume key); the iframe page only as a fallback
         row.open = async () => {
@@ -1221,7 +1362,10 @@
   }
   async function iaFile(id) {
     if (!/^[\w.-]+$/.test(id || '')) return null;
-    const r = await fetch('https://archive.org/metadata/' + encodeURIComponent(id), {credentials: 'omit'});
+    const u = 'https://archive.org/metadata/' + encodeURIComponent(id);
+    // 7.0.3 (resilience N1): never hangs - 15 s, then the iframe page
+    const r = await withTimeout(TN.net && TN.net.fetch ? TN.net.fetch(u, {prio: 'play', init: {credentials: 'omit'}}) : fetch(u, {credentials: 'omit'}), 15000);
+    if (!r) return null;
     if (!r.ok) return null;
     const j = await r.json();
     const b = iaBest(j && j.files);
@@ -1469,7 +1613,7 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
-  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder'};
+  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder', pref: 'src_why_pref', cap: 'src_why_cap', private: 'src_why_private'};
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   function rowHtml(r) {
@@ -1486,6 +1630,9 @@
       bd(sizeText(r.size)), r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
       r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
       rc.safe ? bd(t('src_smooth'), 'good') : '',
+      // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
+      rc.slow ? bd(t('src_slow'), 'warn') : '',
+      r.tier === 'verified' && !(p && p.ok === true) ? bd(t('src_tier_verified'), 'good') : r.tier === 'pending' && !p && !r.testing ? bd(t('src_tier_pending')) : '',
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
       r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
       p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
@@ -1589,6 +1736,9 @@
         }
         return srcOf(x);
       }});
+    // 7.0.3 (fast start, design_faststart F3/F22): the next two links are checked ahead under the chain's own signal,
+    // 1.5 s after the click (the first link's bytes go first), so a fail-over finds its link already resolved
+    setTimeout(() => { try { chain.warm(2); } catch (e) { /* nothing to warm */ } }, 1500);
     // only a real failure (a reason is given: the check before playing, or the player through links.next) counts
     // against the link; "next link" on the codec / no-sound card or by hand, while the stream plays, is not a failure.
     // The next row is the first one neither this call nor the player's own moves have tried
@@ -1607,6 +1757,9 @@
     const hand = {
       links: {
         next: (why, opt) => chain.next(why, opt),
+        // 7.0.3 (fast start): how many links are left in the chain (the player's last-net timers), and the warm-up
+        left: () => chain.left(),
+        warm: (k) => chain.warm(k),
         online: () => netReach(),
         judge: (m) => { const c = chain.current() || r; return playedWhy({duration: m && m.duration, runtime: q.runtime, want: c.size, addon: viaAddon(c)}); },
         played: (m) => {
@@ -1995,7 +2148,7 @@
     // 7.1 (V7.0 addendum): AI hearing of the first minutes, ahead, for the focused row - only when the AI is on and a key
     // exists, one at a time, at most 2 per sheet, the first 120 s, cancelled when the focus leaves or the sheet closes.
     // Consumes TNSubEngine.prefetch(ctx, {signal, maxSec}) when this build has it (feature-checked; else nothing).
-    let aiPre = null, aiPreN = 0;
+    let aiPre = null, aiPreN = 0, aiLoad = null;
     const aiPreStop = () => { const a = aiPre; aiPre = null; if (a) { try { a.abort(); } catch (e) { /* done */ } } };
     function aiOnHere() {
       try {
@@ -2009,6 +2162,13 @@
     }
     function aiPrefetch(r) {
       const E = G.TNSubEngine;
+      // 7.0.3 (fast start): the engine is loaded here when the AI is on (it was only feature-checked, so the warm-up
+      // never ran before the player had loaded it); the dwell after the load warms the row
+      if (!E && r && r.url && !aiPre && aiOnHere() && !aiLoad && (TN.loadAi || TN.loadScript)) {
+        aiLoad = Promise.resolve(TN.loadAi ? TN.loadAi() : TN.loadScript('subengine.js')).catch(() => null)
+          .then(() => { if (alive() && G.TNSubEngine && document.activeElement === r.el) aiPrefetch(r); });
+        return;
+      }
       if (!r || !r.url || r.tg || r.embed || aiPre || aiPreN >= 2 || saving() || !E || typeof E.prefetch !== 'function' || !aiOnHere()) return;
       if (r.status === 'rd' || r.status === 'torrent' || r.status === 'external') return;   // never GET an uncached RD row (F2)
       const ac = new AbortController(); aiPre = ac; aiPreN++;
@@ -2051,6 +2211,21 @@
         }}).catch(() => null);
       };
       try { if (G.TNRdv) go(G.TNRdv); else if (TN.load) Promise.resolve(TN.load('rdv')).then(() => go(G.TNRdv), () => null); } catch (e) { /* no verdicts */ }
+    }
+    // 7.0.3: private / unlisted / not embeddable / age-restricted YouTube rows get the reason 'private' (see ytCheck)
+    const ytAsked = new Set();
+    let ytRedraw = 0;
+    function ytKick(rows) {
+      if (!rows.length) return;
+      rows.forEach((r) => ytAsked.add(r));
+      const key = String((TN.settings && TN.settings.get ? TN.settings.get('yt_key', '') : '') || TN.get('yt_key', '') || '');
+      const helper = (u) => (G.TNHelper && G.TNHelper.fetch ? G.TNHelper.fetch(u, {via: 'try', orDirect: true, timeout: 8000, signal: ctl.signal}) : null);
+      const f = (u, i) => withTimeout(TN.net && TN.net.fetch ? TN.net.fetch(u, {prio: 'bg', init: i, signal: ctl.signal}) : fetch(u, Object.assign({signal: ctl.signal}, i)), 10000);
+      ytCheck(rows.map((r) => r.yt), {key, fetch: f, helper, store: {get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)}}).then((m) => {
+        let ch = false;
+        rows.forEach((r) => { if (m[r.yt] && !(r.pre || []).includes(m[r.yt])) { r.pre = (r.pre || []).concat(m[r.yt]); ch = true; } });
+        if (ch && !ytRedraw) ytRedraw = setTimeout(() => { ytRedraw = 0; if (alive() && last) draw(last); }, 300);
+      }).catch(() => null);
     }
     let netDone = false;                         // auto-play waits for the speed reading
     liveNet = 0;
@@ -2299,6 +2474,7 @@
       // 7.0.2 (design_rd B5): Real-Debrid verdicts for the first RD rows - account list only, never an add-on /resolve,
       // never a new magnet (TNRdv.verify noAdd). A removed / gone / not-cached verdict marks the row with its reason
       rdvKick(shown.filter((r) => !rdvAsked.has(r)));
+      ytKick([].concat(...Object.keys(out.groups || {}).map((g) => out.groups[g])).filter((r) => r && r.yt && !ytAsked.has(r)));
       const ib = (id, ico, label, full, fn) => {
         const b = TN.button('src_ib', '', fn);
         b.innerHTML = (TN.icon ? TN.icon(ico) : '') + '<span>' + esc(label) + '</span>';

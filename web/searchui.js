@@ -19,13 +19,14 @@
       ais_conf_hi: 'התאמה גבוהה', ais_conf_mid: 'התאמה אפשרית', ais_why: 'למה: %s', ais_retry_strong: 'לא זה? חיפוש עם מודל חזק יותר', ais_as_text: 'חיפוש רגיל במקום',
       ais_narrow: 'צמצום:', ais_credits: 'הסרטים והסדרות של %s', ais_ep: 'עונה %s פרק %s',
       ais_none: 'לא נמצאה התאמה בטוחה. נסו להוסיף עוד פרט (שנה, שחקן, מקום).', ais_need_key: 'חיפוש זה צריך מפתח AI ‏(Gemini או Claude) – הגדרות > AI',
+      ais_nodecode: 'אי אפשר לפתוח את התמונה כאן. המירו ל-JPEG או צלמו מסך', ais_no_preview: 'אין תצוגה מקדימה, התמונה תישלח כמו שהיא',
       ais_need_gem: 'שמע וקטעי וידאו מזוהים רק עם מפתח Gemini', ais_need_tmdb: 'חיפוש לפי שחקנים צריך מפתח TMDb (הגדרות)',
       ais_bad_file: 'הקובץ ריק או פגום. נסו קובץ אחר.', ais_too_big: 'הקובץ גדול מדי (עד %s)', ais_fmt_no: 'את הסוג הזה (%s) אי אפשר לפתוח כאן. צלמו מסך של התמונה ונסו שוב.',
       ais_lost: 'הקובץ לא נשמר אחרי רענון. בחרו אותו שוב.', ais_link_bad: 'זה לא נראה כמו קישור לסרטון',
       ais_link_private: 'אי אפשר לקרוא את הסרטון (פרטי או חסום). העלו את הקטע עצמו או צילום מסך.', ais_mic_no: 'אין כאן גישה למיקרופון. אפשר להעלות קובץ שמע.',
       ais_switched: 'עבר לחיפוש לפי קטע וידאו', ais_undo: 'ביטול', ais_hint_desc: 'נראה כמו תיאור – לחפש לפי תיאור?',
       ais_offline: 'אין חיבור. החיפוש ימשיך לבד כשהרשת תחזור.', ais_privacy: 'התמונה נשלחת לזיהוי רק לספק ה-AI שלכם ולא נשמרת באפליקציה.',
-      ais_note_nokey: 'בלי מפתח AI – חיפוש טקסט רגיל במאגר.', ais_note_text: 'נמצא בחיפוש טקסט במאגר (פחות מדויק).', ais_note_mood: 'בלי AI – לפי שמות ז\'אנרים. בחרו ז\'אנר:',
+      ais_note_quota: 'מכסת ה-AI להיום נגמרה – חיפוש טקסט רגיל במאגר.', ais_note_aierr: 'ה-AI לא ענה כרגע – חיפוש טקסט רגיל במאגר.', ais_note_nokey: 'בלי מפתח AI – חיפוש טקסט רגיל במאגר.', ais_note_text: 'נמצא בחיפוש טקסט במאגר (פחות מדויק).', ais_note_mood: 'בלי AI – לפי שמות ז\'אנרים. בחרו ז\'אנר:',
       ais_note_gem: 'זוהה עם Gemini בלבד.', ais_movie: 'סרטים', ais_tv: 'סדרות', ais_fail: 'החיפוש נכשל: %s', ais_need_file: 'בחרו קובץ קודם',
       ais_need_text: 'כתבו משהו לחיפוש', ais_similar_to: 'דומים ל-%s', ais_cached: 'מהזיכרון'},
     en: {ais_mode: 'Search type', ais_m_text: 'Text', ais_m_desc: 'Describe it', ais_m_actor: 'Actor / actress', ais_m_image: 'Image', ais_m_clip: 'Clip or link',
@@ -39,13 +40,14 @@
       ais_conf_hi: 'Strong match', ais_conf_mid: 'Possible match', ais_why: 'Why: %s', ais_retry_strong: 'Not it? Try a stronger model', ais_as_text: 'Search as text instead',
       ais_narrow: 'Narrow down:', ais_credits: 'Films and series with %s', ais_ep: 'Season %s episode %s',
       ais_none: 'No confident match. Add one more detail (year, actor, place).', ais_need_key: 'This search needs an AI key (Gemini or Claude) – Settings > AI',
+      ais_nodecode: 'This image cannot be opened here. Convert it to JPEG or take a screenshot', ais_no_preview: 'No preview; the image will be sent as is',
       ais_need_gem: 'Sound and video clips need a Gemini key', ais_need_tmdb: 'Actor search needs a TMDb key (Settings)',
       ais_bad_file: 'The file is empty or damaged. Try another one.', ais_too_big: 'The file is too large (up to %s)', ais_fmt_no: "This type (%s) can't be opened here. Take a screenshot of it and try again.",
       ais_lost: 'The file was not kept after a reload. Choose it again.', ais_link_bad: "That doesn't look like a video link",
       ais_link_private: "The video can't be read (private or blocked). Upload the clip itself or a screenshot.", ais_mic_no: 'No microphone access here. You can upload an audio file.',
       ais_switched: 'Switched to clip search', ais_undo: 'Undo', ais_hint_desc: 'Looks like a description – search by description?',
       ais_offline: 'No connection. The search will resume when the network is back.', ais_privacy: 'The image goes only to your AI provider for identification and is not kept by the app.',
-      ais_note_nokey: 'No AI key – a plain text search of the database.', ais_note_text: 'Found by a text search of the database (less precise).', ais_note_mood: 'No AI – by genre names. Pick a genre:',
+      ais_note_quota: 'The AI quota for today is used up – a plain text search of the database.', ais_note_aierr: 'The AI did not answer right now – a plain text search of the database.', ais_note_nokey: 'No AI key – a plain text search of the database.', ais_note_text: 'Found by a text search of the database (less precise).', ais_note_mood: 'No AI – by genre names. Pick a genre:',
       ais_note_gem: 'Identified with Gemini only.', ais_movie: 'Movies', ais_tv: 'Series', ais_fail: 'The search failed: %s', ais_need_file: 'Choose a file first',
       ais_need_text: 'Type something to search for', ais_similar_to: 'Similar to %s', ais_cached: 'from memory'},
     ru: {ais_mode: 'Тип поиска', ais_m_text: 'Текст', ais_m_desc: 'Описание', ais_m_actor: 'Актёр / актриса', ais_m_image: 'Изображение', ais_m_clip: 'Клип или ссылка',
@@ -59,13 +61,14 @@
       ais_conf_hi: 'Точное совпадение', ais_conf_mid: 'Возможное совпадение', ais_why: 'Почему: %s', ais_retry_strong: 'Не то? Попробовать более сильную модель', ais_as_text: 'Искать как текст',
       ais_narrow: 'Уточнить:', ais_credits: 'Фильмы и сериалы с %s', ais_ep: 'Сезон %s, серия %s',
       ais_none: 'Нет уверенного совпадения. Добавьте ещё одну деталь (год, актёр, место).', ais_need_key: 'Для этого поиска нужен ключ ИИ (Gemini или Claude) – Настройки > ИИ',
+      ais_nodecode: 'Это изображение здесь не открывается. Сохраните его как JPEG или сделайте снимок экрана', ais_no_preview: 'Нет предпросмотра, изображение будет отправлено как есть',
       ais_need_gem: 'Для звука и видео нужен ключ Gemini', ais_need_tmdb: 'Для поиска по актёрам нужен ключ TMDb (Настройки)',
       ais_bad_file: 'Файл пустой или повреждён. Попробуйте другой.', ais_too_big: 'Файл слишком большой (до %s)', ais_fmt_no: 'Этот тип (%s) здесь не открывается. Сделайте снимок экрана и попробуйте снова.',
       ais_lost: 'Файл не сохранился после перезагрузки. Выберите его снова.', ais_link_bad: 'Это не похоже на ссылку на видео',
       ais_link_private: 'Видео недоступно (закрыто или заблокировано). Загрузите сам клип или снимок экрана.', ais_mic_no: 'Нет доступа к микрофону. Можно загрузить аудиофайл.',
       ais_switched: 'Переключено на поиск по клипу', ais_undo: 'Отменить', ais_hint_desc: 'Похоже на описание – искать по описанию?',
       ais_offline: 'Нет соединения. Поиск продолжится, когда сеть вернётся.', ais_privacy: 'Изображение отправляется только вашему поставщику ИИ и не сохраняется в приложении.',
-      ais_note_nokey: 'Без ключа ИИ – обычный текстовый поиск по базе.', ais_note_text: 'Найдено текстовым поиском по базе (менее точно).', ais_note_mood: 'Без ИИ – по названиям жанров. Выберите жанр:',
+      ais_note_quota: 'Лимит ИИ на сегодня исчерпан – обычный текстовый поиск по базе.', ais_note_aierr: 'ИИ сейчас не ответил – обычный текстовый поиск по базе.', ais_note_nokey: 'Без ключа ИИ – обычный текстовый поиск по базе.', ais_note_text: 'Найдено текстовым поиском по базе (менее точно).', ais_note_mood: 'Без ИИ – по названиям жанров. Выберите жанр:',
       ais_note_gem: 'Определено только с Gemini.', ais_movie: 'Фильмы', ais_tv: 'Сериалы', ais_fail: 'Поиск не удался: %s', ais_need_file: 'Сначала выберите файл',
       ais_need_text: 'Введите текст для поиска', ais_similar_to: 'Похожие на %s', ais_cached: 'из памяти'},
   };
@@ -77,7 +80,7 @@
     clip: 'video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.mpeg,.mpg,.3gp,.flv,.wmv',
     audio: 'audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm',
   };
-  const ERR_KEY = {nokey: 'ais_need_key', nogem: 'ais_need_gem', notmdb: 'ais_need_tmdb', bad_file: 'ais_bad_file', too_big: 'ais_too_big', fmt: 'ais_fmt_no',
+  const ERR_KEY = {nokey: 'ais_need_key', nogem: 'ais_need_gem', notmdb: 'ais_need_tmdb', bad_file: 'ais_bad_file', too_big: 'ais_too_big', fmt: 'ais_fmt_no', nodecode: 'ais_nodecode',
     lost: 'ais_lost', link_bad: 'ais_link_bad', link_private: 'ais_link_private', offline: 'ais_offline', none: 'ais_none', nomic: 'ais_mic_no'};
   const UI = {STR, ICON, ACCEPT, ERR_KEY, TEXTLIKE, FILE};
   UI._env = {};
@@ -137,10 +140,10 @@
 
   // ------------------------------------------------------------ styles
   const CSS = '.ais-form{position:relative;flex-wrap:nowrap}.ais-mbtn{display:inline-flex;align-items:center;gap:.3em;flex:0 0 auto;max-width:11em;' +
-    'padding:.35em .6em;border-radius:999px;border:1px solid var(--line,#444);background:var(--card,transparent);color:inherit;font:inherit;cursor:pointer;white-space:nowrap}' +
+    'padding:.35em .6em;border-radius:999px;border:1px solid var(--line,#444);background:var(--panel,transparent);color:inherit;font:inherit;cursor:pointer;white-space:nowrap}' +
     '.ais-mbtn .ais-lbl{overflow:hidden;text-overflow:ellipsis}.ais-mbtn[aria-expanded=true]{outline:2px solid var(--accent,#4af)}' +
     '.ais-menu{position:absolute;z-index:60;inset-inline-start:0;top:100%;margin-top:4px;min-width:14em;max-width:calc(100vw - 32px);max-height:60vh;overflow:auto;' +
-    'background:var(--bg2,var(--card,#222));border:1px solid var(--line,#444);border-radius:12px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.35)}' +
+    'background:var(--panel,var(--bg,#222));color:var(--text,inherit);border:1px solid var(--line,#444);border-radius:12px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.35)}' +
     '.ais-menu[hidden]{display:none}.ais-opt{display:flex;gap:.6em;align-items:center;width:100%;text-align:start;padding:.55em .7em;border:0;border-radius:8px;' +
     'background:transparent;color:inherit;font:inherit;cursor:pointer}.ais-opt[aria-selected=true]{background:var(--accent-soft,rgba(70,150,255,.18))}' +
     '.ais-opt:focus,.ais-opt:hover{background:var(--hover,rgba(127,127,127,.18))}.ais-opt[aria-disabled=true]{opacity:.55}.ais-opt small{opacity:.7;margin-inline-start:auto}' +
@@ -231,7 +234,7 @@
     mbtn.addEventListener('click', (e) => { e.preventDefault(); if (menu.hidden) open(); else close(true); });
     menu.addEventListener('keydown', (e) => {
       const list = Array.from(menu.children), i = list.indexOf(doc().activeElement);
-      if (e.key === 'Escape' || e.key === 'Back' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461) { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); close(true); }
+      if (e.key === 'Escape' || e.key === 'Back' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461 || (tv && e.key === 'Backspace')) { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); close(true); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); const n = list[(i + 1) % list.length]; if (n) n.focus(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); const n = list[(i - 1 + list.length) % list.length]; if (n) n.focus(); }
       else if (e.key === 'Home') { e.preventDefault(); list[0].focus(); }
@@ -282,18 +285,21 @@
       if (!file || !file.size) { p.st.textContent = t('ais_bad_file'); return; }
       if (fileId) F.dropStash(fileId);
       fileId = F.stash(file);
+      const myId = fileId;                                   // 7.0.3: a late decode of an older pick must not land on a newer one
       p.fname.textContent = (file.name || '') + ' · ' + fmtSize(file.size);
       p.clear.hidden = false;
       p.prevImg.hidden = true;
       if (mode === 'image') {
         try {
           const Img = UI._env.Img || G.TNImg || (T && T.loadScript ? (await T.loadScript('imgnorm.js'), G.TNImg) : null);
-          if (!Img) return;
+          if (!Img || fileId !== myId) return;
           const prep = await Img.image(file);
+          if (fileId !== myId) return;
           prep.mode = 'image';
           F.stashPrep(fileId, prep);
           if (prep.preview) { p.prevImg.src = prep.preview; p.prevImg.hidden = false; }
-        } catch (e) { p.st.textContent = UI.errorText(e); }
+          else if (prep.raw) p.st.textContent = t('ais_no_preview');
+        } catch (e) { if (fileId === myId) p.st.textContent = UI.errorText(e); }
       }
     }
     UI._take = take;
@@ -476,6 +482,7 @@
       } finally { clearTimeout(slow); clearInterval(watch); }
     };
     function fail(e) {
+      if (e && e.note && e.note !== 'ais_note_text') out.appendChild(el('p', 'ais-note', t(e.note)));   // 7.0.3: why the AI gave nothing
       const msg = el('p', 'msg', UI.errorText(e));
       out.appendChild(msg);
       if (e && e.code === 'offline') { G.addEventListener('online', () => { if (ctx.current()) run(); }, {once: true}); return; }
@@ -515,7 +522,7 @@
       const g = T.section(t('ais_results'), r.items.length, out);
       r.items.forEach((it) => {
         const band = it.band === 'hi' ? t('ais_conf_hi') : t('ais_conf_mid');
-        const sub = [it.year, it.season && it.episode ? t('ais_ep', it.season, it.episode) : '', it.why ? t('ais_why', it.why) : ''].filter(Boolean).join(' · ');
+        const sub = [it.year, it.media === 'tv' && it.season && it.episode && it.epOk ? t('ais_ep', it.season, it.episode) : '', it.why ? t('ais_why', it.why) : ''].filter(Boolean).join(' · ');
         const card = T.card(it.poster || 'icon.png', it.title, sub, () => it.open(), it.media === 'channel' ? 'wide' : '', mode === 'actor' || mode === 'similar' || mode === 'mood' || mode === 'now' ? '' : band,
           it.src === 'tmdb' && it.media !== 'channel' ? {href: '#/title/' + it.media + '/' + it.id, key: it.media + ':' + it.id} : {key: it.media + ':' + it.id});
         if (card && card.classList) card.classList.add('ais-band-' + it.band);

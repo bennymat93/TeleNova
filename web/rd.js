@@ -62,7 +62,26 @@
       info = null;
     }
   }
-  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, waitReady};
+  // 7.0.3 (My sources hook 3d): search the owner's OWN Real-Debrid account - /torrents?limit=100 and /downloads -
+  // by file name. No indexer, nothing added, nothing downloaded; cached 10 minutes. -> [{title, url?, id?, size, source}]
+  function matchOwn(items, q) {
+    const words = String(q || '').toLowerCase().replace(/[._\-()[\]]+/g, ' ').split(/\s+/).filter((w) => w.length > 1);
+    if (!words.length) return [];
+    const hit = (name) => { const n = String(name || '').toLowerCase().replace(/[._\-()[\]]+/g, ' '); return words.every((w) => n.includes(w)); };
+    const out = [], seen = new Set();
+    for (const it of items || []) {
+      const name = it && (it.filename || it.name);
+      if (!name || !hit(name)) continue;
+      const k = (it.download || it.id || name);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(it.download ? {title: String(name), url: String(it.download), size: Number(it.filesize) || 0, source: 'Real-Debrid', kind: 'download'}
+        : {title: String(name), id: String(it.id || ''), size: Number(it.bytes) || 0, source: 'Real-Debrid', kind: 'torrent', ready: it.status === 'downloaded'});
+      if (out.length >= 30) break;
+    }
+    return out;
+  }
+  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, waitReady, matchOwn};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -367,9 +386,19 @@
         .catch((e) => { if (document.body.contains(st)) st.textContent = t('rd_saved') + (e.code === 'needs_helper' ? ' ' + e.message : e.code === 'rd_expired' ? ' ' + e.message : ''); });
     }
   }
+  let ownCache = null;
+  async function search(q, o) {
+    if (!hasToken()) return [];
+    o = o || {};
+    if (!ownCache || Date.now() - ownCache.at > 600000) {
+      const [tor, dl] = await Promise.all([rdFetch('/torrents?limit=100', {signal: o.signal}).catch(() => []), rdFetch('/downloads?limit=100', {signal: o.signal}).catch(() => [])]);
+      ownCache = {at: Date.now(), items: [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : [])};
+    }
+    return matchOwn(ownCache.items, q);
+  }
   // for the Services page: {on, text}
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode()});
 
-  TN.registerProvider('rd', {kinds: ['source'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
-    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo});
+  TN.registerProvider('rd', {kinds: ['source', 'search'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
+    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn});
 })(typeof self !== 'undefined' ? self : globalThis);

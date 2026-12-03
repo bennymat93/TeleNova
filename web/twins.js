@@ -70,7 +70,7 @@
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));
   // stores of this browser that travel in section "web" as 'bn_<name>' (no Kodi twin)
-  const WEB_STORES = Object.freeze(['radio_own', 'iptv_off', 'tg_link']);
+  const WEB_STORES = Object.freeze(['radio_own', 'iptv_off', 'tg_link', 'mysrc', 'mysrc_tombs']);   // 7.0.3: My sources between browsers (mysrc_tokens never: secrets)
   // never synced: this device's screen, network, caches and pairings (bn_cfg keys and bn_* stores)
   const LOCAL = Object.freeze(['device', 'zoom', 'theme', 'home_rows', 'net_bw', 'net_bw_t', 'player_vol', 'osk_lang', 'osk_show', 'install_seen', 'tv_offer',
     'aio_done', 'clip_hist', 'art', 'rd_dead', 'subs_offsets', 'helper_token', 'tn_gd', 'tn_gd_state', 'tn_gdrive', 'user', 'player_resume',

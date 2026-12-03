@@ -222,15 +222,16 @@
     f.setAttribute('role', 'search');
     const ph = TN.t(section ? 'topics_search' : 'topics_all');
     f.innerHTML = `<input type="search" class="input" autocomplete="off" dir="auto" enterkeyhint="search" aria-label="${TN.esc(ph)}" placeholder="${TN.esc(ph)}">`;
-    f.firstChild.value = q || '';
+    f.querySelector('input').value = q || '';
     f.append(TN.button('btn', TN.t('topics_go'), null));
     f.onsubmit = (e) => {
       e.preventDefault();
-      const v = f.firstChild.value.trim();
+      const v = f.querySelector('input').value.trim();
       if (!v) return;
       TN.store.addSearch(v);
       TN.go(TN.link('topics', section ? {s: section, q: v} : {q: v}));
     };
+    try { TN.provider('aisearch').then((p) => p && p.mount && p.mount(f, {box: 'topics'})).catch(() => {}); } catch (e) { void e; }   // 7.0.3 A (a failed mount leaves the plain box)
     TN.view().append(f);
   }
   const backTo = (href) => { const b = TN.view().querySelector('.backbtn'); if (b) b.href = href; };

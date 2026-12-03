@@ -211,6 +211,8 @@ const RADIO = 'https://de1.api.radio-browser.info/json';
 const MENU = SC.MENU;
 const IS_TV = SC.isTvUA(navigator.userAgent);
 const WEB_VERSION = self.WEB_VERSION || '0';           // version.js (the one place it is written)
+// 7.0.3 R: safe mode (safe.js counts bad boots; the second in a row opens the next start without background jobs)
+const SAFE = !!(self.TNSafe && typeof TNSafe.safe === 'function' && TNSafe.safe());
 const HTML = document.documentElement;
 // 6.5.1: pinch zoom is allowed (index.html has no maximum-scale). iOS ignores maximum-scale for a pinch but uses it to
 // stop its automatic zoom into a focused field, so it is put back there only.
@@ -237,7 +239,16 @@ function storeFull() {
 }
 const safeStore = SC.makeSafeStore(() => localStorage, storeFull);
 function get(k, d) { try { const v = safeStore.getItem('bn_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
-function put(k, v) { try { safeStore.setItem('bn_' + k, JSON.stringify(v)); } catch (e) {} }
+// 7.0.3: a refused write first evicts the disposable caches (TNSafe.repairStorage with the size needed), then retries once
+function put(k, v) {
+  try {
+    const s = JSON.stringify(v);
+    try { localStorage.setItem('bn_' + k, s); } catch (e) {
+      try { if (self.TNSafe && TNSafe.repairStorage) TNSafe.repairStorage({need: k.length + s.length + 3}); } catch (e2) {}
+    }
+    safeStore.setItem('bn_' + k, s);
+  } catch (e) {}
+}
 function drop(k) { safeStore.removeItem('bn_' + k); }
 // 6.2.0: a changed synced setting / store starts the sync round ~3 s later (tg.js "changed"), like the store's lists.
 // Device-only keys (twins.LOCAL) and the Telegram session never do.
@@ -1983,7 +1994,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-7.0.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-7.1.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2322,19 +2333,27 @@ function syncPanel(group) {
 }
 const saved = () => toast(N('core_saved'), {kind: 'ok', ms: 2000});
 function setCfg(k, v) { cfg[k] = v; put('cfg', cfg); applyCfg(); emit('settings', k); syncPoke('cfg', k); saved(); }
-const SET_TABS = ['general', 'playback', 'accounts', 'data', 'app'];
+const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'app'];   // 7.0.3 M: 'sources' = My sources (mysources.js)
+// 7.0.3 M: the tab label until i18n.js carries set_sources
+const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מקורות שלי', en: 'My sources', ru: 'Мои источники'})[cfg.lang] || 'My sources' : N('set_' + k));
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
   const two = document.createElement('div');
   two.className = 'settings-2col';
   view.append(two);
-  two.append(tabChips(SET_TABS.map((k) => [k, N('set_' + k)]), tab, '#/settings/'));
+  two.append(tabChips(SET_TABS.map((k) => [k, setLabel(k)]), tab, '#/settings/'));   // 7.0.3 M
   const group = document.createElement('div');
   group.className = 'setgroup';
   two.append(group);
   const list = (title) => { const h = document.createElement('h2'); h.textContent = title; const l = document.createElement('div'); l.className = 'setlist'; group.append(h, l); return l; };
   const note = (text) => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; group.append(p); };
+  // 7.0.3 M: My sources - the one place to add / check / remove a source (single-tool rule)
+  if (tab === 'sources') {
+    provider('mysources').then((M) => { if (M && M.settingsPanel && group.isConnected) return M.settingsPanel(group); note(N('core_load_fail')); })
+      .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
+    return;
+  }
   if (tab === 'general') {
     const l = list(N('set_general'));
     l.append(setRow(t('s_lang'), '', seg([['he', 'עברית'], ['en', 'English'], ['ru', 'Русский']], cfg.lang, (v) => { cfg.lang = v; put('cfg', cfg); applyCfg(); shell(); emit('settings', 'lang'); route(true); saved(); }, t('s_lang'))));
@@ -2542,6 +2561,19 @@ qEl.addEventListener('keydown', (e) => {
 $('#search').onsubmit = (e) => { e.preventDefault(); doSearch(qEl.value); };
 $('#sopen').onclick = () => { HTML.classList.add('searching'); qEl.focus(); refreshSug(); };
 $('#sclose').onclick = () => { closeSearchLayer(); qEl.value = ''; focusEl($('#sopen'), true); };
+// 7.0.3 A (4ז): the AI search-type picker on the top bar, loaded on the first focus / tap of the box, or at idle.
+// The mount wraps the onsubmit above: the text type still calls doSearch. A failed load leaves #smode disabled.
+let aisMounted = false;
+const mountAis = () => {
+  if (aisMounted) return;
+  aisMounted = true;
+  const off = () => { const b = $('#smode'); if (b) b.disabled = true; };
+  provider('aisearch').then((p) => { if (p && p.mount) return p.mount($('#search'), {box: 'top'}); off(); }).catch(off);
+};
+$('#search').addEventListener('focusin', mountAis, {once: true});
+$('#search').addEventListener('pointerdown', mountAis, {once: true});
+(window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(mountAis);
+// 7.0.3 A end
 
 // ---------------------------------------------------------------- 5.x: module registry (see MODULES.md)
 // Each package's file is a plain script (no build step) that calls TN.registerPage / TN.registerProvider. A module is
@@ -2570,6 +2602,8 @@ const MODULES = {
   startctl: {pages: [], kinds: []}, transfer: {pages: [], kinds: []}, users_ui: {pages: [], kinds: []},
   aicache: {pages: [], kinds: []}, tmlib: {pages: [], kinds: []}, audiofetch: {pages: [], kinds: []}, subengine: {pages: [], kinds: []},
   rdv: {pages: [], kinds: []},                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
+  aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
+  mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3108,12 +3142,19 @@ function route(keep) {
     skeleton(6, SKEL_OF[p]);
     loadModule(MODULE_OF[p]).then(() => {
       if (seq !== routeSeq) return;
-      if (PAGES[p].stub) { PAGES[p].render(a, ctx); afterRender(); } else rerouteSoon(p);
+      // 7.0.3 R: the module loaded but never registered the page (it threw): the error card, not "Coming soon"
+      if (PAGES[p].stub) { delete modState[MODULE_OF[p]]; failPage(p, Object.assign(new Error('module'), {code: 'module'})); afterRender(); } else rerouteSoon(p);
     }, (e) => { if (seq === routeSeq) { failPage(p, e); afterRender(); } });
   } else {
+    // 7.0.3 R: TNSafe.boundary - a throw, a rejection or 25 s of skeleton only gives the error card (once)
+    const render = self.TNSafe && TNSafe.boundary ? TNSafe.boundary(pg.render, {
+      name: p, timeout: 45000,   // above Telegram's 30 s resume (tg.js T_RESUME), so a slow first await is not an error
+      empty: () => !view.querySelector('.state') && !view.querySelector(':scope > :not(.pagehead):not(.skelgrid)'),
+      onFail: (v, e) => { if (seq === routeSeq) failPage(p, e); }
+    }) : null;
     try {
-      const r = pg.render(a, ctx);
-      if (r && r.then) done = r.then(null, (e) => { if (seq === routeSeq) failPage(p, e); });
+      const r = render ? render(a, ctx) : pg.render(a, ctx);
+      if (r && r.then) done = render ? r.then(null, () => {}) : r.then(null, (e) => { if (seq === routeSeq) failPage(p, e); });
     } catch (e) { failPage(p, e); }
   }
   if (keep !== true && !(pendingAfter && pendingAfter.restore)) window.scrollTo(0, 0);
@@ -3403,7 +3444,21 @@ function swSetup() {
 applyCfg(); shell(); netState(true);
 pendingAfter = {restore: null, nav: false};
 route();
-swSetup();
+if (!SAFE) swSetup();   // 7.0.3 R: not in safe mode
+// 7.0.3 R: safe mode banner; a good boot is marked 8 s after the first draw; idle storage repair outside safe mode
+if (SAFE) {
+  const stx = (k) => (I18N.has(k) ? N(k) : TNSafe.text(k, cfg.lang));
+  const bar = document.createElement('div');
+  bar.className = 'panel safebar'; bar.setAttribute('role', 'status');
+  const msg = document.createElement('p'); msg.textContent = stx('res_safe_on');
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = stx('res_safe_off');
+  b.onclick = () => { try { TNSafe.leaveSafe(); } catch (e) { /* reload anyway */ } location.reload(); };
+  bar.append(msg, b);
+  view.parentNode.insertBefore(bar, view);
+}
+setTimeout(() => { if (self.TNSafe && TNSafe.booted) TNSafe.booted(); }, 8000);
+if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
+if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there
 // on a fresh page load without waiting for the first title
 setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
@@ -3422,7 +3477,7 @@ setTimeout(() => {
   step();
 }, 7000);
 // a browser that was connected: the sync starts again by itself, after the page is on the screen
-if (get('tg_session', '') && get('tg_api', null)) setTimeout(() => loadTg().then((TG) => TG.resume(), () => {}), 1500);
+if (get('tg_session', '') && get('tg_api', null)) setTimeout(() => loadTg().then((TG) => TG.resume()).catch((e) => { if (self.TNSafe) TNSafe.report(e, 'tg.resume'); }), 1500);   // 7.0.3 R
 // 6.5.1: a sign-in that waited for its code / QR confirmation when the app was closed (tg.js keeps it 10 minutes
 // under tn_tg_pending): back to the sign-in page once, where it continues without asking Telegram for a new code
 else if (get('tg_api', null)) {
@@ -3431,3 +3486,4 @@ else if (get('tg_api', null)) {
     if (p && p.session && Date.now() - Number(p.t) < 600000 && !/^#\/tglogin/.test(location.hash)) setTimeout(() => loadTg().then(() => { location.hash = '#/tglogin'; }, () => {}), 800);
   } catch (e) { /* no storage */ }
 }
+}   // 7.0.3 R end: background preloads, TG.resume, the pending sign-in jump

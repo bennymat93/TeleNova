@@ -89,6 +89,7 @@ def fake_call(method, timeout=None, **p):
 rpc.call = fake_call
 rpc.stream_url = lambda chat, msg, name='': 'http://127.0.0.1:1/stream/%s/%s' % (chat, msg)
 R.START_WAIT = 0.05
+R.RANGE_CHECK_S = 0          # 7.0.3: no network Range check in this test (t_kodi703.py tests it)
 
 
 def n_calls(method):

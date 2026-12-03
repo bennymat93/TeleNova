@@ -416,13 +416,16 @@ def _kind_tag(s):
 
 
 def _status_tag(s):
+    heavy = '  [COLOR orange]%s[/COLOR]' % L(30992) if s.get('heavy') else ''      # 7.0.3: kept, not dropped
     if s.get('backend') == 'rd':              # 3.3.4: cached at Real-Debrid - checked when played
-        return '[COLOR gold]%s %s[/COLOR]' % (TICK, L(30171))
+        if s.get('rd_owned'):                 # 7.0.3: already downloaded in the account (no download started)
+            return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30997), heavy)
+        return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30171), heavy)
     if s.get('probe') == 'ok':
         col = 'lime' if s.get('smooth', True) else 'orange'
         sp = (s.get('speed') or 0) / 1048576.0
-        return '[COLOR %s]%s %s%s[/COLOR]' % (col, TICK, L(30091), (' %.1f MB/s' % sp) if sp >= 0.05 else '')
-    return '[COLOR gray]%s[/COLOR]' % L(30092)
+        return '[COLOR %s]%s %s%s[/COLOR]%s' % (col, TICK, L(30091), (' %.1f MB/s' % sp) if sp >= 0.05 else '', heavy)
+    return '[COLOR gray]%s[/COLOR]%s' % (L(30092), heavy)
 
 
 def _where(s):
@@ -1744,7 +1747,41 @@ class _StartWatch(xbmc.Player):
 
 RD_PLAY_TIMEOUT = 10    # 7.0.1: rd_resolve at Play (was 40)
 PLAY_START_WAIT = 4     # 7.0.1: seconds Play waits for an engine still starting before the next link
-START_WAIT = 45         # seconds a started link gets to say "playing" or "error"; silence = hands off
+START_WAIT = 12         # 7.0.3 (K1): was 45 - the local server now fails a start in 4 s, this is the last net
+RANGE_CHECK_S = 2       # 7.0.3 (K1): a remote link answers a Range 0-1 request within this, or it is not judged
+
+
+def range_check(url, timeout=RANGE_CHECK_S, opener=None):
+    """7.0.3 (fast start K1): a remote (RD / direct) address is asked for bytes 0-1 before Kodi gets it.
+    -> 'ok' | 'slow' (no answer in time: kept, a slow start is not a dead link) | 'dead: <why>' (HTTP 4xx/5xx or
+    refused). Local / plugin addresses and Kodi '|header' suffixes are handled; nothing is downloaded."""
+    try:
+        u = (url or '').split('|', 1)[0]
+        if not u.startswith(('http://', 'https://')) or '://127.0.0.1' in u or '://localhost' in u:
+            return 'ok'
+        import socket
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(u, headers={'Range': 'bytes=0-1', 'User-Agent': 'Mozilla/5.0'})
+        try:
+            r = (opener or urllib.request.urlopen)(req, timeout=timeout)
+            try:
+                code = getattr(r, 'status', None) or r.getcode()
+            finally:
+                r.close()
+        except urllib.error.HTTPError as exc:
+            code = exc.code
+        except (socket.timeout, TimeoutError):
+            return 'slow'
+        except urllib.error.URLError as exc:
+            if isinstance(getattr(exc, 'reason', None), (socket.timeout, TimeoutError)):
+                return 'slow'
+            return 'dead: %s' % str(getattr(exc, 'reason', exc))[:40]
+        if code in (405, 501):          # a server that refuses ranges / HEAD-like probes is not a dead file
+            return 'ok'
+        return 'dead: HTTP %d' % code if code >= 400 else 'ok'
+    except Exception:
+        return 'ok'                     # the check itself failed: the link is not judged
 STOP_GRACE = 3          # seconds a "stopped" waits for an "error" / "playing" that belongs to the same start
 STOP_GRACE_BUSY = 15    # the same when another video was playing: its stop is reported before the new link's fate
 
@@ -1759,8 +1796,14 @@ def _play_chain(rows, at, want, item, watch_cls=None):
 
     def open_row(s):
         if s.get('backend') != 'rd':
-            return s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
-        return _rd_resolve(s, want)
+            u = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
+        else:
+            u = _rd_resolve(s, want)
+        if RANGE_CHECK_S and len(order) > 1:    # 7.0.3 (K1): only worth 2 s when there is a next link to walk to
+            v = range_check(u, RANGE_CHECK_S)
+            if v.startswith('dead'):
+                raise rpc.RPCError(v)
+        return u
 
     def note(n, total, exc):
         why = common.scrub(exc)[:60]
@@ -1831,7 +1874,8 @@ def _play_chain(rows, at, want, item, watch_cls=None):
 
 
 HIDDEN_WHY = {'needrd': 30978, 'notcached': 30979, 'seeds': 30980, 'trailer': 30981, 'sample': 30982, 'junk': 30983,
-                 'year': 30984, 'episode': 30985, 'pack': 30986}
+                 'year': 30984, 'episode': 30985, 'pack': 30986,
+                 'mismatch': 30995, 'badfmt': 30996}            # 7.0.3: the link test's hides
 
 
 def _hidden_text(pairs):

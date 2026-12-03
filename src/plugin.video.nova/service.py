@@ -938,7 +938,7 @@ def _post_wait(url, payload, timeout, mon):
                 return None
             if time.time() > end:
                 raise TimeoutError('no answer in %d s' % timeout)
-        c.sock.settimeout(30)
+        c.sock.settimeout(10)                       # 7.0.3 R (K3): 30 s held the caller too long
         resp = c.getresponse()
         data = resp.read()
         if resp.status >= 400:
@@ -1618,8 +1618,11 @@ def main():
         """run a job after a delay in a background thread that never keeps Kodi from quitting
         (threading.Timer is not a daemon: Kodi waited for it on exit, killed the service and could crash)"""
         def run():
-            if not monitor().waitForAbort(delay):
-                job()
+            try:                                    # 7.0.3 R (K2): a failing job is logged, never lost silently
+                if not monitor().waitForAbort(delay):
+                    job()
+            except Exception as e:
+                log('later(%s): %s' % (getattr(job, '__name__', 'job'), e), xbmc.LOGWARNING)
         threading.Thread(target=run, daemon=True).start()
 
     # Player callbacks are delivered on this thread while it waits, so long jobs
@@ -2020,18 +2023,24 @@ def main():
     # of a fresh build stayed empty for more than two minutes
     from resources.lib import iptv as _iptv0
     first_in = 120 if os.path.exists(_iptv0.MERGED_M3U) else 15
-    hours0 = int(ADDON.getSetting('iptv_refresh_h') or 12)
-    last_iptv = time.time() - hours0 * 3600 + first_in
-    while not mon.abortRequested():
-        hours = int(ADDON.getSetting('iptv_refresh_h') or 12)
+    # 7.0.3 R (K1): one exception here used to end main() and with it the Player callbacks for the whole session;
+    # the loop now logs it once and goes on. A setting like 'x' / '12.0' no longer raises.
+    from resources.lib import supervisor as _sup
+    _once = _sup.OnceLog(lambda m, lvl=None: log(m, xbmc.LOGWARNING))
+    _hours = lambda: _sup.setting_num(ADDON.getSetting, 'iptv_refresh_h', 12, 1, 168)
+    st_iptv = {'last': time.time() - _hours() * 3600 + first_in}
+
+    def _iptv_tick():
+        hours = _hours()
         from resources.lib import iptv as _iptv
         # 3.3: the cheap time test first (iptv.json was read and parsed every 5 s forever); one look per 30 s
-        if time.time() - last_iptv > hours * 3600 and _iptv.all_m3u(_iptv.sources()):
-            last_iptv = time.time()
+        if time.time() - st_iptv['last'] > hours * 3600 and _iptv.all_m3u(_iptv.sources()):
+            st_iptv['last'] = time.time()
             threading.Thread(target=iptv_job, daemon=True).start()
-        due_in = hours * 3600 - (time.time() - last_iptv)      # the first refresh keeps its time (15 s / 2 min)
-        if mon.waitForAbort(due_in + 0.5 if 0 < due_in < 30 else 30):
-            break
+        due_in = hours * 3600 - (time.time() - st_iptv['last'])   # the first refresh keeps its time (15 s / 2 min)
+        return due_in + 0.5 if 0 < due_in < 30 else 30
+
+    _sup.loop(mon, _iptv_tick, name='iptv', on_error_wait=60, log=_once)
     del player
     # 4.0.2: Kodi waits for every thread of a script when it closes. What is still running is written down once.
     try:

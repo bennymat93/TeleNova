@@ -29,6 +29,7 @@ NEEDS_TOKEN = {'jellyfin': 'token', 'emby': 'token', 'plex': 'token', 'xtream': 
 LIM = {'sample': 100, 'conc': 6, 'item_s': 6.0, 'budget_s': 90.0, 'rows': 3000, 'dir_links': 300, 'dir_depth': 2,
        'catalogs': 3, 'metas': 10, 'streams_per_title': 3}
 FILE, TOKENS_FILE = 'mysources.json', 'mysources_tokens.json'
+LOCAL_FILE, STASH_FILE = 'mysources_local.json', 'mysources_stash.json'   # this device only (not in autosync.FILES)
 MEDIA_RX = re.compile(r'\.(mp4|mkv|avi|mov|m4v|webm|ts|m2ts|mpg|mpeg|wmv|flv|m3u8|mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)', re.I)
 AUDIO_RX = re.compile(r'\.(mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)', re.I)
 SECRET_KEYS = re.compile(r'^(username|user|password|pass|pwd|token|api_key|apikey|x-plex-token|x-emby-token)=', re.I)
@@ -758,10 +759,81 @@ def migrate(lst, stores):
     for x in stores.get('radio') or []:
         if isinstance(x, dict) and x.get('url'):
             add('radio', x['url'], x.get('name'))
+    for u in stores.get('epg') or []:
+        if isinstance(u, str) and u.strip():
+            add('xmltv', u.strip(), host_of(u.strip()))
     for x in stores.get('pinned_chats') or []:
         if isinstance(x, dict) and x.get('username'):
             add('tg', 'https://t.me/' + x['username'], x.get('title') or x['username'])
+        elif isinstance(x, str) and re.match(r'^@?[A-Za-z][A-Za-z0-9_]{3,}$', x.strip()):
+            n = x.strip().lstrip('@')                  # TeleScope's pinned_chats: "@name,@other,-100123" (numeric ids stay engine-only)
+            add('tg', 'https://t.me/' + n, '@' + n)
     return _renumber(out)
+
+
+def _pin_of(url):
+    m = re.match(r'^(?:https?://)?(?:t\.me|telegram\.me)/(?:s/)?@?([A-Za-z][A-Za-z0-9_]{3,})/?$', _s(url).strip()) or \
+        re.match(r'^@([A-Za-z][A-Za-z0-9_]{3,})$', _s(url).strip())
+    return '@' + m.group(1) if m else ''
+
+
+def _xtream_server(u):
+    d = detect_input(u) if re.search(r'/get\.php\?', _s(u), re.I) else None
+    return d['url'] if d and d.get('type') == 'xtream' else ''
+
+
+def facade_apply(src, on, iptv, radio, pins, tok=None, stash=None):
+    """pure write-through of one My sources row into the existing stores (FACADE): m3u/xtream -> iptv['m3u'],
+    xmltv -> iptv['epg'], tg -> pins (["@name"]), radio -> radio['own']. Turning off removes the row and returns
+    what it removed (stash) so turning on again restores it with its secrets (an Xtream/M3U url may carry them).
+    -> (iptv, radio, pins, stash)"""
+    t, url = src.get('type'), _s(src.get('url'))
+    iptv = dict(iptv or {})
+    iptv['m3u'] = [dict(x) for x in iptv.get('m3u') or [] if isinstance(x, dict)]
+    iptv['epg'] = [x for x in iptv.get('epg') or [] if isinstance(x, str)]
+    radio = dict(radio or {})
+    radio['own'] = [dict(x) for x in radio.get('own') or [] if isinstance(x, dict)]
+    pins = [x for x in pins or [] if isinstance(x, str) and x.strip()]
+    stash = list(stash or [])
+    k = norm_url(strip_secrets(url))
+    if t in ('m3u', 'xtream'):
+        same = (lambda r: norm_url(_xtream_server(r.get('url'))) == norm_url(url)) if t == 'xtream' else \
+            (lambda r: norm_url(strip_secrets(_s(r.get('url')))) == k)
+        gone = [r for r in iptv['m3u'] if same(r)]
+        iptv['m3u'] = [r for r in iptv['m3u'] if not same(r)]
+        if on:
+            rows = stash or gone
+            if not rows and t == 'xtream' and tok and tok.get('user') and tok.get('pass'):
+                try:
+                    from urllib.parse import urlencode
+                except ImportError:                     # pragma: no cover
+                    from urllib import urlencode
+                base = url.strip().rstrip('/')
+                base = base if base.lower().startswith(('http://', 'https://')) else 'http://' + base
+                rows = [{'name': src.get('name') or 'Xtream', 'url': base + '/get.php?' + urlencode({'username': tok['user'], 'password': tok['pass']}) + '&type=m3u_plus&output=ts'}]
+            elif not rows and t == 'm3u':
+                rows = [{'name': src.get('name') or host_of(url), 'url': url}]
+            iptv['m3u'] += [dict(r) for r in rows if isinstance(r, dict) and r.get('url')]
+            stash = []
+        else:
+            stash = gone or stash
+    elif t == 'xmltv':
+        gone = [u for u in iptv['epg'] if norm_url(strip_secrets(u)) == k]
+        iptv['epg'] = [u for u in iptv['epg'] if norm_url(strip_secrets(u)) != k]
+        if on:
+            iptv['epg'].append((stash or gone or [url])[0])
+            stash = []
+        else:
+            stash = gone or stash
+    elif t == 'tg':
+        p = _pin_of(url)
+        if p:
+            pins = [x for x in pins if x.lstrip('@').lower() != p[1:].lower()] + ([p] if on else [])
+    elif t == 'radio':
+        radio['own'] = [r for r in radio['own'] if norm_url(_s(r.get('url'))) != norm_url(url)]
+        if on:
+            radio['own'].append({'url': url, 'name': src.get('name') or host_of(url)})
+    return iptv, radio, pins, stash
 
 
 def match_index(index, q, content=''):
@@ -829,15 +901,22 @@ def _t(key):
 def load_list():
     from resources.lib import common
     lst = common.load(FILE, None)
-    if lst is None:                     # first open: the existing stores come in once
-        lst = migrate([], _existing_stores())
-        common.save(FILE, lst)
+    if isinstance(lst, dict):           # 7.0.3 M: {"items": [...]} so syncdoc KEYED can merge it (a bare list still reads)
+        lst = lst.get('items') if isinstance(lst.get('items'), list) else []
+    # this device's own stores come in once - also when sync wrote mysources.json before the first local open
+    # (local marker file, never synced; migrate() is idempotent by type|url with the same ids as the web)
+    if lst is None or not (common.load(LOCAL_FILE, {}) or {}).get('migrated'):
+        base = lst or []
+        lst = migrate(base, _existing_stores())
+        if lst != base or lst == []:
+            save_list(lst)
+        common.save(LOCAL_FILE, {'migrated': 1})
     return sanitize(lst)
 
 
 def save_list(lst):
     from resources.lib import common
-    common.save(FILE, [dict((k, v) for k, v in x.items() if k not in ('needsMove',)) for x in lst])
+    common.save(FILE, {'items': [dict((k, v) for k, v in x.items() if k not in ('needsMove',)) for x in lst]})
 
 
 def _tokens():
@@ -860,8 +939,9 @@ def _existing_stores():
     from resources.lib import common
     st = {'iptv': [], 'radio': [], 'pinned_chats': [], 'stremio_servers': []}
     try:
-        v = common.load('iptv.json', [])
-        st['iptv'] = v if isinstance(v, list) else (v.get('own') or v.get('lists') or []) if isinstance(v, dict) else []
+        v = common.load('iptv.json', {})           # Kodi's iptv.json is {"m3u": [{name, url}], "epg": ["url"]} (iptv.sources())
+        st['iptv'] = v if isinstance(v, list) else (v.get('m3u') or []) if isinstance(v, dict) else []
+        st['epg'] = (v.get('epg') or []) if isinstance(v, dict) else []
     except Exception:
         pass
     try:
@@ -873,6 +953,7 @@ def _existing_stores():
         import xbmcaddon
         eng = xbmcaddon.Addon('plugin.video.telescope')
         st['stremio_servers'] = [x.strip() for x in eng.getSetting('stremio_servers').replace('\n', ',').split(',') if x.strip()]
+        st['pinned_chats'] = [x.strip() for x in eng.getSetting('pinned_chats').split(',') if x.strip()]
     except Exception:
         pass
     return st
@@ -904,6 +985,41 @@ def _engine_stremio(base, on):
         cur = [x.strip() for x in eng.getSetting('stremio_servers').replace('\n', ',').split(',') if x.strip()]
         cur = [x for x in cur if addon_base(x) != addon_base(base)] + ([base] if on else [])
         eng.setSetting('stremio_servers', ','.join(cur[:40]))
+    except Exception:
+        pass
+
+
+def _facade(src, on, tok=None):
+    """Kodi: one row -> its existing store (stremio_servers / iptv.json / pinned_chats / radio.json)"""
+    if src.get('type') == 'stremio':
+        return _engine_stremio(src['url'], on)
+    if src.get('type') not in FACADE:
+        return
+    from resources.lib import common
+    try:
+        import xbmcaddon
+        eng = xbmcaddon.Addon('plugin.video.telescope')
+    except Exception:
+        eng = None
+    try:
+        iptv0 = common.load('iptv.json', {})
+        radio0 = common.load('radio.json', {})
+        pins0 = [x.strip() for x in (eng.getSetting('pinned_chats') if eng else '').split(',') if x.strip()]
+        stashes = common.load(STASH_FILE, {})
+        stashes = stashes if isinstance(stashes, dict) else {}
+        iptv, radio, pins, st = facade_apply(src, on, iptv0 if isinstance(iptv0, dict) else {}, radio0 if isinstance(radio0, dict) else {},
+                                             pins0, tok, stashes.get(src['id']))
+        if src['type'] in ('m3u', 'xtream', 'xmltv'):
+            common.save('iptv.json', dict(iptv0 if isinstance(iptv0, dict) else {}, m3u=iptv['m3u'], epg=iptv['epg']))
+        elif src['type'] == 'radio':
+            common.save('radio.json', dict(radio0 if isinstance(radio0, dict) else {}, own=radio['own']))
+        elif src['type'] == 'tg' and eng and pins != pins0:
+            eng.setSetting('pinned_chats', ','.join(pins))
+        if st:
+            stashes[src['id']] = st
+        else:
+            stashes.pop(src['id'], None)
+        common.save(STASH_FILE, stashes)
     except Exception:
         pass
 
@@ -963,8 +1079,7 @@ def add_flow(preset_type=''):
     if tok:
         _put_token(e['id'], tok)
     save_list(upsert(lst, e))
-    if e['type'] == 'stremio':
-        _engine_stremio(e['url'], True)
+    _facade(e, True, tok)
 
 
 def route(a, params):
@@ -985,9 +1100,14 @@ def route(a, params):
         lst, tombs = remove(lst, pid, common.load('mysources_tombs.json', {}))
         common.save('mysources_tombs.json', tombs)
         save_list(lst)
+        _facade(src, False)
         _put_token(pid, None)
-        if src['type'] == 'stremio':
-            _engine_stremio(src['url'], False)
+        try:
+            st = common.load(STASH_FILE, {})
+            if isinstance(st, dict) and st.pop(pid, None) is not None:
+                common.save(STASH_FILE, st)
+        except Exception:
+            pass
     elif a == 'mysrc_check' and src:
         src['check'] = _do_check(src)
         save_list(upsert(lst, src))
@@ -995,8 +1115,7 @@ def route(a, params):
         save_list(move(lst, pid, int(params.get('d', '1'))))
     elif a == 'mysrc_toggle' and src:
         save_list(toggle(lst, pid))
-        if src['type'] == 'stremio':
-            _engine_stremio(src['url'], not src.get('on', True))
+        _facade(src, not src.get('on', True), _tokens().get(pid))
     if a != 'mysrc':
         xbmc.executebuiltin('Container.Refresh')
         return

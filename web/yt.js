@@ -460,17 +460,18 @@
     f.className = 'hubform';
     f.setAttribute('role', 'search');
     f.innerHTML = `<input type="search" autocomplete="off" dir="auto" aria-label="${TN.esc(TN.t('yt_search'))}" placeholder="${TN.esc(TN.t('yt_search'))}">`;
-    f.firstChild.value = p.q || '';
+    f.querySelector('input').value = p.q || '';
     f.append(TN.button('btn', TN.t('yt_go'), null));
     // the same box takes a pasted link: it opens instead of being searched for
     f.onsubmit = (e) => {
       e.preventDefault();
-      const q = f.firstChild.value.trim();
+      const q = f.querySelector('input').value.trim();
       if (!q) return;
       if (/^(https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)/i.test(q)) { if (!openLink(q)) status.textContent = TN.t('yt_link_bad'); return; }
       TN.store.addSearch(q);
       TN.go(TN.link('youtube', p.live ? {q, live: 1} : {q}));
     };
+    try { TN.provider('aisearch').then((p) => p && p.mount && p.mount(f, {box: 'youtube'})).catch(() => {}); } catch (e) { void e; }   // 7.0.3 A (a failed mount leaves the plain box)
     const status = document.createElement('p');
     status.className = 'hint';
     status.setAttribute('role', 'status');

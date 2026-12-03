@@ -190,6 +190,7 @@
         c = {name, logo: TN.httpsOnly(r.logo) || '', group: r.group, cls, cc: country(r.attrs), url: '', urls: [], http: []};
         by.set(k, c);
       } else if (!c.logo && r.logo) c.logo = TN.httpsOnly(r.logo);
+      if (r.attrs && /^(true|1|yes)$/i.test(r.attrs.radio || '')) c.radio = true;   // 7.1: a station, not a TV channel
       const into = secure ? c.urls : c.http;
       if (!into.includes(r.url)) into.push(r.url);
     }
@@ -964,11 +965,18 @@
       if (n.length < 2) return [];
       const ids = ['tn', 'il'].concat(ownLists().map((o, i) => 'own:' + i));
       const lists = await Promise.all(ids.map((l) => load(l).catch(() => ({items: []}))));
+      // 7.1: the viewer's own playlists are also My sources - their stations (radio="true") and the links its check
+      // found broken are shown there (radio / hidden with the reason), not here as TV channels
+      let bad = null;
+      if (ids.length > 2 && typeof TN.providerOn === 'function' && TN.providerOn('mysources')) {
+        try { const M = await TN.provider('mysrc'); bad = M && M.brokenUrls ? M.brokenUrls() : null; } catch (e) { bad = null; }
+      }
       const seen = new Set(), out = [];
+      const skip = new Set(lists.slice(2).flatMap((d) => d.items).filter((c) => c.radio || (bad && bad.size && c.urls.concat(c.http).every((u) => bad.has(u)))));
       for (const c of lists.flatMap((d) => d.items)) {
         const hit = [c.name, c.name_he].concat(c.names || []).some((x) => x && x.toLowerCase().includes(n));
         const k = normKey(c.name);
-        if (!hit || seen.has(k)) continue;
+        if (!hit || seen.has(k) || skip.has(c)) continue;
         seen.add(k);
         out.push({title: shown(c), sub: t('live'), img: c.logo || '', kind: 'live', score: c.name.toLowerCase() === n ? 1 : 0.6, open: () => open(c)});
         if (out.length >= (opts.limit || 20)) break;
