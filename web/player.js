@@ -1656,7 +1656,10 @@
           // 7.1 (fix): the start controller hears a FLOOD wait (F13) and the first Telegram part (no false tg_health)
           if (ev.type === 'flood') { const nw = G.performance && performance.now ? performance.now() : Date.now(); stSig('flood', {until: nw + (Number(ev.seconds) || 0) * 1000}); }
           if (ev.type === 'read' && ev.need !== false) stSig('tg_part', {});
-          if (ev.type === 'flood' || ev.type === 'error') { say(ev.text || ''); poke(); } else if (ev.type === 'read') { if (ev.need !== false) s.tgRead = (s.tgRead || 0) + 1;   // 6.5.1: read-ahead is not progress
+          // 9.4.4: once the picture plays, a flood wait is not written over the video (the status line sits where the
+          // subtitles are): the reads wait it out by themselves; only the start screen shows it
+          if (ev.type === 'flood' && s.tgRead > 0) { if (status.textContent === ev.text) say(''); }
+          else if (ev.type === 'flood' || ev.type === 'error') { say(ev.text || ''); poke(); } else if (ev.type === 'read') { if (ev.need !== false) s.tgRead = (s.tgRead || 0) + 1;   // 6.5.1: read-ahead is not progress
             if (status.textContent && !s.subsBusy) say(''); }
         }});
         const h = await Promise.race([opening, new Promise((res, rej) => { otm = setTimeout(() => {

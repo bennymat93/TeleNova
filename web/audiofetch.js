@@ -882,6 +882,9 @@
     ctx = ctx || {};
     if (!deps.relay && !deps.fetch && ctx.relay !== false) deps.relay = typeof ctx.relay === 'function' ? ctx.relay : defaultRelay();
     const src = String(ctx.src || '');
+    // 9.4.4: a Telegram stream is read through tgplay's AI way (cache first, lowest priority, one request, floods
+    // waited out quietly) in 2 MB contiguous reads, never through the SW beside the <video>
+    if (!deps.fetch && /\/tgstream\//.test(src) && typeof G.TNTgAiFetch === 'function') deps.fetch = chunked(G.TNTgAiFetch, {max: 2097152, lane: 'tgai'});
     const yt = ytWatch(src) || ytWatch(ctx.ytUrl);
     if (yt) return ytReader(yt);
     if (ctx.kind === 'embed') return {how: 'none', why: 'embed'};
@@ -1047,7 +1050,7 @@
     ctx = ctx || {}; deps = deps || {};
     const src = String(ctx.src || '');
     if (!src || ytWatch(src) || ctx.kind === 'embed' || ctx.kind === 'hls' || ctx.kind === 'live' || /\.m3u8(\?|$)/i.test(src)) return [];
-    const HEAD = deps.head || 262144, f0 = deps.fetch || G.fetch;
+    const HEAD = deps.head || 262144, f0 = deps.fetch || (/\/tgstream\//.test(src) && typeof G.TNTgAiFetch === 'function' ? G.TNTgAiFetch : G.fetch);   // 9.4.4
     const ways = [];
     const mixed = /^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol));
     if (f0 && !mixed) ways.push(f0);

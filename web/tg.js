@@ -110,7 +110,7 @@
       tge_no_more_ways: 'טלגרם לא מציע דרך אחרת לשלוח את הקוד. הקוד נמצא באפליקציית טלגרם, בצ\'אט בשם "Telegram".',
       tge_too_early: 'אפשר לבקש משלוח נוסף בעוד %s.',
       tge_restart: 'טלגרם איפס את תהליך הכניסה. נסו שוב.',
-      tge_w_sec: '%s שניות', tge_w_min: '%s דקות', tge_w_hour: 'כ-%s שעות',
+      tge_w_sec: '%s שניות', tge_w_sec1: 'שנייה אחת', tge_w_min: '%s דקות', tge_w_hour: 'כ-%s שעות',
       tgx_relogin: 'החיבור לטלגרם נכשל כמה פעמים ברצף. הכניסה השמורה לא נמחקה - אם זה נמשך, התחברו מחדש.',
       tgx_local: 'זה העותק הלא-מקוון של האפליקציה. טלגרם עובד רק מול האתר החי - חזרו לרשת ומשכו לרענון.',
     },
@@ -120,7 +120,7 @@
       tge_no_more_ways: 'Telegram offers no other way to send the code. The code is in the Telegram app, in the chat named "Telegram".',
       tge_too_early: 'Another delivery can be asked for in %s.',
       tge_restart: 'Telegram restarted the sign-in. Try again.',
-      tge_w_sec: '%s seconds', tge_w_min: '%s minutes', tge_w_hour: 'about %s hours',
+      tge_w_sec: '%s seconds', tge_w_sec1: '1 second', tge_w_min: '%s minutes', tge_w_hour: 'about %s hours',
       tgx_relogin: 'Connecting to Telegram failed several times in a row. The saved sign-in was kept - if this continues, sign in again.',
       tgx_local: 'This is the offline copy of the app. Telegram works only with the live site - get back online and pull to refresh.',
     },
@@ -130,7 +130,7 @@
       tge_no_more_ways: 'Telegram не предлагает другого способа отправить код. Код находится в приложении Telegram, в чате «Telegram».',
       tge_too_early: 'Запросить другую доставку можно через %s.',
       tge_restart: 'Telegram перезапустил вход. Попробуйте ещё раз.',
-      tge_w_sec: '%s сек.', tge_w_min: '%s мин.', tge_w_hour: 'около %s ч.',
+      tge_w_sec: '%s сек.', tge_w_sec1: '1 секунду', tge_w_min: '%s мин.', tge_w_hour: 'около %s ч.',
       tgx_relogin: 'Подключение к Telegram несколько раз подряд не удалось. Сохранённый вход не удалён - если так продолжится, войдите снова.',
       tgx_local: 'Это офлайн-копия приложения. Telegram работает только с сайтом онлайн - подключитесь к сети и потяните вниз для обновления.',
     },
@@ -147,6 +147,7 @@
   // 45 -> '45 seconds', 90 -> '2 minutes', 7300 -> 'about 2 hours' (tgauth.wait_text)
   function waitText(seconds) {
     const s = Math.max(1, Math.floor(Number(seconds) || 0));
+    if (s === 1) return tx('tge_w_sec1');   // 9.4.4: not '1 seconds'
     if (s < 90) return tx('tge_w_sec', String(s));
     if (s < 5400) return tx('tge_w_min', String(Math.floor((s + 59) / 60)));
     return tx('tge_w_hour', String(Math.floor((s + 1800) / 3600)));

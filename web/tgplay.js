@@ -67,23 +67,31 @@
     he: {tgplay_nosw: 'הדפדפן לא מאפשר הזרמה מטלגרם כאן', tgplay_nosw_reload: 'הדף נטען בלי מנגנון ההזרמה - טען את הדף מחדש (רענון רגיל)', tgplay_codec: 'הדפדפן לא מצליח לנגן את הקובץ הזה (MKV / HEVC / AC3 מתנגנים לרוב רק ב-Kodi)',
       tgplay_open_tg: 'פתח בטלגרם', tgplay_download: 'הורד ונגן', tgplay_nofile: 'בהודעה אין קובץ וידאו',
       tgplay_login: 'צריך להתחבר לטלגרם כדי לנגן את הקובץ', tgplay_other_tab: 'טלגרם פתוח בלשונית אחרת של האתר. סגרו אותה או נגנו שם.', tgplay_offline: 'אין חיבור לטלגרם כרגע. בדקו את הרשת ונסו שוב.',
-      tgplay_flood: 'טלגרם מבקש להמתין %s שניות', tgplay_private: 'הערוץ פרטי או שההודעה נמחקה', tgplay_gone: 'ההזרמה נסגרה. פתחו את הקובץ שוב.', tgplay_cdn: 'הקובץ מוגש משרת ה-CDN של טלגרם ואי אפשר להזרים אותו כאן - פתחו אותו בטלגרם',
+      tgplay_flood: 'טלגרם מבקש להמתין %s שניות', tgplay_flood_one: 'טלגרם מבקש להמתין שנייה אחת', tgplay_flood_few: 'טלגרם מבקש להמתין %s שניות', tgplay_private: 'הערוץ פרטי או שההודעה נמחקה', tgplay_gone: 'ההזרמה נסגרה. פתחו את הקובץ שוב.', tgplay_cdn: 'הקובץ מוגש משרת ה-CDN של טלגרם ואי אפשר להזרים אותו כאן - פתחו אותו בטלגרם',
       tgplay_saving: 'שומר למכשיר... %s%', tgplay_saved: 'הקובץ נשמר', tgplay_too_big: 'הקובץ גדול מדי להורדה בדפדפן הזה (%s). פתחו אותו בטלגרם.', tgplay_save: 'שמור למכשיר',
       tgplay_err: 'שגיאת טלגרם: %s', tgplay_timeout: 'טלגרם לא עונה (פג הזמן)'},
     en: {tgplay_nosw: 'This browser cannot stream from Telegram here', tgplay_nosw_reload: 'The page loaded without its streaming helper - reload the page (a normal reload)', tgplay_codec: 'This browser cannot play this file (MKV / HEVC / AC3 usually play only in Kodi)',
       tgplay_open_tg: 'Open in Telegram', tgplay_download: 'Download and play', tgplay_nofile: 'The message has no video file',
       tgplay_login: 'Connect Telegram to play this file', tgplay_other_tab: 'Telegram is open in another tab of this site. Close it or play there.', tgplay_offline: 'No connection to Telegram right now. Check the network and try again.',
-      tgplay_flood: 'Telegram asks to wait %s seconds', tgplay_private: 'The channel is private or the message was deleted', tgplay_gone: 'The stream was closed. Open the file again.', tgplay_cdn: 'This file is served from the Telegram CDN and cannot be streamed here - open it in Telegram',
+      tgplay_flood: 'Telegram asks to wait %s seconds', tgplay_flood_one: 'Telegram asks to wait 1 second', tgplay_flood_few: 'Telegram asks to wait %s seconds', tgplay_private: 'The channel is private or the message was deleted', tgplay_gone: 'The stream was closed. Open the file again.', tgplay_cdn: 'This file is served from the Telegram CDN and cannot be streamed here - open it in Telegram',
       tgplay_saving: 'Saving to the device... %s%', tgplay_saved: 'The file was saved', tgplay_too_big: 'The file is too large to download in this browser (%s). Open it in Telegram.', tgplay_save: 'Save to device',
       tgplay_err: 'Telegram error: %s', tgplay_timeout: 'Telegram does not answer (timed out)'},
     ru: {tgplay_nosw: 'Этот браузер не может транслировать из Telegram', tgplay_nosw_reload: 'Страница загрузилась без модуля трансляции - перезагрузите её (обычная перезагрузка)', tgplay_codec: 'Браузер не может воспроизвести этот файл (MKV / HEVC / AC3 обычно играют только в Kodi)',
       tgplay_open_tg: 'Открыть в Telegram', tgplay_download: 'Скачать и смотреть', tgplay_nofile: 'В сообщении нет видеофайла',
       tgplay_login: 'Подключите Telegram, чтобы воспроизвести файл', tgplay_other_tab: 'Telegram открыт в другой вкладке сайта. Закройте её или смотрите там.', tgplay_offline: 'Сейчас нет связи с Telegram. Проверьте сеть и попробуйте снова.',
-      tgplay_flood: 'Telegram просит подождать %s с', tgplay_private: 'Канал закрытый или сообщение удалено', tgplay_gone: 'Трансляция закрыта. Откройте файл снова.', tgplay_cdn: 'Файл раздаётся через CDN Telegram и не может воспроизводиться здесь - откройте его в Telegram',
+      tgplay_flood: 'Telegram просит подождать %s секунд', tgplay_flood_one: 'Telegram просит подождать 1 секунду', tgplay_flood_few: 'Telegram просит подождать %s секунды', tgplay_private: 'Канал закрытый или сообщение удалено', tgplay_gone: 'Трансляция закрыта. Откройте файл снова.', tgplay_cdn: 'Файл раздаётся через CDN Telegram и не может воспроизводиться здесь - откройте его в Telegram',
       tgplay_saving: 'Сохраняем на устройство... %s%', tgplay_saved: 'Файл сохранён', tgplay_too_big: 'Файл слишком большой для скачивания в этом браузере (%s). Откройте его в Telegram.', tgplay_save: 'Сохранить на устройство',
       tgplay_err: 'Ошибка Telegram: %s', tgplay_timeout: 'Telegram не отвечает (время вышло)'},
   });
 
+  // 9.4.4: 1 -> singular, ru 2-4 (not 12-14) -> 'few', else plural
+  function floodText(sec) {
+    const n = Number(sec);
+    if (!(n > 0)) return TN.t('tgplay_flood', '?');
+    if (n === 1) return TN.t('tgplay_flood_one');
+    const m10 = n % 10, m100 = n % 100;
+    return TN.t(m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) ? 'tgplay_flood_few' : 'tgplay_flood', n);
+  }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const fail = (code) => { const e = new Error(code); e.code = code; return e; };
   function newKey() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
@@ -384,7 +392,7 @@
     if (/TG_NO_LOGIN|AUTH_KEY|SESSION_REVOKED|USER_DEACTIVATED/.test(c)) return TN.t('tgplay_login');
     if (/TG_OTHER_TAB/.test(c)) return TN.t('tgplay_other_tab');
     if (/TG_OFFLINE|TG_CONNECT_FAILED|TG_LOGIN_RUNNING|disconnected|Not connected/i.test(c)) return TN.t('tgplay_offline');
-    if (/FLOOD/.test(c)) return TN.t('tgplay_flood', Number(e && e.seconds) || '?');
+    if (/FLOOD/.test(c)) return floodText(Number(e && e.seconds) || 0);
     if (/CHANNEL_PRIVATE|CHANNEL_INVALID|PEER_ID_INVALID|MSG_ID_INVALID|USERNAME_(INVALID|NOT_OCCUPIED)|CHAT_ID_INVALID|Could not find the input entity/i.test(c)) return TN.t('tgplay_private');
     if (/TIMEOUT|timed? ?out/i.test(c)) return TN.t('tgplay_timeout');
     return TN.t('tgplay_err', c.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').replace(/[^A-Za-z0-9_ .:-]/g, '').slice(0, 60) || 'error');
@@ -445,7 +453,7 @@
       return new Uint8Array(0);
     }
     // stop (6.7.5, optional): {aborted, on(fn)} of a link test; stopping ends the download through the iterator
-    async function readPart(i, size, stop) {
+    async function readPart(i, size, stop, quiet) {   // 9.4.4: quiet = the AI reader's part (no viewer notes)
       let timeouts = 0, wait = PART_TIMEOUT;
       for (let tries = 0; ; tries++) {
         let t = 0;
@@ -473,7 +481,7 @@
             floodUntil = Math.max(floodUntil, Date.now() + sec * 1000);
             try { if (typeof TG.noteFlood === 'function') TG.noteFlood(sec); } catch (e2) { /* the local value holds it */ }
             meta.floodUntil = floodUntil;
-            note(meta, {type: 'flood', seconds: sec, text: TN.t('tgplay_flood', sec)});
+            if (!quiet) note(meta, {type: 'flood', seconds: sec, text: floodText(sec)});
             throw Object.assign(fail('FLOOD'), {seconds: sec, errorMessage: code});
           }
           // 6.5.1: a file on Telegram's CDN (GramJS cannot follow the redirect): no retries, a clear reason
@@ -703,9 +711,76 @@
     return {saved: true, name: a.download};
   }
 
+  // ---------------------------------------------------------------- 9.4.4: the AI sound reader's way in
+  // The AI reader used to fetch /tgstream/ like the <video> (through the SW, same queue, up to 2 at a time), so on a
+  // busy line its reads drew FLOOD_WAIT after FLOOD_WAIT and every one was told to the viewer. Now: parts already read
+  // for playback come from the cache; others are read one at a time, only while no part the video wants waits or
+  // runs beyond one slot, on the line arbiter's lowest class ('probe'), quietly (no notes), and a flood is waited out
+  // silently (floodUntil + a growing pause) before trying again. Playback always goes first.
+  let aiChain = Promise.resolve();
+  const aiBusy = () => hiQueue.length > 0 || queue.length > 0 || active >= PARALLEL - 1;
+  async function aiPart(key, s, i) {
+    const id = key + ':' + i;
+    for (let n = 0, errs = 0; ; n++) {
+      if (streams.get(key) !== s) throw fail('TGPLAY_GONE');
+      if (cache.has(id)) return cache.get(id);
+      if (pending.has(id)) { try { return await pending.get(id); } catch (e) { if (e && e.code === 'TGPLAY_GONE') throw e; } }
+      const w = flood() - Date.now();
+      if (w > 0) { await sleep(w + 250 + Math.min(errs, 6) * 500); continue; }
+      if (aiBusy()) { await sleep(250); continue; }
+      active++; lowActive++;
+      try {
+        const b0 = await onLine(() => s.readPart(i, PART, null, true), 'probe');
+        const b = b0 instanceof Uint8Array ? b0 : new Uint8Array(b0);
+        if (streams.get(key) === s) remember(id, b);
+        return b;
+      } catch (e) {
+        if (e && (e.code === 'TGPLAY_GONE' || e.code === 'TGPLAY_STOPPED')) throw e;
+        if (!(e && e.code === 'FLOOD') && ++errs > 3) throw e;
+        if (e && e.code === 'FLOOD') errs++;
+        await sleep(Math.max(0, flood() - Date.now()) + 500 * Math.min(errs, 6));
+      } finally { active--; lowActive--; pump(); }
+    }
+  }
+  // bytes [start, end] of a stream for the AI reader (at most 4 parts per call; fewer bytes = ask again from there)
+  function aiRead(k, start, end) {
+    const key = String(k || '').replace(/^.*\/tgstream\//, '').split(/[?#]/)[0];
+    const run = async () => {
+      const s = streams.get(key);
+      if (!s) throw fail('TGPLAY_GONE');
+      if (!(end >= start)) end = start + 4 * PART - 1;
+      end = Math.min(end, s.size - 1, start + 4 * PART - 1);
+      if (start > end) return {bytes: new Uint8Array(0), size: s.size};
+      const first = Math.floor(start / PART), last = Math.floor(end / PART), out = new Uint8Array(end - start + 1);
+      let at = 0;
+      for (let i = first; i <= last; i++) {
+        const b = await aiPart(key, s, i), base = i * PART, from = Math.max(start - base, 0), to = Math.min(end - base + 1, b.length);
+        if (to > from) { out.set(b.subarray(from, to), at); at += to - from; }
+        if (b.length < PART) break;
+      }
+      return {bytes: at === out.length ? out : out.subarray(0, at), size: s.size};
+    };
+    const p = aiChain.then(run, run);
+    aiChain = p.then(() => null, () => null);
+    return p;
+  }
+  // the same as a fetch(url, {headers: {Range}}) answer, for TNAudioFetch
+  async function aiFetch(u, init) {
+    const hd = (init && init.headers) || {};
+    const v = typeof hd.get === 'function' ? hd.get('range') : (hd.Range || hd.range);
+    const m = /bytes=(\d+)-(\d*)/.exec(String(v || ''));
+    const a = m ? Number(m[1]) : 0, b = m && m[2] !== '' ? Number(m[2]) : -1;
+    let r;
+    try { r = await aiRead(u, a, b); } catch (e) { return {ok: false, status: e && e.code === 'TGPLAY_GONE' ? 410 : 502, headers: {get: () => null}, arrayBuffer: async () => new ArrayBuffer(0)}; }
+    const bytes = r.bytes, cr = 'bytes ' + a + '-' + (a + bytes.length - 1) + '/' + r.size;
+    return {ok: true, status: 206, headers: {get: (x) => (String(x).toLowerCase() === 'content-range' ? cr : null)},
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)};
+  }
+  try { self.TNTgAiFetch = aiFetch; } catch (e) { /* no global */ }
+
   const api = {kinds: ['service'], label: 'Telegram playback', open, openSource, close,
     closeAll: () => [...streams.keys()].forEach(close), playable, check, fallback, tgLink, probe, status, errorText, save, canSaveBig,
     stats: () => ({streams: streams.size, cached: cache.size, heads: heads.size}), setDuration, PART, BLOB_MAX,
-    prewarm, bridgeInfo, bridgeRead, info, headKey};
+    prewarm, bridgeInfo, bridgeRead, info, headKey, aiRead, aiFetch, floodText};
   TN.registerProvider('tgplay', api);
 })(self.TN);
