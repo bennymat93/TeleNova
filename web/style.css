@@ -1305,7 +1305,7 @@ html[data-shell="phone"] .tabs{bottom:0;-webkit-transform:translateZ(0);transfor
 a.st-item:focus-visible,a.st-item:hover{color:var(--accent)}
 .st-credits{list-style:none;padding:0;margin:0 0 var(--sp-4)}
 .st-credits li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
-.st-logo{vertical-align:middle;height:14px;width:auto}
+.st-logo{vertical-align:middle;height:12px;width:auto;opacity:.85}
 @media (max-width:480px){.st-rows{grid-template-columns:1fr}}
 
 /* 9.4.1: the full lists (paged while scrolling; off-screen rows skip layout), item buttons, the Global catalogue switches */
@@ -1329,3 +1329,14 @@ button.st-item:focus-visible,button.st-item:hover{color:var(--accent)}
 @media (max-width:520px){.cat-sheet{grid-template-columns:96px 1fr;gap:var(--sp-4);padding:var(--sp-4)}}
 html[data-shell="tv"] .cat-sheet .cat-head{padding-inline-end:5rem}
 .mi-more{cursor:pointer;text-align:center}
+
+/* 9.4.7: search result cards - a photo fills the whole media box (cover, faces kept: focal point a little above centre),
+   a soft pulse while the sharp copy loads; a card with no picture is a coloured plate with its initials */
+.card.cover .img{background-size:cover;background-position:center 30%}
+@supports (aspect-ratio:1/1){.card.cover .img{background-origin:padding-box;padding:0}}
+@supports not (aspect-ratio:1/1){.card.cover .img{background-origin:padding-box;background-size:cover}}
+.card.wide.cover .img{background-position:center 35%}
+.card .img.ld{background-image:linear-gradient(110deg,var(--s2) 30%,var(--s3) 50%,var(--s2) 70%);background-size:200% 100%;animation:imgld 1.2s linear infinite}
+@keyframes imgld{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.card .img.ld{animation:none}}
+html.lite .card .img.ld{animation:none}

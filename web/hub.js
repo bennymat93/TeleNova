@@ -85,6 +85,16 @@
   // poster (''), wide and square - an unknown word must never become a CSS class (it drew tall empty poster cards).
   const SHAPES = {'': '', poster: '', movie: '', tv: '', series: '', title: '', wide: 'wide', live: 'wide', channel: 'wide', tg: 'wide', telegram: 'wide',
     video: 'wide', yt: 'wide', youtube: 'wide', dm: 'wide', square: 'square', radio: 'square', station: 'square', topic: 'square'};
+  // 9.4.7: result cards fill their media box edge to edge (cover, sharp size by width x dpr, YouTube maxres -> sd -> hq)
+  // for photos (posters / video stills); logos (channels, stations) keep contain; no picture = a coloured title plate
+  const PHOTO = /(^|\.)(ytimg\.com|dmcdn\.net|dailymotion\.com|tmdb\.org|metahub\.space|strem\.io|media-amazon\.com)\//i;
+  const hubCard = (it, shape) => {
+    const u = it.img && it.img !== 'icon.png' ? it.img : '';
+    let host = '';
+    try { host = u ? new URL(u, document.baseURI).host + '/' : ''; } catch (e) { host = ''; }
+    const photo = !!host && PHOTO.test(host);
+    return TN.card(u, it.title, it.sub, () => it.open(), shape, null, {cover: photo, sharp: photo, mono: !u});
+  };
   const shapeOf = (kind) => { const k = String(kind || '').trim().split(/\s+/)[0].toLowerCase(); return Object.prototype.hasOwnProperty.call(SHAPES, k) ? SHAPES[k] : ''; };
   // a pasted link in the search box -> where it opens ('' = an ordinary search)
   function linkTarget(q) {
@@ -329,7 +339,7 @@
     const paint = () => {
       const c = cutOf(S, j.name, items, open);
       grid.textContent = '';
-      c.rows.forEach((it) => grid.append(TN.card(it.img || 'icon.png', it.title, it.sub, () => it.open(), shapeOf(it.kind))));
+      c.rows.forEach((it) => grid.append(hubCard(it, shapeOf(it.kind))));
       const txt = c.open ? TN.t('hub_grp_less') : c.more ? TN.t('hub_grp_more', c.more, j.label) : '';
       more.textContent = txt;
       more.hidden = !txt;
@@ -481,10 +491,13 @@
       if (best.length >= 2 && groups.filter(Boolean).length > 1) {
         // 6.5.1: one shape for the whole "best matches" grid (posters next to 16:9 cards gave ragged rows): the cards'
         // own shape when they agree, else wide for all (a poster is letterboxed in it); the ranking order is kept
-        const shapes = best.map((it) => shapeOf(it.kind)), one = shapes.every((x) => x === shapes[0]) ? shapes[0] : 'wide';
+        // 9.4.7: mixed shapes -> the majority shape for all (rows stay aligned); the others are cropped to it (cover)
+        const shapes = best.map((it) => shapeOf(it.kind)), cnt = {};
+        shapes.forEach((x) => { cnt[x] = (cnt[x] || 0) + 1; });
+        const one = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x] || shapes.indexOf(x) - shapes.indexOf(y))[0];
         bestG.textContent = '';
         if (one) bestG.setAttribute('data-shape', one); else bestG.removeAttribute('data-shape');
-        best.forEach((it) => bestG.append(TN.card(it.img || 'icon.png', it.title, it.sub, () => it.open(), one)));
+        best.forEach((it) => bestG.append(hubCard(it, one)));
         bestH.hidden = bestG.hidden = false;
       }
     }));

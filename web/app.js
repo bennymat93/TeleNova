@@ -371,10 +371,40 @@ function loadPic(el) {
   if (!u) return;
   if (!css) { el.classList.add('noimg'); return; }
   if (picOk.has(u)) { el.style.backgroundImage = css; return; }
+  if (el._sharp) { loadSharp(el, u); return; }
   const im = new Image();
   im.onload = () => { picOk.add(u); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = css; } };
   im.onerror = () => { if (el._pic === u) { el.style.backgroundImage = ''; el.classList.add('noimg'); } };
   try { im.src = new URL(u, document.baseURI).href; } catch (e) { el.classList.add('noimg'); }
+}
+// 9.4.7: the sharpest copy that suits the card: TMDB by box width x dpr (w342 / w500 / w780 / original), YouTube
+// maxres -> sd -> hq (a missing maxres answers a 120 px grey still, so it counts as a miss); the first that loads wins,
+// the given URL is the last resort. A soft pulse shows while it loads.
+function sharpList(u, w) {
+  const out = [];
+  let m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+(\/.+)$/.exec(u);
+  if (m) { const px = w * (window.devicePixelRatio || 1); out.push(m[1] + (px <= 342 ? 'w342' : px <= 500 ? 'w500' : px <= 780 ? 'w780' : 'original') + m[2]); }
+  m = /^(https:\/\/i\d?\.ytimg\.com\/(?:vi_webp|vi)\/[\w-]{11}\/)(?:mq|hq|sd|maxres)?default(\.\w+)/.exec(u);
+  if (m) out.push(m[1] + 'maxresdefault.jpg', m[1] + 'sddefault.jpg', m[1] + 'hqdefault.jpg');
+  out.push(u);
+  return out.filter((x, i) => out.indexOf(x) === i);
+}
+function loadSharp(el, u) {
+  const list = sharpList(u, el.clientWidth || 200);
+  el.classList.add('ld');
+  const next = (i) => {
+    if (el._pic !== u) return;
+    if (i >= list.length) { el.classList.remove('ld'); el.style.backgroundImage = ''; el.classList.add('noimg'); return; }
+    const v = list[i], im = new Image();
+    im.onload = () => {
+      if (/ytimg\.com/.test(v) && im.naturalWidth <= 120 && i < list.length - 1) { next(i + 1); return; }
+      picOk.add(v);
+      if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); }
+    };
+    im.onerror = () => next(i + 1);
+    im.src = v;
+  };
+  next(0);
 }
 const picIO = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
   for (const en of entries) if (en.isIntersecting) { picIO.unobserve(en.target); loadPic(en.target); }
@@ -553,6 +583,7 @@ function card(img, title, sub, onClick, kind, badge, opts) {
     const mo = monoOf(title), im = b.querySelector('.img');
     if (mo) { im.setAttribute('data-mono', mo); im.style.setProperty('--mono-h', String(monoHue(title))); }
   }
+  if (opts.sharp) b.querySelector('.img')._sharp = true;
   paint(b.querySelector('.img'), img);
   if (onClick) b.onclick = onClick;
   if (opts.menu) attachMenu(b, opts.menu);
@@ -2005,7 +2036,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.4.6.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.4.7.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2964,6 +2995,9 @@ function pageAbout() {
     <div class="links" id="ab_acts"></div><span id="ab_done" class="hint" role="status"></span>
     <div class="links"><a class="btn ghost" href="${SITE}guide.html">${esc(N('core_guide'))}</a><a class="btn ghost" href="${SITE}privacy.html">${esc(N('core_privacy'))}</a></div></div>
     <p class="foot">${esc(N('core_legal', SC.verLabel(WEB_VERSION)))}</p>`);
+  // 9.4.7: TMDB attribution (official logo + notice) on About too, from stats.js credits
+  const abCred = document.createElement('div'); abCred.className = 'panel settings'; view.append(abCred);
+  provider('stats').then((M) => { if (M && M.credits && abCred.isConnected) M.credits(abCred); }).catch(() => {});
   const say = (k) => { $('#ab_done').textContent = N(k); };
   const upd = button('btn', N('core_update'), async () => {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);

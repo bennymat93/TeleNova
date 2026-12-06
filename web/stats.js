@@ -509,7 +509,7 @@
     ul.className = 'st-credits';
     CREDITS.forEach((c) => {
       const li = document.createElement('li');
-      li.innerHTML = (c.logo ? `<img src="${esc(c.logo)}" alt="TMDB" class="st-logo" width="96" height="14" loading="lazy"> ` : '') +
+      li.innerHTML = (c.logo ? `<img src="${esc(c.logo)}" alt="TMDB" class="st-logo" width="92" height="12" loading="lazy"> ` : '') +
         `<a href="${esc(c.href)}" target="_blank" rel="noopener"><b>${esc(c.name)}</b></a> <span dir="auto">${esc(c.text[l])}</span>`;
       const im = li.querySelector('img');
       if (im) im.onerror = () => im.remove();   // the official logo file ships with the release (web/img/tmdb_logo.svg)
