@@ -20,7 +20,8 @@ every title.
   plus the exact TMDB title counts from TMDB's public daily exports (numbers only). Browse with filters that show exact
   counts, infinite scroll and he/en/ru search (niqqud and ё aware). Synopses come from TMDB with your key, otherwise
   from Wikipedia / TVmaze, always with the source named. The index is built by `src/tools/catalog/` and published by a
-  GitHub Actions workflow in the separate `TeleNova-catalog` repository (daily light run, weekly full run).
+  GitHub Actions workflow of this repository into `catalog/v1/` (daily light run, weekly full run). `catalog/` is a
+  separate database under its own licences (ODbL / CC BY-SA share-alike for derived parts), not the code licence.
 - **System data** (Settings > System data; Kodi: Settings and system) - the real live numbers: titles, episodes, live
   channels, radio, sources, add-ons, extensions, providers and tools. Unknown numbers show "—" with the reason. Tap a
   number to see the items by category.

@@ -1,12 +1,21 @@
 # TeleNova open catalogue - data contract `v1`
 
-Base URL: `https://bennymat93.github.io/TeleNova-catalog/v1/` (override: web `cfg.cat_base`, Kodi setting `cat_base`).
-Built by `src/tools/catalog/build.py` in the public repo `bennymat93/TeleNova-catalog` (GitHub Actions -> Pages,
-no data history in git). **The index holds no TMDB content** (TMDB terms forbid republishing cached data sets); TMDB
+Base URL: `https://bennymat93.github.io/TeleNova/catalog/v1/` (override: web `cfg.cat_base`, Kodi setting `cat_base`).
+Built by `src/tools/catalog/build.py --site` into `catalog/v1/` of the TeleNova repo itself (9.4.3; workflow
+`.github/workflows/catalog.yml` commits only the changed files to `gh-pages`; GitHub Pages serves them gzipped). **The index holds no TMDB content** (TMDB terms forbid republishing cached data sets); TMDB
 appears only as plain counts from its public ID exports, and as `tmdbId` numbers taken from Wikidata (CC0).
 
 Titles are ordered by global rank `r` (0 = most popular). Part `p` covers ranks `[p*partSize, (p+1)*partSize)`;
-`partSize` comes from the manifest (32768 live; the test fixture uses 600).
+`partSize` comes from the manifest (16384 live since 9.4.3; the test fixture uses 600).
+
+**Frozen order (9.4.3, `--site` builds).** Daily / weekly builds keep the published order: a title keeps its rank, new
+titles are appended from `appendFrom`; only a re-rank (`--rerank`, once a quarter) re-sorts by popularity and sets
+`order` (its date). Extra manifest fields of a site build:
+`"order":"YYYY-MM-DD","appendFrom":n,"files":{"core/p000.bin":"<sha1[:10]>",... every core/ids/names part},
+"search":{...,"nest":1}`. Clients add `?h=<hash>` to part URLs and `?o=<order>` to search URLs so a cached file never
+mixes two orders; a manifest without these fields (fixtures) is read as before. With `nest`, the search file of key
+`h1h2h3` (4 hex digits per character) is `search/h1/h2/h3.json` (`search/h1/h2/_.json` for 2-character keys).
+`size.json` (written by the workflow): size of the tree and of the last commit.
 
 ## manifest.json (fetch with `cache:'no-store'`)
 ```

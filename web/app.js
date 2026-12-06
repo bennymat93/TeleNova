@@ -2800,7 +2800,7 @@ const MODULES = {
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
-  metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova-catalog/v1)
+  metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
 };
 const MODULE_OF = {};

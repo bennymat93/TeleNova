@@ -186,6 +186,7 @@ self.addEventListener('fetch', (e) => {
   const tgm = u.origin === location.origin && (e.request.method === 'GET' || e.request.method === 'HEAD') && /\/tgstream\/([A-Za-z0-9_-]{8,64})$/.exec(u.pathname);
   if (tgm) { e.respondWith(tgServe(e.request, tgm[1], null, e.clientId).catch(() => new Response(null, {status: 503}))); return; }
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return;
+  if (u.pathname.indexOf('/catalog/') !== -1) return;   // 9.4.3: the open catalogue (same origin now) stays out of the SW cache
   if (isVendor(u, e.request)) { e.respondWith(vendorFirst(e.request)); return; }   // 6.7.5: no network when it is cached
   // network first (a new version shows at once); the cached copy after 4 s on a stalled link, or when offline
   // 6.1.7: past the browser's HTTP cache too, so a new version never stores the old files

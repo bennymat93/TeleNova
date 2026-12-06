@@ -501,7 +501,7 @@
     {name: 'Internet Archive', href: 'https://archive.org/', text: {he: 'רישיון לכל פריט בעמוד שלו.', en: 'Each item\'s licence on its page.', ru: 'Лицензия каждого элемента - на его странице.'}},
     {name: 'iptv-org · radio-browser', href: 'https://github.com/iptv-org/iptv', text: {he: 'רשימות ערוצים ותחנות ציבוריות.', en: 'Public channel and station lists.', ru: 'Публичные списки каналов и станций.'}},
     {name: 'Cinemeta · metahub', href: 'https://www.stremio.com/', text: {he: 'ה-API הציבורי של Stremio.', en: 'Stremio\'s public API.', ru: 'Публичный API Stremio.'}},
-    {name: 'TeleNova open index', href: 'https://bennymat93.github.io/TeleNova-catalog/v1/LICENSES.md', text: {he: 'האינדקס הפתוח: ODbL / CC BY-SA לחלקים הנגזרים, CC0 לחלקי Wikidata. אין בו תוכן של TMDB.', en: 'The open index: ODbL / CC BY-SA for derived parts, CC0 for Wikidata parts. It holds no TMDB content.', ru: 'Открытый индекс: ODbL / CC BY-SA для производных частей, CC0 для частей Wikidata. Контента TMDB в нём нет.'}},
+    {name: 'TeleNova open index', href: 'https://bennymat93.github.io/TeleNova/catalog/v1/LICENSES.md', text: {he: 'האינדקס הפתוח: ODbL / CC BY-SA לחלקים הנגזרים, CC0 לחלקי Wikidata. אין בו תוכן של TMDB.', en: 'The open index: ODbL / CC BY-SA for derived parts, CC0 for Wikidata parts. It holds no TMDB content.', ru: 'Открытый индекс: ODbL / CC BY-SA для производных частей, CC0 для частей Wikidata. Контента TMDB в нём нет.'}},
   ];
   function credits(into) {
     const l = ['he', 'en', 'ru'].includes(TN.lang()) ? TN.lang() : 'en';

@@ -112,6 +112,28 @@ const IX = MI.makeIndex(io, () => 'mem://');
   fetched = [];
   await Promise.all([IX.part(0, 'en'), IX.part(0, 'en')]);
   eq(fetched.length, 0, 'parts already fetched are not fetched again');
+  // 9.4.3: a site manifest (hashes, order, nested search) - same answers, versioned URLs
+  {
+    eq(MI.BASE, 'https://bennymat93.github.io/TeleNova/catalog/v1/', 'base inside the TeleNova site');
+    eq(MI.searchPath('05d405de05d8', {search: {nest: 1}, order: '2026-12-01'}), 'search/05d4/05de/05d8.json?o=2026-12-01', 'nested search path + order');
+    eq(MI.searchPath('00610062_', {search: {nest: 1}}), 'search/0061/0062/_.json', 'nested 2-char search path');
+    eq(MI.searchPath('00610062_', {search: {}}), 'search/00610062_.json', 'flat search path');
+    const sf = {}, hs = {};
+    Object.keys(files).forEach((k) => {
+      const m = /^search\/(.{4})(.{4})(.*)\.json$/.exec(k);
+      if (m) sf['search/' + m[1] + '/' + m[2] + '/' + (m[3] || '_') + '.json'] = files[k];
+      else if (k !== 'manifest.json') { sf[k] = files[k]; hs[k] = 'h' + k.length; }
+    });
+    sf['manifest.json'] = Object.assign({}, files['manifest.json'], {order: '2026-12-01', appendFrom: 2, files: hs, search: {keyLen: 3, cap: 3000, nest: 1}});
+    const sfetched = [];
+    const strip = (u) => u.replace('mem://', '').replace(/\?.*$/, '');
+    const sio = {json: async (u) => { sfetched.push(u); const k = strip(u); if (!(k in sf)) throw new Error('404 ' + k); return JSON.parse(JSON.stringify(sf[k])); },
+      bin: async (u) => { sfetched.push(u); return sf[strip(u)]; }};
+    const SX = MI.makeIndex(sio, () => 'mem://');
+    eq((await SX.search('matrix', 'en')).map((r) => r.key), ['wQ83495', 'wQ2'], 'site layout: en search');
+    ok(sfetched.some((u) => u === 'mem://core/p000.bin?h=' + hs['core/p000.bin']), 'part URL carries its hash');
+    ok(sfetched.some((u) => /^mem:\/\/search\/[0-9a-f]{4}\/[0-9a-f]{4}\/[0-9a-f_]+\.json\?o=2026-12-01$/.test(u)), 'search URL nested + order');
+  }
   // the builder's own fixture (src/qa/web/fixtures/catalog/v1, B1), when it is there: counts and search agree
   const FX = path.join(__dirname, 'fixtures', 'catalog', 'v1');
   if (fs.existsSync(path.join(FX, 'manifest.json'))) {

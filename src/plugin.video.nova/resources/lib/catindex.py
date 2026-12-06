@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""V9.4 open catalogue index (TeleNova-catalog/v1, schema 1 - src/tools/catalog/SCHEMA.md). Read-only client:
+"""V9.4 open catalogue index (TeleNova/catalog/v1, schema 1 - src/tools/catalog/SCHEMA.md). Read-only client:
 manifest, 16-byte core records, ids, names and the 3-char search files. Open data only (Wikidata CC0, TVmaze
 CC BY-SA, anime-offline-database ODbL, Internet Archive) - no TMDB content is in the index. Python 3.8.
 No Kodi imports at module level: the unit test runs it with a fixture folder (base = a file:// or a path)."""
@@ -9,7 +9,7 @@ import shutil
 import struct
 import unicodedata
 
-DEFAULT_BASE = 'https://bennymat93.github.io/TeleNova-catalog/v1/'
+DEFAULT_BASE = 'https://bennymat93.github.io/TeleNova/catalog/v1/'   # 9.4.3: inside the TeleNova site
 REC = struct.Struct('<BBIHHHBBH')           # type, year-1870, genres, country+1, country2+1, lang+1, flags, imgKind, 0
 REC_SIZE = 16
 TYPES = {1: 'movie', 2: 'series', 3: 'anime', 4: 'pd'}
@@ -88,14 +88,22 @@ class Index(object):
         self._parts = {}
 
     def _get(self, rel, fresh=False):
-        """bytes of base+rel; parts are kept on disk per build (a new build deletes the old folder)"""
+        """bytes of base+rel; parts are kept on disk by their hash (manifest.files, 9.4.3) or else per build"""
         path = None
+        url = self.base + rel
         if self.cache_dir and not fresh and self._man:
-            path = os.path.join(self.cache_dir, _safe(self._man.get('build', 'x')), rel.replace('/', os.sep))
-            if os.path.exists(path):
-                with open(path, 'rb') as f:
-                    return f.read()
-        data = self._fetch(self.base + rel)
+            h = (self._man.get('files') or {}).get(rel)
+            if h:
+                url += '?h=' + h
+                path = os.path.join(self.cache_dir, 'h', rel.replace('/', os.sep) + '.' + _safe(h))
+            else:
+                path = os.path.join(self.cache_dir, _safe(self._man.get('build', 'x')), rel.replace('/', os.sep))
+        if self._man and rel.startswith('search/') and self._man.get('order') and '?' not in url:
+            url += '?o=' + _safe(self._man['order'])   # a search list belongs to one title order
+        if path and os.path.exists(path):
+            with open(path, 'rb') as f:
+                return f.read()
+        data = self._fetch(url)
         if path:
             try:
                 d = os.path.dirname(path)
@@ -121,8 +129,20 @@ class Index(object):
             return
         keep = _safe(self._man.get('build', 'x'))
         for n in os.listdir(self.cache_dir):
-            if n != keep:
+            if n != keep and n != 'h':
                 shutil.rmtree(os.path.join(self.cache_dir, n), True)
+        files = self._man.get('files') or {}
+        hd = os.path.join(self.cache_dir, 'h')
+        if files and os.path.isdir(hd):   # 9.4.3: drop part files whose hash is no longer in the manifest
+            want = set(rel.replace('/', os.sep) + '.' + _safe(h) for rel, h in files.items())
+            for root, _, fs in os.walk(hd):
+                for f in fs:
+                    full = os.path.join(root, f)
+                    if os.path.relpath(full, hd) not in want:
+                        try:
+                            os.remove(full)
+                        except OSError:
+                            pass
 
     def part(self, p, lang='en'):
         key = (p, lang)
@@ -240,7 +260,7 @@ class Index(object):
         sets = []
         for t in toks:
             try:
-                b = json.loads(self._get('search/%s.json' % search_key(t)).decode('utf-8'))
+                b = json.loads(self._get(search_path(search_key(t), self.manifest())).decode('utf-8'))
             except Exception:
                 return []
             ranks = set()
@@ -299,18 +319,30 @@ def _pick(names, lang):
     return ''
 
 
+def search_path(k, man):
+    """search/<key>.json, or nested search/<c1>/<c2>/<c3 or _>.json (manifest search.nest)"""
+    s = (man or {}).get('search') or {}
+    return ('search/%s/%s/%s.json' % (k[:4], k[4:8], k[8:] or '_')) if s.get('nest') else 'search/%s.json' % k
+
+
 def _safe(s):
     return ''.join(c if c.isalnum() else '_' for c in str(s))[:40]
 
 
 def _http(u):
     if u.startswith('file://') or os.path.isabs(u):
-        path = u[7:] if u.startswith('file://') else u
+        path = (u[7:] if u.startswith('file://') else u).split('?')[0]
         with open(path, 'rb') as f:
             return f.read()
     from urllib.request import Request, urlopen
-    with urlopen(Request(u, headers=UA), timeout=15) as r:
-        return r.read()
+    h = dict(UA)
+    h['Accept-Encoding'] = 'gzip'   # 9.4.3: Pages gzips json / bin; 3-4x less to download
+    with urlopen(Request(u, headers=h), timeout=15) as r:
+        data = r.read()
+        if (r.headers.get('Content-Encoding') or '').lower() == 'gzip':
+            import gzip
+            data = gzip.decompress(data)
+        return data
 
 
 # ------------------------------------------------------------------ details fallback (keyless; 1.5)

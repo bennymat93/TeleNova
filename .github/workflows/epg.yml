@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: epg
+  group: pages-data       # shared with catalog.yml: the two never push at the same time
   cancel-in-progress: false
 jobs:
   epg:

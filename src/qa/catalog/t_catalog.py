@@ -181,6 +181,47 @@ class T(unittest.TestCase):
         self.assertEqual(out['movie'], 2)
         self.assertEqual(set(out), {'date', 'adultExcluded', 'movie', 'tv', 'person', 'collection', 'network', 'company', 'keyword'})
 
+    def test_site_mode(self):
+        """9.4.3: catalog/v1 layout - nested search, hashes, frozen order, only changed files rewritten"""
+        wd, tvm, anime, ia, tmdb = build.fixture_inputs()
+        titles, _ = merge.merge(wd, tvm, anime, ia)
+        out = os.path.join(self.tmp, 'site')
+        m1, _ = pack.pack(titles, out, BT, tmdb, {}, {}, None, part_size=300, site=True, order='2026-12-01', append_from=len(titles))
+        self.assertEqual(m1['search']['nest'], 1)
+        self.assertEqual(m1['order'], '2026-12-01')
+        self.assertEqual(len(m1['files']), m1['parts'] * 6)
+        for rel, h in m1['files'].items():
+            self.assertEqual(pack.fhash(os.path.join(out, *rel.split('/'))), h)
+        sfiles = [os.path.relpath(os.path.join(r, f), out).replace(os.sep, '/') for r, _, fs in os.walk(os.path.join(out, 'search')) for f in fs]
+        self.assertTrue(sfiles)
+        for rel in sfiles:
+            self.assertRegex(rel, r'^search/[0-9a-f]{4}/[0-9a-f]{4}/([0-9a-f]{4}|_)\.json$')
+        # same input again: nothing but the manifest's build time changes
+        m2, _ = pack.pack(titles, out, '2026-12-02T00:00:00Z', tmdb, {}, {}, None, part_size=300, site=True, order='2026-12-01')
+        self.assertEqual(m2['_report']['changed'], 1)
+        self.assertEqual(m2['_report']['removed'], 0)
+        # a new title and a vanished one: the order stays, the new title is appended
+        keys, old = pack.prev_order(out)
+        self.assertEqual(keys, [t['key'] for t in titles])
+        gone = titles[5]['key']
+        new = dict(titles[0], key='wQ123456789', pop=999.0)
+        later = [new] + [t for t in titles if t['key'] != gone]
+        fz, start = pack.freeze(later, keys)
+        self.assertEqual((start, len(fz)), (len(titles), len(titles)))
+        self.assertEqual(fz[5]['key'], 'wQ123456789')          # the new title takes the vanished row
+        self.assertEqual([t['key'] for t in fz[:5]] + [t['key'] for t in fz[6:]], keys[:5] + keys[6:])
+        fz2, s2 = pack.freeze([t for t in titles if t['key'] != gone], keys)   # nothing new: the last row moves up
+        self.assertEqual((len(fz2), s2, fz2[5]['key']), (len(titles) - 1, len(titles) - 1, keys[-1]))
+        m3, _ = pack.pack(fz, out, BT, tmdb, {}, {}, None, part_size=300, site=True, order=old['order'], append_from=start)
+        self.assertLess(m3['_report']['changed'], sum(len(f) for _, _, f in os.walk(out)) // 2)
+        self.assertEqual(m3['appendFrom'], start)
+        # keep: a file the build does not write survives
+        with open(os.path.join(out, 'size.json'), 'w') as f:
+            f.write('{}')
+        pack.pack(fz, out, BT, tmdb, {}, None, None, part_size=300, site=True, keep=('size.json', 'state/tvmaze_eps.json'))
+        self.assertTrue(os.path.exists(os.path.join(out, 'size.json')))
+        self.assertTrue(os.path.exists(os.path.join(out, 'state', 'tvmaze_eps.json')))
+
     def test_py38_syntax(self):
         import ast
         for f in os.listdir(TOOLS):

@@ -1,0 +1,91 @@
+# TeleNova open catalogue (9.4.3): builds catalog/v1/ of this repo (served by Pages at /TeleNova/catalog/v1/).
+# Open sources only (Wikidata, TVmaze, anime-offline-database, Internet Archive, TMDB public export COUNTS - no key).
+# No secrets are used: only the repository's own GITHUB_TOKEN to commit the changed files.
+# Size-aware: the title order stays frozen between quarterly re-ranks, only files whose bytes changed are committed,
+# and the push is refused when one commit would add too much to the repository or the site would pass 900 MB.
+name: catalog
+on:
+  schedule:
+    - cron: '30 9 * * *'   # daily light run (after TMDB's exports, ~08:00 UTC)
+    - cron: '0 3 * * 0'    # weekly full run (a re-rank on the first Sunday of Jan / Apr / Jul / Oct)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'light | full | rerank'
+        default: light
+permissions:
+  contents: write
+concurrency:
+  group: pages-data        # shared with epg.yml: the two never push at the same time
+  cancel-in-progress: false
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src/tools/catalog
+            catalog
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'   # the builder is Python 3.8 compatible
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: catalog-cache-${{ github.run_id }}
+          restore-keys: catalog-cache-
+      - name: Pick the mode
+        id: mode
+        run: |
+          M="${{ github.event.inputs.mode }}"
+          if [ -z "$M" ]; then
+            if [ "${{ github.event.schedule }}" = "0 3 * * 0" ]; then
+              M=full
+              D=$(date -u +%d); MO=$(date -u +%m)
+              if [ "$D" -le 7 ] && { [ "$MO" = 01 ] || [ "$MO" = 04 ] || [ "$MO" = 07 ] || [ "$MO" = 10 ]; }; then M=rerank; fi
+            else
+              M=light
+            fi
+          fi
+          if [ "$M" = light ] && [ ! -f .cache/wd_all.json ]; then echo "no cache yet - full run instead"; M=full; fi
+          echo "mode=$M" >> "$GITHUB_OUTPUT"
+      - name: Build catalog/v1
+        run: |
+          M="${{ steps.mode.outputs.mode }}"
+          case "$M" in
+            light)  python src/tools/catalog/build.py --light --site --no-state --out catalog/v1 --cache .cache ;;
+            full)   python src/tools/catalog/build.py --full  --site --out catalog/v1 --cache .cache ;;
+            rerank) python src/tools/catalog/build.py --full  --site --rerank --out catalog/v1 --cache .cache ;;
+            *) echo "unknown mode $M"; exit 1 ;;
+          esac
+      - name: Commit the changed files
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          git config user.name "telenova-catalog"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python - <<'PY'
+          import json, os
+          r = json.load(open('.cache/last_report.json'))
+          r['mode'] = os.environ['MODE']
+          json.dump(r, open('catalog/v1/size.json', 'w'), sort_keys=True, separators=(',', ':'))
+          PY
+          git add -A catalog
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          T=$(python -c "import json;print(json.load(open('catalog/v1/manifest.json'))['total'])")
+          K=$(git diff --cached --name-only | wc -l)
+          ADD=$(git diff --cached --name-only -z | xargs -0 -r git ls-files -s -z 2>/dev/null | tr '\0' '\n' | awk '{print $2}' | git cat-file --batch-check='%(objectsize:disk)' | awk '{s+=$1} END {print int(s/1024)}')
+          LIMIT=25600; [ "$MODE" = rerank ] && LIMIT=122880
+          SITE=$(du -sk catalog | cut -f1)
+          echo "### catalog $MODE: $T titles, $K files changed, +${ADD} KB (catalog/ $((SITE/1024)) MB)" >> "$GITHUB_STEP_SUMMARY"
+          cat catalog/v1/size.json >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ADD" -gt "$LIMIT" ]; then echo "refused: this commit adds ${ADD} KB > ${LIMIT} KB"; exit 1; fi
+          if [ "$SITE" -gt 460800 ]; then echo "refused: catalog/ ${SITE} KB > 450 MB (site budget 900 MB)"; exit 1; fi
+          git commit -q -m "Catalog: $MODE $(date -u +%F) - $T titles, $K files changed, +${ADD}KB"
+          for i in 1 2 3; do
+            git pull --rebase -q origin gh-pages && git push origin HEAD:gh-pages && exit 0
+            echo "push failed, retry $i"; sleep $((i * 20))
+          done
+          exit 1

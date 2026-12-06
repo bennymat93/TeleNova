@@ -5,6 +5,10 @@
   python build.py --light  --out dist/v1 --cache .cache        daily: TMDB counts + TVmaze updates/episodes, reuse the rest
   python build.py --sample --out dist/v1 --cache .cache        one year of Wikidata + 2 TVmaze pages + small slices (live)
   python build.py --fixture --out <dir>                        offline synthetic fixture for tests (no network)
+
+9.4.3: the live catalogue sits in the TeleNova repo itself (catalog/v1, GitHub Pages). With --site the build keeps the
+title order already published (new titles at the end; --rerank re-ranks everything) and rewrites only changed files:
+  python build.py --light --site --out catalog/v1 --cache .cache
 """
 import argparse
 import datetime
@@ -25,7 +29,7 @@ import wikidata  # noqa: E402
 from util import dump, load, log, get_json  # noqa: E402
 
 SITE = os.path.join(HERE, 'site')
-LIVE = 'https://bennymat93.github.io/TeleNova-catalog/v1/'
+LIVE = 'https://bennymat93.github.io/TeleNova/catalog/v1/'
 
 
 def _now():
@@ -92,6 +96,9 @@ def main(argv=None):
     ap.add_argument('--eps-budget', type=int, default=20000)
     ap.add_argument('--part-size', type=int, default=pack.PART)
     ap.add_argument('--no-tmdb', action='store_true')
+    ap.add_argument('--site', action='store_true', help='9.4.3: catalog/v1 layout - frozen order, hashes, changed files only')
+    ap.add_argument('--rerank', action='store_true', help='with --site: re-rank every title (rewrites nearly every file)')
+    ap.add_argument('--no-state', action='store_true', help='with --site: keep the committed state/ snapshot as it is')
     ap.add_argument('--wd-minutes', type=float, default=240, help='Wikidata time budget; unfinished ranges wait for the next run')
     a = ap.parse_args(argv)
     build = a.build_time or _now()
@@ -141,6 +148,21 @@ def main(argv=None):
     titles, st = merge.merge(wd, tvm, anime, ia)
     srcs = {'wikidata': _src(day, len(set(r['q'] for r in wd)), 'CC0-1.0'), 'tvmaze': _src(day, len(tvm), 'CC-BY-SA-4.0'),
             'animedb': _src(day, len(anime), 'ODbL-1.0'), 'archive': _src(day, len(ia), 'per-item')}
+    if a.site:
+        keys, old = ([], None) if a.rerank else pack.prev_order(a.out)
+        if keys:
+            titles, start = pack.freeze(titles, keys)
+            order, ps = old.get('order') or day, old.get('partSize') or a.part_size
+        else:
+            start, order, ps = len(titles), day, a.part_size
+        man, size = pack.pack(titles, a.out, build, tmdb, srcs, None if a.no_state else eps, SITE, part_size=ps, site=True,
+                              order=order, append_from=start, keep=('state/tvmaze_eps.json', 'size.json'))
+        log('site: %s' % man.get('_report'))
+        rep = man.pop('_report', None)
+        if rep:
+            dump(rep, os.path.join(a.cache, 'last_report.json'))
+        log('built %d titles in %.0f s, %.1f MB, dropped %s' % (man['total'], time.time() - t0, size / 1048576.0, st))
+        return man
     man, size = pack.pack(titles, a.out, build, tmdb, srcs, eps, SITE, part_size=a.part_size)
     log('built %d titles (%s) in %.0f s, %.1f MB, dropped %s' % (man['total'], man['counts']['open'], time.time() - t0, size / 1048576.0, st))
     return man

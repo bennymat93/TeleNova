@@ -183,7 +183,7 @@ Every API below exists on any page (a plain pass-through when its file is missin
 |---|---|---|---|---|
 | `aisearch` | `aisearch.js` (+ `searchui.js`, `imgnorm.js`, loaded by it) | `find` | `service` | `self.TNFind` / `TNFindUI` / `TNImg`; `mount(form, {box})` wraps a search box's `onsubmit` (top bar in app.js, yt / radio / topics / srcedit / telegram / hub / catalog boxes). `#smode` in index.html is the static picker button. |
 | `mysources` | `mysources.js` | `mysources` | `search`, `service` | providers `mysrc` (search + service, `content`) and `mysources` (`settingsPanel`, `openAdd`); Settings tab `sources`. The single place to add / check / remove a source; srcedit links to `#/settings/sources`. |
-| `metaindex` | `metaindex.js` | `browse` | `search` | 9.4 open catalogue client (TeleNova-catalog/v1, SCHEMA.md); exact counts, facets, he/en/ru search shared with Python (norm_vectors.json); search provider for hub. |
+| `metaindex` | `metaindex.js` | `browse` | `search` | 9.4 open catalogue client (TeleNova/catalog/v1, SCHEMA.md); exact counts, facets, he/en/ru search shared with Python (norm_vectors.json); search provider for hub. |
 | `stats` | `stats.js` | - | 9.4 System stats: manifest counts + live device counts, category windows, credits (TMDB notice). Settings tab `stats`. |
 | (shell) | `safe.js` | - | - | `self.TNSafe`, loaded right after version.js (sw.js SHELL). app.js: `SAFE` safe mode (no sw / preloads / TG.resume), `TNSafe.boundary` around every page render, `booted()` 8 s after start, idle `repairStorage()`. |
 

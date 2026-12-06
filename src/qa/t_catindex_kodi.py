@@ -276,6 +276,19 @@ check('catalog' in BH.TOPICS and all('catalog' in BH.BUILTIN[l] for l in ('he', 
 dfl = io.open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
 check('if _cat_on():' in dfl, 'main menu hides the catalogue when the master switch is off')
 
+# --- 9.4.3: nested search paths, part hashes in the URL and the cache
+check(CI.search_path(u'05d405de05d8', {'search': {'nest': 1}}) == 'search/05d4/05de/05d8.json', 'nested search path')
+check(CI.search_path(u'00610062_', {'search': {'nest': 1}}) == 'search/0061/0062/_.json', 'nested search path, 2 chars')
+check(CI.search_path(u'00610062_', {}) == 'search/00610062_.json', 'flat search path without nest')
+check(CI.DEFAULT_BASE == 'https://bennymat93.github.io/TeleNova/catalog/v1/', 'default base inside the TeleNova site')
+seen = []
+hx = CI.Index('http://x/', tempfile.mkdtemp(), fetch=lambda u: seen.append(u) or b'[]')
+hx._man = {'schema': 1, 'build': 'b1', 'order': '2026-12-01', 'files': {'ids/p000.json': 'abc123'}, 'search': {'nest': 1}}
+hx._get('ids/p000.json')
+hx._get('ids/p000.json')
+hx._get('search/0061/0062/_.json')
+check(seen == ['http://x/ids/p000.json?h=abc123', 'http://x/search/0061/0062/_.json?o=2026_12_01'], 'hash / order in URLs, hashed part cached on disk: %r' % seen)
+
 # --- wiring + syntax
 dflt = io.open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
 for a in ('cat_root', 'cat_facet', 'cat_list', 'cat_search', 'cat_item', 'stats', 'stats_credits'):

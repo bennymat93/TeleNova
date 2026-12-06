@@ -1,5 +1,5 @@
 'use strict';
-// V9.4 (9.4.0): the open metadata index (TeleNova-catalog/v1, schema in src/tools/catalog/SCHEMA.md) - browse, search,
+// V9.4 (9.4.0): the open metadata index (TeleNova/catalog/v1, schema in src/tools/catalog/SCHEMA.md) - browse, search,
 // exact counts and a keyless detail sheet over ~500k open titles (Wikidata CC0, TVmaze CC BY-SA, anime-offline-database
 // ODbL, Internet Archive). The index holds NO TMDB content (TMDB terms: no shared cached data sets); with the viewer's own
 // TMDB key the cards are upgraded live (poster + localised name) and #/browse can walk all of TMDB /discover instead.
@@ -7,7 +7,7 @@
 // Provider 'metaindex' (kinds ['search']): manifest(), part(p), cursor(filter), filter(filter) (async iterator), search(q),
 // count(filter), details(row), imgUrl(row), norm(s), base(). Pure helpers are require()-able in node (tests).
 (function (G) {
-  const BASE = 'https://bennymat93.github.io/TeleNova-catalog/v1/';
+  const BASE = 'https://bennymat93.github.io/TeleNova/catalog/v1/';   // 9.4.3: inside the TeleNova site (cat_base overrides)
   const REC = 16;
   const TYPES = {m: 1, movie: 1, s: 2, tv: 2, series: 2, a: 3, anime: 3, p: 4, pd: 4};
   const FINAL = {'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ'};
@@ -110,6 +110,12 @@
     }
   }
   // sorted ascending rank lists -> intersection
+  // search file path: flat search/<key>.json, or (manifest.search.nest) search/<c1>/<c2>/<c3 or _>.json + ?o=<order>
+  function searchPath(k, man) {
+    const s = (man && man.search) || {};
+    const rel = s.nest ? 'search/' + k.slice(0, 4) + '/' + k.slice(4, 8) + '/' + (k.slice(8) || '_') + '.json' : 'search/' + k + '.json';
+    return rel + (man && man.order ? '?o=' + encodeURIComponent(man.order) : '');
+  }
   function intersect(lists) {
     if (!lists.length) return [];
     lists = lists.slice().sort((a, b) => a.length - b.length);
@@ -132,8 +138,10 @@
       return manP;
     }
     function once(map, k, mk) { if (!map.has(k)) { const p = mk(); map.set(k, p); p.catch(() => map.delete(k)); } return map.get(k); }
-    const core = (p) => once(partP, p, () => Promise.all([io.bin(url('core/' + pad(p) + '.bin')), io.json(url('ids/' + pad(p) + '.json'))]).then(([b, ids]) => ({b, ids})));
-    const names = (lang, p) => once(nameP, lang + p, () => io.json(url('names/' + lang + '/' + pad(p) + '.json')).catch(() => []));
+    // 9.4.3: part URLs carry the file hash from manifest.files (a cached URL never mixes two orders); none = plain URL
+    const purl = (m, rel) => url(rel) + (m && m.files && m.files[rel] ? '?h=' + m.files[rel] : '');
+    const core = (p) => once(partP, p, () => manifest().then((m) => Promise.all([io.bin(purl(m, 'core/' + pad(p) + '.bin')), io.json(purl(m, 'ids/' + pad(p) + '.json'))])).then(([b, ids]) => ({b, ids})));
+    const names = (lang, p) => once(nameP, lang + p, () => manifest().then((m) => io.json(purl(m, 'names/' + lang + '/' + pad(p) + '.json'))).catch(() => []));
     async function part(p, lang) {
       const langs = [lang || 'en', 'en', 'o', 'he', 'ru'].filter((x, i, a) => a.indexOf(x) === i);
       const [c, ...ns] = await Promise.all([core(p)].concat(langs.map((l) => names(l, p))));
@@ -192,7 +200,7 @@
       const cap = (man.search && man.search.cap) || 3000;
       const lists = await Promise.all(toks.map(async (tk) => {
         const k = keyOf(tk);
-        const d = await once(searchP, k, () => io.json(url('search/' + k + '.json')).catch(() => ({t: [], r: []})));
+        const d = await once(searchP, k, () => io.json(url(searchPath(k, man))).catch(() => ({t: [], r: []})));
         const two = Array.from(tk).length === 2, set = new Set();
         (d.t || []).forEach((t, i) => { if (two ? t === tk : t.indexOf(tk) === 0) (d.r[i] || []).forEach((r) => set.add(r)); });
         return Array.from(set).sort((a, b) => a - b).slice(0, cap);
@@ -240,7 +248,7 @@
     go();
     return stop;
   }
-  const pure = {BASE, REC, TYPES, OPEN_PARTS, GC_PARTS, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad, srcsOf, activeParts, allowIds, autoMore};
+  const pure = {BASE, REC, searchPath, TYPES, OPEN_PARTS, GC_PARTS, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad, srcsOf, activeParts, allowIds, autoMore};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   const TN = G.TN;

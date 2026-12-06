@@ -1,6 +1,6 @@
 # Licences and credits
 
-The derived index (`v1/`) is offered under the **Open Database License (ODbL) 1.0** for the parts derived from
+The derived index (`catalog/v1/` of the TeleNova site) is offered under the **Open Database License (ODbL) 1.0** for the parts derived from
 anime-offline-database, under **CC BY-SA 4.0** for the parts derived from TVmaze, and **CC0 1.0** for the parts derived
 from Wikidata. Share-alike applies to redistributed derivatives of the ODbL / CC BY-SA parts.
 

@@ -10,7 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA = 'open-catalog-builder/1.0 (+https://github.com/bennymat93/TeleNova-catalog)'
+UA = 'open-catalog-builder/1.0 (+https://github.com/bennymat93/TeleNova)'
 _FINALS = {u'ך': u'כ', u'ם': u'מ', u'ן': u'נ', u'ף': u'פ', u'ץ': u'צ'}
 
 
