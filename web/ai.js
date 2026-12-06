@@ -615,7 +615,8 @@
     let r = role;
     if (bs === 'fast' && (r === 'quality' || r === 'polish' || r === 'check')) r = r === 'polish' ? '' : 'draft';   // 80%: no polish
     if (!r) return [];
-    const g = has('gemini') ? gemFor(r).filter((m) => !AI.parked(m)).map((model) => ({provider: 'gemini', model})) : [];
+    // 9.4.2: an 'invalid' park comes from a translation answer: it does not stop the model from hearing
+    const g = has('gemini') ? gemFor(r).filter((m) => { const pk = AI.parked(m); return !pk || (r === 'ear' && pk === 'invalid'); }).map((model) => ({provider: 'gemini', model})) : [];
     const c = has('claude') && bs !== 'free' && CL[r] ? CL[r].filter((x) => !AI.parked(x[0])).map((x) => ({provider: 'claude', model: x[0], effort: x[1], thinking: x[2] || undefined})) : [];
     const score = (x) => (prefer ? Number(prefer(x.provider, x.model)) || 0 : 0);
     const sortIn = (list) => list.map((x, i) => [x, i]).sort((a, b) => (score(b[0]) - score(a[0])) || (a[1] - b[1])).map((x) => x[0]);
@@ -812,7 +813,13 @@
     o = o || {};
     if (!PROMPTS) await AI.loadPrompts();
     const cands = AI.route('ear');
-    if (!cands.length) throw aiErr('gemini', AI.keys().gemini ? 'quota_all' : 'noear', 'Gemini: no model can hear now');
+    if (!cands.length) {
+      const er = aiErr('gemini', AI.keys().gemini ? 'quota_all' : 'noear', AI.keys().gemini ? 'Gemini: every model is rate-limited for a moment' : 'Gemini: no Gemini key (hearing needs one)');
+      // 9.4.2: when the parks end, so the engine retries then instead of giving up for the playback
+      const left = Object.keys(park).map((m) => park[m].until - Date.now()).filter((x) => x > 0 && isFinite(x));
+      er.wait = left.length ? Math.min.apply(null, left) : 60000;
+      throw er;
+    }
     const prompt = P('ear').replace('{title}', o.title ? ' titled "' + String(o.title).slice(0, 80) + '"' : '') +
       (o.combined ? '\n' + P('ear_translate').replace(/\{lang\}/g, LANG_NAME[o.lang] || o.lang || 'Hebrew') : '') +
       (o.prev && o.prev.length ? '\nThe previous lines, for names and terms (do not repeat them):\n' + o.prev.map((x) => '- ' + String(x).slice(0, 140)).join('\n') : '');

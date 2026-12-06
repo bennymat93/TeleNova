@@ -1919,7 +1919,7 @@
           return op && op.url ? Object.assign(srcOf(x), {url: op.url, p2p: true, close: typeof op.close === 'function' ? op.close : null}) : {bad: 'p2p_' + ((op && op.why) || 'engine_error')};
         }
         if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
-          const v = await Rv.resolve(x).catch(() => null);
+          const v = await Rv.resolve(x, {timeout: 8000}).catch(() => null);   // 9.4.2: bounded, like a Telegram part
           if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
           if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
           // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
@@ -1995,7 +1995,8 @@
     // not-cached verdict moves on with its reason; temp / unknown keep the add-on url with the current token
     const Rv = G.TNRdv;
     if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
-      const v = await Promise.race([Rv.resolve(r).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
+      // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
+      const v = await Rv.resolve(r, {timeout: 6000}).catch(() => null);
       if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
         failRow(r, 'rd_' + v.v);
         if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);
@@ -2407,7 +2408,7 @@
     ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
     const rdvAsked = new Set();
-    let rdvRedraw = 0, rdvCleanHooked = false, rdvPreCtl = null, rdvPreIv = 0;
+    let rdvRedraw = 0, rdvCleanHooked = false, rdvPreCtl = null, rdvPreIv = 0, rdvFreshIv = 0;
     const rdvTitle = String((q && (q.imdb || q.title || q.q)) || '') + (q && q.season != null ? ':' + q.season + ':' + q.episode : '');
     // 7.2 (4יב): torrent rows get a P2P state (pending with its reason; checked only after this device's enable, the
     // one-time notice and the VPN rule - every check contacts the swarm); a redraw shows the verdicts
@@ -2441,6 +2442,8 @@
           } else if (st.state === 'verified') { row.rdOk = true; if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300); }
         };
         Rv.verify(rows, {signal: ctl.signal, onVerdict: onV}).catch(() => null);
+        // 9.4.2: keep the direct links of the top verified RD rows fresh while the sheet is open (unrestrict only)
+        if (Rv.keepFresh && !rdvFreshIv) rdvFreshIv = setInterval(() => { if (!alive()) { clearInterval(rdvFreshIv); rdvFreshIv = 0; return; } Rv.keepFresh(rows, 2).catch(() => null); }, 5 * 60000);
         // 7.1.1 (owner decision 03/12): the top 3 RD rows of this title are pre-checked (addMagnet -> info -> delete,
         // never selectFiles, ~1 request/s); the sheet closing deletes whatever is still held, without the signal
         if (Rv.pre) {

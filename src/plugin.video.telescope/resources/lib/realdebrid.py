@@ -177,7 +177,8 @@ class RealDebrid(object):
         if not self.token:
             raise RDError('not_logged_in')
         try:
-            r = self.http.request(method, API + path, data=data, timeout=self.timeout,
+            # 9.4.2: one RD API call gets API_S (a hung call no longer holds the next-link move for 12 s)
+            r = self.http.request(method, API + path, data=data, timeout=min(self.timeout, self.API_S),
                                   headers={'Authorization': 'Bearer ' + self.token})
         except requests.RequestException as exc:
             raise RDError('network: %s' % exc)
@@ -654,7 +655,9 @@ class RealDebrid(object):
     # 6.7.5 (D6): a link that was resolved a moment ago is not resolved again - pressing the same row twice, or a
     # hub that lists and then plays, cost a full round of requests each time. Kept in memory only, 5 minutes.
     RESOLVED_TTL, RESOLVED_MAX = 300, 64
-    POLL = (0.3, 0.3, 0.3, 0.3, 0.5)        # seconds between two looks at a torrent; the last one repeats
+    API_S = 5.0
+    NOT_CACHED_S = 1.5                       # 9.4.2: queued/downloading this long after selectFiles = not cached
+    POLL = (0.15, 0.15, 0.2, 0.3, 0.5)        # seconds between two looks at a torrent; the last one repeats
 
     def _resolved_key(self, cand, want):
         key = self.link_key(cand)
@@ -791,6 +794,7 @@ class RealDebrid(object):
                 if not chosen:
                     raise RDError('no video in torrent')
                 self.api('POST', '/torrents/selectFiles/%s' % tid, {'files': str(chosen[0])})
+                sel_t = time.time()
                 end = time.time() + wait
                 n = 0
                 while True:
@@ -798,6 +802,10 @@ class RealDebrid(object):
                     if info.get('status') == 'downloaded' and info.get('links'):
                         return self.unrestrict(info['links'][0])
                     if info.get('status') in ('error', 'magnet_error', 'virus', 'dead') or time.time() > end:
+                        raise RDError('not cached at Real-Debrid')
+                    # 9.4.2: a cached torrent turns 'downloaded' at once; queued/downloading means a real download -
+                    # fail fast so the next link starts (the torrent is deleted below), as Telegram parts do
+                    if info.get('status') in ('queued', 'downloading', 'compressing', 'uploading') and                             time.time() > sel_t + self.NOT_CACHED_S:
                         raise RDError('not cached at Real-Debrid')
                     self._pause(n)                # 6.7.5: a cached torrent is ready within a second - 0.3 s (was 0.7)
                     n += 1

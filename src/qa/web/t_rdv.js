@@ -193,5 +193,54 @@ function fakeRd(o) {
   for (let i = 0; i < 60; i++) many.push(f.eng.check({url: tio((1000 + i).toString(16).padStart(40, '0'), 0)}));
   await Promise.all(many);
   ok(f.log.length <= 120, 'at most 120 RD calls in a minute (' + f.log.length + ')');
+  // 9.4.2: a click carries the signal on every call after the add (abandon = stop); the delete never does
+  {
+    f = fakeRd({plan: {[H2]: {final: 'downloading'}}});
+    const c0 = f.clock();
+    r = await f.eng.resolve({url: tio(H2, 0)});
+    eq(r.v, 'notcached', '9.4.2 uncached click: notcached');
+    ok(f.log.filter((l) => /info|selectFiles/.test(l)).every((l) => / \+sig$/.test(l)), '9.4.2 info / selectFiles carry the click signal');
+    ok(f.log.some((l) => l === 'DELETE /torrents/delete/T1'), '9.4.2 cleanup delete without a signal');
+    ok(f.clock() - c0 <= 2500, '9.4.2 uncached verdict within ~2 s of RD time (' + (f.clock() - c0) + ' ms)');
+    f = fakeRd();
+    const c1 = f.clock();
+    r = await f.eng.resolve({url: tio(H1, 0)});
+    ok(r.play && !r.fallback, '9.4.2 cached click plays');
+    ok(f.clock() - c1 < 600, '9.4.2 cached click: no fixed sleeps (' + (f.clock() - c1) + ' ms at 50 ms/call)');
+  }
+  // 9.4.2: a hung RD call: resolve answers by its budget, aborts the check, and the added torrent is deleted
+  {
+    let hang = null;
+    const gate = new Promise((ok2) => { hang = ok2; });
+    f = fakeRd();
+    const api0 = f.eng;
+    const store = {}, log = [];
+    let added = 0, deleted = 0;
+    const eng = V.create({now: Date.now, sleep: (ms) => new Promise((ok2) => setTimeout(ok2, Math.min(ms, 5))), load: (k, d) => store[k] || d, save: (k, v) => { store[k] = v; },
+      api: (path, o) => {
+        log.push(path);
+        if (path.indexOf('/torrents?') === 0) return Promise.resolve([]);
+        if (path === '/torrents/addMagnet') { added++; return Promise.resolve({id: 'X1'}); }
+        if (path.indexOf('/torrents/delete/') === 0) { deleted++; return Promise.resolve({}); }
+        return new Promise((ok2, no) => { if (o.signal) o.signal.addEventListener('abort', () => no({status: 0})); gate.then(() => ok2({status: 'downloaded'})); });
+      }, token: () => TOK2});
+    const t0 = Date.now();
+    r = await eng.resolve({url: tio(H3, 0)}, {timeout: 200});
+    ok(Date.now() - t0 < 1500, '9.4.2 hung RD call: answered by the budget (' + (Date.now() - t0) + ' ms)');
+    ok(r.fallback, '9.4.2 hung RD call: falls back');
+    eq([added, deleted], [1, 1], '9.4.2 the torrent our check added is deleted BEFORE the fallback is returned');
+    hang(); void api0;
+  }
+  // 9.4.2: keepFresh renews an aged verified link with unrestrict only (no add, no select)
+  {
+    f = fakeRd();
+    await f.eng.check({url: tio(H1, 0)}, {wantUrl: true});
+    f.tick(16 * 60e3);
+    const n0 = f.log.length;
+    const fr = await f.eng.keepFresh([{url: tio(H1, 0)}], 2);
+    eq(fr.length, 1, '9.4.2 keepFresh renewed one link');
+    ok(f.log.slice(n0).every((l) => /unrestrict/.test(l)), '9.4.2 keepFresh only unrestricts');
+    ok(await f.eng.warm(), '9.4.2 warm loads the account list');
+  }
   console.log('t_rdv OK (' + n + ' checks)');
 })().catch((e) => { console.error('FAIL t_rdv:', e && e.stack || e); process.exit(1); });

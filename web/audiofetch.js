@@ -220,7 +220,23 @@
   async function getBuf(url, o) {
     const r = await (o.fetch || G.fetch)(url, {credentials: 'omit', signal: o.signal, headers: o.range ? {Range: 'bytes=' + o.range[0] + '-' + o.range[1]} : undefined});
     if (!r.ok && r.status !== 206) throw Object.assign(new Error('http ' + r.status), {status: r.status});
-    return {buf: new Uint8Array(await r.arrayBuffer()), r};
+    let buf = new Uint8Array(await r.arrayBuffer());
+    // 9.4.2: a hop that caps its answers (Telegram SW 2 MB, PC /range 2 MB, relay 4 MB) returns a short 206: keep
+    // reading the rest of the range so the reader never works on a window with holes
+    if (o.range && r.status === 206 && buf.length) {
+      const want = o.range[1] - o.range[0] + 1, parts = [buf];
+      let got = buf.length;
+      for (let i = 0; got < want && i < 64; i++) {
+        if (o.signal && o.signal.aborted) break;
+        const r2 = await (o.fetch || G.fetch)(url, {credentials: 'omit', signal: o.signal, headers: {Range: 'bytes=' + (o.range[0] + got) + '-' + o.range[1]}});
+        if (r2.status !== 206) break;
+        const b2 = new Uint8Array(await r2.arrayBuffer());
+        if (!b2.length) break;
+        parts.push(b2); got += b2.length;
+      }
+      if (parts.length > 1) buf = concat(parts);
+    }
+    return {buf, r};
   }
   async function hlsReader(ctx, deps) {
     const f = deps.fetch || G.fetch;
@@ -390,7 +406,7 @@
     let moovBytes = null;
     let p = 0;
     for (;;) {
-      if (p + 16 > d0.length && p >= d0.length) break;
+      if ((total && p >= total) || p > 1e12) break;
       let size, type;
       if (p + 16 <= d0.length) { size = u32(d0, p); type = typ(d0, p + 4); if (size === 1) size = u32(d0, p + 8) * 4294967296 + u32(d0, p + 12); }
       else {
@@ -718,7 +734,7 @@
   // one request at a time per lane ('rd' is page-wide: never two parallel requests to a debrid host)
   const lanes = {};
   const serial = (lane, fn) => { const p = (lanes[lane] || Promise.resolve()).then(fn, fn); lanes[lane] = p.then(() => null, () => null); return p; };
-  const spent = {};
+  const spent = {}, sizes = {};   // 9.4.2: bytes used and file size per title, kept between calls (cap before piece 1)
   // a fetch that splits any Range into pieces of at most o.max, read one after another on lane o.lane, counting the
   // bytes of o.key against o.cap (RD-safe mode). A request with no Range asks the first piece only.
   function chunked(f, o) {
@@ -726,9 +742,10 @@
       const rg = rangeOf(init) || [0, o.max - 1];
       const a = rg[0], b = rg[1] < 0 ? a + o.max - 1 : rg[1];
       const parts = [];
-      let total = 0;
-      for (let s = a; s <= b; s += o.max) {
-        const e = Math.min(b, s + o.max - 1);
+      let total = (o.cap && sizes[o.key]) || 0;
+      for (let s = a; s <= b;) {
+        if (total && s >= total) break;
+        const e = Math.min(b, s + o.max - 1, total ? total - 1 : Infinity);   // a known size: count only real bytes
         if (o.cap) {
           const cap = total ? Math.min(o.cap, Math.floor(total * RD.SHARE)) : o.cap;
           if ((spent[o.key] || 0) + (e - s + 1) > cap) throw Object.assign(new Error('rdcap'), {why: 'rdcap'});
@@ -738,8 +755,12 @@
         const buf = new Uint8Array(await r.arrayBuffer());
         if (o.cap) spent[o.key] = (spent[o.key] || 0) + buf.length;
         try { const cr = r.headers.get('content-range'); if (cr) total = Number(String(cr).split('/')[1]) || total; } catch (x) { /* no total */ }
+        if (o.cap && total) sizes[o.key] = total;
         parts.push(buf);
-        if (buf.length < e - s + 1 || (init && init.signal && init.signal.aborted)) break;
+        // 9.4.2: a short piece (the hop caps lower than o.max) continues from where it stopped instead of ending
+        if (!buf.length || (init && init.signal && init.signal.aborted)) break;
+        s += buf.length;
+        if (total && s >= total) break;
       }
       return mkResp(concat(parts), a, total);
     };
@@ -749,7 +770,8 @@
       if (!relayable(u)) throw Object.assign(new Error('norelay'), {why: 'norelay'});
       const ru = await relay(u);
       if (!ru) throw Object.assign(new Error('norelay'), {why: 'norelay'});
-      return f(ru, init);
+      // 9.4.2: the Worker answers only Range requests (416 otherwise): a playlist / head read asks the first 4 MB
+      return f(ru, rangeOf(init) ? init : withRange(init, 0, 4194303));
     };
   }
 
@@ -887,7 +909,7 @@
       const pc = await pcBase(ctx, deps);
       if (pc && pc.url) {
         tried.push('pc');
-        const r = await once(Object.assign({}, deps, {fetch: pcFetch(f, pc)}));
+        const r = await once(Object.assign({}, deps, {fetch: chunked(pcFetch(f, pc), {max: 2097152, lane: 'pc'})}));
         if (r.how !== 'none') return Object.assign(r, {via: 'pc'});
       }
       if (typeof deps.relay === 'function') {
@@ -899,7 +921,7 @@
       first.relay = 'debrid';
     } else if (relayable(src) && typeof deps.relay === 'function') {
       tried.push('relay');
-      const r = await once(Object.assign({}, deps, {fetch: relayFetch(f, deps.relay)}));
+      const r = await once(Object.assign({}, deps, {fetch: chunked(relayFetch(f, deps.relay), {max: 4194304, lane: 'relay'})}));
       if (r.how !== 'none') return Object.assign(r, {via: 'relay'});
       first.relay = r.why;
     }

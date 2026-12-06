@@ -129,7 +129,7 @@ def main():
                      # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
                      't_groups', 't_hubgroups',
                      # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end
-                     't_subengine', 't_audiofetch', 't_ai_anysource', 't_ai_ios', 't_airesolve', 't_preroll', 't_tmlib', 't_aikeys', 't_ai_e2e',
+                     't_subengine', 't_audiofetch', 't_ai_anysource', 't_ai_942', 't_ai_ios', 't_airesolve', 't_preroll', 't_tmlib', 't_aikeys', 't_ai_e2e',
                      # 7.1: start within 5 s, Transfer & Sync, Users owner lock, and the cross-impact checks between them
                      't_faststart', 't_scout', 't_transfer', 't_users_acl', 't_cross701',
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact

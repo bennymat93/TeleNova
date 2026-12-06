@@ -25,15 +25,15 @@
   if (G.TNSubEngine) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNSubEngine; return; }
 
   const TX = {
-    he: {asr: 'מתמלל דקות %a–%b…', tr: 'מתרגם דקות %a–%b…', ready: 'מוכן', lib: '%p% מהספרייה', noear: 'כל מפתחות Gemini מוצו - אין תמלול מהקול כרגע. כתוביות טקסט ממשיכות.',
+    he: {asr: 'מתמלל דקות %a–%b…', tr: 'מתרגם דקות %a–%b…', ready: 'מוכן', lib: '%p% מהספרייה', noear: 'תמלול מהקול דורש מפתח Gemini (מפתח Claude מתרגם טקסט בלבד). כתוביות טקסט ממשיכות.', rdcap: 'הגיעה מגבלת הקריאה מ-Real-Debrid לכותר הזה - תרגום מהקול נעצר (כתוביות טקסט ממשיכות אם יש).', earwait: 'Gemini עמוס כרגע (מגבלת קצב) - ננסה שוב בעוד דקה.',
       nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים', cannot: 'אי אפשר לקרוא את הקול של הסרטון הזה כאן. נסו באפליקציה.', embed: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.',
       offline: 'אין חיבור - ממשיך כשהחיבור יחזור', free: 'תרגום חינמי זמני - ישודרג כשהמכסה תחזור', hedge: 'איטי - נשלח גם למודל אחר', park: 'מודל הושבת לזמן קצר', invalid: 'תשובה פגומה - מתורגם מחדש',
       fast: 'הקדמה קטנה - עובר לשכבה המהירה', back: 'חוזר לאיכות', reattach: 'הכתוביות חוברו מחדש', restart: 'המנוע הופעל מחדש (העבודה נשמרה)', quota: 'מכסה - עובר למפתח/מודל הבא', online: 'החיבור חזר'},
-    en: {asr: 'Transcribing minutes %a–%b…', tr: 'Translating minutes %a–%b…', ready: 'Ready', lib: '%p% from the library', noear: 'Every Gemini key is used up - no hearing right now. Text subtitles go on.',
+    en: {asr: 'Transcribing minutes %a–%b…', tr: 'Translating minutes %a–%b…', ready: 'Ready', lib: '%p% from the library', noear: 'Hearing the sound needs a Gemini key (a Claude key translates text only). Text subtitles go on.', rdcap: 'The Real-Debrid reading limit for this title was reached - translating from the sound stopped (text subtitles go on if any).', earwait: 'Gemini is busy right now (rate limit) - retrying in a minute.',
       nokey: 'Needs a Gemini or Claude key: Accounts & services', cannot: 'The sound of this video cannot be read here. Try the app.', embed: 'In an embedded player only the video’s own captions can be translated.',
       offline: 'Offline - going on when the connection is back', free: 'Temporary free translation - upgraded when quota returns', hedge: 'Slow - also sent to another model', park: 'A model was parked for a while', invalid: 'A broken answer - translated again',
       fast: 'Small lead - fast tier', back: 'Back to quality', reattach: 'Subtitles re-attached', restart: 'Engine restarted (work kept)', quota: 'Quota - next key / model', online: 'Connection is back'},
-    ru: {asr: 'Расшифровка минут %a–%b…', tr: 'Перевод минут %a–%b…', ready: 'Готово', lib: '%p% из библиотеки', noear: 'Все ключи Gemini исчерпаны - распознавания звука сейчас нет. Текстовые субтитры работают.',
+    ru: {asr: 'Расшифровка минут %a–%b…', tr: 'Перевод минут %a–%b…', ready: 'Готово', lib: '%p% из библиотеки', noear: 'Для распознавания звука нужен ключ Gemini (ключ Claude переводит только текст). Текстовые субтитры работают.', rdcap: 'Достигнут лимит чтения из Real-Debrid для этого фильма - перевод по звуку остановлен (текстовые субтитры работают, если есть).', earwait: 'Gemini сейчас перегружен (лимит запросов) - повтор через минуту.',
       nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»', cannot: 'Звук этого видео здесь недоступен. Попробуйте приложение.', embed: 'Во встроенном плеере переводятся только субтитры самого видео.',
       offline: 'Нет связи - продолжу, когда она вернётся', free: 'Временный бесплатный перевод - улучшится, когда вернётся квота', hedge: 'Медленно - отправлено и другой модели', park: 'Модель временно отключена', invalid: 'Испорченный ответ - перевожу заново',
       fast: 'Мало запаса - быстрый режим', back: 'Снова качество', reattach: 'Субтитры подключены заново', restart: 'Движок перезапущен (работа сохранена)', quota: 'Квота - следующий ключ / модель', online: 'Связь вернулась'},
@@ -354,6 +354,9 @@
       for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || u.a > p + HORIZON)) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
     }
     function schedule(r, p, lead) {
+      // 9.4.2: a temporary 'every Gemini model parked' (quota_all) clears itself after the park; only a missing
+      // Gemini key ('noear') stays for the playback
+      if (r.noEar && r.noEarUntil && D.now() >= r.noEarUntil) { r.noEar = false; r.noEarUntil = 0; r.msg = ''; log(r, 'quota', 'retry', 'ear back'); }
       if (r.offline || (!r.reader && !r.text) || r.noEar && !r.text) return;
       const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
       // 7.0.2 (harmony 5): 0 governor slots (rebuffer, lead > 20 s) stay 0 - the next tick (250 ms) asks again
@@ -391,8 +394,18 @@
       const drop = () => { const i = r.units.indexOf(u); if (i >= 0) r.units.splice(i, 1); };
       if (e.code === 'aborted' || (e.name === 'AbortError')) { drop(); return; }
       if (e.code === 'noear' || e.code === 'quota_all') {
-        if (!r.noEar) { r.noEar = true; r.msg = tx('noear'); log(r, 'quota', 'noear', tx('noear')); }
+        if (!r.noEar) { r.noEar = true; r.msg = tx(e.code === 'quota_all' ? 'earwait' : 'noear'); log(r, 'quota', e.code, r.msg); }
+        r.noEarUntil = e.code === 'quota_all' ? D.now() + Math.max(15000, Math.min(120000, Number(e.wait) || 60000)) : 0;
         drop();
+        return;
+      }
+      // 9.4.2: the RD-safe byte limit of this title is final - no retry loop: the text path, or a clear message
+      if (e.why === 'rdcap' || e.code === 'rdcap') {
+        drop();
+        if (r.rdCap) return;
+        r.rdCap = true; r.noEar = true; r.noEarUntil = 0; r.msg = tx('rdcap');
+        log(r, 'source', 'rdcap', r.msg);
+        textInstead(r).then((ok) => { if (!ok && !r.stopped) { r.err = {code: 'rdcap', text: tx('rdcap'), act: 'app'}; emitState(r, true); } });
         return;
       }
       if (e.code === 'rate' || e.code === 'quota_day') aimd429(r);

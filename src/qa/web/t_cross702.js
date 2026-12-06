@@ -54,7 +54,7 @@ function fakeRd(o) {
     ok(/Rv\.sweep/.test(SRC), 'the verifier\'s own torrents are swept');
     ok(/const known = \(x\) => [^\n]*\(x\.status === 'cached' && !rdPending\(x\)\)/.test(SRC), '"known to play" needs an ok verdict for an RD row');
     ok(/resolve: async \(x\) => \{\s*\n\s*const Rv = G\.TNRdv;/.test(SRC), 'a chained RD row is resolved by TNRdv (verified RD url), not by preflight on /resolve');
-    ok(/Rv\.resolve\(r\)/.test(SRC) && /url = v\.play/.test(SRC), 'a click plays the url TNRdv.resolve returns');
+    ok(/Rv\.resolve\(r[,)]/.test(SRC) && /url = v\.play/.test(SRC), 'a click plays the url TNRdv.resolve returns');
     const SC = src('startctl.js');
     ok(/const eligible = \(r\) => r && r\.status !== 'rd'/.test(SC), 'the start controller never auto-starts a status rd row');
     // rdPending: the real function, with a fake TNRdv

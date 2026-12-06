@@ -160,6 +160,26 @@ function mkEngine(ai, af, extra) {
     ok(v.plays === 0 && v.pauses === 0, 'outage: the engine never paused or played');
     E.stop();
   }
+  // ---- 5b. 9.4.2: the RD-safe byte limit (why 'rdcap') is final: no retry loop, no 'server' error, text path or a clear message
+  for (const withText of [false, true]) {
+    cache.clear();
+    const ai = mkAI(), af = mkAF();
+    let reads = 0;
+    af.reader.read = async () => { reads++; throw Object.assign(new Error('rdcap'), {why: 'rdcap'}); };
+    const {E, clock} = mkEngine(ai, af);
+    const v = mkVideo();
+    const ctx = {video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't5b' + withText, hold: {maxMs: 15000}};
+    if (withText) ctx.textFallback = async () => [{start: 1, end: 3, text: 'Hello'}];
+    await E.start(ctx);
+    for (let i = 0; i < 70; i++) { clock.adv(250); E._tick(); await flush(); }
+    const s = E.state(), r0 = reads;
+    for (let i = 0; i < 40; i++) { clock.adv(1000); E._tick(); await flush(); }
+    ok(!(s.err && s.err.code === 'server'), 'rdcap' + (withText ? ' (text)' : '') + ': no "server" error');
+    ok(reads === r0 && reads <= 4, 'rdcap' + (withText ? ' (text)' : '') + ': no more reads after the limit (' + reads + ')');
+    if (withText) ok(v.textTracks[0].cues.length > 0, 'rdcap (text): the text path takes over');
+    else ok(s.err && s.err.code === 'rdcap' && /Real-Debrid/.test(s.err.text), 'rdcap: a clear Real-Debrid limit message');
+    E.stop();
+  }
   // ---- 6. watchdog: a due cue while playing on a hidden track -> re-shown, miss counted
   {
     cache.clear();

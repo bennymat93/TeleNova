@@ -31,7 +31,7 @@ ok(/play\(row, q, Object\.assign\(\{\}, ctx, \{auto: true\}\)\)/.test(S), 'auto-
 ok(/const alive1 = [^\n]*rdAuto\(r\);/.test(S), 'the best / auto-play pick skips uncached RD rows');
 ok(/if \(!rdAuto\(r\)\) \{\s*if \(ctx\.auto\) return pick\(q\);\s*const go = TN\.confirm \? await TN\.confirm\(\{[^}]*danger: true\}\) : false;\s*if \(!go\) return;/.test(S), 'a click on an uncached row asks first, default No');
 const playAt = S.indexOf('async function play(r, q, ctx)');
-ok(S.indexOf('if (!rdAuto(r))', playAt) < S.indexOf('Rv.resolve(r)', playAt), 'the confirm comes before any RD call');
+ok(S.indexOf('if (!rdAuto(r))', playAt) < S.indexOf('Rv.resolve(r, {timeout', playAt), 'the confirm comes before any RD call');
 ok(/rdVerified\(r\) && !\(p && p\.ok === true\) \? `<span class="src_bd good src_ver">\u2713/.test(S), 'verified mark');
 ok(/: r\.tier === 'pending' && !p && !r\.testing && !\(r\.hash && !r\.url && r\.p2p && !TN\.get\('rd_token', ''\)\) \? bd\(t\('src_tier_pending'\)\)/.test(S), 'checking only when not verified (7.2: not on a torrent row waiting for P2P without RD)');
 ['src_rd_nr_t', 'src_rd_nr', 'src_rd_nr_ok'].forEach((k) => ok(S.split(' ' + k + ": '").length === 4, k + ' in he/en/ru'));

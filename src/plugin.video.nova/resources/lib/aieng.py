@@ -493,7 +493,8 @@ class Engine(object):
     # ---------------------------------------------------------- calls with rotation, parking, hedging
     def _usable(self, provs):
         now = time.time()
-        res = [p for p in provs if self._park.get(p.id, 0) <= now and
+        # 9.4.2: parks are per role - a bad draft translation must not silence the ear (and the other way)
+        res = [p for p in provs if self._park.get(self._pk(p), 0) <= now and
                (p.keyring is None or p.keyring.free(p.model) > 0)]
         return sorted(res, key=lambda p: self.perf.score(p.id))          # stable: equal scores keep the order
 
@@ -551,6 +552,8 @@ class Engine(object):
                 if cues and not _ordered(cues):
                     cues.sort(key=lambda c: c['s'])
                     self._log('asr', 'timestamps reordered', prov.id)
+                if self.err in ('asr_quota', 'audio'):      # 9.4.2: the ear is back - drop the stale error
+                    self.err = ''
                 return cues
             except Exception as e:
                 self._park_model(prov, e)
@@ -558,9 +561,13 @@ class Engine(object):
         self._log('asr', 'every Gemini key/model is resting', 'gemini')
         return None
 
+    @staticmethod
+    def _pk(prov):
+        return '%s|%s' % (getattr(prov, 'kind', 'tr'), prov.id)
+
     def _park_model(self, prov, e, secs=None):
         ra = getattr(e, 'retry_after', None)
-        self._park[prov.id] = time.time() + (secs or ra or 30.0)
+        self._park[self._pk(prov)] = time.time() + (secs or ra or 30.0)
         self._log('error', 'parked %ds: %s' % (int(secs or ra or 30), str(e)[:60]), prov.id)
 
     def _hedge(self, provs, lines, raw, ctx):

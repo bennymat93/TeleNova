@@ -172,9 +172,9 @@ try:
 finally:
     RD.time.sleep = real_sleep
 check(url == RDFILE, 'a cached torrent by its hash resolves')
-check(naps == [0.3, 0.3, 0.3, 0.3], 'the torrent is looked at every 0.3 s: %s' % naps)
+check(naps == [0.15, 0.15, 0.15, 0.15], 'the torrent is looked at every 0.15-0.3 s (9.4.2): %s' % naps)
 check(rd.http.n('DELETE') == 0, 'a torrent that resolved is not deleted')
-check(rd.POLL[0] == 0.3 and max(rd.POLL) <= 0.5 and rd.resolve({'rd': {'hash': 'a' * 40}}) == RDFILE and
+check(rd.POLL[0] == 0.15 and max(rd.POLL) <= 0.5 and rd.resolve({'rd': {'hash': 'a' * 40}}) == RDFILE and
       rd.http.n('POST', 'addMagnet') == 1, 'and pressing it again within 5 minutes adds no second torrent')
 
 src = io.open(os.path.join(HERE, '..', 'plugin.video.telescope', 'resources', 'lib', 'realdebrid.py'), encoding='utf-8').read()
@@ -184,5 +184,31 @@ rt = io.open(os.path.join(HERE, '..', 'plugin.video.telescope', 'resources', 'li
 check("if method == 'rd_forget':" in svc and "rpc.call('rd_forget'" in rt,
       'a link Kodi could not play is forgotten (service RPC rd_forget, called by router._play_chain)')
 
+# 9.4.2: an uncached torrent (still queued/downloading 1.5 s after selectFiles) fails fast and is deleted
+import itertools as _it
+_clock = _it.count(1000.0, 0.4)
+_real_time = RD.time.time
+RD.time.time = lambda: next(_clock)
+RD.time.sleep = lambda s: None
+try:
+    rd2 = make()
+    rd2.http.api = {'/torrents/addMagnet': [{'id': 'U1'}],
+                    '/torrents/info/U1': [{'status': 'waiting_files_selection',
+                                           'files': [{'id': 1, 'path': '/F.mkv', 'bytes': GB}]}]
+                    + [{'status': 'downloading'}] * 30,
+                    '/torrents/selectFiles': [{}]}
+    err = ''
+    try:
+        rd2.resolve({'rd': {'hash': 'b' * 40}, 'file': 'F.mkv', 'size': GB})
+    except Exception as e:
+        err = str(e)
+    check('not cached' in err and rd2.http.n('DELETE') == 1 and rd2.http.n('GET', 'info') <= 6,
+          'uncached torrent fails fast and is deleted (9.4.2): %r, %d info calls' % (err, rd2.http.n('GET', 'info')))
+finally:
+    RD.time.time = _real_time
+    RD.time.sleep = real_sleep
+check(RD.RealDebrid.API_S <= 5, 'one RD API call is capped at 5 s (9.4.2)')
+
 print('FAILED: %d' % len(bad) if bad else 'ALL OK (0 failed)')
 sys.exit(1 if bad else 0)
+

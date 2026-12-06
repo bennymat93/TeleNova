@@ -161,7 +161,8 @@
   async function call(url, opts) {
     if (DEV_RD && String(url).indexOf(DEV_RD) === 0) return fetch(url, {method: opts.method, headers: opts.headers, body: opts.body, signal: opts.signal});
     const H = await helper();
-    try { return await H.fetch(url, Object.assign({via: 'try', timeout: 25000}, opts)); } catch (e) {
+    // 9.4.2: a short per-call limit (a hung RD call no longer stalls a click / the next link for 25 s)
+    try { return await H.fetch(url, Object.assign({via: 'try', timeout: 6000}, opts)); } catch (e) {
       if (e && e.code === 'needs_helper') throw fail('needs_helper', t('rd_nohelper'));
       throw e;
     }
@@ -169,7 +170,7 @@
   let refreshing = null;
   async function fresh() {                         // a device sign-in's token lasts about an hour: renew it in time
     const a = auth();
-    if (!a || !(a.exp > 0) || a.exp - Date.now() > 120000) return;
+    if (!a || !(a.exp > 0) || a.exp - Date.now() > 300000) return;   // 9.4.2: renewed 5 min ahead, not on a code 8
     refreshing = refreshing || (async () => {
       const r = await call(OAUTH + '/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: form({client_id: a.cid, client_secret: a.sec, code: a.refresh, grant_type: GRANT})});

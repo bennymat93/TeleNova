@@ -19,6 +19,8 @@
   // addMagnet -> info -> 'downloaded' = verified (unrestricted url kept for the click) -> delete at once. NEVER
   // selectFiles here (that starts a download of an uncached file). ~1 request / PRE_GAP ms, PRE_CAP per minute.
   const PRE_TOP = 3, PRE_GAP = 1000, PRE_CAP = 30;
+  // 9.4.2 (RD as fast as Telegram): info polling on a click, the whole click budget, and the link refresh age
+  const POLL = 150, POLL_CAP = 1500, RESOLVE_MS = 8000, SETTLE_MS = 1500, FRESH_AGE = 15 * MIN;
 
   // ---------------------------------------------------------------- identity (B1)
   // the token segment of an RD-flagged add-on url, masked: the key survives a token refresh
@@ -242,22 +244,29 @@
       let keep = false;
       try {
         const t0 = now();
-        let info = await call('/torrents/info/' + id);
-        while (info.status === 'magnet_conversion' && now() - t0 < 1500) { await sleep(300); info = await call('/torrents/info/' + id); }
+        // 9.4.2 (fast click): the calls after the add carry the signal (an abandoned click stops at once; drop() in
+        // finally never does), and info is polled every POLL ms within POLL_CAP instead of fixed 300 / 400 ms sleeps
+        let info = await call('/torrents/info/' + id, {signal});
+        while (info.status === 'magnet_conversion' && now() - t0 < POLL_CAP) { await sleep(POLL); info = await call('/torrents/info/' + id, {signal}); }
         if (info.status === 'waiting_files_selection') {
           const ids = videoIds(info.files);
           if (!ids.length) return {v: 'gone', why: 'novideo'};
-          await call('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + ids.join(',')});
-          info = await call('/torrents/info/' + id);
+          await call('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + ids.join(','), signal});
+          info = await call('/torrents/info/' + id, {signal});
         }
         let queued = false;
-        if (info.status === 'queued' || info.status === 'downloading') { queued = info.status === 'queued'; await sleep(400); info = await call('/torrents/info/' + id); }
+        const t1 = now();
+        // a cached file turns 'downloaded' within a moment of selectFiles; still queued / downloading after POLL_CAP = not cached
+        while ((info.status === 'queued' || info.status === 'downloading' || info.status === 'magnet_conversion') && now() - t1 < POLL_CAP) {
+          queued = info.status === 'queued';
+          await sleep(POLL); info = await call('/torrents/info/' + id, {signal});
+        }
         const v = statusVerdict(info.status);
         if (v !== 'ok') return {v, why: v === 'notcached' ? info.status : info.status, q: queued};
         const link = linkFor(info, h.fi);
         if (!link) return {v: 'gone', why: 'nofile'};
         keep = true;
-        const u = o.wantUrl ? await unrestrict(link) : null;
+        const u = o.wantUrl ? await unrestrict(link, signal) : null;
         return {v: 'ok', url: u && u.url, file: u, id, link};
       } finally { if (!keep) await drop(id); }
     }
@@ -376,8 +385,27 @@
       return todo.map((r) => ({row: r, verdict: get(rdKey(r))}));
     }
     // a click: the click IS P1. {url, file} on ok; {fallback:true, url:swapped add-on url} on temp/unknown; else {v, why}
+    // 9.4.2: a click has a budget (o.timeout, default RESOLVE_MS). Past it the check is ABORTED (its own signal, linked
+    // to the caller's), and we wait up to SETTLE_MS for it to stop and delete what it added before answering, so a
+    // fallback to the add-on's /resolve never runs while our check still holds the same hash (no double torrents)
     async function resolve(row, o) {
-      const r = await check(row, Object.assign({}, o, {wantUrl: true}));
+      o = o || {};
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const outer = o.signal;
+      const kill = () => { if (ac && !ac.signal.aborted) ac.abort(); };
+      if (outer) { if (outer.aborted) kill(); else if (outer.addEventListener) outer.addEventListener('abort', kill, {once: true}); }
+      const p = check(row, Object.assign({}, o, {wantUrl: true, signal: ac ? ac.signal : outer}));
+      let tm = 0;
+      const late = new Promise((ok) => { tm = setTimeout(() => ok(null), o.timeout > 0 ? o.timeout : RESOLVE_MS); });
+      let r = await Promise.race([p, late]);
+      clearTimeout(tm);
+      if (!r) {
+        kill();
+        let st = 0;
+        await Promise.race([p.catch(() => null), new Promise((ok) => { st = setTimeout(ok, SETTLE_MS); })]);
+        clearTimeout(st);
+        r = {v: 'temp', why: 'timeout'};
+      }
       if (r.v === 'ok' && r.url) return Object.assign({}, r, {play: r.url});
       if (r.v === 'temp' || r.v === 'unknown' || r.v === 'rate' || r.v === 'account' || (r.v === 'ok' && !r.url)) {
         return Object.assign({}, r, {fallback: true, play: row.url ? swapToken(row.url, deps.token && deps.token()) : ''});
@@ -391,6 +419,24 @@
       for (let i = 0; i < ids.length; i++) await drop(ids[i]);
       return ids.length;
     }
+    // 9.4.2 (Telegram-style warm-up, side-effect free): load the account list while the sheet is open, and renew the
+    // direct link of verified rows whose link is older than FRESH_AGE (unrestrict only: never adds, never selects)
+    function warm() { return accountIndex().then(() => true, () => false); }
+    async function keepFresh(rows, n) {
+      const out = [];
+      const list = (rows || []).filter((r) => r && !r.dead && rdFlagged(r) && hashOf(r)).filter((r) => {
+        const e = get(rdKey(r));
+        return e && e.v === 'ok' && e.link && !(e.url && now() - (e.ut || 0) < FRESH_AGE);
+      }).slice(0, n || 2);
+      for (let i = 0; i < list.length; i++) {
+        const key = rdKey(list[i]), e = get(key);
+        try {
+          const u = await unrestrict(e.link);
+          if (u && u.url) { put(key, 'ok', {id: e.id, link: e.link, url: u.url, ut: now(), pre: e.pre}); out.push(key); }
+        } catch (err) { /* resolve() handles a dead link on the click */ }
+      }
+      return out;
+    }
     const verdictOf = (row) => get(rdKey(row));
     // the reason a row is hidden by its RD verdict, or '' (states: verified | pending | rejected, with a reason)
     function state(row) {
@@ -401,7 +447,7 @@
       if (HIDE[e.v]) return {state: 'rejected', why: e.v === 'placeholder' ? 'placeholder' : e.v};
       return {state: 'pending'};
     }
-    return {verify, pre, cleanup, resolve, check, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
+    return {verify, pre, cleanup, resolve, check, warm, keepFresh, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
   }
 
   // 7.1.2: may an AUTOMATIC move (fail-over, auto-play, the player's next link) take this row? Only a row that is
@@ -421,7 +467,7 @@
     if (e && e.v === 'unknown' && e.why === 'pending') return false;
     return true;
   }
-  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
+  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, POLL, POLL_CAP, RESOLVE_MS, FRESH_AGE, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -445,6 +491,8 @@
     autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null, G.TNP2P ? String(G.TNP2P.routeOf(row) || '') : ''); },
     async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
     cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
+    async warm() { if (!(await hasRd())) return false; const e = await engine(); return e ? e.warm() : false; },
+    async keepFresh(rows, n) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.keepFresh(rows, n) : []; },
     async sweep() { const e = await engine(); return e ? e.sweep() : 0; },
   });
 })(typeof self !== 'undefined' ? self : globalThis);
