@@ -38,9 +38,17 @@
       offline: 'Нет связи - продолжу, когда она вернётся', free: 'Временный бесплатный перевод - улучшится, когда вернётся квота', hedge: 'Медленно - отправлено и другой модели', park: 'Модель временно отключена', invalid: 'Испорченный ответ - перевожу заново',
       fast: 'Мало запаса - быстрый режим', back: 'Снова качество', reattach: 'Субтитры подключены заново', restart: 'Движок перезапущен (работа сохранена)', quota: 'Квота - следующий ключ / модель', online: 'Связь вернулась'},
   };
+  // 9.4.5: the watchdog's reasons (no progress for 20 s) - shown in the AI panel and the repair log
+  Object.assign(TX.he, {stuck_read: 'הקול לא הגיע 20 שניות - מחליף אסטרטגיה וקורא שוב', stuck_asr: 'התמלול לא התקדם - שולח שוב (מודל/מפתח אחר)',
+    rev_net: 'החיבור חזר - ממשיך מהקטע האחרון', rev_vis: 'חזרה לאפליקציה - ממשיך מהקטע האחרון', dry: 'הכתוביות כמעט נגמרו - עוצר רגע עד שיהיה מספיק', d_flood: 'טלגרם ביקש להמתין', d_queue: 'הניגון תופס את הקו', d_read: 'הקו איטי', d_error: 'שגיאת קריאה: %e', to_text: 'עובר לכתוביות טקסט בינתיים'});
+  Object.assign(TX.en, {stuck_read: 'No sound for 20 s - switching strategy and reading again', stuck_asr: 'Transcription made no progress - sending again (another model / key)',
+    rev_net: 'Connection back - going on from the last chunk', rev_vis: 'Back in front - going on from the last chunk', dry: 'Subtitles nearly ran out - pausing until there is enough', d_flood: 'Telegram asked to wait', d_queue: 'playback holds the line', d_read: 'slow line', d_error: 'read error: %e', to_text: 'Using text subtitles meanwhile'});
+  Object.assign(TX.ru, {stuck_read: 'Звук не пришёл 20 с - меняю стратегию и читаю снова', stuck_asr: 'Расшифровка не продвигается - отправляю снова (другая модель / ключ)',
+    rev_net: 'Связь вернулась - продолжаю с последнего куска', rev_vis: 'Снова на экране - продолжаю с последнего куска', dry: 'Субтитры почти закончились - пауза, пока не наберётся запас', d_flood: 'Telegram попросил подождать', d_queue: 'воспроизведение занимает канал', d_read: 'медленный канал', d_error: 'ошибка чтения: %e', to_text: 'Пока беру текстовые субтитры'});
   const uiLang = () => { try { return (G.TN && G.TN.lang && G.TN.lang()) || 'he'; } catch (e) { return 'he'; } };
   const tx = (k, o) => String(((TX[uiLang()] || TX.en)[k]) || k).replace(/%(\w)/g, (m, x) => (o && o[x] != null ? o[x] : m));
 
+  const READ_STUCK = 20000, DRY_LEAD = 1.5;     // 9.4.5: under this lead while playing -> hold again (countdown)                       // 9.4.5: no sound bytes for this long -> the watchdog acts
   const KMIN = 1, KMAX = 6, K0 = 4, FIRST = 25, UNIT = 135, LIVE_UNIT = 20, OVERLAP = 1.5, HORIZON = 1200;
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
@@ -188,10 +196,12 @@
       if (r.stopped) return snapshot();
       // the source
       if (!r.text) {
-        if (r.kind === 'embed' && !ctx.ytUrl) return fail(r, 'embed');
+        // 9.4.5: an embed with no readable sound (Dailymotion...) tries the text path before it says 'embed'
+        if (r.kind === 'embed' && !ctx.ytUrl && !(await textInstead(r))) { if (r.stopped) return snapshot(); return fail(r, 'embed'); }
         // 7.0.2: no dur for a YouTube clip - ai.js parseAsr drops lines past dur, which threw away answers given in the
         // video's own (absolute) clock; clipTimes() below decides relative vs absolute
-        if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})};
+        if (r.text) { /* the text path took it */ }
+        else if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})};
         else {
           const AF = D.af();
           r.reader = AF ? await openSound(r, AF) : null;
@@ -211,9 +221,17 @@
       // network drop / change (W)
       if (G.addEventListener) {
         const off = () => { r.offline = true; log(r, 'net', 'wait', tx('offline')); };
-        const on = () => { r.offline = false; log(r, 'net', 'resume', tx('online')); };
+        const on = () => { r.offline = false; log(r, 'net', 'resume', tx('online')); revive(r, 'net'); };
         G.addEventListener('offline', off); G.addEventListener('online', on);
         r.stopFns.push(() => { G.removeEventListener('offline', off); G.removeEventListener('online', on); });
+        // 9.4.5: iOS freezes a background page and drops its requests: back in front, the units that were running are
+        // cancelled and planned again from the last finished chunk (done work kept, nothing duplicated)
+        const doc = G.document;
+        if (doc && doc.addEventListener) {
+          const vis = () => { if (doc.visibilityState === 'hidden') r.hiddenAt = D.now(); else if (r.hiddenAt && D.now() - r.hiddenAt > 3000) { r.hiddenAt = 0; revive(r, 'visible'); } };
+          doc.addEventListener('visibilitychange', vis);
+          r.stopFns.push(() => doc.removeEventListener('visibilitychange', vis));
+        }
       }
       if (r.phase !== 'error') { r.ticking = true; r.stopFns.push(D.every(() => tick(r), 250)); tick(r); }
       return snapshot();
@@ -341,9 +359,18 @@
       const lead = coveredTo(r, p) - p;
       r.lead = lead;
       watchdog(r, p);
+      stuckCheck(r);
       guardian(r, p, lead);
       schedule(r, p, lead);
       if (!r.ready) prerollCheck(r, p, lead);
+      // 9.4.5: the buffer ran dry while playing -> back to the hold (the player pauses with the countdown) instead of
+      // a picture without subtitles; at most once per 30 s, never for live / text / a broken source
+      else if (!r.live && !r.text && r.reader && r.phase !== 'error' && !r.noEar && !r.err && r.unitMs.length && r.ctx.rehold !== false
+        && playing(r) && lead < DRY_LEAD && (!r.duration || p < r.duration - 5) && now - (r.dryAt || 0) > 30000) {
+        r.dryAt = now; r.ready = false; r.dry = true; r.phase = 'preroll'; r.t0 = now; r.p0 = p; r.readyWhy = '';
+        log(r, 'lead', 'hold', tx('dry'));
+        emitState(r, true);
+      }
       else if (r.phase !== 'error') r.phase = r.idleBusy ? 'refining' : 'on';
       emitState(r);
       if (r.ready && !playing(r) && !r.live) idle(r, p);
@@ -380,7 +407,9 @@
       r.unitMs.push(ms); if (r.unitMs.length > 30) r.unitMs.shift();
       r.prod.push({t: D.now(), sec: u.b - u.a});
       r.lastDone = D.now();
-      r.failRow = 0;
+      r.failRow = 0; r.stuckN = 0;
+      if (/^stuck_/.test((r.err && r.err.code) || '')) r.err = null;
+      if (r.stallMsg && r.msg === r.stallMsg) { r.msg = ''; r.stallMsg = ''; }
       if (r.err && r.phase !== 'error') r.err = null;
       const pct = pctOf(r);
       emit('progress', {pct, a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: 'done', text: tx('tr', {a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60)})});
@@ -449,16 +478,39 @@
         const L = lead, need = Math.max(45, rate * (pu + 15));
         const ahead = p + L, span = 2 * pu * rate;
         const flying = busyAt(r, ahead) && busyAt(r, Math.min(target, ahead + span));
-        if (L >= need && flying && r20(r) >= 1.25 * rate) why = 'lead';
+        const R = r20(r);
+        if (L >= need && flying && R >= 1.25 * rate) why = 'lead';
+        // 9.4.5: slower than real time: enough lead that the rest of the horizon never runs dry at rate R
+        else if (r.unitMs.length && R > 0 && L >= Math.max(need, needLead(r, p, R))) why = 'lead';
       }
       if (!why && elapsed >= maxMs) why = 'cap';
       if (!why && (r.noEar && !r.text)) why = 'noear';
       if (why) {
-        r.ready = true; r.readyWhy = why; r.phase = 'on'; r.w.show();
+        r.ready = true; r.readyWhy = why; r.phase = 'on'; r.dry = false; r.w.show();
         emitState(r, true);
       }
     }
 
+    // 9.4.5: the lead that keeps playback continuous at production rate R (media s per wall s) over what is left of
+    // the horizon: while playing the lead changes by (R - 1) per second, so L >= span * (1 - R) (+ one unit of slack)
+    function needLead(r, p, R) {
+      const span = Math.max(0, (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON) - p);
+      return R >= 1 ? 0 : span * (1 - R) + unitP95(r);
+    }
+    // 9.4.5: the real estimate (s) until the hold can end: the lead missing over the production rate; before any unit
+    // finished, the learned unit time; never past the cap
+    function etaSec(r) {
+      if (r.ready) return 0;
+      const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000, el = (D.now() - r.t0) / 1000, capLeft = Math.max(0, maxMs / 1000 - el);
+      const pu = unitP95(r), p = r.lastP, L = Math.max(0, r.lead || 0);
+      let eta;
+      if (!r.unitMs.length || !r.prod.length) eta = Math.max(1, pu - el);
+      else {
+        const R = Math.max(0.05, r20(r)), need = Math.max(45, pu + 15, needLead(r, p, R));
+        eta = Math.max(0, need - L) / R;
+      }
+      return Math.max(0, Math.ceil(Math.min(eta, capLeft)));
+    }
     // ---------------------------------------------------------- one unit: hear -> library -> draft (hedged) -> write
     async function work(r, u, lead) {
       const A = D.ai();
@@ -473,7 +525,9 @@
           .map((c, i) => ({id: 'x' + Math.round(c.start * 1000), s: c.start, e: c.end, src: String(c.text || ''), tags: ''}));
       } else {
         const AF = D.af();
+        u.stage = 'read'; u.stageAt = D.now();
         const audio = await r.reader.read(Math.max(0, u.a - OVERLAP), u.b + OVERLAP, signal);
+        u.stage = 'asr'; u.stageAt = D.now();
         if (!audio || (!audio.bytes && !audio.fileUri)) {
           if (audio && audio.why === 'codec') throw Object.assign(new Error('codec'), {code: 'noear'});
           return;                                            // nothing in that stretch (silence / end)
@@ -528,6 +582,7 @@
       const todo = lines.map((l, i) => (l.t ? -1 : i)).filter((i) => i >= 0);
       if (combinedDone) lines.forEach((l) => { if (l.t && !l.fromLib) l.q = 1; });
       if (todo.length) {
+        u.stage = 'tr'; u.stageAt = D.now();
         const urgent = !r.ready || r.live || lead < 45 || r.tier === 'fast' || r.ctx.quality === 'fast';   // the guardian's fast tier too   // preset Fast: the draft tier only
         const role = urgent ? 'draft' : 'quality';
         const res = await A.translateRole(todo.map((i) => lines[i].src), r.lang.dst, role, {context: r.context, tags: todo.map((i) => lines[i].tags),
@@ -670,6 +725,49 @@
         if (res.level > 0) { low.forEach((c, k) => put(r, Object.assign({}, c, {t: res.lines[k], q: res.level}))); r.free = Math.max(0, r.free - low.length); log(r, 'quota', 'upgrade', tx('back')); }
       } catch (e) { /* later */ }
     }
+    // 9.4.5: the progress watchdog. A unit whose sound read brought nothing for READ_STUCK (Telegram: no part arrived,
+    // measured on tgplay's AI reader) or whose transcription runs far past its usual time is diagnosed, logged in the
+    // repair log, shown in the panel, cancelled and planned again; on a second stuck read the text path is tried and,
+    // with nothing produced yet, the reason stays on the chip (never a silent 0%).
+    function aiDiag() {
+      let st = null;
+      try { st = typeof G.TNTgAiStatus === 'function' ? G.TNTgAiStatus() : null; } catch (e) { st = null; }
+      return st;
+    }
+    function revive(r, why) {
+      if (r.stopped) return;
+      let n = 0;
+      for (const u of r.units) if (u.st === 'run') { try { u.ctl.abort(); n++; } catch (e) { /* gone */ } }
+      if (n) log(r, 'stall', why, tx(why === 'net' ? 'rev_net' : 'rev_vis'));
+      if (r.ticking) tick(r);
+    }
+    function stuckCheck(r) {
+      if (r.stopped || r.text) return;
+      const now = D.now(), st = aiDiag();
+      const mark = st ? st.parts + st.cached : -1;
+      for (const u of r.units) {
+        if (u.st !== 'run' || u.stuck || !u.stage) continue;
+        if (u.stage === 'read' && st && mark !== u.mark) { u.mark = mark; u.stageAt = now; continue; }   // bytes still arrive
+        const lim = u.stage === 'asr' || u.stage === 'tr' ? Math.max(60000, 3 * p95(r.unitMs, 12000)) : st ? READ_STUCK : 3 * READ_STUCK;
+        if (now - (u.stageAt || u.t0) < lim) continue;
+        u.stuck = true;
+        r.stuckN = (r.stuckN || 0) + 1;
+        const code = u.stage === 'read' ? 'stuck_read' : 'stuck_asr';
+        let why = '';
+        if (code === 'stuck_read' && st) why = st.phase === 'flood' ? tx('d_flood') : st.phase === 'queue' ? tx('d_queue') : st.phase === 'error' ? tx('d_error', {e: st.last || '?'}) : tx('d_read');
+        const text = tx(code) + (why ? ' (' + why + ')' : '');
+        r.msg = r.stallMsg = text;
+        log(r, 'stall', code, text);
+        emit('progress', {pct: pctOf(r), a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code, text});
+        try { u.ctl.abort(); } catch (e) { /* gone */ }
+        if (r.stuckN >= 2 && !r.units.some((x) => x.st === 'done' && !x.cached)) r.err = {code, text, act: 'wait'};
+        if (code === 'stuck_read' && r.stuckN >= 2 && !r.textTried && typeof r.ctx.textFallback === 'function') {
+          r.textTried = true;
+          textInstead(r).then((ok) => { if (ok && !r.stopped) { r.err = null; r.msg = tx('to_text'); log(r, 'source', 'text', r.msg); emitState(r, true); } });
+        }
+        emitState(r, true);
+      }
+    }
     // a line ready for now but not on screen while the video plays -> re-attach / re-show, count `miss`
     function watchdog(r, p) {
       if (!r.ready || !r.w.track || r.ctx.show === false || !playing(r)) return;
@@ -691,9 +789,8 @@
     function snapshot() {
       const r = run;
       if (!r) return {phase: 'off', ready: true, err: null};
-      const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000;
       const levels = Array.from(r.cues.values()).filter((c) => { const p = r.lastP; return c.s >= p - 5 && c.s <= p + 60; }).map((c) => c.q || 0);
-      return {phase: r.phase, ready: r.ready, pct: pctOf(r), eta: r.ready ? 0 : Math.max(0, Math.ceil((maxMs - (D.now() - r.t0)) / 1000)),
+      return {phase: r.phase, ready: r.ready, pct: pctOf(r), eta: etaSec(r), dry: !!r.dry,
         lead: Math.max(0, Math.round((r.lead || 0) * 10) / 10), level: levels.length ? Math.min.apply(null, levels) : 0,
         model: r.model, provider: r.provider, libShare: r.allLines ? Math.round((r.libLines / r.allLines) * 100) : 0,
         k: r.K, kind: r.kind, src: r.srcLang || r.lang.src, dst: r.lang.dst, srcLang: r.srcLang, live: r.live,

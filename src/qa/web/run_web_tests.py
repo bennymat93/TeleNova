@@ -125,7 +125,7 @@ def main():
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
-                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
+                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_tg_aipressure', 't_ai_matrix', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
                      # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
                      't_groups', 't_hubgroups',
                      # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end

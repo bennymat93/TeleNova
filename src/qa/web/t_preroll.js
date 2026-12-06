@@ -75,10 +75,10 @@ function rig(maxMs) {
 const src = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
 ok(/function play\(\) \{\s*if \(preGate\(\)\) return;\s*playNow\(\);\s*\}/.test(src), 'the gate is inside play() itself');
 const calls = (src.match(/\bplayNow\(\)/g) || []).length;
-ok(calls === 3, 'playNow() is called only by play() and the end of the pre-roll (and defined once): ' + calls);
+ok(calls === 4, 'playNow() is called only by play(), the end of the pre-roll and of the 9.4.5 dry re-hold (and defined once): ' + calls);
 ok(/\(s\.pre && s\.pre\.active\(\)\)\) \{ mark = -1;/.test(src), 'the stall watchdog idles during the pre-roll (no failover from a held start)');
 ok(/function toggle\(\) \{[^\n]*s\.pre && s\.pre\.active\(\)\) \{ s\.pre\.go\('now'\)/.test(src), 'Space / OK during the pre-roll = Play now');
-ok(/R\.preroll\(\{maxMs: PRE_MS/.test(src) && /const PRE_MS = 15000;/.test(src), 'the pre-roll cap is 15 s');
+ok(/R\.preroll\(\{maxMs: PRE_MS/.test(src) && /const PRE_MS = 60000;/.test(src), 'the pre-roll cap is 60 s (9.4.5: the hold ends on the real estimate, the cap is a backstop)');
 ok(/s\.preDone = true;/.test(src) && /if \(s\.preDone\) return false;/.test(src), 'one pre-roll per player (a link switch does not start a second one)');
 ok(/s\.live \|\| s\.embed \|\| !aiWanted\(\) \|\| !aiKeys\(\) \|\| wantSubHere\(\)\) return false;/.test(src), 'no pre-roll for live, embeds, AI off, no keys, or a subtitle already in the target language (G6)');
 ok(/if \(!R \|\| typeof R\.preroll !== 'function' \|\| !ENG\(\)\) \{[\s\S]*?return true;\s*\}\s*s\.preDone = true;/.test(src), 'preDone is set only after the AI scripts are loaded');

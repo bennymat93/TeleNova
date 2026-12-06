@@ -2752,7 +2752,7 @@
     // (window.TNAiResolve, airesolve.js). Both are optional: without them the 6.7 path (aiNow) works as before.
     // Consumed: TNSubEngine.start(ctx) / stop() / state() / on('state'|'progress'|'recover'|'cue', fn) -> off fn;
     //           TNAiKeys.mountUi(el, {t, lang}) (or .ui(el)) and .count(); TNLib is used by the engine, not here.
-    const PRE_MS = 15000;
+    const PRE_MS = 60000;   // 9.4.5: a cap only - the hold ends when the engine has enough lead (its real estimate counts down)
     const ENG = () => { const E = G.TNSubEngine; return E && typeof E.start === 'function' ? E : null; };
     const AIR = () => G.TNAiResolve || null;
     const AI_LANGS = ['he', 'en', 'ru', 'ar', 'es', 'fr', 'de', 'it', 'pt', 'tr', 'uk', 'pl', 'nl', 'el', 'sv', 'no', 'da', 'fi', 'cs', 'hu', 'ro', 'bg', 'sr', 'hr',
@@ -2874,9 +2874,10 @@
         if (x.libShare != null) pg.libPct = x.libShare;
         if (x.model) pg.model = x.model;
         if (x.msg) pg.status = x.msg;
-        if (x.ready && x.phase !== 'preroll') pg.ready = true;
+        if (x.ready != null) pg.ready = !!(x.ready && x.phase !== 'preroll');   // 9.4.5: false again on a re-hold
         s.aiProg = Object.assign({}, s.aiProg || {}, pg);
         if (s.pre) s.pre.update(s.aiProg);
+        if (x.dry && !x.ready) dryHold();
         prePaint();
         paintAiB();
         if (s.panelKind === 'ai' && was !== s.aiEng.phase) redraw(); else aiPanelPaint();
@@ -3000,6 +3001,20 @@
       s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (preOutage()) { pr.go('error'); return; } pr.tick(); prePaint(); }, 250);
       s.cleanup.push(() => clearInterval(s.preT));
       return true;
+    }
+    // 9.4.5: the subtitles ran dry while playing (the engine went back to its hold): pause with the same countdown
+    // card ("watch without waiting" / "no AI" stay), and play on by itself when the engine has enough lead again
+    function dryHold() {
+      const R = AIR();
+      if (!R || typeof R.preroll !== 'function' || !s.started || s.live || s.embed || v.paused || s.failed || (s.pre && s.pre.active())) return;
+      const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { stSig('dryhold_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
+      s.pre = pr; pr.begin(); pr.request();
+      try { v.pause(); } catch (e) { /* the element refuses */ }
+      stSig('dryhold_on');
+      preShow();
+      clearInterval(s.preT);
+      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preOutage()) { pr.go('error'); return; } pr.tick(); prePaint(); }, 250);
+      s.cleanup.push(() => clearInterval(s.preT));
     }
     // 7.0.2 (live check): the engine already reports an outage (3 units in a row failed: quota, no key, server) or
     // the error phase -> the film starts now instead of waiting out the 15 s cap; the AI keeps retrying behind it

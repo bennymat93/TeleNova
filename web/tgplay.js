@@ -717,33 +717,53 @@
   // for playback come from the cache; others are read one at a time, only while no part the video wants waits or
   // runs beyond one slot, on the line arbiter's lowest class ('probe'), quietly (no notes), and a flood is waited out
   // silently (floodUntil + a growing pause) before trying again. Playback always goes first.
-  let aiChain = Promise.resolve();
-  const aiBusy = () => hiQueue.length > 0 || queue.length > 0 || active >= PARALLEL - 1;
-  async function aiPart(key, s, i) {
+  // 9.4.5: the 9.4.4 gate waited while ANY read-ahead part was queued or 3 slots ran - during continuous playback
+  // that is always true, so the AI read never started (the panel sat at 0% for good). Now only a part the video
+  // waits for (hiQueue) holds the AI back, the AI keeps one slot of its own (it may run beside a full read-ahead),
+  // and after AI_STARVE ms of waiting it goes anyway (class 'play' on the line arbiter, so no background job can
+  // block it either). A flood is still waited out quietly. state() tells the AI panel what the reader waits for.
+  const AI_STARVE = 3000;
+  let aiChain = Promise.resolve(), aiActive = 0;
+  const aiState = {phase: 'idle', since: Date.now(), parts: 0, cached: 0, waits: 0, errors: 0, last: ''};
+  const aiSet = (phase, last) => { if (aiState.phase !== phase) { aiState.phase = phase; aiState.since = Date.now(); } if (last != null) aiState.last = last; };
+  const aiBusy = () => hiQueue.length > 0;
+  const stopOf = (signal) => (signal ? {get aborted() { return !!signal.aborted; }, on: (fn) => { try { signal.addEventListener('abort', fn, {once: true}); } catch (e) { /* none */ } }} : null);
+  const aborted = (signal) => { if (signal && signal.aborted) { const e = fail('TGPLAY_STOPPED'); e.name = 'AbortError'; throw e; } };
+  async function aiPart(key, s, i, signal) {
     const id = key + ':' + i;
+    const t0 = Date.now();
     for (let n = 0, errs = 0; ; n++) {
+      aborted(signal);
       if (streams.get(key) !== s) throw fail('TGPLAY_GONE');
-      if (cache.has(id)) return cache.get(id);
-      if (pending.has(id)) { try { return await pending.get(id); } catch (e) { if (e && e.code === 'TGPLAY_GONE') throw e; } }
+      if (cache.has(id)) { aiState.cached++; return cache.get(id); }
+      if (pending.has(id)) {   // the video reads it right now: share that read
+        try { const b = await pending.get(id); aiState.cached++; return b; } catch (e) { if (e && e.code === 'TGPLAY_GONE') throw e; }
+        continue;
+      }
       const w = flood() - Date.now();
-      if (w > 0) { await sleep(w + 250 + Math.min(errs, 6) * 500); continue; }
-      if (aiBusy()) { await sleep(250); continue; }
-      active++; lowActive++;
+      if (w > 0) { aiSet('flood'); aiState.waits++; await sleep(Math.min(w, 5000) + 250 + Math.min(errs, 6) * 500); continue; }
+      const starved = Date.now() - t0 >= AI_STARVE;
+      if (!starved && (aiBusy() || active >= PARALLEL)) { aiSet('queue'); await sleep(200); continue; }
+      aiSet('read');
+      aiActive++;   // not in `active`: the video's parts never wait behind the AI's one read
       try {
-        const b0 = await onLine(() => s.readPart(i, PART, null, true), 'probe');
+        const b0 = await onLine(() => s.readPart(i, PART, stopOf(signal), true), starved ? 'play' : 'probe');
         const b = b0 instanceof Uint8Array ? b0 : new Uint8Array(b0);
         if (streams.get(key) === s) remember(id, b);
+        aiState.parts++;
         return b;
       } catch (e) {
         if (e && (e.code === 'TGPLAY_GONE' || e.code === 'TGPLAY_STOPPED')) throw e;
-        if (!(e && e.code === 'FLOOD') && ++errs > 3) throw e;
+        aborted(signal);
+        aiState.errors++; aiState.last = errCode(e) || (e && e.code) || String((e && e.message) || 'error');
+        if (!(e && e.code === 'FLOOD') && ++errs > 3) { aiSet('error'); throw e; }
         if (e && e.code === 'FLOOD') errs++;
-        await sleep(Math.max(0, flood() - Date.now()) + 500 * Math.min(errs, 6));
-      } finally { active--; lowActive--; pump(); }
+        await sleep(Math.max(0, Math.min(flood() - Date.now(), 5000)) + 500 * Math.min(errs, 6));
+      } finally { aiActive--; }
     }
   }
   // bytes [start, end] of a stream for the AI reader (at most 4 parts per call; fewer bytes = ask again from there)
-  function aiRead(k, start, end) {
+  function aiRead(k, start, end, signal) {
     const key = String(k || '').replace(/^.*\/tgstream\//, '').split(/[?#]/)[0];
     const run = async () => {
       const s = streams.get(key);
@@ -754,10 +774,11 @@
       const first = Math.floor(start / PART), last = Math.floor(end / PART), out = new Uint8Array(end - start + 1);
       let at = 0;
       for (let i = first; i <= last; i++) {
-        const b = await aiPart(key, s, i), base = i * PART, from = Math.max(start - base, 0), to = Math.min(end - base + 1, b.length);
+        const b = await aiPart(key, s, i, signal), base = i * PART, from = Math.max(start - base, 0), to = Math.min(end - base + 1, b.length);
         if (to > from) { out.set(b.subarray(from, to), at); at += to - from; }
         if (b.length < PART) break;
       }
+      aiSet('idle');
       return {bytes: at === out.length ? out : out.subarray(0, at), size: s.size};
     };
     const p = aiChain.then(run, run);
@@ -771,16 +792,17 @@
     const m = /bytes=(\d+)-(\d*)/.exec(String(v || ''));
     const a = m ? Number(m[1]) : 0, b = m && m[2] !== '' ? Number(m[2]) : -1;
     let r;
-    try { r = await aiRead(u, a, b); } catch (e) { return {ok: false, status: e && e.code === 'TGPLAY_GONE' ? 410 : 502, headers: {get: () => null}, arrayBuffer: async () => new ArrayBuffer(0)}; }
+    try { r = await aiRead(u, a, b, init && init.signal); } catch (e) { if (e && e.name === 'AbortError') throw e; return {ok: false, status: e && e.code === 'TGPLAY_GONE' ? 410 : 502, why: (e && e.code) || 'error', headers: {get: () => null}, arrayBuffer: async () => new ArrayBuffer(0)}; }
     const bytes = r.bytes, cr = 'bytes ' + a + '-' + (a + bytes.length - 1) + '/' + r.size;
     return {ok: true, status: 206, headers: {get: (x) => (String(x).toLowerCase() === 'content-range' ? cr : null)},
       arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)};
   }
-  try { self.TNTgAiFetch = aiFetch; } catch (e) { /* no global */ }
+  const aiStatus = () => Object.assign({}, aiState, {ms: Date.now() - aiState.since, hi: hiQueue.length, queued: queue.length, active, aiActive});
+  try { self.TNTgAiFetch = aiFetch; self.TNTgAiStatus = aiStatus; } catch (e) { /* no global */ }
 
   const api = {kinds: ['service'], label: 'Telegram playback', open, openSource, close,
     closeAll: () => [...streams.keys()].forEach(close), playable, check, fallback, tgLink, probe, status, errorText, save, canSaveBig,
     stats: () => ({streams: streams.size, cached: cache.size, heads: heads.size}), setDuration, PART, BLOB_MAX,
-    prewarm, bridgeInfo, bridgeRead, info, headKey, aiRead, aiFetch, floodText};
+    prewarm, bridgeInfo, bridgeRead, info, headKey, aiRead, aiFetch, aiStatus, floodText};
   TN.registerProvider('tgplay', api);
 })(self.TN);
