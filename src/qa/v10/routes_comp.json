@@ -1,0 +1,311 @@
+[
+{
+"name": "player-vod",
+"hash": "#/searchhist",
+"title": "Player (VOD, audio sample)",
+"what": "Player overlay on a generated WAV: controls, top bar",
+"steps": [
+{
+"eval": "TN.provider('player').then(p=>p.open({url:location.origin+'/__t.wav',mime:'audio/wav',title:'Sample film',sub:'2020',resumeKey:'movie:1'})).then(()=>1)"
+},
+{
+"wait": 3000
+}
+],
+"wait": 1200
+},
+{
+"name": "player-vod-menu",
+"hash": "#/searchhist",
+"title": "Player with panel",
+"what": "Player after pressing the settings key (panel/menu if bound)",
+"steps": [
+{
+"eval": "TN.provider('player').then(p=>p.open({url:location.origin+'/__t.wav',mime:'audio/wav',title:'Sample film',sub:'S01E02',resumeKey:'tv:5:1:2'})).then(()=>1)"
+},
+{
+"wait": 2500
+},
+{
+"press": "Space"
+},
+{
+"press": "ArrowDown"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "player-live",
+"hash": "#/searchhist",
+"title": "Player (live)",
+"what": "Live mode: LIVE chip, no seek bar",
+"steps": [
+{
+"eval": "TN.provider('player').then(p=>p.open({url:location.origin+'/__t.wav',mime:'audio/wav',title:'Channel 12',live:true})).then(()=>1)"
+},
+{
+"wait": 3000
+}
+],
+"wait": 1200
+},
+{
+"name": "player-error",
+"hash": "#/searchhist",
+"title": "Player: unplayable file",
+"what": "Player failure state (junk bytes)",
+"steps": [
+{
+"eval": "TN.provider('player').then(p=>p.open({url:location.origin+'/_samples/hevc720_aac.mkv',mime:'video/x-matroska',title:'Unplayable here'})).then(()=>1)"
+},
+{
+"wait": 6000
+}
+],
+"wait": 1200
+},
+{
+"name": "state-empty",
+"hash": "#/searchhist",
+"title": "State: empty",
+"what": "Component: State: empty",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'empty'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "state-error",
+"hash": "#/searchhist",
+"title": "State: error",
+"what": "Component: State: error",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'error'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "state-offline",
+"hash": "#/searchhist",
+"title": "State: offline",
+"what": "Component: State: offline",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'offline'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "state-need-key",
+"hash": "#/searchhist",
+"title": "State: need-key",
+"what": "Component: State: need-key",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'need-key'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "state-need-login",
+"hash": "#/searchhist",
+"title": "State: need-login",
+"what": "Component: State: need-login",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'need-login'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "state-loading",
+"hash": "#/searchhist",
+"title": "State: loading",
+"what": "Component: State: loading",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.state(null,{kind:'loading'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "skeleton-poster",
+"hash": "#/searchhist",
+"title": "Skeleton: poster",
+"what": "Component: Skeleton: poster",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.skeleton(8,'poster');return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "skeleton-wide",
+"hash": "#/searchhist",
+"title": "Skeleton: wide",
+"what": "Component: Skeleton: wide",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.skeleton(8,'wide');return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "skeleton-detail",
+"hash": "#/searchhist",
+"title": "Skeleton: detail",
+"what": "Component: Skeleton: detail",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.skeleton(8,'detail');return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "skeleton-row",
+"hash": "#/searchhist",
+"title": "Skeleton: row",
+"what": "Component: Skeleton: row",
+"steps": [
+{
+"eval": "(()=>{TN.view().innerHTML='';TN.skeleton(8,'row');return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "modal-s",
+"hash": "#/searchhist",
+"title": "Modal size s",
+"what": "Component: Modal size s",
+"steps": [
+{
+"eval": "(()=>{TN.modal('<div class=\"detail one\"><h3>Dialog title</h3><p>Some sample body text to see padding, radius and typography.</p><button class=\"btn\">Primary</button> <button class=\"btn ghost\">Secondary</button></div>',{size:'s'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "modal-m",
+"hash": "#/searchhist",
+"title": "Modal size m",
+"what": "Component: Modal size m",
+"steps": [
+{
+"eval": "(()=>{TN.modal('<div class=\"detail one\"><h3>Dialog title</h3><p>Medium sheet.</p></div>',{size:'m'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "modal-l",
+"hash": "#/searchhist",
+"title": "Modal size l",
+"what": "Component: Modal size l",
+"steps": [
+{
+"eval": "(()=>{TN.modal('<div class=\"detail one\"><h3>Dialog title</h3><p>Large sheet.</p></div>',{size:'l'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "confirm",
+"hash": "#/searchhist",
+"title": "Confirm box (danger)",
+"what": "Component: Confirm box (danger)",
+"steps": [
+{
+"eval": "(()=>{TN.confirm({title:'Delete history',text:'Are you sure?',ok:'Delete',danger:true});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "menu-pop",
+"hash": "#/searchhist",
+"title": "Popover menu",
+"what": "Component: Popover menu",
+"steps": [
+{
+"eval": "(()=>{TN.menu(document.querySelector('.top button')||document.body,[{label:'First action',icon:'heart',onClick(){}},{label:'Second action',icon:'settings',onClick(){}},{label:'Third',onClick(){}}]);return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+},
+{
+"name": "toast",
+"hash": "#/searchhist",
+"title": "Toast with action",
+"what": "Component: Toast with action",
+"steps": [
+{
+"eval": "(()=>{TN.toast('Added to favourites',{kind:'ok',action:{label:'Undo',onClick(){}}});TN.toast('Something failed',{kind:'error'});return 1})()"
+},
+{
+"wait": 500
+}
+],
+"wait": 1200
+}
+]

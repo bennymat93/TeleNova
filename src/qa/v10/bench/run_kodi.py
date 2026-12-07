@@ -1,0 +1,188 @@
+# -*- coding: utf-8 -*-
+"""V10 link benchmark, the Kodi side. Started by bench.js (which owns the mock server); alone:
+
+    node src/qa/v10/bench/mock.js --media %TEMP%\\telenova-bench-media      (prints PORT=<n> ALT=<base on 127.0.0.2>)
+    python src/qa/v10/bench/run_kodi.py --mock http://127.0.0.1:<n> --alt <ALT> --runs 5 --out kodi.json
+
+What runs is the add-on's own code (plugin.video.telescope), outside Kodi with the fakes of src/qa (tn_fakekodi):
+    realdebrid.RealDebrid.resolve   with the module's API constant pointed at the mock (real `requests` calls)
+    torengine.TorrServer            check() + open() against the mock TorrServer
+    router.range_check              the Range 0-1 question the play chain asks before Kodi gets an address
+    tnperf.mark + tnperfrec         the stages go through the real hooks into a temp perf_records.jsonl
+There is no Kodi player here: 'first128k' is "range_check answered", and no first frame exists. A real box is
+measured with the recorder itself (see the report: perf_record.on)."""
+import argparse
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+QA = os.path.join(HERE, '..', '..')
+sys.path.insert(0, QA)
+sys.path.insert(0, os.path.join(QA, '..', 'plugin.video.telescope'))
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--mock', required=True)
+ap.add_argument('--alt', default='')
+ap.add_argument('--runs', type=int, default=5)
+ap.add_argument('--out', default='')
+A = ap.parse_args()
+ALT = A.alt or A.mock
+
+import tn_fakekodi  # noqa: E402
+tn_fakekodi.install()
+from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, tnperfrec  # noqa: E402
+
+RD.API = A.mock + '/rest/1.0'
+MB = 1048576
+TOKEN = 'BENCH' + '0' * 27                      # not a real token: the mock accepts any
+FILM = [{'path': '/Bench.Film.2024.1080p.mkv', 'bytes': 2400 * MB}]
+PACK = [{'path': '/Bench.Show.S01/Bench.Show.S01E0%d.1080p.mkv' % e, 'bytes': (1900 if e == 5 else 1200 + e * 10) * MB} for e in range(1, 7)]
+TS_PACK = [{'path': f['path'][1:], 'length': f['bytes']} for f in PACK]
+H = lambda n: ('0' * 40 + '%x' % n)[-40:]  # noqa: E731
+
+
+def ctl(cfg=None):
+    body = json.dumps(dict(cfg or {}, dlBase=ALT, redirBase=ALT)).encode('utf-8') if cfg is not None else None
+    r = urllib.request.urlopen(urllib.request.Request(A.mock + '/_ctl', data=body, method='POST' if body else 'GET'), timeout=10)
+    try:
+        return json.loads(r.read().decode('utf-8'))
+    finally:
+        r.close()
+
+
+def code(exc):
+    s = str(exc).lower()
+    for k, v in (('not cached', 'rd_notcached'), ('too_many', 'rd_too_many_requests'), ('infring', 'rd_infringing'), ('placeholder', 'placeholder'),
+                 ('refused (404)', 'link_refused_404'), ('refused', 'link_refused'), ('no video', 'no_video'), ('network', 'network')):
+        if k in s:
+            return v
+    return ''.join(ch if ch.isalnum() else '_' for ch in s)[:40] or 'error'
+
+
+def rd_run(cand, want=None, twice=False, expect=None):
+    def run(c):
+        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True}, lambda k, v: None, lambda m: None)
+        if twice:
+            rd.resolve(dict(cand), want)
+            c['t0'] = time.time()
+            tnperf.mark('click', 'playrd', log=lambda m: None)
+        url = rd.resolve(dict(cand), want)          # the service's rd_resolve: wait = 8 s (the default)
+        if expect and expect not in url:
+            c['why'], c['note'] = 'wrong_file', 'picked ' + url.rsplit('/', 1)[-1][:28]
+        return url
+    return run
+
+
+def ts_run(row, want=None):
+    def run(c):
+        eng = torengine.TorrServer(A.mock + '/ts')
+        r = dict(row, torrent=dict(row['torrent']))
+        v = eng.check(r, want)
+        tnperfrec.note('src', 'torrent')
+        if (v or {}).get('state') != 'verified':
+            raise RuntimeError('p2p_' + str((v or {}).get('why') or 'unknown'))
+        r['p2p'] = v
+        return eng.open(r, want).replace(A.mock, ALT)
+    return run
+
+
+ADDON = ALT + '/addon/resolve/realdebrid/' + TOKEN + '/' + H(0xa1) + '/0/Bench.Film.2024.1080p.mkv'
+HASH = {'rd': {'hash': H(0xc0de)}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0}
+TROW = {'torrent': {'hash': H(0xbeef), 'idx': 0, 'trackers': []}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0}
+SC = [
+    ('k_rd_hash_cached', 'rd', 'cached torrent, 1 file', {'rd': {'files': FILM}}, rd_run(HASH)),
+    ('k_rd_hash_repeat', 'rd', 'the same row pressed a second time (5 min memory)', {'rd': {'files': FILM}}, rd_run(HASH, twice=True)),
+    ('k_rd_hash_pack_episode', 'rd', 'cached 6-episode pack, S01E03 wanted', {'rd': {'files': PACK}}, rd_run(HASH, {'season': 1, 'episode': 3}, expect='S01E03')),
+    ('k_rd_hash_pack_wrong_episode', 'rd', 'cached pack, no episode known (wanted E03)', {'rd': {'files': PACK}}, rd_run(HASH, None, expect='S01E03')),
+    ('k_rd_hash_uncached', 'rd', 'not cached on RD (queued/downloading)', {'rd': {'mode': 'uncached', 'files': FILM}}, rd_run(HASH)),
+    ('k_rd_hash_zero_seeders', 'rd', 'not cached, 0 seeders', {'rd': {'mode': 'zero_seeders', 'files': FILM}}, rd_run(HASH)),
+    ('k_rd_hash_dead', 'rd', 'dead torrent (magnet_error after 4 s)', {'rd': {'mode': 'dead', 'files': FILM}}, rd_run(HASH)),
+    ('k_rd_hash_429', 'rd', 'rate-limited account (429 / code 34)', {'rd': {'mode': 'rate', 'files': FILM}}, rd_run(HASH)),
+    ('k_rd_hash_expired_link', 'rd', 'resolved, download address answers 404', {'rd': {'files': FILM}, 'media': {'status': 404}}, rd_run(HASH)),
+    ('k_rd_hash_slow_first_byte', 'rd', 'resolved, first byte after 3 s', {'rd': {'files': FILM}, 'media': {'firstByteMs': 3000}}, rd_run(HASH)),
+    ('k_rd_addon_url', 'rd', "an add-on's /resolve address (302)", {}, rd_run({'url': ADDON, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0})),
+    ('k_rd_addon_placeholder', 'rd', 'the /resolve address leads to a stand-in video', {'addon': {'resolve': 'placeholder'}},
+     rd_run({'url': ADDON, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 2400 * MB})),
+    ('k_rd_addon_expired', 'rd', 'the /resolve address answers 404', {'addon': {'resolve': '404'}}, rd_run({'url': ADDON, 'file': 'x.mkv', 'size': 0})),
+    ('k_torrent_check_open', 'torrent', 'TorrServer: healthy swarm, check + open', {}, ts_run(TROW)),
+    ('k_torrent_zero_seeders', 'torrent', 'TorrServer: metadata but 0 peers / 0 seeds', {'ts': {'peers': 0, 'seeds': 0}}, ts_run(TROW)),
+    ('k_torrent_dead', 'torrent', 'TorrServer: dead torrent, no metadata ever', {'ts': {'dead': True}}, ts_run(TROW)),
+    ('k_torrent_pack', 'torrent', 'TorrServer: 6-episode pack, no file hint, S01E09 wanted', {'ts': {'files': TS_PACK}},
+     ts_run({'torrent': {'hash': H(0xbeef), 'idx': None, 'trackers': []}, 'file': '', 'size': 0}, {'season': 1, 'episode': 9})),
+    ('k_direct_ok', 'direct', 'a plain address: range_check', {}, lambda c: ALT + '/media/clip.mp4'),
+    ('k_direct_slow_first_byte', 'direct', 'first byte after 3 s', {'media': {'firstByteMs': 3000}}, lambda c: ALT + '/media/clip.mp4'),
+    ('k_direct_expired', 'direct', 'expired address (404)', {'media': {'status': 404}}, lambda c: ALT + '/media/clip.mp4'),
+]
+
+
+def med(a):
+    a = sorted(x for x in a if x is not None)
+    if not a:
+        return None
+    m = len(a) // 2
+    return a[m] if len(a) % 2 else int(round((a[m - 1] + a[m]) / 2.0))
+
+
+tmp = tempfile.mkdtemp(prefix='tnbench-')
+tnperfrec.configure(tmp, True)
+torengine.STATE = None
+quiet = lambda m: None  # noqa: E731
+rows = []
+for sid, src, what, cfg, run in SC:
+    runs = []
+    for i in range(A.runs):
+        ctl(cfg)
+        torengine._MEM.clear()
+        c = {'t0': time.time(), 'why': '', 'note': ''}
+        tnperf.mark('click', 'playrd' if src == 'rd' else 'play', log=quiet)
+        out = {'resolve': None, 'first128k': None, 'ok': False, 'why': '', 'note': ''}
+        try:
+            url = run(c)
+            tnperf.mark('resolved', 'link=1 of 1', log=quiet)
+            tnperfrec.note('src', src)
+            out['resolve'] = int(round((time.time() - c['t0']) * 1000))
+            out['why'], out['note'] = c['why'], c['note']
+            rc = router.range_check(url)
+            out['note'] = out['note'] or ('range_check: ' + rc)
+            if rc.startswith('dead'):
+                out['why'] = out['why'] or 'range_dead_' + ''.join(ch for ch in rc[5:] if ch.isalnum())[:12]
+            else:
+                out['first128k'] = int(round((time.time() - c['t0']) * 1000))
+                tnperf.mark('first_byte', 'range_check', log=quiet)
+                out['ok'] = not out['why']
+        except Exception as exc:  # noqa: BLE001
+            out['resolve'] = int(round((time.time() - c['t0']) * 1000))
+            out['why'] = str(exc) if str(exc).startswith('p2p_') else code(exc)
+        if not out['ok']:
+            tnperfrec.note('gave_up', out['why'])
+        out['calls'] = ctl().get('stats') or {}
+        runs.append(out)
+    fails = [r for r in runs if not r['ok']]
+    reasons = {}
+    for r in fails:
+        reasons[r['why']] = reasons.get(r['why'], 0) + 1
+    worst = lambda k: max([r[k] for r in runs if r[k] is not None] or [None], key=lambda v: v or 0)  # noqa: E731
+    row = {'id': sid, 'app': 'kodi', 'src': src, 'path': 'kodi ' + ('realdebrid.py resolve' if src == 'rd' else 'torengine.py TorrServer' if src == 'torrent' else 'router.range_check'),
+           'what': what, 'n': len(runs), 'ok': len(runs) - len(fails), 'failRate': len(fails) / float(len(runs)), 'reasons': reasons,
+           'resolve': {'median': med([r['resolve'] for r in runs]), 'worst': worst('resolve')},
+           'first128k': {'median': med([r['first128k'] for r in runs]), 'worst': worst('first128k')},
+           'firstFrame': {'median': None, 'worst': None}, 'frameWhy': '', 'rdCalls': med([r['calls'].get('rd', 0) for r in runs]),
+           'rdDeleted': med([r['calls'].get('rd_deleted', 0) for r in runs]), 'note': next((r['note'] for r in runs if r['note']), '')}
+    rows.append(row)
+    print('%-30s ok %d/%d resolve %s range %s %s' % (sid, row['ok'], row['n'], row['resolve']['median'], row['first128k']['median'], json.dumps(reasons)))
+tnperf.mark('click', 'end', log=quiet)              # closes the last open record
+recs = tnperfrec.load(os.path.join(tmp, tnperfrec.FILE))
+result = {'python': sys.version.split()[0], 'scenarios': rows, 'records': len(recs), 'aggregate': tnperfrec.aggregate(recs)}
+shutil.rmtree(tmp, ignore_errors=True)
+if A.out:
+    with open(A.out, 'w') as f:
+        json.dump(result, f)
+else:
+    print(json.dumps(result['aggregate'], indent=1))

@@ -1,0 +1,337 @@
+[
+{
+"name": "home",
+"hash": "#/",
+"title": "Home",
+"what": "Home screen: hero/continue rows/home rows (no TMDB key: need-key states)"
+},
+{
+"name": "menu",
+"hash": "#/menu",
+"title": "More (menu)",
+"what": "Grouped menu tiles: watch / mine / system"
+},
+{
+"name": "mine",
+"hash": "#/mine",
+"title": "My things",
+"what": "Phone-bar entry for favourites + history"
+},
+{
+"name": "hub",
+"hash": "#/hub",
+"title": "Search hub",
+"what": "Search entry + category picker"
+},
+{
+"name": "search-results",
+"hash": "#/search/matrix",
+"title": "Search results",
+"what": "Provider rows for query 'matrix'"
+},
+{
+"name": "searchhist",
+"hash": "#/searchhist",
+"title": "Search history",
+"what": "List of past searches (empty)"
+},
+{
+"name": "movies",
+"hash": "#/movies",
+"title": "Movies root",
+"what": "Movies catalogue root (no key)"
+},
+{
+"name": "tv",
+"hash": "#/tv",
+"title": "TV series root",
+"what": "Series catalogue root (no key)"
+},
+{
+"name": "title-movie",
+"hash": "#/title/movie/603",
+"title": "Title page (no key)",
+"what": "Title detail without TMDB key"
+},
+{
+"name": "browse",
+"hash": "#/browse",
+"title": "Open metadata index",
+"what": "metaindex browse (TeleNova/catalog/v1)"
+},
+{
+"name": "live",
+"hash": "#/live",
+"title": "Live TV",
+"what": "IPTV channels grid"
+},
+{
+"name": "radio",
+"hash": "#/radio",
+"title": "Radio",
+"what": "Radio stations"
+},
+{
+"name": "youtube",
+"hash": "#/youtube",
+"title": "YouTube",
+"what": "YouTube page (needs key)"
+},
+{
+"name": "topics",
+"hash": "#/topics",
+"title": "Topics",
+"what": "Learning topics"
+},
+{
+"name": "telegram",
+"hash": "#/telegram",
+"title": "Telegram",
+"what": "Telegram page without login"
+},
+{
+"name": "tglogin",
+"hash": "#/tglogin",
+"title": "Telegram login",
+"what": "Telegram login flow, first step"
+},
+{
+"name": "favs",
+"hash": "#/favs",
+"title": "Favourites",
+"what": "Favourites (empty)"
+},
+{
+"name": "history",
+"hash": "#/history",
+"title": "History",
+"what": "Watch history (empty)"
+},
+{
+"name": "users",
+"hash": "#/users",
+"title": "Users",
+"what": "Profiles"
+},
+{
+"name": "library",
+"hash": "#/library",
+"title": "Library switches",
+"what": "Providers on/off"
+},
+{
+"name": "srcedit",
+"hash": "#/srcedit",
+"title": "Edit sources",
+"what": "Sources home"
+},
+{
+"name": "srcedit-video",
+"hash": "#/srcedit/video",
+"title": "Edit sources: video",
+"what": "Video category"
+},
+{
+"name": "mysources",
+"hash": "#/mysources",
+"title": "My sources",
+"what": "Own media servers / links"
+},
+{
+"name": "aio",
+"hash": "#/aio",
+"title": "All in one",
+"what": "AIO add-on panel"
+},
+{
+"name": "find",
+"hash": "#/find",
+"title": "AI search",
+"what": "AI search picker"
+},
+{
+"name": "watch",
+"hash": "#/watch",
+"title": "Where to watch",
+"what": "Official links"
+},
+{
+"name": "services",
+"hash": "#/services",
+"title": "Services and keys",
+"what": "Key rows"
+},
+{
+"name": "device",
+"hash": "#/device",
+"title": "Device",
+"what": "Device profile page"
+},
+{
+"name": "devcheck",
+"hash": "#/devcheck",
+"title": "Device check",
+"what": "Capability probe page"
+},
+{
+"name": "faults",
+"hash": "#/faults",
+"title": "Fault log",
+"what": "Local fault log"
+},
+{
+"name": "backup",
+"hash": "#/backup",
+"title": "Backup",
+"what": "Backup page"
+},
+{
+"name": "gdrive",
+"hash": "#/gdrive",
+"title": "Google Drive",
+"what": "Drive backup page"
+},
+{
+"name": "settings-general",
+"hash": "#/settings",
+"title": "Settings: General",
+"what": "Settings tab general"
+},
+{
+"name": "settings-playback",
+"hash": "#/settings/playback",
+"title": "Settings: Playback",
+"what": "Settings tab playback"
+},
+{
+"name": "settings-accounts",
+"hash": "#/settings/accounts",
+"title": "Settings: Accounts",
+"what": "Settings tab accounts"
+},
+{
+"name": "settings-data",
+"hash": "#/settings/data",
+"title": "Settings: Data",
+"what": "Settings tab data"
+},
+{
+"name": "settings-sources",
+"hash": "#/settings/sources",
+"title": "Settings: Sources",
+"what": "Settings tab sources"
+},
+{
+"name": "settings-stats",
+"hash": "#/settings/stats",
+"title": "Settings: Stats",
+"what": "Settings tab stats"
+},
+{
+"name": "settings-sleep",
+"hash": "#/settings/sleep",
+"title": "Settings: Sleep",
+"what": "Settings tab sleep"
+},
+{
+"name": "settings-app",
+"hash": "#/settings/app",
+"title": "Settings: App",
+"what": "Settings tab app"
+},
+{
+"name": "sleep",
+"hash": "#/sleep",
+"title": "Sleep watch",
+"what": "Sleep watch page"
+},
+{
+"name": "stats",
+"hash": "#/stats",
+"title": "System stats",
+"what": "Stats + credits"
+},
+{
+"name": "info",
+"hash": "#/info",
+"title": "Information",
+"what": "Info and help hub"
+},
+{
+"name": "help",
+"hash": "#/help",
+"title": "Help",
+"what": "Help articles"
+},
+{
+"name": "status",
+"hash": "#/status",
+"title": "Status",
+"what": "Service status"
+},
+{
+"name": "about",
+"hash": "#/about",
+"title": "About",
+"what": "Version, update, cache"
+},
+{
+"name": "bn",
+"hash": "#/bn",
+"title": "BN",
+"what": "BN page"
+},
+{
+"name": "notfound",
+"hash": "#/no_such_page",
+"title": "Not found",
+"what": "Unknown route"
+},
+{
+"name": "home-offline",
+"hash": "#/",
+"title": "Home offline",
+"what": "Offline state",
+"offline": true
+},
+{
+"name": "movies-error",
+"hash": "#/movies",
+"title": "Movies network error",
+"what": "TMDB blocked with a key set",
+"local": {
+"bn_cfg": {
+"tmdb": "x"
+}
+},
+"block": [
+"themoviedb"
+]
+},
+{
+"name": "menu-focus",
+"hash": "#/menu",
+"title": "Menu keyboard focus",
+"what": "Focus ring after Tab x3",
+"steps": [
+{
+"press": "Tab"
+},
+{
+"press": "Tab"
+},
+{
+"press": "Tab"
+}
+]
+},
+{
+"name": "home-en",
+"hash": "#/",
+"title": "Home (English)",
+"what": "English home",
+"langs": [
+"en"
+]
+}
+]

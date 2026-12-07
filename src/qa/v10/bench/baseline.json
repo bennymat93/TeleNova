@@ -1,0 +1,2018 @@
+{
+ "v": 1,
+ "at": "2026-12-07T22:33:44.095Z",
+ "runs": 5,
+ "node": "v24.16.0",
+ "platform": "win32 10.0.26300",
+ "cpu": "Intel(R) Core(TM) i7-10510U CPU @ 1.80GHz",
+ "simulated": "every remote side is src/qa/v10/bench/mock.js on 127.0.0.1; latencies are the mock defaults below",
+ "mockDefaults": {
+  "rd": {
+   "mode": "cached",
+   "latency": 60,
+   "convPolls": 1,
+   "deadAfterMs": 4000,
+   "limit": 250,
+   "owned": false,
+   "token": "",
+   "seeders": 12,
+   "files": [
+    {
+     "path": "/Bench.Film.2024.1080p.mkv",
+     "bytes": 2516582400
+    }
+   ]
+  },
+  "addon": {
+   "latency": 150,
+   "resolve": "media",
+   "resolveMs": 120
+  },
+  "ts": {
+   "latency": 15,
+   "metaMs": 700,
+   "peers": 14,
+   "seeds": 9,
+   "pieceMs": 900,
+   "dead": false,
+   "files": [
+    {
+     "path": "Bench.Film.2024.1080p.mkv",
+     "length": 2516582400
+    }
+   ]
+  },
+  "tg": {
+   "partMs": 110,
+   "firstMs": 0,
+   "flood": 0
+  },
+  "media": {
+   "firstByteMs": 25,
+   "status": 200,
+   "file": "clip.mp4"
+  },
+  "dlBase": "",
+  "redirBase": ""
+ },
+ "browser": "msedge.exe 158.0.4370.61 (headless, bare <video>)",
+ "python": "3.13.14",
+ "metrics": {
+  "resolve": "press -> playable address in hand (or failure known), ms",
+  "first128k": "press -> first 128 KB of the media read (tg: part 0, 512 KB, delivered to the service-worker bridge; kodi: router.range_check answered), ms",
+  "firstFrame": "press -> requestVideoFrameCallback of a bare <video> in the headless browser (not player.js), ms"
+ },
+ "scenarios": [
+  {
+   "id": "rd_hash_cached",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "cached torrent, 1 file",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 757,
+    "worst": 775
+   },
+   "first128k": {
+    "median": 791,
+    "worst": 817
+   },
+   "firstFrame": {
+    "median": 857,
+    "worst": 940
+   },
+   "frameOnly": 74,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "rd_hash_pack_named",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "cached 6-episode pack, row names E03",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 742,
+    "worst": 772
+   },
+   "first128k": {
+    "median": 776,
+    "worst": 812
+   },
+   "firstFrame": {
+    "median": 860,
+    "worst": 881
+   },
+   "frameOnly": 62,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "rd_hash_pack_wrong_episode",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "cached pack, row has no file hint (wanted E03)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "wrong_file": 5
+   },
+   "resolve": {
+    "median": 718,
+    "worst": 750
+   },
+   "first128k": {
+    "median": 752,
+    "worst": 789
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "picked S01E05"
+  },
+  {
+   "id": "rd_hash_uncached",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "not cached on RD (queued/downloading)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "no_answer_in_12s": 5
+   },
+   "resolve": {
+    "median": null,
+    "worst": null
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 11,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rd_hash_zero_seeders",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "not cached, 0 seeders, 0 % forever",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "no_answer_in_12s": 5
+   },
+   "resolve": {
+    "median": null,
+    "worst": null
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 11,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rd_hash_dead",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "dead torrent (magnet_error after 4 s)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "magnet_error": 5
+   },
+   "resolve": {
+    "median": 5531,
+    "worst": 5569
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rd_hash_429",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "rate-limited account (429 / code 34)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "too_many_requests": 5
+   },
+   "resolve": {
+    "median": 73,
+    "worst": 76
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 1,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rd_hash_expired_link",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "resolved, download address answers 404",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "http_404": 5
+   },
+   "resolve": {
+    "median": 745,
+    "worst": 758
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rd_hash_slow_first_byte",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "resolved, first byte after 3 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 733,
+    "worst": 745
+   },
+   "first128k": {
+    "median": 3749,
+    "worst": 3763
+   },
+   "firstFrame": {
+    "median": 6787,
+    "worst": 6816
+   },
+   "frameOnly": 3038,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "rdv_cached_new",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "cached, not yet in the account",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 675,
+    "worst": 684
+   },
+   "first128k": {
+    "median": 713,
+    "worst": 741
+   },
+   "firstFrame": {
+    "median": 784,
+    "worst": 815
+   },
+   "frameOnly": 68,
+   "frameWhy": "",
+   "rdCalls": 7,
+   "rdDeleted": 0,
+   "note": "ok"
+  },
+  {
+   "id": "rdv_cached_owned",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "cached, already in the account",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 220,
+    "worst": 231
+   },
+   "first128k": {
+    "median": 259,
+    "worst": 273
+   },
+   "firstFrame": {
+    "median": 298,
+    "worst": 315
+   },
+   "frameOnly": 33,
+   "frameWhy": "",
+   "rdCalls": 3,
+   "rdDeleted": 0,
+   "note": "ok"
+  },
+  {
+   "id": "rdv_cached_repeat",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "the same row pressed a second time",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 1
+   },
+   "first128k": {
+    "median": 35,
+    "worst": 39
+   },
+   "firstFrame": {
+    "median": 111,
+    "worst": 112
+   },
+   "frameOnly": 68,
+   "frameWhy": "",
+   "rdCalls": 7,
+   "rdDeleted": 0,
+   "note": "ok"
+  },
+  {
+   "id": "rdv_pack",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "cached 6-episode pack, address names file 0",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 657,
+    "worst": 665
+   },
+   "first128k": {
+    "median": 691,
+    "worst": 700
+   },
+   "firstFrame": {
+    "median": 770,
+    "worst": 782
+   },
+   "frameOnly": 69,
+   "frameWhy": "",
+   "rdCalls": 7,
+   "rdDeleted": 0,
+   "note": "ok"
+  },
+  {
+   "id": "rdv_uncached",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "not cached on RD",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "rd_notcached": 5
+   },
+   "resolve": {
+    "median": 2202,
+    "worst": 2211
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 14,
+   "rdDeleted": 1,
+   "note": ""
+  },
+  {
+   "id": "rdv_removed",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "infringing file (403 / code 35)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "rd_removed": 5
+   },
+   "resolve": {
+    "median": 144,
+    "worst": 154
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 2,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "rdv_429",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "rate-limited account -> the add-on address is used",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 67,
+    "worst": 78
+   },
+   "first128k": {
+    "median": 230,
+    "worst": 235
+   },
+   "firstFrame": {
+    "median": 266,
+    "worst": 294
+   },
+   "frameOnly": 26,
+   "frameWhy": "",
+   "rdCalls": 1,
+   "rdDeleted": 0,
+   "note": "rate+fallback"
+  },
+  {
+   "id": "rdv_429_placeholder",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve",
+   "what": "rate-limited + the add-on answers a stand-in video",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "placeholder": 5
+   },
+   "resolve": {
+    "median": 75,
+    "worst": 77
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 1,
+   "rdDeleted": 0,
+   "note": "rate+fallback"
+  },
+  {
+   "id": "stremio_list",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "stream list, 150 ms add-on",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 157,
+    "worst": 165
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "3 rows"
+  },
+  {
+   "id": "stremio_list_slow",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "stream list, 2.5 s add-on",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 2511,
+    "worst": 2517
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "3 rows"
+  },
+  {
+   "id": "stremio_direct_url",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "list, then its direct address",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 157,
+    "worst": 167
+   },
+   "first128k": {
+    "median": 206,
+    "worst": 213
+   },
+   "firstFrame": {
+    "median": 245,
+    "worst": 292
+   },
+   "frameOnly": 35,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "stremio_resolve_url",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "list, then its /resolve address (302)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 158,
+    "worst": 165
+   },
+   "first128k": {
+    "median": 320,
+    "worst": 326
+   },
+   "firstFrame": {
+    "median": 350,
+    "worst": 417
+   },
+   "frameOnly": 26,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "stremio_placeholder",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "the /resolve address leads to a stand-in video",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "placeholder": 5
+   },
+   "resolve": {
+    "median": 155,
+    "worst": 168
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "stremio_expired",
+   "app": "web",
+   "src": "stremio",
+   "path": "fetch + web parseStream",
+   "what": "the /resolve address answers 404",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "http_404": 5
+   },
+   "resolve": {
+    "median": 156,
+    "worst": 159
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "torrent_press",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js torrServer",
+   "what": "healthy swarm, press (no check)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 1
+   },
+   "first128k": {
+    "median": 939,
+    "worst": 948
+   },
+   "firstFrame": {
+    "median": 983,
+    "worst": 1929
+   },
+   "frameOnly": 33,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "torrent_check_press",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js checkTop",
+   "what": "healthy swarm, sheet check + press",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 772,
+    "worst": 777
+   },
+   "first128k": {
+    "median": 1712,
+    "worst": 1722
+   },
+   "firstFrame": {
+    "median": 1749,
+    "worst": 1751
+   },
+   "frameOnly": 31,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "torrent_zero_seeders",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js checkTop",
+   "what": "metadata but 0 peers / 0 seeds",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_no_peers": 5
+   },
+   "resolve": {
+    "median": 770,
+    "worst": 774
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "torrent_zero_seeders_press",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js torrServer",
+   "what": "0 seeds, pressed without a check",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "timeout_12s": 5
+   },
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "torrent_dead",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js checkTop",
+   "what": "dead torrent: no metadata ever",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_no_metadata": 5
+   },
+   "resolve": {
+    "median": 10013,
+    "worst": 10015
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "torrent_pack",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js checkTop",
+   "what": "6-episode pack, row has no file hint, wanted S01E09",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_pack": 5
+   },
+   "resolve": {
+    "median": 775,
+    "worst": 780
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "torrent_wrong_episode",
+   "app": "web",
+   "src": "torrent",
+   "path": "web torrent.js checkTop",
+   "what": "pack, row points at E05, wanted S01E03",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_file_mismatch": 5
+   },
+   "resolve": {
+    "median": 775,
+    "worst": 779
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "tg_file",
+   "app": "web",
+   "src": "tg",
+   "path": "web tgplay.js open + read",
+   "what": "110 ms a part",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 117,
+    "worst": 122
+   },
+   "first128k": {
+    "median": 249,
+    "worst": 260
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "tg_slow_first_part",
+   "app": "web",
+   "src": "tg",
+   "path": "web tgplay.js open + read",
+   "what": "part 0 after 2.5 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 120,
+    "worst": 124
+   },
+   "first128k": {
+    "median": 2652,
+    "worst": 2656
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "tg_flood",
+   "app": "web",
+   "src": "tg",
+   "path": "web tgplay.js open + read",
+   "what": "FLOOD_WAIT_3 on every part",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "tg_flood": 5
+   },
+   "resolve": {
+    "median": 6142,
+    "worst": 6159
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "direct_mp4",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "MP4, index first",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": 41,
+    "worst": 45
+   },
+   "firstFrame": {
+    "median": 67,
+    "worst": 98
+   },
+   "frameOnly": 25,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "direct_mp4_moov_end",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "MP4, index at the end",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": 38,
+    "worst": 43
+   },
+   "firstFrame": {
+    "median": 67,
+    "worst": 151
+   },
+   "frameOnly": 25,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "direct_mkv",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "MKV (H.264 + AAC)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": 38,
+    "worst": 42
+   },
+   "firstFrame": {
+    "median": 67,
+    "worst": 116
+   },
+   "frameOnly": 29,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mkv"
+  },
+  {
+   "id": "direct_slow_first_byte",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "first byte after 3 s (every request)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": 3021,
+    "worst": 3023
+   },
+   "firstFrame": {
+    "median": 3055,
+    "worst": 6053
+   },
+   "frameOnly": 27,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4"
+  },
+  {
+   "id": "direct_expired",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "expired address (404)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "http_404": 5
+   },
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "direct_429",
+   "app": "web",
+   "src": "direct",
+   "path": "range read",
+   "what": "host answers 429",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "http_429": 5
+   },
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_rd_hash_cached",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "cached torrent, 1 file",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 606,
+    "worst": 618
+   },
+   "first128k": {
+    "median": 653,
+    "worst": 679
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_rd_hash_repeat",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "the same row pressed a second time (5 min memory)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 2,
+    "worst": 2
+   },
+   "first128k": {
+    "median": 46,
+    "worst": 49
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_rd_hash_pack_episode",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "cached 6-episode pack, S01E03 wanted",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 601,
+    "worst": 605
+   },
+   "first128k": {
+    "median": 649,
+    "worst": 655
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_rd_hash_pack_wrong_episode",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "cached pack, no episode known (wanted E03)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "wrong_file": 5
+   },
+   "resolve": {
+    "median": 606,
+    "worst": 624
+   },
+   "first128k": {
+    "median": 655,
+    "worst": 670
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "picked Bench.Show.S01E05.1080p.mkv"
+  },
+  {
+   "id": "k_rd_hash_uncached",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "not cached on RD (queued/downloading)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "rd_notcached": 5
+   },
+   "resolve": {
+    "median": 2259,
+    "worst": 2289
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 11,
+   "rdDeleted": 1,
+   "note": ""
+  },
+  {
+   "id": "k_rd_hash_zero_seeders",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "not cached, 0 seeders",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "rd_notcached": 5
+   },
+   "resolve": {
+    "median": 2250,
+    "worst": 2267
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 11,
+   "rdDeleted": 1,
+   "note": ""
+  },
+  {
+   "id": "k_rd_hash_dead",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "dead torrent (magnet_error after 4 s)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "no_video": 5
+   },
+   "resolve": {
+    "median": 4191,
+    "worst": 4201
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 12,
+   "rdDeleted": 1,
+   "note": ""
+  },
+  {
+   "id": "k_rd_hash_429",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "rate-limited account (429 / code 34)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "rd_too_many_requests": 5
+   },
+   "resolve": {
+    "median": 79,
+    "worst": 91
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 1,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_rd_hash_expired_link",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "resolved, download address answers 404",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "range_dead_HTTP404": 5
+   },
+   "resolve": {
+    "median": 584,
+    "worst": 616
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "range_check: dead: HTTP 404"
+  },
+  {
+   "id": "k_rd_hash_slow_first_byte",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "resolved, first byte after 3 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 606,
+    "worst": 619
+   },
+   "first128k": {
+    "median": 2625,
+    "worst": 2642
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "range_check: slow"
+  },
+  {
+   "id": "k_rd_addon_url",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "an add-on's /resolve address (302)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 171,
+    "worst": 171
+   },
+   "first128k": {
+    "median": 213,
+    "worst": 218
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_rd_addon_placeholder",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "the /resolve address leads to a stand-in video",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "placeholder": 5
+   },
+   "resolve": {
+    "median": 136,
+    "worst": 155
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_rd_addon_expired",
+   "app": "kodi",
+   "src": "rd",
+   "path": "kodi realdebrid.py resolve",
+   "what": "the /resolve address answers 404",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "link_refused_404": 5
+   },
+   "resolve": {
+    "median": 136,
+    "worst": 152
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_torrent_check_open",
+   "app": "kodi",
+   "src": "torrent",
+   "path": "kodi torengine.py TorrServer",
+   "what": "TorrServer: healthy swarm, check + open",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 777,
+    "worst": 790
+   },
+   "first128k": {
+    "median": 1721,
+    "worst": 1739
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_torrent_zero_seeders",
+   "app": "kodi",
+   "src": "torrent",
+   "path": "kodi torengine.py TorrServer",
+   "what": "TorrServer: metadata but 0 peers / 0 seeds",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_no_peers": 5
+   },
+   "resolve": {
+    "median": 780,
+    "worst": 805
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_torrent_dead",
+   "app": "kodi",
+   "src": "torrent",
+   "path": "kodi torengine.py TorrServer",
+   "what": "TorrServer: dead torrent, no metadata ever",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_no_metadata": 5
+   },
+   "resolve": {
+    "median": 10035,
+    "worst": 10042
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_torrent_pack",
+   "app": "kodi",
+   "src": "torrent",
+   "path": "kodi torengine.py TorrServer",
+   "what": "TorrServer: 6-episode pack, no file hint, S01E09 wanted",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "p2p_pack": 5
+   },
+   "resolve": {
+    "median": 773,
+    "worst": 790
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": ""
+  },
+  {
+   "id": "k_direct_ok",
+   "app": "kodi",
+   "src": "direct",
+   "path": "kodi router.range_check",
+   "what": "a plain address: range_check",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1,
+    "worst": 2
+   },
+   "first128k": {
+    "median": 38,
+    "worst": 48
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "range_check: ok"
+  },
+  {
+   "id": "k_direct_slow_first_byte",
+   "app": "kodi",
+   "src": "direct",
+   "path": "kodi router.range_check",
+   "what": "first byte after 3 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 2,
+    "worst": 3
+   },
+   "first128k": {
+    "median": 2013,
+    "worst": 2044
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "range_check: slow"
+  },
+  {
+   "id": "k_direct_expired",
+   "app": "kodi",
+   "src": "direct",
+   "path": "kodi router.range_check",
+   "what": "expired address (404)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "range_dead_HTTP404": 5
+   },
+   "resolve": {
+    "median": 0,
+    "worst": 1
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "range_check: dead: HTTP 404"
+  }
+ ],
+ "webAggregate": {
+  "rd": {
+   "n": 85,
+   "ok": 40,
+   "failed": 45,
+   "closed": 0,
+   "failRate": 0.529,
+   "reasons": {
+    "wrong_file": 5,
+    "no_answer_in_12s": 10,
+    "magnet_error": 5,
+    "too_many_requests": 5,
+    "http_404": 5,
+    "rd_notcached": 5,
+    "rd_removed": 5,
+    "placeholder": 5
+   },
+   "resolve": {
+    "n": 55,
+    "median": 682,
+    "worst": 775
+   },
+   "firstFrame": {
+    "n": 40,
+    "median": 780,
+    "worst": 6816
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "stremio": {
+   "n": 30,
+   "ok": 20,
+   "failed": 10,
+   "closed": 0,
+   "failRate": 0.333,
+   "reasons": {
+    "placeholder": 5,
+    "http_404": 5
+   },
+   "resolve": {
+    "n": 20,
+    "median": 157,
+    "worst": 168
+   },
+   "firstFrame": {
+    "n": 10,
+    "median": 315,
+    "worst": 417
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "torrent": {
+   "n": 35,
+   "ok": 10,
+   "failed": 25,
+   "closed": 0,
+   "failRate": 0.714,
+   "reasons": {
+    "p2p_no_peers": 5,
+    "timeout_12s": 5,
+    "p2p_no_metadata": 5,
+    "p2p_pack": 5,
+    "p2p_file_mismatch": 5
+   },
+   "resolve": {
+    "n": 15,
+    "median": 0,
+    "worst": 777
+   },
+   "firstFrame": {
+    "n": 10,
+    "median": 1742,
+    "worst": 1929
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "tg": {
+   "n": 15,
+   "ok": 10,
+   "failed": 5,
+   "closed": 0,
+   "failRate": 0.333,
+   "reasons": {
+    "tg_flood": 5
+   },
+   "resolve": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "direct": {
+   "n": 30,
+   "ok": 20,
+   "failed": 10,
+   "closed": 0,
+   "failRate": 0.333,
+   "reasons": {
+    "http_404": 5,
+    "http_429": 5
+   },
+   "resolve": {
+    "n": 30,
+    "median": 0,
+    "worst": 0
+   },
+   "firstFrame": {
+    "n": 20,
+    "median": 68,
+    "worst": 6053
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  }
+ },
+ "kodiAggregate": {
+  "rd": {
+   "n": 70,
+   "ok": 0,
+   "failed": 40,
+   "closed": 30,
+   "failRate": 1,
+   "reasons": {
+    "wrong_file": 5,
+    "rd_notcached": 10,
+    "no_video": 5,
+    "rd_too_many_requests": 5,
+    "range_dead_HTTP404": 5,
+    "placeholder": 5,
+    "link_refused_404": 5
+   },
+   "resolve": {
+    "n": 35,
+    "median": 594,
+    "worst": 624
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "torrent": {
+   "n": 20,
+   "ok": 0,
+   "failed": 15,
+   "closed": 5,
+   "failRate": 1,
+   "reasons": {
+    "p2p_no_peers": 5,
+    "p2p_no_metadata": 5,
+    "p2p_pack": 5
+   },
+   "resolve": {
+    "n": 5,
+    "median": 777,
+    "worst": 790
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "direct": {
+   "n": 15,
+   "ok": 0,
+   "failed": 5,
+   "closed": 10,
+   "failRate": 1,
+   "reasons": {
+    "range_dead_HTTP404": 5
+   },
+   "resolve": {
+    "n": 15,
+    "median": 1,
+    "worst": 3
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  }
+ }
+}

@@ -1,0 +1,104 @@
+[
+{
+"name": "home-mock",
+"hash": "#/",
+"title": "Home (mock TMDB)",
+"what": "Home rows with synthetic posters",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "movies-mock",
+"hash": "#/movies",
+"title": "Movies root (mock)",
+"what": "Genre/row tiles",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "tv-mock",
+"hash": "#/tv",
+"title": "Series root (mock)",
+"what": "",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "catalog-popular-mock",
+"hash": "#/catalog/m=movie&v=list&path=%2Fmovie%2Fpopular",
+"title": "Catalog list (mock)",
+"what": "Poster grid",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "title-movie-mock",
+"hash": "#/title/movie/603",
+"title": "Title movie (mock)",
+"what": "Detail page",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "title-tv-mock",
+"hash": "#/title/tv/1399",
+"title": "Title series (mock)",
+"what": "Detail with seasons",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "search-results-mock",
+"hash": "#/search/matrix",
+"title": "Search (mock)",
+"what": "Results rows",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "hub-mock",
+"hash": "#/hub",
+"title": "Search hub (mock)",
+"what": "",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+}
+},
+{
+"name": "home-en-mock",
+"hash": "#/",
+"title": "Home English (mock)",
+"what": "",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+}
+},
+"langs": [
+"en"
+]
+}
+]
