@@ -62,6 +62,9 @@
     <setting id="sleep_naps" label="Also outside these hours (naps)" type="bool" default="false"/>
     <setting id="sleep_live" label="Also for live TV" type="bool" default="false"/>
     <setting id="sleep_saver" label="Start the screensaver after the pause" type="bool" default="true"/>
+    <setting id="sleep_next" label="Do not auto-play the next episode while drowsy or asleep" type="bool" default="true"/>
+    <setting id="sleep_duck" label="Volume while &quot;Still watching?&quot; is shown (% of the current volume, 100 = unchanged)" type="slider" range="0,5,100" option="int" default="30"/>
+    <setting id="sleep_sync" label="Sync my &quot;fell asleep here&quot; marks between my devices (the marks only, never body data)" type="bool" default="false"/>
     <setting label="Fell asleep - list, accuracy and learning" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=asleep,return)"/>
   </category>
   <category label="Subtitles">

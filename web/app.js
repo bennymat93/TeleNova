@@ -1588,6 +1588,21 @@ function banner(ic, title, text, acts) {
 const linkBtn = (cls, text, href) => { const a = document.createElement('a'); a.className = cls; a.href = href; a.textContent = text; return a; };
 // the picture of a history entry's wide artwork (Kodi keeps image://<encoded address>/)
 const fanartOf = (h) => SC.picOf({thumb: h && typeof h.fanart === 'string' ? h.fanart : ''});
+// V9.0.x: ☾ on the history / continue-watching cards of a title with a sleep mark (web/sleep.js marks: this device's
+// store tnsleep_marks {v: 1, m: {<history key>: mark}}; read straight from the store while sleep.js is not loaded)
+function sleepMarks() {
+  try { return (window.TNSleep && TNSleep.marks ? TNSleep.marks() : (JSON.parse(localStorage.getItem('tnsleep_marks') || 'null') || {}).m) || {}; } catch (e) { return {}; }
+}
+function sleepBadge(marks, key) {
+  if (!marks || !key || !marks[key]) return null;
+  const s = document.createElement('span');
+  s.className = 'slp-mark';
+  s.textContent = '☾ ';
+  s.title = ({he: 'נרדמת כאן', en: 'You fell asleep here', ru: 'Здесь вы уснули'})[cfg.lang] || 'You fell asleep here';
+  s.setAttribute('role', 'img');
+  s.setAttribute('aria-label', s.title);
+  return s;
+}
 function continueCard(c) {
   const h = c.entry, tg = SC.histTarget(h), m = /^tv:\d+:(\d+):(\d+)$/.exec(String(h.key));
   const se = m ? 'S' + String(m[1]).padStart(2, '0') + 'E' + String(m[2]).padStart(2, '0') : '';
@@ -1596,6 +1611,7 @@ function continueCard(c) {
   const el = card(pic, String(h.label || h.key), sub, () => openHistory(h, tg), 'land', '', {progress: c.frac || 0.02, key: 'h:' + h.key,
     hero: {kicker: N('home_continue'), title: String(h.label || ''), meta: [se, c.left ? N('home_left', SC.leftText(c.left)) : ''], text: typeof h.plot === 'string' ? h.plot : '', backdrop: fanartOf(h)}});
   if (!pic && tg.type === 'title') lazyPoster(el.querySelector('.img'), tg.media, tg.id);
+  { const sm = sleepBadge(sleepMarks(), h.key), tt = sm && el.querySelector('.t'); if (tt) tt.prepend(sm); }   // the same labelled ☾ as the history / continue cards
   return el;
 }
 let homeHero = null, heroFollow = null;
@@ -1637,6 +1653,7 @@ function continueStrip(cont) {
     txt.className = 'cw-txt';
     const a = document.createElement('b');
     a.textContent = String(h.label || h.key);
+    { const sm = sleepBadge(sleepMarks(), h.key); if (sm) a.prepend(sm); }       // V9.0.x: fell asleep on this one
     const s = document.createElement('small');
     s.textContent = [se, c.left ? N('home_left', SC.leftText(c.left)) : ''].filter(Boolean).join(' · ');
     txt.append(a, s);
@@ -1933,7 +1950,7 @@ function drawHistory(root) {
   root.innerHTML = '';
   const all = store.history().filter((h) => h && typeof h === 'object' && !Array.isArray(h) && h.key);
   if (!all.length) { state(root.appendChild(document.createElement('div')), {kind: 'empty', title: N('m_history'), text: X('hist_none'), action: {label: N('nav_home'), href: '#/'}}); return; }
-  const prog = {};
+  const prog = {}, slMarks = sleepMarks();
   SC.continueWatching(all).forEach((c) => { prog[c.entry.key] = c; });
   const box = document.createElement('div');
   box.className = 'hlist';
@@ -1947,6 +1964,7 @@ function drawHistory(root) {
     b.innerHTML = `<span class="himg">${c ? `<span class="prog"><i style="width:${Math.round(c.frac * 100)}%"></i></span>` : ''}</span><span class="htxt"><b dir="auto">${esc(h.label || h.key)}</b>` +
                   `<span>${bdis([typeof h.when === 'string' ? h.when : '', c && c.left ? N('home_left', SC.leftText(c.left)) : '', tg.type === 'kodi' ? X('kodi_only') : ''])}</span></span>`;
     paint(b.firstChild, pic);
+    { const sm = sleepBadge(slMarks, h.key), hb = sm && b.querySelector('.htxt b'); if (hb) hb.prepend(sm); }       // V9.0.x: fell asleep on this one
     if (!pic && tg.type === 'title') lazyPoster(b.firstChild, tg.media, tg.id);
     b.onclick = () => openHistory(h, tg);
     box.append(b);
@@ -2056,7 +2074,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.4.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.4.9.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2550,10 +2568,11 @@ function syncPanel(group) {
 }
 const saved = () => toast(N('core_saved'), {kind: 'ok', ms: 2000});
 function setCfg(k, v) { cfg[k] = v; put('cfg', cfg); applyCfg(); emit('settings', k); syncPoke('cfg', k); saved(); }
-const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'stats', 'app'];   // V9.4: 'stats' = System stats (stats.js)   // 7.0.3 M: 'sources' = My sources (mysources.js)
+const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'stats', 'sleep', 'app'];   // V9.0.x: 'sleep' = Sleep watch (sleep.js settingsPanel, opens #/sleep)   // V9.4: 'stats' = System stats (stats.js)   // 7.0.3 M: 'sources' = My sources (mysources.js)
 // 7.0.3 M: the tab label until i18n.js carries set_sources
 const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מקורות שלי', en: 'My sources', ru: 'Мои источники'})[cfg.lang] || 'My sources'
-  : k === 'stats' ? ({he: 'נתוני המערכת', en: 'System stats', ru: 'Статистика'})[cfg.lang] || 'System stats' : N('set_' + k));
+  : k === 'stats' ? ({he: 'נתוני המערכת', en: 'System stats', ru: 'Статистика'})[cfg.lang] || 'System stats'
+  : k === 'sleep' ? ({he: 'מעקב ערנות', en: 'Sleep watch', ru: 'Контроль сна'})[cfg.lang] || 'Sleep watch' : N('set_' + k));
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
@@ -2568,6 +2587,11 @@ function pageSettings(arg) {
   const note = (text) => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; group.append(p); };
   // 7.0.3 M: My sources - the one place to add / check / remove a source (single-tool rule)
   // V9.4: System stats - exact catalogue (snapshot) and live counts, each opens a categorised list; credits below
+  if (tab === 'sleep') {       // V9.0.x: the sleep watch keeps its own screen (#/sleep); this tab is the way in from Settings
+    loadModule('sleep').then(() => { if (window.TNSleep && TNSleep.settingsPanel && group.isConnected) return TNSleep.settingsPanel(group); note(N('core_load_fail')); })
+      .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
+    return;
+  }
   if (tab === 'stats') {
     provider('stats').then((M) => { if (M && M.settingsPanel && group.isConnected) return M.settingsPanel(group); note(N('core_load_fail')); })
       .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
@@ -2670,6 +2694,15 @@ function pageSettings(arg) {
     l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
+    // 9.4.9: Device check (devcheck.js) and the local fault log (faultlog.js) - both load only when opened
+    {
+      const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log'],
+        ru: ['Проверка устройства', 'Быстрая самопроверка устройства и браузера. Ничего не отправляется.', 'Журнал сбоев']})[cfg.lang] || ['Device check', '', 'Fault log'];
+      const dcA = document.createElement('a'), flA = document.createElement('a');
+      dcA.className = 'btn'; dcA.href = '#/devcheck'; dcA.textContent = dcT[0];
+      flA.className = 'btn ghost'; flA.href = '#/faults'; flA.textContent = dcT[2];
+      l.append(setRow(dcT[0], dcT[1], [dcA, flA], true));
+    }
     // V9.4: credits and licences (TMDB notice and logo, open-data licences) - stats.js draws them
     const ch = document.createElement('h2');
     ch.textContent = ({he: 'קרדיטים ורישיונות', en: 'Credits and licences', ru: 'Авторы и лицензии'})[cfg.lang] || 'Credits and licences';
@@ -2853,6 +2886,7 @@ const MODULES = {
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
+  devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3206,7 +3240,7 @@ const TN = Object.freeze({
   // catalogue
   tmdb, fetchT, tmdbLang, tmdbImg, hasTmdbKey: () => !!tmdbKey(),
   openTitle, openArchive, openChannel, playRadio, stopRadio, radioId, radioMark, archive, channels, stations, doSearch,
-  noteHistory,
+  noteHistory, openHistory,
   // Telegram (tg.js is loaded on demand: TN.tg() -> window.TG)
   tg: () => loadTg(),
   clearCaches,
@@ -3724,6 +3758,9 @@ if (SAFE) {
   view.parentNode.insertBefore(bar, view);
 }
 setTimeout(() => { if (self.TNSafe && TNSafe.booted) TNSafe.booted(); }, 8000);
+// 9.4.9: the local fault log (faultlog.js) starts once the app is up and idle - after booted(), so it can never count
+// towards safe mode; it takes what safe.js captured so far and listens from here on. Nothing is sent anywhere.
+setTimeout(() => { loadModule('faultlog').catch(() => {}); }, 9000);
 if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
 if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there

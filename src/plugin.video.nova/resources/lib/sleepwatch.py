@@ -19,19 +19,43 @@ Safety (owner rule: act ONLY when really asleep). The player never pauses on the
   * then the MANDATORY "Still watching?" prompt; any answer = awake (cooldown + false alarm, learned);
     only an unanswered prompt with fresh "asleep" data and still no input leads to the action.
 No medical claim anywhere: states are estimates of the hub's detector, shown as such.
+
+Clocks: every INTERVAL (hub freshness, cooldown, the delay, the ring, the prompt) is measured on the clock the
+caller passes as `now` - Kodi passes time.monotonic(), so a wall-clock jump (a box that boots in 2015 and then gets
+the network time) can neither fake nor hide a timeout. Only what really is a time of day (active hours, "ignore
+tonight", the clock times written to the log) uses the separate `wall` argument (default: `now`, for replays).
+
+Shared with the hub's state machine (sleepcore.py, the Python twin of web/sleepcore.js): the timing constants, the
+active-hours rule, the "night" a moment belongs to and the resume formula are sleepcore's - one definition for both
+sides. What stays here and why: the Detector itself needs heart-rate epochs, which never reach Kodi (the hub sends
+its STATE only), so the receiver's Watch (gates on the player + the hub's state) is its own small machine; Ring.at
+(sleepcore.posAt adds up to 15 s of extrapolation and returns None before the first sample - other results on the
+existing vectors); the minute-based learning and the sleep.json row format (sleepcore.learn moves a heart-rate
+threshold and buildRow has the hub's timeline/physiology layout - the stored Kodi log and its folder read this one).
 """
+import calendar
 import hashlib
 import json
+import math
 import random
 import time
 import uuid
 
+try:
+    from resources.lib import sleepcore as SC
+except ImportError:             # unit tests put resources/lib itself on sys.path
+    import sleepcore as SC
+
 STATES = ('no_data', 'awake', 'drowsy', 'probably_asleep', 'detected', 'asleep')
 ACT_STATES = ('detected', 'asleep')
 POLL_S = 15                 # mailbox poll while playing
-STALE_S = 90                # hub heard nothing for this long -> NO_DATA -> never act
-MIN_SESSION_S = 600         # at least 10 minutes played in this session
-QUIET_S = 600               # no remote/keyboard input for 10 minutes
+STALE_S = SC.DEFAULTS['hubStaleS']          # 90: hub heard nothing for this long -> NO_DATA -> never act
+MIN_SESSION_S = SC.DEFAULTS['minPlayedS']   # 600: at least 10 minutes played in this session
+QUIET_S = SC.DEFAULTS['inputQuietS']        # 600: no remote/keyboard input for 10 minutes
+NEXT_STATES = ('drowsy', 'probably_asleep', 'detected', 'asleep')   # drowsy or beyond: no automatic next episode
+NEXT_GAP_S = 180            # the next item started at most this long after the previous one was last seen playing
+NEXT_IDLE_S = 120           # and nobody touched the remote for at least this long
+NEXT_SLACK_S = 5
 RING_EVERY = 10             # position samples
 RING_MAX = 6 * 360          # 6 hours of samples
 KEEP_DAYS = 365
@@ -107,7 +131,7 @@ class Link(object):
 
 # ------------------------------------------------------------------ the player's timeline
 class Ring(object):
-    """(wall time, content key, video position) every RING_EVERY s: hub ages -> episode + position"""
+    """(interval clock, content key, video position) every RING_EVERY s: hub ages -> episode + position"""
 
     def __init__(self):
         self.s = []
@@ -135,46 +159,97 @@ class Ring(object):
 def resume_pos(rule, onset_pos, stop_pos, delay_s, margin_s):
     """the video position to play from in the ONSET episode (seconds). Default 'onset' rule =
     max(0, min(stop - delay - margin, onset - margin)); 'owner' = stop - delay - margin; 'stop' = the stop point"""
-    stop_pos = float(stop_pos or 0)
-    onset_pos = float(onset_pos if onset_pos is not None else stop_pos)
-    owner = stop_pos - delay_s - margin_s
-    if rule == 'stop':
-        v = stop_pos
-    elif rule == 'owner':
-        v = owner
-    else:
-        v = min(owner, onset_pos - margin_s)
-    return max(0.0, v)
+    # the formula is sleepcore.resume (the twin of web/sleepcore.js): whole seconds, never negative
+    r = SC.resume({'rule': rule if rule in RULES else 'onset', 'stopPos': float(stop_pos or 0),
+                   'onsetPos': None if onset_pos is None else float(onset_pos),
+                   'delayS': delay_s or 0, 'marginS': margin_s or 0})
+    return float(r['pos'])
 
 
 def night_of(ts, rollover=6):
     """the evening a moment belongs to: 00:30 is still the previous evening (local time)"""
-    return time.strftime('%Y-%m-%d', time.localtime(ts - rollover * 3600))
+    return SC.night(ts, _tz_min(ts), rollover)
+
+
+def _tz_min(ts):
+    """the local UTC offset at that moment, in minutes (what sleepcore.night takes)"""
+    try:
+        return int(round((calendar.timegm(time.localtime(ts)) - math.floor(ts)) / 60.0))
+    except (OverflowError, OSError, ValueError):
+        return 0
 
 
 def in_hours(ts, start_h, end_h):
-    h = time.localtime(ts).tm_hour
-    if start_h == end_h:
-        return True
-    if start_h < end_h:
-        return start_h <= h < end_h
-    return h >= start_h or h < end_h
+    return SC.inHours(time.localtime(ts).tm_hour, start_h, end_h)
 
 
 def prompt_answered(shown_at, returned_at, timeout_s, ret):
     """Kodi's autoclose dialog cannot tell a timeout from "No": any return before the deadline - 0.5 s, or any
-    positive choice, is a user action = awake. Fail-safe: a doubtful case counts as answered."""
+    positive choice, is a user action = awake. Fail-safe: a doubtful case counts as answered.
+    shown_at / returned_at are two readings of ONE monotonic clock (time.monotonic()): a wall clock that is set
+    while the dialog is open would turn a timeout into "answered" or - worse - an answer into a timeout. A
+    reading that runs backwards cannot be a monotonic interval, so it counts as answered (never act on it)."""
     if ret in (1, 2, True):
         return True
+    if returned_at < shown_at:
+        return True
     return returned_at < shown_at + timeout_s - 0.5
+
+
+def duck_volume(cur, pct):
+    """the volume (0..100) to use while "Still watching?" is on screen: pct % of the current one. None = leave
+    the volume alone (unknown / already silent / 100 % or more / nothing to lower)"""
+    try:
+        cur, pct = int(cur), int(pct)
+    except (TypeError, ValueError):
+        return None
+    if cur <= 0 or pct >= 100:
+        return None
+    to = max(0, cur * max(0, pct) // 100)
+    return to if to < cur else None
+
+
+def next_block(cfg, state, tier, gap_s, idle_s, wall, cool_left_s=0, live=False):
+    """May the NEXT playlist item (the next episode) start by itself? '' = no, hold it; else the reason it may.
+    Held only when all of this is true: the feature and the option are on, not learning, the item started within
+    NEXT_GAP_S of the previous one (an auto-advance, not a new sitting), the hub's fresh state is drowsy or beyond
+    (not the delayed tier), nobody touched the remote since BEFORE the previous item ended (so the viewer did not
+    choose this episode) and for at least NEXT_IDLE_S, no "I am awake" cooldown, not "ignore tonight", inside the
+    active hours (or naps allowed). Any doubt = the episode plays."""
+    if not cfg.get('on'):
+        return 'off'
+    if not cfg.get('next', True):
+        return 'next_off'
+    if cfg.get('learning'):
+        return 'learning'
+    if gap_s is None or gap_s < 0 or gap_s > NEXT_GAP_S:
+        return 'gap'
+    if state not in NEXT_STATES:
+        return 'hub_' + str(state)
+    if tier == 'delayed':
+        return 'tier'
+    if live and not cfg.get('live'):
+        return 'live'
+    if idle_s is None or idle_s < NEXT_IDLE_S or idle_s <= gap_s + NEXT_SLACK_S:
+        return 'input'
+    if cool_left_s and cool_left_s > 0:
+        return 'cooldown'
+    if wall < cfg.get('ignore_until', 0):
+        return 'ignored'
+    if not cfg.get('naps') and not in_hours(wall, cfg.get('start_h', 20), cfg.get('end_h', 6)):
+        return 'hours'
+    return ''
 
 
 # ------------------------------------------------------------------ the decision (replayable, no Kodi)
 class Watch(object):
     """step(now, obs) -> None | ('detected', info) | ('prompt', info) | ('cancel', reason)
-    obs: playing, paused, key, pos, live, idle_s, session_s, modal; cfg: see DEFAULTS"""
-    DEFAULTS = {'on': False, 'delay_min': 15, 'extra_min': 0, 'prompt_s': 90, 'cool_min': 30, 'live': False,
-                'learning': False, 'start_h': 20, 'end_h': 6, 'naps': False, 'ignore_until': 0}
+    obs: playing, paused, key, pos, live, idle_s, session_s, modal; cfg: see DEFAULTS.
+    now = the interval clock (Kodi: time.monotonic()); wall = the time of day (default: now)"""
+    DEFAULTS = {'on': False, 'delay_min': SC.DEFAULTS['delayMin'], 'extra_min': 0,
+                'prompt_s': SC.DEFAULTS['promptTimeoutS'], 'cool_min': SC.DEFAULTS['cooldownMin'], 'live': False,
+                'learning': False, 'start_h': SC.DEFAULTS['activeFrom'] // 60, 'end_h': SC.DEFAULTS['activeTo'] // 60,
+                'naps': False, 'ignore_until': 0}
 
     def __init__(self, cfg=None):
         self.cfg = dict(self.DEFAULTS)
@@ -182,9 +257,10 @@ class Watch(object):
         self.link, self.ring = Link(), Ring()
         self.phase, self.ev, self.cool_until, self.last_idle = 'watch', None, 0.0, None
 
-    def gate(self, now, obs):
+    def gate(self, now, obs, wall=None):
         """'' = every gate holds, else the reason it may not act"""
         c = self.cfg
+        wall = now if wall is None else wall
         if not c['on']:
             return 'off'
         if not self.link.fresh(now):
@@ -202,9 +278,9 @@ class Watch(object):
             return 'session'
         if now < self.cool_until:
             return 'cooldown'
-        if now < c.get('ignore_until', 0):
+        if wall < c.get('ignore_until', 0):
             return 'ignored'
-        if not c['naps'] and not in_hours(now, c['start_h'], c['end_h']):
+        if not c['naps'] and not in_hours(wall, c['start_h'], c['end_h']):
             return 'hours'
         return ''
 
@@ -213,7 +289,8 @@ class Watch(object):
         prev, self.last_idle = self.last_idle, idle
         return idle is not None and prev is not None and idle + 2 < prev
 
-    def step(self, now, obs, msg=None):
+    def step(self, now, obs, msg=None, wall=None):
+        wall = now if wall is None else wall
         if obs.get('key') is not None and obs.get('pos') is not None and obs.get('playing'):
             self.ring.add(now, obs['key'], obs['pos'])
         self.link.feed(msg, now)
@@ -221,15 +298,16 @@ class Watch(object):
         if self.phase == 'watch':
             if self.link.state(now) not in ACT_STATES:
                 return None
-            why = self.gate(now, obs)
+            why = self.gate(now, obs, wall)
             if why or touched or obs.get('idle_s', 0) < QUIET_S:
                 return None
             m = self.link.msg
             on = self.ring.at(now - m['onset_age_s']) or (now, obs.get('key'), obs.get('pos') or 0)
-            det_at = now - m['detect_age_s']
+            det_at = now - m['detect_age_s']        # interval clock: only for prompt_at
             delay = (self.cfg['delay_min'] + self.cfg.get('extra_min', 0)) * 60
-            self.ev = {'id': uuid.uuid4().hex, 'detected_at': det_at, 'detected_pos': obs.get('pos'),
-                       'onset_clock': now - m['onset_age_s'], 'onset_key': on[1], 'onset_pos': on[2],
+            # detected_at / onset_clock go to the log and the popup: times of day (wall)
+            self.ev = {'id': uuid.uuid4().hex, 'detected_at': wall - m['detect_age_s'], 'detected_pos': obs.get('pos'),
+                       'onset_clock': wall - m['onset_age_s'], 'onset_key': on[1], 'onset_pos': on[2],
                        'conf': m.get('conf'), 'tier': m.get('tier'), 'key': obs.get('key'),
                        'prompt_at': max(now, det_at + delay), 'delay_s': delay}
             if self.cfg['learning']:
@@ -239,7 +317,7 @@ class Watch(object):
             self.phase = 'delay'
             return ('detected', self.ev)
         if self.phase == 'delay':
-            why = self.gate(now, obs)
+            why = self.gate(now, obs, wall)
             if touched:
                 why = 'input'
             elif not why and self.link.state(now) not in ACT_STATES:
@@ -261,7 +339,7 @@ class Watch(object):
             self.cool_until = max(self.cool_until, now + 10 * 60)
         return ('cancel', ev)
 
-    def prompt_done(self, now, answered, obs):
+    def prompt_done(self, now, answered, obs, wall=None):
         """after the dialog: ('awake', ev) | ('act', ev) | ('cancel', ev). Acts only when everything still says asleep"""
         ev, self.ev, self.phase = self.ev, None, 'watch'
         if ev is None:
@@ -271,7 +349,7 @@ class Watch(object):
             ev['prompt'] = 'answered'
             return ('awake', ev)
         touched = self._input(obs)
-        why = self.gate(now, obs) if not obs.get('paused') else ''
+        why = self.gate(now, obs, wall) if not obs.get('paused') else ''
         if touched:
             why = 'input'
         elif not why and self.link.state(now) not in ACT_STATES:
@@ -468,6 +546,11 @@ STR = {
     'row_t': (u'%s  נרדמת ~%s · עצירה %s · המשך מ-%s', '%s  asleep ~%s · stopped %s · resume %s',
               u'%s  уснул ~%s · стоп %s · продолжить с %s'),
     'settings': (u'הגדרות שינה', 'Sleep settings', u'Настройки сна'),
+    'next_h': (u'הפרק הבא לא נוגן אוטומטית', 'The next episode was not played automatically',
+               u'Следующая серия не запущена автоматически'),
+    'next_t': (u'הפרק הבא התחיל מעצמו בזמן שהשעון/הצמיד דיווח על נמנום או שינה, ולכן הוא הוחזק בהתחלה:\n%s\nלהמשך צפייה: נגן אותו.\nאפשר לכבות בהגדרות: שינה.\n(הערכה בלבד, לא מידע רפואי.)',
+               'The next episode started by itself while your watch/band reported drowsiness or sleep, so it was held at its start:\n%s\nTo keep watching: play it.\nYou can turn this off in Settings: Sleep.\n(An estimate only, not medical information.)',
+               u'Следующая серия началась сама, когда часы/браслет сообщали о дремоте или сне, поэтому она удержана в начале:\n%s\nЧтобы продолжить: запустите её.\nОтключается в Настройки: Сон.\n(Только оценка, не медицинская информация.)'),
 }
 _LI = {'he': 0, 'en': 1, 'ru': 2}
 

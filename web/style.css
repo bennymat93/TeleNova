@@ -316,6 +316,7 @@ html[data-shell="tv"] .hrow{min-height:6rem}
 .himg{position:relative;flex:none;width:96px;height:54px;border-radius:var(--r-s);background:var(--s2) center/cover no-repeat;overflow:hidden}
 html[data-shell="tv"] .himg{width:9rem;height:5.0625rem}
 .himg .prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.28)}.himg .prog i{display:block;height:100%;background:var(--accent)}
+.slp-mark{color:var(--accent,#90caf9);font-weight:400;margin-inline-end:.15em;unicode-bidi:isolate}
 .htxt{display:grid;flex:1;min-width:0}.htxt b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.htxt span{color:var(--text3);font-size:var(--fs-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hrow.dim .himg{opacity:.6}
 .hrow>.ico{color:var(--text3)}
@@ -1340,3 +1341,11 @@ html[data-shell="tv"] .cat-sheet .cat-head{padding-inline-end:5rem}
 @keyframes imgld{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.card .img.ld{animation:none}}
 html.lite .card .img.ld{animation:none}
+/* 9.4.9 (0ה): the sheet's X no longer sits over the title. The first heading of a details sheet / a stats window keeps
+   the X's corner free; the side follows the PAGE direction (the heading itself is dir=auto and may run the other way) */
+html[dir="rtl"] .sheet:not(.sz-player):not(.noclose) .detail h3,html[dir="rtl"] .sheet:not(.sz-player):not(.noclose) .st-win>h2,html[dir="rtl"] .sheet:not(.sz-player):not(.noclose) #sheet>h2:first-child{padding-left:52px;padding-right:0}
+html[dir="ltr"] .sheet:not(.sz-player):not(.noclose) .detail h3,html[dir="ltr"] .sheet:not(.sz-player):not(.noclose) .st-win>h2,html[dir="ltr"] .sheet:not(.sz-player):not(.noclose) #sheet>h2:first-child{padding-right:52px;padding-left:0}
+html[dir="rtl"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .detail h3,html[dir="rtl"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .st-win>h2{padding-left:4.5rem}
+html[dir="ltr"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .detail h3,html[dir="ltr"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .st-win>h2{padding-right:4.5rem}
+.sheet .detail h3,.st-win>h2{overflow-wrap:anywhere}
+.st-win .st-browse{display:inline-flex;margin:0 0 var(--sp-2)}

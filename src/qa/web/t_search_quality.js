@@ -77,4 +77,26 @@ eq(S.sortRows([a, b], 'en')[0].label, 'b');
 // parseStream keeps whether seeds were given
 eq(S.parseStream({name: 'Torrentio', title: 'x.mkv\n👤 2', infoHash: 'c'.repeat(40)}).seedsKnown, true);
 eq(S.parseStream({name: 'Torrentio', title: 'x.mkv', infoHash: 'c'.repeat(40)}).seedsKnown, false);
+// 9.4.9 (0ה): release / file names are recognised and turned into display names (matcher.js)
+{
+  const M = require('../../../web/matcher.js');
+  for (const x of ['Movie.2023.1080p.WEB-DL.x264-GROUP', 'Film.mkv', 'Some_Show_Season_2', 'Oppenheimer 2023 2160p UHD BluRay REMUX', 'a.b.c.rar', 'Show.S01E02']) yes(M.isReleaseName(x), 'release name: ' + x);
+  for (const x of ['', 'Mr. Robot', 'Dr. Strangelove', 'S.W.A.T', 'Blade Runner 2049', '2001: A Space Odyssey', 'Costa Rica 4K', 'Kan 11 HD', 'WALL·E', 'מטריקס 1999']) yes(!M.isReleaseName(x), 'a title: ' + x);
+  eq(M.displayName('Movie.2023.1080p.WEB-DL.x264-GROUP'), {title: 'Movie (2023)', raw: 'Movie.2023.1080p.WEB-DL.x264-GROUP', tags: ['1080p', 'WEB', 'H.264']});
+  eq(M.displayName('The.Matrix.1999.2160p.BluRay.x265.HDR.mkv'), {title: 'The Matrix (1999)', raw: 'The.Matrix.1999.2160p.BluRay.x265.HDR.mkv', tags: ['4K', 'BluRay', 'HEVC', 'HDR']});
+  eq(M.displayName('הבורר.עונה.2.פרק.3.1080p.mkv').title, 'הבורר S02E03', 'Hebrew season / episode');
+  eq(M.displayName('Blade Runner 2049'), {title: 'Blade Runner 2049', raw: '', tags: []}, 'a title passes through');
+  eq(M.displayName('1080p.mkv').title.length > 0, true, 'never an empty title');
+  // review fixes: a number that belongs to the title stays (only the last possible year is the release year)
+  for (const [raw, title] of [['Blade.Runner.2049.2017.2160p.UHD.BluRay.x265-GRP', 'Blade Runner 2049 (2017)'], ['Blade Runner 2049 (2017) 1080p BluRay', 'Blade Runner 2049 (2017)'],
+    ['Wonder.Woman.1984.2020.2160p.WEB.x265', 'Wonder Woman 1984 (2020)'], ['Death.Race.2000.1975.720p.BluRay', 'Death Race 2000 (1975)'], ['Blade.Runner.2049.1080p.BluRay.x264', 'Blade Runner 2049'],
+    ['2012.2009.1080p.BluRay', '2012 (2009)'], ['IMG_2034.mov', 'IMG 2034'], ['my.podcast.episode', 'my podcast episode'], ['Some.Song.mp3', 'Some Song'], ['Show.2019.S01E02.1080p', 'Show S01E02']])
+    eq(M.displayName(raw).title, title, 'display name of ' + raw);
+  // ... and the technical tags count only in the tail of the name: title words are not tags, no invented resolution
+  eq(M.displayName('Episode 5: The Web We Weave HDTV 720p'), {title: 'Episode 5: The Web We Weave', raw: 'Episode 5: The Web We Weave HDTV 720p', tags: ['720p', 'HDTV']}, '"Web" / "Episode 5" in a title');
+  eq([M.displayName('Web.of.Lies.S01E01.720p.HDTV').title, M.displayName('Web.of.Lies.S01E01.720p.HDTV').tags], ['Web of Lies S01E01', ['720p', 'HDTV']], 'the source is the tail\'s, not the first word that looks like one');
+  eq([M.displayName('Cam.2018.1080p.WEB').title, M.displayName('Cam.2018.1080p.WEB').tags], ['Cam (2018)', ['1080p', 'WEB']], '"Cam" as a title');
+  eq(M.displayName('Avatar HD BluRay'), {title: 'Avatar', raw: 'Avatar HD BluRay', tags: ['BluRay']}, 'a bare HD is not shown as 720p');
+  for (const x of ['The Web We Weave HD', 'Cam and the Web', 'Episode 5: The Web We Weave', 'HD Web Cam review', 'x264 vs x265']) yes(!M.isReleaseName(x), 'technical words inside a written title: ' + x);
+}
 console.log('t_search_quality: %d checks ok', n);

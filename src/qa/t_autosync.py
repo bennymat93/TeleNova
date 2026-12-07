@@ -499,7 +499,8 @@ check(cl6.doc.get('newpart') == {'x': 1} and cl6.doc['settings']['plugin.video.n
 # B4: Kodi's device-only list and the browser's are one list
 KEYS = ['debug', 'port', 'device_profile', 'deps_zip', 'wizard_shown', 'sub_server', 'lite', 'ui_sounds', 'open_on_start', 'readahead',
         'cache_mb', 'max_mbit', 'x_done', 'last_x', 'a_ts', 'a_time', 'kodion.a', 'a.port', 'tmdb_key', 'gemini_key', 'sub_server_remote',
-        'lite_mode', 'portal', 'rd_token', 'stremio_servers', 'pinned_chats']
+        'lite_mode', 'portal', 'rd_token', 'stremio_servers', 'pinned_chats',
+        'sleep_on', 'sleep_sync', 'sleep_link', 'sleep_delay', 'sleep_from', 'sleep_naps']     # 9.5: the opt-in is per device
 import shutil as _sh, subprocess as _sp
 node = _sh.which('node')
 if node:

@@ -437,6 +437,86 @@
     for (const q of queries) { const k = q.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(q); } }
     return out.slice(0, Math.max(parseInt(s.max_queries ?? 6, 10), t.kind !== 'movie' ? 8 : 0));
   }
+  // 9.4.9 (0ה): a file / release name ("Movie.2023.1080p.WEB-DL.x264-GROUP", "Film.mkv") is not a title to show.
+  // isReleaseName: a video / archive extension, two technical tags (quality, source, codec), or dotted / underscored
+  // words with no spaces. displayName -> {title, raw, tags}: the clean name (+ year or SxxEyy), the raw name for the
+  // link details only, and the technical tags; raw is '' when the name already was a title.
+  const SRC_LABEL = {web: 'WEB', bluray: 'BluRay', hdtv: 'HDTV', cam: 'CAM', dvd: 'DVD', remux: 'Remux'};
+  const CODEC_LABEL = {hevc: 'HEVC', avc: 'H.264', av1: 'AV1'};
+  const DOTTED = rx(`(?<=[${W}])[._](?=[${W}])`, 'g');
+  const fileExt = (s) => { const ext = splitName(s)[1]; return VIDEO_EXT.has(ext) || ARCHIVE_EXT.has(ext) ? ext : ''; };
+  // The technical tags count only where a release name carries them: in its TAIL, after the title (/ year / SxxEyy).
+  // "Episode 5: The Web We Weave HDTV 720p" has its tail at HDTV; "The Web We Weave" and "Cam" are title words.
+  // STRONG words are technical wherever they stand; WEAK ones (web, cam, hd, 4k ...) only when nothing but technical
+  // words follows them up to the next STRONG one (or the end).
+  const TECH_STRONG = rx('^(?:2160p|1080[pi]|720p|576p|480p|360p|240p|\\d{3,4}x\\d{3,4}|uhd|fhd|blu-?ray|bdrip|brrip|bdremux|remux|web-?dl|webrip|hdtv|hdrip|' +
+    'dvdrip|dvdscr|hdcam|camrip|telesync|hdts|x[ .]?26[45]|h[ .]?26[45]|hevc|av1|xvid|divx|10bit|amzn|dsnp|hmax|atvp)(?![a-z0-9])', 'i');
+  const TECH_WEAK = rx('^(?:4k|hd|sd|web|cam|ts|tc|dvd|hdr(?:10)?\\+?|dv|nf|avc|proper|repack|extended|unrated|imax|multi|dubbed|subbed)(?![a-z0-9])', 'i');
+  const AUDIO_EXT = new Set(['mp3', 'flac', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'wma']);
+  const YEAR_TOKEN = /^(19[2-9]\d|20[0-4]\d)$/;
+  // name -> {text (dots / underscores as spaces, no brackets), ext, head, tail, se: an SxxEyy / season / episode mark starts the tail}
+  function nameParts(name) {
+    const raw = String(name || '').trim();
+    const sp = splitName(raw), media = VIDEO_EXT.has(sp[1]) || ARCHIVE_EXT.has(sp[1]) || AUDIO_EXT.has(sp[1]);
+    const text = dotSpace(clean(media ? sp[0] : raw)).replace(/[()]/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    const starts = [];
+    for (const m of text.matchAll(/\S+/g)) starts.push(m.index);
+    let seAt = Infinity;
+    for (const r of [...SE_PATTERNS, ...EP_ONLY, ...SEASON_ONLY]) { const m = r.exec(text); if (m && m.index > 0 && m.index < seAt) seAt = m.index; }
+    let techAt = Infinity;
+    for (let i = 1; i < starts.length && techAt === Infinity; i++) {
+      if (TECH_STRONG.test(text.slice(starts[i]))) { techAt = starts[i]; break; }
+      if (!TECH_WEAK.test(text.slice(starts[i]))) continue;
+      let j = i + 1;
+      while (j < starts.length && !TECH_STRONG.test(text.slice(starts[j])) && TECH_WEAK.test(text.slice(starts[j]))) j++;
+      if (j >= starts.length || TECH_STRONG.test(text.slice(starts[j]))) techAt = starts[i];
+    }
+    const cut = Math.min(seAt, techAt);
+    return {raw, text, ext: media ? sp[1] : '', head: cut === Infinity ? text : text.slice(0, cut).trim(),
+      tail: cut === Infinity ? '' : text.slice(cut).replace(/\b([hx]) (26[45])\b/gi, '$1.$2'), se: seAt !== Infinity};
+  }
+  function isReleaseName(name) {
+    const s = String(name || '').trim();
+    if (!s) return false;
+    if (fileExt(s)) return true;
+    const tail = nameParts(s).tail;
+    const tags = (findQuality(tail) ? 1 : 0) + (findSource(tail) ? 1 : 0) + (CODEC.some(([, r]) => r.test(tail)) ? 1 : 0);
+    if (tags >= 2) return true;
+    const dots = /\s/.test(s) ? 0 : (s.match(DOTTED) || []).length;
+    if (dots >= 1 && findSe(s)[1] !== null) return true;                          // Show.S01E02
+    if (dots < 2) return false;
+    return s.split(/[._]+/).filter((w) => Array.from(w).length >= 2).length >= 2;   // not "S.W.A.T"
+  }
+  // the resolution a card may show: only one the name really states (a bare "HD" / "SD" / "DVD" is not a resolution)
+  const SHOWN_Q = [[2160, rx('2160p|\\b4k\\b|\\buhd\\b', 'i')], [1080, rx('1080[pi]|\\bfhd\\b', 'i')], [720, /720p/i], [480, /480p/i], [360, /360p|240p/i]];
+  function displayName(name) {
+    const raw = String(name || '').trim();
+    if (!isReleaseName(raw)) return {title: raw, raw: '', tags: []};
+    const P = nameParts(raw);
+    // the title is everything before the tail - a number that belongs to it stays ("Blade Runner 2049", "Death Race
+    // 2000"). The release year is the LAST year word of the head that can be one (not in the future, not the first word).
+    const words = P.head.split(' ').filter(Boolean), maxYear = new Date().getFullYear() + 1;
+    let year = '';
+    if (P.tail || P.ext) {
+      for (let i = words.length - 1; i > 0; i--) {
+        if (!YEAR_TOKEN.test(words[i]) || +words[i] > maxYear) continue;
+        if (P.tail || i === words.length - 1) { year = words[i]; words.splice(i, 1); }
+        break;
+      }
+    }
+    let title = stripChars(words.join(' ').replace(/[\s\-|:,~]+$/u, '').trim(), ' -|:.') || stripChars(P.text, ' -|:.') || raw;
+    if (P.se) {                                // (parse() takes the text after the last dot for an extension: give a bare release name one)
+      const p = parse(fileExt(raw) ? raw : raw + '.mkv', '');
+      if (p.episode !== null && p.season !== null) title += ' ' + episodeLabel(p.season, p.episode);
+      else if (p.episode !== null) title += ' E' + pad2(parseInt(p.episode, 10));
+      else if (p.season_hint !== null) title += ' S' + pad2(parseInt(p.season_hint, 10));
+    } else if (year) title += ' (' + year + ')';
+    const t = P.tail, rm = RES.exec(t), q = rm ? (+rm[1] === 576 ? 480 : +rm[1]) : (SHOWN_Q.find(([, r]) => r.test(t)) || [0])[0];
+    const source = findSource(t), codec = CODEC.find(([, r]) => r.test(t));
+    const tags = [q ? (q === 2160 ? '4K' : q + 'p') : '', source ? SRC_LABEL[source] || source.toUpperCase() : '',
+      codec ? CODEC_LABEL[codec[0]] || codec[0].toUpperCase() : '', HDR.test(t) ? 'HDR' : ''].filter(Boolean);
+    return {title, raw, tags};
+  }
   const GROUP = {tg: 0, telemedia: 0, rd: 1};
   function releaseName(c) {
     let n = String(c.file || '').trim().toLowerCase().replace(/\.(mkv|mp4|avi|m4v|ts|webm|mov|wmv)$/, '');
@@ -513,7 +593,7 @@
   const M = {rejectWhy,
     VIDEO_EXT, normalize, splitName, titlePart, parse, isJunkName, findYear, findQuality, seqRatio, titleSimilarity,
     bestTitleScore, containsAlias, isVideoFile, evaluate, languageBonus, episodeLabel, cleanQuery, planQueries,
-    releaseName, playsBest, unionDedup, orderGroups,
+    releaseName, playsBest, unionDedup, orderGroups, isReleaseName, displayName,
   };
   root.TNMatcher = M;
   if (typeof module !== 'undefined' && module.exports) module.exports = M;

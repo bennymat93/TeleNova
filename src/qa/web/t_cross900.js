@@ -6,7 +6,8 @@
 //  3. AI pre-roll (video held paused) and an open panel (modal) block the prompt; a skip-intro press counts as input
 //  4. a content change (next episode / failover to another title) cancels a pending detection - no pause
 //  5. prompt answered -> no pause, learning stricter, cooldown; unanswered -> pause + resume point kept
-//  6. sync: health data, marks and logs stay on this device (no tnsleep_ key in websync / syncdoc / twins / backup)
+//  6. sync: health data and logs stay on this device (no tnsleep_ key in syncdoc / twins / backup). 9.5: websync may
+//     touch the MARKS stores only (cfg switches, marks index, the account's side) - the opt-in marks sync, t_sleepsync.js
 //  7. service worker caches sleep.js + sleepcore.js; help has the 'sleep' topic in he/en/ru
 // No network. Ends with "t_cross900 OK".
 const assert = require('assert');
@@ -155,7 +156,10 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   Z.wipe();
 
   // 6. sync: health data, marks and logs stay on this device
-  for (const f of ['websync.js', 'syncdoc.js', 'twins.js', 'backup.js']) {
+  { const wsrc = fs.readFileSync(path.join(WEB, 'websync.js'), 'utf8');      // 9.5: the opt-in marks sync - only these stores, nothing of the body
+    for (const u of new Set(wsrc.match(/tnsleep_\w*|tn_sleep\w*/g) || [])) ok(['tnsleep_', 'tnsleep_marks', 'tnsleep_sync', 'tnsleep_cfg'].includes(u), 'websync.js: only the marks stores (' + u + ')');
+    ok(!/rd\('(?!cfg'|marks'|sync')/.test(wsrc) && /c\.consent !== true \|\| c\.syncMarks !== true/.test(wsrc), 'websync.js: marks only, behind consent AND the marks switch'); }
+  for (const f of ['syncdoc.js', 'twins.js', 'backup.js']) {
     const p = path.join(WEB, f);
     if (fs.existsSync(p)) ok(!/tnsleep_|tn_sleep/.test(fs.readFileSync(p, 'utf8')), f + ': no sleep-watch keys are synced');
   }

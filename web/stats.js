@@ -7,6 +7,16 @@
 // Provider 'stats': register(id, def), rows(), settingsPanel(group), openList(id), credits(into). Pure parts require()-able.
 (function (G) {
   // ---- pure helpers
+  // 9.4.9 (0ג) "number = window": n = the number on the row, total = what the window lists, declared = what the row's
+  // list says about itself: 'counts' (only the number exists - no list), 'sample' (the window lists other, related
+  // items), 'grouped' (it lists groups of the counted things). Nothing declared and the sizes differ -> 'partial'.
+  // -> {mode, key, args}: key / args = the summary sentence (i18n key + numbers); 'full' has none.
+  const MODES = ['counts', 'sample', 'grouped'];
+  function describe(n, total, declared) {
+    if (MODES.indexOf(declared) >= 0) return {mode: declared, key: 'st_sum_' + declared, args: declared === 'counts' ? [] : [total]};
+    if (n == null || total == null || n === total) return {mode: 'full', key: '', args: []};
+    return {mode: 'partial', key: 'st_sum_partial', args: [total, n]};
+  }
   // [{cat, items}] -> {cats: [[cat, n]], total}
   function tally(groups) {
     let total = 0;
@@ -17,22 +27,53 @@
     if (all) total = all.n != null ? all.n : (all.items || []).length;
     return {cats, total};
   }
-  // 9.4.1 (0ה): endless lists that also work on iPhone WebKit (the same as metaindex.js autoMore): IntersectionObserver
-  // where there is one, a capture-phase scroll / resize check, and a visible button. step() -> promise (false = done).
+  // 9.4.9 (0ה) WebKit hardening. viewH: innerHeight is 0 / stale in some iOS standalone starts and while the URL bar
+  // moves - the largest of innerHeight, the document's clientHeight and the visual viewport. nearView: is the marker
+  // close enough to the screen to load more (a marker under display:none has a zero rect at 0,0: that is NOT near,
+  // or a hidden page would load for ever).
+  function viewH(G2) {
+    const d = G2.document && G2.document.documentElement, vv = G2.visualViewport;
+    return Math.max(+G2.innerHeight || 0, (d && +d.clientHeight) || 0, (vv && +vv.height) || 0) || 800;
+  }
+  function nearView(rect, vh, rendered, margin) {
+    if (!rect || rendered === false) return false;
+    return rect.top < vh + (margin == null ? 900 : margin) && rect.bottom > -200;
+  }
+  // autoMore(G, marker, step, alive, label): calls step() (-> promise; false = no more) whenever the marker is near the
+  // screen. Four independent triggers, because each one alone has failed on iPhone WebKit: (1) IntersectionObserver
+  // (root = the viewport; its rootMargin is ignored through a nested scroller there, and it fires only on a CHANGE),
+  // (2) capture-phase scroll / touchend on the document (the scroll of a sheet does not bubble) plus resize,
+  // orientationchange, pageshow (back-forward cache) and the visual viewport's own scroll / resize - all passive,
+  // (3) a slow poll while the list is alive (momentum scrolling can hold events back), (4) an optional button.
+  // After every step the marker is checked again (a short page on a tall screen keeps filling). Returns stop().
   function autoMore(G2, marker, step, alive, label) {
-    let busy = false, io = null, stopped = false, tm = 0;
-    const near = () => { try { const r = marker.getBoundingClientRect(); return r.top < ((G2.innerHeight || 800) + 900) && r.bottom > -200; } catch (e) { return false; } };
-    function stop() { stopped = true; if (io) io.disconnect(); try { G2.document.removeEventListener('scroll', onScroll, true); G2.removeEventListener('resize', onScroll); } catch (e) {} }
+    let busy = false, io = null, stopped = false, tm = 0, poll = 0;
+    const doc = G2.document, later = G2.setTimeout || setTimeout, unlater = G2.clearTimeout || clearTimeout;
+    const near = () => { try { return nearView(marker.getBoundingClientRect(), viewH(G2), typeof marker.getClientRects === 'function' ? marker.getClientRects().length > 0 : undefined); } catch (e) { return false; } };
+    const EV = [[doc, 'scroll', true], [doc, 'touchend', true], [G2, 'resize', false], [G2, 'orientationchange', false], [G2, 'pageshow', false],
+      [G2.visualViewport, 'scroll', false], [G2.visualViewport, 'resize', false]].filter((x) => x[0] && typeof x[0].addEventListener === 'function');
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      if (io) { try { io.disconnect(); } catch (e) {} }
+      if (tm) unlater(tm);
+      if (poll) (G2.clearInterval || clearInterval)(poll);
+      EV.forEach(([o, ev, cap]) => { try { o.removeEventListener(ev, onScroll, cap); } catch (e) {} });
+    }
     function go() {
       if (stopped || busy) return;
       if (!alive() || !marker.isConnected) { stop(); return; }
       busy = true;
-      Promise.resolve().then(step).catch(() => null).then((more) => { busy = false; if (more === false) stop(); else if (near()) setTimeout(go, 0); });
+      Promise.resolve().then(step).catch(() => null).then((more) => { busy = false; if (more === false) stop(); else if (!stopped && near()) later(go, 0); });
     }
-    function onScroll() { if (tm) return; tm = setTimeout(() => { tm = 0; if (near()) go(); }, 120); }
-    if (typeof G2.IntersectionObserver === 'function') { io = new G2.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, {rootMargin: '900px'}); io.observe(marker); }
-    try { G2.document.addEventListener('scroll', onScroll, {capture: true, passive: true}); G2.addEventListener('resize', onScroll, {passive: true}); } catch (e) {}
-    if (label && G2.document) { const b = G2.document.createElement('button'); b.type = 'button'; b.className = 'btn ghost st-morebtn'; b.textContent = label; b.onclick = () => go(); marker.append(b); }
+    function check() { if (stopped) return; if (!alive() || !marker.isConnected) { stop(); return; } if (near()) go(); }
+    function onScroll() { if (tm || stopped) return; tm = later(() => { tm = 0; check(); }, 120); }
+    if (typeof G2.IntersectionObserver === 'function') {
+      try { io = new G2.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, {rootMargin: '900px'}); io.observe(marker); } catch (e) { io = null; }
+    }
+    EV.forEach(([o, ev, cap]) => { try { o.addEventListener(ev, onScroll, {capture: cap, passive: true}); } catch (e) { try { o.addEventListener(ev, onScroll, cap); } catch (e2) {} } });
+    try { poll = (G2.setInterval || setInterval)(check, 1500); } catch (e) { poll = 0; }
+    if (label && doc && marker.append) { const b = doc.createElement('button'); b.type = 'button'; b.className = 'btn ghost st-morebtn'; b.textContent = label; b.onclick = () => go(); marker.append(b); }
     go();
     return stop;
   }
@@ -87,7 +128,7 @@
     return out;
   }
   const addonKind = (id) => (/^repository\./.test(id) ? 'repository' : /^plugin\.video\./.test(id) ? 'video' : /^script\.module\./.test(id) ? 'module' : /^service\./.test(id) ? 'service' : /^script\./.test(id) ? 'script' : 'other');
-  const pure = {tally, groupBy, aiModels, parseAddons, addonKind, autoMore, gcState, rowVisible, OPEN_PARTS};
+  const pure = {tally, describe, groupBy, aiModels, parseAddons, addonKind, autoMore, viewH, nearView, gcState, rowVisible, OPEN_PARTS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   const TN = G.TN;
@@ -104,6 +145,10 @@
       st_na_off: 'אין חיבור', st_na_key: 'צריך מפתח', st_na_load: 'לא נטען', st_na_build: 'המאגר עוד נבנה', st_filter: 'סינון...', st_close: 'סגירה', st_loaded: 'טעון', st_notloaded: 'לא טעון',
       st_on: 'פעיל', st_off: 'כבוי', st_explain: 'המספר המדויק מקובץ הייצוא הציבורי של TMDB מתאריך %s (ללא תוכן למבוגרים). TMDB לא מתיר להפיץ את הרשימה עצמה - היא נגישה רק דרך המפתח שלך בעיון.',
       st_browse: 'עיון', st_credits: 'קרדיטים ורישיונות', st_exact: 'כל המספרים מדויקים: קטלוג - נכון לזמן הבנייה; השאר - מחושב עכשיו במכשיר.', st_refresh: 'רענון',
+      st_mode_counts: 'מספר בלבד', st_mode_sample: 'דוגמה', st_mode_grouped: 'מקובץ לפי %s', st_mode_partial: 'רשימה חלקית', st_by_series: 'סדרות',
+      st_sum_counts: 'מספר בלבד - אין רשימה להציג כאן.', st_sum_sample: 'החלון מציג %s פריטים מהאינדקס הפתוח - לא את כל הרשימה.',
+      st_sum_grouped: 'החלון מציג %s קבוצות, לא כל פריט בנפרד.', st_sum_partial: 'ברשימה %s מתוך %s.', st_listed: 'נטענו %s', st_browse_all: 'לרשימה המלאה - עיון',
+      st_all_addons: 'כל התוספים',
       st_more: 'עוד', st_gc_none: 'המאגר הגלובלי (או כל חלקיו) כבוי - אין נתוני קטלוג להציג.', st_tmdb_list: 'הרשימה: כותרי האינדקס הפתוח ש-TMDB מכיר (%s). מספר TMDB המלא הוא מקובץ הייצוא שלו.',
       st_tmdb_only: 'TMDB לא מתיר להפיץ את הרשימה הזאת - רק את המספר.', st_eps_list: 'הפרקים עצמם - בגיליון של כל סדרה (TVmaze).'},
     en: {st_title: 'System stats', st_cat: 'Catalogue (snapshot)', st_live: 'On this device (live)', st_asof: 'as of %s', st_at: 'computed %s', st_partial: 'partial %s%',
@@ -116,6 +161,10 @@
       st_na_off: 'offline', st_na_key: 'needs a key', st_na_load: 'not loaded', st_na_build: 'index still building', st_filter: 'Filter...', st_close: 'Close', st_loaded: 'loaded', st_notloaded: 'not loaded',
       st_on: 'on', st_off: 'off', st_explain: 'The exact number from TMDB\'s public export file of %s (adult titles excluded). TMDB does not allow the list itself to be redistributed - browse it with your own key.',
       st_browse: 'Browse', st_credits: 'Credits and licences', st_exact: 'Every number is exact: the catalogue as of its build time; the rest computed now on this device.', st_refresh: 'Refresh',
+      st_mode_counts: 'counts only', st_mode_sample: 'sample', st_mode_grouped: 'grouped by %s', st_mode_partial: 'partial list', st_by_series: 'series',
+      st_sum_counts: 'A count only - there is no list to show here.', st_sum_sample: 'This window shows %s items of the open index - not the whole list.',
+      st_sum_grouped: 'This window shows %s groups, not every item.', st_sum_partial: 'The list holds %s of %s.', st_listed: '%s listed', st_browse_all: 'Full list - Browse',
+      st_all_addons: 'All add-ons',
       st_more: 'More', st_gc_none: 'The global catalogue (or every part of it) is off - no catalogue numbers to show.', st_tmdb_list: 'The list: titles of the open index that TMDB also knows (%s). TMDB\'s full number comes from its export file.',
       st_tmdb_only: 'TMDB does not allow this list to be redistributed - only the number.', st_eps_list: 'The episodes themselves are in each series\' sheet (TVmaze).'},
     ru: {st_title: 'Статистика', st_cat: 'Каталог (снимок)', st_live: 'На этом устройстве (сейчас)', st_asof: 'на %s', st_at: 'посчитано %s', st_partial: 'частично %s%',
@@ -128,6 +177,10 @@
       st_na_off: 'нет связи', st_na_key: 'нужен ключ', st_na_load: 'не загружено', st_na_build: 'индекс ещё строится', st_filter: 'Фильтр...', st_close: 'Закрыть', st_loaded: 'загружен', st_notloaded: 'не загружен',
       st_on: 'вкл', st_off: 'выкл', st_explain: 'Точное число из публичного файла экспорта TMDB от %s (без контента для взрослых). TMDB не разрешает распространять сам список - смотрите его со своим ключом.',
       st_browse: 'Обзор', st_credits: 'Авторы и лицензии', st_exact: 'Все числа точные: каталог - на момент сборки; остальное посчитано сейчас на устройстве.', st_refresh: 'Обновить',
+      st_mode_counts: 'только число', st_mode_sample: 'выборка', st_mode_grouped: 'сгруппировано: %s', st_mode_partial: 'неполный список', st_by_series: 'сериалы',
+      st_sum_counts: 'Только число - списка здесь нет.', st_sum_sample: 'В окне %s элементов открытого индекса - не весь список.',
+      st_sum_grouped: 'В окне %s групп, а не каждый элемент.', st_sum_partial: 'В списке %s из %s.', st_listed: 'загружено %s', st_browse_all: 'Полный список - Обзор',
+      st_all_addons: 'Все дополнения',
       st_more: 'Ещё', st_gc_none: 'Глобальный каталог (или все его части) выключен - числа каталога не показываются.', st_tmdb_list: 'Список: названия открытого индекса, известные TMDB (%s). Полное число TMDB - из его файла экспорта.',
       st_tmdb_only: 'TMDB не разрешает распространять этот список - только число.', st_eps_list: 'Сами эпизоды - в карточке каждого сериала (TVmaze).'},
   });
@@ -183,16 +236,20 @@
     async count() { const m = await man(); const v = m.tmdb && m.tmdb[k]; return v == null ? NA(t('st_na_build')) : {n: v, asOf: m.tmdb.date}; },
     async list() {
       const m = await man();
-      const out = [{cat: 'TMDB', items: [{name: t('st_explain', (m.tmdb && m.tmdb.date) || '—'), sub: ''}]}];
+      const out = [];
+      out.mode = 'counts';                       // 9.4.9 (0ג): TMDB's export gives the number only - the window says so
+      // (no out.browse: #/browse lists titles - there is no list of people / collections / networks / companies / keywords)
       if (k === 'movie' || k === 'tv') {
         // TMDB's own list may not be redistributed: the window lists every title of the open index TMDB knows
         const P = await MI(), f = {type: k === 'tv' ? 's' : 'm', flag: 8};
         const n = await P.count(f);
         const L = [{cat: t(k === 'tv' ? 'st_open_s' : 'st_open_m') + ' · TMDB', all: true, n, stream: titleStream(f)}];
         L.note = t('st_tmdb_list', fmt(n)) + ' ' + t('st_explain', (m.tmdb && m.tmdb.date) || '—');
+        L.mode = 'sample';                       // the open-index titles TMDB knows, not TMDB's own list
+        L.browse = P.link({type: f.type});
         return L;
       }
-      out.note = t('st_tmdb_only');
+      out.note = t('st_tmdb_only') + ' ' + t('st_explain', (m.tmdb && m.tmdb.date) || '—');
       return out;
     }}));
   // every title, by type (the categories), paged while scrolling
@@ -221,6 +278,9 @@
       // 9.4.1: packs with the per-record flag 64 list exactly the counted series (header == list); older packs show the number only
       const L = o.withEps != null ? [{cat: TN.t('mi_s'), all: true, n: o.withEps, stream: titleStream({flag: 64})}]
         : [{cat: TN.t('mi_s'), all: true, n: o.episodesShows || 0, items: []}];
+      L.mode = 'grouped';                        // 9.4.9 (0ג): the number counts episodes, the window lists their series
+      L.by = t('st_by_series');
+      L.browse = '#/browse/type=s';
       L.note = t('st_eps_list') + ' ' + fmt(o.withEps != null ? o.withEps : (o.episodesShows || 0)) + ' / ' + fmt(m.sources && m.sources.tvmaze ? m.sources.tvmaze.items : 0) + ' · ' + t('st_partial', Math.floor((o.episodesCoverage || 0) * 100));
       return L;
     }});
@@ -243,8 +303,9 @@
   register('live.radio_world', {label: 'st_radio_world',
     async count() { const d = await TN.fetchT(RB + '/stats', {cache: 'no-store'}, 15000, (r) => r.json()); return {n: d.stations, asOf: new Date().toISOString()}; },
     // 9.4.1 (0ג): the window lists every station it counts, paged from radio-browser while scrolling, by country
+    // 9.4.9: /stats counts the working stations, so the list and the country chips leave the broken ones out too
     async list() {
-      const [st, d] = await Promise.all([TN.fetchT(RB + '/stats', {cache: 'no-store'}, 15000, (r) => r.json()), TN.fetchT(RB + '/countries', {}, 20000, (r) => r.json())]);
+      const [st, d] = await Promise.all([TN.fetchT(RB + '/stats', {cache: 'no-store'}, 15000, (r) => r.json()), TN.fetchT(RB + '/countries?hidebroken=true', {}, 20000, (r) => r.json())]);
       const L = [{cat: TN.t('mi_all'), all: true, n: st.stations, stream: radioStream('')}];
       d.filter((c) => c.stationcount > 0 && c.iso_3166_1).sort((a, b) => b.stationcount - a.stationcount).forEach((c) => L.push({cat: c.name, n: c.stationcount, stream: radioStream(c.iso_3166_1)}));
       return L;
@@ -254,7 +315,7 @@
     return (q) => {
       let off = 0;
       return {async next(n) {
-        const p = new URLSearchParams({limit: String(n), offset: String(off), order: 'name', hidebroken: 'false'});
+        const p = new URLSearchParams({limit: String(n), offset: String(off), order: 'name', hidebroken: 'true'});
         if (cc) { p.set('countrycode', cc); }
         if (q) p.set('name', q);
         const d = await TN.fetchT(RB + '/stations/search?' + p.toString(), {}, 20000, (r) => { if (!r.ok) throw new Error('radio ' + r.status); return r.json(); });
@@ -271,9 +332,12 @@
   async function addons() { const P = await TN.provider('sources'); if (!P || !P.addons) throw new Error('not loaded'); return P.addons() || []; }
   register('live.addons', {label: 'st_addons', async count() { return {n: (await addons()).length}; },
     async list() {
-      const rows = [];
-      (await addons()).forEach((a) => { const m = a.manifest || a; const res = [].concat(m.resources || []).map((r) => (typeof r === 'string' ? r : r && r.name)).filter(Boolean); (res.length ? res : ['—']).forEach((r) => rows.push({name: m.name || a.name || a.url || '—', sub: m.version || '', cat: r})); });
-      return groupBy(rows, 'cat');
+      const rows = [], all = [];
+      (await addons()).forEach((a) => { const m = a.manifest || a; const res = [].concat(m.resources || []).map((r) => (typeof r === 'string' ? r : r && r.name)).filter(Boolean);
+        all.push({name: m.name || a.name || a.url || '—', sub: [m.version || '', res.join(', ')].filter(Boolean).join(' · ')});
+        (res.length ? res : ['—']).forEach((r) => rows.push({name: m.name || a.name || a.url || '—', sub: m.version || '', cat: r})); });
+      // 9.4.9 (0ג): an add-on with three resources was listed three times (number 4, window 11)
+      return [{cat: t('st_all_addons'), all: true, items: all}].concat(groupBy(rows, 'cat'));
     }});
   const KIND_OF = (d) => (d.kinds.length ? d.kinds.join(' + ') : d.pages.length ? 'pages' : 'library');
   const loaded = (m) => !!document.querySelector('script[src="' + m + '.js"],script[src$="/' + m + '.js"]');
@@ -325,14 +389,33 @@
     fi.placeholder = t('st_filter');
     fi.setAttribute('aria-label', t('st_filter'));
     TN.modal(box);
-    let groups = [];
-    try { groups = await row.list(); } catch (e) { box.querySelector('.st-sum').textContent = (why(e, row.group === 'cat').why || TN.t('core_load_fail')); return; }
+    let groups = [], shown = null;
+    // 9.4.9 (0ג): the number that opened the window (counted again now, so both sides are of the same moment)
+    const counted = Promise.resolve().then(() => row.count()).then((r) => (r && r.n != null ? r.n : null)).catch(() => null);
+    try { groups = await row.list(); shown = await counted; } catch (e) { box.querySelector('.st-sum').textContent = (why(e, row.group === 'cat').why || TN.t('core_load_fail')); return; }
     if (!box.isConnected) return;
     const tl = tally(groups);
     const allG = groups.find((g) => g.all), cats = groups.filter((g) => !g.all);
     const nOf = (g) => (g.n != null ? g.n : (g.items || []).length);
-    box.querySelector('.st-sum').textContent = t(row.label) + ': ' + fmt(tl.total) + ' · ' + fmt(cats.length) + ' ' + (TN.lang() === 'he' ? 'קטגוריות' : TN.lang() === 'ru' ? 'категорий' : 'categories');
+    // "number = window": the heading carries the row's own number; a window that lists something else (a sample, groups,
+    // nothing at all, or fewer items) says so in its title and in the summary line - never silently
+    const ds = describe(shown, tl.total, groups.mode);
+    const sumEl = box.querySelector('.st-sum');
+    const catsTxt = fmt(cats.length) + ' ' + (TN.lang() === 'he' ? 'קטגוריות' : TN.lang() === 'ru' ? 'категорий' : 'categories');
+    const sumBase = t(row.label) + ': ' + fmt(shown != null ? shown : tl.total) + ' · ' + (ds.key ? t(ds.key, ...ds.args.map(fmt)) : catsTxt);
+    sumEl.textContent = sumBase;
+    if (ds.mode !== 'full') box.querySelector('h2').textContent = t(row.label) + ' – ' + t('st_mode_' + ds.mode, groups.by || '');
+    box.setAttribute('data-mode', ds.mode);
     box.querySelector('.st-note').textContent = groups.note || '';
+    if (groups.browse) {
+      const a = document.createElement('a');
+      a.className = 'btn ghost st-browse';
+      a.href = groups.browse;
+      a.textContent = t('st_browse_all');
+      a.onclick = () => TN.closeModal();
+      box.querySelector('.st-note').after(a);
+    }
+    if (ds.mode === 'counts') { ['.st-chips', '.st-filter', '.st-list', '.st-end'].forEach((q1) => { box.querySelector(q1).hidden = true; }); return; }
     let cat = '', q = '', gen = 0, stop = null;
     const chipBox = box.querySelector('.st-chips'), ul = box.querySelector('.st-list'), end = box.querySelector('.st-end');
     const chip = (k, label, n) => {
@@ -372,6 +455,7 @@
       end.replaceChildren();
       if (stop) stop();
       const my = ++gen, it = source();
+      let loaded = 0;
       end.textContent = '…';
       const step = async () => {
         if (my !== gen) return false;
@@ -379,7 +463,14 @@
         try { r = await it.next(200); } catch (e) { if (my === gen) end.textContent = TN.t('core_load_fail'); return false; }
         if (my !== gen) return false;
         render(r.items || []);
-        if (r.done) { end.replaceChildren(); if (!ul.firstChild) end.textContent = '—'; return false; }
+        loaded += (r.items || []).length;
+        if (r.done) {
+          end.replaceChildren();
+          if (!ul.firstChild) end.textContent = '—';
+          // the whole list is on screen and it is not the size the heading gave (a live source moved meanwhile): say it
+          if (!q && !cat && ds.mode === 'full' && loaded !== tl.total) sumEl.textContent = sumBase + ' · ' + t('st_listed', fmt(loaded));
+          return false;
+        }
         return true;
       };
       stop = autoMore(G, end, step, () => box.isConnected && my === gen, t('st_more'));

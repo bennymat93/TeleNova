@@ -174,15 +174,118 @@ for lang in ('he', 'en', 'ru'):
     except Exception as e:
         check(False, 'formats %s: %s' % (lang, e))
 
+# --- two clocks: intervals on `now` (monotonic in Kodi), time of day on `wall`
+check(SW.prompt_answered(1000.0, 1010.0, 90, -1) and not SW.prompt_answered(7.5, 97.5, 90, False),
+      'prompt timing works on small monotonic readings')
+check(SW.prompt_answered(500.0, 100.0, 90, -1), 'a clock that ran backwards is never a timeout (fail-safe: answered)')
+
+
+def replay2(jump_at=None, jump=0, wall0=NIGHT, cfg=None):
+    """the 40-minute asleep trace on a monotonic clock that starts at 5 s; the wall clock may jump on the way"""
+    base = {'on': True, 'delay_min': 15, 'prompt_s': 90, 'cool_min': 30}
+    base.update(cfg or {})
+    w2 = SW.Watch(base)
+    out, off = [], 0
+    for dt, ov, mm in trace(40):
+        if jump_at is not None and dt >= jump_at:
+            off = jump
+        o = {'playing': True, 'paused': False, 'key': 'tv:1:1:1', 'pos': dt, 'live': False, 'idle_s': dt,
+             'session_s': dt, 'modal': False}
+        e = w2.step(5.0 + dt, o, mm, wall0 + dt + off)
+        if e:
+            out.append((e[0], dt, e[1]))
+            if e[0] == 'prompt':
+                res, ev2 = w2.prompt_done(5.0 + dt + 90, False, dict(o, idle_s=dt + 90), wall0 + dt + 90 + off)
+                out.append((res, dt + 90, ev2))
+    return out
+
+
+ev = replay2()
+check([x[0] for x in ev[:3]] == ['detected', 'prompt', 'act'], 'monotonic now + separate wall: detected -> prompt -> act')
+check(abs(ev[0][2]['onset_clock'] - (NIGHT + ev[0][1] - 900)) < 1 and abs(ev[0][2]['detected_at'] - (NIGHT + ev[0][1] - 60)) < 1,
+      'event clock times are wall times (log, popup, night)')
+check(ev[0][2]['prompt_at'] < 1e6 and ev[1][1] - ev[0][1] == 15 * 60 - 60, 'prompt_at is on the interval clock: delay - detect age')
+ev_j = replay2(jump_at=1200, jump=2 * 3600)             # wall +2 h inside the delay (still night)
+check([(x[0], x[1]) for x in ev_j[:3]] == [(x[0], x[1]) for x in ev[:3]],
+      'a wall clock jump inside the delay neither shortens it nor makes the hub stale')
+ev_b = replay2(jump_at=1200, jump=-3600)                # wall -1 h (22:xx, still inside the hours)
+check([(x[0], x[1]) for x in ev_b[:3]] == [(x[0], x[1]) for x in ev[:3]], 'a wall clock set back changes nothing either')
+check(replay2(wall0=time.mktime((2026, 12, 3, 13, 0, 0, 0, 0, -1))) == [], 'active hours are judged on the wall clock')
+check(replay2(cfg={'ignore_until': NIGHT + 86400}) == [], '"ignore tonight" is judged on the wall clock')
+w = SW.Watch({'on': True, 'naps': True})
+w.link.feed(msg(1), 5.0)
+check(w.gate(5.0, {'playing': True, 'session_s': 900}) == '' and w.gate(5.0 + SW.STALE_S + 1, {'playing': True, 'session_s': 900}) == 'no_data',
+      'hub freshness on the interval clock')
+
+# --- shared with sleepcore.py (the twin of web/sleepcore.js): one definition for both sides
+import sleepcore as SC  # noqa: E402
+check((SW.STALE_S, SW.MIN_SESSION_S, SW.QUIET_S) == (SC.DEFAULTS['hubStaleS'], SC.DEFAULTS['minPlayedS'], SC.DEFAULTS['inputQuietS'])
+      == (90, 600, 600), 'timing constants come from sleepcore.DEFAULTS (values unchanged)')
+d0 = SW.Watch.DEFAULTS
+check((d0['delay_min'], d0['prompt_s'], d0['cool_min'], d0['start_h'], d0['end_h']) == (15, 90, 30, 20, 6),
+      'Watch defaults = sleepcore defaults (values unchanged)')
+same_h = True
+for hh in range(24):
+    ts = time.mktime((2026, 12, 3, hh, 30, 0, 0, 0, -1))
+    for a, b in ((20, 6), (6, 20), (0, 0), (23, 1), (8, 8)):
+        old = True if a == b else ((a <= hh < b) if a < b else (hh >= a or hh < b))
+        same_h = same_h and SW.in_hours(ts, a, b) == old == SC.inHours(hh, a, b)
+check(same_h, 'in_hours = sleepcore.inHours, same answers as the old private copy (24 h x 5 ranges)')
+same_n = True
+for k in range(0, 400):
+    ts = NIGHT - 200 * 86400 + k * 86400 + (k * 3511) % 86400 + 0.25
+    same_n = same_n and SW.night_of(ts) == time.strftime('%Y-%m-%d', time.localtime(ts - 6 * 3600))
+check(same_n, 'night_of = sleepcore.night, same dates as the old private copy (400 moments over 13 months)')
+same_r = True
+for rule in ('onset', 'owner', 'stop', 'other'):
+    for on in (None, 0, 100, 1200.4, 5000):
+        for stp in (0, 200, 2400.9, 7000):
+            for dl in (0, 900):
+                for mg in (0, 300):
+                    onp = float(on if on is not None else stp)
+                    own = float(stp) - dl - mg
+                    old = max(0.0, float(stp) if rule == 'stop' else own if rule == 'owner' else min(own, onp - mg))
+                    new = SW.resume_pos(rule, on, stp, dl, mg)
+                    same_r = same_r and new == float(int(old)) and isinstance(new, float)
+check(same_r, 'resume_pos = sleepcore.resume: the old formula in whole seconds (320 cases)')
+
+# --- the volume during the question
+check(SW.duck_volume(60, 30) == 18 and SW.duck_volume(100, 50) == 50 and SW.duck_volume(77, 0) == 0, 'duck: pct of the current volume')
+check(SW.duck_volume(60, 100) is None and SW.duck_volume(60, 150) is None and SW.duck_volume(0, 30) is None and
+      SW.duck_volume(None, 30) is None and SW.duck_volume('x', 30) is None, 'duck: unknown / silent / 100 % = leave alone')
+check(SW.duck_volume(1, 99) == 0 and SW.duck_volume(60, -5) == 0, 'duck: always lower than now, never negative')
+
+# --- the automatic next episode
+NB = {'on': True, 'next': True, 'start_h': 20, 'end_h': 6}
+
+
+def nb(cfg=None, state='drowsy', tier='A', gap=4, idle=3000, wall=NIGHT, cool=0, live=False):
+    return SW.next_block(dict(NB, **(cfg or {})), state, tier, gap, idle, wall, cool_left_s=cool, live=live)
+
+
+check(all(nb(state=s2) == '' for s2 in ('drowsy', 'probably_asleep', 'detected', 'asleep')), 'next: held while drowsy or beyond')
+check(nb(state='awake') == 'hub_awake' and nb(state='no_data') == 'hub_no_data', 'next: awake / no data -> plays')
+check(nb(cfg={'on': False}) == 'off' and nb(cfg={'next': False}) == 'next_off' and nb(cfg={'learning': True}) == 'learning',
+      'next: feature off / option off / learning -> plays')
+check(nb(gap=181) == 'gap' and nb(gap=-1) == 'gap' and nb(gap=None) == 'gap' and nb(gap=180) == '', 'next: only an auto-advance (<= 3 min)')
+check(nb(idle=119) == 'input' and nb(idle=None) == 'input' and nb(gap=150, idle=154) == 'input' and nb(gap=150, idle=156) == '',
+      'next: any input since the previous item ended -> plays')
+check(nb(tier='delayed') == 'tier' and nb(live=True) == 'live' and nb(live=True, cfg={'live': True}) == '', 'next: delayed tier / live')
+check(nb(cool=10) == 'cooldown' and nb(cool=-5) == '', 'next: inside the "I am awake" cooldown -> plays')
+check(nb(cfg={'ignore_until': NIGHT + 60}) == 'ignored', 'next: "ignore tonight" -> plays')
+day = time.mktime((2026, 12, 3, 14, 0, 0, 0, 0, -1))
+check(nb(wall=day) == 'hours' and nb(wall=day, cfg={'naps': True}) == '', 'next: active hours / naps')
+
 # --- wiring
-srv = open(os.path.join(NOVA, 'service.py'), encoding='utf-8').read()
+srv =open(os.path.join(NOVA, 'service.py'), encoding='utf-8').read()
 dft = open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()
 sx = open(os.path.join(NOVA, 'resources', 'settings.xml'), encoding='utf-8').read()
 kd = open(os.path.join(NOVA, 'resources', 'lib', 'sleepkodi.py'), encoding='utf-8').read()
 check('target=self.sleep_loop' in srv and 'sleepkodi.run(self' in srv, 'service starts the loop per playback')
 check(all("'%s'" % a in dft for a in ('asleep', 'sleep_stats', 'sleep_pair', 'sleep_do', 'sleep_wipe')), 'default.py routes')
 for sid in ('sleep_on', 'sleep_link', 'sleep_delay', 'sleep_prompt', 'sleep_action', 'sleep_resume', 'sleep_margin',
-            'sleep_cool', 'sleep_learn', 'sleep_from', 'sleep_to', 'sleep_naps', 'sleep_live', 'sleep_saver'):
+            'sleep_cool', 'sleep_learn', 'sleep_from', 'sleep_to', 'sleep_naps', 'sleep_live', 'sleep_saver',
+            'sleep_next', 'sleep_duck'):
     check('id="%s"' % sid in sx, 'setting %s' % sid)
 check('xbmc.Monitor(' not in kd and 'monitor()' in kd, 'one xbmc.Monitor rule')
 check('yesnocustom' in kd and 'prompt_answered' in kd, 'prompt with timeout + timing check')

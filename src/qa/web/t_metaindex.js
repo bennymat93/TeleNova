@@ -207,6 +207,107 @@ const IX = MI.makeIndex(io, () => 'mem://');
     eq(reg.metaindex ? (await reg.metaindex.search('matrix')).length : -1, 0, 'offline search -> [] (never throws into the hub)');
     eq(reg.metaindex.base(), MI.BASE, 'default base URL');
   }
+  // ---- 9.4.9 (0ה): endless scroll on WebKit - the fallback logic of autoMore (no IntersectionObserver at all)
+  {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    eq(MI.viewH({innerHeight: 0, document: {documentElement: {clientHeight: 640}}, visualViewport: {height: 600}}), 640, 'viewH: innerHeight 0 (iOS standalone) -> clientHeight');
+    eq(MI.viewH({innerHeight: 700, document: {documentElement: {clientHeight: 640}}}), 700, 'viewH: the largest');
+    eq(MI.viewH({}), 800, 'viewH: nothing known -> 800');
+    ok(MI.nearView({top: 1500, bottom: 1520}, 700) && !MI.nearView({top: 1700, bottom: 1720}, 700), 'nearView: within 900 px below the screen');
+    ok(!MI.nearView({top: 0, bottom: 0}, 700, false), 'nearView: a marker that is not rendered (display:none) is not near');
+    ok(MI.nearView({top: 0, bottom: 0}, 700, true) && MI.nearView({top: 10, bottom: 30}, 700), 'nearView: on screen');
+    ok(!MI.nearView(null, 700) && !MI.nearView({top: -900, bottom: -880}, 700), 'nearView: no rect / far above');
+    function world(opt) {
+      opt = opt || {};
+      const L = [];
+      const hook = (who) => ({
+        addEventListener: (ev, fn, o) => L.push([who, ev, fn, o]),
+        removeEventListener: (ev, fn) => { const i = L.findIndex((x) => x[0] === who && x[1] === ev && x[2] === fn); if (i >= 0) L.splice(i, 1); },
+      });
+      const W = Object.assign({innerHeight: 700, polls: [], cleared: 0, setTimeout, clearTimeout,
+        setInterval: (fn) => { W.polls.push(fn); return W.polls.length; }, clearInterval: () => { W.cleared++; },
+        document: Object.assign({documentElement: {clientHeight: 700}}, hook('doc')), visualViewport: Object.assign({height: 700}, hook('vv'))}, hook('win'));
+      if (opt.io) W.IntersectionObserver = opt.io;
+      const marker = {top: 5000, rendered: true, isConnected: true, getBoundingClientRect() { return {top: this.top, bottom: this.top + 20}; }, getClientRects() { return this.rendered ? [1] : []; }};
+      const fire = (who, ev) => L.filter((x) => x[0] === who && x[1] === ev).forEach((x) => x[2]({type: ev}));
+      return {W, L, marker, fire};
+    }
+    // a: no IO - the first page loads at once, the next ones on scroll (throttled), nothing while the marker is far
+    {
+      const {W, L, marker, fire} = world();
+      let steps = 0, aliveNow = true;
+      const stop = MI.autoMore(W, marker, async () => { steps++; return true; }, () => aliveNow, null);
+      await sleep(20);
+      eq(steps, 1, 'fallback: the first step runs without any observer');
+      ok(L.some((x) => x[0] === 'doc' && x[1] === 'scroll' && x[3] && x[3].capture === true && x[3].passive === true), 'fallback: capture + passive scroll listener on the document');
+      ok(['resize', 'orientationchange', 'pageshow'].every((ev) => L.some((x) => x[0] === 'win' && x[1] === ev)) && L.some((x) => x[0] === 'doc' && x[1] === 'touchend'), 'fallback: resize / orientationchange / pageshow / touchend too');
+      ok(L.some((x) => x[0] === 'vv' && x[1] === 'scroll') && L.every((x) => x[3] && x[3].passive === true), 'fallback: the visual viewport too; every listener is passive');
+      fire('doc', 'scroll'); fire('doc', 'scroll'); fire('doc', 'scroll');
+      await sleep(180);
+      eq(steps, 1, 'fallback: scrolling far from the end loads nothing');
+      marker.top = 1200;
+      fire('doc', 'scroll'); fire('doc', 'scroll');
+      await sleep(180);
+      ok(steps >= 2, 'fallback: a scroll that brings the marker near loads the next page (' + steps + ')');
+      marker.top = 5000;
+      await sleep(30);
+      const s0 = steps;
+      // the poll: no event at all (momentum scrolling), the marker came near
+      marker.top = 900;
+      W.polls.forEach((fn) => fn());
+      await sleep(30);
+      marker.top = 5000;
+      await sleep(30);
+      ok(steps > s0, 'fallback: the poll loads more when no event arrives');
+      // not rendered (the page is hidden): never near
+      const s1 = steps;
+      marker.top = 0; marker.rendered = false;
+      fire('doc', 'scroll'); W.polls.forEach((fn) => fn());
+      await sleep(180);
+      eq(steps, s1, 'fallback: a hidden marker loads nothing');
+      // the list went away: the next event unhooks everything
+      aliveNow = false; marker.rendered = true; marker.top = 100;
+      fire('win', 'resize');
+      await sleep(180);
+      eq([steps, L.length, W.cleared], [s1, 0, 1], 'fallback: a dead list stops - listeners removed, poll cleared');
+      stop();
+      eq(W.cleared, 1, 'stop() twice is harmless');
+    }
+    // b: a short page on a tall screen keeps filling until the source ends, then everything is unhooked
+    {
+      const {W, L, marker} = world();
+      marker.top = 300;
+      let steps = 0;
+      MI.autoMore(W, marker, async () => { steps++; return steps < 5; }, () => true, null);
+      await sleep(80);
+      eq([steps, L.length, W.cleared], [5, 0, 1], 'short page: fills to the end, then stops');
+    }
+    // c: an IntersectionObserver that throws (old WebKit) or never fires does not break the list; a step that rejects neither
+    {
+      const {W, marker, fire} = world({io: function () { throw new Error('no'); }});
+      let steps = 0;
+      MI.autoMore(W, marker, async () => { steps++; if (steps === 2) throw new Error('net'); return true; }, () => true, null);
+      await sleep(20);
+      marker.top = 800; fire('doc', 'touchend');
+      await sleep(180);
+      marker.top = 5000;
+      await sleep(30);
+      ok(steps >= 3, 'IO throws / a step rejects: the scroll fallback still loads (' + steps + ')');
+      let seen = null;
+      const w2 = world({io: function (cb, o) { seen = o; this.observe = () => {}; this.disconnect = () => { seen.off = true; }; }});
+      const st = MI.autoMore(w2.W, w2.marker, async () => false, () => true, null);
+      await sleep(20);
+      ok(seen && seen.rootMargin === '900px' && !('root' in seen) && seen.off === true, 'IO: viewport root, 900px margin, disconnected at the end');
+      st();
+    }
+    // d: stats.js carries the same function (its windows scroll inside a sheet)
+    {
+      const cut = (f) => { const s = fs.readFileSync(path.join(WEB, f), 'utf8').replace(/\r\n/g, '\n'); const a = s.indexOf('  function viewH('), b = s.indexOf('    return stop;', a); return s.slice(a, b).replace(/(mi|st)-morebtn/, 'X'); };
+      ok(cut('metaindex.js').length > 1500 && cut('metaindex.js') === cut('stats.js'), 'stats.js and metaindex.js share one autoMore');
+      const src = fs.readFileSync(path.join(WEB, 'metaindex.js'), 'utf8');
+      ok(/const start = \(\) => autoMore\(G, more, step/.test(src) && /if \(failed\) \{ failed = false;/.test(src), '#/browse: a failed page can be retried (tap), the list is not dead');
+    }
+  }
   console.log(bad ? `t_metaindex: ${bad} of ${n} FAILED` : `t_metaindex: ${n} checks OK`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack)); process.exit(1); });

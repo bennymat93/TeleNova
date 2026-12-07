@@ -2254,7 +2254,12 @@
       drawPlay(); wake(false);
       if (total()) saveResume(s.key, total(), total());
       const autoNext = TN.settings.get('player_autonext', true) !== false;
-      if (s.nextReq && !s.nextOff && autoNext) {
+      // V9.0.x: no countdown into the next episode while the sleep watch says drowsy or beyond (sleep.js holdNext):
+      // the end card with a "next episode" button is shown instead; any doubt in the check = the usual behaviour
+      let slHold = false;
+      try { slHold = !!(s.sleep && s.sleep.holdNext && s.sleep.holdNext()); } catch (e) { slHold = false; }
+      if (slHold) { try { status.textContent = s.sleep.heldText ? s.sleep.heldText() : ''; } catch (e) { /* no text */ } }
+      if (s.nextReq && !s.nextOff && autoNext && !slHold) {
         let n = 10;
         const text = () => t('pl_next_in', n);
         showCard({kind: 'count', text: text(), buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; endCard(); }}]});
@@ -2269,7 +2274,7 @@
     // leaving the page or hiding the tab: the position is kept
     const keepPos = () => { if (alive() && total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); };
     on(G, 'pagehide', keepPos);
-    try { if (G.TNSleep || (TN.loadScript && G.localStorage && G.localStorage.getItem('tn_sleep_on') === '1')) (G.TNSleep ? Promise.resolve(G.TNSleep) : TN.loadScript('sleep.js').then(() => G.TNSleep)).then((Z) => { const z = Z && alive() && Z.attach ? Z.attach({video: v, host: root, o, key: () => s.key, live: () => !!s.live, alive, keep: keepPos, blocked: () => !!(s.panelOpen && s.panelOpen())}) : null; if (z) s.cleanup.push(() => z.close()); }).catch(() => null); } catch (e) { /* V9.0 (4יד) sleep watch: optional */ }
+    try { if (G.TNSleep || (TN.loadScript && G.localStorage && G.localStorage.getItem('tn_sleep_on') === '1')) (G.TNSleep ? Promise.resolve(G.TNSleep) : TN.loadScript('sleep.js').then(() => G.TNSleep)).then((Z) => { const z = Z && alive() && Z.attach ? Z.attach({video: v, host: root, o, key: () => s.key, url: () => o.url || s.url || '', live: () => !!s.live, alive, keep: keepPos, blocked: () => !!(s.panelOpen && s.panelOpen())}) : null; if (z) { s.sleep = z; s.cleanup.push(() => { s.sleep = null; z.close(); }); } }).catch(() => null); } catch (e) { /* V9.0 (4יד) sleep watch: optional */ }
     on(doc, 'visibilitychange', () => { if (doc.visibilityState === 'hidden') keepPos(); else if (!v.paused) wake(true); });
 
     // ---------- history (written when the picture starts; what Kodi wrote for the same key is kept)

@@ -14,6 +14,8 @@
 // Learning mode (default for the first sessions) only logs "would have paused".
 //
 // Health data stays on this device (localStorage keys tnsleep_*, never TN.put, so never synced); opt-in with consent.
+// 9.5: the one exception, a separate opt-in (cfg.syncMarks, off by default): the "fell asleep here" MARKS alone (title,
+// position, time - SyncDoc.sleep_item) travel in the account's document, see "marks sync" below and web/websync.js.
 // API: open(), attach(ctx) for web/player.js, core (pure functions, also for Node tests), sources, ui pages.
 (function (root) {
   'use strict';
@@ -72,7 +74,9 @@
       hub_sent: 'נשלח לאחרונה', hub_need: 'צריך קודם לחבר כאן חיישן',
       data_h: 'נתונים', export_json: 'ייצוא JSON', export_csv: 'ייצוא CSV', delete_all: 'מחק את כל נתוני השינה והכיול', delete_q: 'למחוק הכול? אין דרך לשחזר.',
       deleted: 'נמחק', devices_h: 'שעונים וצמידים', dev_live: 'דופק חי', dev_hrv: 'דופק + HRV', dev_delayed: 'מאוחר בלבד (לא מפעיל)', dev_app: 'דרך אפליקציית שידור',
-      nv: 'לא אומת', setup_first: 'כדי להתחיל: הגדרה', reconnect_chip: 'חבר מחדש את החיישן'
+      nv: 'לא אומת', setup_first: 'כדי להתחיל: הגדרה', reconnect_chip: 'חבר מחדש את החיישן',
+      mark_tip: 'נרדמת כאן', sync_marks: 'לסנכרן את סימוני "נרדמתי כאן" בין המכשירים שלי', sync_marks_t: 'רק הסימון עצמו עובר לחשבון שלך: שם הכותר, המיקום בסרטון והשעה. דופק, נתוני חיישן, כיול והיומן אף פעם לא יוצאים מהמכשיר הזה.', sync_other: 'מהמכשירים האחרים שלי', set_t: 'זיהוי הירדמות בזמן צפייה עם שעון או צמיד, והמשך מהרגע שבו נרדמת.', set_on: 'פעיל', set_off: 'כבוי', set_open: 'פתח את מעקב הערנות',
+      set_marks: 'כותרים עם סימן הירדמות', next_held: 'הפרק הבא לא יתחיל לבד: נראה שנרדמת'
     },
     en: {
       title: 'Sleep watch', tab_asleep: 'Fell asleep', tab_setup: 'Setup', tab_log: 'Table', tab_acc: 'Accuracy', tab_hub: 'Sensor hub', tab_data: 'Data',
@@ -123,7 +127,9 @@
       hub_sent: 'Last sent', hub_need: 'Connect a sensor here first',
       data_h: 'Data', export_json: 'Export JSON', export_csv: 'Export CSV', delete_all: 'Delete all sleep data and calibration', delete_q: 'Delete everything? This cannot be undone.',
       deleted: 'Deleted', devices_h: 'Watches and bands', dev_live: 'Live HR', dev_hrv: 'HR + HRV', dev_delayed: 'Delayed only (cannot trigger)', dev_app: 'through a broadcast app',
-      nv: 'not verified', setup_first: 'To start: Setup', reconnect_chip: 'Reconnect the sensor'
+      nv: 'not verified', setup_first: 'To start: Setup', reconnect_chip: 'Reconnect the sensor',
+      mark_tip: 'You fell asleep here', sync_marks: 'Sync my "fell asleep here" marks between my devices', sync_marks_t: 'Only the mark itself goes to your account: the title, the position in the video and the time. Heart rate, sensor data, calibration and the log never leave this device.', sync_other: 'From my other devices', set_t: 'Notices when you fall asleep while watching (watch or band) and continues from that moment.', set_on: 'On', set_off: 'Off', set_open: 'Open Sleep watch',
+      set_marks: 'Titles with a sleep mark', next_held: 'The next episode will not start by itself: you seem to be asleep'
     },
     ru: {
       title: 'Контроль сна', tab_asleep: 'Уснул', tab_setup: 'Настройка', tab_log: 'Таблица', tab_acc: 'Точность', tab_hub: 'Хаб датчиков', tab_data: 'Данные',
@@ -174,7 +180,9 @@
       hub_sent: 'Последняя отправка', hub_need: 'Сначала подключите здесь датчик',
       data_h: 'Данные', export_json: 'Экспорт JSON', export_csv: 'Экспорт CSV', delete_all: 'Удалить все данные сна и калибровку', delete_q: 'Удалить всё? Восстановить нельзя.',
       deleted: 'Удалено', devices_h: 'Часы и браслеты', dev_live: 'Пульс вживую', dev_hrv: 'Пульс + ВСР', dev_delayed: 'Только с задержкой (не запускает)', dev_app: 'через приложение трансляции',
-      nv: 'не проверено', setup_first: 'Чтобы начать: Настройка', reconnect_chip: 'Переподключите датчик'
+      nv: 'не проверено', setup_first: 'Чтобы начать: Настройка', reconnect_chip: 'Переподключите датчик',
+      mark_tip: 'Здесь вы уснули', sync_marks: 'Синхронизировать отметки «уснул здесь» между моими устройствами', sync_marks_t: 'В ваш аккаунт уходит только сама отметка: название, позиция в видео и время. Пульс, данные датчиков, калибровка и журнал никогда не покидают это устройство.', sync_other: 'С других моих устройств', set_t: 'Замечает, что вы уснули во время просмотра (часы или браслет), и продолжает с этого момента.', set_on: 'Включено', set_off: 'Выключено', set_open: 'Открыть контроль сна',
+      set_marks: 'Названия с отметкой сна', next_held: 'Следующая серия не начнётся сама: похоже, вы уснули'
     }
   };
   const lang = () => { try { const l = root.TN && root.TN.lang && root.TN.lang(); return T[l] ? l : 'en'; } catch (e) { return 'en'; } };
@@ -746,7 +754,127 @@
       onset_age_s: msg.onset_age_s || 0, detect_age_s: msg.detect_age_s || 0};
   }
 
-  const core = {normCode, newCode, channelOf, linkId, kodiMessage, KSTATE, parseHR, cleanRR, rmssd, median, robustSd, calibPosture, calibSummary, thresholds, Detector, resumePos, nightOf,
+  // ---- content id (V9.0.x): every playback has a stable, non-empty id, so "the content changed" is never '' === ''.
+  // The player's resume key when there is one ('movie:<tmdb>', 'tv:<tmdb>:<season>:<episode>', 'yt:<id>', 'gd:<id>', ...);
+  // a plain link gets 'u:<16 hex>' = a hash of the address without its volatile query parts (tokens, signatures,
+  // expiry, session ids), so a refreshed link of the same file keeps its id; with no address at all, the title.
+  const VOLATILE_RX = /^(token|tok|access_token|auth|authorization|sig|sign|signature|hmac|apikey|api_key|expires?|exp|expiry|timestamp|session|sess|nonce|rnd|rand|random|cb|_|x-amz-.*|x-goog-.*|policy|key-pair-id|verify)$/i;
+  // short names that are a token on one site and the CONTENT on another (s / e = season / episode, t / key / hash =
+  // the file's id): dropped only when the value looks like a token, a time or an address - "?id=7&s=1&e=2" and
+  // "...&e=3" are two videos and must not share an id (a mark on one would show on the other)
+  const AMBIG_RX = /^(hash|md5|key|e|t|ts|time|st|sid|s|ip|u?uid)$/i;
+  const TOKENISH_RX = /^(\d{10}|\d{13}|[A-Za-z0-9_\-+/=%.~]{16,}|\d{1,3}(\.\d{1,3}){3})$/;
+  function stableUrl(u) {
+    u = String(u == null ? '' : u).trim();
+    if (!u) return '';
+    const hashAt = u.indexOf('#'); if (hashAt >= 0) u = u.slice(0, hashAt);
+    const qAt = u.indexOf('?');
+    let base = qAt >= 0 ? u.slice(0, qAt) : u;
+    const q = qAt >= 0 ? u.slice(qAt + 1) : '';
+    const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/]*)(.*)$/i.exec(base);
+    if (m) base = m[1].toLowerCase() + m[2].replace(/^[^@]*@/, '').toLowerCase() + m[3];
+    const keep = q.split('&').filter((p) => {
+      if (!p) return false;
+      const eq = p.indexOf('='), k = eq >= 0 ? p.slice(0, eq) : p, val = eq >= 0 ? p.slice(eq + 1) : '';
+      let kd = k; try { kd = decodeURIComponent(k); } catch (e) { /* as written */ }
+      if (VOLATILE_RX.test(kd)) return false;
+      if (AMBIG_RX.test(kd) && TOKENISH_RX.test(val)) return false;
+      return !/^[A-Za-z0-9_\-+/=%.~]{40,}$/.test(val);                 // a long opaque value is a token whatever it is called
+    }).sort();
+    return base + (keep.length ? '?' + keep.join('&') : '');
+  }
+  function hash32(str, seed) {                              // FNV-1a, 32 bit
+    let h = (seed || 0x811c9dc5) >>> 0;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  function contentId(o) {
+    o = o || {};
+    const k = String(o.key == null ? '' : o.key);
+    if (k) return k;
+    const u = stableUrl(o.url);
+    if (u) return 'u:' + hash32(u) + hash32(u, 0x9747b28c);
+    const tt = [o.title, o.sub].map((x) => String(x == null ? '' : x).trim()).filter(Boolean).join('|');
+    return tt ? 'n:' + hash32(tt) + hash32(tt, 0x9747b28c) : 'x:unknown';
+  }
+  // the next episode must not start by itself once the state machine says drowsy or beyond (or an event is open)
+  const HOLD_STATES = {DROWSY: 1, PROBABLY: 1, DETECTED: 1};
+  function holdsNext(st, open) { return !!(HOLD_STATES[st] || open); }
+
+  // ---- marks ("fell asleep here"): localStorage tnsleep_marks. The stored format, for the marks sync (merge_sleep):
+  //   {v: 1, at: <wall ms the index was rebuilt>, m: {"<content id>": {id, at, pos, onset, stop, d, type}}}
+  //   content id  see contentId above: the player's resume key = the history key ('movie:<tmdb>',
+  //               'tv:<tmdb>:<season>:<episode>', 'yt:<id>', 'gd:<id>', ...), or 'u:<16 hex>' / 'n:<16 hex>' for a plain link.
+  //               The mark sits on the episode where sleep BEGAN (row.onset.key), also when playback stopped in a later one.
+  //   id     the event row it comes from (32 hex; tnsleep_rows keeps the whole row, which never leaves the device)
+  //   at     wall ms of the action (paused / marked / "would have paused")
+  //   pos    seconds: where "play from where I fell asleep" starts (resumePos with the rule in force when it was built)
+  //   onset  seconds: the estimated sleep onset in the video, or null
+  //   stop   seconds: where it was paused / marked, or null when that happened in another episode
+  //   d      the video's length in seconds (0 = unknown)
+  //   type   'paused' | 'marked' | 'learning'
+  // One mark per content id, the newest event wins (compare `at` when merging). No heart rate, no confidence, no device:
+  // only "a mark exists here". A mark goes away when its row is deleted, marked as watched or answered "I was awake";
+  // the index is rebuilt from the rows on every saveRow, so a merge must write rows or re-apply after a rebuild.
+  const MARK_TYPES = /^(paused|marked|learning)$/;
+  function marksOf(all, c) {
+    c = c || {};
+    const m = {};
+    (all || []).forEach((r) => {
+      if (!r || r.deleted || !r.action || !MARK_TYPES.test(r.action.type || '')) return;
+      if (r.feedback && r.feedback.label === 'awake') return;
+      const C = r.content || {}, k = (r.onset && r.onset.key) || C.key || '';
+      if (!k) return;
+      const at = Number(r.action.clock) || (r.detected && r.detected.clock) || 0;
+      const same = !r.stopKey || r.stopKey === k;
+      const mk = {id: r.id, at, pos: Math.round(r.resume && r.resume.default_pos >= 0 ? r.resume.default_pos : resumePos(r, c.rule || 'onset', c.delay, c.margin)),
+        onset: r.onset && r.onset.pos >= 0 ? r.onset.pos : null, stop: same && r.action.pos >= 0 ? r.action.pos : null, d: Math.round(C.duration) || 0, type: r.action.type};
+      const put = (key) => { if (key && (!m[key] || m[key].at <= at)) m[key] = mk; };
+      put(k);
+      if (C.history && C.history.key && C.key === k) put(String(C.history.key));        // the history entry of the same play
+    });
+    return m;
+  }
+
+  // ---- settings twins: the behaviour settings (never consent, pairing, calibration or rows) also live in the app's
+  // synced settings (TN.settings) under Kodi's ids and in Kodi's text form - web/twins.js rows 'sleep_*' <-> nova's
+  // settings.xml. A row: [twin id, cfg key, kind, ...]: int (min, max) | bool | hour ('HH:MM' <-> hour) | enum (Kodi's order)
+  const TWIN = [['sleep_delay', 'delay', 'int', 0, 60], ['sleep_prompt', 'prompt', 'int', 30, 180], ['sleep_margin', 'margin', 'int', 0, 15],
+    ['sleep_cool', 'cool', 'int', 10, 120], ['sleep_naps', 'nap', 'bool'], ['sleep_live', 'live', 'bool'], ['sleep_from', 'from', 'hour'], ['sleep_to', 'to', 'hour'],
+    ['sleep_action', 'action', 'enum', ['pause', 'pause_screen', 'pause', 'mark']],        // Kodi's 2 = Stop: the web pauses
+    ['sleep_resume', 'rule', 'enum', ['onset', 'owner', 'stop']]];
+  function twinEnc(row, v) {                                  // this browser's value -> the twin's value
+    const kind = row[2];
+    if (kind === 'bool') return !!v;
+    if (kind === 'int') return String(clamp(Math.round(Number(v) || 0), row[3], row[4]));
+    if (kind === 'hour') { const m = /^(\d{1,2})/.exec(String(v == null ? '' : v)); return String(m ? clamp(Number(m[1]), 0, 23) : 0); }
+    const i = row[3].indexOf(v); return String(i < 0 ? 0 : i);
+  }
+  function twinDec(row, tv) {                                 // the twin's value -> this browser's value | undefined (not valid)
+    const kind = row[2];
+    if (kind === 'bool') return tv === true || tv === 'true' ? true : tv === false || tv === 'false' ? false : undefined;
+    const n = Number(tv);
+    if (tv === '' || tv == null || typeof tv === 'boolean' || !isFinite(n) || Math.floor(n) !== n) return undefined;
+    if (kind === 'int') return clamp(n, row[3], row[4]);
+    if (kind === 'hour') return n >= 0 && n <= 23 ? pad(n) + ':00' : undefined;
+    return row[3][n];
+  }
+  // a twin changed elsewhere (another device) wins over the local copy. seen: {twin id: the twin's text when this
+  // browser last looked} - with it a twin is taken only when it CHANGED since (not merely because it differs: the
+  // viewer's own value from before the twins existed must not be replaced by another device's untouched default)
+  function twinApply(c, get, seen) {
+    TWIN.forEach((r) => {
+      const tv = get(r[0]);
+      if (tv == null || tv === '') return;
+      if (seen) { if (seen[r[0]] === String(tv)) return; seen[r[0]] = String(tv); }
+      if (String(tv) === String(twinEnc(r, c[r[1]]))) return;
+      const w = twinDec(r, tv);
+      if (w !== undefined) c[r[1]] = w;
+    });
+    return c;
+  }
+
+  const core = {stableUrl, contentId, holdsNext, marksOf, TWIN, twinEnc, twinDec, twinApply, twinSeed: (c, get, set) => twinSeed(c, get, set), normCode, newCode, channelOf, linkId, kodiMessage, KSTATE, parseHR, cleanRR, rmssd, median, robustSd, calibPosture, calibSummary, thresholds, Detector, resumePos, nightOf,
     newRow, rowResult, slept, summarize, accuracy, learn, inHours, rng, synth, synCalib, replay, corpus, hubMessage, readHub,
     AWAKE_FAMILIES, SLEEP_FAMILIES, T};
 
@@ -758,16 +886,55 @@
   const CLK = {f: null, perf: root.performance && typeof root.performance.now === 'function' ? root.performance : null};
   CLK.t0 = Date.now(); CLK.p0 = CLK.perf ? CLK.perf.now() : 0;
   function nowM() { if (CLK.f) return CLK.f(); return CLK.perf ? CLK.t0 + (CLK.perf.now() - CLK.p0) : Date.now(); }
-  const DEF = {on: false, consent: false, method: '', sensitivity: 'conservative', learnNights: 2, learnLeft: 2, from: '20:00', to: '06:00', nap: false,
+  const DEF = {on: false, consent: false, syncMarks: false, method: '', sensitivity: 'conservative', learnNights: 2, learnLeft: 2, from: '20:00', to: '06:00', nap: false,
     movies: true, series: true, live: false, cool: 30, delay: 15, prompt: 90, fade: true, action: 'pause', rule: 'onset', margin: 5,
     roll: 6, keepDays: 365, icon: true, hubId: '', hubCode: '', remoteId: '', remoteCode: '', autoReconnect: true, record: false};
-  function cfg() { return Object.assign({}, DEF, lsGet('cfg', {})); }
+  function twinGet(k) { try { const S = root.TN && root.TN.settings; return S && S.get ? S.get(k) : undefined; } catch (e) { return undefined; } }
+  function twinStore() { try { const S = root.TN && root.TN.settings; return S && S.get ? S : null; } catch (e) { return null; } }
+  // the first look of a browser that already has a stored configuration (from before the twins): what the viewer tuned
+  // here (differs from the default) goes TO the twin; an untouched default takes the twin's value. -> {twin id: text}
+  function twinSeed(c, get, set) {
+    const tw = {};
+    TWIN.forEach((r) => {
+      const tv = get(r[0]), mine = twinEnc(r, c[r[1]]);
+      if (JSON.stringify(c[r[1]]) !== JSON.stringify(DEF[r[1]])) {
+        tw[r[0]] = String(mine);
+        if (String(tv) !== String(mine)) { try { set(r[0], mine); } catch (e) { /* read-only settings */ } }
+      } else if (tv != null && tv !== '') {
+        tw[r[0]] = String(tv);
+        if (String(tv) !== String(mine)) { const w = twinDec(r, tv); if (w !== undefined) c[r[1]] = w; }
+      }
+    });
+    return tw;
+  }
+  function cfg() {
+    const st = lsGet('cfg', null), stored = !!st && typeof st === 'object';
+    const c = Object.assign({}, DEF, stored ? st : {});
+    const S = twinStore();
+    if (!S) return c;
+    if (!stored) return twinApply(c, twinGet);            // nothing chosen here yet: the account's values as they are
+    if (!c._tw || typeof c._tw !== 'object') { c._tw = twinSeed(c, twinGet, (k, v) => { if (S.set) S.set(k, v); }); lsPut('cfg', c); return c; }
+    const seen = Object.assign({}, c._tw), was = JSON.stringify(seen);
+    twinApply(c, twinGet, seen);
+    if (JSON.stringify(seen) !== was) { c._tw = seen; lsPut('cfg', c); }
+    return c;
+  }
   function setCfg(patch) {
     const was = cfg();
     const c = Object.assign(cfg(), patch);
+    if (twinStore()) {                                    // what this browser now knows of each twin
+      const tw = Object.assign({}, c._tw);
+      TWIN.forEach((r) => { if (patch && r[1] in patch) tw[r[0]] = String(twinEnc(r, c[r[1]])); else if (!(r[0] in tw)) { const tv = twinGet(r[0]); if (tv != null && tv !== '') tw[r[0]] = String(tv); } });
+      c._tw = tw;
+    }
     lsPut('cfg', c);
+    try {                                                 // what the viewer changed here goes to its twin (and from there to the account)
+      const S = root.TN && root.TN.settings;
+      if (S && S.set) TWIN.forEach((r) => { if (patch && r[1] in patch) { const e = twinEnc(r, c[r[1]]); if (String(twinGet(r[0])) !== String(e)) S.set(r[0], e); } });
+    } catch (e) { /* no app settings (tests, a bare page) */ }
     try { if (c.on && c.consent) root.localStorage.setItem('tn_sleep_on', '1'); else root.localStorage.removeItem('tn_sleep_on'); } catch (e) { /* private mode */ }
     if (!c.consent || (was.on && !c.on)) { try { sleepOff(); } catch (e) { /* engine not ready yet */ } }             // the 'enabled' toggle and consent both stop HR reading + hub posting
+    if (patch && ('syncMarks' in patch || 'consent' in patch)) { try { saveMarks(); } catch (e) { /* no storage */ } }   // 9.5: the index with / without the account's marks
     return c;
   }
   function profile() { try { const u = root.TN && root.TN.store && root.TN.store.user && root.TN.store.user(); return (u && (u.id || u.name)) || ''; } catch (e) { return ''; } }
@@ -780,14 +947,75 @@
     all.push(r);
     all.sort((a, b) => (a.detected && a.detected.clock || 0) - (b.detected && b.detected.clock || 0));
     lsPut('rows', all.slice(-2000));
+    saveMarks(all);
   }
+  // ---- marks sync (9.5, merge_sleep): with consent AND cfg.syncMarks the marks - nothing else - are one keyed list of
+  // the account's document (SyncDoc 'sleep'; the round is web/websync.js, Kodi's side sleepsync.py). Stores:
+  //   tnsleep_marks  {v: 1, at, m: <what the cards show>, own: {key: this device's marks in the document's form}}
+  //   tnsleep_sync   {m: {key: mark of another device}, gone: {key: second it was removed elsewhere}} (websync writes it),
+  //                  del: {key: second the viewer removed it HERE} until the account answers (dropMark / wipe write it)
+  // Without the switch: m = this device's marks, no 'own', the sync store is not read (and websync reads nothing).
+  function sd() { return root.SyncDoc || (typeof module === 'object' && module.exports ? require('./syncdoc.js') : null); }
+  function syncOn(c) { c = c || cfg(); return !!(c.consent && c.syncMarks && sd()); }
+  function ownItems(all, m) {                               // + the title a list on another device can show
+    const title = {};
+    (all || []).forEach((r) => {
+      if (!r || !r.id) return;
+      const C = r.content || {}, se = C.season ? 'S' + pad(C.season) + (C.episode ? 'E' + pad(C.episode) : '') : '';
+      title[r.id] = [C.show && C.show !== C.title ? C.show : '', se, C.title || ''].filter(Boolean).join(' ');
+    });
+    const out = {};
+    Object.keys(m).forEach((k) => { out[k] = Object.assign({}, m[k], {t: title[m[k].id] || ''}); });
+    return out;
+  }
+  function saveMarks(all) {
+    all = all || rows();
+    const c = cfg(), rec = {v: 1, at: Date.now(), m: marksOf(all, c)};
+    if (syncOn(c)) { rec.own = ownItems(all, rec.m); rec.m = sd().sleep_live(rec.own, lsGet('sync', null)); }
+    lsPut('marks', rec);
+    return rec.m;
+  }
+  // the marks of the account's other devices shown here: [[key, mark]], newest first
+  function foreignMarks() {
+    if (!syncOn()) return [];
+    const S = sd(), x = lsGet('sync', null), m = marks();
+    return Object.keys((x && x.m) || {}).filter((k) => m[k] && S.canon(S.sleep_item(x.m[k])) === S.canon(m[k])).map((k) => [k, m[k]]).sort((a, b) => b[1].at - a[1].at);
+  }
+  function dropMark(k) {                                    // removed here: the next sync round removes it everywhere
+    const x = lsGet('sync', null);
+    if (!x || !x.m || !x.m[k]) return false;
+    // kept as a request (del[key] = second) until the account answers: an older mark of this device for the same title
+    // would otherwise be sent in its place, lose to the account's newer one and bring it back (SyncDoc.sleep_ops)
+    delete x.m[k];
+    if (!x.del || typeof x.del !== 'object') x.del = {};
+    x.del[k] = Math.floor(Date.now() / 1000);
+    lsPut('sync', x); saveMarks();
+    return true;
+  }
+  // marks(): {"<content id>": mark} - the format is documented at marksOf. app.js reads the same store for the ☾ on cards.
+  function marks() { const x = lsGet('marks', null); return x && x.v === 1 && x.m && typeof x.m === 'object' ? x.m : saveMarks(); }
+  function markOf(key) { return (key && marks()[String(key)]) || null; }
+  // "Delete all": everything of this device goes. One thing stays when the marks sync was in use: the request to take
+  // this device's own marks out of the account (tnsleep_sync = {del: {content id: second}}, no 'm' = a first look for
+  // the next round) - without it they would come back here as marks "of another device" once the sync is on again, and
+  // stay on every other device. The marks of the other devices are not this device's to remove.
   function wipe() {
+    let pend = null;
+    try {
+      const x = lsGet('sync', null), S = sd();
+      if (x && typeof x === 'object' && S) {
+        const own = marksOf(rows(), cfg()), live = S.sleep_live(own, x), now = Math.floor(Date.now() / 1000);
+        pend = S.sleep_del_left(x.del, {});
+        Object.keys(own).forEach((k) => { if (live[k] && live[k].id === own[k].id) pend[k] = now; });
+      }
+    } catch (e) { pend = null; }
     try {
       const ks = [];
       for (let i = 0; i < root.localStorage.length; i++) { const k = root.localStorage.key(i); if (k && k.indexOf(LS) === 0) ks.push(k); }
       ks.forEach((k) => root.localStorage.removeItem(k));
       root.localStorage.removeItem('tn_sleep_on');
     } catch (e) { /* nothing stored */ }
+    if (pend && Object.keys(pend).length) lsPut('sync', {del: pend});
   }
 
   // ============================================================ sources
@@ -954,7 +1182,17 @@
     if (E.src && E.src.kind === 'hub' && !E.src.connected) E.src.start();
     const h = {closed: false};
     const sess = {start: nowM(), ring: [], row: null, deadline: 0, prompt: null, ourPause: false, cooldown: lsGet('cool', 0), checkT: [], highsAtPrompt: 0, paused: false};
-    const key = () => { try { return String(ctx.key ? ctx.key() : '') || ''; } catch (e) { return ''; } };
+    // V9.0.x: never empty. A play without a resume key (a plain link) gets its id once, from the address it was opened
+    // with (a link refreshed mid-play is the same content; the next episode is a new player = a new attach).
+    let ownId = '';
+    const urlOf = () => { try { return String((typeof ctx.url === 'function' ? ctx.url() : ctx.url) || o.url || ''); } catch (e) { return String(o.url || ''); } };
+    const key = () => {
+      let k = '';
+      try { k = String((ctx.key ? ctx.key() : '') || ''); } catch (e) { k = ''; }
+      if (k) return k;
+      if (!ownId) { const u = urlOf(); if (u || o.title) ownId = contentId({url: u, title: o.title, sub: o.sub}); }
+      return ownId || 'x:unknown';
+    };
     const alive = () => !h.closed && (!ctx.alive || ctx.alive());
     const pos = () => Number(v.currentTime) || 0;
     const ring = () => { if (!v.paused) sess.ring.push([nowM(), key(), pos()]); if (sess.ring.length > 1200) sess.ring.shift(); };
@@ -977,7 +1215,8 @@
       noteInput();
       if (sess.prompt) { if (e && e.type === 'keydown') { e.preventDefault(); e.stopPropagation(); } answer('input'); return; }
       if (sess.row && !sess.row.action) cancel('input');
-      if (sess.paused && sess.row && !sess.row.wake) { sess.row.wake = {clock: Date.now(), source: 'input'}; saveRow(sess.row); }
+      // any input after our action (a pause, a mark, a "would have paused") = the viewer is awake: the row is closed
+      if (sess.row && sess.row.action && !sess.row.wake) { sess.row.wake = {clock: Date.now(), source: 'input'}; saveRow(sess.row); }
     };
     ['keydown', 'pointerdown', 'wheel', 'touchstart'].forEach((n) => on(doc, n, input, {capture: true, passive: n !== 'keydown'}));
     on(v, 'seeking', () => { if (!sess.ourPause) input(); });
@@ -990,14 +1229,25 @@
       chip = doc.createElement('div');
       chip.className = 'tnsl_chip';
       chip.setAttribute('aria-hidden', 'true');
-      chip.style.cssText = 'position:absolute;top:10px;inset-inline-start:10px;z-index:30;font:600 12px/1 system-ui,sans-serif;padding:5px 8px;border-radius:12px;background:rgba(0,0,0,.45);color:#fff;pointer-events:none;opacity:.8';
-      ctx.host.appendChild(chip);
+      // V9.0.x: in the player the chip is a cell of the top bar (.pl-top, a flex row: back, titles, [chip], LIVE, clock),
+      // so it can never lie on the title at any width or direction - the title gives way (ellipsis). Its look is in
+      // player.css (.pl-top .tnsl_chip). Another host (no top bar): the old corner chip, styled here.
+      let bar = null;
+      try { bar = ctx.host.querySelector ? ctx.host.querySelector('.pl-top') : null; } catch (e) { bar = null; }
+      const titles = bar && bar.querySelector ? bar.querySelector('.pl-titles') : null;
+      if (bar && titles && titles.parentNode === bar) bar.insertBefore(chip, titles.nextSibling);
+      else {
+        chip.style.cssText = 'position:absolute;top:10px;inset-inline-start:10px;z-index:30;font:600 12px/1 system-ui,sans-serif;padding:5px 8px;border-radius:12px;background:rgba(0,0,0,.45);color:#fff;pointer-events:none;opacity:.8';
+        ctx.host.appendChild(chip);
+      }
     }
     const drawChip = (st) => {
       if (!chip) return;
       const col = {NO_DATA: '#9aa', AWAKE: '#4caf50', DROWSY: '#ffb300', PROBABLY: '#ffb300', DETECTED: '#90caf9'}[st] || '#9aa';
-      chip.innerHTML = '<span style="color:' + col + '">' + (st === 'DETECTED' || st === 'PROBABLY' ? '☾' : '●') + '</span> ' + esc(t('st_' + st));
-      if (E.src && E.src.kind === 'webbt' && !E.src.connected && E.src.device) chip.innerHTML += ' · ' + esc(t('reconnect_chip'));
+      let txt = t('st_' + st);
+      if (E.src && E.src.kind === 'webbt' && !E.src.connected && E.src.device) txt += ' · ' + t('reconnect_chip');
+      chip.innerHTML = '<span class="tnsl_ci" style="color:' + col + '">' + (st === 'DETECTED' || st === 'PROBABLY' ? '☾' : '●') + '</span> <span class="tnsl_ct">' + esc(txt) + '</span>';
+      chip.setAttribute('data-st', st);
     };
     // ---- the event row
     function phys() {
@@ -1175,6 +1425,27 @@
     const offL = E.listeners.on(() => { if (alive()) drawChip(state()); });
     tick();
     h.state = () => ({state: state(), row: sess.row, prompt: !!sess.prompt});
+    h.key = key;
+    // V9.0.x: web/player.js asks this before it starts the next episode by itself. True from "drowsy" on, while a
+    // detection / prompt is open and after our own pause or mark; any input (= awake) clears it with the state.
+    // Fail-safe: when in doubt the viewer gets the end card with a "next episode" button instead of a countdown.
+    // Never held where the watch itself would not act (Kodi's twin: sleepwatch.next_block): switched off, learning
+    // nights, the "I am awake" cooldown, "someone else is watching" (ignore tonight), outside the active hours.
+    h.holdNext = () => {
+      if (h.closed) return false;
+      if (sess.prompt) return true;                       // the question is on screen
+      const cc = cfg(), wall = Date.now();
+      if (!cc.on || !cc.consent || cc.learnLeft > 0) return false;
+      if (wall < sess.cooldown || wall < ignoreUntil()) return false;
+      if (!cc.nap && !inHours(nowM(), cc.from, cc.to)) return false;
+      // a hub's state knows nothing of this screen's remote: somebody used it in the last 10 minutes = awake here
+      if (E.src && E.src.kind === 'hub' && (nowM() - (E.lastInput || 0)) < 600000) return false;
+      let st = 'NO_DATA';
+      try { st = state(); } catch (e) { st = 'NO_DATA'; }
+      const r = sess.row;
+      return holdsNext(st, !!sess.prompt || !!(r && !r.wake && (!r.action || r.action.type !== 'learning' || st !== 'AWAKE')));
+    };
+    h.heldText = () => t('next_held');
     h._tick = tick;
     h.close = () => {
       if (h.closed) return;
@@ -1320,6 +1591,7 @@
     if (c.consent) r1.appendChild(chk(t('enabled'), 'on'));
     s1.appendChild(r1);
     if (!c.consent) return;
+    { const rs = el('div', {class: 'row'}); rs.appendChild(chk(t('sync_marks'), 'syncMarks')); s1.appendChild(rs); s1.appendChild(el('p', {class: 'hint'}, esc(t('sync_marks_t')))); }   // 9.5: a separate opt-in
     // 2 method, with honest capability badges
     const s2 = sec(box, t('method_h'));
     const why = P.ios ? t('why_ios') : P.wv ? t('why_wv') : t('why_other');
@@ -1457,25 +1729,88 @@
     draw(); liveTimer = setInterval(() => { if (!st.isConnected) { clearInterval(liveTimer); return; } draw(); }, 2000);
   }
   function resultText(r) { return t('res_' + rowResult(r)); }
+  // a content id of the catalogue -> what sources.open plays ({type, id, season, episode, title, poster}); else null
+  function playReq(k, C) {
+    C = C || {};
+    let m = /^tv:(\d+):(\d+):(\d+)$/.exec(String(k || ''));
+    if (m) return {type: 'tv', id: m[1], season: Number(m[2]), episode: Number(m[3]), title: C.show || C.title || '', poster: C.poster || ''};
+    m = /^movie:(\d+)$/.exec(String(k || ''));
+    if (m) return {type: 'movie', id: m[1], title: C.title || C.show || '', poster: C.poster || ''};
+    return null;
+  }
+  // Settings > "Sleep watch" (app.js pageSettings): the way in from the main settings screen
+  function settingsPanel(box) {
+    const c = cfg(), on = !!(c.on && c.consent), n = Object.keys(marks()).length;
+    box.appendChild(el('h2', null, esc(t('title'))));
+    box.appendChild(el('p', {class: 'hint'}, esc(t('set_t'))));
+    box.appendChild(el('p', {class: 'hint tnsl_set_state'}, '<b>' + esc(on ? t('set_on') : t('set_off')) + '</b>' +
+      (on && c.learnLeft > 0 ? ' · ' + esc(t('learn_left')) + ': ' + esc(c.learnLeft) : '') + (n ? ' · ' + esc(t('set_marks')) + ': ' + n : '')));
+    const row = el('div', {class: 'links'});
+    const go = (h) => () => { try { root.TN.go(h); } catch (e) { /* no router */ } };
+    const first = btn(t('set_open'), go('#/sleep'));
+    try { first.setAttribute('data-autofocus', ''); first.setAttribute('data-key', 'set:sleep'); } catch (e) { /* plain */ }
+    row.appendChild(first);
+    row.appendChild(btn(t('tab_setup'), go('#/sleep/setup'), 'ghost'));
+    if (n || on) row.appendChild(btn(t('tab_asleep'), go('#/sleep/asleep'), 'ghost'));
+    box.appendChild(row);
+    box.appendChild(el('p', {class: 'hint'}, esc(t('disclaimer'))));
+    return box;
+  }
   function playFrom(r, which) {
     const TN = root.TN, c = cfg();
     const k = (r.onset && r.onset.key) || (r.content && r.content.key) || '';
     const at = which === 'start' ? 0 : which === 'stop' ? resumePos(r, 'stop', c.delay, c.margin) : resumePos(r, c.rule, c.delay, c.margin);
-    const go = () => {
+    const C = r.content || {};
+    const page = () => {                               // the last resort: the title's page / the history list
       const m = /^(movie|tv):(\d+)/.exec(k);
       if (m && TN.openTitle) TN.openTitle(m[1], m[2]);
       else TN.go('#/mine/history');
     };
-    if (!k) { go(); return; }
+    // V9.0.x: playback starts by itself at that position - the resume point is written first (the player seeks to it
+    // before the first picture), then the play is started the way "continue watching" starts it: the links of a
+    // catalogue title (sources.open picks and plays), or the app's own history entry for everything else.
+    const go = () => {
+      const req = playReq(k, C);
+      if (req && TN.provider) return Promise.resolve(TN.provider('sources')).then((S) => { if (S && S.open) S.open(req); else page(); }).catch(page);
+      if (C.history && C.history.key && C.history.key === k && TN.openHistory) { try { return TN.openHistory(Object.assign({}, C.history)); } catch (e) { /* the page */ } }
+      return page();
+    };
+    if (!k) { page(); return; }
     Promise.resolve(TN.provider ? TN.provider('player') : null).then((pl) => {
-      if (pl && pl.saveResume) pl.saveResume(k, Math.max(at, which === 'start' ? 0 : 31), (r.content && r.content.duration) || 0);
+      if (pl && pl.saveResume) pl.saveResume(k, Math.max(at, which === 'start' ? 0 : 31), C.duration || 0);
     }).catch(() => null).then(go);
     if (r.feedback == null) { r.feedback = {label: 'asleep', at: Date.now()}; saveRow(r); lsPut('learn:' + (profile() || 'main'), learn(learnState(), 'confirmed')); }
+  }
+  function playMark(k, mk, fromStart) {                       // a mark of another device: no row here, only key + position
+    const TN = root.TN;
+    const page = () => { const m = /^(movie|tv):(\d+)/.exec(k); if (m && TN.openTitle) TN.openTitle(m[1], m[2]); else TN.go('#/mine/history'); };
+    return Promise.resolve(TN.provider ? TN.provider('player') : null).then((pl) => {
+      if (pl && pl.saveResume) pl.saveResume(k, fromStart ? 0 : Math.max(mk.pos || 0, 31), mk.d || 0);
+    }).catch(() => null).then(() => {
+      const req = playReq(k, {title: String(mk.t || '').replace(/\s+S\d+(E\d+)?(\s.*)?$/, '')});
+      if (req && TN.provider) return Promise.resolve(TN.provider('sources')).then((S) => { if (S && S.open) S.open(req); else page(); }).catch(page);
+      return page();
+    });
+  }
+  function drawForeign(box) {
+    const fm = foreignMarks();
+    if (!fm.length) return 0;
+    box.appendChild(el('h2', null, esc(t('sync_other'))));
+    fm.forEach((p) => {
+      const k = p[0], mk = p[1], card = el('div', {class: 'card'});
+      const info = el('div', null, '<b>☾ ' + esc(mk.t || k) + '</b><div class="muted">' + esc(hm(mk.at)) + ' · ' + esc(clockPos(mk.pos)) + '</div>');
+      const acts = el('div', {class: 'row'});
+      acts.appendChild(btn(t('play_onset'), () => playMark(k, mk, false)));
+      acts.appendChild(btn(t('play_start'), () => playMark(k, mk, true)));
+      acts.appendChild(btn(t('del'), () => { dropMark(k); root.TN.route(); }));
+      info.appendChild(acts); card.appendChild(info); box.appendChild(card);
+    });
+    return fm.length;
   }
   function drawAsleep(box) {
     const all = rows().filter((r) => !r.deleted && r.action && /^(paused|marked|learning)$/.test(r.action.type)).reverse();
     if (!cfg().consent) box.appendChild(el('p', null, esc(t('setup_first'))));
-    if (!all.length) { box.appendChild(el('p', null, esc(t('asleep_none')))); return; }
+    if (!all.length) { if (!drawForeign(box)) box.appendChild(el('p', null, esc(t('asleep_none')))); return; }
     let night = '';
     all.forEach((r) => {
       if (r.night !== night) { night = r.night; box.appendChild(el('h2', null, esc(t('night')) + ' ' + esc(night))); }
@@ -1498,6 +1833,7 @@
       acts.appendChild(btn(t('del'), () => { r.deleted = true; saveRow(r); root.TN.route(); }));
       info.appendChild(acts); card.appendChild(info); box.appendChild(card);
     });
+    drawForeign(box);
   }
   function drawLog(box) {
     const all = rows().filter((r) => !r.deleted).reverse();
@@ -1579,7 +1915,8 @@
   }
 
   const api = {open, attach, page, core, sources: {WebBluetoothSource, NativeBridgeSource, RemoteHubSource, SimulatorSource}, useSource, cfg, setCfg,
-    rows, saveRow, wipe, hubStart, hubStop, state, platform, _E: E, sleepOff, _clock: (f) => { CLK.f = f || null; }, version: VERSION};
+    rows, saveRow, wipe, hubStart, hubStop, state, platform, _E: E, sleepOff, _clock: (f) => { CLK.f = f || null; }, version: VERSION,
+    marks, markOf, settingsPanel, playFrom, playReq, saveMarks, foreignMarks, dropMark, playMark, syncOn};
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else { root.TNSleep = api; register(); }
+  else { root.TNSleep = api; register(); try { const mr = lsGet('marks', null); if ((mr == null && rows().length) || (mr && !mr.own && syncOn())) saveMarks(); } catch (e) { /* no storage */ } }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

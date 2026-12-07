@@ -27,6 +27,7 @@ account and never pushes its empty defaults over a configured one.
                 providers) merged item by item (None = removed), so two devices that add different items both keep
                 them. The plain value in settings / files is kept as well ("flat"), for devices that do not know keyed.
                 Written only while every device in 'devices' understands it (capable()).
+  keyed.sleep   9.5: the "fell asleep here" marks (see sleep_item below) - a keyed list with no plain value
   secrets       an optional envelope (syncseal.py) that holds the keys and tokens sealed with the owner's passphrase.
 
 Pure Python, no Kodi imports; tested in qa/t_syncdoc.py."""
@@ -279,6 +280,8 @@ def merge_keyed(a, b):
     for name in set(list(a.keys()) + list(b.keys())):
         la, lb = a.get(name), b.get(name)
         out[name] = merge_stamped(la if isinstance(la, dict) else {}, lb if isinstance(lb, dict) else {})
+        if name == SLEEP:
+            out[name] = sleep_cap(out[name])
     return out
 
 
@@ -528,6 +531,172 @@ def _settle(doc, spec, kmax):
     doc['keyed'][name] = K
     _section(doc, spec, True)[spec[2]] = [new, nts]
     return items
+
+
+# ------------------------------------------------------------------ 9.5: "fell asleep here" marks (web/syncdoc.js, same text)
+# keyed list 'sleep': {content id: [mark | None, time]} - the content id is the history key ('movie:<tmdb>',
+# 'tv:<tmdb>:<season>:<episode>', ...). A mark holds ONLY: at (wall ms of the event), pos / onset / stop / d (whole
+# seconds in the video; onset and stop may be None), type, id (the event's id) and t (the title shown in a list).
+# Never heart rate, confidence, device, calibration or the log. Newest wins per key (merge_stamped); a mark's time is
+# its event's second, a removal's time is when it was removed (None = tombstone). At most MAX_SLEEP marks and
+# MAX_TOMBS tombstones, the newest. It has no plain value (not in KEYED): each device keeps its own store.
+SLEEP = 'sleep'
+MAX_SLEEP = 300
+SLEEP_TYPES = ('paused', 'marked', 'learning')
+SLEEP_BIG = 9e15
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _sint(v):
+    """the whole part of a JSON number; anything else: 0"""
+    if not _is_number(v) or v != v or abs(v) > SLEEP_BIG:
+        return 0
+    return int(v)
+
+
+def _sopt(v):
+    return max(0, _sint(v)) if _is_number(v) else None
+
+
+def sleep_key(k):
+    return isinstance(k, str) and 0 < len(k) <= 200
+
+
+def sleep_item(m):
+    """a mark in its one canonical form, or None"""
+    if not isinstance(m, dict) or not isinstance(m.get('type'), str) or m.get('type') not in SLEEP_TYPES:
+        return None
+    at = _sint(m.get('at'))
+    if at <= 0:
+        return None
+    rid, t = m.get('id'), m.get('t')
+    return {'at': at, 'd': max(0, _sint(m.get('d'))), 'id': rid if isinstance(rid, str) and len(rid) <= 64 else '',
+            'onset': _sopt(m.get('onset')), 'pos': max(0, _sint(m.get('pos'))), 'stop': _sopt(m.get('stop')),
+            't': t[:120] if isinstance(t, str) else '', 'type': m['type']}
+
+
+def sleep_live(own, sync):
+    """what this device shows: its own marks (not the ones removed elsewhere since) and the account's, the newer
+    event per key. sync = {'m': {key: mark}, 'gone': {key: time}} as sleep_foreign left it"""
+    sync = sync if isinstance(sync, dict) else {}
+    m = sync.get('m') if isinstance(sync.get('m'), dict) else {}
+    gone = sync.get('gone') if isinstance(sync.get('gone'), dict) else {}
+    dele = sync.get('del') if isinstance(sync.get('del'), dict) else {}      # removed HERE, not yet in the account
+    out = {}
+    for k, v in (own if isinstance(own, dict) else {}).items():
+        it = sleep_item(v) if sleep_key(k) else None
+        if it and not max(stamp(gone.get(k)), stamp(dele.get(k))) >= it['at'] // 1000:
+            out[k] = it
+    for k, v in m.items():
+        it = sleep_item(v) if sleep_key(k) else None
+        if it and not (k in dele and stamp(dele[k]) >= it['at'] // 1000) and (k not in out or out[k]['at'] < it['at']):
+            out[k] = it
+    return out
+
+
+def sleep_ops(last, cur, now, known, dele=None):
+    """what changed here since this device last looked. last: {key: canonical text} (None: never looked - nothing
+    was removed here); cur: sleep_live(); known: the account's list as this device knows it; dele: {key: second}
+    the removals the viewer asked for on this device (sync['del']) - each becomes a tombstone even on a first look
+    and even when an older mark of this device remains, unless the account already holds a removal or a mark that
+    is newer than the request"""
+    ops, first = {}, not isinstance(last, dict)
+    cur = cur if isinstance(cur, dict) else {}
+    known = known if isinstance(known, dict) else {}
+    for k, it in cur.items():
+        c = canon(it)
+        if not first and last.get(k) == c:
+            continue
+        R = known.get(k)
+        if _is_pair(R) and R[0] is not None and canon(sleep_item(R[0])) == c:
+            continue
+        ops[k] = [it, max(1, min(it['at'] // 1000, now))]
+    if not first:
+        for k in last:
+            if k in cur:
+                continue
+            R = known.get(k)
+            if _is_pair(R) and R[0] is None:
+                continue
+            ops[k] = [None, max(now, stamp(R[1]) + 1 if _is_pair(R) else 0)]
+    for k, t in (dele if isinstance(dele, dict) else {}).items():
+        if not sleep_key(k) or k in cur:
+            continue
+        R = known.get(k)
+        if _is_pair(R) and (R[0] is None or stamp(R[1]) > stamp(t)):
+            continue
+        ops[k] = [None, max(now, stamp(R[1]) + 1 if _is_pair(R) else 0)]
+    return ops
+
+
+def sleep_del_left(dele, sync, own=None):
+    """the removals asked for here that are still waiting: not answered by the account's side (sleep_foreign: a
+    removal or a mark for that key) and not overtaken by a later mark of this device: {key: second}"""
+    sync = sync if isinstance(sync, dict) else {}
+    gone = sync.get('gone') if isinstance(sync.get('gone'), dict) else {}
+    m = sync.get('m') if isinstance(sync.get('m'), dict) else {}
+    own = own if isinstance(own, dict) else {}
+    out = {}
+    for k, t in (dele if isinstance(dele, dict) else {}).items():
+        if not sleep_key(k) or stamp(t) <= 0 or k in gone or k in m:
+            continue
+        o = sleep_item(own[k]) if k in own else None
+        if o and o['at'] // 1000 > stamp(t):
+            continue
+        out[k] = stamp(t)
+    return out
+
+
+def _is_pair(p):
+    return isinstance(p, list) and len(p) == 2
+
+
+def sleep_cap(K):
+    """the merged list: valid entries only, the newest marks and tombstones"""
+    out, live, tombs = {}, [], []
+    for k, p in (K if isinstance(K, dict) else {}).items():
+        if not sleep_key(k) or not _is_pair(p):
+            continue
+        it = None if p[0] is None else sleep_item(p[0])
+        if it is None and p[0] is not None:
+            continue
+        out[k] = [it, stamp(p[1])]
+        (live if it else tombs).append(k)
+    for lst, cap in ((live, MAX_SLEEP), (tombs, MAX_TOMBS)):
+        for k in sorted(lst, key=lambda k: (-out[k][1], k))[cap:]:
+            del out[k]
+    return out
+
+
+def sleep_view(K):
+    """the list -> {'gone': {key: time}, 'm': {key: mark}}"""
+    v = {'gone': {}, 'm': {}}
+    for k, p in sleep_cap(K).items():
+        if p[0] is None:
+            v['gone'][k] = p[1]
+        else:
+            v['m'][k] = p[0]
+    return v
+
+
+def sleep_foreign(K, own):
+    """what this device stores of the account's list: the removals and the marks that are not its own"""
+    v, m = sleep_view(K), {}
+    own = own if isinstance(own, dict) else {}
+    for k, it in v['m'].items():
+        o = sleep_item(own[k]) if k in own else None
+        if o and ((o['id'] and o['id'] == it['id']) or canon(o) == canon(it)):
+            continue
+        m[k] = it
+    return {'gone': v['gone'], 'm': m}
+
+
+def sleep_last(cur):
+    """what sleep_ops compares with next time"""
+    return dict((k, canon(v)) for k, v in (cur if isinstance(cur, dict) else {}).items())
 
 
 def changed_settings(merged, current):

@@ -45,6 +45,9 @@ LOCAL = re.compile(r'^(debug|port|device_profile|deps_zip|wizard_shown|sub_serve
                    r'skip_db|'
                    # 7.2 (4יב): torrent playback is enabled / noticed / VPN-checked per device - never synced
                    r'torrent_\w+|torrserver_url|'
+                   # 9.5: the sleep watch's consent, the marks-sync opt-in and the hub pairing are per device: a box
+                   # must never start exporting its marks because another box switched them on (web/twins.js too)
+                   r'sleep_on|sleep_sync|sleep_link|'
                    r'\w+_done|last_\w+|\w+_ts|\w+_time|kodion\..*|.*\.port)$')
 # 6.2.0: the Telegram login never enters the document - checked before LOCAL, for settings AND files, on the way
 # out and on the way in (a copied session ends both logins: AUTH_KEY_DUPLICATED). Same rule in web/websync.js.
@@ -284,6 +287,26 @@ def cycle(host, now=None):
         if ops:
             local['keyed'] = dict(local.get('keyed') or {})
             local['keyed'][spec[0]] = dict(local['keyed'].get(spec[0]) or {}, **ops)
+    # 9.5: the "fell asleep here" marks (keyed list 'sleep', syncdoc.sleep_item: marks only - never the log, the hub's
+    # states or anything of the body). host.sleep_state() gives None while the viewer has not switched the marks sync
+    # on: then nothing is sent and nothing is taken, the account's list passes through untouched
+    sl = host.sleep_state() if cats['lists'] and hasattr(host, 'sleep_state') else None
+    sl_own, sl_sync = {}, None
+    if isinstance(sl, dict):
+        sl_own = sl.get('own') if isinstance(sl.get('own'), dict) else {}
+        sl_sync = sl.get('sync') if isinstance(sl.get('sync'), dict) else None
+        lk = local.get('keyed') if isinstance(local.get('keyed'), dict) else {}
+        mine_k = lk.get(syncdoc.SLEEP) if isinstance(lk.get(syncdoc.SLEEP), dict) else {}
+        rk = (remote or {}).get('keyed') if isinstance((remote or {}).get('keyed'), dict) else {}
+        known = syncdoc.merge_stamped(mine_k, rk.get(syncdoc.SLEEP) if isinstance(rk.get(syncdoc.SLEEP), dict) else {})
+        # (a wiped store - sync None, or only its pending removals 'del' - is a first look: it removes nothing but
+        # what the viewer removed there)
+        sl_first = sl_sync is None or not isinstance(sl_sync.get('m'), dict)
+        ops = syncdoc.sleep_ops(None if sl_first else meta.get('sleep_last'),
+                                syncdoc.sleep_live(sl_own, sl_sync), now, known, (sl_sync or {}).get('del'))
+        if ops:
+            local['keyed'] = dict(lk)
+            local['keyed'][syncdoc.SLEEP] = syncdoc.merge_stamped(mine_k, ops)
     # 6.3.0 (P2): open the envelopes this device can open; one it cannot stays untouched
     envs = {}
     for name, d in (('local', local), ('remote', remote)):
@@ -307,6 +330,18 @@ def cycle(host, now=None):
             if items is not None and cats[_cat(spec)]:
                 keyed_last[spec[0]] = items
         meta['keyed_last'] = keyed_last
+        if isinstance(sl, dict):                   # 9.5: the account's marks and removals -> this device
+            mk = merged.get('keyed') if isinstance(merged.get('keyed'), dict) else {}
+            sync2 = syncdoc.sleep_foreign(mk.get(syncdoc.SLEEP), sl_own)
+            del0 = (sl_sync or {}).get('del')
+            del0 = del0 if isinstance(del0, dict) else {}
+            sync2['del'] = syncdoc.sleep_del_left(del0, sync2, sl_own)      # a removal still waiting stays
+            if sl_first or syncdoc.canon(sync2) != syncdoc.canon(
+                    {'del': del0, 'gone': sl_sync.get('gone') if isinstance(sl_sync.get('gone'), dict) else {},
+                     'm': sl_sync.get('m') if isinstance(sl_sync.get('m'), dict) else {}}):
+                host.sleep_put(sync2)
+                out['sleep'] = True
+            meta['sleep_last'] = syncdoc.sleep_last(syncdoc.sleep_live(sl_own, sync2))
     else:
         merged.pop('keyed', None)
     # 4. bring the merge here
@@ -470,6 +505,19 @@ class KodiHost(object):
     def file(self, name):
         from .common import load
         return load(name, None)
+
+    def sleep_state(self):
+        """9.5: this box's "fell asleep here" marks for the sync - None unless the sleep watch AND "sync my marks"
+        are both switched on here"""
+        from . import sleepsync
+        from .common import load
+        s = self.settings('plugin.video.nova') or {}
+        return sleepsync.state(load(sleepsync.FILE, {}), s.get('sleep_on') == 'true' and s.get('sleep_sync') == 'true')
+
+    def sleep_put(self, sync):
+        from . import sleepsync
+        from .common import update
+        update(sleepsync.FILE, lambda st: sleepsync.apply(st, sync, time.time()), {})
 
     def put_file(self, name, obj):
         from .common import save

@@ -217,38 +217,57 @@
     async function* filterIt(filter, lang) { const cur = cursor(filter, lang); while (!cur.done) { const rows = await cur.next(60); if (rows.length) yield rows; } }
     return {manifest, part, cursor, filter: filterIt, count, search};
   }
-  // 9.4.1 (0ה): endless lists that also work on iPhone WebKit - an IntersectionObserver where there is one, plus a
-  // capture-phase scroll / resize check (scroll events of a nested sheet do not bubble, IO with a scrolled ancestor
-  // has been missed there) and a visible "more" button as the last resort. step() returns a promise; alive() false
-  // ends it all. Returns stop().
+  // 9.4.9 (0ה) WebKit hardening. viewH: innerHeight is 0 / stale in some iOS standalone starts and while the URL bar
+  // moves - the largest of innerHeight, the document's clientHeight and the visual viewport. nearView: is the marker
+  // close enough to the screen to load more (a marker under display:none has a zero rect at 0,0: that is NOT near,
+  // or a hidden page would load for ever).
+  function viewH(G2) {
+    const d = G2.document && G2.document.documentElement, vv = G2.visualViewport;
+    return Math.max(+G2.innerHeight || 0, (d && +d.clientHeight) || 0, (vv && +vv.height) || 0) || 800;
+  }
+  function nearView(rect, vh, rendered, margin) {
+    if (!rect || rendered === false) return false;
+    return rect.top < vh + (margin == null ? 900 : margin) && rect.bottom > -200;
+  }
+  // autoMore(G, marker, step, alive, label): calls step() (-> promise; false = no more) whenever the marker is near the
+  // screen. Four independent triggers, because each one alone has failed on iPhone WebKit: (1) IntersectionObserver
+  // (root = the viewport; its rootMargin is ignored through a nested scroller there, and it fires only on a CHANGE),
+  // (2) capture-phase scroll / touchend on the document (the scroll of a sheet does not bubble) plus resize,
+  // orientationchange, pageshow (back-forward cache) and the visual viewport's own scroll / resize - all passive,
+  // (3) a slow poll while the list is alive (momentum scrolling can hold events back), (4) an optional button.
+  // After every step the marker is checked again (a short page on a tall screen keeps filling). Returns stop().
   function autoMore(G2, marker, step, alive, label) {
-    let busy = false, io = null, btn = null, stopped = false;
-    const near = () => { try { const r = marker.getBoundingClientRect(); return r.top < ((G2.innerHeight || 800) + 900) && r.bottom > -200; } catch (e) { return false; } };
-    function stop() { stopped = true; if (io) io.disconnect(); try { G2.document.removeEventListener('scroll', onScroll, true); G2.removeEventListener('resize', onScroll); } catch (e) {} }
+    let busy = false, io = null, stopped = false, tm = 0, poll = 0;
+    const doc = G2.document, later = G2.setTimeout || setTimeout, unlater = G2.clearTimeout || clearTimeout;
+    const near = () => { try { return nearView(marker.getBoundingClientRect(), viewH(G2), typeof marker.getClientRects === 'function' ? marker.getClientRects().length > 0 : undefined); } catch (e) { return false; } };
+    const EV = [[doc, 'scroll', true], [doc, 'touchend', true], [G2, 'resize', false], [G2, 'orientationchange', false], [G2, 'pageshow', false],
+      [G2.visualViewport, 'scroll', false], [G2.visualViewport, 'resize', false]].filter((x) => x[0] && typeof x[0].addEventListener === 'function');
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      if (io) { try { io.disconnect(); } catch (e) {} }
+      if (tm) unlater(tm);
+      if (poll) (G2.clearInterval || clearInterval)(poll);
+      EV.forEach(([o, ev, cap]) => { try { o.removeEventListener(ev, onScroll, cap); } catch (e) {} });
+    }
     function go() {
       if (stopped || busy) return;
-      if (!alive() || !marker.isConnected) return stop();
+      if (!alive() || !marker.isConnected) { stop(); return; }
       busy = true;
-      Promise.resolve().then(step).catch(() => null).then((more) => {
-        busy = false;
-        if (more === false) return stop();
-        if (near()) setTimeout(go, 0);   // a short page on a tall screen: keep filling
-      });
+      Promise.resolve().then(step).catch(() => null).then((more) => { busy = false; if (more === false) stop(); else if (!stopped && near()) later(go, 0); });
     }
-    let tm = 0;
-    function onScroll() { if (tm) return; tm = setTimeout(() => { tm = 0; if (near()) go(); }, 120); }
-    if (typeof G2.IntersectionObserver === 'function') { io = new G2.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, {rootMargin: '900px'}); io.observe(marker); }
-    try { G2.document.addEventListener('scroll', onScroll, {capture: true, passive: true}); G2.addEventListener('resize', onScroll, {passive: true}); } catch (e) {}
-    if (label && G2.document && marker.append) {
-      btn = G2.document.createElement('button');
-      btn.type = 'button'; btn.className = 'btn ghost mi-morebtn'; btn.textContent = label;
-      btn.onclick = () => go();
-      marker.append(btn);
+    function check() { if (stopped) return; if (!alive() || !marker.isConnected) { stop(); return; } if (near()) go(); }
+    function onScroll() { if (tm || stopped) return; tm = later(() => { tm = 0; check(); }, 120); }
+    if (typeof G2.IntersectionObserver === 'function') {
+      try { io = new G2.IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, {rootMargin: '900px'}); io.observe(marker); } catch (e) { io = null; }
     }
+    EV.forEach(([o, ev, cap]) => { try { o.addEventListener(ev, onScroll, {capture: cap, passive: true}); } catch (e) { try { o.addEventListener(ev, onScroll, cap); } catch (e2) {} } });
+    try { poll = (G2.setInterval || setInterval)(check, 1500); } catch (e) { poll = 0; }
+    if (label && doc && marker.append) { const b = doc.createElement('button'); b.type = 'button'; b.className = 'btn ghost mi-morebtn'; b.textContent = label; b.onclick = () => go(); marker.append(b); }
     go();
     return stop;
   }
-  const pure = {BASE, REC, searchPath, TYPES, OPEN_PARTS, GC_PARTS, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad, srcsOf, activeParts, allowIds, autoMore};
+  const pure = {BASE, REC, searchPath, TYPES, OPEN_PARTS, GC_PARTS, norm, keyOf, decode, compile, test, partsFor, imgUrl, intersect, makeIndex, pad, srcsOf, activeParts, allowIds, autoMore, viewH, nearView};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   const TN = G.TN;
@@ -559,7 +578,7 @@
       next = async () => { const rows = await cur.next(60); return {rows, done: cur.done}; };
       IX.count(f).then((n) => { if (headEl.isConnected) headEl.textContent = t('mi_total', TN.fmtNum(n)) + ' · ' + asof; }).catch(() => {});
     }
-    let busy = false, finished = false, shown = 0;
+    let busy = false, finished = false, failed = false, shown = 0;
     const seen = new Set();
     async function step() {
       if (busy || finished || !ctx.current()) return;
@@ -568,13 +587,14 @@
         const r = await next();
         r.rows.forEach((row) => { if (seen.has(row.key)) return; seen.add(row.key); grid.append(row.el || cardOf(row)); shown++; });
         if (r.done) { finished = true; more.remove(); if (!shown) TN.empty(grid, t('mi_none')); }
-      } catch (e) { finished = true; more.textContent = TN.t('core_load_fail'); }
+      } catch (e) { failed = true; more.textContent = TN.t('core_load_fail') + ' ↻'; }   // 9.4.9: a network blip is not the end: tap to go on
       busy = false;
-      return !finished;
+      return !finished && !failed;
     }
     // IntersectionObserver + scroll fallback + a "more" button (iPhone WebKit)
-    more.onclick = () => step();
-    autoMore(G, more, step, () => ctx.current() && !finished, null);
+    const start = () => autoMore(G, more, step, () => ctx.current() && !finished, null);
+    more.onclick = () => { if (failed) { failed = false; more.textContent = t('mi_more'); start(); } else step(); };
+    start();
   }
   // TMDB /discover with the viewer's key: popularity (500 pages), then year by year, newest first
   function tmdbWalker(f, headEl, view) {

@@ -77,6 +77,19 @@
     ['gcat_animedb', NOVA, 'gcat_animedb', 'b', ''],
     ['gcat_archive', NOVA, 'gcat_archive', 'b', ''],
     ['gcat_tmdb', NOVA, 'gcat_tmdb', 'b', ''],
+    // V9.0.x: the sleep watch's behaviour settings (web sleep.js TWIN <-> nova's settings.xml, the same ids, Kodi's text
+    // form: minutes / seconds / hour / enum index as text). Never here: sleep_on (consent is per device), sleep_link
+    // (a pairing), sleep_learn / sleep_saver (this device), calibration and the event rows (health data stays local).
+    ['sleep_delay', NOVA, 'sleep_delay', 's', ''],
+    ['sleep_prompt', NOVA, 'sleep_prompt', 's', ''],
+    ['sleep_margin', NOVA, 'sleep_margin', 's', ''],
+    ['sleep_cool', NOVA, 'sleep_cool', 's', ''],
+    ['sleep_from', NOVA, 'sleep_from', 's', ''],
+    ['sleep_to', NOVA, 'sleep_to', 's', ''],
+    ['sleep_action', NOVA, 'sleep_action', 's', ''],
+    ['sleep_resume', NOVA, 'sleep_resume', 's', ''],
+    ['sleep_naps', NOVA, 'sleep_naps', 'b', ''],
+    ['sleep_live', NOVA, 'sleep_live', 'b', ''],
   ].map((r) => Object.freeze(r)));
   // the old .tncfg list [web setting, build id, 's' | 'b'] (backup.js), unchanged
   const TNCFG = Object.freeze(TWINS.filter((r) => r[4].includes('t')).map((r) => Object.freeze([r[0], r[2], r[3]])));
@@ -96,6 +109,7 @@
   // 6.3.0 (B4): exactly Kodi's autosync.LOCAL (one list; src/qa/t_autosync.py runs both over the same keys)
   const KODI_LOCAL_RX = new RegExp('^(debug|port|device_profile|deps_zip|wizard_shown|sub_server|lite_done|depov_done|wizard_fix|tune_done|' +
     'lite|ui_sounds|open_on_start|readahead|cache_mb|max_mbit|' +
+    'sleep_on|sleep_sync|sleep_link|' +                // 9.5: the sleep watch's consent, marks-sync opt-in and pairing are per device
     '\\w+_done|last_\\w+|\\w+_ts|\\w+_time|kodion\\..*|.*\\.port)$');
   // 6.2.0: the Telegram login of a device never enters the document - whatever the key is called
   const SESSION_RX = /session|auth_?key|string_?sess/i;

@@ -343,6 +343,44 @@
       return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
     }
 
+    // ---------------------------------------------------------------- 9.5: the "fell asleep here" marks (keyed list 'sleep')
+    // Only the marks (SyncDoc.sleep_item: title, positions, time, type) - never heart rate, the log or the calibration.
+    // A sleep port: {read() -> {own: {key: mark}, sync: {m, gone} | null} | null, write(sync, own)}. read() gives null
+    // while the viewer has not agreed (sleep consent AND "sync my marks"): then nothing is sent and nothing is taken -
+    // the account's list passes through untouched. host.sleep, else the page's store (web/sleep.js keeps it: the marks
+    // index tnsleep_marks {m, own}, the account's side tnsleep_sync, the two switches in tnsleep_cfg).
+    function browserSleep() {
+      let ls = null;
+      try { ls = root.localStorage; } catch (e) { /* no storage */ }
+      if (!ls || typeof ls.getItem !== 'function') return null;
+      const rd = (k) => { try { return JSON.parse(ls.getItem('tnsleep_' + k) || 'null'); } catch (e) { return null; } };
+      return {
+        read() {
+          const c = rd('cfg');
+          if (!isDict(c) || c.consent !== true || c.syncMarks !== true) return null;
+          const rec = rd('marks');
+          if (isDict(rec) && !isDict(rec.own) && isDict(rec.m) && Object.keys(rec.m).length) return null;   // an index of before 9.5: sleep.js rebuilds it
+          return {own: isDict(rec) && isDict(rec.own) ? rec.own : {}, sync: rd('sync')};
+        },
+        write(sync, own) {
+          try {
+            const was = rd('sync');                              // a removal asked for meanwhile (dropMark) is kept
+            sync = Object.assign({}, sync, {del: SD.sleep_del_left(Object.assign({}, isDict(was) && isDict(was.del) ? was.del : {}, isDict(sync.del) ? sync.del : {}), sync, own)});
+            ls.setItem('tnsleep_sync', JSON.stringify(sync));
+            ls.setItem('tnsleep_marks', JSON.stringify({v: 1, at: Date.now(), m: SD.sleep_live(own, sync), own}));
+          } catch (e) { /* storage full / private mode: the next round tries again */ }
+        },
+      };
+    }
+    function sleepRead(host) {
+      try {
+        const sp = host && 'sleep' in host ? host.sleep : browserSleep();
+        const st = sp && typeof sp.read === 'function' ? sp.read() : null;
+        return isDict(st) ? {sp, own: isDict(st.own) ? st.own : {}, sync: isDict(st.sync) ? st.sync : null} : null;
+      } catch (e) { return null; }
+    }
+    const sleepSig = (S) => (S ? hash(SD.canon(SD.sleep_live(S.own, S.sync))) : '');
+
     // one round -> {state: 'nodoc' | 'idle' | 'unreadable' | 'ok' | 'update', pulled, pushed, users, data: [user ids whose lists changed here], locked}
     async function cycle(host, now) {
       now = Math.floor(now != null ? now : Date.now() / 1000);
@@ -358,7 +396,7 @@
         host.saveMeta(meta);
         return out;
       }
-      if (mark === meta.cloud_mark && !meta.dirty && sig(host) === meta.sig && (!port || ssig(port) === meta.ssig)) {
+      if (mark === meta.cloud_mark && !meta.dirty && sig(host) === meta.sig && (!port || ssig(port) === meta.ssig) && sleepSig(sleepRead(host)) === (meta.slsig || '')) {
         out.state = 'idle';                        // nothing changed here or there: nothing is fetched, nothing is sent
         meta.last = now;
         host.saveMeta(meta);
@@ -393,13 +431,29 @@
       mine.devices = SD.dict();
       mine.devices[meta.device_id] = meta.device;
       if (port) stampInto(port, meta, remote, mine, now);        // 6.2.0
+      const S = sleepRead(host);                                 // 9.5: null = no consent - nothing sent, nothing taken
+      // (a wiped store - sync null, or only its pending removals 'del' - is a first look: it removes nothing but what the viewer removed there)
+      const slFirst = !S || !S.sync || !isDict(S.sync.m);
+      if (S) {
+        const ops = SD.sleep_ops(slFirst ? null : meta.sleep_last, SD.sleep_live(S.own, S.sync), now, SD.get(SD.get(remote, 'keyed'), SD.SLEEP), S.sync ? S.sync.del : null);
+        if (Object.keys(ops).length) { if (!isDict(mine.keyed)) mine.keyed = SD.dict(); mine.keyed[SD.SLEEP] = ops; }
+      }
       const merged = SD.merge(mine, remote);
       const forced = new Set();
       if (SD.capable(merged)) {                    // 6.3.0 (P1): the keyed lists and their plain values agree
         const kl = isDict(meta.keyed_last) ? meta.keyed_last : (meta.keyed_last = {});
         for (const spec of SD.KEYED) { const items = SD.settle(merged, spec); if (items) kl[spec[0]] = items; }
         if (port) for (const u of units(port, merged)) if (keyedSpecs(u).length) forced.add(u.id);
-      } else delete merged.keyed;
+        if (S) {                                   // 9.5: the account's marks and removals -> this browser
+          const sync2 = SD.sleep_foreign(SD.get(merged.keyed, SD.SLEEP), S.own);
+          const del0 = S.sync && isDict(S.sync.del) ? S.sync.del : {};
+          sync2.del = SD.sleep_del_left(del0, sync2, S.own);    // a removal still waiting stays
+          if (slFirst || SD.canon(sync2) !== SD.canon({del: del0, gone: isDict(S.sync.gone) ? S.sync.gone : {}, m: isDict(S.sync.m) ? S.sync.m : {}})) { S.sp.write(sync2, S.own); out.sleep = true; }
+          const live = SD.sleep_live(S.own, sync2);
+          meta.sleep_last = SD.sleep_last(live);
+          meta.slsig = hash(SD.canon(live));
+        } else meta.slsig = '';
+      } else { delete merged.keyed; meta.slsig = sleepSig(S); }
       if (host.setAcl && merged.acl && host.setAcl(merged.acl, true)) out.users = true;   // 7.1: before the users (the fallback reads the locks)
       if (host.setUsers(merged.users)) out.users = true;
       for (const uid of Object.keys(merged.data)) if (host.putUserData(uid, merged.data[uid])) out.data.push(uid);
@@ -446,7 +500,7 @@
 
     return {cycle, localDoc, sig, reads, markOf, caption, noteOf, mine, DOC_DEVICE, TAG, NOTE, LOCAL, READS,
             units, project, stampInto, applyFrom, syncedMap, browserPort, TWINS: TW.TWINS, SESSION_RX: TW.SESSION_RX,
-            seal, openEnv, takeSecrets, learnSkew, skewOf, stampFor};
+            seal, openEnv, takeSecrets, learnSkew, skewOf, stampFor, browserSleep};
   }
   const api = {make};
   if (typeof module === 'object' && module.exports) module.exports = api;

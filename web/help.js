@@ -218,7 +218,7 @@
   const I = {
     he: {hp_search: 'חיפוש במדריך...', hp_guide: 'מדריך למשתמש', hp_trouble: 'פתרון בעיות', hp_cause: 'סיבות', hp_fix: 'פתרון',
          hp_none: 'לא נמצא דבר', hp_clear: 'ניקוי החיפוש', hp_fail: 'המדריך לא נטען. בדקו את החיבור ונסו שוב.', hp_retry: 'נסו שוב',
-         hp_tools: 'כלים', hp_status: 'מצב המערכת ובדיקת מהירות', hp_services: 'שירותים וחיבורים', hp_about: 'אודות', hp_kodi: 'האפליקציה ב-Kodi',
+         hp_tools: 'כלים', hp_status: 'מצב המערכת ובדיקת מהירות', hp_devcheck: 'בדיקת מכשיר', hp_faults: 'יומן תקלות', hp_services: 'שירותים וחיבורים', hp_about: 'אודות', hp_kodi: 'האפליקציה ב-Kodi',
          hp_lang: 'שפת המדריך', hp_ver: 'גרסת האתר: %s', hp_found: '%s תוצאות',
          tnh_title: 'עזרה', tnh_btn: 'עזרה: %s', tnh_back: 'הנושא הקודם', tnh_fwd: 'הנושא הבא', tnh_close: 'סגירת העזרה',
          tnh_search: 'חיפוש בעזרה', tnh_topics: 'נושאים', tnh_how: 'איך משתמשים', tnh_opts: 'אפשרויות', tnh_tips: 'טיפים',
@@ -227,7 +227,7 @@
          tnh_where: 'מיקום', tnh_next: 'הבא: %s', tnh_prev: 'הקודם: %s', tnh_problem: 'בעיה', tnh_solution: 'מה עושים'},
     en: {hp_search: 'Search the guide...', hp_guide: 'User guide', hp_trouble: 'Troubleshooting', hp_cause: 'Causes', hp_fix: 'Fix',
          hp_none: 'Nothing found', hp_clear: 'Clear the search', hp_fail: 'The guide did not load. Check the connection and try again.', hp_retry: 'Try again',
-         hp_tools: 'Tools', hp_status: 'System status and speed test', hp_services: 'Services and connections', hp_about: 'About', hp_kodi: 'The Kodi app',
+         hp_tools: 'Tools', hp_status: 'System status and speed test', hp_devcheck: 'Device check', hp_faults: 'Fault log', hp_services: 'Services and connections', hp_about: 'About', hp_kodi: 'The Kodi app',
          hp_lang: 'Guide language', hp_ver: 'Site version: %s', hp_found: '%s results',
          tnh_title: 'Help', tnh_btn: 'Help: %s', tnh_back: 'Previous topic', tnh_fwd: 'Next topic', tnh_close: 'Close help',
          tnh_search: 'Search help', tnh_topics: 'Topics', tnh_how: 'How to use', tnh_opts: 'Options', tnh_tips: 'Tips',
@@ -236,7 +236,7 @@
          tnh_where: 'You are here', tnh_next: 'Next: %s', tnh_prev: 'Previous: %s', tnh_problem: 'Problem', tnh_solution: 'What to do'},
     ru: {hp_search: 'Поиск в руководстве...', hp_guide: 'Руководство', hp_trouble: 'Решение проблем', hp_cause: 'Причины', hp_fix: 'Решение',
          hp_none: 'Ничего не найдено', hp_clear: 'Очистить поиск', hp_fail: 'Руководство не загрузилось. Проверьте соединение и попробуйте снова.', hp_retry: 'Повторить',
-         hp_tools: 'Инструменты', hp_status: 'Состояние системы и тест скорости', hp_services: 'Сервисы и подключения', hp_about: 'О приложении', hp_kodi: 'Приложение Kodi',
+         hp_tools: 'Инструменты', hp_status: 'Состояние системы и тест скорости', hp_devcheck: 'Проверка устройства', hp_faults: 'Журнал сбоев', hp_services: 'Сервисы и подключения', hp_about: 'О приложении', hp_kodi: 'Приложение Kodi',
          hp_lang: 'Язык руководства', hp_ver: 'Версия сайта: %s', hp_found: 'Результатов: %s',
          tnh_title: 'Справка', tnh_btn: 'Справка: %s', tnh_back: 'Предыдущая тема', tnh_fwd: 'Следующая тема', tnh_close: 'Закрыть справку',
          tnh_search: 'Поиск в справке', tnh_topics: 'Темы', tnh_how: 'Как пользоваться', tnh_opts: 'Параметры', tnh_tips: 'Советы',
@@ -664,7 +664,7 @@
     const out = el('div'); view.append(out);
     view.append(el('h2', 'hp_h2', tt('hp_tools')));
     const more = el('div', 'links');
-    for (const [k, href] of [['hp_status', '#/status'], ['hp_services', '#/services'], ['hp_kodi', '#/bn'], ['hp_about', '#/about']]) { const a = el('a', 'btn ghost', tt(k)); a.href = href; more.append(a); }
+    for (const [k, href] of [['hp_status', '#/status'], ['hp_devcheck', '#/devcheck'], ['hp_faults', '#/faults'], ['hp_services', '#/services'], ['hp_kodi', '#/bn'], ['hp_about', '#/about']]) { const a = el('a', 'btn ghost', tt(k)); a.href = href; more.append(a); }
     view.append(more, el('p', 'hint', tt('hp_ver', TN.version)));
     const sk = TN.skeleton(3);
     let guide, trouble;

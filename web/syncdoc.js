@@ -469,7 +469,7 @@
   function merge_keyed(a, b) {                     // 6.3.0: {list: {item key: [item | null, time]}} x2, item by item
     a = asDict(a); b = asDict(b);
     const out = dict();
-    for (const n of new Set(Object.keys(a).concat(Object.keys(b)))) out[n] = merge_stamped(asDict(a[n]), asDict(b[n]));
+    for (const n of new Set(Object.keys(a).concat(Object.keys(b)))) { const m = merge_stamped(asDict(a[n]), asDict(b[n])); out[n] = n === SLEEP ? sleep_cap(m) : m; }
     return out;
   }
   function capable(doc, level = LEVEL) {           // 6.3.0: every device listed understands sync level `level`
@@ -611,6 +611,132 @@
     sectionOf(doc, spec, true)[spec[2]] = [nv, nts];
     return items;
   }
+  // ---------------------------------------------------------------- 9.5: "fell asleep here" marks (syncdoc.py, same text)
+  // keyed list 'sleep': {content id: [mark | null, time]} - the content id is the history key ('movie:<tmdb>',
+  // 'tv:<tmdb>:<season>:<episode>', ...). A mark holds ONLY: at (wall ms of the event), pos / onset / stop / d (whole
+  // seconds in the video; onset and stop may be null), type, id (the event's id) and t (the title shown in a list).
+  // Never heart rate, confidence, device, calibration or the log. Newest wins per key (merge_stamped); a mark's time
+  // is its event's second, a removal's time is when it was removed (null = tombstone). At most MAX_SLEEP marks and
+  // MAX_TOMBS tombstones, the newest. It has no plain value (not in KEYED): each device keeps its own store.
+  const SLEEP = 'sleep', MAX_SLEEP = 300, SLEEP_TYPES = ['paused', 'marked', 'learning'], SLEEP_BIG = 9e15;
+  const cpLen = (s) => Array.from(s).length;
+  function sint(v) {                               // the whole part of a JSON number; anything else: 0
+    const f = typeof v === 'number' ? v : v instanceof PyFloat ? v.v : typeof v === 'bigint' ? Number(v) : NaN;
+    if (f !== f || Math.abs(f) > SLEEP_BIG) return 0;
+    const t = Math.trunc(f);
+    return t === 0 ? 0 : t;
+  }
+  const isNumber = (v) => typeof v === 'number' || typeof v === 'bigint' || v instanceof PyFloat;
+  const sopt = (v) => (isNumber(v) ? Math.max(0, sint(v)) : null);
+  const sleep_key = (k) => typeof k === 'string' && k.length > 0 && cpLen(k) <= 200;
+  function sleep_item(m) {                         // a mark in its one canonical form, or null
+    if (!isDict(m) || !SLEEP_TYPES.includes(get(m, 'type'))) return null;
+    const at = sint(get(m, 'at'));
+    if (at <= 0) return null;
+    const id = get(m, 'id'), t = get(m, 't');
+    return {at, d: Math.max(0, sint(get(m, 'd'))), id: typeof id === 'string' && cpLen(id) <= 64 ? id : '', onset: sopt(get(m, 'onset')),
+            pos: Math.max(0, sint(get(m, 'pos'))), stop: sopt(get(m, 'stop')), t: typeof t === 'string' ? Array.from(t).slice(0, 120).join('') : '', type: m.type};
+  }
+  // what this device shows: its own marks (not the ones removed elsewhere since) and the account's, the newer event per key.
+  // sync = {m: {key: mark}, gone: {key: time}} as sleep_foreign left it
+  function sleep_live(own, sync) {
+    const out = dict(), m = asDict(get(sync, 'm')), gone = asDict(get(sync, 'gone'));
+    const del = asDict(get(sync, 'del'));           // removed HERE, not yet in the account
+    own = asDict(own);
+    for (const k of Object.keys(own)) {
+      const it = sleep_key(k) ? sleep_item(own[k]) : null;
+      if (it && !(Math.max(stamp(get(gone, k)), stamp(get(del, k))) >= Math.floor(it.at / 1000))) out[k] = it;
+    }
+    for (const k of Object.keys(m)) {
+      const it = sleep_key(k) ? sleep_item(m[k]) : null;
+      if (it && !(has(del, k) && stamp(del[k]) >= Math.floor(it.at / 1000)) && (!has(out, k) || out[k].at < it.at)) out[k] = it;
+    }
+    return out;
+  }
+  // what changed here since this device last looked. last: {key: canonical text} (null: never looked - nothing was
+  // removed here); cur: sleep_live(); known: the account's list as this device knows it
+  // del: {key: second} the removals the viewer asked for on this device (sync.del) - each becomes a tombstone even on a
+  // first look and even when an older mark of this device remains, unless the account already holds a removal or a
+  // mark newer than the request
+  function sleep_ops(last, cur, now, known, del) {
+    const ops = dict(), first = !isDict(last);
+    cur = asDict(cur); known = asDict(known);
+    for (const k of Object.keys(cur)) {
+      const c = canon(cur[k]);
+      if (!first && get(last, k) === c) continue;
+      const R = get(known, k);
+      if (isPair(R) && R[0] !== null && canon(sleep_item(R[0])) === c) continue;
+      ops[k] = [cur[k], Math.max(1, Math.min(Math.floor(cur[k].at / 1000), now))];
+    }
+    if (!first) {
+      for (const k of Object.keys(last)) {
+        if (has(cur, k)) continue;
+        const R = get(known, k);
+        if (isPair(R) && R[0] === null) continue;
+        ops[k] = [null, Math.max(now, isPair(R) ? stamp(R[1]) + 1 : 0)];
+      }
+    }
+    del = asDict(del);
+    for (const k of Object.keys(del)) {
+      if (!sleep_key(k) || has(cur, k)) continue;
+      const R = get(known, k);
+      if (isPair(R) && (R[0] === null || stamp(R[1]) > stamp(del[k]))) continue;
+      ops[k] = [null, Math.max(now, isPair(R) ? stamp(R[1]) + 1 : 0)];
+    }
+    return ops;
+  }
+  // the removals asked for here that are still waiting: not answered by the account's side (sleep_foreign: a removal or
+  // a mark for that key) and not overtaken by a later mark of this device: {key: second}
+  function sleep_del_left(del, sync, own) {
+    const gone = asDict(get(sync, 'gone')), m = asDict(get(sync, 'm')), out = dict();
+    del = asDict(del); own = asDict(own);
+    for (const k of Object.keys(del)) {
+      if (!sleep_key(k) || stamp(del[k]) <= 0 || has(gone, k) || has(m, k)) continue;
+      const o = has(own, k) ? sleep_item(own[k]) : null;
+      if (o && Math.floor(o.at / 1000) > stamp(del[k])) continue;
+      out[k] = stamp(del[k]);
+    }
+    return out;
+  }
+  function sleep_cap(K) {                          // the merged list: valid entries only, the newest marks and tombstones
+    const out = dict(), live = [], tombs = [];
+    K = asDict(K);
+    for (const k of Object.keys(K)) {
+      const p = K[k];
+      if (!sleep_key(k) || !isPair(p)) continue;
+      const it = p[0] === null || p[0] === undefined ? null : sleep_item(p[0]);
+      if (it === null && p[0] !== null && p[0] !== undefined) continue;
+      out[k] = [it, stamp(p[1])];
+      (it ? live : tombs).push(k);
+    }
+    const newest = (x, y) => cmpTuple([-out[x][1], x], [-out[y][1], y]);
+    for (const k of live.sort(newest).slice(MAX_SLEEP)) delete out[k];
+    for (const k of tombs.sort(newest).slice(MAX_TOMBS)) delete out[k];
+    return out;
+  }
+  function sleep_view(K) {                         // the list -> {gone: {key: time}, m: {key: mark}}
+    const v = {gone: dict(), m: dict()};
+    K = sleep_cap(K);
+    for (const k of Object.keys(K)) { if (K[k][0] === null) v.gone[k] = K[k][1]; else v.m[k] = K[k][0]; }
+    return v;
+  }
+  // what this device stores of the account's list: the removals and the marks that are not its own (own: {key: mark})
+  function sleep_foreign(K, own) {
+    const v = sleep_view(K), m = dict();
+    own = asDict(own);
+    for (const k of Object.keys(v.m)) {
+      const o = has(own, k) ? sleep_item(own[k]) : null;
+      if (o && ((o.id && o.id === v.m[k].id) || canon(o) === canon(v.m[k]))) continue;
+      m[k] = v.m[k];
+    }
+    return {gone: v.gone, m};
+  }
+  function sleep_last(cur) {                       // what sleep_ops compares with next time
+    const out = dict();
+    for (const k of Object.keys(asDict(cur))) out[k] = canon(cur[k]);
+    return out;
+  }
+
   function changed_settings(merged, current) {     // what must be written on this device: {addon id: {key: value}}
     const out = dict();
     merged = asDict(merged);
@@ -626,7 +752,7 @@
   }
 
   const api = {VERSION, BASE_V, LEVEL, merge_acl, merge_users_acl, acl_admin, acl_pin, acl_locked, DAY, KNOWN, KEYED, MAX_HISTORY, MAX_SEARCHES, MAX_REMOVED, PyFloat, parse, canon, copy, cmpStr, when, num, stamp, strip, dict, get,
-               merge_devices, merge_keyed, capable, items_of, flat_of, flat_pair, keyed_ops, settle,
+               merge_devices, merge_keyed, capable, SLEEP, MAX_SLEEP, MAX_TOMBS, sleep_item, sleep_live, sleep_ops, sleep_cap, sleep_view, sleep_foreign, sleep_last, sleep_del_left, items_of, flat_of, flat_pair, keyed_ops, settle,
                merge_users, live_users, merge_history, progress_of, with_progress, progress_points, merge_removed, merge_favourites, merge_searches, merge_marks, merge_user_data,
                merge_stamped, stamp_changes, empty, merge, same, changed_settings};
   if (typeof module === 'object' && module.exports) module.exports = api;

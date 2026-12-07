@@ -42,9 +42,11 @@
     return (' ' + w.join(' ') + ' ').includes(' ' + qw.join(' ') + ' ') || w.join(' ').includes(qw.join(' ')) ? 0
       : qw.every((x) => w.includes(x)) ? 1 : 2;
   }
+  // a cleaned row (cleanItem) is ranked by the better of its clean title and its raw file name: cleaning never demotes
+  const itemScore = (it, q) => (it && it.raw ? Math.min(score(it.title, q), score(it.raw, q)) : score(it && it.title, q));
   function rank(items, q) {                      // stable: equal scores keep the source's order
     if (!words(q).length) return items.slice();
-    return items.map((it, i) => [score(it.title, q), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+    return items.map((it, i) => [itemScore(it, q), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   }
   const N = '(\\d{1,3})';
   const SE = [
@@ -70,7 +72,7 @@
   const tidy = (s) => s.replace(/[\s,._-]+/g, ' ').trim();
   const seLabel = (w) => [w.season != null ? 'S' + String(w.season).padStart(2, '0') : '', w.episode != null ? 'E' + String(w.episode).padStart(2, '0') : ''].join('');
   function bestOf(groups, q, limit = 12) {     // the whole-query hits of every provider, interleaved
-    const lists = groups.map((g) => g.items.filter((it) => score(it.title, q) === 0));
+    const lists = groups.map((g) => g.items.filter((it) => itemScore(it, q) === 0));
     const out = [], seen = new Set();
     for (let i = 0; out.length < limit && lists.some((l) => i < l.length); i++) {
       for (const l of lists) {
@@ -93,8 +95,30 @@
     let host = '';
     try { host = u ? new URL(u, document.baseURI).host + '/' : ''; } catch (e) { host = ''; }
     const photo = !!host && PHOTO.test(host);
-    return TN.card(u, it.title, it.sub, () => it.open(), shape, null, {cover: photo, sharp: photo, mono: !u});
+    const el = TN.card(u, it.title, it.sub, () => it.open(), shape, null, {cover: photo, sharp: photo, mono: !u});
+    if (it.raw && el && el.setAttribute) el.setAttribute('title', it.raw);   // the file name: a detail, never the card's title
+    return el;
   };
+  // 9.4.9 (0ה): a source that answers with file names (Telegram files, Real-Debrid torrents, My sources indexes) used
+  // to put the raw release name on the card. Their rows go through here: a release name becomes the clean name
+  // (+ year / SxxEyy), its technical tags join the sub line, the raw name stays in it.raw (link details).
+  // Only the sources that answer with FILE names are cleaned (by the source's name, or the row's kind): a channel
+  // ("ESPN HD HEVC 1080p"), a station ("Kiss.FM.Ukraine"), a YouTube / Dailymotion video ("x264 vs x265 1080p") and
+  // a catalogue title are names somebody wrote - the hub's own providers send them as kind 'wide' / 'square' / ''.
+  const NAMED = {live: 1, channel: 1, radio: 1, station: 1, topic: 1};   // channel / station names are names, not files (My sources lists)
+  const FILE_SRC = {tgsearch: 1, rd: 1, mysrc: 1}, FILE_KIND = {tg: 1, telegram: 1, download: 1, torrent: 1};
+  function cleanItem(it, M, src) {
+    if (!M || typeof M.displayName !== 'function' || !it || it.raw || typeof it.title !== 'string') return it;
+    const kind = String(it.kind || '').trim().split(/\s+/)[0].toLowerCase();
+    if (NAMED[kind] || !(FILE_SRC[String(src || '')] || FILE_KIND[kind])) return it;
+    let d;
+    try { d = M.displayName(it.title); } catch (e) { return it; }
+    if (!d || !d.raw || !d.title) return it;
+    const sub = String(it.sub || ''), low = sub.toLowerCase();
+    const tags = (d.tags || []).filter((x) => !low.includes(String(x).toLowerCase()));
+    return Object.assign({}, it, {title: d.title, raw: d.raw, sub: tags.concat(sub ? [sub] : []).join(' · ')});
+  }
+  const cleanItems = (items, M, src) => (items || []).map((it) => cleanItem(it, M, src));
   const shapeOf = (kind) => { const k = String(kind || '').trim().split(/\s+/)[0].toLowerCase(); return Object.prototype.hasOwnProperty.call(SHAPES, k) ? SHAPES[k] : ''; };
   // a pasted link in the search box -> where it opens ('' = an ordinary search)
   function linkTarget(q) {
@@ -409,6 +433,9 @@
     // Dailymotion last) and three results per source, the rest behind the source's own button (sources.js rules)
     let SRC = null;
     try { SRC = await TN.provider('sources'); } catch (e) { SRC = null; }
+    // 9.4.9: the name cleaner (matcher.js) for every source's titles
+    let MT = self.TNMatcher || null;
+    if (!MT) { try { await TN.load('matcher'); } catch (e) {} MT = self.TNMatcher || null; }
     if (!ctx.current()) return;
     const order = srcOrder(SRC, jobs.map((j) => j.name));
     jobs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
@@ -483,7 +510,7 @@
       if (!ctx.current()) return;
       status.textContent = left ? TN.t('hub_wait', left) : '';
       const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
-      items = rank(items.filter((it) => it && it.title && typeof it.open === 'function'), q);
+      items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function'), MT, j.name), q);
       if (!items.length) {
         slots[i].remove(); slots[i] = null;
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
@@ -525,5 +552,5 @@
     }
   });
 
-  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards};     // for the tests
+  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards, cleanItem, cleanItems};     // for the tests
 })(self.TN);

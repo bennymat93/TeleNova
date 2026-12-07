@@ -95,6 +95,52 @@ let epsCheck = Promise.resolve();
     mf = {build: 'x', counts: {open: {episodes: 900, episodesShows: 149, episodesCoverage: 0.4}}, sources: {}};
     const O = await ep.list();
     ok(O[0].n === 149 && !O[0].stream && O[0].items.length === 0, 'episodes: old pack -> number only');
+    // ---- 9.4.9 (0ג) "number = window": no number opens a list of another size without saying so
+    eq(S.describe(10, 10), {mode: 'full', key: '', args: []}, 'describe: same size -> full');
+    eq(S.describe(10, 7), {mode: 'partial', key: 'st_sum_partial', args: [7, 10]}, 'describe: undeclared difference -> partial, both numbers');
+    eq(S.describe(null, 5).mode, 'full', 'describe: the number is unknown -> nothing to contradict');
+    eq(S.describe(4000000, 0, 'counts'), {mode: 'counts', key: 'st_sum_counts', args: []}, 'describe: counts only');
+    eq(S.describe(1000000, 312, 'sample'), {mode: 'sample', key: 'st_sum_sample', args: [312]}, 'describe: sample');
+    eq(S.describe(900, 149, 'grouped'), {mode: 'grouped', key: 'st_sum_grouped', args: [149]}, 'describe: grouped');
+    eq(S.describe(5, 5, 'bogus').mode, 'full', 'describe: an unknown declaration is ignored');
+    eq([L.mode, !!L.by, L.browse, O.mode], ['grouped', true, '#/browse/type=s', 'grouped'], 'episodes: the window says it lists series');
+    mf = {build: 'x', tmdb: {date: '2026-01-01', person: 4000000, movie: 1000000}, counts: {open: {}}, sources: {}, dict: {}};
+    TN.provider = async () => ({manifest: async () => mf, count: async () => 312, link: (f) => '#/browse/type=' + f.type});
+    const pe = await rows.find((r) => r.id === 'tmdb.person').list();
+    eq([pe.mode, pe.browse, pe.length, S.tally(pe).total], ['counts', undefined, 0, 0], 'TMDB people: counts only, no fake one-row list, and no "Full list - Browse" link (Browse lists titles, not people)');
+    ok(/st_tmdb_only/.test(pe.note), 'TMDB people: the note says why');
+    const mv = await rows.find((r) => r.id === 'tmdb.movie').list();
+    eq([mv.mode, mv.browse, mv[0].n, mv[0].all, (await rows.find((r) => r.id === 'tmdb.movie').count()).n], ['sample', '#/browse/type=m', 312, true, 1000000], 'TMDB movies: 1,000,000 opens a declared sample of 312 + Browse');
+    for (const k of ['tv', 'collection', 'network', 'company', 'keyword']) { const x = await rows.find((r) => r.id === 'tmdb.' + k).list(); ok(x.mode === (k === 'tv' ? 'sample' : 'counts') && (k === 'tv' ? x.browse === '#/browse/type=s' : !x.browse), 'TMDB ' + k + ': declared ' + x.mode + (k === 'tv' ? ', Browse opens the series' : ', no list link')); }
+    // Stremio add-ons: the number counts add-ons, so does the window (resources are categories, not more add-ons)
+    TN.provider = async (nm) => (nm === 'sources' ? {addons: () => [{manifest: {name: 'A', version: '1', resources: ['stream', 'meta', {name: 'catalog'}]}}, {name: 'B', resources: []}]} : null);
+    const ad = rows.find((r) => r.id === 'live.addons');
+    const AL = await ad.list();
+    eq([(await ad.count()).n, S.tally(AL).total, AL[0].all, AL[0].items.length], [2, 2, true, 2], 'add-ons: number = window (was 4 rows for 2 add-ons)');
+    eq(JSON.parse(JSON.stringify(S.tally(AL).cats.map((c) => c[0]).sort())), ['catalog', 'meta', 'stream', '—'], 'add-ons: resources are the chips');
+    // world radio: the same set on both sides (working stations), every country chip from the same filter
+    const urls = [];
+    ctx.URLSearchParams = URLSearchParams;
+    TN.fetchT = async (u) => { urls.push(u); if (/\/stats/.test(u)) return {stations: 67270, stations_broken: 3216}; if (/\/countries/.test(u)) return [{name: 'X', iso_3166_1: 'XX', stationcount: 5}, {name: 'none', iso_3166_1: '', stationcount: 3}, {name: 'Y', iso_3166_1: 'YY', stationcount: 9}]; return [{name: 's1', countrycode: 'XX', codec: 'MP3', bitrate: 128}]; };
+    const rw = rows.find((r) => r.id === 'live.radio_world');
+    const RL = await rw.list();
+    eq([(await rw.count()).n, S.tally(RL).total, RL[0].all, RL.mode], [67270, 67270, true, undefined], 'radio: the window is the full station list of the number');
+    eq(JSON.parse(JSON.stringify(RL.slice(1).map((g) => [g.cat, g.n]))), [['Y', 9], ['X', 5]], 'radio: countries are chips of that list, biggest first');
+    const pg = await RL[0].stream('').next(200);
+    eq([pg.items.length, pg.done], [1, true], 'radio: the list streams stations, not countries');
+    await RL[2].stream('rock').next(50);
+    ok(urls.some((u) => /\/countries\?hidebroken=true/.test(u)) && urls.filter((u) => /stations\/search/.test(u)).every((u) => /hidebroken=true/.test(u)) && !urls.some((u) => /hidebroken=false/.test(u)), 'radio: broken stations are left out on both sides (the number counts working ones)');
+    ok(urls.some((u) => /countrycode=XX/.test(u) && /name=rock/.test(u)), 'radio: a country chip + filter text search on the server');
+    // rows that run on the stub shell: the plain lists tally to their own number
+    TN.provider = async () => null;
+    for (const id of ['live.ui', 'live.radio_own', 'lib.history', 'lib.favs', 'lib.searches', 'live.tools']) {
+      const r = rows.find((x) => x.id === id), c = await r.count(), l = await r.list();
+      ok(S.describe(c.n, S.tally(l).total, l.mode).mode === 'full', id + ': number = window (' + c.n + ')');
+    }
+    const stSrc = fs.readFileSync(path.join(WEB, 'stats.js'), 'utf8');
+    ok(/const ds = describe\(shown, tl\.total, groups\.mode\)/.test(stSrc) && /if \(ds\.mode !== 'full'\) box\.querySelector\('h2'\)\.textContent = t\(row\.label\) \+ ' – ' \+ t\('st_mode_' \+ ds\.mode/.test(stSrc), 'the window title names a sample / grouping / counts-only / partial list');
+    ok(/a\.href = groups\.browse/.test(stSrc) && /st_browse_all/.test(stSrc), 'such a window links to #/browse');
+    for (const m of ['counts', 'sample', 'grouped', 'partial']) ok((stSrc.match(new RegExp('st_mode_' + m + ": '", 'g')) || []).length === 3 && (stSrc.match(new RegExp('st_sum_' + m + ": '", 'g')) || []).length === 3, 'mode ' + m + ': title + summary texts in he / en / ru');
   })();
 }
 epsCheck.catch((e) => ok(false, 'episodes: ' + e.message)).then(() => {

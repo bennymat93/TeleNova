@@ -187,3 +187,11 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
    the embedded YouTube frame keeps the video's aspect, centred, no strip in RTL */
 @media (max-width:600px){.pl-panel{height:auto;max-height:min(80%,calc(100% - 48px));bottom:0}.pl-pbody{flex:0 1 auto;min-height:0}}
 .pl-embed{display:flex;align-items:center;justify-content:center;direction:ltr;overflow:hidden}
+
+/* V9.0.x sleep watch (web/sleep.js): the status chip is a cell of the top bar, after the titles - it never lies on the
+   title (the title gives way with an ellipsis), in RTL and LTR alike (flex order follows dir). Phone width: the icon
+   alone; TV: it scales with the bar's font. It hides with the bar when the controls are idle. */
+.pl-top .tnsl_chip{flex:0 1 auto;min-width:0;max-width:42%;display:inline-flex;align-items:center;gap:.4em;white-space:nowrap;overflow:hidden;font-size:.78em;font-weight:600;line-height:1.2;padding:.35em .7em;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;pointer-events:none;opacity:.9}
+.pl-top .tnsl_chip .tnsl_ci{flex:none}.pl-top .tnsl_chip .tnsl_ct{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.pl-top .tnsl_chip{padding:.35em .55em}.pl-top .tnsl_chip .tnsl_ct{display:none}.pl-top .tnsl_chip[data-st="DETECTED"] .tnsl_ct,.pl-top .tnsl_chip[data-st="PROBABLY"] .tnsl_ct{display:inline;max-width:9em}}
+html.tv .pl-top .tnsl_chip,html[data-shell=tv] .pl-top .tnsl_chip{font-size:.7em;max-width:30%}
