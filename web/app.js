@@ -240,9 +240,13 @@ function storeFull() {
 const safeStore = SC.makeSafeStore(() => localStorage, storeFull);
 function get(k, d) { try { const v = safeStore.getItem('bn_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
 // 7.0.3: a refused write first evicts the disposable caches (TNSafe.repairStorage with the size needed), then retries once
+// 9.4.8: a media-server key (Jellyfin / Emby api_key, Plex X-Plex-Token) is never stored outside the sealed token
+// store: history, resume, favourites, sync and the error log keep the link without it (My sources adds it at play time)
+const scrubKeys = (k, s) => (k === 'mysrc_tokens' || !/api_key=|x-plex-token=|x-emby-token=/i.test(s) ? s
+  : s.replace(/\?(?:api_key|x-plex-token|x-emby-token)=[^&#"'\s]*&?/gi, '?').replace(/&(?:api_key|x-plex-token|x-emby-token)=[^&#"'\s]*/gi, ''));
 function put(k, v) {
   try {
-    const s = JSON.stringify(v);
+    const s = scrubKeys(k, JSON.stringify(v));
     try { localStorage.setItem('bn_' + k, s); } catch (e) {
       try { if (self.TNSafe && TNSafe.repairStorage) TNSafe.repairStorage({need: k.length + s.length + 3}); } catch (e2) {}
     }
@@ -1712,6 +1716,22 @@ const HOME = {
     const sc = row(N('m_telegram'), {into: root, shape: 'square', more: '#/telegram'});
     pins.slice(0, 20).forEach((p) => { if (p && p.id) sc.append(card('', String(p.title || p.username || p.id), p.username ? '@' + p.username : '', null, 'square', '', {href: '#/telegram/' + new URLSearchParams({v: 'chat', c: String(p.id)}), key: 'tg:' + p.id})); });
   },
+  // 9.4.8: each enabled source of My sources with browsable content - its own row, like a built-in row (newest of a
+  // media server, a Stremio catalog, playlist channels, a folder / feed / list); the Home layout switch covers them all
+  mysources(root) {
+    const slot = document.createElement('div');
+    root.append(slot);
+    provider('mysrc').then((M) => {
+      if (!M || typeof M.homeSources !== 'function' || !slot.isConnected) return;
+      M.homeSources().slice(0, 12).forEach((s) => {
+        const live = s.type === 'm3u';
+        row(String(s.name || s.type), {into: slot, shape: live ? 'wide' : '', more: '#/settings/sources', load: async (sc) => {
+          (await M.homeItems(s)).forEach((x) => sc.append(card(x.img || '', x.title, x.kind === 'radio' ? N('hr_radio') : '', x.open,
+            x.kind === 'radio' ? 'square' : x.kind === 'live' || !x.img ? 'wide' : '', '', {key: 'ms:' + s.id + ':' + (x.url || x.title)})));
+        }});
+      });
+    }).catch(() => {});
+  },
   classics(root) {
     row(t('classics'), {into: root, more: '#/movies', load: async (sc) => { (await archive({rows: 20})).forEach((d) => sc.append(iaCard(d))); }});
   },
@@ -2036,7 +2056,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.4.7.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.4.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);

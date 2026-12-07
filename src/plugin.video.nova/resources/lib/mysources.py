@@ -909,6 +909,88 @@ def rule_classify(src, check):
     return {'name': _s(meta.get('name') or src.get('name') or host_of(src.get('url')) or src.get('type'))[:60], 'content': content, 'cats': kinds, 'rules': True}
 
 
+# ---------------------------------------------------------------- 9.4.8: one registry of where a source shows up
+# (web/mysources.js SURFACES is the same table). A type not listed here - any type added later - gets SELF_SURFACES:
+# it joins every search and every title's link list on its own, nothing else to register.
+SURFACES = {'stremio': ('links', 'search'), 'm3u': ('live', 'search'), 'xtream': ('live', 'search'), 'xmltv': ('epg',),
+            'tg': ('tg', 'links'), 'radio': ('radio',),
+            'jellyfin': ('remote', 'links', 'search'), 'emby': ('remote', 'links', 'search'), 'plex': ('remote', 'links', 'search')}
+SELF_SURFACES = ('index', 'links', 'search')
+INDEX_FILE, INDEX_TTL = 'mysources_index.json', 12 * 3600     # this device only: names + links of the 'self' sources
+
+
+def surfaces_of(t):
+    return SURFACES.get(t, SELF_SURFACES)
+
+
+def index_of(items):
+    """gathered items -> the compact search index (same shape as the web's IndexedDB index)"""
+    return [{'n': _s(x.get('name') or x.get('n')), 'u': _s(x.get('url') or x.get('u')), 'k': x.get('kind') or x.get('k') or 'other'}
+            for x in items or [] if isinstance(x, dict) and (x.get('url') or x.get('u'))][:LIM['rows']]
+
+
+def search_rows(lst, q, indexes, content=''):
+    """the enabled 'self' sources' index hits for q -> Kodi directory rows (label / file / plot), the source name in
+    'source'. indexes: {id: index}. Broken links (b) and anything that is not a direct http(s) link are left out."""
+    want = content if content in KINDS else ''
+    out = []
+    for src in lst or []:
+        if not isinstance(src, dict) or src.get('on') is False or 'index' not in surfaces_of(src.get('type')):
+            continue
+        if not content_matches(src.get('content'), content):
+            continue
+        idx = (indexes or {}).get(src.get('id')) or index_of(src.get('rows'))
+        name = _s(src.get('name') or host_of(src.get('url')) or src.get('type'))
+        hits = match_index(idx, q, want) if _s(q).strip() else list(idx or [])[:300]    # '' = browse the source
+        for x in hits:
+            u = _s(x.get('u'))
+            if x.get('b') or not re.match(r'(?i)^https?://', u):
+                continue
+            out.append({'label': _s(x.get('n')) or u, 'file': u, 'filetype': 'file', 'plot': name, 'source': name,
+                        'kind': x.get('k') or 'other', 'mysrc': src.get('id')})
+    return out[:300] if not _s(q).strip() else out[:60]
+
+
+def remote_rows(src, items, tok):
+    """Jellyfin / Emby search answer -> rows; Kodi passes the key as a request header (url|X-Emby-Token=...), so it is
+    never part of a stored link"""
+    base, name = _s(src.get('url')).rstrip('/'), _s(src.get('name') or host_of(src.get('url')))
+    out = []
+    for x in items or []:
+        if not isinstance(x, dict) or not x.get('Id') or x.get('Type') not in ('Movie', 'Episode', 'Audio', 'Video', 'MusicVideo'):
+            continue
+        path = 'Audio' if x.get('Type') == 'Audio' else 'Videos'
+        lab = _s(x.get('Name'))
+        if x.get('Type') == 'Episode' and x.get('SeriesName'):
+            lab = '%s S%02dE%02d %s' % (x['SeriesName'], int(x.get('ParentIndexNumber') or 0), int(x.get('IndexNumber') or 0), lab)
+        out.append({'label': lab, 'file': '%s/%s/%s/stream?static=true|X-Emby-Token=%s' % (base, path, x['Id'], (tok or {}).get('token', '')),
+                    'filetype': 'file', 'plot': name, 'source': name, 'kind': 'radio' if path == 'Audio' else 'movie' if x.get('Type') == 'Movie' else 'series',
+                    'mysrc': src.get('id')})
+    return out
+
+
+def facade_plan(lst, applied):
+    """sync brought a list written on another device: which rows must be pushed into / pulled out of this device's
+    stores (iptv.json / radio.json / pinned_chats / stremio_servers). applied = {id: [type, url, on]} of the last
+    reconcile. -> ([(src, on)], new_applied). A row deleted elsewhere is taken out with on=False."""
+    applied = dict(applied or {})
+    todo, now = [], {}
+    for src in lst or []:
+        if not isinstance(src, dict) or src.get('type') not in FACADE or not src.get('id'):
+            continue
+        st = [src.get('type'), norm_url(src.get('url')), src.get('on') is not False]
+        now[src['id']] = st
+        was = applied.get(src['id'])
+        if was != st:
+            if was and (was[0] != st[0] or was[1] != st[1]) and was[2]:
+                todo.append(({'id': src['id'], 'type': was[0], 'url': was[1], 'name': src.get('name')}, False))
+            todo.append((src, st[2]))
+    for eid, was in applied.items():
+        if eid not in now and was and was[2]:
+            todo.append(({'id': eid, 'type': was[0], 'url': was[1]}, False))
+    return todo, now
+
+
 # ================================================================ Kodi side (lazy imports; not unit tested)
 STR = {
     'he': {'title': 'מקורות שלי', 'add': 'הוספת מקור', 'input': 'קישור / @ערוץ / manifest.json', 'checking': 'בודק…', 'add_q': 'להוסיף את המקור?',
@@ -1069,6 +1151,79 @@ def _facade(src, on, tok=None):
         pass
 
 
+APPLIED_FILE = 'mysources_applied.json'     # this device only: what reconcile() last wrote into the stores
+
+
+def reconcile():
+    """9.4.8: rows that came by sync (added / switched / deleted on the web or another Kodi) reach this device's
+    stores - live TV, radio, Telegram pins, Stremio servers - exactly as a row added here. Never raises."""
+    from resources.lib import common
+    try:
+        lst = load_list()
+        todo, now = facade_plan(lst, common.load(APPLIED_FILE, {}))
+        tok = _tokens()
+        for src, on in todo:
+            _facade(src, on, tok.get(src.get('id')))
+        if todo or now != common.load(APPLIED_FILE, {}):
+            common.save(APPLIED_FILE, now)
+        return len(todo)
+    except Exception:
+        return 0
+
+
+def _index(src, fresh=False):
+    from resources.lib import common
+    cache = common.load(INDEX_FILE, {})
+    cache = cache if isinstance(cache, dict) else {}
+    hit = cache.get(src['id']) or {}
+    if not fresh and hit.get('u') == norm_url(src.get('url')) and time.time() - float(hit.get('t') or 0) < INDEX_TTL:
+        return hit.get('i') or []
+    try:
+        idx = index_of(gather(src, _fetch_text, _tokens().get(src['id'])).get('items'))
+    except Exception:
+        idx = hit.get('i') or []
+    bad = set(((src.get('check') or {}).get('bad')) or [])
+    idx = [dict(x, b=1) if x['u'] in bad else x for x in idx]
+    cache = common.load(INDEX_FILE, {})                 # read again: other sources were indexed meanwhile
+    cache = cache if isinstance(cache, dict) else {}
+    cache[src['id']] = {'t': time.time(), 'u': norm_url(src.get('url')), 'i': idx}
+    common.save(INDEX_FILE, cache)
+    return idx
+
+
+def search(q, content=''):
+    """9.4.8: My sources in every Kodi search (providers.run_search 'internal:mysrc'): the 'self' sources from their
+    index (built on this device, kept INDEX_TTL), Jellyfin / Emby by their own search. -> Kodi rows"""
+    reconcile()
+    lst = [s for s in load_list() if s.get('on') is not False and content_matches(s.get('content'), content)]
+    idx, rows, lock = {}, [], threading.Lock()
+
+    def work(s):
+        try:
+            if 'index' in surfaces_of(s.get('type')):
+                i = _index(s)
+                with lock:
+                    idx[s['id']] = i
+            elif s.get('type') in ('jellyfin', 'emby'):
+                tok = _tokens().get(s['id']) or {}
+                if tok.get('token'):
+                    from urllib.parse import quote
+                    j = json.loads(_fetch_text(s['url'].rstrip('/') + '/Items?searchTerm=' + quote(q) + '&Recursive=true&Limit=30',
+                                               {'X-Emby-Token': tok['token']}))
+                    with lock:
+                        rows.extend(remote_rows(s, j.get('Items'), tok))
+        except Exception:
+            pass
+    ths = [threading.Thread(target=work, args=(s,), daemon=True) for s in lst]
+    for th in ths:
+        th.start()
+    end = time.time() + 10
+    for th in ths:
+        th.join(max(0.1, end - time.time()))
+    with lock:
+        return search_rows(lst, q, dict(idx), content) + list(rows)
+
+
 def _do_check(src):
     import xbmcgui
     dp = xbmcgui.DialogProgress()
@@ -1138,8 +1293,20 @@ def route(a, params):
         add_flow(params.get('type', ''))
         xbmc.executebuiltin('Container.Refresh')
         return
+    if a == 'mysrc':
+        reconcile()                     # 9.4.8: rows that came by sync reach live TV / radio / Telegram / Stremio
     lst = load_list()
     src = ([x for x in lst if x['id'] == pid] or [None])[0]
+    if a == 'mysrc_open' and src:       # 9.4.8: browse a source's own contents (index), each link playable
+        h = int(sys.argv[1])
+        rows = search_rows([dict(src, on=True)], '', {src['id']: _index(src)}) if 'index' in surfaces_of(src.get('type')) else []
+        for it in rows:
+            li = xbmcgui.ListItem(it['label'])
+            li.setInfo('video', {'title': it['label'], 'plot': it['plot']})
+            li.setProperty('IsPlayable', 'true')
+            xbmcplugin.addDirectoryItem(h, it['file'], li, False)
+        xbmcplugin.endOfDirectory(h, cacheToDisc=False)
+        return
     if a == 'mysrc_del' and src and xbmcgui.Dialog().yesno(_t('del'), _t('del_q') % src['name']):
         from resources.lib import common
         lst, tombs = remove(lst, pid, common.load('mysources_tombs.json', {}))
@@ -1175,6 +1342,9 @@ def route(a, params):
         u = lambda act, extra='': 'RunPlugin(%s?a=%s&id=%s%s)' % (base, act, s['id'], extra)
         li.addContextMenuItems([(_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
                                 (_t('up'), u('mysrc_move', '&d=-1')), (_t('down'), u('mysrc_move', '&d=1')), (_t('del'), u('mysrc_del'))])
+        if 'index' in surfaces_of(s.get('type')) and s.get('on', True):     # 9.4.8: a 'self' source opens its contents
+            xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_open&id=' + s['id'], li, True)
+            continue
         xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_check&id=' + s['id'], li, False)
     tot = totals(lst)
     lines = ['%s: %s' % (_t('k_' + k), _t('valid_of') % (tot['per'][k]['valid'], tot['per'][k]['total'])) for k in KINDS]

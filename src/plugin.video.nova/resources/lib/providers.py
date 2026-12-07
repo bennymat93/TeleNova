@@ -37,6 +37,9 @@ PROVIDERS = [
      'internal:yt'),        # NovaTV reads YouTube itself: the add-on needs personal API keys for lists
     ('archive', 'plugin.video.archive.org', ('Internet Archive – סרטים קלאסיים וסובייטיים', 'Internet Archive – classic & Soviet films', 'Internet Archive – классика и советское кино'), 'movies',
      'internal:ia'),        # NovaTV uses archive.org's API: the add-on's page scraper no longer plays
+    # 9.4.8: every source the owner added in My sources (mysources.search): one more source of every search and of
+    # every title's link list, with its own group, switch and order - exactly like the add-ons above (Dailymotion stays last)
+    ('mysrc', 'plugin.video.nova', ('המקורות שלי', 'My sources', 'Мои источники'), 'video', 'internal:mysrc'),
     # 6.7.5: Dailymotion - the list comes from Dailymotion's public Data API (dm.py), the video plays inside Kodi
     # through the official-repository add-on. Off until switched on in Sources (the audit marks the add-on unstable)
     ('dailymotion', 'plugin.video.dailymotion_com', ('Dailymotion', 'Dailymotion', 'Dailymotion'), 'video',
@@ -134,7 +137,7 @@ def name_of(p):
     return p[2][{'he': 0, 'en': 1, 'ru': 2}[ui_lang()]]
 
 
-CORE = {'telescope', 'idanplus', 'youtube', 'archive'}      # ship with the build; never hidden by the audit
+CORE = {'telescope', 'idanplus', 'youtube', 'archive', 'mysrc'}      # ship with the build; never hidden by the audit
 
 
 # 3.3: read once per run - every list item asked telegram_on() -> is_on() -> both files again (providers.json and
@@ -183,7 +186,7 @@ def is_on(pid):
 
 def available(p):
     """Archive is searched and played by NovaTV itself (archive.org API): it needs no add-on"""
-    return p[4] == 'internal:ia' or installed(p[1])
+    return p[4] in ('internal:ia', 'internal:mysrc') or installed(p[1])
 
 
 def search_targets():
@@ -197,6 +200,8 @@ def build_url(p, q):
         return 'plugin://plugin.video.nova/?' + urlencode({'a': 'dm_search', 'q': q})
     if p[4] == 'internal:ia':
         return 'plugin://plugin.video.nova/?' + urlencode({'a': 'ia_search', 'q': q})
+    if p[4] == 'internal:mysrc':
+        return ''
     return p[4].format(q=quote(q), dm=quote_plus(DM_API.format(q=quote_plus(q))))
 
 
@@ -302,6 +307,9 @@ def run_search(q, providers=None, per_timeout=12):
             elif p[4] == 'internal:dm':
                 from . import dm
                 results[p[0]] = dm_rows(dm.search(q))
+            elif p[4] == 'internal:mysrc':          # 9.4.8: My sources (their own requests, no interpreter slot)
+                from . import mysources
+                results[p[0]] = mysources.search(q)
             else:
                 with gate:
                     results[p[0]] = _useful(read_dir(build_url(p, q)))
@@ -364,14 +372,27 @@ def _live_matches(q):
     return [c for c in (r.get('result') or {}).get('channels', []) if ql in c['label'].lower()][:30]
 
 
+def own_radio_matches(q, own=None):
+    """9.4.8: the owner's own stations (radio.json 'own' - My sources radio rows land there) lead the radio group"""
+    if own is None:
+        try:
+            own = (load('radio.json', {}) or {}).get('own') or []
+        except Exception:
+            own = []
+    qw = _words(q)
+    return [{'name': x.get('name') or x.get('url'), 'url': x['url']} for x in own
+            if isinstance(x, dict) and x.get('url') and qw and all(w in _words(x.get('name') or '') for w in qw)][:10]
+
+
 def _radio_matches(q):
     from .radio import _get
+    own = own_radio_matches(q)
     try:                    # radio-browser down / no network: the rest of the search still shows
         r = _get('/stations/search', name=q, limit=20, order='clickcount') or []
-        return [x for x in r if isinstance(x, dict)] if isinstance(r, list) else []   # an error page is not a result
+        return own + ([x for x in r if isinstance(x, dict)] if isinstance(r, list) else [])   # an error page is not a result
     except Exception as e:
         log('hub radio: %s' % e, xbmc.LOGWARNING)
-        return []
+        return own
 
 def _header(handle, text, target='plugin://plugin.video.nova/?a=noop', folder=False):
     li = gold_item(text)     # 4.2.8: the skin bolds the focused row
@@ -941,6 +962,14 @@ def open_provider(handle, pid, q=''):
     p = next(x for x in PROVIDERS if x[0] == pid)
     if p[4] == 'internal:ia':          # the add-on's scraper no longer plays: NovaTV's own Archive listing
         return ia_search(handle, q)
+    if p[4] == 'internal:mysrc':       # 9.4.8: My sources - a query lists their hits, else the My sources screen
+        from . import mysources
+        if not q:
+            return mysources.route('mysrc', {})
+        for it in mysources.search(q):
+            _add_foreign(handle, p, it, note=it.get('source') or '')
+        xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
+        return
     if not installed(p[1]):
         from .iptv import install_addon
         xbmcgui.Dialog().notification('TeleNova', '%s: %s' % (T('lib_install'), name_of(p)), xbmcgui.NOTIFICATION_INFO, 3000)

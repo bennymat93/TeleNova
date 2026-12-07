@@ -145,7 +145,7 @@ for (let t = 3, i = 0; t < 7200; i++) { starts.push(Math.round(t * 10) / 10); t 
     ok(g.slots(40) === 0, 'rebuffer + lead 40 s: 0 slots');
     ok(g.slots(5) === 1, 'rebuffer + lead 5 s: the subtitles need it, 1 slot');
     video.paused = true;
-    ok(g.slots(40) === 1, 'paused: not a rebuffer');
+    ok(g.slots(40) === 2, 'paused: not a rebuffer');
   }
   console.log('t_subsync OK (' + n + ' checks)');
 })().catch((e) => { console.error(e); process.exit(1); });

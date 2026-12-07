@@ -206,13 +206,12 @@
         return 0;
       } catch (e) { return 60; }
     };
-    const tg = /\/tgstream\//.test(String(src || ''));
     // 8.0.1: a debrid link is read one request at a time (RD-safe mode, see the reader chain below)
     const deb = isDebrid(String(src || ''));
     // 7.0.2 (harmony 5): 0 while the picture rebuffers (under 5 s ahead, playing) and the subtitles are well ahead
     // (lead > 20 s): the AI reader never competes with a starving player
     const rebuf = () => { try { return !!video && !video.paused && !video.ended && (video.readyState < 3 || ahead() < 5); } catch (e) { return false; } };
-    return {ahead, slots: (lead) => { const a = ahead(); if (a < 5 && rebuf() && (lead == null || lead > 20)) return 0; return deb ? 1 : a >= 30 ? (tg ? 2 : 3) : 1; }};
+    return {ahead, slots: (lead) => { const a = ahead(); if (a < 5 && rebuf()) return lead == null || lead > 20 ? 0 : 1; return deb ? 1 : a >= 30 ? 3 : 2; }};   // 9.4.8: 2+ so reading N+1 overlaps transcribing N (the TG AI read stays lowest priority)
   }
   // C3: what goes up - the original AAC / MP3 as it is (Opus re-encode not implemented: no Ogg muxer yet)
   const pack = (chunk) => ({mime: chunk.mime, bytes: chunk.bytes});
@@ -845,9 +844,9 @@
     if (R && typeof R.range === 'function') return (o) => R.range(o);
     return null;
   }
-  const nativeFetch = (fn) => async (u, init) => {
+  const nativeFetch = (fn, hd) => async (u, init) => {
     const rg = rangeOf(init) || [0, 1048575];
-    const buf = await fn({url: String(u), start: rg[0], end: rg[1], headers: {}});
+    const buf = await fn({url: String(u), start: rg[0], end: rg[1], headers: Object.assign({}, hd || {})});   // 9.4.8: a Stremio stream's proxyHeaders
     const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf || 0);
     return mkResp(bytes, rg[0], 0);
   };
@@ -900,7 +899,7 @@
     const viaNative = async (miss) => {
       if (typeof native !== 'function') return Object.assign(miss, {tried});
       tried.push('native');
-      const r = await once(Object.assign({}, deps, {fetch: chunked(nativeFetch(native), {max: 1048576, lane: 'native'})}));
+      const r = await once(Object.assign({}, deps, {fetch: chunked(nativeFetch(native, ctx.headers), {max: 1048576, lane: 'native'})}));
       return r.how !== 'none' ? Object.assign(r, {via: 'native'}) : Object.assign(miss, {tried});
     };
     if (/^http:/i.test(src) && G.location && /^https:/i.test(String(G.location.protocol))) return viaNative({how: 'none', why: 'mixed'});

@@ -723,7 +723,7 @@
   // and after AI_STARVE ms of waiting it goes anyway (class 'play' on the line arbiter, so no background job can
   // block it either). A flood is still waited out quietly. state() tells the AI panel what the reader waits for.
   const AI_STARVE = 3000;
-  let aiChain = Promise.resolve(), aiActive = 0;
+  let aiActive = 0;
   const aiState = {phase: 'idle', since: Date.now(), parts: 0, cached: 0, waits: 0, errors: 0, last: ''};
   const aiSet = (phase, last) => { if (aiState.phase !== phase) { aiState.phase = phase; aiState.since = Date.now(); } if (last != null) aiState.last = last; };
   const aiBusy = () => hiQueue.length > 0;
@@ -781,9 +781,24 @@
       aiSet('idle');
       return {bytes: at === out.length ? out : out.subarray(0, at), size: s.size};
     };
-    const p = aiChain.then(run, run);
-    aiChain = p.then(() => null, () => null);
-    return p;
+    // 9.4.8: not FIFO any more - with several units in flight their range reads interleaved, so the unit at the
+    // playhead waited behind reads for minutes far ahead. One read at a time, the lowest byte offset (the earliest
+    // media) first; a waiter whose unit was cancelled leaves the line.
+    return new Promise((res, rej) => {
+      const w = {start, run, res, rej};
+      aiWait.push(w);
+      if (signal) { try { signal.addEventListener('abort', () => { const i = aiWait.indexOf(w); if (i >= 0) { aiWait.splice(i, 1); const e = fail('TGPLAY_STOPPED'); e.name = 'AbortError'; rej(e); } }, {once: true}); } catch (e) { /* none */ } }
+      aiPump();
+    });
+  }
+  const aiWait = [];
+  let aiRunning = false;
+  function aiPump() {
+    if (aiRunning || !aiWait.length) return;
+    aiWait.sort((x, y) => x.start - y.start);
+    const w = aiWait.shift();
+    aiRunning = true;
+    Promise.resolve().then(w.run).then(w.res, w.rej).finally(() => { aiRunning = false; aiPump(); });
   }
   // the same as a fetch(url, {headers: {Range}}) answer, for TNAudioFetch
   async function aiFetch(u, init) {

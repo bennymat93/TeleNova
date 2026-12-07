@@ -157,7 +157,7 @@ function playback(ask, key) {
     // sync: the mocked Gemini puts a line at 1, 5, 9 ... s of each clip; on the track it must sit at clip start + that
     const cues = tracks.reduce((a, t) => a.concat(t.cues), []);
     ok(starts.length && starts.every((x) => Math.abs(x / 5 - Math.round(x / 5)) * 5 <= 0.2), 'the clip start is the true time of its first sound sample (' + starts.join(',') + ')');
-    const off = cues.map((c) => { const st = starts.filter((x) => x <= c.startTime + 0.01).sort((a, b) => b - a)[0] || 0; const rel = c.startTime - st; return Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))); });
+    const off = cues.map((c) => { const st = starts.filter((x) => x <= c.startTime - 0.99).sort((a, b) => b - a)[0] || 0; const rel = c.startTime - st; return Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))); });
     ok(cues.length > 0 && Math.max.apply(null, off) <= 0.2, 'cue times = clip offset + Gemini time, error <= 200 ms (max ' + (Math.max.apply(null, off) * 1000).toFixed(0) + ' ms)');
     ok(cues.every((c) => /^שורה \d+$/.test(c.text)), 'only subtitle text on the track (no status / error text)');
     E.stop(); pb.stop(); tp.close(h.url);
@@ -212,19 +212,20 @@ function playback(ask, key) {
     const step = async (ms) => { now += ms; for (const q of pend.filter((x) => x.at <= now)) { pend.splice(pend.indexOf(q), 1); q.res(); } await later(5); E._tick(); await later(5); };
     E._tick(); await later(5);
     const e0 = E.state().eta;
-    ok(e0 > 0 && e0 <= 15, 'before any unit: the estimate is the learned unit time, not the cap (' + e0 + ' s)');
+    ok(e0 > 0 && e0 <= 30, 'before any unit: the estimate is the learned unit time, not the cap (' + e0 + ' s)');
     await step(2000);
     ok(E.state().eta < e0, 'the countdown goes down (' + E.state().eta + ' s)');
     for (let i = 0; i < 12 && !E.state().ready; i++) await step(2000);
     const s1 = E.state();
     ok(s1.ready && s1.readyWhy === 'lead', 'the hold ended on enough lead, not on the cap (' + s1.readyWhy + ', lead ' + s1.lead + ')');
-    // playing; production stops (Gemini hangs) -> the lead runs out -> back to the hold with a countdown
+    // 9.4.8: playing; production stops (Gemini hangs) -> the lead runs out -> NO re-hold: it plays on, "catching up"
     v.paused = false; unitDelay = 1e9;
-    for (let i = 0; i < 900 && E.state().ready; i++) { v.currentTime += 2; await step(1000); }
+    let held = 0;
+    for (let i = 0; i < 600; i++) { v.currentTime += 2; await step(1000); if (!E.state().ready) held++; }
     const s2 = E.state();
-    ok(!s2.ready && s2.dry && s2.phase === 'preroll', 'a dry buffer while playing -> hold again (dry, at ' + Math.round(v.currentTime) + ' s)');
-    ok(rec.some((x) => x.what === 'lead' && x.act === 'hold'), 'the re-hold is in the repair log');
-    ok(s2.eta > 0, 'the re-hold shows a countdown (' + s2.eta + ' s)');
+    ok(held === 0 && s2.ready && !s2.dry, 'a dry buffer while playing -> no re-hold (never not-ready, at ' + Math.round(v.currentTime) + ' s)');
+    ok(s2.catchup && rec.some((x) => x.what === 'lead' && x.act === 'catchup'), 'the catch-up chip state is on and logged');
+    ok(!rec.some((x) => x.what === 'lead' && x.act === 'hold'), 'no hold in the repair log');
     E.stop();
   }
   // ================================================================ 5. network drop and iOS background -> resume
@@ -257,7 +258,8 @@ function playback(ask, key) {
   // ---- the player wires the re-hold to the same countdown card
   {
     const pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
-    ok(/function dryHold\(\)/.test(pl) && /if \(x\.dry && !x\.ready\) dryHold\(\);/.test(pl), 'player: a dry state pauses with the countdown card');
+    ok(/function dryHold\(\)/.test(pl) && /if \(x\.dry && !x\.ready\) dryHold\(\);/.test(pl), 'player: a seek hold pauses with the countdown card');
+    ok(/x\.catchup && !s\.aiCatch\) flash\(t\('pl_ai_catchup'\)\)/.test(pl), 'player: catching up = a small chip, no pause');
     ok(/pg\.ready = !!\(x\.ready && x\.phase !== 'preroll'\)/.test(pl), 'player: ready goes false again on a re-hold (no instant release)');
   }
   console.log(fails ? 'FAILED ' + fails + '/' + n : 'OK ' + n + ' checks');

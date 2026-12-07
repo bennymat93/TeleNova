@@ -125,7 +125,7 @@ def main():
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
-                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_tg_aipressure', 't_ai_matrix', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
+                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_tg_aipressure', 't_ai_onehold', 't_ai_matrix', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
                      # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
                      't_groups', 't_hubgroups',
                      # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end
@@ -135,7 +135,7 @@ def main():
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
                      't_rdv', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
-                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_leftovers703', 't_cross703', 't_fixes703',
+                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
                      't_v711',
                      # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark

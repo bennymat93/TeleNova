@@ -586,6 +586,12 @@ def run_once(reason=''):
     except Exception as e:
         xbmc.log('[NovaTV] sync: %s: %s' % (type(e).__name__, str(e)[:120]), xbmc.LOGWARNING)
         return None
+    if res.get('pulled') or res.get('applied'):
+        try:                                    # 9.4.8: My sources rows from another device reach this one's stores
+            from . import mysources
+            mysources.reconcile()
+        except Exception:
+            pass
     if res['pulled'] or res['pushed'] or res['applied'] or res['data'] or res['users']:
         xbmc.log('[NovaTV] sync%s: %s%s%d setting(s)/file(s) taken, users %s, content of %d user(s) updated' % (
             ' (%s)' % reason if reason else '', 'fetched, ' if res['pulled'] else '', 'uploaded, ' if res['pushed'] else '',

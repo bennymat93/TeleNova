@@ -73,6 +73,21 @@
   // (an info hash only: plays through Real-Debrid when the viewer is signed in), 'external' (only a page link)
   const tor = () => G.TNTorrent || (typeof module === 'object' && module.exports && typeof require === 'function' ? (() => { try { return require('./torrent.js'); } catch (e) { return null; } })() : null);
   const srk = (r) => { const T = tor(); const k = T ? T.rankStatus(r) : r.status; return STATUS_RANK[k] || 0; };
+  const L3 = {heb: 'he', eng: 'en', rus: 'ru', ara: 'ar', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', pob: 'pt', ukr: 'uk', tur: 'tr', pol: 'pl', dut: 'nl', nld: 'nl', chi: 'zh', zho: 'zh', jpn: 'ja', kor: 'ko'};
+  const lang2 = (x) => { const c = String(x || '').toLowerCase().replace(/[-_].*$/, ''); return L3[c] || (c === 'iw' ? 'he' : c.length === 2 ? c : ''); };
+  // Stremio stream.subtitles [{id, url, lang}] -> the player's o.subs [{label, lang, fetchVtt()}] (SRT / VTT, https only)
+  function stremioSubs(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter((x) => x && /^https:\/\//i.test(String(x.url || ''))).slice(0, 16).map((x) => ({label: String(x.lang || x.id || 'sub'), lang: lang2(x.lang), addonSub: true,
+      fetchVtt: async () => {
+        const r = await fetch(String(x.url), {credentials: 'omit'});
+        if (!r.ok) throw new Error('sub ' + r.status);
+        const txt = await r.text();
+        if (/^﻿?WEBVTT/.test(txt)) return txt;
+        const T = G.TNSrt || (TN.provider ? await TN.provider('srt') : null);
+        return T && T.toVtt ? T.toVtt(txt) : txt;
+      }}));
+  }
   function parseStream(s, addon) {
     // 7.2 (4יב): a magnet url from the owner's own source is an info-hash row (never a fetched url)
     const TT = tor();
@@ -93,6 +108,13 @@
       seeds: seeds ? +seeds[1] : 0, seedsKnown: !!seeds, status: url ? status : (status === 'direct' ? 'external' : status), url,
       ext: !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
       notWeb: !!hint.notWebReady};
+    // 9.4.8: what the add-on gives with the stream reaches the player: its subtitles (a target-language one keeps the
+    // AI dormant, another language is translated as text - faster than the sound) and its request headers
+    // (behaviorHints.proxyHeaders.request: the app shells' native reader sends them; a browser cannot set most)
+    const subs = stremioSubs(s && s.subtitles);
+    if (subs.length) row.subs = subs;
+    const ph = hint.proxyHeaders && hint.proxyHeaders.request;
+    if (ph && typeof ph === 'object') row.headers = Object.assign({}, ph);
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
     return row;
   }
@@ -1477,7 +1499,10 @@
     const M = await Promise.resolve(TN.provider('mysrc')).catch(() => null);
     if (!M || !M.search) return [];
     const hits = await M.search(q.title, {signal, content: q.type === 'tv' ? 'series' : 'movie', noStremio: true});
-    return mysrcToRows((hits || []).concat((hits && hits.dead) || []), q);
+    const rows = mysrcToRows((hits || []).concat((hits && hits.dead) || []), q);
+    // 9.4.8: a Jellyfin / Emby / Plex row gets its key only when it is played (never in the list, copy, history)
+    rows.forEach((r) => { if (r.msrc && M.playUrl) r.open = () => play(Object.assign({}, r, {url: M.playUrl(r), open: null}), q); });
+    return rows;
   }
   function mysrcToRows(hits, q) {
     const y = parseInt(q && q.year, 10);
@@ -1489,6 +1514,7 @@
         return Object.assign(tr, {label, from: h.source || ''}, h.dead ? {pre: ['failed'], dead: true} : {});
       }
       const row = {label, url: String(h.url), quality: quality(label), lang: '', size: 0, status: 'direct', from: h.source || ''};
+      if (h.msrc) row.msrc = h.msrc;
       const ly = (label.match(/(?:19|20)\d\d/) || [])[0];
       if (y && ly && Math.abs(+ly - y) > 1) row.pre = ['year'];
       if (h.dead) { row.pre = (row.pre || []).concat('failed'); row.dead = true; }   // 7.1: found broken by the source check: hidden, reason shown
@@ -2051,7 +2077,7 @@
     if (!pl) return r.open && r.open();
     const p = r.probe || {};
     perfMark('link_ready');
-    return pl.open({url, tg: r.tg, mime, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
+    return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
       resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
       probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,

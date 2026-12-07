@@ -176,7 +176,7 @@
   // ---------------------------------------------------------------- home rows
   // 5.2: 'mainmenu' - the build's main menu as tiles, first on Home (nobody has to look for a section)
   const HOME_ROWS = ['mainmenu', 'continue', 'favs', 'live', 'trend_movie', 'trend_tv', 'popular', 'il_movies', 'il_series', 'family', 'radio',
-                     'searches', 'telegram', 'classics', 'sections'];
+                     'searches', 'telegram', 'mysources', 'classics', 'sections'];   // 9.4.8: + one row per own source
   // saved = [{id, on}] in the viewer's order; rows added by a newer version are appended, unknown ones dropped
   function homeRows(saved) {
     const out = [], seen = {};

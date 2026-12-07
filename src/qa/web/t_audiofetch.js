@@ -85,10 +85,10 @@ const adts = (k) => { const h = AF.adtsHeader(20, 2, 4, 2), f = new Uint8Array(2
     const v = {currentTime: 10, buffered: {length: 1, start: () => 0, end: () => 50}};
     ok(AF.governor(v).slots() === 3, '>= 30 s buffered ahead: 3 parallel requests');
     v.buffered.end = () => 20;
-    ok(AF.governor(v).slots() === 1, 'thin buffer: one request at a time');
+    ok(AF.governor(v).slots() === 2, 'thin buffer: 2 (9.4.8: read N+1 while transcribing N)');
     v.buffered.end = () => 80;
-    ok(AF.governor(v, null, 'https://x/tgstream/1').slots() === 2, 'Telegram: at most 2 (shares tgplay budget)');
-    ok(AF.governor(v, () => 5).slots() === 1, 'the native player\'s buffer is used when given');
+    ok(AF.governor(v, null, 'https://x/tgstream/1').slots() === 3, 'Telegram: 3 units (9.4.8: tgplay reads them one at a time, earliest first)');
+    ok(AF.governor(v, () => 5).slots() === 2, 'the native player\'s buffer is used when given');
   }
   // ---- C3: what goes up is the original AAC (never WAV)
   {

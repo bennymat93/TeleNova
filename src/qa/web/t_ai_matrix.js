@@ -135,6 +135,14 @@ const ROWS = [
   ['YouTube (ytUrl)', {src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', kind: 'embed', ytUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}],
   ['Dailymotion (embed -> text)', {src: 'https://www.dailymotion.com/embed/video/x8abcd', kind: 'embed', text: true}],
   ['Stremio add-on stream', {src: 'https://stremio-addon.example/stream/x.mp4', kind: 'file', cors: /stremio-addon/}],
+  // 9.4.8 (owner 07/12: "AI translation must work on Stremio sources") - every kind of add-on stream the player plays
+  ['Stremio: direct mp4 (CORS ok)', {src: 'https://cdn.addon.example/v/Film.2024.1080p.mp4', kind: 'file'}],
+  ['Stremio: mkv, CORS blocked -> relay', {src: 'https://blocked.addon.example/v/Film.mkv', kind: 'file', cors: /blocked\.addon/}],
+  ['Stremio: AllDebrid link -> RD-safe relay', {src: 'https://abc.alldebrid.com/dl/k/Film.mp4', kind: 'file', cors: /alldebrid/}],
+  ['Stremio: Premiumize link direct', {src: 'https://dl.premiumize.me/x/Film.mp4', kind: 'file'}],
+  ['Stremio: HLS m3u8', {src: 'https://hls.addon.example/x/master.m3u8', kind: 'hls'}],
+  ['Stremio: proxyHeaders -> app reader', {src: 'https://hdr.addon.example/v/Film.mp4', kind: 'file', cors: /hdr\.addon/, native: true, norelay: true, headers: {Referer: 'https://hdr.addon.example/', 'User-Agent': 'TN'}}],
+  ['Stremio: add-on subtitles (ru) -> text', {src: 'https://cdn.addon.example/v/Other.mp4', kind: 'file', text: true, preferText: true}],
   ['My sources: Jellyfin', {src: 'https://jf.example/Videos/1/stream.mp4?static=true', kind: 'file'}],
   ['My sources: Plex', {src: 'https://plex.example/library/parts/3/file.mkv', kind: 'file'}],
   ['live TV (m3u8)', {src: 'https://iptv.example/live/ch1/index.m3u8', kind: 'live'}],
@@ -149,13 +157,13 @@ const ROWS = [
     NET = {cors: row.cors || null, used: ''};
     heard.length = 0;
     globalThis.TNTgAiFetch = row.tg ? async (u, init) => { NET.used = 'tgai'; return serve('x.mp4', init); } : undefined;
-    globalThis.TNNative = row.native ? {mediaRange: async (q) => { NET.used = 'native'; const r = serve('x.mp4', {headers: {Range: 'bytes=' + q.start + '-' + q.end}}); return new Uint8Array(await r.arrayBuffer()); }} : undefined;
+    globalThis.TNNative = row.native ? {mediaRange: async (q) => { NET.used = 'native'; NET.hdr = q.headers; const r = serve('x.mp4', {headers: {Range: 'bytes=' + q.start + '-' + q.end}}); return new Uint8Array(await r.arrayBuffer()); }} : undefined;
     const tracks = [];
     const v = {currentTime: row.kind === 'live' ? 0 : 0, paused: true, ended: false, duration: row.kind === 'live' ? Infinity : 60, textTracks: tracks,
       addTextTrack(kind, label, lang) { const t = {kind, label, language: lang, mode: 'disabled', cues: [], addCue(c) { this.cues.push(c); }, removeCue(c) { const i = this.cues.indexOf(c); if (i >= 0) this.cues.splice(i, 1); }}; tracks.push(t); return t; }};
     const E = ENGINE.create({ai: A, af: AF, cache: null, lib: null, every: () => () => {}, VTTCue: Cue});
     const t0 = Date.now();
-    const ctx = {video: v, src: row.src, kind: row.kind, relay, ytUrl: row.ytUrl, lang: {src: 'auto', dst: 'he'}, title: name, hold: {maxMs: 60000},
+    const ctx = {video: v, src: row.src, kind: row.kind, relay: row.norelay ? false : relay, ytUrl: row.ytUrl, headers: row.headers || null, preferText: !!row.preferText, lang: {src: 'auto', dst: 'he'}, title: name, hold: {maxMs: 60000},
       textFallback: row.text ? async () => TEXT : undefined};
     const s0 = await E.start(ctx);
     const held = !s0.ready || s0.phase === 'preroll';
@@ -171,13 +179,16 @@ const ROWS = [
     let err = 0;
     for (const c of cues) {
       if (row.text) { const m = TEXT.find((x) => Math.abs(x.start - c.startTime) < 1); err = Math.max(err, m ? Math.abs(m.start - c.startTime) : 9); continue; }
-      const h = heard.map((x) => (x.uri ? x.base : x.start)).filter((x) => x <= c.startTime + 0.01).sort((a, b) => b - a)[0] || 0;
+      const h = heard.map((x) => (x.uri ? x.base : x.start)).filter((x) => x <= c.startTime - 0.99).sort((a, b) => b - a)[0] || 0;   // 9.4.8: 2 s overlap - the owning clip
       const rel = c.startTime - h;
       err = Math.max(err, Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))));
     }
     const how = st.kindText ? 'text' : (st.via || NET.used || (row.ytUrl ? 'yt (Gemini by URL)' : '?')) + (row.tg ? '/tgai' : '');
     const clean = cues.every((c) => /^שורה \d*$/.test(c.text));
-    const pass = held && first >= 0 && pct > 0 && err <= 0.2 && clean && !(st.err && !cues.length);
+    let pass = held && first >= 0 && pct > 0 && err <= 0.2 && clean && !(st.err && !cues.length);
+    if (row.headers) pass = pass && !!NET.hdr && NET.hdr.Referer === row.headers.Referer;            // the add-on's headers reached the reader
+    if (row.preferText) pass = pass && st.kindText && heard.length === 0;                            // text first: the sound was never heard
+    if (/debrid|premiumize/.test(row.src) && row.cors) pass = pass && st.via === 'relay';
     table.push({name, how, first, pct, err: Math.round(err * 1000), pass});
     ok(pass, name + ': held ' + held + ', first cue ' + first + ' ms, ' + pct + '%, sync err ' + Math.round(err * 1000) + ' ms, clean ' + clean + (st.err ? ', err ' + st.err.code : ''));
     E.stop();
@@ -204,6 +215,22 @@ const ROWS = [
     table.push({name: name + ' [audio dead]', how: st.kindText ? 'text' : (st.via || '?'), first: cues.length ? 0 : -1, pct: st.pct || 0, err: Math.round(err * 1000), pass});
     ok(pass, name + ' [audio dead]: ' + cues.length + ' cues, ' + (st.pct || 0) + '%, sync ' + Math.round(err * 1000) + ' ms, clean ' + clean + (st.err ? ', err ' + (st.err.code || st.err) : '') + (st.msg ? ', msg ' + st.msg : '') + ', cue0 ' + (cues[0] ? JSON.stringify(cues[0].text) : '-'));
     E.stop();
+  }
+  // ---- 9.4.8: the Stremio row -> player path (sources.parseStream): subtitles + proxyHeaders ride along; a stream with
+  // no playable url (externalUrl / infoHash only) is never opened in the player - its row says why (no 0% hang)
+  {
+    const SRC = require(path.join(WEB, 'sources.js'));
+    const r1 = SRC.parseStream({url: 'https://cdn.addon.example/v/F.mp4', name: 'Addon', title: 'F.mp4', subtitles: [{id: '1', url: 'https://subs.example/1.srt', lang: 'rus'}, {id: '2', url: 'https://subs.example/2.srt', lang: 'heb'}],
+      behaviorHints: {notWebReady: true, proxyHeaders: {request: {Referer: 'https://cdn.addon.example/'}}}}, 'Addon');
+    ok(r1.subs && r1.subs.length === 2 && r1.subs[0].lang === 'ru' && r1.subs[1].lang === 'he' && typeof r1.subs[0].fetchVtt === 'function', 'Stremio row: add-on subtitles reach the player (ISO 639-2 -> he / ru)');
+    ok(r1.headers && r1.headers.Referer === 'https://cdn.addon.example/' && r1.notWeb, 'Stremio row: proxyHeaders.request + notWebReady kept for the reader');
+    const r2 = SRC.parseStream({externalUrl: 'https://addon.example/watch/1', name: 'Ext'}, 'Addon');
+    const r3 = SRC.parseStream({infoHash: 'a'.repeat(40), name: 'Tor'}, 'Addon');
+    ok(!r2.url && r2.ext && SRC.unplayable(r2, {}) === 'external', 'Stremio externalUrl-only: not opened in the player, the row says "external"');
+    ok(!r3.url && r3.hash && r3.status === 'torrent', 'Stremio infoHash-only: a torrent row (Real-Debrid / P2P resolve it to a link first), never a 0% player');
+    const fs = require('fs'), pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), sj = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
+    ok(/pl\.open\(\{url, tg: r\.tg, mime, subs: r\.subs, headers: r\.headers/.test(sj) && /headers: o\.headers \|\| null, preferText:/.test(pl), 'sources.js -> player.open -> aiCtx: subtitles, headers and text-first reach the engine');
+    ok(/x\.lang && normL\(x\.lang\) === want\)\) return 'given'/.test(pl), 'a target-language add-on subtitle keeps the AI dormant (wantSubHere)');
   }
   console.log('\n type                                   | path            | 1st cue | pct  | sync  | result');
   for (const r of table) console.log(' ' + r.name.padEnd(38) + ' | ' + String(r.how).padEnd(15) + ' | ' + String(r.first).padStart(5) + 'ms | ' + String(r.pct).padStart(3) + '% | ' + String(r.err).padStart(3) + 'ms | ' + (r.pass ? 'PASS' : 'FAIL'));

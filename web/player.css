@@ -110,6 +110,7 @@ html.nplay,html.nplay body{background:transparent!important}html.nplay .pl-root{
 .pl-airing circle{fill:none;stroke:var(--ai-c);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:0 100;opacity:.95;transition:stroke-dasharray .35s ease,stroke .2s}
 .pl-aib.pl-ai-prep{--ai-c:#ffca28}.pl-aib.pl-ai-on{--ai-c:var(--accent,#4da3ff)}.pl-aib.pl-ai-ref{--ai-c:#b388ff}.pl-aib.pl-ai-err{--ai-c:#ef5350}
 .pl-aib.pl-ai-prep .pl-airing,.pl-aib.pl-ai-ref .pl-airing{animation:pl-aibreathe 1.8s ease-in-out infinite}
+.pl-aib.pl-ai-catch .pl-airing{animation:pl-aibreathe 1.2s ease-in-out infinite}
 .pl-aib.pl-ai-on .pl-airing circle{opacity:.55}.pl-aib.pl-ai-err .pl-airing circle{stroke-dasharray:100 100}
 @keyframes pl-aibreathe{50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.pl-aib .pl-airing{animation:none!important}}
 html.tv .pl-airing,html[data-shell=tv] .pl-airing{width:54px;height:54px;margin:-38px 0 0 -27px}

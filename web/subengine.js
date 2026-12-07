@@ -40,16 +40,22 @@
   };
   // 9.4.5: the watchdog's reasons (no progress for 20 s) - shown in the AI panel and the repair log
   Object.assign(TX.he, {stuck_read: 'הקול לא הגיע 20 שניות - מחליף אסטרטגיה וקורא שוב', stuck_asr: 'התמלול לא התקדם - שולח שוב (מודל/מפתח אחר)',
-    rev_net: 'החיבור חזר - ממשיך מהקטע האחרון', rev_vis: 'חזרה לאפליקציה - ממשיך מהקטע האחרון', dry: 'הכתוביות כמעט נגמרו - עוצר רגע עד שיהיה מספיק', d_flood: 'טלגרם ביקש להמתין', d_queue: 'הניגון תופס את הקו', d_read: 'הקו איטי', d_error: 'שגיאת קריאה: %e', to_text: 'עובר לכתוביות טקסט בינתיים'});
+    rev_net: 'החיבור חזר - ממשיך מהקטע האחרון', rev_vis: 'חזרה לאפליקציה - ממשיך מהקטע האחרון', dry: 'הכתוביות כמעט נגמרו - עוצר רגע עד שיהיה מספיק', d_flood: 'טלגרם ביקש להמתין', d_queue: 'הניגון תופס את הקו', d_read: 'הקו איטי', d_error: 'שגיאת קריאה: %e', to_text: 'עובר לכתוביות טקסט בינתיים', catchup: 'תרגום מדביק…'});
   Object.assign(TX.en, {stuck_read: 'No sound for 20 s - switching strategy and reading again', stuck_asr: 'Transcription made no progress - sending again (another model / key)',
-    rev_net: 'Connection back - going on from the last chunk', rev_vis: 'Back in front - going on from the last chunk', dry: 'Subtitles nearly ran out - pausing until there is enough', d_flood: 'Telegram asked to wait', d_queue: 'playback holds the line', d_read: 'slow line', d_error: 'read error: %e', to_text: 'Using text subtitles meanwhile'});
+    rev_net: 'Connection back - going on from the last chunk', rev_vis: 'Back in front - going on from the last chunk', dry: 'Subtitles nearly ran out - pausing until there is enough', d_flood: 'Telegram asked to wait', d_queue: 'playback holds the line', d_read: 'slow line', d_error: 'read error: %e', to_text: 'Using text subtitles meanwhile', catchup: 'Translation catching up…'});
   Object.assign(TX.ru, {stuck_read: 'Звук не пришёл 20 с - меняю стратегию и читаю снова', stuck_asr: 'Расшифровка не продвигается - отправляю снова (другая модель / ключ)',
-    rev_net: 'Связь вернулась - продолжаю с последнего куска', rev_vis: 'Снова на экране - продолжаю с последнего куска', dry: 'Субтитры почти закончились - пауза, пока не наберётся запас', d_flood: 'Telegram попросил подождать', d_queue: 'воспроизведение занимает канал', d_read: 'медленный канал', d_error: 'ошибка чтения: %e', to_text: 'Пока беру текстовые субтитры'});
+    rev_net: 'Связь вернулась - продолжаю с последнего куска', rev_vis: 'Снова на экране - продолжаю с последнего куска', dry: 'Субтитры почти закончились - пауза, пока не наберётся запас', d_flood: 'Telegram попросил подождать', d_queue: 'воспроизведение занимает канал', d_read: 'медленный канал', d_error: 'ошибка чтения: %e', to_text: 'Пока беру текстовые субтитры', catchup: 'Перевод догоняет…'});
   const uiLang = () => { try { return (G.TN && G.TN.lang && G.TN.lang()) || 'he'; } catch (e) { return 'he'; } };
   const tx = (k, o) => String(((TX[uiLang()] || TX.en)[k]) || k).replace(/%(\w)/g, (m, x) => (o && o[x] != null ? o[x] : m));
 
-  const READ_STUCK = 20000, DRY_LEAD = 1.5;     // 9.4.5: under this lead while playing -> hold again (countdown)                       // 9.4.5: no sound bytes for this long -> the watchdog acts
-  const KMIN = 1, KMAX = 6, K0 = 4, FIRST = 25, UNIT = 135, LIVE_UNIT = 20, OVERLAP = 1.5, HORIZON = 1200;
+  const READ_STUCK = 20000;                       // 9.4.5: no sound bytes for this long -> the watchdog acts
+  // 9.4.8: ONE hold before playback. After it the engine never asks for a pause again: under CATCH_LEAD while playing it
+  // says "catching up" (a chip), switches to the fast tier and puts the chunk at the playhead first. Only a seek into an
+  // unprocessed stretch holds again, once, for that point's first chunk (SEEK_MS at most).
+  const CATCH_LEAD = 8, CATCH_OFF = 30, SAFETY = 1.3, SEEK_MS = 30000;
+  // 9.4.8: up to 3 units in flight (read N+1 while transcribing N while translating N-1), a short first chunk for a
+  // fast start, then 2.5-minute chunks; 2 s overlap on both sides (the cue midpoint decides the owner: no duplicates)
+  const KMIN = 1, KMAX = 3, K0 = 3, FIRST = 30, UNIT = 150, LIVE_UNIT = 20, OVERLAP = 2, HORIZON = 1200;
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
 
@@ -162,7 +168,7 @@
         k429: 0, kRaise: D.now(), t0: D.now(), p0: 0, ready: false, phase: 'preroll', err: null, msg: '', recover: [], miss: 0,
         srcLang: lang.src === 'auto' ? '' : lang.src, model: '', provider: '', libLines: 0, allLines: 0, unitMs: [], prod: [],
         lastDone: D.now(), lastP: 0, lastTick: D.now(), tier: 'draft', backLive: false, idleBusy: false, offline: false, free: 0,
-        noEar: false, stopFns: []};
+        noEar: false, stopFns: [], spd: []};
       run = r;
       await loadStats();
       const A = D.ai();
@@ -195,6 +201,9 @@
       }
       if (r.stopped) return snapshot();
       // the source
+      // 9.4.8: the add-on gave subtitles in another language (Stremio stream.subtitles): translate that text first -
+      // seconds instead of hearing the sound; the sound stays the fallback when the text gives nothing
+      if (!r.text && ctx.preferText && typeof ctx.textFallback === 'function') { await textInstead(r); if (r.stopped) return snapshot(); }
       if (!r.text) {
         // 9.4.5: an embed with no readable sound (Dailymotion...) tries the text path before it says 'embed'
         if (r.kind === 'embed' && !ctx.ytUrl && !(await textInstead(r))) { if (r.stopped) return snapshot(); return fail(r, 'embed'); }
@@ -346,6 +355,15 @@
       const span = Math.max(5, Math.min(20, (now - r.t0) / 1000));
       return s / span;
     }
+    // 9.4.8: the throughput the hold plans with: the 20 s rate, never above what the slowest recent unit alone would
+    // give at the concurrency in use, divided by the 1.3 safety margin
+    function rate(r) {
+      const R = r20(r);
+      const last = r.prod.slice(-3), ms = r.unitMs.slice(-3);
+      let worst = Infinity;
+      for (let i = 0; i < Math.min(last.length, ms.length); i++) worst = Math.min(worst, (last[last.length - 1 - i].sec / Math.max(0.2, ms[ms.length - 1 - i] / 1000)) * Math.max(1, Math.min(r.K, KMAX)));
+      return Math.min(R, worst) / SAFETY;
+    }
 
     // ---------------------------------------------------------- the scheduler tick (4 Hz; also the watchdog)
     function tick(r) {
@@ -363,22 +381,47 @@
       guardian(r, p, lead);
       schedule(r, p, lead);
       if (!r.ready) prerollCheck(r, p, lead);
-      // 9.4.5: the buffer ran dry while playing -> back to the hold (the player pauses with the countdown) instead of
-      // a picture without subtitles; at most once per 30 s, never for live / text / a broken source
-      else if (!r.live && !r.text && r.reader && r.phase !== 'error' && !r.noEar && !r.err && r.unitMs.length && r.ctx.rehold !== false
-        && playing(r) && lead < DRY_LEAD && (!r.duration || p < r.duration - 5) && now - (r.dryAt || 0) > 30000) {
-        r.dryAt = now; r.ready = false; r.dry = true; r.phase = 'preroll'; r.t0 = now; r.p0 = p; r.readyWhy = '';
-        log(r, 'lead', 'hold', tx('dry'));
-        emitState(r, true);
+      else {
+        // 9.4.8: no re-hold. The lead ran low while playing -> "catching up" (the video plays on), the playhead first
+        catchUp(r, p, lead);
+        if (r.phase !== 'error') r.phase = r.idleBusy ? 'refining' : 'on';
       }
-      else if (r.phase !== 'error') r.phase = r.idleBusy ? 'refining' : 'on';
       emitState(r);
-      if (r.ready && !playing(r) && !r.live) idle(r, p);
+      // idle time: paused, or playing with a wide lead (the refine pass replaces lines in place, never near the playhead)
+      if (r.ready && !r.live && (!playing(r) || (lead > 240 && !r.catchup))) idle(r, p);
     }
     function onSeek(r, p) {
       if (!r.ready) r.p0 = p;                          // the pre-roll measures its window from the new position
-      // units far from the new position are cancelled (their AbortControllers); done work stays
-      for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || u.a > p + HORIZON)) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+      // units away from the new position are cancelled (their AbortControllers); done work stays
+      for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || u.a > p + 2 * UNIT)) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+      // 9.4.8: a seek into a stretch with nothing ready: one short hold for that point's first chunk only
+      if (r.ready && !r.live && !r.text && r.reader && r.phase !== 'error' && !r.noEar && !r.err && r.ctx.rehold !== false
+        && coveredTo(r, p) - p < 3 && (!r.duration || p < r.duration - 10)) {
+        r.ready = false; r.dry = true; r.seekHold = true; r.catchup = false; r.phase = 'preroll'; r.t0 = D.now(); r.p0 = p; r.readyWhy = '';
+        r.holds = (r.holds || 0) + 1;
+        emitState(r, true);
+      }
+    }
+    // 9.4.8: the lead is low while playing: never a pause. A chip says so, the fast tier (combined hear+translate),
+    // units the playhead already passed are dropped, and when nothing covers the playhead the farthest unit in flight
+    // makes room so the next tick plans the chunk AT the playhead.
+    function catchUp(r, p, lead) {
+      if (r.live || r.text || !r.reader || r.phase === 'error') { r.catchup = false; return; }
+      const end = r.duration && p >= r.duration - 5;
+      if (!r.catchup && playing(r) && !end && lead < CATCH_LEAD && r.units.some((u) => !u.cached)) {
+        r.catchup = true; r.tier = 'fast'; r.msg = tx('catchup');
+        log(r, 'lead', 'catchup', r.msg);
+        emitState(r, true);
+      } else if (r.catchup && (lead >= CATCH_OFF || end)) {
+        r.catchup = false; if (r.msg === tx('catchup')) r.msg = '';
+        emitState(r, true);
+      }
+      if (!r.catchup) return;
+      for (const u of r.units) if (u.st === 'run' && u.b < p - 1) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+      if (!busyAt(r, p)) {
+        const far = r.units.filter((u) => u.st === 'run' && u.a > p + 1).sort((a, b) => b.a - a.a)[0];
+        if (far && r.inflight >= r.K) { try { far.ctl.abort(); } catch (e) { /* gone */ } }
+      }
     }
     function schedule(r, p, lead) {
       // 9.4.2: a temporary 'every Gemini model parked' (quota_all) clears itself after the park; only a missing
@@ -392,8 +435,10 @@
       while (r.inflight < slots) {
         const a = nextGap(r, Math.max(0, r.live ? Math.max(p, (r.liveFrom || p)) : p), end);
         if (a < 0 || a >= end - 0.5) break;
-        const first = !r.units.some((u) => !u.cached);
-        const len = r.live ? LIVE_UNIT : first ? FIRST : UNIT;
+        // 9.4.8: chunk length grows with the distance from the playhead: 30 s at the playhead (a fast first cue, also
+        // after a seek / while catching up), 60 s next, then 120, then 150 - every chunk is due when the viewer gets there
+        const ahead = a - p;
+        const len = r.live ? LIVE_UNIT : ahead < 1 ? FIRST : ahead < 60 ? 60 : ahead < 200 ? 120 : UNIT;
         const u = {a, b: Math.min(end, a + len), st: 'run', tries: 0, ctl: new AbortController(), t0: D.now()};
         if (u.b - u.a < 1) break;
         r.units.push(u);
@@ -406,13 +451,16 @@
       const ms = D.now() - u.t0;
       r.unitMs.push(ms); if (r.unitMs.length > 30) r.unitMs.shift();
       r.prod.push({t: D.now(), sec: u.b - u.a});
+      r.spd.push(ms / Math.max(1, u.b - u.a)); if (r.spd.length > 12) r.spd.shift();   // 9.4.8: wall ms per media s, one unit
       r.lastDone = D.now();
       r.failRow = 0; r.stuckN = 0;
       if (/^stuck_/.test((r.err && r.err.code) || '')) r.err = null;
       if (r.stallMsg && r.msg === r.stallMsg) { r.msg = ''; r.stallMsg = ''; }
       if (r.err && r.phase !== 'error') r.err = null;
       const pct = pctOf(r);
-      emit('progress', {pct, a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: 'done', text: tx('tr', {a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60)})});
+      const head = r.units.filter((x) => x.st === 'run' && x !== u).sort((x, y) => x.a - y.a)[0];   // 9.4.8: name the next unit the viewer waits for
+      const ha = head ? head.a : u.a, hb = head ? head.b : u.b;
+      emit('progress', {pct, a: Math.floor(ha / 60), b: Math.ceil(hb / 60), code: 'done', text: tx(head ? (r.text ? 'tr' : 'asr') : 'tr', {a: Math.floor(ha / 60), b: Math.ceil(hb / 60)})});
       const C = D.cache();
       if (C && r.ctx.titleId && !r.live) { try { C.addRange(r.ctx.titleId, r.lang.dst, u.a, u.b); } catch (e) { /* storage */ } }
     }
@@ -453,9 +501,18 @@
       r.K = Math.max(KMIN, Math.floor(r.K / 2)); r.k429 = D.now(); r.kRaise = D.now();
       log(r, 'quota', 'k=' + r.K, tx('quota'));
     }
+    // 9.4.8: "translated X%" = translated media seconds ahead of the playhead over the lead the hold requires (100 =
+    // playback can start); after the hold, the share of the horizon ahead that is ready
     function pctOf(r) {
-      const a = r.p0, b = r.live ? r.p0 + liveTarget(r) : Math.min(r.p0 + HORIZON, r.duration || r.p0 + HORIZON);
-      return Math.max(0, Math.min(100, Math.round(((coveredTo(r, a) - a) / Math.max(1, b - a)) * 100)));
+      const a = r.ready ? r.lastP : r.p0;
+      const need = r.live ? liveTarget(r) : r.ready ? Math.max(1, Math.min(HORIZON, (r.duration || a + HORIZON) - a)) : requiredLead(r, a);
+      const pc = Math.max(0, Math.min(100, Math.floor(((coveredTo(r, a) - a) / Math.max(1, need)) * 100)));
+      if (r.ready || r.live) return pc;
+      // during a hold the figure only grows (a new throughput measure may raise the target), 100 = the hold ends
+      const key = r.t0;
+      if (r.pctKey !== key) { r.pctKey = key; r.pctShow = 0; }
+      r.pctShow = Math.max(r.pctShow, Math.min(99, pc));
+      return r.pctShow;
     }
     // T: the time-shift behind the live edge, from the measured production latency (8-15 s)
     const liveTarget = (r) => (r.backLive ? 0 : Math.max(8, Math.min(15, unitP95(r) + 3)));
@@ -473,20 +530,11 @@
       else if (r.cached && C && r.cached.cues && r.cached.cues.length && C.covered(r.cached, r.p0, Math.min(target, r.p0 + 120)) >= 0.98) why = 'cache';
       else if (coveredTo(r, r.p0) >= target - 0.5) why = 'covered';
       else if (r.live) { if (lead >= liveTarget(r)) why = 'live'; }
-      else {
-        const rate = 1, pu = unitP95(r);
-        const L = lead, need = Math.max(45, rate * (pu + 15));
-        const ahead = p + L, span = 2 * pu * rate;
-        const flying = busyAt(r, ahead) && busyAt(r, Math.min(target, ahead + span));
-        const R = r20(r);
-        if (L >= need && flying && R >= 1.25 * rate) why = 'lead';
-        // 9.4.5: slower than real time: enough lead that the rest of the horizon never runs dry at rate R
-        else if (r.unitMs.length && R > 0 && L >= Math.max(need, needLead(r, p, R))) why = 'lead';
-      }
-      if (!why && elapsed >= maxMs) why = 'cap';
+      else if (r.unitMs.length && coveredTo(r, r.p0) - r.p0 >= requiredLead(r, r.p0) - 0.5 && lateBy(r, r.p0) <= 0) why = r.seekHold ? 'seek' : 'lead';
+      if (!why && elapsed >= (r.seekHold ? Math.min(maxMs, SEEK_MS) : maxMs)) why = 'cap';
       if (!why && (r.noEar && !r.text)) why = 'noear';
       if (why) {
-        r.ready = true; r.readyWhy = why; r.phase = 'on'; r.dry = false; r.w.show();
+        r.ready = true; r.readyWhy = why; r.phase = 'on'; r.dry = false; r.seekHold = false; r.w.show();
         emitState(r, true);
       }
     }
@@ -494,22 +542,48 @@
     // 9.4.5: the lead that keeps playback continuous at production rate R (media s per wall s) over what is left of
     // the horizon: while playing the lead changes by (R - 1) per second, so L >= span * (1 - R) (+ one unit of slack)
     function needLead(r, p, R) {
-      const span = Math.max(0, (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON) - p);
+      const span = Math.max(0, (r.duration ? r.duration : p + HORIZON) - p);
       return R >= 1 ? 0 : span * (1 - R) + unitP95(r);
+    }
+    // 9.4.8: the units in flight must each be done before the playhead reaches them (playing from now at 1x): their
+    // finish is estimated from the measured wall time per media second (slowest recent, x1.3). -> the seconds the
+    // hold still needs for that (<= 0: on time)
+    function lateBy(r, p) {
+      if (r.seekHold || !r.spd.length) return 0;
+      const msPerSec = Math.max.apply(null, r.spd.slice(-4)) * SAFETY, now = D.now();
+      let late = 0;
+      for (const u of r.units) {
+        if (u.st !== 'run' || u.b <= p + 0.5 || u.a > p + 400) continue;
+        const fin = (u.t0 || now) + (u.b - u.a) * msPerSec;
+        late = Math.max(late, (fin - now) / 1000 - Math.max(0, u.a - p));
+      }
+      return late;
+    }
+    // 9.4.8: the lead (media s ahead of p) the ONE hold waits for: the first chunk when the pipeline runs faster than
+    // real time; else the lead that never empties until the end at the measured throughput (1.3x margin, slowest
+    // recent unit). A seek hold waits for that point's first chunk only. The player's cap bounds the wait.
+    function requiredLead(r, p) {
+      const left = r.duration ? Math.max(1, r.duration - p) : HORIZON;
+      const first = Math.min(FIRST, left) - 1;
+      if (r.seekHold || !r.unitMs.length) return Math.max(1, first);
+      const R = rate(r);
+      return Math.max(first, Math.min(left, needLead(r, p, R)));
     }
     // 9.4.5: the real estimate (s) until the hold can end: the lead missing over the production rate; before any unit
     // finished, the learned unit time; never past the cap
     function etaSec(r) {
       if (r.ready) return 0;
       const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000, el = (D.now() - r.t0) / 1000, capLeft = Math.max(0, maxMs / 1000 - el);
-      const pu = unitP95(r), p = r.lastP, L = Math.max(0, r.lead || 0);
+      const pu = unitP95(r), L = Math.max(0, coveredTo(r, r.p0) - r.p0);
       let eta;
-      if (!r.unitMs.length || !r.prod.length) eta = Math.max(1, pu - el);
-      else {
-        const R = Math.max(0.05, r20(r)), need = Math.max(45, pu + 15, needLead(r, p, R));
-        eta = Math.max(0, need - L) / R;
-      }
-      return Math.max(0, Math.ceil(Math.min(eta, capLeft)));
+      if (!r.unitMs.length || !r.prod.length) eta = Math.max(1, Math.min(pu, FIRST) * 0.6 - el);
+      else eta = Math.max(Math.max(0, requiredLead(r, r.p0) - L) / Math.max(0.05, rate(r) * SAFETY), lateBy(r, r.p0));
+      eta = Math.max(0, Math.ceil(Math.min(eta, capLeft)));
+      // 9.4.8: a countdown that counts down: a higher new estimate is shown only once the shown one ran out
+      if (r.etaKey !== r.t0) { r.etaKey = r.t0; r.etaShow = eta; r.etaAt = D.now(); return eta; }
+      const shown = Math.max(0, r.etaShow - (D.now() - r.etaAt) / 1000);
+      if (eta <= shown || shown < 1) { r.etaShow = eta; r.etaAt = D.now(); return eta; }
+      return Math.ceil(shown);
     }
     // ---------------------------------------------------------- one unit: hear -> library -> draft (hedged) -> write
     async function work(r, u, lead) {
@@ -517,7 +591,9 @@
       const signal = linked(r.ctl.signal, u.ctl.signal);
       let lines;
       const p = clock(r);
-      emit('progress', {pct: pctOf(r), a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: r.text ? 'tr' : 'asr',
+      // 9.4.8: the status line names the EARLIEST unit in flight (the one the viewer waits for), not the newest
+      const head = r.units.filter((x) => x.st === 'run').sort((x, y) => x.a - y.a)[0] || u;
+      if (head === u) emit('progress', {pct: pctOf(r), a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60), code: r.text ? 'tr' : 'asr',
         text: tx(r.text ? 'tr' : 'asr', {a: Math.floor(u.a / 60), b: Math.ceil(u.b / 60)})});
       let combinedDone = false, producer = '';
       if (r.text) {
@@ -533,7 +609,9 @@
           return;                                            // nothing in that stretch (silence / end)
         }
         const keys = A.keys();
-        const combined = !keys.claude;                       // C5: Gemini-only keys -> hear + translate in one call
+        // C5: Gemini-only keys -> hear + translate in one call. 9.4.8: also the fast tier (the hold, catching up,
+        // preset Fast): one round trip instead of two; Claude refines these lines later in idle time, in place
+        const combined = !keys.claude || !r.ready || r.catchup || r.tier === 'fast' || r.ctx.quality === 'fast';
         const asr = await A.asr(audio, {combined, lang: r.lang.dst, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
           after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
         if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
@@ -692,6 +770,12 @@
       const now = D.now();
       // AIMD: +1 per 20 s without a 429
       if (now - r.kRaise >= 20000 && now - r.k429 >= 20000 && r.K < KMAX) { r.K++; r.kRaise = now; }
+      // Q: quota came back -> level-0 lines are upgraded (every 30 s; 9.4.8: also during a seek hold)
+      if (r.free && now - (r.upAt || 0) > 30000) {
+        r.upAt = now;
+        const A = D.ai();
+        if (A && A.route && A.route('draft').length) upgradeFree(r, p);
+      }
       if (!r.ready || r.live) return;
       // production falling (lead shrinking under the safe line): more concurrency and the fast tier; back when safe
       const safe = Math.max(45, unitP95(r) + 15);
@@ -706,12 +790,6 @@
         r.units = r.units.filter((u) => u.st === 'done');
         r.K = K0;
         log(r, 'stall', 'restart', tx('restart'));
-      }
-      // Q: quota came back -> level-0 lines are upgraded (every 30 s)
-      if (r.free && now - (r.upAt || 0) > 30000) {
-        r.upAt = now;
-        const A = D.ai();
-        if (A && A.route && A.route('draft').length) upgradeFree(r, p);
       }
     }
     async function upgradeFree(r, p) {
@@ -790,7 +868,7 @@
       const r = run;
       if (!r) return {phase: 'off', ready: true, err: null};
       const levels = Array.from(r.cues.values()).filter((c) => { const p = r.lastP; return c.s >= p - 5 && c.s <= p + 60; }).map((c) => c.q || 0);
-      return {phase: r.phase, ready: r.ready, pct: pctOf(r), eta: etaSec(r), dry: !!r.dry,
+      return {phase: r.phase, ready: r.ready, pct: pctOf(r), eta: etaSec(r), dry: !!r.dry, catchup: !!r.catchup, holds: r.holds || 0,
         lead: Math.max(0, Math.round((r.lead || 0) * 10) / 10), level: levels.length ? Math.min.apply(null, levels) : 0,
         model: r.model, provider: r.provider, libShare: r.allLines ? Math.round((r.libLines / r.allLines) * 100) : 0,
         k: r.K, kind: r.kind, src: r.srcLang || r.lang.src, dst: r.lang.dst, srcLang: r.srcLang, live: r.live,
@@ -800,7 +878,7 @@
     let lastSig = '';
     function emitState(r, force) {
       const s = snapshot();
-      const sig = [s.phase, s.ready, s.pct, Math.round(s.lead), s.level, s.model, s.libShare, s.k, s.eta, s.err && s.err.code, s.recover.length, s.miss, s.liveLead].join('|');
+      const sig = [s.phase, s.ready, s.pct, Math.round(s.lead), s.level, s.model, s.libShare, s.k, s.eta, s.err && s.err.code, s.recover.length, s.miss, s.liveLead, s.catchup].join('|');
       if (!force && sig === lastSig) return;
       lastSig = sig;
       emit('state', s);

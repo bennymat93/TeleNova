@@ -86,7 +86,7 @@ function mkEngine(ai, af, extra) {
     ok(v.textTracks[0].mode === 'showing' && v.textTracks[0].cues.length > 0, 'one track, shown, with cues');
     const c0 = v.textTracks[0].cues[0];
     ok(Array.isArray(c0.__tnBase) && c0.__tnBase[0] === c0.startTime, 'cues keep __tnBase (the g/h offset contract)');
-    ok(ai.calls.tr[0].role === 'draft' && ai.calls.tr[0].tags[0] === 'A:m>B:f', 'first unit: hedged draft role with speaker/listener tags');
+    ok(ai.calls.asr > 0 && !ai.calls.tr.some((x) => x.role === 'draft'), 'the hold (fast tier): one combined Gemini hear+translate call per unit, no separate draft call; Claude refines in idle time (9.4.8)');
     // play on; units continue, still no pause
     v.paused = false;
     for (let i = 0; i < 40; i++) { v.currentTime += 0.25; clock.adv(250); E._tick(); await flush(); }
@@ -121,11 +121,12 @@ function mkEngine(ai, af, extra) {
     const lib = {got: [], async lookup(lines, ctx) { return [{i: 0, text: 'מהספרייה', exact: true, level: 3}, {i: 1, text: 'רמז', exact: false, level: 2}]; }, put(e) { this.got.push(...e); }};
     const {E, clock} = mkEngine(ai, af, {lib});
     const v = mkVideo();
-    await E.start({video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't3'});
-    clock.adv(250); E._tick(); await flush();
+    await E.start({video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't3', hold: {maxMs: 1}});
+    // 9.4.8: units during the hold are one combined Gemini call (no hint path); the ones after it translate separately
+    for (let i = 0; i < 4; i++) { clock.adv(250); E._tick(); await flush(); }
     const tr = v.textTracks[0];
     ok(tr.cues.some((c) => c.text === 'מהספרייה'), 'exact library match used directly');
-    ok(ai.calls.tr[0].hints[0] === 'רמז', 'a near match goes to the model as a hint');
+    ok(ai.calls.tr.some((x) => x.hints && x.hints[0] === 'רמז'), 'a near match goes to the model as a hint');
     ok(lib.got.length > 0 && lib.got.every((x) => x.s && x.t && x.src && x.src.length <= 12 && x.dst === 'he' && !('key' in x)), 'new translations go back to the library in the tmlib.js shape {s, t, src, dst} (no keys)');
     ok(E.state().libShare > 0, 'state.libShare reported');
     E.stop();
@@ -137,8 +138,8 @@ function mkEngine(ai, af, extra) {
     const ai = mkAI({free: () => quotaOut});
     const {E, clock} = mkEngine(ai, mkAF());
     const v = mkVideo();
-    await E.start({video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't4'});
-    clock.adv(250); E._tick(); await flush();
+    await E.start({video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't4', hold: {maxMs: 1}});
+    for (let i = 0; i < 4; i++) { clock.adv(250); E._tick(); await flush(); }   // 9.4.8: past the (combined) hold units
     ok(v.textTracks[0].cues.some((c) => /^FREE/.test(c.text)) && E.state().free > 0, 'quota out: subtitles go on at level 0');
     quotaOut = false;
     v.currentTime = 2000;                                          // away from the protected window

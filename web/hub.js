@@ -382,6 +382,19 @@
     const names = new Set(list.map((p) => p.name));
     const wantC = {video: 'video', live: 'live', radio: 'radio'}[cat] || '';   // 7.0.3 M: content filter for providers that declare content (mysrc)
     const jobs = list.map((p) => ({label: p.label || p.name, name: p.name, run: (o) => p.search(o.query, wantC && p.content ? Object.assign({}, o, {content: wantC}) : o)}));
+    // 9.4.8: My sources -> one chip and one group per source the owner added, exactly like a built-in source (one
+    // shared search; each chip shows its own source's rows, count, hidden-broken note)
+    const mi = jobs.findIndex((j) => j.name === 'mysrc');
+    const MS = mi >= 0 ? list.find((p) => p.name === 'mysrc') : null;
+    if (MS && typeof MS.list === 'function' && MS.chipsOf && MS.rowsFor) {
+      let own = [];
+      try { own = MS.chipsOf(MS.list(), wantC); } catch (e) { own = []; }
+      if (own.length) {
+        const run0 = jobs[mi].run;
+        let shared = null;
+        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared = shared || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
+      }
+    }
     for (const [k, fn, mod] of fallbacks) if (!names.has(mod) && TN.providerOn(mod) && (!only || only.includes(mod))) jobs.push({label: TN.t(k), name: mod, run: (o) => fn(o.query)});
     try {                                      // topics: only what this visit already loaded (no new requests)
       const tp = TN.providerOn('topics') && (!only || only.includes('topics')) ? await TN.provider('topics') : null;

@@ -945,7 +945,7 @@
         const R2 = rootEl(), v2 = h2.video, preEl = R2.querySelector('.pl-pre'), aiB = R2.querySelector('.pl-aib');
         ok(aiB && aiB.getAttribute('aria-label') && aiB.querySelector('.pl-lbl'), 'P: the AI button sits in the toolbar with a label');
         ok(await until(() => starts.length === 1 && !preEl.hidden), 'P: the pre-roll card shows and the engine starts');
-        ok(starts[0] && starts[0].hold && starts[0].hold.maxMs === 60000 && starts[0].lang && starts[0].lang.dst && starts[0].kind === 'file' && starts[0].video === v2, 'P: the engine gets the ctx');
+        ok(starts[0] && starts[0].hold && starts[0].hold.maxMs === 90000 && starts[0].lang && starts[0].lang.dst && starts[0].kind === 'file' && starts[0].video === v2, 'P: the engine gets the ctx');
         await sleep(700);
         ok(plays === 0 && v2.paused, 'P: no play() while the pre-roll holds: ' + plays);
         fire('progress', {pct: 40, status: 'Transcribing 0-5', lib: 0.62});

@@ -364,21 +364,21 @@
   TN.i18n.add({
     he: {pl_ai_btn: 'AI', pl_ai_title: 'תרגום AI', pl_ai_onoff: 'תרגום AI פעיל', pl_ai_lang: 'שפה', pl_ai_auto: 'זיהוי אוטומטי', pl_ai_auto_is: 'זוהתה: %s',
       pl_ai_pair: '%s ← %s', pl_ai_search: 'חיפוש שפה', pl_ai_freq: 'נפוצות', pl_ai_all: 'כל השפות', pl_ai_src: 'שפת המקור', pl_ai_dst: 'לתרגם אל',
-      pl_ai_draft: 'טיוטה', pl_ai_refined: 'משופר', pl_ai_pct: '%s% תורגם', pl_ai_model: 'עובד עכשיו: %s', pl_ai_preset: 'רמה',
+      pl_ai_draft: 'טיוטה', pl_ai_refined: 'משופר', pl_ai_pct: '%s% תורגם', pl_ai_catchup: 'תרגום מדביק…', pl_ai_model: 'עובד עכשיו: %s', pl_ai_preset: 'רמה',
       pl_ai_fast: 'מהיר', pl_ai_bal: 'מאוזן', pl_ai_best: 'מיטבי', pl_ai_keys: 'מפתחות API', pl_ai_keys_none: 'הוספת מפתחות נוספים זמינה בהגדרות ← תרגום AI.',
       pl_ai_log: 'יומן תיקונים', pl_ai_log_none: 'הכול תקין', pl_ai_log_empty: 'אין עדיין רישומים', pl_ai_addkey: 'הוספת מפתח', pl_ai_retry: 'נסו שוב', pl_ai_playnow: 'נגן עכשיו', pl_ai_noai: 'בלי AI', pl_ai_prep: 'מכין תרגום AI',
       pl_ai_lib: '%s% מהספרייה', pl_ai_secs: 'מתחיל בעוד %s שנ׳', pl_ai_state_prep: 'מכין', pl_ai_state_on: 'פעיל', pl_ai_state_ref: 'משפר', pl_ai_state_err: 'תקלה',
       pl_ai_state_off: 'כבוי', pl_ai_on_now: 'תרגום AI הופעל', pl_ai_off_now: 'תרגום AI כובה', pl_ai_from: 'ממשיך מהמיקום הנוכחי'},
     en: {pl_ai_btn: 'AI', pl_ai_title: 'AI translation', pl_ai_onoff: 'AI translation on', pl_ai_lang: 'Language', pl_ai_auto: 'Auto-detect', pl_ai_auto_is: 'Detected: %s',
       pl_ai_pair: '%s → %s', pl_ai_search: 'Search languages', pl_ai_freq: 'Frequent', pl_ai_all: 'All languages', pl_ai_src: 'Source language', pl_ai_dst: 'Translate to',
-      pl_ai_draft: 'Draft', pl_ai_refined: 'Refined', pl_ai_pct: '%s% translated', pl_ai_model: 'Working now: %s', pl_ai_preset: 'Level',
+      pl_ai_draft: 'Draft', pl_ai_refined: 'Refined', pl_ai_pct: '%s% translated', pl_ai_catchup: 'Translation catching up…', pl_ai_model: 'Working now: %s', pl_ai_preset: 'Level',
       pl_ai_fast: 'Fast', pl_ai_bal: 'Balanced', pl_ai_best: 'Best', pl_ai_keys: 'API keys', pl_ai_keys_none: 'Extra keys can be added in Settings → AI translation.',
       pl_ai_log: 'Recovery log', pl_ai_log_none: 'All good', pl_ai_log_empty: 'Nothing logged yet', pl_ai_addkey: 'Add a key', pl_ai_retry: 'Try again', pl_ai_playnow: 'Play now', pl_ai_noai: 'Without AI', pl_ai_prep: 'Preparing AI translation',
       pl_ai_lib: '%s% from the library', pl_ai_secs: 'Starts in %s s', pl_ai_state_prep: 'Preparing', pl_ai_state_on: 'On', pl_ai_state_ref: 'Refining', pl_ai_state_err: 'Problem',
       pl_ai_state_off: 'Off', pl_ai_on_now: 'AI translation on', pl_ai_off_now: 'AI translation off', pl_ai_from: 'Continuing from the current position'},
     ru: {pl_ai_btn: 'ИИ', pl_ai_title: 'Перевод ИИ', pl_ai_onoff: 'Перевод ИИ включён', pl_ai_lang: 'Язык', pl_ai_auto: 'Автоопределение', pl_ai_auto_is: 'Определён: %s',
       pl_ai_pair: '%s → %s', pl_ai_search: 'Поиск языка', pl_ai_freq: 'Частые', pl_ai_all: 'Все языки', pl_ai_src: 'Язык оригинала', pl_ai_dst: 'Переводить на',
-      pl_ai_draft: 'Черновик', pl_ai_refined: 'Улучшен', pl_ai_pct: 'Переведено %s%', pl_ai_model: 'Сейчас работает: %s', pl_ai_preset: 'Уровень',
+      pl_ai_draft: 'Черновик', pl_ai_refined: 'Улучшен', pl_ai_pct: 'Переведено %s%', pl_ai_catchup: 'Перевод догоняет…', pl_ai_model: 'Сейчас работает: %s', pl_ai_preset: 'Уровень',
       pl_ai_fast: 'Быстро', pl_ai_bal: 'Баланс', pl_ai_best: 'Лучше всего', pl_ai_keys: 'Ключи API', pl_ai_keys_none: 'Дополнительные ключи можно добавить в Настройки → Перевод ИИ.',
       pl_ai_log: 'Журнал восстановлений', pl_ai_log_none: 'Всё в порядке', pl_ai_log_empty: 'Записей пока нет', pl_ai_addkey: 'Добавить ключ', pl_ai_retry: 'Повторить', pl_ai_playnow: 'Смотреть сейчас', pl_ai_noai: 'Без ИИ', pl_ai_prep: 'Готовлю перевод ИИ',
       pl_ai_lib: '%s% из библиотеки', pl_ai_secs: 'Старт через %s с', pl_ai_state_prep: 'Готовлю', pl_ai_state_on: 'Включён', pl_ai_state_ref: 'Улучшаю', pl_ai_state_err: 'Сбой',
@@ -557,8 +557,26 @@
   }
 
   // ------------------------------------------------------------ open
+  // 9.4.8: a Jellyfin / Emby / Plex link comes back from history / resume without its key (it is never stored): the
+  // key is added here, at play time, from My sources' sealed token store (by the row's msrc, else by the server address)
+  async function msKey(o) {
+    const u = String(o.url || '');
+    if (!/\/(Videos|Audio)\/[^/?#]+\/stream|\/library\/parts\//i.test(u) || /[?&](api_key|X-Plex-Token)=/i.test(u)) return o;
+    try {
+      const M = TN.provider ? await TN.provider('mysrc') : null;
+      if (!M || typeof M.playUrl !== 'function') return o;
+      let ms = o.msrc && o.msrc.sid ? o.msrc : null;
+      if (!ms && typeof M.list === 'function') {
+        const low = u.toLowerCase();
+        const src = ((await M.list()) || []).find((x) => x && /^(jellyfin|emby|plex)$/.test(x.type) && x.url && low.indexOf(String(x.url).replace(/\/+$/, '').toLowerCase() + '/') === 0);
+        if (src) ms = {sid: src.id, t: src.type === 'plex' ? 'plex' : 'emby'};
+      }
+      return ms ? Object.assign({}, o, {url: M.playUrl({url: u, msrc: ms})}) : o;
+    } catch (e) { return o; }
+  }
   async function open(o) {
     o = o || {};
+    if (o.url && /\/(Videos|Audio)\/[^/?#]+\/stream|\/library\/parts\//i.test(String(o.url))) o = await msKey(o);   // (no await otherwise)
     const reuse = end(true);
     perfId = typeof o.perf === 'string' ? o.perf : '';
     perfMark('module');
@@ -2752,7 +2770,7 @@
     // (window.TNAiResolve, airesolve.js). Both are optional: without them the 6.7 path (aiNow) works as before.
     // Consumed: TNSubEngine.start(ctx) / stop() / state() / on('state'|'progress'|'recover'|'cue', fn) -> off fn;
     //           TNAiKeys.mountUi(el, {t, lang}) (or .ui(el)) and .count(); TNLib is used by the engine, not here.
-    const PRE_MS = 60000;   // 9.4.5: a cap only - the hold ends when the engine has enough lead (its real estimate counts down)
+    const PRE_MS = 90000;   // 9.4.8: ONE hold (was 60 s + re-holds)   // 9.4.5: a cap only - the hold ends when the engine has enough lead (its real estimate counts down)
     const ENG = () => { const E = G.TNSubEngine; return E && typeof E.start === 'function' ? E : null; };
     const AIR = () => G.TNAiResolve || null;
     const AI_LANGS = ['he', 'en', 'ru', 'ar', 'es', 'fr', 'de', 'it', 'pt', 'tr', 'uk', 'pl', 'nl', 'el', 'sv', 'no', 'da', 'fi', 'cs', 'hu', 'ro', 'bg', 'sr', 'hr',
@@ -2801,7 +2819,7 @@
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
-        quality: aiPreset(), hold: {maxMs: PRE_MS}, textFallback: aiTextCues, playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
+        quality: aiPreset(), hold: {maxMs: PRE_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
     }
     // 8.0.1 (4ב5): the text path for the engine when the sound cannot be read (Real-Debrid without CORS, AC-3):
     // cues of a track already on the video (found / embedded subtitles), else the subtitles that came with it
@@ -2830,6 +2848,7 @@
       const list = [].concat(s.extra || [], s.lastPick && !s.lastPick.ai ? [s.lastPick] : []);
       for (let i = 0; i < list.length; i++) {
         const x = list[i] || {};
+        if (x.lang && dst && normL(x.lang) === dst) continue;          // 9.4.8: never a subtitle already in the target language as the source
         try {
           const txt = x.vtt || (typeof x.fetchVtt === 'function' ? await x.fetchVtt() : '');
           const cues = vttCues(txt);
@@ -2877,7 +2896,8 @@
         if (x.ready != null) pg.ready = !!(x.ready && x.phase !== 'preroll');   // 9.4.5: false again on a re-hold
         s.aiProg = Object.assign({}, s.aiProg || {}, pg);
         if (s.pre) s.pre.update(s.aiProg);
-        if (x.dry && !x.ready) dryHold();
+        if (x.dry && !x.ready) dryHold();               // 9.4.8: the engine asks this only after a seek into an unprocessed stretch
+        if (x.catchup != null) { if (x.catchup && !s.aiCatch) flash(t('pl_ai_catchup')); s.aiCatch = !!x.catchup; aiB.classList.toggle('pl-ai-catch', !!x.catchup); }
         prePaint();
         paintAiB();
         if (s.panelKind === 'ai' && was !== s.aiEng.phase) redraw(); else aiPanelPaint();

@@ -1071,6 +1071,7 @@ def router(p):
         'mysrc_check': lambda: _mysrc().route('mysrc_check', p),
         'mysrc_move': lambda: _mysrc().route('mysrc_move', p),
         'mysrc_toggle': lambda: _mysrc().route('mysrc_toggle', p),
+        'mysrc_open': lambda: _mysrc().route('mysrc_open', p),                    # 9.4.8: browse one source
         'hub_search': lambda: hub_search(p.get('q', ''), p.get('s'), p.get('e'), p.get('x', ''), p.get('c', '')),
         'ac': lambda: _sh().suggest(HANDLE, p.get('q', '')),             # 4.0.7: the keyboard's suggestion panel
         'ac_pick': lambda: _sh().pick(p.get('q', '')),

@@ -816,12 +816,54 @@
     out.hidden = {n: dead.length, why: dead.length ? {failed: dead.length} : {}};
     return out;
   }
+  // 9.4.8: one registry of where each source type shows up (Kodi mysources.py SURFACES is the same table): 'search' =
+  // answered by this provider's search (own chip); tg / radio are answered by the Telegram / radio searches. A type not
+  // listed - any type added later - gets SELF_SURFACES: it joins every search, every title's links and its own chip.
+  const SURFACES = {stremio: ['links', 'search'], m3u: ['live', 'search'], xtream: ['live', 'search'], xmltv: ['epg'],
+    tg: ['tg', 'links'], radio: ['radio'], jellyfin: ['remote', 'links', 'search'], emby: ['remote', 'links', 'search'], plex: ['remote', 'links', 'search']};
+  const SELF_SURFACES = ['index', 'links', 'search'];
+  const surfacesOf = (type) => (SURFACES[type] || SELF_SURFACES).slice();
+  // 9.4.8: the sources a search will ask, by the chip they get (one chip per source, like every built-in source)
+  const chipsOf = (list, content) => (list || []).filter((s) => s && s.on !== false && surfacesOf(s.type).indexOf('search') >= 0 && contentMatches(s.content, content))
+    .map((s) => ({id: s.id, name: str(s.name || hostOf(s.url) || s.type), type: s.type}));
+  // rows of one search -> the rows of one source (by its name); the dead ones keep riding along as .dead / .hidden
+  // 9.4.8: media-server rows carry no key - only {sid, item / part}; playUrl() adds the key at play time and the
+  // app's storage scrubs it (app.js put) so it never reaches history, resume, sync or the error log
+  function serverRow(s, x) {
+    const base = str(s.url).replace(/\/+$/, ''), audio = str(x.Type) === 'Audio';
+    let title = str(x.Name);
+    if (x.Type === 'Episode' && x.SeriesName) title = str(x.SeriesName) + ' S' + String(+x.ParentIndexNumber || 0).padStart(2, '0') + 'E' + String(+x.IndexNumber || 0).padStart(2, '0') + ' ' + title;
+    return {title, url: base + (audio ? '/Audio/' : '/Videos/') + x.Id + '/stream?static=true', source: s.name, sid: s.id, kind: audio ? 'radio' : x.Type === 'Movie' ? 'movie' : 'series',
+      msrc: {sid: s.id, t: 'emby', item: str(x.Id)}};
+  }
+  function plexRow(s, m) {
+    const part = m && m.Media && m.Media[0] && m.Media[0].Part && m.Media[0].Part[0];
+    if (!part || !part.key) return null;
+    const base = str(s.url).replace(/\/+$/, '');
+    const title = m.type === 'episode' ? str(m.grandparentTitle) + ' S' + String(+m.parentIndex || 0).padStart(2, '0') + 'E' + String(+m.index || 0).padStart(2, '0') + ' ' + str(m.title) : str(m.title);
+    return {title, url: base + str(part.key), source: s.name, sid: s.id, kind: m.type === 'movie' ? 'movie' : 'series', msrc: {sid: s.id, t: 'plex', item: str(part.key)}};
+  }
+  const keyedUrl = (url, t, token) => (token ? url + (url.indexOf('?') >= 0 ? '&' : '?') + (t === 'plex' ? 'X-Plex-Token=' : 'api_key=') + encodeURIComponent(token) : url);
+  function playUrl(x) {
+    const tok = x && x.msrc ? (getTokens()[x.msrc.sid] || {}).token : '';
+    return keyedUrl(str(x && x.url).replace(/[?&](api_key|X-Plex-Token)=[^&#]*/gi, ''), x && x.msrc && x.msrc.t, tok);
+  }
+  // any stored value -> the same value without a media-server key (app.js put runs every write through it)
+  const scrubKeys = (s) => str(s).replace(/\?(?:api_key|x-plex-token|x-emby-token)=[^&#"'\s]*&?/gi, '?').replace(/&(?:api_key|x-plex-token|x-emby-token)=[^&#"'\s]*/gi, '');
+  function rowsFor(rows, name, id) {
+    const it = (x) => x && (id && x.sid ? x.sid === id : x.source === name);
+    const mine = (rows || []).filter(it);
+    const dead = ((rows && rows.dead) || []).filter(it);
+    mine.dead = dead;
+    mine.hidden = {n: dead.length, why: dead.length ? {failed: dead.length} : {}};
+    return mine;
+  }
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
   const pure = {maskSecrets, hasSecrets, streamRule, playableOf, barNums, WELL_KNOWN, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
-    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead};
+    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   root.TNMySrc = pure;
@@ -1370,9 +1412,10 @@
     const key = q + '|' + (o.content || '') + (o.noStremio ? '|ns' : '');
     const hit = CACHE.get(key);
     if (hit && Date.now() - hit.at < 300000) return hit.rows;
-    const rows = [];
+    const allRows = [];
     const list = getList().filter((s) => s.on && contentMatches(s.content, o.content));
     await Promise.all(list.map(async (s) => {
+      const rows = [];   // 9.4.8: this source's rows, tagged with its id (one chip per source in the search)
       try {
         if (s.type === 'stremio') {
           // 7.1: no saved check is not a reason to skip; the search catalogs' metas become playable rows via /stream
@@ -1396,18 +1439,20 @@
         } else if (s.type === 'jellyfin' || s.type === 'emby') {
           const tok = getTokens()[s.id]; if (!tok || !tok.token) return;
           const j = JSON.parse(await fetchText(s.url.replace(/\/+$/, '') + '/Items?searchTerm=' + encodeURIComponent(q) + '&Recursive=true&Limit=30', {headers: {'X-Emby-Token': tok.token}, signal: o.signal}));
-          (j.Items || []).forEach((x) => rows.push({title: str(x.Name), url: s.url.replace(/\/+$/, '') + '/Videos/' + x.Id + '/stream?static=true', source: s.name, kind: x.Type === 'Movie' ? 'movie' : 'series'}));
+          (j.Items || []).filter((x) => x && x.Id && /^(Movie|Episode|Video|MusicVideo|Audio)$/.test(str(x.Type))).forEach((x) => rows.push(serverRow(s, x)));
         } else if (s.type === 'plex') {
           const tok = getTokens()[s.id]; if (!tok || !tok.token) return;
           const j = JSON.parse(await fetchText(s.url.replace(/\/+$/, '') + '/hubs/search?query=' + encodeURIComponent(q), {headers: {'X-Plex-Token': tok.token, Accept: 'application/json'}, signal: o.signal}));
-          ((j.MediaContainer || {}).Hub || []).forEach((h) => (h.Metadata || []).forEach((m) => rows.push({title: str(m.title), source: s.name, kind: h.type === 'movie' ? 'movie' : 'series', plexKey: m.key})));
+          ((j.MediaContainer || {}).Hub || []).forEach((h) => (h.Metadata || []).forEach((m) => { const r = plexRow(s, m); if (r) rows.push(r); }));
         } else if (!FACADE[s.type] || s.type === 'm3u' || s.type === 'xtream') {
           let idx = await idxGet(s.id);
           if (!idx && s.rows && !FACADE[s.type]) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind}));
           rowsOf(idx, q, o.content, s.name).forEach((x) => rows.push(x));
         }
       } catch (e) { /* one source failing never breaks the search */ }
+      rows.forEach((x) => { x.sid = s.id; allRows.push(x); });
     }));
+    const rows = allRows;
     // the hub draws only items with title + open(): rows with a direct url open in the channel player / radio bar
     rows.forEach((x) => {
       if (!x.url || x.open) return;
@@ -1422,6 +1467,7 @@
   // 7.1: a row plays like every other row: radio in the bar, live in the channel player, films / episodes through
   // the sources player (direct link, fail-over, resume); the channel player only when that module is missing
   async function openRow(x) {
+    if (x.msrc) x = Object.assign({}, x, {url: playUrl(x)});   // 9.4.8: the key joins the link only now, never stored
     if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});
     if (x.kind !== 'live') {
       const S = await Promise.resolve(TN.provider ? TN.provider('sources') : null).catch(() => null);
@@ -1458,6 +1504,41 @@
     })();
     return staleRun;
   }
-  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
+  // ---- 9.4.8: home rows - each enabled source with browsable content gets its own row (Home "My sources" switch)
+  const HOME_CACHE = new Map();
+  async function homeItems(s, o) {
+    o = o || {};
+    const hit = HOME_CACHE.get(s.id);
+    if (hit && Date.now() - hit.at < 600000) return hit.items;
+    const base = str(s.url).replace(/\/+$/, ''), tok = getTokens()[s.id] || {};
+    let items = [];
+    if (s.type === 'jellyfin' || s.type === 'emby') {
+      if (!tok.token) return [];
+      const j = JSON.parse(await fetchText(base + '/Items?Recursive=true&SortBy=DateCreated&SortOrder=Descending&IncludeItemTypes=Movie,Episode&Limit=20', {headers: {'X-Emby-Token': tok.token}, signal: o.signal}));
+      items = (j.Items || []).filter((x) => x && x.Id).map((x) => Object.assign(serverRow(s, x), {img: base + '/Items/' + x.Id + '/Images/Primary?maxWidth=300'}));
+    } else if (s.type === 'plex') {
+      if (!tok.token) return [];
+      const j = JSON.parse(await fetchText(base + '/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=20', {headers: {'X-Plex-Token': tok.token, Accept: 'application/json'}, signal: o.signal}));
+      items = ((j.MediaContainer || {}).Metadata || []).map((m) => plexRow(s, m)).filter(Boolean);
+    } else if (s.type === 'stremio') {
+      const j = JSON.parse(await fetchText(addonBase(s.url) + '/manifest.json', {signal: o.signal}));
+      const cat = (j.catalogs || []).find((c) => c && c.id && !((c.extra || []).some((e) => e && e.isRequired)));
+      if (!cat) return [];
+      const r = JSON.parse(await fetchText(addonBase(s.url) + '/catalog/' + cat.type + '/' + cat.id + '.json', {signal: o.signal}));
+      items = (r.metas || []).slice(0, 20).filter((m) => m && m.id).map((m) => ({title: str(m.name), img: m.poster || '', source: s.name, sid: s.id, kind: cat.type === 'series' ? 'series' : 'movie',
+        open: async () => { const st = JSON.parse(await fetchText(addonBase(s.url) + '/stream/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(m.id) + '.json'));
+          const rr = stremioRows(Object.assign({type: cat.type}, m), st.streams, s.name, 1); if (rr[0]) return openRow(rr[0]); }}));
+    } else if (s.type === 'm3u') {
+      items = parseM3u(await fetchText(s.url, {signal: o.signal})).filter((x) => x.url).slice(0, 20).map((x) => ({title: x.name, url: x.url, kind: x.kind === 'radio' ? 'radio' : 'live', source: s.name, sid: s.id}));
+    } else if (surfacesOf(s.type).indexOf('index') >= 0) {
+      const idx = (await idxGet(s.id)) || (s.rows || []).map((x) => ({n: x.name, u: x.url, k: x.kind}));
+      items = (idx || []).filter((x) => x && x.u && !x.b).slice(0, 20).map((x) => ({title: x.n, url: x.u, kind: x.k, source: s.name, sid: s.id}));
+    }
+    items.forEach((x) => { if (!x.open) x.open = () => openRow(x); });
+    HOME_CACHE.set(s.id, {at: Date.now(), items});
+    return items;
+  }
+  const homeSources = () => getList().filter((s) => s && s.on !== false && (['jellyfin', 'emby', 'plex', 'stremio', 'm3u'].indexOf(s.type) >= 0 || surfacesOf(s.type).indexOf('index') >= 0));
+  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, playUrl, homeItems, homeSources, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
   TN.registerProvider('mysources', {kinds: ['service'], settingsPanel, openAdd});
 })(typeof self !== 'undefined' ? self : globalThis);
