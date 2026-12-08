@@ -670,3 +670,19 @@ Tests in the shared folder (with the unfinished P8+P9 edits): full web run 2 pro
 t_cross701 (looked for the old text of the switchLink guard; updated, passes alone). t_v10 500 checks again after the last CSS.
 Known: at 960x540 the strip covers most of the picture. Not run: G-b, G-c, G-d, G-g, link bench, real TV / phone, real Real-Debrid,
 a switch to a Telegram row. The old interface keeps the tap and gear faults.
+
+## V10 P8+P9: torrent fixes, search cache, next episode ahead, early subtitles (08/12, branch v10, not pushed)
+New flags, all false: `p2p`, `findcache`, `nextready`, `subsearly` (per device: link_v10_<name>).
+D2 not answered: WebTorrent rows stay, are never checked and never "verified" (no flag); the Kodi engine order is unchanged.
+p2p: swarm of a verified row kept (web until the list closes, at most 5 min; Kodi TorrServer 2 min, not Torrest); metadata
+8 s; an unchecked row is checked at the press; no piece in 15 s = the next link; Kodi checks 3 swarms side by side and the
+list waits 2 s for them. Without a flag: engine limits are sent only when they differ (a web 'set' wiped TorrServer's others).
+findcache: a finished search kept 30 min in the page (5 min if a source failed), with "search again". nextready: web - the next
+episode searched and its link prepared, the press plays it; Kodi - searched 5 min before the end. subsearly: subtitle search
+at the press.
+Numbers (simulated, N=5, busy PC, median / worst, off -> on). Checked row, press -> frame 2778 / 3046 -> 1963 / 1986 (target
+1950 / 2100: median missed by 13 ms, worst met). 0 seeds pressed unchecked: 12 s timeout -> 805. Dead 10018 -> 8015 (Kodi
+10049 -> 8042). SLOWER: unchecked healthy press 2034 / 3014 -> 3467 / 3988 (the check comes first; the mock's "off" row does
+not count joining the swarm). Next episode press -> frame (`p9_page.js`, N=3) 1292 / 2014 -> 342 / 380, 0 searches at the
+press; the pre-resolved target 140 / 200 is MISSED.
+Not verified: real swarms, TorrServer / Torrest, real Real-Debrid, inside Kodi, a TV or phone.
