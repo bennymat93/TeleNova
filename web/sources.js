@@ -1393,6 +1393,17 @@
     } catch (e) { /* not kept */ }
     return v;
   }
+  // V10 POOL: files the background sweep (every Telegram source, late bots) finds after the list is complete join the open
+  // list. Rows already there stay the same objects (their tests, the focus)
+  const lateKey = (r) => (r.tg ? 'tg:' + r.tg.chat_id + ':' + r.tg.msg_id : rowKey(r));
+  function addLate(out, id, g, label, rows) {
+    const have = new Set((out.groups[g] || []).map(lateKey));
+    const add = (rows || []).map((r) => norm(r, g, label)).filter((r) => !have.has(lateKey(r)));
+    if (!add.length) return false;
+    out.parts[id] = {g, rows: ((out.parts[id] && out.parts[id].rows) || []).concat(add)};
+    out.groups = Object.assign({}, out.groups, {[g]: (out.groups[g] || []).concat(add)});
+    return true;
+  }
   // 6.7.1: every source starts at once (the title-only ones before the request is completed); each one has a soft
   // deadline (shown as "still searching", the list does not wait) and a hard one (given up; the rows it already sent
   // through onPartial stay). out.pending = sources still searching, out.slow = past their soft deadline.
@@ -1417,10 +1428,14 @@
         out.parts[id] = {g, rows: (rows || []).map((r) => norm(r, g, label))};
         regroup(); tell();
       };
+      const late = (rows) => {
+        if (!rows || (signal && signal.aborted)) return;
+        if (!finished) put(rows); else if (addLate(out, id, g, label, rows)) tell();
+      };
       const softT = setTimeout(() => { if (!finished) { out.slow.push(label); tell(); } }, dl.soft);
       const p = (async () => {
         try {
-          const rows = (await withTimeout(Promise.resolve().then(() => fn(put)), dl.hard, signal)) || [];
+          const rows = (await withTimeout(Promise.resolve().then(() => fn(put, late)), dl.hard, signal)) || [];
           put(rows);
           // 6.5.1: Telegram MKV / AVI rows listed: the playback engine script loads now, not after the first failure
           if (g === 'tgsearch' && rows.some((r) => /\.(mkv|avi|ts)\b/i.test(String((r && (r.name || r.label || r.title)) || '')))) {
@@ -1450,7 +1465,7 @@
     if (q.id && !q.alts) { q.alts = altCached(q.type, q.id); if (!q.alts) { q.alts = []; altTitles(q.type, q.id).catch(() => []); } }
     q.forms = searchForms(q);
     out.req = q;
-    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial) => p.sources(q, {signal, onPartial}));
+    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate}));
     addons().forEach((b) => start('addons', addonName(b), () => addonRows(b, q, signal)));
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
     if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));

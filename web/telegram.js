@@ -39,10 +39,11 @@
       tgm_bot_note: 'הבוט אמר: %s', tgm_bot_on: 'לשאול תמיד', tgm_bot_off: 'לא לשאול', tgm_bot_forget: 'לשכוח בחירה', tgm_bot_state_on: 'נשאל בכל חיפוש',
       tgm_bot_state_auto: 'אוטומטי', tgm_bot_state_off: 'לא נשאל', tgm_bot_state_none: 'לא נבחר', tgm_bot_stats: 'נשאל %s פעמים, הביא קבצים %s פעמים',
       tgm_bot_add: 'הוספת בוט לפי שם', tgm_bot_add_ph: '@שם_הבוט', tgm_bots_none: 'אין בוטים בחשבון. אפשר למצוא בוטים ב"גילוי ערוצים".',
+      tgm_pool_pool: 'בחיפוש, מהארכיון', tgm_pool_rest: 'נח: לא הביא קבצים', tgm_pool_unused: 'בארכיון, אבל עוד לא כתבתם לו', tgm_pool_unsure: 'לא זוהה כבוט סרטים, לכן לא כותבים לו לבד. אפשר לסמן "לשאול תמיד"', tgm_pool_guard: 'מוגן: לא כותבים לו לבד', tgm_pool_new: 'נוסף לבד', tgm_pool_wake: 'להעיר', tgm_pool_main: 'נקרא בחיפוש, לא בארכיון', tgm_pool_mainbot: 'לא בארכיון: לא כותבים לו לבד', tgm_pool_off: 'כבוי', tgm_pool_sw_off: 'להוציא מהחיפוש', tgm_pool_sw_on: 'להחזיר לחיפוש', tgm_pool_last: 'נשאל %s, קבצים: %s', tgm_pool_never: 'עוד לא נשאל', tgm_pool_err: 'אין גישה או שגיאה', tgm_pool_sum: '%s מקורות בארכיון נמצאים בחיפוש. כל ערוץ, קבוצה או בוט שתעבירו לארכיון נכנס לבד; מה שיוצא מהארכיון, בוט לא נשאל יותר.', tgm_pool_set: 'לשאול לבד בוטים מהארכיון', tgm_pool_set_hint: 'בוט שהשתמשתם בו פעם אחת והעברתם לארכיון נשאל בכל חיפוש, אחד אחד ובקצב איטי. אף פעם לא לוחצים על תשלום, שיתוף מספר או אישור.', tgm_pool_day: 'טלגרם הגביל כתיבה לבוטים. ממשיכים מחר.', 
       tgm_bots_hint: 'בוט בקשות שולח קובץ רק כשכותבים לו את שם הסרט. בוט שסומן "לשאול תמיד" נשאל אוטומטית בכל חיפוש מקורות.',
       tgm_bot_start: 'הפעלת הבוט עם הקוד מהקישור', tgm_bot_videos: 'הקבצים שבצ\'אט עם הבוט',
       tgm_set_quiet: 'מצב שקט', tgm_set_quiet_hint: 'צ\'אט שהאפליקציה כותבת אליו או מצטרפת אליו מושתק (ומה שהצטרפתם אליו עובר לארכיון), ומה שנקרא מסומן כנקרא - כדי שהטלפון לא יצלצל.',
-      tgm_set_bots: 'לשאול בוטים בחיפוש מקורות', tgm_set_bots_hint: 'רק בוטים שסימנתם "לשאול תמיד". כבוי = שום חיפוש לא כותב לאף בוט.',
+      tgm_set_bots: 'לשאול בוטים בחיפוש מקורות', tgm_set_bots_hint: 'בוטים שסימנתם "לשאול תמיד" ובוטים מהארכיון. כבוי = שום חיפוש לא כותב לאף בוט.',
       tgm_set_auto: 'לשאול גם בוטים שכבר שלחו סרטים', tgm_set_auto_hint: 'בוטים שבצ\'אט שלהם כבר יש קובצי וידאו נשאלים גם בלי שסומנו.',
       tgm_set_autojoin: 'להצטרף לערוץ שבוט דורש', tgm_set_autojoin_hint: 'כשבוט מבקש להצטרף לערוץ לפני שהוא שולח קובץ - להצטרף אוטומטית (במצב שקט).',
       tgm_on: 'פועל', tgm_off: 'כבוי', tgm_ai_key: 'מפתח Gemini או Claude', tgm_ai_key_ph: 'הדביקו כאן מפתח Gemini או Claude (sk-ant-…)', tgm_save: 'שמירה', tgm_saved_ok: 'נשמר.',
@@ -70,10 +71,11 @@
       tgm_bot_note: 'The bot said: %s', tgm_bot_on: 'Always ask', tgm_bot_off: 'Never ask', tgm_bot_forget: 'Forget the choice', tgm_bot_state_on: 'Asked by every search',
       tgm_bot_state_auto: 'Automatic', tgm_bot_state_off: 'Never asked', tgm_bot_state_none: 'Not chosen', tgm_bot_stats: 'Asked %s times, brought files %s times',
       tgm_bot_add: 'Add a bot by name', tgm_bot_add_ph: '@bot_name', tgm_bots_none: 'No bots in the account. Bots can be found in "Discover channels".',
+      tgm_pool_pool: 'In the search, from the archive', tgm_pool_rest: 'Resting: brought no files', tgm_pool_unused: 'Archived, but you never wrote to it', tgm_pool_unsure: 'Not recognised as a film bot, so not written to by itself. "Always ask" adds it', tgm_pool_guard: 'Protected: never written to by itself', tgm_pool_new: 'Added by itself', tgm_pool_wake: 'Wake up', tgm_pool_main: 'Searched, not in the archive', tgm_pool_mainbot: 'Not archived: not written to by itself', tgm_pool_off: 'Off', tgm_pool_sw_off: 'Take out of the search', tgm_pool_sw_on: 'Back into the search', tgm_pool_last: 'Asked %s, files: %s', tgm_pool_never: 'Not asked yet', tgm_pool_err: 'no access or an error', tgm_pool_sum: '%s archived sources are in the search. Every channel, group or bot you archive comes in by itself; a bot taken out of the archive is no longer asked.', tgm_pool_set: 'Ask archived bots by themselves', tgm_pool_set_hint: 'A bot you used once and archived is asked by every search, one at a time and slowly. Pay, share-contact and confirm buttons are never pressed.', tgm_pool_day: 'Telegram limited writing to bots. It goes on tomorrow.', 
       tgm_bots_hint: 'A request bot sends a file only when the title is written to it. A bot marked "Always ask" is asked automatically by every source search.',
       tgm_bot_start: 'Start the bot with the code of the link', tgm_bot_videos: 'Files in the chat with the bot',
       tgm_set_quiet: 'Quiet mode', tgm_set_quiet_hint: 'A chat the app writes to or joins is muted (and a joined one is archived), and what was read is marked as read - so the phone does not ring.',
-      tgm_set_bots: 'Ask bots during a source search', tgm_set_bots_hint: 'Only bots you marked "Always ask". Off = no search ever writes to a bot.',
+      tgm_set_bots: 'Ask bots during a source search', tgm_set_bots_hint: 'Bots you marked "Always ask" and archived bots. Off = no search ever writes to a bot.',
       tgm_set_auto: 'Also ask bots that already sent films', tgm_set_auto_hint: 'Bots whose chat already holds video files are asked without being marked.',
       tgm_set_autojoin: 'Join a channel a bot demands', tgm_set_autojoin_hint: 'When a bot asks to join a channel before it sends a file - join automatically (in quiet mode).',
       tgm_on: 'On', tgm_off: 'Off', tgm_ai_key: 'Gemini or Claude key', tgm_ai_key_ph: 'Paste a Gemini or Claude (sk-ant-…) API key here', tgm_save: 'Save', tgm_saved_ok: 'Saved.',
@@ -101,10 +103,11 @@
       tgm_bot_note: 'Бот ответил: %s', tgm_bot_on: 'Спрашивать всегда', tgm_bot_off: 'Не спрашивать', tgm_bot_forget: 'Забыть выбор', tgm_bot_state_on: 'Спрашивается при каждом поиске',
       tgm_bot_state_auto: 'Автоматически', tgm_bot_state_off: 'Не спрашивается', tgm_bot_state_none: 'Не выбран', tgm_bot_stats: 'Запросов: %s, с файлами: %s',
       tgm_bot_add: 'Добавить бота по имени', tgm_bot_add_ph: '@имя_бота', tgm_bots_none: 'В аккаунте нет ботов. Ботов можно найти в «Поиске каналов».',
+      tgm_pool_pool: 'В поиске, из архива', tgm_pool_rest: 'Отдыхает: не присылал файлов', tgm_pool_unused: 'В архиве, но вы ему не писали', tgm_pool_unsure: 'Не распознан как бот с фильмами, сам поиск ему не пишет. «Спрашивать всегда» добавит его', tgm_pool_guard: 'Защищён: сам поиск ему не пишет', tgm_pool_new: 'Добавлен автоматически', tgm_pool_wake: 'Разбудить', tgm_pool_main: 'Есть в поиске, не в архиве', tgm_pool_mainbot: 'Не в архиве: сам поиск ему не пишет', tgm_pool_off: 'Выключен', tgm_pool_sw_off: 'Убрать из поиска', tgm_pool_sw_on: 'Вернуть в поиск', tgm_pool_last: 'Опрошен %s, файлов: %s', tgm_pool_never: 'Ещё не опрошен', tgm_pool_err: 'нет доступа или ошибка', tgm_pool_sum: 'Источников из архива в поиске: %s. Любой канал, группа или бот, перенесённый в архив, попадает сюда сам; бота вне архива поиск больше не спрашивает.', tgm_pool_set: 'Спрашивать ботов из архива автоматически', tgm_pool_set_hint: 'Бот, которым вы пользовались хотя бы раз и который лежит в архиве, опрашивается при каждом поиске: по одному и не спеша. Кнопки оплаты, отправки номера и подтверждения не нажимаются.', tgm_pool_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', 
       tgm_bots_hint: 'Бот-запросник присылает файл, только когда ему пишут название. Бот с отметкой «Спрашивать всегда» опрашивается при каждом поиске источников.',
       tgm_bot_start: 'Запустить бота с кодом из ссылки', tgm_bot_videos: 'Файлы в чате с ботом',
       tgm_set_quiet: 'Тихий режим', tgm_set_quiet_hint: 'Чат, в который приложение пишет или вступает, отключает звук (а новый уходит в архив), прочитанное отмечается прочитанным - телефон не звонит.',
-      tgm_set_bots: 'Спрашивать ботов при поиске источников', tgm_set_bots_hint: 'Только ботов с отметкой «Спрашивать всегда». Выкл. = поиск никогда не пишет ботам.',
+      tgm_set_bots: 'Спрашивать ботов при поиске источников', tgm_set_bots_hint: 'Ботов с отметкой «Спрашивать всегда» и ботов из архива. Выкл. = поиск никогда не пишет ботам.',
       tgm_set_auto: 'Спрашивать и ботов, уже присылавших фильмы', tgm_set_auto_hint: 'Боты, в чате с которыми уже есть видео, опрашиваются без отметки.',
       tgm_set_autojoin: 'Вступать в канал по требованию бота', tgm_set_autojoin_hint: 'Если бот просит вступить в канал, прежде чем прислать файл, - вступать автоматически (в тихом режиме).',
       tgm_on: 'Вкл.', tgm_off: 'Выкл.', tgm_ai_key: 'Ключ Gemini или Claude', tgm_ai_key_ph: 'Вставьте ключ API Gemini или Claude (sk-ant-…)', tgm_save: 'Сохранить', tgm_saved_ok: 'Сохранено.',
@@ -262,7 +265,7 @@
   // every chat of the account links can come from (main list + archive, S.allDialogs), split by kind
   const SRC_KINDS = ['channel', 'group', 'bot'];
   async function srcAll(R) {
-    const ds = await R.S.allDialogs(R.c);
+    const ds = await R.S.allDialogs(R.c, false, R.S.POOL_TTL);
     const list = (ds || []).filter((d) => d.entity && !(d.entity.className === 'User' && d.entity.self) && !d.entity.deleted && SRC_KINDS.includes(kindOf(d.entity)));
     const by = {channel: [], group: [], bot: []};
     for (const d of list) by[kindOf(d.entity)].push(d);
@@ -293,19 +296,35 @@
     ready().then(srcAll).then((by) => { for (const k of SRC_KINDS) btn[k].textContent = KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length; })
       .catch(() => { h.remove(); box.remove(); });           // not logged in: the screen stays as it was
   }
+  // "in the pool, last asked, last result" of one source. b = its row of bots.list (bots only). -> [text, came in by itself]
+  const POOL_NEW = 14 * 864e5;
+  const poolBotText = (b) => ({on: t('tgm_bot_state_on'), auto: t('tgm_bot_state_auto'), archive: t('tgm_pool_pool'), rest: t('tgm_pool_rest'), unused: t('tgm_pool_unused'), unsure: t('tgm_pool_unsure'), guard: t('tgm_pool_guard'),
+    off: t('tgm_pool_off'), '': t(b.archived ? 'tgm_bot_state_none' : 'tgm_pool_mainbot')}[b.state || '']);
+  const when = (ms) => new Date(ms).toLocaleString(TN.lang(), {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'});
+  function poolText(R, d, b) {
+    const e = d.entity, id = R.S.entityId(e), r = (R.S.poolSrc() || {})[id] || [-1, 0, 0, ''], off = R.S.bots.isOff(e.username, id), arch = R.S.inArchive(d);
+    const st = b && b.stats && b.stats.last ? [b.stats.last * 1000, b.stats.got || 0, ''] : [r[1], r[2], r[3]];
+    const parts = [off ? t('tgm_pool_off') : b ? poolBotText(b) : t(arch ? 'tgm_pool_pool' : 'tgm_pool_main')];
+    if (!off) parts.push(st[0] ? t('tgm_pool_last', when(st[0]), st[1]) + (st[2] ? ' (' + t('tgm_pool_err') + ')' : '') : t('tgm_pool_never'));
+    return [parts.join(' · '), arch && !off && r[0] > 0 && Date.now() - r[0] < POOL_NEW];
+  }
   // the full list of one kind: every name, a button that opens it in Telegram, and one that opens it here
   async function sourcesPage(p, ctx) {
     const kind = SRC_KINDS.includes(p.k) ? p.k : 'channel';
     TN.page('telegram', t('tgm_src_head'));
-    let R, by;
+    let R, by, mine = new Map();
     try { R = await ready(); } catch (e) { return needLogin(e); }
     const sk = TN.skeleton(12, 'wide');
-    try { by = await srcAll(R); } catch (e) { if (ctx.current()) { sk.remove(); note('msg', t('tgm_err', errText(e))); } return; }
+    try { mine = new Map((await R.S.bots.list()).map((b) => [b.id, b])); by = await srcAll(R); } catch (e) { if (ctx.current()) { sk.remove(); note('msg', t('tgm_err', errText(e))); } return; }
     if (!ctx.current()) return;
     sk.remove();
     TN.chips(SRC_KINDS.map((k) => [k, KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length]), kind, (k) => TN.go(L({v: 'sources', k})));
     note('hint', t('tgm_src_hint'));
-    const rows = by[kind].slice().sort((a, b) => String(titleOf(a.entity)).localeCompare(String(titleOf(b.entity))));
+    const inPool = (d) => R.S.inArchive(d) && !R.S.bots.isOff(d.entity.username, R.S.entityId(d.entity)) && (kindOf(d.entity) !== 'bot' || ['on', 'archive'].includes((mine.get(String(d.entity.id)) || {}).state));
+    note('hint', t('tgm_pool_sum', SRC_KINDS.reduce((n, k) => n + by[k].filter(inPool).length, 0)));
+    if (R.S.pace.blocked() === 'PEER_FLOOD') note('msg', t('tgm_pool_day'));
+    const isNew = (d) => Number(poolText(R, d, mine.get(String(d.entity.id)))[1]);
+    const rows = by[kind].slice().sort((a, b) => isNew(b) - isNew(a) || String(titleOf(a.entity)).localeCompare(String(titleOf(b.entity))));
     const g = grid(t('tgm_k_' + kind), rows.length);
     const ul = el('div', 'tgm-srclist');
     ul.setAttribute('role', 'list');
@@ -313,16 +332,34 @@
     for (const d of rows) {
       const e = d.entity, id = R.S.entityId(e), row = el('div', '');
       row.setAttribute('role', 'listitem');
-      row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(128,128,128,.25)';
-      const name = el('span', '', titleOf(e));
-      name.dir = 'auto'; name.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      row.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid rgba(128,128,128,.25)';
+      const name = el('span', ''), title = el('b', '', titleOf(e)), info = el('small', 'hint');
+      name.style.cssText = 'flex:1 1 240px;min-width:0';
+      title.dir = 'auto'; title.style.cssText = 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      info.style.cssText = 'display:block;margin:0';
+      name.append(title, info);
+      const b = mine.get(String(e.id));
+      const offB = TN.button('btn ghost', '', () => {
+        const off = R.S.bots.isOff(e.username, id);
+        R.S.bots.mark(e.username || id, off ? null : false, {username: e.username, id, title: titleOf(e)});
+        if (b) b.state = !off ? 'off' : R.S.inArchive(d) && R.S.bots.archiveOn() ? 'archive' : '';
+        paint();
+      });
+      const wake = b && b.state === 'rest' ? TN.button('btn ghost', t('tgm_pool_wake'), () => { R.S.bots.wake(b.username || b.id); b.state = 'archive'; wake.remove(); paint(); offB.focus(); }) : null;
+      const paint = () => {
+        const x = poolText(R, d, b);
+        info.textContent = (x[1] ? '✨ ' + t('tgm_pool_new') + ' · ' : '') + x[0];
+        offB.textContent = t(R.S.bots.isOff(e.username, id) ? 'tgm_pool_sw_on' : 'tgm_pool_sw_off');
+        offB.setAttribute('aria-label', offB.textContent + ': ' + titleOf(e));
+      };
+      paint();
       const un = e.username ? el('span', 'hint', '@' + e.username) : null;
       if (un) un.dir = 'ltr';
       const a = el('a', 'btn', t('tgm_open_tg'));
       a.href = srcTgLink(d); a.target = '_blank'; a.rel = 'noopener';
       a.setAttribute('aria-label', t('tgm_open_tg') + ': ' + titleOf(e));
       const here = TN.button('btn ghost', t('tgm_src_in_app'), () => TN.go(kind === 'bot' ? L({v: 'bot', b: e.username ? '@' + e.username : id}) : L({v: 'chat', c: id})));
-      row.append(name); if (un) row.append(un); row.append(a, here);
+      row.append(name); if (un) row.append(un); row.append(a, here, offB); if (wake) row.append(wake);
       ul.append(row);
     }
     g.append(ul);
@@ -618,7 +655,9 @@
     st.setAttribute('role', 'status');
     try { TN.store.addSearch(p.q); } catch (e) {}
     let rows;
-    try { rows = await R.S.free(p.q, {limit: 60}); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
+    let late = () => {};
+    const onLate = (all) => { if (all && ctx.current()) late(all); };
+    try { rows = await R.S.free(p.q, {limit: 60, ask: true, onLate}); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
     if (!ctx.current()) return;
     rows = rows.slice();
     const hist = new Set((TN.store && TN.store.history ? TN.store.history() : []).map((h) => h && h.key));
@@ -627,6 +666,11 @@
     for (const r of rows) fileRow(list, r, R.S, rows, hist);
     const count = () => { st.textContent = rows.length ? t('tgm_found', rows.length) : t('tgm_none'); };
     count();
+    late = (all) => {
+      const have = new Set(rows.map((r) => r.chat_id + ':' + r.msg_id)), docs = new Set(rows.map((r) => r.doc_id).filter(Boolean));
+      for (const r of all) if (!have.has(r.chat_id + ':' + r.msg_id) && !docs.has(r.doc_id)) { rows.push(r); fileRow(list, r, R.S, rows, hist); }
+      count();
+    };
     const moreB = TN.button('btn ghost', t('tgm_more_results'), async () => {
       moreB.disabled = true;
       moreB.textContent = t('tgm_loading');
@@ -783,19 +827,20 @@
     sk.remove();
     const box = el('div', 'hlist');
     TN.view().append(el('h2', '', t('tgm_bots') + ' ' + rows.length), box);
-    const STATE = {on: 'tgm_bot_state_on', auto: 'tgm_bot_state_auto', off: 'tgm_bot_state_off', '': 'tgm_bot_state_none'};
+    if (R.S.pace.blocked() === 'PEER_FLOOD') note('msg', t('tgm_pool_day'));
     const draw = () => {
       box.innerHTML = '';
       for (const b of rows) {
         const row = el('div', 'hrow tgm-bot');
         const ref = b.username ? '@' + b.username : b.id;
         const info = el('div');
-        info.innerHTML = `<b dir="auto">🤖 ${esc(b.title)}</b><small dir="auto">${esc([b.username ? '@' + b.username : '', t(STATE[b.state] || STATE['']),
+        info.innerHTML = `<b dir="auto">🤖 ${esc(b.title)}</b><small dir="auto">${esc([b.username ? '@' + b.username : '', b.state === 'archive' && b.added > 0 && Date.now() - b.added < POOL_NEW ? '✨ ' + t('tgm_pool_new') : '', poolBotText(b),
           b.stats && b.stats.asked ? t('tgm_bot_stats', b.stats.asked, b.stats.hits || 0) : ''].filter(Boolean).join(' · '))}</small>`;
         const acts = el('div', 'tgm-acts');
         const meta = {title: b.title, username: b.username, id: b.id || undefined};
-        const set = (on) => { R.S.bots.mark(b.username || b.id, on, meta); b.state = on === null ? '' : on ? 'on' : 'off'; draw(); };
+        const set = (on) => { R.S.bots.mark(b.username || b.id, on, meta); b.state = on === null ? (b.archived && R.S.bots.archiveOn() ? 'archive' : '') : on ? 'on' : 'off'; draw(); };
         acts.append(TN.button('btn', t('tgm_bot_ask'), () => TN.go(L({v: 'bot', b: ref}))));
+        if (b.state === 'rest') acts.append(TN.button('btn ghost', t('tgm_pool_wake'), () => { R.S.bots.wake(b.username || b.id); b.state = 'archive'; draw(); }));
         if (b.state !== 'on') acts.append(TN.button('btn ghost', t('tgm_bot_on'), () => set(true)));
         if (b.state !== 'off') acts.append(TN.button('btn ghost', t('tgm_bot_off'), () => set(false)));
         if (b.state === 'on' || b.state === 'off') acts.append(TN.button('btn ghost', t('tgm_bot_forget'), () => set(null)));
@@ -899,6 +944,7 @@
     };
     sw('telegram_quiet', true, 'tgm_set_quiet', 'tgm_set_quiet_hint');
     sw('tgsearch_bots', true, 'tgm_set_bots', 'tgm_set_bots_hint');
+    sw('tgsearch_bots_archive', true, 'tgm_pool_set', 'tgm_pool_set_hint');
     sw('tgsearch_bots_auto', false, 'tgm_set_auto', 'tgm_set_auto_hint');
     sw('tgsearch_bot_autojoin', false, 'tgm_set_autojoin', 'tgm_set_autojoin_hint');
     box.append(list);

@@ -20,17 +20,23 @@
       tgs_no_ai: 'חיפוש חכם צריך מפתח Gemini או Claude. אפשר להזין אותו כאן (נשמר בדפדפן הזה בלבד) או לסנכרן מהחשבון.', tgs_bots_off: 'חיפוש בבוטים כבוי.',
       tgs_open_tg: 'פתיחה בטלגרם', tgs_gone: 'הקובץ הזה כבר לא זמין בטלגרם (נמחק, או שהחשבון לא חבר בצ\'אט).',
       tgs_bot_none: 'הבוט לא ענה.', tgs_bot_nobot: 'זה לא בוט.', tgs_bot_missing: 'הבוט לא נמצא.', tgs_bot_flood: 'טלגרם מבקש להמתין %s שניות.',
-      tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).'},
+      tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).',
+      tgs_cov: 'נשאלו %s מתוך %s מקורות בטלגרם', tgs_cov_run: 'ממשיך ברקע', tgs_cov_wait: 'ממתין', tgs_cov_skip: 'דולגו %s', tgs_cov_no_access: 'אין גישה: %s', tgs_cov_error: 'שגיאה: %s', tgs_cov_bots: 'בוטים שלא נשלחה אליהם בקשה: %s', tgs_cov_off: 'כבויים: %s', tgs_cov_wait_bots: 'בוטים שממתינים לתורם: %s',
+      tgs_bot_day: 'טלגרם הגביל כתיבה לבוטים. ממשיכים מחר.', tgs_bot_guard: 'לבוט הזה לא כותבים (בוט מערכת, כניסה או תשלום).'},
     en: {tgs_noformat: 'This device cannot play this file type (%s). Choose another file.', tgs_noformat_s: 'does not play on this device', tgs_label: 'Telegram files', tgs_login: 'Sign in to Telegram to search there.', tgs_noplayer: 'The player did not load. Check the connection and try again.',
       tgs_no_ai: 'Smart search needs a Gemini or Claude key. Type it here (kept in this browser only) or sync it from the account.', tgs_bots_off: 'Bot search is off.',
       tgs_open_tg: 'Open in Telegram', tgs_gone: 'This file is no longer available in Telegram (deleted, or the account is not in the chat).',
       tgs_bot_none: 'The bot did not answer.', tgs_bot_nobot: 'This is not a bot.', tgs_bot_missing: 'The bot was not found.', tgs_bot_flood: 'Telegram asks to wait %s seconds.',
-      tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).'},
+      tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).',
+      tgs_cov: 'Asked %s of %s Telegram sources', tgs_cov_run: 'continues in the background', tgs_cov_wait: 'waiting', tgs_cov_skip: '%s skipped', tgs_cov_no_access: 'no access: %s', tgs_cov_error: 'error: %s', tgs_cov_bots: 'bots not sent a request: %s', tgs_cov_off: 'switched off: %s', tgs_cov_wait_bots: 'bots waiting for their turn: %s',
+      tgs_bot_day: 'Telegram limited writing to bots. It goes on tomorrow.', tgs_bot_guard: 'This bot is never written to (system, login or payment bot).'},
     ru: {tgs_noformat: 'Это устройство не воспроизводит такой тип файла (%s). Выберите другой файл.', tgs_noformat_s: 'не воспроизводится на этом устройстве', tgs_label: 'Файлы в Telegram', tgs_login: 'Чтобы искать в Telegram, нужно войти.', tgs_noplayer: 'Плеер не загрузился. Проверьте соединение и повторите.',
       tgs_no_ai: 'Для умного поиска нужен ключ Gemini или Claude. Введите его здесь (хранится только в этом браузере) или синхронизируйте из аккаунта.', tgs_bots_off: 'Поиск через ботов выключен.',
       tgs_open_tg: 'Открыть в Telegram', tgs_gone: 'Этот файл больше недоступен в Telegram (удалён, или аккаунт не состоит в чате).',
       tgs_bot_none: 'Бот не ответил.', tgs_bot_nobot: 'Это не бот.', tgs_bot_missing: 'Бот не найден.', tgs_bot_flood: 'Telegram просит подождать %s с.',
-      tgs_bot_blocked: 'Этому боту нельзя написать (заблокирован или недоступен).'},
+      tgs_bot_blocked: 'Этому боту нельзя написать (заблокирован или недоступен).',
+      tgs_cov: 'Опрошено источников Telegram: %s из %s', tgs_cov_run: 'продолжается в фоне', tgs_cov_wait: 'ожидание', tgs_cov_skip: 'пропущено: %s', tgs_cov_no_access: 'нет доступа: %s', tgs_cov_error: 'ошибка: %s', tgs_cov_bots: 'ботов без запроса: %s', tgs_cov_off: 'выключено: %s', tgs_cov_wait_bots: 'ботов в очереди: %s',
+      tgs_bot_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', tgs_bot_guard: 'Этому боту не пишем (системный, вход или оплата).'},
   });
   const CACHE_MS = 30 * 60 * 1000;
   const S = {max_aliases: 4, max_queries: 6, max_results: 25, rd_max: 15, per_query: 60, per_chat: 30, bot_max: 3, bot_timeout: 14};
@@ -41,6 +47,8 @@
   }
   async function client() { const TG = await TN.tg(); return {TG, c: await TG.client(), Api: self.GramJS.Api}; }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // seconds Telegram asks to wait (0 = not a flood wait)
+  const floodOf = (e) => { const m = /FLOOD(?:_PREMIUM)?(?:_WAIT)?_?(\d+)?|A wait of (\d+)/i.exec(errCode(e)); return m || (e && e.seconds) ? Math.max(1, Number((e && e.seconds) || (m && (m[1] || m[2])) || 5)) : 0; };
   const errCode = (e) => String((e && (e.errorMessage || e.message)) || e || '');
 
   // ------------------------------------------------------------ messages -> candidates (tgclient.py _to_cand)
@@ -74,7 +82,7 @@
     if (ch.title !== undefined) return 'group';
     return 'user';
   }
-  function toCand(msg, chat) {
+  function toCand(msg, chat, noKeep) {
     const media = msg && msg.media;
     const doc = media && (media.document || (media.className === 'Document' ? media : null));
     if (!doc || doc.className !== 'Document') return null;
@@ -86,7 +94,7 @@
     chat = chat || peers.get(chatId) || null;
     let name = (fa && fa.fileName) || '';
     if (!name && mime.startsWith('video/')) name = `video_${msg.id}.${(mime.split('/')[1] || 'mp4').replace(/^x-/, '').replace('quicktime', 'mov').replace('x-matroska', 'mkv')}`;
-    remember(chatId, msg.id, msg);
+    if (!noKeep) remember(chatId, msg.id, msg);
     const title = chat ? (chat.title || [chat.firstName, chat.lastName].filter(Boolean).join(' ')) : '';
     return {
       backend: 'tg', chat_kind: chatKind(chat), chat_id: chatId, msg_id: msg.id, file: name, size: num(doc.size), mime,
@@ -107,20 +115,21 @@
   // to this session only after the chat list was read once: that is done here when needed
   // Every chat of the account - the main list AND the archive (most sources are kept archived so that the phone does
   // not ring and the chat list stays tidy). No folder is named in the request, so Telegram answers with both; the list
-  // is read whole (up to DIALOG_CAP), because an archived bot or channel rarely has a new message and sits far down a
-  // list ordered by date - a short limit silently dropped exactly those. Read once per client, kept for 3 minutes.
-  const DIALOG_CAP = 3000, DIALOG_TTL = 180000;
+  // is read whole (up to DIALOG_CAP; private chats count too), because an archived bot or channel rarely has a new message and sits far down a
+  // list ordered by date - a short limit silently dropped exactly those. Read once per client, kept for 3 minutes
+  // (the sweep of a search takes a list of at most POOL_TTL: what was archived, un-archived or left counts at once).
+  const DIALOG_CAP = 10000, DIALOG_TTL = 180000, POOL_TTL = 60000;
+  const joinedNow = new Map();                 // chats joined here during this visit
   let dialogsAll = null, dialogsAt = 0, dialogsOf = null;
-  function allDialogs(c, fresh) {
+  function allDialogs(c, fresh, ttl) {
     const now = Date.now();
-    if (!dialogsAll || fresh || dialogsOf !== c || now - dialogsAt > DIALOG_TTL) {
+    if (!dialogsAll || fresh || dialogsOf !== c || now - dialogsAt > (ttl || DIALOG_TTL)) {
       dialogsAt = now; dialogsOf = c;
       const p = dialogsAll = c.getDialogs({limit: DIALOG_CAP}).then((ds) => { ds = ds || []; rememberEntities(ds.map((d) => d.entity)); return ds; })
         .catch((e) => { if (dialogsAll === p) dialogsAll = null; throw e; });
     }
     return dialogsAll;
   }
-  let dialogsRead = null;
   async function resolve(ref, username) {
     if (ref && typeof ref === 'object' && ref.className) { rememberEntities([ref]); return ref; }
     const id = String(ref === undefined || ref === null ? '' : ref).trim();
@@ -134,8 +143,7 @@
       } catch (er) { if (!numeric) throw er; }
     }
     try { const e = await c.getEntity(bigId(id)); if (e) { rememberEntities([e]); return e; } } catch (er) {}
-    if (!dialogsRead) dialogsRead = allDialogs(c).catch(() => { dialogsRead = null; });
-    await dialogsRead;
+    await allDialogs(c).catch(() => {});         // (kept 3 minutes: a chat joined later is found as well)
     if (peers.has(id)) return peers.get(id);
     const e = new Error('TG_NO_CHAT'); e.code = 'TG_NO_CHAT'; throw e;
   }
@@ -150,7 +158,7 @@
     const ms = r.messages || [], cands = [];
     for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); }
     let next = null;
-    if (ms.length >= 20 && r.className !== 'messages.Messages') {
+    if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
       const pe = peer(markedId(last.peerId));
       const ip = pe ? await c.getInputEntity(pe).catch(() => null) : null;
@@ -161,8 +169,9 @@
   async function searchGlobal(c, Api, q, limit, signal, state) {
     const out = [];
     let cur = (state && state.cur) || null, more = true;
-    while (out.length < limit && !(signal && signal.aborted)) {
-      const pg = await globalPage(c, Api, q, cur, limit - out.length);
+    // always whole pages: asking for "the 3 that are missing" gave a 3-message page, which read as "the end"
+    for (let n = 0; n < 6 && out.length < limit && !(signal && signal.aborted); n++) {
+      const pg = await globalPage(c, Api, q, cur, 50);
       for (const cd of pg.cands) out.push(cd);
       cur = pg.next;
       if (!cur) { more = false; break; }
@@ -242,6 +251,7 @@
     const res = j.invite ? await c.invoke(new Api.messages.ImportChatInvite({hash: j.invite}))
       : await c.invoke(new Api.channels.JoinChannel({channel: j.name}));
     rememberEntities(res && res.chats);
+    for (const ch of (res && res.chats) || []) joinedNow.set(entityId(ch), ch);      // the next search knows it at once (the kept chat list does not)
     if (beQuiet === undefined ? quiet() : beQuiet) for (const ch of (res && res.chats) || []) await hush(ch, true);
     return res;
   }
@@ -303,7 +313,7 @@
     try { db.transaction('c', 'readwrite').objectStore('c').put({t: Date.now(), v}, k); } catch (e) { dbP = null; return; }
     if (!pruned) { pruned = true; prune(db); }
   }
-  TN.on('clearcache', async () => { freeState.clear(); pruned = false; const db = await idb(); try { if (db) db.transaction('c', 'readwrite').objectStore('c').clear(); } catch (e) { dbP = null; } });
+  TN.on('clearcache', async () => { freeState.clear(); if (cover) cover.stop = 'cleared'; cover = null; pruned = false; const db = await idb(); try { if (db) db.transaction('c', 'readwrite').objectStore('c').clear(); } catch (e) { dbP = null; } });
 
   // ------------------------------------------------------------ t.me links (tgbots.py tme)
   // -> ['start', bot, code] | ['msg', channel | '-100<id>', message id] | ['join', link] | null
@@ -356,7 +366,7 @@
   // ------------------------------------------------------------ request bots (tgbots.py)
   const SYSTEM_BOTS = new Set(('botfather spambot stickers gif vid pic bing wiki imdb youtube bold telegram notoscam premiumbot ' +
     'donate wallet like vote gamee replies channel_bot groupanonymousbot discussbot botsupport stars verifybot ' +
-    'quizbot pollbot storebot gmailbot ifttt combot rose missrose_bot shieldy_bot grouphelpbot controllerbot ' +
+    'quizbot pollbot gmailbot ifttt combot rose missrose_bot shieldy_bot grouphelpbot controllerbot ' +
     'livegrambot manybot chatgpt cryptobot durov username_bot fragment tonkeeper jobs_bot').split(' '));
   const X = '[^\\p{L}\\p{N}]*';
   const NAV = new RegExp('^' + X + '(?:next|prev|previous|back|close|cancel|page|pages|more|menu|home|help|about|settings|language|share|donate|report|start|search|' +
@@ -375,6 +385,116 @@
     return out;
   }
   const isSystemBot = (u) => SYSTEM_BOTS.has(String(u || '').toLowerCase());
+  // ---- safety (tgbots.py guarded / press_ok): a bot of these kinds is never written to by itself, even when archived
+  const word = (list) => new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + list + ')(?=$|[^\\p{L}\\p{N}])', 'iu');
+  const GUARD = /wallet|bank|banco|banque|بنك|محفظة|银行|钱包|錢包|은행|지갑|אשראי|сбер|тинько|payment|paypal|pay(?:$|\s)|crypto|bitcoin|usdt|binance|casino|exchange|login|signin|passw|verif|captcha|2fa|ארנק|בנק|תשלו|קריפטו|אימות|סיסמ|кошел|банк|оплат|плат[её]ж|крипт|авториз|парол|ticket|booking|clinic|doctor|insurance|delivery|courier|assistant|reminder|calendar|chatgpt|openai|camera|doorbell|invoice|כרטיס|קופת חולים|רופא|ביטוח|משלוח|חשמל|ארנונה|עיריי?ת|ממשל|מצלמ|תזכור|עוזר|билет|доставк|страхов|клиник|врач|ассистент|напомин|камер|госуслуг/iu;
+  const GUARD_W = word('pays|contact|feedback|admin|helpdesk|operator|credit|visa|loans?|gpt|ai|mail|email|notes?|todo|tax|taxi|alarm|health|medical|jobs?|shop|order|orders|crm|bill|bills|smart ?home|תור|תורים|שירות|דואר|מס|почта|такси|налог|магазин|otp|auth|authenticator|support|code|codes|bet|ton|trade|trading|p2p|gov|вход|כניסה|התחברות');
+  // fancy letters ("𝗣𝗮𝘆", "ᴘᴀʏ", "Ｐay", a Cyrillic letter inside a Latin word, invisible signs) -> plain ones
+  const SMALL = 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ', CYR = 'аеорсухкмтнвіјѕ';
+  function fold(x) {
+    const t = String(x || '').normalize('NFKC').normalize('NFD').replace(/(?!\u0306|\u0308)[\u0300-\u036f\u0591-\u05c7\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe0f\ufeff\u00ad]/g, '').normalize('NFC').toLowerCase().replace(/[ᴀ-ᴢꜰꜱʀʙɢʜɪʟɴʏ]/g, (c) => 'abcdefghijklmnoprstuvwyz'[SMALL.indexOf(c)] || c);
+    return t.replace(/[\p{L}]+/gu, (z) => (/[a-z]/.test(z) && /[а-яіјѕ]/.test(z) ? z.replace(/[а-яіјѕ]/g, (c) => 'aeopcyxkmthbijs'[CYR.indexOf(c)] || c) : z));
+  }
+  // is this the chat of a film bot? Only such a bot is written to by itself: its name or its welcome speaks of films, or it
+  // sent film files; a chat with login codes, invoices or appointments never counts (a bank, a clinic, an assistant)
+  const FILM = /\bseries\b|\bdramas?\b|дорам|мульт(?:ф|ик|сер)|фільм|серіал|צפייה ישירה|시리즈|電影|电视剧|映画|アニメ|ドラマ|سریال|movies?|films?|cinema|kino|tv ?shows?|tv ?series|web ?series|anime|netflix|\bimdb\b|кино|фильм|сериал|аниме|סרט(?!ן)|סדרה|סדרות|קולנוע|pel[ií]cula|\bdizi(?:ler)?\b|فيلم|فيلام|أفلام|افلام|مسلسل|电影|फिल्म|मूवी|드라마|영화/iu;
+  const REL = /\((?:19|20)\d\d\)[^]{0,200}\((?:19|20)\d\d\)|\((?:19|20)\d\d\)[^\n]{0,40}\d ?(?:gb|mb)|(?:עונה|season|сезон|시즌) ?\d+[^\n]{0,20}(?:פרק|episode|серия|화) ?\d|\d ?сезон[^\n]{0,12}\d ?сери|(?:1080|720|2160|480)p|\.(?:mkv|mp4|avi)\b|x26[45]|s\d\de\d\d|(?:file|video|media|קובץ|קבצים|файл|видео)[^]{0,80}(?:deleted|יימחק|ימחק|удал)/iu;
+  // (the text is fold()ed: no accents) codes, bookings, cameras, and bots that pass a message on to a person
+  const SERVICE = /\byour (?:\w+ )?(?:code|pin)(?: is|:)|is your (?:\w+ )?code|your (?:bookings?|tickets?|reservation|balance is)|(?:book|buy|reserve) (?:your |a )?(?:tickets?|seats?)|motion detected|contact us using this bot|livegram|(?:admin|operator|manager|agent|we) will (?:reply|answer|get back)|codigo de (?:verific|segur|acceso)|code de (?:verif|secur|connexion)|bestätigungscode|رمز التحقق|验证码|驗證碼|인증 ?번호|認証コード|הקוד שלך|קוד האימות|הזמנת כרטיסים|הכרטיסים שלך|זוהתה תנועה|נציג (?:יחזור|ישיב|יענה)|ваш (?:код|билет)|купить билет|оператор (?:ответит|свяжется)|обнаружено движение|(?:verification|login|security|confirmation|one.?time) ?(?:code|password|pin)|\botp\b|your (?:appointment|invoice|account balance|order is)|קוד (?:אימות|כניסה|חד|אישור)|התור שלך|חשבונית|היתרה בחשבון|ההזמנה שלך|код (?:подтверж|для входа|авториз)|одноразов|ваш (?:заказ|счёт|счет|баланс)/iu;
+  // never written to by a search, whatever else the name says and even when switched on by hand
+  const HARD = /wallet|payment|paypal|pay(?:$|\s)|crypto|bitcoin|usdt|binance|casino|login|signin|passw|2fa|ארנק|תשלו|קריפטו|סיסמ|кошел|оплат|плат[её]ж|крипт|парол/iu;
+  const SOFT = /(^|[^\p{L}\p{N}])(?:ai|gpt|codes?|notes?)(?=$|[^\p{L}\p{N}])/giu;      // harmless in the name of a film bot ("Movie AI", "film by code")
+  const REFC = word('auth|login|ref|referral|invite|connect|order');      // a start code that signs in or counts an invitation
+  const msgText = (m) => fold([m.message || ''].concat(buttonsOf(m).map((b) => b.text || '')).join('\n'));
+  // login codes, invoices, appointments, a camera, a person behind the bot, a button that asks for the phone number
+  const serviceChat = (ms) => [...(ms || [])].some((m) => m && !m.out && (SERVICE.test(msgText(m)) || buttonsOf(m).some((b) => /RequestPhone|RequestGeo/.test(b.className || ''))));
+  // the bot answered a typed name with that name and a link to the file in Telegram (a file bot, a post of a channel)
+  function gaveLink(ms) {
+    let want = '';
+    for (const m of ms.filter(Boolean).sort((a, b) => a.id - b.id)) {
+      const text = m.message || '';
+      if (m.out) want = text[0] === '/' || text.trim().length < 4 ? '' : fold(text).trim();
+      else if (want && msgText(m).includes(want) && linksIn(text).concat(buttonsOf(m).map((b) => b.url), (m.entities || []).map((x) => x.url)).some((u) => {
+        const w = u && tme(u);
+        return w && (w[0] === 'msg' || (w[0] === 'start' && !pays(w[2], '') && !REFC.test(w[2].replace(/_/g, ' '))));
+      })) return true;
+    }
+    return false;
+  }
+  function filmChat(e, first, last) {
+    const ms = [...(first || []), ...(last || [])].filter((m) => m && !m.out);
+    if (serviceChat(ms)) return false;
+    if (FILM.test(fold([e.username, e.firstName, e.lastName].filter(Boolean).join(' ').replace(/_/g, ' ')))) return true;
+    return (first || []).some((m) => m && !m.out && FILM.test(msgText(m))) || gaveLink([...(first || []), ...(last || [])]) || ms.some((m) => {
+      const d = m.media && m.media.document;
+      // (an episode may be small)
+      if (d && (d.attributes || []).some((a) => { const f = fold(a.fileName); return /\.mkv$/.test(f) || REL.test(f.replace(/\.\w{2,4}$/, '')) || /[ ._-]e\d{2,3}[ ._-]/.test(f); })) return true;
+      return REL.test(msgText(m)) || (!!d && Number(d.size) >= 8e7 && (/^video\//.test(d.mimeType || '') || (d.attributes || []).some((a) => /\.(?:mkv|mp4|avi|ts|m4v)$/i.test(a.fileName || ''))));
+    });
+  }
+  function guarded(e) {
+    if (!e || isSystemBot(e.username) || e.verified || e.support || e.scam || e.fake || e.restricted) return true;
+    return guardName(e) > 0;
+  }
+  // 2 = a wallet, payment or login name, 1 = another name that is not written to by itself, 0 = fine
+  function guardName(e) {
+    const name = (String(e.username || '') + ' ' + [e.firstName, e.lastName].filter(Boolean).join(' ')).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/bot(?=$|\s)/gi, ' ');
+    const both = [name, fold(name)], film = FILM.test(both[1]);
+    if (both.some((x) => HARD.test(x))) return 2;
+    return Number(both.some((x) => GUARD.test(x) || GUARD_W.test(film ? x.replace(SOFT, '$1 ') : x)));
+  }
+  // may a search write to a bot the viewer switched on by hand? His choice stands for a bot with a harmless chat;
+  // "Movie Bank" needs signs of films, a wallet / login name or a chat with codes never passes
+  function markedOk(e, last) {
+    if (isSystemBot(e.username) || e.support || e.scam || e.fake || serviceChat(last)) return false;
+    const kind = guardName(e);
+    return kind === 0 || (kind === 1 && filmChat(e, [], last));
+  }
+  // a button is pressed only when it names the wanted title or is a choice of a file / quality / season / episode;
+  // never one that pays, shares a contact, signs in or confirms something
+  const PAY_W = word('ton|btc|eth|trx|usdt|withdraw|transfer|trial|rent|months?|tickets?|requests?|admins?|(?:order|book) now|place order|price|plans?|stars?|xtr|usd|eur|ils|nis|inr|rub|руб|цена|тариф|location|email|comprar|pagar|pago|acheter|payer|abonner|kaufen|bezahlen|pagamento|beli|bayar|satın al|öde|abone|pay|paid|payments?|buy|purchase|checkout|invoice|premium|vip|upgrade|unlock|donate|donation|subscription|wallet|deposit|top ?up|contacts?|phone|my number|share|log ?in|sign ?in|sign ?up|authori[sz]e|password|passport|codes?|otp|קוד|код');
+  const PAY = /[$€₪₽£₹₴¥₺₩₸]|^[^\p{L}]*[⭐🌟][^\p{L}]*$|בקשה|מנהל|заявк|админ|결제|구매|מחיר|מנוי|ש"ח|ש״ח|מיקום|שתפ|подпис|геолокац|اشتر|شراء|دفع|ادفع|خرید|پرداخت|भुगतान|खरीद|购买|支付|付款|購買|💳|💰|💎|🛒|תשלום|לשלם|שלמו|קנה|קנו|קנייה|לקנות|רכוש|רכיש|פרימיום|תרומ|תרמו|שתף|שתפו|שיתוף|לשתף|איש קשר|טלפון|התחבר|כניסה|סיסמ|оплат|купить|покупк|премиум|подписк|донат|контакт|телефон|подели|войти|парол|кошел|пополн/iu;
+  const SURE_W = word('join|joined|subscribe|follow|invite|refer|referral|register|unirse|rejoindre|beitreten|katıl|unir|confirm|verify|agree|accept|allow|approve|yes|ok|okay|continue|proceed|delete|remove|stop|unsubscribe|reset|כן|אישור|אשר|אשרו|לאשר|אימות|מסכים|מסכימה|המשך|מחק|מחיקה|да|ок|принять|принимаю|продолжить');
+  const SURE = /подтвер|соглас|разреш|удали|eliminar|borrar|confirm(?:ar|er|a$)|aceptar|supprimer|accepter|löschen|bestätig|حذف|تأكيد|删除|刪除|确认|確認|삭제|확인|вступ|присоедин|пригласи|הצטרפ|הצטרף|הירשמ|הרשמ|עקוב|עקבו|הזמינו|הזמן חבר|انضم|加入|订阅/iu;
+  const PICK = /(?:^|[^\d])\d{3,4}p(?:$|[^\p{L}])|\d\s*(?:gb|mb|gib|mib|гб|мб|ג"ב|מ"ב|גיגה|מגה)|download|הורד|להוריד|скачать|קובץ|קבצים|файл|איכות|качеств|צפייה|לצפות|смотреть|(?:season|episode|עונה|פרק|сезон|серия)\s*\d|\d\s*(?:сезон|серия)|^[^\p{L}\p{N}]*\d{1,3}[^\p{L}\p{N}]*$/iu;
+  const PICK_W = word('4k|uhd|fhd|hd|sd|hdr|cam|hevc|x26[45]|h26[45]|mkv|mp4|avi|files?|watch|get|get it|send|quality|s\\d{1,2}|e\\d{1,3}|s\\d{1,2} ?e\\d{1,3}|web ?dl|web ?rip|blu ?ray|שלח|שלחו');
+  const DANGER = word('delete|remove|reset|unsubscribe|confirm|agree|accept|allow|approve|register|invite|מחק|מחיקה|אשר|אישור|מסכים');
+  const HERE = word('here|click here|link|כאן|לחצו כאן|קישור|здесь|тут|ссылка');
+  const isPick = (label) => { const l = fold(label); return PICK.test(l) || PICK_W.test(l); };
+  // the wanted title itself may hold such a word ("Pay It Forward"): the whole title is taken out of the label first
+  function bare(label, query) {
+    const t = fold(query).replace(/\s+(?:s\d+e\d+|\d{4})\s*$/i, '').trim(), l = fold(label).replace(/[._]+/g, ' ');
+    const n = t.split(/\s+/).length, rest = n > 1 ? l.split(t).join(' ') : l;
+    // "Buy Now" alone is a button, "Buy Now 2024" the film
+    return rest !== l && n === 2 && (PAY_W.test(t) || SURE_W.test(t)) && !isPick(rest) && !/(?:19|20)\d\d/.test(rest) ? l : rest;
+  }
+  const pays = (label, query) => { const l = bare(label, query); return PAY_W.test(l) || PAY.test(l); };
+  const pressOk = (label, query) => { const l = bare(label, query); return !(PAY_W.test(l) || PAY.test(l) || SURE_W.test(l) || SURE.test(l)); };
+  // ---- pace (tgbots.py Pace): what Telegram asked for is kept over a reload. PEER_FLOOD = no bot is written to for a
+  // day; a flood wait = none before its end; the bots asked in the background also stay under PACE.hour / PACE.day
+  const PACE = {hour: 60, day: 300};
+  const paceGet = () => { const p = TN.get('tg_bot_pace', null) || {}, now = Date.now(); return {log: (Array.isArray(p.log) ? p.log : []).filter((x) => x <= now && now - x < 864e5), gate: p.gate || 0, off: p.off || 0, via: Array.isArray(p.via) ? p.via : []}; };
+  const pace = {
+    blocked() { const p = paceGet(), now = Date.now(); return p.off > now ? 'PEER_FLOOD' : p.gate > now ? 'flood_wait_' + Math.ceil((p.gate - now) / 1000) : ''; },
+    // via: a bot started through a link of another bot (kept, so that it may be started again)
+    started: (id) => paceGet().via.includes(id),
+    sent(via) { const p = paceGet(); if (via && !p.via.includes(via)) p.via = p.via.concat(via).slice(-300); p.log.push(Date.now()); TN.put('tg_bot_pace', p); },
+    // an error of a write -> the error text of the answer ('' = not a limit)
+    error(e) {
+      const day = /PEER_?FLOOD/i.test(errCode(e)), sec = day ? 0 : floodOf(e), p = paceGet();
+      if (day) p.off = Date.now() + 864e5; else if (sec) p.gate = Math.max(p.gate, Date.now() + sec * 1000 + 300); else return '';
+      TN.put('tg_bot_pace', p);
+      return day ? 'PEER_FLOOD' : 'flood_wait_' + sec;
+    },
+    // ms until one more bot may be asked in the background; Infinity = not today
+    wait() {
+      const p = paceGet(), now = Date.now();
+      if (p.off > now || p.log.length >= PACE.day) return Infinity;
+      const hour = p.log.filter((x) => now - x < 36e5);
+      return Math.max(0, p.gate - now, hour.length >= PACE.hour ? hour[hour.length - PACE.hour] + 36e5 - now : 0);
+    },
+  };
+  const isLimit = (e) => /^(flood_wait_|PEER_FLOOD|guarded|not_in_pool|no_check)/.test(String(e || ''));      // nothing was asked: not counted
   const botKey = (b) => String(b === undefined || b === null ? '' : b).trim().replace(/^@/, '').toLowerCase();
   // tgbots.ref: what was typed for a bot ('@name', 'name', a t.me link, a numeric id) -> the name / id to look up
   function botRef(b) {
@@ -427,6 +547,8 @@
   const botLocks = new Map();                  // one conversation at a time with one bot
   // tgbots.ask: one request to one bot. Never throws for a bot that misbehaves.
   // o: {timeout (s), clicks, rank, autojoin, speed (tests: every wait divided by it), onStep(res)}
+  // o.auto: a search asks, not the viewer himself: a sensitive chat is not written to, also when the bot is switched on
+  // o.pool: an archived bot asked by itself: it stays archived, and a request another device sent lately is not repeated
   async function botAskRaw(bot, query, o) {
     o = o || {};
     const speed = o.speed || 1, sec = (s) => (s * 1000) / speed;
@@ -437,6 +559,7 @@
     try { ({c, Api} = await client()); } catch (e) { res.error = errCode(e); return done(); }
     try { ent = await resolve(typeof bot === 'string' ? botRef(bot) : bot); } catch (e) { res.error = 'bot_not_found'; return done(); }
     if (!ent || !ent.bot) { res.error = 'not_a_bot'; return done(); }
+    if (isSystemBot(ent.username)) { res.error = 'guarded'; return done(); }
     res.bot = {id: String(ent.id), username: ent.username || null, title: ent.firstName || ent.username || ''};
     const lockKey = String(ent.id), prev = botLocks.get(lockKey) || Promise.resolve();
     let release;
@@ -469,12 +592,13 @@
       const what = tme(url);
       if (!what) return;
       let r = label ? rank(label) : base;
-      if (label && r !== null && r < 0.5 && base !== null && base >= 0.6) r = base;
+      const pick = what[0] === 'msg' || (!!label && (isPick(label) || HERE.test(label)));
+      if (label && r !== null && r < 0.5 && base !== null && base >= 0.6 && pick) r = base;
       if (what[0] === 'join') {
         if (!hasFile && (JOIN.test(label || '') || JOIN.test(text || ''))) T.joins.push(what[1]);
         return;
       }
-      if (r === null) return;
+      if (r === null || (what[0] === 'start' && (pays(what[2], '') || REFC.test(what[2].replace(/_/g, ' ')) || (label && !pressOk(label, query)) || (r < 0.5 && !pick)))) return;
       push(r >= 0.5 ? r : r - 1, what[0], what.slice(1), label || url);
     };
     const handle = (m, chat) => {
@@ -486,15 +610,16 @@
       const callbacks = [];
       for (const b of buttonsOf(m)) {
         const label = b.text || '';
-        if (b.url) link(b.url, label, text, hasFile, base);
-        else if (b.data !== undefined && b.data !== null) callbacks.push([label, b.data]);
+        // (an address that signs in or opens a mini app is never followed, a button that wants the password never pressed)
+        if (b.url) { if (!/UrlAuth|WebView/.test(b.className || '')) link(b.url, label, text, hasFile, base); }
+        else if (b.data !== undefined && b.data !== null && !b.requiresPassword) callbacks.push([label, b.data]);
       }
       for (const [label, data] of callbacks) {
-        if (RETRY.test(label) && res.join.length) { T.retry = {m, data, chat}; continue; }
+        if (RETRY.test(label) && res.join.length && !pays(label, query) && !SURE.test(fold(label)) && !DANGER.test(fold(label))) { T.retry = {m, data, chat}; continue; }
         if (PAGE.test(label)) continue;
-        if (NAV.test(label)) { if (NEXT.test(label)) push(-0.5, 'click', {m, data, chat}, label); continue; }
+        if (NAV.test(label)) { if (NEXT.test(label) && pressOk(label, query) && callbacks.some(([l]) => !NAV.test(l) && !PAGE.test(l) && (isPick(l) || rank(l) === null || rank(l) >= 0.5))) push(-0.5, 'click', {m, data, chat}, label); continue; }
         let r = rank(label);
-        if (r === null) continue;
+        if (r === null || !pressOk(label, query) || (r < 0.5 && !isPick(label))) continue;
         if (r < 0.5 && base !== null && base >= 0.6 && callbacks.length <= 4) r = 0.5;
         push(r >= 0.5 ? r : r - 1, 'click', {m, data, chat}, label);
       }
@@ -529,10 +654,16 @@
     };
     const startBot = async (name, code) => {
       const b = await resolve(botKey(name));
-      if (!b || !b.bot) return;
+      if (!b || !b.bot || guarded(b) || isOff(b.username, b.id)) return;
       const id = String(b.id);
+      if (id !== String(ent.id)) {       // another bot that sends the file: not one the viewer uses for something else
+        const ms = await c.getMessages(b, {limit: 50});
+        if (serviceChat(ms) || (ms && ms.length && !pace.started(id) && !filmChat(b, [], ms))) return;
+      }
       if (!T.watch.has(id)) { const last = await c.getMessages(b, {limit: 1}); T.watch.set(id, [b, last && last[0] ? last[0].id : 0]); }
       await hush(b);
+      if (pace.blocked() || (o.pool && pace.wait() > 0)) { T.left = 0; return; }
+      pace.sent(id);
       await c.sendMessage(b, {message: '/start ' + code});
       T.lastStart = [name, code];
     };
@@ -551,7 +682,7 @@
           const got = await c.getMessages(chat, {ids: payload[1]});
           if (got && got[0]) addFile(got[0], chat);
         }
-      } catch (e) {}
+      } catch (e) { const l = kind === 'msg' ? '' : pace.error(e); if (l) { T.left = 0; res.limit = l; } }
     };
     const nextAction = (allowWeak) => {
       if (!T.actions.length || T.left <= 0) return null;
@@ -560,22 +691,37 @@
       return T.actions.shift();
     };
     try {
-      const id = String(ent.id);
+      const id = String(ent.id), lim = pace.blocked();
+      if (lim) { res.error = lim; return done(); }
+      let twin = null;
       try {
+        const last = await c.getMessages(ent, {limit: o.pool || o.auto ? 100 : 1});
+        // (it may have turned sensitive since it was checked)
+        if (o.pool ? serviceChat(last) : o.auto && !markedOk(ent, [...(last || [])])) { res.error = 'guarded'; return done(); }
         await hush(ent);                               // the bot's answers must not ring on the viewer's phone
-        const last = await c.getMessages(ent, {limit: 1});
-        if (!last || !last.length) {                   // never opened: a bot answers nobody before /start
+        // the viewer's other device asked the same thing in the last half hour: its answers are read, nothing is written
+        if (o.pool) twin = (last || []).find((m) => m && m.out && m.message === String(query) && Date.now() / 1000 - (m.date || 0) < 1800) || null;
+        if (twin) {
+          T.watch.set(id, [ent, twin.id]);
+          res.reused = true;
+          await poll();
+          if (res.files.length) T.left = 0;
+        } else if (!last || !last.length) {                   // never opened: a bot answers nobody before /start
+          pace.sent();
           const first = await c.sendMessage(ent, {message: '/start'});
           T.watch.set(id, [ent, first.id]);
           const until = Date.now() + sec(3);
           while (Date.now() < until && !(await poll())) await sleep(sec(0.4));
           T.actions = []; res.answered = false;       // the welcome menu is not an answer to the request
         }
-        const sent = await c.sendMessage(ent, {message: String(query)});
-        T.watch.set(id, [ent, sent.id]);
+        if (!twin) {
+          if (o.pool && pace.wait() > 0) { res.error = 'no_check'; return done(); }      // the last message of this hour went to another bot meanwhile
+          pace.sent();
+          const sent = await c.sendMessage(ent, {message: String(query)});
+          T.watch.set(id, [ent, sent.id]);
+        }
       } catch (e) {
-        const code = errCode(e);
-        res.error = /FLOOD/i.test(code) ? 'flood_wait_' + (e.seconds || 0) : (code || 'send_failed');
+        res.error = pace.error(e) || errCode(e) || 'send_failed';
         return done();
       }
       const deadline = t0 + sec(o.timeout || S.bot_timeout);
@@ -591,7 +737,7 @@
           if (ok) {
             if (T.retry) push(1, 'click', T.retry, 'retry');
             else if (T.lastStart) { T.done.delete(actKey('start', T.lastStart)); push(1, 'start', T.lastStart, 'retry'); }
-            else { try { const again = await c.sendMessage(ent, {message: String(query)}); T.watch.get(id)[1] = again.id; } catch (e) {} }
+            else if (!pace.blocked()) { try { pace.sent(); const again = await c.sendMessage(ent, {message: String(query)}); T.watch.get(id)[1] = again.id; } catch (e) { pace.error(e); } }
             mark = Date.now();
           }
           continue;
@@ -603,6 +749,10 @@
       }
       if (!res.answered && !res.error) res.error = 'no_answer';   // the deadline came before the idle check (slow timers)
       await seen(ent);
+      // an answer takes a chat that is not muted (quiet mode off, or unmuted by hand) out of the archive: back to where the viewer put it
+      if (o.pool && res.answered) {
+        try { if (!(await stillArchived(c, Api, ent))) await c.invoke(new Api.folders.EditPeerFolders({folderPeers: [new Api.InputFolderPeer({peer: await c.getInputEntity(ent), folderId: 1})]})); } catch (e) { /* the next search sees it outside */ }
+      }
       return done();
     } finally { release(); }                    // the next request to this bot may start
   }
@@ -613,7 +763,7 @@
     let res = null;
     for (const q of (queries || []).slice(0, 2)) {
       const left = total - ((Date.now() - t0) / 1000) * speed;
-      if (left < 5) break;
+      if (left < 5 || (res && o.pool && pace.wait() > 0)) break;
       const one = await botAskRaw(bot, q, Object.assign({}, o, {timeout: left}));
       if (res) {
         one.join = [...new Set(res.join.concat(one.join))];
@@ -622,7 +772,7 @@
         one.answered = one.answered || res.answered;
       }
       res = one;
-      if (res.files.length || res.error === 'bot_not_found' || res.error === 'not_a_bot' || res.join.length) break;
+      if (res.files.length || res.error === 'bot_not_found' || res.error === 'not_a_bot' || res.join.length || res.limit || isLimit(res.error) || (o.pool && res.error)) break;
     }
     if (res) res.took = Math.round((Date.now() - t0) / 10) / 100;
     return res || {files: [], join: [], notes: [], answered: false, clicked: 0, bot: null, took: 0, error: 'no_time'};
@@ -634,7 +784,81 @@
     const ok = (x) => x && typeof x === 'object' && !Array.isArray(x);
     return {cfg: ok(d) && ok(d.cfg) ? d.cfg : {}, stats: ok(d) && ok(d.stats) ? d.stats : {}};
   }
-  const botState = (cfg, username, id) => { for (const k of [botKey(username || ''), String(id)]) if (k && cfg[k]) return cfg[k].state || ''; return ''; };
+  const botState = (cfg, username, id) => { if (isOff(username, id)) return 'off'; for (const k of [botKey(username || ''), String(id)]) if (k && cfg[k]) return cfg[k].state || ''; return ''; };
+  // what the viewer switched off (bots, channels, groups): one synced setting (twin: Kodi 'bots_off'), names / ids with commas
+  const OFF = 'tg_sources_off';
+  let offRaw = null, offSet = new Set();
+  function offNow() {
+    const raw = String(TN.settings.get(OFF, '') || '');
+    if (raw !== offRaw) { offRaw = raw; offSet = new Set(raw.split(/[\s,]+/).map(botKey).filter(Boolean)); }
+    return offSet;
+  }
+  const isOff = (username, id) => (!!username && offNow().has(botKey(username))) || (id !== undefined && id !== null && offNow().has(String(id)));
+  const candOff = (cd) => isOff(cd.chat_username, cd.chat_id);
+  // ---- the pool: archived = searched ("V10 POOL"). Membership is read from the account itself (folder 1), so every device
+  // agrees; this store holds only what this device saw:
+  //   src {id: [since (-1 = not archived, 0 = archived when first looked, else the time it came in), last asked, files that fitted, error]}
+  //   used {bot id: [time, 1 | 0 = never written to | 2 = not seen to be a film bot, newest message]}   bots [{id, username, title}]: the archived bots of the last list
+  const inArchive = (d) => !!(d && (d.archived || d.folderId === 1 || (d.dialog && d.dialog.folderId === 1)));
+  const dict = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  let poolMem = null;
+  function poolGet() {
+    if (!poolMem) { const p = dict(TN.get('tg_pool', null)); poolMem = {src: dict(p.src), used: dict(p.used), bots: Array.isArray(p.bots) ? p.bots : []}; }
+    return poolMem;
+  }
+  const poolSave = () => { if (poolMem) TN.put('tg_pool', poolMem); };
+  // a new chat list: what came in, what left, which bots are archived. -> the archived bots
+  function poolSee(ds) {
+    const p = poolGet(), now = Date.now(), src = {}, list = [];
+    const known = (ds || []).some((d) => p.src[entityId(d && d.entity)]);       // (nothing known: the first look, or another account)
+    for (const d of ds || []) {
+      const e = d && d.entity, id = entityId(e);
+      if (!id || !['channel', 'group', 'bot'].includes(chatKind(e)) || (e.bot && e.deleted)) continue;
+      const arch = inArchive(d), old = p.src[id];
+      src[id] = [!arch ? -1 : old && old[0] >= 0 ? old[0] : known ? now : 0].concat(old ? old.slice(1) : [0, 0, '']);
+      if (arch && e.bot) list.push({id, username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || id, guard: guarded(e), top: (d.message && d.message.id) || 0, out: !!(d.message && d.message.out), entity: e});
+    }
+    p.src = src;
+    for (const id of Object.keys(p.used)) if (!src[id]) delete p.used[id];
+    p.bots = list.filter((b) => !b.guard).map((b) => ({id: b.id, username: b.username, title: b.title}));
+    poolSave();
+    return list;
+  }
+  // a bot counts when its chat holds an outgoing message (the /start at its beginning, or a later one); a login bot that
+  // only writes to the account has none. Yes is kept a week, no until a new message comes
+  async function botUsed(c, b) {
+    const p = poolGet(), k = p.used[b.id];
+    if (k && (k[1] === 1 ? Date.now() - k[0] < 6048e5 : b.top && k[2] === b.top)) return k[1] === 1;
+    const has = (ms) => [...(ms || [])].some((m) => m && m.out);
+    const first = await c.getMessages(b.entity, {limit: 5, reverse: true}), last = await c.getMessages(b.entity, {limit: 100});
+    const yes = (!!b.out || has(first) || has(last)) && (filmChat(b.entity, first, last) ? 1 : 2);
+    p.used[b.id] = [Date.now(), yes || 0, b.top || 0];
+    poolSave();
+    return yes === 1;
+  }
+  // right before a bot is written to by itself: is its chat still in the archive (one small request)
+  async function stillArchived(c, Api, ent) {
+    const r = await c.invoke(new Api.messages.GetPeerDialogs({peers: [new Api.InputDialogPeer({peer: await c.getInputEntity(ent)})]}));
+    const d = r && r.dialogs && r.dialogs[0];
+    return !!d && d.folderId === 1;
+  }
+  // it never brought a file: 3 requests without any answer, or 6 answered without one = it rests for 30 days (or until woken)
+  const resting = (st) => !!st && !st.hits && ((st.silent || 0) >= 3 || (st.asked || 0) >= 6) && Date.now() / 1000 - (st.last || 0) < 30 * 86400;
+  async function poolAsk(b, queries, opts) {
+    const no = (error) => ({files: [], join: [], notes: [], answered: false, clicked: 0, bot: null, took: 0, error});
+    if (b.why === 'auto' && guarded(await resolve(b.ref).catch(() => null))) return no('not_in_pool');
+    if (b.why !== 'archive') return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
+    try {
+      const {c, Api} = await client();
+      const ent = b.entity || await resolve(b.id, b.username);
+      if (!bots.enabled() || !bots.archiveOn() || isOff(b.username, b.id) || guarded(ent)) return no('not_in_pool');
+      if (pace.wait() > 0) return no(pace.blocked() || 'no_check');
+      if (!(await stillArchived(c, Api, ent)) || !(await botUsed(c, Object.assign({}, b, {entity: ent})))) return no('not_in_pool');
+      const k = scriptOf(b.title || '');           // a Hebrew bot first in Hebrew ...
+      const qs = queries.slice().sort((x, y) => Number(scriptOf(y) === k) - Number(scriptOf(x) === k));
+      return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, autojoin: false}));
+    } catch (e) { const f = floodOf(e); return no(f ? 'flood_wait_' + f : 'no_check'); }
+  }
   const settingBots = () => { const s = (TN.settings.synced() || {}).bots; return (Array.isArray(s) ? s : String(s || '').split(/[\s,]+/)).map(botKey).filter(Boolean); };
   let autoBots = null;
   const bots = {
@@ -642,6 +866,8 @@
     // 'tgsearch_bots_auto' is on. 'tgsearch_bots' off = no bot is ever written to by a search.
     enabled: () => TN.settings.get('tgsearch_bots', true) !== false,
     autoOn: () => TN.settings.get('tgsearch_bots_auto', false) === true,
+    // every archived bot that was used once is asked by itself (the pool); 'tgsearch_bots_archive' off = none of them
+    archiveOn: () => TN.settings.get('tgsearch_bots_archive', true) !== false,
     autojoin: () => TN.settings.get('tgsearch_bot_autojoin', false) === true,
     isSystem: isSystemBot, key: botKey, ref: botRef, tme, defaultRank, buttonRank, linksIn,
     // on: true = always ask, false = never ask, null = forget the choice
@@ -652,17 +878,31 @@
       for (const k of keys) delete d.cfg[k];
       if (on !== null && on !== undefined && keys.length) {
         const main = info.username ? botKey(info.username) : keys[0];
-        d.cfg[main] = {state: on ? 'on' : 'off', title: info.title || '', username: info.username || '', id: info.id === undefined ? null : String(info.id)};
+        if (on || !TN.settings.set) d.cfg[main] = {state: on ? 'on' : 'off', title: info.title || '', username: info.username || '', id: info.id === undefined ? null : String(info.id)};
+      }
+      if (TN.settings.set && keys.length) {        // "off" travels to the other devices, also for a channel or a group
+        const left = new Set(offNow());
+        for (const k of Object.keys(d.cfg)) if (d.cfg[k] && d.cfg[k].state === 'off') { left.add(k); delete d.cfg[k]; }      // (kept here only, before V10)
+        for (const k of keys) left.delete(k);
+        if (on === false) left.add(info.username ? botKey(info.username) : keys[0]);
+        if ([...left].join() !== [...offNow()].join()) TN.settings.set(OFF, [...left].join(','));
       }
       TN.put(BOTS, d);
       return d;
     },
+    isOff,
+    // a resting bot gets its tries again
+    wake(key) { const d = botsLoad(), st = d.stats[botKey(key)]; if (st) { st.asked = st.silent = 0; st.error = ''; TN.put(BOTS, d); } },
     note(key, res) {
+      if (isLimit(res.error) || (res.reused && !res.files.length)) return;
+      if (res.error && !res.answered && !(res.files || []).length && /connect|network|timeout|failed to fetch/i.test(res.error)) return;      // the network, not the bot
       const d = botsLoad();
       const st = d.stats[key] || {asked: 0, hits: 0, files: 0, last: 0};
       st.asked = (st.asked || 0) + 1;
       if (res.files && res.files.length) { st.hits = (st.hits || 0) + 1; st.files = (st.files || 0) + res.files.length; }
+      st.silent = res.answered || (res.files && res.files.length) ? 0 : /BLOCKED/i.test(res.error || '') ? 3 : (st.silent || 0) + (res.error === 'no_answer' ? 1 : 0);
       st.last = Math.round(Date.now() / 1000);
+      st.got = (res.files || []).length;
       st.error = res.error || '';
       d.stats[key] = st;
       TN.put(BOTS, d);
@@ -675,7 +915,8 @@
       autoBots = (async () => {
         const {c, Api} = await client();
         const good = [];
-        for (const b of (list || []).slice(0, 30)) {
+        let flood = false;
+        for (const b of list || []) {              // every bot chat (only the first 30 were looked at)
           try {
             let got = await c.getMessages(b.entity, {limit: 1, filter: new Api.InputMessagesFilterVideo()});
             if (!got || !got.length) {
@@ -683,10 +924,11 @@
               got = (docs || []).filter((m) => isVideoCand(toCand(m, b.entity)));
             }
             if (got && got.length) good.push(String(b.id));
-          } catch (e) {}
+          } catch (e) { if (floodOf(e)) { flood = true; break; } }
           await sleep(150);
         }
-        TN.put('tg_bots_auto', {t: Date.now(), ids: good});
+        if (flood) for (const id of (saved && saved.ids) || []) if (!good.includes(id)) good.push(id);
+        TN.put('tg_bots_auto', {t: Date.now() - (flood ? 828e5 : 0), ids: good});      // cut short: again in an hour
         return good;
       })().finally(() => { autoBots = null; });
       return autoBots;
@@ -695,7 +937,8 @@
     async list(opts) {
       const {c} = await client();
       const d = botsLoad(), listed = new Set(settingBots());
-      const ds = await allDialogs(c, opts && opts.refresh);       // main list + archive, whole
+      const ds = await allDialogs(c, opts && opts.refresh, POOL_TTL);       // main list + archive, whole
+      const arch = new Map(poolSee(ds).map((b) => [b.id, b])), used = poolGet().used, src = poolGet().src;
       const mine = (ds || []).map((x) => x.entity).filter((e) => e && e.bot && !e.deleted && !isSystemBot(e.username));
       rememberEntities(mine);
       const withEnt = mine.map((e) => ({id: String(e.id), entity: e}));
@@ -705,9 +948,10 @@
         const key = botKey(e.username || e.id);
         seenKeys.add(key);
         let state = botState(d.cfg, e.username, e.id);
-        if (!state) state = listed.has(key) ? 'on' : auto.has(String(e.id)) ? 'auto' : '';
+        const p = arch.get(String(e.id));
+        if (!state) state = listed.has(key) ? 'on' : p && bots.archiveOn() ? (p.guard ? 'guard' : used[p.id] && used[p.id][1] === 2 ? 'unsure' : !p.out && used[p.id] && !used[p.id][1] ? 'unused' : resting(d.stats[key]) ? 'rest' : 'archive') : auto.has(String(e.id)) ? 'auto' : '';
         rows.push({id: String(e.id), username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || String(e.id),
-          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true});
+          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true, archived: !!p, added: (src[String(e.id)] || [0])[0]});
       }
       for (const [key, v] of Object.entries(d.cfg)) {
         if (seenKeys.has(key) || (v.id && rows.some((r) => r.id === String(v.id))) || v.state !== 'on') continue;
@@ -715,23 +959,23 @@
         rows.push({id: v.id || '', username: v.username || key, title: v.title || key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
       }
       for (const key of listed) if (!seenKeys.has(key)) rows.push({id: '', username: key, title: key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
-      const order = {on: 0, auto: 1, '': 2, off: 3};
+      const order = {on: 0, archive: 1, auto: 1, rest: 2, unused: 2, unsure: 2, '': 2, guard: 2, off: 3};
       rows.sort((a, b) => order[a.state] - order[b.state] || (b.stats.hits || 0) - (a.stats.hits || 0) || a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
       return rows;
     },
     // the bots a title search asks (sources.py content_bots): chosen ones, then (when allowed) the ones holding videos;
     // a bot that never brought anything in four requests rests
-    async content(limit) {
+    async content(limit, list) {
       if (!bots.enabled()) return [];
       const d = botsLoad(), out = [], seenKeys = new Set();
       const add = (ref, title, why) => {
         const key = botKey(ref);
         if (!key || seenKeys.has(key) || isSystemBot(key)) return;
         seenKeys.add(key);
-        out.push({ref: /^\d+$/.test(key) ? key : key, title: title || String(ref), why, key});
+        out.push({ref: key, title: title || String(ref), why, key});
       };
       for (const name of settingBots()) if (botState(d.cfg, name, null) !== 'off') add(name, name, 'setting');
-      for (const [key, v] of Object.entries(d.cfg)) if (v.state === 'on') add(v.username || v.id || key, v.title, 'chosen');
+      for (const [key, v] of Object.entries(d.cfg)) if (v.state === 'on' && !isOff(v.username || key, v.id)) add(v.username || v.id || key, v.title, 'chosen');
       if (bots.autoOn()) {
         const saved = TN.get('tg_bots_auto', null);
         for (const id of (saved && Array.isArray(saved.ids) ? saved.ids : [])) {
@@ -742,7 +986,15 @@
           add((e && e.username) || id, (e && e.firstName) || String(id), 'auto');
         }
       }
-      const hits = (b) => (d.stats[b.key] || {}).hits || 0;
+      // archived bots, as the last chat list showed them (each is checked again right before it is written to)
+      for (const b of bots.archiveOn() ? list || poolGet().bots : []) {
+        const key = botKey(b.username || b.id);
+        if (b.guard || seenKeys.has(key) || seenKeys.has(String(b.id)) || isSystemBot(key) || botState(d.cfg, b.username, b.id) || resting(d.stats[key])) continue;
+        seenKeys.add(key);
+        out.push({ref: key, title: b.title, why: 'archive', key, id: String(b.id), username: b.username, entity: b.entity, top: b.top, out: b.out});
+      }
+      const hits = (b) => (b.hits = (d.stats[b.key] || {}).hits || 0);
+      out.forEach(hits);
       out.sort((a, b) => hits(b) - hits(a));
       return out.slice(0, limit || S.bot_max);
     },
@@ -775,11 +1027,221 @@
       if (e === 'no_answer' || e === 'no_time') return TN.t('tgs_bot_none');
       if (e === 'not_a_bot') return TN.t('tgs_bot_nobot');
       if (e === 'bot_not_found') return TN.t('tgs_bot_missing');
+      if (e === 'PEER_FLOOD') return TN.t('tgs_bot_day');
+      if (e === 'guarded') return TN.t('tgs_bot_guard');
       if (/^flood_wait_/.test(e)) return TN.t('tgs_bot_flood', e.slice(11));
       if (/BLOCKED|PEER_FLOOD|FORBIDDEN/i.test(e)) return TN.t('tgs_bot_blocked');
       return e.replace(/[^\w .:-]/g, '').slice(0, 80);
     },
   };
+
+  // ------------------------------------------------------------ every source is asked (coverage)
+  // Telegram's search over all chats answers with the newest hits of the busiest chats, so a quiet or archived source
+  // may never show up in it. After the quick answer every channel, group and bot chat of the account (main list +
+  // archive) is therefore searched from the inside, one request at a time in the background: best sources first,
+  // paced, waiting when Telegram asks to and while a film plays. One search at a time; a newer search stops it and the
+  // same search goes on later from where it stopped (30 minutes, also after a reload). A search inside a forum covers
+  // all its topics. Beside it, one at a time and paced (PACE, COVER.botGap), the bots are written to that were not asked
+  // in the first round: the ones the viewer switched on and every archived one (the pool). 'tgsearch_cover' (default on)
+  // is the reading; 'tgsearch_bots' and 'tgsearch_bots_archive' are the bots.
+  //   coverage() -> {key, total, asked, left, skipped, why: {no_access, error}, state: 'run' | 'wait' | 'done' | 'stopped',
+  //                  stop, bots_silent, failed, found}; event 'tgcover' {status, target, rows}: rows = the new whole
+  //                  list when something was added, null at the end
+  const COVER = {delay: 2500, gap: 400, botGap: 6000, weakGap: 900, page: 100, timeout: 75000, busy: 2000};
+  let cover = null, coverGate = 0;               // the running sweep; no sweep request before this time
+  const weakDevice = () => { const n = typeof navigator === 'undefined' ? {} : navigator; return (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2); };
+  const playing = () => typeof document !== 'undefined' && !!document.querySelectorAll && Array.prototype.some.call(document.querySelectorAll('video'), (v) => !v.paused && !v.muted && !v.ended);
+  const scriptOf = (x) => (/[\u0590-\u05ff]/.test(x) ? 'he' : /[\u0400-\u04ff]/.test(x) ? 'ru' : /[\u1100-\u11ff\uac00-\ud7af]/.test(x) ? 'ko' : /[\u3040-\u30ff]/.test(x) ? 'ja' : /[\u4e00-\u9fff]/.test(x) ? 'zh' : 'la');
+  const rowKey = (cd) => cd.chat_id + ':' + cd.msg_id;
+  function coverNew(key, names, rankAll, fits, refresh) {
+    return {key, names, rankAll, fits, refresh: !!refresh, save: key, at: Date.now(), base: [], found: [], askedIds: new Set(), skip: new Map(), written: new Set(), dropped: new Set(), queue: 0, rescan: false, read: true, readDone: false,
+      total: 0, silent: 0, state: 'run', stop: '', failed: 0, full: null, target: null};
+  }
+  function coverage() {
+    const s = cover;
+    if (!s) return null;
+    const why = {};
+    for (const w of s.skip.values()) why[w] = (why[w] || 0) + 1;
+    return {key: s.key, total: s.total, asked: s.askedIds.size, skipped: s.skip.size, why, left: Math.max(0, s.total - s.askedIds.size - s.skip.size),
+      state: s.state, stop: s.stop, bots_silent: s.silent, bots_left: s.queue, failed: s.failed, found: s.found.length};
+  }
+  function coverText(c) {
+    c = c || coverage();
+    if (!c || !c.total) return '';
+    return [TN.t('tgs_cov', c.asked, c.total), c.state === 'run' ? TN.t('tgs_cov_run') : c.state === 'wait' ? TN.t('tgs_cov_wait') : '',
+      c.skipped ? TN.t('tgs_cov_skip', c.skipped) + ' (' + Object.keys(c.why).map((w) => TN.t('tgs_cov_' + w, c.why[w])).join(', ') + ')' : '',
+      c.bots_left ? TN.t('tgs_cov_wait_bots', c.bots_left) : '', c.bots_silent ? TN.t('tgs_cov_bots', c.bots_silent) : ''].filter(Boolean).join(' · ');
+  }
+  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written]});
+  const coverKeep = (s) => cachePut('c' + s.key, coverData(s));
+  function coverStart(s, base) {
+    s.read = TN.settings.get('tgsearch_cover', true) !== false;
+    if (!s.read && !(s.askBot && bots.enabled())) return;
+    const prev = cover;
+    if (prev && prev.key === s.key && !s.refresh) {
+      if (prev.state === 'run' || prev.state === 'wait') {
+        prev.onLate = s.onLate || prev.onLate;
+        prev.askBot = s.askBot || prev.askBot;
+        for (const x of s.written) prev.written.add(x);
+        prev.rescan = true;                      // what was archived or joined since the sweep began is taken in now
+        if (prev.save !== s.key && s.save === s.key) { prev.save = s.save; prev.failed = 0; prev.base = prev.base.concat(base || []); cachePut(s.save, prev.rankAll(coverRows(prev))); }
+        return;
+      }
+      s.old = coverData(prev);
+    }
+    if (prev) prev.stop = prev.stop || 'newer_search';
+    cover = s;
+    s.base = (base || []).filter(Boolean);
+    setTimeout(() => coverRun(s).catch(() => { s.stop = s.stop || 'error'; }).then(() => {
+      if (s.state !== 'done') s.state = 'stopped';
+      if (s.total) coverKeep(s);
+      coverTell(s, null);
+    }), COVER.delay);
+  }
+  const coverTell = (s, rows) => { if (cover === s && s.onLate) try { s.onLate(rows, coverage()); } catch (e) { /* drawing */ } if (cover === s && TN.emit) try { TN.emit('tgcover', {status: coverage(), target: s.target, rows}); } catch (e) { /* drawing */ } };
+  const coverRows = (s) => s.base.concat(s.found).map((cd) => Object.assign({}, cd, {also: cd.also && cd.also.slice(), mirrors: cd.mirrors && cd.mirrors.slice()}));
+  const coverFits = (s, cd) => { try { return isVideoCand(cd) && s.fits(cd); } catch (e) { return false; } };
+  async function coverAdd(s, cands) {
+    const known = new Set(s.base.concat(s.found).map(rowKey));
+    const fresh = cands.filter((cd) => !known.has(rowKey(cd)) && coverFits(s, cd));
+    if (!fresh.length || s.stop === 'cleared') return 0;
+    s.found = s.found.concat(fresh);
+    const rows = s.rankAll(coverRows(s));
+    await cachePut(s.save, rows);
+    coverTell(s, rows);
+    return fresh.length;
+  }
+  async function coverRun(s) {
+    if (s.stop) return;
+    const old = s.refresh ? null : s.old || await cacheGet('c' + s.key);
+    if (old && Date.now() - old.at < CACHE_MS) {
+      s.at = old.at;
+      for (const x of old.asked) s.askedIds.add(x);
+      for (const x of old.written) s.written.add(x);
+      for (const x of old.skip) if (x[1] === 'no_access') s.skip.set(x[0], x[1]);
+    }
+    const {c} = await client();
+    const list = new Map();
+    let todo = [];                               // the bots to write to, best first
+    const count = () => {
+      s.silent = [...list.values()].filter((e) => e && e.bot && !s.written.has(botKey(e.username || e.id)) && !s.written.has(String(e.id))).length;
+      s.queue = todo.filter((b) => !s.written.has(b.key) && !s.dropped.has(b.key)).length;
+    };
+    const load = async () => {
+      const ds = await allDialogs(c, false, POOL_TTL), arch = poolSee(ds);
+      list.clear();
+      for (const d of ds.concat([...joinedNow.values()].map((entity) => ({entity})))) {
+        const e = d && d.entity, id = entityId(e);
+        if (!id || list.has(id) || !['channel', 'group', 'bot'].includes(chatKind(e)) || (e.bot && (e.deleted || isSystemBot(e.username)))) continue;
+        list.set(id, e);
+      }
+      for (const p of pinnedChats()) {
+        if (list.has(String(p.id))) continue;
+        const e = await resolve(p.id, p.username).catch(() => null);
+        list.set(entityId(e) || String(p.id), e);
+      }
+      s.total = s.read ? list.size : 0;
+      s.askedIds = new Set([...s.askedIds].filter((x) => list.has(x)));          // (chats left since then)
+      s.skip = new Map([...s.skip].filter((x) => list.has(x[0]) && x[1] !== 'off'));
+      for (const [id, e] of list) if (isOff(e && e.username, id)) { s.skip.set(id, 'off'); s.askedIds.delete(id); }
+      todo = s.askBot ? (await bots.content(Infinity, arch)).filter((b) => b.why !== 'auto') : [];
+      // a search often reaches only a few bots: every second one is the one that waited longest (a new one first)
+      const st = botsLoad().stats, wait = todo.slice().sort((a, b) => ((st[a.key] || {}).last || 0) - ((st[b.key] || {}).last || 0));
+      todo = [...new Set([].concat(...todo.map((b, i) => [b, wait[i]])))];
+      count();
+    };
+    s.state = 'run';
+    do {
+      s.rescan = false; s.dropped.clear();
+      try { await load(); } catch (e) { s.stop = 'list_failed'; return; }
+      s.readDone = !s.read;
+      await Promise.all([s.read ? coverRead(s, c, list).finally(() => { s.readDone = true; }) : null, coverBots(s, todo, count)]);
+      count();
+    } while (s.rescan && !s.stop);
+    poolSave();
+    if (!s.stop) s.state = 'done';
+  }
+  // waits out a flood wait, a playing film and the time given; false = stopped, or the chat list is to be read again
+  async function coverReady(s, until) {
+    const shown = until === undefined || s.readDone;
+    while (!s.stop && !s.rescan && (Date.now() < coverGate || playing() || Date.now() < (until || 0))) {
+      if (shown) s.state = 'wait';
+      const left = Math.max(coverGate, until || 0) - Date.now();
+      await sleep(Math.min(COVER.busy, left > 0 ? Math.max(20, left) : COVER.busy));
+    }
+    if (!s.stop && shown) s.state = 'run';
+    return !s.stop && !s.rescan;
+  }
+  async function coverBots(s, todo, count) {
+    let last = 0;
+    for (const b of todo) {
+      for (let tries = 0; !s.written.has(b.key); tries++) {
+        const w = pace.wait();
+        if (w === Infinity) return;              // not today
+        last = Math.max(last, paceGet().log.slice(-1)[0] || 0);      // (also the first round, another tab, and before a reload)
+        if (!(await coverReady(s, Math.max(w && Date.now() + w, last && last + COVER.botGap * (1 + Math.random() / 2))))) return;
+        if (pace.wait() > 0) continue;
+        if (!bots.enabled() || isOff(b.username || b.key, b.id)) { s.dropped.add(b.key); count(); break; }
+        const res = await s.askBot(b).catch(() => null), f = /^flood_wait_(\d+)/.exec((res && res.error) || '');
+        // a wait asked for by a read (pace knows the ones of a write): then the same bot again
+        if (f && tries < 5) { if (!pace.blocked()) coverGate = Math.max(coverGate, Date.now() + Number(f[1]) * 1000 + 300); continue; }
+        if (!res || isLimit(res.error)) { s.dropped.add(b.key); count(); break; }   // left the pool, or it could not be checked: the next search tries again
+        last = Date.now();
+        s.written.add(b.key); count();
+        bots.note(b.key, res);
+        await coverAdd(s, res.files);
+        await coverKeep(s);
+      }
+    }
+  }
+  async function coverRead(s, c, list) {
+    const rec = (id, n, err) => { const r = poolGet().src[id]; if (r) r.splice(1, 3, Date.now(), n, err || ''); };
+    let gap = COVER.gap && weakDevice() ? COVER.weakGap : COVER.gap, bad = 0;
+    // best first: chats that gave hits for this very search, chats that gave files before, then the most recent ones
+    const hits = new Map(), good = TN.get('tg_cover_good', {}) || {};
+    for (const cd of s.base) hits.set(String(cd.chat_id), (hits.get(String(cd.chat_id)) || 0) + 1);
+    const score = (id) => (hits.get(id) || 0) * 1000 + (good[id] || 0);
+    let queue = [...list.keys()].filter((id) => !s.askedIds.has(id) && !s.skip.has(id)).sort((a, b) => score(b) - score(a));
+    const names = s.names.map((x) => (M.cleanQuery ? M.cleanQuery(x) : x) || x).filter(Boolean);
+    if (!names.length) { s.stop = 'no_name'; return; }
+    // a Korean channel is asked by the Korean name, a Hebrew one by the Hebrew name ...
+    const wording = (e) => { const k = scriptOf(e.title || e.firstName || ''); return names.find((x) => scriptOf(x) === k) || names.find((x) => scriptOf(x) === 'la') || names[0]; };
+    const ask = async (ent, q) => {
+      let t;
+      try { return (await Promise.race([c.getMessages(ent, {search: q, limit: COVER.page}), new Promise((ok, no) => { t = setTimeout(() => no(new Error('TIMEOUT')), COVER.timeout); })])) || []; } finally { clearTimeout(t); }
+    };
+    for (let round = 0; round < 2 && queue.length; round++) {
+      const again = [];
+      for (let i = 0; i < queue.length; i++) {
+        const id = queue[i], ent = list.get(id);
+        if (!ent || /Forbidden$/.test(ent.className || '') || (ent.left && !ent.username)) { s.skip.set(id, 'no_access'); continue; }
+        if (!(await coverReady(s))) return;
+        const t0 = Date.now();
+        try {
+          const q = wording(ent);
+          let ms = [...await ask(ent, q)];
+          // a chat with more hits than one page holds: once more with the exact wording
+          if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
+          s.askedIds.add(id); bad = 0;
+          // only files that fit are kept in the playback memory (500 messages)
+          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
+          rec(id, fit.length);
+          if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
+        } catch (e) {
+          const f = floodOf(e);
+          if (f) { coverGate = Date.now() + f * 1000 + 300; gap = Math.min(5000, gap * 2); i--; continue; }       // the same source again after the wait
+          if (/PRIVATE|FORBIDDEN|INVALID|BANNED|NO_CHAT|ADMIN_REQUIRED/i.test(errCode(e))) { s.skip.set(id, 'no_access'); rec(id, 0, 'no_access'); bad = 0; }
+          else { if (round) { s.skip.set(id, 'error'); rec(id, 0, 'error'); } else again.push(id); if (++bad >= 8) { s.stop = 'offline'; return; } }
+        }
+        if (s.askedIds.size % 50 === 0) { await coverKeep(s); poolSave(); }
+        const rest = gap - (Date.now() - t0);
+        if (rest > 0) await sleep(rest);
+      }
+      queue = again;
+    }
+    const top = Object.entries(good).sort((a, b) => b[1] - a[1]).slice(0, 200);
+    if (top.length) TN.put('tg_cover_good', Object.fromEntries(top));
+  }
 
   // ------------------------------------------------------------ the pipeline
   function langPref() {
@@ -805,23 +1267,32 @@
   // 6.7.1: onPartial(rows) streams the ranked rows while the queries / bots still answer (at most every 400 ms); a
   // search cut short (deadline, closed sheet) keeps what it had as a partial cache entry, shown at once next time
   // while the full search runs again
-  async function find(target, {signal, refresh, strict = true, onProgress, onPartial} = {}) {
+  async function find(target, {signal, refresh, strict = true, onProgress, onPartial, onLate} = {}) {
     await libs();
     const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
-    if (!refresh) { const hit = await cacheGet(key); if (hit) return hit; }
+    const queries = M.planQueries(target, S);
+    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(withParsed(cd), target, strict)[0] !== 'reject', refresh);
+    cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
+    if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
+    else if (target.year) cov.full = (w) => w + ' ' + target.year;
+    const askable = await bots.content(Infinity).catch(() => []);
+    // at once: the bots the viewer switched on and archived ones that brought files before; the list does not wait for the rest
+    const asked = askable.filter((b) => b.why !== 'archive' || b.hits).slice(0, S.bot_max);
+    const askBot = (b) => poolAsk(b, bots.queries(target, queries), {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+    cov.askBot = askBot;                         // the others, one by one in the background
+    if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
     if (onPartial && !refresh) { const part = await cacheGet('p' + key); if (part && part.length) try { onPartial(part); } catch (e) { /* drawing */ } }
     const {c, Api} = await client();
-    const queries = M.planQueries(target, S);
     const pins = pinnedChats();
+    let failed = 0;
     const tasks = [];
     for (const q of queries) {
-      tasks.push(() => searchGlobal(c, Api, q, S.per_query, signal));
+      tasks.push(() => searchGlobal(c, Api, q, S.per_query, signal).catch((e) => { failed++; throw e; }));
       for (const p of pins) tasks.push(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat));
     }
-    const asked = await bots.content().catch(() => []);
-    const botQs = asked.length ? bots.queries(target, queries) : [];
     const botTasks = asked.map((b) => async () => {
-      const res = await botAskMany(b.ref, botQs, {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+      const res = await askBot(b);
+      if (!isLimit(res.error)) cov.written.add(b.key);
       bots.note(b.key, res);
       return res.files;
     });
@@ -850,15 +1321,20 @@
       clearTimeout(partT);
       if (signal) signal.removeEventListener('abort', onAbort);
     }
-    const out = rank(lists.concat(botLists).flat(), target, strict);
-    await cachePut(key, out);
+    const raw = lists.concat(botLists).flat();
+    const out = rank(raw, target, strict);
+    // a search cut short (closed, or Telegram refused a query) is not the full answer: only the partial entry is kept
+    cov.save = failed || (signal && signal.aborted) ? 'p' + key : key;
+    cov.failed = failed;
+    if (out.length || cov.save === key) await cachePut(cov.save, out);
+    coverStart(cov, raw);
     return out;
   }
   function rank(cands, target, strict) {
     const seenRows = new Set(), rows = [];
     const pref = langPref();
     for (const cd of cands) {
-      if (!cd) continue;
+      if (!cd || candOff(cd)) continue;
       const k = cd.chat_id + ':' + cd.msg_id;
       if (seenRows.has(k)) continue;
       seenRows.add(k);
@@ -888,7 +1364,7 @@
     const rows = [];
     for (const cd of cands) {
       const k = cd.chat_id + ':' + cd.msg_id;
-      if (st.seen.has(k)) continue;
+      if (st.seen.has(k) || candOff(cd)) continue;
       st.seen.add(k);
       withParsed(cd);
       if (!M.isVideoFile(cd) || cd.parsed.is_junk || cd.parsed.is_archive || cd.parsed.is_trailer) continue;
@@ -901,30 +1377,42 @@
     rows.sort((a, b) => b.score - a.score);
     return M.unionDedup(rows)[0];
   }
-  function freeStart(q) {
+  function freeStart(q, apart) {
     const want = E.wanted(q);
     const show = q.replace(/\bS\d{1,2}\s*E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|עונה\s*\d+|פרק\s*\d+|\d+\s*сезон|\d+\s*серия/giu, ' ').replace(/\s+/g, ' ').trim();
     const qs = [q];
     if (show && show !== q) qs.push(show);
-    const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show};
+    const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};
+    if (apart) return st;
     freeState.set(freeKey(q), st);
     while (freeState.size > 20) freeState.delete(freeState.keys().next().value);
     return st;
   }
   async function freeRun(q, st, limit, signal) {
     const {c, Api} = await client();
-    const lists = await pool(st.qs.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x, limit, signal, st.states[i]) : [])), 2);
+    const lists = await pool(st.qs.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x, limit, signal, st.states[i]).catch((e) => { st.failed = (st.failed || 0) + 1; throw e; }) : [])), 2);
     return freeFilter(st, q, lists.flat());
   }
-  async function free(q, {signal, limit = 60, refresh = false} = {}) {
+  // ask: the viewer sent this text (not one typed so far): the bots are asked for it too, in the background
+  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate} = {}) {
     await libs();
     const key = freeKey(q);
-    if (!refresh) { const hit = await cacheGet(key); if (hit) return hit; }
-    const out = (await freeRun(q, freeStart(q), limit, signal)).slice(0, limit).map(slim);
-    await cachePut(key, out);
+    const fit = freeStart(q, true);
+    const cov = coverNew(key, [fit.show || q], (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
+      (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
+    if (fit.show && fit.show !== q) cov.full = () => q;
+    cov.onLate = onLate;
+    if (ask) cov.askBot = (b) => poolAsk(b, [q], {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+    if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
+    const st = freeStart(q), rows = await freeRun(q, st, limit, signal);
+    st.rest = rows.slice(limit);                 // found already, shown by freeMore (they were lost)
+    const out = rows.slice(0, limit).map(slim);
+    if (!(signal && signal.aborted) && !st.failed) await cachePut(key, out);
+    else cov.save = 'p' + key;                   // cut short: not the full answer
+    if (!(signal && signal.aborted)) coverStart(cov, out);
     return out;
   }
-  const freeHasMore = (q) => { const st = freeState.get(freeKey(q)); return !st || st.states.some((s) => s.more); };
+  const freeHasMore = (q) => { const st = freeState.get(freeKey(q)); return !st || st.rest.length > 0 || st.states.some((s) => s.more); };
   // the next page: -> {items: rows no earlier page gave, more}. After a reload (first page from the cache) the first
   // page is read again quietly to find the place to go on from.
   async function freeMore(q, {signal, limit = 60, have = []} = {}) {
@@ -932,11 +1420,13 @@
     let st = freeState.get(freeKey(q));
     if (!st) {
       st = freeStart(q);
-      await freeRun(q, st, limit, signal);
+      st.rest = await freeRun(q, st, limit, signal);
     }
     for (const r of have) st.seen.add(r.chat_id + ':' + r.msg_id);
     const haveDocs = new Set(have.map((r) => r.doc_id).filter(Boolean));
-    let items = [];
+    const haveKeys = new Set(have.map((r) => r.chat_id + ':' + r.msg_id));
+    let items = st.rest.filter((cd) => !haveDocs.has(cd.doc_id) && !haveKeys.has(cd.chat_id + ':' + cd.msg_id));
+    st.rest = [];
     for (let i = 0; i < 3 && !items.length && st.states.some((s) => s.more); i++) {
       items = (await freeRun(q, st, limit, signal)).filter((cd) => !haveDocs.has(cd.doc_id));
     }
@@ -1120,17 +1610,20 @@
       return rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
         noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
     },
-    async sources(req, {signal, onPartial} = {}) {
+    // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
+    async sources(req, {signal, onPartial, onLate} = {}) {
       if (!(await loggedIn())) return [];
       const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
         open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null});
+      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
+        onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
       return toRows(rows);
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
+    coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

@@ -64,7 +64,7 @@ function botGets(bot, text) {
   }
   return id;
 }
-const calls = [];
+const calls = [], dialogAsks = [];
 let globalPages = null;                           // when set: SearchGlobal answers page by page (paging test)
 const client = {
   async invoke(req) {
@@ -109,7 +109,7 @@ const client = {
     if (k === 'nosuch') throw new Error('USERNAME_NOT_OCCUPIED');
     return chats[0];
   },
-  async getInputEntity(x) { return x; }, async getDialogs() { return [{entity: chats[0], title: 'Movies HD', isChannel: true, unreadCount: 3}, {entity: chats[1], title: "צ'יקו מדיה סרטים", isChannel: true}, {entity: BOTS.moviesbot, title: 'Movies Bot'}, {entity: BOTS.joinbot, title: 'Join Bot'}]; },
+  async getInputEntity(x) { return x; }, async getDialogs(o) { dialogAsks.push(o || {}); return [{entity: chats[0], title: 'Movies HD', isChannel: true, unreadCount: 3}, {entity: chats[1], title: "צ'יקו מדיה סרטים", isChannel: true}, {entity: BOTS.moviesbot, title: 'Movies Bot'}, {entity: BOTS.joinbot, title: 'Join Bot'}]; },
   async markAsRead() { calls.push('markAsRead'); },
 };
 
@@ -339,7 +339,7 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
     'v=discover', 'v=discover&p=0', 'v=discover&q=movies', 'v=discover&similar=mine', 'v=discover&similar=-10011', 'v=bots', 'v=bot&b=@moviesbot',
     'v=bot&b=@moviesbot&q=The Matrix 1999', 'v=bot&b=https://t.me/storebot&start=CODE1', 'v=bot&b=someone', 'v=join', 'v=pins', 'v=settings', 'v=chiko',
     'link=https://t.me/movhd/9', 'link=https://t.me/movhd/7777', 'link=https://t.me/movhd', 'link=https://t.me/storebot?start=CODE1', 'link=https://t.me/+AbCdEf',
-    'link=https://example.com/x', 'link=@movhd', 'v=nosuchview'];
+    'link=https://example.com/x', 'link=@movhd', 'v=nosuchview', 'v=sources', 'v=sources&k=group', 'v=sources&k=bot'];
   for (const s of SCREENS) await draw(s);
   dom.state.value = 'matrix';                       // the same screens with their forms filled in
   for (const s of ['', 'v=saved', 'v=join', 'v=find', 'v=bots', 'v=chat&c=-10011', 'v=discover', 'v=ai', 'v=ai&q=robots', 'link=']) await draw(s);
@@ -358,6 +358,17 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   ok(cfg.telegram_quiet === false || cfg.telegram_quiet === true, 'the quiet mode switch writes the setting');
   ok(cfg.gemini_key === 'matrix', 'the Gemini key typed on the smart search screen is kept in this browser\'s settings');
   ok(went.some((h) => /v=find&q=matrix/.test(h)) && went.some((h) => /link=matrix/.test(h)), 'search and link forms lead on: ' + went.filter((h) => /matrix/.test(h)).slice(0, 5));
+  // the sources counted by kind, and the address that opens each one in Telegram itself
+  const TL = ctx.TNTelegram.srcTgLink;
+  ok(TL({entity: {className: 'Channel', id: 11, username: 'movhd'}}) === 'https://t.me/movhd', 'a public source opens by its name');
+  ok(TL({entity: {className: 'Channel', id: 77}, message: {id: 5}}) === 'https://t.me/c/77/5', 'a private channel opens at its last message');
+  ok(TL({entity: {className: 'Chat', id: 9}}) === 'tg://openmessage?chat_id=9', 'a small private group opens through the app address');
+  ok(/tgm_src_head/.test(all) && /tgm_src_hint/.test(all) && /tgm_k_bot: \d+/.test(all), 'the sources screen shows a count per kind: ' + (all.match(/tgm_k_\w+: \d+/g) || []).slice(0, 3));
+  // the archive: every chat list is read whole and without a folder, so archived sources are always part of it
+  const gd = dialogAsks;
+  ok(gd.length > 0 && gd.every((o) => o.limit >= 3000 && o.archived === undefined && o.folder === undefined),
+    'chat lists ask for the main list and the archive together, whole: ' + JSON.stringify(gd.slice(0, 3)));
+  ok(gd.length <= 3, 'the chat list is read once and reused by the screens, not once per screen: ' + gd.length);
   console.log(`${n} checks, ${bad} failures`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });
