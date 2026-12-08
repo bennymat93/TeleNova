@@ -140,6 +140,7 @@
     const stats = {calls: 0, deleted: 0, added: 0, pre: 0};
     // V10 P1: linkcore when the flag `match` is on (deps.link), and the request names an episode (a click passes o.want)
     const linkLib = (o) => { const lc = o && o.want && deps.link ? deps.link() : null; return lc && lc.isEpisode(o.want) ? lc : null; };
+    const coreLib = () => { try { return deps.core ? deps.core() : null; } catch (e) { return null; } };   // V10 P3: linkcore when the flag `rdcore` is on
     let fnBy = {}, fnN = 0;                                                  // RD link -> the name of its file (this session)
     const noteFn = (link, fn) => { if (link && fn) { if (fnN++ > 500) { fnBy = {}; fnN = 0; } fnBy[link] = fn; } return link; };
     function pickLink(info, h, o) {
@@ -194,12 +195,18 @@
     async function call(path, opts) {
       if (accountOff) throw {verdict: 'account'};
       if (now() < rateUntil) throw {verdict: 'rate'};
-      const t = now();
-      if (t - bucket.at >= MIN) { bucket.at = t; bucket.left = 120; }
-      if (bucket.left <= 0) throw {verdict: 'rate'};
-      bucket.left--; stats.calls++;
+      const t = now(), core = coreLib();
+      // V10 P3: with the flag `rdcore` the budget is the device's own (rd.js, shared by its tabs), not this module's
+      if (!core) {
+        if (t - bucket.at >= MIN) { bucket.at = t; bucket.left = 120; }
+        if (bucket.left <= 0) throw {verdict: 'rate'};
+        bucket.left--;
+      }
+      stats.calls++;
       try { return await deps.api(path, opts || {}); } catch (e) {
+        if (core && e && e.local) { stats.calls--; throw {verdict: 'rate'}; }   // refused by the budget: nothing was sent, no pause
         const v = codeVerdict(e && e.rdCode, e && e.status);
+        if (core && v === 'rate') { rateUntil = now() + (core.SPEC.rd.ratePauseMs || 30000); throw {verdict: 'rate'}; }   // 429: no request for 30 s
         if (v === 'token' && !(opts && opts.retried) && deps.refresh) {
           await deps.refresh();
           return call(path, Object.assign({}, opts, {retried: true}));
@@ -210,10 +217,10 @@
         throw {verdict: v === 'ignore' ? 'temp' : v};
       }
     }
-    async function accountIndex(signal) {                                    // one /torrents call per minute
+    async function accountIndex(signal, prio) {                              // one /torrents call per minute
       if (index && now() - indexAt < MIN) return index;
       if (indexP) return indexP;
-      indexP = call('/torrents?limit=500', {signal}).then((list) => {
+      indexP = call('/torrents?limit=500', {signal, prio}).then((list) => {
         index = {};
         // several entries for one hash: a 'downloaded' one wins over a stale / failed one
         (list || []).forEach((t) => {
@@ -239,9 +246,66 @@
       })().finally(() => { delete dropping[id]; });
       return dropping[id];
     }
-    async function unrestrict(link, signal) {
-      const j = await call('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(link), signal});
+    async function unrestrict(link, signal, prio) {
+      const j = await call('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(link), signal, prio});
       return j && j.download ? {url: j.download, name: j.filename, size: j.filesize, mime: j.mimeType} : null;
+    }
+    // V10 P3 (flag `rdcore`, deps.core() -> linkcore or null): the chain and the pre-check below as ONE run of the state
+    // machine of linkcore (rdDrive). The rules above stay: a background check never adds, a pre-check never chooses a
+    // file and deletes what it added at once, a click that does not end 'ok' deletes what it added (drop: no signal).
+    // New: one file is chosen (the wanted one, linkcore.matchFile) instead of every video; a copy in the account whose
+    // chosen files lack the wanted episode is added anew; the waits are 150 150 200 300 500 ms. Every request carries
+    // its priority (press | pre | bg) for the device's budget (rd.js)
+    const VCODE = {removed: 'rd_removed', gone: 'rd_dead', rate: 'rd_rate', account: 'rd_account'};
+    async function chainCore(LK, h, o) {
+      const signal = o.signal, prio = o.pre ? 'pre' : o.noAdd ? 'bg' : 'press';
+      if (o.pre) await pace(signal);
+      const idx = await accountIndex(signal, prio);
+      let have = idx[h.ih];
+      if (have && have.status !== 'downloaded' && A()[have.id]) { await drop(have.id); have = null; }
+      if (have && have.status !== 'downloaded') have = null;
+      const busy = now() < busyUntil;
+      if (!have && busy) return {v: 'temp', why: 'busy'};
+      if (!have && o.noAdd) return {v: 'unknown', why: 'noadd'};
+      const lc = linkLib(o), C = (p, x) => call(p, Object.assign({signal, prio}, x));
+      let id = '', keep = false;
+      try {
+        const act = await LK.rdDrive({now, sleep, aborted: () => !!(signal && signal.aborted),
+          call: async (a) => {
+            if (o.pre) await pace(signal);
+            return a.do === 'add' ? C('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih)})
+              : a.do === 'info' ? C('/torrents/info/' + a.id)
+                : a.do === 'select' ? C('/torrents/selectFiles/' + a.id, {method: 'POST', body: 'files=' + a.files})
+                  : C('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(a.link)});
+          },
+          onAdd: (tid) => {                                                  // the ledger, before anything else is asked
+            id = tid; A()[tid] = o.pre ? {ih: h.ih, t: now(), pre: 1} : {ih: h.ih, t: now()};
+            if (o.pre) { preLive[tid] = 1; stats.pre++; }
+            stats.added++; flush();
+          },
+          errCode: (e) => VCODE[e && e.verdict] || 'error'},
+        {hash: h.ih, have: have ? {id: have.id} : null, want: lc ? o.want : {type: 'movie'}, hint: {fileId: h.fi == null ? null : h.fi + 1},
+          noAdd: !!o.noAdd || busy, noSelect: !!o.pre, wantUrl: !!(o.wantUrl || o.pre)});
+        if (act.do === 'done') {
+          if (A()[act.id]) A()[act.id].t = now();
+          keep = !o.pre;
+          if (deps.link && deps.link()) noteFn(act.link, act.name);
+          const u = act.url ? {url: act.url, name: act.file.name, size: act.file.size, mime: act.file.mime} : null;
+          return Object.assign({v: 'ok', url: u && u.url, file: u, id: act.id, link: act.link}, o.pre ? {why: act.via === 'owned' ? 'account' : 'cached'} : {});
+        }
+        const e = act.error, w = act.why;
+        if (w === 'no_video') return {v: 'gone', why: 'novideo'};
+        if (e === 'pack_no_match' || e === 'file_mismatch') return {v: 'gone', why: e, nostore: 1};
+        if (e === 'rd_notcached') return {v: 'notcached', why: w, q: !!act.q};
+        if (e === 'rd_dead') return {v: 'gone', why: w === 'no_link' ? 'nofile' : w || 'gone'};
+        if (e === 'rd_removed') return {v: 'removed', why: 'removed'};
+        if (e === 'rd_rate') return {v: 'rate', why: 'rate'};
+        if (e === 'rd_account' || e === 'rd_auth') return {v: 'account', why: 'account'};
+        if (e === 'aborted') return {v: 'temp', why: 'aborted'};
+        if (w === 'noadd') return busy ? {v: 'temp', why: 'busy'} : {v: 'unknown', why: 'noadd'};
+        if (w === 'pending') return {v: 'unknown', why: 'pending'};
+        return {v: 'temp', why: w || 'error'};
+      } finally { if (id && !keep) await drop(id); }
     }
     // the P1 chain for one hash. Returns {v, url?, why}
     async function chain(h, o) {
@@ -394,7 +458,7 @@
             }
           }
           if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) r = {v: 'ok', url: u && u.url, file: u, id: e.id, link: e.link};
-          else r = o.pre ? await chainPre(h, o) : await chain(h, o);
+          else { const LK = coreLib(); r = LK ? await chainCore(LK, h, o) : o.pre ? await chainPre(h, o) : await chain(h, o); }
         } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
         r.key = key;
         if (r.nostore) return r;                                             // V10 P1: about this request, not about the link
@@ -490,7 +554,7 @@
       for (let i = 0; i < list.length; i++) {
         const key = rdKey(list[i]), e = get(key);
         try {
-          const u = await unrestrict(e.link);
+          const u = await unrestrict(e.link, null, 'bg');
           if (u && u.url) { put(key, 'ok', {id: e.id, link: e.link, url: u.url, ut: now(), pre: e.pre}); out.push(key); }
         } catch (err) { /* resolve() handles a dead link on the click */ }
       }
@@ -544,6 +608,8 @@
       link: () => { try { return G.TNLink && G.TNLink.flag('match', TN.get('link_v10_match', null)) ? G.TNLink : null; } catch (e) { return null; } },
       // V10 P2: the journal limits when the flag `journal` is on (the device key link_v10_journal overrides it)
       journal: () => { try { return G.TNLink && G.TNLink.flag('journal', TN.get('link_v10_journal', null)) ? Object.assign({}, G.TNLinkSpec && G.TNLinkSpec.journal) : null; } catch (e) { return null; } },
+      // V10 P3: the state machine when the flag `rdcore` is on (device key link_v10_rdcore) and linkcore is loaded with `match` on
+      core: () => { try { const L = G.TNLink; return L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) ? L : null; } catch (e) { return null; } },
       api: (p, o) => rd.api(p, o), refresh: () => rd.fresh && rd.fresh(), token: () => (TN.get('rd_token', '') || ''),
       load: (k, d) => { try { return TN.get(k, d); } catch (e) { return d; } }, save: (k, v) => { try { TN.put(k, v); } catch (e) { /* full */ } },
       log: (l) => { if (TN.log) TN.log(l); },

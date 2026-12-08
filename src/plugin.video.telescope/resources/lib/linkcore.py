@@ -343,3 +343,206 @@ def rank(cands, device=None, prefs=None, net=None):
     rows.sort(key=lambda r: (1 if r.get('drop') else 0, -r['score'], -r['play'], -r['av'], -r['fit'], -r['seeds'], -r['size'], r['i']))
     return [{'key': r['key'], 'score': 0, 'reasons': [], 'drop': r['drop']} if r.get('drop')
             else {'key': r['key'], 'score': r['score'], 'reasons': r['reasons']} for r in rows]
+
+
+# ---------------------------------------------------------------------- V10 P3: the Real-Debrid state machine (no I/O)
+# Twin of web/linkcore.js rdStart / rdStep / rdRun / rdDrive / bucketTake - read its header there. A state and an
+# action are plain dicts with the same keys as in JS; rd_start / rd_step return [state, action].
+C = SPEC.get('rd') or {}
+LINK_GONE = ('rd_dead', 'http_404', 'http_expired')
+
+
+def _rd_fail(st, error, why='', extra=None):
+    st['ph'] = 'end'
+    a = {'do': 'fail', 'error': error, 'why': why or '', 'id': st['id'], 'del': st['mine']}
+    if error == 'rd_rate':
+        a['pauseMs'] = C['ratePauseMs']
+    a.update(extra or {})
+    return [st, a]
+
+
+def _rd_add(st):
+    if st['noAdd']:
+        return _rd_fail(st, 'error', 'noadd')
+    st.update(ph='add', id='', mine=False, via='added')
+    return [st, {'do': 'add'}]
+
+
+def rd_start(inp, now):
+    inp = inp or {}
+    st = {'ph': 'new', 'hash': str(inp.get('hash') or '').lower(), 'id': '', 'mine': False, 't0': now, 'tSel': 0, 'sel': False,
+          'n': 0, 'want': inp.get('want') or {}, 'hint': inp.get('hint') or {}, 'cut': inp.get('cut') is not False,
+          'maxWaitMs': _int(inp.get('maxWaitMs')) or C['maxWaitMs'], 'noAdd': bool(inp.get('noAdd')),
+          'noSelect': bool(inp.get('noSelect')), 'wantUrl': inp.get('wantUrl') is not False, 'link': '', 'name': '', 'via': 'added'}
+    have = inp.get('have') or {}
+    if have.get('id') is not None and have.get('id') != '':
+        st.update(ph='have', id=str(have['id']), via='owned')
+        return [st, {'do': 'info', 'id': st['id']}]
+    return _rd_add(st)
+
+
+def _rd_link(st, info):
+    files = info.get('files') if isinstance(info.get('files'), list) else []
+    links = info.get('links') if isinstance(info.get('links'), list) else []
+    sel = [f for f in files if f and f.get('selected')]
+    if not links:
+        return {'error': 'rd_dead', 'why': 'nofile'}
+    if len(links) != len(sel):                              # an archive of several files names no file: never a guess
+        return {'reselect': True} if len(sel) > 1 else {'link': str(links[0]), 'name': str(sel[0].get('path') or '') if sel else ''}
+    # the row's hint (id / index) counts over ALL files of the torrent, so the choice is made there and then looked up
+    h = st['hint']
+    exact = h.get('fileId') is not None or h.get('fileIdx') is not None or bool(h.get('fileName')) or is_episode(st['want'])
+    m = match_file(files, st['want'], h)
+    if not m.get('error'):
+        for k, f in enumerate(sel):
+            if f is files[m['index']]:
+                return {'link': str(links[k]), 'name': m['name']}
+        if exact:
+            return {'reselect': True}
+    elif exact:
+        return {'error': m['error'], 'why': m.get('why') or ''}
+    m = match_file(sel, st['want'], {})                     # a film without a hint: the file its owner chose
+    if m.get('error'):
+        return {'error': m['error'], 'why': m.get('why') or ''}
+    return {'link': str(links[m['index']]), 'name': m['name']}
+
+
+def _rd_go(st, L):
+    st['link'] = L['link']
+    if L.get('name'):
+        st['name'] = L['name']
+    if not st['wantUrl']:
+        st['ph'] = 'end'
+        return [st, {'do': 'done', 'id': st['id'], 'link': st['link'], 'url': '', 'name': st['name'], 'file': None,
+                     'via': st['via'], 'mine': st['mine']}]
+    st['ph'] = 'unres'
+    return [st, {'do': 'unrestrict', 'link': st['link']}]
+
+
+def _rd_info(st, info, now):
+    info = info if isinstance(info, dict) else {}
+    s = str(info.get('status') or '')
+    if s == 'downloaded':
+        L = _rd_link(st, info)
+        if L.get('link'):
+            return _rd_go(st, L)
+        if L.get('reselect'):
+            return _rd_add(st) if st['ph'] == 'have' else _rd_fail(st, 'file_mismatch', 'selected')
+        return _rd_fail(st, L['error'], L['why'], {'dead': True} if L['error'] == 'rd_dead' else None)
+    if st['ph'] == 'have':                                  # the account's copy is not ready after all
+        return _rd_add(st)
+    if status_error(s) == 'rd_dead':
+        return _rd_fail(st, 'rd_dead', s, {'dead': True})
+    if st['noSelect']:
+        return _rd_fail(st, 'error', 'pending')
+    if s == 'waiting_files_selection' and not st['sel']:
+        m = match_file(info.get('files'), st['want'], st['hint'])
+        if m.get('error'):
+            return _rd_fail(st, m['error'], m.get('why') or '')
+        st.update(ph='select', name=m['name'])
+        return [st, {'do': 'select', 'id': st['id'], 'files': str(m['fileId'])}]
+    lim = (C['uncachedCutMs'] if st['sel'] else C['deadCutMs']) if st['cut'] else st['maxWaitMs']
+    spent = now - (st['tSel'] if st['cut'] and st['sel'] else st['t0'])
+    progress = _int(info.get('progress')) or 0
+    if spent >= lim:
+        return _rd_fail(st, 'rd_notcached' if st['cut'] else 'timeout', s, {'progress': progress, 'q': s == 'queued'})
+    ms = C['pollMs'][st['n']] if st['n'] < len(C['pollMs']) else (C['pollSteadyMs'] if st['cut'] else C['waitPollMs'])
+    if ms > lim - spent:
+        ms = lim - spent
+    st['n'] += 1
+    st['ph'] = 'wait'
+    return [st, {'do': 'wait', 'ms': ms, 'status': s, 'progress': progress}]
+
+
+def rd_step(st, ev):
+    ev = ev or {}
+    if st['ph'] == 'end':
+        return [st, {'do': 'fail', 'error': 'error', 'why': 'ended', 'id': st['id'], 'del': False}]
+    if ev.get('abort'):
+        return _rd_fail(st, 'aborted', str(ev.get('why') or ''))
+    err = ev.get('err')
+    if err:
+        code = str(err.get('code') or rd_error(err.get('rdCode'), err.get('status')))
+        if st['via'] == 'owned' and code in LINK_GONE:      # a kept torrent (or its link) that is not there any more
+            return _rd_add(st)
+        return _rd_fail(st, code, '', {'dead': True} if code == 'rd_removed' else None)
+    ok = ev.get('ok')
+    if st['ph'] == 'add':
+        tid = ok.get('id') if isinstance(ok, dict) else None
+        if tid is None or tid == '':
+            return _rd_fail(st, 'error', 'add')
+        st.update(id=str(tid), mine=True, t0=ev.get('now'), n=0, ph='info')
+        return [st, {'do': 'info', 'id': st['id']}]
+    if st['ph'] == 'select':
+        st.update(sel=True, tSel=ev.get('now'), n=0, ph='poll')
+        return [st, {'do': 'info', 'id': st['id']}]
+    if st['ph'] == 'wait':
+        st['ph'] = 'poll'
+        return [st, {'do': 'info', 'id': st['id']}]
+    if st['ph'] == 'unres':
+        u = ok if isinstance(ok, dict) else {}
+        url = str(u.get('download') or '')
+        if not url:
+            return _rd_fail(st, 'rd_dead', 'no_link')
+        st['ph'] = 'end'
+        return [st, {'do': 'done', 'id': st['id'], 'link': st['link'], 'url': url, 'name': st['name'],
+                     'file': {'name': str(u.get('filename') or ''), 'size': _num(u.get('filesize')), 'mime': str(u.get('mimeType') or '')},
+                     'via': st['via'], 'mine': st['mine']}]
+    return _rd_info(st, ok, ev.get('now'))
+
+
+def rd_run(inp, t0, events=None):
+    r = rd_start(inp, t0)
+    out = [r[1]]
+    for ev in events or []:
+        r = rd_step(r[0], ev)
+        out.append(r[1])
+    return out
+
+
+def rd_drive(io, inp):
+    """the requests of one run (blocking). io: call(action) -> answer (raises), sleep(ms), now() (ms), and optional
+    on_add(id), on_wait(action) (False = stop), aborted(), err_code(exc) -> a code of the error list | ''.
+    -> the last action (done | fail); io['last'] keeps the last exception of a call"""
+    r = rd_start(inp, io['now']())
+    while True:
+        act = r[1]
+        if act['do'] in ('done', 'fail'):
+            return act
+        if io.get('aborted') and io['aborted']():
+            ev = {'abort': 1}
+        elif act['do'] == 'wait':
+            if io.get('on_wait') and io['on_wait'](act) is False:
+                ev = {'abort': 1, 'why': 'closed'}
+            else:
+                io['sleep'](act['ms'])
+                ev = {'tick': 1}
+        else:
+            try:
+                d = io['call'](act)
+                if act['do'] == 'add' and isinstance(d, dict) and d.get('id') not in (None, '') and io.get('on_add'):
+                    io['on_add'](str(d['id']))
+                ev = {'ok': d or {}}
+            except Exception as exc:  # noqa: BLE001 - every failure of a request is an event of the machine
+                io['last'] = exc
+                if io.get('aborted') and io['aborted']():
+                    ev = {'abort': 1}
+                else:
+                    ev = {'err': {'code': (io['err_code'](exc) if io.get('err_code') else '') or 'error'}}
+        ev['now'] = io['now']()
+        r = rd_step(r[0], ev)
+
+
+def bucket_take(b, now, prio=None):
+    if not (now - b['at'] < C['windowMs']):
+        b['at'], b['used'] = now, 0
+    pct = C['bucketPrePct'] if prio == 'pre' else C['bucketBgPct'] if prio == 'bg' else 0
+    if (C['bucketPerMin'] - b['used']) * 100 <= C['bucketPerMin'] * pct:
+        return False
+    b['used'] += 1
+    return True
+
+
+def bucket_run(ops):
+    b = {'at': 0, 'used': 0}
+    return [bucket_take(b, o[0], o[1]) for o in ops or []]

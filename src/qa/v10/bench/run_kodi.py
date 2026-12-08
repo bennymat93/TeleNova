@@ -37,6 +37,7 @@ ap.add_argument('--alt', default='')
 ap.add_argument('--runs', type=int, default=5)
 ap.add_argument('--out', default='')
 ap.add_argument('--journal', default='')        # V10 P2: off | on forces the linkspec flag `journal`
+ap.add_argument('--rdcore', default='')         # V10 P3: off | on forces the linkspec flag `rdcore`
 ap.add_argument('--match', default='')          # V10 P1: off | on forces the linkspec flag `match`
 ap.add_argument('--only', default='')           # id prefixes, comma separated
 A = ap.parse_args()
@@ -49,6 +50,7 @@ from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, 
 RD.API = A.mock + '/rest/1.0'
 MATCH = {'off': 'false', 'on': 'true'}.get(A.match, '')
 JOURNAL = {'off': 'false', 'on': 'true'}.get(A.journal, '')
+RDCORE = {'off': 'false', 'on': 'true'}.get(A.rdcore, '')
 torrent.MATCH_FLAG = {'off': False, 'on': True}.get(A.match)
 MB = 1048576
 TOKEN = 'BENCH' + '0' * 27                      # not a real token: the mock accepts any
@@ -78,7 +80,7 @@ def code(exc):
 
 def rd_run(cand, want=None, twice=False, expect=None):
     def run(c):
-        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH, 'link_v10_journal': JOURNAL}, lambda k, v: None, lambda m: None)
+        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH, 'link_v10_journal': JOURNAL, 'link_v10_rdcore': RDCORE}, lambda k, v: None, lambda m: None)
         c['rd'], c['cand'] = rd, cand
         if twice:
             rd.resolve(dict(cand), want)
@@ -88,6 +90,17 @@ def rd_run(cand, want=None, twice=False, expect=None):
         if expect and expect not in url:
             c['why'], c['note'] = 'wrong_file', 'picked ' + url.rsplit('/', 1)[-1][:28]
         return url
+    return run
+
+
+def rd_next(cand):
+    """V10 P3: the pressed hash row fails, the next link of the list (a direct address) starts - router.play's loop"""
+    def run(c):
+        try:
+            return rd_run(cand)(c)
+        except RD.RDError as exc:
+            c['note'] = 'next link after ' + code(exc)
+            return ALT + '/media/clip.mp4'
     return run
 
 
@@ -184,6 +197,7 @@ SC = [
     ('k_rd_hash_zero_seeders', 'rd', 'not cached, 0 seeders', {'rd': {'mode': 'zero_seeders', 'files': FILM}}, rd_run(HASH)),
     ('k_rd_hash_dead', 'rd', 'dead torrent (magnet_error after 4 s)', {'rd': {'mode': 'dead', 'files': FILM}}, rd_run(HASH)),
     ('k_rd_hash_429', 'rd', 'rate-limited account (429 / code 34)', {'rd': {'mode': 'rate', 'files': FILM}}, rd_run(HASH)),
+    ('k_rd_next_429', 'rd', 'rate-limited account, the list has a direct link', {'rd': {'mode': 'rate', 'files': FILM}}, rd_next(HASH)),
     ('k_rd_hash_expired_link', 'rd', 'resolved, download address answers 404', {'rd': {'files': FILM}, 'media': {'status': 404}}, rd_run(HASH)),
     ('k_rd_hash_slow_first_byte', 'rd', 'resolved, first byte after 3 s', {'rd': {'files': FILM}, 'media': {'firstByteMs': 3000}}, rd_run(HASH)),
     ('k_rd_addon_url', 'rd', "an add-on's /resolve address (302)", {}, rd_run({'url': ADDON, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0})),

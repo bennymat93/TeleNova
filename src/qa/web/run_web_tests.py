@@ -177,6 +177,9 @@ def main():
         # V10 P2: the Real-Debrid journal (web rd.js / rdv.js sweep, Kodi realdebrid.py + rd_cancel)
         run('t_rd_journal.js (Node)', [node, os.path.join(HERE, 't_rd_journal.js')], quiet=True)
         run('RD journal, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rd_journal.py')], quiet=True)
+        # V10 P3: the Real-Debrid state machine behind the flag rdcore (rd.js, rdv.js, realdebrid.py), budget, 429 pause
+        run('t_rdcore.js (Node)', [node, os.path.join(HERE, 't_rdcore.js')], quiet=True)
+        run('RD state machine wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rdcore.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

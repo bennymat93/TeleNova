@@ -33,7 +33,7 @@ ok(/resolve\(\{magnet: url\}, \{say, want: \{type: 'movie'\}\}\)/.test(rdSrc), '
 ok(/await rdFetch\('\/torrents\/delete\/' \+ id, \{method: 'DELETE'\}\)\.catch/.test(rdSrc), 'a pack without the episode is deleted from the account before the error');
 const soSrc = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
 eq((soSrc.match(/Rv\.resolve\([rx], \{timeout: \d000, want: q\}\)/g) || []).length, 2, 'sources.js hands the request to both TNRdv.resolve calls');
-ok(/rd\.resolve\(r, \{say, maxWait: 600000, want: q\}\)/.test(soSrc), 'sources.js hands the request to rd.resolve');
+ok(/rd\.resolve\(r, \{say, maxWait: 600000, want: q, cut: [^}]+\}\)/.test(soSrc), 'sources.js hands the request to rd.resolve');
 
 // ---------------------------------------------------------------- rdv.js pure parts
 const selAll = PACK.map((f) => Object.assign({}, f, {selected: f.id <= 6 ? 1 : 0}));

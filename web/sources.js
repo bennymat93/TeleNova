@@ -2102,7 +2102,9 @@
       const acts = document.getElementById('src_rda');
       acts.append(TN.button('btn ghost', t('src_back'), () => pick(q)));
       try {
-        const f = await rd.resolve(r, {say, maxWait: 600000, want: q});   // V10 P1: want = which episode
+        // V10 P3 (flag rdcore): cut = there is another link to move to, so 'not cached' is answered in about 2 s
+        // instead of waiting for the download (with no other link the viewer waits, as before)
+        const f = await rd.resolve(r, {say, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return;
         url = f.url; mime = f.mime;
         say(t('src_rd_ready'));

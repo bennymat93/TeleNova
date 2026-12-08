@@ -108,7 +108,7 @@ def _load_settings():
         'probe_all': gb('probe_all', True), 'bots_file': os.path.join(common.PROFILE, 'bots.json'),
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time
         'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
-        'link_v10_journal': g('link_v10_journal', ''),
+        'link_v10_journal': g('link_v10_journal', ''), 'link_v10_rdcore': g('link_v10_rdcore', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
         'rd_client_id': g('rd_client_id').strip(), 'rd_client_secret': g('rd_client_secret').strip(),

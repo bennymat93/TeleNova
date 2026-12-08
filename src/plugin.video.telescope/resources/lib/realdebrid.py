@@ -118,7 +118,14 @@ def hash_of(cand):
     return h.lower()
 
 class RDError(Exception):
-    pass
+    rd_code = None                              # V10 P3: RD's error_code and the HTTP status, when RD answered
+    status = None
+
+
+def _rd_err(text, code, status):
+    exc = RDError(text)
+    exc.rd_code, exc.status = code, status
+    return exc
 
 
 def _size(text):
@@ -137,6 +144,63 @@ class RealDebrid(object):
         self.http = requests.Session()
         self.http.headers['User-Agent'] = 'Kodi TeleNova'
         self._user = (0, None)
+        # V10 P3: the request budget of this device (the service holds one instance) and the pause after a 429
+        self._bucket = {'at': 0, 'used': 0}
+        self._pause_until, self._pause_step = 0, 0
+        self._blk = threading.Lock()
+        self._tok_exp = 0                       # when the token ends (known after a login / refresh of this run)
+        self._tok_lock = threading.Lock()
+
+    # ------------------------------------------------------------------ V10 P3: flag `rdcore`, budget, pause, refresh
+    def _core_on(self):
+        """the state machine of linkcore resolves hash rows, every request is counted, a 429 stops RD for a while. Needs
+        the flag `match`; the setting link_v10_rdcore ('true' / 'false') overrides the linkspec flag"""
+        try:
+            ov = self.s.get('link_v10_rdcore')
+        except Exception:
+            ov = None
+        return bool(linkcore.flag('rdcore', None if ov in ('', None) else ov)) and self._match_on()
+
+    def _budget(self, prio='press', delete=False):
+        """before a request: RDError (nothing is sent) while RD is paused or this minute's budget is used up. A delete
+        is counted but never refused: cleanup always goes out"""
+        if not self._core_on():
+            return
+        now = time.time() * 1000
+        with self._blk:
+            ok = (delete or now >= self._pause_until) and linkcore.bucket_take(self._bucket, now, prio)
+        if not ok and not delete:
+            raise _rd_err('rd rate: too_many_requests', 34, 429)
+
+    def _rate_hit(self, status, code=None):
+        """RD answered 429 / code 34: no request for ratePauseMs (doubled when the one after a pause is refused again)"""
+        if not (status == 429 or code == 34) or not self._core_on():
+            return
+        c, now = linkcore.SPEC['rd'], time.time() * 1000
+        with self._blk:
+            if now < self._pause_until:
+                return                          # a delete or a parallel request during the pause
+            again = self._pause_until and now - self._pause_until < c['ratePauseMs']
+            self._pause_step = self._pause_step + 1 if again else 0
+            self._pause_until = now + min(c['ratePauseMs'] * 2 ** self._pause_step, c['ratePauseMaxMs'])
+
+    def _fresh(self):
+        """a token that ends within refreshAheadMs is renewed before the request, once at a time"""
+        if not self._tok_exp or not self._core_on():
+            return
+        ahead = linkcore.SPEC['rd']['refreshAheadMs'] / 1000.0
+        if time.time() < self._tok_exp - ahead:
+            return
+        with self._tok_lock:
+            if self._tok_exp and time.time() >= self._tok_exp - ahead and not self._refresh():
+                self._tok_exp = 0               # not renewed: the 401 path decides
+
+    def _token_life(self, data):
+        try:
+            left = int(data.get('expires_in') or 0)
+        except (TypeError, ValueError):
+            left = 0
+        self._tok_exp = time.time() + left if left > 600 else 0
 
     # ------------------------------------------------------------------ account
     @property
@@ -162,6 +226,7 @@ class RealDebrid(object):
         if not data.get('access_token'):
             return False
         self._save(token=data['access_token'], refresh=data.get('refresh_token') or ref)
+        self._token_life(data)
         return True
 
     def _save(self, **kw):
@@ -177,6 +242,8 @@ class RealDebrid(object):
     def api(self, method, path, data=None, retry=True):
         if not self.token:
             raise RDError('not_logged_in')
+        self._fresh()
+        self._budget('press', method == 'DELETE')
         try:
             # 9.4.2: one RD API call gets API_S (a hung call no longer holds the next-link move for 12 s)
             r = self.http.request(method, API + path, data=data, timeout=min(self.timeout, self.API_S),
@@ -196,15 +263,16 @@ class RealDebrid(object):
         # 7.0.2 (design_rd B8): RD's own error_code first - a 403 "infringing" (35) or "virus" (28) is a verdict on
         # the link, not on the account, and must reach dead_for so the link is remembered (not 'not_premium')
         code = body.get('error_code')
+        self._rate_hit(r.status_code, code)
         if code in (35, 28):
-            raise RDError('rd %s: %s' % ('infringing' if code == 35 else 'file_not_allowed', body.get('error') or code))
+            raise _rd_err('rd %s: %s' % ('infringing' if code == 35 else 'file_not_allowed', body.get('error') or code), code, r.status_code)
         if code == 24:                          # 7 (unknown_ressource) is a missing id, not a verdict on the file
-            raise RDError('rd unavailable_file: %s' % (body.get('error') or code))
+            raise _rd_err('rd unavailable_file: %s' % (body.get('error') or code), code, r.status_code)
         if r.status_code in (401, 403):
-            raise RDError('bad_token' if r.status_code == 401 else 'not_premium')
+            raise _rd_err('bad_token' if r.status_code == 401 else 'not_premium', code, r.status_code)
         if r.status_code >= 400:
             msg = body.get('error') or r.status_code
-            raise RDError('rd %s: %s' % (path.split('/')[1] if '/' in path else path, msg))
+            raise _rd_err('rd %s: %s' % (path.split('/')[1] if '/' in path else path, msg), code, r.status_code)
         if r.status_code == 204 or not r.content:
             return {}
         try:
@@ -246,11 +314,13 @@ class RealDebrid(object):
             raise RDError('token refused')
         self._save(client_id=cred['client_id'], client_secret=cred['client_secret'], token=tok['access_token'],
                    refresh=tok.get('refresh_token') or '')
+        self._token_life(tok)
         self._user = (0, None)
         return True
 
     def logout(self):
         self._save(token='', refresh='', client_id='', client_secret='')
+        self._tok_exp, self._owned_ids = 0, {}      # V10 P3: the list belongs to that login
         self._user = (0, None)
         return True
 
@@ -367,9 +437,13 @@ class RealDebrid(object):
             return None
 
         def fetch():
+            self._budget('bg')
             r = self.http.request('GET', API + '/torrents?limit=200&filter=downloaded', timeout=self.CALL_S,
                                   headers={'Authorization': 'Bearer ' + self.token})
+            self._rate_hit(r.status_code)
             items = r.json() if r.status_code == 200 else []
+            self._owned_ids = dict((str(t.get('hash') or '').lower(), str(t['id'])) for t in items or []     # V10 P3
+                                   if isinstance(t, dict) and t.get('status') == 'downloaded' and t.get('id'))
             return set(str(t.get('hash') or '').lower() for t in items or [] if isinstance(t, dict)
                        and t.get('status') == 'downloaded')
 
@@ -459,12 +533,17 @@ class RealDebrid(object):
 
     def _pre_call(self, method, path, data=None):
         """one RD call, CALL_S seconds -> (http status, json body or {}); raises on network trouble"""
+        try:
+            self._budget('pre', method == 'DELETE')
+        except RDError:                                   # nothing was sent: no verdict, no 5 minute stop
+            raise requests.RequestException('budget')
         r = self.http.request(method, API + path, data=data, timeout=self.CALL_S,
                               headers={'Authorization': 'Bearer ' + self.token})
         try:
             body = r.json() if r.content else {}
         except ValueError:
             body = {}
+        self._rate_hit(r.status_code, body.get('error_code') if isinstance(body, dict) else None)
         return r.status_code, (body if isinstance(body, (dict, list)) else {})
 
     def _pre_gate(self):
@@ -708,6 +787,7 @@ class RealDebrid(object):
         key = self.link_key(cand or {})
         box = self.__dict__.setdefault('_resolved', {})
         gone = [k for k in list(box) if key and k.split('|', 1)[0] == key]
+        self.__dict__.setdefault('_owned_ids', {}).pop(hash_of(cand or {}), None)      # V10 P3: not served from there again
         for k in gone:
             box.pop(k, None)
         if key and self._j_on():                # V10 P2: the torrent behind that address is deleted now
@@ -891,6 +971,74 @@ class RealDebrid(object):
             return False
         return bool(placeholder_why(url, loc, size, cand.get('size') or 0))
 
+    # ------------------------------------------------------------------ V10 P3: a hash row through linkcore.rd_drive
+    def _have(self, h):
+        """a finished torrent of this hash: one this device keeps (journal), else one of the account's list (at most
+        OWNED_TTL old; borrowed: used, never deleted) -> its id or ''"""
+        h, t = str(h or '').lower(), time.time()
+        if self._j_on():
+            mine = [(r.get('ts') or 0, k) for k, r in list(self._j_load().items())
+                    if r.get('hash') == h and r.get('st') in ('in_use', 'ready') and (r.get('until') or 0) > t]
+            if mine:
+                return max(mine)[1]
+        own = getattr(self, '_owned', None)
+        return getattr(self, '_owned_ids', {}).get(h, '') if own and own[0] > t else ''
+
+    def _resolve_core(self, cand, want, magnet):
+        ref = cand.get('rd') or {}
+        started, jon, mine = time.time(), self._j_on(), ['']
+
+        def call(a):
+            io['last'] = None                             # only the request that ended the run explains it
+            if a['do'] == 'add':
+                return self.api('POST', '/torrents/addMagnet', {'magnet': magnet})
+            if a['do'] == 'info':
+                return self.api('GET', '/torrents/info/%s' % a['id'])
+            if a['do'] == 'select':
+                return self.api('POST', '/torrents/selectFiles/%s' % a['id'], {'files': a['files']})
+            return self.api('POST', '/unrestrict/link', {'link': a['link']})
+
+        def on_add(tid):
+            mine[0] = tid
+            if jon:
+                self._j_add(tid, ref['hash'], self.link_key(cand))
+
+        def err_code(exc):
+            st, rc = getattr(exc, 'status', None), getattr(exc, 'rd_code', None)
+            return linkcore.rd_error(rc, st) if st or rc else 'error'
+        io = {'call': call, 'sleep': lambda ms: time.sleep(ms / 1000.0), 'now': lambda: int(time.time() * 1000),
+              'on_add': on_add, 'err_code': err_code, 'aborted': lambda: getattr(self, '_cancel_at', 0) >= started}
+        played = False
+        try:
+            have = self._have(ref['hash'])
+            act = linkcore.rd_drive(io, {'hash': ref['hash'], 'have': {'id': have} if have else None, 'want': want or {},
+                                         'hint': {'fileIdx': ref.get('idx')}})
+            if act['do'] == 'done':
+                if io['aborted']():
+                    raise RDError('aborted')
+                played = True
+                if jon and act['id'] in self._j_load():
+                    self._j_use(act['id'])
+                return act['url']
+            if act['error'] != 'aborted' and isinstance(io.get('last'), RDError):
+                raise io['last']                          # RD's own words: dead_for and the messages know them
+            e, why = act['error'], act.get('why') or ''
+            raise RDError('no video in torrent' if why == 'no_video'
+                          else 'pack_no_match: this episode is not in the torrent' if e == 'pack_no_match'
+                          else 'file_mismatch: the file of this row is another episode' if e == 'file_mismatch'
+                          else 'no link' if why == 'no_link' else 'empty torrent' if why == 'nofile'
+                          else 'not cached at Real-Debrid' if e in ('rd_notcached', 'rd_dead', 'timeout')
+                          else 'add failed' if why == 'add' else e)
+        finally:
+            if mine[0] and not played:                    # every exit that does not play deletes what it added
+                try:
+                    if jon:
+                        self._j_drop(mine[0])
+                    else:
+                        self.api('DELETE', '/torrents/delete/%s' % mine[0])
+                except Exception:
+                    pass
+
     def _resolve(self, cand, want=None, wait=8.0):
         ref = cand.get('rd') or {}
         url = cand.get('url')
@@ -938,6 +1086,8 @@ class RealDebrid(object):
             return self.unrestrict(links[min(pos, len(links) - 1)])
         if ref.get('hash'):                               # an index entry without the key: add, select, check cache
             magnet = 'magnet:?xt=urn:btih:%s&%s' % (ref['hash'], '&'.join('tr=' + t for t in TRACKERS))
+            if self._core_on():
+                return self._resolve_core(cand, want, magnet)
             started, jon = time.time(), self._j_on()      # V10 P2: the journal and rd_cancel
             tid = self.api('POST', '/torrents/addMagnet', {'magnet': magnet}).get('id')
             if not tid:

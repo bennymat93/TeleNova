@@ -482,3 +482,23 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
 - T-harness and U6-preview files taken into v10 (56092a05). Scout findings: `docs/v10/phase3/SCOUT-REVIEW.json`.
 - RUNNING: wf_41574aff-350 (script bn-v10-continue-3) = P3-P10, U3, U4, scout fix in worktree wf_bde2fdc6-c45-6, review,
   fix. The older runs (wf_5bcd87e9-800, wf_bde2fdc6-c45, wf_dbf9afa4-334) are finished or dead: do not resume them.
+
+## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
+State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
+- linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
+  torrent, then looked up among the chosen ones (the first draft could replay E03 for a row pointing at E04).
+- Web rd.js resolveCore, rdv.js chainCore, sources.js passes `cut` when another link exists. Kodi realdebrid.py
+  _resolve_core (hash rows), journal / account-list shortcut, token renewed 5 min ahead (only when its end is known from
+  a login / refresh of this run). Budget 100 / min per device, pre-checks stop at 50 %, 429 = no request for 30 s
+  (60, 120 when repeated); deletes always go out.
+Numbers (simulated, local mock, rdcore off -> on, median): rd_hash_uncached no answer in 12 s -> 2013; zero_seeders same
+-> 2004; rd_hash_dead 5553 -> 4148; race_two 1483 -> 1256; rd_next_uncached none in 30 s -> frame 2102; rd_next_429 frame
+205 -> 181; rdv_429 frame 342 -> 350 (noise). Orphans 0 in every web rd row.
+MISSED: cold cached press, target 560 / 650. Web off 731-780, on 575-605 (worst 659-739); Kodi off 562-585, on 572-586
+(worst <= 605), i.e. no gain on Kodi. 6 requests as planned, but one 60 ms mock request takes ~72 ms on this PC, so
+6 x 72 + 150 = ~582. Not tuned further: the mock counts looks, so shorter waits would only fit the mock.
+next_episode costs 13 requests (was 12): one look at the kept torrent that lacks the episode.
+DECISION (main session, under the owner's decide-yourself rule): ~580 ms for the cold cached press is accepted; `rdcore`
+stays false. Bench not repeated for the commit. Tests at the commit: linkcore, rdcore, rd_journal, linkmatch (JS + Python)
+pass; the web run's one other failure, undef_web `matcher.js: vo`, is a false alarm on a regex of 6ff06614 (step T).
+Not verified: real Real-Debrid, two real tabs sharing the budget, inside Kodi.

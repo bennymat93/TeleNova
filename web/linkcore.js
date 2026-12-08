@@ -229,7 +229,172 @@
     return rows.map((r) => (r.drop ? {key: r.key, score: 0, reasons: [], drop: r.drop} : {key: r.key, score: r.score, reasons: r.reasons}));
   }
 
-  const api = {SPEC, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank};
+  // ---------------------------------------------------------------- V10 P3: the Real-Debrid state machine (no I/O)
+  // One machine for an info-hash row, an add-on's [RD+] row, a torrent through RD and a pasted magnet.
+  //   rdStart(inp, now)  -> [state, action]      rdStep(state, event) -> [state, action]
+  //   inp    {hash, have: {id} | null (a torrent of this hash already 'downloaded' in the account / the journal),
+  //           want, hint: {fileId, fileIdx, fileName}, cut (default true: give up 'not cached' at the cuts of linkspec.rd;
+  //           false = the viewer waits for the download, at most maxWaitMs), noAdd (never add a magnet), noSelect (never
+  //           choose a file: a pre-check), wantUrl (default true; false stops before unrestrict)}
+  //   action {do: 'add'} | {do: 'info', id} | {do: 'select', id, files} | {do: 'wait', ms, status, progress} |
+  //          {do: 'unrestrict', link} | {do: 'done', id, link, url, name, file, via: added | owned, mine} |
+  //          {do: 'fail', error (the one error list), why, id, del (the torrent this run added must be deleted),
+  //           dead? (the link itself is bad), pauseMs? (rd_rate: no request for that long), q?, progress?}
+  //   event  {ok: the answer, now} | {err: {rdCode, status} or {code}, now} | {tick: 1, now} (a wait ended) | {abort: 1, now}
+  // The caller does the requests (rdDrive below) and writes its journal when 'add' is answered, before anything else.
+  const C = SPEC.rd || {};
+  const LINK_GONE = ['rd_dead', 'http_404', 'http_expired'];
+  function rdFail(st, error, why, extra) {
+    st.ph = 'end';
+    const a = {do: 'fail', error, why: why || '', id: st.id, del: st.mine};
+    if (error === 'rd_rate') a.pauseMs = C.ratePauseMs;
+    Object.keys(extra || {}).forEach((k) => { a[k] = extra[k]; });
+    return [st, a];
+  }
+  function rdAdd(st) {
+    if (st.noAdd) return rdFail(st, 'error', 'noadd');
+    st.ph = 'add'; st.id = ''; st.mine = false; st.via = 'added';
+    return [st, {do: 'add'}];
+  }
+  function rdStart(inp, now) {
+    inp = inp || {};
+    const st = {ph: 'new', hash: String(inp.hash || '').toLowerCase(), id: '', mine: false, t0: now, tSel: 0, sel: false, n: 0, want: inp.want || {}, hint: inp.hint || {},
+      cut: inp.cut !== false, maxWaitMs: int(inp.maxWaitMs) || C.maxWaitMs, noAdd: !!inp.noAdd, noSelect: !!inp.noSelect, wantUrl: inp.wantUrl !== false, link: '', name: '', via: 'added'};
+    if (inp.have && inp.have.id != null && inp.have.id !== '') {
+      st.ph = 'have'; st.id = String(inp.have.id); st.via = 'owned';
+      return [st, {do: 'info', id: st.id}];
+    }
+    return rdAdd(st);
+  }
+  // the link of the wanted file among the chosen ones -> {link, name} | {error, why} | {reselect: true}
+  function rdLink(st, info) {
+    const files = Array.isArray(info.files) ? info.files : [], links = Array.isArray(info.links) ? info.links : [];
+    const sel = files.filter((f) => f && f.selected);
+    if (!links.length) return {error: 'rd_dead', why: 'nofile'};
+    // one link for several chosen files (an archive) names no file: never a guess
+    if (links.length !== sel.length) return sel.length > 1 ? {reselect: true} : {link: String(links[0]), name: sel.length ? String(sel[0].path || '') : ''};
+    // the row's hint (id / index) counts over ALL files of the torrent, so the choice is made there and then looked up
+    const H = st.hint, exact = H.fileId != null || H.fileIdx != null || !!H.fileName || isEpisodeWant(st.want);
+    let m = matchFile(files, st.want, H);
+    if (!m.error) {
+      for (let k = 0; k < sel.length; k++) if (sel[k] === files[m.index]) return {link: String(links[k]), name: m.name};
+      if (exact) return {reselect: true};
+    } else if (exact) return {error: m.error, why: m.why || ''};
+    m = matchFile(sel, st.want, {});                        // a film without a hint: the file its owner chose
+    return m.error ? {error: m.error, why: m.why || ''} : {link: String(links[m.index]), name: m.name};
+  }
+  function rdGo(st, L) {
+    st.link = L.link;
+    if (L.name) st.name = L.name;
+    if (!st.wantUrl) { st.ph = 'end'; return [st, {do: 'done', id: st.id, link: st.link, url: '', name: st.name, file: null, via: st.via, mine: st.mine}]; }
+    st.ph = 'unres';
+    return [st, {do: 'unrestrict', link: st.link}];
+  }
+  function rdInfo(st, info, now) {
+    info = info || {};
+    const s = String(info.status || '');
+    if (s === 'downloaded') {
+      const L = rdLink(st, info);
+      if (L.link) return rdGo(st, L);
+      if (L.reselect) return st.ph === 'have' ? rdAdd(st) : rdFail(st, 'file_mismatch', 'selected');
+      return rdFail(st, L.error, L.why, L.error === 'rd_dead' ? {dead: true} : null);
+    }
+    if (st.ph === 'have') return rdAdd(st);                 // the account's copy is not ready after all
+    if (statusError(s) === 'rd_dead') return rdFail(st, 'rd_dead', s, {dead: true});
+    if (st.noSelect) return rdFail(st, 'error', 'pending');
+    if (s === 'waiting_files_selection' && !st.sel) {
+      const m = matchFile(info.files, st.want, st.hint);
+      if (m.error) return rdFail(st, m.error, m.why || '');
+      st.ph = 'select'; st.name = m.name;
+      return [st, {do: 'select', id: st.id, files: String(m.fileId)}];
+    }
+    // not ready: before the file is chosen the clock runs from the add (deadCut), after it from the choice (uncachedCut)
+    const lim = st.cut ? (st.sel ? C.uncachedCutMs : C.deadCutMs) : st.maxWaitMs;
+    const spent = now - (st.cut && st.sel ? st.tSel : st.t0);
+    const progress = int(info.progress) || 0;
+    if (spent >= lim) return rdFail(st, st.cut ? 'rd_notcached' : 'timeout', s, {progress, q: s === 'queued'});
+    let ms = st.n < C.pollMs.length ? C.pollMs[st.n] : (st.cut ? C.pollSteadyMs : C.waitPollMs);
+    if (ms > lim - spent) ms = lim - spent;
+    st.n++; st.ph = 'wait';
+    return [st, {do: 'wait', ms, status: s, progress}];
+  }
+  function rdStep(st, ev) {
+    ev = ev || {};
+    if (st.ph === 'end') return [st, {do: 'fail', error: 'error', why: 'ended', id: st.id, del: false}];
+    if (ev.abort) return rdFail(st, 'aborted', String(ev.why || ''));
+    if (ev.err) {
+      const code = String(ev.err.code || rdError(ev.err.rdCode, ev.err.status));
+      // a kept torrent (or its link) that is not there any more: the magnet is added anew
+      if (st.via === 'owned' && has(LINK_GONE, code)) return rdAdd(st);
+      return rdFail(st, code, '', code === 'rd_removed' ? {dead: true} : null);
+    }
+    if (st.ph === 'add') {
+      const id = ev.ok && ev.ok.id;
+      if (id == null || id === '') return rdFail(st, 'error', 'add');
+      st.id = String(id); st.mine = true; st.t0 = ev.now; st.n = 0; st.ph = 'info';
+      return [st, {do: 'info', id: st.id}];
+    }
+    if (st.ph === 'select') { st.sel = true; st.tSel = ev.now; st.n = 0; st.ph = 'poll'; return [st, {do: 'info', id: st.id}]; }
+    if (st.ph === 'wait') { st.ph = 'poll'; return [st, {do: 'info', id: st.id}]; }
+    if (st.ph === 'unres') {
+      const u = ev.ok || {}, url = String(u.download || '');
+      if (!url) return rdFail(st, 'rd_dead', 'no_link');
+      st.ph = 'end';
+      return [st, {do: 'done', id: st.id, link: st.link, url, name: st.name, file: {name: String(u.filename || ''), size: Math.floor(Number(u.filesize) || 0), mime: String(u.mimeType || '')}, via: st.via, mine: st.mine}];
+    }
+    return rdInfo(st, ev.ok, ev.now);
+  }
+  // the machine over a list of events -> every action it asked for (the shared vectors; no I/O)
+  function rdRun(inp, t0, events) {
+    let r = rdStart(inp, t0);
+    const out = [r[1]];
+    (events || []).forEach((ev) => { r = rdStep(r[0], ev); out.push(r[1]); });
+    return out;
+  }
+  // the requests of one run. io = {call(action) -> Promise<answer> (throws {rdCode, status} | anything), sleep(ms), now(),
+  // onAdd(id)?, onWait(action)? (false = the viewer left), aborted()?, errCode(e)? -> a code of the error list | '',
+  // fatal(e)? -> true: not an answer of Real-Debrid (thrown on; the caller cleans up)} -> the last action (done | fail)
+  async function rdDrive(io, inp) {
+    let r = rdStart(inp, io.now());
+    for (;;) {
+      const act = r[1];
+      if (act.do === 'done' || act.do === 'fail') return act;
+      let ev;
+      if (io.aborted && io.aborted()) ev = {abort: 1};
+      else if (act.do === 'wait') {
+        if (io.onWait && io.onWait(act) === false) ev = {abort: 1, why: 'closed'};
+        else { await io.sleep(act.ms); ev = {tick: 1}; }
+      } else {
+        try {
+          const d = await io.call(act);
+          if (act.do === 'add' && d && d.id != null && d.id !== '' && io.onAdd) io.onAdd(String(d.id));
+          ev = {ok: d || {}};
+        } catch (e) {
+          if (io.aborted && io.aborted()) ev = {abort: 1};
+          else if (io.fatal && io.fatal(e)) throw e;
+          else ev = {err: {code: (io.errCode && io.errCode(e)) || '', rdCode: e && e.rdCode, status: e && e.status}};
+        }
+      }
+      ev.now = io.now();
+      r = rdStep(r[0], ev);
+    }
+  }
+  // the request budget of one device: bucketPerMin requests in a window. prio 'press' takes any that is left, 'pre' only
+  // while more than bucketPrePct % is left, 'bg' while more than bucketBgPct %. b = {at, used}, changed in place
+  function bucketTake(b, now, prio) {
+    if (!(now - b.at < C.windowMs)) { b.at = now; b.used = 0; }
+    const pct = prio === 'pre' ? C.bucketPrePct : prio === 'bg' ? C.bucketBgPct : 0;
+    if ((C.bucketPerMin - b.used) * 100 <= C.bucketPerMin * pct) return false;
+    b.used++;
+    return true;
+  }
+  function bucketRun(ops) {
+    const b = {at: 0, used: 0};
+    return (ops || []).map((o) => bucketTake(b, o[0], o[1]));
+  }
+
+  const api = {SPEC, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank,
+    rdStart, rdStep, rdRun, rdDrive, bucketTake, bucketRun};
   if (NODE) module.exports = api;
   else G.TNLink = api;
 })(typeof self !== 'undefined' ? self : globalThis);

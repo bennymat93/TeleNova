@@ -25,7 +25,7 @@ spec.loader.exec_module(LC)
 
 FN = {'matchFile': LC.match_file, 'parseName': LC.parse_name, 'wantOf': LC.want_of, 'hintCheck': LC.hint_check,
       'sizeOk': LC.size_ok, 'flag': LC.flag, 'rdError': LC.rd_error, 'statusError': LC.status_error,
-      'errInfo': LC.err_info, 'rank': LC.rank, 'isEpisode': LC.is_episode}
+      'errInfo': LC.err_info, 'rank': LC.rank, 'isEpisode': LC.is_episode, 'rdRun': LC.rd_run, 'bucketRun': LC.bucket_run}
 bad = [0]
 n = [0]
 
@@ -82,7 +82,10 @@ for file in files:
         got = FN[fn](*json.loads(json.dumps(args)))
         tag = '%s #%d %s %s' % (file, i, fn, c.get('name') or json.dumps(c.get('args'), ensure_ascii=False))
         if 'expect' in c:
-            ok(subset(got, c['expect']), tag + ': got ' + canon(got))
+            if fn == 'rdRun':                       # V10 P3: action by action, each expect object = the fields that must be equal
+                ok(len(got) == len(c['expect']) and all(subset(g, e) for g, e in zip(got, c['expect'])), tag + ': got ' + canon(got))
+            else:
+                ok(subset(got, c['expect']), tag + ': got ' + canon(got))
         if c.get('order') is not None:
             ok([r['key'] for r in got] == c['order'], tag + ': order %s' % [r['key'] for r in got])
         if c.get('top'):

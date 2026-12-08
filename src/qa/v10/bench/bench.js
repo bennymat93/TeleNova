@@ -40,6 +40,7 @@ const ONLY = arg('only', '') ? String(arg('only', '')).split(',') : null;
 // flag of src/shared/linkspec.json decides, as in the app
 const MATCH = arg('match', '') === 'off' ? false : arg('match', '') === 'on' ? true : null;
 const JOURNAL = arg('journal', '') === 'off' ? false : arg('journal', '') === 'on' ? true : null;   // V10 P2: forces the flag `journal`
+const RDCORE = arg('rdcore', '') === 'off' ? false : arg('rdcore', '') === 'on' ? true : null;      // V10 P3: forces the flag `rdcore`
 const MB = 1048576;
 const DL = 'https://dl.bench.invalid';             // rd.js accepts only an https download address; fetched from the mock
 const TOKEN = 'BENCH' + '0'.repeat(27);            // not a real token: the mock accepts any
@@ -80,6 +81,7 @@ function webRd(mock) {
   const providers = {}, store = {rd_token: TOKEN};
   if (MATCH != null) store.link_v10_match = MATCH;
   if (JOURNAL != null) store.link_v10_journal = JOURNAL;
+  if (RDCORE != null) store.link_v10_rdcore = RDCORE;
   const TN = {i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join(',') : ''), esc: String, get: (k, d) => (k in store ? store[k] : d), put: (k, v) => { store[k] = v; },
     registerProvider: (name, impl) => { providers[name] = impl; }, provider: async (name) => providers[name] || null, loadScript: async () => {}, load: async () => {}, log() {},
     settings: {get: (k, d) => d}};
@@ -153,8 +155,12 @@ const FILM = [{path: '/Bench.Film.2024.1080p.mkv', bytes: 2400 * MB}];
 const PACK = [1, 2, 3, 4, 5, 6].map((e) => ({path: '/Bench.Show.S01/Bench.Show.S01E0' + e + '.1080p.mkv', bytes: (e === 5 ? 1900 : 1200 + e * 10) * MB})).concat([{path: '/Bench.Show.S01/readme.txt', bytes: 900}]);
 const rdHash = (o) => async (c) => {
   const row = Object.assign({hash: H(0xc0de), label: 'Bench.Film.2024.1080p'}, o && o.row);
-  const f = await c.app.rd.resolve(row, {say: () => true, maxWait: 600000, want: o && o.want});   // want: what sources.js passes since V10 P1 (the request)
+  const f = await c.app.rd.resolve(row, {say: () => true, maxWait: 600000, want: o && o.want, cut: !(o && o.wait)});   // cut (V10 P3, read only with rdcore): what sources.js passes when another link exists. want: what sources.js passes since V10 P1 (the request)
   return {url: f.url, name: f.name};
+};
+// V10 P3: the pressed hash row fails, the next link of the list (a direct address) starts - what sources.js play() does
+const rdNext = () => async (c) => {
+  try { return await rdHash()(c); } catch (e) { return {url: c.mock.base + '/media/clip.mp4', note: 'next link after ' + codeOf(e), want: -1}; }
 };
 // V10 P1: an [RD+] row of a pack pressed for an episode (sources.js passes the request as `want`)
 const rdvWant = (o) => async (c) => {
@@ -368,6 +374,8 @@ const SC = [
   {id: 'rdv_pack_name_wrong', src: 'rd', path: 'web rdv.js resolve', what: 'the address itself names S01E05, the press names S01E03 (no RD call expected)', cfg: {rd: {files: PACK}}, run: rdvWant({fi: 4, file: 'Bench.Show.S01E05.1080p.mkv', want: {type: 'tv', season: 1, episode: 3}}), expect: /S01E03/},
   {id: 'rdv_uncached', src: 'rd', path: 'web rdv.js resolve', what: 'not cached on RD', cfg: {rd: {mode: 'uncached', files: FILM}}, run: rdv()},
   {id: 'rdv_removed', src: 'rd', path: 'web rdv.js resolve', what: 'infringing file (403 / code 35)', cfg: {rd: {mode: 'infringing', files: FILM}}, run: rdv()},
+  {id: 'rd_next_429', src: 'rd', path: 'web rd.js resolve + next link', what: 'rate-limited account, the list has a direct link', cfg: {rd: {mode: 'rate', files: FILM}}, run: rdNext()},
+  {id: 'rd_next_uncached', src: 'rd', path: 'web rd.js resolve + next link', what: 'not cached, the list has a direct link', cfg: {rd: {mode: 'uncached', files: FILM}}, run: rdNext()},
   {id: 'rdv_429', src: 'rd', path: 'web rdv.js resolve', what: 'rate-limited account -> the add-on address is used', cfg: {rd: {mode: 'rate', files: FILM}}, run: rdv()},
   {id: 'rdv_429_placeholder', src: 'rd', path: 'web rdv.js resolve', what: 'rate-limited + the add-on answers a stand-in video', cfg: {rd: {mode: 'rate', files: FILM}, addon: {resolve: 'placeholder'}}, run: rdv()},
   // ---- a Stremio add-on
@@ -665,7 +673,7 @@ async function oncePage(sc, mock, ap) {
   const KONLY = ONLY ? ONLY.filter((o) => /^k_/.test(o)) : [];
   if (!arg('no-kodi', false) && (!ONLY || KONLY.length)) {
     const tmp = path.join(os.tmpdir(), 'telenova-bench-kodi-' + process.pid + '.json');
-    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
+    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--rdcore', RDCORE == null ? '' : RDCORE ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
     const code = await new Promise((r) => k.on('exit', r));
     if (code === 0) { kodi = JSON.parse(fs.readFileSync(tmp, 'utf8')); fs.unlinkSync(tmp); } else console.log('run_kodi.py failed: ' + code);
   }

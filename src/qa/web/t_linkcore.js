@@ -45,7 +45,8 @@ files.forEach((file) => {
     const args = fn === 'matchFile' && typeof c.files === 'string' ? [(v.sets || {})[c.files] || [], c.want, c.hint] : c.args;
     const got = LC[fn].apply(null, JSON.parse(JSON.stringify(args)));
     const tag = file + ' #' + i + ' ' + fn + ' ' + (c.name || JSON.stringify(c.args));
-    if ('expect' in c) ok(subset(got, c.expect), tag + ': got ' + canon(got));
+    // V10 P3: a run of the RD machine is checked action by action (each expect object = the fields that must be equal)
+    if ('expect' in c) ok(fn === 'rdRun' ? got.length === c.expect.length && c.expect.every((e, k) => subset(got[k], e)) : subset(got, c.expect), tag + ': got ' + canon(got));
     if (c.order) ok(canon(got.map((r) => r.key)) === canon(c.order), tag + ': order ' + canon(got.map((r) => r.key)));
     if (c.top) ok(subset(got[0], c.top), tag + ': top ' + canon(got[0]));
     return got === undefined ? null : got;
