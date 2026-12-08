@@ -167,6 +167,8 @@ def main():
         # V10 U1: the design tokens (web/tokens.css is generated, inert until data-ui="v10") and their generator
         run('t_tokens.js (Node)', [node, os.path.join(HERE, 't_tokens.js')], quiet=True)
         run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
+        # V10 U2: the new shell behind the flag ui_v10 (6-entry menu, PLAN 7b "nothing is lost", Home deck / chips)
+        run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

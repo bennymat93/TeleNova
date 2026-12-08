@@ -277,8 +277,39 @@
   }
   // the stored pack changed under us (a sync pull in this tab, another tab): show it
   function sync() { var id = current(); var html = root.document && root.document.documentElement;
-    if (html && html.getAttribute('data-theme-pack') !== id) { apply(id); refreshPickers(); } return id; }
+    if (html && html.getAttribute('data-theme-pack') !== (kav() ? null : id)) { apply(id); refreshPickers(); } return id; }
   function seeded() { return !!readKey(SEED); }
+  // ---------------------------------------------------------------- V10 (step U2): the new interface behind a flag
+  // Flag: localStorage 'bn_ui_v10' = "1" (this device only, never synced), or ?ui=v10 / ?ui=old in the address for one
+  // visit. On: <html data-ui="v10">, v10.css + v10.js are written into the document here (nothing is fetched when off).
+  // Look (owner decision D1 not answered): the 8 packs keep working. "Kav" (web/tokens.css) is only the DEFAULT: it
+  // shows while no pack was ever chosen (the seeded Nova) or after the viewer picked Kav in the picker
+  // ('bn_v10_look' = "kav" | "pack", this device only). With Kav, <html> carries no data-theme-pack.
+  var UIKEY = 'bn_ui_v10', LOOK = 'bn_v10_look';
+  var KAV = {name: {he: 'קו', en: 'Kav', ru: 'Кав'},
+    desc: {he: 'המראה של V10: משטחים שטוחים, טקסט חם וקו ענבר אחד', en: 'The V10 look: flat planes, warm text, one amber line', ru: 'Вид V10: плоские поверхности, тёплый текст и одна янтарная линия'},
+    bg: {dark: '#0b0f19', light: '#f5f3ef'}};
+  function uiWanted() {
+    var q = ''; try { q = String(root.location.search || ''); } catch (e) {}
+    var m = /[?&]ui=([a-z0-9]+)/.exec(q);
+    if (m) return m[1] === 'v10';
+    var s = store(); try { return !!s && s.getItem(UIKEY) === '1'; } catch (e) { return false; }
+  }
+  function uiOn() { var d = root.document; return !!(d && d.documentElement && d.documentElement.getAttribute('data-ui') === 'v10'); }
+  function kav() {
+    if (!uiOn()) return false;
+    var look = readKey(LOOK);
+    return look === 'kav' || (look !== 'pack' && (seeded() || !valid(readKey(KEY))));
+  }
+  function uiInit() {
+    var d = root.document;
+    if (!uiWanted()) return false;
+    d.documentElement.setAttribute('data-ui', 'v10');
+    var tags = '<link rel="preload" href="fonts/Rubik-Regular.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><script src="v10.js" defer></' + 'script>';
+    try { if (d.readyState === 'loading' && d.currentScript) { d.write(tags); return true; } } catch (e) { /* added below */ }
+    var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = 'v10.css'; (d.head || d.documentElement).appendChild(l);
+    return true;
+  }
   function current() { var v = readKey(KEY); return valid(v) ? v : DEFAULT; }
   function lang() {
     var d = root.document, l = d && d.documentElement && d.documentElement.lang || 'he';
@@ -301,6 +332,16 @@
     id = valid(id) ? id : current();
     ensureStyle(doc);
     var html = doc.documentElement, prev = html.getAttribute('data-theme-pack');
+    if (kav()) {                // V10: the Kav look = no pack on <html>; tokens.css + v10.css draw it
+      html.removeAttribute('data-theme-pack');
+      if (!linkEl) linkEl = doc.getElementById('tn-theme-css');
+      if (linkEl && linkEl.parentNode) linkEl.parentNode.removeChild(linkEl);
+      linkEl = null;
+      var mk = doc.querySelectorAll ? doc.querySelectorAll('meta[name="theme-color"]') : [], th = html.getAttribute('data-theme');
+      for (var k = 0; k < mk.length; k++) mk[k].setAttribute('content', KAV.bg[th === 'light' || th === 'dark' ? th : (/light/.test(mk[k].getAttribute('media') || '') ? 'light' : 'dark')]);
+      if (prev) emit('kav', prev);
+      return 'kav';
+    }
     if (prev && prev !== id && !(opt && opt.instant)) {
       html.classList.add('tp-switching');
       setTimeout(function () { html.classList.remove('tp-switching'); }, 450);
@@ -327,6 +368,7 @@
     if (!valid(id)) return false;
     var prev = current();
     var s = store(); try { if (s) s.removeItem(SEED); } catch (e) {}
+    if (uiOn()) writeKey(LOOK, 'pack');              // V10: a pack picked here is shown instead of Kav
     // through TN.put when the app is up: the sync round is poked at once
     if (root.TN && typeof root.TN.put === 'function') { try { root.TN.put('theme_pack', id); } catch (e) { writeKey(KEY, id); } } else writeKey(KEY, id);
     apply(id);
@@ -388,6 +430,18 @@
     host.appendChild(head);
     host.appendChild(el(doc, 'p', 'tp-desc', txt(UI.hint)));
     var grid = el(doc, 'div', 'tp-grid'); grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-labelledby', h.id);
+    if (uiOn()) {               // V10: Kav first; picking it hides the pack on this device (the synced pack is not changed)
+      var isKav = kav(), kb = el(doc, 'button', 'tp-card'); kb.type = 'button'; kb.setAttribute('role', 'radio'); kb.setAttribute('data-theme-id', 'kav');
+      kb.setAttribute('aria-checked', String(isKav)); kb.tabIndex = isKav ? 0 : -1;
+      var kp = el(doc, 'div', 'tp-pv'); kp.setAttribute('data-tp-preview', 'kav'); kp.setAttribute('aria-hidden', 'true');
+      kp.appendChild(el(doc, 'div', 'tp-pv-title', 'BN Stream')); kp.appendChild(el(doc, 'i', 'tp-pv-kav')); kb.appendChild(kp);
+      var kn = el(doc, 'span', 'tp-name', txt(KAV.name)); if (isKav) kn.appendChild(el(doc, 'span', 'tp-on', txt(UI.on)));
+      kb.appendChild(kn); kb.appendChild(el(doc, 'span', 'tp-desc', txt(KAV.desc)));
+      var km = el(doc, 'span', 'tp-modes'); ['dark', 'light'].forEach(function (x) { km.appendChild(el(doc, 'span', null, txt(UI[x]))); }); kb.appendChild(km);
+      kb.addEventListener('click', function () { writeKey(LOOK, 'kav'); apply(current()); refreshPickers(); var f = host.querySelector('[data-theme-id="kav"]'); if (f && f.focus) f.focus(); });
+      grid.appendChild(kb);
+      cur = isKav ? '' : cur;
+    }
     THEMES.forEach(function (t) {
       var b = el(doc, 'button', 'tp-card'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('data-theme-id', t.id);
       b.setAttribute('aria-checked', String(t.id === cur)); b.tabIndex = t.id === cur ? 0 : -1;
@@ -395,7 +449,7 @@
       var n = el(doc, 'span', 'tp-name', txt(t.name)); if (t.id === cur) n.appendChild(el(doc, 'span', 'tp-on', txt(UI.on)));
       b.appendChild(n); b.appendChild(el(doc, 'span', 'tp-desc', txt(t.desc)));
       var md = el(doc, 'span', 'tp-modes'); modes(t).forEach(function (x) { md.appendChild(el(doc, 'span', null, txt(UI[x]))); }); b.appendChild(md);
-      b.addEventListener('click', function () { set(t.id); var f = host.querySelector('[data-theme-id="' + t.id + '"]'); if (f && f.focus) f.focus(); });
+      b.addEventListener('click', function () { var was = uiOn() && kav(); set(t.id); if (was) { apply(t.id); refreshPickers(); } var f = host.querySelector('[data-theme-id="' + t.id + '"]'); if (f && f.focus) f.focus(); });
       b.addEventListener('keydown', function (ev) {    // radio-group arrows (RTL aware); the TV D-pad uses its own focus walk
         var k = ev.key, rtl = (doc.documentElement.dir || '') === 'rtl', step = 0;
         if (k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight')) step = 1;
@@ -426,11 +480,13 @@
   }
 
   var API = {KEY: KEY, MIGRATED_KEY: MIG, DEFAULT: DEFAULT, list: list, current: current, set: set, apply: apply, preview: preview, mountPicker: mountPicker,
-    on: on, off: off, tokens: tokens, css: css, kodiColors: kodiColors, migrate: migrate, sync: sync, seeded: seeded, SEED_KEY: SEED, _themes: THEMES, _classicOwn: CLASSIC_OWN};
+    on: on, off: off, tokens: tokens, css: css, kodiColors: kodiColors, migrate: migrate, sync: sync, seeded: seeded, SEED_KEY: SEED, _themes: THEMES, _classicOwn: CLASSIC_OWN,
+    UI_KEY: UIKEY, LOOK_KEY: LOOK, uiOn: uiOn, uiWanted: uiWanted, kav: kav};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   if (root && root.document) {
     root.TNTheme = API;
+    try { uiInit(); } catch (e) { /* the 9.4.9 interface */ }
     migrate();
     apply(current(), {instant: true});
     // another tab / the sync loop wrote the key

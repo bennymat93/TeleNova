@@ -1,7 +1,8 @@
 {
   "v": 1,
   "about": "V10 P1. The one data file of the link core: flags, regexes, limits, error list, RD code table, rank weights. web/linkspec.js and plugin.video.telescope/resources/lib/linkspec.json are COPIES written by src/tools/linkspec_build.py - edit this file only. Regexes: common subset of JS and Python re, compiled case-insensitive and ASCII-only on both sides (no lookbehind, no named groups, no inline flags).",
-  "flags": {"match": true},
+  "flags": {"match": true, "journal": true},
+  "journal": {"about": "V10 P2: the torrents this device added to Real-Debrid. Minutes: added = a press still working on it, inUse = the one playing, ready = kept after use (cap readyCap), borrowed = found in the account, not ours (never deleted); sweepEvery = how often the sweep runs", "addedMin": 15, "inUseMin": 240, "readyMin": 30, "readyCap": 6, "borrowedMin": 10, "sweepEveryMin": 10},
   "rx": {
     "video": "\\.(mp4|mkv|m4v|webm|avi|mov|ts|m2ts|mts|mpg|mpeg|wmv|flv|ogv|3gp|vob|m2v|mpe|divx|xvid|ogm|rm|rmvb|asf|f4v|mk3d|tp|trp)$",
     "junk": "(^|[^a-z0-9])(sample|trailer|trailers|extras|featurette|featurettes|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|bonus|interview|interviews|promo|teaser|ncop|nced)([^a-z0-9]|$)",

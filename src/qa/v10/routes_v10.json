@@ -1,0 +1,92 @@
+[
+{
+"name": "v10-home-deck",
+"hash": "#/",
+"title": "V10 Home: resume deck",
+"what": "6 started items (mock TMDB): the large card, three side rows, the rest as a rail; time chips; rails",
+"local": {"bn_cfg": {"tmdb": "mock-test-key"}},
+"steps": [
+{"eval": "(()=>{const S=TN.store,now=Date.now(),R={};[['movie:1003','Echo Valley',2400,6900],['tv:1005:2:4','A Long Way Home',1500,3100],['movie:1009','Salt and Iron',900,5400],['tv:1011:1:7','City of Sparrows',300,2700],['movie:1013','The Cartographer',4000,7200],['movie:1015','Lighthouse Keepers',700,6000]].reverse().forEach((x,i)=>{S.addHistory({key:x[0],label:x[1],plot:'Sample plot line for the walker.'});R[x[0]]={t:x[2],d:x[3],at:now+60000+i*1000};});localStorage.setItem('bn_player_resume',JSON.stringify(R));S.putData(S.current(),S.data(S.current()));TN.route();return 1})()"},
+{"wait": 1500}
+]
+},
+{
+"name": "v10-home-time",
+"hash": "#/",
+"title": "V10 Home: time chip pressed",
+"what": "The 'an hour and a half' chip opens its shelf under the chips",
+"local": {"bn_cfg": {"tmdb": "mock-test-key"}},
+"steps": [
+{"eval": "(()=>{const S=TN.store,now=Date.now(),R={};[['movie:1003','Echo Valley',2400,6900],['tv:1005:2:4','A Long Way Home',1500,3100]].reverse().forEach((x,i)=>{S.addHistory({key:x[0],label:x[1]});R[x[0]]={t:x[2],d:x[3],at:now+60000+i*1000};});localStorage.setItem('bn_player_resume',JSON.stringify(R));S.putData(S.current(),S.data(S.current()));TN.route();return 1})()"},
+{"wait": 1500},
+{"click": "[data-k=\"t90\"]"},
+{"wait": 800}
+]
+},
+{
+"name": "v10-home-key",
+"hash": "#/",
+"title": "V10 Home: key, nothing watched",
+"what": "No deck: time chips and rails (mock TMDB)",
+"local": {"bn_cfg": {"tmdb": "mock-test-key"}}
+},
+{
+"name": "v10-home-fresh",
+"hash": "#/",
+"title": "V10 Home: first run",
+"what": "No key, nothing watched: the welcome card of 9.4.9"
+},
+{
+"name": "v10-more",
+"hash": "#/menu",
+"title": "V10 More",
+"what": "Everything outside the six entries, three groups; zoom row; update, sleep watch, transfer"
+},
+{
+"name": "v10-live",
+"hash": "#/live",
+"title": "V10 Live (tabs)",
+"what": "Live with the Channels / Radio tabs"
+},
+{
+"name": "v10-radio",
+"hash": "#/radio",
+"title": "V10 Radio (tab of Live)",
+"what": "Radio with the Channels / Radio tabs; Back leads to Live"
+},
+{
+"name": "v10-settings-app",
+"hash": "#/settings/app",
+"title": "V10 Settings > App",
+"what": "The 'new interface' switch"
+},
+{
+"name": "v10-settings",
+"hash": "#/settings",
+"title": "V10 Settings > General",
+"what": "Theme picker with the Kav card first"
+},
+{
+"name": "v10-home-pack",
+"hash": "#/",
+"title": "V10 Home with an old pack",
+"what": "D1: a chosen pack (Aurora) keeps the old CSS; the new parts take its palette",
+"local": {"bn_cfg": {"tmdb": "mock-test-key"}, "bn_theme_pack": "\"aurora\"", "bn_theme_v8": "1", "bn_v10_look": "\"pack\""},
+"steps": [
+{"eval": "(()=>{const S=TN.store,now=Date.now(),R={};[['movie:1003','Echo Valley',2400,6900],['tv:1005:2:4','A Long Way Home',1500,3100],['movie:1009','Salt and Iron',900,5400]].reverse().forEach((x,i)=>{S.addHistory({key:x[0],label:x[1]});R[x[0]]={t:x[2],d:x[3],at:now+60000+i*1000};});localStorage.setItem('bn_player_resume',JSON.stringify(R));S.putData(S.current(),S.data(S.current()));TN.route();return 1})()"},
+{"wait": 1500}
+]
+},
+{
+"name": "v10-home-light",
+"hash": "#/",
+"title": "V10 Home, light",
+"what": "Kav light",
+"scheme": "light",
+"local": {"bn_cfg": {"tmdb": "mock-test-key", "theme": "light"}},
+"steps": [
+{"eval": "(()=>{const S=TN.store,now=Date.now(),R={};[['movie:1003','Echo Valley',2400,6900],['tv:1005:2:4','A Long Way Home',1500,3100],['movie:1009','Salt and Iron',900,5400],['tv:1011:1:7','City of Sparrows',300,2700]].reverse().forEach((x,i)=>{S.addHistory({key:x[0],label:x[1]});R[x[0]]={t:x[2],d:x[3],at:now+60000+i*1000};});localStorage.setItem('bn_player_resume',JSON.stringify(R));S.putData(S.current(),S.data(S.current()));TN.route();return 1})()"},
+{"wait": 1500}
+]
+}
+]

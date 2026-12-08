@@ -303,7 +303,7 @@
     /^stream_/, /^ai_park$/, /^install_seen$/, /^tv_offer$/, /_done$/, /^brand_ver$/, /^player_ver$/, /^brand_offer$/, /^deps_zip$/,
     /^wizard_shown$/, /^device_id$/, /^shell$/, /^setup$/, /^xfer_/, /^tg_auto$/, /^lock$/, /^tab_lock/, /^pin_tries$/,
     // 7.0.2: Real-Debrid verdicts and link memory are about this device's account state (TNRdv.NEVER_KEYS)
-    /^rd_verdicts$/, /^rdv_added$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/,
+    /^rd_verdicts$/, /^rdv_added$/, /^rd_journal$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/,
     // 7.0.3: My-sources tokens / passwords stay on the device (sealed sync only, mysources HOOKS 7); the error log and
     // boot record are local (safe HOOKS X1); YouTube verdicts are a cache
     /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/];

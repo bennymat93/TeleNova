@@ -35,7 +35,7 @@ const rules = [];
     i = j;
   }
 })(flat);
-const ALIAS = 'html:root[data-ui="v10"]';
+const ALIAS = 'html:root[data-ui="v10"]:not([data-theme-pack])';   // U2: an old theme pack keeps every old value
 const ALLOWED = ['@font-face', ':root', ':root[data-theme="light"]', ':root:not([data-theme="dark"])', ':root[data-shell="tv"]', 'html.reduce-motion', ALIAS];
 ok(rules.length >= 8 && rules.every((r) => ALLOWED.includes(r.sel)), 'only the root element and @font-face are addressed: ' + rules.map((r) => r.sel).filter((s) => !ALLOWED.includes(s)).join(' | '));
 const decls = (r) => r.body.split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const k = d.indexOf(':'); return [d.slice(0, k).trim(), d.slice(k + 1).trim()]; });

@@ -39,6 +39,7 @@ const ONLY = arg('only', '') ? String(arg('only', '')).split(',') : null;
 // V10 P1: --match off | on forces the linkspec flag `match` (linkcore.matchFile in the file pickers); without it the
 // flag of src/shared/linkspec.json decides, as in the app
 const MATCH = arg('match', '') === 'off' ? false : arg('match', '') === 'on' ? true : null;
+const JOURNAL = arg('journal', '') === 'off' ? false : arg('journal', '') === 'on' ? true : null;   // V10 P2: forces the flag `journal`
 const MB = 1048576;
 const DL = 'https://dl.bench.invalid';             // rd.js accepts only an https download address; fetched from the mock
 const TOKEN = 'BENCH' + '0'.repeat(27);            // not a real token: the mock accepts any
@@ -78,6 +79,7 @@ function media() {
 function webRd(mock) {
   const providers = {}, store = {rd_token: TOKEN};
   if (MATCH != null) store.link_v10_match = MATCH;
+  if (JOURNAL != null) store.link_v10_journal = JOURNAL;
   const TN = {i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join(',') : ''), esc: String, get: (k, d) => (k in store ? store[k] : d), put: (k, v) => { store[k] = v; },
     registerProvider: (name, impl) => { providers[name] = impl; }, provider: async (name) => providers[name] || null, loadScript: async () => {}, load: async () => {}, log() {},
     settings: {get: (k, d) => d}};
@@ -274,8 +276,21 @@ const twoSweep = () => async (c) => {
   const vb = await B.Rdv.resolve(Object.assign({}, row), {timeout: 6000});
   const out = rdvOut(vb, row);
   out.resolveMs = now() - c.shift;
-  const n = await Promise.resolve(A.Rdv.sweep()).catch(() => -1);
+  // V10 P2: A's sweep runs as if A's keep time had passed (inUseMin + 1 min; with the flag off 24 h + 1 min), so the
+  // delete really happens. B's address is then tested; when it died, B presses the row again once (what a player
+  // failover does) and that address is the one measured
+  const ahead = ((JOURNAL === false ? 24 * 60 : 240) + 1) * 60000;
+  const n = await Promise.resolve(A.Rdv.sweep({ahead})).catch(() => -1);
   out.note = (out.note || '') + '; A swept ' + n;
+  if (out.url && n > 0) {
+    const pb = await probe(c.mock, out.url, -1);
+    if (!pb.ok) {
+      const v2 = await B.Rdv.resolve(Object.assign({}, row), {timeout: 6000});
+      const o2 = rdvOut(v2, row);
+      if (o2.fail) return Object.assign(o2, {note: out.note + '; B lost its address (' + pb.why + ') and the press again failed'});
+      out.url = o2.url; out.note += '; B lost its address (' + pb.why + '), pressed again: ' + o2.note;
+    } else out.note += '; B still plays';
+  }
   return out;
 };
 // both devices press `k` different cached rows back to back; the mock counts the account's 250 requests a minute
@@ -440,7 +455,8 @@ async function once(sc, mock, P, page) {
   if (out.ok) { if (out.firstFrame != null) P.mark('first_frame'); P.mark('playing'); P.end('playing'); } else P.fail(out.why || 'failed');
   return out;
 }
-const ledger = (app) => Object.keys((app && app.store && app.store.rdv_added) || {});
+// V10 P2: rd.js keeps its own journal (rd_journal) next to rdv.js's rdv_added
+const ledger = (app) => [].concat(Object.keys((app && app.store && app.store.rdv_added) || {}), Object.keys((app && app.store && app.store.rd_journal) || {}));
 function leftOf(mock, apps) {
   const keep = [].concat(...apps.map(ledger)), left = mock.left();
   return {orphans: left.filter((t) => keep.indexOf(t.id) < 0).length, kept: left.filter((t) => keep.indexOf(t.id) >= 0).length};
@@ -649,7 +665,7 @@ async function oncePage(sc, mock, ap) {
   const KONLY = ONLY ? ONLY.filter((o) => /^k_/.test(o)) : [];
   if (!arg('no-kodi', false) && (!ONLY || KONLY.length)) {
     const tmp = path.join(os.tmpdir(), 'telenova-bench-kodi-' + process.pid + '.json');
-    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
+    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
     const code = await new Promise((r) => k.on('exit', r));
     if (code === 0) { kodi = JSON.parse(fs.readFileSync(tmp, 'utf8')); fs.unlinkSync(tmp); } else console.log('run_kodi.py failed: ' + code);
   }

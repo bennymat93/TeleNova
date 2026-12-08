@@ -10,7 +10,7 @@
   const HEX40 = /^[a-f0-9]{40}$/i;
   const VIDEO = /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm|wmv|mpg|mpeg)$/i;
   const SAMPLE = /(^|[^a-z])(sample|trailer)([^a-z]|$)/i;
-  const NEVER_KEYS = ['rd_verdicts', 'rdv_added', 'rd_stats', 'rd_dead', 'src_linkmem', 'src_linktest', 'src_health'];
+  const NEVER_KEYS = ['rd_verdicts', 'rdv_added', 'rd_journal', 'rd_stats', 'rd_dead', 'src_linkmem', 'src_linktest', 'src_health'];
   const MIN = 60000, H = 3600000;
   const TTL = {pre: 20 * MIN, preNo: 2 * H, ok: 6 * H, url: 20 * MIN, removed: 30 * 24 * H, gone: 6 * H, notcached: 30 * MIN, queued: 5 * MIN, placeholder: 3 * 24 * H};
   const HIDE = {removed: 1, gone: 1, notcached: 1, placeholder: 1};          // verdicts that hide a row (with a reason)
@@ -454,11 +454,25 @@
       return r;
     }
     // verifier-added torrents: ok ones are kept 24 h after their last use, then removed (only ids we added)
-    async function sweep() {
-      const a = A();
-      const ids = Object.keys(a).filter((id) => now() - a[id].t > 24 * H || (a[id].retry && now() - a[id].t > MIN));
-      for (let i = 0; i < ids.length; i++) await drop(ids[i]);
-      return ids.length;
+    // V10 P2 (flag `journal`, deps.journal() -> linkspec.journal or null): a kept torrent goes inUseMin (4 h) after its
+    // last use instead of 24 h, and each id is read again before the delete - one that is gone (or is now another
+    // torrent) is only forgotten. o.ahead (ms): as if that much later (tests, the bench)
+    async function sweep(o) {
+      const a = A(), jc = deps.journal ? deps.journal() : null, t = now() + ((o && o.ahead) || 0);
+      const age = jc ? (jc.inUseMin || 240) * MIN : 24 * H;
+      const ids = Object.keys(a).filter((id) => t - a[id].t > age || (a[id].retry && t - a[id].t > MIN));
+      let n = 0;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        if (jc) {
+          let info = null;
+          try { info = await call('/torrents/info/' + id); } catch (e) { if (e && e.verdict === 'gone') { delete A()[id]; flush(); continue; } }
+          if (info && info.hash && a[id] && a[id].ih && String(info.hash).toLowerCase() !== a[id].ih) { delete A()[id]; flush(); continue; }
+        }
+        await drop(id);
+        if (!A()[id]) n++;
+      }
+      return jc ? n : ids.length;
     }
     // 9.4.2 (Telegram-style warm-up, side-effect free): load the account list while the sheet is open, and renew the
     // direct link of verified rows whose link is older than FRESH_AGE (unrestrict only: never adds, never selects)
@@ -524,6 +538,8 @@
     linkLoad();                                      // V10 P1: not awaited - an await here delays the sheet's verify / pre-check
     eng = create({
       link: () => { try { return G.TNLink && G.TNLink.flag('match', TN.get('link_v10_match', null)) ? G.TNLink : null; } catch (e) { return null; } },
+      // V10 P2: the journal limits when the flag `journal` is on (the device key link_v10_journal overrides it)
+      journal: () => { try { return G.TNLink && G.TNLink.flag('journal', TN.get('link_v10_journal', null)) ? Object.assign({}, G.TNLinkSpec && G.TNLinkSpec.journal) : null; } catch (e) { return null; } },
       api: (p, o) => rd.api(p, o), refresh: () => rd.fresh && rd.fresh(), token: () => (TN.get('rd_token', '') || ''),
       load: (k, d) => { try { return TN.get(k, d); } catch (e) { return d; } }, save: (k, v) => { try { TN.put(k, v); } catch (e) { /* full */ } },
       log: (l) => { if (TN.log) TN.log(l); },
@@ -540,6 +556,6 @@
     cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
     async warm() { if (!(await hasRd())) return false; const e = await engine(); return e ? e.warm() : false; },
     async keepFresh(rows, n) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.keepFresh(rows, n) : []; },
-    async sweep() { const e = await engine(); return e ? e.sweep() : 0; },
+    async sweep(o) { const e = await engine(); return e ? e.sweep(o) : 0; },
   });
 })(typeof self !== 'undefined' ? self : globalThis);

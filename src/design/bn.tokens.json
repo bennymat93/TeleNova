@@ -87,7 +87,7 @@
   "$extensions": {
     "bn.alias": {
       "$description": "Migration block of web/style.css (PLAN section 4): old custom property -> bn token, emitted ONLY under html:root[data-ui=\"v10\"]. Nothing sets that attribute before step U2, so 9.4.9 looks the same.",
-      "selector": "html:root[data-ui=\"v10\"]",
+      "selector": "html:root[data-ui=\"v10\"]:not([data-theme-pack])",
       "map": {
         "bg": "bg", "s1": "s1", "s2": "s2", "s3": "s3", "line": "line", "line-strong": "line-strong",
         "text": "text", "text2": "text2", "text3": "text3", "accent": "accent", "on-accent": "on-accent",

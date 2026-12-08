@@ -57,7 +57,7 @@ check(json.loads(out['src/design/out/textures.json'])['bn_ring.png']['border'] =
 check(all(v.endswith('\n') and '\r' not in v for v in out.values()), 'outputs end with one LF, no CR')
 check('color-scheme' not in css.replace('prefers-color-scheme', '') and 'data-scheme' not in css, 'tokens.css sets no color-scheme and uses the app\'s data-theme switch')
 check(css.count('@font-face') == 3 and 'font-family:"Rubik"' not in css, 'three faces, none named plain Rubik')
-check(css.rstrip().endswith('}') and css.rstrip().split('\n')[-1].startswith('html:root[data-ui="v10"]{--bg:var(--bn-bg);'), 'alias block last, behind data-ui')
+check(css.rstrip().endswith('}') and css.rstrip().split('\n')[-1].startswith('html:root[data-ui="v10"]:not([data-theme-pack]){--bg:var(--bn-bg);'), 'alias block last, behind data-ui')
 
 # ------------------------------------------------------------------ the gate catches what it must
 T2 = copy.deepcopy(T)

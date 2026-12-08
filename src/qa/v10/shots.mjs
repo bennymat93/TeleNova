@@ -129,6 +129,8 @@ for (const vp of VPS) {
     });
     const local = Object.assign({bn_cfg: Object.assign({lang: LANG}, (r.local && r.local.bn_cfg) || {})}, r.local || {});
     local.bn_cfg = Object.assign({lang: LANG}, (r.local && r.local.bn_cfg) || {});
+    // --set key=value[,key=value]: one more localStorage entry for every route (V10: --set bn_ui_v10=1 turns the flag on)
+    for (const kv of args.set ? String(args.set).split(',') : []) { const i = kv.indexOf('='); if (i > 0) local[kv.slice(0, i)] = kv.slice(i + 1); }
     await ctx.addInitScript(([l, s]) => {
       try {
         if (!sessionStorage.getItem('__shots')) {
