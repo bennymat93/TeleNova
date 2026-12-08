@@ -296,6 +296,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func cameToForeground() {
         guard isViewLoaded else { return }
+        scheduleDevice()                                 // V10: a keyboard, CarPlay or a screen may have come or gone
         if mode == .local {                              // the listening socket does not survive a suspended app
             LocalServer.shared.start { [weak self] port in
                 guard let self = self, self.mode == .local else { return }
