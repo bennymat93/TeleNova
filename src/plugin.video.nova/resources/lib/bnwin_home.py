@@ -47,7 +47,12 @@ class Home(B.BNWindow):
         self.deck = deck
         if not deck:
             self.setProperty('deck.empty', B.T(B.s('nothing_resume')))
-            self.focus(RAILS_GROUP)
+            self.DEFAULT_FOCUS = RAIL_IDS[0]            # the deck is hidden: the first rail takes the entry focus
+            try:                                        # and menu <-> first rail skip the hidden deck
+                self.getControl(MENU).controlDown(self.getControl(RAIL_IDS[0]))
+                self.getControl(RAIL_IDS[0]).controlUp(self.getControl(MENU))
+            except (RuntimeError, TypeError):
+                pass
             return
         h = deck[0]
         self.setProperty('deck.title', B.T(h.get('label') or ''))

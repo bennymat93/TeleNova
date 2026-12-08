@@ -2,6 +2,7 @@
 """V10 phase 0: baseline screenshots of the Kodi build, taken by Kodi itself over JSON-RPC (TCP 9090).
 
     python src/qa/v10/kodi_shots.py [out_dir] [--start] [--set-path] [--via-addon] [--only 01,02] [--private] [--any-version]
+    python src/qa/v10/kodi_shots.py design/v10/k1/kodi --bn --via-addon      V10 K1: only the BN windows (70-73)
 
 Read-only by design:
   * Kodi 21 takes NO screenshot while its "Screenshot folder" (debug.screenshotpath) is empty: it only opens a
@@ -20,6 +21,10 @@ Read-only by design:
   * --start: launch Kodi when nothing listens on 9090 and quit it again at the end (leave it as found).
   * --private also captures screens that may show account names (accounts, users, Telegram account, status):
     review those files before committing them.
+  * --bn (V10 K1): ONLY the BN windows, opened by their routes (?a=bn&w=home|title|ladder) the way a favourite or
+    RunPlugin opens them. They open only when the add-on setting ui_v10 is on (the script never changes it); with it
+    off the same routes show the 9.4.9 screens, and index.json says which one was captured (Home property BN.Route).
+    73-bn-ladder runs the title's source search (as the 9.4.9 link list does) and never plays a row.
 Not covered (need a playing video): the player OSD (videosd_bn), BN subtitles menu, sync menu, AI panel, skip button
 1192, AI hold 1191, live-TV bar 1190, the "Still watching?" sleep prompt. See docs/v10/phase0/03-kodi-screens-and-gap.md.
 """
@@ -90,6 +95,12 @@ PRIVATE = [                                       # may show account / profile n
     ('62-status', 'dir', N + '?a=status', 9),
     ('63-telegram-account', 'dir', T + '?mode=account', 6),
     ('64-google-drive', 'dir', N + '?a=gd_menu', 5),
+]
+BN = [                                            # V10 K1, only with --bn (Back closes each window afterwards)
+    ('70-bn-home', 'run', {'a': 'bn', 'w': 'home'}, 8),
+    ('71-bn-title-movie', 'run', {'a': 'bn', 'w': 'title', 'm': 'movie', 'id': '603', 'q': 'The Matrix 1999'}, 8),
+    ('72-bn-title-series', 'run', {'a': 'bn', 'w': 'title', 'm': 'tv', 'id': '1399'}, 9),
+    ('73-bn-ladder-movie', 'run', {'a': 'bn', 'w': 'ladder', 'm': 'movie', 'id': '603', 'q': 'The Matrix 1999'}, 25),
 ]
 _id = [0]
 
@@ -240,10 +251,10 @@ def main():
         print('STOP: Kodi runs plugin.video.nova %s, this checkout is %s - update the build first (or --any-version)' % (have, want))
         rows = []
     else:
-        rows = SCREENS + (PRIVATE if '--private' in sys.argv else [])
+        rows = BN if '--bn' in sys.argv else SCREENS + (PRIVATE if '--private' in sys.argv else [])
     if not dirs and '--via-addon' not in sys.argv:
         print('NOTE: no screenshot folder is set in Kodi - nothing will be captured (see --set-path)')
-    done, skipped = [], []
+    done, skipped, routes = [], [], {}
     try:
         for name, kind, target, settle in rows:
             if only and name not in only and name.split('-', 1)[0] not in only:
@@ -263,6 +274,10 @@ def main():
                 print('  %-28s skipped: %s' % (name, r['error'].get('message')))
                 continue
             time.sleep(settle)
+            if '--bn' in sys.argv:                      # which screen is on: a BN window (its route) or the old one
+                routes[name] = (rpc('XBMC.GetInfoLabels', {'labels': ['Window(Home).Property(BN.Route)']}, 10)
+                                .get('result') or {}).get('Window(Home).Property(BN.Route)', '') or 'old screen (ui_v10 off?)'
+                print('  %-28s on screen: %s (window %s)' % (name, routes[name], window().get('id')))
             (done if shot(out, name, dirs) else skipped).append(name)
             if kind == 'run':                           # close the dialog the action opened
                 for _ in range(3):
@@ -274,7 +289,8 @@ def main():
         if idle():
             rpc('GUI.ActivateWindow', {'window': 'home'}, 20)
         with open(os.path.join(out, 'index.json'), 'w', encoding='utf-8') as f:
-            json.dump({'info': info, 'taken': time.strftime('%Y-%m-%d %H:%M'), 'done': done, 'skipped': skipped}, f, indent=1)
+            json.dump({'info': info, 'taken': time.strftime('%Y-%m-%d %H:%M'), 'done': done, 'skipped': skipped,
+                       'bn_routes': routes}, f, indent=1)
         if old_path is not None:                        # exactly the value found
             rpc('Settings.SetSettingValue', {'setting': 'debug.screenshotpath', 'value': old_path}, 10)
             shutil.rmtree(os.path.join(out, '_raw'), ignore_errors=True)
