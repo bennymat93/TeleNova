@@ -4,6 +4,7 @@
 // 2. navigator.standalone = true, so the page does not offer "add to home screen".
 // 3. The helper Worker is built in: requests to the helper address are relayed by the app (HelperRelay.swift).
 // 4. window.TeleNovaNative: a small API the page may use later (see ios-app/WEB_CHANGES_NEEDED.md).
+// 5. V10: TeleNovaNative.device + window event 'tn-device' - the device profile, as in the Android app.
 (function () {
   'use strict';
   if (window.__tnNative) return;
@@ -244,6 +245,28 @@
     officialClose: function () { return mh.postMessage({op: 'officialClose'}); },
     // 7.0.1: one QR code from the camera for the Transfer & Sync tool -> Promise<string|null> (null = cancelled)
     scanQr: function () { return mh.postMessage({op: 'scanQr'}).then(function (t) { return typeof t === 'string' ? t : null; }); }
+  };
+
+  // ---- V10: the device profile (DeviceProfile.swift), the same additive field as the Android app's device.js -------
+  //   TeleNovaNative.device     - {v:1, type, cls, tv, confidence, input, inputs, form, folded, scale, touchMin, screen,
+  //                               safe, insets, policy, reasons, build, ios:{...}}; null only in a document that
+  //                               started before the app could measure it (it then arrives with the first event)
+  //   window 'tn-device'        - CustomEvent, detail = the new profile, after rotation / Split View / Stage Manager
+  //                               resize / safe area / keyboard, mouse, game pad / CarPlay audio / external screen
+  //   TeleNovaNative.deviceNow() - Promise<profile> measured at this moment
+  // The app writes window.__tnDevInit in front of this file; later values come through window.__tnDev(profile).
+  var dev = window.__tnDevInit && window.__tnDevInit.v === 1 ? window.__tnDevInit : null;
+  var TNN = window.TeleNovaNative;
+  try { Object.defineProperty(TNN, 'device', {get: function () { return dev; }, configurable: true, enumerable: true}); }
+  catch (e) { TNN.device = dev; }
+  window.__tnDev = function (d) {
+    if (!d || d.v !== 1) return;
+    try { if (dev && JSON.stringify(dev) === JSON.stringify(d)) return; } catch (e) { /* compare failed: send */ }
+    dev = d;
+    try { window.dispatchEvent(new CustomEvent('tn-device', {detail: d})); } catch (e) { /* old engine */ }
+  };
+  TNN.deviceNow = function () {
+    return mh.postMessage({op: 'device'}).then(function (d) { if (d && d.v === 1) window.__tnDev(d); return dev; });
   };
 
   // 7.0.1: the media-range relay for the AI audio reader (web/helper.js via:'media'). The page registers the URL and
