@@ -1598,6 +1598,7 @@
         if (p && p.sniff) { s.sniff = p.sniff; s.verdict = p.verdict || null; }
         if (p) s.probe = p;
         if (r.state === 'good' || (p && p.ok === true)) s.alive = {ok: true, at: Date.now()};
+        if (p && p.ok === true && o.links && o.links.race) stSig('bytes', {n: 131072});      // V10 P6: the host answered: no "no first byte" move
         if (r.state === 'bad') { preBad(r.why || (p && p.why) || 'failed'); return; }
         if (s.verdict && s.verdict.play === 'no') engineNow();
       }, show);
@@ -2022,7 +2023,10 @@
     let perfOpen = true, ffGen = -1;
     const myPerf = perfId;
     function perfDone(how) { if (!perfOpen) return; perfOpen = false; perfEnd(how, myPerf); dbgDraw(); }
-    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); if (s.started) perfDone('playing'); };
+    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); raceOver(); if (s.started) perfDone('playing'); };
+    // V10 P6 (flag `race`): a picture, or the player is left: the second link of the press is dropped (sources.js raceEnd)
+    function raceOver() { try { if (o.links && typeof o.links.settle === 'function') o.links.settle(); } catch (e) { /* nothing held */ } }
+    s.cleanup.push(raceOver);
     // ---------- 7.1 "start within 5 s": the start controller (web/startctl.js, self.TNStart). Optional: without it the
     // 6.7.5 start runs as before. Consumed: TNStart.make/begin/signal/step/hlsStartLevel; o.links.left() when the
     // chain has it (else more()); o.links.scout(n, {mode, bytes, signal}) -> Promise<'ok'|'bad'|'timeout'> when present.
@@ -2052,7 +2056,7 @@
       try { bw = Number(TN.get('net_bw', 0)) || 0; bwT = Number(TN.get('net_bw_t', 0)) || 0; } catch (e) { bw = 0; }
       try { const c = navigator.connection; if (c) { rtt = Number(c.rtt) || 0; dl = Number(c.downlink) || 0; } } catch (e) { /* unknown */ }
       const t0 = G.performance && performance.now ? () => performance.now() : () => Date.now();
-      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat()});
+      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat(), race: !!o.links.race});
       let left = 0;
       try { left = typeof o.links.left === 'function' ? Number(o.links.left()) || 0 : (typeof o.links.more === 'function' && o.links.more() ? C.CHAIN_MAX - 1 : 0); } catch (e) { left = 0; }
       const kind = o.embed ? 'embed' : o.tg ? 'tg' : isHlsUrl(o.url, o.mime) ? 'hls' : 'file';

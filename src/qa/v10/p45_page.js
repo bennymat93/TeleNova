@@ -26,12 +26,12 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       if (!r) return route.abort();
       return route.fulfill({status: r.status, headers: Object.assign(Object.fromEntries(r.headers), {'access-control-allow-origin': '*', 'access-control-expose-headers': '*'}), body: Buffer.from(await r.arrayBuffer())}).catch(() => null);
     });
-    await ctx.addInitScript(([base, on]) => {
+    await ctx.addInitScript(([base, on, race]) => {
       localStorage.setItem('tn_dev_rd', base);
       const put = (k, v) => localStorage.setItem('bn_' + k, JSON.stringify(v));
       put('cfg', {lang: 'en'}); put('rd_token', 'BENCH' + '0'.repeat(27));
-      put('link_v10_rdcore', on); put('link_v10_playerfirst', on); put('link_v10_preresolve', on);
-    }, [mock.base, o.flags !== false]);
+      put('link_v10_rdcore', on); put('link_v10_playerfirst', on); put('link_v10_preresolve', on); put('link_v10_race', race);
+    }, [mock.base, o.flags !== false, !!o.race]);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(mock.base + '/web/index.html');
@@ -42,7 +42,8 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       const url = (h) => DL + '/addon/resolve/realdebrid/BENCH' + '0'.repeat(27) + '/' + h + '/0/Bench.Film.2024.1080p.mp4';
       const r = o.hash ? {hash: h1, rd: true, status: 'rd', rdOk: true, label: 'Bench', group: 'rd', size: 0} : {url: url(h1), label: '[RD+] Bench 1080p', status: 'cached', group: 'rd', size: 0};
       const q = {type: 'movie', id: 1, imdb: 'tt1', title: 'Bench Film', year: 2024};
-      const rows = o.next ? [r, {url: DL + '/media/clip.mp4', label: 'Direct', status: 'direct', group: 'addons', size: 0}] : [r];
+      if (o.direct) { delete r.hash; Object.assign(r, {url: location.origin + '/media/clip.mp4?a=' + Math.random(), label: 'Direct 1', status: 'direct', group: 'addons'}); }
+      const rows = o.nextRd ? [r, {url: url(h2), label: '[RD+] Two 1080p', status: 'cached', group: 'rd', size: 0}] : o.next ? [r, {url: DL + '/media/clip.mp4', label: 'Direct', status: 'direct', group: 'addons', size: 0}] : [r];
       await TNRdv.prepare({url: url(h2)}, {});                       // loads linkcore (no row is asked: not an RD row)
       const st = [S.ready(r, q).state];
       if (o.prepare) { const p = S.prepare(r, q); await new Promise((x) => setTimeout(x, 100)); st.push(S.ready(r, q).state); await p; st.push(S.ready(r, q).state); }
@@ -57,19 +58,22 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       if (o.close) { await new Promise((x) => setTimeout(x, o.close)); pl.close(); }
       await done;
       const card = document.querySelector('.pl-card:not([hidden])');
-      return {m, st, title: S.readyTitle(q).state, card: card ? card.innerText.slice(0, 80) : '', playing: pl.playing()};
+      return {m, st, src: (document.querySelector('video') || {}).currentSrc || '', title: S.readyTitle(q).state, card: card ? card.innerText.slice(0, 80) : '', playing: pl.playing()};
     }, [o, DL, H(0xa1), H(0xa2)]);
-    out.left = mock.left().length; out.errs = errs;
+    await new Promise((x) => setTimeout(x, o.race ? 400 : 0));
+    out.left = mock.left().length; out.rd = mock.stats().rd || 0; out.errs = errs; out.race = !!o.race;
     out.known = await page.evaluate(() => Object.keys(TN.get('rdv_added', {}) || {}).length + Object.keys(TN.get('rd_journal', {}) || {}).length);
     await ctx.close();
     return out;
   }
   async function sc(id, cfg, o, ok) {
+    if (arg('only', '') && id.indexOf(arg('only', '')) !== 0) return;
     const rs = [];
     for (let i = 0; i < (o.once ? 1 : RUNS); i++) rs.push(await press(cfg, o));
     const n = rs.filter((r) => ok(r) && !r.errs.length && r.left <= r.known).length, g = (k) => { const a = rs.map((r) => r.m[k]).filter((x) => x != null); return a.length ? med(a) + ' / ' + Math.max.apply(null, a) : '-'; };
     if (n < rs.length) { bad++; console.log(JSON.stringify(rs.find((r) => !ok(r) || r.errs.length || r.left > r.known))); }
-    console.log((id + ' '.repeat(26)).slice(0, 26), 'ok ' + n + '/' + rs.length, '| player visible', g('surface'), '| address', g('link_ready'), '| first frame', g('first_frame'), '| states', JSON.stringify(rs[0].st), '| left in account', rs[0].left);
+    console.log((id + ' '.repeat(26)).slice(0, 26), 'ok ' + n + '/' + rs.length, '| player visible', g('surface'), '| address', g('link_ready'), '| first frame', g('first_frame'), '| states', JSON.stringify(rs[0].st), '| left in account', rs[0].left, '| RD requests', rs[0].rd);
+    if (arg('marks', '')) console.log('   ', JSON.stringify(rs[0].m));
   }
   const frame = (r) => r.m.first_frame != null;
   await sc('cold_flags_off', {}, {flags: false}, frame);
@@ -80,6 +84,19 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
   await sc('uncached_alone_card', {rd: {mode: 'uncached', files: FILM}}, {once: 1, limit: 5000}, (r) => !frame(r) && !!r.card && r.left === 0);
   await sc('closed_while_resolving', {}, {close: 250, once: 1, limit: 2500}, (r) => !frame(r) && !r.playing && r.left === 0 && r.m.link_ready == null);
   await sc('hash_closed', {}, {hash: 1, close: 250, once: 1, limit: 2500}, (r) => !frame(r) && !r.playing && r.left === 0);
+  // V10 P6: each case with the flag `race` off, then on (p6_ ... _race)
+  const slow = (ms) => ({media: {byHash: {[H(0xa1)]: {firstByteMs: ms}}}}), deadA = {media: {byHash: {[H(0xa1)]: {status: 404}}}};
+  for (const [id, cfg, o, ok] of [
+    ['direct_slow3', {media: {firstByteMs: 3000}}, {direct: 1}, frame],
+    ['hash_slow3', slow(3000), {hash: 1}, frame],
+    ['hash_slow3_next', slow(3000), {hash: 1, next: 1}, frame],
+    ['slow9_next', slow(9000), {next: 1, limit: 14000}, frame],
+    ['slow9_nextRd', slow(9000), {nextRd: 1, limit: 14000}, frame],
+    ['both_slow', {media: {byHash: {[H(0xa1)]: {firstByteMs: 9000}, [H(0xa2)]: {firstByteMs: 3500}}}}, {nextRd: 1, limit: 14000}, frame],
+    ['dead_nextRd', deadA, {nextRd: 1}, frame],
+    ['good_nextRd', {}, {nextRd: 1}, (r) => frame(r) && (!r.race || r.left === 1)],
+    ['closed_nextRd', {}, {nextRd: 1, close: 250, once: 1, limit: 2500}, (r) => !frame(r) && (!r.race || r.left === 0)],
+  ]) for (const race of [0, 1]) await sc('p6_' + id + (race ? '_race' : ''), cfg, Object.assign({race}, o), ok);
   await b.close(); await mock.close();
   console.log(bad ? 'FAILED ' + bad : 'p45_page OK (simulated numbers, median / worst ms)');
   process.exit(bad ? 1 : 0);
