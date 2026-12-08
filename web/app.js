@@ -2165,7 +2165,9 @@ async function pageTitle(arg, ctx) {
   head.querySelector('h1').textContent = title;
   setTitle(title);
   if (poster) store.setArt(kind, id, poster);
-  const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
+  // V10 U3: the Kav title page has no backdrop picture (no scrim, one large image less): poster + type (v10.css .vtitle)
+  const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path && !V10 ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
+  if (V10) h.classList.add('vtitle');
   const acts = h.acts;
   acts.id = 'acts';
   addGem(h, d.vote_average, d.vote_count);
@@ -3427,6 +3429,8 @@ function firstTarget() {
   if (auto && shown(auto)) return auto;
   for (const el of view.querySelectorAll(FOCUSABLE)) {
     if (el.tabIndex < 0 || el.closest('.pagehead') || el.closest('.skel') || el.classList.contains('more') || el.closest('.vtabs')) continue;
+    // V10 U3 (defects D2 / D9): the first focus of a page is never a text field - on a TV it opened the keyboard by itself
+    if (V10 && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !/^(button|checkbox|radio|range|submit|reset|color|file)$/.test(el.type || '')) continue;
     if (shown(el)) return el;
   }
   return null;

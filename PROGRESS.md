@@ -496,6 +496,21 @@ Android / iOS apps and Kodi. Step "V10 INPUT": workflow bn-input-audit (audit + 
 `gate_touch.mjs`, `gate_desktop.mjs`, `gate_native_nav.py`); the fixes start AFTER U3 is committed (same files). V10.0 is
 not released while a gate fails.
 
+### 08/12 - OWNER REQUIREMENT, "most critical, must work perfectly": archived = in the search pool ("V10 POOL")
+Every channel / group the owner joins and archives, and every bot used once and archived, enters the search by itself.
+State today: channels / groups are covered (global search + allDialogs, archive included); a bot is asked only when
+switched on by hand or with `tgsearch_bots_auto` (default off, first 30 bots, list kept a day) - this is the gap.
+Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - same files; web tgsearch.js + Kodi twins:
+- membership is read from the account itself (folder 1), so web and Kodi agree with no sync; fresh at each search (folder
+  update event, or a re-read when older than ~1 min); un-archived / left = out; switched off by hand = stays out.
+- a bot counts when its chat is archived and holds an outgoing message (/start). No cap of 30; all asked in stages within
+  Telegram's limits, best first. A bot that never answers with files rests, is shown as resting, and can be woken.
+- safety: system / login / payment / wallet bots are never written to; buttons are pressed only when they match the title
+  or a file / quality choice, never pay, share-contact or confirm buttons.
+- the sources screen shows per source: in the pool, last asked, last result; a new one appears as "added by itself".
+- gate: fake account on both sides - join + archive, bot + archive, un-archive, switch off, 1000 sources, flood wait,
+  offline, two devices; then a live check by the owner with one channel and one bot.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a

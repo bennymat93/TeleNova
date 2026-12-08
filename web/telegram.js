@@ -580,7 +580,7 @@
   function chatSheet(R, ent, joined) {
     const id = R.S.entityId(ent), ref = ent.username ? '@' + ent.username : id, k = kindOf(ent);
     const members = ent.participantsCount || ent.botActiveUsers || 0;
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${esc(titleOf(ent))}</h3>` +
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${esc(titleOf(ent))}</h3>` +
       `<div class="meta" dir="auto">${esc([KIND_ICON[k], ent.username ? '@' + ent.username : '', members ? t('tgm_members', TN.fmtNum ? TN.fmtNum(members) : Number(members).toLocaleString()) : '', joined ? t('tgm_member') : ''].filter(Boolean).join(' · '))}</div>` +
       `<div class="actions" id="acts"></div><p class="hint">${esc(t('tgm_pin_hint'))}</p></div></div>`);
     const acts = document.getElementById('acts');

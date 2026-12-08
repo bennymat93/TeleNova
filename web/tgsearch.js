@@ -1021,7 +1021,7 @@
   }
   // 6.7.5: everything plays inside the app - a file that cannot start says so; no link to another app or site
   function noPlayer(r, text) {
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><p class="msg" role="status">${TN.esc(text || TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p></div></div>`);
+    TN.modal(`<div class="detail one"><div><p class="msg" role="status">${TN.esc(text || TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p></div></div>`);
   }
   // 6.7.5: a file type no engine of a browser plays (Windows Media, RealMedia), by its name: '' or the extension.
   // Such a row is marked in the list and a click on it says why (never a player that opens and fails)
@@ -1080,7 +1080,7 @@
       r.chat_title = r.chat_title || ent.title || '';
     } catch (e) {
       const code = errCode(e);
-      TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${TN.esc(r.file)}</h3><p class="msg">${TN.esc(/TG_NO_LOGIN/.test(code) ? TN.t('tgs_login') : TN.t('tgs_gone'))}</p>` +
+      TN.modal(`<div class="detail one"><div><h3 dir="auto">${TN.esc(r.file)}</h3><p class="msg">${TN.esc(/TG_NO_LOGIN/.test(code) ? TN.t('tgs_login') : TN.t('tgs_gone'))}</p>` +
         `<div class="actions">${/TG_NO_LOGIN/.test(code) ? `<a class="btn" href="#/tglogin">${TN.esc(TN.t('tgs_label'))}</a>` : ''}` +
         '</div></div></div>');
       return true;

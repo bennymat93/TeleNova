@@ -684,7 +684,10 @@
     try { if (reuse) history.replaceState({tnPlayer: id}, ''); else history.pushState({tnPlayer: id}, ''); } catch (e) { /* no history API */ }
     root.focus({preventScroll: true});
 
-    const say = (x) => { status.textContent = x || ''; };
+    // V10 U3 (defect D13): a status line while nothing plays yet ("switching to the built-in engine...") brings the
+    // controls back - it sat in the hidden bar, and an unplayable file showed only a spinner
+    const v10 = doc.documentElement.getAttribute('data-ui') === 'v10';
+    const say = (x) => { status.textContent = x || ''; if (v10 && x && !s.started) poke(); };
     // 6.7.3: what the AI subtitles are doing, always in sight: a chip (a dot while the controls are hidden)
     const aiChip = el('div', 'pl-aichip'), aiTxt = el('span', 'pl-aitxt');
     aiChip.hidden = true; aiChip.setAttribute('role', 'status'); aiTxt.dir = 'auto';
@@ -704,7 +707,7 @@
 
     // ---------- showing and hiding the controls
     let idleT = 0;
-    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging;
+    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging || (v10 && !s.started && !!status.textContent);
     function poke() {
       root.classList.remove('pl-idle');
       clearTimeout(idleT);

@@ -1854,38 +1854,48 @@
     const he = !subs && !a.codes.includes('he') && String(r.lang || '').split(',').includes('he') ? bd('HE', 'lang') : '';
     return main + subs + he;
   }
-  function rowHtml(r) {
+  // V10 U3: the parts of a row by name (PARTS = their order in the 9.4.9 row). rowHtml joins them exactly as before;
+  // with the new interface on (<html data-ui="v10">, v10.js loaded) TNV10.ladderRow puts the same parts into the
+  // ladder's fixed columns - nothing is dropped, only placed
+  const PARTS = ['rec', 'q', 'codec', 'hdr', 'audio', 'src', 'lang', 'size', 'dur', 'seeds', 'dup', 'smooth', 'slow', 'tier', 'testing', 'probe', 'engine', 'hesub', 'app', 'p2pok', 'p2ppend', 'why', 'from'];
+  function rowParts(r) {
     const tg = tags(r.label), q = r.quality;
     const p = r.probe;
     const v = p && p.verdict, sn = p && p.sniff;
     const rc = r.rec || recOf(r, '', netBps);
-    const bits = [
-      `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
-      q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
-      bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), bd(tg.hdr),
-      bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), bd(tg.src, tg.cam ? 'warn' : ''),
-      audioBadge(r),
-      bd(sizeText(r.size)), r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
-      r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
-      rc.safe ? bd(t('src_smooth'), 'good') : '',
+    return {
+      rec: `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
+      q: q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
+      codec: bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), hdr: bd(tg.hdr),
+      audio: bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), src: bd(tg.src, tg.cam ? 'warn' : ''),
+      lang: audioBadge(r),
+      size: bd(sizeText(r.size)), dur: r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', seeds: r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
+      dup: r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
+      smooth: rc.safe ? bd(t('src_smooth'), 'good') : '',
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
-      rc.slow ? bd(t('src_slow'), 'warn') : '',
+      slow: rc.slow ? bd(t('src_slow'), 'warn') : '',
       // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
-      rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing && !(r.hash && !r.url && r.p2p && !TN.get('rd_token', '')) ? bd(t('src_tier_pending')) : '',
+      tier: rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing && !(r.hash && !r.url && r.p2p && !TN.get('rd_token', '')) ? bd(t('src_tier_pending')) : '',
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
-      r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
-      p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
+      testing: r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
+      probe: p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
       // 6.7.5: what the browser itself does not play says where it does play (the compatibility engine), or that nothing here plays it
-      v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
-      r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
+      engine: v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', hesub: sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
+      app: r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
       // 7.2 (4יב): the torrent route's state, never silent (verified with its seed count, or pending with the reason)
-      r.hash && !r.url && r.p2p && r.p2p.state === 'verified' ? bd(t('src_p2p_ok', r.p2p.seeds || r.p2p.peers || 0), 'good') : '',
-      r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
-      (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
-      `<span dir="auto">${esc(r.from || '')}</span>`,
-    ].filter(Boolean).join('');
-    return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>` +
-      `<span class="src_meta">${bits}</span>`;
+      p2pok: r.hash && !r.url && r.p2p && r.p2p.state === 'verified' ? bd(t('src_p2p_ok', r.p2p.seeds || r.p2p.peers || 0), 'good') : '',
+      p2ppend: r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
+      why: (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
+      from: `<span dir="auto">${esc(r.from || '')}</span>`,
+      name: `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b>`,
+      st: `<span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>`,
+    };
+  }
+  const v10ui = () => G.TNV10 && typeof G.TNV10.ladderRow === 'function' && document.documentElement.getAttribute('data-ui') === 'v10' ? G.TNV10 : null;
+  function rowHtml(r) {
+    const P = rowParts(r), V = v10ui();
+    if (V) { try { return V.ladderRow(P, r); } catch (e) { /* the 9.4.9 row below */ } }
+    return P.name + P.st + `<span class="src_meta">${PARTS.map((k) => P[k]).filter(Boolean).join('')}</span>`;
   }
   const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.dm || r.hash || r.open) && !unplayable(r, devEnv());
   function rowEl(r, q, ctx) {
@@ -1894,6 +1904,7 @@
     b.innerHTML = rowHtml(r);
     b._k = rowKey(r);
     b._mv = Date.now();                           // a row that has just appeared: see tapTooSoon
+    b._r = r;                                     // (V10 U3: the ladder's filter chips read the row's facts)
     b.onclick = () => play(r, q, ctx);
     r.el = b;
     return b;
@@ -1926,6 +1937,10 @@
     // 6.7.5: a link nothing on this device can play says why - never a dead click, never another site
     const cant = unplayable(r, devEnv());
     if (cant) { note(t(cant === 'needdm' ? 'src_no_needdm' : cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
+    // V10 U3 (press feedback): from here the press waits for the network - the pressed row says so at once
+    // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
+    // Telegram file or an embed opens the player at once, which is its feedback)
+    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve'); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
@@ -2230,6 +2245,7 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
+    { const V = v10ui(); if (V && V.ladder) { try { V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);

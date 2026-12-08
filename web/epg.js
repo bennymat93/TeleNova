@@ -120,7 +120,7 @@
     const rows = list.map((p) => `<div class="hrow epgrow${p.start <= Date.now() ? ' on' : ''}"><b>${TN.esc(hm(p.start))}</b>` +
       `<div><div dir="auto">${TN.esc(p.title)}</div>${p.desc ? `<small dir="auto">${TN.esc(p.desc)}</small>` : ''}</div></div>`).join('');
     const old = data && Date.now() - data.generated * 1000 > 18 * 3600 * 1000;
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${TN.esc(title || (c && c.name) || '')} · ${TN.esc(TN.t('epg_guide'))}</h3>
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${TN.esc(title || (c && c.name) || '')} · ${TN.esc(TN.t('epg_guide'))}</h3>
       ${old ? `<p class="msg">${TN.esc(TN.t('epg_old', when(data.generated * 1000)))}</p>` : ''}
       <div class="hlist">${rows || `<p class="hint">${TN.esc(TN.t('epg_none'))}</p>`}</div>
       <p class="hint">${TN.esc(TN.t('epg_src'))}</p></div></div>`);
@@ -192,7 +192,7 @@
     return {redraw: draw};
   }
   function detail(c, p, name, onPlay) {
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${TN.esc(p.title)}</h3>
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${TN.esc(p.title)}</h3>
       <div class="meta" dir="auto">${TN.esc(name)} · ${TN.esc(hm(p.start))}–${TN.esc(hm(p.stop))}</div>
       ${p.desc ? `<p dir="auto">${TN.esc(p.desc)}</p>` : ''}<div class="actions" id="acts"></div></div></div>`);
     const acts = document.getElementById('acts');
