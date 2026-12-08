@@ -536,6 +536,10 @@ Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - 
 Workflow bn-source-analysis, branches v10-srcstat, v10-srcstat-fix (on v10-iptv + v10). `web/srcstat.js` = one counting
 model; web/srccheck.js must use it at merge. Web part is published as soon as it is checked.
 
+### 08/12 19:05 - owner request: play from cloud drive links, also inside Telegram messages ("V10 DRIVES")
+Workflow wf_269d99ff-8a4 (bn-cloud-drives), branches v10-drives, v10-drives-fix. Official ways or the user's own account only;
+no way round captcha, quota, password or paid tiers.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
