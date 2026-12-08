@@ -616,17 +616,32 @@ def _chat_label(c, state=''):
     return label
 
 
-def _bot_ctx(ref, title='', username='', bot_id=None):
+def _bot_ctx(ref, title='', username='', bot_id=None, rest=False):
     q = dict(bot=ref, title=title, username=username or '', id=bot_id)
-    return [(L(30111), 'Container.Update(%s)' % url(mode='bot_ask', bot=ref)),
+    wake = [(L(32145), 'RunPlugin(%s)' % url(mode='bot_wake', bot=username or bot_id or ref))] if rest else []
+    return wake + [(L(30111), 'Container.Update(%s)' % url(mode='bot_ask', bot=ref)),
             (L(30114), 'RunPlugin(%s)' % url(mode='bot_mark', on=1, **q)),
             (L(30115), 'RunPlugin(%s)' % url(mode='bot_mark', on=0, **q)),
             (L(30116), 'RunPlugin(%s)' % url(mode='bot_mark', **q))]
 
 
+POOL = {'archive': (32140, 'lime'), 'rest': (32141, 'orange'), 'unused': (32142, 'gray'), 'guard': (32143, 'gray'), 'unsure': (32155, 'gray'), 'main': (32146, 'FF4FC3F7'),
+        'mainbot': (32147, 'gray'), 'off': (32148, 'gray'), 'on': (30130, 'lime'), 'auto': (30131, 'FF4FC3F7')}
+
+
+def _pool_text(state, last=0, got=0, new=False):
+    """V10 POOL: 'added by itself', in the search or why not, last asked and the last result"""
+    sid, col = POOL.get(state or 'mainbot', POOL['mainbot'])
+    text = ('[COLOR gold]%s[/COLOR]  ' % L(32144) if new else '') + '[COLOR %s]%s[/COLOR]' % (col, L(sid))
+    if last:
+        import time
+        text += '  [COLOR gray]%s[/COLOR]' % Lf(32151, time.strftime('%d/%m %H:%M', time.localtime(last)), got or 0)
+    return text
+
+
 def dialogs(_):
     try:
-        chats = rpc.call('dialogs')
+        chats = rpc.call('pool_list', timeout=200)
     except rpc.RPCError as exc:
         return _rpc_fail(exc)
     for c in chats:
@@ -634,9 +649,13 @@ def dialogs(_):
         q = {'mode': 'chat', 'chat': c['id']}
         if c.get('kind') == 'bot':
             q['bot'] = c.get('username') or c['id']
-            ctx += _bot_ctx(c.get('username') or c['id'], c.get('title'), c.get('username'), c['id'])
+            ctx += _bot_ctx(c.get('username') or c['id'], c.get('title'), c.get('username'), c['id'], c.get('pool') == 'rest')
+        else:
+            off = c.get('pool') == 'off'
+            ctx.append((L(32150 if off else 32149), 'RunPlugin(%s)' % url(mode='bot_mark', bot=c['id'], id=c['id'], username=c.get('username') or '',
+                                                                          pool=1, **({} if off else {'on': 0}))))
         ctx.append((L(30044), 'RunPlugin(%s)' % url(mode='leave', chat=c['id'])))
-        add_dir(_chat_label(c), q, context=ctx)
+        add_dir(_chat_label(c, _pool_text(c.get('pool'), c.get('last'), c.get('got'), c.get('new'))), q, context=ctx)
     end(cache=False)
 
 
@@ -667,16 +686,15 @@ def bots(p):
         rows = rpc.call('bot_list', refresh=bool(p.get('refresh')), timeout=150)
     except rpc.RPCError as exc:
         return _rpc_fail(exc)
-    states = {'on': '[COLOR lime]%s[/COLOR]' % L(30130), 'auto': '[COLOR FF4FC3F7]%s[/COLOR]' % L(30131),
-              'off': '[COLOR gray]%s[/COLOR]' % L(30132)}
+    import time
     for b in rows:
         ref = b.get('username') or b.get('id')
         st = b.get('stats') or {}
-        state = states.get(b.get('state') or '', '')
+        state = _pool_text(b.get('state'), st.get('last'), st.get('got'), b.get('state') == 'archive' and time.time() - (b.get('since') or 0) < 14 * 86400)
         if st.get('asked'):
             state += '  [COLOR gray]%s[/COLOR]' % Lf(30146, st.get('asked', 0), st.get('files', 0))
         row = dict(b, kind='bot')
-        ctx = _bot_ctx(ref, b.get('title'), b.get('username'), b.get('id'))
+        ctx = _bot_ctx(ref, b.get('title'), b.get('username'), b.get('id'), b.get('state') == 'rest')
         if b.get('id'):
             add_dir(_chat_label(row, state), {'mode': 'chat', 'chat': b['id'], 'bot': ref}, context=ctx)
         else:
@@ -693,7 +711,15 @@ def bot_mark(p):
     try:
         rpc.call('bot_mark', bot=p.get('bot'), on=on, title=p.get('title') or '', username=p.get('username') or '',
                  id=int(p['id']) if (p.get('id') or '').lstrip('-').isdigit() else None)
-        common.notify(L(30130 if on else (30132 if on is False else 30131)))
+        common.notify(L((32148 if on is False else 32150) if p.get('pool') else 30130 if on else (30132 if on is False else 30131)))
+        xbmc.executebuiltin('Container.Refresh')
+    except rpc.RPCError as exc:
+        common.notify(str(exc)[:150])
+
+
+def bot_wake(p):
+    try:
+        rpc.call('bot_wake', bot=p.get('bot'))
         xbmc.executebuiltin('Container.Refresh')
     except rpc.RPCError as exc:
         common.notify(str(exc)[:150])
@@ -1462,6 +1488,11 @@ def status(_):
             s['speed'] / 1048576.0, s['cached_mb'], s['hits'], s['miss']))
     if _cover_text(st.get('cover')):
         lines.append(_cover_text(st.get('cover')))
+    pool = st.get('pool') or {}
+    if pool:
+        lines.append(Lf(32152, pool.get('archived', 0), pool.get('rest', 0), pool.get('off', 0)))
+        if pool.get('day'):
+            lines.append(L(32153))
     xbmcgui.Dialog().textviewer(common.ADDON_NAME, '\n'.join(lines))
 
 
@@ -1470,7 +1501,8 @@ def _cover_text(c):
     if not c or not c.get('total'):
         return ''
     why = c.get('why') or {}
-    return Lf(32138, c.get('asked', 0), c['total'], c.get('skipped', 0), why.get('no_access', 0), why.get('error', 0))
+    text = Lf(32138, c.get('asked', 0), c['total'], c.get('skipped', 0), why.get('no_access', 0), why.get('error', 0))
+    return text + ('\n' + Lf(32154, c['bots_left']) if c.get('bots_left') else '')
 
 
 def ai_test(_):
@@ -2366,7 +2398,7 @@ MODES = {
     'account': account, 'login': login, 'logout': logout, 'status': status, 'ai_test': ai_test,
     'clear_cache': clear_cache, 'reinstall': reinstall, 'play': play, 'playtg': playtg, 'settings': settings,
     'chiko': chiko, 'chiko_chat': chiko_chat, 'playurl': playurl, 'hub': hub,
-    'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'pin': pin,
+    'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'bot_wake': bot_wake, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
     'noop': lambda p: None,            # a heading row
     'grp': grp, 'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'playrd': playrd,

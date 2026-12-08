@@ -121,7 +121,7 @@ def main():
         run('users, lists and the sync loop in the browser (Node)', [node, os.path.join(HERE, 't_store.js'), lib])
         run('Kodi devices and browsers on one account (Python + Node)', [sys.executable, os.path.join(HERE, 't_mixed.py')])
         # 4.3.0: the module tests (pure parts, fake DOM) and the helper Worker's own test ran only by hand before
-        for name in ('t_matcher', 't_sources', 't_search_stream', 't_search_quality', 't_srt', 't_texts', 't_tgsearch', 't_tgcover', 't_content', 't_live', 't_playback', 't_shell', 't_compat', 't_compat_sound', 'undef_web', 't_tglink', 't_tglogin', 't_aio',
+        for name in ('t_matcher', 't_sources', 't_search_stream', 't_search_quality', 't_srt', 't_texts', 't_tgsearch', 't_tgcover', 't_tgpool', 't_content', 't_live', 't_playback', 't_shell', 't_compat', 't_compat_sound', 'undef_web', 't_tglink', 't_tglogin', 't_aio',
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)

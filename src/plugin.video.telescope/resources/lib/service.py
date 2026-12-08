@@ -101,7 +101,9 @@ def _load_settings():
         'chiko_boost': gi('chiko_boost', 15),
         'stremio_servers': [x.strip() for x in g('stremio_servers', '').replace('\n', ',').split(',') if x.strip()],
         # 3.3.3: bots that hand out files on request + testing every listed link
-        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', True),
+        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', False), 'bot_archive': gb('bot_archive', True),
+        'bots_off': [x.strip().lstrip('@').lower() for x in g('bots_off', '').replace(' ', ',').split(',') if x.strip()],
+        'save_off': lambda v: common.ADDON.setSetting('bots_off', v),
         'bots': [x.strip().lstrip('@') for x in g('bots', '').replace(' ', ',').split(',') if x.strip()],
         'bot_max': gi('bot_max', 3), 'bot_timeout': gi('bot_timeout', 14), 'bot_autojoin': gb('bot_autojoin', False),
         'cover_search': gb('cover_search', True),    # every source of the account is asked, in the background (tgcover.py)
@@ -245,6 +247,8 @@ class Service(xbmc.Monitor):
                             lambda: self.rd.token, common.log)
         self.rd.st = self.st
         self.osub = OpenSubs(lambda: self.s.get('os_key') if self.s.get('os_enabled') else '', common.log)
+        if self.finder:
+            self.finder.cover_stop()             # the sweep of the old settings (it would go on writing to bots)
         self.finder = Finder(self.tg, meta, ai, self.app.store if self.app else None, self.cache, self.s,
                              common.log, bridge=self.bridge, servers=servers, rd=self.rd)
         self.finder.osub = self.osub
@@ -789,6 +793,7 @@ class Service(xbmc.Monitor):
             if self.finder:
                 st['telemedia_bridge'] = self.finder.bridge_ok()
                 st['cover'] = self.finder.cover_status()
+                st['pool'] = self.finder.pool_status()
                 st['stremio_servers'] = len(self.finder.servers.bases) if self.finder.servers else 0
             st['stream'] = {'speed': int(self.app.store.speed()), 'cached_mb': self.app.store.size // 1048576,
                             'hits': self.app.store.stats['hits'], 'miss': self.app.store.stats['miss'],
@@ -897,7 +902,7 @@ class Service(xbmc.Monitor):
             return self.ai.smart_search(p['text'])
 
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',
-                      'bot_list', 'bot_mark', 'bot_ask', 'similar', 'discover'):
+                      'bot_list', 'bot_mark', 'bot_ask', 'bot_wake', 'pool_list', 'similar', 'discover'):
             if not self.finder:
                 self._build()
             if method == 'find_start':
@@ -917,12 +922,16 @@ class Service(xbmc.Monitor):
             if method == 'bot_mark':             # 3.3.3
                 return self.finder.bot_mark(p.get('bot'), p.get('on'), p.get('title') or '', p.get('username') or '',
                                             p.get('id'))
-            if method in ('bot_list', 'bot_ask', 'similar', 'discover'):
+            if method == 'bot_wake':
+                return self.finder.bot_wake(p['bot'])
+            if method in ('bot_list', 'bot_ask', 'similar', 'discover', 'pool_list'):
                 tg = self._need_tg()
                 if self.finder.tg is not tg:
                     self._build()
+                if method == 'pool_list':
+                    return self.finder.pool_list()
                 if method == 'bot_list':
-                    if p.get('refresh'):
+                    if p.get('refresh') and self.s.get('bot_auto'):
                         self.finder.auto_bots(refresh=True)
                     return self.finder.bot_list()
                 if method == 'bot_ask':

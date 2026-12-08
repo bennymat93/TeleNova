@@ -721,6 +721,7 @@ class TG(object):
     async def dialogs(self, limit=300, bots=True):
         """Channels, groups and - 3.3.3 - bots. A bot chat is where "request" bots leave their files; it used to be
         filtered out, so those files could be searched but never browsed and the bot could not be chosen."""
+        from .tgbots import guarded
         res = []
         # 4.1.2: archived=None asks for the main list AND the archive (the viewer keeps most sources archived so
         # that they do not ring); limit=None = every chat, however many
@@ -737,7 +738,27 @@ class TG(object):
                         'inline': bool(getattr(ent, 'bot_inline_placeholder', None)) if is_bot else False,
                         'members': getattr(ent, 'participants_count', None),
                         'archived': bool(getattr(d, 'archived', False) or getattr(d, 'folder_id', 0) == 1)})
+            if is_bot:                           # V10 POOL: may it be written to by itself, is its chat used (tgbots.py)
+                last = getattr(d, 'message', None)
+                res[-1].update(guard=guarded(ent), top=getattr(last, 'id', 0) or 0, out=bool(getattr(last, 'out', False)))
         return res
+
+    async def in_archive(self, chat):
+        """V10 POOL: is this one chat in the archive now (one small request, asked right before a bot is written to)"""
+        from telethon.tl import functions, types
+        peer = await self.client.get_input_entity(chat)
+        r = await self.client(functions.messages.GetPeerDialogsRequest(peers=[types.InputDialogPeer(peer)]))
+        return bool(r.dialogs) and getattr(r.dialogs[0], 'folder_id', None) == 1
+
+    async def bot_used(self, chat):
+        """V10 POOL: 0 = the bot's chat holds no outgoing message (a login bot that only writes to the account),
+        1 = used, and the chat of a film bot (tgbots.film_chat), 2 = used, but not seen to be a film bot"""
+        from .tgbots import film_chat
+        first = await self.client.get_messages(chat, limit=5, reverse=True) or []
+        last = await self.client.get_messages(chat, limit=100) or []
+        if not any(getattr(m, 'out', False) for m in list(first) + list(last)):
+            return 0
+        return 1 if film_chat(await self.client.get_entity(chat), first, last) else 2
 
     # ------------------------------------------------------------------ 4.1.2: the engine never makes the phone ring
     # Searching is silent by nature. Talking to a bot is not: its answers are new messages, and every search that asked
@@ -948,11 +969,11 @@ class TG(object):
             self._virtual.popitem(last=False)
         return m
 
-    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True):
+    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True, pool=False):
         from . import tgbots
         if not isinstance(queries, (list, tuple)):
             queries = [queries]
-        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin)]
+        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin, pool)]
         if inline:
             jobs.append(tgbots.inline(self, bot, queries[0], timeout=min(6.0, timeout)))
         got = await asyncio.gather(*jobs)

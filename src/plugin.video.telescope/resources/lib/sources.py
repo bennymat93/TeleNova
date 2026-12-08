@@ -299,7 +299,6 @@ class Finder(object):
         self._pool = ThreadPoolExecutor(max_workers=8)
         self._chiko = (0, {'tg': [], 'telemedia': []})
         self._bridge_ok = (0, False)
-        self._bots_io = threading.Lock()
         self._cov = {'now': None, 'lock': threading.Lock()}      # the running tgcover.Cover (shared with the clones)
 
     # ------------------------------------------------------------------ backends
@@ -368,7 +367,8 @@ class Finder(object):
     # ------------------------------------------------------------------ bots (3.3.3)
     # Which bots are asked for a title:
     #   - the bots written in the settings and the bots the user switched on in "My bots"  (always)
-    #   - "auto": bots whose chat already holds a video - they have sent this account films before. A bot that
+    #   - V10 POOL: every bot whose chat is archived and was used once (bot_archive, default on), see "the pool" below
+    #   - "auto" (default off since V10: an un-archived bot is out): bots whose chat already holds a video - they have sent this account films before. A bot that
     #     never did (a bank, a game, an assistant) is never written to on the user's behalf.
     # A bot the user switched off is never asked. An auto bot that answered four requests with nothing rests a day.
     def _bots_load(self):
@@ -378,8 +378,11 @@ class Finder(object):
             try:
                 import io
                 import json
-                with io.open(path, 'r', encoding='utf-8') as fh:
-                    data = json.load(fh)
+                # under the lock: on Windows an open file cannot be replaced, and a failed read came back as "nothing
+                # known" - the next save then wiped the choices and the PeerFlood day
+                with self._bots_io:
+                    with io.open(path, 'r', encoding='utf-8') as fh:
+                        data = json.load(fh)
             except (IOError, OSError, ValueError):
                 data = None
         else:
@@ -400,7 +403,14 @@ class Finder(object):
                 with self._bots_io:
                     with io.open(path + '.tmp', 'w', encoding='utf-8') as fh:
                         fh.write(json.dumps(data, ensure_ascii=False))
-                    os.replace(path + '.tmp', path)
+                    for i in range(6):
+                        try:
+                            os.replace(path + '.tmp', path)
+                            break
+                        except OSError:          # (a virus scanner or a backup holds it for a moment)
+                            if i == 5:
+                                raise
+                            time.sleep(0.05)
             else:
                 self.cache.set('bots:cfg', data, 10 * 365 * 86400)
         except Exception as exc:
@@ -410,8 +420,128 @@ class Finder(object):
     def _bot_key(bot):
         return str(bot).strip().lstrip('@').lower()
 
+    # ---- the pool (V10 POOL, web twin: tgsearch.js): archived = searched. Membership is read from the account itself
+    # (folder 1), so every device agrees without any sync. Kept here is only what this device saw, in the cache:
+    #   pool:src {id: [since, last asked, files, error]}  since: -1 = not archived, 0 = archived when first looked, else
+    #   the time it came in ("added by itself")      pool:used {bot id: [time, TG.bot_used, newest message]}
+    #   pool:bots [archived bots of the last chat list] - the first round of the next search
+    # What was switched off by hand (bots, channels, groups) is the synced setting 'bots_off'.
+    KEEP_POOL = 400 * 86400
+    _bots_io = threading.RLock()                 # one for all: the sweep of a replaced Finder may still be writing
+
+    def is_off(self, username, chat_id=None):
+        off = self.s.get('bots_off') or ()
+        return bool(off) and (self._bot_key(username or '') in off or str(chat_id) in off)
+
+    def pace(self):
+        """the pace of writing to bots, kept in bots.json"""
+        from . import tgbots
+        if self.tg is not None and getattr(self.tg, 'bot_pace', None) is None:
+            def save(d):
+                with self._bots_io:
+                    data = self._bots_load()
+                    data['pace'] = d
+                    self._bots_save(data)
+            self.tg.bot_pace = tgbots.Pace(lambda: self._bots_load().get('pace'), save)
+        if self.tg is not None:
+            self.tg.bot_off = self.is_off
+        return tgbots.pace_of(self.tg)
+
+    def pool_see(self, rows):
+        """a new chat list: what came in, what left. -> the archived bots"""
+        old, now, src = self.cache.get('pool:src') or {}, int(time.time()), {}
+        known = any(str(d['id']) in old for d in rows)      # (nothing known: the first look, or another account)
+        for d in rows:
+            k = str(d['id'])
+            was = old.get(k)
+            since = -1 if not d.get('archived') else (was[0] if was and was[0] >= 0 else (now if known else 0))
+            src[k] = [since] + (was[1:] if was else [0, 0, ''])
+        bots = [dict((x, d.get(x)) for x in ('id', 'username', 'title', 'guard', 'top', 'out')) for d in rows
+                if d.get('kind') == 'bot' and d.get('archived')]
+        self.cache.set('pool:src', src, self.KEEP_POOL)
+        self.cache.set('pool:bots', bots, self.KEEP_POOL)
+        return bots
+
+    def pool_record(self, found):
+        """found {id: (files, error)}: the last answer of each source"""
+        src, now = self.cache.get('pool:src') or {}, int(time.time())
+        for k, (n, err) in found.items():
+            if k in src:
+                src[k] = [src[k][0], now, n, err]
+        self.cache.set('pool:src', src, self.KEEP_POOL)
+
+    @staticmethod
+    def pool_resting(st):
+        """it never brought a file: 3 requests without any answer, or 6 answered without one = 30 days (or until woken)"""
+        return bool(st) and not st.get('hits') and (st.get('silent', 0) >= 3 or st.get('asked', 0) >= 6) \
+            and time.time() - st.get('last', 0) < 30 * 86400
+
+    async def _pool_check(self, b):
+        """right before an archived bot is written to by itself -> '' or why not"""
+        from . import tgbots
+        pace = self.pace()
+        try:
+            if not self.s.get('bot_request', True) or not self.s.get('bot_archive', True) or self.is_off(b.get('username'), b['id']):
+                return 'not_in_pool'
+            wait = pace.wait()
+            if wait is None or wait > 0:
+                return pace.blocked() or 'no_check'
+            if b.get('guard') or not await self.tg.in_archive(b['id']):
+                return 'not_in_pool'
+            used, k = self.cache.get('pool:used') or {}, str(b['id'])
+            u = used.get(k)
+            if u and (time.time() - u[0] < 7 * 86400 if u[1] == 1 else b.get('top') and u[2] == b['top']):
+                yes = u[1]
+            else:
+                yes = await self.tg.bot_used(b['id'])
+                used[k] = [int(time.time()), int(yes), b.get('top') or 0]
+                self.cache.set('pool:used', used, self.KEEP_POOL)
+            return '' if yes == 1 else 'not_in_pool'
+        except Exception as exc:
+            sec = getattr(exc, 'seconds', None)
+            self.log('bots: check: %s' % type(exc).__name__)
+            return 'flood_wait_%d' % int(sec) if sec else 'no_check'
+
+    def bot_wake(self, bot):
+        """a resting bot gets its tries again"""
+        with self._bots_io:
+            data = self._bots_load()
+            st = data['stats'].get(self._bot_key(bot))
+            if st:
+                st.update(asked=0, silent=0, error='')
+                self._bots_save(data)
+        return True
+
+    def pool_list(self):
+        """every source of the account for the sources screen: the chat + pool state, last asked, last result"""
+        rows = self.tg.run(self.tg.dialogs(0), 180)
+        bots = dict((str(b['id']), b) for b in self.bot_list(rows) if b.get('id'))
+        src, now = self.cache.get('pool:src') or {}, time.time()
+        for d in rows:
+            since, last, n, err = src.get(str(d['id'])) or [-1, 0, 0, '']
+            b = bots.get(str(d['id']))
+            if b and b['stats'].get('last'):
+                last, n, err = b['stats']['last'], b['stats'].get('got', 0), ''
+            off = self.is_off(d.get('username'), d['id'])
+            state = 'off' if off else ((b['state'] or 'mainbot') if b else ('guard' if d.get('kind') == 'bot' else ('archive' if d.get('archived') else 'main')))
+            d.update(pool=state, last=last, got=n, err=err, new=bool(d.get('archived') and not off and since > 0 and now - since < 14 * 86400))
+        return sorted(rows, key=lambda d: not d['new'])
+
+    def pool_status(self):
+        """numbers of the last chat list, no request"""
+        stats = self._bots_load()['stats']
+        src = self.cache.get('pool:src') or {}
+        bots = self.cache.get('pool:bots') or []
+        rest = sum(1 for b in bots if not b.get('guard') and self.pool_resting(stats.get(self._bot_key(b.get('username') or b['id']))))
+        return {'archived': sum(1 for v in src.values() if v[0] >= 0), 'rest': rest, 'off': len(self.s.get('bots_off') or ()),
+                'day': self.pace().blocked() == 'PEER_FLOOD' if self.tg else False}
+
     def bot_mark(self, bot, on, title='', username='', bot_id=None):
         """on: True = always ask, False = never ask, None = forget the choice (automatic again)."""
+        with self._bots_io:
+            return self._bot_mark(bot, on, title, username, bot_id)
+
+    def _bot_mark(self, bot, on, title, username, bot_id):
         data = self._bots_load()
         keys = [self._bot_key(x) for x in (bot, username, bot_id) if x not in (None, '')]
         for k in keys:
@@ -420,10 +550,23 @@ class Finder(object):
             main = self._bot_key(username) if username else keys[0]
             data['cfg'][main] = {'state': 'on' if on else 'off', 'title': title or '', 'username': username or '',
                                  'id': bot_id}
+        save = self.s.get('save_off')
+        if save and keys:                        # "off" travels to the other devices, also for a channel or a group
+            was = list(self.s.get('bots_off') or ())
+            off = was + [k for k, v in data['cfg'].items() if v.get('state') == 'off']       # (kept here only, before V10)
+            data['cfg'] = dict((k, v) for k, v in data['cfg'].items() if v.get('state') != 'off')
+            off = [k for k in dict.fromkeys(off) if k not in keys]
+            if on is False:
+                off.append(self._bot_key(username) if username else keys[0])
+            if off != was:
+                self.s['bots_off'] = off
+                save(','.join(off))
         self._bots_save(data)
         return True
 
     def _bot_state(self, cfg, username, bot_id):
+        if self.is_off(username, bot_id):
+            return 'off'
         for k in (self._bot_key(username or ''), str(bot_id)):
             if k and k in cfg:
                 return cfg[k].get('state') or ''
@@ -452,7 +595,7 @@ class Finder(object):
                     threading.Thread(target=self._auto_bg, name='telescope-bots', daemon=True).start()
                 return []
         bots = [d for d in self.tg.run(self.tg.dialogs(0), 90)
-                if d.get('kind') == 'bot' and not tgbots.is_system_bot(d.get('username'))]
+                if d.get('kind') == 'bot' and not d.get('guard') and not tgbots.is_system_bot(d.get('username'))]
         scan = {}
         good = set(self.tg.run(tgbots.with_videos(self.tg, [b['id'] for b in bots], state=scan), 120 + 2 * len(bots))) if bots else set()
         if scan.get('cut'):                      # Telegram asked to wait: what was known stays, and again in an hour
@@ -463,7 +606,7 @@ class Finder(object):
         self.log('bots: %d bot chats, %d of them hold videos' % (len(bots), len(res)))
         return res
 
-    def content_bots(self, limit=None, target=None):
+    def content_bots(self, limit=None, target=None, pool=None):
         """The bots a search asks. 4.0.2, after looking at real bot chats: most bots that hold videos are not
         "type a title" bots. Many serve ONE series through a menu (their name is the series), others only send
         adverts. So with a target: a bot named after the wanted series comes first and is asked in its own words
@@ -490,13 +633,25 @@ class Finder(object):
             if self._bot_state(cfg, name, None) != 'off':
                 add(name, name, 'setting')
         for key, v in cfg.items():
-            if v.get('state') == 'on':
+            if v.get('state') == 'on' and not self.is_off(v.get('username') or key, v.get('id')):
                 add(v.get('username') or v.get('id') or key, v.get('title'), 'marked', v.get('id'))
-        if self.s.get('bot_auto', True):
+        if self.s.get('bot_auto', False):
             for b in self.auto_bots(background=True):
                 if self._bot_state(cfg, b.get('username'), b['id']) == 'off':
                     continue
                 add(b.get('username') or b['id'], b['title'], 'auto', b['id'])
+        # every archived bot, as the last chat list showed it (each is checked again right before it is written to)
+        for b in (self.cache.get('pool:bots') or [] if pool is None else pool) if self.s.get('bot_archive', False) else []:
+            key = self._bot_key(b.get('username') or b['id'])
+            if not b.get('guard') and not self._bot_state(cfg, b.get('username'), b['id']):
+                n = len(out)
+                add(b.get('username') or b['id'], b['title'], 'archive', b['id'])
+                if len(out) > n:
+                    out[-1].update(dict((k, b.get(k)) for k in ('id', 'username', 'top', 'out')))
+                else:                            # an "auto" bot that is archived follows the rules of the pool
+                    for x in out:
+                        if x['key'] == key and x['why'] == 'auto':
+                            x.update(dict((k, b.get(k)) for k in ('id', 'username', 'top', 'out')), why='archive')
         now = time.time()
         aliases = (target or {}).get('aliases') or []
         for b in out:
@@ -504,6 +659,9 @@ class Finder(object):
 
         def resting(b):
             st = stats.get(b['key']) or {}
+            b['hits'] = st.get('hits', 0)
+            if b['why'] == 'archive':
+                return self.pool_resting(st)
             if b['why'] != 'auto' or b['series']:
                 return False
             if st.get('named'):
@@ -515,8 +673,14 @@ class Finder(object):
                 return st.get('asked', 0) >= 4 and st['hits'] * 4 <= st.get('asked', 0) and recent
             return st.get('asked', 0) >= 2 and recent
         out = [b for b in out if not resting(b)]
-        out.sort(key=lambda b: (not b['series'], -(stats.get(b['key']) or {}).get('hits', 0)))
+        # best first; the bot of ONE other series comes last
+        out.sort(key=lambda b: (not b['series'], bool((stats.get(b['key']) or {}).get('named')), -(stats.get(b['key']) or {}).get('hits', 0)))
         return out[:int(limit or self.s.get('bot_max', 3))]
+
+    def _first_round(self, bots):
+        """asked while the viewer waits: switched-on bots and archived ones that brought files before (or are named after
+        the title); the list does not wait for the rest - the background sweep asks them"""
+        return [b for b in bots if b['why'] != 'archive' or b.get('hits') or b.get('series')][:int(self.s.get('bot_max', 3))]
 
     @staticmethod
     def _bot_fits(title, aliases):
@@ -526,25 +690,34 @@ class Finder(object):
         nt = normalize(title or '')
         return len(nt) >= 4 and any(nt == normalize(a) for a in aliases)
 
-    def bot_list(self):
+    def bot_list(self, rows_all=None):
         """For the "My bots" screen: every bot chat of the account + every bot the user chose, with its state."""
         from . import tgbots
         data = self._bots_load()
         cfg, stats = data['cfg'], data['stats']
-        auto = set(b['id'] for b in self.auto_bots(background=True))
+        auto = set(b['id'] for b in self.auto_bots(background=True)) if self.s.get('bot_auto', False) else set()
+        pool_on, used = self.s.get('bot_archive', False), self.cache.get('pool:used') or {}
         listed = set(self._bot_key(x) for x in self.s.get('bots') or [])
         rows, seen = [], set()
         if self.tg:
-            for d in self.tg.run(self.tg.dialogs(0), 90):
+            if rows_all is None:
+                rows_all = self.tg.run(self.tg.dialogs(0), 90)
+            self.pool_see(rows_all)
+            since = self.cache.get('pool:src') or {}
+            for d in rows_all:
                 if d.get('kind') != 'bot' or tgbots.is_system_bot(d.get('username')):
                     continue
                 key = self._bot_key(d.get('username') or d['id'])
                 seen.add(key)
                 state = self._bot_state(cfg, d.get('username'), d['id'])
                 if not state:
-                    state = 'on' if key in listed else ('auto' if d['id'] in auto and self.s.get('bot_auto', True) else '')
+                    state = 'on' if key in listed else ('auto' if d['id'] in auto else '')
+                    if pool_on and d.get('archived') and state != 'on':
+                        u = used.get(str(d['id']))
+                        state = 'guard' if d.get('guard') else 'unsure' if u and u[1] == 2 else ('unused' if u and not u[1] and not d.get('out') else (
+                            'rest' if self.pool_resting(stats.get(key)) else 'archive'))
                 rows.append({'id': d['id'], 'username': d.get('username'), 'title': d['title'], 'state': state,
-                             'inline': d.get('inline', False), 'stats': stats.get(key) or {}})
+                             'inline': d.get('inline', False), 'stats': stats.get(key) or {}, 'since': (since.get(str(d['id'])) or [0])[0]})
         for key, v in cfg.items():
             if key not in seen and v.get('state') == 'on':
                 seen.add(key)
@@ -553,7 +726,7 @@ class Finder(object):
         for key in listed - seen:
             rows.append({'id': None, 'username': key, 'title': key, 'state': 'on', 'inline': False,
                          'stats': stats.get(key) or {}})
-        order = {'on': 0, 'auto': 1, '': 2, 'off': 3}
+        order = {'on': 0, 'archive': 1, 'auto': 1, 'off': 3}
         rows.sort(key=lambda r: (order.get(r['state'], 2), -(r['stats'].get('hits') or 0), r['title'].lower()))
         return rows
 
@@ -561,23 +734,32 @@ class Finder(object):
         """Remembers how each bot did (asked / brought files) - good bots are asked first next time."""
         if not results:
             return
-        data = self._bots_load()
-        for key, res in results:
-            st = data['stats'].setdefault(key, {'asked': 0, 'hits': 0, 'files': 0, 'last': 0})
-            st['asked'] = st.get('asked', 0) + 1
-            if res.get('files'):
-                st['hits'] = st.get('hits', 0) + 1
-                st['files'] = st.get('files', 0) + len(res['files'])
-                if res.get('series'):
-                    st['named'] = True       # it is named after a title and serves that title
-            st['last'] = int(time.time())
-            st['error'] = res.get('error') or ''
-        self._bots_save(data)
+        from . import tgbots
+        with self._bots_io:
+            data = self._bots_load()
+            for key, res in results:
+                if tgbots.is_limit(res.get('error')) or (res.get('reused') and not res.get('files')):
+                    continue                     # nothing was asked
+                st = data['stats'].setdefault(key, {'asked': 0, 'hits': 0, 'files': 0, 'last': 0})
+                st['asked'] = st.get('asked', 0) + 1
+                if res.get('files'):
+                    st['hits'] = st.get('hits', 0) + 1
+                    st['files'] = st.get('files', 0) + len(res['files'])
+                    if res.get('series'):
+                        st['named'] = True       # it is named after a title and serves that title
+                err = res.get('error') or ''
+                st['silent'] = 0 if res.get('answered') or res.get('files') else (
+                    3 if 'Blocked' in err else st.get('silent', 0) + int(err == 'no_answer'))
+                st['last'] = int(time.time())
+                st['got'] = len(res.get('files') or [])
+                st['error'] = err
+            self._bots_save(data)
 
     def bot_ask(self, bot, query, timeout=None):
         """One request typed by the user in "Ask a bot": the answer as listable rows + what the bot demanded."""
         from . import tgbots
         timeout = float(timeout or self.s.get('bot_timeout', 14)) + 4
+        self.pace()
         res = self.tg.run(self.tg.bot_ask(tgbots.ref(bot), [query], timeout=timeout, clicks=8,
                                           autojoin=self.s.get('bot_autojoin', False)), timeout + 20)
         key = self._bot_key((res.get('bot') or {}).get('username') or bot)
@@ -659,10 +841,21 @@ class Finder(object):
         return rank
 
     def _ask_bot(self, bot, queries, rank, job):
+        self.pace()
+
         async def go():
-            res = await self.tg.bot_ask(bot['ref'], queries, timeout=float(self.s.get('bot_timeout', 14)),
-                                        clicks=int(self.s.get('bot_clicks', 5)), rank=rank,
-                                        autojoin=self.s.get('bot_autojoin', False))
+            pool, why, asks = bot['why'] == 'archive', '', list(queries)
+            if pool:
+                from . import tgcover
+                why = await self._pool_check(bot)
+                k = tgcover.script_of(bot['title'])              # a Hebrew bot first in Hebrew ...
+                asks.sort(key=lambda q: tgcover.script_of(q) != k)
+            if why:
+                res = {'files': [], 'join': [], 'error': why}
+            else:
+                res = await self.tg.bot_ask(bot['id'] if pool else bot['ref'], asks, timeout=float(self.s.get('bot_timeout', 14)),
+                                            clicks=int(self.s.get('bot_clicks', 5)), rank=rank,
+                                            autojoin=self.s.get('bot_autojoin', False) and not pool, **({'pool': True} if pool else {}))
             res['series'] = bool(bot.get('series'))
             job.bots.append((bot, res))
             if bot.get('series'):
@@ -672,6 +865,13 @@ class Finder(object):
                     c['trusted_id'] = True
             return res['files']
         return self.tg.submit(go())
+
+    @staticmethod
+    def _written(bots, job):
+        """the bots of the first round that really got a message (not the ones a limit held back)"""
+        from . import tgbots
+        held = set(b['key'] for b, res in list(job.bots) if tgbots.is_limit(res.get('error')))
+        return [b['key'] for b in bots if b['key'] not in held]
 
     def _bots_report(self, job):
         """Statistics + what the plugin shows about the bots of this search."""
@@ -947,18 +1147,27 @@ class Finder(object):
         return out[:max(int(self.s.get('max_queries', 6)), 8 if t['kind'] != 'movie' else 0)]
 
     # ------------------------------------------------------------------ every source is asked (tgcover.py)
+    def cover_stop(self):
+        c = self._cov.get('now')
+        if c is not None:
+            c.stop = c.stop or 'closed'
+
     def cover_status(self):
         c = self._cov.get('now')
         return c.status() if c is not None else None
 
-    def _cover(self, key, names, full, fits, target, result, job, raw=(), bots=(), written=(), ask=None, fresh=False,
+    def _cover(self, key, names, full, fits, target, result, job, raw=(), pool=None, written=(), ask=None, fresh=False,
                ttl=1800):
         """Starts (or goes on with) the background sweep over every source of the account for this search. What it
         finds is tested and added to the kept list `key`. fits(c) -> True and c['score'] set. Never raises."""
         try:
-            if not self.s.get('cover_search', True) or not hasattr(self.tg, 'search_in') or not getattr(self.tg, 'me', None):
+            read = self.s.get('cover_search', True)
+            if not self.s.get('bot_request', True):
+                pool = ask = None
+            if not (read or ask) or not hasattr(self.tg, 'search_in') or not getattr(self.tg, 'me', None):
                 return
             from . import tgcover
+            self.pace()                          # the kept one, before the sweep makes one without a memory
             hits = {}
             for c in list(raw) or result or []:
                 if (c.get('backend') or 'tg') == 'tg' and c.get('chat_id'):
@@ -973,16 +1182,40 @@ class Finder(object):
                     self.cache.set(key, recommend.rank(list(rows), getattr(self, '_link_rate', 0),
                                                        ((target or {}).get('runtime') or 0) * 60), ttl)
                 return len(new)
+            found = {}
+
+            def record(k, n, err):
+                found[k] = (n, err)
+                if len(found) >= 50:
+                    save_found()
+
+            def save_found():
+                part = dict(found)
+                found.clear()
+                if part:
+                    self.pool_record(part)
+
+            def bots_of(rows_all):
+                save_found()
+                return pool(self.pool_see(rows_all)) if pool else self.pool_see(rows_all)[:0]
             with self._cov['lock']:
                 old = self._cov['now']
                 if old is not None:
                     if old.key == key and not fresh and old.state in ('run', 'wait') and not old.stop:
+                        if ask:
+                            old.ask_bot = ask
+                            old.written.update(written)
+                        old.pool = bots_of if ask else old.pool
+                        old.rescan = True        # what was archived or joined since the sweep began is taken in now
                         job.stats = dict(job.stats or {}, cover=old.status())
                         return
                     old.stop = old.stop or 'newer_search'
                 c = tgcover.Cover(self.tg, self.cache, key, names, full=full, hits=hits, good=self.library_chats(60),
-                                  pins=self._pinned(), bots=bots, written=written, add=add, ask_bot=ask,
-                                  gap=self.s.get('cover_gap'), shared=self._cov, fresh=fresh, log=self.log)
+                                  pins=self._pinned(), pool=bots_of, written=written, add=add, ask_bot=ask,
+                                  gap=self.s.get('cover_gap'), shared=self._cov, fresh=fresh, log=self.log,
+                                  off=lambda d: self.is_off(d.get('username'), d['id']), record=record, read=read,
+                                  bot_gap=self.s.get('cover_bot_gap'))
+                c.ended = save_found
                 self._cov['now'] = c
             if old is not None and old.key == key:
                 c.total, c.asked, c.skip = old.total, set(old.asked), dict(old.skip)      # shown until the list is read
@@ -1002,7 +1235,7 @@ class Finder(object):
         same = set((r.get('file'), r.get('size')) for r in have)
         out = []
         for c in cands:
-            if (c['chat_id'], c['msg_id']) in known or (c['file'], c['size']) in same:
+            if (c['chat_id'], c['msg_id']) in known or (c['file'], c['size']) in same or self.is_off(c.get('chat_username'), c['chat_id']):
                 continue
             known.add((c['chat_id'], c['msg_id']))
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
@@ -1035,7 +1268,7 @@ class Finder(object):
         if self.s.get('hide_cam', True) and c['parsed'].get('source') == 'cam':
             c['score'] = -1
 
-    def _cover_find(self, t, key, job, result, raw=(), fresh=False, bots=None):
+    def _cover_find(self, t, key, job, result, raw=(), fresh=False, written=()):
         """the sweep of a title search"""
         strict, min_q = self.s.get('strict', True), int(self.s.get('min_quality', 0))
         chiko = self.chiko_chats(background=True) if self.s.get('chiko', True) else {}
@@ -1056,22 +1289,39 @@ class Finder(object):
         else:
             def full(q):
                 return '%s S%02dE%02d' % (q, int(t['season']), int(t['episode']))
-        bots = self.content_bots(limit=10 ** 6, target=t) if bots is None else bots
-        top = int(self.s.get('bot_max', 3))
         queries = self.plan_queries(t)
 
+        def words(b):
+            return self._bot_words(b, t, self.bot_queries(t, queries))
+        self._cover(key, [matcher.clean_query(a) for a in t['aliases']], full, fits, t, result, job, raw=raw,
+                    pool=self._pool_of(t), written=written, ask=self._asker(words, self._button_rank(t)), fresh=fresh)
+
+    @staticmethod
+    def _bot_words(b, t, words):
+        if b.get('series') and t['kind'] == 'episode':
+            # a one-series bot does not read titles: its menu speaks of seasons and episodes
+            return [u'\u05e2\u05d5\u05e0\u05d4 %d \u05e4\u05e8\u05e7 %d' % (int(t['season']), int(t['episode']))] + words[:1]
+        return words
+
+    def _pool_of(self, target):
+        """the archived bots of a fresh chat list -> the bots the sweep writes to, best first"""
+        return lambda pool: [b for b in self.content_bots(limit=10 ** 6, target=target, pool=pool) if b['why'] != 'auto']
+
+    def _asker(self, words, rank):
         def ask(b):
             j = Job()
             wait = float(self.s.get('bot_timeout', 14)) + 20
             try:
-                self._ask_bot(b, self.bot_queries(t, queries), self._button_rank(t), j).result(wait)
+                self._ask_bot(b, words(b), rank, j).result(wait)
             except Exception as exc:
                 self.log('bot %s: %r' % (b['title'], exc))
             self._bots_report(j)
-            return j.bots[0][1] if j.bots else {}
-        self._cover(key, [matcher.clean_query(a) for a in t['aliases']], full, fits, t, result, job, raw=raw,
-                    bots=[b for b in bots[top:] if b['why'] != 'auto'], written=[b['key'] for b in bots[:top]],
-                    ask=ask, fresh=fresh)
+            return j.bots[0][1] if j.bots else {'error': 'no_answer', 'files': []}
+        return ask
+
+    def _not_off(self, rows):
+        """without the files of chats the viewer switched off"""
+        return [c for c in rows if not c.get('chat_id') or not self.is_off(c.get('chat_username'), c['chat_id'])]
 
     # ------------------------------------------------------------------ main
     def find(self, req, job):
@@ -1123,7 +1373,7 @@ class Finder(object):
                 if tgt and logged_in:            # goes on where the sweep stopped; sources joined since are asked
                     self._cover_find(tgt, used, job, hit)
                 job.update(100, 'cached')
-                return hit
+                return self._not_off(hit)
         job.update(3, 'metadata')
         t = self.build_target(req, job)
         queries = self.plan_queries(t)
@@ -1135,9 +1385,8 @@ class Finder(object):
         tg_chats += [c['id'] for c in chiko['tg'] if c['id'] not in tg_chats]
         tm_chats = [c['id'] for c in chiko['telemedia']]
         # 3.3.3: the chats of the content bots are searched by name as well - what a bot sent last week is there
-        # (the switched-on bots above bot_max are asked by the background sweep, one by one)
-        all_bots = self.content_bots(limit=10 ** 6, target=t) if logged_in else []
-        bots = all_bots[:int(self.s.get('bot_max', 3))]
+        # (the others are asked by the background sweep, one by one)
+        bots = self._first_round(self.content_bots(limit=10 ** 6, target=t)) if logged_in else []
         tg_chats += [b['ref'] for b in bots if b['ref'] not in tg_chats]
 
         job.update(15, 'telegram_search')
@@ -1199,10 +1448,7 @@ class Finder(object):
             bq = self.bot_queries(t, queries)
             rank = self._button_rank(t)
             for b in bots:
-                own = bq
-                if b.get('series') and t['kind'] == 'episode':
-                    # a one-series bot does not read titles: its menu speaks of seasons and episodes
-                    own = [u'\u05e2\u05d5\u05e0\u05d4 %d \u05e4\u05e8\u05e7 %d' % (int(t['season']), int(t['episode']))] + bq[:1]
+                own = self._bot_words(b, t, bq)
                 bot_futs.add(self._ask_bot(b, own, rank, job))
             futs += list(bot_futs)
             self.log('bots asked: %s -> %s' % ([b['title'] for b in bots], bq))
@@ -1225,6 +1471,7 @@ class Finder(object):
             except Exception as exc:
                 self.log('deep search: %r' % exc)
         bot_rows, bot_join = self._bots_report(job)
+        raw = self._not_off(raw)
         if job.cancel:
             return []
 
@@ -1374,7 +1621,8 @@ class Finder(object):
                 self.cache.set(store_key + ':target', t, 3600)
             except Exception as exc:
                 self.log('coverage: %r' % exc)
-            self._cover_find(t, store_key, job, result, raw=raw, fresh=bool(req.get('refresh')), bots=all_bots)
+            self._cover_find(t, store_key, job, result, raw=raw, fresh=bool(req.get('refresh')),
+                             written=self._written(bots, job))
         job.update(100, 'done')
         return result
 
@@ -1620,19 +1868,29 @@ class Finder(object):
             c['loose'] = rel < 0.6
             return True
 
+        def rank(text):
+            p = parse(text or '', '', '')
+            if e_ is not None and p.get('episode') is not None and int(p['episode']) != int(e_):
+                return None
+            if s_ is not None and p.get('season') is not None and int(p['season']) != int(s_):
+                return None
+            sc, _ = matcher.best_title_score(p.get('titles') or [text or ''], want)
+            return max(sc, 0.9) if matcher.contains_alias(text or '', want) else sc
+
         def cover(rows, raw=(), bots=()):
             self._cover(key, [name], (lambda _q: q) if name != q else None, lambda c: usable(c) and not c['loose'],
-                        None, rows, job, raw=raw, written=[b['key'] for b in bots], fresh=bool(req.get('refresh')), ttl=900)
+                        None, rows, job, raw=raw, written=self._written(bots, job), fresh=bool(req.get('refresh')), ttl=900,
+                        pool=self._pool_of({'aliases': [q]}), ask=self._asker(lambda b: [q], rank))
         if not req.get('refresh'):
             hit = self.cache.get(key)
             if hit is not None:                 # 6.7.1: an empty list is a (short-lived) answer too
                 cover(hit)
                 job.update(100, 'cached')
-                return hit
+                return self._not_off(hit)
         job.update(10, 'telegram_search')
         limit = int(self.s.get('search_limit', 100))
         logged_in = bool(self.tg and getattr(self.tg, 'me', None))
-        bots = self.content_bots(target={'aliases': [q]}) if logged_in else []
+        bots = self._first_round(self.content_bots(limit=10 ** 6, target={'aliases': [q]})) if logged_in else []
         futs, bot_futs = [], set()
         if self.tg and (logged_in or not self.bridge_ok()):
             if not logged_in and self._tg_authorized() is False:
@@ -1651,14 +1909,6 @@ class Finder(object):
             c['ext'] = c['parsed']['ext']
             return matcher.is_video_file(c) and relevance(c) >= 0.8
 
-        def rank(text):
-            p = parse(text or '', '', '')
-            if e_ is not None and p.get('episode') is not None and int(p['episode']) != int(e_):
-                return None
-            if s_ is not None and p.get('season') is not None and int(p['season']) != int(s_):
-                return None
-            sc, _ = matcher.best_title_score(p.get('titles') or [text or ''], want)
-            return max(sc, 0.9) if matcher.contains_alias(text or '', want) else sc
         if bots and self.s.get('bot_request', True):
             for b in bots:
                 bot_futs.add(self._ask_bot(b, [q], rank, job))
@@ -1670,6 +1920,7 @@ class Finder(object):
             except Exception as exc:
                 self.log('search paging: %r' % exc)
         bot_rows, bot_join = self._bots_report(job)
+        raw = self._not_off(raw)
         if job.cancel:
             return []
         job.update(52, 'matching')

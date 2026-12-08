@@ -33,6 +33,8 @@
     ['telegram_quiet', TELE, 'tg_quiet', 'b', 't'],
     ['tgsearch_bots', TELE, 'bot_request', 'b', 't'],
     ['tgsearch_bots_auto', TELE, 'bot_auto', 'b', ''],
+    ['tgsearch_bots_archive', TELE, 'bot_archive', 'b', ''],   // V10 POOL: archived bots are asked by themselves
+    ['tg_sources_off', TELE, 'bots_off', 's', ''],             // V10 POOL: bots / channels / groups switched off by hand
     ['tgsearch_bot_autojoin', TELE, 'bot_autojoin', 'b', ''],
     ['subs_server_url', NOVA, 'sub_server_remote', 's', ''],
     // 6.6.4: no Drive client twin. Kodi's gd_client_id is a Desktop client (loopback redirect) that a browser can never
