@@ -13,7 +13,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const {chromium} = createRequire(path.join(arg('pw', process.env.BN_PW || ''), 'package.json'))('playwright');
-const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web'), SHOTS = arg('shots', ''), ONLY = String(arg('only', '1920,1366,360')).split(',').map(Number);
+const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web'), SHOTS = arg('shots', ''), ONLY = String(arg('only', '1920,960,1366,360')).split(',').map(Number);
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml'};
 const CLIP = fs.readFileSync(path.join(arg('media', path.join(os.tmpdir(), 'telenova-bench-media')), 'clip.mp4'));
 const film = (q, r) => { const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = m ? +m[1] : 0, z = m && m[2] ? Math.min(+m[2], CLIP.length - 1) : CLIP.length - 1; r.writeHead(m ? 206 : 200, Object.assign({'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': z - a + 1}, m ? {'content-range': `bytes ${a}-${z}/${CLIP.length}`} : {})); r.end(CLIP.subarray(a, z + 1)); };
@@ -25,7 +25,7 @@ let n = 0, bad = 0;
 const ok = (c, m, x) => { n++; if (!c) { bad++; console.log('FAIL', m, x === undefined ? '' : JSON.stringify(x)); } };
 const browser = await chromium.launch({executablePath: ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find((p) => fs.existsSync(p)), args: ['--autoplay-policy=no-user-gesture-required']});
 async function one(w, h, lang, flag) {
-  const tv = w === 1920, g = w + ' ' + lang + (flag ? '' : ' old');
+  const tv = w === 1920 || w === 960, g = w + ' ' + lang + (flag ? '' : ' old');
   const ctx = await browser.newContext({viewport: {width: w, height: h}, userAgent: tv ? TV_UA : undefined, hasTouch: w < 500, colorScheme: 'dark', serviceWorkers: 'block'});
   await ctx.addInitScript(([l, f]) => { localStorage.setItem('bn_cfg', JSON.stringify({lang: l})); if (f) localStorage.setItem('bn_ui_v10', '1'); }, [lang, flag]);
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => rt.abort());
@@ -51,7 +51,20 @@ async function one(w, h, lang, flag) {
     if (tv && flag) { await page.evaluate(() => { const r = document.querySelector('.pl-root'); r.focus(); r.classList.add('pl-idle'); }); await page.keyboard.press('ArrowUp'); } else { await page.mouse.move(w / 2, h / 3); await page.mouse.move(w / 2 + 5, h / 3); await page.waitForTimeout(250); await shot('chrome'); await page.click('.pl-other'); }
     await page.waitForTimeout(250);
   };
-  if (tv && flag) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(250); await shot('chrome'); }
+  if (tv && flag) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(250); await shot('chrome');
+    const lap = await page.evaluate(() => { const b = [...document.querySelectorAll('.pl-row .pl-btn')].filter((x) => x.offsetWidth).map((x) => [x.className, x.getBoundingClientRect()]), out = []; b.forEach(([n, p], i) => { if (p.left < -1 || p.right > innerWidth + 1 || p.bottom > innerHeight + 1) out.push(n); b.slice(i + 1).forEach(([m, q]) => { if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(n + ' / ' + m); }); }); return b.length ? out : ['no buttons']; });
+    ok(!lap.length, g + ': no player button over another', lap);
+  }
+  if (w < 500 && flag) {                                               // a tap on the bare picture shows the controls (and presses none), the next one hides them
+    const idle = () => page.evaluate(() => document.querySelector('.pl-root').classList.contains('pl-idle'));
+    await page.evaluate(() => { const r = document.querySelector('.pl-root'); r.focus(); r.classList.add('pl-idle'); });
+    await page.touchscreen.tap(w / 2, h * 0.3); await page.waitForTimeout(500);
+    const shown = !(await idle()), small = await page.evaluate(() => [...document.querySelectorAll('.pl-root button, .pl-root .pl-vol')].filter((b) => b.offsetWidth && (b.offsetHeight < 44 || (b.matches('button') && b.offsetWidth < 44))).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight));
+    await page.waitForTimeout(500); await page.touchscreen.tap(w / 2, h * 0.3); await page.waitForTimeout(500);
+    ok(shown && (await idle()) && !(await st()).paused, g + ': tap shows, tap hides, the film plays on', [shown, await st()]);
+    ok(!small.length, g + ': player controls >= 44 px', small);
+    await page.waitForTimeout(800);                                    // (a mouse move right after a touch is not taken for a mouse)
+  }
   await open();
   let a = await st();
   if (!flag) { ok(!a.strip && !a.open, g + ': the links button leaves the player', a); await ctx.close(); return; }
@@ -93,7 +106,7 @@ async function one(w, h, lang, flag) {
   await ctx.close();
 }
 try {
-  for (const [w, h] of [[1920, 1080], [1366, 768], [360, 740]]) if (ONLY.includes(w)) for (const l of ['he', 'en', 'ru']) await one(w, h, l, true).catch((e) => { bad++; console.log('FAIL', w, l, String(e.message).slice(0, 300)); });
+  for (const [w, h] of [[1920, 1080], [960, 540], [1366, 768], [360, 740]]) if (ONLY.includes(w)) for (const l of ['he', 'en', 'ru']) await one(w, h, l, true).catch((e) => { bad++; console.log('FAIL', w, l, String(e.message).slice(0, 300)); });
   if (ONLY.includes(1366)) await one(1366, 768, 'he', false);
 } finally { await browser.close(); srv.close(); }
 console.log(bad ? 'FAILED ' + bad + ' of ' + n : 'OK ' + n + ' checks');

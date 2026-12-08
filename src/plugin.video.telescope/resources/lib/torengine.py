@@ -16,6 +16,7 @@ Kodi is reached only through the injected has_addon / addon_setting callables, s
 (qa/t_torrent.py) with fakes. Python 3.8."""
 import json
 import os
+import threading
 import time
 
 try:
@@ -78,24 +79,27 @@ def is_played(h):
     return (h or '').lower() in played()
 
 
-def cleanup(eng, keep='delete', current=None):
+def cleanup(eng, keep='delete', current=None, later=False):
     """torrent_keep: 'delete' -> the torrents played before (not `current`) are removed from the engine with their
-    data; 'keep' -> left as they are. -> the hashes removed."""
+    data; 'keep' -> left as they are. -> the hashes removed.
+    later (V10 P8): the engine is told in a thread - the press does not wait for it."""
     d = played()
     cur = (current or '').lower()
-    gone = []
     if keep != 'delete' or eng is None:
-        return gone
-    for h in list(d):
-        if h == cur:
-            continue
-        try:
-            eng.drop(h)
-        except Exception:
-            pass
-        gone.append(h)
-        d.pop(h, None)
-    _save(d)
+        return []
+
+    def tell(hashes):
+        for x in hashes:
+            try:
+                eng.drop(x)
+            except Exception:
+                pass
+    gone = [h for h in d if h != cur]
+    if not later:
+        tell(gone)
+    _save(dict((h, v) for h, v in d.items() if h == cur))
+    if later and gone:
+        threading.Thread(target=tell, args=(gone,)).start()
     return gone
 
 
@@ -122,6 +126,52 @@ def http_json(method, url, body=None, timeout=5):
         return json.loads(raw.decode('utf-8') or 'null')
     except ValueError:
         return raw.decode('utf-8', 'replace')
+
+
+# V10 P8 (flag p2p): TorrServer swarms of verified rows stay connected for a while after the check, so the press finds
+# them warm: {hash: timer}. Not on Torrest: a torrent left in it by a Kodi that closed would stay there for good.
+KEEP_S = 120
+_KEPT = {}
+
+
+def keep_swarm(eng, h):
+    def bye():
+        _KEPT.pop(h, None)
+        if not is_played(h):
+            eng.drop(h)
+    old = _KEPT.pop(h, None)
+    if old is not None:
+        old.cancel()
+    t = _KEPT[h] = threading.Timer(KEEP_S, bye)
+    t.daemon = True
+    t.start()
+
+
+def forget(h):
+    d = played()
+    if d.pop((h or '').lower(), None) is not None:
+        _save(d)
+
+
+def press_check(eng, row, want=None):
+    """V10 P8: a row pressed before it was checked: metadata within 8 s and a connected peer, else EngineError(why).
+    Few seeds or another size do not stop the viewer's own choice. -> the row to open"""
+    if eng.name == 'elementum' or torrent.verified(row):
+        return row
+    h = row['torrent']['hash']
+    had = is_played(h) or eng.has(h)
+    mark_played(h)                       # the check itself leaves the torrent for the player
+    t0 = time.time()
+    v = eng.check(row, want, deadline=torrent.META_V10_S)
+    if v.get('why') == 'no_peers' and time.time() - t0 < 0.5:      # metadata the engine already had: its peers connect now
+        time.sleep(1.5)
+        v = eng.check(row, want, deadline=torrent.META_V10_S)
+    if v.get('state') != 'verified' and v.get('why') not in ('seeds', 'size_mismatch', 'pieces_missing'):
+        if not had:
+            forget(h)
+            eng.drop(h)
+        raise EngineError(v.get('why') or 'engine_error')
+    return dict(row, p2p=v)
 
 
 class Torrest(object):
@@ -206,7 +256,9 @@ class Torrest(object):
             sets = self.http('GET', self.base + '/settings/get', timeout=3)
             if not isinstance(sets, dict):
                 return False
-            sets = dict(sets, upload_rate_limit=int(cfg.get('torrent_up_kbps') or 0) * 1000 // 8)
+            old, sets = sets, dict(sets, upload_rate_limit=int(cfg.get('torrent_up_kbps') or 0) * 1000 // 8)
+            if sets == old:
+                return True
             self.http('POST', self.base + '/settings/set', sets, timeout=3)
             return True
         except Exception:
@@ -237,20 +289,25 @@ class TorrServer(object):
         mag = quote(torrent.magnet(row['torrent']), safe='')
         idx = row['torrent'].get('idx')
         h = row['torrent']['hash']
-        mine = is_played(h) or self.has(h)
+        mine = h in _KEPT or is_played(h) or self.has(h)
+        out = None
         try:
             st = self.http('GET', '%s/stream?link=%s&index=%d&stat' % (self.base, mag, (idx or 0) + 1),
                            timeout=deadline) or {}
+            files = st.get('file_stats') or []
+            meta = {'files': [{'name': f.get('path') or '', 'size': f.get('length') or 0} for f in files if isinstance(f, dict)],
+                    'peers': st.get('active_peers') or st.get('total_peers') or 0,
+                    'seeds': st.get('connected_seeders') or 0, 'pieces': None}
+            out = torrent.verdict(meta, row, want)
+            return out
         except Exception as e:
             return torrent.rejected('no_metadata', err=str(e)[:60])
         finally:
             if not mine and not is_played(h):
-                self.drop(h)
-        files = st.get('file_stats') or []
-        meta = {'files': [{'name': f.get('path') or '', 'size': f.get('length') or 0} for f in files if isinstance(f, dict)],
-                'peers': st.get('active_peers') or st.get('total_peers') or 0,
-                'seeds': st.get('connected_seeders') or 0, 'pieces': None}
-        return torrent.verdict(meta, row, want)
+                if out and out.get('state') == 'verified' and torrent.v10():
+                    keep_swarm(self, h)
+                else:
+                    self.drop(h)
 
     def open(self, row, want=None):
         t = row['torrent']
@@ -272,8 +329,10 @@ class TorrServer(object):
             sets = self.http('POST', self.base + '/settings', {'action': 'get'}, timeout=3)
             if not isinstance(sets, dict):
                 return False
-            sets = dict(sets, UploadRateLimit=int(cfg.get('torrent_up_kbps') or 0) // 8,
-                        CacheSize=int(cfg.get('torrent_cache_mb') or 0) * 1024 * 1024)
+            old, sets = sets, dict(sets, UploadRateLimit=int(cfg.get('torrent_up_kbps') or 0) // 8,
+                             CacheSize=int(cfg.get('torrent_cache_mb') or 0) * 1024 * 1024)
+            if sets == old:             # V10 P8: a 'set' restarts the server's torrents: only when something changed
+                return True
             self.http('POST', self.base + '/settings', {'action': 'set', 'sets': sets}, timeout=3)
             return True
         except Exception:
@@ -344,6 +403,21 @@ def check_rows(rows, eng, cfg, vpn=None, want=None, top=torrent.CHECK_TOP, total
         for r in tors:
             r['p2p'] = torrent.pending(why)
         return 0
+    if torrent.v10():                   # V10 P8: the (at most 3) swarms side by side, 8 s each
+        def one(r):
+            try:
+                v = eng.check(r, want, deadline=torrent.META_V10_S)
+            except Exception as e:
+                v = torrent.rejected('engine_error', err=str(e)[:60])
+            r['p2p'] = dict(v, eng=eng.name, at=int(time.time()))
+        for r in tors[top:]:
+            r['p2p'] = torrent.pending('p2p_unchecked')
+        ts = [threading.Thread(target=one, args=(r,), daemon=True) for r in tors[:top]]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(total)
+        return len(ts)
     end, n = clock() + total, 0
     for r in tors:
         if n >= top or clock() >= end:

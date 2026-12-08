@@ -14,6 +14,7 @@ from .common import monitor
 from .kodi19 import has_values, vtag
 import xbmcvfs
 
+from . import m3ulib
 from .common import T, load, save, PROFILE, log, MEDIA
 
 MERGED_M3U = os.path.join(PROFILE, 'nova_channels.m3u')
@@ -105,7 +106,9 @@ def probe(u, timeout=8):
             headers[k] = unquote(v)
     try:
         with requests.get(url, headers=headers, timeout=timeout, stream=True) as r:
-            return r.status_code < 400 and bool(next(r.iter_content(512), b''))
+            head = next(r.iter_content(512), b'') if r.status_code < 400 else b''
+            # a dead address that answers 200 with a web page is dead: an .m3u8 must be a playlist
+            return bool(head) and ('.m3u8' not in url.lower().split('?')[0] or b'#EXT' in head)
     except Exception:
         return False
 
@@ -185,7 +188,9 @@ def sources():
 
 
 def all_m3u(src):
-    return list(src['m3u']) + [{'name': n, 'url': u} for n, u in FREE if src['free'].get(n, True)]
+    # an own list keeps its mark whatever the viewer called it ('iptv-org IL' is still the viewer's list)
+    return [dict(s, own=True) for s in src['m3u'] if isinstance(s, dict)] + \
+        [{'name': n, 'url': u} for n, u in FREE if src['free'].get(n, True)]
 
 
 def country(attrs):
@@ -210,26 +215,11 @@ def classify(name, group, attrs, src=''):
     return 'Other'
 
 
-ATTR = re.compile(r'([\w-]+)="([^"]*)"')
-
-
-def parse_m3u(text, source_name):
-    out, cur = [], None
-    for raw in text.splitlines():
-        line = raw.strip()
-        if line.startswith('#EXTINF'):
-            # attributes may contain commas (user-agent) -> name is after the comma following the last quoted value
-            m = re.match(r'(#EXTINF[^"]*(?:"[^"]*"[^"]*?)*?),([^"]*)$', line)
-            head, name = (m.group(1), m.group(2)) if m else line.partition(',')[::2]
-            cur = {'attrs': dict(ATTR.findall(head)), 'name': name.strip(), 'opts': []}
-        elif line.startswith('#EXTVLCOPT') or line.startswith('#KODIPROP'):
-            if cur is not None:
-                cur['opts'].append(line)
-        elif line and not line.startswith('#') and cur:
-            cur['url'] = line
-            cur['src'] = source_name
-            out.append(cur)
-            cur = None
+def parse_m3u(text, source_name, base=''):
+    """a playlist (m3ulib.parse, the same reader as My sources and the web) -> channels that carry their list's name"""
+    out = m3ulib.parse(text, base)[1]
+    for c in out:
+        c['src'] = source_name
     return out
 
 
@@ -267,14 +257,195 @@ def norm(name):
     return re.sub(r'[\W_]+', '', n)
 
 
-def _fetch(u):
+class Media(Exception):
+    """the address is the broadcast itself, not a file that can be read to its end"""
+
+
+def _open(u, limit=m3ulib.LIMIT, secs=300, timeout=30, cut=None):
+    """-> (bytes, address after redirects, charset). An endless answer (a raw stream typed as a list) is noticed from
+    its first bytes; every other answer ends at the time / size limit: an error, or - with a `cut` list - the part that
+    was read, the reason added to `cut`"""
+    if not u.lower().startswith(('http://', 'https://')):
+        with xbmcvfs.File(u, 'rb') as f:
+            return bytes(f.readBytes()), '', ''
     import requests
-    if u.startswith(('http://', 'https://')):
-        r = requests.get(u, timeout=60, headers={'User-Agent': 'Kodi'})
+    until, parts, size = time.time() + secs, [], 0
+    with requests.get(u, timeout=timeout, headers={'User-Agent': 'Kodi'}, stream=True) as r:
         r.raise_for_status()
-        return r.content
-    with xbmcvfs.File(u, 'rb') as f:
-        return bytes(f.readBytes())
+        ct = r.headers.get('content-type') or ''
+        for chunk in r.iter_content(65536):
+            if not parts and m3ulib.is_media(chunk, ct):
+                raise Media()
+            parts.append(chunk)
+            size += len(chunk)
+            stop = 'too large' if size > limit else 'too slow' if time.time() > until else ''
+            if stop and cut is None:
+                raise ValueError(stop)
+            if stop:
+                cut.append(stop)
+                break
+        m = re.search(r'charset=["\']?([\w-]+)', ct, re.I)
+        return b''.join(parts), r.url or u, m.group(1) if m else ''
+
+
+def _fetch(u):
+    return _open(u, 400 * 1024 * 1024, 300, 60)[0]
+
+
+SAID = ('too large', 'too slow', 'no channels', 'no guide')
+CUT = 'list cut'                                         # only the first part of a list was read
+
+
+def why(e):
+    """what an error row may say: never the address (it holds the user name and the password of a subscription)"""
+    code = getattr(getattr(e, 'response', None), 'status_code', None)
+    return 'HTTP %s' % code if code else str(e) if str(e) in SAID else type(e).__name__
+
+
+def row_channels(rows):
+    """an uploaded / pasted list: the web's [name, url, logo, group, attrs] and My sources' {name, url, group}"""
+    out = []
+    for x in rows if isinstance(rows, list) else []:
+        if isinstance(x, dict):
+            x = [x.get('name'), x.get('url'), x.get('logo'), x.get('group'), x.get('attrs')]
+        if not isinstance(x, (list, tuple)) or len(x) < 2 or not x[1]:
+            continue
+        x = [str(v) if i < 4 and v else v for i, v in enumerate(list(x) + [None] * 3)]
+        attrs = m3ulib.row_attrs(x[4])
+        if x[2]:
+            attrs['tvg-logo'] = x[2]
+        if x[3]:
+            attrs['group-title'] = x[3]
+        out.append({'name': re.sub(r'[\r\n]+', ' ', x[0] or x[1]), 'url': x[1].strip(), 'attrs': attrs, 'opts': [], 'dur': -1, 'group': x[3] or ''})
+    return out
+
+
+KEPT = os.path.join(PROFILE, 'iptv_kept')                # the last good copy of every list, this device only
+
+
+def _kept(url):
+    import hashlib
+    return os.path.join(KEPT, hashlib.sha1(url.encode('utf-8', 'replace')).hexdigest()[:20] + '.gz')
+
+
+def list_channels(url, name='', secs=300, cut=None):
+    """one address -> (channels, guide addresses, text to keep). A single stream (HLS, DASH, MPEG-TS, rtmp / rtsp /
+    udp) is one channel under the source's name. A list that passes the size / time limit gives the channels read so
+    far, and the reason is added to `cut`"""
+    cut = [] if cut is None else cut
+    one = [{'name': name or url, 'url': url, 'attrs': {}, 'opts': [], 'dur': -1, 'group': ''}]
+    if m3ulib.STREAM.match(url):
+        return one, [], ''
+    try:
+        raw, base, cs = _open(url, secs=secs, cut=cut)
+    except Media:
+        return one, [], ''
+    if m3ulib.is_media(raw):                             # a video file on the device
+        return one, [], ''
+    packed = raw[:2] == b'\x1f\x8b' or raw[:4] == b'PK\x03\x04' or raw[:6] == b'\xfd7zXZ\x00'
+    try:
+        raw = m3ulib.unpack(raw)
+    except Exception:
+        if cut:                                          # half a zip / xz file cannot be opened
+            raise ValueError(cut[0])
+        raise
+    if packed and len(raw) >= m3ulib.LIMIT:
+        cut.append('too large')
+    text = m3ulib.decode_text(m3ulib.whole_lines(raw) if cut else raw, cs)
+    if m3ulib.is_hls(text) or re.search(r'<MPD[\s>]', text[:2000]):
+        return one, [], ''
+    head, out = m3ulib.parse(text, base)
+    if not out:
+        raise ValueError(cut[0] if cut else 'no channels')
+    return out, m3ulib.guides(head, base), json.dumps({'t': text, 'b': base}, ensure_ascii=False)
+
+
+def read_source(s, errors):
+    """one source of all_m3u -> (channels, guide addresses). When the provider is down, or answers with a web page or
+    an empty list, the last good copy stays on the screen and the error is recorded; so does a copy that holds more
+    than a list that was cut"""
+    name = str(s.get('name') or 'IPTV')
+    if s.get('rows'):
+        return row_channels(s['rows']), []
+    url = str(s.get('url') or '').strip()
+    try:
+        if not url:
+            raise ValueError('no channels')
+        cut = []
+        out, guides, keep = list_channels(url, name, cut=cut)
+        if cut:
+            errors.append('%s: %s' % (name, CUT))
+            old = _last_copy(url)
+            if len(old[0]) > len(out):
+                return old
+        if keep:
+            try:
+                os.makedirs(KEPT, exist_ok=True)
+                with gzip.open(_kept(url) + '.tmp', 'wt', encoding='utf-8', compresslevel=3) as f:
+                    f.write(keep)
+                _replace(_kept(url) + '.tmp', _kept(url))
+            except OSError as e:
+                log('iptv: no copy kept (%s)' % type(e).__name__)
+        return out, guides
+    except Exception as e:
+        errors.append('%s: %s' % (name, why(e)))
+    return _last_copy(url)
+
+
+def _last_copy(url):
+    try:
+        with gzip.open(_kept(url), 'rt', encoding='utf-8') as f:
+            old = json.load(f)
+        head, out = m3ulib.parse(old['t'], old['b'])
+        return out, m3ulib.guides(head, old['b'])
+    except Exception:
+        return [], []
+
+
+def _drop_kept(srcs):
+    """a removed list takes its copy with it"""
+    keep = {os.path.basename(_kept(str(s.get('url') or '').strip())) for s in srcs}
+    try:
+        for fn in os.listdir(KEPT):
+            if fn not in keep:
+                os.remove(os.path.join(KEPT, fn))
+    except OSError:
+        pass
+
+
+LIST_GUIDES = 'iptv_guides.json'                         # guide addresses the own playlists name, this device only
+
+
+def guide_urls(src):
+    more = load(LIST_GUIDES, [])
+    return list(dict.fromkeys(u for u in src['epg'] + more if isinstance(u, str)))
+
+
+VOD = MINE + ' - VOD'
+
+
+def own_group(c):
+    """the viewer's list keeps its provider's groups next to the "My list" group (the TV service splits at ';'); a
+    group called like one of the build's own (News, Kids) stays apart from it; films have a group of their own"""
+    ours = {b.lower() for b, _ in BLOCKS} | {MINE.lower(), VOD.lower()}
+    subs = [g.strip() for g in c['attrs'].get('group-title', '').split(';') if g.strip()]
+    return ';'.join([VOD if m3ulib.is_vod(c) else MINE] + ['%s (%s)' % (g, MINE) if g.lower() in ours else g for g in subs])
+
+
+def is_own(line):
+    return 'group-title="' + MINE in line
+
+
+def line_name(line):
+    """the channel name of a written #EXTINF line (a name may hold commas)"""
+    return m3ulib.extinf(line)[2]
+
+
+def _extinf_line(attrs, num, group, name):
+    def q(v):
+        return str(v).replace('"', "'")
+    a = ' '.join('%s="%s"' % (k, q(v)) for k, v in attrs.items() if k not in ('tvg-chno', 'group-title'))
+    return '#EXTINF:-1 %s tvg-chno="%d" group-title="%s",%s' % (a, num, q(group), name)
 
 
 def _replace(tmp, dst):
@@ -309,7 +480,8 @@ def _write_atomic(path, text):
                 pass
 
 
-def merge(notify=True):
+def merge(notify=True, force=None):
+    """force: restart the TV service's client so the new list shows at once (default: when the viewer asked)"""
     home = xbmcgui.Window(10000)
     if home.getProperty('NovaTV.iptv_busy') == '1':
         # another refresh is running (e.g. the automatic one at start): wait for it, then apply the
@@ -322,23 +494,28 @@ def merge(notify=True):
                 break
     home.setProperty('NovaTV.iptv_busy', '1')
     try:
-        return _merge(notify)
+        return _merge(notify, notify if force is None else force)
     finally:
         home.clearProperty('NovaTV.iptv_busy')
 
 
-def _merge(notify):
+def _merge(notify, force):
     src = sources()
-    channels, errors = [], []
-    for s in all_m3u(src):
-        try:
-            data = _fetch(s['url']).decode('utf-8', 'ignore')
-            channels.extend(parse_m3u(data, s['name']))
-        except Exception as e:
-            errors.append('%s: %s' % (s['name'], e))
+    channels, errors, list_guides = [], [], []
+    srcs = all_m3u(src)
+    for s in srcs:
+        got, guides = read_source(s, errors)
+        for c in got:
+            c['src'] = ('own:' if s.get('own') else '') + str(s.get('name'))
+        if s.get('own'):
+            list_guides += guides
+        channels.extend(got)
+    _drop_kept(srcs)
+    if list_guides != load(LIST_GUIDES, []):
+        save(LIST_GUIDES, list_guides)
     dead = dead_streams()
     if dead:
-        channels = [c for c in channels if c.get('url') not in dead]
+        channels = [c for c in channels if c.get('url') not in dead or c['src'].startswith('own:')]
     from . import livefail          # unlicensed restream servers out; main Israeli channels with failover
     # only the free public lists are filtered: a viewer's own playlist (a home tuner on 192.168.x.x, a paid
     # subscription) is theirs and stays as it is
@@ -358,17 +535,16 @@ def _merge(notify):
     # the free guide's (their own EPG no longer matched)
     mine, seen_urls = [], set()
     for c in channels:
-        if c.get('src') not in free_names and c.get('url') not in seen_urls:
-            seen_urls.add(c.get('url'))
+        if c.get('src') not in free_names and (c.get('url'), c['name']) not in seen_urls:
+            seen_urls.add((c.get('url'), c['name']))
             c['group'] = MINE
             mine.append(c)
     # a provider that does not (yet) recognise the subscription answers with its demo channels only (af-play:
     # 11 Russian "Демонстрация" channels) - those are not the viewer's list: never shown, and the viewer is told (1.4.10)
-    demo = [c for c in mine if re.search(r'демонстрац|^demo', c['attrs'].get('group-title', ''), re.I)]
+    demo = [c for c in mine if re.search(r'демонстрац|^demo(\b|nstration)', c['attrs'].get('group-title', ''), re.I)]
     if demo and len(demo) == len(mine):
         mine = []
         try:
-            import xbmc
             xbmc.log('[NovaTV] own playlist returned only %d provider demo channels - subscription not active '
                      'for this device' % len(demo), xbmc.LOGWARNING)
             xbmc.executebuiltin('Notification(BN Stream,%s,12000)' % (
@@ -440,15 +616,14 @@ def _merge(notify):
         n = 0
         for c in mine:
             want = c['attrs'].get('tvg-chno', '')
-            num = int(want) if want.isdigit() and int(want) not in used else None
+            num = int(want) if re.match(r'[0-9]{1,6}$', want) and int(want) not in used else None
             if num is None:
                 n += 1
                 while n in used:
                     n += 1
                 num = n
             used.add(num)
-            attrs = ' '.join('%s="%s"' % (k, v) for k, v in c['attrs'].items() if k not in ('tvg-chno', 'group-title'))
-            lines.append('#EXTINF:-1 %s tvg-chno="%d" group-title="%s",%s' % (attrs, num, MINE, c['name']))
+            lines.append(_extinf_line(c['attrs'], num, own_group(c), c['name']))
             lines.extend(c['opts'])
             lines.append(c['url'])                 # exactly as the list gives it (its own headers / tokens)
         shift = 2000 if max(used) < 2000 else ((max(used) // 1000) + 1) * 1000   # free channels after them
@@ -492,8 +667,7 @@ def _merge(notify):
             logo = livefail.logo_for(c['key'])
             if logo:                 # a file in the add-on, not a picture on somebody's server that may be gone
                 a['tvg-logo'] = logo
-        attrs = ' '.join('%s="%s"' % (k, v) for k, v in a.items() if k not in ('tvg-chno', 'group-title'))
-        lines.append('#EXTINF:-1 %s tvg-chno="%d" group-title="%s",%s' % (attrs, num, c['group'], display_name(c['name'])))
+        lines.append(_extinf_line(a, num, c['group'], display_name(c['name'])))
         opts = list(c['opts'])
         base = c['url'].split('|')[0].lower()
         if ('.m3u8' in base or base.split('?')[0].endswith('.mpd')) and not c['url'].startswith('plugin://') \
@@ -507,17 +681,17 @@ def _merge(notify):
         lines.extend(opts)
         lines.append(with_headers(c))
     _write_atomic(MERGED_M3U, '\n'.join(lines) + '\n')
-    merge_epg(src['epg'], errors, extra=list(guide[0]) + livefail.own_guide(own_rows))
-    if not configure_pvr(force=notify):
+    merge_epg(guide_urls(src), errors, extra=list(guide[0]) + livefail.own_guide(own_rows))
+    if not configure_pvr(force=force):
         errors.append('PVR IPTV Simple Client could not be installed - check internet, then Accounts > IPTV again')
-    save('iptv_status.json', {'when': time.time(), 'channels': len(best), 'errors': errors})
+    save('iptv_status.json', {'when': time.time(), 'channels': len(best) + len(mine), 'errors': errors})
     if notify:
-        msg = '%d %s' % (len(best), T('channels'))
+        msg = '%d %s' % (len(best) + len(mine), T('channels'))
         if errors:
             xbmcgui.Dialog().ok('TeleNova', msg + '\n' + '\n'.join(errors))
         else:
             xbmcgui.Dialog().notification('TeleNova', msg, xbmcgui.NOTIFICATION_INFO, 4000)
-    return len(best), errors
+    return len(best) + len(mine), errors
 
 
 def add_world(best, alt_urls, rows):
@@ -674,8 +848,8 @@ def rebuild_guide(pl, max_new=3000, apply=True, budget=180):
         text = open(MERGED_M3U, encoding='utf-8').read()
         out = []
         for line in text.split('\n'):
-            if line.startswith('#EXTINF') and 'group-title="%s"' % MINE not in line:   # own lists keep their ids
-                name = line.rsplit(',', 1)[1].strip()
+            if line.startswith('#EXTINF') and not is_own(line):   # own lists keep their ids
+                name = line_name(line)
                 if name in ids:
                     line = re.sub(r' tvg-id="[^"]*"', '', line).replace('#EXTINF:-1 ', '#EXTINF:-1 tvg-id="%s" ' % ids[name], 1)
             out.append(line)
@@ -683,7 +857,7 @@ def rebuild_guide(pl, max_new=3000, apply=True, budget=180):
         from . import livefail
         # 4.1.2: this writes the merged guide again - the build's own rows ("<channel> - live broadcast" for the
         # channels no guide lists) must go in again too, or those channels lose their guide after every refresh
-        merge_epg(sources()['epg'], [], extra=list(parts) + livefail.own_guide(livefail.own_rows(out)))
+        merge_epg(guide_urls(sources()), [], extra=list(parts) + livefail.own_guide(livefail.own_rows(out)))
         forget_epg_scans()
         configure_pvr(force=True)        # the TV service reads tvg-ids and the guide when its client starts
     except Exception as e:
@@ -697,35 +871,35 @@ def merge_epg(urls, errors, extra=()):
     tmp = MERGED_EPG + '.tmp'
     seen_channels = set()
     served = set()                                   # 4.1.2: guide ids that got at least one programme
-    prog_id = re.compile(r'<programme\b[^>]*\bchannel="([^"]+)"')
+    prog_id = re.compile(r'<programme\b[^>]*\bchannel\s*=\s*(?:"([^"]+)"|\'([^\']+)\')')     # an id may hold the other quote
     with gzip.open(tmp, 'wt', encoding='utf-8') as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="TeleNova">\n')
         from . import epg as _epg                    # 4.1.2: every block is written as real XML (bare "&" ...)
         for part in extra:
             pm = prog_id.match(part)
             if pm:
-                served.add(pm.group(1))
+                served.add(pm.group(1) or pm.group(2))
             out.write(_epg.well_formed(part) + '\n')
         for u in urls:
             try:
-                raw = _fetch(u)
-                if raw[:2] == b'\x1f\x8b':
-                    raw = gzip.decompress(raw)
-                text = raw.decode('utf-8', 'ignore')
+                text = m3ulib.decode_text(m3ulib.unpack(_fetch(u), 600 * 1024 * 1024))
+                if '<tv' not in text:
+                    raise ValueError('no guide')
                 body = text[text.find('<tv'):]
                 body = body[body.find('>') + 1:body.rfind('</tv>')]
-                for m in re.finditer(r'<channel\s+id="([^"]+)".*?</channel>|<programme\b.*?</programme>', body, re.S):
-                    if m.group(1):
-                        if m.group(1) in seen_channels:
+                for m in re.finditer(r'<channel\s(?:[^>]*\s)?id\s*=\s*(?:"([^"]+)"|\'([^\']+)\').*?</channel>|<programme\b.*?</programme>', body, re.S):
+                    gid = m.group(1) or m.group(2)
+                    if gid:
+                        if gid in seen_channels:
                             continue
-                        seen_channels.add(m.group(1))
+                        seen_channels.add(gid)
                     else:
                         pm = prog_id.match(m.group(0))
                         if pm:
-                            served.add(pm.group(1))
+                            served.add(pm.group(1) or pm.group(2))
                     out.write(_epg.well_formed(m.group(0)) + '\n')
             except Exception as e:
-                errors.append('EPG %s: %s' % (u[:40], e))
+                errors.append('EPG %s: %s' % (re.sub(r'^\w+://(?:[^@/]*@)?([^/:?#]+).*$', r'\1', u)[:40], why(e)))
         try:
             for part in fill_unserved(served):
                 out.write(part + '\n')
@@ -757,7 +931,7 @@ def fill_unserved(served, m3u=None):
         gid = m.group(1) if m else ''
         if gid and gid in served:
             continue
-        name = line.rsplit(',', 1)[1].strip()
+        name = line_name(line)
         if gid.startswith('bn.') and gid[3:] in livefail.CHANNELS:
             new, names = gid, livefail.CHANNELS[gid[3:]][0]
         elif gid:
@@ -999,20 +1173,37 @@ def xtream_urls(server, user, password):
     return base + '/get.php?' + q + '&type=m3u_plus&output=ts', base + '/xmltv.php?' + q
 
 
-def check_m3u(u, timeout=20):
-    """-> (ok, text): does the address answer with a playlist, and how many channels are in it"""
+def check_m3u(u, timeout=40):
+    """-> (ok, text): the same read as the merge - how many channels the address gives"""
+    if m3ulib.is_portal(u):
+        return False, portal_text()
     try:
-        import requests
-        r = requests.get(u, timeout=timeout, headers={'User-Agent': 'Mozilla/5.0'}, stream=True)
-        head = r.raw.read(4 * 1024 * 1024, decode_content=True).decode('utf-8', 'replace')
-        r.close()
-        if r.status_code != 200:
-            return False, 'HTTP %d' % r.status_code
-        if '#EXTM3U' not in head[:2048]:
-            return False, 'not an M3U list'
-        return True, '%d channels' % head.count('#EXTINF')
+        return True, '%d %s' % (len(list_channels(u.strip(), secs=timeout)[0]), T('channels'))
     except Exception as e:
-        return False, type(e).__name__
+        return False, why(e)
+
+
+def portal_text():
+    from .common import ui_lang
+    return {'he': 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.',
+            'ru': 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.'}.get(
+                ui_lang(), 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.')
+
+
+def as_address(u):
+    """192.168.1.5:8080/list.m3u -> http://192.168.1.5:8080/list.m3u; paths, plugin and stream addresses stay"""
+    u = (u or '').strip()
+    return 'http://' + u if re.match(r'(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)(:\d+)?/', u, re.I) else u
+
+
+def ask_address(d, title, mask):
+    """typed, or a file picked on the device / a network share"""
+    from .common import ui_lang
+    pick = {'he': 'בחירת קובץ', 'ru': 'Выбрать файл'}.get(ui_lang(), 'Choose a file')
+    i = d.select(title, [title, pick])
+    if i == 0:
+        return as_address(d.input(title))
+    return (d.browse(1, pick, 'files', mask) or '').strip() if i == 1 else ''
 
 
 def edit_sources():
@@ -1035,18 +1226,18 @@ def edit_sources():
                 src['m3u'].append({'name': d.input('Name', 'Xtream %d' % (len(src['m3u']) + 1)) or 'Xtream', 'url': m3u})
                 if xml not in src['epg']:
                     src['epg'].append(xml)
-                ok, why = check_m3u(m3u)
-                d.ok('Xtream', ('%s\n%s' % (T('ok'), why)) if ok else why)
+                ok, said = check_m3u(m3u)
+                d.ok('Xtream', ('%s\n%s' % (T('ok'), said)) if ok else said)
             continue
         if i == 0:
-            u = d.input('M3U URL')
+            u = ask_address(d, 'M3U URL', '.m3u|.m3u8|.gz|.zip|.txt')
             if u:
                 name = d.input('Name', 'IPTV %d' % (len(src['m3u']) + 1))
                 src['m3u'].append({'name': name or u, 'url': u.strip()})
-                ok, why = check_m3u(u.strip())       # 5.2: said at once whether the list answers and how many channels it has
-                d.ok('M3U', why)
+                ok, said = check_m3u(u.strip())       # 5.2: said at once whether the list answers and how many channels it has
+                d.ok('M3U', said)
         elif i == 1:
-            u = d.input('EPG URL (xml / xml.gz)')
+            u = ask_address(d, 'EPG URL (xml / xml.gz)', '.xml|.xmltv|.gz|.zip|.xz')
             if u:
                 src['epg'].append(u.strip())
         elif i < 2 + len(free):
@@ -1113,15 +1304,15 @@ def _by_country():
         text = open(MERGED_M3U, encoding='utf-8', errors='replace').read()
     except OSError:
         return out
-    for line in text.splitlines():
+    for line in m3ulib.lines(text):
         if not line.startswith('#EXTINF'):
             continue
-        attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', line))
+        attrs, name = m3ulib.extinf(line)[1:]
         cc = ALIAS.get(country(attrs), country(attrs))
-        if attrs.get('group-title') in ('Israel', MINE):
+        if attrs.get('group-title', '').split(';')[0] in ('Israel', MINE):
             cc = 'IL'                   # 1.4.6: Israel tile = the Israeli channels + the viewer's own list
         if cc:
-            out.setdefault(cc, []).append((line.rsplit(',', 1)[1].strip(), attrs.get('tvg-logo', '')))
+            out.setdefault(cc, []).append((name, attrs.get('tvg-logo', '')))
     return out
 
 

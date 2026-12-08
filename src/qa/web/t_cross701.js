@@ -81,7 +81,7 @@ const PL = src('player.js');
   ok((sw.match(/engStart\(/g) || []).length === 1 && (sw.match(/engStop\(\)/g) || []).length === 1, 'switchLink stops the engine once and starts it once');
   ok(sw.indexOf('engStop()') < sw.indexOf('o.links.next(') && sw.indexOf('engStart(') > sw.indexOf('startLink(o.url'), 'engine stopped before the next link is fetched, started after the new source');
   ok(/dropCompat\(\); dropEmbed\(\);/.test(sw) && /v\.removeAttribute\('src'\); v\.load\(\);/.test(sw), 'the old source is dropped before the new one (one video)');
-  ok(/if \(!s\.switching\) \{[^]*?\}|if \(!canSwitch\(\) \|\| s\.switching\) return false;/.test(sw), 'no second switch while one runs (a promotion during a failover is refused)');
+  ok(/if \(!s\.switching\) \{[^]*?\}|if \((?:!canSwitch\(\)|\(!own && !canSwitch\(\)\)) \|\| s\.switching\) return false;/.test(sw), 'no second switch while one runs (a promotion during a failover is refused)');
   ok(/stSig\('preroll_on'\); stSig\('eng_on'\);/.test(PL) && /stSig\('preroll_off'\)/.test(PL), 'the controller hears the pre-roll (hold time is not counted as start time)');
 }
 

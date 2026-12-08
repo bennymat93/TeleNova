@@ -1211,6 +1211,8 @@ class Player(xbmc.Player):
         threading.Thread(target=self.ab_loop, args=(gen,), daemon=True).start()
         threading.Thread(target=self.skip_loop, args=(gen,), daemon=True).start()     # 4יג
         threading.Thread(target=self.sleep_loop, args=(gen,), daemon=True).start()    # V9.0 4יד
+        if not live:
+            threading.Thread(target=self.ahead_loop, args=(gen,), daemon=True).start()    # V10 P9
 
         def again():
             # on playlist auto-advance (next episode) Kodi applies the item's saved subtitle state a moment
@@ -1226,6 +1228,32 @@ class Player(xbmc.Player):
                 except RuntimeError:
                     return
         threading.Thread(target=again, daemon=True).start()
+
+    def ahead_loop(self, gen):
+        """V10 P9 (flag nextready of the engine's linkspec, its setting link_v10_nextready wins): 5 minutes before an
+        episode ends the next one is searched, so the "next episode" press finds a kept list (and, with the flag
+        preresolve, its first Real-Debrid row prepared). Off unless the flag is on."""
+        try:
+            import xbmcaddon
+            a = xbmcaddon.Addon('plugin.video.telescope')
+            on = a.getSetting('link_v10_nextready')
+            if not on:
+                with open(os.path.join(xbmcvfs.translatePath(a.getAddonInfo('path')), 'resources', 'lib', 'linkspec.json'), encoding='utf-8') as f:
+                    on = json.load(f)['flags'].get('nextready')
+            if str(on).lower() != 'true':
+                return
+            tag = self.getVideoInfoTag()
+            tmdb, season, ep, show = tag.getUniqueID('tmdb'), tag.getSeason(), tag.getEpisode(), tag.getTVShowTitle()
+            if not (tmdb and season > 0 and ep > 0):
+                return
+            while not monitor().waitForAbort(10) and gen == self.gen and self.isPlayingVideo():
+                total = self.getTotalTime()
+                if total > 600 and total - self.getTime() <= 300:
+                    from resources.lib import providers
+                    providers.telegram_sources('episode', tmdb, season, ep + 1, show)
+                    return
+        except Exception as e:
+            log('next episode ahead: %s' % type(e).__name__, xbmc.LOGWARNING)
 
     def sleep_loop(self, gen):
         """V9.0 (4יד): "Fell asleep" receiver - polls the hub's mailbox only while this video plays and the feature
@@ -1804,6 +1832,20 @@ def main():
             iptv.merge(notify=False)
         except Exception as e:
             log('iptv merge: %s' % e, xbmc.LOGWARNING)
+
+    def iptv_due_job():         # My sources changed a playlist / account / guide: one refresh, 20 s after the last change
+        mon5, home = monitor(), xbmcgui.Window(10000)
+        while not mon5.waitForAbort(10):
+            try:
+                due = home.getProperty('NovaTV.iptv_due')
+                if due and time.time() - float(due) > 20 and wait_idle():
+                    home.clearProperty('NovaTV.iptv_due')
+                    from resources.lib import iptv
+                    iptv.merge(notify=False, force=True)
+            except Exception as e:
+                home.clearProperty('NovaTV.iptv_due')
+                log('iptv change: %s' % type(e).__name__, xbmc.LOGWARNING)
+    later(30, iptv_due_job)
 
     def backup_job():
         try:
