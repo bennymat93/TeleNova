@@ -52,7 +52,7 @@ UNITS = [
     't_rpcclient', 't_qrflow', 't_tnprogress', 't_sleepkodi', 't_sleepsync', 't_search_quality', 't_search_pipeline', 't_free_refresh',
     't_ai_shared', 't_claude', 't_nova_subs_claude', 't_aistatus', 't_listfocus', 't_nextlink', 't_sniff_kodi', 't_ext_lists',
     't_partial_list', 't_stream_first', 't_rd_resolve', 't_tnperf', 't_nova675', 't_watchsvc', 't_illineup', 't_srcgroups', 't_aieng',
-    't_p256', 't_acl', 't_transfer', 't_kodi702', 't_aisearch', 't_supervisor', 't_mysources', 't_kodi703', 't_rd_precheck',
+    't_p256', 't_acl', 't_transfer', 't_kodi702', 't_aisearch', 't_supervisor', 't_mysources', 't_iptv_merge', 't_kodi703', 't_rd_precheck',
     't_torrent', 't_v8kodi', 't_skipintro', 't_sleepwatch', 't_catindex_kodi', 't_ai_park942', 't_mysrc_registry']
 # the other lines of the recipe: (name, argv relative to src/, cwd relative to src/)
 RECIPE_EXTRA = [
@@ -576,7 +576,8 @@ MAP_TABLE = {
     'helpcenter': ['t_helpcenter'],
     'hubwait': ['t_nova675', 't_srcgroups'],
     'imgconv': ['t_aisearch'],
-    'iptv': ['t_autosync', 't_channels_world', 't_epg_xml', 't_illineup', 't_mysources', 't_mysrc_registry', 't_nova675', 't_pairing', 't_supervisor', 't_syncdoc', 't_transfer'],
+    'm3ulib': ['t_iptv_merge', 't_mysources'],
+    'iptv': ['t_iptv_merge', 't_autosync', 't_channels_world', 't_epg_xml', 't_illineup', 't_mysources', 't_mysrc_registry', 't_nova675', 't_pairing', 't_supervisor', 't_syncdoc', 't_transfer'],
     'libraries': ['t_nova675'],
     'linklogin': ['t_linklogin', 't_tgstate'],
     'linkspeed': ['t_linkspeed'],
@@ -587,7 +588,7 @@ MAP_TABLE = {
     'mediaflags': ['t_paging_probe'],
     'meta': ['t_autosync', 't_mysources', 't_rd_precheck', 't_sleepcore', 't_sleepsync', 't_syncdoc', 't_torrent'],
     'mtrans': ['t_ai_shared', 't_claude', 't_nova_subs_claude'],
-    'mysources': ['t_kodi703', 't_mysources', 't_mysrc_registry', 't_torrent'],
+    'mysources': ['t_iptv_merge', 't_kodi703', 't_mysources', 't_mysrc_registry', 't_torrent'],
     'nextlink': ['t_nextlink', 't_partial_list', 't_torrent'],
     'opensubs': ['t_opensubs', 't_services'],
     'p256': ['t_p256', 't_transfer'],
