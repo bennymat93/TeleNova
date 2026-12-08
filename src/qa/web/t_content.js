@@ -368,6 +368,17 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
         if (c.match) ok(typeof (TP.pyRx(c.match) || {}).test === 'function', `topics: ${sec}/${c.id} title filter compiles`);
       }
     }
+    {
+      const asian = JSON.parse(read('data/topics/asian.json'));
+      const lives = asian.categories.filter((c) => c.live);
+      eq(lives.map((c) => c.id), ['korea_live', 'china_live'], 'topics: the Korean and the Chinese live categories');
+      const items = lives.flatMap((c) => TP.liveItems(c));
+      ok(items.length >= 15 && items.every((c) => c.name && c.urls.length === 1 && c.urls[0] === c.url && /^https:/.test(c.url)), 'topics: live rows are channels iptv.js can open');
+      const lock = (id, style) => ({lockupViewModel: {contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: {lockupMetadataViewModel: {title: {content: 't'}}}, b: {badgeStyle: style}}});
+      eq(sb.TNYt.parseInnertube([lock('aaaaaaaaaaa', 'X'), lock('bbbbbbbbbbb', 'BADGE_MEMBERS_ONLY')]).map((v) => v.id), ['aaaaaaaaaaa'], 'yt: a members-only row is left out (new layout)');
+      const old = (id, b) => ({videoRenderer: Object.assign({videoId: id, title: {simpleText: 't'}}, b)});
+      eq(sb.TNYt.parseInnertube([old('ccccccccccc', {}), old('ddddddddddd', {upcomingEventData: {startTime: '1'}})]).map((v) => v.id), ['ccccccccccc'], 'yt: a premiere not started is left out');
+    }
     ok(chans >= 100, 'topics: about 116 curated channels (' + chans + ')');
     eq(TP.SECTIONS.map((s) => s[0]), ['knowledge', 'news', 'plc', 'smarthome', 'diy', 'dogs', 'asian'], 'topics: the seven sections of the build');
     // ---- hub
