@@ -549,7 +549,8 @@ report that v10-forms lacks are added after it. Kodi compat: verifier items fixe
 Only wf_41574aff-350 (V10 main track, shared folder) goes on. Start nothing else, also on the hourly automatic message,
 while that session is busy or its work is not finished (ListAgents; when unsure, stay slow). Then continue one or two at a
 time: rel-9.5.0 (agent a4b616c9f84255485) and v10-kodicompat-fix (agent a07773c4f4e8828d4) first, then archive scan, POOL, the rest.
-23:30: the main track is finished (P8-P10, U4, review fixes, 0ac150e8). Still slow, ONE agent only: a4b616c9f84255485 (rel-9.5.0).
+23:30: the main track is finished (P8-P10, U4, review fixes, 0ac150e8). Still slow, ONE agent only.
+23:50: 9.5.0 RELEASED and verified on the site (c1ac8114); v10-iptv-fix merged into v10. Now: a07773c4f4e8828d4 (v10-kodicompat-fix).
 Before flags go on: rank_v10 replaces "grouped by source, Telegram first" (owner decision); rdcore cold press about 610-690 ms.
 Paused workflows (resumeFromRunId; scripts in the session's workflows/scripts): wf_27faf00e-1d6 POOL, wf_d8967fc5-ea1 SYNC,
 wf_ea9ebf00-c01 SRCCHECK (Dailymotion part done on v10-dm), wf_c53c4780-2c6 SRCSTAT, wf_269d99ff-8a4 DRIVES (map done),
