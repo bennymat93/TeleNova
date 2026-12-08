@@ -344,3 +344,10 @@ Restructure (what changed and why)
 - Checks in two tiers: fast (syntax, unit tests of the touched module, the changed screen) after each change; full
   (all resolutions, visual comparison, link benchmark, Kodi, release tests) at each merge and at the end.
 - Merges into `v10`: one track at a time, fast tier after each, conflicts resolved by reading both sides.
+
+### 08/12 11:25 - two more worktree tracks (after freeing RAM on the PC: 2.2 -> 6 GB free)
+- Workflow `bn-v10-extra-tracks`, run `wf_dbf9afa4-334`: T-harness (two-tier check script, screenshot cache + pixel
+  diff, new files under src/qa/v10/) and U6-preview (preview build with its own storage namespace + isolation test,
+  new files only; live web/ untouched, nothing published).
+- Seven agents now: U2, P2 (main checkout), K1, Android, extras + graphics, T-harness, U6-preview (worktrees).
+  iOS stays queued behind Android inside `bn-v10-parallel-tracks` (starting it twice would redo it).
