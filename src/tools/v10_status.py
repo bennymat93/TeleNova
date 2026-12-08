@@ -33,6 +33,7 @@ STEPS = [
     ('X', 'V10 X', 'תוספות וגרפיקה', 'מסלול מקביל: תיקון כלי הגרסאות, השלמות קטנות, וערכת האייקונים והגרפיקה.', 3),
     ('A', 'V10 A', 'אפליקציית אנדרואיד', 'מסלול מקביל: זיהוי סוג המכשיר, התאמת תצוגה, נגן מובנה. בדיקת המסכים החדשים עליה - בשלב T.', 5),
     ('I', 'V10 I', 'גרסת iOS', 'מסלול מקביל, מתחיל כשאנדרואיד מסתיים: אותה התאמה לאייפון ולאייפד.', 3),
+    ('סייר', 'V10 scout', 'סייר המקורות', 'מסלול מקביל: מאתר לבד בוטים, ערוצים וקבוצות חדשים בטלגרם, בודק שהתוכן איכותי, מצטרף ומעביר לארכיון. כולל מחקר על מקורות נוספים וביקורת משלוש זוויות.', 4),
     ('T', 'V10 T', 'בדיקות מלאות', 'כלי הבדיקות (מהירות / מלאות) נבנה כבר עכשיו כמסלול מקביל. אחר כך: מיזוג המסלולים אחד-אחד, ואז כל הבדיקות על כל המערכת כולל האפליקציות מול המסכים החדשים.', 3),
     ('M+R', 'V10 R', 'מיזוג ושחרור V10.0', 'העלאה לאתר, עדכון גרסאות ואימות שהכול חי.', 2),
 ]
@@ -80,13 +81,13 @@ def build(journal):
     for jj in (journal or []):
         r, ag = running_labels(jj)
         for l, t0 in r.items():
-            run_set[l.split('-')[0]] = t0          # track labels like "K1-kodi" count for step K1
+            run_set['סייר' if 'scout' in l or 'auto' in l or l.startswith('review') else l.split('-')[0]] = t0          # track labels like "K1-kodi" count for step K1
         if ag is not None:
             age = ag if age is None else min(age, ag)
     last = run(['git', 'log', '-1', '--format=%cd', '--date=format:%d/%m %H:%M', 'v10']).strip()
     rows, left, ndone = [], 0.0, 0
     for sid, marker, title, text, hours in STEPS:
-        if marker in log and '(track)' not in [l for l in log.splitlines() if marker in l][0]:
+        if marker in log:
             st, cls, t = 'בוצע', 'done', ''
             ndone += 1
         elif any(p in run_set for p in sid.split('+')) or sid in run_set:

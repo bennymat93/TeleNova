@@ -431,3 +431,24 @@ Not done / not verified: journal in the sync doc (rule 3) - not built, the journ
 bucket stays P3's; mid-film re-press with o.failed is not wired into the player (P6 failover); web sources.js does not
 call rd.release() when the player rejects an RD address (the next press demotes it to ready, cap 6, 30 min); no
 activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run).
+
+### 08/12 13:40 - web-only publish 9.4.10 and first merges
+- LIVE: web 9.4.10 on gh-pages (commit b834bb36), web folder only; add-ons / repository / apps stay 9.4.9 (owner
+  asked for a web-only update to try things; the one-version rule is kept for the V10.0 release itself). Contents:
+  U2 shell behind its switch (off; `?ui=v10` for one visit), the archive fix (339fe0fc), P0 / P1 code behind flags
+  that are off. P2 code was NOT included (rd.js / rdv.js taken at the P1 gate). Verified: web suite green on the
+  published tree (one failure was a CRLF artefact of a fresh checkout, green with LF); the site serves 9.4.10 and
+  v10.js; page opened with `?ui=v10`: data-ui=v10, 6-entry menu, 0 console errors; addons.xml still 9.4.9.
+- Merged into v10, one at a time, fast checks after each: extras + assets (t_bump, assets_export --check 140 files),
+  Android (19 files; gradle tests and debug build were run by the track, not re-run here), iOS (13 files; nothing
+  compiled - needs the owner's macOS workflow), Kodi K1 (4 bnwin tests). All behind settings that are off.
+- Found: worktrees of the workflow tool are cut from the default branch (gh-pages), not from v10. K1 re-branched
+  itself from v10; the others built on 9.4.9 files and merged cleanly (new files / untouched folders). Next briefs
+  must start with "git merge v10". Still running on such worktrees: T-harness, U6-preview, scout.
+- Open requests of the tracks (mine to apply, in U3-U5 or X): web/device.js + shell pick by device profile +
+  safe-area variables (Android / iOS); sprite, manifest icons, favicon (assets); skin font step in skinpatch.py and
+  1x nine-slice textures (Kodi); `t_bump` and `assets_export --check` into the release test list.
+- Not verified anywhere yet: K1 windows inside Kodi (Kodi was not running), Android on real TV / car hardware and a
+  release build (owner's key), every Swift file (no Mac), Media3 playback of real streams.
+- Owner request 08/12: source scout - workflow `bn-v10-scout`, run `wf_06262e95-13f` (build in a worktree, research
+  on other self-improving sources, 3-lens review, fix). Off by default when it lands.
