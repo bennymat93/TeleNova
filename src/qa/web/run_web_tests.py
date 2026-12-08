@@ -164,6 +164,9 @@ def main():
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)
         run('sleep marks sync, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepsync.py')], quiet=True)
+        # V10 U1: the design tokens (web/tokens.css is generated, inert until data-ui="v10") and their generator
+        run('t_tokens.js (Node)', [node, os.path.join(HERE, 't_tokens.js')], quiet=True)
+        run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

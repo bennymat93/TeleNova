@@ -1,0 +1,101 @@
+{
+  "$description": "BN Stream V10 'Kav' tokens (DTCG 2025.10 shape). The single source for web/tokens.css and the Kodi values in src/design/out/. Edit here, then: python src/tools/tokens_build.py (and --check before a release).",
+  "color": {
+    "$type": "color",
+    "dark": {
+      "bg":         {"$value": {"colorSpace": "oklch", "components": [0.17, 0.022, 265]}},
+      "s1":         {"$value": {"colorSpace": "oklch", "components": [0.215, 0.024, 265]}},
+      "s2":         {"$value": {"colorSpace": "oklch", "components": [0.265, 0.026, 265]}},
+      "s3":         {"$value": {"colorSpace": "oklch", "components": [0.33, 0.028, 265]}},
+      "line":       {"$value": {"colorSpace": "oklch", "components": [0.40, 0.026, 265]}},
+      "line-strong":{"$value": {"colorSpace": "oklch", "components": [0.63, 0.022, 265]}},
+      "text":       {"$value": {"colorSpace": "oklch", "components": [0.955, 0.012, 90]}},
+      "text2":      {"$value": {"colorSpace": "oklch", "components": [0.82, 0.014, 265]}},
+      "text3":      {"$value": {"colorSpace": "oklch", "components": [0.71, 0.018, 265]}},
+      "accent":     {"$value": {"colorSpace": "oklch", "components": [0.80, 0.14, 80]}},
+      "on-accent":  {"$value": {"colorSpace": "oklch", "components": [0.20, 0.03, 80]}},
+      "accent-text":{"$value": "{color.dark.accent}"},
+      "focus":      {"$value": {"colorSpace": "oklch", "components": [0.955, 0.03, 90]}},
+      "on-focus":   {"$value": "{color.dark.bg}"},
+      "ok":         {"$value": {"colorSpace": "oklch", "components": [0.80, 0.15, 155]}},
+      "danger":     {"$value": {"colorSpace": "oklch", "components": [0.74, 0.15, 25]}},
+      "info":       {"$value": {"colorSpace": "oklch", "components": [0.78, 0.09, 240]}},
+      "live":       {"$value": {"colorSpace": "oklch", "components": [0.52, 0.19, 27]}},
+      "on-live":    {"$value": {"colorSpace": "oklch", "components": [1, 0, 0]}}
+    },
+    "light": {
+      "bg":         {"$value": {"colorSpace": "oklch", "components": [0.965, 0.006, 90]}},
+      "s1":         {"$value": {"colorSpace": "oklch", "components": [1, 0, 0]}},
+      "s2":         {"$value": {"colorSpace": "oklch", "components": [0.93, 0.008, 90]}},
+      "s3":         {"$value": {"colorSpace": "oklch", "components": [0.89, 0.010, 90]}},
+      "line":       {"$value": {"colorSpace": "oklch", "components": [0.84, 0.010, 90]}},
+      "line-strong":{"$value": {"colorSpace": "oklch", "components": [0.56, 0.015, 265]}},
+      "text":       {"$value": {"colorSpace": "oklch", "components": [0.21, 0.022, 265]}},
+      "text2":      {"$value": {"colorSpace": "oklch", "components": [0.40, 0.022, 265]}},
+      "text3":      {"$value": {"colorSpace": "oklch", "components": [0.45, 0.020, 265]}},
+      "accent":     {"$value": "{color.dark.accent}"},
+      "on-accent":  {"$value": "{color.dark.on-accent}"},
+      "accent-text":{"$value": {"colorSpace": "oklch", "components": [0.47, 0.10, 75]}},
+      "focus":      {"$value": "{color.light.text}"},
+      "on-focus":   {"$value": "{color.light.bg}"},
+      "ok":         {"$value": {"colorSpace": "oklch", "components": [0.47, 0.12, 155]}},
+      "danger":     {"$value": {"colorSpace": "oklch", "components": [0.50, 0.18, 27]}},
+      "info":       {"$value": {"colorSpace": "oklch", "components": [0.48, 0.12, 250]}},
+      "live":       {"$value": "{color.dark.live}"},
+      "on-live":    {"$value": "{color.dark.on-live}"}
+    }
+  },
+  "font": {
+    "family": {"$type": "fontFamily", "$value": ["BN Rubik", "Rubik", "Noto Sans Hebrew", "system-ui", "sans-serif"],
+               "$description": "BN Rubik = the bundled files (bn.faces); the bare name Rubik stays second so a device copy is used if a file fails. The @font-face family is NOT called Rubik: web/style.css already names Rubik for the nova pack and must keep resolving to what it resolves to today.",
+               "$extensions": {"bn.face": "BN Rubik", "bn.faces": {"400": "Regular", "500": "Medium", "700": "Bold"}, "bn.web": "fonts/Rubik-%s.woff2", "bn.ttf": "src/design/fonts/Rubik-%s.ttf"}},
+    "size": {
+      "$type": "dimension",
+      "$description": "$value = CSS px on phone / tablet / desktop; bn.tv = px on the 1920x1080 canvas (Kodi <res>, web TV shell)",
+      "label":    {"$value": {"value": 13, "unit": "px"}, "$extensions": {"bn.tv": 24, "bn.weight": "Medium"}},
+      "body":     {"$value": {"value": 16, "unit": "px"}, "$extensions": {"bn.tv": 28, "bn.weight": "Regular"}},
+      "title":    {"$value": {"value": 20, "unit": "px"}, "$extensions": {"bn.tv": 34, "bn.weight": "Medium"}},
+      "headline": {"$value": {"value": 25, "unit": "px"}, "$extensions": {"bn.tv": 44, "bn.weight": "Bold"}},
+      "display":  {"$value": {"value": 32, "unit": "px"}, "$extensions": {"bn.tv": 64, "bn.weight": "Bold"}}
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "ring":     {"$value": {"value": 3, "unit": "px"},  "$extensions": {"bn.tv": 6}},
+    "radius":   {"$value": {"value": 8, "unit": "px"},  "$extensions": {"bn.tv": 12}},
+    "radius-s": {"$value": {"value": 4, "unit": "px"},  "$extensions": {"bn.tv": 6}},
+    "kav":      {"$value": {"value": 3, "unit": "px"},  "$extensions": {"bn.tv": 6}},
+    "gap":      {"$value": {"value": 12, "unit": "px"}, "$extensions": {"bn.tv": 40}},
+    "ctl":      {"$value": {"value": 44, "unit": "px"}, "$extensions": {"bn.tv": 64}},
+    "safe-x":   {"$value": {"value": 16, "unit": "px"}, "$extensions": {"bn.tv": 96}},
+    "safe-y":   {"$value": {"value": 12, "unit": "px"}, "$extensions": {"bn.tv": 54}}
+  },
+  "motion": {
+    "dur": {
+      "$type": "duration",
+      "fast": {"$value": {"value": 150, "unit": "ms"}},
+      "mid":  {"$value": {"value": 250, "unit": "ms"}},
+      "slow": {"$value": {"value": 400, "unit": "ms"}}
+    },
+    "ease": {
+      "$type": "cubicBezier",
+      "out":   {"$value": [0, 0, 0, 1],   "$extensions": {"bn.kodi": {"tween": "cubic", "easing": "out"}}},
+      "inout": {"$value": [0.2, 0, 0, 1], "$extensions": {"bn.kodi": {"tween": "cubic", "easing": "inout"}}}
+    },
+    "focus-scale": {"$type": "number", "$value": 1.05}
+  },
+  "$extensions": {
+    "bn.alias": {
+      "$description": "Migration block of web/style.css (PLAN section 4): old custom property -> bn token, emitted ONLY under html:root[data-ui=\"v10\"]. Nothing sets that attribute before step U2, so 9.4.9 looks the same.",
+      "selector": "html:root[data-ui=\"v10\"]",
+      "map": {
+        "bg": "bg", "s1": "s1", "s2": "s2", "s3": "s3", "line": "line", "line-strong": "line-strong",
+        "text": "text", "text2": "text2", "text3": "text3", "accent": "accent", "on-accent": "on-accent",
+        "accent-text": "accent-text", "focus": "focus", "danger": "danger", "ok": "ok", "live": "live",
+        "fs-1": "fs-label", "fs-2": "fs-label", "fs-3": "fs-body", "fs-4": "fs-title", "fs-5": "fs-headline", "fs-6": "fs-display",
+        "t-fast": "dur-fast", "t": "dur-mid", "t-slow": "dur-slow", "ease": "ease-inout",
+        "focus-w": "ring", "r": "radius", "r-xs": "radius-s", "ctl": "ctl", "gap": "gap", "gutter": "safe-x"
+      }
+    }
+  }
+}

@@ -201,3 +201,73 @@ Never run `src/qa/qa_all.ps1`, `qa_fast.ps1` or `t_quiet_live.py`.
   on it today by design); `kept` = ids in `store.rdv_added` of the harness - a new journal key must be added to
   `ledger()` in `bench.js`; `pre_resolved_press` needs no edit when pre-resolve lands (it only opens the sheet the
   way `sources.js` does - new sheet work must be mirrored in `sheetOpen()`).
+
+## Step U1 - tokens, generator, Rubik, `web/tokens.css` (2026-12-08) - DONE
+
+State: gate passed (`tokens_build.py --check` 0 failures; `run_web_tests.py` OK; screenshots: see numbers; link-list
+"before" exists). Nothing visible changes: `tokens.css` declares only `--bn-*` custom properties and three font
+faces; no flag is needed for it and rollback = remove the one `<link>` in `web/index.html`.
+
+Built
+- `src/design/bn.tokens.json` (the single source) -> `python src/tools/tokens_build.py` -> `web/tokens.css` and
+  `src/design/out/` (Kodi `colors_bn_dark.xml`, `colors_bn_light.xml`, `Font_bn.xml`, `Includes_Tokens.xml`,
+  `textures.json`, `contrast.md`). `--check` writes nothing and fails on: a contrast gate, a stale output, a missing
+  font file, an alias that names nothing. **Add `python src/tools/tokens_build.py --check` to the release recipe**
+  (HANDOFF was not edited by this step).
+- Rubik 2.300 static Regular / Medium / Bold: TTF + `OFL.txt` in `src/design/fonts/`, WOFF2 in `web/fonts/`
+  (69.7 / 70.4 / 70.4 KB from 207.6 / 208.2 / 208.3 KB), packed by `src/tools/woff2_pack.mjs` (Node's Brotli, no
+  install). Source of the files: the `@expo-google-fonts/rubik` 0.4.2 package already on this PC - nothing was
+  downloaded. The licence names no Reserved Font Name.
+- `web/index.html`: `<link rel="stylesheet" href="tokens.css">` before `style.css`; `web/sw.js`: `tokens.css` in the
+  tolerant `MODULES` list.
+- Tests: `src/qa/web/t_tokens.js` (31 checks) and `src/qa/t_tokens.py` (24 checks), both wired into
+  `run_web_tests.py`.
+- Link-list "before": `src/qa/v10/mock_links.mjs` + `routes_links.json` put the bench mock's Stremio add-on behind
+  the invented host `https://bench-addon.test`, so the sources sheet draws 3 rows with no account.
+  `design/v10/baseline/{360x800,1366x768,1920x1080,1920x1080-tv}/links-movie-mock.png` (not committed, like the rest
+  of `design/`); probe log `docs/v10/baseline-logs/_log.he.links.json`. Regenerate:
+  `node src/qa/v10/shots.mjs --base http://127.0.0.1:8792/ --out design/v10/baseline --routes src/qa/v10/routes_links.json --mock src/qa/v10/mock_links.mjs --viewports 360x800,1366x768,1920x1080,1920x1080:tv --lang he --logtag links`
+  The title-page "before" already existed (`title-movie-mock.png`, `title-tv-mock.png`); `design/v10/baseline/` was
+  present, so it was not regenerated.
+
+Decisions (one-line reasons)
+- The `@font-face` family is **"BN Rubik"**, not "Rubik": `style.css:1136` already names "Rubik" for the nova pack
+  and resolves it to a device font today; a face called "Rubik" would change those screens. Use `var(--bn-font)`.
+- No `color-scheme` and no `data-scheme` in `tokens.css` (the prototype had both): light / dark follow the app's
+  existing `html[data-theme]`, and the file must style nothing.
+- Alias block (`--bg:var(--bn-bg)` ... 32 old names) sits under `html:root[data-ui="v10"]`; nothing sets `data-ui`
+  yet, so it is inert. **U2 sets that attribute from the `ui_v10` flag.** Measured in the page: with the attribute
+  on and the default theme pack active, the pack's own rule (`theme.js`, same specificity, later in the document)
+  still wins - this is D1's default ("old packs render the old CSS"); the alias takes effect only where no old pack
+  rule applies. U2 decides how the Kav default is selected (a pack id of its own, or no pack attribute).
+- Kodi outputs stay in `src/design/out/` and are not copied into the add-on: K0 / K1 decide where add-on windows
+  read fonts and colours from, and the TTFs would add 624 KB to the add-on zip.
+- Fonts are not in the service-worker precache: nothing uses them yet (0 font requests at start, measured); add them
+  in the step that first uses `--bn-font`.
+- 6 old font sizes map to 5 new ones (`--fs-1` and `--fs-2` both -> `label`).
+
+Numbers (m = measured here; the PC was under load from the other two tracks)
+- `tokens_build.py --check`: 19 colours x 2 themes, 42 contrast checks, 7 outputs, 0 failures. Hex values equal the
+  table in phase2/21 section 3.
+- Screenshots, the same tree served twice, with and without the `<link>`, 222 shots each (52 routes at 360x800,
+  1366x768, 1920x1080-tv; 9 mock routes x 3; 20 component routes x 2; link list x 2; 3 English): **198 pixel-identical;
+  24 differ**. All 24 were re-captured twice per tree: every one of them also differs between two runs of the same
+  tree (search results, status, topics, radio, player error, offline home, mock home / hub - timing and network
+  dependent screens), and 11 of them have an identical with / without pair. No difference is attributable to the
+  change. Probe logs with / without: page errors 0 / 0, horizontal overflow 0 / 0, console errors 102 / 105.
+- Start-up (`web_startup.mjs`, Edge 158, median of 3 cold runs; with -> without the link), three pairs:
+  pair 1: DCL x1 117 -> 126 ms, x4 621 -> 664, x6 1459 -> 1543; home usable x1 157 -> 167, x4 629 -> 673, x6 1472 -> 1657.
+  pair 2 (PC heavily loaded, runs 4-5x slower): DCL x1 265 -> 123, x4 1681 -> 619, x6 6838 -> 8356.
+  pair 3 (loaded): DCL x1 406 -> 378, x6 6163 -> 7188; home usable x1 412 -> 415, x6 6438 -> 7218.
+  The noise between runs is far larger than any effect; gate G-b (not worse by more than 10 %) holds in pair 1 and
+  cannot be decided from pairs 2-3. Fixed cost, exact: +1 request, +3.6 KB (`tokens.css`), +1 DOM node; 0 font bytes.
+- Fonts in Chromium (Playwright build): the three faces load (`document.fonts.load` -> `loaded`), Hebrew + Latin +
+  Cyrillic + the shekel sign render in all three weights.
+
+Not verified
+- The WOFF2 files on Safari, Firefox and old TV engines (they use the untransformed glyf / loca form the format
+  allows; only current Chromium was tried). Gate G-g (old Chromium build) was not run - it belongs to U2 / U3.
+- Start-up on a quiet machine (see above); nothing on a real TV.
+- The Kodi outputs are generated but not loaded by any window (K1).
+- The "before" link list was captured from the working tree of branch `v10` at the time (9.4.9 plus the debug-flag
+  timing code of phases 0-2), not from a checkout of the 9.4.9 tag; one row still shows "checking" in some shots.
