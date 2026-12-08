@@ -365,7 +365,7 @@
         "For a series also write season and episode (S02E05)."
       ],
       "limits": [
-        "Dailymotion stays hidden until a Player ID is entered on the accounts screen."
+        "Dailymotion videos do not play here without a Player ID, which only business customers of Dailymotion can get. An ordinary account cannot create one."
       ],
       "trouble": [
         [
@@ -1468,7 +1468,7 @@
         ],
         [
           "Dailymotion",
-          "A Player ID from your own studio."
+          "Optional: only for those who already have a Player ID from the business product Dailymotion Edge."
         ]
       ],
       "tips": [
