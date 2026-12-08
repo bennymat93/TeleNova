@@ -104,7 +104,7 @@
     const url = s && typeof s.url === 'string' && /^https:\/\//i.test(s.url) ? s.url : '';
     const seeds = /👤\s*(\d+)/.exec(title);
     const hash = s && /^[a-fA-F0-9]{40}$/.test(String(s.infoHash || '')) ? String(s.infoHash).toLowerCase() : '';
-    const row = {label: String(file).trim(), quality: quality(all), lang: langs(all).join(','), size: sizeBytes(title) || Number(hint.videoSize) || 0,
+    const row = {label: String(file).trim(), atext: all, quality: quality(all), lang: langs(all).join(','), size: sizeBytes(title) || Number(hint.videoSize) || 0,
       seeds: seeds ? +seeds[1] : 0, seedsKnown: !!seeds, status: url ? status : (status === 'direct' ? 'external' : status), url,
       ext: !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
       notWeb: !!hint.notWebReady};
@@ -159,7 +159,7 @@
     const hard = /hevc|h265|x265|av1/i.test(tg.codec || '') || /ac3|dts|truehd|eac3/i.test(tg.audio || '') || /\.(mkv|avi|ts)$/i.test(r.label || '');
     const plays = v ? (v.play === 'no' ? (v.web === false ? 0 : 8) : 20) : hard ? 10 : 16;
     const sn = p && p.sniff;
-    const lang = (langPref && String(r.lang || '').split(',').includes(langPref)) || (sn && sn.he) ? 15 : 5;
+    const lang = (langPref && String(r.lang || '').split(',').includes(langPref)) || (sn && sn.he) || (r.alang && r.alang.how !== 'guess' && audioFirst(r) < 9) ? 15 : 5;
     const q = r.quality || 0, pic = q >= 2160 ? (p && p.ok === true && !(v && v.play === 'no') ? 10 : 8) : q >= 1080 ? 9 : q >= 720 ? 7 : q >= 480 ? 4 : q ? 2 : 5;
     let pct = works + speed + plays + lang + pic;
     if (untested) { pct = Math.min(pct, 60); flags.push('untested'); }
@@ -184,6 +184,24 @@
   // 6.7.2: a link known to play (it passed the check before playing) first
   // (a tested link is already ordered by safeOf / probeRank below, against the line's speed)
   const verRank = (r) => (r.verified && !(r.probe && r.probe.ok === false) ? 0 : 1);
+  // ------------------------------------------------------------ the language of the sound of a row
+  // -> {codes, how}: 'file' = the tracks in the file's own header, 'name' = the release name says so, 'guess' = the
+  // title's original language, '' = unknown. English, Hebrew, Russian come first (owner, 08/12)
+  const AUDIO_FIRST = ['en', 'he', 'ru'];
+  const audioPos = (c) => { const i = AUDIO_FIRST.indexOf(c); return i < 0 ? 9 : i; };
+  function audioOf(r, original) {
+    const M = G.TNMatcher, sn = r.probe && r.probe.sniff, tg = r.tg || {};
+    let codes = (sn && sn.alang) || [], how = codes.length ? 'file' : '';
+    if (!how && M && M.audioNames) {
+      codes = M.audioNames([r.atext || '', r.full || r.label || '', tg.file || '', tg.caption || ''].join('\n'));
+      if (codes.length) how = 'name';
+    }
+    if (!how && original) { codes = [original]; how = 'guess'; }
+    return {codes: codes.slice().sort((a, b) => audioPos(a) - audioPos(b)), how};
+  }
+  // 0 = English / Hebrew / Russian (or several languages), 1 = not known, 2 = known to be only another language
+  const audioTier = (r) => { const a = r.alang; return !a || !a.codes.length ? 1 : a.codes.some((c) => c === 'multi' || audioPos(c) < 9) ? 0 : a.how === 'guess' ? 1 : 2; };
+  const audioFirst = (r) => (r.alang && r.alang.codes.length ? Math.min.apply(null, r.alang.codes.map(audioPos)) : 9);
   // 6.1.3: one list over every source: what will play smoothly now first, then the number, then the old order
   function bestRows(rows, langPref, net, runtime) {
     if (net != null) netBps = net;
@@ -195,8 +213,8 @@
     // heavy one (4K remux) that would stall; 0 = fits with 1.5x, 1 = fits barely, 2 = does not fit
     const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0;
     const fitOf = (r) => { if (!line || r.status === 'external' || r.status === 'torrent') return r.status === 'external' || r.status === 'torrent' ? 3 : 0; if (!(Number(r.size) > 0)) return 1; const k = line / needMbit(r, runtimeSec); return k >= HEADROOM ? 0 : k >= 1 ? 1 : 2; };
-    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
-      srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
+    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || audioTier(a) - audioTier(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
+      audioFirst(a) - audioFirst(b) || srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
   const kindOf = (r) => r.group || 'other';
@@ -1080,7 +1098,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1100,7 +1118,7 @@
       src_rec: 'דירוג המלצה לפי הבדיקות', src_rec_top: 'מומלץ מאוד', src_rec_good: 'מומלץ', src_rec_fair: 'סביר', src_rec_low: 'פחות מומלץ',
       src_untest: 'אי אפשר לבדוק מהדפדפן', src_speed: '%s מגה-ביט', src_nocodec: 'קידוד שהדפדפן לא מנגן', src_hesub: 'כתוביות עברית בפנים (כנראה)',
       src_dup: '+%s עותקים', src_hidden: '%s קישורים הוסתרו לפי ההגדרות.', src_show_all: 'הצג הכול', src_need_rd: 'קישור טורנט מתנגן דרך Real-Debrid. התחברו כאן:',
-      src_filters: 'סינון וסדר', src_minq: 'איכות מינימלית', src_any: 'הכול', src_hidecam: 'הסתר צילומי קולנוע (CAM)', src_lang: 'שפה מועדפת',
+      src_filters: 'סינון וסדר', src_minq: 'איכות מינימלית', src_any: 'הכול', src_hidecam: 'הסתר צילומי קולנוע (CAM)', src_al_multi: 'כמה שפות', src_al_none: 'שפה לא ידועה', src_al_file: 'שפת הסאונד - נקראה מהקובץ עצמו', src_al_name: 'שפת הסאונד - לפי שם הקובץ', src_al_guess: 'משוער: שפת המקור של הכותר', src_al_sub: 'כתוביות %s', src_lang: 'שפה מועדפת',
       src_lang_only: 'הצג רק את השפה המועדפת (כשהיא ידועה)', src_tgfirst: 'טלגרם ראשון ברשימה', src_auto: 'נגן אוטומטית את הקישור הטוב ביותר',
       src_next_try: 'הקישור לא עבד, מנסה את הבא...', src_notmdb: 'בלי מפתח TMDb החיפוש מוגבל (אין מזהה IMDb).',
       src_dur: 'משך %s', src_stop: 'עצור', src_subs: 'הגדרות כתוביות', src_rd_ready: 'הקישור מוכן. מנגן...',
@@ -1136,7 +1154,7 @@
       src_rec: 'Recommendation from the checks', src_rec_top: 'Highly recommended', src_rec_good: 'Recommended', src_rec_fair: 'Fair', src_rec_low: 'Less recommended',
       src_untest: 'Cannot be tested from a browser', src_speed: '%s Mbit', src_nocodec: 'A codec this browser does not play', src_hesub: 'Hebrew subtitles inside (probably)',
       src_dup: '+%s copies', src_hidden: '%s links are hidden by the settings.', src_show_all: 'Show all', src_need_rd: 'A torrent link plays through Real-Debrid. Sign in here:',
-      src_filters: 'Filter and order', src_minq: 'Minimum quality', src_any: 'Any', src_hidecam: 'Hide cinema recordings (CAM)', src_lang: 'Preferred language',
+      src_filters: 'Filter and order', src_minq: 'Minimum quality', src_any: 'Any', src_hidecam: 'Hide cinema recordings (CAM)', src_al_multi: 'Several languages', src_al_none: 'Language unknown', src_al_file: 'Sound language - read from the file itself', src_al_name: 'Sound language - by the file name', src_al_guess: 'A guess: the original language of the title', src_al_sub: '%s subtitles', src_lang: 'Preferred language',
       src_lang_only: 'Show only the preferred language (when it is known)', src_tgfirst: 'Telegram first in the list', src_auto: 'Play the best link automatically',
       src_next_try: 'That link did not work, trying the next one...', src_notmdb: 'Without a TMDb key the search is limited (no IMDb id).',
       src_dur: 'Length %s', src_stop: 'Stop', src_subs: 'Subtitle settings', src_rd_ready: 'The link is ready. Playing...',
@@ -1172,7 +1190,7 @@
       src_rec: 'Рейтинг по результатам проверок', src_rec_top: 'Очень рекомендуем', src_rec_good: 'Рекомендуем', src_rec_fair: 'Нормально', src_rec_low: 'Менее рекомендуем',
       src_untest: 'Из браузера проверить нельзя', src_speed: '%s Мбит', src_nocodec: 'Кодек, который браузер не играет', src_hesub: 'Внутри субтитры на иврите (вероятно)',
       src_dup: '+%s копий', src_hidden: 'Скрыто настройками: %s ссылок.', src_show_all: 'Показать все', src_need_rd: 'Торрент-ссылка играет через Real-Debrid. Войдите здесь:',
-      src_filters: 'Фильтр и порядок', src_minq: 'Минимальное качество', src_any: 'Любое', src_hidecam: 'Скрыть экранные копии (CAM)', src_lang: 'Предпочитаемый язык',
+      src_filters: 'Фильтр и порядок', src_minq: 'Минимальное качество', src_any: 'Любое', src_hidecam: 'Скрыть экранные копии (CAM)', src_al_multi: 'Несколько языков', src_al_none: 'Язык неизвестен', src_al_file: 'Язык звука - прочитан из файла', src_al_name: 'Язык звука - по имени файла', src_al_guess: 'Предположение: язык оригинала', src_al_sub: 'Субтитры: %s', src_lang: 'Предпочитаемый язык',
       src_lang_only: 'Показывать только предпочитаемый язык (когда он известен)', src_tgfirst: 'Telegram первым в списке', src_auto: 'Автоматически включать лучшую ссылку',
       src_next_try: 'Ссылка не сработала, пробуем следующую...', src_notmdb: 'Без ключа TMDb поиск ограничен (нет IMDb id).',
       src_dur: 'Длительность %s', src_stop: 'Стоп', src_subs: 'Настройки субтитров', src_rd_ready: 'Ссылка готова. Запускаем...',
@@ -1261,8 +1279,11 @@
         q.plot = q.plot || d.overview || '';
         q.runtime = q.runtime || d.runtime || (d.episode_run_time || [])[0] || 0;
         q.show = q.type === 'tv' ? d : null;
+        q.olang = q.olang || d.original_language || '';
       } catch (e) { /* the title stays as given */ }
     }
+    // the original language (only a hint for the sound of a link that says nothing): asked beside the search
+    if (q.id && !q.olang && TN.hasTmdbKey()) Promise.resolve().then(() => TN.tmdb(`/${q.type}/${q.id}`)).then((d) => { q.olang = (d && d.original_language) || ''; }).catch(() => {});
     if (!q.imdb && q.title && typeof fetch === 'function') q.imdb = (await cinemetaImdb(q).catch(() => '')) || '';
     if (q.type === 'tv') {
       const a = asianOf(q.show);
@@ -1481,6 +1502,7 @@
     // recommendation number). The same release found in two sources stays in the earlier one.
     for (const g of use) {
       const raw = out.groups[g], kept = keepGood(raw);
+      kept.forEach((r) => { r.alang = audioOf(r, out.req && out.req.olang); });
       all = all.concat(bestRows(kept, f.lang));
     }
     const d = dedup(all);
@@ -1681,7 +1703,7 @@
         try { reader.cancel(); } catch (e) { /* done */ }
       } else buf = new Uint8Array(await r.arrayBuffer());
       const sec = Math.max(0.05, (Date.now() - t0) / 1000);
-      const sn = sniff(buf);
+      const sn = sniff(buf); if (G.TNMatcher && G.TNMatcher.mkvAudio) try { sn.alang = G.TNMatcher.mkvAudio(new Uint8Array(buf)); } catch (e) { /* the name decides */ }
       return {ok: true, mbit: Math.round(buf.length * 8 / sec / 1e5) / 10, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
     } catch (e) {
       if (signal && signal.aborted) throw e;
@@ -1699,7 +1721,7 @@
       try {
         // 6.7.5: the test hears the sheet's signal (a link that starts to play ends the tests still on their way)
         const p = await tp.probe(tgRef(r.tg), {signal});
-        const sn = sniff(p.head);
+        const sn = sniff(p.head); if (G.TNMatcher && G.TNMatcher.mkvAudio) try { sn.alang = G.TNMatcher.mkvAudio(new Uint8Array(p.head)); } catch (e) { /* the name decides */ }
         return {ok: true, mbit: p.mbit, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
       } catch (e) {
         // 7.0.2 (harmony 6): a flood, no connection, another tab, no login, a login running or a gone message is not the
@@ -1817,6 +1839,21 @@
   const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder', pref: 'src_why_pref', cap: 'src_why_cap', private: 'src_why_private'};
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
+  // the sound language in words ("English", "Hebrew" ... in the language of the app); ~ = the title's original language,
+  // not stated by the link itself. Subtitle marks of the name keep a badge of their own
+  function langWord(c) {
+    if (c === 'multi') return t('src_al_multi');
+    try { return new Intl.DisplayNames([TN.lang()], {type: 'language'}).of(c) || c.toUpperCase(); } catch (e) { return c.toUpperCase(); }
+  }
+  function audioBadge(r) {
+    const a = r.alang || audioOf(r, ''), names = a.codes.slice(0, 4).map(langWord).join(' + ') + (a.codes.length > 4 ? ' +' + (a.codes.length - 4) : '');
+    const tip = t(a.how === 'file' ? 'src_al_file' : a.how === 'name' ? 'src_al_name' : a.how === 'guess' ? 'src_al_guess' : 'src_al_none');
+    const main = `<span class="src_bd lang" dir="auto" title="${esc(tip)}">🔊 ${esc(names ? (a.how === 'guess' ? '~' : '') + names : t('src_al_none'))}</span>`;
+    const subs = String(r.lang || '').split(',').filter((l) => /_sub$/.test(l)).map((l) => bd(t('src_al_sub', langWord(l.slice(0, 2))), 'lang')).join('');
+    // "he" with no word on sound or subtitles: kept as it was, not claimed as sound
+    const he = !subs && !a.codes.includes('he') && String(r.lang || '').split(',').includes('he') ? bd('HE', 'lang') : '';
+    return main + subs + he;
+  }
   function rowHtml(r) {
     const tg = tags(r.label), q = r.quality;
     const p = r.probe;
@@ -1827,7 +1864,7 @@
       q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
       bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), bd(tg.hdr),
       bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), bd(tg.src, tg.cam ? 'warn' : ''),
-      String(r.lang || '').split(',').filter(Boolean).map((l) => bd(l.toUpperCase(), 'lang')).join(''),
+      audioBadge(r),
       bd(sizeText(r.size)), r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
       r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
       rc.safe ? bd(t('src_smooth'), 'good') : '',
