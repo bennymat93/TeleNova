@@ -39,6 +39,18 @@ STEPS = [
 ]
 
 
+# changes of the plan made after it was approved (newest first): when, what
+CHANGES = [
+    ('08/12 17:00', 'חלק עליון קומפקטי במסך הבית בטלפון, ושמות קבצים מוצגים ככותר נקי. באתר: 9.4.13.'),
+    ('08/12 17:00', 'P3: התקבל זמן פתיחה של כ-580 אלפיות שנייה במקום יעד 560 (מדידה מדומה; ההפרש נובע מהמחשב הבודק).'),
+    ('08/12 17:00', 'הסוכנים נעצרו ב-12:05 בגלל המכסה וחודשו מאותה נקודה. העבודה שנשמרה על הדיסק לא אבדה.'),
+    ('08/12 12:00', 'נוסף: שפת הסאונד ליד כל קישור, עדיפות לאנגלית, עברית ורוסית. באתר: 9.4.12. ב-Kodi מוכן, טרם שוחרר.'),
+    ('08/12 11:45', 'נוסף: מוני ערוצים / קבוצות / בוטים עם רשימות וכפתור לטלגרם. באתר: 9.4.11.'),
+    ('08/12 11:00', 'נוסף: סייר המקורות (שלב חדש), ומחקר על מקורות נוספים שאפשר לשפר אוטומטית.'),
+    ('08/12 10:40', 'עבודה במסלולים מקבילים: Kodi, אנדרואיד, iOS, גרפיקה, כלי בדיקות.'),
+]
+
+
 def run(args):
     try:
         return subprocess.check_output(args, cwd=ROOT, stderr=subprocess.DEVNULL).decode('utf-8', 'replace')
@@ -66,6 +78,11 @@ def running_labels(journal):
     out = {}
     for k, (l, aid) in started.items():
         if k in done or not l:
+            continue
+        try:                      # an agent silent for 25 min was cut off (quota / restart), not running
+            if time.time() - os.path.getmtime(os.path.join(d, 'agent-%s.jsonl' % aid)) > 1500:
+                continue
+        except OSError:
             continue
         try:
             t0 = os.path.getmtime(os.path.join(d, 'agent-%s.meta.json' % aid))
@@ -111,10 +128,10 @@ def build(journal):
         work = 'אין שלב פעיל כרגע (ממתין לחידוש מכסה או לשלב הבא)'
     else:
         work = 'סוכנים פעילים: %s' % ', '.join(sorted(run_set))
-    page = u'''<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta http-equiv="refresh" content="30">
+    page = u'''<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="30">
 <title>BN Stream V10 - מצב</title><style>
 body{background:#0B0F19;color:#F3F0E7;font:16px/1.45 Rubik,Segoe UI,Arial,sans-serif;margin:0;padding:24px;max-width:980px;margin:auto}
-h1{font-size:22px;margin:0 0 4px}.sub{color:#a9a595;font-size:14px;margin-bottom:14px}
+h2{font-size:18px;margin:26px 0 0}h1{font-size:22px;margin:0 0 4px}.sub{color:#a9a595;font-size:14px;margin-bottom:14px}
 .bar{height:6px;background:#1b2233}.bar i{display:block;height:6px;background:#EDB345;width:%d%%}
 table{border-collapse:collapse;width:100%%;margin-top:16px}td{padding:10px 8px;border-bottom:1px solid #1b2233;vertical-align:top}
 .id{color:#a9a595;white-space:nowrap;width:70px}.x{color:#a9a595;font-size:14px}.s,.t{white-space:nowrap}
@@ -122,7 +139,8 @@ table{border-collapse:collapse;width:100%%;margin-top:16px}td{padding:10px 8px;b
 </style><h1>BN Stream V10 - מצב העבודה</h1>
 <div class="sub">עודכן %s · commit אחרון %s · %s<br>בוצעו %d מתוך %d שלבים (%d%%) · נותרו בערך %.1f שעות עבודה נטו
 · %d שלבים רצים במקביל (בפועל תלוי במכסה; האחוזים בשלב פעיל הם הערכה לפי הזמן שעבר) · הדף מתרענן לבד כל 30 שניות</div><div class="bar"><i></i></div>
-<table>%s</table></html>''' % (pct, time.strftime('%d/%m %H:%M:%S'), last, work, ndone, len(STEPS), pct, left, len(run_set), ''.join(rows))
+<table>%s</table><h2>שינויים בתוכנית</h2><table>%s</table></html>''' % (pct, time.strftime('%d/%m %H:%M:%S'), last, work, ndone, len(STEPS), pct, left, len(run_set), ''.join(rows),
+       ''.join('<tr><td class="id">%s</td><td>%s</td></tr>' % (a, html.escape(b)) for a, b in CHANGES))
     tmp = OUT + '.tmp'
     with io.open(tmp, 'w', encoding='utf-8') as f:
         f.write(page)

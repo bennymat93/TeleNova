@@ -1,0 +1,242 @@
+[
+ {
+  "severity": "blocker",
+  "where": "web/scout.js setOn/share + web/websync.js units() + web/twins.js TWINS; scout.py set_on (two devices at once)",
+  "problem": "There is no single switch per account. A web cfg key without a row in TWINS is synced only in the 'web' section, between browsers. 'tg_scout' and 'tg_scout_doc' have no row. Failing input: the owner turns the scout on in Kodi, then in a browser. Each device sees only its own id in its own setting, so both run. That gives 4 joins a day, 12 a week, 4 bots a day, and neither sees the other's FLOOD stop. Adding a plain twin row does not fix it: codec 's' cuts or drops text over 4096 characters. At roughly 250 characters per entry, about 15 entries cut the JSON, _parse_doc returns {} and all shared brakes and 'never' marks are lost. The lease does not help either. share() ignores lease-only changes and absorb() runs only at setOn, so after 30 quiet minutes the document holds an expired lease. Device B then starts after 240 s while device A, offline from sync, still runs.",
+  "fix": "Before wiring, add twin rows for both keys with a codec that carries the whole document (or a keyed syncdoc list), and test browser to Kodi. Re-read and merge the shared document on every tick, not only at setOn. Publish lease renewals. Refuse to join or write to a bot unless a sync round succeeded within the last few minutes with this device still the holder."
+ },
+ {
+  "severity": "major",
+  "where": "scoutspec.json pace; web/scout.js act.resolve / same(); scout.py do_resolve / _same",
+  "problem": "There is no daily limit on contacts.ResolveUsername, which Telegram limits far more tightly than 30 an hour (commonly reported at about 200 a day, with waits of many hours). Every resolve, sample, probe, join, hush and bot step sends one, day and night. Failing input: a joined video channel whose last 80 messages contain 60 or more @mentions of people or dead names. Each find adds 60 candidates, and each costs one resolve. Run on the fake client with a one-minute tick, this made 240 ResolveUsername calls in the first 24 hours. The resulting flood is account-wide: the owner can no longer open sources or bots by name, and on the web noteFlood also blocks his own searches for up to an hour at a time.",
+  "fix": "Add a separate persisted budget for username resolves, for example 40 a day, and stop at night. Resolve a name once, store id and access_hash, and use that peer for sample and probe. Re-check the name only just before a join. Require two references, or a t.me link or forward, before spending a resolve on a bare @mention."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js once() 'loud' and perform() 'hush' branch; scout.py _once / _perform",
+  "problem": "A failed mute is retried forever and blocks everything else. Failing input: JoinChannel succeeds, the mute times out, and the channel then changes its @name (or bans the account). hush goes through same(), which throws 'gone'. The only effect is nextAt + 900, and 'loud' comes before every core action. Run on the fake client: 2841 ResolveUsername calls in 30 days, no find, no trial verdict, no leave, and the channel stayed joined and unmuted.",
+  "fix": "Mute using the entity from the chat list (ds[id]) rather than the @name. Count attempts, back off, and give up after a few. Do not let a pending hush block leaves."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js readDialogs 'full' test and act.leave; scout.py _dialogs / do_leave",
+  "problem": "The 'half the list is missing, so the answer is bad' guard never recovers, because J.known is not updated when it triggers. Failing input: the owner cleans up and leaves 60 of 63 chats. From then on every read counts as bad, so leave always fails with 'net'. Run on the fake client: undo returned 'later', LeaveChannel was never sent, and over the following week 677 full chat-list reads were made while the account stayed in the channel. What the owner left by hand is never recorded either. An account with 3000 or more chats hits the same endless loop.",
+  "fix": "Accept the new list when two reads some minutes apart agree. Allow a leave when the target id itself is in the list, even if the list is not 'full'. Give 'leaving' and 'due' retries a growing back-off."
+ },
+ {
+  "severity": "major",
+  "where": "web/scoutcore.js refuse() / probation() + scout.js act.leave (DeleteHistory); scout.py do_leave",
+  "problem": "The scout can delete a bot chat the owner now uses himself. Ownership is checked only before the first probe. Failing input 1: the scout probes @filmreqbot, which demands a channel, so it goes to 'waiting'. The owner finds the bot in Telegram and uses it for weeks. After 30 days bot_needs_timeout leads to 'leaving' and DeleteHistory removes his whole chat. Failing input 2: an adopted bot that he uses only in the Telegram app gets no 'shown' or 'played' evidence, so after 21 days and 10 app searches its history is deleted.",
+  "fix": "Store the ids of the messages the scout sent. Before deleting, read the outgoing messages. If any is not the scout's, set the state to 'mine' and delete nothing, or delete only the scout's own message range."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js act.join + readDialogs ('trying'); scout.py do_join / _dialogs",
+  "problem": "A channel the owner joined himself can be claimed by the scout and later left. 'trying' stays set after a network failure, and any later membership is credited to the scout. The join branch has no age limit on it at all. Failing input: JoinChannel times out and never reaches Telegram. The owner presses 'Open in Telegram' on that row and joins. The next pass marks it j=1 (reproduced on the fake client). It is then muted and archived, and after the trial the scout leaves the owner's channel. The same happens when the owner leaves a scout-joined chat and rejoins it between two 6-hourly list reads.",
+  "fix": "Compare Channel.date (when the account joined) with 'trying' and joinedAt. Claim the chat only if it falls within about a minute of the attempt, otherwise set 'mine'. Make the same check before every automatic leave."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js call()",
+  "problem": "A request can still go out after the switch is turned off or a film starts. The check runs before TG.line queues the function, not when it runs, and the 30 s timeout does not remove it from the queue. Failing input: two background requests hold both slots and the scout's JoinChannel is queued. The owner turns the scout off, a slot frees, and the join is sent. Reproduced with a held queue: after off plus the timeout, the queued request (a getEntity there) was still sent. For a join, the journal still says 'approved', and nothing reconciles it while off. After 24 hours it becomes 'mine', so it is never muted and cannot be undone from the screen.",
+  "fix": "Repeat the isOn / playing / timed-out check inside the function given to TG.line, immediately before the real request, and throw 'stop' there."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js act.find and J.pool; scout.py do_find / _look (titles sent to bots)",
+  "problem": "Private content can be sent to strangers' bots. The 100-member minimum applies only to groups; every broadcast channel is read whatever its size and even without a public name. Failing input: the owner's private 3-member family channel with files such as 'Dana Birthday Party 2024.mp4'. It has at least 3 videos, so up to 5 parsed names enter J.pool, and botprobe then sends 'Dana Birthday Party' to unknown bots from his account. The names are also used as search probes.",
+  "fix": "Fill the pool only from channels with a public username and a minimum member count. Better, accept only titles that match a known TMDB film or series. Never read private or creator-owned channels."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js make.save / load(true) with web/app.js put()",
+  "problem": "On the web, 'written down before anything else can fail' is not guaranteed. TN.put swallows a full-storage error and returns nothing, while Kodi's save() correctly raises 'stop'. Failing input: localStorage is full, and the scout joins a channel or receives FLOOD_WAIT. The journal is not saved to disk, so after a page reload the old one returns: no stopUntil, no nextJoinAt, no joinedAt, and an old hourly count. The scout resumes inside Telegram's wait and can join again the same day. The joined channel becomes 'mine' and cannot be undone.",
+  "fix": "After put, read the raw localStorage value back and compare a revision number. If it differs, throw fail('stop') before any join, send or leave. On start, also merge the brakes from tg_scout_doc."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js classify(), scout.py classify()",
+  "problem": "The strongest account warnings are not treated as stops. Failing input 1: on the web, FROZEN_METHOD_INVALID (the account is frozen) is classified as 'net' (confirmed), so the scout keeps sending joins and other steps every 15 minutes, 3 tries per candidate. Failing input 2: PEER_FLOOD (Telegram's spam restriction) becomes 'flood' with 0 seconds, so the scout messages strangers' bots again after 6 hours. AUTH_KEY_DUPLICATED and USER_DEACTIVATED also count as 'net'.",
+  "fix": "Add a 'danger' class for PEER_FLOOD, FROZEN_*, USER_DEACTIVATED*, AUTH_KEY_* and SESSION_REVOKED. It should turn the switch off, record the reason, show it to the owner, and resume only when he turns it on again. Any unknown RPC error on join or send should stop that action for the day."
+ },
+ {
+  "severity": "minor",
+  "where": "scout.py _once (busy=False), _call",
+  "problem": "On Kodi the scout ignores flood waits the app already received. Failing input: the owner's search gets FLOOD_WAIT 300 and tgclient sets _search_gate. A minute later the scout's probe sends global searches on the same method inside that wait. Waits the scout receives do not set _search_gate either, so the owner's next search runs into them. The web version shares this through TG.line.",
+  "fix": "Treat tg._search_gate and tg._gate in the future as busy, check them in _call, and set _search_gate when the scout gets a flood on a search."
+ },
+ {
+  "severity": "minor",
+  "where": "web/scout.js owner(), once(); scout.py owner(), _once(); scoutcore flood()",
+  "problem": "After CHANNELS_TOO_MUCH the scout cannot leave anything for 30 days. Failing input: the account reaches its channel limit and the owner presses 'Leave and never again' on scout-joined channels to make room. stopUntil is in the future, so each press returns 'later' and no leave is sent, although leaving is exactly what is needed.",
+  "fix": "Let too_many block only joins. Allow owner-pressed and trial leaves; only a real FLOOD stop should delay them."
+ },
+ {
+  "severity": "minor",
+  "where": "web/scout.js act.leave, owner(); scout.py do_leave",
+  "problem": "Each leave reads the whole chat list again and is budgeted as 1 request (4 for a retried undo). The owner's undo checks no budget at all. Failing input: an account with 420 chats plus many bots, and the owner undoes 10 channels in a row. That is 50 or more GetDialogs pages plus 10 leaves within seconds, which can trigger FLOOD_WAIT on GetDialogs for the whole app.",
+  "fix": "Reuse a chat list younger than a few minutes, or check the one chat with GetParticipant. Space undo leaves a few seconds apart and charge the real page count up front."
+ },
+ {
+  "severity": "minor",
+  "where": "web/scout.js owner() / perform() with two tabs",
+  "problem": "A press in a second tab can be lost. Failing input: tab A is in the middle of a 40-second bot probe. In tab B the owner presses 'Never join' on an approved channel, and B writes the journal. When A finishes it saves its older in-memory copy over it. The 'never' mark is gone and the channel is joined later.",
+  "fix": "Keep owner decisions in a separate small store that each tick and each join re-reads, or run owner() and once() under one Web Lock with a fresh load."
+ },
+ {
+  "severity": "minor",
+  "where": "web/scoutcore.js upkeep() (and scoutcore.py)",
+  "problem": "The promise 'at most two rounds ever' per bot does not hold. When a refused bot's entry expires (bot_dead after 30 days, probe_fail after 45), the whole record is deleted, including 'bt'. Failing input: a dead bot linked in a joined channel gets /start and test titles again roughly every month, indefinitely.",
+  "fix": "Keep a small permanent record {name, bt} for every bot that was ever written to, and check it before a probe."
+ },
+ {
+  "severity": "major",
+  "where": "src/plugin.video.telescope/resources/lib/scout.py slim() (field f) vs web/scout.js slimMsg",
+  "problem": "The two IO halves feed the core different inputs. Web toCand() returns null for a photo. Kodi _to_cand() returns a row whenever Telethon's msg.file is set, which includes photos and link-preview photos (Telethon behaviour is from knowledge of the library; its source was not available here). So on Kodi a photo ad has f=1 and is exempt from the link and ad-link rules. Input: 60 messages, half films, half photo posts 'Earn now https://a.co https://b.co'. Run through the core: f=0 (web) gives ad_farm, adPct 50; f=1 (Kodi) is approved, score 88, adPct 0, linkPct 0. The 86 shared vectors agree in both twins but cannot catch this, because they start after slim().",
+  "fix": "In Kodi slim() set f only for a real document (not a photo or web preview). Add a photo-ad message to both fake-client tests."
+ },
+ {
+  "severity": "major",
+  "where": "src/shared/scoutspec.json hard.chat ad_farm / link_only; measure() in both cores",
+  "problem": "A channel that is 75% ads is approved. A text post counts as an ad only with 2 or more links or a listed word, and link_only is switched off once videoPct is 20 or more. Input: 60 messages, 45 of them 'Earn 500$ a day, join now t.me/fastcash7' (one link each) and 15 real films, hits 2 of 3. Result: linkPct 75, adPct 0, score 79, approved (threshold 70).",
+  "fix": "Refuse on linkPct alone above about 40, or count a non-file post with one link as an ad when it has no film title. Add this vector."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js slimMsg (tx = m.message only); scout.py slim()",
+  "problem": "Links hidden behind text or in inline buttons never reach the measure, although urlsOf() / _urls() already read them for discovery. This is a common form of Telegram ad. Input: 45 posts 'Earn 500$ a day, click here now' with a text_link entity or URL button, plus 15 films. Result: linkPct 0, adPct 0, score 79, approved.",
+  "fix": "Pass the number of URLs from text, entities and buttons in the slim row (for example nl) and let measure() use it in both twins."
+ },
+ {
+  "severity": "major",
+  "where": "measure() ad count (only when !v) in scoutcore.js and scoutcore.py; same for bots",
+  "problem": "A message that carries a video is never counted as an ad, whatever its caption says. Input: 60 films, each captioned '1xbet casino promo code WIN500 https://a.co https://b.co t.me/x'. Result: adPct 0, score 90, approved, the same score as a clean channel. Bot answers use the same measure.",
+  "fix": "Count ad words in video captions as a separate measure (adCapPct) with its own hard limit, for example 50, so one sponsor line does not kill a good source."
+ },
+ {
+  "severity": "major",
+  "where": "src/shared/scoutspec.json rx.adult; hard adult rules",
+  "problem": "The adult list misses ordinary explicit words, including the basic Hebrew and Russian ones (סקס, секс, milf, blowjob, threesome). Input 1: channel title 'Секс видео / סקס' passes the info stage. Input 2: 45 films plus 15 files named 'Horny.Milf.Threesome.Blowjob.N.1080p.mp4' gives adultPct 0, score 90, approved. The account then joins a channel that is 25% porn.",
+  "fix": "Extend the list in he / en / ru with spellings that do not hit normal titles (for example 'Sex Education'). Add vectors for both directions."
+ },
+ {
+  "severity": "major",
+  "where": "src/shared/scoutspec.json rx.adult, the '18+' alternative",
+  "problem": "'18+' is the standard Russian age rating, not a sign of porn, so ordinary Russian film channels are refused as adult for 365 days. Input 1: title 'Кино', about 'Фильмы и сериалы. 18+' is rejected at the info stage. Input 2: 60 normal films where 1 in 10 captions says 'Возраст: 18+' gives adultPct 10, rejected as adult.",
+  "fix": "Remove '18+' from the single-hit list, or count it only together with another adult word. 'xxx' has the same problem with the film 'xXx'."
+ },
+ {
+  "severity": "major",
+  "where": "langFit() / _lang_fit(); hard wrong_language (langPct below 35)",
+  "problem": "Untagged Latin-script text counts as a full match when 'en' is in the languages, and as half (50, above the limit of 35) when it is not, so foreign dubs pass. Inputs, 60 films each: caption 'Türkçe dublaj izle', langs he+en, score 90; 'Película completa en español, doblada', he+en, score 90; 'Latino' files, langs he only, score 84; files named '.Hindi.Dubbed.', he+en, score 90. All approved. The parser returned no language tag in any of them.",
+  "fix": "Add an rx for foreign-dub markers (latino, castellano, español, dublado, türkçe, dublaj, hindi, tamil, telugu, truefrench and similar). A hit gives fit 0 unless a wanted language is also tagged."
+ },
+ {
+  "severity": "major",
+  "where": "hard.bot and the botprobe step; fits() in web/scout.js and scout.py",
+  "problem": "A fake bot passes by echoing the request. fits() compares only the file name or caption with the title asked, and nothing checks that the answers are different files. Input: a bot that answers every request with the same 50 MB document (duration 0), named or captioned with the query. Three requests give hitPct 100, plausPct 100, score 98, approved and adopted.",
+  "fix": "Put the document id in the slim rows and count a hit only for a distinct document. Also ask one made-up title as a control: a bot that 'finds' it is refused."
+ },
+ {
+  "severity": "major",
+  "where": "src/shared/scoutspec.json measure.minDurS 600, minBytes 40 MB; plausible()",
+  "problem": "Children's series and other short episodes are refused as fake files for 120 days. Input: 60 episodes 'Peppa.Pig.S01E01.1080p.mkv', Hebrew caption 'פפה פיג עונה 1 פרק 1', 60 MB, 300 s (about 1600 kbps, normal). Result: plausPct 0, rejected as fake_files.",
+  "fix": "When the parser found a season and episode, allow a shorter duration (about 120 s) and smaller size, and keep the bitrate check. This needs an episode flag in the slim row."
+ },
+ {
+  "severity": "major",
+  "where": "probe action (pool / history titles) with hard probe_fail hitPct below 34",
+  "problem": "A good small or specialised source fails by design. It must contain 2 of 3 titles (1 of 3 is 33, below 34) taken from recently watched titles and the newest files of the channels scanned last. Input: a clean Hebrew channel with 60 classic Israeli films, asked for two recently watched Hollywood films and one new release: hits 0, rejected as probe_fail for 45 days. It also works against the duplicate rule, which prefers sources holding what the account lacks.",
+  "fix": "Make hitPct a score part with a neutral 'unknown' value for channels instead of a hard rule, or ask titles that match the candidate's own language and kind. Accept 1 of 3 (v: 33)."
+ },
+ {
+  "severity": "minor",
+  "where": "measure() 'titles' (computed, used by no rule); sample.minDup 3",
+  "problem": "Variety is never judged. A channel reposting the same two films 30 times each has 2 titles, so dupChecked is below minDup, the duplicate rule is skipped and dupPct gets its 'unknown' points. Input: 60 posts alternating Avatar and Gladiator, both among the 3 titles asked. Result: score 84, approved.",
+  "fix": "Add a hard rule on distinct content. Count distinct title plus episode, so a channel with one long series still passes."
+ },
+ {
+  "severity": "minor",
+  "where": "langFit(): any tag outside the list returns 0, with langs = he only",
+  "problem": "For a Hebrew-only viewer a file tagged English is a complete mismatch, while an untagged Latin-script file counts half. Input: 60 films 'Avatar.2009.1080p.BluRay.English.x264.mkv', langs he. Result: langPct 0, refused as wrong_language for 180 days, while the Spanish 'Latino' files above pass with langPct 50.",
+  "fix": "Treat an 'en' tag as neutral (1) when English is not in the list, since original-language films are normal for viewers who use subtitles."
+ },
+ {
+  "severity": "blocker",
+  "where": "src/qa/web/t_scout.js (outside the owned list; existing test overwritten)",
+  "problem": "On v10 this file is the test of sources.js scoutRow, the start controller's quiet link check (128 KB cap, CORS is a timeout and never 'bad', RD / torrent / Telegram rows skipped). run_web_tests.py line 134 runs it by the name 't_scout'. The branch replaced the content with the source scout's scenarios. Failing input: break scoutRow so that a CORS TypeError returns 'bad'. The suite still prints a green t_scout, although playback now marks good links as dead.",
+  "fix": "Restore v10's src/qa/web/t_scout.js unchanged. Move the new scenarios to a new name such as t_srcscout.js, and add that name to run_web_tests.py."
+ },
+ {
+  "severity": "blocker",
+  "where": "web/scout.js page(): cfg = TN.settings.get/set; share(), isOn(), setOn()",
+  "problem": "The off switch does not hold with two tabs of the same browser (or a tab plus the installed app). TN.settings reads an in-memory cfg that is not refreshed on storage events (app.js 2450 handles only bn_synced / data_ / users / user). TN.settings.set writes the whole object back. Failing input: tabs A and B are open and the scout is on. Press 'Turn off' in B. A still has cfg.tg_scout = dev, so it keeps joining channels and messaging bots. A's next share() calls settings.set('tg_scout_doc'), which writes A's stale cfg, including tg_scout = dev. The scout is then on again in storage and after every reload.",
+  "fix": "Keep the switch and the document in their own stores (TN.get / TN.put, read fresh on every isOn()), with twin rows for sync. Or re-read bn_cfg before every check and update only the one key. Add a two-tab test: off in B, then A makes no calls and the stored value stays ''."
+ },
+ {
+  "severity": "major",
+  "where": "src/plugin.video.telescope/resources/lib/scout.py _target(), _perform(); scoutcore 'fail' event",
+  "problem": "Offline on Kodi counts as the candidate's fault. _target() checks only that tg.client and the cached tg.me exist, not that the client is connected. Every call while offline becomes 'net', and 3 of those 15 minutes apart reject the candidate as 'unreachable'. I ran it: an approved, already probed bot with three adopt failures of code 'net' ends as st='leaving', why='unreachable', so its chat is deleted when the network returns. An overnight outage discards about one candidate every 45 minutes. A revoked login (AuthKeyUnregistered also classifies as 'net') does the same. The web twin does check TG.connected().",
+  "fix": "Return 'login' from _once() when client.is_connected() is false. Give connection errors, timeouts and auth errors their own code that sets a global retry delay without raising c.tries or calling refuse()."
+ },
+ {
+  "severity": "major",
+  "where": "scout.py do_sample / do_probe / do_botprobe / do_join via _same(); web/scout.js same(); scoutspec pace",
+  "problem": "Every stage calls get_entity('@name') again, and Telethon and GramJS send contacts.ResolveUsername each time. Telegram limits that method far more tightly than others, and a long FLOOD_WAIT on it applies to the whole account. The only cap is 30 requests of any kind per hour, and reading runs day and night. Failing input: a Kodi box left on with a full candidate list. A channel costs about 11-13 requests, 3 of them resolves, and early rejects cost 1 resolve per 2 requests. 720 requests a day is therefore roughly 170-360 resolves a day. After the flood wait, the owner's own 'add bot', 'join' and open-by-name actions fail too, while the scout only pauses itself.",
+  "fix": "Keep the access hash or input entity from the first resolve and use it for sample and probe. Re-resolve only just before a join or a bot's first message. Add a separate daily cap for resolves (for example 40) to the spec, and limit reading to the same 'hours' window."
+ },
+ {
+  "severity": "major",
+  "where": "web/scout.js note() (searched / played / dead)",
+  "problem": "note() changes and saves this tab's in-memory journal without load(true), so it can erase what another tab just did. Failing input: tab B last loaded the journal 30 s ago with channel X 'approved'. Tab A joins X and saves j=1 and nextJoinAt. The viewer searches in B, and B's note() writes its old journal over A's. On A's next tick load(true) reads X as 'approved' without 'trying'. The join step sees left === false and marks X 'mine / already_joined'. X then has no trial period and no Undo, and it no longer counts in the 2-a-day and 6-a-week join limits.",
+  "fix": "Call load(true) at the start of the note() job. Run every read-change-save in a Web Lock (navigator.locks), with a revision check as fallback. Let only the tab holding the lock run steps."
+ },
+ {
+  "severity": "major",
+  "where": "src/plugin.video.telescope/resources/lib/scout.py slim() / fits() in do_probe, _look, do_sample",
+  "problem": "The regex parsing runs inside the coroutines, on the single asyncio loop that also serves streaming and search. Measured on this PC: 1.65 ms per parser.parse, 0.43 s for 260 messages. fits() receives slim(m), so every message is parsed even if its size rules it out. Failing input: a weak ARM box, assumed 15-25 times slower. One global search answer of 50 videos with no match holds the loop about 1.2-2 s without yielding, up to four times per candidate. If the viewer presses Play or searches at that moment, the stream and the search stop for that long. The playing() check runs only before the next request.",
+  "fix": "Parse in a worker thread (loop.run_in_executor), or yield with asyncio.sleep(0) and check playing() every few messages. Check video and size before parsing, and use limit 20 for the duplicate searches."
+ },
+ {
+  "severity": "major",
+  "where": "scout.py _once() busy=False; web/scout.js busy: () => false, playing: TN.net.stats().playing",
+  "problem": "The core supports 'busy', but both platforms always pass false, so the scout works during the viewer's own searches. It also works during a paused film on the web, where netsched counts 'pause' as not playing. Failing input: the viewer starts a title search on Kodi while a probe step is due. The scout sends up to 4 global searches and 3 in-chat searches from the same account at the same time. If Telegram answers FLOOD_WAIT on messages.Search*, the viewer's search gets the same refusal. flood_sleep_threshold is 0, and the scout records the wait only in its own journal.",
+  "fix": "Pass a real busy signal: a search running or one in the last 2 minutes, a player open in any state, or a login or sync in progress. Check it in call() / _call() as well as at the tick."
+ },
+ {
+  "severity": "major",
+  "where": "settings sync: 'tg_scout' / 'tg_scout_doc' (web/twins.js, not changed)",
+  "problem": "The 'one device per account' rule depends on the web and Kodi sharing these keys, but there is no twin row for them. According to twins.js line 17, bn_cfg keys without a twin go to the section 'web', which Kodi only passes through, while Kodi's value would be a telescope setting. Failing input: turn it on in Kodi, then on in the browser. Each side sees only its own switch and journal, so both run: 4 joins and 4 bots a day. 'Never again' pressed on one side is not known on the other, so that side can join the channel again.",
+  "fix": "Add twin rows for both keys (web key to telescope id) and the telescope setting ids before any wiring. Add a websync / autosync round-trip test: on in Kodi, then on in web, then Kodi's is_on() is False, and a 'never' entry crosses both ways."
+ },
+ {
+  "severity": "minor",
+  "where": "scout.py _once() / web/scout.js once(): save() on CLOSED statuses",
+  "problem": "While on, the whole journal is rewritten every minute even when nothing happened ('gap', 'playing', 'backoff'). Failing input: 300 candidates, estimated at 150-250 KB of JSON, on an Android box or Raspberry Pi. That is 1,440 full rewrites a day, roughly 200-350 MB of flash writes, including during playback. On a TV browser it is a synchronous localStorage write during playback. core.step also deep-copies the whole state on every tick.",
+  "fix": "Check playing / stopUntil / nextAt before cloning or saving. On closed statuses save only when the lease was renewed or the state really changed."
+ },
+ {
+  "severity": "minor",
+  "where": "scout.py owner(), set_on(True) ('with self.lock')",
+  "problem": "tick() holds the lock for a whole step, up to 300 s. Undo and 'turn on' wait for it, while rpc.call gives up after 90 s. Failing input: press 'Leave and never again' on Kodi while a step hangs on a slow line (30 s per request). The screen freezes for 90 s, then screen() gets an uncaught RPCError and closes, although the leave still runs later.",
+  "fix": "Record the press immediately in a small separate queue that the next tick handles, and return 'later'. Or use lock.acquire(timeout=5). Catch RPCError in screen() and _group()."
+ },
+ {
+  "severity": "minor",
+  "where": "web/scout.js start() (TN.every bg) with scoutcore lease",
+  "problem": "A web page that was hidden for hours acts on an old switch when it returns. clock.js runs a missed bg timer at once, before a sync round. The journal's lease still names this device, so 'since' is unchanged and the 240 s settle time does not apply. Failing input: a phone page is hidden, the owner turns the scout off or moves it on the PC, then opens the phone page. If Telegram is still connected, one step (possibly a join or a message to a bot) can run before the phone learns of the change. SCOUT.md says the old device's lease must run out first. In a simulation, a takeover with a lease 1,900 s old started after 240 s, and _share() does not refresh the lease on its own.",
+  "fix": "When the own lease has expired, reset 'since' too, so the settle time applies. After a page return, require a finished sync round before the first step. Correct the sentence in SCOUT.md."
+ },
+ {
+  "severity": "minor",
+  "where": "tg_scout_doc: readDialogs() / _dialogs() never(), shared()",
+  "problem": "Every public chat the owner leaves by hand is stored and synced forever, including chats unrelated to video. 'never' entries do not expire and the document has no size limit. Failing input: the owner leaves a public medical or political group. '@name, owner_left, date' goes into the synced settings on every household device and is listed under 'Rejected' on the scout screen. These entries and 'mine' entries also count toward the 300-candidate limit, so over time new candidates are silently dropped.",
+  "fix": "Sync 'owner_left' only for chats the scout joined or had as candidates. Keep the rest as local ids in J.gone, or sync only a hash of the id. Leave 'never' and 'mine' out of the 300 limit, and do not list chats the scout never touched."
+ },
+ {
+  "severity": "minor",
+  "where": "set_on() / absorb(): tg_scout_doc carries no account marker",
+  "problem": "The shared document is not tied to a Telegram account. Failing input: account A's settings are restored on a new device that is signed in to Telegram account B, and the scout is turned on there. The new journal has acct '', so the account reset does not run and A's joined channels are absorbed. The first chat list of B lacks them, so all become 'never / owner_left', A's bots are unmarked, and the result is written back to the document. When A takes over again, the newer 'never' entries win, so its channels lose their trial and Undo.",
+  "fix": "Put a short salted hash of the Telegram account id in the document and ignore a document whose hash differs."
+ }
+]

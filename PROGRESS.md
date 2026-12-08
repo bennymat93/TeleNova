@@ -474,4 +474,11 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
 - Kodi: same (`parser.audio_names / audio_of / audio_bonus`), without the original-language guess; in v10, not released
   and not seen inside Kodi. Tests: `src/qa/t_audio_lang.py`, `src/qa/web/t_audio_lang.js` (shared cases `audio_lang.json`).
 - Known: `node t_player_dom.js sources` has 6 stale failures also without this change (check in step T).
-- Workflows running: wf_5bcd87e9-800 (U3, U4), wf_bde2fdc6-c45 (P3-P10, scout fix), wf_dbf9afa4-334 (T-harness).
+
+### 08/12 17:00 - web 9.4.13 (web only), agents resumed after the quota stop of ~12:05
+- LIVE: web 9.4.13 (bc5b23b6) = 9.4.12 + `web/v10.js` + `web/v10.css`: one 62 px resume row on phones, the other started
+  items in the rail, file-name labels shown as titles (niceLabel).
+- Decision: P3 accepted with ~580 ms for the cold cached press (target 560, simulated); flag rdcore stays false.
+- T-harness and U6-preview files taken into v10 (56092a05). Scout findings: `docs/v10/phase3/SCOUT-REVIEW.json`.
+- RUNNING: wf_41574aff-350 (script bn-v10-continue-3) = P3-P10, U3, U4, scout fix in worktree wf_bde2fdc6-c45-6, review,
+  fix. The older runs (wf_5bcd87e9-800, wf_bde2fdc6-c45, wf_dbf9afa4-334) are finished or dead: do not resume them.
