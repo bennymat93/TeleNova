@@ -70,6 +70,15 @@ def _log(line):
         pass
 
 
+def _rec(stage, ms, extra, now):
+    """V10: the same stage into the timing record (tnperfrec.py - off by default, then one cached test)"""
+    try:
+        from . import tnperfrec
+        tnperfrec.feed(stage, ms, extra, now)
+    except Exception:
+        pass
+
+
 def mark(stage, extra='', now=None, log=None):
     """-> the line that was logged, or '' when nothing was (no press, an old press, a stage already seen)"""
     try:
@@ -78,6 +87,7 @@ def mark(stage, extra='', now=None, log=None):
             _set(PROP_T0, '%.3f' % now)
             _set(PROP_SEEN, 'click')
             line = fmt('click', 0, extra)
+            _rec('click', 0, extra, now)
         else:
             try:
                 t0 = float(_get(PROP_T0) or 0)
@@ -92,6 +102,7 @@ def mark(stage, extra='', now=None, log=None):
             seen.append(str(stage))
             _set(PROP_SEEN, ','.join(seen[-32:]))
             line = fmt(stage, (now - t0) * 1000.0, extra)
+            _rec(stage, (now - t0) * 1000.0, extra, now)
         (log or _log)(line)
         return line
     except Exception:

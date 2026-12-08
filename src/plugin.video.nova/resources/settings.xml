@@ -3,6 +3,7 @@
   <category label="General">
     <setting id="tmdb_token" type="text" default="" visible="false"/>
     <setting id="lite_done" type="text" default="" visible="false"/>
+    <setting id="perf_record" type="bool" default="false" visible="false"/>
     <setting id="depov_done" type="text" default="" visible="false"/>
     <setting id="wizard_fix" type="text" default="" visible="false"/>
     <setting id="tune_done" type="text" default="" visible="false"/>

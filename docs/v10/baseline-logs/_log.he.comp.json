@@ -1,0 +1,1841 @@
+{
+ "base": "http://127.0.0.1:8793/",
+ "lang": "he",
+ "when": "2026-12-07T22:12:55.377Z",
+ "seconds": 202,
+ "shots": [
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "player-vod",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/player-vod.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "player-vod-menu",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/player-vod-menu.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "player-live",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/player-live.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "player-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js",
+    "net::ERR_ABORTED http://127.0.0.1:8793/_samples/hevc720_aac.mkv"
+   ],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/player-error.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-empty",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: לא נמצאו תוצאות"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-empty.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-error: משהו השתבש"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-error.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-offline",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-offline: אין חיבור לאינטרנט"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-offline.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-need-key",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-need-key: נדרש מפתח TMDb"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-need-key.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-need-login",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-need-login: נדרשת התחברות לטלגרם"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-need-login.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "state-loading",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-loading: טוען..."
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/state-loading.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "skeleton-poster",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/skeleton-poster.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "skeleton-wide",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/skeleton-wide.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "skeleton-detail",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/skeleton-detail.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "skeleton-row",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/skeleton-row.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "modal-s",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.btn",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/modal-s.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "modal-m",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/modal-m.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "modal-l",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/modal-l.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [
+    "{\"eval\":\"(()=>{TN.confirmBox({title:'Delete history',text:'Are you sure?',ok:'Delete',danger:true});return 1})()\"} -> page.evaluate: TypeError: TN.confirmBox is not a function"
+   ],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/confirm.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "menu-pop",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/menu-pop.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "toast",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/toast.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "player-vod",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/player-vod.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "player-vod-menu",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/player-vod-menu.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "player-live",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/player-live.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "player-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js",
+    "net::ERR_ABORTED http://127.0.0.1:8793/_samples/hevc720_aac.mkv"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "div#pl-root.pl-root.pl-idle",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/player-error.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-empty",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: לא נמצאו תוצאות"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-empty.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-error: משהו השתבש"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-error.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-offline",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-offline: אין חיבור לאינטרנט"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-offline.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-need-key",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-need-key: נדרש מפתח TMDb"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-need-key.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-need-login",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-need-login: נדרשת התחברות לטלגרם"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-need-login.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "state-loading",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-loading: טוען..."
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/state-loading.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "skeleton-poster",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 812,
+   "outside": [],
+   "clipped": [],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/skeleton-poster.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "skeleton-wide",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/skeleton-wide.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "skeleton-detail",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 923,
+   "outside": [],
+   "clipped": [],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/skeleton-detail.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "skeleton-row",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/skeleton-row.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "modal-s",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.btn",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/modal-s.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "modal-m",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/modal-m.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "modal-l",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/modal-l.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [
+    "{\"eval\":\"(()=>{TN.confirmBox({title:'Delete history',text:'Are you sure?',ok:'Delete',danger:true});return 1})()\"} -> page.evaluate: TypeError: TN.confirmBox is not a function"
+   ],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/confirm.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "menu-pop",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/menu-pop.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "toast",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/toast.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "player-vod",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "div#pl-root.pl-root",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/player-vod.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "player-vod-menu",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "div.pl-seek",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/player-vod-menu.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "player-live",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"
+   ],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "div#pl-root.pl-root",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/player-live.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "player-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [
+    "error: Failed to load resource: net::ERR_FAILED"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_FAILED https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js",
+    "net::ERR_ABORTED http://127.0.0.1:8793/_samples/hevc720_aac.mkv"
+   ],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "div#pl-root.pl-root",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/player-error.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-empty",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-empty: לא נמצאו תוצאות"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-empty.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-error",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.btn",
+   "states": [
+    "state k-error: משהו השתבש"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-error.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-offline",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.btn",
+   "states": [
+    "state k-offline: אין חיבור לאינטרנט"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-offline.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-need-key",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "a.btn",
+   "states": [
+    "state k-need-key: נדרש מפתח TMDb"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-need-key.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-need-login",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "a.btn",
+   "states": [
+    "state k-need-login: נדרשת התחברות לטלגרם"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-need-login.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "state-loading",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [
+    "state k-loading: טוען..."
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/state-loading.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "skeleton-poster",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/skeleton-poster.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "skeleton-wide",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/skeleton-wide.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "skeleton-detail",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/skeleton-detail.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "skeleton-row",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/skeleton-row.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "modal-s",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.btn",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/modal-s.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "modal-m",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/modal-m.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "modal-l",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite locked",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.close",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/modal-l.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [
+    "{\"eval\":\"(()=>{TN.confirmBox({title:'Delete history',text:'Are you sure?',ok:'Delete',danger:true});return 1})()\"} -> page.evaluate: TypeError: TN.confirmBox is not a function"
+   ],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "a.btn",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/confirm.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "menu-pop",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/menu-pop.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "toast",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "a.btn",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/toast.png"
+  }
+ ]
+}

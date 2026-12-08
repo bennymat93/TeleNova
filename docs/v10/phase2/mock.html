@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BN Stream V10 - "קו" (Kav) - static mock</title>
+<style>
+/* Static mock for docs/v10/phase2/21-design-direction.md. No scripts, no external requests.
+   Token values are the generated ones from tokens-example/out/tokens.css (rem = px/16).
+   Rubik is NOT embedded in this source file; `python src/qa/v10/mock_embed.py` writes mock-owner.html with Rubik
+   Regular + Bold inlined (weight 500 then falls to Regular: no Medium file on this PC).
+   Engine notes: focus is plain :focus (works without :focus-visible) with a :focus:not(:focus-visible) reset for
+   pointer clicks; no aspect-ratio, no inset-inline. Still modern-only here: flex `gap` (not detectable by @supports;
+   the product rule is in 21 section 7a) and the three mock toggles (:has()). The default view does not need :has(). */
+*{box-sizing:border-box;margin:0}
+html{font-size:16px}
+@media(min-width:1921px){html{font-size:calc(100vw/120)}}           /* 4K desktop: same layout, 2x - fixes Phase 0 D5 */
+html:has(#tv:checked){font-size:calc(100vw/120)}                    /* 10-foot: 1920-wide canvas scaled to the window, like Kodi <res> */
+:root{color-scheme:dark;
+ --bg:#0b0f19;--s1:#141925;--s2:#1f2532;--s3:#2e3544;--line:#414856;--line-strong:#838997;
+ --text:#f3f0e7;--text2:#c0c4cd;--text3:#9ca2ad;--accent:#edb345;--on-accent:#1d1406;--accent-text:#edb345;
+ --focus:#f8f0da;--on-focus:#0b0f19;--ok:#61da92;--danger:#fb817a;--info:#81bfeb;--live:#be2323;--on-live:#fff;
+ --fs-label:.8125rem;--fs-body:1rem;--fs-title:1.25rem;--fs-headline:1.5625rem;--fs-display:2rem;
+ --ring:.1875rem;--radius:.5rem;--radius-s:.25rem;--kav:.1875rem;--gap:.75rem;--ctl:2.75rem;--safe-x:1rem;--safe-y:.75rem;
+ --card:7rem;--dur-fast:150ms;--dur-mid:250ms;--ease-out:cubic-bezier(0,0,0,1);--focus-scale:1.05}
+@media(min-width:600px){:root{--safe-x:2rem;--gap:1rem;--card:9.5rem}}
+html:has(#tv:checked){--fs-label:1.5rem;--fs-body:1.75rem;--fs-title:2.125rem;--fs-headline:2.75rem;--fs-display:4rem;
+ --ring:.375rem;--radius:.75rem;--radius-s:.375rem;--kav:.375rem;--gap:2.5rem;--ctl:4rem;--safe-x:6rem;--safe-y:3.375rem;--card:15rem}
+html:has(#light:checked){color-scheme:light;
+ --bg:#f5f3ef;--s1:#fff;--s2:#eae8e2;--s3:#dddbd3;--line:#cdcac3;--line-strong:#70757e;
+ --text:#131823;--text2:#424854;--text3:#505561;--accent-text:#7b5100;--focus:#131823;--on-focus:#f5f3ef;--ok:#006e3b;--danger:#b32322;--info:#1a609e}
+@media(prefers-reduced-motion:reduce){:root{--dur-fast:0ms;--dur-mid:0ms;--focus-scale:1}}
+body{background:var(--bg);color:var(--text);font:400 var(--fs-body)/1.4 Rubik,"Noto Sans Hebrew",Heebo,system-ui,sans-serif}
+html:has(#wash:checked) main{filter:contrast(.84) brightness(1.08) saturate(.8)}   /* rough stand-in for a washed-out panel */
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:start}
+bdi{unicode-bidi:isolate}
+
+/* ONE focus style: paper ring (+ paper plate on flat controls), scale on cards only */
+/* Rule 1 is all an old engine needs. Rule 2 is dropped whole by an engine without :focus-visible, so focus stays. */
+:focus{outline:var(--ring) solid var(--focus);outline-offset:var(--ring)}
+:focus:not(:focus-visible){outline:none}
+/* plate: a control states its resting colours once (--plate / --ink); focus swaps them and re-points the text tokens */
+.chip,.btn{--plate:var(--s2)}
+.mini,.ep,.lnk{--plate:var(--s1)}
+.lnk.best{--plate:var(--s2)}
+.btn.pri{--plate:var(--accent);--ink:var(--on-accent)}
+.inv{background:var(--plate);color:var(--ink,var(--text));transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out)}
+.inv:hover{background:var(--s3)}
+.btn.pri:hover{background:var(--accent)}
+.inv:focus,.card:focus .cap{background:var(--focus);color:var(--on-focus);
+ --text:var(--on-focus);--text2:var(--on-focus);--text3:var(--on-focus);--accent-text:var(--on-focus);--ok:var(--on-focus);--danger:var(--on-focus)}
+.inv:focus:not(:focus-visible){background:var(--plate);color:var(--ink,inherit);
+ --text:inherit;--text2:inherit;--text3:inherit;--accent-text:inherit;--ok:inherit;--danger:inherit}
+
+.mockbar{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;padding:.5rem var(--safe-x);background:#000;color:#ddd;font-size:max(.75rem,12px)}
+.mockbar label{display:flex;gap:.35rem;align-items:center}
+.screen{padding:var(--safe-y) var(--safe-x) calc(var(--safe-y)*2);border-bottom:var(--kav) solid var(--s2)}
+.screen>h2{font-size:var(--fs-label);font-weight:500;color:var(--text3);margin-bottom:var(--gap)}
+h3{font-size:var(--fs-title);font-weight:500;margin:calc(var(--gap)*1.5) 0 var(--gap)}
+.sub{color:var(--text2);font-size:var(--fs-label);font-weight:500}
+.dim{color:var(--text3)}
+
+/* the Kav: one line element = position / progress / readiness */
+.kav{display:block;height:var(--kav);background:var(--s3);border-radius:var(--kav);overflow:hidden}
+.kav>i{display:block;height:100%;background:var(--accent)}
+
+.top{display:flex;align-items:center;gap:var(--gap);margin-bottom:calc(var(--gap)*1.5);overflow-x:auto;padding:calc(var(--ring)*2)}
+.brand{font-weight:700;font-size:var(--fs-title);border-bottom:var(--kav) solid var(--accent);padding-bottom:.1em;white-space:nowrap}
+.nav{display:flex;gap:calc(var(--gap)/2);margin-inline-start:auto}
+.chip,.btn{display:inline-flex;align-items:center;gap:.5em;min-height:var(--ctl);padding:0 1.1em;border-radius:var(--radius);font-size:var(--fs-label);font-weight:500;white-space:nowrap}
+.chip.on{box-shadow:inset 0 calc(var(--kav)*-1) 0 var(--accent)}
+.btn{font-size:var(--fs-body);white-space:normal;padding-block:.45em;max-width:100%}
+.btn.pri{font-weight:700}
+/* phone: the 6 entries are one bar of equal cells (in the product it is fixed to the bottom edge; the mock keeps it in
+   flow because three screens share this page). "שידור חי" shortens to "חי". No sideways scrolling. */
+@media(max-width:600px){.top{flex-wrap:wrap;overflow:visible}
+ .nav{flex:1 0 100%;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border-radius:var(--radius);overflow:hidden}
+ .nav .chip{padding:0;justify-content:center;border-radius:0;--plate:var(--s1)}.nav .w{display:none}
+ .nav .chip:focus{outline-offset:calc(var(--ring)*-1)}}
+.row{display:flex;flex-wrap:wrap;gap:calc(var(--gap)*.75)}
+
+/* readiness dot: shape carries the meaning, colour only repeats it */
+.dot{display:inline-block;flex:none;width:.7em;height:.7em;border-radius:50%;background:var(--ok);border:.14em solid var(--ok)}
+.dot.chk{background:none;border-color:var(--accent-text);border-inline-start-color:transparent}
+.dot.dl{background:none;border-color:var(--text3);border-radius:.1em}
+.dot.bad{background:none;border:0;border-top:.16em solid var(--danger);border-radius:0;height:.16em;transform:rotate(-45deg)}
+.st{font-size:var(--fs-label);font-weight:500}   /* a normal inline run: it wraps as one sentence on a phone */
+.st .dot{margin-inline-end:.45em;vertical-align:-.05em}
+.st .dot.bad{vertical-align:.25em}
+.lnk .st,.ep .st{white-space:nowrap}
+
+/* HOME: resume deck */
+.deck{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:var(--gap)}
+.resume{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);background:var(--s1);border-radius:var(--radius);overflow:hidden}
+.resume .still{min-height:11em;background:linear-gradient(150deg,#51688f,#27324d 60%,#141925)}
+.resume .txt{padding:calc(var(--gap)*1.25);display:flex;flex-direction:column;gap:calc(var(--gap)*.6);justify-content:center}
+.resume h1{font-size:var(--fs-headline);font-weight:700;line-height:1.2}
+.side{display:flex;flex-direction:column;gap:calc(var(--gap)/2)}
+.mini{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2em .8em;align-items:center;width:100%;padding:.7em 1em;border-radius:var(--radius);flex:1}
+.mini b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini .kav{grid-column:1/-1}
+@media(max-width:820px){.deck{grid-template-columns:1fr}}
+@media(max-width:520px){.resume{grid-template-columns:1fr}.resume .still{min-height:8.5em}}
+
+/* rails + peek line */
+.shelf{position:relative;padding-bottom:calc(var(--fs-label)*1.4 + var(--gap))}
+.rail{display:flex;gap:var(--gap);overflow-x:auto;padding:calc(var(--ring)*3) calc(var(--ring)*3) var(--gap);margin:0 calc(var(--ring)*-3);scrollbar-width:none}
+.card{flex:none;width:var(--card)}
+.card .art{display:block;height:calc(var(--card)*1.5);border-radius:var(--radius);transition:transform var(--dur-fast) var(--ease-out);
+ background:linear-gradient(160deg,hsl(var(--h) 34% 42%),hsl(calc(var(--h) + 35) 38% 17%))}
+.card .cap{display:flex;align-items:center;gap:.4em;margin-top:calc(var(--ring)*3);padding:.25em .5em;border-radius:var(--radius-s);font-size:var(--fs-label);font-weight:500}
+.card .cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .kav{margin-top:calc(var(--ring)*2)}
+.card:focus{outline:none}
+.card:focus .art{outline:var(--ring) solid var(--focus);outline-offset:var(--ring);transform:scale(var(--focus-scale))}
+.card:focus:not(:focus-visible) .art{outline:none;transform:none}
+.card:focus:not(:focus-visible) .cap{background:none;color:inherit;--ok:inherit}
+.peek{display:none;position:absolute;left:0;right:0;bottom:0;font-size:var(--fs-label);font-weight:500;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card:focus .peek,.card:hover .peek{display:block}
+
+/* TITLE PAGE */
+.title{display:grid;grid-template-columns:minmax(0,calc(var(--card)*1.5)) minmax(0,1fr);gap:calc(var(--gap)*1.5);align-items:start}
+.title .art{height:0;padding-top:150%;border-radius:var(--radius);background:linear-gradient(160deg,#5b7396,#2b3550 55%,#141925)}
+.title h1{font-size:var(--fs-display);font-weight:700;line-height:1.15}
+.title .info{display:flex;flex-direction:column;gap:calc(var(--gap)*.8)}
+.ready{display:grid;gap:.4em;max-width:46em}
+.plot{color:var(--text2);max-width:46em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.eps{display:flex;flex-direction:column;gap:calc(var(--gap)/2);margin-top:var(--gap)}
+.ep{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:.2em 1em;align-items:center;width:100%;min-height:var(--ctl);padding:.6em 1em;border-radius:var(--radius)}
+.ep .kav{grid-column:1/-1}
+.ep b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.title{grid-template-columns:minmax(0,1fr)}.title .art{padding-top:56.25%}.ep{grid-template-columns:2.2em minmax(0,1fr) auto}.ep .len{display:none}}
+
+/* LINK LIST: the ladder */
+.links{display:flex;flex-direction:column;gap:calc(var(--gap)/2);margin-top:var(--gap)}
+.lnk{display:grid;grid-template-columns:8.5em 9em 8em 5em minmax(0,1fr);gap:.2em 1em;align-items:center;width:100%;min-height:var(--ctl);padding:.7em 1em;border-radius:var(--radius);border-inline-start:var(--kav) solid transparent}
+.lnk.best{border-inline-start-color:var(--accent)}
+.lnk .q{font-weight:700}
+.lnk .f{grid-column:1/-1;font-size:var(--fs-label);color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.lnk .f.ltr{direction:ltr;text-align:right}
+.lnk .a{color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lnk.off{opacity:.7}
+.tag{font-size:var(--fs-label);font-weight:700;color:var(--accent-text)}
+.hint{margin-top:var(--gap);color:var(--text3);font-size:var(--fs-label);font-weight:500}
+@media(max-width:760px){.lnk{grid-template-columns:auto minmax(0,1fr) auto auto}.lnk .a{grid-column:1/-1}}
+html:has(#tv:checked) .lnk{grid-template-columns:8.5em 10em 8em 5em minmax(0,1fr)}
+</style>
+</head>
+<body>
+<div class="mockbar" dir="ltr">
+ <strong>Mock controls (not part of the design):</strong>
+ <label><input type="checkbox" id="tv"> TV scale (1920 canvas; at a 1280-wide window = 720p)</label>
+ <label><input type="checkbox" id="light"> Light theme</label>
+ <label><input type="checkbox" id="wash"> Washed-out panel (approximation)</label>
+ <span>Tab / Shift+Tab to judge focus.</span>
+</div>
+<main>
+
+<section class="screen" aria-label="בית">
+ <h2>1 · מסך הבית</h2>
+ <header class="top">
+  <span class="brand">BN Stream</span>
+  <nav class="nav" aria-label="ראשי">
+   <a class="chip inv on" href="#h">בית</a><a class="chip inv" href="#h">סרטים</a><a class="chip inv" href="#h">סדרות</a>
+   <a class="chip inv" href="#h"><span class="w">שידור&nbsp;</span>חי</a><a class="chip inv" href="#h">חיפוש</a><a class="chip inv" href="#h">עוד</a>
+  </nav>
+ </header>
+
+ <div class="deck" id="h">
+  <article class="resume">
+   <div class="still" role="img" aria-label="תמונה מהפרק"></div>
+   <div class="txt">
+    <span class="sub">ממשיכים מאיפה שעצרת</span>
+    <h1>מעבר להרים</h1>
+    <span class="sub">עונה <bdi>2</bdi> · פרק <bdi>4</bdi> · נותרו <bdi>18</bdi> דק׳</span>
+    <span class="kav" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"><i style="width:62%"></i></span>
+    <span class="st"><i class="dot"></i>הקישור מוכן · <bdi>1080p</bdi> · טלגרם</span>
+    <div class="row">
+     <button class="btn pri inv" autofocus>▶ המשך</button>
+     <button class="btn inv">מההתחלה</button>
+     <button class="btn inv">פרקים</button>
+    </div>
+   </div>
+  </article>
+  <div class="side">
+   <button class="mini inv"><b>העיר שמתחת</b><span class="sub">נותרו <bdi>41</bdi> דק׳</span><span class="kav"><i style="width:55%"></i></span></button>
+   <button class="mini inv"><b>קו החוף · ע<bdi>1</bdi> פ<bdi>7</bdi></b><span class="sub">פרק חדש</span><span class="kav"><i style="width:0"></i></span></button>
+   <button class="mini inv"><b>שלושה ימים בנובמבר</b><span class="sub">נותרו <bdi>9</bdi> דק׳</span><span class="kav"><i style="width:91%"></i></span></button>
+  </div>
+ </div>
+
+ <h3>כמה זמן יש לך?</h3>
+ <div class="row">
+  <button class="chip inv">עד חצי שעה</button><button class="chip inv">שעה וחצי</button><button class="chip inv">ערב שלם</button>
+  <button class="chip inv">עם הילדים</button><button class="chip inv">הפתע אותי</button>
+ </div>
+
+ <h3>חדש בעברית</h3>
+ <p class="hint" style="margin:0 0 var(--gap)">בדוגמה: סימן מוכנות מופיע רק על כותר שכבר יש לו תוצאה שמורה (המשך צפייה, קובץ שכבר בחשבון). כותר חדש נבדק רק כשפותחים אותו.</p>
+ <div class="shelf"><div class="rail">
+  <a class="card" href="#t" style="--h:215"><span class="art"></span><span class="cap"><i class="dot"></i><span>מעבר להרים</span></span><span class="peek"><bdi>2024</bdi> · דרמה · <bdi>2</bdi> עונות · בהמשך צפייה · הקישור השמור מוכן · <bdi>1080p</bdi> טלגרם</span></a>
+  <a class="card" href="#t" style="--h:20"><span class="art"></span><span class="cap"><span>אבק ואש</span></span><span class="peek"><bdi>2025</bdi> · מתח · <bdi>1:52</bdi></span></a>
+  <a class="card" href="#t" style="--h:150"><span class="art"></span><span class="cap"><span>הגן האחרון</span></span><span class="peek"><bdi>2023</bdi> · דוקו · <bdi>1:28</bdi></span></a>
+  <a class="card" href="#t" style="--h:280"><span class="art"></span><span class="cap"><i class="dot"></i><span>לילה לבן</span></span><span class="peek"><bdi>2025</bdi> · קומדיה · <bdi>1:41</bdi> · כבר בחשבון <bdi>Real-Debrid</bdi> שלך · מוכן</span></a>
+  <a class="card" href="#t" style="--h:330"><span class="art"></span><span class="cap"><span>Northern Line</span></span><span class="peek"><bdi>2022</bdi> · פשע · <bdi>3</bdi> עונות</span></a>
+  <a class="card" href="#t" style="--h:95"><span class="art"></span><span class="cap"><span>ילדי הקיץ</span></span><span class="peek"><bdi>2024</bdi> · משפחה · <bdi>1:35</bdi>ן</span></a>
+  <a class="card" href="#t" style="--h:185"><span class="art"></span><span class="cap"><span>המפה הריקה</span></span><span class="peek"><bdi>2025</bdi> · הרפתקאות · <bdi>2:04</bdi></span></a>
+  <a class="card" href="#t" style="--h:45"><span class="art"></span><span class="cap"><span>Тихий берег</span></span><span class="peek"><bdi>2023</bdi> · דרמה · רוסית</span></a>
+  <a class="card" href="#t" style="--h:250"><span class="art"></span><span class="cap"><span>שעת האפס</span></span><span class="peek"><bdi>2024</bdi> · מדע בדיוני · <bdi>1:58</bdi>ן</span></a>
+ </div></div>
+</section>
+
+<section class="screen" aria-label="עמוד כותר" id="t">
+ <h2>2 · עמוד כותר</h2>
+ <div class="title">
+  <div class="art" role="img" aria-label="פוסטר"></div>
+  <div class="info">
+   <h1>מעבר להרים</h1>
+   <span class="sub"><bdi>2024</bdi> · דרמה · <bdi>2</bdi> עונות · דירוג <bdi>8.4</bdi> · עברית, אנגלית</span>
+   <div class="ready">
+    <span class="kav"><i style="width:100%"></i></span>
+    <span class="st"><i class="dot"></i>הקישור הטוב ביותר מוכן לניגון מיידי: <bdi>1080p</bdi>, עברית, טלגרם · נמצאו <bdi>14</bdi> קישורים</span>
+   </div>
+   <div class="row">
+    <button class="btn pri inv">▶ המשך פרק <bdi>4</bdi> · נותרו <bdi>18</bdi> דק׳</button>
+    <a class="btn inv" href="#l">כל הקישורים · <bdi>14</bdi></a>
+    <button class="btn inv">טריילר</button>
+    <button class="btn inv">לרשימה שלי</button>
+   </div>
+   <p class="plot">אחרי שהכביש היחיד לעמק נחסם, שלוש משפחות נאלצות להחליט מי נשאר ומי יוצא לדרך. עונה שנייה ממשיכה חודש אחרי הסערה, כשהגשר הישן הוא הדרך היחידה החוצה.</p>
+   <div class="row" role="tablist" aria-label="עונות">
+    <button class="chip inv">עונה <bdi>1</bdi></button><button class="chip inv on">עונה <bdi>2</bdi></button>
+   </div>
+   <div class="eps">
+    <button class="ep inv"><span class="dim"><bdi>3</bdi></span><b>מה שנשאר מאחור</b><span class="sub len"><bdi>49</bdi> דק׳</span><span class="st">נצפה</span><span class="kav"><i style="width:100%"></i></span></button>
+    <button class="ep inv"><span class="dim"><bdi>4</bdi></span><b>הגשר הישן</b><span class="sub len"><bdi>52</bdi> דק׳</span><span class="st"><i class="dot"></i>מוכן</span><span class="kav"><i style="width:62%"></i></span></button>
+    <button class="ep inv"><span class="dim"><bdi>5</bdi></span><b>צד שני של הנהר</b><span class="sub len"><bdi>47</bdi> דק׳</span><span class="st"><i class="dot"></i>הבא · מוכן</span><span class="kav"><i style="width:0"></i></span></button>
+    <button class="ep inv"><span class="dim"><bdi>6</bdi></span><b>Last Light</b><span class="sub len"><bdi>55</bdi> דק׳</span><span class="st"></span><span class="kav"><i style="width:0"></i></span></button>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="screen" aria-label="רשימת קישורים" id="l">
+ <h2>3 · רשימת קישורים (הסולם)</h2>
+ <h1 style="font-size:var(--fs-headline);font-weight:700">מעבר להרים · ע<bdi>2</bdi> פ<bdi>4</bdi> · הגשר הישן</h1>
+ <div class="row" style="margin-top:var(--gap)">
+  <button class="chip inv on">הכול <bdi>14</bdi></button><button class="chip inv">מוכן עכשיו <bdi>3</bdi></button><button class="chip inv"><bdi>4K</bdi> · <bdi>2</bdi></button>
+  <button class="chip inv"><bdi>1080p</bdi> · <bdi>7</bdi></button><button class="chip inv">דיבוב עברי <bdi>5</bdi></button><button class="chip inv">עם כתוביות <bdi>9</bdi></button>
+ </div>
+ <div class="links">
+  <button class="lnk best inv"><span class="st"><i class="dot"></i>מוכן</span><span>טלגרם <span class="tag">· המומלץ</span></span><span class="q"><bdi>1080p HEVC</bdi></span><span><bdi>2.1 GB</bdi></span><span class="a">עברית · כתוביות מובנות</span><span class="f ltr"><bdi dir="ltr">Beyond.the.Hills.S02E04.1080p.WEB.HEVC.HEB.mkv</bdi></span></button>
+  <button class="lnk inv"><span class="st"><i class="dot"></i>מוכן</span><span><bdi>Real-Debrid</bdi></span><span class="q"><bdi>4K HDR</bdi></span><span><bdi>14.3 GB</bdi></span><span class="a">אנגלית · כתוביות עברית</span><span class="f">קובץ מתוך חבילה: <bdi dir="ltr">S02E04</bdi> · <bdi dir="ltr">Beyond.the.Hills.S02.2160p.HDR.x265-GRP</bdi></span></button>
+  <button class="lnk inv"><span class="st"><i class="dot"></i>מוכן</span><span>קישור ישיר</span><span class="q"><bdi>720p</bdi></span><span><bdi>0.9 GB</bdi></span><span class="a">עברית</span><span class="f ltr"><bdi dir="ltr">beyond-the-hills-s02e04-720p.mp4</bdi></span></button>
+  <button class="lnk inv"><span class="st"><i class="dot chk"></i>בבדיקה</span><span><bdi>Real-Debrid</bdi></span><span class="q"><bdi>1080p</bdi></span><span><bdi>3.4 GB</bdi></span><span class="a">אנגלית · כתוביות עברית</span><span class="f ltr"><bdi dir="ltr">Beyond.the.Hills.S02E04.1080p.BluRay.x264.mkv</bdi></span></button>
+  <button class="lnk inv"><span class="st"><i class="dot dl"></i>דורש הורדה</span><span>טורנט · <bdi>48</bdi> מפיצים</span><span class="q"><bdi>1080p</bdi></span><span><bdi>5.2 GB</bdi></span><span class="a">אנגלית</span><span class="f ltr"><bdi dir="ltr">Beyond.the.Hills.S02E04.1080p.WEB-DL.DDP5.1.mkv</bdi></span></button>
+  <button class="lnk off inv"><span class="st"><i class="dot bad"></i>לא זמין</span><span><bdi>Real-Debrid</bdi></span><span class="q"><bdi>1080p</bdi></span><span><bdi>2.8 GB</bdi></span><span class="a">הקובץ נחסם אצל הספק</span><span class="f ltr"><bdi dir="ltr">Beyond.the.Hills.S02E04.1080p.AMZN.mkv</bdi></span></button>
+ </div>
+ <p class="hint">אישור: ניגון · לחיצה ארוכה: פרטים והעתקת קישור · אם קישור נכשל, הבא בסולם מתחיל לבד והשורה מסומנת.</p>
+</section>
+
+</main>
+</body>
+</html>

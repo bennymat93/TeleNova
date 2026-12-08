@@ -1,0 +1,69 @@
+{
+ "base": "http://127.0.0.1:8793/",
+ "lang": "en",
+ "when": "2026-12-07T22:09:42.612Z",
+ "seconds": 9,
+ "shots": [
+  {
+   "viewport": "1920x1080",
+   "tag": "",
+   "route": "home-en",
+   "hash": "#/",
+   "lang": "en",
+   "console": [
+    "error: Failed to load resource: the server responded with a status of 403 ()",
+    "error: Failed to load resource: net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin"
+   ],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_BLOCKED_BY_ORB https://glz.co.il/Content/assets/favicons/glz/ms-icon-144x144.png",
+    "403 https://i.imgur.com/A9ZyEze.jpeg",
+    "net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin https://www.kan.org.il/media/wgtfcyp2/%D7%91-%D7%9C%D7%95%D7%92%D7%95-%D7%9C%D7%91%D7%9F-2.svg"
+   ],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "ltr",
+   "cls": "",
+   "theme": "",
+   "title": "BN Stream Web",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 2294,
+   "outside": [],
+   "clipped": [],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080/home-en.en.png"
+  },
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "home-en",
+   "hash": "#/",
+   "lang": "en",
+   "console": [],
+   "pageErrors": [],
+   "failed": [
+    "net::ERR_BLOCKED_BY_ORB https://glz.co.il/Content/assets/favicons/glz/ms-icon-144x144.png"
+   ],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "ltr",
+   "cls": "",
+   "theme": "",
+   "title": "BN Stream Web",
+   "h1": "",
+   "overflowX": 0,
+   "docH": 2100,
+   "outside": [],
+   "clipped": [],
+   "focus": "",
+   "states": [],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/home-en.en.png"
+  }
+ ]
+}

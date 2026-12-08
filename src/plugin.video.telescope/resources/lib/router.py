@@ -1551,6 +1551,15 @@ def _checks_text(stats):
 LAST_EARLY = None
 
 
+def _prec(stage, extra=''):
+    """V10: a fact for the timing record only (tnperfrec.py - off by default); no log line"""
+    try:
+        from . import tnperfrec
+        tnperfrec.note(stage, extra)
+    except Exception:
+        pass
+
+
 def _perf(stage, extra=''):
     """6.7.5: one [TN-PERF] line in the Kodi log (tnperf.py); never in the way of what it measures"""
     try:
@@ -1749,6 +1758,7 @@ class _StartWatch(xbmc.Player):
 
     def onPlayBackError(self):
         self.state = 'error'
+        _prec('pb_error', 'player')
 
     def onPlayBackStopped(self):
         self.state = self.state or 'stopped'
@@ -1827,6 +1837,7 @@ def _play_chain(rows, at, want, item, watch_cls=None):
 
     def gave_up(failed):
         why = common.scrub(failed[-1])[:60] if failed else ''
+        _prec('gave_up', 'all_links_failed')
         if len(order) > 1:
             common.notify('%s%s' % (Lf(30988, len(order)), (' - ' + why) if why else ''))
         elif why:
@@ -1841,6 +1852,7 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         gave_up(failed)
         return _resolve_fail()
     _perf('resolved', 'link=%d of %d' % (pos + 1, len(order)))
+    _prec('src', rows[order[pos]].get('backend') or '')
     watch = None
     if pos + 1 < len(order):
         try:

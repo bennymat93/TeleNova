@@ -1,0 +1,6 @@
+<!-- GENERATED fragment: goes inside <fontset id="Default" unicode="true"> -->
+<font><name>bn_label</name><filename>Rubik-Medium.ttf</filename><size>24</size></font>
+<font><name>bn_body</name><filename>Rubik-Regular.ttf</filename><size>28</size></font>
+<font><name>bn_title</name><filename>Rubik-Medium.ttf</filename><size>34</size></font>
+<font><name>bn_headline</name><filename>Rubik-Bold.ttf</filename><size>44</size></font>
+<font><name>bn_display</name><filename>Rubik-Bold.ttf</filename><size>64</size></font>

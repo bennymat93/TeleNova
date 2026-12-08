@@ -1,6 +1,6 @@
 {
  "v": 1,
- "at": "2026-12-07T22:33:44.095Z",
+ "at": "2026-12-07T23:07:03.558Z",
  "runs": 5,
  "node": "v24.16.0",
  "platform": "win32 10.0.26300",
@@ -74,18 +74,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 757,
-    "worst": 775
+    "median": 756,
+    "worst": 774
    },
    "first128k": {
-    "median": 791,
-    "worst": 817
+    "median": 792,
+    "worst": 809
    },
    "firstFrame": {
-    "median": 857,
-    "worst": 940
+    "median": 861,
+    "worst": 958
    },
-   "frameOnly": 74,
+   "frameOnly": 69,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
@@ -102,18 +102,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 742,
-    "worst": 772
+    "median": 741,
+    "worst": 760
    },
    "first128k": {
-    "median": 776,
-    "worst": 812
+    "median": 792,
+    "worst": 796
    },
    "firstFrame": {
-    "median": 860,
+    "median": 865,
     "worst": 881
    },
-   "frameOnly": 62,
+   "frameOnly": 69,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
@@ -132,12 +132,12 @@
     "wrong_file": 5
    },
    "resolve": {
-    "median": 718,
-    "worst": 750
+    "median": 741,
+    "worst": 757
    },
    "first128k": {
-    "median": 752,
-    "worst": 789
+    "median": 776,
+    "worst": 808
    },
    "firstFrame": {
     "median": null,
@@ -222,8 +222,8 @@
     "magnet_error": 5
    },
    "resolve": {
-    "median": 5531,
-    "worst": 5569
+    "median": 5545,
+    "worst": 5548
    },
    "first128k": {
     "median": null,
@@ -252,7 +252,7 @@
     "too_many_requests": 5
    },
    "resolve": {
-    "median": 73,
+    "median": 74,
     "worst": 76
    },
    "first128k": {
@@ -282,8 +282,8 @@
     "http_404": 5
    },
    "resolve": {
-    "median": 745,
-    "worst": 758
+    "median": 747,
+    "worst": 762
    },
    "first128k": {
     "median": null,
@@ -310,18 +310,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 733,
-    "worst": 745
+    "median": 736,
+    "worst": 753
    },
    "first128k": {
-    "median": 3749,
-    "worst": 3763
+    "median": 3758,
+    "worst": 3760
    },
    "firstFrame": {
-    "median": 6787,
-    "worst": 6816
+    "median": 6804,
+    "worst": 6810
    },
-   "frameOnly": 3038,
+   "frameOnly": 3044,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
@@ -338,16 +338,16 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 675,
-    "worst": 684
+    "median": 659,
+    "worst": 668
    },
    "first128k": {
-    "median": 713,
-    "worst": 741
+    "median": 696,
+    "worst": 708
    },
    "firstFrame": {
-    "median": 784,
-    "worst": 815
+    "median": 776,
+    "worst": 788
    },
    "frameOnly": 68,
    "frameWhy": "",
@@ -366,18 +366,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 220,
-    "worst": 231
+    "median": 231,
+    "worst": 236
    },
    "first128k": {
-    "median": 259,
-    "worst": 273
+    "median": 266,
+    "worst": 294
    },
    "firstFrame": {
-    "median": 298,
-    "worst": 315
+    "median": 348,
+    "worst": 369
    },
-   "frameOnly": 33,
+   "frameOnly": 69,
    "frameWhy": "",
    "rdCalls": 3,
    "rdDeleted": 0,
@@ -398,14 +398,14 @@
     "worst": 1
    },
    "first128k": {
-    "median": 35,
-    "worst": 39
+    "median": 39,
+    "worst": 54
    },
    "firstFrame": {
-    "median": 111,
-    "worst": 112
+    "median": 120,
+    "worst": 137
    },
-   "frameOnly": 68,
+   "frameOnly": 75,
    "frameWhy": "",
    "rdCalls": 7,
    "rdDeleted": 0,
@@ -422,18 +422,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 657,
-    "worst": 665
+    "median": 626,
+    "worst": 661
    },
    "first128k": {
-    "median": 691,
-    "worst": 700
+    "median": 660,
+    "worst": 703
    },
    "firstFrame": {
-    "median": 770,
-    "worst": 782
+    "median": 733,
+    "worst": 794
    },
-   "frameOnly": 69,
+   "frameOnly": 68,
    "frameWhy": "",
    "rdCalls": 7,
    "rdDeleted": 0,
@@ -452,8 +452,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2202,
-    "worst": 2211
+    "median": 2195,
+    "worst": 2215
    },
    "first128k": {
     "median": null,
@@ -482,8 +482,8 @@
     "rd_removed": 5
    },
    "resolve": {
-    "median": 144,
-    "worst": 154
+    "median": 149,
+    "worst": 152
    },
    "first128k": {
     "median": null,
@@ -510,18 +510,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 67,
-    "worst": 78
+    "median": 75,
+    "worst": 75
    },
    "first128k": {
-    "median": 230,
-    "worst": 235
+    "median": 232,
+    "worst": 251
    },
    "firstFrame": {
-    "median": 266,
-    "worst": 294
+    "median": 303,
+    "worst": 326
    },
-   "frameOnly": 26,
+   "frameOnly": 67,
    "frameWhy": "",
    "rdCalls": 1,
    "rdDeleted": 0,
@@ -540,8 +540,8 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 75,
-    "worst": 77
+    "median": 74,
+    "worst": 76
    },
    "first128k": {
     "median": null,
@@ -569,7 +569,7 @@
    "reasons": {},
    "resolve": {
     "median": 157,
-    "worst": 165
+    "worst": 178
    },
    "first128k": {
     "median": null,
@@ -596,8 +596,8 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 2511,
-    "worst": 2517
+    "median": 2508,
+    "worst": 2518
    },
    "first128k": {
     "median": null,
@@ -624,18 +624,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 157,
-    "worst": 167
+    "median": 158,
+    "worst": 169
    },
    "first128k": {
-    "median": 206,
-    "worst": 213
+    "median": 195,
+    "worst": 220
    },
    "firstFrame": {
-    "median": 245,
-    "worst": 292
+    "median": 271,
+    "worst": 299
    },
-   "frameOnly": 35,
+   "frameOnly": 71,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -652,18 +652,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 158,
-    "worst": 165
+    "median": 162,
+    "worst": 166
    },
    "first128k": {
-    "median": 320,
-    "worst": 326
+    "median": 325,
+    "worst": 339
    },
    "firstFrame": {
-    "median": 350,
-    "worst": 417
+    "median": 401,
+    "worst": 410
    },
-   "frameOnly": 26,
+   "frameOnly": 71,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -682,8 +682,8 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 155,
-    "worst": 168
+    "median": 158,
+    "worst": 169
    },
    "first128k": {
     "median": null,
@@ -713,7 +713,7 @@
    },
    "resolve": {
     "median": 156,
-    "worst": 159
+    "worst": 158
    },
    "first128k": {
     "median": null,
@@ -744,14 +744,14 @@
     "worst": 1
    },
    "first128k": {
-    "median": 939,
-    "worst": 948
+    "median": 951,
+    "worst": 953
    },
    "firstFrame": {
-    "median": 983,
-    "worst": 1929
+    "median": 1916,
+    "worst": 1933
    },
-   "frameOnly": 33,
+   "frameOnly": 968,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -768,18 +768,18 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 772,
-    "worst": 777
+    "median": 774,
+    "worst": 778
    },
    "first128k": {
-    "median": 1712,
-    "worst": 1722
+    "median": 1722,
+    "worst": 1729
    },
    "firstFrame": {
-    "median": 1749,
-    "worst": 1751
+    "median": 2683,
+    "worst": 2698
    },
-   "frameOnly": 31,
+   "frameOnly": 958,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -798,8 +798,8 @@
     "p2p_no_peers": 5
    },
    "resolve": {
-    "median": 770,
-    "worst": 774
+    "median": 774,
+    "worst": 778
    },
    "first128k": {
     "median": null,
@@ -858,7 +858,7 @@
     "p2p_no_metadata": 5
    },
    "resolve": {
-    "median": 10013,
+    "median": 10005,
     "worst": 10015
    },
    "first128k": {
@@ -888,8 +888,8 @@
     "p2p_pack": 5
    },
    "resolve": {
-    "median": 775,
-    "worst": 780
+    "median": 770,
+    "worst": 779
    },
    "first128k": {
     "median": null,
@@ -918,7 +918,7 @@
     "p2p_file_mismatch": 5
    },
    "resolve": {
-    "median": 775,
+    "median": 774,
     "worst": 779
    },
    "first128k": {
@@ -946,12 +946,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 117,
+    "median": 118,
     "worst": 122
    },
    "first128k": {
     "median": 249,
-    "worst": 260
+    "worst": 250
    },
    "firstFrame": {
     "median": null,
@@ -974,12 +974,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 120,
+    "median": 122,
     "worst": 124
    },
    "first128k": {
-    "median": 2652,
-    "worst": 2656
+    "median": 2654,
+    "worst": 2664
    },
    "firstFrame": {
     "median": null,
@@ -1004,8 +1004,8 @@
     "tg_flood": 5
    },
    "resolve": {
-    "median": 6142,
-    "worst": 6159
+    "median": 6149,
+    "worst": 6161
    },
    "first128k": {
     "median": null,
@@ -1036,14 +1036,14 @@
     "worst": 0
    },
    "first128k": {
-    "median": 41,
-    "worst": 45
+    "median": 43,
+    "worst": 55
    },
    "firstFrame": {
-    "median": 67,
-    "worst": 98
+    "median": 121,
+    "worst": 133
    },
-   "frameOnly": 25,
+   "frameOnly": 73,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -1064,14 +1064,14 @@
     "worst": 0
    },
    "first128k": {
-    "median": 38,
-    "worst": 43
+    "median": 40,
+    "worst": 45
    },
    "firstFrame": {
-    "median": 67,
-    "worst": 151
+    "median": 167,
+    "worst": 168
    },
-   "frameOnly": 25,
+   "frameOnly": 120,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -1092,14 +1092,14 @@
     "worst": 0
    },
    "first128k": {
-    "median": 38,
-    "worst": 42
+    "median": 36,
+    "worst": 46
    },
    "firstFrame": {
-    "median": 67,
-    "worst": 116
+    "median": 128,
+    "worst": 134
    },
-   "frameOnly": 29,
+   "frameOnly": 85,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -1120,14 +1120,14 @@
     "worst": 0
    },
    "first128k": {
-    "median": 3021,
-    "worst": 3023
+    "median": 3020,
+    "worst": 3027
    },
    "firstFrame": {
-    "median": 3055,
-    "worst": 6053
+    "median": 6068,
+    "worst": 6069
    },
-   "frameOnly": 27,
+   "frameOnly": 3039,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
@@ -1204,12 +1204,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 606,
-    "worst": 618
+    "median": 603,
+    "worst": 606
    },
    "first128k": {
-    "median": 653,
-    "worst": 679
+    "median": 635,
+    "worst": 669
    },
    "firstFrame": {
     "median": null,
@@ -1232,11 +1232,11 @@
    "reasons": {},
    "resolve": {
     "median": 2,
-    "worst": 2
+    "worst": 4
    },
    "first128k": {
-    "median": 46,
-    "worst": 49
+    "median": 47,
+    "worst": 64
    },
    "firstFrame": {
     "median": null,
@@ -1258,12 +1258,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 601,
-    "worst": 605
+    "median": 620,
+    "worst": 634
    },
    "first128k": {
-    "median": 649,
-    "worst": 655
+    "median": 666,
+    "worst": 684
    },
    "firstFrame": {
     "median": null,
@@ -1287,12 +1287,12 @@
     "wrong_file": 5
    },
    "resolve": {
-    "median": 606,
-    "worst": 624
+    "median": 600,
+    "worst": 621
    },
    "first128k": {
-    "median": 655,
-    "worst": 670
+    "median": 662,
+    "worst": 668
    },
    "firstFrame": {
     "median": null,
@@ -1316,8 +1316,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2259,
-    "worst": 2289
+    "median": 2272,
+    "worst": 2274
    },
    "first128k": {
     "median": null,
@@ -1345,8 +1345,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2250,
-    "worst": 2267
+    "median": 2240,
+    "worst": 2281
    },
    "first128k": {
     "median": null,
@@ -1374,8 +1374,8 @@
     "no_video": 5
    },
    "resolve": {
-    "median": 4191,
-    "worst": 4201
+    "median": 4197,
+    "worst": 4211
    },
    "first128k": {
     "median": null,
@@ -1403,8 +1403,8 @@
     "rd_too_many_requests": 5
    },
    "resolve": {
-    "median": 79,
-    "worst": 91
+    "median": 83,
+    "worst": 90
    },
    "first128k": {
     "median": null,
@@ -1432,8 +1432,8 @@
     "range_dead_HTTP404": 5
    },
    "resolve": {
-    "median": 584,
-    "worst": 616
+    "median": 591,
+    "worst": 608
    },
    "first128k": {
     "median": null,
@@ -1459,12 +1459,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 606,
-    "worst": 619
+    "median": 619,
+    "worst": 621
    },
    "first128k": {
-    "median": 2625,
-    "worst": 2642
+    "median": 2642,
+    "worst": 2646
    },
    "firstFrame": {
     "median": null,
@@ -1486,12 +1486,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 171,
+    "median": 167,
     "worst": 171
    },
    "first128k": {
     "median": 213,
-    "worst": 218
+    "worst": 217
    },
    "firstFrame": {
     "median": null,
@@ -1515,8 +1515,8 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 136,
-    "worst": 155
+    "median": 141,
+    "worst": 143
    },
    "first128k": {
     "median": null,
@@ -1544,8 +1544,8 @@
     "link_refused_404": 5
    },
    "resolve": {
-    "median": 136,
-    "worst": 152
+    "median": 142,
+    "worst": 147
    },
    "first128k": {
     "median": null,
@@ -1571,12 +1571,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 777,
-    "worst": 790
+    "median": 764,
+    "worst": 766
    },
    "first128k": {
-    "median": 1721,
-    "worst": 1739
+    "median": 1700,
+    "worst": 1711
    },
    "firstFrame": {
     "median": null,
@@ -1600,8 +1600,8 @@
     "p2p_no_peers": 5
    },
    "resolve": {
-    "median": 780,
-    "worst": 805
+    "median": 766,
+    "worst": 786
    },
    "first128k": {
     "median": null,
@@ -1629,8 +1629,8 @@
     "p2p_no_metadata": 5
    },
    "resolve": {
-    "median": 10035,
-    "worst": 10042
+    "median": 10039,
+    "worst": 10055
    },
    "first128k": {
     "median": null,
@@ -1658,8 +1658,8 @@
     "p2p_pack": 5
    },
    "resolve": {
-    "median": 773,
-    "worst": 790
+    "median": 775,
+    "worst": 779
    },
    "first128k": {
     "median": null,
@@ -1686,11 +1686,11 @@
    "reasons": {},
    "resolve": {
     "median": 1,
-    "worst": 2
+    "worst": 1
    },
    "first128k": {
-    "median": 38,
-    "worst": 48
+    "median": 41,
+    "worst": 59
    },
    "firstFrame": {
     "median": null,
@@ -1712,12 +1712,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 2,
-    "worst": 3
+    "median": 1,
+    "worst": 2
    },
    "first128k": {
     "median": 2013,
-    "worst": 2044
+    "worst": 2024
    },
    "firstFrame": {
     "median": null,
@@ -1777,13 +1777,13 @@
    },
    "resolve": {
     "n": 55,
-    "median": 682,
+    "median": 665,
     "worst": 775
    },
    "firstFrame": {
     "n": 40,
-    "median": 780,
-    "worst": 6816
+    "median": 779,
+    "worst": 6811
    },
    "seek": {
     "n": 0,
@@ -1807,13 +1807,13 @@
    },
    "resolve": {
     "n": 20,
-    "median": 157,
-    "worst": 168
+    "median": 159,
+    "worst": 170
    },
    "firstFrame": {
     "n": 10,
-    "median": 315,
-    "worst": 417
+    "median": 343,
+    "worst": 410
    },
    "seek": {
     "n": 0,
@@ -1840,13 +1840,13 @@
    },
    "resolve": {
     "n": 15,
-    "median": 0,
-    "worst": 777
+    "median": 1,
+    "worst": 778
    },
    "firstFrame": {
     "n": 10,
-    "median": 1742,
-    "worst": 1929
+    "median": 2300,
+    "worst": 2698
    },
    "seek": {
     "n": 0,
@@ -1904,8 +1904,8 @@
    },
    "firstFrame": {
     "n": 20,
-    "median": 68,
-    "worst": 6053
+    "median": 141,
+    "worst": 6069
    },
    "seek": {
     "n": 0,
@@ -1936,8 +1936,8 @@
    },
    "resolve": {
     "n": 35,
-    "median": 594,
-    "worst": 624
+    "median": 598,
+    "worst": 634
    },
    "firstFrame": {
     "n": 0,
@@ -1967,8 +1967,8 @@
    },
    "resolve": {
     "n": 5,
-    "median": 777,
-    "worst": 790
+    "median": 763,
+    "worst": 766
    },
    "firstFrame": {
     "n": 0,
@@ -1997,7 +1997,7 @@
    "resolve": {
     "n": 15,
     "median": 1,
-    "worst": 3
+    "worst": 2
    },
    "firstFrame": {
     "n": 0,
