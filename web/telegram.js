@@ -26,7 +26,7 @@
       tgm_chiko_none: 'לא נמצאו ערוצים של צ\'יקו מדיה בחשבון. אפשר להצטרף אליהם דרך "גילוי ערוצים".',
       tgm_bots: 'הבוטים שלי', tgm_saved: 'הודעות שמורות', tgm_pins: 'צ\'אטים מוצמדים', tgm_settings: 'הגדרות טלגרם', tgm_join_page: 'הצטרפות לערוץ או לקבוצה',
       tgm_join_hint: 'הדביקו קישור t.me, שם משתמש (@שם) או קישור הזמנה. במצב שקט הצ\'אט מושתק ועובר לארכיון.',
-      tgm_k_all: 'הכול', tgm_k_channel: 'ערוצים', tgm_k_group: 'קבוצות', tgm_k_bot: 'בוטים', tgm_pinned: 'מוצמד', tgm_members: '%s חברים',
+      tgm_src_head: 'המקורות שלי בטלגרם', tgm_src_hint: 'כל הערוצים, הקבוצות והבוטים בחשבון שמהם האפליקציה מושכת קישורים - כולל אלה שבארכיון.', tgm_src_in_app: 'פתח באפליקציה', tgm_k_all: 'הכול', tgm_k_channel: 'ערוצים', tgm_k_group: 'קבוצות', tgm_k_bot: 'בוטים', tgm_pinned: 'מוצמד', tgm_members: '%s חברים',
       tgm_more_results: 'עוד תוצאות', tgm_no_more: 'אין עוד תוצאות.', tgm_loading: 'טוען…', tgm_found: '%s קבצים',
       tgm_watched: 'נצפה', tgm_resume: 'המשך מ-%s', tgm_search_in: 'חיפוש בתוך הערוץ', tgm_similar_mine: 'דומים לערוצים שלי',
       tgm_pin_hint: 'צ\'אט מוצמד נסרק בכל חיפוש גם בלי להצטרף אליו.', tgm_pins_none: 'אין צ\'אטים מוצמדים. פתחו ערוץ ולחצו "הצמדה".',
@@ -57,7 +57,7 @@
       tgm_chiko_none: 'No Chiko Media chats in the account. Join them through "Discover channels".',
       tgm_bots: 'My bots', tgm_saved: 'Saved Messages', tgm_pins: 'Pinned chats', tgm_settings: 'Telegram settings', tgm_join_page: 'Join a channel or a group',
       tgm_join_hint: 'Paste a t.me link, a user name (@name) or an invite link. In quiet mode the chat is muted and archived.',
-      tgm_k_all: 'All', tgm_k_channel: 'Channels', tgm_k_group: 'Groups', tgm_k_bot: 'Bots', tgm_pinned: 'Pinned', tgm_members: '%s members',
+      tgm_src_head: 'My Telegram sources', tgm_src_hint: 'Every channel, group and bot of the account the app takes links from - the archived ones too.', tgm_src_in_app: 'Open in the app', tgm_k_all: 'All', tgm_k_channel: 'Channels', tgm_k_group: 'Groups', tgm_k_bot: 'Bots', tgm_pinned: 'Pinned', tgm_members: '%s members',
       tgm_more_results: 'More results', tgm_no_more: 'No more results.', tgm_loading: 'Loading…', tgm_found: '%s files',
       tgm_watched: 'Watched', tgm_resume: 'Resume from %s', tgm_search_in: 'Search inside the channel', tgm_similar_mine: 'Similar to my channels',
       tgm_pin_hint: 'A pinned chat is searched by every search, without joining it.', tgm_pins_none: 'No pinned chats. Open a channel and press "Pin".',
@@ -88,7 +88,7 @@
       tgm_chiko_none: 'В аккаунте нет чатов Chiko Media. Вступите в них через «Поиск каналов».',
       tgm_bots: 'Мои боты', tgm_saved: 'Избранное (Saved Messages)', tgm_pins: 'Закреплённые чаты', tgm_settings: 'Настройки Telegram', tgm_join_page: 'Вступить в канал или группу',
       tgm_join_hint: 'Вставьте ссылку t.me, имя (@имя) или ссылку-приглашение. В тихом режиме чат отключает звук и уходит в архив.',
-      tgm_k_all: 'Все', tgm_k_channel: 'Каналы', tgm_k_group: 'Группы', tgm_k_bot: 'Боты', tgm_pinned: 'Закреплён', tgm_members: 'Участников: %s',
+      tgm_src_head: 'Мои источники в Telegram', tgm_src_hint: 'Все каналы, группы и боты аккаунта, из которых приложение берёт ссылки, - включая архив.', tgm_src_in_app: 'Открыть в приложении', tgm_k_all: 'Все', tgm_k_channel: 'Каналы', tgm_k_group: 'Группы', tgm_k_bot: 'Боты', tgm_pinned: 'Закреплён', tgm_members: 'Участников: %s',
       tgm_more_results: 'Ещё результаты', tgm_no_more: 'Больше результатов нет.', tgm_loading: 'Загрузка…', tgm_found: 'Файлов: %s',
       tgm_watched: 'Просмотрено', tgm_resume: 'Продолжить с %s', tgm_search_in: 'Поиск внутри канала', tgm_similar_mine: 'Похожие на мои каналы',
       tgm_pin_hint: 'Закреплённый чат просматривается при каждом поиске, вступать в него не нужно.', tgm_pins_none: 'Закреплённых чатов нет. Откройте канал и нажмите «Закрепить».',
@@ -258,8 +258,78 @@
   }
 
   // ------------------------------------------------------------ screens
+  // ------------------------------------------------------------ the sources of the app, counted: channels / groups / bots
+  // every chat of the account links can come from (main list + archive, S.allDialogs), split by kind
+  const SRC_KINDS = ['channel', 'group', 'bot'];
+  async function srcAll(R) {
+    const ds = await R.S.allDialogs(R.c);
+    const list = (ds || []).filter((d) => d.entity && !(d.entity.className === 'User' && d.entity.self) && !d.entity.deleted && SRC_KINDS.includes(kindOf(d.entity)));
+    const by = {channel: [], group: [], bot: []};
+    for (const d of list) by[kindOf(d.entity)].push(d);
+    return by;
+  }
+  // the address that opens this chat in Telegram itself: a public name -> t.me/name; a private channel / supergroup ->
+  // t.me/c/<id>/<its last message> (opens for a member); a small private group has no web address -> tg://
+  function srcTgLink(d) {
+    const e = d.entity || {};
+    const un = e.username || (e.usernames && e.usernames[0] && e.usernames[0].username);
+    if (un) return 'https://t.me/' + encodeURIComponent(un);
+    if (e.className === 'Channel') return 'https://t.me/c/' + String(e.id) + '/' + ((d.message && d.message.id) || 1);
+    return 'tg://openmessage?chat_id=' + String(e.id);
+  }
+  // three counters on the Telegram screen, each one a button that opens the full list of its kind
+  function srcSummary() {
+    const box = el('div', 'tgm-acts');
+    box.setAttribute('aria-label', t('tgm_src_head'));
+    const h = el('h2', '', t('tgm_src_head'));
+    const btn = {};
+    for (const k of SRC_KINDS) {
+      btn[k] = TN.button('btn ghost', KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ' …', () => TN.go(L({v: 'sources', k})));
+      box.append(btn[k]);
+    }
+    TN.view().append(h, box);
+    ready().then(srcAll).then((by) => { for (const k of SRC_KINDS) btn[k].textContent = KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length; })
+      .catch(() => { h.remove(); box.remove(); });           // not logged in: the screen stays as it was
+  }
+  // the full list of one kind: every name, a button that opens it in Telegram, and one that opens it here
+  async function sourcesPage(p, ctx) {
+    const kind = SRC_KINDS.includes(p.k) ? p.k : 'channel';
+    TN.page('telegram', t('tgm_src_head'));
+    let R, by;
+    try { R = await ready(); } catch (e) { return needLogin(e); }
+    const sk = TN.skeleton(12, 'wide');
+    try { by = await srcAll(R); } catch (e) { if (ctx.current()) { sk.remove(); note('msg', t('tgm_err', errText(e))); } return; }
+    if (!ctx.current()) return;
+    sk.remove();
+    TN.chips(SRC_KINDS.map((k) => [k, KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length]), kind, (k) => TN.go(L({v: 'sources', k})));
+    note('hint', t('tgm_src_hint'));
+    const rows = by[kind].slice().sort((a, b) => String(titleOf(a.entity)).localeCompare(String(titleOf(b.entity))));
+    const g = grid(t('tgm_k_' + kind), rows.length);
+    const ul = el('div', 'tgm-srclist');
+    ul.setAttribute('role', 'list');
+    ul.style.cssText = 'grid-column:1/-1;display:block';
+    for (const d of rows) {
+      const e = d.entity, id = R.S.entityId(e), row = el('div', '');
+      row.setAttribute('role', 'listitem');
+      row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(128,128,128,.25)';
+      const name = el('span', '', titleOf(e));
+      name.dir = 'auto'; name.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      const un = e.username ? el('span', 'hint', '@' + e.username) : null;
+      if (un) un.dir = 'ltr';
+      const a = el('a', 'btn', t('tgm_open_tg'));
+      a.href = srcTgLink(d); a.target = '_blank'; a.rel = 'noopener';
+      a.setAttribute('aria-label', t('tgm_open_tg') + ': ' + titleOf(e));
+      const here = TN.button('btn ghost', t('tgm_src_in_app'), () => TN.go(kind === 'bot' ? L({v: 'bot', b: e.username ? '@' + e.username : id}) : L({v: 'chat', c: id})));
+      row.append(name); if (un) row.append(un); row.append(a, here);
+      ul.append(row);
+    }
+    g.append(ul);
+    if (!rows.length) TN.empty(g, t('tgm_none'));
+  }
+
   async function root() {
     TN.page('telegram', t('tgm_title'));
+    srcSummary();
     const g = menuBox();
     const cat = (m, extra, title) => '#/catalog/' + new URLSearchParams(Object.assign({m, v: 'list', name: title, path: '/discover/' + m, sort_by: 'popularity.desc'}, extra));
     tile(g, 'search', t('tgm_find'), L({v: 'find'}));
@@ -801,7 +871,7 @@
     if (!hit.length) { TN.empty(g, t('tgm_chiko_none')); TN.view().append(TN.button('btn', t('tgm_discover'), () => TN.go(L({v: 'discover', q: 'chiko media'})))); }
   }
 
-  const VIEWS = {chats, chat, find, ai, discover, chiko, bots: botsPage, bot: botPage, join: joinPage, pins: pinsPage, settings: settingsPage,
+  const VIEWS = {chats, sources: sourcesPage, chat, find, ai, discover, chiko, bots: botsPage, bot: botPage, join: joinPage, pins: pinsPage, settings: settingsPage,
     saved: (p, ctx) => chat(p, ctx, true), link: linkPage};
   // '#/telegram/link=https://t.me/x/5?single' -> the whole address after 'link=' is the link (it may hold & and =)
   function parseArg(arg) {
@@ -818,5 +888,5 @@
     return fn ? fn(p, ctx) : root(p, ctx);
   });
   // for tests: the pure parts
-  self.TNTelegram = {parseJoin, parseArg, PRESETS, chikoKeywords, offerable, kindOf, togglePin, isPinned, VIEWS: Object.keys(VIEWS)};
+  self.TNTelegram = {srcTgLink, parseJoin, parseArg, PRESETS, chikoKeywords, offerable, kindOf, togglePin, isPinned, VIEWS: Object.keys(VIEWS)};
 })(self.TN);
