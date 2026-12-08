@@ -157,7 +157,7 @@ def main():
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
                      't_devcheck', 't_faultlog',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
-                     't_sleepsync'):
+                     't_sleepsync', 't_audio_lang', 't_changelog'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)
