@@ -716,7 +716,11 @@
     }
     s.cleanup.push(() => clearTimeout(idleT));
     const hidden = () => root.classList.contains('pl-idle');
-    on(root, 'mousemove', poke); on(root, 'focusin', poke);
+    // V10 U4: the browser sends a mouse move of its own after a touch, before the click: it showed the controls, so a tap
+    // on the bare picture hid them again at once, or pressed the button that had just appeared under the finger
+    let touchAt = 0;
+    if (v10) ['touchstart', 'touchend'].forEach((k) => on(root, k, () => { touchAt = Date.now(); }, {capture: true, passive: true}));
+    on(root, 'mousemove', () => { if (Date.now() - touchAt > 700) poke(); }); on(root, 'focusin', poke);
 
     // ---------- play / pause / seek / volume
     // 6.7.5: the engine's sound is unlocked inside the tap itself (compat.js TNCompat.unlock: synchronous, safe to repeat)

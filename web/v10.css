@@ -276,3 +276,10 @@ html[data-ui="v10"] .pl-strip .pl-src:focus .vs-n,html[data-ui="v10"] .pl-strip 
 html[data-ui="v10"]:not([data-shell="tv"]) .pl-strip .pl-src:focus:not(:focus-visible) .vs-n{color:var(--p-text2)}
 html[data-ui="v10"][dir="rtl"] .pl-strip .vs-n{text-align:right}html[data-ui="v10"][dir="ltr"] .pl-strip .vs-n{text-align:left}
 html[data-ui="v10"] .pl-root .pl-seek:focus{outline:0;box-shadow:none}
+/* touch size: nothing in the player under 44 px */
+html[data-ui="v10"] .pl-root .pl-chip,html[data-ui="v10"] .pl-root .pl-panel input:not([type="range"]):not([type="checkbox"]):not([type="radio"]){min-height:44px}
+html[data-ui="v10"] .pl-root .pl-aikey-more{display:inline-flex;align-items:center;min-height:44px}
+html[data-ui="v10"] .pl-root .pl-seek::after{top:-11px;bottom:-5px}
+html[data-ui="v10"] .pl-root .pl-vol{height:44px}
+/* a TV app draws 1080p as 960x540: the three button groups do not fit in one row there, the gear lay over "back 10 s" */
+@media (max-width:1100px){html[data-ui="v10"][data-shell="tv"] .pl-root .pl-row{display:flex;flex-wrap:wrap;justify-content:space-between}html[data-ui="v10"][data-shell="tv"] .pl-zc{order:-1;flex:0 0 100%;justify-content:center}}

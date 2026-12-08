@@ -653,3 +653,20 @@ next direct 4898 / 10590 -> 3905 / 4486, next RD 6172 / 12490 -> 4039 / 4517. Ad
 RD requests of a good press with an RD row next: 7 -> 14 (the plan's limit is 10: MISSED). Left in the account by a loser: 0.
 Before the flag is turned on: repeat on an idle PC, and decide on the request cost.
 Not verified: real Real-Debrid, inside Kodi (does play() replace a link Kodi is still opening), a TV.
+
+## V10 U4 - player chrome, source strip in the player, readiness marks (2026-12-08) - DONE, flag `ui_v10`
+Code in a9b18316; touch, 960x540 and test fixes in the commit of this entry.
+- Flat player chrome. The links button (TV: Up with the controls hidden) opens the strip: what plays now, up to 3 other links
+  (known to start first), "all links". The film plays on while a choice is checked; a dead choice stays in its row as
+  "not available"; a good one goes on from the same position, and the link that worked is next in line.
+- Marks (shape + word, he / en / ru) only from `S.ready` / `S.readyTitle`: strip, ladder, Home resume, title page. No verdict
+  or a verdict past `until` = no mark. Flag off: no strip, no mark, the links button leaves for the list as before.
+- From the input audit, V10 only: a tap on the bare picture now shows the controls and presses nothing; touch sizes 44 px;
+  TV shell up to 1100 px wide (TV apps: 960x540): play group in its own row, the gear no longer covers "back 10 s".
+  The other player findings of the audit (AI menu by remote, key fields, Space after mute) are still open.
+Gate `src/qa/v10/u4_gates.mjs` (real app, headless Edge / Chrome, local clip, no network): 157 checks OK, 1920 / 960 / 1366 /
+360 x he / en / ru + flag off; with the touch fix switched off the tap check fails, as it should.
+Tests in the shared folder (with the unfinished P8+P9 edits): full web run 2 problems = undef_web `vo` (known false alarm) and
+t_cross701 (looked for the old text of the switchLink guard; updated, passes alone). t_v10 500 checks again after the last CSS.
+Known: at 960x540 the strip covers most of the picture. Not run: G-b, G-c, G-d, G-g, link bench, real TV / phone, real Real-Debrid,
+a switch to a Telegram row. The old interface keeps the tap and gear faults.
