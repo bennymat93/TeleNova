@@ -370,7 +370,11 @@
       if (lc && (lc.hintCheck(o.want, nameOf(row)) || lc.hintCheck(o.want, (h.fi != null && e0 && e0.v === 'ok' && e0.fn) || ''))) return Promise.resolve({v: 'gone', why: 'file_mismatch', key});
       const e = lc && h.fi == null && e0 && e0.v === 'ok' && e0.w !== wtag ? null : e0;
       if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
-      if (e && e.v === 'ok' && e.url && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
+      // V10 P2 (shared account, rule 4): o.failed = the address of this row that just stopped answering (another device
+      // deleted the torrent it came from). The kept address and link are not used again; the account is read anew
+      const stale0 = !!(o.failed && e && e.v === 'ok' && e.url === o.failed);
+      if (stale0) index = null;
+      if (e && e.v === 'ok' && e.url && !stale0 && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
       const run = inflight[key];
       // livecheck fix: a pre-check must not take the background verify's no-add answer ('unknown') as its own;
       // it waits for that run, then pre-checks if the account list said nothing
@@ -381,8 +385,8 @@
       const p = (async () => {
         let r;
         try {
-          let u = null, stale = false;
-          if (e && e.v === 'ok' && e.link && o.wantUrl) {                    // ok verdict, old url: one unrestrict
+          let u = null, stale = stale0;
+          if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) {                    // ok verdict, old url: one unrestrict
             try { u = await unrestrict(e.link, o.signal); } catch (err) {
               // 7.0.2 fix: the stored link died (the owner deleted that torrent): ask the account again, not 'gone'
               if (!(err && err.verdict === 'gone')) throw err;

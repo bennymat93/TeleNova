@@ -285,7 +285,7 @@ const twoSweep = () => async (c) => {
   if (out.url && n > 0) {
     const pb = await probe(c.mock, out.url, -1);
     if (!pb.ok) {
-      const v2 = await B.Rdv.resolve(Object.assign({}, row), {timeout: 6000});
+      const v2 = await B.Rdv.resolve(Object.assign({}, row), {timeout: 6000, failed: out.url});   // rule 4: the dead address is named
       const o2 = rdvOut(v2, row);
       if (o2.fail) return Object.assign(o2, {note: out.note + '; B lost its address (' + pb.why + ') and the press again failed'});
       out.url = o2.url; out.note += '; B lost its address (' + pb.why + '), pressed again: ' + o2.note;
@@ -676,7 +676,7 @@ async function oncePage(sc, mock, ap) {
     browser: br ? br.name + ' (headless, bare <video>)' : null, python: kodi ? kodi.python : null,
     metrics: {resolve: 'press -> playable address in hand (or failure known), ms', first128k: 'press -> first 128 KB of the media read (tg: part 0, 512 KB, delivered to the service-worker bridge; kodi: router.range_check answered), ms',
       firstFrame: 'press -> requestVideoFrameCallback of a bare <video> in the headless browser (not player.js), ms; rows with app web-page: press -> the first_frame mark of web/player.js in the real app page (node-side resolve time added for RD rows)',
-      orphans: 'torrents left in the mock RD account after the press that are in no ledger of the app (median / worst). kept = left AND in the app ledger (web rdv.js rdv_added: swept 24 h after the last use). web rd.js and Kodi realdebrid.py have no ledger in 9.4.9',
+      orphans: 'torrents left in the mock RD account after the press that are in no ledger of the app (median / worst). kept = left AND in the app ledger (web rdv.js rdv_added; since V10 P2 also web rd.js rd_journal and the Kodi realdebrid.py journal, flag journal: swept after their keep time)',
       rdCallsPress: 'RD calls from the measured press on (rows where something ran before the press)'},
     page: pageInfo,
     scenarios: all, webAggregate: P.aggregate(), kodiAggregate: kodi ? kodi.aggregate : null};
@@ -688,7 +688,7 @@ async function oncePage(sc, mock, ap) {
     'All remote sides are the local mock; the numbers compare builds, they are not real-line numbers. ms = median / worst.',
     'Browser: ' + (result.browser || 'not used (no --pw): no first-frame column') + '. Node ' + result.node + (result.python ? ', Python ' + result.python : '') + '.',
     'Rows with app = web-page: the real app page (web/index.html from the mock, service worker ' + (pageInfo ? (pageInfo.serviceWorker ? 'in control' : 'NOT in control') : 'not run') + '), first frame = the first_frame mark of web/player.js.',
-    'orphans = torrents left in the mock RD account that are in no ledger of the app; "+N kept" = left and in the ledger of web/rdv.js (swept 24 h after the last use). web/rd.js and Kodi have no ledger in 9.4.9.', '',
+    'orphans = torrents left in the mock RD account that are in no ledger of the app; "+N kept" = left and in a ledger of the app (web/rdv.js rdv_added; since V10 P2 web/rd.js rd_journal and the Kodi journal, flag journal), deleted by the sweep after their keep time.', '',
     '| scenario | app | source | what | ok | resolve | first 128 KB | first frame | RD calls | orphans | failure reason |', '|---|---|---|---|---|---|---|---|---|---|---|']
     .concat(all.map((r) => '| ' + [r.id, r.app, r.src, r.what, r.ok + '/' + r.n, f(r.resolve.median) + ' / ' + f(r.resolve.worst), f(r.first128k.median) + ' / ' + f(r.first128k.worst),
       f(r.firstFrame.median) + ' / ' + f(r.firstFrame.worst) + (r.frameWhy ? ' (' + r.frameWhy + ')' : ''), f(r.rdCalls) + (r.rdDeleted ? ' (' + r.rdDeleted + ' del)' : '') + (r.rdCallsPress != null ? ' (' + r.rdCallsPress + ' at press)' : ''),

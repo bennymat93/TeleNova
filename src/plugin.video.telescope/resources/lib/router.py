@@ -1827,6 +1827,11 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         if RANGE_CHECK_S and len(order) > 1 and (u or '').startswith(('http://', 'https://')):
             v = range_check(u, RANGE_CHECK_S)
             if v.startswith('dead'):
+                if s.get('backend') == 'rd':    # V10 P2: not kept for the next press; its torrent is deleted (journal)
+                    try:
+                        rpc.call('rd_forget', cand={'url': s.get('url'), 'rd': s.get('rd')}, timeout=3)
+                    except Exception:
+                        pass
                 raise rpc.RPCError(v)
         return u
 
@@ -2068,6 +2073,13 @@ def _rd_resolve(s, want=None):
         # 7.0.1 (fast start K3/K7): 10 s, and 4 s for an engine still starting - the chain walks on instead
         return rpc.call('rd_resolve', cand=cand, want=want or {}, timeout=RD_PLAY_TIMEOUT,
                         start_wait=PLAY_START_WAIT)['url']
+    except rpc.RPCError as exc:
+        if str(exc) == 'timeout':           # V10 P2: the service stops that press and deletes what it added
+            try:
+                rpc.call('rd_cancel', timeout=3)
+            except Exception:
+                pass
+        raise
     finally:
         dlg.close()
 

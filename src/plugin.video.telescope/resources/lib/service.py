@@ -107,6 +107,8 @@ def _load_settings():
         'tg_quiet': gb('tg_quiet', True),           # 4.1.2: chats the engine writes to are muted, their answers marked read
         'probe_all': gb('probe_all', True), 'bots_file': os.path.join(common.PROFILE, 'bots.json'),
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time
+        'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
+        'link_v10_journal': g('link_v10_journal', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
         'rd_client_id': g('rd_client_id').strip(), 'rd_client_secret': g('rd_client_secret').strip(),
@@ -667,6 +669,8 @@ class Service(xbmc.Monitor):
             if self.waitForAbort(10):
                 break
             ticks += 1
+            if ticks % 60 == 6 and getattr(self, 'rd', None):    # V10 P2: the journal sweep, 1 min after start then every 10 min
+                threading.Thread(target=self._rd_sweep, name='telescope-rd-sweep', daemon=True).start()
             if ticks % 3 == 0:
                 try:
                     self._watchdog()
@@ -697,6 +701,14 @@ class Service(xbmc.Monitor):
             except Exception:
                 pass
         self._threads_left('after shutdown')
+
+    def _rd_sweep(self):
+        try:
+            n = self.rd.sweep()
+            if n:
+                common.log('rd: journal sweep deleted %d torrent(s) this device had added' % n)
+        except Exception as exc:
+            common.log('rd: journal sweep failed: %s' % type(exc).__name__)
 
     def _threads_left(self, when):
         """what is still running in this script when it ends (Kodi waits for every thread): one log line each"""
@@ -811,6 +823,8 @@ class Service(xbmc.Monitor):
             if method == 'rd_resolve':
                 rd.precheck_cancel()             # 7.1.1: a row is played - no new pre-verify adds
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
+            if method == 'rd_cancel':            # V10 P2: the plugin gave up on the press - stop and delete what it added
+                return rd.cancel()
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)

@@ -36,6 +36,7 @@ ap.add_argument('--mock', required=True)
 ap.add_argument('--alt', default='')
 ap.add_argument('--runs', type=int, default=5)
 ap.add_argument('--out', default='')
+ap.add_argument('--journal', default='')        # V10 P2: off | on forces the linkspec flag `journal`
 ap.add_argument('--match', default='')          # V10 P1: off | on forces the linkspec flag `match`
 ap.add_argument('--only', default='')           # id prefixes, comma separated
 A = ap.parse_args()
@@ -47,6 +48,7 @@ from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, 
 
 RD.API = A.mock + '/rest/1.0'
 MATCH = {'off': 'false', 'on': 'true'}.get(A.match, '')
+JOURNAL = {'off': 'false', 'on': 'true'}.get(A.journal, '')
 torrent.MATCH_FLAG = {'off': False, 'on': True}.get(A.match)
 MB = 1048576
 TOKEN = 'BENCH' + '0' * 27                      # not a real token: the mock accepts any
@@ -76,7 +78,8 @@ def code(exc):
 
 def rd_run(cand, want=None, twice=False, expect=None):
     def run(c):
-        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH}, lambda k, v: None, lambda m: None)
+        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH, 'link_v10_journal': JOURNAL}, lambda k, v: None, lambda m: None)
+        c['rd'], c['cand'] = rd, cand
         if twice:
             rd.resolve(dict(cand), want)
             c['t0'] = time.time()
@@ -239,6 +242,8 @@ for sid, src, what, cfg, run in SC:
                 rc = router.range_check(url)
             out['note'] = out['note'] or ('range_check: ' + rc)
             if rc.startswith('dead'):
+                if c.get('rd'):                     # V10 P2: what router.play open_row does on a dead RD address
+                    c['rd'].forget(c['cand'])
                 out['why'] = out['why'] or 'range_dead_' + ''.join(ch for ch in rc[5:] if ch.isalnum())[:12]
             else:
                 out['first128k'] = int(round((time.time() - c['t0']) * 1000))
@@ -256,7 +261,9 @@ for sid, src, what, cfg, run in SC:
             tnperfrec.note('gave_up', out['why'])
         st = ctl()
         out['calls'] = st.get('stats') or {}
-        out['orphans'] = len(st.get('left') or [])      # V10 P0: what the press left in the account (the Kodi deletes are not threaded)
+        keep = c['rd'].journal_ids() if c.get('rd') else []      # V10 P2: kept on purpose = in the device's journal
+        out['orphans'] = len([t for t in (st.get('left') or []) if t.get('id') not in keep])
+        out['kept'] = len(st.get('left') or []) - out['orphans']
         runs.append(out)
     fails = [r for r in runs if not r['ok']]
     reasons = {}
@@ -269,7 +276,8 @@ for sid, src, what, cfg, run in SC:
            'first128k': {'median': med([r['first128k'] for r in runs]), 'worst': worst('first128k')},
            'firstFrame': {'median': None, 'worst': None}, 'frameWhy': '', 'rdCalls': med([r['calls'].get('rd', 0) for r in runs]),
            'rdDeleted': med([r['calls'].get('rd_deleted', 0) for r in runs]), 'note': next((r['note'] for r in runs if r['note']), ''),
-           'orphans': {'median': med([r['orphans'] for r in runs]), 'worst': max(r['orphans'] for r in runs)}}
+           'orphans': {'median': med([r['orphans'] for r in runs]), 'worst': max(r['orphans'] for r in runs)},
+           'kept': med([r.get('kept') or 0 for r in runs])}
     rows.append(row)
     print('%-30s ok %d/%d resolve %s range %s %s' % (sid, row['ok'], row['n'], row['resolve']['median'], row['first128k']['median'], json.dumps(reasons)))
 tnperf.mark('click', 'end', log=quiet)              # closes the last open record

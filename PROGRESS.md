@@ -404,3 +404,30 @@ Gates (m = measured here, Playwright Chromium 159 / Edge 158, mock TMDb, PC load
 
 Not verified: G-g (old Chromium) and a real TV; Firefox / Safari; start-up on a quiet machine; light theme and
 en / ru only through the walker routes that ask for them; the service worker install live (the walker blocks SWs).
+
+## V10 P2 - Real-Debrid journal, cleanup, sweep, rd_cancel (2026-12-08) - DONE, gate passed
+State: flag `journal` in linkspec, default ON (22-pipeline-plan s6: "default on once its bench gate passes"); the device
+key `link_v10_journal` (web) / setting `link_v10_journal` (Kodi) = false brings back 9.4.9.
+- Web `rd.js`: `makeJournal` (key `rd_journal`, never synced: rdv NEVER_KEYS + transfer.js NEVER_RX). Written right after
+  addMagnet; every exit that does not play deletes in `finally` (dead, uncached at the cut, pack_no_match, abort, viewer
+  left); the played one is `in_use` (240 min), the one before becomes `ready` (30 min, cap 6); `release(handle)`,
+  `sweep()` (8 s after load, every 10 min, `pagehide`; reads `/torrents/info` again first; a changed or gone id is only
+  forgotten; `borrowed` / `kept_by_user` never deleted). resolve takes `o.signal` and checks "viewer left" before it
+  returns (9.4.9 returned the address to a closed sheet and left the torrent).
+- Web `rdv.js`: sweep under the flag = 240 min after last use (was 24 h) + read again first; `o.failed` = rule 4 hook
+  (a dead address of a borrowed torrent is not served again; the account is read anew).
+- Kodi `realdebrid.py`: twin journal (`rd_journal.json` in the profile), `sweep`, `cancel` (RPC `rd_cancel`), `forget`
+  deletes the torrent of a dead address. `service.py`: rd_cancel, sweep thread every 10 min. `router.py`: a timed-out
+  rd_resolve calls rd_cancel; a range_check-dead RD address calls rd_forget.
+Decisions: journal in TN storage / a JSON file, not IndexedDB / sqlite (synchronous write = "journal before any further
+await" for free; same pattern as rd_dead); rdv_added kept as rdv.js's ledger (P3 merges the resolvers).
+Numbers (simulated, local mock, N=5, flag off -> on, same hour): orphans web rd_hash_cached / pack_named / pack_want /
+uncached / zero_seeders / dead / expired_link / slow_first_byte 1 -> 0, abort_mid_resolve 1 (0/5) -> 0 (5/5),
+race_two 2 -> 0, next_episode 2 -> 0; Kodi k_rd_hash_cached / repeat / pack_episode / expired_link / slow_first_byte
+1 -> 0. two_clients_sweep 5/5, two_clients_sweep_link_dies 5/5 (A's sweep now really deletes; B re-presses with
+o.failed and recovers), two_clients_rate 5/5 0 x 429. Resolve ms unchanged within noise (rd_hash_cached 754 -> 731,
+race_two 1607 -> 1449, k_rd_hash_cached 593 -> 608).
+Not done / not verified: journal in the sync doc (rule 3) - not built, the journal stays per device; the 100 / min
+bucket stays P3's; mid-film re-press with o.failed is not wired into the player (P6 failover); web sources.js does not
+call rd.release() when the player rejects an RD address (the next press demotes it to ready, cap 6, 30 min); no
+activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run).
