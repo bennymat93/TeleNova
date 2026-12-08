@@ -1470,7 +1470,9 @@
     if (hit && Date.now() - hit.at < (hit.out.errors.length ? 300000 : FOUND_MS)) {
       Object.keys(hit.out.groups).forEach((g) => hit.out.groups[g].forEach((r) => { r.testing = false; r.el = null; }));
       const out = Object.assign({}, hit.out, {cached: true, errors: hit.out.errors.slice(), slow: []});
+      out.parts = Object.assign({}, hit.out.parts);
       tell(out);
+      follow(out, o, (x) => { hit.out.groups = x.groups; hit.out.parts = x.parts; tell(x); }).catch(() => null);
       return out;
     }
     // a search made ahead for the next episode is joined, not repeated
@@ -1483,6 +1485,7 @@
       const gone = new Promise((res) => { if (o.signal) { if (o.signal.aborted) res(null); else o.signal.addEventListener('abort', () => res(null), {once: true}); } });
       const out = await Promise.race([run.p, gone]);
       run.subs.delete(sub);
+      if (out) follow(out, o, tell).catch(() => null);
       return out || run.last || {req, groups: {}, errors: [], total: 0, done: 0, pending: 0, slow: [], parts: {}};
     }
     const me = {subs: new Set(), last: null, joined: false, p: null};
@@ -1531,6 +1534,26 @@
     if (x && lflag('nextready') && readyOf(x.r, x.q).state === 'ready') return play(x.r, Object.assign({}, n, x.q), {rows: x.rows});
     return pick(n);
   }
+  // V10 POOL: files the background sweep (every Telegram source, late bots) finds after the list is complete join the open
+  // list. Rows already there stay the same objects (their tests, the focus)
+  const lateKey = (r) => (r.tg ? 'tg:' + r.tg.chat_id + ':' + r.tg.msg_id : rowKey(r));
+  function addLate(out, id, g, label, rows) {
+    const have = new Set((out.groups[g] || []).map(lateKey));
+    const add = (rows || []).map((r) => norm(r, g, label)).filter((r) => !have.has(lateKey(r)));
+    if (!add.length) return false;
+    out.parts[id] = {g, rows: ((out.parts[id] && out.parts[id].rows) || []).concat(add)};
+    out.groups = Object.assign({}, out.groups, {[g]: (out.groups[g] || []).concat(add)});
+    return true;
+  }
+  // a list that was kept or searched ahead: Telegram is asked again in the background (its own answer is kept too), so
+  // what was archived since is searched, and what it finds joins the list
+  async function follow(out, o, tell) {
+    if (!o.onRows || (o.signal && o.signal.aborted)) return;
+    const p = (await TN.providers('source').catch(() => [])).find((x) => x.name === 'tgsearch' && x.sources);
+    if (!p) return;
+    const late = (rows) => { if (rows && !(o.signal && o.signal.aborted) && addLate(out, 'tgsearch#late', 'tgsearch', p.label || p.name, rows)) tell(out); };
+    late(await p.sources(out.req, {signal: o.signal, onLate: late}));
+  }
   async function findNow(req, o) {
     const signal = o && o.signal, onRows = o && o.onRows;
     const out = {req: Object.assign({type: req.type === 'tv' || req.season != null ? 'tv' : 'movie'}, req), groups: {}, errors: [], total: 0, done: 0, pending: 0, slow: [], parts: {}};
@@ -1552,10 +1575,14 @@
         out.parts[id] = {g, rows: (rows || []).map((r) => norm(r, g, label))};
         regroup(); tell();
       };
+      const late = (rows) => {
+        if (!rows || (signal && signal.aborted)) return;
+        if (!finished) put(rows); else if (addLate(out, id, g, label, rows)) tell();
+      };
       const softT = setTimeout(() => { if (!finished) { out.slow.push(label); tell(); } }, dl.soft);
       const p = (async () => {
         try {
-          const rows = (await withTimeout(Promise.resolve().then(() => fn(put)), dl.hard, signal)) || [];
+          const rows = (await withTimeout(Promise.resolve().then(() => fn(put, late)), dl.hard, signal)) || [];
           put(rows);
           // 6.5.1: Telegram MKV / AVI rows listed: the playback engine script loads now, not after the first failure
           if (g === 'tgsearch' && rows.some((r) => /\.(mkv|avi|ts)\b/i.test(String((r && (r.name || r.label || r.title)) || '')))) {
@@ -1585,7 +1612,7 @@
     if (q.id && !q.alts) { q.alts = altCached(q.type, q.id); if (!q.alts) { q.alts = []; altTitles(q.type, q.id).catch(() => []); } }
     q.forms = searchForms(q);
     out.req = q;
-    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial) => p.sources(q, {signal, onPartial}));
+    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate}));
     addons().forEach((b) => start('addons', addonName(b), () => addonRows(b, q, signal)));
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
     if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));
