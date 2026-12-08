@@ -11,7 +11,7 @@
 //   helper Worker      TN.settings 'helper'
 //   OpenSubtitles      TN.settings 'subs_os_key'      (subs.js)
 //   AI subtitle server TN.settings 'subs_server_url'  (subs.js, https only)
-//   Telegram           'telegram_quiet' (default on), 'tgsearch_bots' (default off)
+//   Telegram           'telegram_quiet' (default on), 'tgsearch_bots' (default on)
 //   StremThru          'stremthru_on' (default on), 'stremthru_url'
 //   Real-Debrid        rd.js owns its token: this page shows rd.js's own panel (servicesPanel)
 //   Stremio servers    sources.js owns the list (addons / setAddons)
@@ -633,7 +633,7 @@
       qTg.set(on, on ? t('sv_tg_on') + (st.name ? ' · ' + st.name : '') : t('sv_q_tg_txt'), linkBtn('btn' + (on ? ' ghost' : ''), t(on ? 'sv_tg_manage' : 'sv_tg_connect'), '#/tglogin'));
     };
     tg.body.append(switchLine(t('sv_quiet'), t('sv_quiet_hint'), () => S.get('telegram_quiet', true) !== false, (v) => S.set('telegram_quiet', !!v)),
-                   switchLine(t('sv_bots'), t('sv_bots_hint'), () => S.get('tgsearch_bots', false) === true, (v) => S.set('tgsearch_bots', !!v)));
+                   switchLine(t('sv_bots'), t('sv_bots_hint'), () => S.get('tgsearch_bots', true) !== false, (v) => S.set('tgsearch_bots', !!v)));
     paintTg();
 
     // X02 Real-Debrid: rd.js's own panel (device code, token, account state)
