@@ -97,7 +97,7 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
   ok(seenHdr && seenHdr['X-Emby-Token'] === 'T' && seenHdr.Range, 'probe sends the item headers');
   const items = Array.from({length: 10}, (x, i) => ({url: 'https://l.test/u' + i, kind: 'live', name: 'c' + i}));
   const r = await P.deepCheck({type: 'list', url: 'file:x', rows: items}, {probe: async (u) => (/u0$/.test(u) ? {status: 206} : {opaque: true})});
-  eq(r.per.live, [10, 1, 0, 0], '9.5: one link tested = one link that works, never scaled up');
+  eq(r.per.live, [10, 1, 0, 0, 9], '9.5: one link tested = one link that works, never scaled up');
   const mig = P.migrate([], {iptv_own: [{name: 'F', rows: [{name: 'a', url: 'http://x/a'}]}]});
   ok(mig[0] && mig[0].rows && mig[0].rows.length === 1 && !mig[0].local, 'migrated file list keeps its rows');
   const idx = Array.from({length: 100}, (x, i) => ({n: 'the show ' + i, u: 'u', k: 'video'}));

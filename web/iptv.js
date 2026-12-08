@@ -292,7 +292,7 @@
     if (!h.ok) { const e = new Error(h.status === 403 ? t('iptv_why_refused') : 'helper ' + h.status); e.code = 'helper'; throw e; }
     return {text: await M3.readText(h, 0, part), base: url, cut: !!part.cut};
   }
-  const fetchText = (url) => fetchList(url).then((x) => x.text);
+  const fetchText = (url, o) => fetchList(url).then((x) => { if (o && x.cut) o.cut = true; return x.text; });
   // the helper takes https on its usual port only (worker/index.js allowed)
   const canHelp = (u) => /^https:\/\/[^/:?#@]+(:443)?([/?#]|$)/i.test(u);
   // one address -> {rows, guides}: a channel list, or ONE channel when the address is itself a stream

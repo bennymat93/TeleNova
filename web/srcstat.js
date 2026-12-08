@@ -11,7 +11,8 @@
 // API
 //   cell(found, works, broken, ready)  -> cell           sum(cells) -> cell           valid(cell) -> bool
 //   tally({kind: found}, [{kind, state}]) -> {kind: cell}     what a list holds + what a sample of it gave
-//   estimate(cell) -> {lo, hi, mid, exact} | null        how many of all work (95% range); null = too few tested
+//   estimate(cell) -> {lo, hi, mid, exact} | null        how many of all work (95% range); null = too few tested, or most
+//                                                        of them cannot be tested (cell.skip: never counted as working)
 //   pick(items, n, seed) -> items                        stratified random sample (kind, then category)
 //   grade(row, {host, debrid}) -> {state, why} | null    a row settled by its label; null = may be probed
 //   verdict(probeResult) -> 'works' | 'broken' | 'retry' | 'open'        'retry' = ask once more before judging
@@ -27,7 +28,7 @@
 //
 // stat (saved as `check` in a source row, small on purpose):
 //   {v: 2, at, mode: 'list' | 'addon' | 'cat' | 'guide', err, partial: '' | 'time' | 'stop' | 'play' | 'limit', weak,
-//    per: {kind: [found, works, broken, ready]}, more (the count is "at least"), uniq: {movie, series, episode},
+//    per: {kind: [found, works, broken, ready, skip]} (skip: share of them that cannot be tested here), more (the count is "at least"), uniq: {movie, series, episode},
 //    set, map, ks, q: {hd, uhd, of}, lang: {en, he, ru, of}, ms, slow, links, lpt, wrong: [n, of], dup: [n, of],
 //    fresh (days), guide: [current, all], cat: {kind: n}, score, conf, cap, was: {score, at}, fail: {at, err}}
 (function (root) {
@@ -75,7 +76,8 @@
   // Wilson 95% range of the working share, applied only to the part that was not tested
   function estimate(c) {
     if (!c || !c.tested) return null;
-    const rest = c.found - c.tested;
+    const skip = Math.min(c.skip || 0, c.found - c.tested), rest = c.found - c.tested - skip;
+    if (skip * 2 > c.found) return null;
     if (!rest) return {lo: c.works, hi: c.works, mid: c.works, exact: true};
     if (c.tested < 8) return null;
     const n = c.tested, p = c.works / n, z2 = 3.8416, d = 1 + z2 / n, m = (p + z2 / (2 * n)) / d, h = 1.96 * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / d;
@@ -159,7 +161,7 @@
   }
 
   // ------------------------------------------------------------------ score: known parts only
-  const cellsOf = (st) => { const o = {}; KINDS.forEach((k) => { const p = st && st.per && st.per[k]; if (p) o[k] = cell(p[0], p[1], p[2], p[3]); }); return o; };
+  const cellsOf = (st) => { const o = {}; KINDS.forEach((k) => { const p = st && st.per && st.per[k]; if (p) { o[k] = cell(p[0], p[1], p[2], p[3]); if (p[4]) o[k].skip = p[4]; } }); return o; };
   const speedPart = (ms) => (ms == null ? null : clamp(1 - (ms - 500) / 7500));
   const share = (n, of) => (of ? clamp(n / of) : null);
   function worksShare(cells) {
@@ -185,12 +187,13 @@
       parts = [['fresh', 0.80, main], ['size', 0.20, n ? clamp(Math.log10(1 + n) / 2.5) : 0]];
     } else if (st.mode === 'list') {
       const cells = cellsOf(st), all = sum(Object.keys(cells).map((k) => cells[k]));
-      tested = all.tested; n = tested; exact = !!all.found && all.tested === all.found; main = worksShare(cells);
+      tested = all.tested; n = tested; exact = !!all.found && all.tested === all.found && !st.more; main = worksShare(cells);
       parts = [['works', 0.45, main], ['size', 0.15, all.found > 1 ? clamp(Math.log10(1 + all.found) / 3.5) : null], ['quality', 0.15, hd], ['speed', 0.10, speedPart(st.ms)],
         ['fresh', 0.05, st.fresh == null ? null : st.fresh < 30 ? 1 : st.fresh < 365 ? 0.6 : 0.3], ['unique', 0.10, dup]];
       if (tested && !all.works) hold(0, 'none');
       else if (tested >= 8 && main < 0.5) hold(49, 'broken');
-      if (!exact && tested < 8) hold(69, 'few');
+      else if (tested && main < 0.85) hold(84, 'some');
+      if (!exact && (tested < 8 || 2 * Object.keys(cells).reduce((s, k) => s + (cells[k].skip || 0), 0) > all.found)) hold(69, 'few');
     }
     parts = parts.map((p) => ({k: p[0], w: p[1], v: p[2] == null ? null : round(p[2] * 100) / 100}));
     const known = parts.filter((p) => p.v != null), w = known.reduce((s, p) => s + p.w, 0);
@@ -214,17 +217,17 @@
   const TXT = {
     he: {w3: 'מצוין', w2: 'טוב', w1: 'בינוני', w0: 'חלש', wn: 'ללא ציון', l3: 'מצוין ל%s', l2: 'טוב ל%s', l1: 'בינוני ב%s', l0: 'חלש ב%s', and: ' וב', andl: ' ול',
       movie: 'סרטים', series: 'סדרות', live: 'ערוצים', radio: 'רדיו', other: 'קבצים', g_movie: 'סרטים', g_series: 'סדרות', g_live: 'ערוצים', g_radio: 'רדיו', g_other: 'קבצים',
-      one: 'התחנה עובדת', one0: 'לא עובד', links: 'יש קישורים, הניגון לא נבדק', none: 'לא נמצאו קישורים', untested: 'אפשר לקרוא את המקור, אבל לא לבדוק את הקישורים', cat: 'קטלוג בלבד, בלי קישורים',
+      one: 'התחנה עובדת', one0: 'לא עובד', links: 'יש קישורים, הניגון לא נבדק', none: 'לא נמצאו קישורים', untested: 'אפשר לקרוא את המקור, אבל לא לבדוק את הקישורים', most: 'רוב הקישורים לא נבדקו', cat: 'קטלוג בלבד, בלי קישורים',
       guide: 'לוח שידורים מעודכן', guide1: 'לוח שידורים מעודכן בחלקו', guide0: 'לוח השידורים לא מעודכן', old: 'בדיקה ישנה, כדאי לבדוק שוב', never: 'עוד לא נבדק', err: 'הבדיקה לא הצליחה', stopped: 'הבדיקה נעצרה לפני שהיו מספיק תוצאות',
       quality: 'איכות', speed: 'מהירות', guide_r: 'ערוצים מעודכנים', of: '%s מתוך %s', hd: '%s% ב-1080p ומעלה', hd7: '%s% ב-HD', sec: '%s שניות', least: 'לפחות %s', nt: '%s, לא נבדקו', titles: 'כותרים', f_titles: '%s מתוך %s כותרים', f_files: 'נבדקו %s מתוך %s', all: 'נבדקו כל ה-%s'},
     en: {w3: 'Excellent', w2: 'Good', w1: 'Fair', w0: 'Weak', wn: 'No score', l3: 'Excellent for %s', l2: 'Good for %s', l1: 'Fair for %s', l0: 'Weak for %s', and: ' and ', andl: ' and ',
       movie: 'Films', series: 'Series', live: 'Channels', radio: 'Radio', other: 'Files', g_movie: 'films', g_series: 'series', g_live: 'channels', g_radio: 'radio', g_other: 'files',
-      one: 'The station works', one0: 'Does not work', links: 'Has links, playback not tested', none: 'No links found', untested: 'Readable, but its links could not be tested', cat: 'Catalogue only, no links',
+      one: 'The station works', one0: 'Does not work', links: 'Has links, playback not tested', none: 'No links found', untested: 'Readable, but its links could not be tested', most: 'Most links were not tested', cat: 'Catalogue only, no links',
       guide: 'Guide is up to date', guide1: 'Guide is partly up to date', guide0: 'Guide is out of date', old: 'Old check, worth checking again', never: 'Not checked yet', err: 'The check did not succeed', stopped: 'Stopped before there were enough results',
       quality: 'Quality', speed: 'Speed', guide_r: 'Current channels', of: '%s of %s', hd: '%s% in 1080p or better', hd7: '%s% in HD', sec: '%s seconds', least: 'at least %s', nt: '%s, not tested', titles: 'Titles', f_titles: '%s of %s titles', f_files: '%s of %s tested', all: 'all %s tested'},
     ru: {w3: 'Отлично', w2: 'Хорошо', w1: 'Средне', w0: 'Слабо', wn: 'Без оценки', l3: 'Отлично для %s', l2: 'Хорошо для %s', l1: 'Средне для %s', l0: 'Слабо для %s', and: ' и ', andl: ' и ',
       movie: 'Фильмы', series: 'Сериалы', live: 'Каналы', radio: 'Радио', other: 'Файлы', g_movie: 'фильмов', g_series: 'сериалов', g_live: 'каналов', g_radio: 'радио', g_other: 'файлов',
-      one: 'Станция работает', one0: 'Не работает', links: 'Ссылки есть, воспроизведение не проверено', none: 'Ссылок не найдено', untested: 'Читается, но ссылки проверить не удалось', cat: 'Только каталог, без ссылок',
+      one: 'Станция работает', one0: 'Не работает', links: 'Ссылки есть, воспроизведение не проверено', none: 'Ссылок не найдено', untested: 'Читается, но ссылки проверить не удалось', most: 'Большинство ссылок не проверено', cat: 'Только каталог, без ссылок',
       guide: 'Программа актуальна', guide1: 'Программа актуальна частично', guide0: 'Программа устарела', old: 'Старая проверка, стоит повторить', never: 'Ещё не проверено', err: 'Проверка не удалась', stopped: 'Остановлено раньше, чем набралось достаточно данных',
       quality: 'Качество', speed: 'Скорость', guide_r: 'Актуальные каналы', of: '%s из %s', hd: '%s% в 1080p и выше', hd7: '%s% в HD', sec: '%s сек', least: 'не менее %s', nt: '%s, не проверено', titles: 'Названия', f_titles: '%s из %s названий', f_files: 'проверено %s из %s', all: 'проверены все %s'},
   };
@@ -246,7 +249,7 @@
       return i ? s.charAt(0).toLowerCase() + s.slice(1) : s;
     }).join(', ');
   }
-  const lvl = (x) => (x >= 0.85 ? 3 : x >= 0.65 ? 2 : x >= 0.4 ? 1 : 0);
+  const lvl = (x) => (x >= 0.85 ? 3 : x >= 0.65 ? 2 : x >= 0.5 ? 1 : 0);
   function view(st, lang) {
     const T = function () { return text.apply(null, [lang].concat(Array.prototype.slice.call(arguments))); };
     const out = {verdict: '', word: T('wn'), level: -1, rows: [], foot: ''};
@@ -264,9 +267,9 @@
         if (!p || !p.answered) return;
         const good = p.works + p.ready;
         row(k, T(k), T('of', p.any, p.answered), p.any / p.answered, known ? good / p.answered : null);
-        lv[k] = Math.min(c.works ? 3 : 2, lvl((p.any + (known ? good : p.any)) / 2 / p.answered));
+        if (p.answered >= 3 || p.answered === p.of) lv[k] = Math.min(c.works ? 3 : 2, lvl((p.any + (known ? good : p.any)) / 2 / p.answered));
       });
-      out.verdict = !c.answered || st.score == null ? T(st.partial ? 'stopped' : 'err') : !c.any ? T('none') : !known ? T('links') : sayKinds(lv, lang);
+      out.verdict = !c.answered || st.score == null ? T(st.partial ? 'stopped' : 'err') : !c.any ? T('none') : !known ? T('links') : sayKinds(lv, lang) || T('stopped');
       out.foot = T('f_titles', c.answered, c.of);
     } else if (st.mode === 'guide') {
       const g = st.guide || [0, 0], s = g[1] ? g[0] / g[1] : 0;
@@ -282,9 +285,9 @@
         if (!e) return row(k, T(k), c.tested ? T('f_files', num(c.tested), f) : T('nt', f), null);
         row(k, T(k), T('of', e.lo === e.hi ? num(e.lo) : num(e.lo) + '-' + num(e.hi), f), e.mid / c.found);
       });
-      ks.forEach((k) => { const c = cells[k], e = estimate(c); if (e) lv[k] = lvl(e.mid / c.found); });
-      out.verdict = !all.found ? T('none') : !all.tested ? T(st.partial ? 'stopped' : 'untested') : all.found === 1 ? T(all.works ? (cells.radio ? 'one' : 'l2') : 'one0', ks[0] ? T('g_' + ks[0]) : '') : sayKinds(lv, lang) || T('stopped');
-      out.foot = all.found > 1 && all.tested ? (all.tested === all.found ? T('all', num(all.found)) : T('f_files', num(all.tested), num(all.found))) : '';
+      ks.forEach((k) => { const c = cells[k], e = estimate(c); if (e) lv[k] = lvl(e.mid / (c.found - (c.skip || 0))); });
+      out.verdict = !all.found ? T('none') : !all.tested ? T(st.partial ? 'stopped' : 'untested') : all.found === 1 ? T(all.works ? (cells.radio ? 'one' : 'l2') : 'one0', ks[0] ? T('g_' + ks[0]) : '') : sayKinds(lv, lang) || T(st.partial ? 'stopped' : 'most');
+      out.foot = all.found > 1 && all.tested ? (all.tested === all.found && !st.more ? T('all', num(all.found)) : T('f_files', num(all.tested), st.more ? T('least', num(all.found)) : num(all.found))) : '';
     }
     if (st.q && st.q.of) row('quality', T('quality'), T(st.q.sd ? 'hd7' : 'hd', round(100 * st.q.hd / st.q.of)), st.q.hd / st.q.of);
     if (st.ms != null) row('speed', T('speed'), T('sec', secs(st.ms)), speedPart(st.ms));
@@ -308,7 +311,7 @@
         const cells = cellsOf(st);
         Object.keys(cells).forEach((k) => {
           const e = estimate(cells[k]), t = o.lists[k] = o.lists[k] || {found: 0, lo: 0, hi: 0, more: false};
-          t.found += cells[k].found; t.lo += e ? e.lo : cells[k].works; t.hi += e ? e.hi : cells[k].found - cells[k].broken; t.more = t.more || !!st.more;
+          t.found += cells[k].found; t.lo += e ? e.lo : cells[k].works; t.hi += e ? e.hi + (cells[k].skip || 0) : cells[k].found - cells[k].broken; t.more = t.more || !!st.more;
         });
       } else if (st.mode === 'addon' && st.set === SET_V) {
         str(st.map).split('').forEach((c, i) => { if (c !== '-' && c !== 'x') ask[i] = 1; if (hasLink(c)) u[i] = 1; });

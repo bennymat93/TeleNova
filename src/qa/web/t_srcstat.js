@@ -161,8 +161,22 @@ async function main() {
   eq([S.only(dir, [deb, dir]), S.only(deb, [dir]), S.only(dir, [])], [1, 23, null]);
   ok('a failed check keeps the good one, trend, quiet re-check order, totals without old checks');
 
+  // ---- no number beyond what could be tested
+  const mix = (n, f) => ({id: 'x', type: 'list', url: 'file:x', rows: Array.from({length: n}, (x, i) => ({name: 'Film ' + i + (i < 5 ? ' 1080p' : ''), url: f(i), kind: 'movie', group: ''}))});
+  const mag = await M.deepCheck(mix(920, (i) => (i < 20 ? 'https://l.test/' + i : 'magnet:?xt=urn:btih:' + H(i))), {probe: async () => ({status: 206})});
+  eq([mag.per.movie, S.estimate(S.cellsOf(mag).movie), mag.q], [[920, 20, 0, 0, 900], null, undefined]); assert.ok(mag.score <= 69 && S.view(mag, 'en').verdict === 'Most links were not tested', mag.score + S.view(mag, 'en').verdict);
+  const opq = await M.deepCheck(mix(1000, (i) => 'https://l.test/' + i), {probe: async (u) => (+u.split('/').pop() % 4 ? {status: 206} : {opaque: true}), seed: 5});
+  const oe = S.estimate(S.cellsOf(opq).movie); assert.ok(oe.hi < 900 && opq.per.movie[4] > 100, JSON.stringify([opq.per, oe]));
+  const big = await M.deepCheck({id: 'b', type: 'm3u', url: 'https://tv.test/b.m3u'}, {fetchText: async (u, o) => { o.cut = true; return ['#EXTM3U', '#EXTINF:-1,A', 'https://t.test/1', '#EXTINF:-1,B', 'https://t.test/2'].join(String.fromCharCode(10)); }, probe: async () => ({status: 206})});
+  eq([big.more, S.view(big, 'en').foot], [true, '2 of at least 2 tested']);
+  ok('links that cannot be tested are never estimated as working; a list cut short says "at least"');
+  hits = 0;
+  const dead = await M.deepCheck(ADD, {fetchText: addon(() => { hits++; throw new Error('net'); })}); eq(dead.err, 'fetch'); assert.ok(hits <= 18, 'asked a dead add-on ' + hits);
+  eq(X.keep(good, {v: 2, at: 9, err: '', partial: 'play', score: 60}).score, 80); eq(X.keep({...good, weak: 1}, {v: 2, at: 9, err: '', score: 60}).was, undefined);
+  ok('an add-on that stops answering is left alone; a partial check never replaces a full one');
+
   // ---- files for the Kodi twin + the shared vectors
-  const stats = [deb, ver, dir, slow, lim, pl, wk, cat, own, li, gu, jf, oldCheck, null, {v: 2, err: 'fetch'}].map((x) => (x ? JSON.parse(JSON.stringify(Object.assign({}, x, {_keys: undefined, _index: undefined, bad: undefined, at: 1}))) : null));
+  const stats = [mag, opq, big, deb, ver, dir, slow, lim, pl, wk, cat, own, li, gu, jf, oldCheck, null, {v: 2, err: 'fetch'}].map((x) => (x ? JSON.parse(JSON.stringify(Object.assign({}, x, {_keys: undefined, _index: undefined, bad: undefined, at: 1}))) : null));
   [['radio', [1, 1, 0, 0]], ['movie', [1, 0, 1, 0]], ['live', [500, 3, 1, 0]], ['other', [12, 0, 0, 12]], ['movie', [40, 10, 30, 0]]].forEach(([a, b]) => { const x = {v: 2, at: 1, mode: 'list', err: '', partial: '', per: {[a]: b}}; x.score = S.score(x).score; stats.push(x); });
   const vec = {
     cells: [[100, 8, 2, 5], [7, 7, 0, 0], [3, 0, 1, 9], [1000, 100, 0, 0], [1000, 37, 63, 0], [0, 0, 0, 0]].map((a) => [a, S.cell(...a), S.estimate(S.cell(...a))]),

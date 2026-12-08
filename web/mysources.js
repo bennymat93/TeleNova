@@ -360,13 +360,13 @@
     if (t === 'm3u' && M3.STREAM.test(base)) return one;
     const text = src.rows ? null : await ctx.fetchText(base, ctx);
     if (t === 'm3u' && text && M3.isHls(text)) return one;       // one live stream kept as a list of one
-    if (src.rows) return {items: src.rows, total: src.rows.length};
+    if (src.rows) return {items: src.rows, total: src.rows.length, more: src.rows.length >= LIM.rows};
     const title = titleOf(text);
     if (t === 'rss') { const r = parseRss(text); return {items: r.items, total: r.items.length, newest: r.newest, title}; }
     const items = t === 'm3u' ? parseM3u(text, base, 1e6) : parseItems(t, text, base);
-    return {items, total: items.length, title};
+    return {items, total: items.length, title, more: t !== 'm3u' && items.length >= LIM.rows};
   }
-  const xtreamM3u = (base, tok) => M3.xtream(base, tok.user, tok.pass).m3u;
+  const xtreamM3u = (base, tok) => M3.hlsForm(M3.xtream(base, tok.user, tok.pass).m3u);
   // deepCheck(src, ctx) -> the stat of srcstat.js (never throws)
   const deepCheck = (src, ctx) => X.scan(src, ctx, pure);
   // 7.1.1: an enabled M3U / Xtream source whose check predates the 7.1 live-check (no check.bad list) - pure
@@ -803,13 +803,15 @@
     try {
       const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
       if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; he.retryAfter = +r.headers.get('retry-after') || 0; throw he; }
-      return await M3.readText(r, 0, {});                         // past the limit: the part that was read
+      const part = {}, text = await M3.readText(r, 0, part);      // past the limit: the part that was read
+      if (part.cut) o.cut = true;                                 // ... and the totals are "at least"
+      return text;
     } catch (e) {
       if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path
       if ((o.signal && o.signal.aborted) || (ac && ac.signal.aborted) || e.status) throw e;   // only a CORS / network failure tries the helper
       const I = await TN.provider('iptv').catch(() => null);
-      if (I && I.fetchText) return I.fetchText(url);
+      if (I && I.fetchText) return I.fetchText(url, o);
       throw e;
     } finally { if (tm) clearTimeout(tm); if (o.signal) o.signal.removeEventListener('abort', onAb); }
   }
@@ -847,13 +849,14 @@
     if (c._keys) idxPut('keys_' + id, c._keys);
     putList(getList().map((x) => (x.id === id ? Object.assign({}, x, {check: X.keep(x.check, c)}) : x)));
   }
-  // after "check all": the sources that were checked before there was anything to compare with
+  // after "check all": every source against all the others, also those checked after it
   async function fillDup() {
-    for (const s of getList().filter((x) => x.on && x.check && x.check.v === 2 && !x.check.err && !x.check.dup)) {
+    for (const s of getList().filter((x) => x.on && x.check && x.check.v === 2 && !x.check.err)) {
       const own = await idxGet('keys_' + s.id), other = own && (await keysFor(s.id))(own.t);
       if (!other || !other.size || !own.k.length) continue;
       const c = Object.assign({}, s.check, {dup: [own.k.filter((k) => other.has(k)).length, own.k.length]});
-      c.score = S.score(c).score;
+      if (s.check.dup && s.check.dup[0] === c.dup[0] && s.check.dup[1] === c.dup[1]) continue;
+      const sc = S.score(c); c.score = sc.score; c.conf = sc.conf; c.cap = sc.cap;
       putList(getList().map((x) => (x.id === s.id ? Object.assign({}, x, {check: c}) : x)));
     }
   }
@@ -868,36 +871,36 @@
   TN.i18n.add({
     he: {ms_more: 'עוד', ms_details: 'פרטים', ms_details_x: 'סגירת הפרטים', ms_stop: 'עצירה', ms_all: 'בדיקת הכול', ms_all_stop: 'עצירת הבדיקה', ms_sort_own: 'הסדר שלי', ms_sort_score: 'לפי ציון', ms_sort: 'סדר',
       ms_today: 'היום %s', ms_yday: 'אתמול %s', ms_at: 'נבדק %s', ms_sum_h: 'כל המקורות יחד', ms_sum_n: '%s מקורות פעילים, %s נבדקו', ms_sum_old: '%s עם בדיקה ישנה (לא נספרים כאן)', ms_sum_err: '%s לא ענו לבדיקה',
-      ms_sum_set: 'כותרי הבדיקה עם קישור', ms_best_movie: 'הכי טוב לסרטים', ms_best_series: 'הכי טוב לסדרות', ms_run_t: 'שואל על כותרים: %s מתוך %s', ms_run_l: 'בודק קישורים: %s מתוך %s', ms_run_c: 'קורא קטלוגים: %s כותרים', ms_run_0: 'מתחיל לבדוק…', ms_wait: 'ממתין בתור…',
-      ms_pt_time: 'תוצאה חלקית: נגמר הזמן לבדיקה', ms_pt_stop: 'תוצאה חלקית: הבדיקה נעצרה', ms_pt_play: 'תוצאה חלקית: הבדיקה נעצרה כי התחיל ניגון', ms_pt_limit: 'תוצאה חלקית: המקור ביקש להאט', ms_weak: 'במכשיר הזה נבדק מדגם קטן יותר',
+      ms_sum_dup: 'הרשימות נספרות יחד, כולל כפילויות ביניהן', ms_rep: 'מוכנים לפי דיווח המקור, הניגון לא נבדק', ms_sum_set: 'כותרים', ms_best_movie: 'הכי טוב לסרטים', ms_best_series: 'הכי טוב לסדרות', ms_run_t: 'שואל על כותרים: %s מתוך %s', ms_run_l: 'בודק קישורים: %s מתוך %s', ms_run_c: 'קורא קטלוגים: %s כותרים', ms_run_0: 'מתחיל לבדוק…', ms_wait: 'ממתין בתור…',
+      ms_pt_time: 'תוצאה חלקית: נגמר הזמן לבדיקה', ms_pt_stop: 'תוצאה חלקית: הבדיקה נעצרה', ms_pt_play: 'תוצאה חלקית: הבדיקה נעצרה כי התחיל ניגון', ms_pt_limit: 'תוצאה חלקית: המקור הפסיק לענות או ביקש להאט', ms_weak: 'במכשיר הזה נבדק מדגם קטן יותר',
       ms_fail: 'ניסיון הבדיקה האחרון לא הצליח (%s)', ms_up_by: 'עלה ב-%s', ms_dn_by: 'ירד ב-%s', ms_h_kind: 'סוג', ms_h_found: 'נמצאו', ms_h_any: 'עם קישור', ms_h_works: 'עובדים', ms_h_broken: 'שבורים', ms_h_ready: 'מוכנים*', ms_h_open: 'לא נבדק',
       ms_n_ready: '* מוכנים: כך מדווח המקור או שירות הדבריד. הם לא נבדקו בפועל ולא נספרים כעובדים.', ms_n_set: 'תוסף כזה לא מוסר כמה כותרים יש לו. לכן שואלים אותו על אותם %s כותרים קבועים (חדש, פופולרי, קלאסי, ילדים, תיעודי, ישראלי, רוסי, קוריאני, סיני ואנימה).', ms_n_own: 'נבדקו %s כותרים שנבחרו באקראי מתוך הקטלוג של התוסף.',
       ms_n_est: 'טווח = הערכה (95%) לפי מדגם אקראי. מה שלא נבדק לא נספר כעובד.', ms_d_lang: 'שפת שמע בשם הקובץ', ms_en: 'אנגלית', ms_he: 'עברית', ms_ru: 'רוסית', ms_d_4k: 'עם 4K', ms_d_links: 'קישורים לכותר (חציון)', ms_d_slow: 'תשובה איטית', ms_d_wrong: 'קבצים של כותר אחר', ms_d_dup: 'כבר קיים במקור אחר', ms_d_only: 'כותרים שיש רק כאן',
       ms_d_cat: 'כותרים בקטלוג', ms_d_movie: 'סרטים שונים', ms_d_series: 'סדרות שונות', ms_d_episode: 'פרקים שונים', ms_d_fresh: 'הפריט האחרון נוסף', ms_days: 'לפני %s ימים', ms_d_tvg: 'ערוצים עם מזהה ללוח שידורים', ms_d_ahead: 'לוח השידורים מגיע עד', ms_ahead: 'עוד %s ימים', ms_least: 'לפחות %s',
       ms_p_h: 'ממה מורכב הציון', ms_p_works: 'קישורים שעובדים', ms_p_size: 'כמות', ms_p_cover: 'כותרים עם קישור', ms_p_ready: 'מוכן לניגון', ms_p_right: 'התאמה לכותר', ms_p_none: 'לא ידוע, לא נספר', ms_conf: 'מידת הביטחון בציון', ms_conf_high: 'גבוהה', ms_conf_mid: 'בינונית', ms_conf_low: 'נמוכה',
-      ms_cap_notest: 'הציון מוגבל: שום קישור לא נבדק בפועל.', ms_cap_few: 'הציון מוגבל: נבדקו מעט קישורים.', ms_cap_partial: 'הציון מוגבל: הבדיקה חלקית.', ms_cap_broken: 'הציון מוגבל: רוב הקישורים שנבדקו שבורים.', ms_cap_narrow: 'הציון מוגבל: לרוב הכותרים אין קישור.', ms_cap_none: 'אין כאן קישור שעובד.', ms_old_n: 'הבדיקה נעשתה בשיטה הקודמת, שניפחה מספרים. היא לא מוצגת ולא נספרת. בדיקה חוזרת תציג נתונים מדויקים.',
+      ms_cap_notest: 'הציון מוגבל: שום קישור לא נבדק בפועל.', ms_cap_few: 'הציון מוגבל: נבדקו מעט קישורים.', ms_cap_partial: 'הציון מוגבל: הבדיקה חלקית.', ms_cap_some: 'הציון מוגבל: חלק מהקישורים שנבדקו שבורים.', ms_cap_broken: 'הציון מוגבל: רוב הקישורים שנבדקו שבורים.', ms_cap_narrow: 'הציון מוגבל: לרוב הכותרים אין קישור.', ms_cap_none: 'אין כאן קישור שעובד.', ms_old_n: 'הבדיקה נעשתה בשיטה הקודמת, שניפחה מספרים. היא לא מוצגת ולא נספרת. בדיקה חוזרת תציג נתונים מדויקים.',
       ms_why_uncached: 'דבריד: עדיין לא מוכן', ms_why_cached: 'דבריד: מסומן כמוכן', ms_why_verified: 'דבריד: אומת מול השירות', ms_why_scheme: 'שידור שנפתח רק ב-Kodi', ms_g_h: 'לפי סוג כותר', ms_g_new: 'חדשים', ms_g_pop: 'פופולריים', ms_g_classic: 'קלאסיים', ms_g_kids: 'ילדים', ms_g_doc: 'תיעודי', ms_g_il: 'ישראלי', ms_g_ru: 'רוסי', ms_g_ko: 'קוריאני', ms_g_zh: 'סיני', ms_g_anime: 'אנימה', ms_t_stremio: 'תוסף Stremio', ms_t_m3u: 'רשימת M3U', ms_t_xtream: 'Xtream', ms_t_xmltv: 'לוח שידורים', ms_t_tg: 'ערוץ Telegram', ms_t_radio: 'תחנת רדיו', ms_t_direct: 'קישור ישיר', ms_t_dir: 'תיקייה', ms_t_rss: 'פיד', ms_t_json_catalog: 'קטלוג JSON', ms_t_json_list: 'רשימת JSON', ms_t_list: 'רשימת קישורים', ms_e_nosample: 'התוסף דורש בחירה או חיפוש, ולכן אי אפשר לדגום אותו.'},
     en: {ms_more: 'More', ms_details: 'Details', ms_details_x: 'Close details', ms_stop: 'Stop', ms_all: 'Check all', ms_all_stop: 'Stop checking', ms_sort_own: 'My order', ms_sort_score: 'By score', ms_sort: 'Order',
       ms_today: 'today %s', ms_yday: 'yesterday %s', ms_at: 'Checked %s', ms_sum_h: 'All sources together', ms_sum_n: '%s active sources, %s checked', ms_sum_old: '%s with an old check (not counted here)', ms_sum_err: '%s did not answer the check',
-      ms_sum_set: 'Test titles with a link', ms_best_movie: 'Best for films', ms_best_series: 'Best for series', ms_run_t: 'Asking for titles: %s of %s', ms_run_l: 'Testing links: %s of %s', ms_run_c: 'Reading catalogues: %s titles', ms_run_0: 'Starting…', ms_wait: 'Waiting its turn…',
-      ms_pt_time: 'Partial result: the check ran out of time', ms_pt_stop: 'Partial result: the check was stopped', ms_pt_play: 'Partial result: stopped because something started playing', ms_pt_limit: 'Partial result: the source asked to slow down', ms_weak: 'This device tests a smaller sample',
+      ms_sum_dup: 'Lists are added up, titles in several lists are counted each time', ms_rep: 'Ready as reported by the source, playback not tested', ms_sum_set: 'Titles with a link', ms_best_movie: 'Best for films', ms_best_series: 'Best for series', ms_run_t: 'Asking for titles: %s of %s', ms_run_l: 'Testing links: %s of %s', ms_run_c: 'Reading catalogues: %s titles', ms_run_0: 'Starting…', ms_wait: 'Waiting its turn…',
+      ms_pt_time: 'Partial result: the check ran out of time', ms_pt_stop: 'Partial result: the check was stopped', ms_pt_play: 'Partial result: stopped because something started playing', ms_pt_limit: 'Partial result: the source stopped answering or asked to slow down', ms_weak: 'This device tests a smaller sample',
       ms_fail: 'The last try to check it did not succeed (%s)', ms_up_by: 'up %s', ms_dn_by: 'down %s', ms_h_kind: 'Kind', ms_h_found: 'Found', ms_h_any: 'With a link', ms_h_works: 'Work', ms_h_broken: 'Broken', ms_h_ready: 'Ready*', ms_h_open: 'Not tested',
       ms_n_ready: '* Ready: reported by the source or the debrid service. Not really tested, and not counted as working.', ms_n_set: 'An add-on like this does not say how many titles it has, so it is asked for the same %s fixed titles (new, popular, classic, kids, documentary, Israeli, Russian, Korean, Chinese and anime).', ms_n_own: '%s titles picked at random from the add-on\'s own catalogue were tested.',
       ms_n_est: 'A range is an estimate (95%) from a random sample. What was not tested is not counted as working.', ms_d_lang: 'Sound language in the file name', ms_en: 'English', ms_he: 'Hebrew', ms_ru: 'Russian', ms_d_4k: 'With 4K', ms_d_links: 'Links per title (median)', ms_d_slow: 'Slow answer', ms_d_wrong: 'Files of another title', ms_d_dup: 'Already in another source', ms_d_only: 'Titles found only here',
       ms_d_cat: 'Titles in its catalogues', ms_d_movie: 'Different films', ms_d_series: 'Different series', ms_d_episode: 'Different episodes', ms_d_fresh: 'Newest item added', ms_days: '%s days ago', ms_d_tvg: 'Channels with a guide id', ms_d_ahead: 'The guide reaches', ms_ahead: '%s days ahead', ms_least: 'at least %s',
       ms_p_h: 'What the score is made of', ms_p_works: 'Links that work', ms_p_size: 'Quantity', ms_p_cover: 'Titles with a link', ms_p_ready: 'Ready to play', ms_p_right: 'Right title', ms_p_none: 'not known, not counted', ms_conf: 'Confidence in the score', ms_conf_high: 'high', ms_conf_mid: 'medium', ms_conf_low: 'low',
-      ms_cap_notest: 'Score limited: no link was really tested.', ms_cap_few: 'Score limited: only a few links were tested.', ms_cap_partial: 'Score limited: the check is partial.', ms_cap_broken: 'Score limited: most tested links are broken.', ms_cap_narrow: 'Score limited: most titles have no link.', ms_cap_none: 'No working link here.', ms_old_n: 'This check was made the previous way, which inflated the numbers. It is not shown or counted. Check again for exact data.',
+      ms_cap_notest: 'Score limited: no link was really tested.', ms_cap_few: 'Score limited: only a few links were tested.', ms_cap_partial: 'Score limited: the check is partial.', ms_cap_some: 'Score limited: some of the tested links are broken.', ms_cap_broken: 'Score limited: most tested links are broken.', ms_cap_narrow: 'Score limited: most titles have no link.', ms_cap_none: 'No working link here.', ms_old_n: 'This check was made the previous way, which inflated the numbers. It is not shown or counted. Check again for exact data.',
       ms_why_uncached: 'debrid: not ready yet', ms_why_cached: 'debrid: marked ready', ms_why_verified: 'debrid: confirmed by the service', ms_why_scheme: 'stream that only Kodi opens', ms_g_h: 'By kind of title', ms_g_new: 'New', ms_g_pop: 'Popular', ms_g_classic: 'Classic', ms_g_kids: 'Kids', ms_g_doc: 'Documentary', ms_g_il: 'Israeli', ms_g_ru: 'Russian', ms_g_ko: 'Korean', ms_g_zh: 'Chinese', ms_g_anime: 'Anime', ms_t_stremio: 'Stremio add-on', ms_t_m3u: 'M3U list', ms_t_xtream: 'Xtream', ms_t_xmltv: 'TV guide', ms_t_tg: 'Telegram channel', ms_t_radio: 'Radio station', ms_t_direct: 'Direct link', ms_t_dir: 'Folder', ms_t_rss: 'Feed', ms_t_json_catalog: 'JSON catalogue', ms_t_json_list: 'JSON list', ms_t_list: 'Link list', ms_e_nosample: 'The add-on needs a choice or a search, so it cannot be sampled.'},
     ru: {ms_more: 'Ещё', ms_details: 'Подробно', ms_details_x: 'Скрыть', ms_stop: 'Стоп', ms_all: 'Проверить все', ms_all_stop: 'Остановить', ms_sort_own: 'Мой порядок', ms_sort_score: 'По оценке', ms_sort: 'Порядок',
       ms_today: 'сегодня %s', ms_yday: 'вчера %s', ms_at: 'Проверено %s', ms_sum_h: 'Все источники вместе', ms_sum_n: 'Активных источников: %s, проверено: %s', ms_sum_old: 'Со старой проверкой: %s (здесь не учтены)', ms_sum_err: 'Не ответили на проверку: %s',
-      ms_sum_set: 'Тестовые названия со ссылкой', ms_best_movie: 'Лучший для фильмов', ms_best_series: 'Лучший для сериалов', ms_run_t: 'Запрос названий: %s из %s', ms_run_l: 'Проверка ссылок: %s из %s', ms_run_c: 'Чтение каталогов: %s названий', ms_run_0: 'Начинаем…', ms_wait: 'Ждёт очереди…',
-      ms_pt_time: 'Неполный результат: время проверки вышло', ms_pt_stop: 'Неполный результат: проверка остановлена', ms_pt_play: 'Неполный результат: началось воспроизведение', ms_pt_limit: 'Неполный результат: источник просит замедлиться', ms_weak: 'На этом устройстве выборка меньше',
+      ms_sum_dup: 'Списки сложены вместе, с повторами между ними', ms_rep: 'Готово по данным источника, воспроизведение не проверено', ms_sum_set: 'Названия', ms_best_movie: 'Лучший для фильмов', ms_best_series: 'Лучший для сериалов', ms_run_t: 'Запрос названий: %s из %s', ms_run_l: 'Проверка ссылок: %s из %s', ms_run_c: 'Чтение каталогов: %s названий', ms_run_0: 'Начинаем…', ms_wait: 'Ждёт очереди…',
+      ms_pt_time: 'Неполный результат: время проверки вышло', ms_pt_stop: 'Неполный результат: проверка остановлена', ms_pt_play: 'Неполный результат: началось воспроизведение', ms_pt_limit: 'Неполный результат: источник перестал отвечать или просит замедлиться', ms_weak: 'На этом устройстве выборка меньше',
       ms_fail: 'Последняя попытка проверки не удалась (%s)', ms_up_by: 'выше на %s', ms_dn_by: 'ниже на %s', ms_h_kind: 'Вид', ms_h_found: 'Найдено', ms_h_any: 'Есть ссылка', ms_h_works: 'Рабочие', ms_h_broken: 'Битые', ms_h_ready: 'Готовы*', ms_h_open: 'Нет теста',
       ms_n_ready: '* Готовы: так сообщает источник или дебрид-сервис. На деле не проверены и рабочими не считаются.', ms_n_set: 'Такой аддон не сообщает, сколько у него названий, поэтому его спрашивают об одних и тех же %s названиях (новые, популярные, классика, детские, документальные, израильские, русские, корейские, китайские и аниме).', ms_n_own: 'Проверено случайных названий из каталога аддона: %s.',
       ms_n_est: 'Диапазон - оценка (95%) по случайной выборке. Непроверенное рабочим не считается.', ms_d_lang: 'Язык звука в имени файла', ms_en: 'английский', ms_he: 'иврит', ms_ru: 'русский', ms_d_4k: 'С 4K', ms_d_links: 'Ссылок на название (медиана)', ms_d_slow: 'Медленный ответ', ms_d_wrong: 'Файлы другого названия', ms_d_dup: 'Уже есть в другом источнике', ms_d_only: 'Названия только здесь',
       ms_d_cat: 'Названий в каталогах', ms_d_movie: 'Разных фильмов', ms_d_series: 'Разных сериалов', ms_d_episode: 'Разных серий', ms_d_fresh: 'Последнее добавление', ms_days: '%s дн. назад', ms_d_tvg: 'Каналы с кодом программы', ms_d_ahead: 'Программа охватывает', ms_ahead: 'ещё %s дн.', ms_least: 'не менее %s',
       ms_p_h: 'Из чего состоит оценка', ms_p_works: 'Рабочие ссылки', ms_p_size: 'Количество', ms_p_cover: 'Названия со ссылкой', ms_p_ready: 'Готово к просмотру', ms_p_right: 'То самое название', ms_p_none: 'неизвестно, не учтено', ms_conf: 'Уверенность в оценке', ms_conf_high: 'высокая', ms_conf_mid: 'средняя', ms_conf_low: 'низкая',
-      ms_cap_notest: 'Оценка ограничена: ни одна ссылка не проверена на деле.', ms_cap_few: 'Оценка ограничена: проверено мало ссылок.', ms_cap_partial: 'Оценка ограничена: проверка неполная.', ms_cap_broken: 'Оценка ограничена: большинство проверенных ссылок битые.', ms_cap_narrow: 'Оценка ограничена: у большинства названий нет ссылки.', ms_cap_none: 'Рабочих ссылок нет.', ms_old_n: 'Проверка сделана прежним способом, который завышал числа. Она не показана и не учтена. Проверьте снова.',
+      ms_cap_notest: 'Оценка ограничена: ни одна ссылка не проверена на деле.', ms_cap_few: 'Оценка ограничена: проверено мало ссылок.', ms_cap_partial: 'Оценка ограничена: проверка неполная.', ms_cap_some: 'Оценка ограничена: часть проверенных ссылок не работает.', ms_cap_broken: 'Оценка ограничена: большинство проверенных ссылок битые.', ms_cap_narrow: 'Оценка ограничена: у большинства названий нет ссылки.', ms_cap_none: 'Рабочих ссылок нет.', ms_old_n: 'Проверка сделана прежним способом, который завышал числа. Она не показана и не учтена. Проверьте снова.',
       ms_why_uncached: 'дебрид: ещё не готово', ms_why_cached: 'дебрид: отмечено как готовое', ms_why_verified: 'дебрид: подтверждено сервисом', ms_why_scheme: 'поток, который открывает только Kodi', ms_g_h: 'По виду названия', ms_g_new: 'Новые', ms_g_pop: 'Популярные', ms_g_classic: 'Классика', ms_g_kids: 'Детские', ms_g_doc: 'Документальные', ms_g_il: 'Израильские', ms_g_ru: 'Русские', ms_g_ko: 'Корейские', ms_g_zh: 'Китайские', ms_g_anime: 'Аниме', ms_t_stremio: 'Аддон Stremio', ms_t_m3u: 'Список M3U', ms_t_xtream: 'Xtream', ms_t_xmltv: 'Телепрограмма', ms_t_tg: 'Канал Telegram', ms_t_radio: 'Радиостанция', ms_t_direct: 'Прямая ссылка', ms_t_dir: 'Папка', ms_t_rss: 'Лента', ms_t_json_catalog: 'Каталог JSON', ms_t_json_list: 'Список JSON', ms_t_list: 'Список ссылок', ms_e_nosample: 'Аддону нужен выбор или поиск, поэтому выборку сделать нельзя.'},
   });
   const CSS = `
@@ -1014,6 +1017,7 @@
     if (v.rows.length) into.append(bars(v.rows));
     if (!c) return;
     const f = el('p', 'ms-foot', t('ms_at', when(c.at)) + (v.foot ? ' · ' + v.foot : '')); into.append(f);
+    if (c.v === 2 && c.mode === 'addon' && !c.err && !c.n && S.coverage(c.map, c.ks).ready) into.append(el('p', 'ms-foot', t('ms_rep')));
     if (c.partial && !c.err) into.append(el('p', 'ms-foot', t('ms_pt_' + c.partial)));
     if (c.weak && !c.err) into.append(el('p', 'ms-foot', t('ms_weak')));
     if (c.fail) into.append(el('p', 'ms-foot', t('ms_fail', when(c.fail.at))));
@@ -1097,8 +1101,9 @@
     const o = S.overall(list), p = el('section', 'ms-sum'), L = lang(), rows = [];
     p.append(el('h3', '', t('ms_sum_h')), el('p', '', t('ms_sum_n', o.on, o.checked)));
     if (o.of) rows.push({label: t('ms_sum_set'), value: ofText(o.union, o.of), pct: Math.round(100 * o.union / o.of)});
-    KINDS.forEach((k) => { const x = o.lists[k]; if (x && rows.length < 4) rows.push({label: S.text(L, k), value: S.text(L, 'of', x.lo === x.hi ? S.num(x.lo) : S.num(x.lo) + '-' + S.num(x.hi), x.more ? t('ms_least', S.num(x.found)) : S.num(x.found)), pct: Math.round(50 * (x.lo + x.hi) / x.found)}); });
+    KINDS.forEach((k) => { const x = o.lists[k]; if (x && rows.length < 4) rows.push({label: S.text(L, k), value: !x.lo && x.hi === x.found ? S.text(L, 'nt', S.num(x.found)) : S.text(L, 'of', x.lo === x.hi ? S.num(x.lo) : S.num(x.lo) + '-' + S.num(x.hi), x.more ? t('ms_least', S.num(x.found)) : S.num(x.found)), pct: !x.lo && x.hi === x.found ? null : Math.round(50 * (x.lo + x.hi) / x.found)}); });
     if (rows.length) p.append(bars(rows));
+    if (list.filter((s) => s.on && s.check && s.check.v === 2 && s.check.mode === 'list').length > 1) p.append(el('p', 'ms-foot', t('ms_sum_dup')));
     ['movie', 'series'].forEach((k) => { if (o.best[k] && o.checked > 1) { const x = el('p', 'ms-foot', t('ms_best_' + k) + ': '), b = el('bdi', '', o.best[k].name); x.append(b); p.append(x); } });
     if (o.old) p.append(el('p', 'ms-foot', t('ms_sum_old', o.old)));
     if (o.failed) p.append(el('p', 'ms-foot', t('ms_sum_err', o.failed)));
@@ -1295,7 +1300,7 @@
           const r = el('div', 'hrow'); r.style.cssText = 'display:flex;gap:8px;align-items:center';
           const b = btn(t(on ? 'ms_on' : 'ms_off'), () => { TN.setProviderOn(n, !on); TN.route(true); }, !on);
           b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', l + ': ' + t(on ? 'ms_on' : 'ms_off'));
-          r.append(el('span', '', l), b); p.append(r);
+          const nm = el('span', '', l); nm.style.flex = '1'; r.append(nm, b); p.append(r);
         });
       into.append(p);
     }

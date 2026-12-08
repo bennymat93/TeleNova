@@ -76,7 +76,10 @@ def estimate(c):
     """Wilson 95% range of the working share, applied only to the part that was not tested"""
     if not c or not c['tested']:
         return None
-    rest, n = c['found'] - c['tested'], c['tested']
+    skip, n = min(c.get('skip') or 0, c['found'] - c['tested']), c['tested']
+    rest = c['found'] - n - skip
+    if skip * 2 > c['found']:                           # most of them cannot be tested here
+        return None
     if not rest:
         return {'lo': c['works'], 'hi': c['works'], 'mid': c['works'], 'exact': True}
     if n < 8:
@@ -210,7 +213,11 @@ def coverage(mp, ks=''):
 # ---------------------------------------------------------------- score: known parts only
 def cells_of(st):
     per = (st or {}).get('per') or {}
-    return dict((k, cell(*per[k][:4])) for k in KINDS if per.get(k))
+    out = dict((k, cell(*per[k][:4])) for k in KINDS if per.get(k))
+    for k in out:
+        if len(per[k]) > 4 and per[k][4]:
+            out[k]['skip'] = per[k][4]
+    return out
 
 
 def speed_part(ms):
@@ -257,7 +264,7 @@ def score(st):
         cells = cells_of(st)
         allc = total(cells.values())
         tested = n = allc['tested']
-        exact = bool(allc['found']) and tested == allc['found']
+        exact = bool(allc['found']) and tested == allc['found'] and not st.get('more')
         known = [cells[k] for k in KINDS if k in cells and cells[k]['tested']]
         main = _share(sum(c['found'] * c['works'] / float(c['tested']) for c in known), sum(c['found'] for c in known))
         fr = st.get('fresh')
@@ -269,7 +276,9 @@ def score(st):
             hold(0, 'none')
         elif tested >= 8 and main < 0.5:
             hold(49, 'broken')
-        if not exact and tested < 8:
+        elif tested and main < 0.85:
+            hold(84, 'some')
+        if not exact and (tested < 8 or 2 * sum(c.get('skip') or 0 for c in cells.values()) > allc['found']):
             hold(69, 'few')
     out = [{'k': k, 'w': w, 'v': None if v is None else rnd(v * 100) / 100.0} for k, w, v in parts]
     known = [p for p in out if p['v'] is not None]
@@ -338,7 +347,7 @@ def _say(lv, lang):
 
 
 def _lvl(x):
-    return 3 if x >= 0.85 else 2 if x >= 0.65 else 1 if x >= 0.4 else 0
+    return 3 if x >= 0.85 else 2 if x >= 0.65 else 1 if x >= 0.5 else 0
 
 
 def view(st, lang):
@@ -368,9 +377,10 @@ def view(st, lang):
                 continue
             good, a = p['works'] + p['ready'], float(p['answered'])
             row(k, T(k), T('of', p['any'], p['answered']), p['any'] / a, good / a if known else None)
-            lv[k] = min(3 if c['works'] else 2, _lvl((p['any'] + (good if known else p['any'])) / 2.0 / a))
+            if p['answered'] >= 3 or p['answered'] == p['of']:
+                lv[k] = min(3 if c['works'] else 2, _lvl((p['any'] + (good if known else p['any'])) / 2.0 / a))
         out['verdict'] = T('stopped' if st.get('partial') else 'err') if not c['answered'] or st.get('score') is None else \
-            T('none') if not c['any'] else T('links') if not known else _say(lv, lang)
+            T('none') if not c['any'] else T('links') if not known else _say(lv, lang) or T('stopped')
         out['foot'] = T('f_titles', c['answered'], c['of'])
     elif mode == 'guide':
         g = st.get('guide') or [0, 0]
@@ -397,7 +407,7 @@ def view(st, lang):
         for k in ks:
             e = estimate(cells[k])
             if e:
-                lv[k] = _lvl(e['mid'] / float(cells[k]['found']))
+                lv[k] = _lvl(e['mid'] / float(cells[k]['found'] - (cells[k].get('skip') or 0)))
         if not allc['found']:
             out['verdict'] = T('none')
         elif not allc['tested']:
@@ -405,9 +415,9 @@ def view(st, lang):
         elif allc['found'] == 1:
             out['verdict'] = T(('one' if 'radio' in cells else 'l2') if allc['works'] else 'one0', T('g_' + ks[0]))
         else:
-            out['verdict'] = _say(lv, lang) or T('stopped')
+            out['verdict'] = _say(lv, lang) or T('stopped' if st.get('partial') else 'most')
         if allc['found'] > 1 and allc['tested']:
-            out['foot'] = T('all', num(allc['found'])) if allc['tested'] == allc['found'] else T('f_files', num(allc['tested']), num(allc['found']))
+            out['foot'] = T('all', num(allc['found'])) if allc['tested'] == allc['found'] and not st.get('more') else T('f_files', num(allc['tested']), size(allc['found']))
     if q.get('of'):
         row('quality', T('quality'), T('hd7' if q.get('sd') else 'hd', rnd(100.0 * q['hd'] / q['of'])), q['hd'] / float(q['of']))
     if st.get('ms') is not None:
@@ -436,7 +446,7 @@ def overall(lst):
                 t = o['lists'].setdefault(k, {'found': 0, 'lo': 0, 'hi': 0, 'more': False})
                 t['found'] += c['found']
                 t['lo'] += e['lo'] if e else c['works']
-                t['hi'] += e['hi'] if e else c['found'] - c['broken']
+                t['hi'] += e['hi'] + (c.get('skip') or 0) if e else c['found'] - c['broken']
                 t['more'] = t['more'] or bool(st.get('more'))
         elif st.get('mode') == 'addon' and st.get('set') == SET_V:
             ask |= set(i for i, c in enumerate(_s(st.get('map'))) if c not in '-x')

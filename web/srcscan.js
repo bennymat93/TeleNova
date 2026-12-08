@@ -144,7 +144,7 @@
       }
       const map = titles.map(() => '-'), todo = titles.filter((x) => !x.skip), all = [], per = [], ms = [], why = {};
       const count = (k) => { if (k) why[k] = (why[k] || 0) + 1; };
-      let done = 0;
+      let done = 0, fails = 0;
       await pool(todo, ctx.bg ? 1 : 3, async (ti) => {
         let id = ti.id;
         if (!fixed && ti.kind === 'series') {                              // an add-on's own show: its first real episode
@@ -155,7 +155,8 @@
         const a = await ask(base + '/stream/' + encodeURIComponent(ti.type) + '/' + encodeURIComponent(id) + '.json', run);
         if (a.fail && (run.stop() || run.limited)) return;                 // cut off: not asked
         done++;
-        if (a.fail) { map[ti.i] = 'x'; return; }
+        if (a.fail) { map[ti.i] = 'x'; if (++fails >= 6) run.limited = true; return; }      // it stopped answering: leave it alone
+        fails = 0;
         ms.push(a.ms);
         ti.rows = ((a.j && a.j.streams) || []).filter((s) => s && (s.url || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).map((s) => rowOf(s, P));
         map[ti.i] = ti.rows.length ? '1' : '0';
@@ -164,6 +165,7 @@
         ctx.onStep({phase: 'titles', done, of: todo.length, found: per.length});
       }, () => run.stop() || run.limited);
 
+      if (run.limited && !ms.length) { st.err = 'fetch'; return; }
       // settled by the label, then the debrid verifier, then at most two real tests per title
       const debrid = S.isDebrid(str(man.name) + ' ' + str(man.description) + ' ' + base, all), withRows = titles.filter((x) => x.rows && x.rows.length);
       withRows.forEach((x) => x.rows.forEach((r) => { const g = S.grade(r, {links: true, debrid}); if (g) { r.state = g.state; r.why = g.why; count(g.why); } }));
@@ -200,11 +202,11 @@
       st.map = map.join(''); st.links = all.length; st.why = why;
       if (per.length) st.lpt = median(per);
       if (ms.length) { st.ms = median(ms); st.slow = median(ms, 0.9); }
-      if (q.of) st.q = q;
+      if (q.of * 2 >= per.length && q.of) st.q = q;                        // named for too few of them = unknown
       if (lang.of) st.lang = lang;
       if (wrong[1]) st.wrong = wrong;
       st._keys = {t: 'links', k: [...new Set(all.map((r) => r.key))].slice(0, 4000)};
-      if (todo.some((x) => map[x.i] === '-')) st.partial = run.reason() || 'limit';
+      if (todo.some((x) => map[x.i] === '-') || run.stop()) st.partial = run.reason() || 'limit';
     } else if (res) st.err = 'fetch';                                      // own ids only, and no catalogue could be read
     else if (!metas.size) st.err = open.length ? 'fetch' : 'nosample';
     else st.mode = 'cat';
@@ -263,7 +265,7 @@
     }
     const items = g.items || [], found = g.found || {};
     if (!g.found) items.forEach((x) => { const k = S.KINDS.indexOf(x.kind) >= 0 ? x.kind : 'other'; found[k] = (found[k] || 0) + 1; });
-    if (g.more) st.more = true;
+    if (g.more || ctx.cut) st.more = true;
     st.uniq = g.uniq || {};
     if (!g.part) {
       ['movie', 'series'].forEach((k) => { const l = items.filter((x) => x.kind === k); if (l.length) st.uniq[k] = new Set(l.map((x) => S.titleKey(x.name))).size; });
@@ -274,7 +276,7 @@
     if (live.length > 1 && live.some((x) => x.attrs)) st.tvg = [live.filter((x) => x.attrs && x.attrs['tvg-id']).length, live.length];
     const q = {hd: 0, uhd: 0, of: 0, sd: 1};
     items.forEach((x) => { const h = x.kind === 'radio' ? 0 : heightOf(str(x.name)) || (/\bfhd\b/i.test(x.name) ? 1080 : /\bhd\b/i.test(x.name) ? 720 : /\bsd\b/i.test(x.name) ? 480 : 0); if (h) { q.of++; if (h >= 720) q.hd++; if (h >= 2160) q.uhd++; } });
-    if (q.of >= 3) st.q = q;
+    if (q.of >= 3 && q.of * 2 >= items.filter((x) => x.kind !== 'radio').length) st.q = q;      // named for too few of them = unknown
     if (g.newest) st.fresh = Math.max(0, Math.round((now() - g.newest) / 864e5));
     if (ctx.matcher && ctx.matcher.audioNames && !g.part) {
       const lang = {en: 0, he: 0, ru: 0, of: 0};
@@ -282,8 +284,8 @@
       if (lang.of) st.lang = lang;
     }
     // rows a rule settles (magnet, debrid, rtmp) are counted as not tested; the sample is drawn from the rest
-    const why = {}, rest = [], count = (k) => { if (k) why[k] = (why[k] || 0) + 1; };
-    items.forEach((x) => { const r = S.grade(x); if (r) count(r.why); else rest.push(x); });
+    const kind = (x) => (S.KINDS.indexOf(x.kind) >= 0 ? x.kind : 'other'), settled = {}, why = {}, rest = [], count = (k) => { if (k) why[k] = (why[k] || 0) + 1; };
+    items.forEach((x) => { const r = S.grade(x); if (r) { count(r.why); settled[kind(x)] = (settled[kind(x)] || 0) + 1; } else rest.push(x); });
     const picks = S.pick(rest, ctx.weak ? 30 : 100, run.seed).map((x) => Object.assign({}, x, {why: ''}));
     let done = 0, works = 0, broken = 0;
     await probeAll(picks, run, (r) => {
@@ -292,7 +294,12 @@
     });
     const cells = S.tally(found, picks.filter((x) => x.state));
     st.per = {};
-    Object.keys(cells).forEach((k) => { const c = cells[k]; st.per[k] = [c.found, c.works, c.broken, c.ready]; });
+    Object.keys(cells).forEach((k) => { const c = cells[k]; st.per[k] = [c.found, c.works, c.broken, c.ready];
+      // what a rule settled, and the share of the sample that could not be judged: no estimate covers them
+      const l = picks.filter((x) => x.state && kind(x) === k), no = l.filter((x) => x.state === 'open').length;
+      const set = g.part ? 0 : settled[k] || 0, skip = set + (l.length ? Math.round((c.found - set) * no / l.length) : 0);
+      if (skip) st.per[k].push(skip);
+    });
     st.why = why;
     if (run.ms.length) st.ms = median(run.ms);
     if (done < picks.length) st.partial = run.reason() || 'time';
@@ -330,7 +337,9 @@
   function keep(prev, next) {
     const good = prev && prev.v === 2 && !prev.err && prev.score != null;
     if (good && next.score == null && (next.err || next.partial)) return Object.assign({}, prev, {fail: {at: next.at, err: next.err || next.partial}});
-    return good && next.score != null ? Object.assign({}, next, {was: {score: prev.score, at: prev.at}}) : next;
+    if (good && next.partial && !prev.partial && next.at - prev.at < 30 * 864e5) return Object.assign({}, prev, {fail: {at: next.at, err: next.partial}});
+    // a trend only between two checks of the same size
+    return good && next.score != null && !next.partial && !prev.partial && !prev.weak === !next.weak ? Object.assign({}, next, {was: {score: prev.score, at: prev.at}}) : next;
   }
   // which source the quiet re-check takes next: never checked first, then the oldest (an old-kind check is due after an hour)
   function due(list, now, days) {

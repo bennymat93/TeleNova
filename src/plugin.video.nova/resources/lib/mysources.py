@@ -401,12 +401,16 @@ def make_probe(opener=None, timeout=None):
     return probe
 
 
+class Cut(str):
+    """the first part of a text that was too long to read: totals from it are 'at least'"""
+
+
 def gather(src, fetch_text, token=None):
     """-> dict(items, total[, unsupported][, xmltv][, newest][, more][, found / uniq / part: a media server's own totals]);
     Stremio add-ons: srcscan.py. fetch_text(url, headers=None) -> str"""
     t, base = src.get('type'), full_url(src, token)
     if src.get('rows'):
-        return {'items': src['rows'], 'total': len(src['rows'])}
+        return {'items': src['rows'], 'total': len(src['rows']), 'more': len(src['rows']) >= LIM['rows']}
     if t in ('radio', 'direct'):
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'radio' if t == 'radio' else kind_of_name(src.get('name'), base), 'group': ''}], 'total': 1}
     if t == 'tg':
@@ -422,7 +426,7 @@ def gather(src, fetch_text, token=None):
         from urllib.parse import quote
         text = fetch_text('%s/get.php?username=%s&password=%s&type=m3u_plus&output=ts' % (base.rstrip('/'), quote(tok['user'], safe=''), quote(tok['pass'], safe='')))
         items = parse_m3u(text, limit=1000000)
-        return {'items': items, 'total': len(items)}
+        return {'items': items, 'total': len(items), 'more': isinstance(text, Cut)}
     if t == 'xmltv':
         x = parse_xmltv(fetch_text(base))
         return {'items': [], 'total': len(x), 'xmltv': x}
@@ -455,7 +459,7 @@ def gather(src, fetch_text, token=None):
         items, newest = parse_rss(text)
         return {'items': items, 'total': len(items), 'newest': newest}
     items = parse_m3u(text, base, 1000000) if t == 'm3u' else parse_items(t, text, base)
-    return {'items': items, 'total': len(items)}
+    return {'items': items, 'total': len(items), 'more': isinstance(text, Cut) or (t != 'm3u' and len(items) >= LIM['rows'])}
 
 
 def _server(t, base, tok, fetch_text):
@@ -997,7 +1001,10 @@ def _fetch_text(url, headers=None):
             raw = r.read(65536)
             parts.append(raw)
         m = re.search(r'charset=["\']?([\w-]+)', ct, re.I)
-        return m3ulib.decode_text(m3ulib.unpack(b''.join(parts)), m.group(1) if m else '')
+        data = m3ulib.unpack(b''.join(parts))
+        if not raw:
+            return m3ulib.decode_text(data, m.group(1) if m else '')
+        return Cut(m3ulib.decode_text(m3ulib.whole_lines(data), m.group(1) if m else ''))
 
 
 def _when_txt(ms):

@@ -260,7 +260,7 @@ def _addon(src, base, run, st, matcher, weak, bg):
         else:
             titles = [dict(x, i=i, skip=False) for i, x in enumerate(S.pick([dict(m, kind=_kind(m['type'])) for m in metas.values()], 8 if weak else OWN_TITLES, run.seed))]
             st['ks'] = ''.join({'movie': 'm', 'series': 's', 'live': 'l', 'radio': 'r'}.get(x['kind'], 'o') for x in titles)
-        mp, todo, rows, per, ms, why, done = ['-'] * len(titles), [x for x in titles if not x['skip']], [], [], [], {}, [0]
+        mp, todo, rows, per, ms, why, done, fails = ['-'] * len(titles), [x for x in titles if not x['skip']], [], [], [], {}, [0], [0]
 
         def count(k):
             if k:
@@ -280,7 +280,11 @@ def _addon(src, base, run, st, matcher, weak, bg):
                 done[0] += 1
                 if a == 'fail':
                     mp[ti['i']] = 'x'
+                    fails[0] += 1
+                    if fails[0] >= 6:                       # it stopped answering: leave it alone
+                        run.limited = True
                     return
+                fails[0] = 0
                 ms.append(t)
                 ti['rows'] = got
                 mp[ti['i']] = '1' if got else '0'
@@ -289,6 +293,9 @@ def _addon(src, base, run, st, matcher, weak, bg):
                 rows.extend(got)
             run.step(done[0], len(todo), len(per))
         run.pool(todo, 1 if bg else 3, one, lambda: run.limited or run.stop())
+        if run.limited and not ms:
+            st['err'] = 'fetch'
+            return
         # settled by the label, then at most two real tests per title
         debrid = S.is_debrid('%s %s %s' % (_s(man.get('name')), _s(man.get('description')), base), rows)
         with_rows = [x for x in titles if x.get('rows')]
@@ -337,14 +344,14 @@ def _addon(src, base, run, st, matcher, weak, bg):
             st['lpt'] = _median(per)
         if ms:
             st['ms'], st['slow'] = _median(ms), _median(ms, 0.9)
-        if q['of']:
+        if q['of'] and q['of'] * 2 >= len(per):             # named for too few of them = unknown
             st['q'] = q
         if lang['of']:
             st['lang'] = lang
         if wrong[1]:
             st['wrong'] = wrong
         st['_keys'] = {'t': 'links', 'k': list(dict.fromkeys(r['key'] for r in rows))[:4000]}
-        if any(mp[x['i']] == '-' for x in todo):
+        if any(mp[x['i']] == '-' for x in todo) or run.stop():
             st['partial'] = run.reason() or 'limit'
     elif res:
         st['err'] = 'fetch'                                 # own ids only, and no catalogue could be read
@@ -402,7 +409,7 @@ def _list(src, gather, run, st, matcher, weak, facade):
             q['of'] += 1
             q['hd'] += int(h >= 720)
             q['uhd'] += int(h >= 2160)
-    if q['of'] >= 3:
+    if q['of'] >= 3 and q['of'] * 2 >= len([1 for x in items if x.get('kind') != 'radio']):      # named for too few of them = unknown
         st['q'] = q
     if g.get('newest'):
         st['fresh'] = max(0, S.rnd((now - g['newest']) / 86400.0))
@@ -417,7 +424,10 @@ def _list(src, gather, run, st, matcher, weak, facade):
         if lang['of']:
             st['lang'] = lang
     # rows a rule settles (magnet, debrid, rtmp) are counted as not tested; the sample is drawn from the rest
-    why, rest = {}, []
+    why, rest, settled = {}, [], {}
+
+    def kind(x):
+        return x.get('kind') if x.get('kind') in S.KINDS else 'other'
 
     def count(k):
         if k:
@@ -426,6 +436,7 @@ def _list(src, gather, run, st, matcher, weak, facade):
         r = S.grade(x)
         if r:
             count(r[1])
+            settled[kind(x)] = settled.get(kind(x), 0) + 1
         else:
             rest.append(x)
     picks = [dict(x) for x in S.pick(rest, 30 if weak else 100, run.seed)]
@@ -438,6 +449,13 @@ def _list(src, gather, run, st, matcher, weak, facade):
     run.probe_all(picks, one)
     cells = S.tally(found, [x for x in picks if x.get('state')])
     st['per'] = dict((k, [c['found'], c['works'], c['broken'], c['ready']]) for k, c in cells.items())
+    # what a rule settled, and the share of the sample that could not be judged: no estimate covers them
+    for k, c in cells.items():
+        got = [x['state'] for x in picks if x.get('state') and kind(x) == k]
+        fix = 0 if g.get('part') else settled.get(k, 0)
+        skip = fix + (S.rnd((c['found'] - fix) * got.count('open') / float(len(got))) if got else 0)
+        if skip:
+            st['per'][k].append(skip)
     st['why'] = why
     if run.ms:
         st['ms'] = _median(run.ms)
@@ -483,7 +501,11 @@ def keep(prev, new):
     good = prev and prev.get('v') == 2 and not prev.get('err') and prev.get('score') is not None
     if good and new.get('score') is None and (new.get('err') or new.get('partial')):
         return dict(prev, fail={'at': new['at'], 'err': new.get('err') or new.get('partial')})
-    return dict(new, was={'score': prev['score'], 'at': prev['at']}) if good and new.get('score') is not None else new
+    if good and new.get('partial') and not prev.get('partial') and new['at'] - prev['at'] < 30 * 864e5:
+        return dict(prev, fail={'at': new['at'], 'err': new['partial']})
+    # a trend only between two checks of the same size
+    same = good and not new.get('partial') and not prev.get('partial') and bool(prev.get('weak')) == bool(new.get('weak'))
+    return dict(new, was={'score': prev['score'], 'at': prev['at']}) if same and new.get('score') is not None else new
 
 
 def due(lst, now_ms, days):
