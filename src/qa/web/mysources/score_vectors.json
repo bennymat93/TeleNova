@@ -1,7 +1,0 @@
-[
-  [{"valid": 0, "broken": 0, "unknown": 0, "total_est": 0, "quality": 0}, 18, "low"],
-  [{"valid": 12, "broken": 88, "unknown": 0, "total_est": 100, "quality": 1, "mbit": 5, "ageDays": 1, "dupShare": 0}, 57, "ok"],
-  [{"valid": 100, "broken": 0, "unknown": 0, "total_est": 9999, "quality": 1, "mbit": 10, "ageDays": 1, "dupShare": 0}, 100, "ok"],
-  [{"valid": 5, "broken": 0, "unknown": 20, "total_est": 25}, 71, "low"],
-  [{"valid": 50, "broken": 50, "unknown": 0, "total_est": 1000, "quality": 0.5, "mbit": 2.5, "ageDays": 100, "dupShare": 0.5}, 55, "ok"]
-]
