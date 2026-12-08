@@ -1460,7 +1460,17 @@ def status(_):
         s = st['stream']
         lines.append('stream: %.1f MB/s avg, cache %d MB, hits %d / miss %d' % (
             s['speed'] / 1048576.0, s['cached_mb'], s['hits'], s['miss']))
+    if _cover_text(st.get('cover')):
+        lines.append(_cover_text(st.get('cover')))
     xbmcgui.Dialog().textviewer(common.ADDON_NAME, '\n'.join(lines))
+
+
+def _cover_text(c):
+    """'Telegram sources asked: N of M, K skipped (no access a, error b)' or ''"""
+    if not c or not c.get('total'):
+        return ''
+    why = c.get('why') or {}
+    return Lf(32138, c.get('asked', 0), c['total'], c.get('skipped', 0), why.get('no_access', 0), why.get('error', 0))
 
 
 def ai_test(_):
@@ -1673,6 +1683,8 @@ def play(p):
         asked = ', '.join(b['bot'] for b in st.get('bots') or [])
         if asked:
             why += '\n%s: %s' % (L(30110), asked)
+        if _cover_text(st.get('cover')):
+            why += '\n' + _cover_text(st.get('cover'))
         xbmcgui.Dialog().ok(common.ADDON_NAME, '%s\n%s\n%s' % (L(30078), title, why))
         return _resolve_fail()
     from . import recommend, srcgroups
