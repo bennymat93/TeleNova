@@ -362,3 +362,45 @@ Restructure (what changed and why)
 - Not verified: against the real account (needs the owner's login); that Telegram returns archived chats when no
   folder is named was taken from the library's behaviour and the 4.1.2 Kodi fix, not re-measured here.
 - Not on the live site yet: goes out with the next web publish.
+
+## V10 U2 - web shell, 6-entry menu and Home behind `ui_v10` (08/12)
+
+State: built and gated, flag OFF by default. Files: `web/v10.js` (`NAV`, `MORE`, `reach`, `owner`, `backHash`,
+`deckSplit`, `timePick`, `peekParts`, `home`, `more`, `boot`), `web/v10.css`, hooks in `web/app.js` (all marked
+"V10 U2") and `web/theme.js` (`uiInit`, `uiWanted`, `kav`), precache in `web/sw.js` (v10 files + 3 Rubik WOFF2), the
+"new interface" switch in Settings -> App (he / en / ru), tests `src/qa/web/t_v10.js` (310 checks), walker routes
+`src/qa/v10/routes_v10.json`, gate script `src/qa/v10/u2_gates.mjs` (G-c, G-d, G-e, G-f; flag off / on alternate).
+Most files went in with the checkpoint commit 4ee5a5d1; the U2 commit adds the gate script, one test and this entry.
+
+Decisions
+- Flag: `localStorage bn_ui_v10 = "1"` (this device only) or `?ui=v10` / `?ui=old` for one visit; off = v10.js and
+  v10.css are never fetched (theme.js writes them only when on).
+- D1 not answered: the 8 packs keep working; Kav dark is the default = no `data-theme-pack` on `<html>` while no pack
+  was chosen; picking a pack in the picker (Kav is its first card) shows the pack; alias block in tokens.css is
+  `html:root[data-ui="v10"]:not([data-theme-pack])`, so an old pack keeps every old value.
+- D8: menu Home, Movies, Series, Live, Search, More; everything else on More in three groups; 7b checked by test
+  (every walker route and old menu entry has a place; Radio = a tab of Live).
+- D5 fixed in V10: desktop wider than 1920 is scaled (3840 -> zoom 2). D6 fixed: the zoom reset is "Reset" and hidden
+  at 100 %.
+- Peek line: moved after the rail and placed by CSS in room every rail reserves - no layout read on a focus move.
+
+Gates (m = measured here, Playwright Chromium 159 / Edge 158, mock TMDb, PC loaded by 6 other agents)
+- G-a: 77 shots (11 V10 routes x 7 viewports): overflow 0, page errors 0; 49 console errors, all
+  `net::ERR_FAILED` of external hosts the walker blocks (hls.js CDN, radio-browser, iptv-org, archive.org).
+  Flag off vs the committed tree: 39 shots, differences only in Settings -> App (the new switch) and in screens with
+  live EPG / radio data (they also differ between runs).
+- G-b (web_startup, median of 3 cold, off -> on): DCL x1 280 -> 186, x4 1076 -> 753, x6 1508 -> 1547 ms (+2.6 %);
+  home x6 1546 -> 1614 (+4.4 %); home full x6 3979 -> 3216. On: +5 requests, +253 KB (3 Rubik faces ~210 KB).
+- G-c CLS on Home (CPU x6, second load, deck seeded): TV 0 / 0, 1366 0.0005 / 0.0006 (limit 0.05).
+- G-e DOM nodes on Home: 2190 -> 1997 (TV), 2194 -> 2000 (1366); 0 eager images below the first screen; no rail > 40.
+- G-f (TV, keys only): first focus = the Resume button (9.4.9: a menu tile), never a text field; 6/6 entries reached,
+  opened, operated, left with Back; More tiles 20/20 reached by arrows (breadth-first search over key presses);
+  0 traps. 9.4.9 for comparison: the Users entry of the rail is not reachable with arrows.
+- G-d NOT met in absolute terms by either side: long tasks > 100 ms appear when a focus move brings a lazily loaded
+  TMDb rail on screen (9.4.9 row code, mock SVG posters). Same path (10 x Down, interleaved, 5 runs): long tasks
+  > 100 ms per run 9.4.9 6-28 / V10 8-10, total long-task time 19.2 s / 15.4 s. On the default walk V10 reaches rails
+  sooner (no hero, no tile block) and shows more of them (median 9 vs 3, PC under load); a quiet run earlier gave
+  V10 0-2 vs 0. Cheaper rail rendering belongs to U3 (G-d is gated again there).
+
+Not verified: G-g (old Chromium) and a real TV; Firefox / Safari; start-up on a quiet machine; light theme and
+en / ru only through the walker routes that ask for them; the service worker install live (the walker blocks SWs).

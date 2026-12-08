@@ -112,6 +112,8 @@ ok(/const V10 = self\.TNV10 && HTML\.getAttribute\('data-ui'\) === 'v10' \? self
 }
 // the JS floor of app.js (ES2017): no optional chaining, nullish, object spread, named groups, lookbehind
 ok(!/\?\.[a-zA-Z_(\[]|\?\?|\{\s*\.\.\.|\(\?<[=!a-zA-Z]/.test(src.replace(/\/\/.*$/gm, '')), 'v10.js: ES2017 syntax only');
+// gate G-d: the peek line reads no layout on a focus move (it is moved after the rail and placed by CSS)
+{ const pk = src.slice(src.indexOf('function peek('), src.indexOf('function home(')); ok(pk.length > 200 && !/getBoundingClientRect|offsetTop|offsetHeight|scrollIntoView/.test(pk), 'peek line: no layout read on focus'); }
 // service worker: the shell and the three faces are in the tolerant list
 for (const f of ['v10.css', 'v10.js', 'fonts/Rubik-Regular.woff2', 'fonts/Rubik-Medium.woff2', 'fonts/Rubik-Bold.woff2']) {
   ok(sw.indexOf("'" + f + "'") > 0, 'sw.js precache: ' + f);

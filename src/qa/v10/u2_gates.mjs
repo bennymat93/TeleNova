@@ -191,18 +191,19 @@ const res = {when: new Date().toISOString(), cpu: CPU, runs: RUNS};
 try {
   const browser = await chromium.launch();
   res.browser = browser.version();
-  for (const flag of [0, 1]) {
-    const tag = flag ? 'v10' : 'old';
-    for (const tv of process.argv.includes('--walk-only') ? [true] : [true, false]) {
-      const rs = [];
-      for (let i = 0; i < RUNS; i++) rs.push(await homeOnce(browser, base, flag, tv));
-      res[tag + (tv ? '_tv' : '_1366')] = {cls: med(rs.map((r) => r.cls)), clsMax: Math.max(...rs.map((r) => r.cls)), nodes: med(rs.map((r) => r.nodes)), viewNodes: med(rs.map((r) => r.viewNodes)),
-        eagerBelow: med(rs.map((r) => r.eagerBelow)), longRows: Math.max(...rs.map((r) => r.longRows)), deck: rs.every((r) => r.deck), ui: rs[0].ui, errors: rs.reduce((a, r) => a + r.errors, 0),
-        walk: tv ? {over100: med(rs.map((r) => r.walk.over100)), over100runs: rs.map((r) => r.walk.over100), longest: med(rs.map((r) => r.walk.longest)), moved: med(rs.map((r) => r.walk.moved)), body: Math.max(...rs.map((r) => r.walk.body)),
-        trace: rs.map((r) => r.walk.trace).filter(Boolean)} : null};
+  // off and on alternate run by run, so a load change on the machine hits both sides alike
+  for (const tv of process.argv.includes('--walk-only') ? [true] : [true, false]) {
+    const rs = [[], []];
+    for (let i = 0; i < RUNS; i++) for (const flag of [0, 1]) rs[flag].push(await homeOnce(browser, base, flag, tv));
+    for (const flag of [0, 1]) {
+      const r1 = rs[flag];
+      res[(flag ? 'v10' : 'old') + (tv ? '_tv' : '_1366')] = {cls: med(r1.map((r) => r.cls)), clsMax: Math.max(...r1.map((r) => r.cls)), nodes: med(r1.map((r) => r.nodes)), viewNodes: med(r1.map((r) => r.viewNodes)),
+        eagerBelow: med(r1.map((r) => r.eagerBelow)), longRows: Math.max(...r1.map((r) => r.longRows)), deck: r1.every((r) => r.deck), ui: r1[0].ui, errors: r1.reduce((a, r) => a + r.errors, 0),
+        walk: tv ? {over100: med(r1.map((r) => r.walk.over100)), over100runs: r1.map((r) => r.walk.over100), longest: med(r1.map((r) => r.walk.longest)), moved: med(r1.map((r) => r.walk.moved)), body: Math.max(...r1.map((r) => r.walk.body)),
+          trace: r1.map((r) => r.walk.trace).filter(Boolean)} : null};
     }
-    if (!process.argv.includes('--walk-only')) res[tag + '_remote'] = await remote(browser, base, flag);
   }
+  if (!process.argv.includes('--walk-only')) for (const flag of [0, 1]) res[(flag ? 'v10' : 'old') + '_remote'] = await remote(browser, base, flag);
   await browser.close();
 } finally { srv.kill(); }
 const j = arg('json', '');
