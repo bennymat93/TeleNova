@@ -367,7 +367,6 @@ def _merge(notify):
     if demo and len(demo) == len(mine):
         mine = []
         try:
-            import xbmc
             xbmc.log('[NovaTV] own playlist returned only %d provider demo channels - subscription not active '
                      'for this device' % len(demo), xbmc.LOGWARNING)
             xbmc.executebuiltin('Notification(BN Stream,%s,12000)' % (
