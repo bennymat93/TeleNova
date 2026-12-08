@@ -14,7 +14,7 @@
     {"fn": "parseName", "args": ["Show 3x07 720p.avi"], "expect": {"s": 3, "eps": [7], "res": 720}},
     {"fn": "parseName", "args": ["Clip 1920x1080.mp4"], "expect": {"s": null, "eps": [], "abs": null}},
     {"fn": "parseName", "args": ["Show/Season 02/Ep07.mkv"], "expect": {"s": 2, "eps": [7], "dirS": 2}},
-    {"fn": "parseName", "args": ["Show/Specials/Episode 7.mkv"], "expect": {"s": null, "eps": [7], "dirS": null}},
+    {"fn": "parseName", "args": ["Show/Specials/Episode 7.mkv"], "expect": {"s": 0, "eps": [7], "dirS": 0}},
     {"fn": "parseName", "args": ["[G] Name - 07 (BD 1080p).mkv"], "expect": {"eps": [], "abs": 7, "res": 1080}},
     {"fn": "parseName", "args": ["Name.2019.2160p.x265.mkv"], "expect": {"abs": null, "years": [2019], "res": 2160}},
     {"fn": "parseName", "args": ["2001.A.Space.Odyssey.1968.4K.mkv"], "expect": {"years": [2001, 1968], "res": 2160, "abs": null}},

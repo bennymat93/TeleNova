@@ -2,7 +2,7 @@
 """V10 P10 (linkspec flag `rank_v10`, setting link_v10_rank_v10): one merged list over every source, ordered by
 linkcore.rank - the same function and weights as the web (web/sources.js rankRows). This file only turns a public
 source row (sources.Finder._public) into what rank() reads. No Kodi imports."""
-from . import linkcore
+from . import linkcore, parser
 
 TOP = 8                 # rows of the merged list before "show N more"
 CODEC = {'avc': 'h264', 'hevc': 'hevc', 'av1': 'av1'}
@@ -51,7 +51,7 @@ def cand(c, i, runtime=0):
         avail = 'unknown'
     secs, size, speed = int(c.get('duration') or runtime or 0), int(c.get('size') or 0), c.get('speed') or 0
     langs = [str(x).lower() for x in c.get('langs') or []]
-    audio = sorted(set(x[:2] for x in langs if not x.endswith('_sub')))
+    audio = parser.audio_of(c)[0]           # the same answer as the row's badge
     subs = sorted(set(x[:2] for x in langs if x.endswith('_sub')))
     if c.get('he_audio_inside') and 'he' not in audio:
         audio.append('he')
@@ -66,15 +66,16 @@ def cand(c, i, runtime=0):
     return {'key': str(i), 'src': 'torrent' if b == 'torrent' else b, 'avail': avail, 'res': _int(c.get('quality')), 'quality': q,
             'codec': CODEC.get(str(c.get('codec') or '').lower(), ''), 'size': size, 'runtimeS': secs or None,
             'seeders': (c.get('p2p') or {}).get('seeds') or None, 'langs': audio, 'subs': subs,
-            'tongue': 'first' if [x for x in audio if x in FIRST or x == 'mu'] else 'other' if audio else '',
+            'tongue': 'first' if [x for x in audio if x in FIRST or x == 'multi'] else 'other' if audio else '',
             'slow': bool(c.get('heavy') or c.get('smooth') is False or (secs and size and speed and speed * secs < size)),
             'noplay': bool(c.get('device_warn')), 'doubt': bool(c.get('loose') or 0 < (c.get('match') or 0) < 60),
             'repack': 'repack' in name, 'proper': 'proper' in name, 'upscaled': 'upscale' in name}
 
 
 def merge(rows, link=0, runtime=0, caps=None, lang='he'):
-    """rows best first, each with 'rk' = the reasons (linkcore.why_text gives their words). link: bytes per second"""
-    prefs = {'res': 1080, 'langs': [lang], 'subLangs': [lang], 'runtimeS': int(runtime or 0) or None}
+    """rows best first, each with 'rk' = the reasons (linkcore.why_text gives their words). link: bytes per second; lang: the
+    interface language, for subtitles only (sound: en, he, ru, whatever the interface - owner 08/12)"""
+    prefs = {'res': 1080, 'subLangs': [lang], 'runtimeS': int(runtime or 0) or None}
     got = linkcore.rank([cand(c, i, runtime) for i, c in enumerate(rows)], device(caps), prefs, {'bps': int((link or 0) * 8)})
     out = []
     for g in got:

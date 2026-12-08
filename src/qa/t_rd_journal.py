@@ -216,6 +216,31 @@ check("'rd_journal_file'" in svc and '_rd_sweep' in svc, 'service: journal file 
 check("rpc.call('rd_cancel'" in rtr, 'router: a timed-out rd_resolve calls rd_cancel')
 check(rtr.count("rpc.call('rd_forget'") >= 2, 'router: a dead RD address (range_check) calls rd_forget')
 
+# review: an add whose answer was lost (the 5 s limit) is remembered by its hash; the sweep deletes that torrent only
+import tn_fakekodi as _tk  # noqa: E402,F401
+rdl = RD.RealDebrid.__new__(RD.RealDebrid)
+rdl.s, rdl.log = {'rd_token': 'x'}, (lambda m: None)
+dels = []
+
+
+def lost_api(method, path, data=None, retry=True, prio='press'):
+    if path == '/torrents/addMagnet':
+        raise RD.RDError('network: timeout')
+    if path.startswith('/torrents?'):
+        return [{'id': 'A', 'hash': HASH, 'status': 'downloaded'}, {'id': 'B', 'hash': HASH, 'status': 'waiting_files_selection'}]
+    dels.append(path.rsplit('/', 1)[-1])
+    return {}
+
+
+rdl.api = lost_api
+try:
+    rdl._add('magnet:?xt=urn:btih:' + HASH, HASH)
+except RD.RDError:
+    pass
+check(list(rdl._j_load()) == ['p:' + HASH] and rdl.journal_ids() == [], 'a lost add leaves its hash')
+check(rdl.sweep() == 0 and rdl.sweep(ahead=61) == 1 and dels == ['B'] and not rdl._j_load(), 'the sweep deletes the lost torrent only')
+W = LC.want_from({'season': None, 'episode': None, 'year': '2001'}, True)
+check(W['type'] == 'movie' and W['year'] == 2001, 'a film press says its year')
 print('t_rd_journal.py: %d checks, %d failed' % (n[0], len(bad)))
 print('ALL OK' if not bad else 'FAILED')
 sys.exit(1 if bad else 0)

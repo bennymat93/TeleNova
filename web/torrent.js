@@ -77,7 +77,7 @@
   const matchFlag = (v) => { matchOv = v; };
   function linkLib(q) {
     const L = G.TNLink || NODE_LC;
-    if (!L || !q || !L.isEpisode(q)) return null;
+    if (!L || !q || !(L.isEpisode(q) || L.isFilm(q))) return null;
     let ov = matchOv;
     try { if (ov == null && G.TN && G.TN.get) ov = G.TN.get('link_v10_match', null); } catch (e) { /* no store */ }
     return L.flag('match', ov) ? L : null;

@@ -1263,7 +1263,7 @@
     async function switchLink(why, at, sw) {
       const own = (sw && sw.nx) || null;
       if ((!own && !canSwitch()) || s.switching) return false;
-      if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; c.abort(); }
+      if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; s.jumpRow = null; c.abort(); }
       if (own) { s.linksDone = false; s.linksOff = false; hideCard(); }
       const fast = !!(sw && sw.fast);
       const ctl = new AbortController();
@@ -3513,10 +3513,10 @@
       if (!s.strip) s.strip = V.stripPick(o.links.board());
       s.strip.forEach((x) => {
         const b = prow('', x.now, () => stripGo(x), 'pl-src');
-        const st = x.row === s.jumpRow ? {state: 'preparing'} : x.bad ? {state: 'dead'} : o.links.verdict(x.row);
+        const busy = !!s.jumpCtl && x.row === s.jumpRow, st = busy ? {state: 'preparing'} : x.bad ? {state: 'dead'} : o.links.verdict(x.row);
         b.firstChild.dir = root.dir;
         b.firstChild.innerHTML = V.stripRow(x, st, TN.lang());
-        if (x.row === s.jumpRow) b.setAttribute('aria-busy', 'true');
+        if (busy) b.setAttribute('aria-busy', 'true');
         body.append(b);
       });
       if (o.back) body.append(prow(V10T('sp_all'), null, () => { const b = o.back; leave(() => b()); }, 'pl-act pl-srcall'));

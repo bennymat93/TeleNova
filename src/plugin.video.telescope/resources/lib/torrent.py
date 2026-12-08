@@ -171,7 +171,7 @@ def pick_file(files, row, want=None):
         return None, 'no_metadata'
     tor = (row or {}).get('torrent') or {}
     idx = tor.get('idx')
-    if linkcore.flag('match', MATCH_FLAG) and linkcore.is_episode(want):
+    if linkcore.flag('match', MATCH_FLAG) and (linkcore.is_episode(want) or (idx is None and linkcore.is_film(want))):
         # V10 P1: the wanted episode through the shared matcher; the row's index counts only when it is that episode
         if idx is not None and not 0 <= idx < len(files):
             return None, 'file_mismatch'

@@ -29,6 +29,14 @@ assert linkcore.why_text(rows[3]['rk'], 'ru') and linkcore.why_text(None) == []
 assert rankv10.on() is False and rankv10.on('true') is True and rankv10.on('') is False
 assert rankv10.device({'platform': 'android'})['video']['av1'] == 'soft' and rankv10.device({'av1': True, 'platform': 'android'})['video']['av1'] is True
 
+# review: the sound language is the badge's (parser.audio_of); English, Hebrew, Russian settle a draw whatever the interface
+fr = rankv10.cand({'backend': 'tg', 'file': 'Film.2020.1080p.WEB-DL.FRENCH.mkv', 'langs': []}, 0)
+assert fr['langs'] == ['fr'] and fr['tongue'] == 'other', fr
+assert 'ru' not in rankv10.cand({'backend': 'tg', 'file': 'Film.2020.mkv', 'langs': ['ru_text']}, 0)['langs']
+for ui in ('he', 'en', 'ru'):
+    two = [dict(n=x, backend='tg', quality=1080, media={'audio': [x]}) for x in ('ru', 'he', 'en')]
+    assert [r['n'] for r in rankv10.merge(two, lang=ui)] == ['en', 'he', 'ru'], ui
+
 
 class F(object):                # the service's hook: off = the very same list, on = the merged one, an error = the list
     _link_rate = 0

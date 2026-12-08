@@ -234,7 +234,7 @@
       memory: bad ? (bad === 'placeholder' ? 'placeholder' : 'bad') : r.verified ? 'good' : '', repack: /\brepack\b/i.test(name), proper: /\bproper\b/i.test(name), upscaled: /upscale/i.test(name)};
   }
   function rankRows(rows, o) {
-    return o.LC.rank(rows.map((r, i) => rankCand(r, i, o)), o.device, {res: 1080, langs: [o.lang], subLangs: [o.lang], runtimeS: o.runtime || null}, {bps: o.net || 0})
+    return o.LC.rank(rows.map((r, i) => rankCand(r, i, o)), o.device, {res: 1080, subLangs: [o.lang], runtimeS: o.runtime || null}, {bps: o.net || 0})
       .map((x) => { const r = rows[+x.key]; r.rk = x.drop ? [x.drop] : x.reasons; return r; });
   }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
@@ -2074,6 +2074,7 @@
   // {state, why, until}. state: 'ready' starts at once (why: kept = a Real-Debrid address in hand | tested = its test
   // answered) | 'cached' Real-Debrid confirmed it, the address is fetched at the press (why: rd_ok) | 'preparing' it is
   // being resolved now | 'dead' (why: the reason) | '' nothing is known = NO mark. An add-on's "cached" label alone is ''
+  const TESTED_MS = 600000;
   function readyOf(r, q) {
     const out = (state, why, until) => ({state, why: why || '', until: until || 0});
     if (!r) return out('');
@@ -2088,7 +2089,11 @@
       if (Rv.preparing && Rv.preparing(r)) return out('preparing');
       return st.state === 'verified' ? out('cached', 'rd_ok') : out('');
     }
-    return (r.tg || r.url) && p && p.ok === true ? out('ready', 'tested') : out('');
+    // a test is an answer about then: a web address may have ended since (a Telegram file stays)
+    if (!p || p.ok !== true) return out('');
+    if (r.tg) return out('ready', 'tested');
+    const until = (p.at || 0) + TESTED_MS;
+    return r.url && until > Date.now() ? out('ready', 'tested', until) : out('');
   }
   // the same for a title (a Home / history card, "resume", the next episode): the row last made ready or played for it
   // in this session; state '' when there is none. key = keyOf(request) or the request
@@ -2123,6 +2128,9 @@
   const raceOn = () => { try { return !!(G.TNLink && G.TNLink.flag('race', TN.get('link_v10_race', null))); } catch (e) { return false; } };
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
+    try { return await playRow(r, q, ctx); } finally { const V = v10ui(); if (V && V.stageEnd) V.stageEnd(r); }   // V10: no "finding the link" on a press that ended without a player
+  }
+  async function playRow(r, q, ctx) {
     ctx = ctx || {};
     q = q || {};
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
@@ -2151,7 +2159,7 @@
     // V10 U3 (press feedback): from here the press waits for the network - the pressed row says so at once
     // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
     // Telegram file or an embed opens the player at once, which is its feedback)
-    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve'); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
+    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve', r); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
     // V10 P5: the row is being resolved ahead - that run becomes this press's run before the sheet's work is stopped
     if (G.TNRdv && G.TNRdv.adopt) G.TNRdv.adopt(r);
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
@@ -2588,7 +2596,8 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
-    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
+    let lad = null, ladRows = [], bestRowsNow = [];      // V10 U3: the chips count and filter every row, also the ones behind "show more"
+    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); lad = V.ladder(box, {rows: () => ladRows, redraw: () => { if (last) draw(last); }}) || null; } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);
@@ -3039,10 +3048,16 @@
       }
       // V10 P10: until the viewer touches the list, a better link that arrives later takes its place; then it is frozen
       if (!touched) delete frozen._best;
-      const lists = cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return Object.assign({}, g, {rows}); });
+      ladRows = [].concat(...groups.map((g) => g.rows));
+      const fl = lad && lad.on() ? lad.name() + ':' : '';
+      if (lad) ladRows.forEach((r) => { r.rq = q; });
+      const part = fl ? groups.map((g) => Object.assign({}, g, {rows: g.rows.filter(lad.keep)})).filter((g) => g.rows.length) : groups;
+      const lists = cutGroups(part, openG, topN((groups[0] || {}).name)).map((g) => { const fk = fl + g.name, [rows, keys] = frozenOrder(frozen[fk], g.rows); frozen[fk] = keys; return Object.assign({}, g, {rows}); });
       shown = [].concat(...lists.map((g) => g.rows));
       // (the links a failed start falls over to: every good link, the ones behind "show more" too - in the list's order)
-      { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(groups[i].rows.filter((r) => !vis.has(r))))); }
+      { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(part[i].rows.filter((r) => !vis.has(r))))); }
+      if (fl) { const got = new Set(ctx.rows); ctx.rows = ctx.rows.concat(ladRows.filter((r) => !got.has(r))); }
+      bestRowsNow = fl ? [].concat(...cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => g.rows)) : shown;
       const now = Date.now();
       if (shown.length && !firstPaint) firstPaint = now;
       shown.forEach((r) => {
@@ -3156,8 +3171,8 @@
       if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(topN(g.name)).some((r) => (r.why || []).length)) openG.add(g.name); }); }
       drawRows(ar.groups);
       const done = out.done >= out.total;
-      if (!shown.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
-      else if (!shown.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
+      if (!ladRows.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
+      else if (!ladRows.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
       // 6.7.3: the chips, the action row and the info line are rebuilt only when what they show changed: a button is
       // not swapped under a finger between press and release, and the focus on it is not lost
       const kb = $('src_kinds'), ksig = JSON.stringify([ar.kinds, ar.off]);
@@ -3198,7 +3213,7 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find((r) => usable(r) && r.verified) || shown.find(usable) || shown.find(alive1);
+      const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
       bestNow = best || null;
       const canTest = shown.some(testable), busy = testing();
       const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].concat(out.cached ? 1 : []).join();
@@ -3217,7 +3232,7 @@
         else if (done && searchPg) { searchPg.done(true); searchPg = null; }
       }
       const prog = $('src_prog'), moreBox = $('src_more');
-      let msg = !done ? (shown.length ? '' : t('src_loading', out.done, out.total)) : (shown.length ? '' : t('src_none'));
+      let msg = !done ? (ladRows.length ? '' : t('src_loading', out.done, out.total)) : (ladRows.length ? '' : t('src_none'));
       if (net > 0 && shown.length) msg += (msg ? ' · ' : '') + t('src_net', Math.round(net / 1e5) / 10);
       if (done && !shown.length && !q.imdb && !TN.hasTmdbKey()) msg += ' ' + t('src_notmdb');
       const still = !done && shown.length ? out.total - out.done : 0;

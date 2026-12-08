@@ -1548,6 +1548,7 @@ function applyZoom() {
   // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
   if (V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
   HTML.style.zoom = Math.abs(z - 1) < 0.001 ? '' : String(Math.round(z * 1000) / 1000);
+  if (V10) HTML.style.setProperty('--uiz', String(Math.round(z * 1000) / 1000));      // the zoom scales vh too: v10.css divides by it
 }
 function zoomControl() {
   const box = document.createElement('div');

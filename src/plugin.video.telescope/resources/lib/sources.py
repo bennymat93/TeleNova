@@ -728,7 +728,8 @@ class Finder(object):
             top = rows[0] if rows else None
             if top and top.get('backend') == 'rd' and not job.cancel and getattr(self, 'rd', None):
                 ep = (target or {}).get('type') == 'tv'
-                self.rd.prepare(top, {'season': target.get('season') if ep else None, 'episode': target.get('episode') if ep else None})
+                from . import linkcore
+                self.rd.prepare(top, linkcore.want_from(target, not ep))
         except Exception as exc:
             self.log('prepare failed: %s' % type(exc).__name__)
 
@@ -2483,7 +2484,7 @@ class Finder(object):
         if not rankv10.on(self.s.get('link_v10_rank_v10')):
             return rows
         try:
-            return rankv10.merge(rows, getattr(self, '_link_rate', 0), runtime, self._caps())
+            return rankv10.merge(rows, getattr(self, '_link_rate', 0), runtime, self._caps(), self.s.get('ui_lang') or 'he')
         except Exception as exc:
             self.log('merged ranking: %r' % exc)
             return rows

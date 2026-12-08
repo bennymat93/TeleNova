@@ -50,28 +50,61 @@
     nums.forEach((n) => { if (!has(out, n)) out.push(n); });
     return out;
   }
+  // the season one folder name (or file name) states: a number, null = none or several ("S01-S05", "Season 1 + OVA")
+  function seasons(text) {
+    const rx = RXG.season, out = [];
+    rx.lastIndex = 0;
+    for (let m = rx.exec(text); m; m = rx.exec(text)) { const n = int(first(m[1], first(m[2], m[3]))); if (!has(out, n)) out.push(n); }
+    return out;
+  }
+  function dirSeason(dir) {                             // the nearest folder that states one; a Specials / OVA folder is season 0
+    const L = dir.split('/').reverse();
+    for (let i = 0; i < L.length; i++) {
+      if (RX.seasonSpan.test(L[i])) continue;
+      const s = seasons(L[i]), sp = RX.specialDir.test(L[i]) && !RX.dirMix.test(L[i]);
+      if (s.length === 1 && !sp) return s[0];
+      if (!s.length && sp) return 0;
+    }
+    return null;
+  }
+  // the episodes of 'S01E01-S01E02' / '1x01-1x02': the rest after the first one counts only inside the same season
+  function epsOf(s, e, rest) {
+    rest = String(rest || '');
+    const rx = RXG.tailSeason;
+    rx.lastIndex = 0;
+    for (let m = rx.exec(rest); m; m = rx.exec(rest)) if (int(first(m[1], m[2])) !== s) return [e];
+    return spread([e].concat((rest.replace(RXG.tailSeason, ' ').match(RXG.num) || []).map(int)));
+  }
+  // what stands before the episode number, without groups and quality words: equal for two copies of one episode
+  const headOf = (text) => (text.replace(RXG.bracket, ' ').toLowerCase().match(RXG.word) || []).filter((w) => !RX.tag.test(w)).join(' ');
   function parseName(path) {
     const p = String(path || '').replace(/\\/g, '/');
     const cut = p.lastIndexOf('/');
     const base = p.slice(cut + 1), dir = cut >= 0 ? p.slice(0, cut) : '';
     const stem = base.replace(RX.video, '');
     const out = {s: null, eps: [], abs: null, date: '', years: all('year', stem), res: null, video: RX.video.test(base), junk: RX.junk.test(p), dirS: null};
-    const d = RX.seasonDir.exec(dir.slice(dir.lastIndexOf('/') + 1));
-    if (d) out.dirS = int(d[1]);
+    out.head = '';
+    if (!out.years.length) out.years = all('year', dir.slice(dir.lastIndexOf('/') + 1));
+    out.dirS = first(seasons(stem)[0], dirSeason(dir));   // a season the file name states beside the number wins
+    const head = (text, m) => { out.head = headOf(dir + '/' + text.slice(0, m.index)); };
+    const spm = RX.special.exec(stem), long = RX.epLong.exec(stem);
+    const epm = RX.epOnly.exec(stem) || (long && !notEp(int(long[1])) ? long : null);
     let m = RX.sxe.exec(stem);
     if (m) {
       out.s = int(m[1]);
-      out.eps = spread([int(m[2])].concat((String(m[3] || '').match(RXG.num) || []).map(int)));
+      out.eps = epsOf(out.s, int(m[2]), m[3]);
     } else if ((m = RX.nxn.exec(stem))) {
-      out.s = int(m[1]); out.eps = [int(m[2])];
-    } else if ((m = RX.epOnly.exec(stem))) {
-      out.s = out.dirS; out.eps = [int(m[1])];
+      out.s = int(m[1]); out.eps = epsOf(out.s, int(m[2]), m[3]);
+    } else if (spm && !(epm && epm.index < spm.index)) {  // an OVA or a special with its number
+      out.s = 0; out.dirS = 0; out.eps = [int(spm[1])];
+    } else if (epm) {
+      out.s = out.dirS; out.eps = [int(epm[1])]; head(stem, epm);
     } else {
-      const nums = all('abs', stem);
-      for (let i = 0; i < nums.length; i++) {
-        const n = nums[i];
-        if (has(M.absSkip, n) || (n >= M.yearMin && n <= M.yearMax)) continue;
-        out.abs = n; break;
+      const bare = stem.replace(RXG.season, ' '), rx = RXG.abs;
+      rx.lastIndex = 0;
+      for (m = rx.exec(bare); m; m = rx.exec(bare)) {
+        if (notEp(int(m[1]))) continue;
+        out.abs = int(m[1]); head(bare, m); break;
       }
     }
     m = RX.date.exec(stem);
@@ -80,24 +113,32 @@
     if (m) out.res = int(m[1]); else if (RX.uhd.test(stem)) out.res = 2160;
     return out;
   }
-  // how a parsed file relates to the wanted episode: 'date' | 'episode' | 'noseason' | 'abs' | 'other' | ''
+  const notEp = (n) => has(M.absSkip, n) || (n >= M.yearMin && n <= M.yearMax);
+  // how a parsed file relates to the wanted episode: 'date' | 'episode' | 'abs' | 'absnum' (the absolute number inside a
+  // season folder) | 'noseason' | 'maybe' (right only if the list itself points at it) | 'other' | ''
   function kindOf(P, W) {
     if (W.date && P.date === W.date) return 'date';
     if (P.eps.length) {
-      if (W.e != null && has(P.eps, W.e)) {
-        if (P.s === W.s) return 'episode';
-        if (P.s == null) return 'noseason';
-      }
-      return W.e != null ? 'other' : '';
+      const isAbs = P.s == null && W.abs != null && has(P.eps, W.abs);
+      if (W.e == null) return isAbs ? 'abs' : '';
+      if (P.s === W.s && has(P.eps, W.e)) return 'episode';
+      if (P.s != null) return 'other';
+      if (W.s === 0) return 'maybe';                    // a special is never a file that says no season
+      if (isAbs) return 'abs';
+      if (has(P.eps, W.e)) return 'noseason';
+      return W.abs == null && W.s > 1 && P.eps[0] > W.e ? 'maybe' : 'other';   // may be an absolute number nobody told us
     }
-    if (P.abs != null) {
-      if (W.abs != null) return P.abs === W.abs ? 'abs' : '';
-      if (W.e != null && P.abs === W.e && (P.dirS == null ? W.s === 1 : P.dirS === W.s)) return 'abs';
-    }
-    return '';
+    const D = P.dirS;
+    if (D != null && W.s != null && D !== W.s && !P.date) return D === 1 && P.abs != null && P.abs === W.abs ? 'absnum' : 'other';
+    if (P.abs == null) return '';
+    if (W.s === 0 && D == null) return 'maybe';
+    if (D != null && D === W.s && P.abs === W.e) return 'abs';
+    if (W.abs != null) return P.abs !== W.abs ? '' : D == null ? 'abs' : 'absnum';
+    return D == null && W.s === 1 && P.abs === W.e ? 'abs' : '';
   }
   const isEpisode = (W) => W.e != null || W.abs != null || !!W.date;
   const isEpisodeWant = (want) => isEpisode(wantOf(want));
+  const isFilm = (want) => { const W = wantOf(want); return W.movie && W.year != null; };   // a film whose year is known: a collection can be told apart
   function hintCheck(want, name) {
     const W = wantOf(want);
     if (!isEpisode(W) || !name) return '';
@@ -132,26 +173,36 @@
         if (seen.length >= 2) return {error: 'pack_no_match', why: 'ambiguous'};
       }
       let pool = cand, why = 'largest';
-      if (W.year != null) { const y = cand.filter((f) => has(f.P.years, W.year)); if (y.length) { pool = y; why = 'movie_year'; } }
+      if (W.year != null) { const y = cand.filter((f) => has(f.P.years, W.year)); if (y.length) { pool = y; why = 'movie_year'; } else if (W.movie) {   // several films, none of that year (one year off is the same film when only one is): no guess
+        const told = cand.filter((f) => f.P.years.length), near = told.filter((f) => f.P.years.some((n) => Math.abs(n - W.year) === 1));
+        if (told.some((f) => f.P.years.join() !== told[0].P.years.join())) {
+          if (near.length !== 1) return {error: 'pack_no_match', why: 'movie_year'};
+          pool = near; why = 'movie_year';
+        }
+      } }
       return ok(pool.slice().sort(bigger)[0], why);
     }
-    let hintOpen = false;
+    let hintOpen = false, maybe = false;
     if (hinted) {
       const k = kindOf(hinted.P, W);
       if (k === 'other') return {error: 'file_mismatch', why: 'hint'};
-      if (k) return ok(hinted, 'hint');
-      hintOpen = true;
+      if (k && k !== 'maybe') return ok(hinted, 'hint');
+      hintOpen = true; maybe = !!k;
     }
-    const tiers = ['date', 'episode', 'abs', 'noseason'];
+    const tiers = ['date', 'episode', 'abs', 'absnum', 'noseason'];
     for (let t = 0; t < tiers.length; t++) {
+      if (maybe && tiers[t] === 'absnum') return ok(hinted, 'hint');
       const hits = cand.filter((f) => kindOf(f.P, W) === tiers[t]);
       if (hits.length) {
+        // no season said and the files are not copies of one episode ('Show - 05' and 'Show II - 05'): no guess
+        const loose = t >= tiers.indexOf('abs') ? hits.filter((f) => f.P.s == null && f.P.dirS == null) : [];
+        if (loose.some((f) => f.P.head !== loose[0].P.head)) return {error: 'pack_no_match', why: 'ambiguous'};
         hits.sort((a, b) => ((W.res != null && a.P.res === W.res ? 0 : 1) - (W.res != null && b.P.res === W.res ? 0 : 1)) || bigger(a, b));
         return ok(hits[0], tiers[t]);
       }
     }
     if (hintOpen && !vids.filter((f) => f.P.eps.length || f.P.date).length) return ok(hinted, 'hint_unparsed');
-    if (cand.length === 1) return kindOf(cand[0].P, W) === 'other' ? {error: 'file_mismatch', why: 'single'} : ok(cand[0], 'single');
+    if (cand.length === 1) return has(['other', 'maybe'], kindOf(cand[0].P, W)) ? {error: 'file_mismatch', why: 'single'} : ok(cand[0], 'single');
     return {error: 'pack_no_match'};
   }
   function sizeOk(got, promised, caption) {
@@ -178,7 +229,7 @@
   function rankOne(c, i, dev, prefs, net) {
     const reasons = [], add = (n, why) => { if (n) reasons.push(why); return n; };
     const avail = String(c.avail || 'unknown');
-    const row = {key: String(first(c.key, i)), score: 0, reasons, i, play: 0, av: 0, fit: 0, seeds: 0, size: Math.floor(Number(c.size) || 0)};
+    const row = {key: String(first(c.key, i)), score: 0, reasons, i, lg: R.audioFirst.length, play: 0, av: 0, fit: 0, seeds: 0, size: Math.floor(Number(c.size) || 0)};
     const drop = (why) => { row.drop = why; return row; };
     if (has(R.availDrop, avail)) return drop('avail_' + avail);
     if (has(R.srcDrop, c.quality)) return drop('src_' + c.quality);
@@ -218,6 +269,7 @@
     if (c.container && (cont[c.container] === false || cont[c.container] === 'soft')) s += add(R.containerSoft, 'container_soft');
     if (c.audio && audio[c.audio] === false) s += add(R.audioNo, 'audio_no');
     if ((c.langs || []).filter((l) => has(prefs.langs, l)).length) s += add(R.lang, 'lang');
+    R.audioFirst.forEach((l, k) => { if (k < row.lg && has(c.langs, l)) row.lg = k; });   // settles a draw only
     if ((c.subs || []).filter((l) => has(prefs.subLangs, l)).length) s += add(R.subs, 'subs');
     if (swarm && seeds != null) {
       let pts = 0;
@@ -233,7 +285,7 @@
   }
   function rank(cands, device, prefs, net) {
     const rows = (cands || []).map((c, i) => rankOne(c || {}, i, device || {}, prefs || {}, net || {}));
-    rows.sort((a, b) => ((a.drop ? 1 : 0) - (b.drop ? 1 : 0)) || (b.score - a.score) || (b.play - a.play) || (b.av - a.av) || (b.fit - a.fit) || (b.seeds - a.seeds) || (b.size - a.size) || (a.i - b.i));
+    rows.sort((a, b) => ((a.drop ? 1 : 0) - (b.drop ? 1 : 0)) || (b.score - a.score) || (a.lg - b.lg) || (b.play - a.play) || (b.av - a.av) || (b.fit - a.fit) || (b.seeds - a.seeds) || (b.size - a.size) || (a.i - b.i));
     return rows.map((r) => (r.drop ? {key: r.key, score: 0, reasons: [], drop: r.drop} : {key: r.key, score: r.score, reasons: r.reasons}));
   }
   // the words of a row's reasons: how it starts, then what speaks against it (at most one), else "played here before"
@@ -291,8 +343,8 @@
     let m = matchFile(files, st.want, H);
     if (!m.error) {
       for (let k = 0; k < sel.length; k++) if (sel[k] === files[m.index]) return {link: String(links[k]), name: m.name};
-      if (exact) return {reselect: true};
-    } else if (exact) return {error: m.error, why: m.why || ''};
+      if (exact || m.why === 'movie_year') return {reselect: true};   // a collection where its owner chose another film
+    } else if (exact || m.why === 'movie_year') return {error: m.error, why: m.why || ''};
     m = matchFile(sel, st.want, {});                        // a film without a hint: the file its owner chose
     return m.error ? {error: m.error, why: m.why || ''} : {link: String(links[m.index]), name: m.name};
   }
@@ -406,7 +458,7 @@
     return (ops || []).map((o) => bucketTake(b, o[0], o[1]));
   }
 
-  const api = {SPEC, whyText, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank,
+  const api = {SPEC, whyText, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, isFilm, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank,
     rdStart, rdStep, rdRun, rdDrive, bucketTake, bucketRun};
   if (NODE) module.exports = api;
   else G.TNLink = api;

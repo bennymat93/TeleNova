@@ -283,3 +283,11 @@ html[data-ui="v10"] .pl-root .pl-seek::after{top:-11px;bottom:-5px}
 html[data-ui="v10"] .pl-root .pl-vol{height:44px}
 /* a TV app draws 1080p as 960x540: the three button groups do not fit in one row there, the gear lay over "back 10 s" */
 @media (max-width:1100px){html[data-ui="v10"][data-shell="tv"] .pl-root .pl-row{display:flex;flex-wrap:wrap;justify-content:space-between}html[data-ui="v10"][data-shell="tv"] .pl-zc{order:-1;flex:0 0 100%;justify-content:center}}
+
+/* review: CSS zoom (app.js applyZoom, --uiz) scales vh as well, so a limit "in windows" is divided by it: a tall dialog
+   on a 4K monitor stays inside the window */
+html[data-ui="v10"]:not([data-shell="phone"]) .sheet:not(.sz-player){max-height:calc(92vh / var(--uiz,1))}
+html[data-ui="v10"]:not([data-shell="phone"]) .sug{max-height:calc(70vh / var(--uiz,1))}
+html[data-ui="v10"]:not([data-shell="phone"]) .popmenu{max-height:calc(80vh / var(--uiz,1))}
+html[data-ui="v10"]:not([data-shell="phone"]) .osk_hist{max-height:calc(40vh / var(--uiz,1))}
+html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100vh / var(--uiz,1) - 15rem);min-height:calc(40vh / var(--uiz,1))}

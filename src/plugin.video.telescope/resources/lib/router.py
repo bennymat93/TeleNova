@@ -1763,7 +1763,8 @@ def play(p):
                 continue
             choice = next(i for i, s in enumerate(sources) if s is val)
             break
-    want = {'season': target.get('season'), 'episode': target.get('episode')}
+    from . import linkcore
+    want = linkcore.want_from(target, p.get('type') == 'movie')
 
     def item(path):
         li = common.make_listitem(title, path=path)

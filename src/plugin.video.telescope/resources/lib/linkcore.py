@@ -89,6 +89,47 @@ def _spread(nums):
     return out
 
 
+def _seasons(text):
+    """the seasons a folder / file name states, each once"""
+    out = []
+    for m in RX['season'].finditer(text):
+        n = _int(_first(m.group(1), _first(m.group(2), m.group(3))))
+        if n not in out:
+            out.append(n)
+    return out
+
+
+def _dir_season(folder):
+    """the season of the nearest folder that states one ("S01-S05" states none); Specials / OVA = season 0"""
+    for name in reversed(folder.split('/')):
+        if RX['seasonSpan'].search(name):
+            continue
+        s, sp = _seasons(name), RX['specialDir'].search(name) and not RX['dirMix'].search(name)
+        if len(s) == 1 and not sp:
+            return s[0]
+        if not s and sp:
+            return 0
+    return None
+
+
+def _eps_of(s, e, rest):
+    """the episodes of 'S01E01-S01E02' / '1x01-1x02': the rest counts only inside the same season"""
+    rest = rest or ''
+    for m in RX['tailSeason'].finditer(rest):
+        if _int(_first(m.group(1), m.group(2))) != s:
+            return [e]
+    return _spread([e] + [_int(x) for x in RX['num'].findall(RX['tailSeason'].sub(' ', rest))])
+
+
+def _head(text):
+    """what stands before the episode number, without groups and quality words: equal for copies of one episode"""
+    return ' '.join(w for w in RX['word'].findall(RX['bracket'].sub(' ', text).lower()) if not RX['tag'].search(w))
+
+
+def _not_ep(n):
+    return n in M['absSkip'] or M['yearMin'] <= n <= M['yearMax']
+
+
 def parse_name(path):
     p = str(path or '').replace('\\', '/')
     cut = p.rfind('/')
@@ -96,27 +137,34 @@ def parse_name(path):
     stem = RX['video'].sub('', base, count=1)
     out = {'s': None, 'eps': [], 'abs': None, 'date': '', 'years': _all('year', stem), 'res': None,
            'video': bool(RX['video'].search(base)), 'junk': bool(RX['junk'].search(p)), 'dirS': None}
-    d = RX['seasonDir'].search(folder[folder.rfind('/') + 1:])
-    if d:
-        out['dirS'] = _int(d.group(1))
+    out['head'] = ''
+    if not out['years']:
+        out['years'] = _all('year', folder[folder.rfind('/') + 1:])
+    out['dirS'] = _first((_seasons(stem) or [None])[0], _dir_season(folder))    # the file name's own season wins
+    epm, spm, long_ = RX['epOnly'].search(stem), RX['special'].search(stem), RX['epLong'].search(stem)
+    if not epm and long_ and not _not_ep(_int(long_.group(1))):
+        epm = long_
     m = RX['sxe'].search(stem)
     if m:
         out['s'] = _int(m.group(1))
-        out['eps'] = _spread([_int(m.group(2))] + [_int(x) for x in RX['num'].findall(m.group(3) or '')])
+        out['eps'] = _eps_of(out['s'], _int(m.group(2)), m.group(3))
     else:
         m = RX['nxn'].search(stem)
         if m:
-            out['s'], out['eps'] = _int(m.group(1)), [_int(m.group(2))]
+            out['s'] = _int(m.group(1))
+            out['eps'] = _eps_of(out['s'], _int(m.group(2)), m.group(3))
+        elif spm and not (epm and epm.start() < spm.start()):       # 'OVA 2', 'Special 05'
+            out['s'], out['dirS'], out['eps'] = 0, 0, [_int(spm.group(1))]
+        elif epm:
+            out['s'], out['eps'] = out['dirS'], [_int(epm.group(1))]
+            out['head'] = _head(folder + '/' + stem[:epm.start()])
         else:
-            m = RX['epOnly'].search(stem)
-            if m:
-                out['s'], out['eps'] = out['dirS'], [_int(m.group(1))]
-            else:
-                for n in _all('abs', stem):
-                    if n in M['absSkip'] or M['yearMin'] <= n <= M['yearMax']:
-                        continue
-                    out['abs'] = n
-                    break
+            bare = RX['season'].sub(' ', stem)
+            for m in RX['abs'].finditer(bare):
+                if _not_ep(_int(m.group(1))):
+                    continue
+                out['abs'], out['head'] = _int(m.group(1)), _head(folder + '/' + bare[:m.start()])
+                break
     m = RX['date'].search(stem)
     if m:
         out['date'] = '%s-%s-%s' % (m.group(1), m.group(2), m.group(3))
@@ -130,26 +178,56 @@ def parse_name(path):
 
 
 def _kind(P, W):
-    """how a parsed file relates to the wanted episode: 'date' | 'episode' | 'noseason' | 'abs' | 'other' | ''"""
+    """how a parsed file relates to the wanted episode: 'date' | 'episode' | 'abs' | 'absnum' (the absolute number
+    inside a season folder) | 'noseason' | 'maybe' (right only if the list itself points at it) | 'other' | ''"""
     if W['date'] and P['date'] == W['date']:
         return 'date'
     if P['eps']:
-        if W['e'] is not None and W['e'] in P['eps']:
-            if P['s'] == W['s']:
-                return 'episode'
-            if P['s'] is None:
-                return 'noseason'
-        return 'other' if W['e'] is not None else ''
-    if P['abs'] is not None:
-        if W['abs'] is not None:
-            return 'abs' if P['abs'] == W['abs'] else ''
-        if W['e'] is not None and P['abs'] == W['e'] and (W['s'] == 1 if P['dirS'] is None else P['dirS'] == W['s']):
+        is_abs = P['s'] is None and W['abs'] is not None and W['abs'] in P['eps']
+        if W['e'] is None:
+            return 'abs' if is_abs else ''
+        if P['s'] == W['s'] and W['e'] in P['eps']:
+            return 'episode'
+        if P['s'] is not None:
+            return 'other'
+        if W['s'] == 0:                 # a special is never a file that says no season
+            return 'maybe'
+        if is_abs:
             return 'abs'
-    return ''
+        if W['e'] in P['eps']:
+            return 'noseason'
+        # may be an absolute number nobody told us
+        return 'maybe' if W['abs'] is None and (W['s'] or 0) > 1 and P['eps'][0] > W['e'] else 'other'
+    D = P['dirS']
+    if D is not None and W['s'] is not None and D != W['s'] and not P['date']:
+        return 'absnum' if D == 1 and P['abs'] is not None and P['abs'] == W['abs'] else 'other'
+    if P['abs'] is None:
+        return ''
+    if W['s'] == 0 and D is None:
+        return 'maybe'
+    if D is not None and D == W['s'] and P['abs'] == W['e']:
+        return 'abs'
+    if W['abs'] is not None:
+        return '' if P['abs'] != W['abs'] else 'abs' if D is None else 'absnum'
+    return 'abs' if D is None and W['s'] == 1 and P['abs'] == W['e'] else ''
 
 
 def _is_episode(W):
     return W['e'] is not None or W['abs'] is not None or bool(W['date'])
+
+
+def want_from(target, movie):
+    """what a press asks of a torrent: the episode (with its absolute number when known) or the film and its year"""
+    t = target or {}
+    if movie:
+        return {'type': 'movie', 'season': None, 'episode': None, 'year': _int(t.get('year'))}
+    return {'type': 'tv', 'season': t.get('season'), 'episode': t.get('episode'), 'abs': _int(t.get('abs'))}
+
+
+def is_film(want):
+    """a film whose year is known: the matcher can tell the films of a collection apart"""
+    W = want_of(want)
+    return W['movie'] and W['year'] is not None
 
 
 def is_episode(want):
@@ -212,24 +290,38 @@ def match_file(files, want, hint=None):
             y = [f for f in cand if W['year'] in f['P']['years']]
             if y:
                 pool, why = y, 'movie_year'
+            elif W['movie']:    # several films, none of that year (one year off is that film when only one is): no guess
+                told = [f for f in cand if f['P']['years']]
+                near = [f for f in told if [n for n in f['P']['years'] if abs(n - W['year']) == 1]]
+                if [f for f in told if f['P']['years'] != told[0]['P']['years']]:
+                    if len(near) != 1:
+                        return {'error': 'pack_no_match', 'why': 'movie_year'}
+                    pool, why = near, 'movie_year'
         return _ok(sorted(pool, key=_bigger)[0], why)
-    hint_open = False
+    hint_open = maybe = False
     if hinted:
         k = _kind(hinted['P'], W)
         if k == 'other':
             return {'error': 'file_mismatch', 'why': 'hint'}
-        if k:
+        if k and k != 'maybe':
             return _ok(hinted, 'hint')
-        hint_open = True
-    for tier in ('date', 'episode', 'abs', 'noseason'):
+        hint_open, maybe = True, bool(k)
+    for tier in ('date', 'episode', 'abs', 'absnum', 'noseason'):
+        if maybe and tier == 'absnum':
+            return _ok(hinted, 'hint')
         hits = [f for f in cand if _kind(f['P'], W) == tier]
         if hits:
+            # no season said and the files are not copies of one episode ('Show - 05' and 'Show II - 05'): no guess
+            loose = [f for f in hits if tier not in ('date', 'episode') and f['P']['s'] is None and f['P']['dirS'] is None]
+            if [f for f in loose if f['P']['head'] != loose[0]['P']['head']]:
+                return {'error': 'pack_no_match', 'why': 'ambiguous'}
             hits.sort(key=lambda f: (0 if W['res'] is not None and f['P']['res'] == W['res'] else 1,) + _bigger(f))
             return _ok(hits[0], tier)
     if hint_open and not [f for f in vids if f['P']['eps'] or f['P']['date']]:
         return _ok(hinted, 'hint_unparsed')
     if len(cand) == 1:
-        return {'error': 'file_mismatch', 'why': 'single'} if _kind(cand[0]['P'], W) == 'other' else _ok(cand[0], 'single')
+        return {'error': 'file_mismatch', 'why': 'single'} if _kind(cand[0]['P'], W) in ('other', 'maybe') \
+            else _ok(cand[0], 'single')
     return {'error': 'pack_no_match'}
 
 
@@ -262,6 +354,7 @@ def _rank_one(c, i, dev, prefs, net):
     reasons = []
     avail = str(c.get('avail') or 'unknown')
     row = {'key': str(_first(c.get('key'), i)), 'score': 0, 'reasons': reasons, 'i': i, 'play': 0, 'av': 0, 'fit': 0,
+           'lg': min([R['audioFirst'].index(x) for x in c.get('langs') or [] if x in R['audioFirst']] or [len(R['audioFirst'])]),
            'seeds': 0, 'size': _num(c.get('size'))}
 
     def add(n, why):
@@ -353,7 +446,8 @@ def _rank_one(c, i, dev, prefs, net):
 
 def rank(cands, device=None, prefs=None, net=None):
     rows = [_rank_one(c or {}, i, device or {}, prefs or {}, net or {}) for i, c in enumerate(cands or [])]
-    rows.sort(key=lambda r: (1 if r.get('drop') else 0, -r['score'], -r['play'], -r['av'], -r['fit'], -r['seeds'], -r['size'], r['i']))
+    rows.sort(key=lambda r: (1 if r.get('drop') else 0, -r['score'], r['lg'], -r['play'], -r['av'], -r['fit'], -r['seeds'],
+                             -r['size'], r['i']))
     return [{'key': r['key'], 'score': 0, 'reasons': [], 'drop': r['drop']} if r.get('drop')
             else {'key': r['key'], 'score': r['score'], 'reasons': r['reasons']} for r in rows]
 
@@ -417,9 +511,9 @@ def _rd_link(st, info):
         for k, f in enumerate(sel):
             if f is files[m['index']]:
                 return {'link': str(links[k]), 'name': m['name']}
-        if exact:
+        if exact or m['why'] == 'movie_year':               # a collection where its owner chose another film
             return {'reselect': True}
-    elif exact:
+    elif exact or m.get('why') == 'movie_year':
         return {'error': m['error'], 'why': m.get('why') or ''}
     m = match_file(sel, st['want'], {})                     # a film without a hint: the file its owner chose
     if m.get('error'):

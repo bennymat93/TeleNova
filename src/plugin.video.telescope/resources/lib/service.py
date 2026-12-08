@@ -111,6 +111,7 @@ def _load_settings():
         'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
         'link_v10_journal': g('link_v10_journal', ''), 'link_v10_rdcore': g('link_v10_rdcore', ''),
         'link_v10_preresolve': g('link_v10_preresolve', ''), 'link_v10_p2p': g('link_v10_p2p', ''),
+        'ui_lang': common.ui_language(),
         'link_v10_rank_v10': g('link_v10_rank_v10', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
