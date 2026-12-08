@@ -113,7 +113,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
     const e = V.create({core: () => LC, link: () => LC, now: () => clock, sleep: async (ms) => { clock += ms; }, load: (k, d) => store[k] || d, save: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); },
       refresh: async () => null, token: () => 'A'.repeat(40),
       api: async (p, x) => { clock += 60; const [s, b] = a.ask((x && x.method) || 'GET', p, (x && x.body) || ''); if (s >= 400) throw {rdCode: b.error_code, status: s}; return JSON.parse(JSON.stringify(b)); }});
-    return {e, a, clock: () => clock};
+    return {e, a, clock: () => clock, tick: (ms) => { clock += ms; }};
   }
   const row = {hash, status: 'rd'};
   {
@@ -139,6 +139,68 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
     eq((await x.e.check(row, {wantUrl: true})).v, 'rate', '429: rate');
     await x.e.check(row, {wantUrl: true});
     eq(x.a.log.length, 1, 'no second request during the pause');
+  }
+  // ---------------------------------------------------------------- V10 P5: rdv.js prepare / ready (flag `preresolve`)
+  const FL = require(path.join(WEB, 'linkspec.js')).flags;
+  eq([FL.preresolve, FL.playerfirst], [false, false], 'flags preresolve and playerfirst ship off');
+  const H2 = (i) => i.toString(16).padStart(40, '0'), url = (i) => ({url: 'https://addon.example/resolve/realdebrid/K/' + H2(i) + '/0/Film.mkv', status: 'cached', label: '[RD+] Film'});
+  const M = 60000;
+  {
+    const x = eng({}), r = url(1);
+    eq(x.e.ready(r), null, 'no verdict: not ready');
+    ok((await x.e.prepare(r, {})).url, 'a row the add-on calls cached is resolved ahead');
+    const n0 = x.a.log.length;
+    const p = await x.e.resolve(r, {});
+    eq([!!p.play, x.a.log.length - n0], [true, 0], 'the press: no request');
+    x.tick(31 * M);
+    await x.e.sweep();
+    eq(Object.keys(x.a.t).length, 1, 'a pressed one is not swept as "ready"');
+  }
+  {
+    const x = eng({});
+    for (let i = 1; i <= 8; i++) await x.e.prepare(url(i), {});
+    eq([Object.keys(x.a.t).length, x.e.ready(url(1)), !!x.e.ready(url(8))], [6, null, true], 'at most 6 are kept; a deleted one is not ready any more');
+    x.tick(19 * M); ok(x.e.ready(url(8)), 'ready after 19 minutes');
+    x.tick(2 * M); eq(x.e.ready(url(8)), null, '... not after 21 (the age of the address)');
+    x.tick(10 * M); await x.e.sweep();
+    eq(Object.keys(x.a.t).length, 0, 'after 30 minutes the account is clean');
+  }
+  {
+    const x = eng({});
+    eq([await x.e.prepare({hash, status: 'rd', fileIdx: 0}, {}), Object.keys(x.a.t).length, x.a.log.indexOf('POST /torrents/addMagnet')], [null, 0, -1], 'an info-hash row is never added ahead (it could start a download)');
+  }
+  {
+    const x = eng({mode: 'uncached'});
+    eq([await x.e.prepare(url(1), {}), Object.keys(x.a.t).length, x.e.state(url(1)).state], [null, 0, 'rejected'], 'called cached, but it is not: nothing stays, the row is marked');
+  }
+  for (const adopt of [true, false]) {
+    const x = eng({}), r = url(1), ac = new AbortController(), p = x.e.prepare(r, {signal: ac.signal});
+    ok(x.e.preparing(r), 'preparing');
+    await null; await null;
+    if (adopt) x.e.adopt(r);
+    ac.abort();
+    const v = await x.e.resolve(r, {});
+    await p;
+    eq([!!v.play, !!v.fallback, x.a.log.filter((l) => /addMagnet/.test(l)).length, Object.keys(x.a.t).length], [true, false, 1, 1], 'a press while it is prepared (' + (adopt ? 'adopted' : 'aborted') + '): it plays, one torrent');
+  }
+  {
+    const x = eng({}), ac = new AbortController(), p = x.e.prepare(url(1), {signal: ac.signal});
+    while (x.a.log.indexOf('POST /torrents/addMagnet') < 0) await null;
+    ac.abort();
+    eq([await p, Object.keys(x.a.t).length], [null, 0], 'the sheet closed right after the add: deleted');
+  }
+  {
+    const x = eng({files: PACK}), r = {url: 'https://addon.example/resolve/realdebrid/K/' + hash + '/Show.S01', status: 'cached', label: '[RD+] Show S01'}, w = (e) => ({type: 'tv', season: 1, episode: e});
+    ok(/_2$/.test((await x.e.prepare(r, {want: w(2)})).url), 'a pack: E02 is prepared');
+    eq([!!x.e.ready(r, w(2)), x.e.ready(r, w(3))], [true, null], '... ready for E02, not for E03');
+    await x.e.unready(r);
+    eq([x.e.ready(r, w(2)), Object.keys(x.a.t).length], [null, 0], 'an address that did not answer: not ready, deleted');
+  }
+  {
+    const x = eng({}), r = {hash, status: 'rd', fileIdx: 1};
+    x.e.keep(r, null, {url: 'https://dl.example/k', name: 'f.mkv'});
+    eq([x.e.ready(r).url, x.e.ready(Object.assign({}, r, {fileIdx: 2}))], ['https://dl.example/k', null], 'an info-hash row pressed before: its address, for the same file only');
+    x.tick(11 * M); eq(x.e.ready(r), null, '... for 10 minutes');
   }
   console.log('t_rdcore OK (' + n + ' checks)');
   process.exit(0);

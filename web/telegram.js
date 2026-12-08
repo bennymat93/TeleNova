@@ -26,7 +26,7 @@
       tgm_chiko_none: 'לא נמצאו ערוצים של צ\'יקו מדיה בחשבון. אפשר להצטרף אליהם דרך "גילוי ערוצים".',
       tgm_bots: 'הבוטים שלי', tgm_saved: 'הודעות שמורות', tgm_pins: 'צ\'אטים מוצמדים', tgm_settings: 'הגדרות טלגרם', tgm_join_page: 'הצטרפות לערוץ או לקבוצה',
       tgm_join_hint: 'הדביקו קישור t.me, שם משתמש (@שם) או קישור הזמנה. במצב שקט הצ\'אט מושתק ועובר לארכיון.',
-      tgm_src_head: 'המקורות שלי בטלגרם', tgm_src_hint: 'כל הערוצים, הקבוצות והבוטים בחשבון שמהם האפליקציה מושכת קישורים - כולל אלה שבארכיון.', tgm_src_in_app: 'פתח באפליקציה', tgm_k_all: 'הכול', tgm_k_channel: 'ערוצים', tgm_k_group: 'קבוצות', tgm_k_bot: 'בוטים', tgm_pinned: 'מוצמד', tgm_members: '%s חברים',
+      tgm_arc_head: 'העברת מקורות לארכיון', tgm_arc_hint: 'האפליקציה בודקת כל ערוץ, קבוצה ובוט שלא בארכיון. מי שיש בו סרטונים ארוכים מסומן. מה שיועבר גם יושתק, אחרת טלגרם מוציאה אותו מהארכיון בהודעה הבאה.', tgm_arc_scan: 'בודק %s', tgm_arc_found: 'נמצאו %s מקורות עם תוכן. %s אחרים לא מסומנים.', tgm_arc_unread: 'לא ניתן היה לקרוא: %s.', tgm_arc_none: 'כל המקורות כבר בארכיון.', tgm_arc_go: 'העבר לארכיון (%s)', tgm_arc_doing: 'מעביר %s', tgm_arc_done: 'הועברו לארכיון %s מתוך %s.', tgm_arc_undo: 'ביטול ההעברה', tgm_arc_back: 'הוחזרו %s.', tgm_arc_n: '%s סרטונים', tgm_src_head: 'המקורות שלי בטלגרם', tgm_src_hint: 'כל הערוצים, הקבוצות והבוטים בחשבון שמהם האפליקציה מושכת קישורים - כולל אלה שבארכיון.', tgm_src_in_app: 'פתח באפליקציה', tgm_k_all: 'הכול', tgm_k_channel: 'ערוצים', tgm_k_group: 'קבוצות', tgm_k_bot: 'בוטים', tgm_pinned: 'מוצמד', tgm_members: '%s חברים',
       tgm_more_results: 'עוד תוצאות', tgm_no_more: 'אין עוד תוצאות.', tgm_loading: 'טוען…', tgm_found: '%s קבצים',
       tgm_watched: 'נצפה', tgm_resume: 'המשך מ-%s', tgm_search_in: 'חיפוש בתוך הערוץ', tgm_similar_mine: 'דומים לערוצים שלי',
       tgm_pin_hint: 'צ\'אט מוצמד נסרק בכל חיפוש גם בלי להצטרף אליו.', tgm_pins_none: 'אין צ\'אטים מוצמדים. פתחו ערוץ ולחצו "הצמדה".',
@@ -57,7 +57,7 @@
       tgm_chiko_none: 'No Chiko Media chats in the account. Join them through "Discover channels".',
       tgm_bots: 'My bots', tgm_saved: 'Saved Messages', tgm_pins: 'Pinned chats', tgm_settings: 'Telegram settings', tgm_join_page: 'Join a channel or a group',
       tgm_join_hint: 'Paste a t.me link, a user name (@name) or an invite link. In quiet mode the chat is muted and archived.',
-      tgm_src_head: 'My Telegram sources', tgm_src_hint: 'Every channel, group and bot of the account the app takes links from - the archived ones too.', tgm_src_in_app: 'Open in the app', tgm_k_all: 'All', tgm_k_channel: 'Channels', tgm_k_group: 'Groups', tgm_k_bot: 'Bots', tgm_pinned: 'Pinned', tgm_members: '%s members',
+      tgm_arc_head: 'Archive my sources', tgm_arc_hint: 'The app looks through every channel, group and bot outside the archive. The ones that hold long videos are ticked. What is moved is muted too, or Telegram takes it out again with its next message.', tgm_arc_scan: 'Checking %s', tgm_arc_found: '%s sources with content found. %s others are not ticked.', tgm_arc_unread: 'Could not be read: %s.', tgm_arc_none: 'All sources are already archived.', tgm_arc_go: 'Archive (%s)', tgm_arc_doing: 'Moving %s', tgm_arc_done: '%s of %s moved to the archive.', tgm_arc_undo: 'Undo', tgm_arc_back: '%s moved back.', tgm_arc_n: '%s videos', tgm_src_head: 'My Telegram sources', tgm_src_hint: 'Every channel, group and bot of the account the app takes links from - the archived ones too.', tgm_src_in_app: 'Open in the app', tgm_k_all: 'All', tgm_k_channel: 'Channels', tgm_k_group: 'Groups', tgm_k_bot: 'Bots', tgm_pinned: 'Pinned', tgm_members: '%s members',
       tgm_more_results: 'More results', tgm_no_more: 'No more results.', tgm_loading: 'Loading…', tgm_found: '%s files',
       tgm_watched: 'Watched', tgm_resume: 'Resume from %s', tgm_search_in: 'Search inside the channel', tgm_similar_mine: 'Similar to my channels',
       tgm_pin_hint: 'A pinned chat is searched by every search, without joining it.', tgm_pins_none: 'No pinned chats. Open a channel and press "Pin".',
@@ -88,7 +88,7 @@
       tgm_chiko_none: 'В аккаунте нет чатов Chiko Media. Вступите в них через «Поиск каналов».',
       tgm_bots: 'Мои боты', tgm_saved: 'Избранное (Saved Messages)', tgm_pins: 'Закреплённые чаты', tgm_settings: 'Настройки Telegram', tgm_join_page: 'Вступить в канал или группу',
       tgm_join_hint: 'Вставьте ссылку t.me, имя (@имя) или ссылку-приглашение. В тихом режиме чат отключает звук и уходит в архив.',
-      tgm_src_head: 'Мои источники в Telegram', tgm_src_hint: 'Все каналы, группы и боты аккаунта, из которых приложение берёт ссылки, - включая архив.', tgm_src_in_app: 'Открыть в приложении', tgm_k_all: 'Все', tgm_k_channel: 'Каналы', tgm_k_group: 'Группы', tgm_k_bot: 'Боты', tgm_pinned: 'Закреплён', tgm_members: 'Участников: %s',
+      tgm_arc_head: 'Источники в архив', tgm_arc_hint: 'Приложение проверяет каждый канал, группу и бота вне архива. Отмечены те, где есть длинные видео. Перенесённые чаты также отключают звук, иначе Telegram вернёт их при следующем сообщении.', tgm_arc_scan: 'Проверка %s', tgm_arc_found: 'Найдено источников с видео: %s. Не отмечено: %s.', tgm_arc_unread: 'Не удалось прочитать: %s.', tgm_arc_none: 'Все источники уже в архиве.', tgm_arc_go: 'В архив (%s)', tgm_arc_doing: 'Перенос %s', tgm_arc_done: 'Перенесено в архив: %s из %s.', tgm_arc_undo: 'Отменить', tgm_arc_back: 'Возвращено: %s.', tgm_arc_n: 'видео: %s', tgm_src_head: 'Мои источники в Telegram', tgm_src_hint: 'Все каналы, группы и боты аккаунта, из которых приложение берёт ссылки, - включая архив.', tgm_src_in_app: 'Открыть в приложении', tgm_k_all: 'Все', tgm_k_channel: 'Каналы', tgm_k_group: 'Группы', tgm_k_bot: 'Боты', tgm_pinned: 'Закреплён', tgm_members: 'Участников: %s',
       tgm_more_results: 'Ещё результаты', tgm_no_more: 'Больше результатов нет.', tgm_loading: 'Загрузка…', tgm_found: 'Файлов: %s',
       tgm_watched: 'Просмотрено', tgm_resume: 'Продолжить с %s', tgm_search_in: 'Поиск внутри канала', tgm_similar_mine: 'Похожие на мои каналы',
       tgm_pin_hint: 'Закреплённый чат просматривается при каждом поиске, вступать в него не нужно.', tgm_pins_none: 'Закреплённых чатов нет. Откройте канал и нажмите «Закрепить».',
@@ -287,6 +287,7 @@
       btn[k] = TN.button('btn ghost', KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ' …', () => TN.go(L({v: 'sources', k})));
       box.append(btn[k]);
     }
+    box.append(TN.button('btn ghost', '📥 ' + t('tgm_arc_head'), () => TN.go(L({v: 'archive'}))));
     TN.view().append(h, box);
     ready().then(srcAll).then((by) => { for (const k of SRC_KINDS) btn[k].textContent = KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length; })
       .catch(() => { h.remove(); box.remove(); });           // not logged in: the screen stays as it was
@@ -325,6 +326,107 @@
     }
     g.append(ul);
     if (!rows.length) TN.empty(g, t('tgm_none'));
+  }
+
+  // ------------------------------------------------------------ "archive my sources" (owner, 08/12): the chats outside
+  // the archive are looked through for long videos; the ones that hold them come ticked, the viewer presses once.
+  // A personal group with a few clips is not a source: groups need more and larger files, and the viewer's own chats
+  // are never ticked. Archived chats are muted too - an unmuted one jumps back out with its next message.
+  const inArchive = (d) => !!(d && (d.archived || d.folderId === 1 || (d.dialog && d.dialog.folderId === 1)));
+  function isSource(kind, ent, cands) {
+    const long = (cands || []).filter((c) => c && ((Number(c.size) || 0) >= (kind === 'group' ? 157286400 : 52428800) || (Number(c.duration) || 0) >= 1200));
+    const mine = !!(ent && (ent.creator || ent.adminRights));
+    return {n: long.length, yes: !mine && long.length >= (kind === 'bot' ? 1 : kind === 'channel' ? 3 : 5)};
+  }
+  async function longVideos(R, ent) {
+    const out = [], Api = R.Api || self.GramJS.Api;
+    for (const F of [Api.InputMessagesFilterVideo, Api.InputMessagesFilterDocument]) {
+      const ms = await R.c.getMessages(ent, {limit: 30, filter: new F()});
+      for (const m of ms || []) { const c = R.S.toCand(m, ent); if (R.S.isVideoCand(c)) out.push(c); }
+    }
+    const seen = new Set();
+    return out.filter((c) => { const k = (c.file || '') + '|' + c.size; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  // folder 1 = archive, 0 = back to the main list. -> the dialogs Telegram really moved
+  async function moveChats(R, list, folder, onStep) {
+    const Api = R.Api || self.GramJS.Api, ok = [];
+    for (const d of list) {
+      try {
+        const peer = await R.c.getInputEntity(d.entity);
+        await R.c.invoke(new Api.account.UpdateNotifySettings({peer: new Api.InputNotifyPeer({peer}), settings: new Api.InputPeerNotifySettings({muteUntil: folder ? 2147483647 : 0})}));
+        await R.c.invoke(new Api.folders.EditPeerFolders({folderPeers: [new Api.InputFolderPeer({peer, folderId: folder})]}));
+        ok.push(d);
+      } catch (e) { if (/FLOOD/i.test(errText(e))) { ok.stopped = errText(e); break; } }
+      if (onStep) onStep(ok.length);
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    return ok;
+  }
+  async function archivePage(p, ctx) {
+    TN.page('telegram', t('tgm_arc_head'));
+    let R, by;
+    try { R = await ready(); } catch (e) { return needLogin(e); }
+    note('hint', t('tgm_arc_hint'));
+    const st = note('msg', t('tgm_arc_scan', '…'));
+    st.setAttribute('role', 'status');
+    try { await R.S.allDialogs(R.c, true); by = await srcAll(R); } catch (e) { st.textContent = t('tgm_err', errText(e)); return; }
+    const todo = SRC_KINDS.reduce((a, k) => a.concat(by[k].map((d) => ({d, k}))), []).filter((x) => !inArchive(x.d));
+    const found = [], rest = [];
+    let failed = 0;
+    for (let i = 0; i < todo.length; i++) {
+      if (!ctx.current()) return;
+      st.textContent = t('tgm_arc_scan', (i + 1) + ' / ' + todo.length);
+      const x = todo[i];
+      try { x.r = isSource(x.k, x.d.entity, await longVideos(R, x.d.entity)); } catch (e) {
+        failed++; x.r = {n: -1, yes: false};
+        if (/FLOOD/i.test(errText(e))) { for (; i < todo.length; i++) { todo[i].r = todo[i].r || {n: -1, yes: false}; rest.push(todo[i]); } st.textContent = errText(e); break; }
+      }
+      (x.r.yes ? found : rest).push(x);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    if (!ctx.current()) return;
+    st.textContent = todo.length ? t('tgm_arc_found', found.length, rest.length) + (failed ? ' ' + t('tgm_arc_unread', failed) : '') : t('tgm_arc_none');
+    if (!todo.length) return;
+    const acts = el('div', 'actions'), ul = el('div', '');
+    ul.setAttribute('role', 'list');
+    const all = found.concat(rest);
+    const picked = () => all.filter((x) => x.cb.checked && !x.cb.disabled);
+    const go = TN.button('btn', '', async () => {
+      const list = picked();
+      if (!list.length) return;
+      go.disabled = true;
+      const ok = await moveChats(R, list.map((x) => x.d), 1, (n) => { st.textContent = t('tgm_arc_doing', n + ' / ' + list.length); });
+      await R.S.allDialogs(R.c, true).catch(() => {});       // the next search and the counters see the new state
+      list.forEach((x) => { if (ok.includes(x.d)) { x.cb.disabled = true; x.row.style.opacity = '.55'; } });
+      st.textContent = t('tgm_arc_done', ok.length, list.length) + (ok.stopped ? ' ' + ok.stopped : '');
+      go.disabled = false; label();
+      if (ok.length) {
+        const undo = TN.button('btn ghost', t('tgm_arc_undo'), async () => {
+          undo.disabled = true;
+          const back = await moveChats(R, ok, 0);
+          await R.S.allDialogs(R.c, true).catch(() => {});
+          st.textContent = t('tgm_arc_back', back.length);
+          list.forEach((x) => { if (back.includes(x.d)) { x.cb.disabled = false; x.row.style.opacity = ''; } });
+          undo.remove(); label();
+        });
+        acts.append(undo);
+      }
+    });
+    const label = () => { go.textContent = t('tgm_arc_go', picked().length); };
+    acts.append(go);
+    for (const x of all) {
+      x.row = el('label', '');
+      x.row.setAttribute('role', 'listitem');
+      x.row.style.cssText = 'display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid rgba(128,128,128,.25);cursor:pointer';
+      x.cb = el('input', ''); x.cb.type = 'checkbox'; x.cb.checked = x.r.yes; x.cb.style.cssText = 'width:24px;height:24px;flex:none';
+      x.cb.addEventListener('change', label);
+      const n = el('span', '', KIND_ICON[x.k] + ' ' + titleOf(x.d.entity));
+      n.dir = 'auto'; n.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      x.row.append(x.cb, n, el('span', 'hint', x.r.n < 0 ? '?' : t('tgm_arc_n', x.r.n)));
+      ul.append(x.row);
+    }
+    label();
+    TN.view().append(acts, ul);
   }
 
   async function root() {
@@ -580,7 +682,7 @@
   function chatSheet(R, ent, joined) {
     const id = R.S.entityId(ent), ref = ent.username ? '@' + ent.username : id, k = kindOf(ent);
     const members = ent.participantsCount || ent.botActiveUsers || 0;
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${esc(titleOf(ent))}</h3>` +
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${esc(titleOf(ent))}</h3>` +
       `<div class="meta" dir="auto">${esc([KIND_ICON[k], ent.username ? '@' + ent.username : '', members ? t('tgm_members', TN.fmtNum ? TN.fmtNum(members) : Number(members).toLocaleString()) : '', joined ? t('tgm_member') : ''].filter(Boolean).join(' · '))}</div>` +
       `<div class="actions" id="acts"></div><p class="hint">${esc(t('tgm_pin_hint'))}</p></div></div>`);
     const acts = document.getElementById('acts');
@@ -871,7 +973,7 @@
     if (!hit.length) { TN.empty(g, t('tgm_chiko_none')); TN.view().append(TN.button('btn', t('tgm_discover'), () => TN.go(L({v: 'discover', q: 'chiko media'})))); }
   }
 
-  const VIEWS = {chats, sources: sourcesPage, chat, find, ai, discover, chiko, bots: botsPage, bot: botPage, join: joinPage, pins: pinsPage, settings: settingsPage,
+  const VIEWS = {chats, sources: sourcesPage, archive: archivePage, chat, find, ai, discover, chiko, bots: botsPage, bot: botPage, join: joinPage, pins: pinsPage, settings: settingsPage,
     saved: (p, ctx) => chat(p, ctx, true), link: linkPage};
   // '#/telegram/link=https://t.me/x/5?single' -> the whole address after 'link=' is the link (it may hold & and =)
   function parseArg(arg) {
@@ -888,5 +990,5 @@
     return fn ? fn(p, ctx) : root(p, ctx);
   });
   // for tests: the pure parts
-  self.TNTelegram = {srcTgLink, parseJoin, parseArg, PRESETS, chikoKeywords, offerable, kindOf, togglePin, isPinned, VIEWS: Object.keys(VIEWS)};
+  self.TNTelegram = {isSource, inArchive, longVideos, moveChats, srcTgLink, parseJoin, parseArg, PRESETS, chikoKeywords, offerable, kindOf, togglePin, isPinned, VIEWS: Object.keys(VIEWS)};
 })(self.TN);

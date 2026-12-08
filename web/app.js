@@ -2170,7 +2170,9 @@ async function pageTitle(arg, ctx) {
   head.querySelector('h1').textContent = title;
   setTitle(title);
   if (poster) store.setArt(kind, id, poster);
-  const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
+  // V10 U3: the Kav title page has no backdrop picture (no scrim, one large image less): poster + type (v10.css .vtitle)
+  const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path && !V10 ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
+  if (V10) h.classList.add('vtitle');
   const acts = h.acts;
   acts.id = 'acts';
   addGem(h, d.vote_average, d.vote_count);
@@ -3101,6 +3103,32 @@ async function fullUpdate(say) {
   await Promise.race([ctl || Promise.resolve(), new Promise((ok) => setTimeout(ok, 4000))]);
   setTimeout(() => location.reload(), ctl ? 300 : 1500);
 }
+// 9.4.16: "what's new" on the update page: the running version open, the earlier ones behind a button, by series
+// (web/data/changelog.json, newest first; a new release adds its line there - src/qa/web/t_changelog.js checks it)
+async function changeLog(box) {
+  let list;
+  try { list = await (await fetch('data/changelog.json')).json(); } catch (e) { box.remove(); return; }
+  if (!box.isConnected || !Array.isArray(list) || !list.length) return;
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+  const item = (r) => {
+    const d = mk('div', 'clog'), h = mk('b', '', r.v), ul = mk('ul');
+    d.tabIndex = 0;                                    // a remote scrolls the list by moving over it
+    h.dir = 'ltr';
+    (r[cfg.lang] || r.en).forEach((x) => { const li = mk('li', '', x); li.dir = 'auto'; ul.append(li); });
+    d.append(h, mk('span', 'hint', r.d), ul);
+    return d;
+  };
+  const at = Math.max(0, list.findIndex((r) => r.v === WEB_VERSION)), old = list.slice(at + 1), all = mk('div');
+  all.hidden = true;
+  const fold = (label, body, cls) => { const b = button(cls, label, () => { body.hidden = !body.hidden; b.setAttribute('aria-expanded', String(!body.hidden)); }); b.setAttribute('aria-expanded', 'false'); return b; };
+  for (const s of Array.from(new Set(old.map((r) => r.v.split('.')[0])))) {
+    const rows = old.filter((r) => r.v.split('.')[0] === s), g = mk('div');
+    g.hidden = true;
+    rows.forEach((r) => g.append(item(r)));
+    all.append(fold('V' + s + ' (' + rows.length + ')', g, 'btn ghost clogb'), g);
+  }
+  box.append(mk('h2', '', N('core_news')), item(list[at]), fold(N('core_news_old', old.length), all, 'btn ghost'), all);
+}
 function pageAbout() {
   page('about');
   const swOn = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
@@ -3110,6 +3138,7 @@ function pageAbout() {
     <div class="links"><a class="btn ghost" href="${SITE}guide.html">${esc(N('core_guide'))}</a><a class="btn ghost" href="${SITE}privacy.html">${esc(N('core_privacy'))}</a></div></div>
     <p class="foot">${esc(N('core_legal', SC.verLabel(WEB_VERSION)))}</p>`);
   // 9.4.7: TMDB attribution (official logo + notice) on About too, from stats.js credits
+  const abNews = document.createElement('div'); abNews.className = 'panel settings'; view.querySelector('.foot').before(abNews); changeLog(abNews);
   const abCred = document.createElement('div'); abCred.className = 'panel settings'; view.append(abCred);
   provider('stats').then((M) => { if (M && M.credits && abCred.isConnected) M.credits(abCred); }).catch(() => {});
   const say = (k) => { $('#ab_done').textContent = N(k); };
@@ -3434,6 +3463,8 @@ function firstTarget() {
   if (auto && shown(auto)) return auto;
   for (const el of view.querySelectorAll(FOCUSABLE)) {
     if (el.tabIndex < 0 || el.closest('.pagehead') || el.closest('.skel') || el.classList.contains('more') || el.closest('.vtabs')) continue;
+    // V10 U3 (defects D2 / D9): the first focus of a page is never a text field - on a TV it opened the keyboard by itself
+    if (V10 && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !/^(button|checkbox|radio|range|submit|reset|color|file)$/.test(el.type || '')) continue;
     if (shown(el)) return el;
   }
   return null;

@@ -198,6 +198,15 @@
     if (!list.length) return TN.empty(g, TN.t('topics_none'));
     list.forEach((c) => g.append(TN.card('icon.png', c.name || c.id, TN.t('topics_ch_sub'), () => Y.playList(uploadsOf(c.id), c.name || ''), 'wide')));
   }
+  // a category with "live": the broadcasters' own streams, played by the TV player (iptv.js), zapping inside the list
+  const liveItems = (cat) => (cat.live || []).map((c) => ({name: c.name, group: label(cat), url: c.url, urls: [c.url], logo: ''}));
+  function drawLive(cat) {
+    const list = liveItems(cat), g = TN.section(label(cat), list.length);
+    list.forEach((c, i) => g.append(TN.card(IMG(cat.icon), c.name, String(cat.live[i].lang || '').toUpperCase(), async () => {
+      const P = await TN.provider('iptv');
+      if (P) P.open(c, {list, index: i}); else TN.go('#/live');
+    }, 'square')));
+  }
   async function drawVideos(ctx, title, job, channels) {
     const Y = await yt();
     if (!ctx.current()) return;
@@ -281,6 +290,7 @@
     if (cat) {
       TN.page('', label(cat));
       backTo(home);
+      if (cat.live) return drawLive(cat);
       return drawVideos(ctx, li(sec[1]), () => categoryVideos(sec[0], cat.id), sec[0] === 'dogs' ? all : cat.channels || []);
     }
     TN.page('', li(sec[1]));
@@ -302,5 +312,5 @@
 
   TN.registerProvider('topics', {kinds: [], label: TN.t('topics_title'), sections: SECTIONS, load, select, newestFirst, rankTop,
     searchLocal, pyRx, allChannels, categoryVideos, topVideos, searchSection, searchLoaded, searchAll, latestNews, everyChannel, uploadsOf});
-  self.TNTopics = {ASIA_SERIES, asiaHref, select, newestFirst, rankTop, searchLocal, pyRx, allChannels, uploadsOf, SECTIONS};     // for the tests
+  self.TNTopics = {liveItems, ASIA_SERIES, asiaHref, select, newestFirst, rankTop, searchLocal, pyRx, allChannels, uploadsOf, SECTIONS};     // for the tests
 })(self.TN);

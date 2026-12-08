@@ -192,7 +192,7 @@
       rd_keymode: 'לשאול את Torrentio עם המפתח שלי (מסמן אילו קישורים מוכנים, כמו ב-Kodi)',
       rd_keymode_note: 'גילוי נאות: Torrentio מקבל את המפתח רק בתוך נתיב הכתובת (לא בפרמטרים). כשהעוזר מוגדר, הבקשה עוברת דרכו; אחרת היא יוצאת ישר מהדפדפן ל-torrentio.strem.fun ב-https. כבוי: Torrentio נשאל בלי מפתח, והקישור שנבחר נבדק מול Real-Debrid עצמו.',
       rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_pack_no_match: 'הפרק הזה לא נמצא בחבילה', rd_file_mismatch: 'הקישור מוביל לפרק אחר', rd_open_site: 'פתח את האתר',
-      rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
+      rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_ready: 'להכין את הקישור הראשון מראש', rd_ready_note: 'הסרט מתחיל מיד. עד 6 פריטים נשמרים בחשבון Real-Debrid לחצי שעה. כבוי: שום דבר לא מתווסף לחשבון לפני לחיצה.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
     en: {rd_token: 'Real-Debrid API token', rd_save: 'Save', rd_clear: 'Sign out and remove', rd_saved: 'Signed in. The details stay in this browser only.',
       rd_none: 'Not signed in. Sign in with a code, or paste a token from real-debrid.com/apitoken', rd_bad: 'That does not look like a token', rd_user: 'Signed in: %s · premium until %s',
       rd_nohelper: 'This browser cannot reach Real-Debrid directly. Set the helper (Worker) on the Services page, or use the Torrentio key mode.',
@@ -205,7 +205,7 @@
       rd_keymode: 'Ask Torrentio with my key (marks which links are ready, as in Kodi)',
       rd_keymode_note: 'Plainly: Torrentio accepts the key only inside the address path (not in parameters). With the helper set, the request goes through it; otherwise it leaves the browser straight to torrentio.strem.fun over https. Off: Torrentio is asked without a key and the chosen link is checked with Real-Debrid itself.',
       rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_pack_no_match: 'This episode is not in the pack', rd_file_mismatch: 'The link leads to another episode', rd_open_site: 'Open the site',
-      rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_copy: 'Copy code', rd_copied: 'Copied'},
+      rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_ready: 'Prepare the first link ahead', rd_ready_note: 'The film starts at once. Up to 6 items stay in the Real-Debrid account for half an hour. Off: nothing is added to the account before a press.', rd_copy: 'Copy code', rd_copied: 'Copied'},
     ru: {rd_token: 'API-токен Real-Debrid', rd_save: 'Сохранить', rd_clear: 'Выйти и удалить', rd_saved: 'Вход выполнен. Данные хранятся только в этом браузере.',
       rd_none: 'Вход не выполнен. Войдите по коду или вставьте токен с real-debrid.com/apitoken', rd_bad: 'Это не похоже на токен', rd_user: 'Вход: %s · премиум до %s',
       rd_nohelper: 'Браузер не может обратиться к Real-Debrid напрямую. Укажите помощник (Worker) на странице сервисов или включите режим ключа Torrentio.',
@@ -218,7 +218,7 @@
       rd_keymode: 'Спрашивать Torrentio с моим ключом (отмечает готовые ссылки, как в Kodi)',
       rd_keymode_note: 'Честно: Torrentio принимает ключ только внутри пути адреса (не в параметрах). Если помощник задан, запрос идёт через него; иначе прямо из браузера на torrentio.strem.fun по https. Выключено: Torrentio спрашивается без ключа, а выбранная ссылка проверяется в самом Real-Debrid.',
       rd_expired: 'Вход в Real-Debrid истёк. Войдите снова.', rd_notprem: 'Аккаунт не премиум', rd_pack_no_match: 'Этой серии нет в раздаче', rd_file_mismatch: 'Ссылка ведёт на другую серию', rd_open_site: 'Открыть сайт',
-      rd_adding: 'Добавляем в Real-Debrid...', rd_notcached: 'Файл ещё не готов в Real-Debrid (%s%). Подождите или выберите другую ссылку.', rd_copy: 'Скопировать код', rd_copied: 'Скопировано'},
+      rd_adding: 'Добавляем в Real-Debrid...', rd_notcached: 'Файл ещё не готов в Real-Debrid (%s%). Подождите или выберите другую ссылку.', rd_ready: 'Готовить первую ссылку заранее', rd_ready_note: 'Фильм начинается сразу. До 6 элементов хранятся в аккаунте Real-Debrid полчаса. Выключено: до нажатия в аккаунт ничего не добавляется.', rd_copy: 'Скопировать код', rd_copied: 'Скопировано'},
   });
   const t = TN.t, esc = TN.esc;
   const valid = (s) => /^[A-Za-z0-9]{20,80}$/.test(String(s || ''));
@@ -519,6 +519,7 @@
     document.head.append(s);
   }
   let pollRun = 0;
+  const prepFlag = () => { try { return coreOn() && jOn() && G.TNLink.flag('preresolve', TN.get('link_v10_preresolve', null)); } catch (e) { return false; } };   // V10 P5 (decision D3)
   function settingsPanel(el) {
     if (!el) return;
     style();
@@ -530,7 +531,8 @@
       `<p class="hint">${esc(t('rd_or'))}</p><form class="links" id="rd_f"><input class="rd_in" id="rd_in" type="password" autocomplete="off" spellcheck="false" dir="ltr" ` +
       `placeholder="${esc(on ? '••••••••' : t('rd_token'))}" aria-label="${esc(t('rd_token'))}"><button class="btn ghost" type="submit">${esc(t('rd_save'))}</button></form>` +
       `<label class="rd_sw"><input type="checkbox" id="rd_tio"${torrentioOn() ? ' checked' : ''}><span>${esc(t('rd_tio_on'))}<br><small class="hint">${esc(t('rd_tio_on_note'))}</small></span></label>` +
-      `<label class="rd_sw"><input type="checkbox" id="rd_km"${keyMode() ? ' checked' : ''}><span>${esc(t('rd_keymode'))}<br><small class="hint">${esc(t('rd_keymode_note'))}</small></span></label>`;
+      `<label class="rd_sw"><input type="checkbox" id="rd_km"${keyMode() ? ' checked' : ''}><span>${esc(t('rd_keymode'))}<br><small class="hint">${esc(t('rd_keymode_note'))}</small></span></label>` +
+      (prepFlag() ? `<label class="rd_sw"><input type="checkbox" id="rd_rdy"${TN.get('rd_ready', true) !== false ? ' checked' : ''}><span>${esc(t('rd_ready'))}<br><small class="hint">${esc(t('rd_ready_note'))}</small></span></label>` : '');
     const st = el.querySelector('#rd_st'), box = el.querySelector('#rd_devbox');
     el.querySelector('#rd_f').onsubmit = (e) => {
       e.preventDefault();
@@ -547,6 +549,7 @@
         if (s2) s2.textContent = refused ? t('rd_token_bad') : t('rd_saved') + ' ' + t('rd_unchecked', clean(e));
       });
     };
+    { const rb = el.querySelector('#rd_rdy'); if (rb) rb.onchange = (e) => TN.put('rd_ready', !!e.target.checked); }
     el.querySelector('#rd_km').onchange = (e) => TN.put('rd_torrentio', !!e.target.checked);
     // 7.2 (4יב): this device's torrent playback settings sit under Real-Debrid (p2p.js draws them; per device)
     const p2pBox = document.createElement('div'); p2pBox.id = 'rd_p2p'; p2pBox.className = 'rd_p2p'; el.appendChild(p2pBox);
@@ -623,7 +626,9 @@
     budget: () => ({left: (rdCfg().bucketPerMin || 0) - (Date.now() - bucket.at < (rdCfg().windowMs || 60000) ? bucket.used : 0), pausedUntil: pauseUntil})});
   // V10 P2: the sweep of the journal (nothing is asked while the journal is empty or the flag is off)
   try {
-    const tick = () => { sweep().catch(() => 0); };
+    // V10 P5: a torrent kept ready by rdv.js (rdv_added, rdy) past its time goes too, also when no link list is opened
+    const late = () => { const a = TN.get('rdv_added', {}) || {}; return hasToken() && Object.keys(a).some((k) => a[k] && a[k].rdy && a[k].rdy <= Date.now()); };
+    const tick = () => { sweep().catch(() => 0); try { if (late() && TN.load) Promise.resolve(TN.load('rdv')).then(() => G.TNRdv && G.TNRdv.sweep()).catch(() => 0); } catch (e) { /* the next tick */ } };
     const t1 = setTimeout(tick, 8000), t2 = setInterval(tick, (((G.TNLinkSpec && G.TNLinkSpec.journal) || {}).sweepEveryMin || 10) * 60000);
     [t1, t2].forEach((x) => { if (x && x.unref) x.unref(); });
     if (G.addEventListener) G.addEventListener('pagehide', tick);

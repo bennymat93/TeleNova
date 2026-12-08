@@ -126,5 +126,74 @@ ok(/html:root\[data-ui="v10"\]:not\(\[data-theme-pack\]\)\{--bg:var\(--bn-bg\)/.
 ok(/if \(V10 && shellName === 'desktop'\) \{ const w = window\.innerWidth \|\| 0; if \(w > 1920\) z \*= w \/ 1920; \}/.test(app), 'D5: a desktop wider than 1920 is scaled');
 ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom control');
 
+// ================================================================ U3: title page, ladder, search, press feedback, dialogs
+{
+  const sources = rd('sources.js');
+  // the ladder's facts (filter chips) come only from what a row carries
+  const F = V.ladderFacts;
+  eq(V.LAD_F, ['all', 'ready', 'q4', 'q3', 'heb', 'subs'], 'ladder chips: all, ready, 4K, 1080p, Hebrew, subtitles');
+  eq(F({quality: 2160}).q4 && !F({quality: 2160}).q3, true, '2160 = 4K, not 1080p');
+  eq(F({quality: 1080}).q3 && !F({quality: 1080}).q4, true, '1080 = 1080p');
+  eq(F({quality: 720}).q3 || F({quality: 720}).q4, false, '720 is neither');
+  eq(F({probe: {ok: true}}).ready, true, 'a link that answered the test is ready');
+  eq(F({verified: true}).ready, true, 'a kept good start is ready');
+  eq(F({rdv: {ok: true}}).ready, true, 'a Real-Debrid ok verdict is ready');
+  eq(F({verified: true, probe: {ok: false}}).ready, false, 'a failed test is never ready');
+  eq(F({dead: true, verified: true}).ready, false, 'a dead row is never ready');
+  eq(F({status: 'cached'}).ready, false, '"cached" alone is not ready (phase1/13: error 35)');
+  eq(F({lang: 'en,he'}).heb, true, 'Hebrew from the row language list');
+  eq(F({alang: {codes: ['en', 'he'], how: 'file'}}).heb, true, 'Hebrew from the sound tracks of the file');
+  eq(F({lang: 'he_sub'}).subs && !F({lang: 'he_sub'}).heb, true, 'Hebrew subtitles count as subtitles, not as Hebrew sound');
+  eq(F({lang: 'hebrew'}).heb, false, 'only the parsed code counts');
+  eq(F({subs: [{}]}).subs && F({probe: {sniff: {subs: true}}}).subs && !F({subs: []}).subs, true, 'subtitles: external list or an embedded track');
+  eq(F(null).all && !F(undefined).ready, true, 'no row: counted under "all" only');
+  eq(V.ladderCount([{quality: 2160, probe: {ok: true}}, {quality: 1080, lang: 'he'}, {quality: 1080, subs: [1], dead: true}]),
+     {all: 3, ready: 1, q4: 1, q3: 2, heb: 1, subs: 1}, 'counts per chip');
+  // every part of the 9.4.9 row is placed exactly once in the ladder row (nothing dropped)
+  const pm = /const PARTS = \[([^\]]+)\]/.exec(sources);
+  ok(!!pm, 'sources.js names the parts of a row');
+  const PARTS = pm ? pm[1].split(',').map((s) => s.trim().replace(/'/g, '')) : [];
+  const P = {};
+  PARTS.concat(['name', 'st']).forEach((k) => { P[k] = '<' + k + '/>'; });
+  const row = V.ladderRow(P, {});
+  PARTS.concat(['name', 'st']).forEach((k) => ok(row.split('<' + k + '/>').length === 2, 'ladder row places "' + k + '" once'));
+  ok((row.match(/<span class="vl-/g) || []).length === 6, 'ladder row: 5 columns + the caption line');
+  ok(V.ladderRow({}, {}).indexOf('undefined') < 0, 'ladder row: missing parts are empty');
+  // flag off = the 9.4.9 row, byte for byte: the parts are built in the order of PARTS and joined the old way
+  const body = sources.slice(sources.indexOf('return {', sources.indexOf('function rowParts(')), sources.indexOf('const v10ui = ')).replace(/^\s*\/\/.*$/gm, '');
+  const keys = (body.match(/(?:^ {6}|, )([a-z0-9]+): /gm) || []).map((s) => s.replace(/^,/, '').trim().replace(/:$/, ''));
+  eq(keys, PARTS.concat(['name', 'st']), 'rowParts builds the parts in the 9.4.9 order');
+  ok(/return P\.name \+ P\.st \+ `<span class="src_meta">\$\{PARTS\.map\(\(k\) => P\[k\]\)\.filter\(Boolean\)\.join\(''\)\}<\/span>`;/.test(sources), 'flag off: the old row join');
+  ok(/const v10ui = \(\) => G\.TNV10 && typeof G\.TNV10\.ladderRow === 'function' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(sources), 'sources.js asks V10 only with the flag on');
+  ok(/b\._r = r;/.test(sources) && /V\.ladder\(box\)/.test(sources) && /V\.stage\(r\.el, 'resolve'\)/.test(sources), 'sources.js hooks: row facts, chips, press stage');
+  // press feedback: the label is set inside the press, before anything is awaited; no layout read
+  const pl = sources.slice(sources.indexOf('async function play(r, q, ctx)'), sources.indexOf('const perf = perfBegin(r, q);'));
+  const sti = pl.indexOf("V.stage(r.el, 'resolve')"), ci = pl.indexOf('const cant = unplayable(');
+  ok(sti > 0 && ci > 0 && pl.slice(ci, sti).indexOf('await ') < 0, 'press stage: set right after the last check, nothing awaited before it');
+  ok(/if \(!r\.url && !r\.tg && !r\.yt && !r\.dm && V\.painted\) await V\.painted\(\);/.test(sources), 'press stage: a row that needs the network first lets the label paint (one frame)');
+  const st = src.slice(src.indexOf('function stage('), src.indexOf('const api = '));
+  ok(st.length > 100 && !/getBoundingClientRect|offsetTop|offsetHeight|offsetWidth/.test(st), 'press stage: no layout read');
+  // texts of U3 in the three languages
+  for (const k of ['lf', 'lf_all', 'lf_ready', 'lf_q4', 'lf_q3', 'lf_heb', 'lf_subs', 'lf_none', 'st_resolve', 'st_buffer']) {
+    for (const l of ['he', 'en', 'ru']) ok(typeof V.T[l][k] === 'string' && V.T[l][k].length > 1, 'text ' + l + '.' + k);
+  }
+  ok(V.text('he', 'st_resolve') !== V.text('en', 'st_resolve'), 'stage label is translated');
+  // flag off: every U3 change of a 9.4.9 file is behind the flag
+  const hub = rd('hub.js'), player = rd('player.js'), meta = rd('metaindex.js');
+  ok(/backdrop: d\.backdrop_path && !V10 \?/.test(app) && /if \(V10\) h\.classList\.add\('vtitle'\)/.test(app), 'title page: no backdrop only with V10');
+  ok(/if \(V10 && \/\^\(INPUT\|TEXTAREA\)\$\/\.test\(el\.tagName\)/.test(app), 'D2 / D9: first focus never a text field (V10)');
+  ok(/if \(!\(v10\(\) && \(sh === 'tv' \|\| sh === 'phone'\)\)\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone (V10)');
+  ok(/v10\(\) \? `\$\{TN\.t\('results'\)\} “\\u2068\$\{q\}\\u2069”` : `\$\{TN\.t\('results'\)\} “\$\{q\}”`/.test(hub), 'D4: the query is isolated in the title (V10)');
+  ok(/goLbl === 'cat_search' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(meta), 'D3: no raw key on the catalogue search button (V10)');
+  ok(/if \(v10 && x && !s\.started\) poke\(\);/.test(player) && /\(v10 && !s\.started && !!status\.textContent\)/.test(player), 'D13: a status line before the start keeps the controls up (V10)');
+  // D12: no inline grid style on dialogs - the existing .detail.one class
+  for (const f of ['epg.js', 'radio.js', 'telegram.js', 'tgsearch.js']) ok(rd(f).indexOf('style="grid-template-columns:1fr"') < 0, 'D12: ' + f + ' uses .detail.one');
+  ok(/\.detail\.one\{grid-template-columns:1fr\}/.test(rd('style.css')), 'D12: .detail.one exists');
+  // D1 / D11 in v10.css: the mode button after the field; the menu with names the theme defines
+  ok(/\.search>\.ais-mbtn[^{]*\{[^}]*order:2/.test(css), 'D1: the mode selector sits after the field');
+  ok(!/--hover|--panel\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'D11: v10.css uses no undefined token');
+  ok(/html\[data-ui="v10"\] \.ais-opt:focus\{/.test(css), 'D11: the search-mode menu has the V10 focus');
+}
+
 console.log(fails ? 'FAILED ' + fails + ' of ' + n : 'OK ' + n + ' checks');
 process.exit(fails ? 1 : 0);

@@ -1349,3 +1349,13 @@ html[dir="rtl"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .detail h3
 html[dir="ltr"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .detail h3,html[dir="ltr"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .st-win>h2{padding-right:4.5rem}
 .sheet .detail h3,.st-win>h2{overflow-wrap:anywhere}
 .st-win .st-browse{display:inline-flex;margin:0 0 var(--sp-2)}
+/* 9.4.14 one line of buttons on every device (fitrow.js): shrunk to fit, or a sideways scroll */
+[data-fit]{flex-wrap:nowrap!important;max-width:100%}
+[data-fit]>*{flex:0 0 auto!important;white-space:nowrap}
+[data-fit="scroll"]{overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none;padding-top:6px;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+[data-fit="scroll"]::-webkit-scrollbar{display:none}
+[data-fit="1"],[data-fit="2"],[data-fit="3"]{-webkit-mask-image:none!important;mask-image:none!important}
+html[data-shell="tv"] [data-fit="scroll"]{padding:.75rem;margin-left:-.75rem;margin-right:-.75rem;max-width:none;scroll-padding:0 .75rem}
+/* 9.4.16 what's new (update page) */
+.clog{padding:8px 0;border-bottom:1px solid var(--line)}.clog .hint{margin-inline-start:10px}.clog ul{margin:4px 0 0;padding-inline-start:20px}.clog li{margin:2px 0;line-height:1.4}
+.clogb{display:block;margin:8px 0}

@@ -483,6 +483,59 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
 - RUNNING: wf_41574aff-350 (script bn-v10-continue-3) = P3-P10, U3, U4, scout fix in worktree wf_bde2fdc6-c45-6, review,
   fix. The older runs (wf_5bcd87e9-800, wf_bde2fdc6-c45, wf_dbf9afa4-334) are finished or dead: do not resume them.
 
+### 08/12 17:20 - web 9.4.14 (web only); IPTV audit
+- LIVE: web 9.4.14 (12d7df48): `web/fitrow.js` keeps button groups on one line (shrink in 3 steps, else sideways scroll;
+  over 8 buttons in a dialog / the streaming-service list keep their lines).
+- RUNNING: wf_533273dd-b1a (bn-iptv-check): audit done (16 web + 25 Kodi style findings in its journal), fix on branch
+  `v10-iptv`, then verify. Merge commit message must start with "V10 IPTV". Worst: Kodi iptv._merge() `xbmc` unbound.
+- Scout review fixes done on `v10-scout-fix` (1a0567eb): to merge + wire (settings, strings, service hook, sync), OFF.
+
+### 08/12 - OWNER REQUIREMENT, "most critical", release gate for V10: input per device
+Remote-only on streamers / TV, touch on touch devices, mouse + keyboard on a computer: each fully adapted, on web, the
+Android / iOS apps and Kodi. Step "V10 INPUT": workflow bn-input-audit (audit + gates `src/qa/v10/gate_remote.mjs`,
+`gate_touch.mjs`, `gate_desktop.mjs`, `gate_native_nav.py`); the fixes start AFTER U3 is committed (same files). V10.0 is
+not released while a gate fails.
+
+### 08/12 - OWNER REQUIREMENT, "most critical, must work perfectly": archived = in the search pool ("V10 POOL")
+Every channel / group the owner joins and archives, and every bot used once and archived, enters the search by itself.
+State today: channels / groups are covered (global search + allDialogs, archive included); a bot is asked only when
+switched on by hand or with `tgsearch_bots_auto` (default off, first 30 bots, list kept a day) - this is the gap.
+Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - same files; web tgsearch.js + Kodi twins:
+- membership is read from the account itself (folder 1), so web and Kodi agree with no sync; fresh at each search (folder
+  update event, or a re-read when older than ~1 min); un-archived / left = out; switched off by hand = stays out.
+- a bot counts when its chat is archived and holds an outgoing message (/start). No cap of 30; all asked in stages within
+  Telegram's limits, best first. A bot that never answers with files rests, is shown as resting, and can be woken.
+- safety: system / login / payment / wallet bots are never written to; buttons are pressed only when they match the title
+  or a file / quality choice, never pay, share-contact or confirm buttons.
+- the sources screen shows per source: in the pool, last asked, last result; a new one appears as "added by itself".
+- gate: fake account on both sides - join + archive, bot + archive, un-archive, switch off, 1000 sources, flood wait,
+  offline, two devices; then a live check by the owner with one channel and one bot.
+
+### 08/12 17:50 - web 9.4.15 (archive my Telegram sources); two new owner requests started
+- LIVE: web 9.4.15 (a7457da7): `#/telegram/v=archive`, gate `src/qa/v10/gate_tgarchive.mjs`.
+- "V10 SYNC" = wf_d8967fc5-ea1 (bn-live-sync): instant per-user sync, owner-published feed for everybody, self-repair,
+  devices screen with a sync button, last sync time, manual / automatic. Branches v10-sync, v10-sync-fix; flag livesync.
+- "V10 KODI" = wf_516e3dc2-814 (bn-kodi-compat): Kodi 17 to newest audit + fixes, branch v10-kodicompat. 17 / 18 run
+  Python 2: no full port, a clear harmless message.
+
+### 08/12 18:20 - web 9.4.16 live; coverage + Asian sources merged; V10 POOL started
+- LIVE: web 9.4.16 (fcb05941): changes of every version on the update page. Each web release adds its entry on top of
+  `web/data/changelog.json` (he / en / ru; `t_changelog.js` checks).
+- Merged into v10, NOT published: v10-asia, v10-tgcover (fake clients only; watch flood waits in the first live check).
+- V10 POOL = workflow bn-archive-pool: branches v10-pool, v10-pool-fix. Its shared_requests hold the web/sources.js
+  onLate hook (late files shown while the list is open).
+
+### 08/12 18:35 - web 9.4.17 (Asian content); IPTV verified; new owner requests
+- IPTV: verifier found 7 items; an agent fixes them on v10-iptv-fix and prepares rel-9.5.0 (web + add-ons: IPTV, Asian
+  content, Kodi sound language; no unfinished V10 parts). Then: check, push, merge v10-iptv-fix into v10 ("V10 IPTV").
+- wf_ea9ebf00-c01 (bn-source-check): source checker (`web/srccheck.js`, branches v10-srccheck, -fix, -kodi; merge commit
+  "V10 SRCCHECK merged") and Dailymotion without a Player ID if officially possible (v10-dm, "Dailymotion merged").
+- Movie Box Pro account link: declined (no public API; it needs the app's private keys, and the catalogue is unlicensed).
+
+### 08/12 18:50 - owner request: better analysis and a readable card in My sources ("V10 SRCSTAT")
+Workflow bn-source-analysis, branches v10-srcstat, v10-srcstat-fix (on v10-iptv + v10). `web/srcstat.js` = one counting
+model; web/srccheck.js must use it at merge. Web part is published as soon as it is checked.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
@@ -502,3 +555,69 @@ DECISION (main session, under the owner's decide-yourself rule): ~580 ms for the
 stays false. Bench not repeated for the commit. Tests at the commit: linkcore, rdcore, rd_journal, linkmatch (JS + Python)
 pass; the web run's one other failure, undef_web `matcher.js: vo`, is a false alarm on a regex of 6ff06614 (step T).
 Not verified: real Real-Debrid, two real tabs sharing the budget, inside Kodi.
+
+## V10 P4+P5 - player-first press, Real-Debrid link resolved ahead (2026-12-08) - code done, flags off; frame number missed on a busy PC
+Flags `playerfirst` and `preresolve` = FALSE (device keys / Kodi setting `link_v10_*`). `preresolve` needs rdcore + match + journal.
+READINESS CONTRACT (U4 reads this and nothing else): `const S = await TN.provider('sources')`
+- `S.ready(row, request)` -> `{state, why, until}`, at once, no network. `state`: `'ready'` starts now (why `kept` = RD
+  address in hand, until = ms time it ends; `tested` = the link test answered) | `'cached'` RD confirmed it, the address is
+  fetched at the press (`rd_ok`) | `'preparing'` being resolved now | `'dead'` (why = reason) | `''` unknown = NO mark.
+- `S.readyTitle(keyOf(request) | request)` -> the same for a title (Home / resume / next episode): the row last prepared or
+  played in THIS session; after a reload `''`. `TN.on('ready', ({key}) => ...)` fires when a title's row is prepared / played.
+- `S.prepare(row, request, signal)` resolves a row ahead (title page, next episode) -> the verdict. Flag off: just the verdict.
+- `row.rdv` (read by v10.js ladderFacts) does not exist: replace it with `S.ready`. Do not cache past `until`.
+What runs: link list = the best row when all sources answered + a row focused 400 ms, one at a time, at most 3 a sheet.
+Only rows the add-on calls cached are added (one file chosen, deleted when not cached after all); info-hash rows only from
+the account or a press before (owner rule 03/12: no download is started ahead). Kept: 6, 30 min; switch `rd_ready` in the
+RD settings (D3; shown only with the flag on). First 128 KB are read before "ready". A press during it takes the run over.
+Kodi: the first row of a finished list, when it is an RD one; memory 10 min. No focus hook. The background progress dialog
+at the press existed already; `range_check` stays until P6 (no race to replace it yet).
+Flag on replaces the add-and-delete check of the top 3 rows on the web, so rows 2-3 get no early "removed" verdict.
+Not built: title page search + prepare (needs the P8+P9 search cache), verdicts that survive a reload.
+Numbers (simulated, local mock, rdcore on, preresolve off -> on, median / worst): pre_resolved_press resolve 744 / 796 -> 1 / 2,
+0 requests at the press; press during it 685 -> 468; Kodi first row 603 -> 0 median; orphans 0 in every web row.
+Frame target 140 / 200 MISSED: 210 / 419 (N=5), 183 / 311 (N=15); the control row rdv_cached_repeat (kept link, 0 requests)
+gave 271 / 480 and 212 / 873 in the same runs, 129 / 197 earlier: other work ran on this PC. Repeat on an idle PC.
+Real app (`src/qa/v10/p45_page.js`, N=5): player visible 805 -> 84 after the press, first frame 1180 -> 1057 cold, 384 prepared.
+Not verified: real Real-Debrid, inside Kodi, a TV, two tabs.
+
+## V10 U3 - title page, link ladder, search, press feedback, dialogs (2026-12-08) - DONE, flag `ui_v10`; G-g and G-b open
+The code is in commit f95dfca1 (another session's commit took the staged files; its message names only the plan change).
+- Title page without backdrop; link rows in fixed columns (all parts of the old row kept, sound badge too), filter chips with
+  counts; a pressed row says "finding the link"; D1-D4, D9, D11-D13. Last fixes: a long state badge wraps in its column,
+  the file name no longer touches the percent pill in Hebrew.
+- Search field, 1366x768: the "text" button covered the icon in he / en / ru; fixed with V10 on (button after the
+  field). The old interface (flag off) still has it.
+Gates (mock data, CPU x6 simulated, median of 3, `u3_gates.mjs`): CLS old -> V10 0 -> 0 TV, 0.0005 -> 0.0017 desktop; ladder
+walk 0 tasks > 100 ms; title walk 1 -> 1 (longest 145 -> 115 ms; an earlier run 1 -> 0); press label painted 28 and
+123 ms (target 150; single runs up to 303 on the busy PC); remote walk 1 trap -> 0, ladder 13 of 13 controls reached.
+Hub / title / ladder at 7 sizes x 3 languages: no overflow. Console errors seen there were blocked outside hosts / mock 404.
+Tests on the committed code: t_v10, t_sources, t_player, t_engine_pick, t_ai_matrix, t_audio_lang pass; undef_web `vo` is the
+known false alarm. In the shared folder t_engine_pick and t_ai_matrix fail with the unfinished P4 / P5 edits (t_ai_matrix
+looks for the literal `pl.open({url, tg: ...` call): the pipeline step must settle them.
+Not run: G-g (no old Chromium on this PC; a download needs the owner's yes), G-b (PC too busy: DCL 3 s instead of 0.3),
+link bench, real TV.
+
+## V10 P6 - the next link opened beside the pressed one (2026-12-08) - code done, flag `race` off
+Flag `race` = FALSE (device key / Kodi setting `link_v10_race`). RD second links need rdcore + match + journal, not preresolve.
+- Web (sources.js raceRow / raceEnd, linkChain `ahead`, rdv.js `second`): at a press that is not already ready, the next
+  link of the chain gets its address and its first 128 KB are read. The pressed link keeps its place while it answers; it
+  is replaced when it fails, or gives no byte for 2 s and the second one's bytes were read (now also later than 3.5 s).
+  Picture / close = requests stop, the torrent added for the loser is deleted. A link dropped as slow is not remembered as
+  bad. Not opened ahead: info-hash, P2P, Telegram rows, [RD+] rows not called cached, another file of the same torrent.
+- Kodi (router.py _Race): the 2 s wait before Kodi gets a link is 0.8 s (a 404 is still caught first); a link that did not
+  answer by then has the next one opened (`rd_second`); no byte at 4 s + the next one ready = it takes over.
+DIFFERENT FROM THE PLAN: (1) web deadline 2 s, not 4 s: the plan took today's net for 20 s, but startctl.js already moves at
+2 s to a proven link, and a 4 s build gave the frame about 2 s later (slow9: 3576 off, 5565 with 4 s). (2) "first one wins"
+is not used: the viewer chose quality and sound language. (3) Kodi opens the second link only for a slow first one, not
+at the press; no mid-film failover on Kodi. (4) The web hands over the RESULT of the read, not its bytes: a <video> and the
+engine ask for the file themselves. The double wait of the baseline is the bench (read, then play), not the app.
+Numbers (simulated, real app + mock, `p45_page.js --only p6_`, N=5, busy PC; race off -> on, first frame after the press,
+median / worst): GATE direct link, first byte 3 s: 3341 / 3658 -> 3212 / 4395 (target 3300 / 3500: median met, worst MISSED).
+Info-hash row, 3 s, no other link: 4935 / 5160 -> 5818 / 5886 and 1 of 5 had no frame in 8 s (MISSED; nothing of the race
+runs in this case; the 3 s read itself took up to 5.4 s). Same with another link 4348 / 6123 -> 3954 / 5367. First byte 9 s:
+next direct 4898 / 10590 -> 3905 / 4486, next RD 6172 / 12490 -> 4039 / 4517. Address answers 404, next RD 2034 / 2380 ->
+1405 / 1566. Good link 1159 / 1403 -> 1069 / 1123. WORSE: both links slow (9 s and 3.5 s) 6819 / 7211 -> 8850 / 9694.
+RD requests of a good press with an RD row next: 7 -> 14 (the plan's limit is 10: MISSED). Left in the account by a loser: 0.
+Before the flag is turned on: repeat on an idle PC, and decide on the request cost.
+Not verified: real Real-Debrid, inside Kodi (does play() replace a link Kodi is still opening), a TV.
