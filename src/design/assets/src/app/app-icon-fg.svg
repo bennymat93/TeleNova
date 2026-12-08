@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Android adaptive foreground (108 dp layer, 66 dp safe zone); background = bg plane -->
+  <g transform="translate(512,512) scale(0.6) translate(-512,-512)">
+  <polygon data-token="text" points="400,262 400,622 704,442" fill="#F3F0E7" stroke="#F3F0E7" stroke-width="56" stroke-linejoin="round"/>
+  <line data-token="s3" x1="272" y1="790" x2="752" y2="790" stroke="#2E3544" stroke-width="56" stroke-linecap="round"/>
+  <line data-token="accent" x1="272" y1="790" x2="572" y2="790" stroke="#EDB345" stroke-width="56" stroke-linecap="round"/>
+  </g>
+</svg>
