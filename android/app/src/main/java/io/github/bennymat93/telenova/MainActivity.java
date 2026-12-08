@@ -151,6 +151,7 @@ public class MainActivity extends Activity {
         profile = DeviceProfile.classify(DeviceSignals.read(this, 0, 0, 0, 0));
         deviceJson = profile.toJson();
         tv = profile.tvUserAgent();
+        if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", deviceJson);     // debug builds only: emulator checks
         live = wantLive();
         shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
         deviceJs = readAsset("device.js");
@@ -248,6 +249,7 @@ public class MainActivity extends Activity {
         if (j.equals(deviceJson)) return;
         deviceJson = j;
         addDeviceScript();
+        if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", j);
         web.evaluateJavascript("window.__tnDev&&__tnDev(" + j + ")", null);
     }
 
@@ -528,6 +530,9 @@ public class MainActivity extends Activity {
             if (!isApp(Uri.parse(url))) return;
             if (!docStartScript) { v.evaluateJavascript(shellJs, null); v.evaluateJavascript(deviceScriptText(), null); }
             pageReady = true;
+            if (BuildConfig.DEBUG) v.evaluateJavascript("(function(){var N=window.TeleNovaNative||{};return [typeof N.device,N.device&&N.device.cls,"
+                    + "typeof window.TNNativeHR,typeof N.player,document.documentElement.getAttribute('data-shell')].join(' ')})()",
+                    r -> android.util.Log.i("TNDevice", "page: " + r));      // debug builds only: emulator checks
             startHash = "";
             pendingTries = 0;
             deliverLink();
@@ -675,7 +680,7 @@ public class MainActivity extends Activity {
         }
         // V10: a game pad: B = Back, A = OK (the page knows Enter / D-pad centre)
         if (k == KeyEvent.KEYCODE_BUTTON_B) { if (e.getAction() == KeyEvent.ACTION_UP) goBack(); return true; }
-        if (k == KeyEvent.KEYCODE_BUTTON_A && web != null && customView == null)
+        if (k == KeyEvent.KEYCODE_BUTTON_A && web != null && customView == null && !(official != null && official.isOpen()))
             return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState()));
         // V10: remote / D-pad devices: a key that finds no focus (after a dialog, the official player, a native view)
         // puts the focus back into the page instead of being lost
