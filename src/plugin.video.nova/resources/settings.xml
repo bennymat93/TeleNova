@@ -119,4 +119,9 @@
     <setting id="watchlist_x" type="text" default="" visible="false"/>
     <setting id="iptv_refresh_h" label="Refresh every (hours)" type="slider" range="1,1,48" option="int" default="12"/>
   </category>
+  <!-- V10 K1: the new BN screens (home, title page, link ladder) behind one switch, OFF by default = the screens of 9.4.9 -->
+  <category label="V10 preview">
+    <setting id="ui_v10" label="New BN screens - preview (home, title page, link ladder). Off = the current screens" type="bool" default="false"/>
+    <setting label="Open the new BN home" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=bn&amp;w=home)" enable="eq(-1,true)"/>
+  </category>
 </settings>
