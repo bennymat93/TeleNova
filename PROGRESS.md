@@ -511,6 +511,13 @@ Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - 
 - gate: fake account on both sides - join + archive, bot + archive, un-archive, switch off, 1000 sources, flood wait,
   offline, two devices; then a live check by the owner with one channel and one bot.
 
+### 08/12 17:50 - web 9.4.15 (archive my Telegram sources); two new owner requests started
+- LIVE: web 9.4.15 (a7457da7): `#/telegram/v=archive`, gate `src/qa/v10/gate_tgarchive.mjs`.
+- "V10 SYNC" = wf_d8967fc5-ea1 (bn-live-sync): instant per-user sync, owner-published feed for everybody, self-repair,
+  devices screen with a sync button, last sync time, manual / automatic. Branches v10-sync, v10-sync-fix; flag livesync.
+- "V10 KODI" = wf_516e3dc2-814 (bn-kodi-compat): Kodi 17 to newest audit + fixes, branch v10-kodicompat. 17 / 18 run
+  Python 2: no full port, a clear harmless message.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
