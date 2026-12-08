@@ -537,3 +537,28 @@ DECISION (main session, under the owner's decide-yourself rule): ~580 ms for the
 stays false. Bench not repeated for the commit. Tests at the commit: linkcore, rdcore, rd_journal, linkmatch (JS + Python)
 pass; the web run's one other failure, undef_web `matcher.js: vo`, is a false alarm on a regex of 6ff06614 (step T).
 Not verified: real Real-Debrid, two real tabs sharing the budget, inside Kodi.
+
+## V10 P4+P5 - player-first press, Real-Debrid link resolved ahead (2026-12-08) - code done, flags off; frame number missed on a busy PC
+Flags `playerfirst` and `preresolve` = FALSE (device keys / Kodi setting `link_v10_*`). `preresolve` needs rdcore + match + journal.
+READINESS CONTRACT (U4 reads this and nothing else): `const S = await TN.provider('sources')`
+- `S.ready(row, request)` -> `{state, why, until}`, at once, no network. `state`: `'ready'` starts now (why `kept` = RD
+  address in hand, until = ms time it ends; `tested` = the link test answered) | `'cached'` RD confirmed it, the address is
+  fetched at the press (`rd_ok`) | `'preparing'` being resolved now | `'dead'` (why = reason) | `''` unknown = NO mark.
+- `S.readyTitle(keyOf(request) | request)` -> the same for a title (Home / resume / next episode): the row last prepared or
+  played in THIS session; after a reload `''`. `TN.on('ready', ({key}) => ...)` fires when a title's row is prepared / played.
+- `S.prepare(row, request, signal)` resolves a row ahead (title page, next episode) -> the verdict. Flag off: just the verdict.
+- `row.rdv` (read by v10.js ladderFacts) does not exist: replace it with `S.ready`. Do not cache past `until`.
+What runs: link list = the best row when all sources answered + a row focused 400 ms, one at a time, at most 3 a sheet.
+Only rows the add-on calls cached are added (one file chosen, deleted when not cached after all); info-hash rows only from
+the account or a press before (owner rule 03/12: no download is started ahead). Kept: 6, 30 min; switch `rd_ready` in the
+RD settings (D3; shown only with the flag on). First 128 KB are read before "ready". A press during it takes the run over.
+Kodi: the first row of a finished list, when it is an RD one; memory 10 min. No focus hook. The background progress dialog
+at the press existed already; `range_check` stays until P6 (no race to replace it yet).
+Flag on replaces the add-and-delete check of the top 3 rows on the web, so rows 2-3 get no early "removed" verdict.
+Not built: title page search + prepare (needs the P8+P9 search cache), verdicts that survive a reload.
+Numbers (simulated, local mock, rdcore on, preresolve off -> on, median / worst): pre_resolved_press resolve 744 / 796 -> 1 / 2,
+0 requests at the press; press during it 685 -> 468; Kodi first row 603 -> 0 median; orphans 0 in every web row.
+Frame target 140 / 200 MISSED: 210 / 419 (N=5), 183 / 311 (N=15); the control row rdv_cached_repeat (kept link, 0 requests)
+gave 271 / 480 and 212 / 873 in the same runs, 129 / 197 earlier: other work ran on this PC. Repeat on an idle PC.
+Real app (`src/qa/v10/p45_page.js`, N=5): player visible 805 -> 84 after the press, first frame 1180 -> 1057 cold, 384 prepared.
+Not verified: real Real-Debrid, inside Kodi, a TV, two tabs.

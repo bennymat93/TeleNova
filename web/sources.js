@@ -1910,6 +1910,55 @@
     return b;
   }
   const titleOf = (q) => (q.title || '') + (q.type === 'tv' ? ' ' + epCode(q) : '');
+  // V10 P5: the readiness verdict of one row for one request - the ONLY source of a readiness mark (no request, no guess).
+  // {state, why, until}. state: 'ready' starts at once (why: kept = a Real-Debrid address in hand | tested = its test
+  // answered) | 'cached' Real-Debrid confirmed it, the address is fetched at the press (why: rd_ok) | 'preparing' it is
+  // being resolved now | 'dead' (why: the reason) | '' nothing is known = NO mark. An add-on's "cached" label alone is ''
+  function readyOf(r, q) {
+    const out = (state, why, until) => ({state, why: why || '', until: until || 0});
+    if (!r) return out('');
+    const p = r.probe || null, Rv = G.TNRdv;
+    if (r.dead || (p && p.ok === false)) return out('dead', (p && p.why) || 'failed');
+    const rd = !!(Rv && !r.tg && TN.get('rd_token', '') && Rv.rdFlagged(r) && Rv.hashOf(r));
+    if (rd) {
+      const k = Rv.ready ? Rv.ready(r, q) : null;
+      if (k) return out('ready', 'kept', k.until);
+      const st = Rv.state(r);
+      if (st.state === 'rejected') return out('dead', st.why);
+      if (Rv.preparing && Rv.preparing(r)) return out('preparing');
+      return st.state === 'verified' ? out('cached', 'rd_ok') : out('');
+    }
+    return (r.tg || r.url) && p && p.ok === true ? out('ready', 'tested') : out('');
+  }
+  // the same for a title (a Home / history card, "resume", the next episode): the row last made ready or played for it
+  // in this session; state '' when there is none. key = keyOf(request) or the request
+  const readyRows = new Map();
+  function noteReady(q, r) {
+    const k = keyOf(q);
+    if (!k) return;
+    readyRows.delete(k); readyRows.set(k, {r, q});
+    if (readyRows.size > 40) readyRows.delete(readyRows.keys().next().value);
+    try { if (TN.emit) TN.emit('ready', {key: k}); } catch (e) { /* nobody listens */ }
+  }
+  function readyTitle(key) { const x = readyRows.get(typeof key === 'string' ? key : keyOf(key || {})); return x ? readyOf(x.r, x.q) : {state: '', why: '', until: 0}; }
+  // resolve a Real-Debrid row ahead of the press (rdv.js prepare; flag `preresolve`), then read its first 128 KB: an
+  // address that does not answer is not "ready". -> the verdict after it
+  async function prepare(r, q, signal) {
+    const Rv = G.TNRdv;
+    if (!r || r.tg || !Rv || !Rv.prepare || !Rv.rdFlagged(r) || !Rv.hashOf(r)) return readyOf(r, q);
+    const k = await Rv.prepare(r, {want: q, signal}).catch(() => null);
+    if (k && !(r.prep && r.prep.url === k.url)) {
+      let lean = false;
+      try { lean = !!navigator.connection.saveData; } catch (e) { /* unknown */ }
+      const pb = lean || (signal && signal.aborted) ? null : await probeUrl(k.url, signal, -1).catch(() => null);
+      if (pb && pb.ok === false && !(signal && signal.aborted)) { await Promise.resolve(Rv.unready(r)).catch(() => null); return readyOf(r, q); }
+      r.prep = {url: k.url, probe: pb && pb.ok === true ? pb : null};
+    }
+    if (k) noteReady(q, r);
+    return readyOf(r, q);
+  }
+  // V10 P4: the player opens at the press, the Real-Debrid address is found inside it (linkspec flag `playerfirst`)
+  const playerFirst = () => { try { return !!(G.TNLink && G.TNLink.flag('playerfirst', TN.get('link_v10_playerfirst', null))); } catch (e) { return false; } };
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
     ctx = ctx || {};
@@ -1941,6 +1990,8 @@
     // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
     // Telegram file or an embed opens the player at once, which is its feedback)
     { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve'); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
+    // V10 P5: the row is being resolved ahead - that run becomes this press's run before the sheet's work is stopped
+    if (G.TNRdv && G.TNRdv.adopt) G.TNRdv.adopt(r);
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
@@ -2047,6 +2098,7 @@
           const c = chain.current() || r, d = Number(m && m.duration) || 0;
           if (d > 0 && d < 300) return;             // too short to be the film: never remembered as good
           mem.put(rowKey(c), true); health.note(c.from, true);
+          noteReady(q, c);                          // V10 P5: "resume" of this title can say whether its link is still in hand
         },
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
         peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
@@ -2079,7 +2131,42 @@
     // 7.0.2 (design_rd B6): an RD row is played from its verified RD url (the click IS the check); a removed / gone /
     // not-cached verdict moves on with its reason; temp / unknown keep the add-on url with the current token
     const Rv = G.TNRdv;
-    if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
+    const isRd = !!(Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', ''));
+    const kept = isRd && Rv.ready ? Rv.ready(r, q) : null;          // V10 P5: resolved ahead (or a moment ago): no request
+    let waitRd = null;
+    if (kept) { url = kept.url; mime = kept.mime; r.rdOk = true; Rv.used(r); perfMark('rd', {x: 'kept'}); }
+    else if ((url ? isRd : !!r.hash && !!TN.get('rd_token', '')) && playerFirst()) waitRd = (io) => rdInside(io);
+    // V10 P4: the two Real-Debrid branches below, run inside the open player. -> player.js o.wait's answer
+    async function rdInside(io) {
+      let u = '', m = '';
+      if (r.url) {
+        const v = await Rv.resolve(r, {timeout: 6000, want: q, signal: io.signal}).catch(() => null);
+        if (io.signal.aborted) return null;         // the viewer left: the add-on's address is not asked either (that would add the torrent)
+        perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});
+        if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
+          const pack = v.why === 'pack_no_match' || v.why === 'file_mismatch';
+          if (pack) r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
+          return {bad: '', text: t('src_err') + ': ' + (pack ? v.why : v.v)};
+        }
+        u = v && v.play ? v.play : Rv.swapToken(r.url, TN.get('rd_token', ''));
+        if (v && v.play) r.rdOk = !v.fallback;
+      } else {
+        const rd = await TN.provider('rd').catch(() => null);
+        if (!rd) return {bad: '', text: t('src_need_rd'), stop: true};
+        try {
+          const f = await rd.resolve(r, {say: io.say, signal: io.signal, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});
+          u = f.url; m = f.mime;
+          if (Rv && Rv.keep) Rv.keep(r, q, f);
+          perfMark('rd');
+        } catch (e) {
+          const own = e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired');
+          return {bad: '', text: own ? e.message : t('src_err') + ': ' + safeMsg(e), stop: !!own};
+        }
+      }
+      perfMark('link_ready');
+      return {url: u, mime: m, probe: u === (r.url || '') ? probeOut(r.probe, canType) : null, pre: startPre(r, u, (why) => fail(why))};
+    }
+    if (!kept && !waitRd && url && isRd) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
       const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
       perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
@@ -2109,7 +2196,7 @@
       url = op.url; p2pClose = typeof op.close === 'function' ? op.close : null;
       perfMark('p2p');
     }
-    if (r.hash && !url) {                         // a torrent: through Real-Debrid
+    if (r.hash && !url && !waitRd) {              // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
       TN.modal(`<div class="src_box"><p class="msg" id="src_rdm" role="status">…</p><div class="links" id="src_rda"></div></div>`);
@@ -2122,6 +2209,7 @@
         const f = await rd.resolve(r, {say, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return;
         url = f.url; mime = f.mime;
+        if (Rv && Rv.keep) Rv.keep(r, q, f);        // V10 P5: the same row pressed again starts from this address
         say(t('src_rd_ready'));
       } catch (e) {
         if (e && e.code === 'closed') return;
@@ -2136,16 +2224,18 @@
     // is it an add-on's stand-in video, what is inside the file) now runs BESIDE the start and reaches the player as
     // `pre`; a bad answer makes the player move to the next link by itself (links.next), a "no codec" one hands the
     // file to the compatibility engine at once.
-    const pre = startPre(r, url, (why) => fail(why));
-    if (!pre) perfMark('pre', {x: 'skipped'});
+    // V10 P5: an address resolved ahead was read then (prepare): its test is handed over instead of a second read
+    const pp = kept && r.prep && r.prep.url === url && r.prep.probe && Date.now() - r.prep.probe.at < PROBE_FRESH_MS ? r.prep.probe : null;
+    const pre = waitRd || pp ? null : startPre(r, url, (why) => fail(why));
+    if (!pre && !waitRd) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
     if (!pl) return r.open && r.open();
     const p = r.probe || {};
-    perfMark('link_ready');
+    if (waitRd) url = ''; else perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
-      resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
+      wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
-      probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
+      probe: pp ? probeOut(pp, canType) : !waitRd && url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
       netBw: Number(TN.get('net_bw', 0)) || liveNet || 0,
       bitrate: Number(r.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(r.size) * 8 / (Number(q.runtime) * 60)) : 0,
@@ -2494,8 +2584,27 @@
       clearTimeout(dwellT);
       aiPreStop();                                  // the focus left the row it was for
       if (!el) return;
-      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); aiPrefetch(r); }, 250);
+      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); aiPrefetch(r); dwellT = setTimeout(() => { if (document.activeElement === el) prep(r, () => document.activeElement === el); }, 150); }, 250);
     };
+    // V10 P5 (flag `preresolve`): the best row once every source answered, and a row the focus stays on for 400 ms, are
+    // resolved ahead - one at a time, at most 3 a sheet
+    let prepP = Promise.resolve(), prepN = 0, prepTop = false;
+    function prep(r, still) {
+      const Rv = G.TNRdv;
+      if (!r || r.dead || !Rv || !Rv.prepOn || !Rv.prepOn() || !Rv.rdFlagged(r) || !Rv.hashOf(r) || (r.probe && r.probe.ok === false) || readyOf(r, q).state === 'ready') return;
+      const sig = rdvPreCtl ? rdvPreCtl.signal : ctl.signal;
+      prepP = prepP.then(() => {
+        if (!alive() || sig.aborted || prepN >= 3 || (still && !still())) return null;
+        prepN++;
+        const run = prepare(r, q, sig);
+        return run.then((x) => {
+          const st = Rv.state(r);
+          if (x.state === 'ready') r.rdOk = true;
+          else if (st.state === 'rejected' && !(r.probe && r.probe.ok === false)) r.probe = {ok: false, status: 0, why: 'rd_' + st.why};
+          if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300);
+        });
+      }).catch(() => null);
+    }
     sheet.addEventListener('focusin', onDwell);
     ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
@@ -2907,6 +3016,8 @@
         if (go) { autoDone = true; startAuto(go); }
       }
       if (bestNow) preconnect(bestNow);
+      // (pre-resolve needs rdv.js and linkcore, which load after the first rows: asked again at the next draw)
+      if (done && bestNow && !prepTop && G.TNRdv && G.TNRdv.prepOn && G.TNRdv.prepOn()) { prepTop = true; prep(bestNow); }
     };
     // 6.1.4: a link starts playing: everything this sheet still does in the background stops (see play())
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
@@ -3029,6 +3140,7 @@
   });
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
+    ready: readyOf, readyTitle, prepare,
     open: pick, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

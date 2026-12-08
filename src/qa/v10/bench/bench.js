@@ -41,6 +41,7 @@ const ONLY = arg('only', '') ? String(arg('only', '')).split(',') : null;
 const MATCH = arg('match', '') === 'off' ? false : arg('match', '') === 'on' ? true : null;
 const JOURNAL = arg('journal', '') === 'off' ? false : arg('journal', '') === 'on' ? true : null;   // V10 P2: forces the flag `journal`
 const RDCORE = arg('rdcore', '') === 'off' ? false : arg('rdcore', '') === 'on' ? true : null;      // V10 P3: forces the flag `rdcore`
+const PREP = arg('preresolve', '') === 'off' ? false : arg('preresolve', '') === 'on' ? true : null;   // V10 P5: forces the flag `preresolve` (it needs rdcore on)
 const MB = 1048576;
 const DL = 'https://dl.bench.invalid';             // rd.js accepts only an https download address; fetched from the mock
 const TOKEN = 'BENCH' + '0'.repeat(27);            // not a real token: the mock accepts any
@@ -82,6 +83,7 @@ function webRd(mock) {
   if (MATCH != null) store.link_v10_match = MATCH;
   if (JOURNAL != null) store.link_v10_journal = JOURNAL;
   if (RDCORE != null) store.link_v10_rdcore = RDCORE;
+  if (PREP != null) store.link_v10_preresolve = PREP;
   const TN = {i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join(',') : ''), esc: String, get: (k, d) => (k in store ? store[k] : d), put: (k, v) => { store[k] = v; },
     registerProvider: (name, impl) => { providers[name] = impl; }, provider: async (name) => providers[name] || null, loadScript: async () => {}, load: async () => {}, log() {},
     settings: {get: (k, d) => d}};
@@ -235,7 +237,8 @@ const abortHash = (at) => async (c) => {
 // closing it aborts the pre-check and runs cleanup()
 const sheetOpen = (c, rows) => {
   const ctl = new AbortController();
-  const jobs = [c.app.Rdv.verify(rows, {signal: ctl.signal, onVerdict() {}}).catch(() => null), c.app.Rdv.pre(rows, {title: 'Bench Film', signal: ctl.signal}).catch(() => null)];
+  const jobs = [c.app.Rdv.verify(rows, {signal: ctl.signal, onVerdict() {}}).catch(() => null), c.app.Rdv.pre(rows, {title: 'Bench Film', signal: ctl.signal}).catch(() => null),
+    c.app.Rdv.prepare ? c.app.Rdv.prepare(rows[0], {signal: ctl.signal}).catch(() => null) : null];   // V10 P5: sources.js prep(); without the flag it does nothing
   return {close: async () => { ctl.abort(); await Promise.resolve(c.app.Rdv.cleanup()).catch(() => 0); await Promise.all(jobs); }};
 };
 const abortSheet = (at) => async (c) => {
@@ -253,6 +256,15 @@ const preResolved = (dwell) => async (c) => {
   const v = await c.app.Rdv.resolve(row, {timeout: 6000});
   c.after = () => sh.close();
   return rdvOut(v, row);
+};
+// V10 P5: the press lands while the row is being resolved ahead: adopt, the sheet's work stops, resolve (sources.js play)
+const pressEarly = (at) => async (c) => {
+  const row = rdvRow(H(0xa1)), sh = sheetOpen(c, [row]);
+  await wait(at);
+  press(c);
+  if (c.app.Rdv.adopt) c.app.Rdv.adopt(row);
+  sh.close();
+  return rdvOut(await c.app.Rdv.resolve(row, {timeout: 6000}), row);
 };
 // two candidates, the first one is bad (its download address answers 404). 9.4.9 tries them one after the other
 // (linkChain): resolve 1, test 1, resolve 2. `resolve` = until the address that works is in hand
@@ -409,6 +421,7 @@ const SC = [
   {id: 'abort_mid_wait', src: 'rd', path: 'web rd.js resolve', what: 'not cached, the viewer leaves while it waits (1 s)', cfg: {rd: {mode: 'uncached', files: FILM}}, run: abortHash(1000), gate: 'orphans', cap: 12000},
   {id: 'abort_sheet_precheck', src: 'rd', path: 'web rdv.js verify + pre + cleanup', what: 'link sheet with 3 RD rows, closed after 300 ms', cfg: {rd: {files: FILM}}, run: abortSheet(300), gate: 'orphans'},
   {id: 'pre_resolved_press', src: 'rd', path: 'web rdv.js verify + pre, resolve', what: 'sheet open 2.5 s, then the top row is pressed', cfg: {rd: {files: FILM}}, run: preResolved(2500)},
+  {id: 'press_while_preparing', src: 'rd', path: 'web rdv.js prepare, adopt, resolve', what: 'the top row is pressed 200 ms after the sheet began to resolve it', cfg: {rd: {files: FILM}}, run: pressEarly(200), gate: 'orphans'},
   {id: 'race_two', src: 'rd', path: 'web rd.js resolve x2', what: 'candidate 1 answers 404, candidate 2 is fine', cfg: {rd: {files: FILM}, media: {byHash: {[H(0xbad1)]: {status: 404}}}}, run: raceTwo()},
   {id: 'next_episode', src: 'rd', path: 'web rd.js resolve', what: 'E03 of a pack was played, E04 is pressed', cfg: {rd: {files: PACK}}, run: nextEp(), expect: /S01E04/},
   {id: 'two_clients_sweep', src: 'rd', path: 'web rdv.js resolve x2 + sweep', what: 'device A keeps a torrent, B plays it, A sweeps', cfg: {rd: {files: FILM}}, run: twoSweep()},
@@ -673,7 +686,7 @@ async function oncePage(sc, mock, ap) {
   const KONLY = ONLY ? ONLY.filter((o) => /^k_/.test(o)) : [];
   if (!arg('no-kodi', false) && (!ONLY || KONLY.length)) {
     const tmp = path.join(os.tmpdir(), 'telenova-bench-kodi-' + process.pid + '.json');
-    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--rdcore', RDCORE == null ? '' : RDCORE ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
+    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--rdcore', RDCORE == null ? '' : RDCORE ? 'on' : 'off', '--preresolve', PREP == null ? '' : PREP ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
     const code = await new Promise((r) => k.on('exit', r));
     if (code === 0) { kodi = JSON.parse(fs.readFileSync(tmp, 'utf8')); fs.unlinkSync(tmp); } else console.log('run_kodi.py failed: ' + code);
   }

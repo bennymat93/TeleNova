@@ -239,11 +239,11 @@ class RealDebrid(object):
             except Exception as exc:
                 self.log('rd: saving %s failed: %s' % (key, exc))
 
-    def api(self, method, path, data=None, retry=True):
+    def api(self, method, path, data=None, retry=True, prio='press'):
         if not self.token:
             raise RDError('not_logged_in')
         self._fresh()
-        self._budget('press', method == 'DELETE')
+        self._budget(prio, method == 'DELETE')
         try:
             # 9.4.2: one RD API call gets API_S (a hung call no longer holds the next-link move for 12 s)
             r = self.http.request(method, API + path, data=data, timeout=min(self.timeout, self.API_S),
@@ -251,7 +251,7 @@ class RealDebrid(object):
         except requests.RequestException as exc:
             raise RDError('network: %s' % exc)
         if r.status_code == 401 and retry and self._refresh():
-            return self.api(method, path, data, False)
+            return self.api(method, path, data, False, prio)
         body = {}
         if r.status_code >= 400:
             try:
@@ -773,11 +773,11 @@ class RealDebrid(object):
             self._resolved.pop(key, None)
         return None
 
-    def _resolved_put(self, key, url):
+    def _resolved_put(self, key, url, ttl=None):
         if not key or not url:
             return
         box = self.__dict__.setdefault('_resolved', {})
-        box[key] = (time.time() + self.RESOLVED_TTL, url)
+        box[key] = (time.time() + (ttl or self.RESOLVED_TTL), url)
         if len(box) > self.RESOLVED_MAX:
             for k in sorted(box, key=lambda k: box[k][0])[:len(box) - self.RESOLVED_MAX]:
                 box.pop(k, None)
@@ -874,6 +874,19 @@ class RealDebrid(object):
         for k in extra:
             self._j_drop(k)
 
+    def _j_ready(self, tid):
+        """V10 P5: resolved ahead of a press: kept readyMin, at most readyCap of them (the oldest are deleted)"""
+        tid, t, extra = str(tid), time.time(), []
+
+        def fn(j):
+            if tid in j:
+                j[tid].update(st='ready', ts=t, until=t + self._j_cfg('readyMin', 30) * 60)
+            ready = sorted([k for k in j if j[k].get('st') == 'ready'], key=lambda k: -(j[k].get('ts') or 0))
+            extra.extend(ready[int(self._j_cfg('readyCap', 6)):])
+        self._j_write(fn)
+        for k in extra:
+            self._j_drop(k)
+
     def _j_drop(self, tid):
         """delete one id of the journal; 404 / unknown = already gone = done. A failed delete stays (until 0) for the
         next sweep. -> True when it is gone"""
@@ -944,8 +957,17 @@ class RealDebrid(object):
     def resolve(self, cand, want=None, wait=8.0):
         """A candidate -> a direct HTTPS link Kodi can play. Raises RDError (the caller tries the next source)."""
         rkey = self._resolved_key(cand, want)
+        run = self.__dict__.get('_prep')
+        if run and not run['ev'].is_set():      # V10 P5: this row is being resolved ahead: its answer; another row: it stops
+            if run['key'] == rkey:
+                run['ev'].wait(6)
+            run['stop'] = True
         known = self._resolved_get(rkey)
         if known:
+            key = self.link_key(cand)
+            for tid, row in list(self._j_load().items()) if self._j_on() else []:
+                if key and row.get('key') == key and row.get('st') == 'ready' and row.get('pre') == rkey:
+                    self._j_use(tid)            # V10 P5: kept ahead, now it plays
             self.log('rd: link resolved less than %d min ago - used again' % (self.RESOLVED_TTL // 60))
             return known
         try:
@@ -971,6 +993,46 @@ class RealDebrid(object):
             return False
         return bool(placeholder_why(url, loc, size, cand.get('size') or 0))
 
+    # ------------------------------------------------------------------ V10 P5: the top row resolved ahead of the press
+    PREP_TTL = 600
+
+    def _prep_on(self):
+        """the linkspec flag `preresolve` (setting link_v10_preresolve). Needs rdcore (the budget) and the journal"""
+        ov = self.s.get('link_v10_preresolve')
+        return bool(linkcore.flag('preresolve', None if ov in ('', None) else ov)) and self._core_on() and self._j_on() \
+            and bool(self.s.get('rd_precheck', True))
+
+    def prepare(self, cand, want=None):
+        """resolve a row before it is pressed (the engine calls it with the first row of a finished list). A torrent is
+        added, and one file of it chosen, only for a row the index calls cached; any other row is answered from the
+        account alone (choosing a file of an uncached torrent starts a download). -> True when it is ready"""
+        h, rkey = hash_of(cand or {}), self._resolved_key(cand or {}, want)
+        if not (h and rkey and self.token and self._prep_on()):
+            return False
+        if self._resolved_get(rkey):
+            return True
+        if not (cand.get('rd_cached') or self._have(h)):
+            return False
+        idx = (cand.get('rd') or {}).get('idx')
+        if idx is None and cand.get('url'):
+            m = re.search(h + r'/(?:[^/]*/)*?(\d+)(?:/|$)', cand['url'], re.I)
+            idx = int(m.group(1)) if m else None
+        old = self.__dict__.get('_prep')
+        if old:
+            old['stop'] = True
+        run = self._prep = {'key': rkey, 'stop': False, 'ev': threading.Event()}
+        try:
+            magnet = 'magnet:?xt=urn:btih:%s&%s' % (h, '&'.join('tr=' + t for t in TRACKERS))
+            url = self._resolve_core({'rd': {'hash': h, 'idx': idx}}, want, magnet, ahead=run, key=self.link_key(cand),
+                                     no_add=not cand.get('rd_cached'))
+            self._resolved_put(rkey, url, self.PREP_TTL)
+            return True
+        except Exception as exc:                          # says nothing to the viewer: the press asks by itself
+            self.log('rd: not prepared: %s' % type(exc).__name__)
+            return False
+        finally:
+            run['ev'].set()
+
     # ------------------------------------------------------------------ V10 P3: a hash row through linkcore.rd_drive
     def _have(self, h):
         """a finished torrent of this hash: one this device keeps (journal), else one of the account's list (at most
@@ -984,40 +1046,44 @@ class RealDebrid(object):
         own = getattr(self, '_owned', None)
         return getattr(self, '_owned_ids', {}).get(h, '') if own and own[0] > t else ''
 
-    def _resolve_core(self, cand, want, magnet):
+    def _resolve_core(self, cand, want, magnet, ahead=None, key='', no_add=False):
         ref = cand.get('rd') or {}
         started, jon, mine = time.time(), self._j_on(), ['']
+        prio = 'pre' if ahead else 'press'
 
         def call(a):
             io['last'] = None                             # only the request that ended the run explains it
             if a['do'] == 'add':
-                return self.api('POST', '/torrents/addMagnet', {'magnet': magnet})
+                return self.api('POST', '/torrents/addMagnet', {'magnet': magnet}, prio=prio)
             if a['do'] == 'info':
-                return self.api('GET', '/torrents/info/%s' % a['id'])
+                return self.api('GET', '/torrents/info/%s' % a['id'], prio=prio)
             if a['do'] == 'select':
-                return self.api('POST', '/torrents/selectFiles/%s' % a['id'], {'files': a['files']})
-            return self.api('POST', '/unrestrict/link', {'link': a['link']})
+                return self.api('POST', '/torrents/selectFiles/%s' % a['id'], {'files': a['files']}, prio=prio)
+            return self.api('POST', '/unrestrict/link', {'link': a['link']}, prio=prio)
 
         def on_add(tid):
             mine[0] = tid
             if jon:
-                self._j_add(tid, ref['hash'], self.link_key(cand))
+                self._j_add(tid, ref['hash'], key or self.link_key(cand))
 
         def err_code(exc):
             st, rc = getattr(exc, 'status', None), getattr(exc, 'rd_code', None)
             return linkcore.rd_error(rc, st) if st or rc else 'error'
         io = {'call': call, 'sleep': lambda ms: time.sleep(ms / 1000.0), 'now': lambda: int(time.time() * 1000),
-              'on_add': on_add, 'err_code': err_code, 'aborted': lambda: getattr(self, '_cancel_at', 0) >= started}
+              'on_add': on_add, 'err_code': err_code, 'aborted': lambda: getattr(self, '_cancel_at', 0) >= started or bool(ahead and ahead['stop'])}
         played = False
         try:
             have = self._have(ref['hash'])
             act = linkcore.rd_drive(io, {'hash': ref['hash'], 'have': {'id': have} if have else None, 'want': want or {},
-                                         'hint': {'fileIdx': ref.get('idx')}})
+                                         'hint': {'fileIdx': ref.get('idx')}, 'noAdd': bool(no_add)})
             if act['do'] == 'done':
                 if io['aborted']():
                     raise RDError('aborted')
                 played = True
-                if jon and act['id'] in self._j_load():
+                if ahead and mine[0]:                     # (a kept or borrowed torrent stays what it is)
+                    self._j_write(lambda j: j.get(mine[0], {}).update(pre=ahead['key']))
+                    self._j_ready(mine[0])
+                elif not ahead and jon and act['id'] in self._j_load():
                     self._j_use(act['id'])
                 return act['url']
             if act['error'] != 'aborted' and isinstance(io.get('last'), RDError):

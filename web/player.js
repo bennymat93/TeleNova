@@ -27,6 +27,7 @@
 //   6.7.5:
 //   o.probe       the link test of this link, {ok, sniff, verdict, at} or null: the engine is picked from it (pickEngine)
 //                 before anything is loaded; a known "the browser cannot" never sets v.src
+//   o.wait        (V10 P4) instead of o.url: the address is found while the player is already open (see waitLink)
 //   o.pre         Promise<{state: 'good'|'bad'|'unknown', why?, probe?}> or null: a check that still runs while the player
 //                 opens. 'bad' -> the next link (or the card); a verdict of "no" -> the built-in engine at once
 //   o.perf        the TNPerf id of this start (perf.js); the player only marks its stages
@@ -1556,6 +1557,30 @@
         try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
         fail('media', {code: 4});
       }
+    }
+    // V10 P4 (flag `playerfirst`): o.wait({signal, say}) -> Promise<{url, mime?, probe?, pre?} | {bad, text?}>. The player is
+    // on the screen from the press; the address is found inside it. Leaving the player ends the search (the signal)
+    async function waitLink() {
+      const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
+      s.cleanup.push(() => ctl.abort());
+      spin.hidden = false;
+      let r = null;
+      try { r = await o.wait({signal: ctl.signal, say: (x) => { if (!here()) return false; if (x) say(x); return true; }}); } catch (e) { r = null; }
+      if (!here()) return;
+      if (r && r.url) {
+        say(t('pl_loading'));
+        o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;
+        if (r.probe) setProbe(r.probe);
+        startLink(o.url, o.mime, at0);
+        return;
+      }
+      const card0 = () => { if (alive()) errCard('open', (r && r.text) || t('pl_fail'), '', at0); };
+      let left = 0;
+      try { left = r && r.stop ? 0 : Number(o.links && o.links.left ? o.links.left() : 0) || 0; } catch (e) { left = 0; }
+      if (left > 0 && canSwitch()) {
+        s.afterSwitch = card0;
+        if (!(await switchLink((r && r.bad) || '', at0))) card0();
+      } else if (!(r && r.stop) && o.autoAlt && o.alt) { const a = o.alt; s.failed = true; say(t('pl_next_try')); leave(() => a()); } else card0();
     }
     // o.pre: the check that still runs while the link starts. The picture stays covered until it answers (800 ms at
     // most), so a stand-in video is not shown for a moment before the player moves on.
@@ -3584,7 +3609,8 @@
     // ---------- go
     say(t('pl_loading'));
     poke();
-    if (o.embed) openEmbed();
+    if (o.wait && !o.embed && !o.tg) waitLink();
+    else if (o.embed) openEmbed();
     else if (o.tg) openTg();
     else if (o.url) startLink(o.url, o.mime || '', at0);
     else fail('open');

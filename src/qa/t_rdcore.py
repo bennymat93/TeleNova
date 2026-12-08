@@ -167,6 +167,37 @@ rd.api('GET', '/torrents?limit=1')
 rd.api('GET', '/torrents?limit=1')
 check(h.tokens == 1 and rd.token == 'new', 'a token that ends in less than 5 minutes is renewed once')
 
+# V10 P5: the first row of a finished list, resolved ahead (flag preresolve)
+check(LC.SPEC['flags'].get('preresolve') is False and not make(link_v10_preresolve='')[0].prepare(dict(cand, rd_cached=True)), 'flag preresolve ships off')
+P5 = {'link_v10_preresolve': 'true'}
+film = {'url': 'https://addon.example/resolve/realdebrid/K/%s/null/0/Film.mkv' % HASH, 'rd_cached': True}
+WANT = {'season': None, 'episode': None}
+rd, h = make(**P5)
+check(rd.prepare(dict(film), WANT) and [r['st'] for r in rd._j_load().values()] == ['ready'], 'prepared: kept as ready')
+h.log[:] = []
+u = rd.resolve({'url': film['url'], 'rd': None, 'file': 'x'}, WANT)
+check(u.startswith('https://dl.example/') and not h.log and [r['st'] for r in rd._j_load().values()] == ['in_use'], 'the press: no request, the torrent is in use')
+rd, h = make(**P5)
+check(not rd.prepare(dict(cand), WANT) and not h.log, 'a row not called cached is never added ahead')
+rd, h = make('uncached', **P5)
+check(not rd.prepare(dict(film), WANT) and h.t == {} and not rd.is_dead(rd.link_key(film)), 'not cached after all: nothing stays')
+rd, h = make(**P5)
+rd.prepare(dict(film), WANT)
+rd.sweep(ahead=31 * 60)
+check(h.t == {}, 'after 30 minutes it is deleted')
+import threading  # noqa: E402
+for same in (True, False):
+    rd, h = make(**P5)
+    real = h.request
+    h.request = lambda *a, **k: (time.sleep(0.05), real(*a, **k))[1]
+    th = threading.Thread(target=rd.prepare, args=(dict(film), WANT))
+    th.start()
+    time.sleep(0.08)
+    got = rd.resolve(dict(film) if same else dict(cand), WANT)
+    th.join(5)
+    adds = len([x for x in h.log if 'addMagnet' in x])
+    check(got and len(h.t) == 1 and adds == (1 if same else 2), 'a press on %s row while it runs: it plays, one torrent left' % ('the same' if same else 'another'))
+
 print('t_rdcore.py: %d checks, %d failed' % (n[0], len(bad)))
 print('ALL OK' if not bad else 'FAILED')
 sys.exit(1 if bad else 0)

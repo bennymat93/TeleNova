@@ -718,6 +718,14 @@ class Finder(object):
             job.error = '%s: %s' % (type(exc).__name__, exc)
         job.progress = 100
         job.done = True
+        try:                            # V10 P5 (flag preresolve): the first row of the list, when it is a Real-Debrid one
+            rows = job.result.get('sources') if isinstance(job.result, dict) else job.result
+            top = rows[0] if rows else None
+            if top and top.get('backend') == 'rd' and not job.cancel and getattr(self, 'rd', None):
+                ep = (target or {}).get('type') == 'tv'
+                self.rd.prepare(top, {'season': target.get('season') if ep else None, 'episode': target.get('episode') if ep else None})
+        except Exception as exc:
+            self.log('prepare failed: %s' % type(exc).__name__)
 
     # ------------------------------------------------------------------ target
     def build_target(self, req, job):
