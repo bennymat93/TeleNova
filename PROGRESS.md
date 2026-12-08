@@ -532,6 +532,10 @@ Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - 
   "V10 SRCCHECK merged") and Dailymotion without a Player ID if officially possible (v10-dm, "Dailymotion merged").
 - Movie Box Pro account link: declined (no public API; it needs the app's private keys, and the catalogue is unlicensed).
 
+### 08/12 18:50 - owner request: better analysis and a readable card in My sources ("V10 SRCSTAT")
+Workflow bn-source-analysis, branches v10-srcstat, v10-srcstat-fix (on v10-iptv + v10). `web/srcstat.js` = one counting
+model; web/srccheck.js must use it at merge. Web part is published as soon as it is checked.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
@@ -593,3 +597,27 @@ known false alarm. In the shared folder t_engine_pick and t_ai_matrix fail with 
 looks for the literal `pl.open({url, tg: ...` call): the pipeline step must settle them.
 Not run: G-g (no old Chromium on this PC; a download needs the owner's yes), G-b (PC too busy: DCL 3 s instead of 0.3),
 link bench, real TV.
+
+## V10 P6 - the next link opened beside the pressed one (2026-12-08) - code done, flag `race` off
+Flag `race` = FALSE (device key / Kodi setting `link_v10_race`). RD second links need rdcore + match + journal, not preresolve.
+- Web (sources.js raceRow / raceEnd, linkChain `ahead`, rdv.js `second`): at a press that is not already ready, the next
+  link of the chain gets its address and its first 128 KB are read. The pressed link keeps its place while it answers; it
+  is replaced when it fails, or gives no byte for 2 s and the second one's bytes were read (now also later than 3.5 s).
+  Picture / close = requests stop, the torrent added for the loser is deleted. A link dropped as slow is not remembered as
+  bad. Not opened ahead: info-hash, P2P, Telegram rows, [RD+] rows not called cached, another file of the same torrent.
+- Kodi (router.py _Race): the 2 s wait before Kodi gets a link is 0.8 s (a 404 is still caught first); a link that did not
+  answer by then has the next one opened (`rd_second`); no byte at 4 s + the next one ready = it takes over.
+DIFFERENT FROM THE PLAN: (1) web deadline 2 s, not 4 s: the plan took today's net for 20 s, but startctl.js already moves at
+2 s to a proven link, and a 4 s build gave the frame about 2 s later (slow9: 3576 off, 5565 with 4 s). (2) "first one wins"
+is not used: the viewer chose quality and sound language. (3) Kodi opens the second link only for a slow first one, not
+at the press; no mid-film failover on Kodi. (4) The web hands over the RESULT of the read, not its bytes: a <video> and the
+engine ask for the file themselves. The double wait of the baseline is the bench (read, then play), not the app.
+Numbers (simulated, real app + mock, `p45_page.js --only p6_`, N=5, busy PC; race off -> on, first frame after the press,
+median / worst): GATE direct link, first byte 3 s: 3341 / 3658 -> 3212 / 4395 (target 3300 / 3500: median met, worst MISSED).
+Info-hash row, 3 s, no other link: 4935 / 5160 -> 5818 / 5886 and 1 of 5 had no frame in 8 s (MISSED; nothing of the race
+runs in this case; the 3 s read itself took up to 5.4 s). Same with another link 4348 / 6123 -> 3954 / 5367. First byte 9 s:
+next direct 4898 / 10590 -> 3905 / 4486, next RD 6172 / 12490 -> 4039 / 4517. Address answers 404, next RD 2034 / 2380 ->
+1405 / 1566. Good link 1159 / 1403 -> 1069 / 1123. WORSE: both links slow (9 s and 3.5 s) 6819 / 7211 -> 8850 / 9694.
+RD requests of a good press with an RD row next: 7 -> 14 (the plan's limit is 10: MISSED). Left in the account by a loser: 0.
+Before the flag is turned on: repeat on an idle PC, and decide on the request cost.
+Not verified: real Real-Debrid, inside Kodi (does play() replace a link Kodi is still opening), a TV.
