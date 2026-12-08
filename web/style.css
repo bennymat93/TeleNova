@@ -1356,3 +1356,6 @@ html[dir="ltr"][data-shell="tv"] .sheet:not(.sz-player):not(.noclose) .detail h3
 [data-fit="scroll"]::-webkit-scrollbar{display:none}
 [data-fit="1"],[data-fit="2"],[data-fit="3"]{-webkit-mask-image:none!important;mask-image:none!important}
 html[data-shell="tv"] [data-fit="scroll"]{padding:.75rem;margin-left:-.75rem;margin-right:-.75rem;max-width:none;scroll-padding:0 .75rem}
+/* 9.4.16 what's new (update page) */
+.clog{padding:8px 0;border-bottom:1px solid var(--line)}.clog .hint{margin-inline-start:10px}.clog ul{margin:4px 0 0;padding-inline-start:20px}.clog li{margin:2px 0;line-height:1.4}
+.clogb{display:block;margin:8px 0}

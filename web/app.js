@@ -3096,6 +3096,32 @@ async function fullUpdate(say) {
   await Promise.race([ctl || Promise.resolve(), new Promise((ok) => setTimeout(ok, 4000))]);
   setTimeout(() => location.reload(), ctl ? 300 : 1500);
 }
+// 9.4.16: "what's new" on the update page: the running version open, the earlier ones behind a button, by series
+// (web/data/changelog.json, newest first; a new release adds its line there - src/qa/web/t_changelog.js checks it)
+async function changeLog(box) {
+  let list;
+  try { list = await (await fetch('data/changelog.json')).json(); } catch (e) { box.remove(); return; }
+  if (!box.isConnected || !Array.isArray(list) || !list.length) return;
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+  const item = (r) => {
+    const d = mk('div', 'clog'), h = mk('b', '', r.v), ul = mk('ul');
+    d.tabIndex = 0;                                    // a remote scrolls the list by moving over it
+    h.dir = 'ltr';
+    (r[cfg.lang] || r.en).forEach((x) => { const li = mk('li', '', x); li.dir = 'auto'; ul.append(li); });
+    d.append(h, mk('span', 'hint', r.d), ul);
+    return d;
+  };
+  const at = Math.max(0, list.findIndex((r) => r.v === WEB_VERSION)), old = list.slice(at + 1), all = mk('div');
+  all.hidden = true;
+  const fold = (label, body, cls) => { const b = button(cls, label, () => { body.hidden = !body.hidden; b.setAttribute('aria-expanded', String(!body.hidden)); }); b.setAttribute('aria-expanded', 'false'); return b; };
+  for (const s of Array.from(new Set(old.map((r) => r.v.split('.')[0])))) {
+    const rows = old.filter((r) => r.v.split('.')[0] === s), g = mk('div');
+    g.hidden = true;
+    rows.forEach((r) => g.append(item(r)));
+    all.append(fold('V' + s + ' (' + rows.length + ')', g, 'btn ghost clogb'), g);
+  }
+  box.append(mk('h2', '', N('core_news')), item(list[at]), fold(N('core_news_old', old.length), all, 'btn ghost'), all);
+}
 function pageAbout() {
   page('about');
   const swOn = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
@@ -3105,6 +3131,7 @@ function pageAbout() {
     <div class="links"><a class="btn ghost" href="${SITE}guide.html">${esc(N('core_guide'))}</a><a class="btn ghost" href="${SITE}privacy.html">${esc(N('core_privacy'))}</a></div></div>
     <p class="foot">${esc(N('core_legal', SC.verLabel(WEB_VERSION)))}</p>`);
   // 9.4.7: TMDB attribution (official logo + notice) on About too, from stats.js credits
+  const abNews = document.createElement('div'); abNews.className = 'panel settings'; view.querySelector('.foot').before(abNews); changeLog(abNews);
   const abCred = document.createElement('div'); abCred.className = 'panel settings'; view.append(abCred);
   provider('stats').then((M) => { if (M && M.credits && abCred.isConnected) M.credits(abCred); }).catch(() => {});
   const say = (k) => { $('#ab_done').textContent = N(k); };
