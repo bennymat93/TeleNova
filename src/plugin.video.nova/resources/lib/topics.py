@@ -203,8 +203,28 @@ def categories(handle, url, section):
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 
 
+def live_rows(section, cat_id):
+    """a category with "live": the broadcasters' own streams (None: an ordinary category of videos)"""
+    cat = next((c for c in load(section)['categories'] if c['id'] == cat_id), {})
+    if 'live' not in cat:
+        return None
+    return [{'label': c['name'], 'file': c['url'], 'plot': c.get('lang', '').upper(), 'art': {}} for c in cat['live']]
+
+
 def show_category(handle, section, cat_id):
-    _list(handle, category_videos(section, cat_id))
+    rows = live_rows(section, cat_id)
+    if rows is None:
+        return _list(handle, category_videos(section, cat_id))
+    import xbmcplugin
+    from .common import MEDIA
+    from .providers import list_rows
+    icon = next(c['icon'] for c in load(section)['categories'] if c['id'] == cat_id)
+    tile = os.path.join(MEDIA, 'cats', 'topic_%s.png' % icon)
+    for r in rows:
+        r['art'] = {'icon': tile, 'thumb': tile}
+    list_rows(handle, rows)
+    xbmcplugin.setContent(handle, 'videos')
+    xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 
 
 def show_top(handle, section):

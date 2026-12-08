@@ -17,6 +17,29 @@ def check(c, m):
         bad.append(m)
 
 
+# ---- the Asian topic section: twins, the live categories, unique channels
+import io  # noqa: E402
+import json  # noqa: E402
+import topics  # noqa: E402
+RES = os.path.join(NOVA, 'resources')
+
+
+def read_json(*parts):
+    with io.open(os.path.join(*parts), encoding='utf-8') as f:
+        return json.load(f)
+
+
+cfg = read_json(RES, 'topics', 'asian.json')
+check(cfg == read_json(HERE, '..', '..', 'web', 'data', 'topics', 'asian.json'), 'asian.json: web and Kodi are the same')
+ids = [c['id'] for cat in cfg['categories'] for c in cat['channels']]
+check(len(ids) == len(set(ids)) >= 50, 'asian.json: every channel once (%d)' % len(ids))
+world = read_json(RES, 'channels_world.json')['channels']
+for cat_id, cc in (('korea_live', 'KR'), ('china_live', 'CN')):
+    rows = topics.live_rows('asian', cat_id)
+    want = [(w['name'], w['url']) for w in world if w.get('country') == cc]
+    check(bool(want) and [(r['label'], r['file']) for r in rows] == want, '%s = the world channels of %s (%d)' % (cat_id, cc, len(want)))
+check(topics.live_rows('asian', 'korea') is None, 'a video category is not a live one')
+
 check(asia.discover_params('kr')['with_origin_country'] == 'KR', 'korean row by origin country')
 check(asia.discover_params('anime')['with_genres'] == 16 and 'without_genres' not in asia.discover_params('anime'), 'anime = animation')
 check('16' in asia.discover_params('cn')['without_genres'], 'dramas leave animation out')
