@@ -62,4 +62,5 @@
     <string name="upd_loading">Downloading the new version...</string>
     <string name="upd_failed">The update could not be downloaded. Try again later.</string>
     <string name="upd_allow">To install the update, allow BN Stream to install apps on the next screen, then come back.</string>
+    <string name="hr_pick">Choose your heart-rate band</string>
 </resources>

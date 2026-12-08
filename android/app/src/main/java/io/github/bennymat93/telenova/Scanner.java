@@ -14,7 +14,9 @@ final class Scanner {
     interface Done { void got(String text); }
 
     static boolean available(Context c) {
-        try { return GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c) == ConnectionResult.SUCCESS; }
+        // V10: and a camera (TV boxes and head units often have Play services but no camera: no "Scan" button there)
+        try { return c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+                && GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c) == ConnectionResult.SUCCESS; }
         catch (Throwable t) { return false; }
     }
 

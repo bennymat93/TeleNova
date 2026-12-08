@@ -3,14 +3,40 @@
 #   powershell -ExecutionPolicy Bypass -File android\build.ps1 -DryRun    (only says which number it would be)
 #   powershell -ExecutionPolicy Bypass -File android\build.ps1 -Version 6.0.0   (one exact version, to align with Kodi / web)
 #   ... -Committed   (bundle web/ from the last commit, not the working tree - use it for releases)
+#   ... -DebugBuild  (V10: JVM unit tests + a debug APK, id io.github.bennymat93.telenova.debug; no key, no gh, no version
+#                     change; the APK goes to android\build\out\BN-Stream-debug.apk)
+# Signing key (release only), given from OUTSIDE - this script never reads it, only checks that something is given:
+#   -KeyProps <path to a keystore.properties>, or environment TN_KEYSTORE_FILE (+ TN_KEYSTORE_PASSWORD, TN_KEY_ALIAS,
+#   TN_KEY_PASSWORD), or TN_KEY_PROPS, or %USERPROFILE%\.telenova-keys\keystore.properties (see app/build.gradle).
+# Output folder: TN_BUILD_DIR when set (one per git worktree), else %USERPROFILE%\.telenova-build.
 # Version: every release goes up by one inside the series of android\VERSION (e.g. "2.6" -> 2.6.1, 2.6.2, ...). The
 # number is the count of published GitHub releases apk-<series>.N plus one - the same rule as the iOS app
 # (ios-app/VERSION). versionCode = major*10000 + minor*100 + N, so every release installs over the one before.
 # Needs: Android Studio (its JDK is used) and the Android SDK; the release key in %USERPROFILE%\.telenova-keys\
 # (keystore.properties + telenova-release.jks - never in the repository).
-param([switch]$DryRun, [string]$Version = '', [switch]$Committed)
+param([switch]$DryRun, [string]$Version = '', [switch]$Committed, [switch]$DebugBuild, [string]$KeyProps = '')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$buildRoot = if ($env:TN_BUILD_DIR) { $env:TN_BUILD_DIR } else { Join-Path $env:USERPROFILE '.telenova-build' }
+if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr' }
+if ($DebugBuild) {
+    $sdkD = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+    if (-not (Test-Path (Join-Path $sdkD 'platforms'))) { throw "Android SDK not found ($sdkD)" }
+    if (-not (Test-Path (Join-Path $here 'local.properties'))) {
+        'sdk.dir=' + ($sdkD -replace '\\', '/') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
+    }
+    Push-Location $here
+    try {
+        & .\gradlew.bat --console=plain testDebugUnitTest assembleDebug
+        if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE)" }
+    } finally { Pop-Location }
+    $dbg = Join-Path $buildRoot 'app\outputs\apk\debug\app-debug.apk'
+    $outD = Join-Path $here 'build\out'
+    New-Item -ItemType Directory -Force $outD | Out-Null
+    Copy-Item $dbg (Join-Path $outD 'BN-Stream-debug.apk') -Force
+    Write-Host "OK: debug APK $outD\BN-Stream-debug.apk (installs next to the released app)"
+    return
+}
 
 # ---- version: <series>.<published releases of the series + 1>
 $series = (Get-Content (Join-Path $here 'VERSION') -Raw).Trim()
@@ -44,19 +70,20 @@ $g = Get-Content $gradleFile -Raw
 $g = [regex]::Replace($g, "versionCode \d+", "versionCode $vCode")
 $g = [regex]::Replace($g, "versionName '[^']*'", "versionName '$vName'")
 [IO.File]::WriteAllText($gradleFile, $g)
-if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr' }
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path (Join-Path $here 'local.properties'))) {
     'sdk.dir=' + ($sdk -replace '\\', '/') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
 }
-if (-not (Test-Path (Join-Path $env:USERPROFILE '.telenova-keys\keystore.properties'))) {
-    throw 'The release key is missing: %USERPROFILE%\.telenova-keys\keystore.properties (an APK signed with another key cannot update the installed app).'
+if ($KeyProps) { if (-not (Test-Path $KeyProps)) { throw "-KeyProps: no file at $KeyProps" }; $env:TN_KEY_PROPS = (Resolve-Path $KeyProps).Path }
+$keyGiven = $env:TN_KEYSTORE_FILE -or ($env:TN_KEY_PROPS -and (Test-Path $env:TN_KEY_PROPS)) -or (Test-Path (Join-Path $env:USERPROFILE '.telenova-keys\keystore.properties'))
+if (-not $keyGiven) {
+    throw 'The release key is missing: give -KeyProps <file>, TN_KEYSTORE_FILE (+ passwords) or %USERPROFILE%\.telenova-keys\keystore.properties (an APK signed with another key cannot update the installed app).'
 }
 # -Committed: bundle web/ as it is in the last commit (a clean copy outside the repository), not the working tree -
 # another session may be in the middle of editing web/ on this checkout.
 $webDir = Join-Path $here '..\web'
 if ($Committed) {
-    $tmp = Join-Path $env:USERPROFILE '.telenova-build\web-committed'
+    $tmp = Join-Path $buildRoot 'web-committed'
     if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
     New-Item -ItemType Directory -Force $tmp | Out-Null
     $zip = Join-Path $tmp 'web.zip'
@@ -73,7 +100,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE)" }
 } finally { Pop-Location; Remove-Item Env:TN_WEB_DIR -ErrorAction SilentlyContinue }
 # the build folder is outside the repository (see app/build.gradle)
-$apk = Join-Path $env:USERPROFILE '.telenova-build\app\outputs\apk\release\app-release.apk'
+$apk = Join-Path $buildRoot 'app\outputs\apk\release\app-release.apk'
 $out = Join-Path $here '..\apk'
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item $apk (Join-Path $out 'TeleNova.apk') -Force

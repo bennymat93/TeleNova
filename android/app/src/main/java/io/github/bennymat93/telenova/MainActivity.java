@@ -26,7 +26,9 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
 import android.util.Base64;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -48,6 +50,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -88,7 +91,14 @@ public class MainActivity extends Activity {
     private FrameLayout rootView;
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private boolean tv;
+    private boolean tv;                       // the page gets "Android TV" in the user agent (profile.tvUserAgent)
+    private DeviceProfile profile;            // V10: which device this is (DeviceProfile.java / DeviceSignals.java)
+    private String deviceJs = "", deviceJson = "";
+    private ScriptHandler deviceScript;       // device.js + the current profile, injected after shell.js
+    private int inT, inR, inB, inL;           // the insets the page is kept inside (px)
+    private boolean nativeOpen, nativePlaying; // the app's own player (NativePlayer) is open / plays
+    private boolean orientationSet;           // full screen asked for an orientation that must be given back
+    private HeartRate hr;                     // window.TNNativeHR (null: no Bluetooth LE)
     private volatile boolean live;            // true: the site is shown; false: the files inside the APK
     private boolean sslFailed;                // the site's certificate was refused in this run
     private boolean liveFailed;               // the site could not be loaded in this run -> built-in copy
@@ -136,11 +146,15 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         createdAt = SystemClock.elapsedRealtime();
         prefs = getSharedPreferences("shell", MODE_PRIVATE);
-        UiModeManager um = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
-        tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-                || (um != null && um.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION);
+        // V10: the device class from real signals (leanback / automotive / touch / input devices / screen / battery);
+        // "Android TV" in the user agent for every TV-type device (also TV boxes without leanback), never for cars
+        profile = DeviceProfile.classify(DeviceSignals.read(this, 0, 0, 0, 0));
+        deviceJson = profile.toJson();
+        tv = profile.tvUserAgent();
         live = wantLive();
         shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
+        deviceJs = readAsset("device.js");
+        if (HeartRate.available(this)) hr = new HeartRate(this, js -> { if (web != null) web.evaluateJavascript(js, null); });
 
         rootView = new FrameLayout(this);
         rootView.setBackgroundColor(0xff0b0d12);
@@ -162,13 +176,17 @@ public class MainActivity extends Activity {
                 if (web != null) { web.requestFocus(); web.evaluateJavascript("try{window.TN&&TN.officialList&&TN.officialList()}catch(e){}", null); }
             }
         });
-        nplay = new NativePlayer(this, rootView, web, 0xff0b0d12);
+        nplay = new NativePlayer(this, rootView, web, 0xff0b0d12, this::nativeState);
         rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (nplay != null) nplay.relayout(); });
         rootView.addView(official.box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
         if (Build.VERSION.SDK_INT >= 35) {               // edge to edge (targetSdk 35): the page sits inside the bars / keyboard
             rootView.setOnApplyWindowInsetsListener((v, in) -> {
                 android.graphics.Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                if (b.left != inL || b.top != inT || b.right != inR || b.bottom != inB) {
+                    inL = b.left; inT = b.top; inR = b.right; inB = b.bottom;
+                    ui.removeCallbacks(deviceRefresh); ui.postDelayed(deviceRefresh, 200);   // the page hears the new insets
+                }
                 ((FrameLayout.LayoutParams) web.getLayoutParams()).setMargins(b.left, b.top, b.right, b.bottom);
                 ((FrameLayout.LayoutParams) official.box.getLayoutParams()).setMargins(b.left, b.top, b.right, b.bottom);
                 official.box.requestLayout();
@@ -209,6 +227,57 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("try{window.TG&&TG.wake&&TG.wake(true)}catch(e){}", null);
         }
         Updater.resume(this);                                   // back from "allow installing apps": install now
+        // remote / D-pad devices: the focus is always inside the page when the app comes back
+        if (web != null && profile != null && profile.dpadFirst() && customView == null && !(official != null && official.isOpen())) web.requestFocus();
+    }
+
+    /** V10: rotation, fold / unfold, a new display, DeX, desk / car mode: the profile again, the page hears it. */
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        ui.removeCallbacks(deviceRefresh);
+        ui.postDelayed(deviceRefresh, 200);
+    }
+
+    private final Runnable deviceRefresh = this::refreshDevice;
+
+    private void refreshDevice() {
+        if (web == null || isFinishing()) return;
+        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL));
+        profile = np;
+        String j = np.toJson();
+        if (j.equals(deviceJson)) return;
+        deviceJson = j;
+        addDeviceScript();
+        web.evaluateJavascript("window.__tnDev&&__tnDev(" + j + ")", null);
+    }
+
+    /** device.js with the current profile in front (window.__tnDevInit), registered AFTER shell.js. */
+    private String deviceScriptText() { return "window.__tnDevInit=" + deviceJson + ";" + (hr != null ? "window.__tnHrOk=1;" : "") + deviceJs; }
+
+    private void addDeviceScript() {
+        if (!docStartScript || web == null) return;
+        try {
+            if (deviceScript != null) deviceScript.remove();
+            deviceScript = WebViewCompat.addDocumentStartJavaScript(web, deviceScriptText(), Collections.singleton(ORIGIN));
+        } catch (Exception e) { deviceScript = null; }
+    }
+
+    /** The app's own player opened / closed / plays: screen on while it plays, system bars hidden while it is open. */
+    private void nativeState(boolean open, boolean on) {
+        boolean was = nativeOpen;
+        nativeOpen = open;
+        nativePlaying = open && on;
+        if (nativePlaying || playing || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else if (!(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (open != was && customView == null && profile.immersivePlayback()) immersive(open);
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != HeartRate.REQ_PERM || hr == null) return;
+        boolean ok = res.length > 0;
+        for (int r : res) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
+        hr.onPermissions(ok);
     }
 
     @Override protected void onStop() {
@@ -229,6 +298,8 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (official != null) official.close();
         if (nplay != null) nplay.close();
+        if (hr != null) hr.stop();
+        ui.removeCallbacks(deviceRefresh);
         ui.removeCallbacks(liveTimeout);
         ui.removeCallbacks(backOnlineRetry);
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
@@ -243,11 +314,15 @@ public class MainActivity extends Activity {
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         boolean off = official != null && official.isOpen();     // the service's player: always a small window
-        if (tv || !(playing || off) || Build.VERSION.SDK_INT < 26) return;
+        // V10: only where the device policy allows it (phone / tablet / foldable / desktop with the PiP feature)
+        if (!profile.pipAllowed() || !(playing || nativePlaying || off) || Build.VERSION.SDK_INT < 26) return;
         try {
             PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
             if (off) b.setAspectRatio(new Rational(16, 9));
-            else if (vidW > 0 && vidH > 0) {
+            else if (nativeOpen && nplay.w > 0 && nplay.h > 0) {
+                double r = Math.max(1 / 2.39, Math.min(2.39, (double) nplay.w / nplay.h));
+                b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
+            } else if (vidW > 0 && vidH > 0) {
                 double r = Math.max(1 / 2.39, Math.min(2.39, (double) vidW / vidH));   // the limits Android accepts
                 b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
             }
@@ -277,10 +352,10 @@ public class MainActivity extends Activity {
      *  the page says so (TN.busy, web 6.5.1); then it is asked again in 30 s. A page without TN.busy is never busy. */
     private void backOnline() {
         if (web == null || !liveFailed || live || "bundled".equals(prefs.getString("mode", "auto"))
-                || playing || customView != null || !pageReady) return;
+                || playing || nativeOpen || customView != null || !pageReady) return;
         web.evaluateJavascript("(function(){try{return !!(window.TN&&TN.busy&&TN.busy())}catch(e){return false}})()", v -> {
             if ("true".equals(v)) { ui.removeCallbacks(backOnlineRetry); ui.postDelayed(backOnlineRetry, 30000); }
-            else if (web != null && liveFailed && !live && !playing && customView == null) refresh();
+            else if (web != null && liveFailed && !live && !playing && !nativeOpen && customView == null) refresh();
         });
     }
     private final Runnable backOnlineRetry = this::backOnline;
@@ -338,12 +413,14 @@ public class MainActivity extends Activity {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "TNAndroid", Collections.singleton(ORIGIN),
                     (view, message, sourceOrigin, isMainFrame, reply) -> {
-                        if (isMainFrame && ORIGIN.equals(String.valueOf(sourceOrigin))) onMessage(message.getData(), reply);
+                        // the site's own origin AND the app's page (not another page of the same host)
+                        if (isMainFrame && ORIGIN.equals(String.valueOf(sourceOrigin)) && appPage()) onMessage(message.getData(), reply);
                     });
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, shellJs, Collections.singleton(ORIGIN));
             docStartScript = true;
+            addDeviceScript();
         }
         web.setWebViewClient(new Client());
         web.setWebChromeClient(chrome);
@@ -411,6 +488,12 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The page shown now is the app's own (https://bennymat93.github.io/TeleNova/web/...): only it gets the bridge. */
+    private boolean appPage() {
+        String u = web == null ? null : web.getUrl();
+        return u != null && isApp(Uri.parse(u));
+    }
+
     private static boolean isApp(Uri u) {
         String p = u.getPath();
         return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && p != null && (p.startsWith(ROOT) || p.equals("/TeleNova/web"));
@@ -435,7 +518,7 @@ public class MainActivity extends Activity {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ui.removeCallbacks(liveTimeout);
             if (live && isApp(Uri.parse(url))) ui.postDelayed(liveTimeout, 15000);
-            if (!docStartScript && isApp(Uri.parse(url))) v.evaluateJavascript(shellJs, null);
+            if (!docStartScript && isApp(Uri.parse(url))) { v.evaluateJavascript(shellJs, null); v.evaluateJavascript(deviceScriptText(), null); }
         }
 
         @Override public void onPageCommitVisible(WebView v, String url) { ui.removeCallbacks(liveTimeout); }
@@ -443,7 +526,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView v, String url) {
             ui.removeCallbacks(liveTimeout);
             if (!isApp(Uri.parse(url))) return;
-            if (!docStartScript) v.evaluateJavascript(shellJs, null);
+            if (!docStartScript) { v.evaluateJavascript(shellJs, null); v.evaluateJavascript(deviceScriptText(), null); }
             pageReady = true;
             startHash = "";
             pendingTries = 0;
@@ -484,17 +567,23 @@ public class MainActivity extends Activity {
         @Override public void onShowCustomView(View view, CustomViewCallback cb) {
             if (customView != null) { cb.onCustomViewHidden(); return; }
             customView = view; customCb = cb;
-            view.setBackgroundColor(Color.BLACK);
+            // the app's own player draws UNDER the page: a black full-screen view would hide its picture
+            view.setBackgroundColor(nativeOpen ? Color.TRANSPARENT : Color.BLACK);
             rootView.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            immersive(true);
+            if (profile.immersivePlayback()) immersive(true);         // head units keep their OEM bars
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 28) {               // the picture also under a camera cut-out
                 WindowManager.LayoutParams a = getWindow().getAttributes();
                 a.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 getWindow().setAttributes(a);
             }
-            // a portrait video (h > w) stays upright; every other one turns the phone sideways
-            if (!tv) setRequestedOrientation(vidW > 0 && vidH > vidW ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            // phones (and a folded foldable): a portrait video (h > w) stays upright, every other one turns the phone
+            // sideways. Tablets, TVs, cars, desktop windows and unfolded foldables keep their screen (DeviceProfile)
+            int o = profile.fullscreenOrientation(nativeOpen ? nplay.w : vidW, nativeOpen ? nplay.h : vidH);
+            if (o != DeviceProfile.ORIENT_KEEP) {
+                setRequestedOrientation(o == DeviceProfile.ORIENT_USER ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                orientationSet = true;
+            }
         }
 
         @Override public void onHideCustomView() {
@@ -505,14 +594,14 @@ public class MainActivity extends Activity {
             officialFs = false;
             if (customCb != null) customCb.onCustomViewHidden();
             customCb = null;
-            immersive(false);
-            if (!playing && !(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            immersive(nativeOpen && profile.immersivePlayback());      // the app's own player keeps the whole screen
+            if (!playing && !nativePlaying && !(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 28) {
                 WindowManager.LayoutParams a = getWindow().getAttributes();
                 a.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
                 getWindow().setAttributes(a);
             }
-            if (!tv) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            if (orientationSet) { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); orientationSet = false; }
             if (wasOfficial && official != null && official.isOpen()) official.show();
             else if (web != null) web.requestFocus();
         }
@@ -584,7 +673,36 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
             return true;
         }
+        // V10: a game pad: B = Back, A = OK (the page knows Enter / D-pad centre)
+        if (k == KeyEvent.KEYCODE_BUTTON_B) { if (e.getAction() == KeyEvent.ACTION_UP) goBack(); return true; }
+        if (k == KeyEvent.KEYCODE_BUTTON_A && web != null && customView == null)
+            return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState()));
+        // V10: remote / D-pad devices: a key that finds no focus (after a dialog, the official player, a native view)
+        // puts the focus back into the page instead of being lost
+        if (e.getAction() == KeyEvent.ACTION_DOWN && navKey(k) && web != null && profile != null && profile.dpadFirst()
+                && !web.hasFocus() && customView == null && !(official != null && official.isOpen())) web.requestFocus();
         return super.dispatchKeyEvent(e);
+    }
+
+    private static boolean navKey(int k) {
+        return k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
+                || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
+    }
+
+    /** V10: a car's rotary knob (and similar encoders): one step = one D-pad move in the page (clockwise = down). */
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (web != null && customView == null && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.getAction() == MotionEvent.ACTION_SCROLL) {
+            float v = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
+            if (v != 0) {
+                int key = v < 0 ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP;
+                long t = SystemClock.uptimeMillis();
+                if (!web.hasFocus()) web.requestFocus();
+                web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0));
+                web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, key, 0));
+                return true;
+            }
+        }
+        return super.dispatchGenericMotionEvent(ev);
     }
 
     private void goBack() {
@@ -737,7 +855,13 @@ public class MainActivity extends Activity {
                     });
                     return;
                 }
-                case "np-caps": value(reply, k, NativePlayer.caps().toString()); return;
+                case "np-caps": value(reply, k, NativePlayer.caps(profile.pipAllowed()).toString()); return;
+                case "device": value(reply, k, deviceJson); return;                         // V10: the profile now
+                case "hr-start":                                                             // V10: TNNativeHR.start
+                    if (hr != null) hr.start();
+                    else web.evaluateJavascript("window.__tnhrStart&&__tnhrStart(false,{\"error\":\"no_ble\"})", null);
+                    return;
+                case "hr-stop": if (hr != null) hr.stop(); return;
                 case "np-open": {
                     JSONObject r = nplay.open(o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o"));
                     value(reply, k, r.toString());
@@ -759,7 +883,7 @@ public class MainActivity extends Activity {
                 case "play":
                     playing = o.optBoolean("on");
                     if (o.optInt("w") > 0 && o.optInt("h") > 0) { vidW = o.optInt("w"); vidH = o.optInt("h"); }
-                    if (playing || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (playing || nativePlaying || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     return;
                 case "files": openFiles(); return;

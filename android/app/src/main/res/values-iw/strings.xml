@@ -61,4 +61,5 @@
     <string name="upd_loading">מוריד את הגרסה החדשה...</string>
     <string name="upd_failed">לא ניתן היה להוריד את העדכון. נסו שוב מאוחר יותר.</string>
     <string name="upd_allow">כדי להתקין את העדכון, אשרו ל-BN Stream להתקין אפליקציות במסך הבא, ואז חזרו.</string>
+    <string name="hr_pick">בחירת רצועת דופק</string>
 </resources>
