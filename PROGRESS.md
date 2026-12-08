@@ -703,3 +703,20 @@ cached but Real-Debrid must download, a good direct link comes 600 ms later, fir
 0/5 frames in 12 s; on = the direct link is first, 5/5, 178 / 361 ms. One earlier run of the page test ended with a browser
 tab crash (PC busy, other scenario), not seen again and not explained.
 Not verified: inside Kodi, real accounts, real long lists, a TV or phone.
+
+## V10 review fixes (08/12, branch v10, not pushed)
+All findings were real and are fixed, except the speed one (below). Flags unchanged.
+- Files of a pack (`match`, ON): season from the name or any folder, Specials / OVA = season 0, E892 as absolute number,
+  S01E01-S01E02 / 1x01-1x02 / & / +, a film by its year (no film of that year = no match). Files that say no season and are not
+  copies of one episode = no match instead of the biggest. Kodi sends type and year; it still knows no absolute number.
+- Real-Debrid: an add carries no abort signal; an add without an answer is remembered by hash (`p:<hash>`) and the sweep deletes
+  only entries of that hash nobody chose a file of; one ledger for all tabs; deletes pass the 429 pause (so cleanup may go above
+  120 calls a minute); a press for another episode waits for the running one; a download the viewer waits for survives 4 lost
+  answers in a row.
+- Interface: filter chips count and filter the whole list, chips wrap on a phone, dialogs fit a 4K window, a tested web link is
+  "ready" for 10 min, no label after a failed press, More starts on a tile and has My sources. `#/library` has no link (nor in 9.4.9).
+- rank_v10: Kodi uses the badge's sound language; en, he, ru only settle a draw.
+OPEN, not fixed: cold cached press, simulated, N=5, rdcore on, median to 128 KB: hash row 606, [RD+] 685, Kodi 610 (target 560).
+The account list is still asked before the add of an [RD+] row: without it a torrent the owner has would be added twice.
+Gate `src/qa/v10/review_gates.mjs` 25 checks, u4_gates 157 (one earlier run: browser page crash, not explained).
+Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
