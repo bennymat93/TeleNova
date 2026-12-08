@@ -524,7 +524,7 @@
     const items = parseItems(t, text, base);
     return {items, total: t === 'm3u' ? countM3u(text) : items.length, title};
   }
-  const xtreamM3u = (base, tok) => M3.xtream(base, tok.user, tok.pass).m3u;
+  const xtreamM3u = (base, tok) => M3.hlsForm(M3.xtream(base, tok.user, tok.pass).m3u);
   // Stremio: manifest -> up to 3 catalogs -> up to 10 tt metas -> /stream rows (3 per title)
   // 9.0.1: stream-only add-ons (Torrentio and the like, no catalogs) are sampled on 10 fixed popular public titles
   const WELL_KNOWN = [['movie', 'tt0111161'], ['movie', 'tt0068646'], ['movie', 'tt0468569'], ['movie', 'tt1375666'], ['movie', 'tt0816692'], ['movie', 'tt0133093'],
@@ -1089,7 +1089,7 @@
     try {
       const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
       if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; throw he; }
-      return await M3.readText(r);
+      return await M3.readText(r, 0, {});                         // past the limit: the part that was read
     } catch (e) {
       if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path

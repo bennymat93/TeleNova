@@ -47,6 +47,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(M3.decode(new Uint8Array(Buffer.concat([Buffer.from('ערוץ '.repeat(30)), Buffer.from([0xd7])]))).startsWith('ערוץ '), 'one broken byte: still UTF-8');
   const ts = new Uint8Array(1000); ts[0] = ts[188] = 0x47;
   ok(await M3.readText(new Response(ts)).catch((e) => e.code) === 'media' && await M3.readText(new Response('x'.repeat(50)), 10).catch((e) => e.code) === 'big', 'the broadcast itself / too large');
+  const long = '#EXTM3U\n' + Array.from({length: 3000}, (_, i) => '#EXTINF:-1,C' + i + '\nhttps://s.test/' + i).join('\n');
+  for (const [what, r, max] of [['an answer', new Response(long), 9000], ['with its length known', new Response(long, {headers: {'content-length': String(long.length)}}), 9000], ['a file', new Blob([long]), 9000],
+    ['gzip, past the limit unpacked', new Response(zlib.gzipSync('x' + '\n'.repeat(99) + long)), 12000], ['half a gzip answer', new Response(new ReadableStream({start(c) { const z = zlib.gzipSync(long); for (let i = 0; i < z.length; i += 1000) c.enqueue(new Uint8Array(z.subarray(i, i + 1000))); c.close(); }})), 5000]]) {
+    const part = {}, text = await M3.readText(r, max, part).catch((e) => e.code || String(e)), rows = M3.parse(text).items;
+    ok(part.cut && rows.length > 100 && rows.length < 3000 && rows.every((x, i) => x.url === 'https://s.test/' + i), 'a huge list keeps the part that was read: ' + what + ' ' + rows.length + ' ' + text.slice(0, 40));
+  }
 
   // My sources
   for (const [u, hint] of CASES.hints) ok(!!MS.detectInput(u).hint === hint, 'hint ' + u);
@@ -86,18 +92,21 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   store.mysrc = [{id: 'x1', type: 'xtream', name: 'Panel', url: 'https://p.test', on: true}, {id: 'x2', type: 'xtream', name: 'No login', url: 'https://q.test', on: true}];
   store.mysrc_tokens = {x1: {user: 'U', pass: 'P&1'}};
   const addr = M3.xtream('https://p.test', 'U', 'P&1');
-  files[addr.m3u] = '#EXTM3U\n#EXTINF:-1,Panel One\nhttps://p.test/live/U/P/7.ts';
+  eq(M3.xtream('http://ex.test:8080', 'u 1', 'p&1').m3u, CASES.xtream, 'the stored address is the one Kodi stores: one account stays one list after a sync');
+  ok(addr.m3u.endsWith('output=ts'), 'output=ts is stored');
+  files[addr.m3u.replace('output=ts', 'output=m3u8')] = '#EXTM3U\n#EXTINF:-1,Panel One\nhttps://p.test/live/U/P/7.ts';
   files['channels_il.json'] = '[]';
   const keep = JSON.stringify(store);
-  ok(/output=m3u8$/.test(addr.m3u) && L.allOwn().length === 4, 'one account with a login = one list');
+  ok(L.allOwn().length === 4, 'one account with a login = one list');
   const x = await I.load('own:3');
   ok(x.items[0].name === 'Panel One' && x.guides[0] === addr.xml && JSON.stringify(store) === keep, 'its channels and guide; nothing written');
+  ok(asked.some((u) => /output=m3u8$/.test(u)) && !asked.some((u) => /output=ts$/.test(u)) && /output=m3u8$/.test(MS.xtreamM3u('https://p.test', {user: 'U', pass: 'P'})), 'the panel is asked for the HLS form');
   ok((await I.search('panel one')).length === 1, 'search finds its channels');
 
   // the sources of a channel: kind and order
   const kinds = (u, plain) => L.candidates(/^http:/.test(u) ? {http: [u]} : {urls: [u]}, true, plain).map((c) => c.via + ' ' + c.kind + ' ' + c.url);
   eq(kinds('https://h.test/live/U/P/7.ts'), ['direct hls https://h.test/live/U/P/7.m3u8', 'direct ts https://h.test/live/U/P/7.ts'], 'Xtream: HLS first');
-  eq(kinds('https://h.test/U/P/7').length, 2, 'Xtream without /live/');
+  eq(kinds('https://cdn.t/hls/kan/11'), ['direct hls https://cdn.t/live/hls/kan/11.m3u8', 'direct hls https://cdn.t/hls/kan/11', 'direct ts https://cdn.t/hls/kan/11'], 'no .ts: the address itself is tried as a playlist too');
   eq([kinds('https://h.test/a.ts')[0], kinds('https://h.test/d.mpd')[0]], ['direct ts https://h.test/a.ts', 'direct dash https://h.test/d.mpd'], 'raw TS and DASH');
   eq(kinds('http://h.test:81/a.m3u8', false), ['upgrade hls https://h.test:81/a.m3u8'], 'https page: no helper try that cannot work');
   eq(kinds('http://h.test:81/a.m3u8', true)[0], 'plain hls http://h.test:81/a.m3u8', 'http page / Android app: the address itself');
@@ -109,7 +118,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(asks === 1, 'one ticket for two opens');
   const no = async () => { asks++; throw new Error('cors'); };
   await L.makoGet({link: '/b.m3u8'}, no); await L.makoGet({link: '/c.m3u8'}, no);
-  ok(asks === 2, 'after a refusal the service rests');
+  ok(asks === 3, 'one failure does not stop the next channel: ' + asks);
+  await L.makoGet({link: '/d.m3u8'}, no);
+  ok(asks === 3, 'after two failures in a row the service rests');
+  L.makoFresh();
+  const slow = async () => { asks++; throw Object.assign(new Error('t'), {name: 'AbortError'}); };
+  for (const l of ['/e', '/f', '/g']) await L.makoGet({link: l}, slow);
+  ok(asks === 6, 'Try again asks at once; our own timeout is not a refusal');
 
   // the engine: hls.js although the browser claims native HLS; a network failure goes to the browser's own HLS; a
   // broadcast that broke off is tried once more
@@ -133,6 +148,35 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   dom.handlers.filter((h) => /:playing$/.test(h[0])).pop()[1]({});
   e1.h.e('e', {fatal: true, type: 'media'});
   ok(engines.length === played + 1 && engines[played].u === 'https://s.test/k2.m3u8', 'a broadcast that broke off: the same source once more');
+  I.close();
+  // a web page behind .m3u8: the raw engine is tried, the viewer is not told that it is an MPEG-TS broadcast
+  let tsSees = false;
+  ctx.mpegts = {getFeatureList: () => ({mseLivePlayback: true}), Events: {ERROR: 'err', MEDIA_INFO: 'mi'}, createPlayer: () => { const h = {}; return {on(e, fn) { h[e] = fn; }, attachMediaElement() {}, load() { setTimeout(() => { if (tsSees) h.mi(); h.err(); }, 5); }, play() {}, destroy() {}}; }};
+  const tells = async (url, sees, parsing) => {
+    tsSees = sees;
+    const from = dom.texts.length, eng = engines.length;
+    I.open({name: 'D', urls: [url], http: []});
+    await wait(30);
+    if (parsing) engines[eng].h.e('e', {fatal: true, type: 'net', details: 'manifestParsingError', response: {code: 200}});
+    await wait(60);
+    I.close();
+    return dom.texts.slice(from).join(' ');
+  };
+  let said = await tells('https://s.test/dead.m3u8', false, true);
+  ok(/iptv_fail/.test(said) && !/iptv_why_ts/.test(said), 'a dead .m3u8 is not called MPEG-TS');
+  ok(/iptv_why_ts/.test(await tells('https://s.test/odd.m3u8', true, true)), 'TS data that did come is said');
+  ok(/iptv_why_ts/.test(await tells('https://s.test/a.ts', false, false)), 'an address listed as .ts is said');
+  // the buttons of a failed channel: Try again asks Keshet at once
+  ctx.fetch = async () => { asks++; throw new Error('net'); };
+  L.makoFresh();
+  await L.makoGet({link: '/h'}, no); await L.makoGet({link: '/i'}, no);
+  asks = 0;
+  I.open({name: 'M', urls: [], http: [], mako: [{link: '/j'}]});
+  await wait(30);
+  const rested = asks, again = dom.handlers.filter((h) => h[0] === 'button:iptv_retry').pop();
+  again[1]();
+  await wait(1300);
+  ok(rested === 0 && asks === 1, 'Try again ends the rest: ' + rested + ' ' + asks);
   I.close();
   console.log(bad ? bad + ' of ' + n + ' FAILED' : 'all ' + n + ' passed');
   process.exit(bad ? 1 : 0);

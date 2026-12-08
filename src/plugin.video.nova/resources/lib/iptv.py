@@ -260,9 +260,10 @@ class Media(Exception):
     """the address is the broadcast itself, not a file that can be read to its end"""
 
 
-def _open(u, limit=m3ulib.LIMIT, secs=120, timeout=30):
+def _open(u, limit=m3ulib.LIMIT, secs=300, timeout=30, cut=None):
     """-> (bytes, address after redirects, charset). An endless answer (a raw stream typed as a list) is noticed from
-    its first bytes; every other answer ends at the time / size limit"""
+    its first bytes; every other answer ends at the time / size limit: an error, or - with a `cut` list - the part that
+    was read, the reason added to `cut`"""
     if not u.lower().startswith(('http://', 'https://')):
         with xbmcvfs.File(u, 'rb') as f:
             return bytes(f.readBytes()), '', ''
@@ -276,10 +277,12 @@ def _open(u, limit=m3ulib.LIMIT, secs=120, timeout=30):
                 raise Media()
             parts.append(chunk)
             size += len(chunk)
-            if size > limit:
-                raise ValueError('too large')
-            if time.time() > until:
-                raise ValueError('too slow')
+            stop = 'too large' if size > limit else 'too slow' if time.time() > until else ''
+            if stop and cut is None:
+                raise ValueError(stop)
+            if stop:
+                cut.append(stop)
+                break
         m = re.search(r'charset=["\']?([\w-]+)', ct, re.I)
         return b''.join(parts), r.url or u, m.group(1) if m else ''
 
@@ -289,6 +292,7 @@ def _fetch(u):
 
 
 SAID = ('too large', 'too slow', 'no channels', 'no guide')
+CUT = 'list cut'                                         # only the first part of a list was read
 
 
 def why(e):
@@ -323,30 +327,42 @@ def _kept(url):
     return os.path.join(KEPT, hashlib.sha1(url.encode('utf-8', 'replace')).hexdigest()[:20] + '.gz')
 
 
-def list_channels(url, name='', secs=120):
+def list_channels(url, name='', secs=300, cut=None):
     """one address -> (channels, guide addresses, text to keep). A single stream (HLS, DASH, MPEG-TS, rtmp / rtsp /
-    udp) is one channel under the source's name"""
+    udp) is one channel under the source's name. A list that passes the size / time limit gives the channels read so
+    far, and the reason is added to `cut`"""
+    cut = [] if cut is None else cut
     one = [{'name': name or url, 'url': url, 'attrs': {}, 'opts': [], 'dur': -1, 'group': ''}]
     if m3ulib.STREAM.match(url):
         return one, [], ''
     try:
-        raw, base, cs = _open(url, secs=secs)
+        raw, base, cs = _open(url, secs=secs, cut=cut)
     except Media:
         return one, [], ''
     if m3ulib.is_media(raw):                             # a video file on the device
         return one, [], ''
-    text = m3ulib.decode_text(m3ulib.unpack(raw), cs)
+    packed = raw[:2] == b'\x1f\x8b' or raw[:4] == b'PK\x03\x04' or raw[:6] == b'\xfd7zXZ\x00'
+    try:
+        raw = m3ulib.unpack(raw)
+    except Exception:
+        if cut:                                          # half a zip / xz file cannot be opened
+            raise ValueError(cut[0])
+        raise
+    if packed and len(raw) >= m3ulib.LIMIT:
+        cut.append('too large')
+    text = m3ulib.decode_text(m3ulib.whole_lines(raw) if cut else raw, cs)
     if m3ulib.is_hls(text) or re.search(r'<MPD[\s>]', text[:2000]):
         return one, [], ''
     head, out = m3ulib.parse(text, base)
     if not out:
-        raise ValueError('no channels')
-    return out, m3ulib.guides(head, base), json.dumps({'t': text, 'b': base})
+        raise ValueError(cut[0] if cut else 'no channels')
+    return out, m3ulib.guides(head, base), json.dumps({'t': text, 'b': base}, ensure_ascii=False)
 
 
 def read_source(s, errors):
     """one source of all_m3u -> (channels, guide addresses). When the provider is down, or answers with a web page or
-    an empty list, the last good copy stays on the screen and the error is recorded"""
+    an empty list, the last good copy stays on the screen and the error is recorded; so does a copy that holds more
+    than a list that was cut"""
     name = str(s.get('name') or 'IPTV')
     if s.get('rows'):
         return row_channels(s['rows']), []
@@ -354,7 +370,13 @@ def read_source(s, errors):
     try:
         if not url:
             raise ValueError('no channels')
-        out, guides, keep = list_channels(url, name)
+        cut = []
+        out, guides, keep = list_channels(url, name, cut=cut)
+        if cut:
+            errors.append('%s: %s' % (name, CUT))
+            old = _last_copy(url)
+            if len(old[0]) > len(out):
+                return old
         if keep:
             try:
                 os.makedirs(KEPT, exist_ok=True)
@@ -366,6 +388,10 @@ def read_source(s, errors):
         return out, guides
     except Exception as e:
         errors.append('%s: %s' % (name, why(e)))
+    return _last_copy(url)
+
+
+def _last_copy(url):
     try:
         with gzip.open(_kept(url), 'rt', encoding='utf-8') as f:
             old = json.load(f)
@@ -844,14 +870,14 @@ def merge_epg(urls, errors, extra=()):
     tmp = MERGED_EPG + '.tmp'
     seen_channels = set()
     served = set()                                   # 4.1.2: guide ids that got at least one programme
-    prog_id = re.compile(r'<programme\b[^>]*\bchannel\s*=\s*["\']([^"\']+)["\']')
+    prog_id = re.compile(r'<programme\b[^>]*\bchannel\s*=\s*(?:"([^"]+)"|\'([^\']+)\')')     # an id may hold the other quote
     with gzip.open(tmp, 'wt', encoding='utf-8') as out:
         out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="TeleNova">\n')
         from . import epg as _epg                    # 4.1.2: every block is written as real XML (bare "&" ...)
         for part in extra:
             pm = prog_id.match(part)
             if pm:
-                served.add(pm.group(1))
+                served.add(pm.group(1) or pm.group(2))
             out.write(_epg.well_formed(part) + '\n')
         for u in urls:
             try:
@@ -860,15 +886,16 @@ def merge_epg(urls, errors, extra=()):
                     raise ValueError('no guide')
                 body = text[text.find('<tv'):]
                 body = body[body.find('>') + 1:body.rfind('</tv>')]
-                for m in re.finditer(r'<channel\s(?:[^>]*\s)?id\s*=\s*["\']([^"\']+)["\'].*?</channel>|<programme\b.*?</programme>', body, re.S):
-                    if m.group(1):
-                        if m.group(1) in seen_channels:
+                for m in re.finditer(r'<channel\s(?:[^>]*\s)?id\s*=\s*(?:"([^"]+)"|\'([^\']+)\').*?</channel>|<programme\b.*?</programme>', body, re.S):
+                    gid = m.group(1) or m.group(2)
+                    if gid:
+                        if gid in seen_channels:
                             continue
-                        seen_channels.add(m.group(1))
+                        seen_channels.add(gid)
                     else:
                         pm = prog_id.match(m.group(0))
                         if pm:
-                            served.add(pm.group(1))
+                            served.add(pm.group(1) or pm.group(2))
                     out.write(_epg.well_formed(m.group(0)) + '\n')
             except Exception as e:
                 errors.append('EPG %s: %s' % (re.sub(r'^\w+://(?:[^@/]*@)?([^/:?#]+).*$', r'\1', u)[:40], why(e)))
