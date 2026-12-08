@@ -540,6 +540,11 @@ model; web/srccheck.js must use it at merge. Web part is published as soon as it
 Workflow wf_269d99ff-8a4 (bn-cloud-drives), branches v10-drives, v10-drives-fix. Official ways or the user's own account only;
 no way round captcha, quota, password or paid tiers.
 
+### 08/12 19:30 - owner request: every link form in the archive, TorBox, faster debrid / torrent start
+Workflow bn-forms-debrid: `web-archscan` (from gh-pages, publish at once; the owner runs #/archscan on their device and
+sends the anonymous report, because this PC has no Telegram login), v10-forms(-fix), v10-torbox(-fix). Forms found in the
+report that v10-forms lacks are added after it. Kodi compat: verifier items fixed on v10-kodicompat-fix, then merge.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
