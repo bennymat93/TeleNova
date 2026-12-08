@@ -15,6 +15,7 @@ import xbmc
 import xbmcgui
 
 from .common import monitor
+from .kodi19 import vtag
 import xbmcplugin
 
 from .common import ADDON, T, load, save, log, now_str, ui_lang, PROFILE
@@ -346,7 +347,7 @@ def listing(handle, url):
     def add(label, target, plot='', folder=False):
         from .common import mark_plain
         li = mark_plain(xbmcgui.ListItem(label), label)
-        li.getVideoInfoTag().setPlot(plot)
+        vtag(li).setPlot(plot)
         li.setArt({'icon': 'DefaultAddonService.png'})
         xbmcplugin.addDirectoryItem(handle, target, li, folder)
     if not rep:

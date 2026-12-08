@@ -13,6 +13,7 @@ import re
 import time
 
 from .common import ADDON, ui_lang, log
+from .kodi19 import vtag
 
 PROP = 'BN.LiveSubs'
 S = {
@@ -270,7 +271,7 @@ def start(mode):
     li.setMimeType('application/vnd.apple.mpegurl')
     li.setContentLookup(False)
     li.setProperty('inputstream', 'inputstream.adaptive')
-    li.getVideoInfoTag().setTitle(ch['label'])
+    vtag(li).setTitle(ch['label'])
     set_state({'chid': ch['id'], 'channel': ch, 'sid': sid, 'server': base, 'mode': mode, 'url': url})
     from .player_menus import _pl       # 3.3: the process's ONE Player (a Player per call crashed Kodi)
     _pl().play(url, li)

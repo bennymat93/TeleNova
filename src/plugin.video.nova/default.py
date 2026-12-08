@@ -7,6 +7,7 @@ import xbmc
 import xbmcgui
 
 from resources.lib.common import monitor
+from resources.lib.kodi19 import Actor, vtag
 import xbmcplugin
 
 from resources.lib.common import update as _cupdate
@@ -130,7 +131,7 @@ def folder(label, target, ic=None, plot='', fanart=None, context=None, plain='')
     li = xbmcgui.ListItem(label)
     li.setArt({'icon': ic or 'DefaultFolder.png', 'thumb': ic or 'DefaultFolder.png',
                'fanart': fanart or icon('fanart')})
-    li.getVideoInfoTag().setPlot(plot)
+    vtag(li).setPlot(plot)
     plain = plain or plain_of(label)        # 6.5.1: an all-gold label stays readable on the gold focus bar
     if plain:
         li.setProperty('bn_plain', plain)
@@ -207,8 +208,8 @@ def apply_details(li, tag, m, d):
     cr = d.get('credits') or {}
     cast = []
     for c in (cr.get('cast') or [])[:8]:
-        a = xbmc.Actor(c.get('name', ''), c.get('character', ''), c.get('order', 0),
-                       ('https://image.tmdb.org/t/p/w185' + c['profile_path']) if c.get('profile_path') else '')
+        a = Actor(c.get('name', ''), c.get('character', ''), c.get('order', 0),
+                  ('https://image.tmdb.org/t/p/w185' + c['profile_path']) if c.get('profile_path') else '')
         cast.append(a)
     if cast:
         tag.setCast(cast)
@@ -351,7 +352,7 @@ def src_menu(cat=''):
         li = xbmcgui.ListItem(_t('מקורות IPTV: M3U, Xtream ולוח שידורים (EPG)', 'IPTV sources: M3U, Xtream and guide (EPG)',
                                  'Источники IPTV: M3U, Xtream и программа (EPG)'))
         li.setArt({'icon': 'DefaultAddonService.png'})
-        li.getVideoInfoTag().setPlot(T('d_src_iptv'))
+        vtag(li).setPlot(T('d_src_iptv'))
         xbmcplugin.addDirectoryItem(HANDLE, url(a='src_iptv'), li, False)
         folder(T('tv'), url(a='tv_root'), icon('tv'), plot=T('d_tv'))
     elif cat == 'radio':
@@ -370,16 +371,16 @@ def src_menu(cat=''):
 def bk_menu():
     from resources.lib import cloudsync                               # 4.0.4: the setup that follows the account
     li = gold_item(cloudsync.s('title'))
-    li.getVideoInfoTag().setPlot(cloudsync.s('explain'))
+    vtag(li).setPlot(cloudsync.s('explain'))
     li.setArt({'icon': 'DefaultAddonProgram.png'})
     xbmcplugin.addDirectoryItem(HANDLE, url(a='svc', do='backup'), li, False)
     li = xbmcgui.ListItem(cloudsync.s('sync_screen'))                 # 6.5.1: the sync settings screen, one press away
-    li.getVideoInfoTag().setPlot(T('d_sync_screen'))
+    vtag(li).setPlot(T('d_sync_screen'))
     li.setArt({'icon': 'DefaultAddonProgram.png'})
     xbmcplugin.addDirectoryItem(HANDLE, url(a='sync_screen'), li, False)
     for label, act, about in ((T('backup'), 'bk_do', 'd_backup'), (T('restore'), 'bk_restore', 'd_restore')):
         li = xbmcgui.ListItem(label)
-        li.getVideoInfoTag().setPlot(T(about))
+        vtag(li).setPlot(T(about))
         li.setArt({'icon': 'DefaultAddonProgram.png'})
         xbmcplugin.addDirectoryItem(HANDLE, url(a=act), li, False)
     folder('Google Drive', url(a='gd_menu'), 'DefaultNetwork.png', plot=T('d_gdrive'))      # backups on Drive, restore, sync
@@ -390,7 +391,7 @@ def bk_menu():
             (_t('חיבור כולל: שמירה / עדכון מהמכשיר הזה', 'All in one: save / update from this device',
                 'Всё в одном: сохранить / обновить с этого устройства'), 'aio_save', 'd_aio_save')):
         li = gold_item(label)
-        li.getVideoInfoTag().setPlot(T(about))
+        vtag(li).setPlot(T(about))
         li.setArt({'icon': 'DefaultAddonProgram.png'})
         xbmcplugin.addDirectoryItem(HANDLE, 'plugin://plugin.video.telescope/?mode=' + mode, li, False)
     end(cache=False, title=_t(*BK_TITLE))
@@ -532,7 +533,7 @@ def media_item(m, it, d=None):
     label = '%s (%s)' % (title, year) if year else title
     li = xbmcgui.ListItem(label)
     li.setArt(art(it))
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     tag.setTitle(title)
     tag.setOriginalTitle(it.get('original_title') or it.get('original_name') or '')
     tag.setPlot(it.get('overview') or '')
@@ -688,7 +689,7 @@ def seasons(tv_id):
             a = dict(art(show), **dict((k, v) for k, v in a.items() if v))
         a.setdefault('fanart', art(show).get('fanart'))
         li.setArt(a)
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setPlot(s.get('overview') or show.get('overview') or '')
         try:                            # 3.3: the skin's season views read these
             tag.setMediaType('season')
@@ -773,7 +774,7 @@ def episodes(tv_id, s):
         a['fanart'] = (IMG + 'w1280' + e['still_path']) if e.get('still_path') else art(show).get('fanart', '')
         a.setdefault('poster', art(show).get('poster', ''))
         li.setArt(a)
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setMediaType('episode')
         tag.setTitle(e.get('name') or '')
         tag.setTvShowTitle(show.get('name') or '')
@@ -844,7 +845,7 @@ def asia_kl_seasons(imdb, name):
         li = xbmcgui.ListItem('%s %d' % (T('season'), n))
         if meta.get('poster'):
             li.setArt({'poster': meta['poster'], 'thumb': meta['poster'], 'fanart': meta.get('background') or ''})
-        li.getVideoInfoTag().setPlot(meta.get('description') or '')
+        vtag(li).setPlot(meta.get('description') or '')
         xbmcplugin.addDirectoryItem(HANDLE, url(a='asia_kl_e', id=imdb, n=meta.get('name') or name, s=n), li, True)
     if not meta:
         folder(T('empty'), url(a='noop'))
@@ -861,7 +862,7 @@ def asia_kl_episodes(imdb, name, s):
         if ep['thumb'] or meta.get('poster'):
             li.setArt({'thumb': ep['thumb'] or meta.get('poster'), 'poster': meta.get('poster') or '',
                        'fanart': meta.get('background') or ''})
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setMediaType('episode')
         tag.setTitle(ep['name'])
         tag.setTvShowTitle(name)
@@ -892,7 +893,7 @@ def history():
     for h in items[:500]:
         li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s%s' % (h['when'], _sleep_mark(h.get('key')), h['label']))
         li.setArt({'thumb': h.get('thumb', ''), 'fanart': h.get('fanart', '')})
-        li.getVideoInfoTag().setPlot('%s: %s\n%s' % (T('watched_at'), h['when'], h.get('plot', '')))
+        vtag(li).setPlot('%s: %s\n%s' % (T('watched_at'), h['when'], h.get('plot', '')))
         target = h.get('play') or url(a='noop')
         if target.startswith('plugin://plugin.video.pov/'):       # entries saved before 0.1.8
             q = dict(parse_qsl(target.split('?', 1)[1]))

@@ -18,6 +18,7 @@ import xbmcgui
 import xbmcvfs
 
 from resources.lib.common import monitor
+from resources.lib.kodi19 import uid
 
 from resources.lib.common import ADDON, ADDON_PATH, T, load, save, now_str, log, PROFILE
 from resources.lib.subsnet import discover_server
@@ -246,7 +247,7 @@ class Flow:
         eng = aieng.Engine(deps)
         self.p.engine = eng
         tag = p.getVideoInfoTag()
-        title = '%s_s%se%s' % (tag.getUniqueID('tmdb') or tag.getIMDBNumber() or tag.getTVShowTitle() or tag.getTitle(),
+        title = '%s_s%se%s' % (uid(tag) or tag.getIMDBNumber() or tag.getTVShowTitle() or tag.getTitle(),
                                tag.getSeason(), tag.getEpisode())
         dst = _ai_get('ai_dst_lang') or 'he'
 
@@ -605,7 +606,7 @@ class Flow:
         base = ADDON.getSetting('sub_server').rstrip('/')
         tag = p.getVideoInfoTag()
         job = {'url': path, 'title': tag.getTVShowTitle() or tag.getTitle(), 'season': tag.getSeason(),
-               'episode': tag.getEpisode(), 'imdb': tag.getIMDBNumber(), 'tmdb': tag.getUniqueID('tmdb'),
+               'episode': tag.getEpisode(), 'imdb': tag.getIMDBNumber(), 'tmdb': uid(tag),
                'position': p.getTime(), 'gemini_key': ADDON.getSetting('gemini_key'),
                # 6.7: Claude translates when Gemini fails (body only, never in the URL); the server picks by ai_provider
                'claude_key': ADDON.getSetting('claude_key'), 'claude_model': ADDON.getSetting('claude_model'),
@@ -887,7 +888,7 @@ def align_job():
             path = p.getPlayingFile()
             tag = p.getVideoInfoTag()
             spec = {'url': path, 'title': tag.getTVShowTitle() or tag.getTitle(), 'season': tag.getSeason(),
-                    'episode': tag.getEpisode(), 'tmdb': tag.getUniqueID('tmdb'), 'srt': _read_sub(f)}
+                    'episode': tag.getEpisode(), 'tmdb': uid(tag), 'srt': _read_sub(f)}
             yid = youtube_id(path + ' ' + xbmc.getInfoLabel('Player.FilenameAndPath'))
             if yid:
                 spec['youtube_id'] = yid
@@ -1244,7 +1245,7 @@ class Player(xbmc.Player):
             return
         try:
             tag = self.getVideoInfoTag()
-            tmdb, season = tag.getUniqueID('tmdb') or '', tag.getSeason()
+            tmdb, season = uid(tag) or '', tag.getSeason()
             episode = tag.getMediaType() == 'episode' or season > 0
             dur = self.getTotalTime()
         except (RuntimeError, AttributeError):
@@ -1486,7 +1487,7 @@ class Player(xbmc.Player):
         if not self.isPlayingVideo():
             return
         tag = self.getVideoInfoTag()
-        tmdb_id = tag.getUniqueID('tmdb') or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
+        tmdb_id = uid(tag) or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
         show = tag.getTVShowTitle()
         s, e = tag.getSeason(), tag.getEpisode()
         if show and e > 0:

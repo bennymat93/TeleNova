@@ -60,6 +60,9 @@ TXT = {
     'nodb': {'he': 'הקבצים הותקנו, אבל לא ניתן היה להפעיל את התוספים. ערכת העיצוב לא הוחלפה. הפעל מחדש את Kodi והרץ את האשף שוב.',
              'ru': 'Файлы установлены, но включить дополнения не удалось. Оболочка не изменена. Перезапустите Kodi и запустите мастер снова.',
              'en': 'The files are installed, but the add-ons could not be switched on. The skin was not changed. Restart Kodi and run the wizard again.'},
+    'again': {'he': 'הקבצים הותקנו, אבל ההתקנה לא הסתיימה. הפעל מחדש את Kodi והרץ את האשף שוב.',
+              'ru': 'Файлы установлены, но установка не завершена. Перезапустите Kodi и запустите мастер снова.',
+              'en': 'The files are installed, but the installation did not finish. Restart Kodi and run the wizard again.'},
     'old': {'he': 'הבילד המלא מיועד ל-Kodi %d עד %d, וכאן פועל Kodi %d. לא שונה דבר.',
             'ru': 'Полная сборка рассчитана на Kodi от %d до %d, здесь Kodi %d. Ничего не изменено.',
             'en': 'The full build is for Kodi %d to %d; this is Kodi %d. Nothing was changed.'},
@@ -210,7 +213,31 @@ def swap_in(names, stage, back):
     return None, True
 
 
-def enable_addons(z, names, ids, force):
+def version_key(v):
+    """Kodi's own order of versions: 7.4.10 > 7.4.4, 1.0.0+matrix.1 > 1.0.0, 1.0.0~beta1 < 1.0.0"""
+    rank = lambda c: -1 if c == '~' else ord(c) if c.isalpha() else ord(c) + 256
+    return [(tuple(rank(c) for c in a) + (0,), int(b or 0)) for a, b in re.findall(r'([^0-9]*)([0-9]*)', v.strip().lower())
+            if a or b] + [((0,), 0)]
+
+
+def addon_version(xml):
+    m = re.search(r'<addon\b[^>]*?\sversion=["\']([^"\']+)', xml)
+    return m.group(1) if m else ''
+
+
+def newer_installed(z):
+    """add-ons whose installed version is newer than the build's: an update leaves them alone"""
+    out = set()
+    for n in z.namelist():
+        parts = n.split('/')
+        if len(parts) == 3 and parts[0] == 'addons' and parts[2] == 'addon.xml':
+            have, ship = addon_version(addon_xml(os.path.join(HOME, 'addons'), parts[1])), addon_version(z.read(n).decode('utf-8', 'replace'))
+            if have and ship and version_key(have) > version_key(ship):
+                out.add(parts[1])
+    return out
+
+
+def enable_addons(z, names, ids, force, ours):
     """switch the build's add-ons on in Kodi's own database with one small transaction - the database file itself is
     never replaced, so the rows of the viewer's other add-ons stay. force: also the rows that exist already."""
     dbs = sorted(glob.glob(os.path.join(HOME, 'userdata', 'Database', 'Addons*.db')),
@@ -247,6 +274,9 @@ def enable_addons(z, names, ids, force):
                 elif force and on:
                     c.execute('UPDATE installed SET enabled=1, disabledReason=0 WHERE addonID=?', (aid,))
             c.execute("UPDATE installed SET origin='repository.telenova' WHERE addonID='repository.telenova' AND origin=''")
+            if ours and c.execute("SELECT 1 FROM sqlite_master WHERE name='update_rules'").fetchone():
+                # builds before V10 blocked the updates of Kodi's Hebrew texts
+                c.execute("DELETE FROM update_rules WHERE addonID='resource.language.he_il'")
             c.execute('COMMIT')
         finally:
             c.close()
@@ -369,7 +399,7 @@ def unsupported(d, info, major):
     if low <= major <= high:
         return False
     text = t('old') % (low, high, major)
-    if major < 20:
+    if major < 19:
         d.ok(t('title'), '%s\n%s' % (text, t('upgrade')))
     elif d.yesno(t('title'), '%s\n%s' % (text, t('only'))):
         xbmc.executebuiltin('InstallAddon(plugin.video.nova)')
@@ -401,7 +431,7 @@ def main():
         return
     pd = xbmcgui.DialogProgress()
     pd.create(t('title'), t('dl'))
-    changed = False
+    changed = ours = False
     try:
         try:
             ok = download(info, target, pd)
@@ -439,10 +469,11 @@ def main():
         with zipfile.ZipFile(target) as z:
             names = [n for n in z.namelist() if not n.endswith('/') and '..' not in n.split('/')]
             foreign = foreign_binaries(z, plat, major)
+            newer = newer_installed(z) if choice == 0 else set()
             todo = []
             for i, n in enumerate(names):
                 top = n.split('/')
-                if len(top) > 1 and top[0] == 'addons' and (top[1] in foreign or top[1] == me):
+                if len(top) > 1 and top[0] == 'addons' and (top[1] in foreign or top[1] in newer or top[1] == me):
                     continue                 # never overwrite the running wizard
                 if n.startswith(DB) or n == GUI:
                     continue                 # Kodi has these open: handled at the very end
@@ -460,6 +491,15 @@ def main():
                     if os.path.isfile(path_of(n)):
                         os.makedirs(path_of('userdata/novatv_original'), exist_ok=True)
                         shutil.copyfile(path_of(n), path_of('userdata/novatv_original/' + n.split('/')[-1]))
+            gui = None
+            if choice == 1:
+                gui = z.read(GUI) if GUI in names else None
+            elif not ours:
+                try:                 # surrogateescape: bytes that are not UTF-8 come back out as they were
+                    with open(path_of(GUI), encoding='utf-8', errors='surrogateescape') as f:
+                        gui = set_skin(f.read()).encode('utf-8', 'surrogateescape')
+                except OSError:
+                    gui = z.read(GUI) if GUI in names else None
             # 2. the swap; one failure puts every file back
             clean(back)
             todo.sort(key=lambda n: n in BUILD_FILES)        # the files that say "this build is here" go last
@@ -474,16 +514,7 @@ def main():
             # 3. Kodi's add-on database
             in_zip = {tuple(n.split('/')[:2]) for n in names if n.count('/') >= 1}
             ids = {b for a, b in in_zip if a == 'addons' and b not in foreign and b != me}
-            enabled = enable_addons(z, names, ids, choice == 1 or not ours)
-            gui = None
-            if choice == 1:
-                gui = z.read(GUI) if GUI in names else None
-            elif not ours:
-                try:
-                    with open(path_of(GUI), encoding='utf-8') as f:
-                        gui = set_skin(f.read()).encode('utf-8')
-                except OSError:
-                    gui = z.read(GUI) if GUI in names else None
+            enabled = enable_addons(z, names, ids, choice == 1 or not ours, ours)
         if not enabled and (choice == 1 or not ours):        # a disabled skin must not become the active one
             pd.close()
             # without this file the next run knows that the first installation is not complete
@@ -545,6 +576,11 @@ def main():
         clean(target, stage)
         if getattr(e, 'errno', None) == errno.ENOSPC and not changed:
             d.ok(t('title'), t('space') % (need, free_mb() or 0))
+        elif changed:
+            log('after the swap: %s' % e)
+            # the new files are complete; without novatv_build.txt the next run finishes a first / fresh installation
+            clean(target, back, *([path_of('userdata/novatv_build.txt')] if choice == 1 or not ours else []))
+            d.ok(t('title'), '%s\n%s' % (t('again'), e))
         else:
             d.ok(t('title'), 'Error: %s' % e)
 

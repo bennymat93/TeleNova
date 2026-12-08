@@ -85,7 +85,11 @@ def source_rules():
                 ok = False
             check(ok, 'valid XML: ' + os.path.relpath(p, SRC))
     need = lambda aid: ET.parse(os.path.join(SRC, aid, 'addon.xml')).find("requires/import[@addon='xbmc.python']").get('version')
-    check(need('plugin.video.nova') == '3.0.1', 'TeleNova uses InfoTag setters: needs xbmc.python 3.0.1 (Kodi 20)')
+    check(need('plugin.video.nova') == need('plugin.video.telescope') == '3.0.0', 'Kodi 19 gets TeleNova and Telescope, always the same version')
+    for p in glob.glob(os.path.join(SRC, 'plugin.video.nova', '**', '*.py'), recursive=True):
+        if os.path.basename(p) != 'kodi19.py':
+            bad = re.findall(r"\b(?:li|item)\.get(?:Video|Music)InfoTag|\.getUniqueID\(|xbmc\.Actor|(?:Video|Music)InfoTag\(\)\.set\w+", text(p))
+            check(not bad, 'Kodi 19: %s must use kodi19.py for %s' % (os.path.relpath(p, SRC), bad))
     check(need('plugin.program.novawizard') == '3.0.0', 'the wizard runs on Kodi 19 as well, to say what to do')
     check(need('script.telenova.oldkodi') == '2.25.0', 'the notice installs on Kodi 17 and 18')
     dirs = [(d.get('minversion'), d.get('maxversion'), 'repo/old/' in d.find('info').text)
@@ -133,6 +137,138 @@ def helpers():
     check('plugin.video.dailymotion_com' not in depov.REMOVED, 'Dailymotion (used by hubwait) stays on')
 
 
+def kodi19_layer():
+    import kodi19
+    calls = []
+
+    class Old:                                   # the list item and tags of Kodi 19
+        def __getattr__(self, name):
+            if name in ('setInfo', 'setCast', 'setRating', 'setUniqueIDs'):
+                return lambda *a: calls.append((name,) + a)
+            raise AttributeError(name)
+
+        def getVideoInfoTag(self):
+            return types.SimpleNamespace(getTitle=lambda: 'T')
+        getMusicInfoTag = getVideoInfoTag
+    sys.modules['xbmc'] = types.SimpleNamespace(executeJSONRPC=lambda q: json.dumps({'result': {'item': {'uniqueid': {'tmdb': '77'}}}}))
+    tag = kodi19.vtag(Old())
+    tag.setPlot('p')
+    tag.setGenres(['a'])
+    tag.setRating(7.5, 3, 'tmdb', True)
+    tag.setUniqueIDs({'tmdb': 5}, 'tmdb')
+    tag.setCast([kodi19.Actor('N', 'R', 1, 'u')])
+    kodi19.mtag(Old()).setComment('c')
+    check(calls == [('setInfo', 'video', {'plot': 'p'}), ('setInfo', 'video', {'genre': ['a']}), ('setRating', 'tmdb', 7.5, 3, True),
+                    ('setUniqueIDs', {'tmdb': '5'}, 'tmdb'), ('setCast', [{'name': 'N', 'role': 'R', 'order': '1', 'thumbnail': 'u'}]),
+                    ('setInfo', 'music', {'comment': 'c'})] and tag.getTitle() == 'T', 'Kodi 19: the setters go through setInfo / setCast')
+    check(kodi19.uid(types.SimpleNamespace()) == '77' and kodi19.uid(types.SimpleNamespace(getUniqueID=lambda k: k)) == 'tmdb', 'TMDB id of the playing video')
+    new = types.SimpleNamespace(setTitle=1)
+    check(kodi19.vtag(types.SimpleNamespace(getVideoInfoTag=lambda: new)) is new, 'Kodi 20+: the real tag')
+    used = set()
+    for p in glob.glob(os.path.join(SRC, 'plugin.video.nova', '**', '*.py'), recursive=True):
+        used |= set(re.findall(r'(?:\btag|tag\(li\))\.(set\w+)', text(p)))
+    check(used and used <= set(kodi19.KEYS) | {'setRating', 'setUniqueIDs', 'setCast'}, 'every setter in use has a Kodi 19 form: %s' % sorted(used))
+    s = '<settings version="2"><setting id="a" default="true">1</setting><setting id="b">x</setting><setting id="c" /></settings>'
+    check(kodi19.has_values(s, {'a': '1', 'b': 'x'}) and not kodi19.has_values(s, {'a': '2'}) and not kodi19.has_values('', {'a': '1'}), 'settings compared by value')
+
+
+@contextlib.contextmanager
+def nova_lib(**fake):
+    """import plugin.video.nova modules as a package next to stub modules"""
+    keep = dict(sys.modules)
+    pkg = types.ModuleType('nlib')
+    pkg.__path__ = [LIB]
+    sys.modules['nlib'] = pkg
+    for k, v in fake.items():
+        sys.modules[k.replace('__', '.')] = v
+    try:
+        yield
+    finally:
+        for k in set(sys.modules) - set(keep):
+            del sys.modules[k]
+        sys.modules.update(keep)
+
+
+def pvr_files():
+    """IPTV Simple: Kodi 19 reads settings.xml, later versions instance-settings-1.xml"""
+    import importlib
+    for kodi, name in (('19.5 (19.5.0)', 'settings.xml'), ('20.5', 'instance-settings-1.xml'), ('21.3', 'instance-settings-1.xml')):
+        with tempfile.TemporaryDirectory() as d:
+            common = types.SimpleNamespace(monitor=lambda: None, T=None, load=None, save=None, PROFILE=d, log=None, MEDIA='')
+            xbmc = types.SimpleNamespace(getInfoLabel=lambda k: kodi, getCondVisibility=lambda c: True)
+            with nova_lib(xbmc=xbmc, xbmcgui=types.SimpleNamespace(), nlib__common=common,
+                          xbmcvfs=types.SimpleNamespace(translatePath=lambda p: d + os.sep)):
+                iptv = importlib.import_module('nlib.iptv')
+                iptv.install_addon = lambda a: 'fresh'
+                iptv._addon_enabled = lambda: True
+                iptv._rpc = lambda *a, **k: {'result': {'value': True}}
+                xbmc.getCondVisibility = lambda c: False
+                first = iptv.configure_pvr()
+                files = os.listdir(d)
+                s = text(d, name) if name in files else ''
+                check(first == 'fresh' and files == [name] and 'id="m3uPath"' in s and ('kodi_addon_instance' in s) == (name != 'settings.xml'),
+                      'IPTV Simple settings on Kodi %s: %s' % (kodi, files))
+                if s and name == 'settings.xml':     # Kodi 19 saved the file in its own layout: no restart of live TV
+                    with open(os.path.join(d, name), 'w', encoding='utf-8') as f:
+                        f.write(s.replace('id="m3uCache"', 'id="m3uCache" default="true"').replace('</settings>', '<setting id="other">1</setting></settings>'))
+                xbmc.getCondVisibility = lambda c: True
+                check(iptv.configure_pvr() is True, 'IPTV Simple on Kodi %s: unchanged values do not restart it' % kodi)
+
+
+def box_migration():
+    import binfix
+    gen = text(os.path.join(SRC, 'qa', 'data', 'gen_949.xml')).replace('\r\n', '\n').encode('utf-8')
+    for build, body, left in ((True, gen, ['bn_back.xml']), (True, b'MINE', ['gen.xml']), (False, gen, ['gen.xml'])):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'keymaps'))
+            with open(os.path.join(d, 'keymaps', 'gen.xml'), 'wb') as f:
+                f.write(body)
+            if build:
+                open(os.path.join(d, 'novatv_build.txt'), 'w').close()
+            asked = []
+            done = binfix.safe_settings(d, lambda m, **k: asked.append(k) or {'result': True})
+            check(done == build and asked == ([{'setting': 'addons.updatemode', 'value': 0}] if build else []) and os.listdir(os.path.join(d, 'keymaps')) == left,
+                  'existing box (build: %s): update mode and key map %s' % (build, left))
+
+
+def binary_exchange():
+    """a binary of another Kodi version is taken away only for a replacement that exists, and comes back when it fails"""
+    import importlib
+    for known, works, want in (('21.5.25', True, 'old'), ('22.0.1', False, 'old'), ('22.0.1', True, 'new'), (None, True, 'old')):
+        with tempfile.TemporaryDirectory() as home:
+            mine = os.path.join(home, 'addons', 'pvr.iptvsimple')
+            os.makedirs(mine)
+            os.makedirs(os.path.join(home, 'database'))
+            with open(os.path.join(mine, 'addon.xml'), 'w') as f:
+                f.write(addon('pvr.iptvsimple', '21.5.25', 'windows-x86_64'))
+            if known:
+                c = sqlite3.connect(os.path.join(home, 'database', 'Addons33.db'))
+                c.execute('CREATE TABLE addons (id INTEGER PRIMARY KEY, addonID TEXT, version TEXT)')
+                c.execute("INSERT INTO addons (addonID, version) VALUES ('pvr.iptvsimple', ?)", (known,))
+                c.commit()
+                c.close()
+            store = {'firstrun.json': {}}
+
+            def install(aid):
+                if aid == 'pvr.iptvsimple' and works:
+                    os.makedirs(mine)
+                    with open(os.path.join(mine, 'addon.xml'), 'w') as f:
+                        f.write('new')
+                return works
+            xbmc = types.SimpleNamespace(getInfoLabel=lambda k: '22.0', getCondVisibility=lambda c: 'pvr.iptvsimple' in c, executebuiltin=lambda c: None,
+                                         sleep=lambda n: None, executeJSONRPC=lambda q: '{}')
+            with nova_lib(xbmc=xbmc, xbmcvfs=types.SimpleNamespace(translatePath=lambda p: os.path.join(home, *p.split('://')[1].replace('home/', '', 1).split('/'))),
+                          nlib__common=types.SimpleNamespace(load=lambda n, d: dict(store.get(n, d)), save=store.__setitem__),
+                          nlib__iptv=types.SimpleNamespace(install_addon=install, repo_knows=lambda a: False)):
+                b = importlib.import_module('nlib.binfix')
+                b.current_platform = lambda: ('windows', 'x86_64')
+                b.youtube_mode = lambda log: None
+                b.ensure(lambda *a: None)
+            now = text(mine, 'addon.xml') if os.path.exists(os.path.join(mine, 'addon.xml')) else ''
+            check(('new' if now == 'new' else 'old' if '21.5.25' in now else '') == want and not glob.glob(os.path.join(home, 'nova_old_*')) and
+                  bool(store['firstrun.json'].get('binfix')) == (known == '22.0.1'), 'Kodi 22, repository has %s, download works: %s -> %s copy' % (known, works, want))
+
+
 # ------------------------------------------------------------------ 2. the wizard
 def addon(aid, ver='1.0.0', plat='all', req=''):
     return '<addon id="%s" name="x" version="%s"><requires>%s</requires><extension><platform>%s</platform></extension></addon>' % (
@@ -146,6 +282,8 @@ TABLE = ("CREATE TABLE installed (id INTEGER PRIMARY KEY, addonID TEXT UNIQUE, e
 def make_db(path, rows):
     c = sqlite3.connect(path)
     c.execute(TABLE)
+    c.execute('CREATE TABLE update_rules (id INTEGER PRIMARY KEY, addonID TEXT, updateRule INTEGER)')
+    c.execute("INSERT INTO update_rules (addonID, updateRule) VALUES ('resource.language.he_il', 1), ('plugin.video.mine', 1)")
     c.executemany('INSERT INTO installed (addonID, enabled, origin) VALUES (?, ?, ?)', rows)
     c.commit()
     c.close()
@@ -302,6 +440,30 @@ def broken(names):
         os.replace, shutil.copyfile = rep, cop
 
 
+@contextlib.contextmanager
+def late_error():
+    """os.listdir fails once the new files are in place"""
+    real = os.listdir
+
+    def listdir(p='.'):
+        if str(p).endswith(('addons', 'nova_keep')):
+            raise PermissionError(13, 'locked')
+        return real(p)
+    os.listdir = listdir
+    try:
+        yield
+    finally:
+        os.listdir = real
+
+
+def rules(home):
+    c = sqlite3.connect(os.path.join(home, 'userdata', 'Database', 'Addons33.db'))
+    try:
+        return sorted(r[0] for r in c.execute('SELECT addonID FROM update_rules'))
+    finally:
+        c.close()
+
+
 def wizard():
     tmp = tempfile.mkdtemp()
     Site.zip = mini_build(tmp)
@@ -310,7 +472,7 @@ def wizard():
     port = srv.server_port
     try:
         # Kodi versions the full build is not for: no file changes
-        for kodi, word, yes, cmd in (('19.5 (19.5.0)', 'kodi.tv', True, []), ('20.5 (20.5.0)', 'Install only', True, ['InstallAddon(plugin.video.nova)']),
+        for kodi, word, yes, cmd in (('18.9 (18.9.0)', 'kodi.tv', True, []), ('19.5 (19.5.0)', 'Install only', True, ['InstallAddon(plugin.video.nova)']), ('20.5 (20.5.0)', 'Install only', True, ['InstallAddon(plugin.video.nova)']),
                                      ('23.0-ALPHA1 (22.90.701)', 'Install only', False, []), ('', 'kodi.tv', True, [])):
             home = make_home(tmp)
             was = snapshot(home)
@@ -346,6 +508,30 @@ def wizard():
               'update: the viewer\'s add-on rows stay, new add-ons are on')
         check(not ex('addons/pvr.iptvsimple') and not ex('temp/nova_keep') and not ex('nova_stage') and not ex('nova_back') and not ex('temp/novatv_build.zip'),
               'update: no Windows binary on Android, nothing left behind')
+        check(rules(home) == ['plugin.video.mine'], 'update: Hebrew texts update again, the viewer\'s own rule stays')
+        # an add-on that is newer than the build's
+        for ver, kept in (('10.0.1', True), ('10.0.0+matrix.1', True), ('10.0.0~beta1', False), ('9.10.0', False)):
+            for choice in (0, 1):
+                home = make_home(tmp)
+                with open(os.path.join(home, 'addons', 'plugin.video.nova', 'addon.xml'), 'w') as f:
+                    f.write(addon('plugin.video.nova', ver))
+                run_wizard(home, port, choice)
+                keep = kept and choice == 0
+                check(rd('addons/plugin.video.nova/default.py') == ('OLD' if keep else 'NEW') and (ver in rd('addons/plugin.video.nova/addon.xml')) == keep,
+                      'installed %s, build 10.0.0, choice %d: kept = %s' % (ver, choice, keep))
+        # an error after the swap
+        for build in ('', 'TeleNova 9.4.9'):
+            home = make_home(tmp, build=build)
+            said, built, exits = run_wizard(home, port, 0, hook=late_error())
+            check('run the wizard again' in said and not exits and not ex('nova_back') and not ex('temp/novatv_build.zip') and ex('userdata/novatv_build.txt') == bool(build),
+                  'error after the swap (build "%s"): said so, nothing left, a first install is done again' % build)
+        home = make_home(tmp, build='')
+        with open(os.path.join(home, 'userdata', 'guisettings.xml'), 'wb') as f:
+            f.write(b'<settings><setting id="lookandfeel.skin">skin.estuary</setting>\xff\xe9</settings>')
+        said, built, exits = run_wizard(home, port, 0)
+        with open(os.path.join(home, 'userdata', 'guisettings.xml'), 'rb') as f:
+            check(exits == [1] and f.read() == b'<settings><setting id="lookandfeel.skin">skin.fentastic</setting>\xff\xe9</settings>', 'settings that are not UTF-8 stay as they are')
+        check(len(rules(home)) == 2, 'first install: update rules untouched')
         # "update" chosen on somebody's own Kodi
         home = make_home(tmp, build='')
         said, built, exits = run_wizard(home, port, 0)
@@ -419,6 +605,10 @@ def staged(root):
 if __name__ == '__main__':
     source_rules()
     helpers()
+    kodi19_layer()
+    pvr_files()
+    box_migration()
+    binary_exchange()
     wizard()
     if len(sys.argv) > 1:
         staged(sys.argv[1])

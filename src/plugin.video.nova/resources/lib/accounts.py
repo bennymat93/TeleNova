@@ -8,6 +8,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import ADDON, T, load, ui_lang, gold_item
+from .kodi19 import vtag
 
 HINTS = {
     'telegram': ('פתח כדי להתחבר לטלגרם (מספר טלפון או קוד QR). המקורות מגיעים מהערוצים והקבוצות שהצטרפת אליהם.',
@@ -210,7 +211,7 @@ def screen(handle, url):
         plot = detail or ''
         if not ok:
             plot = (detail + '\n\n' if detail else '') + hint(k)
-        li.getVideoInfoTag().setPlot(plot)
+        vtag(li).setPlot(plot)
         li.setLabel2(detail)
         li.setArt({'icon': 'DefaultAddonService.png'})
         xbmcplugin.addDirectoryItem(handle, url(a='acc', do=k), li, False)
