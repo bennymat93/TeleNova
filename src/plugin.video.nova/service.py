@@ -1243,7 +1243,7 @@ class Player(xbmc.Player):
             if str(on).lower() != 'true':
                 return
             tag = self.getVideoInfoTag()
-            tmdb, season, ep, show = tag.getUniqueID('tmdb'), tag.getSeason(), tag.getEpisode(), tag.getTVShowTitle()
+            tmdb, season, ep, show = uid(tag), tag.getSeason(), tag.getEpisode(), tag.getTVShowTitle()
             if not (tmdb and season > 0 and ep > 0):
                 return
             while not monitor().waitForAbort(10) and gen == self.gen and self.isPlayingVideo():
