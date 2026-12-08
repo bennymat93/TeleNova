@@ -10,7 +10,9 @@ What runs is the add-on's own code (plugin.video.telescope), outside Kodi with t
     router.range_check              the Range 0-1 question the play chain asks before Kodi gets an address
     tnperf.mark + tnperfrec         the stages go through the real hooks into a temp perf_records.jsonl
 There is no Kodi player here: 'first128k' is "range_check answered", and no first frame exists. A real box is
-measured with the recorder itself (see the report: perf_record.on)."""
+measured with the recorder itself (see the report: perf_record.on).
+V10 P0: k_tg_file = the add-on's own stream server (stream.App) with the Telegram side replaced by the mock's
+/tg/info + /tg/part; 'orphans' = torrents the press left in the mock RD account (the mock's /_ctl 'left')."""
 import argparse
 import io
 import json
@@ -18,8 +20,10 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
+from concurrent.futures import Future
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 QA = os.path.join(HERE, '..', '..')
@@ -37,7 +41,7 @@ ALT = A.alt or A.mock
 
 import tn_fakekodi  # noqa: E402
 tn_fakekodi.install()
-from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, tnperfrec  # noqa: E402
+from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, tnperfrec, stream  # noqa: E402
 
 RD.API = A.mock + '/rest/1.0'
 MB = 1048576
@@ -93,6 +97,71 @@ def ts_run(row, want=None):
     return run
 
 
+def tg_run():
+    """Telegram on Kodi: stream.App (ChunkStore + the Range handler Kodi's player talks to) is the add-on's own code;
+    only its two Telegram calls are replaced - the message (one round trip, /tg/info) and a 1 MB chunk (/tg/part).
+    The press: the address is in hand at once (rpc.stream_url is local), then the start of the file is read the way
+    the player opens it (Range: bytes=0-), 128 KB of it."""
+    def get(path):
+        r = urllib.request.urlopen(A.mock + path, timeout=20)
+        try:
+            return r.read()
+        finally:
+            r.close()
+
+    def fetch(chat, msg, idx):
+        fut = Future()
+
+        def work():
+            try:
+                data = get('/tg/part?offset=%d&limit=%d' % (idx * stream.CHUNK, stream.CHUNK))
+            except Exception as exc:  # noqa: BLE001
+                data = exc
+            try:                                    # read-ahead the store cancelled meanwhile: nobody waits for it
+                if isinstance(data, Exception):
+                    fut.set_exception(data)
+                else:
+                    fut.set_result(data)
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=work, daemon=True).start()
+        return fut
+
+    def info(chat, msg):
+        return {'size': int(json.loads(get('/tg/info').decode('utf-8'))['size']), 'file': 'Bench.Film.mp4', 'mime': 'video/mp4'}
+
+    def run(c):
+        app = stream.App(fetch, info, lambda m, p: None, lambda m: None, 'bench', cache_mb=64)
+        port = app.serve(0)
+        c['close'] = app.shutdown
+        c['t0'] = time.time()                       # the press: the service (and its server) is long up by then
+        tnperf.mark('click', 'play', log=lambda m: None)
+        c['port'] = port
+        c['path'] = '/stream/5/7/%s/Bench.Film.mp4' % stream.stream_token('bench', 5, 7)
+        return 'http://127.0.0.1:%d%s' % (port, c['path'])
+    return run
+
+
+def tg_read(c):
+    """-> '' when 128 KB of the start arrived, else the reason"""
+    import http.client
+    conn = http.client.HTTPConnection('127.0.0.1', c['port'], timeout=20)
+    try:
+        conn.request('GET', c['path'], headers={'Range': 'bytes=0-', 'User-Agent': 'Kodi/21.0 (Windows NT 10.0)'})
+        r = conn.getresponse()
+        if r.status not in (200, 206):
+            return 'http_%d' % r.status
+        got = 0
+        while got < 131072:
+            b = r.read(min(65536, 131072 - got))
+            if not b:
+                return 'short_read'
+            got += len(b)
+        return ''
+    finally:
+        conn.close()
+
+
 ADDON = ALT + '/addon/resolve/realdebrid/' + TOKEN + '/' + H(0xa1) + '/0/Bench.Film.2024.1080p.mkv'
 HASH = {'rd': {'hash': H(0xc0de)}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0}
 TROW = {'torrent': {'hash': H(0xbeef), 'idx': 0, 'trackers': []}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0}
@@ -119,6 +188,9 @@ SC = [
     ('k_direct_ok', 'direct', 'a plain address: range_check', {}, lambda c: ALT + '/media/clip.mp4'),
     ('k_direct_slow_first_byte', 'direct', 'first byte after 3 s', {'media': {'firstByteMs': 3000}}, lambda c: ALT + '/media/clip.mp4'),
     ('k_direct_expired', 'direct', 'expired address (404)', {'media': {'status': 404}}, lambda c: ALT + '/media/clip.mp4'),
+    # ---- V10 P0 (baseline v2); the rows above are the rows of baseline v1
+    ('k_tg_file', 'tg', 'Telegram through the stream server, 110 ms a chunk (1 MB)', {}, tg_run()),
+    ('k_tg_slow_first_part', 'tg', 'Telegram through the stream server, chunk 0 after 2.5 s', {'tg': {'firstMs': 2500}}, tg_run()),
 ]
 
 
@@ -149,7 +221,12 @@ for sid, src, what, cfg, run in SC:
             tnperfrec.note('src', src)
             out['resolve'] = int(round((time.time() - c['t0']) * 1000))
             out['why'], out['note'] = c['why'], c['note']
-            rc = router.range_check(url)
+            if src == 'tg':                         # the add-on's own server on 127.0.0.1: range_check skips it by design
+                bad = tg_read(c)
+                rc = ('dead: ' + bad) if bad else 'ok'
+                out['note'] = out['note'] or 'stream server: first 128 KB ' + (bad or 'read')
+            else:
+                rc = router.range_check(url)
             out['note'] = out['note'] or ('range_check: ' + rc)
             if rc.startswith('dead'):
                 out['why'] = out['why'] or 'range_dead_' + ''.join(ch for ch in rc[5:] if ch.isalnum())[:12]
@@ -160,21 +237,29 @@ for sid, src, what, cfg, run in SC:
         except Exception as exc:  # noqa: BLE001
             out['resolve'] = int(round((time.time() - c['t0']) * 1000))
             out['why'] = str(exc) if str(exc).startswith('p2p_') else code(exc)
+        if c.get('close'):
+            try:
+                c['close']()
+            except Exception:  # noqa: BLE001
+                pass
         if not out['ok']:
             tnperfrec.note('gave_up', out['why'])
-        out['calls'] = ctl().get('stats') or {}
+        st = ctl()
+        out['calls'] = st.get('stats') or {}
+        out['orphans'] = len(st.get('left') or [])      # V10 P0: what the press left in the account (the Kodi deletes are not threaded)
         runs.append(out)
     fails = [r for r in runs if not r['ok']]
     reasons = {}
     for r in fails:
         reasons[r['why']] = reasons.get(r['why'], 0) + 1
     worst = lambda k: max([r[k] for r in runs if r[k] is not None] or [None], key=lambda v: v or 0)  # noqa: E731
-    row = {'id': sid, 'app': 'kodi', 'src': src, 'path': 'kodi ' + ('realdebrid.py resolve' if src == 'rd' else 'torengine.py TorrServer' if src == 'torrent' else 'router.range_check'),
+    row = {'id': sid, 'app': 'kodi', 'src': src, 'path': 'kodi ' + ('realdebrid.py resolve' if src == 'rd' else 'torengine.py TorrServer' if src == 'torrent' else 'stream.py App (Telegram side = the mock)' if src == 'tg' else 'router.range_check'),
            'what': what, 'n': len(runs), 'ok': len(runs) - len(fails), 'failRate': len(fails) / float(len(runs)), 'reasons': reasons,
            'resolve': {'median': med([r['resolve'] for r in runs]), 'worst': worst('resolve')},
            'first128k': {'median': med([r['first128k'] for r in runs]), 'worst': worst('first128k')},
            'firstFrame': {'median': None, 'worst': None}, 'frameWhy': '', 'rdCalls': med([r['calls'].get('rd', 0) for r in runs]),
-           'rdDeleted': med([r['calls'].get('rd_deleted', 0) for r in runs]), 'note': next((r['note'] for r in runs if r['note']), '')}
+           'rdDeleted': med([r['calls'].get('rd_deleted', 0) for r in runs]), 'note': next((r['note'] for r in runs if r['note']), ''),
+           'orphans': {'median': med([r['orphans'] for r in runs]), 'worst': max(r['orphans'] for r in runs)}}
     rows.append(row)
     print('%-30s ok %d/%d resolve %s range %s %s' % (sid, row['ok'], row['n'], row['resolve']['median'], row['first128k']['median'], json.dumps(reasons)))
 tnperf.mark('click', 'end', log=quiet)              # closes the last open record

@@ -159,6 +159,8 @@ def main():
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
                      't_sleepsync'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
+        # V10 P0: the link benchmark's mock (orphans count, HLS / own source / archive rows) + the two new timing marks
+        run('t_v10_bench.js (Node)', [node, os.path.join(HERE, 't_v10_bench.js')], quiet=True)
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)
         run('sleep marks sync, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepsync.py')], quiet=True)

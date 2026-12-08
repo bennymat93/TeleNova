@@ -2030,6 +2030,7 @@
     if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
       const v = await Rv.resolve(r, {timeout: 6000}).catch(() => null);
+      perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
       if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
         failRow(r, 'rd_' + v.v); perfFail('rd_' + v.v);
         if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);

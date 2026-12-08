@@ -16,9 +16,21 @@
 //   /ts/*            a TorrServer (MatriX API as web/torrent.js and torengine.py call it): echo, POST torrents
 //                    {action: add|get|drop|rem}, stream?link&index&stat, stream/<name>?link&index&play
 //   /tg/part         a Telegram-like part source: ?offset&limit (512 KB parts, as web/tgplay.js reads them)
+//   /tg/info         the message of that file ({size}), one round trip of tg.partMs (the full-page run)
 //   /media/<file>    plain files with Range requests (the generated clips), slow first byte / status on demand
 //   /frame.html      the page of the optional browser probe (a bare <video> + the repo's web/perf.js)
-//   /_ctl            GET = {cfg, stats}; POST = merge a scenario into cfg and clear the state
+//   /_ctl            GET = {cfg, stats, left}; POST = merge a scenario into cfg and clear the state. left = the torrents
+//                    still in the mock account that the scenario did not own beforehand ([{id, hash}]): the "orphans"
+//                    column is left minus the ids the app says it keeps on purpose
+//   V10 P0:
+//   /hls/live.m3u8   a live HLS list (3 segments in the window, no ENDLIST, slides with the clock) + /hls/<seg>.ts
+//   /mysrc/list.m3u  a viewer's own M3U list; /mysrc/jf/Videos/<id>/stream.mp4?api_key=<key> a Jellyfin-style file
+//                    (401 without the key the scenario set)
+//   /ia/metadata/<id>, /ia/download/<id>/<file>   an Internet-Archive-like item: the metadata hop, then the file
+//   /web/*           the repository's web/ folder as it is (the full-page run: the real app, its service worker);
+//                    start({web: {'tg.js': '<script text>'}}) serves that text in place of one file (the Telegram stand-in)
+//   cfg.media.byHash {<info hash>: {status, firstByteMs}}  one resolved link behaves differently from the others
+//   cfg.rd.dieOnDelete   a download address answers 404 once its torrent was deleted (two_clients_sweep)
 //
 // As a module: const m = await require('./mock.js').start({media: dir});  m.base, m.set(cfg), m.stats(), m.close()
 // As a program: node mock.js --media <dir> [--port 0]     prints  PORT=<n>  and serves until it is killed.
@@ -35,19 +47,26 @@ const DEFAULTS = () => ({
     files: [{path: 'Bench.Film.2024.1080p.mkv', length: 2400 * MB}]},
   tg: {partMs: 110, firstMs: 0, flood: 0},
   media: {firstByteMs: 25, status: 200, file: 'clip.mp4'},
+  hls: {latency: 40, segMs: 60, window: 3, segSec: 2},
+  mysrc: {latency: 80, key: ''},
+  ia: {latency: 180},
   dlBase: '',                    // the public base of download / stream addresses the mock hands out ('' = its own)
   redirBase: '',                 // the base of the add-on's 302 targets ('' = its own)
 });
-const TYPES = {'.mp4': 'video/mp4', '.mkv': 'video/x-matroska', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8'};
+const TYPES = {'.mp4': 'video/mp4', '.mkv': 'video/x-matroska', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.ts': 'video/mp2t',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.m3u8': 'application/vnd.apple.mpegurl'};
 const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms | 0)));
 
 function start(o) {
   o = o || {};
   const mediaDir = o.media || '';
   const webDir = path.join(__dirname, '..', '..', '..', '..', 'web');
-  let cfg = DEFAULTS(), stats = {}, torrents = {}, seq = 0, rate = {at: 0, n: 0};
+  let cfg = DEFAULTS(), stats = {}, torrents = {}, seq = 0, rate = {at: 0, n: 0}, ids = {}, setAt = Date.now();
   const hit = (k) => { stats[k] = (stats[k] || 0) + 1; };
-  const reset = () => { stats = {}; torrents = {}; rate = {at: 0, n: 0}; };
+  const reset = () => { stats = {}; torrents = {}; rate = {at: 0, n: 0}; ids = {}; setAt = Date.now(); };
+  // the torrents the scenario left in the account (one that was there before the press - cfg.rd.owned - is not counted)
+  const left = () => Object.keys(torrents).filter((id) => !torrents[id].owned).map((id) => ({id, hash: torrents[id].hash}));
   const set = (c) => {
     const d = DEFAULTS();
     cfg = d;
@@ -132,6 +151,7 @@ function start(o) {
       if (cfg.rd.mode === 'infringing') return rdErr(res, 403, 'infringing_file', 35);
       const id = 'T' + (++seq) + 'BENCH';
       torrents[id] = {id, hash: h[1].toLowerCase(), at: now, polls: 0, polls2: 0, sel: []};
+      ids[id] = torrents[id].hash;
       return json(res, 201, {id, uri: base + '/rest/1.0/torrents/info/' + id});
     }
     if ((m = /^\/torrents\/info\/([^/]+)$/.exec(p))) {
@@ -232,6 +252,55 @@ function start(o) {
     res.end(buf);
   }
 
+  // ------------------------------------------------------------------ V10 P0: live HLS, a viewer's own source, an archive item
+  const segs = () => { try { return fs.readdirSync(mediaDir).filter((f) => /^seg\d+\.ts$/.test(f)).sort(); } catch (e) { return []; } };
+  async function hls(req, res, p) {
+    hit('hls');
+    if (p === '/live.m3u8') {
+      await wait(cfg.hls.latency);
+      const all = segs(), w = Math.min(cfg.hls.window, all.length);
+      if (!w) { res.writeHead(404); return res.end(); }
+      const first = Math.min(all.length - w, Math.floor((Date.now() - setAt) / (cfg.hls.segSec * 1000)));
+      const b = Buffer.from(['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:' + cfg.hls.segSec, '#EXT-X-MEDIA-SEQUENCE:' + first]
+        .concat(...all.slice(first, first + w).map((f) => ['#EXTINF:' + cfg.hls.segSec.toFixed(3) + ',', f])).join('\n') + '\n');
+      res.writeHead(200, {'Content-Type': TYPES['.m3u8'], 'Content-Length': b.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'});
+      return res.end(b);
+    }
+    if (/^\/seg\d+\.ts$/.test(p)) return sendFile(req, res, path.join(mediaDir, p.slice(1)), cfg.hls.segMs);
+    res.writeHead(404); res.end();
+  }
+  async function mysrc(req, res, p, q) {
+    hit('mysrc');
+    if (p === '/list.m3u') {
+      await wait(cfg.mysrc.latency);
+      const pub = cfg.dlBase || base;
+      const b = Buffer.from('#EXTM3U\n#EXTINF:-1 tvg-id="bench.film" group-title="Movies",Bench Film (2024)\n' + pub + '/media/clip.mp4\n#EXTINF:-1 group-title="Movies",Bench Film MKV\n' + pub + '/media/clip.mkv\n');
+      res.writeHead(200, {'Content-Type': 'audio/x-mpegurl', 'Content-Length': b.length, 'Access-Control-Allow-Origin': '*'});
+      return res.end(b);
+    }
+    if (/^\/jf\/Videos\/[^/]+\/stream\.mp4$/.test(p)) {
+      if (cfg.mysrc.key && q.get('api_key') !== cfg.mysrc.key) { await wait(cfg.media.firstByteMs); res.writeHead(401, {'Access-Control-Allow-Origin': '*'}); return res.end(); }
+      return sendFile(req, res, clip('clip.mp4'), cfg.media.firstByteMs);
+    }
+    res.writeHead(404); res.end();
+  }
+  async function ia(req, res, p) {
+    hit('ia');
+    let m;
+    if ((m = /^\/metadata\/([\w.-]+)$/.exec(p))) {
+      await wait(cfg.ia.latency);
+      let sz = 0;
+      try { sz = fs.statSync(clip('clip.mp4')).size; } catch (e) { sz = 0; }
+      return json(res, 200, {dir: '/1/items/' + m[1], server: 'ia.bench.invalid', metadata: {identifier: m[1], title: 'Bench Film', mediatype: 'movies'}, files: [
+        {name: m[1] + '.thumbs/' + m[1] + '_000001.jpg', format: 'Thumbnail', size: '9000'},
+        {name: m[1] + '.ogv', format: 'Ogg Video', size: String(sz * 2)},
+        {name: m[1] + '_512kb.mp4', format: 'h.264', size: String(sz)},
+        {name: m[1] + '_meta.xml', format: 'Metadata', size: '1200'}]});
+    }
+    if (/^\/download\/[\w.-]+\/.+/.test(p)) { hit('media'); return sendFile(req, res, clip('clip.mp4'), cfg.media.firstByteMs); }
+    res.writeHead(404); res.end();
+  }
+
   const FRAME = '<!doctype html><meta charset="utf-8"><title>bench frame probe</title><script src="/web/perf.js"></script><video id="v" muted playsinline preload="auto" width="640" height="360"></video>' +
     '<script>window.benchPlay=function(url,limit){return new Promise(function(done){var P=TNPerf.make({debug:true,load:function(){return[]},save:function(){}});var v=document.getElementById("v");' +
     'var id=P.begin("link",{src:"direct",url:url});var over=false;function end(out,why){if(over)return;over=true;clearTimeout(tm);var r=P.end(out,why)||P.last();v.removeAttribute("src");v.load();done(r)}' +
@@ -246,16 +315,30 @@ function start(o) {
     const p = decodeURIComponent(u.pathname);
     const run = async () => {
       if (req.method === 'OPTIONS') { res.writeHead(204, {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*'}); return res.end(); }
-      if (p === '/_ctl') { if (req.method === 'POST') { let c = {}; try { c = JSON.parse(await body(req)); } catch (e) { /* defaults */ } set(c); } return json(res, 200, {cfg, stats}); }
+      if (p === '/_ctl') { if (req.method === 'POST') { let c = {}; try { c = JSON.parse(await body(req)); } catch (e) { /* defaults */ } set(c); } return json(res, 200, {cfg, stats, left: left()}); }
       if (p.indexOf('/rest/1.0') === 0) return rd(req, res, p.slice(9), u.searchParams);
       if (p.indexOf('/addon/') === 0) return addon(req, res, p.slice(6));
       if (p.indexOf('/ts/') === 0) return ts(req, res, p.slice(3), u.searchParams);
       if (p === '/tg/part') return tg(req, res, u.searchParams);
+      if (p === '/tg/info') { hit('tg'); await wait(cfg.tg.partMs); let sz = 0; try { sz = fs.statSync(clip()).size; } catch (e) { sz = 0; } return json(res, 200, {size: sz}); }   // "the message": one round trip
       if (p.indexOf('/media/') === 0) {
         hit('media');
-        if (cfg.media.status && cfg.media.status !== 200) { await wait(cfg.media.firstByteMs); res.writeHead(cfg.media.status, {'Access-Control-Allow-Origin': '*'}); return res.end(); }
+        // V10 P0: one resolved link (/media/d/<torrent id>F<n>/...) can be set apart by its info hash, or die with its torrent
+        const tid = (/\/d\/([A-Z0-9]+?)F\d+\//.exec(p) || [])[1] || '', mh = tid && ids[tid] && cfg.media.byHash && cfg.media.byHash[ids[tid]];
+        const mc = mh ? Object.assign({}, cfg.media, mh) : cfg.media;
+        if (tid && cfg.rd.dieOnDelete && ids[tid] && !torrents[tid]) { hit('media_dead'); res.writeHead(404, {'Access-Control-Allow-Origin': '*'}); return res.end(); }
+        if (mc.status && mc.status !== 200) { await wait(mc.firstByteMs); res.writeHead(mc.status, {'Access-Control-Allow-Origin': '*'}); return res.end(); }
         const name = path.basename(p), own = !/\/d\//.test(p) && fs.existsSync(clip(name));   // /media/d/... = a resolved link: the scenario's clip
-        return sendFile(req, res, own ? clip(name) : clip(), cfg.media.firstByteMs);
+        return sendFile(req, res, own ? clip(name) : clip(), mc.firstByteMs);
+      }
+      if (p.indexOf('/hls/') === 0) return hls(req, res, p.slice(4));
+      if (p.indexOf('/mysrc/') === 0) return mysrc(req, res, p.slice(6), u.searchParams);
+      if (p.indexOf('/ia/') === 0) return ia(req, res, p.slice(3));
+      if (p.indexOf('/web/') === 0) {                            // the app itself, for the full-page run (inside web/ only)
+        const rel = p.slice(5) || 'index.html', file = path.join(webDir, rel.endsWith('/') ? rel + 'index.html' : rel), back = path.relative(webDir, file);
+        if (back.indexOf('..') === 0 || path.isAbsolute(back)) { res.writeHead(403); return res.end(); }
+        if (o.web && typeof o.web[rel] === 'string') { const b = Buffer.from(o.web[rel]); res.writeHead(200, {'Content-Type': TYPES['.js'], 'Content-Length': b.length, 'Cache-Control': 'no-store'}); return res.end(b); }
+        return sendFile(req, res, file, 0);
       }
       if (p === '/frame.html') { res.writeHead(200, {'Content-Type': TYPES['.html']}); return res.end(FRAME); }
       if (p === '/web/perf.js') return sendFile(req, res, path.join(webDir, 'perf.js'), 0);
@@ -269,7 +352,7 @@ function start(o) {
   const shut = (s) => new Promise((r) => { if (!s.listening) return r(); s.closeAllConnections && s.closeAllConnections(); s.close(() => r()); });
   return new Promise((ok) => server.listen(o.port || 0, '127.0.0.1', () => {
     base = 'http://127.0.0.1:' + server.address().port;
-    const done = (alt) => ok({port: server.address().port, base, alt, set, stats: () => Object.assign({}, stats), cfg: () => cfg, HASH, close: () => Promise.all([shut(server), shut(server2)])});
+    const done = (alt) => ok({port: server.address().port, base, alt, set, stats: () => Object.assign({}, stats), left, cfg: () => cfg, HASH, close: () => Promise.all([shut(server), shut(server2)])});
     server2.once('error', () => done(''));
     server2.listen(0, '127.0.0.2', () => done('http://127.0.0.2:' + server2.address().port));
   }));

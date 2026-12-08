@@ -1,6 +1,6 @@
 {
- "v": 1,
- "at": "2026-12-07T23:07:03.558Z",
+ "v": 2,
+ "at": "2026-12-08T04:07:03.627Z",
  "runs": 5,
  "node": "v24.16.0",
  "platform": "win32 10.0.26300",
@@ -52,6 +52,19 @@
    "status": 200,
    "file": "clip.mp4"
   },
+  "hls": {
+   "latency": 40,
+   "segMs": 60,
+   "window": 3,
+   "segSec": 2
+  },
+  "mysrc": {
+   "latency": 80,
+   "key": ""
+  },
+  "ia": {
+   "latency": 180
+  },
   "dlBase": "",
   "redirBase": ""
  },
@@ -60,7 +73,13 @@
  "metrics": {
   "resolve": "press -> playable address in hand (or failure known), ms",
   "first128k": "press -> first 128 KB of the media read (tg: part 0, 512 KB, delivered to the service-worker bridge; kodi: router.range_check answered), ms",
-  "firstFrame": "press -> requestVideoFrameCallback of a bare <video> in the headless browser (not player.js), ms"
+  "firstFrame": "press -> requestVideoFrameCallback of a bare <video> in the headless browser (not player.js), ms; rows with app web-page: press -> the first_frame mark of web/player.js in the real app page (node-side resolve time added for RD rows)",
+  "orphans": "torrents left in the mock RD account after the press that are in no ledger of the app (median / worst). kept = left AND in the app ledger (web rdv.js rdv_added: swept 24 h after the last use). web rd.js and Kodi realdebrid.py have no ledger in 9.4.9",
+  "rdCallsPress": "RD calls from the measured press on (rows where something ran before the press)"
+ },
+ "page": {
+  "serviceWorker": true,
+  "pageErrors": 0
  },
  "scenarios": [
   {
@@ -74,22 +93,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 756,
-    "worst": 774
+    "median": 729,
+    "worst": 795
    },
    "first128k": {
-    "median": 792,
-    "worst": 809
+    "median": 762,
+    "worst": 850
    },
    "firstFrame": {
-    "median": 861,
-    "worst": 958
+    "median": 823,
+    "worst": 975
    },
-   "frameOnly": 69,
+   "frameOnly": 83,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_pack_named",
@@ -102,22 +126,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 741,
-    "worst": 760
+    "median": 727,
+    "worst": 786
    },
    "first128k": {
-    "median": 792,
-    "worst": 796
+    "median": 763,
+    "worst": 822
    },
    "firstFrame": {
-    "median": 865,
-    "worst": 881
+    "median": 843,
+    "worst": 902
    },
-   "frameOnly": 69,
+   "frameOnly": 75,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_pack_wrong_episode",
@@ -132,12 +161,12 @@
     "wrong_file": 5
    },
    "resolve": {
-    "median": 741,
-    "worst": 757
+    "median": 697,
+    "worst": 714
    },
    "first128k": {
-    "median": 776,
-    "worst": 808
+    "median": 732,
+    "worst": 746
    },
    "firstFrame": {
     "median": null,
@@ -147,7 +176,12 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "picked S01E05"
+   "note": "picked S01E05",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_uncached",
@@ -177,7 +211,12 @@
    "frameWhy": "",
    "rdCalls": 11,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_zero_seeders",
@@ -207,7 +246,12 @@
    "frameWhy": "",
    "rdCalls": 11,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_dead",
@@ -222,8 +266,8 @@
     "magnet_error": 5
    },
    "resolve": {
-    "median": 5545,
-    "worst": 5548
+    "median": 5537,
+    "worst": 5547
    },
    "first128k": {
     "median": null,
@@ -237,7 +281,12 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_429",
@@ -253,7 +302,7 @@
    },
    "resolve": {
     "median": 74,
-    "worst": 76
+    "worst": 77
    },
    "first128k": {
     "median": null,
@@ -267,7 +316,12 @@
    "frameWhy": "",
    "rdCalls": 1,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_expired_link",
@@ -282,8 +336,8 @@
     "http_404": 5
    },
    "resolve": {
-    "median": 747,
-    "worst": 762
+    "median": 742,
+    "worst": 746
    },
    "first128k": {
     "median": null,
@@ -297,7 +351,12 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rd_hash_slow_first_byte",
@@ -310,22 +369,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 736,
-    "worst": 753
+    "median": 728,
+    "worst": 759
    },
    "first128k": {
-    "median": 3758,
-    "worst": 3760
+    "median": 3742,
+    "worst": 3775
    },
    "firstFrame": {
-    "median": 6804,
-    "worst": 6810
+    "median": 6794,
+    "worst": 6827
    },
-   "frameOnly": 3044,
+   "frameOnly": 3045,
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
   },
   {
    "id": "rdv_cached_new",
@@ -338,22 +402,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 659,
-    "worst": 668
+    "median": 650,
+    "worst": 702
    },
    "first128k": {
-    "median": 696,
-    "worst": 708
+    "median": 683,
+    "worst": 753
    },
    "firstFrame": {
-    "median": 776,
-    "worst": 788
+    "median": 753,
+    "worst": 831
    },
-   "frameOnly": 68,
+   "frameOnly": 74,
    "frameWhy": "",
    "rdCalls": 7,
    "rdDeleted": 0,
-   "note": "ok"
+   "note": "ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1
   },
   {
    "id": "rdv_cached_owned",
@@ -366,22 +435,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 231,
-    "worst": 236
+    "median": 229,
+    "worst": 233
    },
    "first128k": {
-    "median": 266,
-    "worst": 294
+    "median": 260,
+    "worst": 269
    },
    "firstFrame": {
-    "median": 348,
-    "worst": 369
+    "median": 334,
+    "worst": 345
    },
    "frameOnly": 69,
    "frameWhy": "",
    "rdCalls": 3,
    "rdDeleted": 0,
-   "note": "ok"
+   "note": "ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "rdv_cached_repeat",
@@ -395,21 +469,26 @@
    "reasons": {},
    "resolve": {
     "median": 0,
-    "worst": 1
+    "worst": 0
    },
    "first128k": {
-    "median": 39,
-    "worst": 54
+    "median": 36,
+    "worst": 41
    },
    "firstFrame": {
-    "median": 120,
-    "worst": 137
+    "median": 105,
+    "worst": 131
    },
-   "frameOnly": 75,
+   "frameOnly": 66,
    "frameWhy": "",
    "rdCalls": 7,
    "rdDeleted": 0,
-   "note": "ok"
+   "note": "ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1
   },
   {
    "id": "rdv_pack",
@@ -422,22 +501,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 626,
-    "worst": 661
+    "median": 661,
+    "worst": 665
    },
    "first128k": {
-    "median": 660,
-    "worst": 703
+    "median": 694,
+    "worst": 698
    },
    "firstFrame": {
-    "median": 733,
-    "worst": 794
+    "median": 768,
+    "worst": 776
    },
-   "frameOnly": 68,
+   "frameOnly": 71,
    "frameWhy": "",
    "rdCalls": 7,
    "rdDeleted": 0,
-   "note": "ok"
+   "note": "ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1
   },
   {
    "id": "rdv_uncached",
@@ -452,8 +536,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2195,
-    "worst": 2215
+    "median": 2131,
+    "worst": 2200
    },
    "first128k": {
     "median": null,
@@ -467,7 +551,12 @@
    "frameWhy": "",
    "rdCalls": 14,
    "rdDeleted": 1,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "rdv_removed",
@@ -482,8 +571,8 @@
     "rd_removed": 5
    },
    "resolve": {
-    "median": 149,
-    "worst": 152
+    "median": 138,
+    "worst": 139
    },
    "first128k": {
     "median": null,
@@ -497,7 +586,12 @@
    "frameWhy": "",
    "rdCalls": 2,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "rdv_429",
@@ -510,22 +604,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 75,
-    "worst": 75
+    "median": 77,
+    "worst": 77
    },
    "first128k": {
-    "median": 232,
-    "worst": 251
+    "median": 233,
+    "worst": 234
    },
    "firstFrame": {
-    "median": 303,
-    "worst": 326
+    "median": 291,
+    "worst": 294
    },
-   "frameOnly": 67,
+   "frameOnly": 57,
    "frameWhy": "",
    "rdCalls": 1,
    "rdDeleted": 0,
-   "note": "rate+fallback"
+   "note": "rate+fallback",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "rdv_429_placeholder",
@@ -540,7 +639,7 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 74,
+    "median": 61,
     "worst": 76
    },
    "first128k": {
@@ -555,7 +654,12 @@
    "frameWhy": "",
    "rdCalls": 1,
    "rdDeleted": 0,
-   "note": "rate+fallback"
+   "note": "rate+fallback",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_list",
@@ -569,7 +673,7 @@
    "reasons": {},
    "resolve": {
     "median": 157,
-    "worst": 178
+    "worst": 158
    },
    "first128k": {
     "median": null,
@@ -583,7 +687,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "3 rows"
+   "note": "3 rows",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_list_slow",
@@ -596,8 +705,8 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 2508,
-    "worst": 2518
+    "median": 2510,
+    "worst": 2513
    },
    "first128k": {
     "median": null,
@@ -611,7 +720,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "3 rows"
+   "note": "3 rows",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_direct_url",
@@ -624,22 +738,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 158,
-    "worst": 169
+    "median": 156,
+    "worst": 157
    },
    "first128k": {
-    "median": 195,
-    "worst": 220
+    "median": 189,
+    "worst": 190
    },
    "firstFrame": {
-    "median": 271,
-    "worst": 299
+    "median": 248,
+    "worst": 253
    },
-   "frameOnly": 71,
+   "frameOnly": 56,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_resolve_url",
@@ -652,22 +771,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 162,
-    "worst": 166
+    "median": 157,
+    "worst": 158
    },
    "first128k": {
-    "median": 325,
-    "worst": 339
+    "median": 313,
+    "worst": 317
    },
    "firstFrame": {
-    "median": 401,
-    "worst": 410
+    "median": 373,
+    "worst": 377
    },
-   "frameOnly": 71,
+   "frameOnly": 57,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_placeholder",
@@ -682,8 +806,8 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 158,
-    "worst": 169
+    "median": 156,
+    "worst": 159
    },
    "first128k": {
     "median": null,
@@ -697,7 +821,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "stremio_expired",
@@ -713,7 +842,7 @@
    },
    "resolve": {
     "median": 156,
-    "worst": 158
+    "worst": 157
    },
    "first128k": {
     "median": null,
@@ -727,7 +856,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_press",
@@ -741,21 +875,26 @@
    "reasons": {},
    "resolve": {
     "median": 0,
-    "worst": 1
+    "worst": 0
    },
    "first128k": {
-    "median": 951,
-    "worst": 953
+    "median": 933,
+    "worst": 950
    },
    "firstFrame": {
-    "median": 1916,
-    "worst": 1933
+    "median": 1903,
+    "worst": 1912
    },
-   "frameOnly": 968,
+   "frameOnly": 959,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_check_press",
@@ -768,22 +907,27 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 774,
+    "median": 765,
     "worst": 778
    },
    "first128k": {
-    "median": 1722,
-    "worst": 1729
+    "median": 1704,
+    "worst": 1717
    },
    "firstFrame": {
-    "median": 2683,
-    "worst": 2698
+    "median": 2667,
+    "worst": 2694
    },
-   "frameOnly": 958,
+   "frameOnly": 961,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_zero_seeders",
@@ -798,7 +942,7 @@
     "p2p_no_peers": 5
    },
    "resolve": {
-    "median": 774,
+    "median": 765,
     "worst": 778
    },
    "first128k": {
@@ -813,7 +957,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_zero_seeders_press",
@@ -843,7 +992,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_dead",
@@ -858,7 +1012,7 @@
     "p2p_no_metadata": 5
    },
    "resolve": {
-    "median": 10005,
+    "median": 10013,
     "worst": 10015
    },
    "first128k": {
@@ -873,7 +1027,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_pack",
@@ -888,8 +1047,8 @@
     "p2p_pack": 5
    },
    "resolve": {
-    "median": 770,
-    "worst": 779
+    "median": 776,
+    "worst": 778
    },
    "first128k": {
     "median": null,
@@ -903,7 +1062,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "torrent_wrong_episode",
@@ -918,8 +1082,8 @@
     "p2p_file_mismatch": 5
    },
    "resolve": {
-    "median": 774,
-    "worst": 779
+    "median": 765,
+    "worst": 778
    },
    "first128k": {
     "median": null,
@@ -933,7 +1097,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "tg_file",
@@ -946,12 +1115,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 118,
-    "worst": 122
+    "median": 122,
+    "worst": 123
    },
    "first128k": {
-    "median": 249,
-    "worst": 250
+    "median": 251,
+    "worst": 265
    },
    "firstFrame": {
     "median": null,
@@ -961,7 +1130,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "tg_slow_first_part",
@@ -978,8 +1152,8 @@
     "worst": 124
    },
    "first128k": {
-    "median": 2654,
-    "worst": 2664
+    "median": 2641,
+    "worst": 2644
    },
    "firstFrame": {
     "median": null,
@@ -989,7 +1163,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "tg_flood",
@@ -1004,8 +1183,8 @@
     "tg_flood": 5
    },
    "resolve": {
-    "median": 6149,
-    "worst": 6161
+    "median": 6147,
+    "worst": 6149
    },
    "first128k": {
     "median": null,
@@ -1019,7 +1198,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_mp4",
@@ -1036,18 +1220,23 @@
     "worst": 0
    },
    "first128k": {
-    "median": 43,
-    "worst": 55
+    "median": 34,
+    "worst": 35
    },
    "firstFrame": {
-    "median": 121,
-    "worst": 133
+    "median": 106,
+    "worst": 111
    },
-   "frameOnly": 73,
+   "frameOnly": 68,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_mp4_moov_end",
@@ -1064,18 +1253,23 @@
     "worst": 0
    },
    "first128k": {
-    "median": 40,
-    "worst": 45
+    "median": 35,
+    "worst": 36
    },
    "firstFrame": {
-    "median": 167,
-    "worst": 168
+    "median": 139,
+    "worst": 143
    },
-   "frameOnly": 120,
+   "frameOnly": 100,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_mkv",
@@ -1093,17 +1287,22 @@
    },
    "first128k": {
     "median": 36,
-    "worst": 46
+    "worst": 36
    },
    "firstFrame": {
-    "median": 128,
-    "worst": 134
+    "median": 104,
+    "worst": 115
    },
-   "frameOnly": 85,
+   "frameOnly": 65,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mkv"
+   "note": "mkv",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_slow_first_byte",
@@ -1120,18 +1319,23 @@
     "worst": 0
    },
    "first128k": {
-    "median": 3020,
-    "worst": 3027
+    "median": 3016,
+    "worst": 3020
    },
    "firstFrame": {
-    "median": 6068,
-    "worst": 6069
+    "median": 6050,
+    "worst": 6063
    },
-   "frameOnly": 3039,
+   "frameOnly": 3031,
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "mp4"
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_expired",
@@ -1161,7 +1365,12 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
   },
   {
    "id": "direct_429",
@@ -1191,7 +1400,751 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "abort_mid_resolve",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "cached torrent, the viewer leaves 200 ms after the press",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "orphans": 5
+   },
+   "resolve": {
+    "median": 711,
+    "worst": 741
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "left 200 ms after the press",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   },
+   "kept": 0
+  },
+  {
+   "id": "abort_mid_wait",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "not cached, the viewer leaves while it waits (1 s)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1302,
+    "worst": 1315
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 6,
+   "rdDeleted": 0,
+   "note": "left 1000 ms after the press",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "abort_sheet_precheck",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js verify + pre + cleanup",
+   "what": "link sheet with 3 RD rows, closed after 300 ms",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1006,
+    "worst": 1010
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 2,
+   "rdDeleted": 0,
+   "note": "sheet closed after 300 ms",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "pre_resolved_press",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js verify + pre, resolve",
+   "what": "sheet open 2.5 s, then the top row is pressed",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 530,
+    "worst": 558
+   },
+   "first128k": {
+    "median": 564,
+    "worst": 592
+   },
+   "firstFrame": {
+    "median": 633,
+    "worst": 654
+   },
+   "frameOnly": 56,
+   "frameWhy": "",
+   "rdCalls": 11,
+   "rdDeleted": 1,
+   "note": "ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1,
+   "rdCallsPress": 6
+  },
+  {
+   "id": "race_two",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve x2",
+   "what": "candidate 1 answers 404, candidate 2 is fine",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1427,
+    "worst": 1442
+   },
+   "first128k": {
+    "median": 1461,
+    "worst": 1476
+   },
+   "firstFrame": {
+    "median": 1539,
+    "worst": 1566
+   },
+   "frameOnly": 76,
+   "frameWhy": "",
+   "rdCalls": 12,
+   "rdDeleted": 0,
+   "note": "one after the other; candidate 1: http_404",
+   "orphans": {
+    "median": 2,
+    "worst": 2
+   },
+   "kept": 0
+  },
+  {
+   "id": "next_episode",
+   "app": "web",
+   "src": "rd",
+   "path": "web rd.js resolve",
+   "what": "E03 of a pack was played, E04 is pressed",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 685,
+    "worst": 697
+   },
+   "first128k": {
+    "median": 718,
+    "worst": 731
+   },
+   "firstFrame": {
+    "median": 788,
+    "worst": 797
+   },
+   "frameOnly": 66,
+   "frameWhy": "",
+   "rdCalls": 12,
+   "rdDeleted": 0,
+   "note": "mp4",
+   "orphans": {
+    "median": 2,
+    "worst": 2
+   },
+   "kept": 0,
+   "rdCallsPress": 6
+  },
+  {
+   "id": "two_clients_sweep",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve x2 + sweep",
+   "what": "device A keeps a torrent, B plays it, A sweeps",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 185,
+    "worst": 200
+   },
+   "first128k": {
+    "median": 220,
+    "worst": 234
+   },
+   "firstFrame": {
+    "median": 285,
+    "worst": 299
+   },
+   "frameOnly": 60,
+   "frameWhy": "",
+   "rdCalls": 10,
+   "rdDeleted": 0,
+   "note": "ok; A swept 0",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1,
+   "rdCallsPress": 3
+  },
+  {
+   "id": "two_clients_sweep_link_dies",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve x2 + sweep",
+   "what": "the same; a deleted torrent kills its download address",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 203,
+    "worst": 216
+   },
+   "first128k": {
+    "median": 236,
+    "worst": 248
+   },
+   "firstFrame": {
+    "median": 306,
+    "worst": 327
+   },
+   "frameOnly": 65,
+   "frameWhy": "",
+   "rdCalls": 10,
+   "rdDeleted": 0,
+   "note": "ok; A swept 0",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1,
+   "rdCallsPress": 3
+  },
+  {
+   "id": "two_clients_rate",
+   "app": "web",
+   "src": "rd",
+   "path": "web rdv.js resolve x60",
+   "what": "2 devices x 30 cold presses back to back (250 / minute account)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 11923,
+    "worst": 12075
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 240,
+   "rdDeleted": 0,
+   "note": "60 presses, 0 x 429, 22 without an RD address",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 40
+  },
+  {
+   "id": "hls_live",
+   "app": "web",
+   "src": "hls",
+   "path": "fetch list + range read",
+   "what": "live HLS: list, then the first piece",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 50,
+    "worst": 51
+   },
+   "first128k": {
+    "median": 138,
+    "worst": 139
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "list + first piece",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "mysrc_direct",
+   "app": "web",
+   "src": "mysrc",
+   "path": "fetch + web mysources.js parseM3u",
+   "what": "own M3U list, then its entry",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 95,
+    "worst": 96
+   },
+   "first128k": {
+    "median": 131,
+    "worst": 144
+   },
+   "firstFrame": {
+    "median": 225,
+    "worst": 253
+   },
+   "frameOnly": 86,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "2 entries, movie",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "mysrc_direct_key",
+   "app": "web",
+   "src": "mysrc",
+   "path": "range read",
+   "what": "media-server file, key in the address",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": 38,
+    "worst": 40
+   },
+   "firstFrame": {
+    "median": 139,
+    "worst": 152
+   },
+   "frameOnly": 91,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "mysrc_direct_key_missing",
+   "app": "web",
+   "src": "mysrc",
+   "path": "range read",
+   "what": "media-server file, no key (401)",
+   "n": 5,
+   "ok": 0,
+   "failRate": 1,
+   "reasons": {
+    "http_401": 5
+   },
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "ia_meta",
+   "app": "web",
+   "src": "ia",
+   "path": "fetch + iaBest copy + range read",
+   "what": "archive item: metadata, then the file",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 189,
+    "worst": 190
+   },
+   "first128k": {
+    "median": 224,
+    "worst": 239
+   },
+   "firstFrame": {
+    "median": 319,
+    "worst": 373
+   },
+   "frameOnly": 90,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "bench_film_512kb.mp4",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0
+  },
+  {
+   "id": "direct_mp4_page",
+   "app": "web-page",
+   "src": "direct",
+   "path": "full page: web/player.js",
+   "what": "MP4 through player.js",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": 111,
+    "worst": 124
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 2,
+    "engine_pick": 6,
+    "src_set": 6,
+    "metadata": 80,
+    "subs_start": 80,
+    "playing": 89,
+    "first_frame": 111
+   }
+  },
+  {
+   "id": "direct_mkv_page",
+   "app": "web-page",
+   "src": "direct",
+   "path": "full page: web/player.js",
+   "what": "MKV (H.264 + AAC) through player.js",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 0
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": 113,
+    "worst": 170
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 3,
+    "engine_pick": 8,
+    "src_set": 8,
+    "metadata": 82,
+    "subs_start": 82,
+    "playing": 143,
+    "first_frame": 113
+   }
+  },
+  {
+   "id": "rd_kept_page",
+   "app": "web-page",
+   "src": "rd",
+   "path": "web rdv.js resolve + full page: web/player.js",
+   "what": "RD row pressed a second time (kept link) through player.js",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 0,
+    "worst": 1
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": 107,
+    "worst": 121
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 7,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 2,
+    "engine_pick": 7,
+    "src_set": 7,
+    "metadata": 77,
+    "subs_start": 78,
+    "playing": 95,
+    "first_frame": 107
+   }
+  },
+  {
+   "id": "rd_cold_page",
+   "app": "web-page",
+   "src": "rd",
+   "path": "web rdv.js resolve + full page: web/player.js",
+   "what": "RD cached, cold press, through player.js",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 665,
+    "worst": 667
+   },
+   "first128k": {
+    "median": null,
+    "worst": null
+   },
+   "firstFrame": {
+    "median": 773,
+    "worst": 803
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 7,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 1,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 4,
+    "engine_pick": 10,
+    "src_set": 10,
+    "metadata": 76,
+    "subs_start": 76,
+    "first_frame": 108
+   }
+  },
+  {
+   "id": "tg_file_page",
+   "app": "web-page",
+   "src": "tg",
+   "path": "full page: web/player.js + tgplay.js + sw.js",
+   "what": "Telegram: tgplay.js + service-worker bridge + player.js, 110 ms a part",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 141,
+    "worst": 141
+   },
+   "first128k": {
+    "median": 266,
+    "worst": 269
+   },
+   "firstFrame": {
+    "median": 298,
+    "worst": 298
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 1,
+    "tg_source": 141,
+    "engine_pick": 141,
+    "src_set": 141,
+    "tg_part0": 266,
+    "sniff": 271,
+    "metadata": 278,
+    "subs_start": 279,
+    "first_frame": 298,
+    "playing": 294
+   }
+  },
+  {
+   "id": "tg_slow_first_part_page",
+   "app": "web-page",
+   "src": "tg",
+   "path": "full page: web/player.js + tgplay.js + sw.js",
+   "what": "Telegram through the page, part 0 after 2.5 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 125,
+    "worst": 142
+   },
+   "first128k": {
+    "median": 2642,
+    "worst": 2657
+   },
+   "firstFrame": {
+    "median": 2683,
+    "worst": 2694
+   },
+   "frameOnly": null,
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "engine: src",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   },
+   "kept": 0,
+   "stages": {
+    "click": 0,
+    "module": 0,
+    "open": 1,
+    "tg_source": 125,
+    "engine_pick": 125,
+    "src_set": 126,
+    "tg_part0": 2642,
+    "sniff": 2646,
+    "metadata": 2655,
+    "subs_start": 2655,
+    "playing": 2672,
+    "first_frame": 2683
+   }
   },
   {
    "id": "k_rd_hash_cached",
@@ -1204,12 +2157,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 603,
-    "worst": 606
+    "median": 572,
+    "worst": 576
    },
    "first128k": {
-    "median": 635,
-    "worst": 669
+    "median": 618,
+    "worst": 622
    },
    "firstFrame": {
     "median": null,
@@ -1218,7 +2171,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_hash_repeat",
@@ -1231,12 +2188,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 2,
-    "worst": 4
+    "median": 1,
+    "worst": 2
    },
    "first128k": {
-    "median": 47,
-    "worst": 64
+    "median": 45,
+    "worst": 48
    },
    "firstFrame": {
     "median": null,
@@ -1245,7 +2202,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_hash_pack_episode",
@@ -1258,12 +2219,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 620,
-    "worst": 634
+    "median": 566,
+    "worst": 574
    },
    "first128k": {
-    "median": 666,
-    "worst": 684
+    "median": 614,
+    "worst": 620
    },
    "firstFrame": {
     "median": null,
@@ -1272,7 +2233,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_hash_pack_wrong_episode",
@@ -1287,12 +2252,12 @@
     "wrong_file": 5
    },
    "resolve": {
-    "median": 600,
-    "worst": 621
+    "median": 556,
+    "worst": 574
    },
    "first128k": {
-    "median": 662,
-    "worst": 668
+    "median": 593,
+    "worst": 605
    },
    "firstFrame": {
     "median": null,
@@ -1301,7 +2266,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "picked Bench.Show.S01E05.1080p.mkv"
+   "note": "picked Bench.Show.S01E05.1080p.mkv",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_hash_uncached",
@@ -1316,8 +2285,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2272,
-    "worst": 2274
+    "median": 2214,
+    "worst": 2220
    },
    "first128k": {
     "median": null,
@@ -1330,7 +2299,11 @@
    "frameWhy": "",
    "rdCalls": 11,
    "rdDeleted": 1,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_hash_zero_seeders",
@@ -1345,8 +2318,8 @@
     "rd_notcached": 5
    },
    "resolve": {
-    "median": 2240,
-    "worst": 2281
+    "median": 2202,
+    "worst": 2216
    },
    "first128k": {
     "median": null,
@@ -1359,7 +2332,11 @@
    "frameWhy": "",
    "rdCalls": 11,
    "rdDeleted": 1,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_hash_dead",
@@ -1374,8 +2351,8 @@
     "no_video": 5
    },
    "resolve": {
-    "median": 4197,
-    "worst": 4211
+    "median": 4159,
+    "worst": 4697
    },
    "first128k": {
     "median": null,
@@ -1388,7 +2365,11 @@
    "frameWhy": "",
    "rdCalls": 12,
    "rdDeleted": 1,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_hash_429",
@@ -1403,8 +2384,8 @@
     "rd_too_many_requests": 5
    },
    "resolve": {
-    "median": 83,
-    "worst": 90
+    "median": 78,
+    "worst": 79
    },
    "first128k": {
     "median": null,
@@ -1417,7 +2398,11 @@
    "frameWhy": "",
    "rdCalls": 1,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_hash_expired_link",
@@ -1432,8 +2417,8 @@
     "range_dead_HTTP404": 5
    },
    "resolve": {
-    "median": 591,
-    "worst": 608
+    "median": 568,
+    "worst": 590
    },
    "first128k": {
     "median": null,
@@ -1446,7 +2431,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "range_check: dead: HTTP 404"
+   "note": "range_check: dead: HTTP 404",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_hash_slow_first_byte",
@@ -1459,12 +2448,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 619,
-    "worst": 621
+    "median": 574,
+    "worst": 604
    },
    "first128k": {
-    "median": 2642,
-    "worst": 2646
+    "median": 2589,
+    "worst": 2623
    },
    "firstFrame": {
     "median": null,
@@ -1473,7 +2462,11 @@
    "frameWhy": "",
    "rdCalls": 6,
    "rdDeleted": 0,
-   "note": "range_check: slow"
+   "note": "range_check: slow",
+   "orphans": {
+    "median": 1,
+    "worst": 1
+   }
   },
   {
    "id": "k_rd_addon_url",
@@ -1486,12 +2479,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 167,
-    "worst": 171
+    "median": 168,
+    "worst": 170
    },
    "first128k": {
     "median": 213,
-    "worst": 217
+    "worst": 216
    },
    "firstFrame": {
     "median": null,
@@ -1500,7 +2493,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_addon_placeholder",
@@ -1515,8 +2512,8 @@
     "placeholder": 5
    },
    "resolve": {
-    "median": 141,
-    "worst": 143
+    "median": 139,
+    "worst": 141
    },
    "first128k": {
     "median": null,
@@ -1529,7 +2526,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_rd_addon_expired",
@@ -1544,8 +2545,8 @@
     "link_refused_404": 5
    },
    "resolve": {
-    "median": 142,
-    "worst": 147
+    "median": 136,
+    "worst": 150
    },
    "first128k": {
     "median": null,
@@ -1558,7 +2559,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_torrent_check_open",
@@ -1571,12 +2576,12 @@
    "failRate": 0,
    "reasons": {},
    "resolve": {
-    "median": 764,
-    "worst": 766
+    "median": 762,
+    "worst": 775
    },
    "first128k": {
-    "median": 1700,
-    "worst": 1711
+    "median": 1705,
+    "worst": 1721
    },
    "firstFrame": {
     "median": null,
@@ -1585,7 +2590,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_torrent_zero_seeders",
@@ -1600,8 +2609,8 @@
     "p2p_no_peers": 5
    },
    "resolve": {
-    "median": 766,
-    "worst": 786
+    "median": 773,
+    "worst": 791
    },
    "first128k": {
     "median": null,
@@ -1614,7 +2623,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_torrent_dead",
@@ -1629,8 +2642,8 @@
     "p2p_no_metadata": 5
    },
    "resolve": {
-    "median": 10039,
-    "worst": 10055
+    "median": 10055,
+    "worst": 10060
    },
    "first128k": {
     "median": null,
@@ -1643,7 +2656,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_torrent_pack",
@@ -1658,8 +2675,8 @@
     "p2p_pack": 5
    },
    "resolve": {
-    "median": 775,
-    "worst": 779
+    "median": 764,
+    "worst": 765
    },
    "first128k": {
     "median": null,
@@ -1672,7 +2689,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": ""
+   "note": "",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_direct_ok",
@@ -1689,8 +2710,8 @@
     "worst": 1
    },
    "first128k": {
-    "median": 41,
-    "worst": 59
+    "median": 42,
+    "worst": 43
    },
    "firstFrame": {
     "median": null,
@@ -1699,7 +2720,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "range_check: ok"
+   "note": "range_check: ok",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_direct_slow_first_byte",
@@ -1713,11 +2738,11 @@
    "reasons": {},
    "resolve": {
     "median": 1,
-    "worst": 2
+    "worst": 1
    },
    "first128k": {
-    "median": 2013,
-    "worst": 2024
+    "median": 2007,
+    "worst": 2020
    },
    "firstFrame": {
     "median": null,
@@ -1726,7 +2751,11 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "range_check: slow"
+   "note": "range_check: slow",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   },
   {
    "id": "k_direct_expired",
@@ -1755,35 +2784,97 @@
    "frameWhy": "",
    "rdCalls": 0,
    "rdDeleted": 0,
-   "note": "range_check: dead: HTTP 404"
+   "note": "range_check: dead: HTTP 404",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
+  },
+  {
+   "id": "k_tg_file",
+   "app": "kodi",
+   "src": "tg",
+   "path": "kodi stream.py App (Telegram side = the mock)",
+   "what": "Telegram through the stream server, 110 ms a chunk (1 MB)",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1,
+    "worst": 1
+   },
+   "first128k": {
+    "median": 267,
+    "worst": 292
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "stream server: first 128 KB read",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
+  },
+  {
+   "id": "k_tg_slow_first_part",
+   "app": "kodi",
+   "src": "tg",
+   "path": "kodi stream.py App (Telegram side = the mock)",
+   "what": "Telegram through the stream server, chunk 0 after 2.5 s",
+   "n": 5,
+   "ok": 5,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "median": 1,
+    "worst": 1
+   },
+   "first128k": {
+    "median": 2657,
+    "worst": 2679
+   },
+   "firstFrame": {
+    "median": null,
+    "worst": null
+   },
+   "frameWhy": "",
+   "rdCalls": 0,
+   "rdDeleted": 0,
+   "note": "stream server: first 128 KB read",
+   "orphans": {
+    "median": 0,
+    "worst": 0
+   }
   }
  ],
  "webAggregate": {
   "rd": {
-   "n": 85,
-   "ok": 40,
-   "failed": 45,
+   "n": 65,
+   "ok": 45,
+   "failed": 20,
    "closed": 0,
-   "failRate": 0.529,
+   "failRate": 0.308,
    "reasons": {
-    "wrong_file": 5,
-    "no_answer_in_12s": 10,
-    "magnet_error": 5,
-    "too_many_requests": 5,
-    "http_404": 5,
     "rd_notcached": 5,
     "rd_removed": 5,
-    "placeholder": 5
+    "placeholder": 5,
+    "orphans": 5
    },
    "resolve": {
-    "n": 55,
-    "median": 665,
-    "worst": 775
+    "n": 35,
+    "median": 824,
+    "worst": 3060
    },
    "firstFrame": {
-    "n": 40,
-    "median": 779,
-    "worst": 6811
+    "n": 30,
+    "median": 1483,
+    "worst": 3415
    },
    "seek": {
     "n": 0,
@@ -1807,13 +2898,13 @@
    },
    "resolve": {
     "n": 20,
-    "median": 159,
-    "worst": 170
+    "median": 156,
+    "worst": 159
    },
    "firstFrame": {
     "n": 10,
-    "median": 343,
-    "worst": 410
+    "median": 565,
+    "worst": 637
    },
    "seek": {
     "n": 0,
@@ -1840,13 +2931,13 @@
    },
    "resolve": {
     "n": 15,
-    "median": 1,
+    "median": 0,
     "worst": 778
    },
    "firstFrame": {
     "n": 10,
-    "median": 2300,
-    "worst": 2698
+    "median": 2542,
+    "worst": 2952
    },
    "seek": {
     "n": 0,
@@ -1888,24 +2979,52 @@
    "stallsPerHour": null
   },
   "direct": {
-   "n": 30,
-   "ok": 20,
-   "failed": 10,
+   "n": 50,
+   "ok": 35,
+   "failed": 15,
    "closed": 0,
-   "failRate": 0.333,
+   "failRate": 0.3,
    "reasons": {
     "http_404": 5,
-    "http_429": 5
+    "http_429": 5,
+    "http_401": 5
    },
    "resolve": {
-    "n": 30,
+    "n": 50,
     "median": 0,
-    "worst": 0
+    "worst": 191
    },
    "firstFrame": {
-    "n": 20,
-    "median": 141,
-    "worst": 6069
+    "n": 35,
+    "median": 403,
+    "worst": 6316
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "hls": {
+   "n": 5,
+   "ok": 5,
+   "failed": 0,
+   "closed": 0,
+   "failRate": 0,
+   "reasons": {},
+   "resolve": {
+    "n": 5,
+    "median": 50,
+    "worst": 52
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
    },
    "seek": {
     "n": 0,
@@ -1936,8 +3055,8 @@
    },
    "resolve": {
     "n": 35,
-    "median": 598,
-    "worst": 634
+    "median": 547,
+    "worst": 604
    },
    "firstFrame": {
     "n": 0,
@@ -1967,8 +3086,8 @@
    },
    "resolve": {
     "n": 5,
-    "median": 763,
-    "worst": 766
+    "median": 762,
+    "worst": 776
    },
    "firstFrame": {
     "n": 0,
@@ -1986,10 +3105,10 @@
    "stallsPerHour": null
   },
   "direct": {
-   "n": 15,
+   "n": 25,
    "ok": 0,
    "failed": 5,
-   "closed": 10,
+   "closed": 20,
    "failRate": 1,
    "reasons": {
     "range_dead_HTTP404": 5
@@ -1998,6 +3117,33 @@
     "n": 15,
     "median": 1,
     "worst": 2
+   },
+   "firstFrame": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "seek": {
+    "n": 0,
+    "median": null,
+    "worst": null
+   },
+   "playMs": 0,
+   "stalls": 0,
+   "stallMs": 0,
+   "stallsPerHour": null
+  },
+  "tg": {
+   "n": 10,
+   "ok": 0,
+   "failed": 0,
+   "closed": 10,
+   "failRate": null,
+   "reasons": {},
+   "resolve": {
+    "n": 10,
+    "median": 1,
+    "worst": 1
    },
    "firstFrame": {
     "n": 0,

@@ -78,6 +78,13 @@ simulated. The only metric measured for both is "first 128 KB of data": Telegram
 RD cold press 696-792, torrent 951-1722. Step P0 adds the Telegram first-frame rows (section 7).
 Not in the bench at all: live TV / HLS, My sources, Internet Archive, embeds (added in P0 as no-regression rows).
 
+**P0 result (2026-12-08, baseline v2, simulated, median / worst ms).** First frame from the same page (real app page +
+`player.js`): Telegram `tg_file_page` **298 / 298**, RD kept link `rd_kept_page` **107 / 121**, RD cold press
+`rd_cold_page` 773 / 803. Kodi Telegram `k_tg_file` first 128 KB 267 / 292. New rows: `hls_live` 50 / 138 (first
+piece, **no frame**: hls.js is not in the repository), `mysrc_direct` frame 225, `ia_meta` frame 319. Still not
+demonstrated: HLS first frame, MKV engine cost, embeds, any Kodi first frame. Orphans per press: web `rd.js` 1, Kodi 1
+on a played press, `rdv.js` 0 (it already keeps a ledger and sweeps after 24 h). Detail: `PROGRESS.md`, step P0.
+
 ### 1.4 Web vs Kodi gap (phase0/03 section 4)
 - **Structural cause:** Kodi lists are drawn by the third-party `skin.fentastic`, changed by 880 lines of regex patches
   (`skinpatch.py`). BN owns only the player OSD include, 3 small dialogs and badges. The add-on has no window of its own.

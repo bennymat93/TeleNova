@@ -162,3 +162,42 @@ Never run `src/qa/qa_all.ps1`, `qa_fast.ps1` or `t_quiet_live.py`.
 - Not verified: any TV box (frame rate, memory), right-to-left rail order, the real TeleNova play routes from a
   window (would play the owner's content), Kodi's own bookmark resume, other skins, Rubik glyphs in Kodi, 16:9
   captures (the Kodi window here is 1879x1992).
+
+## Step P0 - measurement finished, baseline v2 (2026-12-08) - DONE
+- State: `src/qa/v10/bench/baseline.json` / `baseline.md` are now **v2**: 81 rows (59 of v1 + 22 new), N=5, every
+  number SIMULATED (local mock, Edge 158 headless on this PC). Run: `node src/qa/v10/bench/bench.js --runs 5 --pw
+  %TEMP%\bn-v10-pw --baseline` (14 m 46 s). Compare two runs: `node src/qa/v10/bench/compare.js before.json after.json`.
+- Gate: (1) v2 equals v1 on all 59 shared rows (`compare.js`, band 15 % or 30 ms: same 59, slower 0, different 0);
+  (2) Telegram and RD have a first frame from the same page (the real app page + `player.js`, median / worst ms):
+  **Telegram `tg_file_page` 298 / 298** (message 141, part 0 at 266), **RD kept link `rd_kept_page` 107 / 121**,
+  RD cold press `rd_cold_page` 773 / 803, plain MP4 111 / 124, MKV 113 / 170. Kodi `k_tg_file`: first 128 KB 267 / 292.
+- New no-regression rows: `hls_live` list 50, first piece 138; `mysrc_direct` 95 / 131, frame 225; `mysrc_direct_key`
+  frame 139; `ia_meta` 189 / 224, frame 319; `pre_resolved_press` resolve 530 / 558 (6 RD calls at the press);
+  `next_episode` 685 / 697; `race_two` 1427 / 1442 (one after the other today).
+- Orphans column (torrents left in the mock account that are in no ledger of the app): web `rd.js` info-hash rows
+  leave **1 per press** (played, expired, dead, 12 s no-answer, `abort_mid_resolve`), `race_two` 2, `next_episode` 2
+  (a second torrent for the same pack); Kodi leaves 1 on a played or expired press, 0 on uncached / dead; the `rdv.js`
+  path leaves 0 (+1 kept in its ledger). `two_clients_rate` (2 x 30 presses): 240 calls, 0 x 429, but 22 of 60
+  presses got no RD address (the app's own limiter fell back to the add-on address).
+- Where the plan was wrong about the code: `web/rdv.js` already has a ledger (`rdv_added`), `sweep()` (24 h),
+  `cleanup()`, `warm()`, `keepFresh()` and the sheet calls them (`sources.js` rdvKick) - "no ledger" is true only for
+  `web/rd.js` and Kodi `realdebrid.py`; `TN` is frozen, so the Telegram stand-in replaces `web/tg.js` (served by the
+  mock), not `TN.tg`; `app.js` registers no service worker on http, the bench page registers it as `tgplay.js` does;
+  a media-server key goes into the address (`api_key=`), not a header; `iaBest` is not exported (the row uses a copy).
+- Decisions: the page rows open `player.js` with `probe: null, pre: null` and one unmeasured start first (steady
+  state, modules loaded) - simplest setup that is the same for Telegram and RD; RD page rows = Node-side resolve time
+  + the page's press-to-frame (the RD provider is not driven inside the page); `two_clients_rate` raised from 20 to
+  30 presses a device, because 20 stay under 250 calls and prove nothing.
+- Product code touched (marks only, no behaviour): `web/sources.js` marks stage `rd` after `TNRdv.resolve` for an
+  [RD+] row; nova `service.py` `onAVStarted` marks `av_started` (tnperf: once per press, silent without a press).
+- Tests: new `src/qa/web/t_v10_bench.js` (26 checks, wired into `run_web_tests.py`): WEB TESTS OK; `t_tnperf.py`,
+  `t_tnperfrec.py` OK; `undef.py src` clean; Python 3.8 syntax OK.
+- NOT built / NOT verified: HLS first frame (hls.js is a pinned CDN file, not in the repository; the bench is
+  offline) - `hls_live` stops at the first piece; MKV engine cost (Edge plays the H.264 + AAC MKV by itself, the
+  compat engine never started); an embed row; a Kodi first frame (no player in the harness) and the nova
+  `av_started` mark inside a running Kodi; `two_clients_sweep*` cannot show a broken link today (the sweep deletes
+  only after 24 h: "A swept 0") - it is the frame for P2; every real number (owner, `live.js`).
+- Next step must know: an orphan gate exists per scenario (`gate: 'orphans'` in `bench.js`; `abort_mid_resolve` fails
+  on it today by design); `kept` = ids in `store.rdv_added` of the harness - a new journal key must be added to
+  `ledger()` in `bench.js`; `pre_resolved_press` needs no edit when pre-resolve lands (it only opens the sheet the
+  way `sources.js` does - new sheet work must be mirrored in `sheetOpen()`).

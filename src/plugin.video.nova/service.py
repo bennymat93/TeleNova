@@ -1118,6 +1118,11 @@ class Player(xbmc.Player):
             return ''
 
     def onAVStarted(self):
+        try:        # V10 P0: the picture is up = the last stage of a press that began in a nova list (tnperf: once per
+            from resources.lib import tnperf            # press, nothing without a press in the last minutes)
+            tnperf.mark('av_started', 'nova')
+        except Exception:
+            pass
         # 3.3: the "one more try" channel belongs to the playback it was set for - anything else that plays
         # clears it, so a later unrelated playback error never re-opens an old channel
         try:
