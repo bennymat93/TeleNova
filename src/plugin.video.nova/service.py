@@ -1860,6 +1860,18 @@ def main():
     if not lite():
         later(1200, streams_job)
 
+    def srccheck_job():             # 9.5: My sources - the oldest check is made again quietly, one source an hour
+        while wait_idle():
+            try:
+                from resources.lib import mysources
+                mysources.quiet_check()
+            except Exception as e:
+                log('source check: %s' % e, xbmc.LOGWARNING)
+            if monitor().waitForAbort(3600):
+                return
+    if not lite():
+        later(1800, srccheck_job)
+
     def gdrive_job():
         # Google Drive (when signed in): sync favourites/history/IPTV between devices, weekly backup to Drive
         try:

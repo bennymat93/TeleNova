@@ -40,7 +40,7 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  // 7.2 (4יב): torrent rows (pure core) and the engine adapters of this device
                  'torrent.js', 'p2p.js',
                  // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources
-                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js',
+                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js', 'srcstat.js', 'srcscan.js',
                  // 9.4.9: Device check and the local fault log (both on demand; cached so they open offline too)
                  'devcheck.js', 'faultlog.js'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its

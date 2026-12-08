@@ -4,11 +4,10 @@ totals as web/mysources.js (shared vectors in src/qa/web/mysources/). The pure c
 src/qa/t_mysources.py runs it standalone; the screens (route()) import xbmc lazily.
 
 Boundaries: nothing bundled or suggested, no indexers; a low score never blocks adding; tokens / Xtream passwords
-live only in mysources_tokens.json (never synced, never logged, never inside a list row). Kodi has no CORS, so
-'unknown' here means only an opaque/odd answer; a timeout is 'broken'. Python 3.8.
+live only in mysources_tokens.json (never synced, never logged, never inside a list row). Every number about a source
+comes from srcstat.py (the counting model) and srcscan.py (the check). Python 3.8.
 """
 import json
-import math
 import re
 import threading
 import time
@@ -19,9 +18,11 @@ except ImportError:                     # pragma: no cover
     unquote = urljoin = urlparse = None
 
 try:
-    from . import m3ulib                # the playlist / guide reader shared with iptv.py
+    from . import m3ulib, srcscan, srcstat     # m3ulib: the playlist / guide reader shared with iptv.py
 except ImportError:                     # t_mysources.py loads this file alone
     import m3ulib
+    import srcscan
+    import srcstat
 
 TYPES = ('stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
          'list', 'jellyfin', 'emby', 'plex')
@@ -31,8 +32,7 @@ FACADE = {'stremio': 'stremio_servers', 'm3u': 'iptv.json', 'xtream': 'iptv.json
           'radio': 'radio.json'}
 LOGICAL = {'stremio': 'stremio', 'm3u': 'iptv', 'xtream': 'iptv', 'xmltv': 'epg', 'tg': 'tg', 'radio': 'radio'}
 NEEDS_TOKEN = {'jellyfin': 'token', 'emby': 'token', 'plex': 'token', 'xtream': 'userpass'}
-LIM = {'sample': 100, 'conc': 6, 'item_s': 6.0, 'budget_s': 90.0, 'rows': 3000, 'dir_links': 300, 'dir_depth': 2,
-       'catalogs': 3, 'metas': 10, 'streams_per_title': 3}
+LIM = {'item_s': 6.0, 'rows': 3000, 'dir_links': 300, 'dir_depth': 2}
 FILE, TOKENS_FILE = 'mysources.json', 'mysources_tokens.json'
 LOCAL_FILE, STASH_FILE = 'mysources_local.json', 'mysources_stash.json'   # this device only (not in autosync.FILES)
 MEDIA_RX = re.compile(r'\.(mp4|mkv|avi|mov|m4v|webm|ts|m2ts|mpg|mpeg|wmv|flv|m3u8|mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)', re.I)
@@ -42,21 +42,6 @@ SECRET_KEYS = re.compile(r'^(username|user|password|pass|pwd|token|api_key|apike
 
 def _s(v):
     return '' if v is None else str(v)
-
-
-def _clamp01(x):
-    try:
-        x = float(x)
-    except (TypeError, ValueError):
-        return 0.0
-    if x != x or x < 0:
-        return 0.0
-    return 1.0 if x > 1 else x
-
-
-def js_round(x):
-    """Math.round of JS (half up), so web and Kodi give the same score"""
-    return int(math.floor(x + 0.5))
 
 
 def host_of(u):
@@ -324,11 +309,42 @@ def parse_dir(html, base):
     return items, subdirs
 
 
+def _when(text):
+    """an RFC 822 or ISO date -> seconds (0 = not readable)"""
+    import calendar
+    from email.utils import mktime_tz, parsedate_tz
+    m = re.match(r'\s*(\d{4})-(\d\d)-(\d\d)', _s(text))
+    try:
+        return calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) if m else mktime_tz(parsedate_tz(text))
+    except (TypeError, ValueError):
+        return 0
+
+
+def parse_xmltv(xml):
+    """{channel id: end of its last programme (seconds, 0 = none)}"""
+    import calendar
+    x = _s(xml)
+    out = dict((m, 0) for m in re.findall(r'<channel\s[^>]*id=["\']([^"\']+)["\']', x, re.I))
+    for m in re.finditer(r'<programme\s[^>]*>', x, re.I):
+        st = re.search(r'stop=["\'](\d{12})(?:\d\d)?\s*([+-]\d{4})?', m.group(0), re.I)
+        ch = re.search(r'channel=["\']([^"\']+)["\']', m.group(0), re.I)
+        if st and ch and ch.group(1) in out:
+            d, z = st.group(1), int(st.group(2) or 0)
+            try:
+                t = calendar.timegm((int(d[:4]), int(d[4:6]), int(d[6:8]), int(d[8:10]), int(d[10:12]), 0))
+            except ValueError:
+                continue
+            out[ch.group(1)] = max(out[ch.group(1)], t - (1 if z > 0 else -1) * (abs(z) // 100 * 3600 + abs(z) % 100 * 60))
+    return out
+
+
 def parse_rss(xml):
     out, newest = [], 0
     for m in re.finditer(r'<(item|entry)[\s>].*?</\1>', _s(xml), re.I | re.S):
         it = m.group(0)
         tm = re.search(r'<title[^>]*>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>', it, re.I | re.S)
+        dm = re.search(r'<(?:pubDate|published|updated)>([^<]+)<', it, re.I)
+        newest = max(newest, _when(dm.group(1)) if dm else 0)
         enc = re.search(r'<enclosure[^>]+url=["\']([^"\']+)["\'][^>]*>', it, re.I)
         if not enc:
             continue
@@ -353,181 +369,9 @@ def parse_items(typ, text, base=''):
     return []
 
 
-# ---------------------------------------------------------------- sampling, verdicts, score
-def sample(items, n=None):
-    n = n or LIM['sample']
-    items = list(items or [])
-    if len(items) <= n:
-        return items
-    groups = {}
-    order = []
-    for it in items:
-        g = _s(it.get('group') or it.get('kind'))
-        if g not in groups:
-            groups[g] = []
-            order.append(g)
-        groups[g].append(it)
-    per = int(math.ceil(float(n) / len(groups)))
-    lists = []
-    for g in order:
-        l = groups[g]
-        step = max(1, len(l) // per)
-        lists.append([x for i, x in enumerate(l) if i % step == 0])
-    out, i = [], 0
-    while len(out) < n:
-        anyone = False
-        for l in lists:
-            if i < len(l):
-                out.append(l[i])
-                anyone = True
-                if len(out) >= n:
-                    break
-        if not anyone:
-            break
-        i += 1
-    return out
-
-
-def verdict_of(r):
-    if not r:
-        return 'unknown'
-    if r.get('timeout'):
-        return 'broken'
-    if r.get('opaque'):
-        return 'unknown'
-    if r.get('error'):
-        return 'broken' if r.get('dns') else 'unknown'
-    if r.get('placeholder'):
-        return 'broken'
-    s = int(r.get('status') or 0)
-    if s in (200, 206):
-        return 'valid'
-    if 400 <= s < 600:
-        return 'broken'
-    return 'unknown'
-
-
-def score_of(p):
-    p = p or {}
-    valid, broken, unknown = float(p.get('valid') or 0), float(p.get('broken') or 0), float(p.get('unknown') or 0)
-    age = p.get('ageDays')
-    parts = {
-        'validShare': _clamp01(valid / max(1.0, valid + broken)),
-        'quantity': _clamp01(math.log10(1 + float(p.get('total_est') or 0)) / 4),
-        'quality': 0.5 if p.get('quality') is None else _clamp01(p['quality']),
-        'speed': 0.5 if p.get('mbit') is None else _clamp01(float(p['mbit']) / 5),
-        'fresh': 0.3 if age is None else (1.0 if age < 30 else 0.6 if age < 365 else 0.3),
-        'unique': 1.0 if p.get('dupShare') is None else _clamp01(1 - float(p['dupShare'])),
-    }
-    W = (('validShare', 0.40), ('quantity', 0.15), ('quality', 0.15), ('speed', 0.10), ('fresh', 0.10), ('unique', 0.10))
-    s = 0.0
-    for k, w in W:
-        s += w * parts[k]
-    checked, allc = valid + broken, valid + broken + unknown
-    conf = 'low' if checked < 10 or (allc and unknown / allc > 0.5) else 'ok'
-    return {'score': js_round(100 * s), 'conf': conf, 'parts': parts,
-            'why': [{'k': k, 'w': w, 'v': js_round(parts[k] * 100) / 100.0} for k, w in W]}
-
-
-def _empty_by_kind():
-    return dict((k, {'valid': 0, 'total': 0}) for k in KINDS)
-
-
-_BT_HEX = re.compile(r'^[0-9a-fA-F]{40}$')
-
-
-def _bt_hash(h):
-    h = _s(h).strip()
-    return h.lower() if _BT_HEX.match(h) else ''
-
-
-def _bt_magnet(st):
-    """a Stremio stream with infoHash -> magnet link (fileIdx stays with the Stremio server that plays it)"""
-    from urllib.parse import quote
-    out = 'magnet:?xt=urn:btih:' + _bt_hash(st.get('infoHash'))
-    dn = (st.get('behaviorHints') or {}).get('filename') or ''
-    if dn:
-        out += '&dn=' + quote(_s(dn), safe='')
-    for x in (st.get('sources') or [])[:10]:
-        if isinstance(x, str) and x.startswith('tracker:'):
-            out += '&tr=' + quote(x[8:], safe='')
-    return out
-
-
-def is_torrent(url):
-    return _s(url).lower().startswith('magnet:')
-
-
-def check_items(items, probe, total=None, budget_s=None, conc=None, clock=None, stop=None, on_step=None):
-    """probe(url) -> dict; runs at most `conc` at once, stops at the time budget (partial).
-    7.2: torrent (magnet) rows are never probed and never counted broken - res['torrent'] = how many there are
-    (they play through Real-Debrid or a torrent engine)."""
-    tor = len([1 for it in items if is_torrent(it.get('url'))])
-    if tor:
-        items = [it for it in items if not is_torrent(it.get('url'))]
-    res = _check_items(items, probe, total, budget_s, conc, clock, stop, on_step)
-    if tor:
-        res['torrent'] = tor
-    return res
-
-
-def _check_items(items, probe, total=None, budget_s=None, conc=None, clock=None, stop=None, on_step=None):
-    clock = clock or time.time
-    t0, budget = clock(), budget_s or LIM['budget_s']
-    picks = sample(items)
-    res = {'n': len(picks), 'valid': 0, 'broken': 0, 'unknown': 0, 'sampled': len(picks), 'total_est': total or len(items),
-           'partial': False, 'byKind': _empty_by_kind()}
-    skinds = _empty_by_kind()
-    lock = threading.Lock()
-    queue = list(enumerate(picks))
-    done = [0]
-    active = [0, 0]
-
-    def worker():
-        while True:
-            with lock:
-                if not queue or (stop and stop()) or clock() - t0 > budget:
-                    return
-                _, it = queue.pop(0)
-                active[0] += 1
-                active[1] = max(active[1], active[0])
-            try:
-                v = verdict_of(probe(it['url']))
-            except Exception:
-                v = 'unknown'
-            with lock:
-                active[0] -= 1
-                res[v] += 1
-                k = it.get('kind') if it.get('kind') in KINDS else 'other'
-                skinds[k]['total'] += 1
-                if v == 'valid':
-                    skinds[k]['valid'] += 1
-                done[0] += 1
-            if on_step:
-                try:
-                    on_step(done[0], len(picks))
-                except Exception:
-                    pass
-    threads = [threading.Thread(target=worker) for _ in range(min(conc or LIM['conc'], len(picks)))]
-    for th in threads:
-        th.start()
-    for th in threads:
-        th.join()
-    res['maxActive'] = active[1]
-    res['partial'] = done[0] < len(picks)
-    allk = _empty_by_kind()
-    for it in items:
-        allk[it.get('kind') if it.get('kind') in KINDS else 'other']['total'] += 1
-    scale = float(res['total_est']) / len(items) if items else 1.0
-    for k in KINDS:
-        tot = js_round(allk[k]['total'] * scale)
-        sk = skinds[k]
-        res['byKind'][k] = {'total': tot, 'valid': js_round(tot * float(sk['valid']) / sk['total']) if sk['total'] else 0}
-    return res
-
-
+# ---------------------------------------------------------------- one real test of a link
 def make_probe(opener=None, timeout=None):
-    """default probe for Kodi: GET Range 0-1, 6 s; any timeout = broken"""
+    """default probe for Kodi: GET Range 0-1, 6 s"""
     def probe(url):
         import socket
         import urllib.error
@@ -545,7 +389,7 @@ def make_probe(opener=None, timeout=None):
                 pass
             return {'status': st}
         except urllib.error.HTTPError as e:
-            return {'status': e.code}
+            return {'status': e.code, 'retryAfter': srcscan._retry_after(e)} if e.code == 429 else {'status': e.code}
         except socket.timeout:
             return {'timeout': True}
         except urllib.error.URLError as e:
@@ -558,40 +402,11 @@ def make_probe(opener=None, timeout=None):
 
 
 def gather(src, fetch_text, token=None):
-    """-> dict(items, total[, meta][, unsupported]); fetch_text(url, headers=None) -> str"""
+    """-> dict(items, total[, unsupported][, xmltv][, newest][, more][, found / uniq / part: a media server's own totals]);
+    Stremio add-ons: srcscan.py. fetch_text(url, headers=None) -> str"""
     t, base = src.get('type'), full_url(src, token)
     if src.get('rows'):
         return {'items': src['rows'], 'total': len(src['rows'])}
-    if t == 'stremio':
-        b = addon_base(base)
-        man = json.loads(fetch_text(b + '/manifest.json'))
-        res_names = [r if isinstance(r, str) else (r or {}).get('name') for r in man.get('resources') or []]
-        cats = [c for c in man.get('catalogs') or [] if c.get('type') and c.get('id')]
-        meta = {'name': _s(man.get('name')), 'types': man.get('types') or [],
-                'search': any(any((e or {}).get('name') == 'search' for e in c.get('extra') or []) or 'search' in (c.get('extraSupported') or []) for c in cats)}
-        titles, count = [], 0
-        for c in cats[:LIM['catalogs']]:
-            try:
-                metas = json.loads(fetch_text('%s/catalog/%s/%s.json' % (b, c['type'], c['id']))).get('metas') or []
-            except Exception:
-                continue
-            count += len(metas)
-            titles += [(m.get('type') or c['type'], _s(m.get('id')), _s(m.get('name'))) for m in metas if m.get('id')]
-        items = []
-        if 'stream' in res_names:
-            for typ, tid, name in [x for x in titles if x[1].startswith('tt')][:LIM['metas']]:
-                try:
-                    streams = json.loads(fetch_text('%s/stream/%s/%s.json' % (b, typ, tid))).get('streams') or []
-                except Exception:
-                    continue
-                # 7.2 (4יב): infoHash streams are kept too (as a magnet: link, marked torrent) - never dropped
-                for s in [s for s in streams if s.get('url') or _bt_hash(s.get('infoHash'))][:LIM['streams_per_title']]:
-                    it = {'name': _s(s.get('title') or s.get('name') or name), 'url': s.get('url') or _bt_magnet(s),
-                          'kind': {'movie': 'movie', 'series': 'series', 'tv': 'live'}.get(typ, 'other'), 'group': tid}
-                    if is_torrent(it['url']):
-                        it['torrent'] = True
-                    items.append(it)
-        return {'items': items, 'total': max(count, len(items)), 'meta': meta}
     if t in ('radio', 'direct'):
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'radio' if t == 'radio' else kind_of_name(src.get('name'), base), 'group': ''}], 'total': 1}
     if t == 'tg':
@@ -599,32 +414,29 @@ def gather(src, fetch_text, token=None):
     if t in ('jellyfin', 'emby', 'plex'):
         if not (token or {}).get('token'):
             return {'items': [], 'total': 0, 'unsupported': 'need_token'}
-        if t == 'plex':
-            return {'items': [], 'total': 0, 'unsupported': 'plex_kodi'}   # Kodi: use the Plex add-on; counted on web
-        hdr = {'X-Emby-Token': token['token']}
-        j = json.loads(fetch_text(base.rstrip('/') + '/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio&Limit=100', hdr))
-        items = [{'name': _s(x.get('Name')), 'url': '%s/%s/%s/stream?static=true' % (base.rstrip('/'), 'Audio' if x.get('Type') == 'Audio' else 'Videos', x.get('Id')),
-                  'kind': {'Movie': 'movie', 'Audio': 'radio'}.get(x.get('Type'), 'series'), 'group': _s(x.get('Type'))} for x in j.get('Items') or []]
-        return {'items': items, 'total': int(j.get('TotalRecordCount') or len(items))}
+        return _server(t, base.rstrip('/'), token['token'], fetch_text)
     if t == 'xtream':
         tok = token or {}
         if not tok.get('user') or not tok.get('pass'):
             return {'items': [], 'total': 0, 'unsupported': 'need_token'}
         from urllib.parse import quote
         text = fetch_text('%s/get.php?username=%s&password=%s&type=m3u_plus&output=ts' % (base.rstrip('/'), quote(tok['user'], safe=''), quote(tok['pass'], safe='')))
-        return {'items': parse_m3u(text), 'total': count_m3u(text)}
+        items = parse_m3u(text, limit=1000000)
+        return {'items': items, 'total': len(items)}
     if t == 'xmltv':
-        x = _s(fetch_text(base))
-        ch = len(re.findall(r'<channel\s[^>]*id=', x, re.I))
-        return {'items': [], 'total': ch, 'xmltv': ch}
+        x = parse_xmltv(fetch_text(base))
+        return {'items': [], 'total': len(x), 'xmltv': x}
     if t == 'dir':
-        seen, allit = set(), []
+        seen, allit, newest = set(), [], [0]
 
         def walk(u, depth):
             if u in seen or len(allit) >= LIM['dir_links']:
                 return
             seen.add(u)
-            its, subs = parse_dir(fetch_text(u), u)
+            html = _s(fetch_text(u))
+            its, subs = parse_dir(html, u)
+            for d in re.findall(r'\b(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Z][a-z]{2}-\d{4}) \d{2}:\d{2}\b', html):
+                newest[0] = max(newest[0], _when(d if d[4] == '-' else d.replace('-', ' ') + ':00 +0000'))
             allit.extend(its[:LIM['dir_links'] - len(allit)])
             if depth < LIM['dir_depth']:
                 for s in subs[:20]:
@@ -633,72 +445,69 @@ def gather(src, fetch_text, token=None):
                     except Exception:
                         pass
         walk(base, 0)
-        return {'items': allit, 'total': len(allit)}
+        return {'items': allit, 'total': len(allit), 'newest': newest[0], 'more': len(allit) >= LIM['dir_links']}
     if t == 'm3u' and m3ulib.STREAM.match(base):        # rtmp / udp: nothing to read ahead, Kodi opens it when it plays
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'live', 'group': ''}], 'total': 1}
     text = fetch_text(base)
     if t == 'm3u' and m3ulib.is_hls(text):              # one live stream kept as a list of one
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'live', 'group': ''}], 'total': 1}
-    items = parse_items(t, text, base)
-    return {'items': items, 'total': count_m3u(text) if t == 'm3u' else len(items)}
+    if t == 'rss':
+        items, newest = parse_rss(text)
+        return {'items': items, 'total': len(items), 'newest': newest}
+    items = parse_m3u(text, base, 1000000) if t == 'm3u' else parse_items(t, text, base)
+    return {'items': items, 'total': len(items)}
 
 
-def deep_check(src, fetch_text, probe=None, token=None, existing=None, clock=None, on_step=None, stop=None):
-    clock = clock or time.time
-    check = {'at': int(clock() * 1000), 'score': 0, 'n': 0, 'valid': 0, 'broken': 0, 'unknown': 0, 'byKind': _empty_by_kind(),
-             'sampled': 0, 'total_est': 0, 'conf': 'low', 'why': score_of({})['why'], 'partial': False, 'err': ''}
-    try:
-        g = gather(src, fetch_text, token)
-    except Exception:
-        check['err'] = 'fetch'
-        return check
-    if g.get('unsupported'):
-        check['err'] = g['unsupported']
-        return check
-    items = g.get('items') or []
-    check['total_est'] = g.get('total') or len(items)
-    if g.get('meta'):
-        check['meta'] = g['meta']
-    if 'xmltv' in g:
-        check['byKind']['other'] = {'valid': g['xmltv'], 'total': g['xmltv']}
-        check['valid'] = g['xmltv']
-        check.update(dict((k, v) for k, v in score_of({'valid': 10 if g['xmltv'] else 0, 'broken': 0 if g['xmltv'] else 10, 'total_est': g['xmltv']}).items() if k in ('score', 'conf', 'why')))
-        return check
-    r = check_items(items, probe or make_probe(), total=check['total_est'], clock=clock, stop=stop, on_step=on_step)
-    for k in ('n', 'valid', 'broken', 'unknown', 'sampled', 'byKind', 'partial'):
-        check[k] = r[k]
-    if r.get('torrent'):
-        check['torrent'] = r['torrent']              # 7.2: counted apart, never "broken"
-    keys = existing or set()
-    dup = (len([1 for it in items if norm_url(it['url']) in keys]) / float(len(items))) if items and keys else 0
-    named = [it for it in items if re.search(r'\b(2160p|4k|uhd|1080p|720p|480p|360p|sd)\b', it['name'], re.I)]
-    quality = (len([1 for it in named if re.search(r'\b(2160p|4k|uhd|1080p|720p)\b', it['name'], re.I)]) / float(len(named))) if named else None
-    sc = score_of({'valid': r['valid'], 'broken': r['broken'], 'unknown': r['unknown'], 'total_est': check['total_est'], 'quality': quality, 'dupShare': dup})
-    check.update({'score': sc['score'], 'conf': sc['conf'], 'why': sc['why']})
-    return check
+def _server(t, base, tok, fetch_text):
+    """Jellyfin / Emby / Plex: exact totals from the server and a random part of the library to test. The key goes
+    only into 'purl' (what the probe asks), never into the kept address"""
+    from urllib.parse import quote
+    items, found, uniq, newest = [], {}, {}, 0
+    if t == 'plex':
+        hdr = {'X-Plex-Token': tok, 'Accept': 'application/json'}
+
+        def page(path):
+            return json.loads(fetch_text(base + path, hdr)).get('MediaContainer') or {}
+        for d in (page('/library/sections').get('Directory') or [])[:12]:
+            kind = {'movie': 'movie', 'show': 'series', 'artist': 'radio'}.get(d.get('type'), 'other')
+            every = '/library/sections/%s/all?X-Plex-Container-Start=0&X-Plex-Container-Size=' % d.get('key')
+            if kind == 'series':
+                uniq['series'] = uniq.get('series', 0) + int(page(every + '0').get('totalSize') or 0)
+            mc = page(every + '40&sort=random' + {'show': '&type=4', 'artist': '&type=10'}.get(d.get('type'), ''))
+            found[kind] = found.get(kind, 0) + int(mc.get('totalSize') or mc.get('size') or 0)
+            for x in mc.get('Metadata') or []:
+                m = (x.get('Media') or [{}])[0]
+                part, v = (m.get('Part') or [{}])[0], _s(m.get('videoResolution'))
+                newest = max(newest, int(x.get('addedAt') or 0))
+                if part.get('key'):
+                    items.append({'name': _s(x.get('title')) + (' ' + (v + 'p' if v.isdigit() else v) if v else ''), 'url': base + part['key'],
+                                  'kind': kind, 'group': _s(d.get('title'))})
+    else:
+        hdr = {'X-Emby-Token': tok}
+        for typ, kind in (('Movie', 'movie'), ('Episode', 'series'), ('Audio', 'radio')):
+            j = json.loads(fetch_text('%s/Items?Recursive=true&SortBy=Random&IncludeItemTypes=%s&Limit=40&Fields=DateCreated,Height' % (base, typ), hdr))
+            n = int(j.get('TotalRecordCount') or len(j.get('Items') or []))
+            if n:
+                found[kind] = n
+            for x in j.get('Items') or []:
+                h = int(x.get('Height') or 0)
+                newest = max(newest, _when(x.get('DateCreated')))
+                items.append({'name': _s(x.get('Name')) + (' %dp' % (2160 if h > 1080 else 1080 if h > 720 else 720 if h > 480 else 480) if h else ''),
+                              'url': '%s/%s/%s/stream?static=true' % (base, 'Audio' if typ == 'Audio' else 'Videos', x.get('Id')), 'kind': kind, 'group': typ})
+        if found.get('series'):
+            uniq['series'] = int(json.loads(fetch_text(base + '/Items?Recursive=true&IncludeItemTypes=Series&Limit=0', hdr)).get('TotalRecordCount') or 0)
+    for x in items:
+        x['purl'] = x['url'] + '|' + '&'.join('%s=%s' % (k, quote(v, safe='')) for k, v in hdr.items() if k != 'Accept')
+    if found.get('series'):
+        uniq['episode'] = found['series']
+    return {'items': items, 'total': sum(found.values()), 'found': found, 'uniq': uniq, 'newest': newest, 'part': True}
 
 
-# ---------------------------------------------------------------- counts + totals (4ט2 addendum)
-def counts_of(src):
-    bk = ((src or {}).get('check') or {}).get('byKind') or {}
-    return dict((k, {'valid': max(0, int((bk.get(k) or {}).get('valid') or 0)), 'total': max(0, int((bk.get(k) or {}).get('total') or 0))}) for k in KINDS)
-
-
-def totals(lst):
-    per = _empty_by_kind()
-    unchecked = 0
-    for s in lst or []:
-        if not s or s.get('on') is False:
-            continue
-        if not s.get('check'):
-            unchecked += 1
-            continue
-        c = counts_of(s)
-        for k in KINDS:
-            per[k]['valid'] += c[k]['valid']
-            per[k]['total'] += c[k]['total']
-    allc = {'valid': sum(per[k]['valid'] for k in KINDS), 'total': sum(per[k]['total'] for k in KINDS)}
-    return {'per': per, 'all': allc, 'unchecked': unchecked}
+def deep_check(src, fetch_text, probe=None, token=None, **kw):
+    """-> the stat of srcstat.py, never raises; kw: srcscan.scan / srcscan.Run"""
+    t = src.get('type')
+    return srcscan.scan(src, addon_base(src.get('url')) if t == 'stremio' else '', fetch_text, lambda: gather(src, fetch_text, token),
+                        probe or make_probe(), facade=t in FACADE, **kw)
 
 
 # ---------------------------------------------------------------- registry (same JSON as the web KEYED rows)
@@ -962,8 +771,11 @@ def content_matches(src_content, want):
 
 
 def rule_classify(src, check):
-    bk = (check or {}).get('byKind') or {}
-    kinds = [k for k in KINDS if (bk.get(k) or {}).get('total')]
+    c = check if check and check.get('v') == 2 else {}
+    if c.get('map'):
+        kinds = [k for k, p in srcstat.coverage(c['map'], c.get('ks') or '')['per'].items() if p['any']]
+    else:
+        kinds = [k for k in KINDS if (c.get('cat') if c.get('mode') == 'cat' else c.get('per') or {}).get(k)]
     content = default_content(src.get('type'))
     if len(kinds) == 1:
         content = 'mixed' if kinds[0] == 'other' else kinds[0]
@@ -1057,36 +869,55 @@ def facade_plan(lst, applied):
 
 # ================================================================ Kodi side (lazy imports; not unit tested)
 STR = {
-    'he': {'title': 'מקורות שלי', 'add': 'הוספת מקור', 'input': 'קישור / @ערוץ / manifest.json', 'checking': 'בודק…', 'add_q': 'להוסיף את המקור?',
-           'torrent_n': '%s קישורי טורנט (ניגון דרך RD או מנוע טורנטים)', 'valid_of': '%s תקינים מתוך %s', 'score': 'ציון %s', 'score_est': 'ציון משוער %s', 'low': 'ציון נמוך – אפשר להוסיף בכל זאת.',
-           'not_checked': 'לא נבדק', 'on': 'פעיל', 'off': 'כבוי', 'edit': 'עריכה', 'recheck': 'בדיקה חוזרת', 'up': 'למעלה', 'down': 'למטה',
-           'del': 'מחיקה', 'del_q': 'למחוק את "%s"?', 'totals': 'סה"כ', 'grand': 'סה"כ כללי', 'token': 'מפתח גישה', 'user': 'שם משתמש', 'pass': 'סיסמה',
-           'k_movie': 'סרטים', 'k_series': 'סדרות/פרקים', 'k_live': 'ערוצי לייב', 'k_radio': 'רדיו', 'k_other': 'אחר', 'e_type': 'לא זוהה סוג המקור',
+    'he': {'details': 'פרטים', 'by_score': 'סדר: לפי ציון', 'by_own': 'סדר: הסדר שלי', 'all': 'בדיקת הכול', 'sum': 'כל המקורות יחד', 'sum_n': '%s מקורות פעילים, %s נבדקו', 'sum_old': '%s עם בדיקה ישנה (לא נספרים)',
+           'sum_set': 'כותרי הבדיקה עם קישור', 'best_movie': 'הכי טוב לסרטים', 'best_series': 'הכי טוב לסדרות', 'at': 'נבדק', 'today': 'היום', 'yday': 'אתמול', 'partial': 'תוצאה חלקית: הבדיקה לא הסתיימה',
+           'found': 'נמצאו', 'works': 'עובדים', 'broken': 'שבורים', 'ready': 'מוכנים*', 'open': 'לא נבדקו', 'n_ready': '* מוכנים: כך מדווח המקור או שירות הדבריד. לא נבדקו בפועל.',
+           'lang': 'שפת שמע בשם הקובץ', 'en': 'אנגלית', 'he': 'עברית', 'ru': 'רוסית', 'dup': 'כבר קיים במקור אחר', 'only': 'כותרים שיש רק כאן', 'old': 'הבדיקה נעשתה בשיטה הקודמת ולא נספרת. כדאי לבדוק שוב.',
+           'p_h': 'ממה מורכב הציון', 'p_works': 'קישורים שעובדים', 'p_size': 'כמות', 'p_cover': 'כותרים עם קישור', 'p_ready': 'מוכן לניגון', 'p_quality': 'איכות', 'p_speed': 'מהירות', 'p_right': 'התאמה לכותר', 'p_fresh': 'עדכניות', 'p_unique': 'ייחודיות', 'p_none': 'לא ידוע, לא נספר',
+           'title': 'מקורות שלי', 'add': 'הוספת מקור', 'input': 'קישור / @ערוץ / manifest.json', 'checking': 'בודק…', 'add_q': 'להוסיף את המקור?',
+           'low': 'ציון נמוך – אפשר להוסיף בכל זאת.',
+           'on': 'פעיל', 'off': 'כבוי', 'edit': 'עריכה', 'recheck': 'בדיקה חוזרת', 'up': 'למעלה', 'down': 'למטה',
+           'del': 'מחיקה', 'del_q': 'למחוק את "%s"?', 'token': 'מפתח גישה', 'user': 'שם משתמש', 'pass': 'סיסמה',
+           'e_type': 'לא זוהה סוג המקור',
            'e_fetch': 'לא הצלחתי לקרוא את המקור', 'file': 'בחירת קובץ', 'type': 'סוג',
-           'first': 'קיימים %s, מוצגים %s הראשונים', 'login': 'כניסה לחשבון', 'portal': 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.'},
-    'en': {'title': 'My sources', 'add': 'Add a source', 'input': 'Link / @channel / manifest.json', 'checking': 'Checking…', 'add_q': 'Add this source?',
-           'torrent_n': '%s torrent links (play with RD or a torrent engine)', 'valid_of': '%s valid of %s', 'score': 'Score %s', 'score_est': 'Estimated score %s', 'low': 'Low score - you can still add it.',
-           'not_checked': 'Not checked', 'on': 'On', 'off': 'Off', 'edit': 'Edit', 'recheck': 'Check again', 'up': 'Up', 'down': 'Down',
-           'del': 'Delete', 'del_q': 'Delete "%s"?', 'totals': 'Total', 'grand': 'Grand total', 'token': 'Access key', 'user': 'User name', 'pass': 'Password',
-           'k_movie': 'Movies', 'k_series': 'Series/episodes', 'k_live': 'Live channels', 'k_radio': 'Radio', 'k_other': 'Other', 'e_type': 'Source type not recognised',
+           'login': 'כניסה לחשבון', 'portal': 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.'},
+    'en': {'details': 'Details', 'by_score': 'Order: by score', 'by_own': 'Order: my order', 'all': 'Check all', 'sum': 'All sources together', 'sum_n': '%s active sources, %s checked', 'sum_old': '%s with an old check (not counted)',
+           'sum_set': 'Test titles with a link', 'best_movie': 'Best for films', 'best_series': 'Best for series', 'at': 'Checked', 'today': 'today', 'yday': 'yesterday', 'partial': 'Partial result: the check did not finish',
+           'found': 'found', 'works': 'work', 'broken': 'broken', 'ready': 'ready*', 'open': 'not tested', 'n_ready': '* Ready: reported by the source or the debrid service. Not really tested.',
+           'lang': 'Sound language in the file name', 'en': 'English', 'he': 'Hebrew', 'ru': 'Russian', 'dup': 'Already in another source', 'only': 'Titles found only here', 'old': 'This check was made the previous way and is not counted. Check again.',
+           'p_h': 'What the score is made of', 'p_works': 'Links that work', 'p_size': 'Quantity', 'p_cover': 'Titles with a link', 'p_ready': 'Ready to play', 'p_quality': 'Quality', 'p_speed': 'Speed', 'p_right': 'Right title', 'p_fresh': 'Freshness', 'p_unique': 'Uniqueness', 'p_none': 'not known, not counted',
+           'title': 'My sources', 'add': 'Add a source', 'input': 'Link / @channel / manifest.json', 'checking': 'Checking…', 'add_q': 'Add this source?',
+           'low': 'Low score - you can still add it.',
+           'on': 'On', 'off': 'Off', 'edit': 'Edit', 'recheck': 'Check again', 'up': 'Up', 'down': 'Down',
+           'del': 'Delete', 'del_q': 'Delete "%s"?', 'token': 'Access key', 'user': 'User name', 'pass': 'Password',
+           'e_type': 'Source type not recognised',
            'e_fetch': 'Could not read the source', 'file': 'Choose a file', 'type': 'Type',
-           'first': '%s in the list, the first %s are shown here', 'login': 'Enter login', 'portal': 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.'},
-    'ru': {'title': 'Мои источники', 'add': 'Добавить источник', 'input': 'Ссылка / @канал / manifest.json', 'checking': 'Проверка…', 'add_q': 'Добавить источник?',
-           'torrent_n': '%s торрент-ссылок (через RD или торрент-движок)', 'valid_of': '%s рабочих из %s', 'score': 'Оценка %s', 'score_est': 'Примерная оценка %s', 'low': 'Низкая оценка - добавить всё равно можно.',
-           'not_checked': 'Не проверено', 'on': 'Вкл', 'off': 'Выкл', 'edit': 'Изменить', 'recheck': 'Проверить снова', 'up': 'Вверх', 'down': 'Вниз',
-           'del': 'Удалить', 'del_q': 'Удалить «%s»?', 'totals': 'Итого', 'grand': 'Всего', 'token': 'Ключ доступа', 'user': 'Имя пользователя', 'pass': 'Пароль',
-           'k_movie': 'Фильмы', 'k_series': 'Сериалы/серии', 'k_live': 'ТВ-каналы', 'k_radio': 'Радио', 'k_other': 'Другое', 'e_type': 'Тип источника не определён',
+           'login': 'Enter login', 'portal': 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.'},
+    'ru': {'details': 'Подробно', 'by_score': 'Порядок: по оценке', 'by_own': 'Порядок: мой', 'all': 'Проверить все', 'sum': 'Все источники вместе', 'sum_n': 'Активных источников: %s, проверено: %s', 'sum_old': 'Со старой проверкой: %s (не учтены)',
+           'sum_set': 'Тестовые названия со ссылкой', 'best_movie': 'Лучший для фильмов', 'best_series': 'Лучший для сериалов', 'at': 'Проверено', 'today': 'сегодня', 'yday': 'вчера', 'partial': 'Неполный результат: проверка не закончена',
+           'found': 'найдено', 'works': 'рабочие', 'broken': 'битые', 'ready': 'готовы*', 'open': 'не проверены', 'n_ready': '* Готовы: так сообщает источник или дебрид-сервис. На деле не проверены.',
+           'lang': 'Язык звука в имени файла', 'en': 'английский', 'he': 'иврит', 'ru': 'русский', 'dup': 'Уже есть в другом источнике', 'only': 'Названия только здесь', 'old': 'Проверка сделана прежним способом и не учтена. Проверьте снова.',
+           'p_h': 'Из чего состоит оценка', 'p_works': 'Рабочие ссылки', 'p_size': 'Количество', 'p_cover': 'Названия со ссылкой', 'p_ready': 'Готово к просмотру', 'p_quality': 'Качество', 'p_speed': 'Скорость', 'p_right': 'То самое название', 'p_fresh': 'Свежесть', 'p_unique': 'Уникальность', 'p_none': 'неизвестно, не учтено',
+           'title': 'Мои источники', 'add': 'Добавить источник', 'input': 'Ссылка / @канал / manifest.json', 'checking': 'Проверка…', 'add_q': 'Добавить источник?',
+           'low': 'Низкая оценка - добавить всё равно можно.',
+           'on': 'Вкл', 'off': 'Выкл', 'edit': 'Изменить', 'recheck': 'Проверить снова', 'up': 'Вверх', 'down': 'Вниз',
+           'del': 'Удалить', 'del_q': 'Удалить «%s»?', 'token': 'Ключ доступа', 'user': 'Имя пользователя', 'pass': 'Пароль',
+           'e_type': 'Тип источника не определён',
            'e_fetch': 'Не удалось прочитать источник', 'file': 'Выбрать файл', 'type': 'Тип',
-           'first': 'Всего %s, здесь показаны первые %s', 'login': 'Ввести логин', 'portal': 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.'},
+           'login': 'Ввести логин', 'portal': 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.'},
 }
 
 
-def _t(key):
+def _lang():
     try:
         from resources.lib.common import ui_lang
-        lang = ui_lang()
+        return ui_lang()
     except Exception:
-        lang = 'he'
+        return 'he'
+
+
+def _t(key):
+    lang = _lang()
     return STR.get(lang, STR['en']).get(key) or STR['en'].get(key, key)
 
 
@@ -1108,7 +939,7 @@ def load_list():
 
 def save_list(lst):
     from resources.lib import common
-    common.save(FILE, {'items': [dict((k, v) for k, v in x.items() if k not in ('needsMove',)) for x in lst]})
+    common.save(FILE, {'items': [dict((k, v) for k, v in x.items() if k != 'needsMove') for x in lst]})
 
 
 def _tokens():
@@ -1169,18 +1000,69 @@ def _fetch_text(url, headers=None):
         return m3ulib.decode_text(m3ulib.unpack(b''.join(parts)), m.group(1) if m else '')
 
 
+def _when_txt(ms):
+    t, n = time.localtime(ms / 1000.0), time.localtime()
+    if t[:3] == n[:3]:
+        return '%s %02d:%02d' % (_t('today'), t[3], t[4])
+    if t[:3] == time.localtime(time.time() - 86400)[:3]:
+        return '%s %02d:%02d' % (_t('yday'), t[3], t[4])
+    return '%d.%d' % (t[2], t[1]) + ('' if t[0] == n[0] else '.%d' % t[0])
+
+
 def _summary(src):
+    """the card as text: score, one plain verdict, at most four short lines, when"""
     c = src.get('check')
-    if not c:
-        return _t('not_checked')
-    cs = counts_of(src)
-    parts = [(_t('score_est') if c.get('conf') == 'low' else _t('score')) % c.get('score', 0), _t('valid_of') % (c.get('valid', 0), c.get('n', 0))]
-    parts += ['%s: %s' % (_t('k_' + k), _t('valid_of') % (cs[k]['valid'], cs[k]['total'])) for k in KINDS if cs[k]['total']]
-    if c.get('torrent'):
-        parts.append(_t('torrent_n') % c['torrent'])
-    if src.get('type') in ('m3u', 'xtream') and int(c.get('total_est') or 0) > LIM['rows']:
-        parts.append(_t('first') % (c['total_est'], LIM['rows']))
-    return ' · '.join(parts)
+    v = srcstat.view(c, _lang())
+    out = ['[B]%s[/B]' % (('%s  ' % c['score'] if c.get('score') is not None else '') + v['word'])] if c and c.get('v') == 2 and not c.get('err') else []
+    out += [v['verdict']] + ['%s: [B]%s[/B]' % (r['label'], r['value']) for r in v['rows']]
+    if c and c.get('at'):
+        out.append('%s %s' % (_t('at'), _when_txt(c['at'])) + (', ' + v['foot'] if v['foot'] else ''))
+    if c and c.get('v') == 2 and c.get('partial') and not c.get('err'):
+        out.append(_t('partial'))
+    return '\n'.join(out)
+
+
+def details(src, lst=()):
+    """everything that is not on the card: the table per kind, languages, what the score is made of"""
+    c, lang = src.get('check'), _lang()
+    out = [_summary(src)]
+    if not c or c.get('err') or srcstat.is_old(c):
+        return '\n'.join(out + ([_t('old')] if srcstat.is_old(c) else []))
+    out.append('')
+    if c.get('mode') == 'addon':
+        cov = srcstat.coverage(c.get('map'), c.get('ks') or '')
+        rows = [(k, dict(p, found=p['any'])) for k, p in cov['per'].items() if p['answered']]
+    else:
+        cov, rows = None, list(srcstat.cells_of(c).items())
+    for k, p in rows:
+        out.append('%s: %s' % (srcstat.text(lang, k), ', '.join('%s %s' % (_t(x), srcstat.num(p[x])) for x in ('found', 'works', 'broken', 'ready', 'open') if p[x] or x == 'found')))
+    if any(p['ready'] for k, p in rows):
+        out.append(_t('n_ready'))
+    if c.get('lang'):
+        out.append(_t('lang') + ': ' + ', '.join('%s %s' % (_t(x), c['lang'][x]) for x in ('en', 'he', 'ru') if c['lang'].get(x)))
+    if c.get('dup'):
+        out.append('%s: %d%%' % (_t('dup'), srcstat.rnd(100.0 * c['dup'][0] / c['dup'][1])))
+    n = srcstat.only(c, [x.get('check') for x in lst if x.get('id') != src.get('id') and x.get('on') is not False]) if cov else None
+    if n is not None:
+        out.append('%s: %d' % (_t('only'), n))
+    sc = srcstat.score(c)
+    if sc['score'] is not None:
+        out += ['', '[B]%s[/B]' % _t('p_h')] + ['%s: %s' % (_t('p_' + p['k']), _t('p_none') if p['v'] is None else '%d%%' % srcstat.rnd(p['v'] * 100)) for p in sc['parts']]
+    return '\n'.join(out)
+
+
+def _totals(lst):
+    o, lang = srcstat.overall(lst), _lang()
+    out = [_t('sum_n') % (o['on'], o['checked'])]
+    if o['of']:
+        out.append('%s: %s' % (_t('sum_set'), srcstat.text(lang, 'of', o['union'], o['of'])))
+    for k in KINDS:
+        x = o['lists'].get(k)
+        if x:
+            n = srcstat.num(x['lo']) + ('' if x['lo'] == x['hi'] else '-' + srcstat.num(x['hi']))
+            out.append('%s: %s' % (srcstat.text(lang, k), srcstat.text(lang, 'of', n, srcstat.text(lang, 'least', srcstat.num(x['found'])) if x['more'] else srcstat.num(x['found']))))
+    out += ['%s: %s' % (_t('best_' + k), o['best'][k]['name']) for k in ('movie', 'series') if k in o['best'] and o['checked'] > 1]
+    return out + ([_t('sum_old') % o['old']] if o['old'] else [])
 
 
 def _engine_stremio(base, on):
@@ -1336,16 +1218,83 @@ def search(q, content=''):
         return search_rows(lst, q, dict(idx), content) + list(rows)
 
 
+KEYS_FILE = 'mysources_keys.json'     # this device only: hashes of what each source holds ("already in another source")
+
+
+class _Matcher(object):
+    """TeleScope's own title / language rules, read from its folder (None when it is not there)"""
+
+    def __init__(self, folder):
+        import importlib
+        import sys
+        import types
+        if 'tn_match' not in sys.modules:
+            m = types.ModuleType('tn_match')
+            m.__path__ = [folder]
+            sys.modules['tn_match'] = m
+        self.p, self.m = importlib.import_module('tn_match.parser'), importlib.import_module('tn_match.matcher')
+        self.audio_names = self.p.audio_names
+
+    def wrong(self, name, target):
+        """is this file another title, episode or year?"""
+        verdict, _, why = self.m.evaluate({'name': name, 'mime': 'video/mp4', 'parsed': self.p.parse(name), 'size': 0, 'duration': 0}, target)
+        return verdict == 'reject' and not re.search('not a video|trailer|sample|extras|junk|too small|season pack|duration|too short', ' '.join(why).lower())
+
+
+def _matcher():
+    try:
+        import os
+        import xbmcvfs
+        return _Matcher(os.path.join(xbmcvfs.translatePath('special://home/addons/plugin.video.telescope'), 'resources', 'lib'))
+    except Exception:
+        return None
+
+
+def _run_check(src, stop=None, on_step=None, bg=False):
+    """one check with this device's manners; a failed one never wipes a good one -> the check to keep"""
+    import xbmc
+    from resources.lib import common, profiles
+    keys = common.load(KEYS_FILE, {})
+    keys = keys if isinstance(keys, dict) else {}
+    on = set(x['id'] for x in load_list() if x.get('on') is not False and x['id'] != src.get('id'))
+    try:
+        weak = 0 < int(profiles.ram_mb() or 0) < 1500
+    except Exception:
+        weak = False
+    c = deep_check(src, _fetch_text, token=_tokens().get(src.get('id')) or src.get('_token'), stop=stop, on_step=on_step, bg=bg, weak=weak,
+                   matcher=_matcher(), playing=lambda: xbmc.getCondVisibility('Player.HasMedia'), gap=0.6 if bg else 0.12, per=1 if bg else 3, conc=2 if bg else 6,
+                   keys_of=lambda t: set(h for i, k in keys.items() if i in on and k.get('t') == t for h in k.get('k') or []))
+    k = c.pop('_keys', None)
+    if k and src.get('id'):
+        keys = common.load(KEYS_FILE, {})
+        common.save(KEYS_FILE, dict(keys if isinstance(keys, dict) else {}, **{src['id']: k}))
+    return srcscan.keep(src.get('check'), c)
+
+
 def _do_check(src):
     import xbmcgui
     dp = xbmcgui.DialogProgress()
     dp.create(_t('title'), _t('checking'))
     try:
-        keys = set(norm_url(x['url']) for x in load_list() if x['id'] != src.get('id'))
-        return deep_check(src, _fetch_text, token=_tokens().get(src.get('id')) or src.get('_token'), existing=keys,
-                          on_step=lambda d, n: dp.update(int(100 * d / max(1, n)), _t('checking') + ' %d/%d' % (d, n)), stop=dp.iscanceled)
+        return _run_check(src, dp.iscanceled, lambda d, n, found: dp.update(int(100 * d / max(1, n)) if n else 0, _s(src.get('name')) + '\n' + _t('checking') + (' %d/%d' % (d, n) if n else ' %d' % found)))
     finally:
         dp.close()
+
+
+def _save_check(eid, c):
+    """only the check of the row as it is now: the list may have changed while the check ran"""
+    save_list([dict(x, check=c) if x['id'] == eid else x for x in load_list()])
+
+
+def quiet_check():
+    """service.py, only while nothing plays and outside light mode: the oldest check older than 7 days -> checked or not"""
+    src = srcscan.due(load_list(), time.time() * 1000, 7)
+    if not src:
+        return False
+    c = _run_check(src, bg=True)
+    if c.get('partial') != 'play' or c.get('score') is not None:
+        _save_check(src['id'], c)
+    return True
 
 
 def sniff(det, fetch_text):
@@ -1427,7 +1376,7 @@ def add_flow(preset_type=''):
     e['check'] = c
     ai = rule_classify(e, c)
     e['name'], e['content'] = ai['name'] or e['name'], ai['content']
-    body = _summary(e) + ('\n' + _t('low') if c.get('score', 0) < 30 or not c.get('valid') else '') + \
+    body = _summary(e) + ('\n' + _t('low') if (c.get('score') or 0) < 30 else '') + \
         ('\n' + _t('e_' + c['err']) if c.get('err') in ('fetch', 'type') else '')
     d.textviewer(e['name'], body)
     if not d.yesno(_t('add'), _t('add_q')):       # never blocked by the score
@@ -1439,8 +1388,17 @@ def add_flow(preset_type=''):
     _facade(e, True, tok)
 
 
+def _actions(s):
+    """[(label, '?a=...')] of one source: its menu and its context menu"""
+    def u(act, extra=''):
+        return '?a=%s&id=%s%s' % (act, s['id'], extra)
+    return ([(_t('login'), u('mysrc_login'))] if s['type'] == 'xtream' else []) + [
+        (_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
+        (_t('up'), u('mysrc_move', '&d=-1')), (_t('down'), u('mysrc_move', '&d=1')), (_t('del'), u('mysrc_del'))]
+
+
 def route(a, params):
-    """default.py: a in ('mysrc', 'mysrc_add', 'mysrc_del', 'mysrc_check', 'mysrc_move', 'mysrc_toggle')"""
+    """default.py: a in ('mysrc', 'mysrc_add', 'mysrc_del', 'mysrc_check' (id=all / sort: the whole list), 'mysrc_menu', 'mysrc_move', 'mysrc_toggle')"""
     import sys
     import xbmc
     import xbmcgui
@@ -1485,8 +1443,29 @@ def route(a, params):
             _put_token(pid, {'user': user, 'pass': pw})
             _facade(src, src.get('on', True), _tokens().get(pid))
     elif a == 'mysrc_check' and src:
-        src['check'] = _do_check(src)
-        save_list(upsert(lst, src))
+        _save_check(pid, _do_check(src))
+    elif a == 'mysrc_check' and pid == 'all':
+        mon = xbmc.Monitor()
+        for s in [x for x in lst if x.get('on', True) and x['type'] != 'tg']:
+            c = _do_check(s)
+            _save_check(s['id'], c)
+            if mon.abortRequested() or xbmc.getCondVisibility('Player.HasMedia') or 'stop' in (c.get('partial'), (c.get('fail') or {}).get('err')):
+                break
+    elif a == 'mysrc_check' and pid == 'sort':
+        from resources.lib import common
+        st = common.load(LOCAL_FILE, {}) or {}
+        common.save(LOCAL_FILE, dict(st, by_score=not st.get('by_score')))
+    elif a == 'mysrc_menu' and pid == 'sum':
+        xbmcgui.Dialog().textviewer(_t('sum'), '\n'.join(_totals(lst)))
+        return
+    elif a == 'mysrc_menu' and src:     # one press: everything about this source
+        acts = [(_t('details'), '')] + _actions(src)
+        i = xbmcgui.Dialog().select(src['name'], [x[0] for x in acts])
+        if i == 0:
+            xbmcgui.Dialog().textviewer(src['name'], details(src, lst))
+        elif i > 0:
+            xbmc.executebuiltin('RunPlugin(%s%s)' % (sys.argv[0], acts[i][1]))
+        return
     elif a == 'mysrc_move' and src:
         save_list(move(lst, pid, int(params.get('d', '1'))))
     elif a == 'mysrc_toggle' and src:
@@ -1497,23 +1476,30 @@ def route(a, params):
         return
     h = int(sys.argv[1])
     base = sys.argv[0]
-    li = xbmcgui.ListItem('[B]+ %s[/B]' % _t('add'))
-    xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_add', li, False)
-    for s in lst:
-        label = '%s  [COLOR gray]%s · %s[/COLOR]' % (s['name'], s['type'], _t('on') if s.get('on', True) else _t('off'))
+    from resources.lib import common
+    by_score = bool((common.load(LOCAL_FILE, {}) or {}).get('by_score'))
+
+    def top(label, plot, url):
         li = xbmcgui.ListItem(label)
+        li.setInfo('video', {'plot': plot})
+        xbmcplugin.addDirectoryItem(h, base + url, li, False)
+    top('[B]+ %s[/B]' % _t('add'), '', '?a=mysrc_add')
+    if lst:
+        tot = _totals(lst)
+        top('[B]%s[/B]  [COLOR gray]%s[/COLOR]' % (_t('sum'), tot[0]), '\n'.join(tot), '?a=mysrc_menu&id=sum')
+        top(_t('all'), '\n'.join(tot), '?a=mysrc_check&id=all')
+        top(_t('by_score' if by_score else 'by_own'), '', '?a=mysrc_check&id=sort')
+    if by_score:
+        lst = sorted(lst, key=lambda s: (not s.get('on', True), -((s.get('check') or {}).get('score') if not srcstat.is_old(s.get('check')) and (s.get('check') or {}).get('score') is not None else -1)))
+    for s in lst:
+        c = s.get('check') or {}
+        v = srcstat.view(s.get('check'), _lang())
+        mark = '' if v['level'] < 0 else '[COLOR %s][B]%s %s[/B][/COLOR]  ' % (('FFE57373', 'FFFFB74D', 'FF80CBC4', 'FF81C784')[v['level']], c['score'], v['word'])
+        li = xbmcgui.ListItem('%s  %s[COLOR gray]%s[/COLOR]' % (s['name'], mark, v['verdict'] if s.get('on', True) else _t('off')))
         li.setInfo('video', {'plot': _summary(s)})
-        u = lambda act, extra='': 'RunPlugin(%s?a=%s&id=%s%s)' % (base, act, s['id'], extra)
-        login = [(_t('login'), u('mysrc_login'))] if s['type'] == 'xtream' else []
-        li.addContextMenuItems(login + [(_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
-                                (_t('up'), u('mysrc_move', '&d=-1')), (_t('down'), u('mysrc_move', '&d=1')), (_t('del'), u('mysrc_del'))])
+        li.addContextMenuItems([(_t('details'), 'RunPlugin(%s?a=mysrc_menu&id=%s)' % (base, s['id']))] + [(n, 'RunPlugin(%s%s)' % (base, u)) for n, u in _actions(s)])
         if 'index' in surfaces_of(s.get('type')) and s.get('on', True):     # 9.4.8: a 'self' source opens its contents
             xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_open&id=' + s['id'], li, True)
             continue
-        xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_check&id=' + s['id'], li, False)
-    tot = totals(lst)
-    lines = ['%s: %s' % (_t('k_' + k), _t('valid_of') % (tot['per'][k]['valid'], tot['per'][k]['total'])) for k in KINDS]
-    li = xbmcgui.ListItem('[B]%s: %s[/B]' % (_t('grand'), _t('valid_of') % (tot['all']['valid'], tot['all']['total'])))
-    li.setInfo('video', {'plot': '\n'.join(lines)})
-    xbmcplugin.addDirectoryItem(h, base + '?a=mysrc', li, False)
+        xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_menu&id=' + s['id'], li, False)
     xbmcplugin.endOfDirectory(h)

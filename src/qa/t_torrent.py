@@ -388,13 +388,12 @@ import json  # noqa: E402
 pages = {'/manifest.json': {'name': 'Mine', 'resources': ['catalog', 'stream'], 'catalogs': [{'type': 'movie', 'id': 'top'}]},
          '/catalog/movie/top.json': {'metas': [{'id': 'tt1', 'name': 'Film'}]},
          '/stream/movie/tt1.json': {'streams': [{'url': 'https://cdn.example/a.mkv'}, {'infoHash': H, 'title': 'B'}]}}
-g = MS.gather({'type': 'stremio', 'url': 'https://my.addon/manifest.json'},
-              lambda u, h=None: json.dumps(next(v for k, v in pages.items() if u.endswith(k))))
-check(len(g['items']) == 2 and g['items'][1]['url'].startswith('magnet:?xt=urn:btih:' + H) and g['items'][1].get('torrent'),
-      'nova mysources keeps the infoHash stream (magnet, marked)')
 probed = []
-res = MS.check_items(g['items'], lambda u: probed.append(u) or {'status': 206}, budget_s=5, conc=2)
-check(res.get('torrent') == 1 and not any(p.startswith('magnet:') for p in probed) and res['broken'] == 0,
+res = MS.deep_check({'type': 'stremio', 'url': 'https://my.addon/manifest.json'},
+                    lambda u, h=None: json.dumps(next((v for k, v in pages.items() if u.endswith(k) or k.startswith('/stream') and '/stream/movie/' in u), {})),
+                    probe=lambda u: probed.append(u) or {'status': 206}, gap=0)
+check(res.get('why') == {'torrent': res['links'] // 2} and res['links'] >= 40, 'nova mysources keeps the infoHash stream (magnet, marked)')
+check(probed and not any(p.startswith('magnet:') for p in probed) and res['broken'] == 0,
       'health check: torrent rows counted apart, never probed, never broken')
 AS = importlib.import_module('resources.lib.autosync')
 s = AS.syncable({'torrent_p2p': 'true', 'torrent_notice_ok': '1', 'torrserver_url': 'http://x', 'rd_torrentio_on': 'true'})
