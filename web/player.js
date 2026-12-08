@@ -27,6 +27,7 @@
 //   6.7.5:
 //   o.probe       the link test of this link, {ok, sniff, verdict, at} or null: the engine is picked from it (pickEngine)
 //                 before anything is loaded; a known "the browser cannot" never sets v.src
+//   o.wait        (V10 P4) instead of o.url: the address is found while the player is already open (see waitLink)
 //   o.pre         Promise<{state: 'good'|'bad'|'unknown', why?, probe?}> or null: a check that still runs while the player
 //                 opens. 'bad' -> the next link (or the card); a verdict of "no" -> the built-in engine at once
 //   o.perf        the TNPerf id of this start (perf.js); the player only marks its stages
@@ -684,7 +685,10 @@
     try { if (reuse) history.replaceState({tnPlayer: id}, ''); else history.pushState({tnPlayer: id}, ''); } catch (e) { /* no history API */ }
     root.focus({preventScroll: true});
 
-    const say = (x) => { status.textContent = x || ''; };
+    // V10 U3 (defect D13): a status line while nothing plays yet ("switching to the built-in engine...") brings the
+    // controls back - it sat in the hidden bar, and an unplayable file showed only a spinner
+    const v10 = doc.documentElement.getAttribute('data-ui') === 'v10';
+    const say = (x) => { status.textContent = x || ''; if (v10 && x && !s.started) poke(); };
     // 6.7.3: what the AI subtitles are doing, always in sight: a chip (a dot while the controls are hidden)
     const aiChip = el('div', 'pl-aichip'), aiTxt = el('span', 'pl-aitxt');
     aiChip.hidden = true; aiChip.setAttribute('role', 'status'); aiTxt.dir = 'auto';
@@ -704,7 +708,7 @@
 
     // ---------- showing and hiding the controls
     let idleT = 0;
-    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging;
+    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging || (v10 && !s.started && !!status.textContent);
     function poke() {
       root.classList.remove('pl-idle');
       clearTimeout(idleT);
@@ -1554,6 +1558,30 @@
         fail('media', {code: 4});
       }
     }
+    // V10 P4 (flag `playerfirst`): o.wait({signal, say}) -> Promise<{url, mime?, probe?, pre?} | {bad, text?}>. The player is
+    // on the screen from the press; the address is found inside it. Leaving the player ends the search (the signal)
+    async function waitLink() {
+      const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
+      s.cleanup.push(() => ctl.abort());
+      spin.hidden = false;
+      let r = null;
+      try { r = await o.wait({signal: ctl.signal, say: (x) => { if (!here()) return false; if (x) say(x); return true; }}); } catch (e) { r = null; }
+      if (!here()) return;
+      if (r && r.url) {
+        say(t('pl_loading'));
+        o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;
+        if (r.probe) setProbe(r.probe);
+        startLink(o.url, o.mime, at0);
+        return;
+      }
+      const card0 = () => { if (alive()) errCard('open', (r && r.text) || t('pl_fail'), '', at0); };
+      let left = 0;
+      try { left = r && r.stop ? 0 : Number(o.links && o.links.left ? o.links.left() : 0) || 0; } catch (e) { left = 0; }
+      if (left > 0 && canSwitch()) {
+        s.afterSwitch = card0;
+        if (!(await switchLink((r && r.bad) || '', at0))) card0();
+      } else if (!(r && r.stop) && o.autoAlt && o.alt) { const a = o.alt; s.failed = true; say(t('pl_next_try')); leave(() => a()); } else card0();
+    }
     // o.pre: the check that still runs while the link starts. The picture stays covered until it answers (800 ms at
     // most), so a stand-in video is not shown for a moment before the player moves on.
     function watchPre(pre, url, gen) {
@@ -1570,6 +1598,7 @@
         if (p && p.sniff) { s.sniff = p.sniff; s.verdict = p.verdict || null; }
         if (p) s.probe = p;
         if (r.state === 'good' || (p && p.ok === true)) s.alive = {ok: true, at: Date.now()};
+        if (p && p.ok === true && o.links && o.links.race) stSig('bytes', {n: 131072});      // V10 P6: the host answered: no "no first byte" move
         if (r.state === 'bad') { preBad(r.why || (p && p.why) || 'failed'); return; }
         if (s.verdict && s.verdict.play === 'no') engineNow();
       }, show);
@@ -1994,7 +2023,10 @@
     let perfOpen = true, ffGen = -1;
     const myPerf = perfId;
     function perfDone(how) { if (!perfOpen) return; perfOpen = false; perfEnd(how, myPerf); dbgDraw(); }
-    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); if (s.started) perfDone('playing'); };
+    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); raceOver(); if (s.started) perfDone('playing'); };
+    // V10 P6 (flag `race`): a picture, or the player is left: the second link of the press is dropped (sources.js raceEnd)
+    function raceOver() { try { if (o.links && typeof o.links.settle === 'function') o.links.settle(); } catch (e) { /* nothing held */ } }
+    s.cleanup.push(raceOver);
     // ---------- 7.1 "start within 5 s": the start controller (web/startctl.js, self.TNStart). Optional: without it the
     // 6.7.5 start runs as before. Consumed: TNStart.make/begin/signal/step/hlsStartLevel; o.links.left() when the
     // chain has it (else more()); o.links.scout(n, {mode, bytes, signal}) -> Promise<'ok'|'bad'|'timeout'> when present.
@@ -2024,7 +2056,7 @@
       try { bw = Number(TN.get('net_bw', 0)) || 0; bwT = Number(TN.get('net_bw_t', 0)) || 0; } catch (e) { bw = 0; }
       try { const c = navigator.connection; if (c) { rtt = Number(c.rtt) || 0; dl = Number(c.downlink) || 0; } } catch (e) { /* unknown */ }
       const t0 = G.performance && performance.now ? () => performance.now() : () => Date.now();
-      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat()});
+      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat(), race: !!o.links.race});
       let left = 0;
       try { left = typeof o.links.left === 'function' ? Number(o.links.left()) || 0 : (typeof o.links.more === 'function' && o.links.more() ? C.CHAIN_MAX - 1 : 0); } catch (e) { left = 0; }
       const kind = o.embed ? 'embed' : o.tg ? 'tg' : isHlsUrl(o.url, o.mime) ? 'hls' : 'file';
@@ -3581,7 +3613,8 @@
     // ---------- go
     say(t('pl_loading'));
     poke();
-    if (o.embed) openEmbed();
+    if (o.wait && !o.embed && !o.tg) waitLink();
+    else if (o.embed) openEmbed();
     else if (o.tg) openTg();
     else if (o.url) startLink(o.url, o.mime || '', at0);
     else fail('open');

@@ -1187,3 +1187,7 @@ msgstr "После просмотра"
 msgctxt "#32137"
 msgid "Torrent cache MB"
 msgstr "Кэш торрентов МБ"
+
+msgctxt "#32138"
+msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
+msgstr "Опрошено источников Telegram: %d из %d, пропущено %d (нет доступа %d, ошибка %d)"

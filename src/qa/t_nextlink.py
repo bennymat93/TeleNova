@@ -339,6 +339,50 @@ if R is not None:
     ev = run([rd(1)], 0, ['error'])
     check(ev == [('resolved', True, 'https://cdn.example/1')], 'one link only: no watcher, the plugin returns at once')
 
+    # V10 P6: flag race - Kodi gets a slow link after RACE_LOOK_S; no byte for RACE_FB_S = the next link when it answers
+    import time as _t
+    calls = []
+    old_call, old_rc = rpc.call, R.range_check
+
+    def race_call(method, timeout=None, **p):
+        calls.append(method)
+        if method == 'rd_second':
+            return {'ready': SECOND[0], 'mine': True}
+        return True if method == 'rd_forget' else old_call(method, timeout, **p)
+    SECOND, DELAY = [True], {}
+
+    def race_rc(u, t=0, opener=None):
+        d, v = DELAY.get(u.rsplit('/', 1)[-1], (0, 'ok'))
+        _t.sleep(min(d, t))
+        return 'slow' if d > t else v
+    check(not R._race_on(), 'flag race ships off')
+    rpc.call, R.range_check, R._race_on = race_call, race_rc, lambda: True
+    FakeMonitor.waitForAbort = lambda self, t=0: _t.sleep(0.02) or False      # (a busy loop would starve the threads)
+    R.RANGE_CHECK_S, R.RACE_LOOK_S, R.RACE_FB_S, R.START_WAIT = 2, 0.1, 0.6, 5
+    DELAY['1'] = (9, '')
+    t0 = _t.time()
+    ev = run(rows, 1, ['', 'ok'])
+    check([e for e in ev if e[0] in ('resolved', 'play')] == [('resolved', True, 'https://cdn.example/1'), ('play', 'https://cdn.example/2')] and
+          'rd_forget' not in calls, 'race: no byte - the second link takes over, neither link is forgotten: %s %s' % (ev, calls))
+    check(_t.time() - t0 < 4, 'race: at the first-byte deadline, not at the end of the wait')
+    del calls[:]
+    SECOND[0] = False
+    ev = run(rows, 1, ['', 'ok'])
+    check([e for e in ev if e[0] == 'play'] == [], 'race: the second link is not ready: the slow one is kept')
+    SECOND[0] = True
+    del calls[:]
+    DELAY['1'] = (0.4, 'ok')
+    ev = run(rows, 1, ['', 'ok'])
+    check([e for e in ev if e[0] == 'play'] == [] and calls.count('rd_second') == 1 and calls.count('rd_forget') == 1, 'race: the pressed link answered: it stays, the second one is deleted: %s' % calls)
+    del calls[:]
+    DELAY['1'] = (0, 'dead: HTTP 404')
+    ev = run(rows, 1, ['ok'])
+    check(('resolved', True, 'https://cdn.example/2') in ev and 'rd_second' not in calls, 'race: a refusal is still caught before Kodi gets the link')
+    DELAY.clear()
+    rpc.call, R.range_check, R._race_on = old_call, old_rc, lambda: False
+    FakeMonitor.waitForAbort = lambda self, t=0: False
+    R.RANGE_CHECK_S, R.START_WAIT = 0, 0.05
+
     # playrd: the hub row finds its list through the job
     JOBS['j1'] = rows
 

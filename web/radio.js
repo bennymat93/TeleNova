@@ -206,7 +206,7 @@
     if (!http) return;
     style();
     const name = s.name || '';
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${esc(name)}</h3>` +
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${esc(name)}</h3>` +
       `<p class="hint" id="radio_st" role="status">${esc(t('radio_trying'))}</p><div class="actions" id="acts"></div></div></div>`);
     const st = document.getElementById('radio_st'), acts = document.getElementById('acts');
     const secure = http.replace(/^http:/i, 'https:');

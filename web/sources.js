@@ -995,10 +995,18 @@
     const left = () => queue.filter((x) => !tried.has(x)).length;
     // 7.0.3 (design_faststart F3): warm(k) resolves the next k rows ahead under the chain's own signal - it never sets
     // busy, shifts the queue or changes n / tried, so next() during a warm still finds its row; next() and take() reuse it
-    const warms = new Map(), wctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const warms = new Map(); let wctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const resolveOf = (row, sig) => {
       const w = warms.get(row);
-      if (w) { warms.delete(row); return w; }
+      if (w) {
+        warms.delete(row);
+        // V10 P6 (o.ahead): cold = nothing could be done ahead, it is resolved now; settle() = what its byte check said so far
+        return w.then((r) => {
+          if (r && r.cold) return resolveOf(row, sig);
+          const x = r && r.settle ? r.settle() : null;
+          return x ? (x.bad ? x : Object.assign({}, r, x)) : r;
+        });
+      }
       return Promise.resolve().then(() => (o.resolve ? o.resolve(row, sig) : {})).catch(() => ({bad: 'failed'}));
     };
     const bad = (row, why) => { if (!row || failed.has(row)) return; failed.add(row); if (o.onBad) { try { o.onBad(row, why); } catch (e) { /* not kept */ } } };
@@ -1012,7 +1020,9 @@
         // never an RD / torrent row: resolving one adds a magnet at the debrid service (a download)
         const rows = (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, Math.max(0, Math.min(max - n, Number(k) || 1))))
           .filter((x) => x && x.status !== 'rd' && x.status !== 'torrent' && !x.hash);
-        rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (o.resolve ? o.resolve(row, wctl && wctl.signal) : {})).catch(() => ({bad: 'failed'}))); });
+        if (o.ahead && wctl && wctl.signal.aborted) wctl = new AbortController();
+        const go = o.ahead || o.resolve;
+        rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (go ? go(row, wctl && wctl.signal) : {})).catch(() => ({bad: 'failed'}))); });
         return rows.length;
       },
       warming: () => warms.size,
@@ -1854,38 +1864,48 @@
     const he = !subs && !a.codes.includes('he') && String(r.lang || '').split(',').includes('he') ? bd('HE', 'lang') : '';
     return main + subs + he;
   }
-  function rowHtml(r) {
+  // V10 U3: the parts of a row by name (PARTS = their order in the 9.4.9 row). rowHtml joins them exactly as before;
+  // with the new interface on (<html data-ui="v10">, v10.js loaded) TNV10.ladderRow puts the same parts into the
+  // ladder's fixed columns - nothing is dropped, only placed
+  const PARTS = ['rec', 'q', 'codec', 'hdr', 'audio', 'src', 'lang', 'size', 'dur', 'seeds', 'dup', 'smooth', 'slow', 'tier', 'testing', 'probe', 'engine', 'hesub', 'app', 'p2pok', 'p2ppend', 'why', 'from'];
+  function rowParts(r) {
     const tg = tags(r.label), q = r.quality;
     const p = r.probe;
     const v = p && p.verdict, sn = p && p.sniff;
     const rc = r.rec || recOf(r, '', netBps);
-    const bits = [
-      `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
-      q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
-      bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), bd(tg.hdr),
-      bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), bd(tg.src, tg.cam ? 'warn' : ''),
-      audioBadge(r),
-      bd(sizeText(r.size)), r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
-      r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
-      rc.safe ? bd(t('src_smooth'), 'good') : '',
+    return {
+      rec: `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
+      q: q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
+      codec: bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), hdr: bd(tg.hdr),
+      audio: bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), src: bd(tg.src, tg.cam ? 'warn' : ''),
+      lang: audioBadge(r),
+      size: bd(sizeText(r.size)), dur: r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', seeds: r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
+      dup: r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
+      smooth: rc.safe ? bd(t('src_smooth'), 'good') : '',
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
-      rc.slow ? bd(t('src_slow'), 'warn') : '',
+      slow: rc.slow ? bd(t('src_slow'), 'warn') : '',
       // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
-      rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing && !(r.hash && !r.url && r.p2p && !TN.get('rd_token', '')) ? bd(t('src_tier_pending')) : '',
+      tier: rdVerified(r) && !(p && p.ok === true) ? `<span class="src_bd good src_ver">✓ ${esc(t('src_tier_verified'))}</span>` : r.tier === 'pending' && !p && !r.testing && !(r.hash && !r.url && r.p2p && !TN.get('rd_token', '')) ? bd(t('src_tier_pending')) : '',
       // 6.7.1: the test state in the shared classes (.st.testing / .ok / .fail), the old colours as the fallback
-      r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
-      p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
+      testing: r.testing && !p ? `<span class="src_bd st testing">${esc(t('src_testing1'))}</span>` : '',
+      probe: p ? (p.ok === true ? bd(t('src_ok') + (p.mbit ? ' · ' + t('src_speed', p.mbit) : ''), 'good st ok') : p.ok === false ? bd(t('src_dead'), 'warn st fail') : `<span>${esc(t('src_untest'))}</span>`) : '',
       // 6.7.5: what the browser itself does not play says where it does play (the compatibility engine), or that nothing here plays it
-      v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
-      r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
+      engine: v && v.play === 'no' ? (v.web === false ? bd(t('src_nocodec'), 'warn') : bd(t('src_engine'))) : '', hesub: sn && sn.subs && sn.he ? bd(t('src_hesub'), 'good') : '',
+      app: r.kind === 'app' && !inShell() ? `<span>${esc(t('src_app_only', r.label || (r.svc && r.svc.name) || ''))}</span>` : '',
       // 7.2 (4יב): the torrent route's state, never silent (verified with its seed count, or pending with the reason)
-      r.hash && !r.url && r.p2p && r.p2p.state === 'verified' ? bd(t('src_p2p_ok', r.p2p.seeds || r.p2p.peers || 0), 'good') : '',
-      r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
-      (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
-      `<span dir="auto">${esc(r.from || '')}</span>`,
-    ].filter(Boolean).join('');
-    return `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b><span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>` +
-      `<span class="src_meta">${bits}</span>`;
+      p2pok: r.hash && !r.url && r.p2p && r.p2p.state === 'verified' ? bd(t('src_p2p_ok', r.p2p.seeds || r.p2p.peers || 0), 'good') : '',
+      p2ppend: r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
+      why: (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
+      from: `<span dir="auto">${esc(r.from || '')}</span>`,
+      name: `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b>`,
+      st: `<span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>`,
+    };
+  }
+  const v10ui = () => G.TNV10 && typeof G.TNV10.ladderRow === 'function' && document.documentElement.getAttribute('data-ui') === 'v10' ? G.TNV10 : null;
+  function rowHtml(r) {
+    const P = rowParts(r), V = v10ui();
+    if (V) { try { return V.ladderRow(P, r); } catch (e) { /* the 9.4.9 row below */ } }
+    return P.name + P.st + `<span class="src_meta">${PARTS.map((k) => P[k]).filter(Boolean).join('')}</span>`;
   }
   const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.dm || r.hash || r.open) && !unplayable(r, devEnv());
   function rowEl(r, q, ctx) {
@@ -1894,11 +1914,63 @@
     b.innerHTML = rowHtml(r);
     b._k = rowKey(r);
     b._mv = Date.now();                           // a row that has just appeared: see tapTooSoon
+    b._r = r;                                     // (V10 U3: the ladder's filter chips read the row's facts)
     b.onclick = () => play(r, q, ctx);
     r.el = b;
     return b;
   }
   const titleOf = (q) => (q.title || '') + (q.type === 'tv' ? ' ' + epCode(q) : '');
+  // V10 P5: the readiness verdict of one row for one request - the ONLY source of a readiness mark (no request, no guess).
+  // {state, why, until}. state: 'ready' starts at once (why: kept = a Real-Debrid address in hand | tested = its test
+  // answered) | 'cached' Real-Debrid confirmed it, the address is fetched at the press (why: rd_ok) | 'preparing' it is
+  // being resolved now | 'dead' (why: the reason) | '' nothing is known = NO mark. An add-on's "cached" label alone is ''
+  function readyOf(r, q) {
+    const out = (state, why, until) => ({state, why: why || '', until: until || 0});
+    if (!r) return out('');
+    const p = r.probe || null, Rv = G.TNRdv;
+    if (r.dead || (p && p.ok === false)) return out('dead', (p && p.why) || 'failed');
+    const rd = !!(Rv && !r.tg && TN.get('rd_token', '') && Rv.rdFlagged(r) && Rv.hashOf(r));
+    if (rd) {
+      const k = Rv.ready ? Rv.ready(r, q) : null;
+      if (k) return out('ready', 'kept', k.until);
+      const st = Rv.state(r);
+      if (st.state === 'rejected') return out('dead', st.why);
+      if (Rv.preparing && Rv.preparing(r)) return out('preparing');
+      return st.state === 'verified' ? out('cached', 'rd_ok') : out('');
+    }
+    return (r.tg || r.url) && p && p.ok === true ? out('ready', 'tested') : out('');
+  }
+  // the same for a title (a Home / history card, "resume", the next episode): the row last made ready or played for it
+  // in this session; state '' when there is none. key = keyOf(request) or the request
+  const readyRows = new Map();
+  function noteReady(q, r) {
+    const k = keyOf(q);
+    if (!k) return;
+    readyRows.delete(k); readyRows.set(k, {r, q});
+    if (readyRows.size > 40) readyRows.delete(readyRows.keys().next().value);
+    try { if (TN.emit) TN.emit('ready', {key: k}); } catch (e) { /* nobody listens */ }
+  }
+  function readyTitle(key) { const x = readyRows.get(typeof key === 'string' ? key : keyOf(key || {})); return x ? readyOf(x.r, x.q) : {state: '', why: '', until: 0}; }
+  // resolve a Real-Debrid row ahead of the press (rdv.js prepare; flag `preresolve`), then read its first 128 KB: an
+  // address that does not answer is not "ready". -> the verdict after it
+  async function prepare(r, q, signal) {
+    const Rv = G.TNRdv;
+    if (!r || r.tg || !Rv || !Rv.prepare || !Rv.rdFlagged(r) || !Rv.hashOf(r)) return readyOf(r, q);
+    const k = await Rv.prepare(r, {want: q, signal}).catch(() => null);
+    if (k && !(r.prep && r.prep.url === k.url)) {
+      let lean = false;
+      try { lean = !!navigator.connection.saveData; } catch (e) { /* unknown */ }
+      const pb = lean || (signal && signal.aborted) ? null : await probeUrl(k.url, signal, -1).catch(() => null);
+      if (pb && pb.ok === false && !(signal && signal.aborted)) { await Promise.resolve(Rv.unready(r)).catch(() => null); return readyOf(r, q); }
+      r.prep = {url: k.url, probe: pb && pb.ok === true ? pb : null};
+    }
+    if (k) noteReady(q, r);
+    return readyOf(r, q);
+  }
+  // V10 P4: the player opens at the press, the Real-Debrid address is found inside it (linkspec flag `playerfirst`)
+  const playerFirst = () => { try { return !!(G.TNLink && G.TNLink.flag('playerfirst', TN.get('link_v10_playerfirst', null))); } catch (e) { return false; } };
+  // V10 P6: the pressed link and the next one are opened together (linkspec flag `race`); see raceRow in play()
+  const raceOn = () => { try { return !!(G.TNLink && G.TNLink.flag('race', TN.get('link_v10_race', null))); } catch (e) { return false; } };
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
     ctx = ctx || {};
@@ -1926,6 +1998,12 @@
     // 6.7.5: a link nothing on this device can play says why - never a dead click, never another site
     const cant = unplayable(r, devEnv());
     if (cant) { note(t(cant === 'needdm' ? 'src_no_needdm' : cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
+    // V10 U3 (press feedback): from here the press waits for the network - the pressed row says so at once
+    // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
+    // Telegram file or an embed opens the player at once, which is its feedback)
+    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve'); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
+    // V10 P5: the row is being resolved ahead - that run becomes this press's run before the sheet's work is stopped
+    if (G.TNRdv && G.TNRdv.adopt) G.TNRdv.adopt(r);
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
     // compete with the stream (Telegram queue, bandwidth) or start another link when they finish
     if (ctx.onPlay) { try { ctx.onPlay(); } catch (e) { /* the sheet is gone */ } }
@@ -1947,10 +2025,68 @@
     const known = (x) => x.verified || x.rdOk || (x.probe && x.probe.ok === true) || (x.status === 'cached' && !rdPending(x));
     const cross = rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
     const after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
+    // V10 P6 (flag `race`): the next link of the chain is opened beside the pressed one: its address, then its first
+    // 128 KB. The pressed link keeps its place as long as it answers; the second one takes over when it fails or gives
+    // no byte for 2 s (startctl.js). A picture, or leaving, ends it: requests stop and a torrent added for it is deleted.
+    // An info-hash / P2P row is never opened ahead; an [RD+] row only when the add-on calls it cached (rdv.js second)
+    const race = raceOn(), seconds = [];
+    let settled = false;
+    const raceRow = async (x, sig) => {
+      const Rv = G.TNRdv;
+      if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') return {cold: true};
+      const rec = {x, mine: false, over: false, live: null}, st = {r: null, live: false};
+      if (x.tg) return {cold: true};
+      let url = x.url, mime = '';
+      const rdx = rdResolveRow(x);
+      seconds.push(rec);
+      if (rdx) {
+        const h = Rv.hashOf(x), h0 = Rv.hashOf(r);
+        // (another file of the pressed row's torrent: dropping one would delete the other)
+        if (x.status !== 'cached' || !Rv.second || !h || (h0 && h0.ih === h.ih)) return {cold: true};
+        const ac = new AbortController(), stop = () => ac.abort(), tm = setTimeout(stop, 8000);
+        if (sig) { if (sig.aborted) stop(); else sig.addEventListener('abort', stop, {once: true}); }
+        const k = await Rv.second(x, {want: q, signal: ac.signal}).catch(() => null);
+        clearTimeout(tm);
+        if (!k) return {cold: true};
+        rec.mine = k.mine;
+        if (rec.over) { if (k.mine && !rec.keep) Rv.unready(x); return {cold: true}; }
+        url = k.url; mime = k.mime || '';
+      }
+      const out = Object.assign(srcOf(x), {url, mime});
+      const done = (r, live) => { st.r = r; st.live = live; return r; };
+      const p = x.probe;
+      if (/\.m3u8(\?|#|$)/i.test(url) || (!rdx && p && p.ok === true && p.at && Date.now() - p.at < PROBE_FRESH_MS)) { done({state: 'unknown'}, !!(p && p.ok === true)); out.pre = null; } else {
+        out.pre = probeUrl(url, sig, !rdx && viaAddon(x) ? Number(x.size) || 0 : -1).catch(() => null).then((pb) => {
+          const r = preOutcome(pb);
+          if (pb && pb.ok !== false) r.probe = probeOut(pb, canType);
+          return done(r, !!pb && (pb.ok === true || (pb.ok === null && rdx)));
+        });
+      }
+      rec.live = Promise.resolve(out.pre).then(() => (st.live ? 'ok' : st.r.state === 'bad' ? 'bad' : 'timeout'));
+      // the chain takes it now: the bytes already read travel with it, nothing is asked twice
+      out.settle = () => {
+        if (st.r && st.r.state === 'bad') { if (rec.mine && !rec.over) Rv.unready(x); rec.over = true; return {bad: st.r.why || 'failed'}; }
+        rec.over = true;
+        if (rdx) { Rv.used(x); x.rdOk = true; }
+        return st.r ? {pre: null, probe: st.r.probe || out.probe} : null;
+      };
+      return out;
+    };
+    // nx = the row a new press goes on with: what was opened for it stays
+    const raceEnd = (nx) => {
+      settled = true;
+      if (!race) return;
+      const Rv = G.TNRdv;
+      if (nx && Rv && Rv.adopt) Rv.adopt(nx);
+      seconds.forEach((c) => { if (c.over) return; c.over = true; c.keep = c.x === nx; if (c.mine && !c.keep) Promise.resolve(Rv.unready(c.x)).catch(() => null); });
+      seconds.length = 0;
+      chain.stopWarm();
+    };
     // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      if (race && why === 'first_byte') return;     // V10 P6: slow now, not dead: nothing is remembered against it
       // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
       // http code for the local stream): that is a P2P failure, never the link's or RD's
       if (G.TNTorrent && G.TNTorrent.isTorrent(x) && !/^(p2p|rd)_/.test(String(why || ''))) why = 'p2p_failed';
@@ -1977,6 +2113,7 @@
         probe: probeOut(x.probe, canType), pre: null, perf};
     };
     const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
+      ahead: race ? raceRow : null,
       // 7.0.2 fix: a pending RD row stays in the chain - its resolve below IS the RD check (a pending verdict is
       // permanent for anything not in the account, since background checks never add)
       // 7.2: a torrent row joins only when this device's engine verified it (torrent.js routeOf)
@@ -2004,13 +2141,14 @@
       }});
     // 7.0.3 (fast start, design_faststart F3/F22): the next two links are checked ahead under the chain's own signal,
     // 1.5 s after the click (the first link's bytes go first), so a fail-over finds its link already resolved
-    setTimeout(() => { try { chain.warm(2); } catch (e) { /* nothing to warm */ } }, 1500);
+    setTimeout(() => { try { if (!race) chain.warm(2); else if (!settled) chain.warm(1); } catch (e) { /* nothing to warm */ } }, 1500);
     // only a real failure (a reason is given: the check before playing, or the player through links.next) counts
     // against the link; "next link" on the codec / no-sound card or by hand, while the stream plays, is not a failure.
     // The next row is the first one neither this call nor the player's own moves have tried
     const alt = after.length ? (why) => {
       if (typeof why === 'string' && why) chain.fail(why);
       const nx = after.find((x) => !chain.tried().has(x));
+      raceEnd(nx);
       if (!nx) return pick(q);
       return play(nx, q, {auto: true, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
     } : null;
@@ -2022,7 +2160,8 @@
     // the links the player may move to by itself (see linkChain); the same object for a file and for an embed
     const hand = {
       links: {
-        next: (why, opt) => chain.next(why, opt),
+        next: (why, opt) => (race ? chain.next(why, opt).then((x) => { if (x) { settled = false; chain.warm(1); } return x; }) : chain.next(why, opt)),
+        race, settle: () => raceEnd(),
         // 7.0.3 (fast start): how many links are left in the chain (the player's last-net timers), and the warm-up
         left: () => chain.left(),
         warm: (k) => chain.warm(k),
@@ -2032,11 +2171,16 @@
           const c = chain.current() || r, d = Number(m && m.duration) || 0;
           if (d > 0 && d < 300) return;             // too short to be the film: never remembered as good
           mem.put(rowKey(c), true); health.note(c.from, true);
+          noteReady(q, c);                          // V10 P5: "resume" of this title can say whether its link is still in hand
         },
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
         peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
         // 7.0.2: the quiet check the start controller asks for (idx 1 = the first row peek() gives)
-        scout: (idx, so) => scoutRow(chain.peek()[(Number(idx) || 1) - 1], so),
+        scout: (idx, so) => {
+          const x = chain.peek()[(Number(idx) || 1) - 1], c = race ? seconds.find((y) => y.x === x && !y.over) : null;
+          if (c && c.live) return c.live;             // V10 P6: its first bytes are being read already
+          return race && x && rdResolveRow(x) ? 'timeout' : scoutRow(x, so);
+        },
       },
     };
     if (em) {
@@ -2064,7 +2208,43 @@
     // 7.0.2 (design_rd B6): an RD row is played from its verified RD url (the click IS the check); a removed / gone /
     // not-cached verdict moves on with its reason; temp / unknown keep the add-on url with the current token
     const Rv = G.TNRdv;
-    if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
+    const isRd = !!(Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', ''));
+    const kept = isRd && Rv.ready ? Rv.ready(r, q) : null;          // V10 P5: resolved ahead (or a moment ago): no request
+    let waitRd = null;
+    if (kept) { url = kept.url; mime = kept.mime; r.rdOk = true; Rv.used(r); perfMark('rd', {x: 'kept'}); }
+    else if ((url ? isRd : !!r.hash && !!TN.get('rd_token', '')) && playerFirst()) waitRd = (io) => rdInside(io);
+    if (race && !kept && !(r.probe && r.probe.ok === true && Date.now() - (r.probe.at || 0) < PROBE_FRESH_MS)) chain.warm(1);
+    // V10 P4: the two Real-Debrid branches below, run inside the open player. -> player.js o.wait's answer
+    async function rdInside(io) {
+      let u = '', m = '';
+      if (r.url) {
+        const v = await Rv.resolve(r, {timeout: 6000, want: q, signal: io.signal}).catch(() => null);
+        if (io.signal.aborted) return null;         // the viewer left: the add-on's address is not asked either (that would add the torrent)
+        perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});
+        if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
+          const pack = v.why === 'pack_no_match' || v.why === 'file_mismatch';
+          if (pack) r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
+          return {bad: '', text: t('src_err') + ': ' + (pack ? v.why : v.v)};
+        }
+        u = v && v.play ? v.play : Rv.swapToken(r.url, TN.get('rd_token', ''));
+        if (v && v.play) r.rdOk = !v.fallback;
+      } else {
+        const rd = await TN.provider('rd').catch(() => null);
+        if (!rd) return {bad: '', text: t('src_need_rd'), stop: true};
+        try {
+          const f = await rd.resolve(r, {say: io.say, signal: io.signal, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});
+          u = f.url; m = f.mime;
+          if (Rv && Rv.keep) Rv.keep(r, q, f);
+          perfMark('rd');
+        } catch (e) {
+          const own = e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired');
+          return {bad: '', text: own ? e.message : t('src_err') + ': ' + safeMsg(e), stop: !!own};
+        }
+      }
+      perfMark('link_ready');
+      return {url: u, mime: m, probe: u === (r.url || '') ? probeOut(r.probe, canType) : null, pre: startPre(r, u, (why) => fail(why))};
+    }
+    if (!kept && !waitRd && url && isRd) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
       const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
       perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
@@ -2094,7 +2274,7 @@
       url = op.url; p2pClose = typeof op.close === 'function' ? op.close : null;
       perfMark('p2p');
     }
-    if (r.hash && !url) {                         // a torrent: through Real-Debrid
+    if (r.hash && !url && !waitRd) {              // a torrent: through Real-Debrid
       const rd = await TN.provider('rd').catch(() => null);
       if (!rd || !rd.hasToken()) return needRd();
       TN.modal(`<div class="src_box"><p class="msg" id="src_rdm" role="status">…</p><div class="links" id="src_rda"></div></div>`);
@@ -2105,13 +2285,15 @@
         // V10 P3 (flag rdcore): cut = there is another link to move to, so 'not cached' is answered in about 2 s
         // instead of waiting for the download (with no other link the viewer waits, as before)
         const f = await rd.resolve(r, {say, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});   // V10 P1: want = which episode
-        if (!document.getElementById('src_rdm')) return;
+        if (!document.getElementById('src_rdm')) return raceEnd();
         url = f.url; mime = f.mime;
+        if (Rv && Rv.keep) Rv.keep(r, q, f);        // V10 P5: the same row pressed again starts from this address
         say(t('src_rd_ready'));
       } catch (e) {
-        if (e && e.code === 'closed') return;
+        if (e && e.code === 'closed') return raceEnd();
         perfFail('rd_' + String((e && e.code) || 'error'));
         if (alt && (ctx.tries || 0) < 5 && e && e.code !== 'needs_helper' && e.code !== 'no_token' && document.getElementById('src_rdm')) { say(t('src_next_try')); return alt(); }
+        raceEnd();
         say(e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired') ? e.message : t('src_err') + ': ' + safeMsg(e));
         return;
       }
@@ -2121,16 +2303,18 @@
     // is it an add-on's stand-in video, what is inside the file) now runs BESIDE the start and reaches the player as
     // `pre`; a bad answer makes the player move to the next link by itself (links.next), a "no codec" one hands the
     // file to the compatibility engine at once.
-    const pre = startPre(r, url, (why) => fail(why));
-    if (!pre) perfMark('pre', {x: 'skipped'});
+    // V10 P5: an address resolved ahead was read then (prepare): its test is handed over instead of a second read
+    const pp = kept && r.prep && r.prep.url === url && r.prep.probe && Date.now() - r.prep.probe.at < PROBE_FRESH_MS ? r.prep.probe : null;
+    const pre = waitRd || pp ? null : startPre(r, url, (why) => fail(why));
+    if (!pre && !waitRd) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
     if (!pl) return r.open && r.open();
     const p = r.probe || {};
-    perfMark('link_ready');
+    if (waitRd) url = ''; else perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
-      resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
+      wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
-      probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
+      probe: pp ? probeOut(pp, canType) : !waitRd && url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
       netBw: Number(TN.get('net_bw', 0)) || liveNet || 0,
       bitrate: Number(r.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(r.size) * 8 / (Number(q.runtime) * 60)) : 0,
@@ -2230,6 +2414,7 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
+    { const V = v10ui(); if (V && V.ladder) { try { V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);
@@ -2478,8 +2663,27 @@
       clearTimeout(dwellT);
       aiPreStop();                                  // the focus left the row it was for
       if (!el) return;
-      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); aiPrefetch(r); }, 250);
+      dwellT = setTimeout(() => { if (!alive() || document.activeElement !== el) return; const r = shown.find((x) => x.el === el); preconnect(r); prewarm(r); aiPrefetch(r); dwellT = setTimeout(() => { if (document.activeElement === el) prep(r, () => document.activeElement === el); }, 150); }, 250);
     };
+    // V10 P5 (flag `preresolve`): the best row once every source answered, and a row the focus stays on for 400 ms, are
+    // resolved ahead - one at a time, at most 3 a sheet
+    let prepP = Promise.resolve(), prepN = 0, prepTop = false;
+    function prep(r, still) {
+      const Rv = G.TNRdv;
+      if (!r || r.dead || !Rv || !Rv.prepOn || !Rv.prepOn() || !Rv.rdFlagged(r) || !Rv.hashOf(r) || (r.probe && r.probe.ok === false) || readyOf(r, q).state === 'ready') return;
+      const sig = rdvPreCtl ? rdvPreCtl.signal : ctl.signal;
+      prepP = prepP.then(() => {
+        if (!alive() || sig.aborted || prepN >= 3 || (still && !still())) return null;
+        prepN++;
+        const run = prepare(r, q, sig);
+        return run.then((x) => {
+          const st = Rv.state(r);
+          if (x.state === 'ready') r.rdOk = true;
+          else if (st.state === 'rejected' && !(r.probe && r.probe.ok === false)) r.probe = {ok: false, status: 0, why: 'rd_' + st.why};
+          if (!rdvRedraw) rdvRedraw = setTimeout(() => { rdvRedraw = 0; if (alive() && last) draw(last); }, 300);
+        });
+      }).catch(() => null);
+    }
     sheet.addEventListener('focusin', onDwell);
     ctl.signal.addEventListener('abort', () => { clearTimeout(dwellT); aiPreStop(); sheet.removeEventListener('focusin', onDwell); preEls.forEach((l) => l.remove()); }, {once: true});
     let searchPg = null;                         // 6.6: TN.progress handle of the search
@@ -2891,6 +3095,8 @@
         if (go) { autoDone = true; startAuto(go); }
       }
       if (bestNow) preconnect(bestNow);
+      // (pre-resolve needs rdv.js and linkcore, which load after the first rows: asked again at the next draw)
+      if (done && bestNow && !prepTop && G.TNRdv && G.TNRdv.prepOn && G.TNRdv.prepOn()) { prepTop = true; prep(bestNow); }
     };
     // 6.1.4: a link starts playing: everything this sheet still does in the background stops (see play())
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
@@ -3013,6 +3219,7 @@
   });
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
+    ready: readyOf, readyTitle, prepare,
     open: pick, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

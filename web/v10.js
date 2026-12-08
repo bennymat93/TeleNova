@@ -8,7 +8,9 @@
 //   home(a, c, K) Home: resume deck, "how much time do you have?" chips, the rows of 9.4.9 with a peek line, no hero
 //   more(K)       the More page
 //   boot(K)       once, after app.js started: Live <-> Radio tabs
-// Plain logic (owner, backHash, deckSplit, timePick, peekText, reach) has no DOM: src/qa/web/t_v10.js runs it in node.
+//   ladderRow / ladder / stage   U3: the link list as a ladder, its filter chips, the press feedback (asked by sources.js)
+// Plain logic (owner, backHash, deckSplit, timePick, peekText, reach, ladderFacts, ladderCount, ladderRow) has no DOM:
+// src/qa/web/t_v10.js runs it in node.
 // Syntax: ES2017 at most (old TV browsers), like app.js.
 (function (root) {
   // ---------------------------------------------------------------- tables
@@ -353,9 +355,135 @@
       if ('MutationObserver' in root) { mo = new MutationObserver(() => put(key)); mo.observe(K.view, {childList: true}); }
     });
   }
-  function boot(K) { try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } }
+  function boot(K) { KIT = K; try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } }
 
-  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot};
+  // ---------------------------------------------------------------- U3: the ladder (the link list of sources.js)
+  // sources.js asks for three things when the flag is on: ladderRow(parts, row) - the same parts as the 9.4.9 row, put
+  // into fixed columns (state, source, quality, size, audio / subtitles; the file name and every other mark on the
+  // caption line below); ladder(box) - the filter chips with counts over the list; stage(row, kind) - the press
+  // feedback rule (21 section 9 I7): a press that waits for the network turns the pressed control into a stage label
+  // at once ("finding the link" -> "starting playback" when the player opens), so no press looks dead.
+  let KIT = null;
+  const lang = () => (KIT && KIT.cfg && KIT.cfg.lang) || (document.documentElement.getAttribute('lang') || 'he').slice(0, 2);
+  const U3T = {
+    he: {lf: 'סינון קישורים', lf_all: 'הכול', lf_ready: 'נבדק ועובד', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'עברית', lf_subs: 'עם כתוביות',
+         st_resolve: 'מאתר את הקישור…', st_buffer: 'מתחיל ניגון…', lf_none: 'אין קישורים בסינון הזה. "הכול" מציג את כולם.'},
+    en: {lf: 'Filter links', lf_all: 'All', lf_ready: 'Tested, works', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'Hebrew', lf_subs: 'With subtitles',
+         st_resolve: 'Finding the link…', st_buffer: 'Starting playback…', lf_none: 'No link in this filter. "All" shows every link.'},
+    ru: {lf: 'Фильтр ссылок', lf_all: 'Все', lf_ready: 'Проверено, работает', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'Иврит', lf_subs: 'С субтитрами',
+         st_resolve: 'Ищем ссылку…', st_buffer: 'Запускаем…', lf_none: 'В этом фильтре ссылок нет. «Все» показывает все ссылки.'},
+  };
+  Object.keys(U3T).forEach((l) => Object.assign(T[l], U3T[l]));
+  const LAD_F = ['all', 'ready', 'q4', 'q3', 'heb', 'subs'];
+  // the facts a chip filters on - only what the row already carries (no request, no guess): "ready" = positive
+  // evidence of sources.js tierOf (the test answered, a kept good start, a Real-Debrid ok verdict)
+  function ladderFacts(r) {
+    r = r && typeof r === 'object' ? r : {};
+    const p = r.probe || null, sn = p && p.sniff, q = Number(r.quality) || 0;
+    const langs = String(r.lang || '').toLowerCase().split(',').map((s) => s.trim());
+    const dead = !!(r.dead || (p && p.ok === false));
+    return {all: true, dead, ready: !dead && !!((p && p.ok === true) || r.verified || (r.rdv && r.rdv.ok === true)),
+            q4: q >= 2160, q3: q >= 1080 && q < 2160, heb: langs.indexOf('he') >= 0 || !!(r.alang && r.alang.codes && r.alang.codes.indexOf('he') >= 0),
+            subs: langs.some((l) => /_sub$/.test(l)) || !!((Array.isArray(r.subs) && r.subs.length) || (sn && sn.subs))};
+  }
+  function ladderCount(rows) {
+    const n = {};
+    LAD_F.forEach((f) => { n[f] = 0; });
+    (Array.isArray(rows) ? rows : []).forEach((r) => { const x = ladderFacts(r); LAD_F.forEach((f) => { if (x[f]) n[f]++; }); });
+    return n;
+  }
+  const J = (a) => a.filter(Boolean).join('');
+  function ladderRow(P, r) {
+    P = P || {};
+    return '<span class="vl-st">' + J([P.probe, P.tier, P.testing, P.p2pok, P.p2ppend]) + '</span>' +
+      '<span class="vl-src">' + J([P.st, P.from]) + '</span>' +
+      '<span class="vl-q">' + J([P.q, P.codec, P.hdr, P.src]) + '</span>' +
+      '<span class="vl-sz">' + J([P.size, P.dur]) + '</span>' +
+      '<span class="vl-a">' + J([P.audio, P.lang, P.hesub]) + '</span>' +
+      '<span class="vl-f">' + J([P.name, P.rec, P.seeds, P.dup, P.smooth, P.slow, P.engine, P.app, P.why]) + '</span>';
+  }
+  function ladder(box) {
+    const list = box && box.querySelector('#src_list');
+    if (!list || box.querySelector('.vlchips')) return;
+    const L = (k) => text(lang(), k);
+    const bar = el('div', 'chips vlchips'), none = el('p', 'hint vlnone', L('lf_none'));
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', L('lf'));
+    bar.hidden = true; none.hidden = true;
+    let cur = 'all', raf = 0, mo = null;
+    const chips = {};
+    const apply = () => {
+      raf = 0;
+      if (!bar.isConnected) { if (mo) mo.disconnect(); return; }
+      const rows = Array.prototype.slice.call(list.querySelectorAll('.src_row'));
+      const n = ladderCount(rows.map((x) => x._r));
+      const a = document.activeElement;
+      let lost = false;
+      rows.forEach((x) => {
+        const keep = cur === 'all' || ladderFacts(x._r)[cur];
+        if (x.hidden !== !keep) { x.hidden = !keep; if (!keep && x === a) lost = true; }
+      });
+      LAD_F.forEach((f) => {
+        const b = chips[f], s = L('lf_' + f) + ' ' + n[f];
+        if (b._s !== s) { b._s = s; b.innerHTML = KIT ? KIT.esc(L('lf_' + f)) + '&nbsp;<bdi>' + n[f] + '</bdi>' : s; }      // (nbsp: a chip is a flex box, a plain space would collapse)
+        const on = f === cur;
+        if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      });
+      bar.hidden = n.all < 2;
+      none.hidden = !(n.all && cur !== 'all' && !n[cur]);
+      if (lost) { try { chips[cur].focus({preventScroll: true}); } catch (e) { chips[cur].focus(); } }
+    };
+    const later = () => { if (!raf) raf = (window.requestAnimationFrame || setTimeout)(apply); };
+    LAD_F.forEach((f) => {
+      const b = el('button', 'chip');
+      b.type = 'button';
+      b.setAttribute('data-k', 'vf:' + f);
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { cur = cur === f ? 'all' : f; apply(); };
+      chips[f] = b;
+      bar.append(b);
+    });
+    list.parentNode.insertBefore(bar, list);
+    list.parentNode.insertBefore(none, list);
+    if ('MutationObserver' in window) { mo = new MutationObserver(later); mo.observe(list, {childList: true, subtree: true}); }
+    apply();
+  }
+  // resolves after the next frame was painted (at most 80 ms later: a hidden tab has no frames) - a press that is about
+  // to wait for the network lets its stage label appear first
+  const painted = () => new Promise((res) => {
+    let done = false;
+    const f = () => { if (!done) { done = true; res(); } };
+    if (window.requestAnimationFrame) window.requestAnimationFrame(() => setTimeout(f, 0));
+    setTimeout(f, 80);
+  });
+  let staged = [], stageT = 0, stageMo = null;
+  function stageClear() {
+    staged.forEach((x) => x.removeAttribute('data-vstage'));
+    staged = [];
+    clearTimeout(stageT);
+    if (stageMo) { stageMo.disconnect(); stageMo = null; }
+  }
+  function stage(row, kind) {
+    stageClear();
+    const L = (k) => text(lang(), k), a = document.activeElement;
+    staged = [row];
+    // the pressed control is the row itself, or a button of the sheet that started it ("play the best one")
+    if (a && a !== row && a.tagName === 'BUTTON' && a.closest && a.closest('.src_top')) staged.push(a);
+    staged = staged.filter((x) => x && x.setAttribute);
+    const put = (k) => staged.forEach((x) => x.setAttribute('data-vstage', L(k)));
+    put(kind === 'buffer' ? 'st_buffer' : 'st_resolve');
+    // the player opening = the link answered: "starting playback"; the player closing ends the label (so does 60 s)
+    let opened = !!document.querySelector('.pl-root');
+    const look = () => {
+      const pl = document.querySelector('.pl-root');
+      if (pl && !opened) { opened = true; put('st_buffer'); } else if (!pl && opened) stageClear();
+    };
+    if ('MutationObserver' in window) { stageMo = new MutationObserver(look); stageMo.observe(document.body, {childList: true}); }
+    stageT = setTimeout(stageClear, 60000);
+  }
+
+  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
+               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, painted};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNV10 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

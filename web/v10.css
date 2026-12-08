@@ -129,3 +129,86 @@ html[data-ui="v10"] .vpeek{position:absolute;left:0;right:0;margin-top:calc(var(
 /* ---------------------------------------------------------------- the theme picker's Kav card */
 html[data-ui="v10"] [data-tp-preview="kav"]{--bg:var(--bn-bg);--bg-grad:none;--text:var(--bn-text);--line:var(--bn-line);--font:var(--bn-font);--font-display:var(--bn-font);--fw-display:700}
 html[data-ui="v10"] [data-tp-preview="kav"] .tp-pv-kav{display:block;width:45%;height:var(--bn-kav);margin-top:6px;border-radius:var(--bn-kav);background:var(--bn-accent)}
+
+/* ================================================================ U3: title page, ladder, search, press feedback, dialogs */
+/* ---------------------------------------------------------------- title page: poster + type, no backdrop (app.js adds .vtitle) */
+html[data-ui="v10"] .hero.vtitle{height:auto;min-height:0;max-height:none;margin:var(--bn-gap) 0 0;padding:0;background:none;align-items:flex-start}
+html[data-ui="v10"] .hero.vtitle::after{display:none}
+html[data-ui="v10"] .vtitle .hero-in{align-items:flex-start;width:100%;color:var(--text)}
+html[data-ui="v10"] .vtitle .hero-poster{display:block;flex:none;width:200px;height:300px;object-fit:cover;background:var(--s2);border-radius:var(--bn-radius);box-shadow:none;margin:0;margin-inline-end:calc(var(--bn-gap) * 1.5)}
+html[data-ui="v10"][data-shell="phone"] .vtitle .hero-poster{width:112px;height:168px}
+html[data-ui="v10"][data-shell="tv"] .vtitle .hero-poster{width:17rem;height:25.5rem}
+html[data-ui="v10"] .vtitle .hero-txt{max-width:46em}
+html[data-ui="v10"] .vtitle .hero-t{font-size:var(--bn-fs-display);font-weight:700;margin:0 0 .2em}
+html[data-ui="v10"][data-shell="phone"] .vtitle .hero-t{font-size:var(--bn-fs-headline)}
+html[data-ui="v10"] .vtitle .hmeta{color:var(--text2);font-size:var(--bn-fs-label);font-weight:500}
+html[data-ui="v10"] .vtitle .plot{color:var(--text2)}
+html[data-ui="v10"] .vtitle .btn.ghost{background:var(--s2);color:var(--text);box-shadow:none}
+html[data-ui="v10"]:not([data-theme-pack]) .vtitle .btn.ghost:focus{background:var(--focus);color:var(--v-on-focus)}
+
+/* ---------------------------------------------------------------- the ladder: fixed columns (v10.js ladderRow) */
+html[data-ui="v10"] .src_row{grid-template-columns:minmax(0,1fr) auto;grid-gap:.3em 1em;gap:.3em 1em;align-items:center;min-height:var(--bn-ctl);padding:.7em 1em;
+  border-radius:var(--bn-radius);background:var(--s1)}
+html[data-ui="v10"] .src_row>span{display:flex;flex-wrap:wrap;align-items:center;min-width:0}
+html[data-ui="v10"] .src_row>span>*{margin:1px 0;margin-inline-end:4px}
+/* narrow (phone, tablet, a narrow window): source | state, quality | size, audio, caption - each on its own place */
+html[data-ui="v10"] .src_row .vl-src{grid-column:1;grid-row:1;font-weight:500}
+html[data-ui="v10"] .src_row .vl-st{grid-column:2;grid-row:1}
+html[data-ui="v10"] .src_row .vl-q{grid-column:1;grid-row:2}
+html[data-ui="v10"] .src_row .vl-sz{grid-column:2;grid-row:2}
+html[data-ui="v10"] .src_row .vl-a{grid-column:1 / -1;grid-row:3;color:var(--text2)}
+html[data-ui="v10"] .src_row .vl-f{grid-column:1 / -1;grid-row:4;font-size:var(--bn-fs-label);color:var(--text3)}
+html[data-ui="v10"] .src_row .vl-a:empty,html[data-ui="v10"] .src_row .vl-sz:empty,html[data-ui="v10"] .src_row .vl-st:empty{display:none}
+html[data-ui="v10"] .src_row .vl-src>[dir="auto"]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+html[data-ui="v10"] .src_row .vl-q .src_bd.q4,html[data-ui="v10"] .src_row .vl-q .src_bd.q3{font-weight:700}
+html[data-ui="v10"] .src_row .vl-st>*{white-space:normal;max-width:100%;box-sizing:border-box}
+html[data-ui="v10"][dir="rtl"] .src_row .vl-f>b{text-align:right}html[data-ui="v10"][dir="ltr"] .src_row .vl-f>b{text-align:left}
+html[data-ui="v10"] .src_row .vl-f>b{flex:1 1 14em;min-width:0;margin-inline-end:8px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* wide (the 980 px sheet on a desktop / TV): the ladder's five fixed columns, the caption line under them */
+@media (min-width:1000px){
+  html[data-ui="v10"] .src_row{grid-template-columns:8.5em minmax(0,10em) 8em 5.5em minmax(0,1fr)}
+  html[data-ui="v10"] .src_row .vl-st{grid-column:1;grid-row:1}
+  html[data-ui="v10"] .src_row .vl-src{grid-column:2;grid-row:1}
+  html[data-ui="v10"] .src_row .vl-q{grid-column:3;grid-row:1}
+  html[data-ui="v10"] .src_row .vl-sz{grid-column:4;grid-row:1}
+  html[data-ui="v10"] .src_row .vl-a{grid-column:5;grid-row:1}
+  html[data-ui="v10"] .src_row .vl-f{grid-row:2}
+  html[data-ui="v10"] .src_row .vl-a:empty,html[data-ui="v10"] .src_row .vl-sz:empty,html[data-ui="v10"] .src_row .vl-st:empty{display:flex}
+}
+html[data-ui="v10"] .src_row.dead{opacity:.7}
+html[data-ui="v10"] .vlchips{flex-wrap:wrap;overflow:visible;margin:calc(var(--bn-gap) / 2) 0}
+html[data-ui="v10"] .vlchips>*{margin-bottom:var(--sp-2,8px)}
+html[data-ui="v10"] .vlchips[hidden],html[data-ui="v10"] .vlnone[hidden]{display:none}
+html[data-ui="v10"] .vlnone{margin:0 0 var(--bn-gap)}
+html[data-ui="v10"] .vlchips .chip bdi{color:var(--text2)}
+html[data-ui="v10"] .vlchips .chip:focus bdi{color:inherit}
+
+/* ---------------------------------------------------------------- press feedback (21 I7): the pressed control becomes a stage label */
+html[data-ui="v10"] .src_row[data-vstage] .vl-st{visibility:hidden}
+html[data-ui="v10"] .src_row[data-vstage]::after{content:attr(data-vstage);grid-row:1;grid-column:2;align-self:center;font-size:var(--bn-fs-label);font-weight:500;color:var(--accent-text);
+  box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"] .src_row[data-vstage]:focus::after{color:inherit}
+@media (min-width:1000px){html[data-ui="v10"] .src_row[data-vstage]::after{grid-column:1}}
+html[data-ui="v10"] .src_row.dead[data-vstage]::after{display:none}
+html[data-ui="v10"] .src_row.dead[data-vstage] .vl-st{visibility:visible}
+html[data-ui="v10"] .src_box .btn[data-vstage]{font-size:0}
+html[data-ui="v10"] .src_box .btn[data-vstage]::after{content:attr(data-vstage);font-size:var(--bn-fs-body)}
+
+/* ---------------------------------------------------------------- search: the mode selector after the field (defect D1) */
+html[data-ui="v10"] .search>*,html[data-ui="v10"] .ais-form>*{-webkit-box-ordinal-group:4;order:3}
+html[data-ui="v10"] .search>input,html[data-ui="v10"] .ais-form>input{-webkit-box-ordinal-group:2;order:1}
+html[data-ui="v10"] .search>.ais-mbtn,html[data-ui="v10"] .ais-form>.ais-mbtn{-webkit-box-ordinal-group:3;order:2;margin:0;margin-inline-start:6px}
+/* the search-mode menu with the theme's own names (defect D11: searchui.js used --hover / --panel that no theme defines) */
+html[data-ui="v10"] .ais-mbtn{border-color:var(--line);background:var(--s2);color:var(--text)}
+html[data-ui="v10"] .ais-menu{background:var(--s1);color:var(--text);border-color:var(--line);box-shadow:none}
+html[data-ui="v10"] .ais-opt[aria-selected=true]{background:var(--s2);box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"] .ais-opt:hover{background:var(--s3)}
+html[data-ui="v10"] .ais-opt:focus{background:var(--focus);color:var(--v-on-focus)}
+html[data-ui="v10"] .ais-mbtn[aria-expanded=true]{outline-color:var(--focus)}
+html[data-ui="v10"] .ais-dz,html[data-ui="v10"] .ais-small{border-color:var(--line)}
+html[data-ui="v10"] .ais-dz.ais-over,html[data-ui="v10"] .ais-hint{border-color:var(--accent)}
+/* the title page shows the whole plot once, under the actions (.plotfull, as in 9.4.9); the actions keep room for the focus ring */
+html[data-ui="v10"] .vtitle .plot{display:none}
+html[data-ui="v10"] .vtitle .hero-acts{margin-top:var(--bn-gap);margin-bottom:calc(var(--bn-gap) / 2)}
+html[data-ui="v10"] .vtitle .hero-acts>*{margin-top:calc(var(--bn-ring) * 2);margin-bottom:calc(var(--bn-ring) * 2);margin-inline-end:calc(var(--bn-ring) * 3)}
+html[data-ui="v10"] .hero.vtitle .hero-acts .moreacts{min-width:var(--ctl);width:var(--ctl)}

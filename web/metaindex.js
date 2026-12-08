@@ -521,7 +521,10 @@
     const form = document.createElement('form');
     form.className = 'hubform cat-form';
     form.setAttribute('role', 'search');
-    form.innerHTML = `<input type="search" dir="auto" class="input" autocomplete="off" enterkeyhint="search" aria-label="${esc(t('mi_q'))}" placeholder="${esc(t('mi_q'))}"><button class="btn">${esc(TN.t('cat_search') || 'Search')}</button>`;
+    // V10 U3 (defect D3): TN.t answers the key itself when catalog.js (its owner) is not loaded - the raw key showed
+    let goLbl = TN.t('cat_search') || 'Search';
+    if (goLbl === 'cat_search' && document.documentElement.getAttribute('data-ui') === 'v10') goLbl = TN.t('nav_search') !== 'nav_search' ? TN.t('nav_search') : 'Search';
+    form.innerHTML = `<input type="search" dir="auto" class="input" autocomplete="off" enterkeyhint="search" aria-label="${esc(t('mi_q'))}" placeholder="${esc(t('mi_q'))}"><button class="btn">${esc(goLbl)}</button>`;
     form.querySelector('input').value = f.q || '';
     form.onsubmit = (e) => { e.preventDefault(); TN.go(linkOf({q: form.querySelector('input').value.trim(), src: f.src})); };
     view.append(form);

@@ -237,6 +237,7 @@
     function drop(id) {                                                      // no abort signal: cleanup always finishes
       if (!id || !A()[id]) return Promise.resolve();
       if (dropping[id]) return dropping[id];
+      if (A()[id].rdy) Object.keys(V()).forEach((k) => { if (V()[k].id === id) delete V()[k]; });   // V10 P5: its address may die with it - no "ready" without the torrent
       dropping[id] = (async () => {
         try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
           if (A()[id]) { A()[id].retry = 1; flush(); }                       // kept: sweep retries it (no 24 h wait)
@@ -258,7 +259,7 @@
     // its priority (press | pre | bg) for the device's budget (rd.js)
     const VCODE = {removed: 'rd_removed', gone: 'rd_dead', rate: 'rd_rate', account: 'rd_account'};
     async function chainCore(LK, h, o) {
-      const signal = o.signal, prio = o.pre ? 'pre' : o.noAdd ? 'bg' : 'press';
+      const signal = o.signal, prio = o.pre || o.pr ? 'pre' : o.noAdd ? 'bg' : 'press';
       if (o.pre) await pace(signal);
       const idx = await accountIndex(signal, prio);
       let have = idx[h.ih];
@@ -273,7 +274,7 @@
         const act = await LK.rdDrive({now, sleep, aborted: () => !!(signal && signal.aborted),
           call: async (a) => {
             if (o.pre) await pace(signal);
-            return a.do === 'add' ? C('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih)})
+            return a.do === 'add' ? C('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal: o.pr ? null : signal})   // V10 P5: an add that was sent is always answered, so it is always in the ledger
               : a.do === 'info' ? C('/torrents/info/' + a.id)
                 : a.do === 'select' ? C('/torrents/selectFiles/' + a.id, {method: 'POST', body: 'files=' + a.files})
                   : C('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(a.link)});
@@ -284,11 +285,12 @@
             stats.added++; flush();
           },
           errCode: (e) => VCODE[e && e.verdict] || 'error'},
-        {hash: h.ih, have: have ? {id: have.id} : null, want: lc ? o.want : {type: 'movie'}, hint: {fileId: h.fi == null ? null : h.fi + 1},
+        {hash: h.ih, have: have ? {id: have.id} : null, want: lc ? o.want : {type: 'movie'}, hint: {fileId: h.fi != null ? h.fi + 1 : o.fileIdx >= 0 ? o.fileIdx + 1 : null},
           noAdd: !!o.noAdd || busy, noSelect: !!o.pre, wantUrl: !!(o.wantUrl || o.pre)});
         if (act.do === 'done') {
           if (A()[act.id]) A()[act.id].t = now();
           keep = !o.pre;
+          if (o.pr && id) await keepReady(id);                             // V10 P5: kept for the press that may follow
           if (deps.link && deps.link()) noteFn(act.link, act.name);
           const u = act.url ? {url: act.url, name: act.file.name, size: act.file.size, mime: act.file.mime} : null;
           return Object.assign({v: 'ok', url: u && u.url, file: u, id: act.id, link: act.link}, o.pre ? {why: act.via === 'owned' ? 'account' : 'cached'} : {});
@@ -398,6 +400,67 @@
         return {v: 'ok', url: u && u.url, file: u, link, why: 'cached'};
       } finally { await drop(id); }                                          // drop() never carries the signal
     }
+    // V10 P5 (flag `preresolve`): a torrent that was added ahead of a press. rdy = until when it is kept (readyMin); at
+    // most readyCap of them (with the ones rd.js keeps), the oldest go first. The press that uses one clears the mark
+    const jcfg = () => (deps.journal && deps.journal()) || {};
+    async function keepReady(id) {
+      if (!A()[id]) return;
+      A()[id].rdy = now() + (jcfg().readyMin || 30) * MIN; flush();
+      const cap = Math.max(1, (jcfg().readyCap || 6) - (deps.others ? deps.others() : 0));
+      const old = Object.keys(A()).filter((k) => k !== id && A()[k].rdy).sort((a, b) => A()[b].rdy - A()[a].rdy).slice(cap - 1);
+      for (let i = 0; i < old.length; i++) await drop(old[i]);
+    }
+    function used(row) {
+      const e = get(rdKey(row)), a = e && e.id && A()[e.id];
+      if (a && a.rdy) { delete a.rdy; a.t = now(); flush(); }
+    }
+    const isHashRow = (row) => !!(row && row.hash && !row.url);
+    const idxOf = (row) => (row.fileIdx >= 0 ? +row.fileIdx : -1);
+    // the address kept for this row and this request, or null. No request. A torrent this device did not add (the
+    // owner's, another device's) is trusted for borrowedMin only
+    function ready(row, want) {
+      const key = rdKey(row), e = get(key), h = hashOf(row);
+      if (!e || e.v !== 'ok' || !e.url) return null;
+      const a = e.id && A()[e.id], until = Math.min(e.ut + (a ? TTL.url : (jcfg().borrowedMin || 10) * MIN), a && a.rdy ? a.rdy : Infinity);
+      if (now() >= until) return null;
+      if (isHashRow(row) && e.x !== idxOf(row)) return null;                // the same torrent, another file
+      const lc = linkLib({want});
+      if (lc && (lc.hintCheck(want, nameOf(row)) || lc.hintCheck(want, e.fn || '') || (h.fi == null && e.w !== JSON.stringify(lc.wantOf(want))))) return null;
+      return {url: e.url, at: e.ut, until, mime: e.mime || ''};
+    }
+    // resolve a row ahead of the press. Adds (and chooses ONE file) only for a row the add-on calls cached; any other row
+    // is answered from the account alone, because choosing a file of an uncached torrent starts a download.
+    // o = {want, signal}. -> the ready record or null. adopt(row): the press came - the run goes on without o.signal
+    async function prepare(row, o) {
+      o = o || {};
+      const h = hashOf(row);
+      if (!h || !rdFlagged(row) || !coreLib() || (o.signal && o.signal.aborted)) return null;
+      const r0 = ready(row, o.want);
+      if (r0) return r0;
+      const ac = new AbortController(), key = rdKey(row), st = {adopted: false, kill: () => ac.abort()};
+      const off = () => { if (!st.adopted) ac.abort(); };
+      if (o.signal) o.signal.addEventListener('abort', off, {once: true});
+      preps[key] = st;
+      try {
+        const r = await check(row, {want: o.want, wantUrl: true, pr: true, signal: ac.signal, noAdd: !(row.url && row.status === 'cached'), fileIdx: isHashRow(row) ? idxOf(row) : -1});
+        return r && r.v === 'ok' ? ready(row, o.want) : null;
+      } finally { if (preps[key] === st) delete preps[key]; if (o.signal) o.signal.removeEventListener('abort', off); }
+    }
+    const preps = {};
+    const adopt = (row) => { const p = preps[rdKey(row)]; if (p) p.adopted = true; return !!p; };
+    const preparing = (row) => !!preps[rdKey(row)];
+    // an address that did not answer: not ready any more, and what was added for it goes
+    function unready(row) {
+      const key = rdKey(row), e = get(key);
+      if (!e) return Promise.resolve();
+      delete V()[key]; flush();
+      return e.id && A()[e.id] && A()[e.id].rdy ? drop(e.id) : Promise.resolve();
+    }
+    // an info-hash row that rd.js resolved at a press: pressed again, it starts from the same address
+    function keep(row, want, f) {
+      const lc = linkLib({want});
+      if (rdFlagged(row) && hashOf(row) && f && f.url) put(rdKey(row), 'ok', {url: f.url, ut: now(), x: idxOf(row), fn: f.name || '', mime: f.mime || '', w: lc ? JSON.stringify(lc.wantOf(want)) : undefined});
+    }
     // the sheet closed / playback started: delete whatever a pre-check added and still holds (signal-free)
     async function cleanup() {
       const ids = Object.keys(preLive);
@@ -442,16 +505,23 @@
       const run = inflight[key];
       // livecheck fix: a pre-check must not take the background verify's no-add answer ('unknown') as its own;
       // it waits for that run, then pre-checks if the account list said nothing
-      if (run && o.pre && run.noAdd && !o.waited) {
+      if (run && (o.pre || o.pr) && run.noAdd && !run.pr && !o.waited) {
         return run.p.catch(() => null).then((x) => (x && x.v !== 'unknown' && x.v !== 'temp' ? x : check(row, Object.assign({}, o, {waited: true}))));
       }
+      // V10 P5: a press on the row that is being resolved ahead takes that run; a weak answer (the budget of a
+      // pre-resolve, an abort) is not the press's answer: it asks itself. Another episode of the pack never joins
+      if (run && run.pr && !o.pr && o.wantUrl) {
+        const own = () => check(row, Object.assign({}, o, {after: true}));
+        return run.p.catch(() => null).then((x) => (o.signal && o.signal.aborted ? {v: 'temp', why: 'aborted', key} : x && x.v === 'ok' && x.url && run.w === wtag ? x : own()));
+      }
+      if (run && run.pr) return run.p;                                       // the background check, or a second prepare
       if (run && (!o.wantUrl || run.wantUrl) && (o.noAdd || o.pre || !run.noAdd)) return run.p;
       const p = (async () => {
         let r;
         try {
           let u = null, stale = stale0;
           if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) {                    // ok verdict, old url: one unrestrict
-            try { u = await unrestrict(e.link, o.signal); } catch (err) {
+            try { u = await unrestrict(e.link, o.signal, o.pr ? 'pre' : undefined); } catch (err) {
               // 7.0.2 fix: the stored link died (the owner deleted that torrent): ask the account again, not 'gone'
               if (!(err && err.verdict === 'gone')) throw err;
               stale = true; index = null;
@@ -462,13 +532,14 @@
         } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
         r.key = key;
         if (r.nostore) return r;                                             // V10 P1: about this request, not about the link
-        const pf = o.pre ? {pre: 1} : {};
+        const pf = o.pre ? {pre: 1} : o.pr ? {x: o.fileIdx} : {};
+        if (r.file && r.file.mime) pf.mime = r.file.mime;
         if (r.v === 'ok' && r.link && fnBy[r.link]) pf.fn = fnBy[r.link];
         if (r.v === 'ok' && lc && h.fi == null) pf.w = wtag;
         put(key, r.v, r.v === 'ok' ? Object.assign({id: r.id, link: r.link, url: r.url || '', ut: r.url ? now() : 0}, pf) : Object.assign({why: r.why, q: r.q ? 1 : 0}, pf));
         return r;
       })().finally(() => { if (inflight[key] && inflight[key].p === p) delete inflight[key]; });
-      inflight[key] = {p, wantUrl: !!o.wantUrl, noAdd: !!o.noAdd};
+      inflight[key] = {p, wantUrl: !!o.wantUrl, noAdd: !!o.noAdd, pr: !!o.pr, w: wtag};
       return p;
     }
     // background: the first EAGER RD rows (visible first), 3 at a time (2 for hash-mode rows). onVerdict(row, r) per row.
@@ -510,12 +581,13 @@
       clearTimeout(tm);
       if (!r) {
         kill();
+        if (preps[rdKey(row)]) preps[rdKey(row)].kill();                     // V10 P5: the run this press had taken over
         let st = 0;
         await Promise.race([p.catch(() => null), new Promise((ok) => { st = setTimeout(ok, SETTLE_MS); })]);
         clearTimeout(st);
         r = {v: 'temp', why: 'timeout'};
       }
-      if (r.v === 'ok' && r.url) return Object.assign({}, r, {play: r.url});
+      if (r.v === 'ok' && r.url) { used(row); return Object.assign({}, r, {play: r.url}); }
       if (r.v === 'temp' || r.v === 'unknown' || r.v === 'rate' || r.v === 'account' || (r.v === 'ok' && !r.url)) {
         return Object.assign({}, r, {fallback: true, play: row.url ? swapToken(row.url, deps.token && deps.token()) : ''});
       }
@@ -528,7 +600,7 @@
     async function sweep(o) {
       const a = A(), jc = deps.journal ? deps.journal() : null, t = now() + ((o && o.ahead) || 0);
       const age = jc ? (jc.inUseMin || 240) * MIN : 24 * H;
-      const ids = Object.keys(a).filter((id) => t - a[id].t > age || (a[id].retry && t - a[id].t > MIN));
+      const ids = Object.keys(a).filter((id) => t - a[id].t > age || (a[id].retry && t - a[id].t > MIN) || (a[id].rdy && t >= a[id].rdy));
       let n = 0;
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
@@ -555,7 +627,7 @@
         const key = rdKey(list[i]), e = get(key);
         try {
           const u = await unrestrict(e.link, null, 'bg');
-          if (u && u.url) { put(key, 'ok', {id: e.id, link: e.link, url: u.url, ut: now(), pre: e.pre}); out.push(key); }
+          if (u && u.url) { put(key, 'ok', {id: e.id, link: e.link, url: u.url, ut: now(), pre: e.pre, w: e.w, x: e.x, fn: e.fn, mime: e.mime}); out.push(key); }
         } catch (err) { /* resolve() handles a dead link on the click */ }
       }
       return out;
@@ -570,7 +642,7 @@
       if (HIDE[e.v]) return {state: 'rejected', why: e.v === 'placeholder' ? 'placeholder' : e.v};
       return {state: 'pending'};
     }
-    return {verify, pre, cleanup, resolve, check, warm, keepFresh, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
+    return {ready, prepare, preparing, adopt, used, unready, keep, verify, pre, cleanup, resolve, check, warm, keepFresh, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
   }
 
   // 7.1.2: may an AUTOMATIC move (fail-over, auto-play, the player's next link) take this row? Only a row that is
@@ -610,19 +682,45 @@
       journal: () => { try { return G.TNLink && G.TNLink.flag('journal', TN.get('link_v10_journal', null)) ? Object.assign({}, G.TNLinkSpec && G.TNLinkSpec.journal) : null; } catch (e) { return null; } },
       // V10 P3: the state machine when the flag `rdcore` is on (device key link_v10_rdcore) and linkcore is loaded with `match` on
       core: () => { try { const L = G.TNLink; return L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) ? L : null; } catch (e) { return null; } },
+      others: () => { try { const j = TN.get('rd_journal', {}) || {}; return Object.keys(j).filter((k) => j[k].st === 'ready').length; } catch (e) { return 0; } },
       api: (p, o) => rd.api(p, o), refresh: () => rd.fresh && rd.fresh(), token: () => (TN.get('rd_token', '') || ''),
       load: (k, d) => { try { return TN.get(k, d); } catch (e) { return d; } }, save: (k, v) => { try { TN.put(k, v); } catch (e) { /* full */ } },
       log: (l) => { if (TN.log) TN.log(l); },
     });
     return eng;
   }
+  // V10 P5: the linkspec flag `preresolve` (device key link_v10_preresolve). Needs rdcore (the request budget) and the
+  // journal; the viewer's switch rd_ready (rd.js settings) off = nothing is added to the account before a press
+  const coreJ = () => { try { const L = G.TNLink; return !!(L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) && L.flag('journal', TN.get('link_v10_journal', null))); } catch (e) { return false; } };
+  const prepOn = () => { try { const L = G.TNLink; return !!(L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) && L.flag('journal', TN.get('link_v10_journal', null)) &&
+    L.flag('preresolve', TN.get('link_v10_preresolve', null)) && TN.get('rd_ready', true) !== false); } catch (e) { return false; } };
   async function hasRd() { const rd = await TN.provider('rd'); return !!(rd && rd.hasToken && rd.hasToken()); }
   G.TNRdv = Object.assign({}, pure, {
     async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
     async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); if (e && o && o.want) await linkLoad(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
     state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
     autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null, G.TNP2P ? String(G.TNP2P.routeOf(row) || '') : ''); },
-    async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
+    prepOn,
+    // V10 P5: ready / preparing / adopt / used / unready / keep answer at once (no request); they say nothing while the flag is off
+    ready(row, want) { return eng && prepOn() ? eng.ready(row, want) : null; },
+    preparing(row) { return !!eng && eng.preparing(row); },
+    adopt(row) { return !!eng && eng.adopt(row); },
+    // V10 P6 (flag `race`): the second link of a press, under prepare()'s rules (only a row the add-on calls cached is
+    // added). Needs rdcore + match + journal, not `preresolve`. -> {url, mine: this call resolved it} | null
+    async second(row, o) {
+      if (!(await hasRd())) return null;
+      const e = await engine();
+      await linkLoad();
+      if (!e || !coreJ()) return null;
+      const had = !!e.ready(row, o && o.want) || e.preparing(row), k = await e.prepare(row, o).catch(() => null);
+      return k ? {url: k.url, mime: k.mime, mine: !had} : null;
+    },
+    used(row) { if (eng) eng.used(row); },
+    unready(row) { return eng ? eng.unready(row) : Promise.resolve(); },
+    keep(row, want, f) { if (eng && prepOn()) eng.keep(row, want, f); },
+    async prepare(row, o) { if (!(await hasRd())) return null; const e = await engine(); await linkLoad(); return e && prepOn() ? e.prepare(row, o) : null; },
+    // with pre-resolve on, the add-and-delete check of the top 3 is not run: it would delete what prepare() keeps
+    async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); if (prepOn()) return []; return e ? e.pre(rows, o) : []; },
     cleanup() { return eng ? eng.cleanup() : Promise.resolve(0); },
     async warm() { if (!(await hasRd())) return false; const e = await engine(); return e ? e.warm() : false; },
     async keepFresh(rows, n) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.keepFresh(rows, n) : []; },

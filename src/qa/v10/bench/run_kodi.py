@@ -37,6 +37,7 @@ ap.add_argument('--alt', default='')
 ap.add_argument('--runs', type=int, default=5)
 ap.add_argument('--out', default='')
 ap.add_argument('--journal', default='')        # V10 P2: off | on forces the linkspec flag `journal`
+ap.add_argument('--preresolve', default='')     # V10 P5: off | on forces the linkspec flag `preresolve`
 ap.add_argument('--rdcore', default='')         # V10 P3: off | on forces the linkspec flag `rdcore`
 ap.add_argument('--match', default='')          # V10 P1: off | on forces the linkspec flag `match`
 ap.add_argument('--only', default='')           # id prefixes, comma separated
@@ -50,6 +51,7 @@ from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, 
 RD.API = A.mock + '/rest/1.0'
 MATCH = {'off': 'false', 'on': 'true'}.get(A.match, '')
 JOURNAL = {'off': 'false', 'on': 'true'}.get(A.journal, '')
+PREP = {'off': 'false', 'on': 'true'}.get(A.preresolve, '')
 RDCORE = {'off': 'false', 'on': 'true'}.get(A.rdcore, '')
 torrent.MATCH_FLAG = {'off': False, 'on': True}.get(A.match)
 MB = 1048576
@@ -78,10 +80,13 @@ def code(exc):
     return ''.join(ch if ch.isalnum() else '_' for ch in s)[:40] or 'error'
 
 
-def rd_run(cand, want=None, twice=False, expect=None):
+def rd_run(cand, want=None, twice=False, expect=None, ahead=False):
     def run(c):
-        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH, 'link_v10_journal': JOURNAL, 'link_v10_rdcore': RDCORE}, lambda k, v: None, lambda m: None)
+        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH, 'link_v10_journal': JOURNAL, 'link_v10_rdcore': RDCORE, 'link_v10_preresolve': PREP}, lambda k, v: None, lambda m: None)
         c['rd'], c['cand'] = rd, cand
+        if ahead:                                   # V10 P5: what the engine does when the list is finished
+            rd.prepare(dict(cand), want)
+            c['t0'] = time.time()
         if twice:
             rd.resolve(dict(cand), want)
             c['t0'] = time.time()
@@ -187,6 +192,7 @@ HASH = {'rd': {'hash': H(0xc0de)}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 
 TROW = {'torrent': {'hash': H(0xbeef), 'idx': 0, 'trackers': []}, 'file': 'Bench.Film.2024.1080p.mkv', 'size': 0}
 SC = [
     ('k_rd_hash_cached', 'rd', 'cached torrent, 1 file', {'rd': {'files': FILM}}, rd_run(HASH)),
+    ('k_rd_prepared_press', 'rd', 'the first row of the list, resolved ahead when the flag is on', {'rd': {'files': FILM}}, rd_run(dict(HASH, rd_cached=True), ahead=True)),
     ('k_rd_hash_repeat', 'rd', 'the same row pressed a second time (5 min memory)', {'rd': {'files': FILM}}, rd_run(HASH, twice=True)),
     ('k_rd_hash_pack_episode', 'rd', 'cached 6-episode pack, S01E03 wanted', {'rd': {'files': PACK}}, rd_run(HASH, {'season': 1, 'episode': 3}, expect='S01E03')),
     ('k_rd_hash_pack_wrong_episode', 'rd', 'cached pack, no episode known (wanted E03)', {'rd': {'files': PACK}}, rd_run(HASH, None, expect='S01E03')),

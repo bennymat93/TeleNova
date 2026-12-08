@@ -104,11 +104,13 @@ def _load_settings():
         'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', True),
         'bots': [x.strip().lstrip('@') for x in g('bots', '').replace(' ', ',').split(',') if x.strip()],
         'bot_max': gi('bot_max', 3), 'bot_timeout': gi('bot_timeout', 14), 'bot_autojoin': gb('bot_autojoin', False),
+        'cover_search': gb('cover_search', True),    # every source of the account is asked, in the background (tgcover.py)
         'tg_quiet': gb('tg_quiet', True),           # 4.1.2: chats the engine writes to are muted, their answers marked read
         'probe_all': gb('probe_all', True), 'bots_file': os.path.join(common.PROFILE, 'bots.json'),
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time
         'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
         'link_v10_journal': g('link_v10_journal', ''), 'link_v10_rdcore': g('link_v10_rdcore', ''),
+        'link_v10_preresolve': g('link_v10_preresolve', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
         'rd_client_id': g('rd_client_id').strip(), 'rd_client_secret': g('rd_client_secret').strip(),
@@ -786,6 +788,7 @@ class Service(xbmc.Monitor):
             st['state'] = self._state(st)
             if self.finder:
                 st['telemedia_bridge'] = self.finder.bridge_ok()
+                st['cover'] = self.finder.cover_status()
                 st['stremio_servers'] = len(self.finder.servers.bases) if self.finder.servers else 0
             st['stream'] = {'speed': int(self.app.store.speed()), 'cached_mb': self.app.store.size // 1048576,
                             'hits': self.app.store.stats['hits'], 'miss': self.app.store.stats['miss'],
@@ -825,6 +828,8 @@ class Service(xbmc.Monitor):
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
             if method == 'rd_cancel':            # V10 P2: the plugin gave up on the press - stop and delete what it added
                 return rd.cancel()
+            if method == 'rd_second':            # V10 P6: the next link, while the pressed one gives no byte
+                return rd.second(p.get('cand') or {}, p.get('want'))
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)

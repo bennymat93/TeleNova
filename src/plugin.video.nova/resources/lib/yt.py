@@ -76,7 +76,7 @@ def _views(text):
 
 # 7.0.3 (4d): rows a viewer cannot open - members-only, a premiere / stream that has not started, paid-only. A search
 # never lists private videos; unlisted / age-limited ones carry no mark in a search answer, so they are not judged here.
-_BLOCK_RX = re.compile(r'BADGE_STYLE_TYPE_MEMBERS_ONLY|"upcomingEventData"|BADGE_STYLE_TYPE_YPC|"isPremium"\s*:\s*true'
+_BLOCK_RX = re.compile(r'BADGE_(?:STYLE_TYPE_)?MEMBERS_ONLY|"upcomingEventData"|BADGE_STYLE_TYPE_YPC|"isPremium"\s*:\s*true'
                        r'|PRIVACY_PRIVATE|"isPrivate"\s*:\s*true')
 
 
