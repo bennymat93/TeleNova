@@ -3,6 +3,9 @@
 One APK for phones, tablets, Android TV / TV boxes and Android car units: the browser version (`../web`) inside a
 native shell. Package `io.github.bennymat93.telenova`, minSdk 24 (Android 7), Java, no build step for the web part.
 
+**V10:** device profiler, per-device window behaviour, player and BLE additions, signing from outside, debug build
+(`build.ps1 -DebugBuild`) and emulator check (`emu_check.ps1`): `docs/ANDROID_APP.md`.
+
 ## Build (one command)
 
 ```

@@ -73,3 +73,14 @@ helper: () => { const h = httpsOnly(String(cfg.helper || '').replace(/\/+$/, '')
 ## 7. Telegram sign-in (`web/tg.js` lines 145, 180)
 `dropPending()` and `setFlood(0)` are called but defined nowhere; the apps define them as globals until the page does
 (remove `sessionStorage` `bn_tg_pending`; set / remove `bn_tg_flood`). The real fix belongs in `web/tg.js`.
+
+## 8. V10: use the device profile (`TeleNovaNative.device`, event `tn-device`)
+The app now gives the page the device class and screen facts (shape in `docs/ANDROID_APP.md`). Proposed web side
+(`android/research/web-device.md` section 8): a `web/device.js` that sets `data-device`, `data-form`, `--safe-*`,
+`--ui-scale`, `--touch-min` from it; `ShellCore.pickShell` taking `type` (car with touch -> tablet, TV -> tv) before
+the width rule (a 1280-wide tablet gets the desktop shell today, seen on the tablet AVD); `html.dpad` focus rings when
+`policy.dpad`; `safe` (TV overscan) on the top bar, rail and rows. Until then nothing changes for the page.
+
+## 9. V10: QR scan through the app
+`TeleNovaNative.scanQr()` (only where Play services and a camera exist) is not used by `web/transfer.js` /
+`web/mysources.js`, which test `BarcodeDetector` only (web-device.md section 7).

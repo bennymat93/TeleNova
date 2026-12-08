@@ -2,11 +2,23 @@ plugins {
     id 'com.android.application'
 }
 
-// The release key lives OUTSIDE the repository: %USERPROFILE%\.telenova-keys\keystore.properties
-// (storeFile, storePassword, keyAlias, keyPassword). Without it the release build is left unsigned.
+// The release key lives OUTSIDE the repository and is never read by anything but Gradle's signing step. It is given
+// from outside, first match wins:
+//   1. environment TN_KEYSTORE_FILE + TN_KEYSTORE_PASSWORD + TN_KEY_ALIAS + TN_KEY_PASSWORD
+//   2. a properties file named by -Ptn.keyProps=<path> or environment TN_KEY_PROPS (storeFile, storePassword, keyAlias, keyPassword)
+//   3. %USERPROFILE%\.telenova-keys\keystore.properties (the owner's PC)
+// Without any of them the release build is left unsigned (an unsigned APK cannot update the installed 8.0.2).
 def keyProps = new Properties()
-def keyFile = new File(System.getProperty('user.home'), '.telenova-keys/keystore.properties')
-if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+if (System.getenv('TN_KEYSTORE_FILE')) {
+    keyProps['storeFile'] = System.getenv('TN_KEYSTORE_FILE')
+    keyProps['storePassword'] = System.getenv('TN_KEYSTORE_PASSWORD') ?: ''
+    keyProps['keyAlias'] = System.getenv('TN_KEY_ALIAS') ?: ''
+    keyProps['keyPassword'] = System.getenv('TN_KEY_PASSWORD') ?: ''
+} else {
+    def named = project.findProperty('tn.keyProps') ?: System.getenv('TN_KEY_PROPS')
+    def keyFile = named ? new File(named.toString()) : new File(System.getProperty('user.home'), '.telenova-keys/keystore.properties')
+    if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+}
 
 android {
     namespace 'io.github.bennymat93.telenova'
@@ -34,7 +46,13 @@ android {
             minifyEnabled false
             if (keyProps['storeFile']) signingConfig signingConfigs.release
         }
+        // a debug build installs NEXT TO the released app (its own id and data), never over it
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
     }
+    testOptions { unitTests.returnDefaultValues = true }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -45,7 +63,8 @@ android {
 
 // Build output lives outside the repository (%USERPROFILE%\.telenova-build): folders under the project are scanned and
 // synced by other programs, which kept files open and failed the build ("Failed to delete some children").
-layout.buildDirectory = new File(System.getProperty('user.home'), '.telenova-build/app')
+// TN_BUILD_DIR (optional): another output folder, e.g. one per git worktree so parallel builds never share one.
+layout.buildDirectory = System.getenv('TN_BUILD_DIR') ? new File(System.getenv('TN_BUILD_DIR'), 'app') : new File(System.getProperty('user.home'), '.telenova-build/app')
 
 apply from: '../sync_web.gradle'
 
@@ -59,4 +78,7 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-dash:1.8.0'
     // 7.0.1: QR scanning through Google Play services (no camera permission of our own)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+    // V10: JVM unit tests of the pure classes (DeviceProfile, HrParse); org.json because android.jar only has stubs
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }
