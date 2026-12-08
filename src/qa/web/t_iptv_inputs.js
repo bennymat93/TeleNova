@@ -1,0 +1,139 @@
+'use strict';
+// node src/qa/web/t_iptv_inputs.js - what Live TV and My sources accept on the web: the shared playlist cases (the Kodi
+// twin runs them in src/qa/t_iptv_merge.py), bytes, guides, own lists, Xtream accounts of My sources, the order and the
+// engine of a channel's sources. No network; every address and login is made up.
+const path = require('path'), fs = require('fs'), vm = require('vm'), zlib = require('zlib');
+const WEB = path.join(__dirname, '..', '..', '..', 'web');
+const M3 = require(path.join(WEB, 'm3ulib.js')), MS = require(path.join(WEB, 'mysources.js'));
+const CASES = require('./mysources/m3u_cases.json');
+let bad = 0, n = 0;
+const ok = (c, what) => { n++; if (!c) { bad++; console.log('FAIL', what); } };
+const eq = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), what + ': ' + JSON.stringify(a));
+
+const dom = require('./live_fakedom.js').make();
+const store = {}, provs = {}, files = {}, asked = [], engines = [];
+let ua = 'Chrome', proto = 'https:';
+const TN = Object.assign({i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join(',') : ''), lang: () => 'en', rtl: () => false, registerPage() {}, registerProvider: (k, v) => { provs[k] = v; }, on() {},
+  provider: async (k) => provs[k] || null, settings: {get: (k, d) => d, helper: () => ''}, get: (k, d) => (k in store ? JSON.parse(JSON.stringify(store[k])) : d), put: (k, v) => { store[k] = v; },
+  store: {favs: () => [], art: () => ''}, noteHistory() {}, loadScript: async () => {}, ensureHls: async () => ctx.Hls, hlsCfg: (x) => x, hlsWatch() {}}, dom.ui);
+const ctx = vm.createContext({TN, console, URLSearchParams, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, URL, Intl, TextDecoder, Uint8Array, document: dom.document, AbortController, MediaSource: class {},
+  MutationObserver: class { observe() {} disconnect() {} }, navigator: {get userAgent() { return ua; }}, location: {get protocol() { return proto; }}, TNM3u: M3,
+  fetch: async (u) => { asked.push(String(u)); if (!(u in files)) throw new Error('network'); return new Response(files[u]); }});
+ctx.self = ctx;
+for (const f of ['epg', 'iptv']) vm.runInContext(fs.readFileSync(path.join(WEB, f + '.js'), 'utf8'), ctx);
+const I = provs.iptv, L = provs.iptv_lib, G = provs.epg;
+
+function encode(text, enc) {
+  if (enc === 'utf-8') return Buffer.from(text);
+  if (enc.startsWith('utf-16')) return Buffer.concat([enc.endsWith('bom') ? Buffer.from([255, 254]) : Buffer.alloc(0), Buffer.from(text, 'utf16le')]);
+  const map = new Map();
+  for (let b = 128; b < 256; b++) map.set(new TextDecoder(enc).decode(Uint8Array.of(b)), b);
+  return Buffer.from([...text].map((c) => (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : map.get(c))));
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  for (const c of CASES.lists) {
+    const p = M3.parse(c.text, c.base || '');
+    eq(p.items.map((x) => [x.name, x.url, x.group, x.attrs['tvg-id'] || '']), c.want, 'list: ' + c.what);
+    if (c.guides) eq(M3.guides(p.head, c.base), c.guides, 'guide addresses');
+    for (const k of Object.keys(c.attrs || {})) ok(p.items[0].attrs[k] === c.attrs[k], 'header ' + k);
+  }
+  for (const c of CASES.bytes) {
+    const raw = encode(c.text, c.enc);
+    ok(M3.decode(new Uint8Array(raw)) === c.text, 'bytes: ' + c.what);
+    ok(await M3.readText(new Response(zlib.gzipSync(raw))) === c.text, 'bytes, gzip: ' + c.what);
+  }
+  ok(M3.decode(new Uint8Array(Buffer.concat([Buffer.from('ערוץ '.repeat(30)), Buffer.from([0xd7])]))).startsWith('ערוץ '), 'one broken byte: still UTF-8');
+  const ts = new Uint8Array(1000); ts[0] = ts[188] = 0x47;
+  ok(await M3.readText(new Response(ts)).catch((e) => e.code) === 'media' && await M3.readText(new Response('x'.repeat(50)), 10).catch((e) => e.code) === 'big', 'the broadcast itself / too large');
+
+  // My sources
+  for (const [u, hint] of CASES.hints) ok(!!MS.detectInput(u).hint === hint, 'hint ' + u);
+  for (const [u, type, url] of CASES.bare) { const d = MS.detectInput(u); ok(d.type === type && (d.url || '') === url, 'typed ' + u + ' ' + JSON.stringify(d)); }
+  const pages = {'https://h.test/live': '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8', 'https://h.test/v.m3u8': '#EXTM3U\n#EXT-X-TARGETDURATION:6\n', 'https://h.test/ch.m3u8': '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-ENDLIST', 'https://h.test/epg/list.php': '#EXTM3U\n#EXTINF:-1,A\nhttps://s.test/1'};
+  const got = [];
+  for (const u of ['https://h.test/live', 'https://h.test/ch.m3u8', 'https://h.test/epg/list.php', 'https://h.test/no/epg']) got.push((await MS.sniff(MS.detectInput(u), async (v) => { if (!pages[v]) throw new Error('x'); return pages[v]; })).type);
+  eq(got, ['m3u', 'direct', 'm3u', 'xmltv'], 'the content decides, the guess stays when nothing answers');
+  const big = '#EXTM3U\n' + Array.from({length: 5000}, (_, i) => '#EXTINF:-1,C' + i + '\nhttps://s.test/' + i).join('\n');
+  ok(MS.countM3u(big) === 5000 && MS.parseM3u(big).length === 3000, 'counts are whole');
+  ok(MS.fullUrl({url: 'https://h.test/l.m3u?x=1'}, {url: 'https://u:p@h.test/l.m3u?token=D&x=1'}).includes('token=D') && typeof I.fetchText === 'function', 'a key kept apart joins the address; the helper path is exported');
+
+  // the guide
+  const now = Date.UTC(2026, 0, 1, 11, 30), X = (t) => G.parseXmltv(t, now);
+  const a = X("<tv><channel lang=\"he\" id='kx1'><display-name><![CDATA[Guide Chan]]></display-name></channel><programme start=\"202601011100 +0000\" channel='kx1'><title>&#x5d0;&#1489;</title></programme><programme channel=\"kx1\" start=\"20260101120000 +0000\" stop=\"20260101130000 +0000\"><title>B</title></programme></tv>");
+  ok(a.channels === 1 && a.programmes === 2, 'any attribute order and quotes, no seconds, no stop');
+  eq(a.ch['x:kx1'].p.map((p) => [p[1] - p[0], p[2]]), [[3600, 'אב'], [3600, 'B']], 'the stop comes from the next programme; hex entities');
+  ok(a.ch['x:kx1'].n === 'Guide Chan', 'CDATA display-name');
+  G._set({index: a.index, ch: a.ch, generated: 1});
+  const zed = L.merge(L.parseM3u('#EXTINF:-1 tvg-id="KX1" tvg-shift="1",Zed\nhttps://s.test/1'), 'own:0', false).items[0];
+  ok(G.keyOf(zed) === 'x:kx1' && G.nowNext(zed, now + 3600000).now.title === 'אב', 'matched by tvg-id, tvg-shift applied');
+  ok(G.keyOf({name: 'Q', tname: 'Guide Chan'}) === 'x:kx1', 'matched by tvg-name');
+
+  // own lists
+  const own = L.merge(L.parseM3u('#EXTINF:-1,A\nhttp://s.test/a\n#EXTINF:-1 group-title="G",N\nhttps://s.test/n1\n#EXTINF:-1,C\nhttp://s.test/c\n#EXTINF:-1,N HD\nhttps://s.test/n2\n#EXTINF:-1,F\nhttps://s.test/movie/u/p/1.mkv\n#EXTINF:-1,R\nrtmp://s.test/r\n#KODIPROP:inputstream.adaptive.license_key=x\n#EXTINF:-1,D\nhttps://s.test/d.mpd\n'), 'own:0', false);
+  eq(own.items.map((c) => c.name), ['A', 'N', 'C', 'N HD', 'F', 'R', 'D'], 'an own list keeps its order');
+  ok(own.items[1].more[0] === 'https://s.test/n2' && own.items[4].cls === 'VOD' && own.items[5].proto === 'rtmp' && own.items[6].drm, 'copies help each other; films apart; rtmp and DRM marked');
+  store.iptv_own = [{name: 'One', url: 'https://h.test/one'}, {name: 'L', url: 'https://h.test/l.m3u.gz'}, {name: 'File', rows: [['ע', 'https://s.test/1', '', 'G', {'tvg-id': 'i', radio: 'true'}]]}];
+  files['https://h.test/one'] = '#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ns1.ts\n#EXTINF:6,\ns2.ts';
+  files['https://h.test/l.m3u.gz'] = zlib.gzipSync('#EXTM3U url-tvg="g.xml"\n#EXTINF:-1,Rel\nsub/a.m3u8');
+  eq((await I.load('own:0')).items.map((c) => [c.name, c.url]), [['One', 'https://h.test/one']], 'a single stream is one channel');
+  const l1 = await I.load('own:1');
+  eq([l1.items.map((c) => c.name), l1.guides], [['Rel'], ['https://h.test/g.xml']], 'a gzip list, its guide');
+  const f = (await I.load('own:2')).items[0];
+  ok(f.tid === 'i' && f.radio, 'an uploaded row keeps tvg-id and radio');
+  // an Xtream account added in My sources: a list of its own, built in memory
+  store.mysrc = [{id: 'x1', type: 'xtream', name: 'Panel', url: 'https://p.test', on: true}, {id: 'x2', type: 'xtream', name: 'No login', url: 'https://q.test', on: true}];
+  store.mysrc_tokens = {x1: {user: 'U', pass: 'P&1'}};
+  const addr = M3.xtream('https://p.test', 'U', 'P&1');
+  files[addr.m3u] = '#EXTM3U\n#EXTINF:-1,Panel One\nhttps://p.test/live/U/P/7.ts';
+  files['channels_il.json'] = '[]';
+  const keep = JSON.stringify(store);
+  ok(/output=m3u8$/.test(addr.m3u) && L.allOwn().length === 4, 'one account with a login = one list');
+  const x = await I.load('own:3');
+  ok(x.items[0].name === 'Panel One' && x.guides[0] === addr.xml && JSON.stringify(store) === keep, 'its channels and guide; nothing written');
+  ok((await I.search('panel one')).length === 1, 'search finds its channels');
+
+  // the sources of a channel: kind and order
+  const kinds = (u, plain) => L.candidates(/^http:/.test(u) ? {http: [u]} : {urls: [u]}, true, plain).map((c) => c.via + ' ' + c.kind + ' ' + c.url);
+  eq(kinds('https://h.test/live/U/P/7.ts'), ['direct hls https://h.test/live/U/P/7.m3u8', 'direct ts https://h.test/live/U/P/7.ts'], 'Xtream: HLS first');
+  eq(kinds('https://h.test/U/P/7').length, 2, 'Xtream without /live/');
+  eq([kinds('https://h.test/a.ts')[0], kinds('https://h.test/d.mpd')[0]], ['direct ts https://h.test/a.ts', 'direct dash https://h.test/d.mpd'], 'raw TS and DASH');
+  eq(kinds('http://h.test:81/a.m3u8', false), ['upgrade hls https://h.test:81/a.m3u8'], 'https page: no helper try that cannot work');
+  eq(kinds('http://h.test:81/a.m3u8', true)[0], 'plain hls http://h.test:81/a.m3u8', 'http page / Android app: the address itself');
+
+  // Keshet's ticket: used again while valid, a refusal is not hammered
+  let asks = 0;
+  const give = async () => { asks++; return {ok: true, json: async () => ({caseId: '1', tickets: [{ticket: 'hdnea%3Dst%3D1~exp%3D9999999999~hmac%3Da'}]})}; };
+  await L.makoGet({link: '/a.m3u8'}, give); await L.makoGet({link: '/a.m3u8'}, give);
+  ok(asks === 1, 'one ticket for two opens');
+  const no = async () => { asks++; throw new Error('cors'); };
+  await L.makoGet({link: '/b.m3u8'}, no); await L.makoGet({link: '/c.m3u8'}, no);
+  ok(asks === 2, 'after a refusal the service rests');
+
+  // the engine: hls.js although the browser claims native HLS; a network failure goes to the browser's own HLS; a
+  // broadcast that broke off is tried once more
+  class Hls {
+    constructor() { this.h = {}; engines.push(this); }
+    on(e, fn) { this.h[e] = fn; }
+    loadSource(u) { this.u = u; } attachMedia(v) { this.v = v; } destroy() { this.dead = true; }
+  }
+  Object.assign(Hls, {isSupported: () => true, Events: {ERROR: 'e'}, ErrorTypes: {NETWORK_ERROR: 'net'}, DefaultConfig: {}});
+  ctx.Hls = Hls;
+  I.open({name: 'K', urls: ['https://s.test/k.m3u8'], http: []});
+  await wait(30);
+  ok(engines.length === 1 && engines[0].u === 'https://s.test/k.m3u8', 'hls.js plays although the browser says "maybe"');
+  const v = engines[0].v;
+  engines[0].h.e('e', {fatal: true, type: 'net', response: {code: 0}});
+  ok(engines[0].dead && v.src === 'https://s.test/k.m3u8', 'no CORS: the browser\'s own HLS gets the same address');
+  I.close();
+  I.open({name: 'K2', urls: ['https://s.test/k2.m3u8'], http: []});
+  await wait(30);
+  const e1 = engines[engines.length - 1], played = engines.length;
+  dom.handlers.filter((h) => /:playing$/.test(h[0])).pop()[1]({});
+  e1.h.e('e', {fatal: true, type: 'media'});
+  ok(engines.length === played + 1 && engines[played].u === 'https://s.test/k2.m3u8', 'a broadcast that broke off: the same source once more');
+  I.close();
+  console.log(bad ? bad + ' of ' + n + ' FAILED' : 'all ' + n + ' passed');
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e); process.exit(1); });

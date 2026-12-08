@@ -8,6 +8,7 @@
 // ES2019 (no ?. / ??). Exports self.TNMySrc (and module.exports for Node tests).
 (function (root) {
   const TN = root.TN || null;
+  const M3 = root.TNM3u || (typeof require === 'function' ? require('./m3ulib.js') : null);   // the playlist / guide reader (m3ulib.js)
 
   // ------------------------------------------------------------------ constants
   const TYPES = ['stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
@@ -19,7 +20,7 @@
   // the synced row names the target store logically; each platform maps it (web: FACADE, Kodi: its own files)
   const LOGICAL = {stremio: 'stremio', m3u: 'iptv', xtream: 'iptv', xmltv: 'epg', tg: 'tg', radio: 'radio'};
   const NEEDS_TOKEN = {jellyfin: 'token', emby: 'token', plex: 'token', xtream: 'userpass'};
-  const LIM = {dirPages: 60, pageMs: 15000, sample: 100, conc: 6, itemMs: 6000, budgetMs: 90000, fullProbe: 8, rows: 3000, fileBytes: 2 * 1024 * 1024,
+  const LIM = {dirPages: 60, pageMs: 15000, sample: 100, conc: 6, itemMs: 6000, budgetMs: 90000, fullProbe: 8, rows: 3000, fileBytes: 64 * 1024 * 1024,
     localBytes: 256 * 1024, sniffBytes: 64 * 1024, catalogs: 3, metas: 10, streamsPerTitle: 3, dirDepth: 2, dirLinks: 300};
   const STORE = 'mysrc', TOKENS = 'mysrc_tokens', TOMBS = 'mysrc_tombs';
   const MEDIA_RX = /\.(mp4|mkv|avi|mov|m4v|webm|ts|m2ts|mpg|mpeg|wmv|flv|m3u8|mp3|aac|m4a|flac|ogg|opus|wav)(\?|#|$)/i;
@@ -66,7 +67,7 @@
     const s = str(raw).trim();
     if (!s) return {type: '', why: 'empty'};
     // pasted content (not an address): sniff it directly
-    if (/[\n\r]/.test(s) || /^#EXTM3U|^<\?xml|^<tv[\s>]|^<rss|^<feed|^[[{]/i.test(s)) {
+    if (/[\n\r]/.test(s) || /^#EXTM3U|^#EXTINF|^<\?xml|^<tv[\s>]|^<rss|^<feed|^[[{]/i.test(s)) {
       const c = detectContent({text: s});
       return Object.assign(c, {text: s, pasted: true});
     }
@@ -81,10 +82,18 @@
       if (base) return {type: 'stremio', url: base, why: 'manifest'};
     }
     if (!/^https?:\/\//i.test(s)) {
-      if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(s)) return Object.assign(detectInput('https://' + s), {fixed: 'https'});
+      if (M3.STREAM.test(s)) return {type: 'm3u', url: s, why: 'stream'};      // rtmp / rtsp / udp: the address itself is one live channel (Kodi)
+      // no scheme: a home address or a port of its own is http
+      if ((m = /^(\d{1,3}(?:\.\d{1,3}){3}|localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(:\d+)?([/?].*)?$/i.exec(s))) {
+        const sc = /^[\d.]+$|^localhost$/i.test(m[1]) || !/^:(443|8443)$/.test(m[2] || ':443') ? 'http' : 'https';
+        return Object.assign(detectInput(sc + '://' + s), {fixed: sc});
+      }
       return {type: '', why: 'not_url'};
     }
-    const out = (o) => Object.assign(o, /^http:\/\//i.test(s) ? {mixed: true} : {});
+    if (M3.isPortal(s)) return {type: '', url: s, why: 'portal'};
+    // the address alone only hints (a stream called ch11.m3u8, a list under /epg/): the content decides when it can be read
+    const out = (o) => Object.assign(o, /^http:\/\//i.test(s) ? {mixed: true} : {}, ['m3u', 'xmltv', 'radio', 'direct'].indexOf(o.type) >= 0 && !AUDIO_RX.test(s) &&
+      !/\.(m3u|xml|xml\.gz|mp4|mkv|avi|mov|m4v|webm|m2ts|mpg|mpeg|wmv|flv)(\?|$)/i.test(s) ? {hint: true} : {});
     // Xtream: user + password leave the address at once (they go to mysrc_tokens)
     if ((m = /^(https?:\/\/[^/?#]+)(?:\/[^?#]*)?\/(?:get|player_api)\.php\?([^#]*)$/i.exec(s))) {
       const q = {};
@@ -116,7 +125,8 @@
     if (o.status === 207) return {type: 'dir', why: 'webdav'};
     if (/^audio\//.test(ct) || h['icy-name'] || h['icy-br'] || h['icy-metaint']) return {type: 'radio', why: 'ct_audio'};
     if (/^video\//.test(ct) || /mpegurl/.test(ct) && /#EXT-X-(TARGETDURATION|STREAM-INF)/.test(t)) return {type: 'direct', why: 'ct_video'};
-    if (/^#EXTM3U/i.test(t)) return /#EXT-X-(TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)/.test(t) ? {type: 'direct', why: 'hls'} : {type: 'm3u', why: 'extm3u'};
+    if (/^#EXTM3U/i.test(t)) return M3.isHls(t) ? {type: 'direct', why: 'hls'} : {type: 'm3u', why: 'extm3u'};
+    if (M3.looksList(t)) return {type: 'm3u', why: 'extinf'};
     if (/^(<\?xml[^>]*>\s*)?(<!DOCTYPE[^>]*>\s*)?<tv[\s>]/i.test(t)) return {type: 'xmltv', why: 'tv_tag'};
     if (/<rss[\s>]|<feed[\s>][^]*xmlns=["']http:\/\/www\.w3\.org\/2005\/Atom/i.test(t)) {
       const audio = /<enclosure[^>]+type=["']audio\//i.test(t);
@@ -172,31 +182,37 @@
     if (/^\{/.test(t)) { try { const j = JSON.parse(text); return j && typeof j.name === 'string' ? j.name.trim().slice(0, 120) : ''; } catch (e) { return ''; } }
     return '';
   }
-  function parseM3u(text) {
-    const out = [];
-    let cur = null;
-    for (const line of str(text).split(/\r?\n/)) {
-      const l = line.trim();
-      if (!l) continue;
-      if (/^#EXTINF/i.test(l)) {
-        const attr = (k) => { const m = new RegExp(k + '="([^"]*)"', 'i').exec(l); return m ? m[1] : ''; };
-        const dm = /^#EXTINF:\s*(-?\d+)/i.exec(l);
-        cur = {name: l.replace(/^.*?,/, '').trim() || attr('tvg-name'), group: attr('group-title'), type: attr('tvg-type'), dur: dm ? +dm[1] : -1, radio: /^(true|1|yes)$/i.test(attr('radio'))};
-      } else if (!l.startsWith('#')) {
-        const c = cur || {name: l, group: '', type: '', dur: -1};
-        const url = l;
-        let kind;
-        if (/^movies?$/i.test(c.type) || /\/movie\//i.test(url)) kind = 'movie';
-        else if (/^series$/i.test(c.type) || /\/series\//i.test(url)) kind = 'series';
-        else if (c.radio || /radio/i.test(c.type + ' ' + c.group) || AUDIO_RX.test(url)) kind = 'radio';   // 7.1: radio="true" is a station, not Live
-        else if (c.dur === -1 || c.dur === 0) kind = /\bS\d{1,2}\s?E\d{1,3}\b/i.test(c.name) ? 'series' : /vod|movie|סרט/i.test(c.group) ? 'movie' : 'live';
-        else kind = kindOfName(c.name, url);
-        out.push({name: c.name || url, url, kind, group: c.group || ''});
-        cur = null;
-        if (out.length >= LIM.rows) break;
-      }
+  // rows {name, url, kind, group[, logo][, attrs]}, at most LIM.rows (limit: more, for a file's whole list)
+  function parseM3u(text, base, limit) {
+    return M3.parse(text, base).items.slice(0, limit || LIM.rows).map((c) => {
+      const a = c.attrs, url = c.url, typ = a['tvg-type'] || '';
+      let kind;
+      if (/^movies?$/i.test(typ) || /\/movie\//i.test(url)) kind = 'movie';
+      else if (/^series$/i.test(typ) || /\/series\//i.test(url)) kind = 'series';
+      else if (/^(true|1|yes)$/i.test(a.radio || '') || /radio/i.test(typ + ' ' + c.group) || AUDIO_RX.test(url)) kind = 'radio';   // 7.1: radio="true" is a station, not Live
+      else if (c.dur === -1 || c.dur === 0) kind = /\bS\d{1,2}\s?E\d{1,3}\b/i.test(c.name) ? 'series' : /vod|movie|סרט/i.test(c.group) ? 'movie' : 'live';
+      else kind = kindOfName(c.name, url);
+      const row = {name: c.name, url, kind, group: c.group}, keep = M3.rowAttrs(a);
+      if (a['tvg-logo']) row.logo = a['tvg-logo'];
+      if (Object.keys(keep).length) row.attrs = keep;
+      return row;
+    });
+  }
+  const countM3u = (text) => M3.parse(text).items.length;
+  // the content decides what the address only hinted at; the guess stays when nothing can be read. A live HLS stream
+  // becomes a live TV channel (a list of one), a film (#EXT-X-ENDLIST) stays a direct link
+  async function sniff(det, get) {
+    det = Object.assign({}, det);
+    let text, c;
+    try { text = await get(det.url); c = detectContent({text}); } catch (e) { return det; }
+    if (!c.type) return det;
+    Object.assign(det, c);
+    if (c.why === 'hls') {
+      const v = /#EXT-X-STREAM-INF[^\r\n]*[\r\n]+([^#\r\n]+)/.exec(text);
+      if (v) { try { text = await get(new URL(v[1].trim(), det.url).href); } catch (e) { /* the master alone: live */ } }
+      if (!/#EXT-X-ENDLIST|PLAYLIST-TYPE:VOD/.test(text)) Object.assign(det, {type: 'm3u', content: 'live'});
     }
-    return out;
+    return det;
   }
   function decodeEnt(s) { return str(s).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }
   function absUrl(href, base) { try { return new URL(href, base).href; } catch (e) { return ''; } }
@@ -257,7 +273,7 @@
     return {channels: chans, lastStop: last};
   }
   function parseItems(type, text, base) {
-    if (type === 'm3u' || type === 'xtream') return parseM3u(text);
+    if (type === 'm3u' || type === 'xtream') return parseM3u(text, base);
     if (type === 'dir') return parseDir(text, base).items;
     if (type === 'rss') return parseRss(text).items;
     if (type === 'json_list' || type === 'json_catalog') return parseJsonList(text);
@@ -445,7 +461,7 @@
   async function gather(src, ctx) {
     const now = ctx.now || Date.now, g0 = now(), gBudget = (ctx.budgetMs || LIM.budgetMs);
     const over = () => (ctx.signal && ctx.signal.aborted) || now() - g0 > gBudget;
-    const t = src.type, base = src.url;
+    const t = src.type, base = fullUrl(src, ctx.token);
     if (t === 'stremio') return gatherStremio(src, ctx);
     if (t === 'tg') return ctx.tgCount ? ctx.tgCount(src, ctx) : {items: [], total: 0, unsupported: 'tg_line'};
     if (t === 'radio' || t === 'direct') return {items: [{name: src.name || base, url: base, kind: t === 'radio' ? 'radio' : kindOfName(src.name, base), group: ''}], total: 1};
@@ -482,8 +498,7 @@
       const tok = ctx.token || {};
       if (!tok.user || !tok.pass) return {items: [], total: 0, unsupported: 'need_token'};
       const text = await ctx.fetchText(xtreamM3u(base, tok), ctx);
-      const items = parseM3u(text);
-      return {items, total: items.length, title: titleOf(text)};
+      return {items: parseM3u(text), total: countM3u(text), title: titleOf(text)};
     }
     if (t === 'dir') {
       const all = [];
@@ -499,16 +514,17 @@
       return {items: all, total: all.length};
     }
     if (/^file:/i.test(str(src.url)) && !(src.rows && src.rows.length)) return {items: [], total: 0, unsupported: 'local'};   // a file whose rows are on another device
+    const one = {items: [{name: src.name || base, url: base, kind: 'live', group: ''}], total: 1};
+    if (t === 'm3u' && M3.STREAM.test(base)) return one;
     const text = src.rows ? null : await ctx.fetchText(base, ctx);
+    if (t === 'm3u' && text && M3.isHls(text)) return one;       // one live stream kept as a list of one
     if (src.rows) return {items: src.rows, total: src.rows.length};
     const title = titleOf(text);
     if (t === 'rss') { const r = parseRss(text); return {items: r.items, total: r.items.length, newest: r.newest, title}; }
     const items = parseItems(t, text, base);
-    return {items, total: items.length, title};
+    return {items, total: t === 'm3u' ? countM3u(text) : items.length, title};
   }
-  function xtreamM3u(base, tok) {
-    return base.replace(/\/+$/, '') + '/get.php?username=' + encodeURIComponent(tok.user) + '&password=' + encodeURIComponent(tok.pass) + '&type=m3u_plus&output=ts';
-  }
+  const xtreamM3u = (base, tok) => M3.xtream(base, tok.user, tok.pass).m3u;
   // Stremio: manifest -> up to 3 catalogs -> up to 10 tt metas -> /stream rows (3 per title)
   // 9.0.1: stream-only add-ons (Torrentio and the like, no catalogs) are sampled on 10 fixed popular public titles
   const WELL_KNOWN = [['movie', 'tt0111161'], ['movie', 'tt0068646'], ['movie', 'tt0468569'], ['movie', 'tt1375666'], ['movie', 'tt0816692'], ['movie', 'tt0133093'],
@@ -694,8 +710,11 @@
   function tokenOf(det) {
     if (det.user || det.pass) return {user: str(det.user), pass: str(det.pass)};
     if (det.token) return {token: str(det.token)};
+    if ((det.type === 'm3u' || det.type === 'xmltv') && stripSecrets(str(det.url)) !== str(det.url)) return {url: str(det.url)};   // the row is kept (and synced) without its key; the key stays here
     return null;
   }
+  // the row's address with the access key this browser keeps for it
+  function fullUrl(src, tok) { const full = str(tok && tok.url); return full && normUrl(stripSecrets(full)) === normUrl(src.url) ? full : src.url; }
   // list operations (return new arrays; tombstones for KEYED sync)
   function upsert(list, e) { const l = (list || []).filter((x) => x.id !== e.id); const i = (list || []).findIndex((x) => x.id === e.id); if (i < 0) l.push(e); else l.splice(i, 0, e); return renumber(l); }
   function remove(list, id, tombs, now) { const t = Object.assign({}, tombs || {}); t[id] = (now || Date.now)(); return {list: renumber((list || []).filter((x) => x.id !== id)), tombs: t}; }
@@ -861,7 +880,7 @@
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
-  const pure = {maskSecrets, hasSecrets, streamRule, playableOf, barNums, WELL_KNOWN, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
+  const pure = {sniff, fullUrl, countM3u, maskSecrets, hasSecrets, streamRule, playableOf, barNums, WELL_KNOWN, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
     tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys};
 
@@ -871,7 +890,8 @@
 
   // ================================================================== UI (browser only)
   TN.i18n.add({
-    he: {ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
+    he: {ms_big: 'הקובץ גדול מדי (עד %s MB).', ms_portal: 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.',
+      ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
       ms_add: 'הוספת מקור', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
       ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה', ms_save: 'שמירה',
       ms_checking: 'בודק %s מתוך %s…', ms_found: 'נמצאו %s פריטים בדגימה · %s תקינים · %s שבורים · %s לא נבדקו', ms_est: '≈ %s תקינים מתוך ~%s',
@@ -884,7 +904,8 @@
       ms_e_type: 'לא זוהה סוג. בחרו סוג ידנית.', ms_mixed: 'כתובת http במכשיר הזה עובדת רק דרך העוזר המקומי או האפליקציה.', ms_ai_fix: 'הצעה לתיקון: %s', ms_apply: 'החלה',
       ms_local: 'קובץ גדול – נשמר רק במכשיר הזה.', ms_tok_local: 'המפתח נשמר רק במכשיר הזה – הגדירו סיסמת סנכרון כדי להעביר.', ms_full: 'הרשימה מלאה (%s) – מחקו מקור כדי להוסיף.',
       ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', ms_unknown_note: 'פריטים שלא ניתן היה לבדוק (חסימת דפדפן) לא נספרים כתקינים.'},
-    en: {ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
+    en: {ms_big: 'The file is too large (up to %s MB).', ms_portal: 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.',
+      ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
       ms_add: 'Add a source', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
       ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add', ms_save: 'Save',
       ms_checking: 'Checking %s of %s…', ms_found: '%s items sampled · %s valid · %s broken · %s not checked', ms_est: '≈ %s valid of ~%s',
@@ -897,7 +918,8 @@
       ms_e_type: 'Type not recognised. Pick one by hand.', ms_mixed: 'An http address works on this device only through the local helper or the app.', ms_ai_fix: 'Suggested fix: %s', ms_apply: 'Apply',
       ms_local: 'Large file - kept on this device only.', ms_tok_local: 'The key stays on this device - set a sync password to move it.', ms_full: 'The list is full (%s) - delete a source to add one.',
       ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', ms_unknown_note: 'Items that could not be checked (browser blocking) are not counted as valid.'},
-    ru: {ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
+    ru: {ms_big: 'Файл слишком большой (до %s МБ).', ms_portal: 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.',
+      ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
       ms_add: 'Добавить источник', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
       ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить', ms_save: 'Сохранить',
       ms_checking: 'Проверка %s из %s…', ms_found: 'В выборке %s · %s рабочих · %s нерабочих · %s не проверено', ms_est: '≈ %s рабочих из ~%s',
@@ -985,14 +1007,14 @@
   // ---- facade adapters: keep the existing stores in step (their own search + Kodi keep working)
   function facadeWrite(e, on) {
     const st = FACADE[e.type];
-    if (!st || (e.local && on)) return;   // a local list is never re-written, but Off / Delete still removes it
+    if (!st || (e.local && on && !(e.rows && e.rows.length))) return;   // a local list whose rows are elsewhere is never re-written, but Off / Delete still removes it
     if (st === 'sources_addons') {
       const l = (TN.get(st, []) || []).filter((u) => addonBase(u) !== addonBase(e.url));
       TN.put(st, on ? l.concat([addonBase(e.url)]).slice(0, STREMIO_CAP) : l);
     } else if (st === 'iptv_own') {
       const cur = TN.get(st, []) || [];
       if (e.type === 'xtream') {
-        // the address is built from mysrc_tokens at fetch time (HOOKS.md: iptv.js); Off / Delete removes a migrated
+        // the address is built from mysrc_tokens when the list is read (iptv.js xtreamLists); Off / Delete removes a migrated
         // get.php entry (with its password) from the synced store
         if (!on) TN.put(st, cur.filter((x) => !(x && x.url && normUrl(stripSecrets(x.url)) === normUrl(e.url))));
         return;
@@ -1067,8 +1089,9 @@
     try {
       const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
       if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; throw he; }
-      return await r.text();
+      return await M3.readText(r);
     } catch (e) {
+      if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path
       if ((o.signal && o.signal.aborted) || (ac && ac.signal.aborted) || e.status) throw e;   // only a CORS / network failure tries the helper
       const I = await TN.provider('iptv').catch(() => null);
@@ -1201,14 +1224,16 @@
     // a pasted key is masked at once (the field shows ••••, the real value is used for the check / save)
     const setReal = (v) => { real = v; shown = !hasSecrets(v); ta.value = shown ? v : maskSecrets(v); ta.readOnly = !shown; showBtn.textContent = t(shown ? 'ms_hide' : 'ms_show'); };
     tools.append(btn(t('ms_paste'), async () => { try { setReal(await navigator.clipboard.readText()); redetect(); } catch (e) { ta.focus(); } }, true), showBtn);
-    const file = el('input'); file.type = 'file'; file.accept = '.m3u,.m3u8,.json,.txt,.xml'; file.style.display = 'none';
+    const file = el('input'); file.type = 'file'; file.accept = '.m3u,.m3u8,.json,.txt,.xml,.gz'; file.style.display = 'none';
     let fileDet = null;
     file.onchange = async () => {
       const f = file.files && file.files[0];
-      if (!f || f.size > LIM.fileBytes) return;
-      const text = await f.text();
+      if (!f) return;
+      let text;
+      try { text = await M3.readText(f, LIM.fileBytes); } catch (e) { note.textContent = t(e.code === 'big' ? 'ms_big' : 'ms_e_type', LIM.fileBytes / 1048576); return; }
       const c = detectContent({text});
-      fileDet = Object.assign(c, {url: 'file:' + f.name, name: f.name.replace(/\.[^.]+$/, ''), rows: parseItems(c.type, text, ''), bytes: f.size});
+      fileDet = Object.assign(c, {url: 'file:' + f.name, name: f.name.replace(/\.gz$/i, '').replace(/\.[^.]+$/, ''), rows: parseItems(c.type, text, ''), bytes: f.size});
+      if (c.type === 'm3u') fileDet.whole = M3.parse(text).items;             // live TV keeps every channel (IndexedDB)
       real = ta.value = 'file:' + f.name;
       redetect();
     };
@@ -1249,31 +1274,34 @@
       if (det.name && !nameIn.value) nameIn.value = det.name;
       contSel.value = det.content || defaultContent(det.type || typeSel.value);
       tokenFields(typeSel.value);
-      note.textContent = det.mixed ? t('ms_mixed') : det.local || (det.bytes > LIM.localBytes) ? t('ms_local') : det.type ? '' : det.why === 'sniff' ? '' : t('ms_e_type');
+      note.textContent = det.mixed ? t('ms_mixed') : det.local || (det.bytes > LIM.localBytes) ? t('ms_local') : det.type ? '' : det.why === 'sniff' ? '' : t(det.why === 'portal' ? 'ms_portal' : 'ms_e_type');
       check = null; ai = null; res.replaceChildren();
     }
     ta.oninput = () => { if (!ta.readOnly) real = ta.value; fileDet = fileDet && real === fileDet.url ? fileDet : null; redetect(); };
     ta.onblur = () => { if (!ta.readOnly && hasSecrets(real)) { shown = false; ta.value = maskSecrets(real); ta.readOnly = true; showBtn.textContent = t('ms_show'); showBtn.setAttribute('aria-pressed', 'false'); syncSecret(); } };   // a typed key is masked when the field is left
-    typeSel.onchange = () => { if (det) det.type = typeSel.value; tokenFields(typeSel.value); };
+    typeSel.onchange = () => { if (det) { det.type = typeSel.value; det.picked = true; } tokenFields(typeSel.value); };
     function current() {
       const d = Object.assign({}, det || detectInput(real), {type: typeSel.value});
       const u = tokBox.querySelector('.ms-user'), p = tokBox.querySelector('.ms-pass'), k = tokBox.querySelector('.ms-token');
       if (u && u.value) d.user = u.value; if (p && p.value) d.pass = p.value; if (k && k.value) d.token = k.value;
       return d;
     }
+    // an address that only hints at its type: read it and let the content decide (a type the viewer chose stays)
+    async function settle(d) {
+      if (!/^https?:/i.test(d.url || '') || (d.hint && det && det.picked)) return;
+      const c = await sniff(d, (u) => fetchText(u, {}));
+      const was = d.type;
+      Object.assign(d, c, {hint: false, why: 'read'});
+      if (det) Object.assign(det, {type: d.type, hint: false, title: c.title || det.title});
+      if (c.title && (!nameIn.value || nameIn.value === hostOf(d.url))) nameIn.value = c.title;
+      if (d.type !== was) { typeSel.value = d.type; contSel.value = d.content || defaultContent(d.type); tokenFields(d.type); }
+    }
     async function doCheck() {
       const d = current();
       if (!d.url && !d.text) return;
       // pasted content / file: becomes rows; an unknown address is fetched + sniffed first
       if (d.pasted && !d.rows) d.rows = parseItems(d.type, d.text, '');
-      if (!d.type || d.why === 'sniff') {
-        try {
-          const text = await fetchText(d.url, {});
-          const c = detectContent({text});
-          if (c.title) { d.title = c.title; if (det) det.title = c.title; if (!nameIn.value || nameIn.value === hostOf(d.url)) nameIn.value = c.title; }
-          if (c.type) { d.type = c.type; typeSel.value = c.type; tokenFields(c.type); }
-        } catch (e) { /* the check reports it */ }
-      }
+      if (!d.pasted && !d.rows && (!d.type || d.why === 'sniff' || d.hint)) await settle(d);
       if (!d.type) {
         note.textContent = t('ms_e_type');
         const fx = await aiFix(d.url || '', 'type', {});
@@ -1299,8 +1327,9 @@
         if (fx && fx.fixed && fx.fixed !== d.url) res.append(el('p', '', t('ms_ai_fix', fx.fixed)), btn(t('ms_apply'), () => { setReal(fx.fixed); redetect(); }, true));
       }
     }
-    function doAdd() {
+    async function doAdd() {
       const d = current();
+      if (!edit && !d.pasted && !d.rows && (d.hint || (!d.type && d.url))) await settle(d);
       if (!d.type) { note.textContent = t('ms_e_type'); return; }
       let list = getList();
       if (d.type === 'stremio' && !edit && list.filter((x) => x.type === 'stremio').length >= STREMIO_CAP) { note.textContent = t('ms_full', STREMIO_CAP); return; }
@@ -1308,6 +1337,7 @@
       // 7.0.3: editing a file / pasted source (name, content) keeps its rows and address
       if (edit && !d.rows && (!edit.url || /^file:/i.test(edit.url)) && normUrl(d.url || '') === normUrl(edit.url || '')) { d.rows = edit.rows; d.url = edit.url; }
       const e = makeEntry(d, {id: edit && edit.id, local: !!(edit && edit.local && d.rows === edit.rows), name: nameIn.value, content: contSel.value, check: check ? Object.assign({}, check) : edit && edit.check, ai: ai ? {label: ai.name, explain: ai.explain, cats: ai.cats} : edit && edit.ai, prio: edit ? edit.prio : list.length});
+      if (d.whole) { const I = await TN.provider('iptv').catch(() => null); if (I && I.keepBig) await I.keepBig(e.name, d.whole.map((c) => ({name: c.name, url: c.url, logo: c.attrs['tvg-logo'] || '', group: c.group, attrs: c.attrs, opts: c.opts}))); }
       saveEntry(e, edit, {index: check && check._index, token: tokenOf(d)});
       if (TN.closeModal) TN.closeModal();
       if (TN.toast) TN.toast(t('ms_added'), {kind: 'ok'});
@@ -1473,6 +1503,10 @@
       const S = await Promise.resolve(TN.provider ? TN.provider('sources') : null).catch(() => null);
       if (S && typeof S.play === 'function') return S.play({label: x.title, url: x.url, quality: 0, lang: '', size: 0, status: 'direct', from: x.source || '', group: 'mysrc'}, {title: x.title});
     }
+    if (x.kind === 'live' && /^http:|\.(ts|mpd)([?#]|$)|\/\d+$/i.test(str(x.url))) {          // shapes only the Live TV player has engines for
+      const I = await Promise.resolve(TN.provider ? TN.provider('iptv') : null).catch(() => null);
+      if (I && I.openUrl) return I.openUrl(x.title, x.url);
+    }
     return TN.openChannel ? TN.openChannel({name: x.title, url: x.url}) : null;
   }
   // 7.1 live-check: links of the viewer's own playlists that the last check found broken - iptv.js leaves them out
@@ -1529,7 +1563,7 @@
         open: async () => { const st = JSON.parse(await fetchText(addonBase(s.url) + '/stream/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(m.id) + '.json'));
           const rr = stremioRows(Object.assign({type: cat.type}, m), st.streams, s.name, 1); if (rr[0]) return openRow(rr[0]); }}));
     } else if (s.type === 'm3u') {
-      items = parseM3u(await fetchText(s.url, {signal: o.signal})).filter((x) => x.url).slice(0, 20).map((x) => ({title: x.name, url: x.url, kind: x.kind === 'radio' ? 'radio' : 'live', source: s.name, sid: s.id}));
+      items = (s.rows || parseM3u(await fetchText(fullUrl(s, tok), {signal: o.signal}), s.url)).filter((x) => x.url).slice(0, 20).map((x) => ({title: x.name, url: x.url, kind: x.kind === 'radio' ? 'radio' : 'live', source: s.name, sid: s.id}));
     } else if (surfacesOf(s.type).indexOf('index') >= 0) {
       const idx = (await idxGet(s.id)) || (s.rows || []).map((x) => ({n: x.name, u: x.url, k: x.kind}));
       items = (idx || []).filter((x) => x && x.u && !x.b).slice(0, 20).map((x) => ({title: x.n, url: x.u, kind: x.k, source: s.name, sid: s.id}));

@@ -26,6 +26,7 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   const fetchFn = async (u, o) => { seenHdr.push((o && o.headers) || {}); const a = answers[u]; return a ? {ok: true, status: 200, text: async () => JSON.stringify(a)} : {ok: false, status: 404, text: async () => ''}; };
   const ctx = {TN: TNf, document: {}, console, setTimeout, clearTimeout, setInterval: () => 0, URL, JSON, Promise, Math, Date, Map, Set, fetch: fetchFn, AbortController};
   ctx.self = ctx;
+  ctx.TNM3u = require('../../../web/m3ulib.js');
   vm.runInNewContext(fs.readFileSync(path.join(WEB, 'mysources.js'), 'utf8'), ctx);
   const P = reg.mysrc;
   assert.ok(P && P.kinds.indexOf('search') >= 0, 'mysrc is a search provider (hub fan-out, srcedit video/live/radio)');
