@@ -299,3 +299,48 @@ gate passes").
 Not verified: `rank` is built and vector-tested but not wired (P10); real RD / real packs (needs the owner's account);
 the full-page rows were not re-run (P1 touches no page path but the press `want`); the Kodi settings.xml entry for
 `link_v10_match` was not added (the override is read if present, default = the linkspec flag).
+
+## Speed-up checkpoint - 08/12 10:35 (tag `pre-speedup-checkpoint`, commit 4ee5a5d1)
+
+Owner's rule for this part: nothing done or running may be lost, cancelled, reverted or redone; safety beats speed.
+
+Status of every step
+- done (never redo): phases 0-2, K0, P0, U1, P1 (7a270363).
+- in progress: U2 (new shell behind flag `ui_v10`) and P2 (link journal) - owned by the two agents of workflow
+  `bn-v10-phase3-4`, run `wf_5bcd87e9-800`, working in the main checkout of branch `v10`. Their half-done files are
+  saved in the commit "WIP: in-flight work saved at the speed-up checkpoint"; their own step commits follow it.
+- not started: P3, P4+P5, P6, P8+P9, P10, U3, U4, review + fix (all queued inside the same workflow), G1-G3 + U5,
+  U6, K1, K2, X, A, I, T, M, R.
+
+Decisions and approvals that stand (do not ask again): one design direction "Kav"; defaults of D1-D14; no stop at
+phase boundaries; every owner question waits 10 minutes, then decided here and recorded; Android and iOS apps are
+part of V10; web-only publish of the new shell as soon as U2 passes its gate (flag off by default, `?ui=v10`).
+
+Open items for the owner: real links for the live benchmark, the APK signing key, checks on a real TV / car / iPhone.
+
+Where the time went (measured from the runs so far)
+- The usage quota, not the machine: about 1.5 h of work per window, then a wait; a cut discards in-flight context.
+- Three restarts of the phase 0-2 workflow for instruction changes (work repeated).
+- Every step re-read the plan and the same code, re-ran the full screenshot set (222 shots, twice) and the full test
+  suite; start-up measurements were repeated on a loaded PC and could not be decided anyway.
+- Steps that waited without need: Kodi windows, the Android / iOS shells, graphics and the release-tool fix were
+  queued behind the web chain although they share no files with it.
+- All agents shared one checkout, so only two could work at a time.
+
+Restructure (what changed and why)
+- The running workflow is left exactly as it is (stopping it would kill the two agents). Its steps already carry the
+  "lean" rule: only the affected bench scenarios and screenshot routes per step, the full suite once.
+- New parallel tracks, each in its own git worktree and branch, each with an owned file list:
+  Kodi (K1+K2 in one pass), Android (A, native parts), small track (G1-G3 assets + X release-tool fix), then iOS (I)
+  after Android. Shared files (tokens, linkspec / linkcore, web/, version files, PROGRESS.md, HANDOFF.md) are owned
+  by the main session; a track asks for a change in its report.
+- Frozen interfaces for the tracks: token names in `src/design/bn.tokens.json` at 4ee5a5d1, the generated Kodi
+  outputs in `src/design/out/`, `linkspec.json` v1, the JS bridge of `android/assets/shell.js`.
+- Merged: K1 with K2 (same windows, one visit); Android device profiler with its layout fixtures.
+- Shrunk: per-step start-up timing (kept at P10 and at the end, on a quiet machine - the repeated runs on a loaded PC
+  decided nothing); per-step full screenshot sets (only changed routes; the full set at merge points and at the end).
+- Deferred, not cut: the Android / iOS layout audit against the V10 screens runs in step T, when the screens exist.
+- Not cut: quality bars, the final test matrix, before / after benchmark numbers, the screenshots shown to the owner.
+- Checks in two tiers: fast (syntax, unit tests of the touched module, the changed screen) after each change; full
+  (all resolutions, visual comparison, link benchmark, Kodi, release tests) at each merge and at the end.
+- Merges into `v10`: one track at a time, fast tier after each, conflicts resolved by reading both sides.
