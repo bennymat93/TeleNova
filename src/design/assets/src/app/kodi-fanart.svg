@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <!-- Kodi fanart: quiet background; safe area 96 / 54 -->
+  <rect data-token="bg" x="0" y="0" width="1920" height="1080" fill="#0B0F19"/>
+  <polygon data-token="s2" points="840,300 840,660 1144,480" fill="#1F2532" stroke="#1F2532" stroke-width="56" stroke-linejoin="round"/>
+  <line data-token="s2" x1="96" y1="900" x2="1824" y2="900" stroke="#1F2532" stroke-width="12" stroke-linecap="round"/>
+  <line data-token="accent" x1="96" y1="900" x2="752" y2="900" stroke="#EDB345" stroke-width="12" stroke-linecap="round"/>
+</svg>
