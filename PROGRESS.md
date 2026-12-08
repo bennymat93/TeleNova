@@ -545,6 +545,29 @@ Workflow bn-forms-debrid: `web-archscan` (from gh-pages, publish at once; the ow
 sends the anonymous report, because this PC has no Telegram login), v10-forms(-fix), v10-torbox(-fix). Forms found in the
 report that v10-forms lacks are added after it. Kodi compat: verifier items fixed on v10-kodicompat-fix, then merge.
 
+### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished
+Only wf_41574aff-350 (V10 main track, shared folder) goes on. Start nothing else, also on the hourly automatic message,
+while that session is busy or its work is not finished (ListAgents; when unsure, stay slow). Then continue one or two at a
+time: rel-9.5.0 (agent a4b616c9f84255485) and v10-kodicompat-fix (agent a07773c4f4e8828d4) first, then archive scan, POOL, the rest.
+Paused workflows (resumeFromRunId; scripts in the session's workflows/scripts): wf_27faf00e-1d6 POOL, wf_d8967fc5-ea1 SYNC,
+wf_ea9ebf00-c01 SRCCHECK (Dailymotion part done on v10-dm), wf_c53c4780-2c6 SRCSTAT, wf_269d99ff-8a4 DRIVES (map done),
+wf_85b85ed4-add FORMS / TORBOX / archive scan. A resumed agent gets a new worktree: first look at the old ones for
+unfinished files, continue from them, delete nothing:
+  - agent-a07773c4f4e8828d4: v10-kodicompat-fix, 25 uncommitted files
+  - agent-a4b616c9f84255485: rel-9.5.0, 15 uncommitted files
+  - wf_06262e95-13f-1: worktree-wf_06262e95-13f-1, 1 uncommitted files
+  - wf_269d99ff-8a4-2: v10-drives, 16 uncommitted files
+  - wf_27faf00e-1d6-1: v10-pool, 16 uncommitted files
+  - wf_85b85ed4-add-1: web-archscan, 11 uncommitted files
+  - wf_85b85ed4-add-2: v10-forms, 1 uncommitted files
+  - wf_85b85ed4-add-3: v10-torbox, 20 uncommitted files
+  - wf_c53c4780-2c6-1: v10-srcstat, 19 uncommitted files
+  - wf_d8967fc5-ea1-2: v10-sync, 9 uncommitted files
+  - wf_dbf9afa4-334-1: worktree-wf_dbf9afa4-334-1, 1 uncommitted files
+  - wf_dbf9afa4-334-2: worktree-wf_dbf9afa4-334-2, 1 uncommitted files
+  - wf_ea9ebf00-c01-3: worktree-wf_ea9ebf00-c01-3, 8016 uncommitted files
+V10 INPUT audit done: `docs/v10/phase3/INPUT-AUDIT.json`, gates `src/qa/v10/gate_*`; the fixes wait (release gate).
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
