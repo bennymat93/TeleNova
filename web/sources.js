@@ -216,6 +216,27 @@
     return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || audioTier(a) - audioTier(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
       audioFirst(a) - audioFirst(b) || srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
+  // V10 P10 (flag rank_v10): one list over every source, ordered by linkcore.rank (the Kodi twin: rankv10.py). o =
+  // {LC, device, ready(r) -> the readiness verdict, bad(r) -> link memory, lang, net (bits / s), runtime (s)}. r.rk = why
+  const RK_CODEC = {'H.264': 'h264', HEVC: 'hevc', AV1: 'av1', VP9: 'vp9'}, RK_SRC = {REMUX: 'remux', BluRay: 'bluray', HDTV: 'hdtv', CAM: 'cam'};
+  function rankCand(r, i, o) {
+    const p = r.probe || {}, sn = p.sniff || {}, v = p.verdict || {}, tg = tags(r.label), name = String(r.full || r.label || '');
+    const st = o.ready(r) || {}, torrent = !!(r.hash && !r.url && r.status === 'torrent'), ls = String(r.lang || '').split(',');
+    const ok = v.play === 'no' ? v.web !== false && !!(o.device && o.device.engine) : true;
+    const avail = r.dead || st.state === 'dead' ? 'dead' : r.kind === 'app' || r.status === 'external' || r.status === 'dm' ? 'away' : st.state === 'ready' ? (st.why === 'kept' ? 'kept' : 'ready') :
+      st.state === 'cached' ? 'cached' : torrent ? (r.p2p && r.p2p.state === 'verified' ? 'swarm' : 'uncached') : r.tg ? 'held' : r.status === 'cached' || r.rdOk ? 'hint' : r.status === 'rd' ? 'uncached' : 'unknown';
+    const need = needMbit(r, o.runtime || 0), bad = o.bad ? o.bad(r) : '';
+    return {key: String(i), src: torrent ? 'torrent' : r.tg ? 'tg' : r.status, avail, res: r.quality || null, size: Number(r.size) || 0, seeders: r.seeds > 0 ? r.seeds : null,
+      quality: tg.src === 'WEB' ? (/web-?rip/i.test(name) ? 'webrip' : 'webdl') : RK_SRC[tg.src] || '', codec: sn.video || RK_CODEC[tg.codec] || '',
+      container: sn.container || (/\.(mkv|mp4|webm|avi|ts)$/i.exec(name) || [])[1] || '', audio: (sn.audio && sn.audio.length === 1 ? sn.audio[0] : sn.audio ? '' : tg.audio.toLowerCase()),
+      langs: r.alang && r.alang.how !== 'guess' ? r.alang.codes : [], subs: ls.filter((l) => /_sub$/.test(l)).map((l) => l.slice(0, 2)).concat(sn.he && sn.subs ? 'he' : []),
+      tongue: ['first', '', 'other'][audioTier(r)], slow: p.mbit > 0 && p.mbit < need, noplay: !ok, sick: !!r.sick,
+      memory: bad ? (bad === 'placeholder' ? 'placeholder' : 'bad') : r.verified ? 'good' : '', repack: /\brepack\b/i.test(name), proper: /\bproper\b/i.test(name), upscaled: /upscale/i.test(name)};
+  }
+  function rankRows(rows, o) {
+    return o.LC.rank(rows.map((r, i) => rankCand(r, i, o)), o.device, {res: 1080, langs: [o.lang], subLangs: [o.lang], runtimeS: o.runtime || null}, {bps: o.net || 0})
+      .map((x) => { const r = rows[+x.key]; r.rk = x.drop ? [x.drop] : x.reasons; return r; });
+  }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
   const kindOf = (r) => r.group || 'other';
   function onlyKinds(rows, hidden) {
@@ -1123,7 +1144,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1619,6 +1640,10 @@
       kept.forEach((r) => { r.alang = audioOf(r, out.req && out.req.olang); });
       all = all.concat(bestRows(kept, f.lang));
     }
+    // V10 P10: ranked together before the same release is folded, so the copy that plays best stays
+    const one = rankOn();
+    if (one) all = rankRows(all, {LC: G.TNLink, device: rankDevice(env), ready: (r) => readyOf(r, out.req || {}), bad: (r) => mem.bad(rowKey(r)), lang: f.lang, net: netBps, runtime: runtimeSec});
+    else all.forEach((r) => { r.rk = null; });
     const d = dedup(all);
     const by = {};
     for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
@@ -1627,6 +1652,7 @@
     for (const g of Object.keys(by)) by[g].slice(cap).forEach((r) => gone.push({r, w: 'cap'}));
     const hc = hiddenCount(gone);
     Object.assign(why, hc.why); hidden = hc.n;
+    if (one) { const keep = new Set([].concat(...Object.keys(by).map((g) => by[g].slice(0, cap)))), rows = d[0].filter((r) => keep.has(r)); return {groups: rows.length ? [{name: '_best', rows}] : [], hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], one}; }
     return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
   }
   // the owner's own sources (web/mysources.js 'mysrc' search): only rows with a direct url become links; nothing is
@@ -1760,6 +1786,24 @@
       return ok(S.get('dm_player_id', '')) || (typeof S.synced === 'function' && ok((S.synced() || {}).dm_player_id));
     } catch (e) { return false; }
   };
+  // V10 P10: what this device plays, asked once a session (canPlayType; 4K smoothness from mediaCapabilities, which
+  // answers later). soft = only the built-in engine. A file's own read header still decides about that file
+  const rankOn = () => !!(G.TNLink && G.TNLink.rank && lflag('rank_v10'));
+  let rankDev = null;
+  function rankDevice(env) {
+    if (rankDev) return rankDev;
+    const soft = env.engine ? 'soft' : false, vid = (...c) => (c.some((x) => canType('video/mp4; codecs="' + x + '"')) ? true : soft);
+    const root = document.documentElement, caps = env.caps || [];
+    rankDev = {engine: !!env.engine, weak: root.classList.contains('lite'), video: {h264: true, hevc: vid('hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0'), av1: vid('av01.0.05M.08'), vp9: vid('vp09.00.10.08')},
+      audio: {}, containers: {mp4: true, webm: true, mkv: caps.includes('mkv') || canType('video/x-matroska') ? true : soft, avi: caps.includes('avi') ? true : soft, ts: caps.includes('ts') ? true : soft}};
+    ['ac3', 'eac3', 'dts', 'truehd'].forEach((a) => { rankDev.audio[a] = env.engine || audioPlayable(a, canType); });
+    try {
+      const d = rankDev, vc = d.video.hevc === true ? 'hvc1.1.6.L150.B0' : d.video.av1 === true ? 'av01.0.12M.08' : '';
+      if (vc && navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo({type: 'file', video: {contentType: 'video/mp4; codecs="' + vc + '"', width: 3840, height: 2160, bitrate: 18000000, framerate: 24}})
+        .then((x) => { d.uhd = !!(x.supported && x.smooth); }).catch(() => null);
+    } catch (e) { /* not known */ }
+    return rankDev;
+  }
   function devEnv() {
     return Object.assign({}, devEnv0(), {dmReady: dmReady()});
   }
@@ -1978,14 +2022,15 @@
     const v = p && p.verdict, sn = p && p.sniff;
     const rc = r.rec || recOf(r, '', netBps);
     return {
-      rec: `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
+      // V10 P10: in the merged list the reasons of the row's place stand where the number of the old order was
+      rec: r.rk && G.TNLink ? G.TNLink.whyText(r.rk, TN.lang()).map((x) => `<span class="src_bd" dir="auto">${esc(x)}</span>`).join('') : `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
       q: q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
       codec: bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), hdr: bd(tg.hdr),
       audio: bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), src: bd(tg.src, tg.cam ? 'warn' : ''),
       lang: audioBadge(r),
       size: bd(sizeText(r.size)), dur: r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', seeds: r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
       dup: r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
-      smooth: rc.safe ? bd(t('src_smooth'), 'good') : '',
+      smooth: rc.safe && (!r.rk || r.rk.includes('playable_now')) ? bd(t('src_smooth'), 'good') : '',
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
       slow: rc.slow ? bd(t('src_slow'), 'warn') : '',
       // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
@@ -2946,6 +2991,7 @@
     const openG = openMemo.set;
     embedLoaded = () => { try { if (alive() && last) draw(last); } catch (e) { /* the sheet is gone */ } };
     let mbHold = false, openBad = false;
+    const topN = (name) => (name === '_best' ? 8 : GROUP_TOP);      // V10 P10: the merged list shows its best 8
     const toggleGroup = (name) => {
       const was = openG.has(name);
       if (was) openG.delete(name); else openG.add(name);
@@ -2954,7 +3000,7 @@
       // opened with the button in focus (a remote / the keyboard): the button is now under all the rows that joined,
       // maybe far off the screen - the focus goes to the first row that joined, so "down" walks the new rows
       if (!was) {
-        const sec = sections.get(name), first = sec && sec.box.children[GROUP_TOP];
+        const sec = sections.get(name), first = sec && sec.box.children[topN(name)];
         if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } }
       }
     };
@@ -2989,9 +3035,11 @@
       // 6.7.6: the best three of each source; the rest of a source behind its own button (cutGroups)
       // (back from the player: the group that holds the chosen row opens, so that row is drawn and gets the focus)
       if (wantPicked && picked && picked.q === pickId()) {
-        groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= GROUP_TOP) openG.add(g.name); });
+        groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= topN(g.name)) openG.add(g.name); });
       }
-      const lists = cutGroups(groups, openG, GROUP_TOP).map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return Object.assign({}, g, {rows}); });
+      // V10 P10: until the viewer touches the list, a better link that arrives later takes its place; then it is frozen
+      if (!touched) delete frozen._best;
+      const lists = cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return Object.assign({}, g, {rows}); });
       shown = [].concat(...lists.map((g) => g.rows));
       // (the links a failed start falls over to: every good link, the ones behind "show more" too - in the list's order)
       { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(groups[i].rows.filter((r) => !vis.has(r))))); }
@@ -3026,7 +3074,7 @@
         if (sec.h.textContent !== head) sec.h.textContent = head;
         // the group's own button: "show N more from <source>" / "show less" - the same element for the life of the
         // group (the focus stays on it), in the tab and arrow order right after the group's rows
-        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel) : '';
+        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel.split(' · ')[0]) : '';
         if (sec.more.textContent !== mtext) sec.more.textContent = mtext;
         if (sec.more.hidden !== !mtext) sec.more.hidden = !mtext;
         if (mtext) sec.more.setAttribute('aria-expanded', g.open ? 'true' : 'false');
@@ -3105,7 +3153,7 @@
       }
       const ar = arrange(out, showAll);
       // "show hidden" was pressed: a source whose hidden links would wait behind "show more" opens with it
-      if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(GROUP_TOP).some((r) => (r.why || []).length)) openG.add(g.name); }); }
+      if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(topN(g.name)).some((r) => (r.why || []).length)) openG.add(g.name); }); }
       drawRows(ar.groups);
       const done = out.done >= out.total;
       if (!shown.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
@@ -3150,7 +3198,7 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find((r) => usable(r) && r.verified) || shown.find(usable) || shown.find(alive1);
+      const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find((r) => usable(r) && r.verified) || shown.find(usable) || shown.find(alive1);
       bestNow = best || null;
       const canTest = shown.some(testable), busy = testing();
       const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].concat(out.cached ? 1 : []).join();

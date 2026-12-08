@@ -970,8 +970,8 @@ class Finder(object):
                 if new:
                     from . import recommend
                     rows.extend(new)
-                    self.cache.set(key, recommend.rank(list(rows), getattr(self, '_link_rate', 0),
-                                                       ((target or {}).get('runtime') or 0) * 60), ttl)
+                    secs = ((target or {}).get('runtime') or 0) * 60
+                    self.cache.set(key, self._merged(recommend.rank(list(rows), getattr(self, '_link_rate', 0), secs), secs), ttl)
                 return len(new)
             with self._cov['lock']:
                 old = self._cov['now']
@@ -1341,7 +1341,7 @@ class Finder(object):
         if self.s.get('probe', True) and accepted:
             # 6.7.1: the matched rows are published before the test - the list can be shown now
             try:
-                job.partial = self.partial_rows(accepted)
+                job.partial = self._merged(self.partial_rows(accepted), (t.get('runtime') or 0) * 60)
             except Exception as exc:
                 self.log('partial list: %r' % exc)
             job.update(70, 'probe')
@@ -1362,7 +1362,8 @@ class Finder(object):
         # picture - and the list in that order: the first link is the one most worth pressing
         try:
             from . import recommend
-            result = recommend.rank(result, getattr(self, '_link_rate', 0), (t.get('runtime') or 0) * 60)
+            secs = (t.get('runtime') or 0) * 60
+            result = self._merged(recommend.rank(result, getattr(self, '_link_rate', 0), secs), secs)
         except Exception as exc:
             self.log('recommendation: %s' % exc)
         if result and not job.cancel:       # 6.7.5: a cancelled search has a half-tested list - never cached
@@ -1704,7 +1705,7 @@ class Finder(object):
         result = [self._public(c) for c in self.order_groups(rows, max(40, int(self.s.get('max_results', 25))))]
         try:                                    # 6.1.3: the free search is ordered like the title search
             from . import recommend
-            result = recommend.rank(result, self.link_rate(), 0)
+            result = self._merged(recommend.rank(result, self.link_rate(), 0))
         except Exception as exc:
             self.log('recommendation: %s' % exc)
         if result and not job.cancel:       # 6.7.5: same - a cancelled search is not cached
@@ -2475,6 +2476,17 @@ class Finder(object):
             job.stats = dict(job.stats or {}, hidden=why, hidden_n=len(cands) - len(kept))
             self.log('%d row(s) hidden as not good: %s' % (len(cands) - len(kept), why))
         return kept
+
+    def _merged(self, rows, runtime=0):
+        """V10 P10 (flag rank_v10): one ranked list over every source; off or on an error: the rows as they are"""
+        from . import rankv10
+        if not rankv10.on(self.s.get('link_v10_rank_v10')):
+            return rows
+        try:
+            return rankv10.merge(rows, getattr(self, '_link_rate', 0), runtime, self._caps())
+        except Exception as exc:
+            self.log('merged ranking: %r' % exc)
+            return rows
 
     def partial_rows(self, cands):
         """6.7.1: the rows as listed, before the link test, without touching the candidates themselves (union_dedup

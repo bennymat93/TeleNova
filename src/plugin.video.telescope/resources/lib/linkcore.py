@@ -257,7 +257,7 @@ def err_info(code):
     return {'code': k, 'cls': e['cls'], 'next': e['next']}
 
 
-# ---------------------------------------------------------------------- rank (pure; wired in P10)
+# ---------------------------------------------------------------------- rank (pure; P10: the merged list, flag rank_v10 - notes in the JS twin)
 def _rank_one(c, i, dev, prefs, net):
     reasons = []
     avail = str(c.get('avail') or 'unknown')
@@ -284,11 +284,22 @@ def _rank_one(c, i, dev, prefs, net):
         row['drop'] = 'no_seeders'
         return row
     s = 0
-    if avail in R['playable']:
+    bps, secs = _int(net.get('bps')), _int(_first(c.get('runtimeS'), prefs.get('runtimeS')))
+    line = bps * secs if bps is not None and bps > 0 and secs is not None and secs > 0 else 0
+    slow = bool(c.get('slow')) or (line > 0 and row['size'] * 8 > line)
+    if avail in R['playable'] and not slow and not c.get('noplay') and not c.get('doubt'):
         row['play'] = 1
         s += add(R['playableNow'], 'playable_now')
-    row['av'] = R['avail'].get(avail, 0)
+    row['av'] = 0 if avail in R['playable'] and not row['play'] else R['avail'].get(avail, 0)
     s += add(row['av'], 'avail_' + avail)
+    if c.get('doubt'):
+        s += add(R['doubt'], 'doubt')
+    if slow:
+        s += add(R['slow'], 'slow_source')
+    if c.get('sick'):
+        s += add(R['sick'], 'source_sick')
+    if c.get('tongue') in R['tongue']:
+        s += add(R['tongue'][c['tongue']], 'tongue_' + c['tongue'])
     res, want, lad = _int(c.get('res')), _int(prefs.get('res')), R['resLadder']
     if res is not None and want is not None and res in lad and want in lad:
         d = lad.index(res) - lad.index(want)
@@ -296,7 +307,8 @@ def _rank_one(c, i, dev, prefs, net):
         row['fit'] = R['res'][k]
         s += add(row['fit'], 'res_' + k)
     video, audio, cont = dev.get('video') or {}, dev.get('audio') or {}, dev.get('containers') or {}
-    if res is not None and res >= 2160 and video.get('hevc') is not True and video.get('av1') is not True:
+    if res is not None and res >= 2160 and (
+            dev.get('uhd') is False or (video.get('hevc') is not True and video.get('av1') is not True)):
         s += add(R['uhdNoHw'], 'uhd_no_hw')
     if c.get('quality') in R['src']:
         s += add(R['src'][c['quality']], 'src_' + c['quality'])
@@ -304,7 +316,9 @@ def _rank_one(c, i, dev, prefs, net):
         s += add(R['repack'], 'repack')
     if c.get('proper'):
         s += add(R['proper'], 'proper')
-    if c.get('codec'):
+    if c.get('noplay'):
+        s += add(R['videoNo'], 'video_no')
+    elif c.get('codec'):
         v = video.get(c['codec'])
         if v is True:
             s += add(R['codecOk'], 'codec_ok')
@@ -327,8 +341,7 @@ def _rank_one(c, i, dev, prefs, net):
                 pts = st[1]
         row['seeds'] = seeds
         s += add(pts, 'seeders')
-    bps, secs = _int(net.get('bps')), _int(_first(c.get('runtimeS'), prefs.get('runtimeS')))
-    if bps is not None and bps > 0 and secs is not None and secs > 0 and row['size'] * 8 * 100 > bps * secs * R['lineSharePct']:
+    if line > 0 and row['size'] * 8 * 100 > line * R['lineSharePct']:
         s += add(R['sizeOverLine'], 'size_over_line')
     if c.get('memory') == 'good':
         s += add(R['memGood'], 'memory_good')
@@ -343,6 +356,13 @@ def rank(cands, device=None, prefs=None, net=None):
     rows.sort(key=lambda r: (1 if r.get('drop') else 0, -r['score'], -r['play'], -r['av'], -r['fit'], -r['seeds'], -r['size'], r['i']))
     return [{'key': r['key'], 'score': 0, 'reasons': [], 'drop': r['drop']} if r.get('drop')
             else {'key': r['key'], 'score': r['score'], 'reasons': r['reasons']} for r in rows]
+
+
+def why_text(reasons, lang='en'):
+    def got(keys):
+        return next((k for k in keys if k in (reasons or [])), None)
+    ks = [got(R['textGood']), got(R['textBad']) or got(['memory_good'])]
+    return [R['text'][k].get(lang) or R['text'][k]['en'] for k in ks if k]
 
 
 # ---------------------------------------------------------------------- V10 P3: the Real-Debrid state machine (no I/O)

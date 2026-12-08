@@ -174,6 +174,9 @@ def main():
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)
         run('link core twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkcore.py')], quiet=True)
         run('link core wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkmatch.py')], quiet=True)
+        # V10 P10: the merged list (flag rank_v10), web and Kodi
+        run('t_rankv10.js (Node)', [node, os.path.join(HERE, 't_rankv10.js')], quiet=True)
+        run('merged list, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rankv10.py')], quiet=True)
         # V10 P2: the Real-Debrid journal (web rd.js / rdv.js sweep, Kodi realdebrid.py + rd_cancel)
         run('t_rd_journal.js (Node)', [node, os.path.join(HERE, 't_rd_journal.js')], quiet=True)
         run('RD journal, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rd_journal.py')], quiet=True)

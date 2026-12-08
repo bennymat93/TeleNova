@@ -686,3 +686,20 @@ Numbers (simulated, N=5, busy PC, median / worst, off -> on). Checked row, press
 not count joining the swarm). Next episode press -> frame (`p9_page.js`, N=3) 1292 / 2014 -> 342 / 380, 0 searches at the
 press; the pre-resolved target 140 / 200 is MISSED.
 Not verified: real swarms, TorrServer / Torrest, real Real-Debrid, inside Kodi, a TV or phone.
+
+## V10 P10: one merged, ranked link list (08/12, branch v10, not pushed)
+Flag `rank_v10` = FALSE (device key / Kodi setting `link_v10_rank_v10`). Off = the old order and groups.
+On: every source in one list ordered by linkcore.rank (web sources.js rankRows, Kodi rankv10.py), the best 8 and "show more";
+each row says why it stands there (he / en / ru, linkspec rank.text) in place of the % number. The same release is folded
+after the ranking on the web. Web: a better link that arrives later moves up until the viewer touches the list, then frozen.
+OWNER: this replaces the 6.7.6 rule "grouped by source, Telegram first". Decide before the flag is turned on.
+ADDED TO THE PLAN'S WEIGHTS: Telegram file not tested 380, index says cached 300, live torrent 200, outside page / Dailymotion
+-400; doubtful match -2000, too slow -300, failing source -200; sound en / he / ru +150, only another language -150 (owner
+request 08/12). A slow, unplayable or doubtful row is never "playable now". Other weights as planned (unmeasured).
+Device profile: web canPlayType + 4K smoothness from mediaCapabilities; Kodi a static table (AV1 in software on Android /
+Linux). NOT built: learning from failed plays per device, link memory and source health on Kodi, the nova hub's own list.
+Gate: rank vectors identical in JS and Python (met). Mixed list in the real app (`p10_page.js`, simulated, N=5; an index says
+cached but Real-Debrid must download, a good direct link comes 600 ms later, first row pressed): off = the RD row is first,
+0/5 frames in 12 s; on = the direct link is first, 5/5, 178 / 361 ms. One earlier run of the page test ended with a browser
+tab crash (PC busy, other scenario), not seen again and not explained.
+Not verified: inside Kodi, real accounts, real long lists, a TV or phone.

@@ -1514,8 +1514,21 @@ def _ui_lang():
         return 'en'
 
 
+def _merged_on():
+    from . import rankv10
+    return rankv10.on(common.setting('link_v10_rank_v10', ''))
+
+
+def _one_kind(s):
+    return 'all'
+
+
 def _rec_badge(s):
     try:
+        if s.get('rk') and _merged_on():         # V10 P10: why the row stands here (the number is of the old order)
+            from . import linkcore
+            lang = _ui_lang()[:2]
+            return DOT.join('[B]%s[/B]' % x for x in linkcore.why_text(s['rk'], 'he' if lang == 'iw' else lang))
         from . import recommend
         return recommend.badge(s, _ui_lang())
     except Exception:
@@ -1690,8 +1703,11 @@ def play(p):
         return _resolve_fail()
     from . import recommend, srcgroups
     everything = sources
+    # V10 P10 (flag rank_v10): the service ranked every source together - one list, not one per source
+    merged = _merged_on() and any(s.get('rk') for s in everything)
+    by, top = (_one_kind, 8) if merged else (recommend.kind, srcgroups.TOP)
     # 6.7.6: Telegram, Real-Debrid, then the other sources - and the chain of "next links" walks in that order
-    sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
+    sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), by)
     _warm(next((s for s in sources if s.get('backend') in (None, 'tg') and not s.get('url')), None))
     # auto-play is decided by the best-ranked row (before the regrouping), as before 6.7.6
     ranked = recommend.only(everything, _hidden_kinds())
@@ -1701,7 +1717,7 @@ def play(p):
         opened = srcgroups.parse(p.get('_x'))        # the groups the viewer opened ("show N more from ...")
         pre = -1
         while True:
-            sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
+            sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), by)
             kinds = recommend.kinds(everything)
             items = []
             if len(kinds) > 1:          # 6.1.3: the first row filters the list by source
@@ -1710,7 +1726,7 @@ def play(p):
                 items.append(li)
             base = len(items)
             # 6.7.6: the 3 best links of each source; the rest of a source behind its own clear row
-            entries = srcgroups.view(sources, recommend.kind, opened)
+            entries = srcgroups.view(sources, by, opened, top)
             for what, kind, val in entries:
                 if what == 'row':
                     li = common.make_listitem(_source_label(val), _source_line2(val))
@@ -1742,7 +1758,7 @@ def play(p):
             what, kind, val = entries[choice - base]
             if what != 'row':               # "show N more from ..." / "show fewer": the same list, the group toggled
                 opened = srcgroups.toggle(opened, kind)
-                at = srcgroups.focus_at(srcgroups.view(sources, recommend.kind, opened), kind)
+                at = srcgroups.focus_at(srcgroups.view(sources, by, opened, top), kind, top)
                 pre = base + at if at >= 0 else -1
                 continue
             choice = next(i for i, s in enumerate(sources) if s is val)
@@ -2153,6 +2169,8 @@ GROUP_COLOR = 'FF4FC3F7'    # 6.7.6: the "show N more" rows - one clear colour, 
 def _group_text(what, kind, n):
     from . import srcgroups
     name = _kind_name(kind) if kind in ('tg', 'rd', 'stremio') else srcgroups.name(kind)
+    if kind == 'all':                        # V10 P10: the merged list
+        name = L(30973)
     if what == 'more':
         return '+  %s' % Lf(30990, n, name)
     return '-  %s' % Lf(30991, name)

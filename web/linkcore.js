@@ -172,7 +172,9 @@
     return {code: k, cls: (e || SPEC.errors.error).cls, next: (e || SPEC.errors.error).next};
   }
 
-  // ---------------------------------------------------------------- rank (pure; wired in P10)
+  // ---------------------------------------------------------------- rank (pure; P10: the merged list, flag rank_v10)
+  // a row that will not play smoothly (slow, noplay, a file above the whole line) or may be another title (doubt) is
+  // never "playable now". avail held = a Telegram file not tested yet, hint = an index says cached, swarm = live torrent
   function rankOne(c, i, dev, prefs, net) {
     const reasons = [], add = (n, why) => { if (n) reasons.push(why); return n; };
     const avail = String(c.avail || 'unknown');
@@ -185,9 +187,15 @@
     const swarm = c.src === 'torrent' && (avail === 'unknown' || avail === 'uncached');
     if (swarm && seeds === 0) return drop('no_seeders');
     let s = 0;
-    if (has(R.playable, avail)) { row.play = 1; s += add(R.playableNow, 'playable_now'); }
-    row.av = R.avail[avail] != null ? R.avail[avail] : 0;
+    const bps = int(net.bps), secs = int(first(c.runtimeS, prefs.runtimeS)), line = bps != null && bps > 0 && secs != null && secs > 0 ? bps * secs : 0;
+    const slow = !!c.slow || (line > 0 && row.size * 8 > line);
+    if (has(R.playable, avail) && !slow && !c.noplay && !c.doubt) { row.play = 1; s += add(R.playableNow, 'playable_now'); }
+    row.av = has(R.playable, avail) && !row.play ? 0 : R.avail[avail] != null ? R.avail[avail] : 0;
     s += add(row.av, 'avail_' + avail);
+    if (c.doubt) s += add(R.doubt, 'doubt');
+    if (slow) s += add(R.slow, 'slow_source');
+    if (c.sick) s += add(R.sick, 'source_sick');
+    if (c.tongue && R.tongue[c.tongue] != null) s += add(R.tongue[c.tongue], 'tongue_' + c.tongue);
     const res = int(c.res), want = int(prefs.res), lad = R.resLadder;
     if (res != null && want != null && has(lad, res) && has(lad, want)) {
       const d = lad.indexOf(res) - lad.indexOf(want);
@@ -196,11 +204,12 @@
       s += add(row.fit, 'res_' + k);
     }
     const video = dev.video || {}, audio = dev.audio || {}, cont = dev.containers || {};
-    if (res != null && res >= 2160 && video.hevc !== true && video.av1 !== true) s += add(R.uhdNoHw, 'uhd_no_hw');
+    if (res != null && res >= 2160 && (dev.uhd === false || (video.hevc !== true && video.av1 !== true))) s += add(R.uhdNoHw, 'uhd_no_hw');
     if (R.src[c.quality] != null) s += add(R.src[c.quality], 'src_' + c.quality);
     if (c.repack) s += add(R.repack, 'repack');
     if (c.proper) s += add(R.proper, 'proper');
-    if (c.codec) {
+    if (c.noplay) s += add(R.videoNo, 'video_no');
+    else if (c.codec) {
       const v = video[c.codec];
       if (v === true) s += add(R.codecOk, 'codec_ok');
       else if (v === 'soft') s += add(R.codecSoft, 'codec_soft');
@@ -216,8 +225,7 @@
       row.seeds = seeds;
       s += add(pts, 'seeders');
     }
-    const bps = int(net.bps), secs = int(first(c.runtimeS, prefs.runtimeS));
-    if (bps != null && bps > 0 && secs != null && secs > 0 && row.size * 8 * 100 > bps * secs * R.lineSharePct) s += add(R.sizeOverLine, 'size_over_line');
+    if (line > 0 && row.size * 8 * 100 > line * R.lineSharePct) s += add(R.sizeOverLine, 'size_over_line');
     if (c.memory === 'good') s += add(R.memGood, 'memory_good');
     if (c.upscaled) s += add(R.upscaled, 'upscaled');
     row.score = s;
@@ -227,6 +235,11 @@
     const rows = (cands || []).map((c, i) => rankOne(c || {}, i, device || {}, prefs || {}, net || {}));
     rows.sort((a, b) => ((a.drop ? 1 : 0) - (b.drop ? 1 : 0)) || (b.score - a.score) || (b.play - a.play) || (b.av - a.av) || (b.fit - a.fit) || (b.seeds - a.seeds) || (b.size - a.size) || (a.i - b.i));
     return rows.map((r) => (r.drop ? {key: r.key, score: 0, reasons: [], drop: r.drop} : {key: r.key, score: r.score, reasons: r.reasons}));
+  }
+  // the words of a row's reasons: how it starts, then what speaks against it (at most one), else "played here before"
+  function whyText(reasons, lang) {
+    const got = (l) => l.filter((k) => has(reasons, k))[0];
+    return [got(R.textGood), got(R.textBad) || got(['memory_good'])].filter(Boolean).map((k) => R.text[k][lang] || R.text[k].en);
   }
 
   // ---------------------------------------------------------------- V10 P3: the Real-Debrid state machine (no I/O)
@@ -393,7 +406,7 @@
     return (ops || []).map((o) => bucketTake(b, o[0], o[1]));
   }
 
-  const api = {SPEC, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank,
+  const api = {SPEC, whyText, ERRORS: Object.keys(SPEC.errors), flag, wantOf, isEpisode: isEpisodeWant, parseName, matchFile, hintCheck, sizeOk, rdError, statusError, errInfo, rank,
     rdStart, rdStep, rdRun, rdDrive, bucketTake, bucketRun};
   if (NODE) module.exports = api;
   else G.TNLink = api;
