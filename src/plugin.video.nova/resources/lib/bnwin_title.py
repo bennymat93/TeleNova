@@ -1,0 +1,203 @@
+# -*- coding: utf-8 -*-
+"""V10 K1: BN title page (route ?a=bn&w=title&m=movie|tv&id=<tmdb>) - phase2/21 section 6, PLAN I3.
+
+Controls (bn_title*.xml): 301 Play (the one amber action), 302 All links (opens the ladder route), 303 favourite;
+series: 400 seasons (chips, right-to-left), 410 episodes (resume / next marked); movies: 420 "more like this".
+Play calls the 9.4.9 entry point unchanged (RunPlugin ?a=play ..., the resolver's own link list); the window stays
+open under the video (K0 G1). The page runs no source search in K1 (the pipeline steps own that, K2)."""
+try:
+    from urllib.parse import urlencode
+except ImportError:                     # pragma: no cover
+    from urllib import urlencode
+
+from . import bnwin_base as B
+from . import bnwin_core as core
+from . import bnwin_routes as routes
+from .common import load, tmdb, art, IMG
+
+PLAY, LINKS, FAV = 301, 302, 303
+SEASONS, EPISODES, MORE = 400, 410, 420
+N = 'plugin://plugin.video.nova/'
+
+
+def play_url(m, tid, q, s=None, e=None, alt=''):
+    kw = [('a', 'play'), ('m', 'movie' if m == 'movie' else 'episode'), ('id', tid), ('q', q)]
+    if m != 'movie':
+        kw += [('s', s), ('e', e)]
+    if alt:
+        kw.append(('alt', alt))
+    return N + '?' + urlencode(kw)
+
+
+class Title(B.BNWindow):
+    RAILS = (SEASONS, MORE)
+    DEFAULT_FOCUS = PLAY
+
+    def fill(self):
+        self.m = 'movie' if self.args.get('m') == 'movie' else 'tv'
+        self.tid = self.args.get('id')
+        self.d = {}
+        self.target = (1, 1, 'first')
+        self.setProperty('kind', self.m)
+        self.label(PLAY, B.s('play'))
+        self.label(LINKS, B.s('links'))
+        self.label(FAV, B.s('fav'))
+        self.setProperty('name', B.T(self.args.get('q') or ''))
+        self.setProperty('more_head', B.s('more_like') if self.m == 'movie' else B.s('seasons'))
+        below = MORE if self.m == 'movie' else SEASONS      # the buttons lead down to the part this kind shows
+        for cid in (PLAY, LINKS, FAV):
+            try:
+                self.getControl(cid).controlDown(self.getControl(below))
+            except (RuntimeError, TypeError):
+                pass
+        if self.m == 'movie':
+            self.set_rail(MORE, B.placeholders(8))
+        else:
+            self.set_rail(SEASONS, B.placeholders(6))
+            self.set_rail(EPISODES, B.placeholders(6), select_first=False)
+        B.run_bg(self.load)
+
+    # --- data
+    def load(self):
+        path = '/movie/%s' % self.tid if self.m == 'movie' else '/tv/%s' % self.tid
+        d = tmdb(path, append_to_response='recommendations') if self.m == 'movie' else tmdb(path)
+        self.d = d or {}
+        name = d.get('title') or d.get('name') or self.args.get('q') or ''
+        self.name = name
+        self.alt = d.get('original_title') or d.get('original_name') or ''
+        if self.alt == name:
+            self.alt = ''
+        year = (d.get('release_date') or d.get('first_air_date') or '')[:4]
+        self.q = ('%s %s' % (name, year)).strip() if self.m == 'movie' else name
+        a = art(d)
+        self.setProperty('name', B.T(name))
+        self.setProperty('fanart', a.get('fanart', ''))
+        self.setProperty('poster', IMG + 'w500' + d['poster_path'] if d.get('poster_path') else '')
+        self.setProperty('overview', B.T(d.get('overview') or ''))
+        meta = [year]
+        if d.get('runtime'):
+            meta.append(u'%d:%02d' % (int(d['runtime']) // 60, int(d['runtime']) % 60))
+        if d.get('number_of_seasons'):
+            meta.append(B.s('seasons') + u' %d' % int(d['number_of_seasons']))
+        if d.get('vote_average'):
+            meta.append(u'★ %.1f' % float(d['vote_average']))
+        meta += [g.get('name') for g in (d.get('genres') or [])[:3] if g.get('name')]
+        self.setProperty('meta', B.T(u' · '.join(x for x in meta if x)))
+        if self.m == 'movie':
+            self.fill_more(d)
+        else:
+            self.fill_series(d)
+
+    def fill_more(self, d):
+        rows = ((d.get('recommendations') or {}).get('results') or [])[:20]
+        items = []
+        for it in rows:
+            a = art(it)
+            if it.get('poster_path'):
+                a['poster'] = IMG + 'w342' + it['poster_path']
+            items.append(B.item(it.get('title') or it.get('name') or '', art=a,
+                                props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']), 'm': 'movie'}))
+        self.set_rail(MORE, items)
+        h = [x for x in load('history.json', []) if isinstance(x, dict) and x.get('key') == 'movie:%s' % self.tid]
+        if h:                                         # a verdict already kept on the device (PLAN 2): the remembered link
+            self.setProperty('mark', 'bn_rd_dot.png')
+            self.setProperty('word', B.T(u'%s · %s' % (B.s('rd_ready'), h[0].get('when') or '')))
+
+    def fill_series(self, d):
+        seasons = [(x.get('season_number'), x.get('episode_count') or 0) for x in d.get('seasons') or []
+                   if x.get('season_number') is not None]
+        self.seasons = [x for x in seasons if x[0] and x[1]] or seasons[:1]
+        s, e, why = core.next_episode(load('history.json', []), self.tid, self.seasons)
+        self.target = (s, e, why)
+        code = core.se_code(s, e)
+        self.label(PLAY, B.s('resume_ep' if why == 'resume' else 'play_ep', code))
+        if why != 'first':
+            self.setProperty('mark', 'bn_rd_dot.png' if why == 'resume' else 'bn_rd_arc.png')
+            self.setProperty('word', B.T(B.s('resume_ep' if why == 'resume' else 'next_ep', code)))
+        chips = [B.item(B.s('season', sn), props={'s': str(sn)}) for sn, _c in self.seasons]
+        self.set_rail(SEASONS, chips)
+        idx = next((i for i, (sn, _c) in enumerate(self.seasons) if sn == s), 0)
+        try:
+            self.getControl(SEASONS).selectItem(core.feed_index(idx, len(chips), self.rtl))
+        except (RuntimeError, TypeError):
+            pass
+        self.fill_episodes(s)
+
+    def fill_episodes(self, s):
+        self.season = s
+        try:
+            season = tmdb('/tv/%s/season/%s' % (self.tid, s)) or {}
+        except Exception as e:
+            B.log('BN title season: %s' % e)
+            season = {}
+        ts, te, why = self.target
+        rows = []
+        for ep in season.get('episodes') or []:
+            n = ep.get('episode_number')
+            mark = ''
+            if ts == s and te == n and why in ('resume', 'next'):
+                mark = 'bn_rd_dot.png' if why == 'resume' else 'bn_rd_arc.png'
+            a = art(ep)
+            rows.append(B.item(u'%s · %s' % (core.se_code(s, n), ep.get('name') or ''),
+                               ep.get('air_date') or '', art={'thumb': a.get('thumb', '')},
+                               props={'e': str(n), 'mark': mark,
+                                      'plot': B.T((ep.get('overview') or '')[:200])}))
+        self.set_rail(EPISODES, rows, select_first=False)
+        if ts == s:
+            try:
+                self.getControl(EPISODES).selectItem(max(0, te - 1))
+            except (RuntimeError, TypeError):
+                pass
+
+    # --- presses
+    def click(self, cid):
+        if cid == PLAY:
+            self.play_target()
+        elif cid == LINKS:
+            self.open_ladder()
+        elif cid == FAV:
+            kind = 'movie' if self.m == 'movie' else 'series'
+            B.run_url(N + '?' + urlencode([('a', 'fav_add'), ('kind', kind), ('id', self.tid),
+                                           ('label', getattr(self, 'name', '') or self.args.get('q') or '')]))
+        elif cid == SEASONS:
+            _i, li = self.picked(SEASONS)
+            if li and li.getProperty('s'):
+                B.run_bg(self.fill_episodes, int(li.getProperty('s')))
+        elif cid == EPISODES:
+            _i, li = self.picked(EPISODES)
+            if li and li.getProperty('e'):
+                B.run_url(play_url('tv', self.tid, getattr(self, 'q', ''), self.season, int(li.getProperty('e')),
+                                   getattr(self, 'alt', '')))
+        elif cid == MORE:
+            _i, li = self.picked(MORE)
+            if li and li.getProperty('id'):
+                routes.open_route('title', {'m': 'movie', 'id': li.getProperty('id')})
+
+    def menu(self, cid):
+        """the menu key on an episode: its ladder"""
+        if cid == EPISODES:
+            _i, li = self.picked(EPISODES)
+            if li and li.getProperty('e'):
+                self.open_ladder(self.season, int(li.getProperty('e')))
+
+    def play_target(self):
+        q = getattr(self, 'q', '') or self.args.get('q') or ''
+        if self.m == 'movie':
+            B.run_url(play_url('movie', self.tid, q, alt=getattr(self, 'alt', '')))
+        else:
+            s, e, _why = self.target
+            B.run_url(play_url('tv', self.tid, q, s, e, getattr(self, 'alt', '')))
+
+    def open_ladder(self, s=None, e=None):
+        q = getattr(self, 'q', '') or self.args.get('q') or ''
+        args = {'m': 'movie' if self.m == 'movie' else 'episode', 'id': self.tid, 'q': q}
+        if getattr(self, 'alt', ''):
+            args['alt'] = self.alt
+        if self.m != 'movie':
+            ts, te, _w = self.target
+            args.update(s=str(s or ts), e=str(e or te))
+        routes.open_route('ladder', args)
+
+
+def open_window(xml_base, route, args):
+    B.show(Title, xml_base, route, args)

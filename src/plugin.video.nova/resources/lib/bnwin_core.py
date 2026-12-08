@@ -1,0 +1,232 @@
+# -*- coding: utf-8 -*-
+"""V10 K1: the pure part of the BN windows (no Kodi import, so the unit tests run on any PC).
+
+Right-to-left text, the order of a rail, the choice of window XML file, the link ladder (rank, columns, filter chips),
+the next episode, and the "peek" line of a card. The Kodi side is bnwin_base / bnwin_home / bnwin_title /
+bnwin_ladder; the route table is bnwin_routes."""
+import re
+
+RLM = u'‏'                 # K0 E: a line that starts with a Latin letter or a digit is laid out LTR without it
+FSI, PDI = u'⁨', u'⁩'
+_LATIN_FIRST = re.compile(u'^[\\s\\(\\[\\-]*[A-Za-z0-9À-ɏЀ-ӿ]')
+
+
+def rlm(text, rtl=True):
+    """K0 rule for K1: every label whose text can start with a Latin letter or a digit gets U+200F in front
+    (right-to-left interface only; a Hebrew-first line is already right)"""
+    text = text or u''
+    if not rtl or not text or text.startswith(RLM) or not _LATIN_FIRST.match(text):
+        return text
+    return RLM + text
+
+
+def isolate(part):
+    """a file name / code inside a Hebrew sentence: U+2068 .. U+2069 (K0 E 243, 247)"""
+    return u'%s%s%s' % (FSI, part, PDI) if part else u''
+
+
+def rail_order(items, rtl):
+    """K0 E: Kodi never mirrors a horizontal list. Right-to-left: the items are fed reversed and the focus starts
+    on the last slot (the right end), so item 1 sits at the right and the rail grows to the left.
+    -> (items in feed order, index to select first)"""
+    items = list(items)
+    if not rtl or not items:
+        return items, 0
+    return items[::-1], len(items) - 1
+
+
+def logical_index(pos, n, rtl):
+    """the position Kodi reports (getSelectedPosition) -> the index in the original item order"""
+    if pos < 0 or n <= 0:
+        return -1
+    return (n - 1 - pos) if rtl else pos
+
+
+def feed_index(idx, n, rtl):
+    """the index in the original item order -> the position to select in the list Kodi holds"""
+    if idx < 0 or n <= 0:
+        return 0
+    idx = min(idx, n - 1)
+    return (n - 1 - idx) if rtl else idx
+
+
+def xml_name(base, rtl, bn_fonts):
+    """which generated file of a window (bnwin_build writes four per window): right-to-left is the authored layout,
+    _ltr its mirror; _sf names the skin's own fonts for a skin whose Font.xml has no bn_* entries (K0 A)"""
+    return '%s%s%s.xml' % (base, '' if rtl else '_ltr', '' if bn_fonts else '_sf')
+
+
+def has_bn_fonts(font_xml_text):
+    """True when a skin Font.xml (its text) defines the BN fonts in every fontset (the skinpatch font step)"""
+    if not font_xml_text:
+        return False
+    sets = font_xml_text.count('<fontset')
+    return sets > 0 and font_xml_text.count('<name>bn_body</name>') >= sets
+
+
+# ------------------------------------------------------------------ the ladder (one ranked list, fixed columns)
+_Q = [('2160', re.compile(r'(?i)(2160p|\b4k\b|\buhd\b)')), ('1080', re.compile(r'(?i)1080[pi]?')),
+      ('720', re.compile(r'(?i)720p?')), ('480', re.compile(r'(?i)(480p?|576p?|\bsd\b|dvdrip)'))]
+_SIZE = re.compile(r'(?i)(\d+(?:[.,]\d+)?)\s*(gb|mb|ג"?ב|מ"?ב)')
+_HEB = re.compile(u'[֐-׿]')
+_HEB_AUDIO = re.compile(u'(?i)(מדובב|dub|hebdub|דובינג)')
+_HEB_SUBS = re.compile(u'(?i)(תרגום|hebsub|מתורגם|heb[ ._-]?sub)')
+
+QUALITY_RANK = {'2160': 4, '1080': 3, '720': 2, '480': 1, '': 0}
+# readiness (rule 4: shape + word, never colour only): mark texture and word key of each state
+READY = {'ready': ('bn_rd_dot.png', 'rd_ready'), 'checking': ('bn_rd_arc.png', 'rd_checking'),
+         'unknown': ('bn_rd_square.png', 'rd_unknown'), 'failed': ('bn_rd_slash.png', 'rd_failed')}
+
+
+def quality_of(text):
+    for q, rx in _Q:
+        if rx.search(text or ''):
+            return q
+    return ''
+
+
+def size_of(text):
+    """-> size in MB (0 when the text names none)"""
+    m = _SIZE.search(text or '')
+    if not m:
+        return 0
+    n = float(m.group(1).replace(',', '.'))
+    unit = m.group(2).lower()
+    return int(round(n * 1024)) if unit.startswith(('g', u'ג')) else int(round(n))
+
+
+def size_text(mb):
+    if mb <= 0:
+        return u''
+    return (u'%.1f GB' % (mb / 1024.0)) if mb >= 1024 else (u'%d MB' % mb)
+
+
+def audio_of(text):
+    """'dub' (Hebrew audio), 'subs' (Hebrew subtitles named), '' (nothing said)"""
+    text = text or ''
+    if _HEB_AUDIO.search(text):
+        return 'dub'
+    if _HEB_SUBS.search(text):
+        return 'subs'
+    return ''
+
+
+def ladder_rows(groups):
+    """groups = [(source_id, source_name, [item dict, ...]), ...] in the providers' fixed order (Telegram first)
+    -> one ranked list of row dicts. Rank: a tested Telegram row before an untested one, then quality, Hebrew
+    audio, size; the order between sources stays the providers' order for equal rows (stable sort)."""
+    rows, n = [], 0
+    for gi, (sid, sname, items) in enumerate(groups or []):
+        for it in items or []:
+            if not isinstance(it, dict) or not it.get('file'):
+                continue
+            label = it.get('label') or ''
+            text = u'%s %s' % (label, it.get('plot') or '')
+            tested = it.get('tested', True)
+            if it.get('blocked'):
+                state = 'failed'
+            elif sid == 'telescope':
+                state = 'ready' if tested else 'checking'
+            else:
+                state = 'unknown'
+            q = quality_of(text)
+            rows.append({'n': n, 'src': sid, 'src_name': sname, 'label': label, 'file': it['file'], 'item': it,
+                         'quality': q, 'size': size_of(text), 'audio': audio_of(text), 'state': state,
+                         'group': gi, 'reason': ''})
+            n += 1
+    order = {'ready': 0, 'checking': 1, 'unknown': 2, 'failed': 3}
+    rows.sort(key=lambda r: (order[r['state']], r['group'], -QUALITY_RANK[r['quality']],
+                             0 if r['audio'] == 'dub' else 1, -r['size'], r['n']))
+    for i, r in enumerate(rows):
+        r['rank'] = i + 1
+        r['best'] = i == 0 and r['state'] in ('ready', 'checking')
+    return rows
+
+
+CHIPS = ('all', '2160', '1080', '720', 'dub')
+
+
+def chip_counts(rows):
+    out = []
+    for c in CHIPS:
+        out.append((c, len(filter_rows(rows, c))))
+    return [(c, k) for c, k in out if c == 'all' or k]
+
+
+def filter_rows(rows, chip):
+    if chip in (None, '', 'all'):
+        return list(rows)
+    if chip == 'dub':
+        return [r for r in rows if r['audio'] == 'dub']
+    return [r for r in rows if r['quality'] == chip]
+
+
+def mark_failed(rows, file, reason):
+    """K0 G4: a candidate that stopped before AV start stays in the list, marked, with its reason (I5)"""
+    for r in rows:
+        if r['file'] == file:
+            r['state'], r['reason'], r['best'] = 'failed', reason, False
+    return rows
+
+
+# ------------------------------------------------------------------ title page helpers
+def next_episode(history, tv_id, seasons):
+    """resume / next for a series from the add-on's history (keys 'tv:<id>:<s>:<e>', newest first).
+    seasons = [(season_number, episode_count), ...]. -> (season, episode, 'resume' | 'next' | 'first')"""
+    prefix = 'tv:%s:' % tv_id
+    seasons = sorted((int(s), int(c)) for s, c in seasons if int(s) > 0 and int(c) > 0)
+    for h in history or []:
+        key = (h or {}).get('key') or ''
+        if not key.startswith(prefix):
+            continue
+        try:
+            s, e = [int(x) for x in key[len(prefix):].split(':')[:2]]
+        except ValueError:
+            continue
+        if (h.get('pct') or 0) and float(h.get('pct')) < 90:
+            return s, e, 'resume'
+        count = dict(seasons).get(s, 0)
+        if e < count:
+            return s, e + 1, 'next'
+        later = [x for x, _c in seasons if x > s]
+        if later:
+            return later[0], 1, 'next'
+        return s, e, 'resume'
+    if seasons:
+        return seasons[0][0], 1, 'first'
+    return 1, 1, 'first'
+
+
+def se_code(s, e):
+    return u'S%02dE%02d' % (int(s), int(e))
+
+
+def peek(item, lang='he'):
+    """the one text line under a rail that describes the focused card (I11): year, rating, genres"""
+    bits = []
+    year = (item.get('release_date') or item.get('first_air_date') or '')[:4]
+    if year:
+        bits.append(year)
+    if item.get('vote_average'):
+        bits.append(u'★ %.1f' % float(item['vote_average']))
+    if item.get('genres_text'):
+        bits.append(item['genres_text'])
+    line = u' · '.join(bits)
+    ov = (item.get('overview') or '').strip().replace('\n', ' ')
+    if ov:
+        line = (line + u' · ' if line else u'') + (ov[:110] + (u'…' if len(ov) > 110 else u''))
+    return rlm(line, lang == 'he')
+
+
+# K0 G5: every wait in window code is a waitForAbort poll; these are the bare forms the test greps for
+BARE_WAITS = (re.compile(r'\btime\.sleep\('), re.compile(r'\.wait\(\s*\d*\.?\d*\s*\)'), re.compile(r'\bxbmc\.sleep\('))
+
+
+def bare_waits(source):
+    """-> [(line number, text)] of bare waits in a window module's source"""
+    out = []
+    for i, line in enumerate((source or '').splitlines(), 1):
+        code = line.split('#', 1)[0]
+        if any(rx.search(code) for rx in BARE_WAITS):
+            out.append((i, line.strip()))
+    return out
