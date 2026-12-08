@@ -525,6 +525,13 @@ Build ON TOP of branch `v10-tgcover` when its agent (wf_ce597bde-7d9) is done - 
 - V10 POOL = workflow bn-archive-pool: branches v10-pool, v10-pool-fix. Its shared_requests hold the web/sources.js
   onLate hook (late files shown while the list is open).
 
+### 08/12 18:35 - web 9.4.17 (Asian content); IPTV verified; new owner requests
+- IPTV: verifier found 7 items; an agent fixes them on v10-iptv-fix and prepares rel-9.5.0 (web + add-ons: IPTV, Asian
+  content, Kodi sound language; no unfinished V10 parts). Then: check, push, merge v10-iptv-fix into v10 ("V10 IPTV").
+- wf_ea9ebf00-c01 (bn-source-check): source checker (`web/srccheck.js`, branches v10-srccheck, -fix, -kodi; merge commit
+  "V10 SRCCHECK merged") and Dailymotion without a Player ID if officially possible (v10-dm, "Dailymotion merged").
+- Movie Box Pro account link: declined (no public API; it needs the app's private keys, and the catalogue is unlicensed).
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
