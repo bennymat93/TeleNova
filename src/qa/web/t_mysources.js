@@ -1,20 +1,14 @@
 'use strict';
-// node src/qa/web/t_mysources.js - V7.1 My sources engine with mocks only (no network): parse, deep check (three
-// states, 100 cap, 6 at a time, time budget, 100 -> 12), score vectors (shared with Python), per-type counts + totals,
-// registry / tombstones / migration, secrets never in rows or AI payloads, AI review with a fake TN.AI.text.
+// node src/qa/web/t_mysources.js - V7.1 My sources engine with mocks only (no network): parse, probe (the counting
+// model and the check itself: t_srcstat.js), registry / tombstones / migration, secrets never in rows or AI payloads, AI review with a fake TN.AI.text.
 const path = require('path');
 const assert = require('assert');
 const fs0 = require('fs');
 const M = require(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'));
-const vectors = require(path.join(__dirname, 'mysources', 'score_vectors.json'));
 let n = 0;
 const ok = (name) => { n++; console.log('ok', n, name); };
 
 (async () => {
-  // ---- score vectors
-  for (const [p, want, conf] of vectors) { const s = M.scoreOf(p); assert.strictEqual(s.score, want, JSON.stringify(p) + ' -> ' + s.score); assert.strictEqual(s.conf, conf); assert.strictEqual(s.why.length, 6); }
-  ok('score vectors');
-
   // ---- parse
   const m3u = '#EXTM3U\n#EXTINF:-1 group-title="News",Ch 1\nhttps://a.test/1.m3u8\n#EXTINF:-1 tvg-type="movie" group-title="VOD",Film (2020)\nhttps://a.test/movie/u/p/1.mkv\n#EXTINF:-1 group-title="Shows",Show S01E02\nhttps://a.test/series/u/p/2.mkv\n#EXTINF:-1 group-title="Radio",FM\nhttps://a.test/fm.mp3\n';
   const rows = M.parseM3u(m3u);
@@ -27,39 +21,6 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.strictEqual(xt.channels.length, 2); assert.ok(xt.lastStop > 0);
   ok('parsers + kinds');
 
-  // ---- deep check: 100 items, 12 valid, three states, cap + concurrency
-  const items = [];
-  for (let i = 0; i < 250; i++) items.push({name: 'Ch ' + i, url: 'https://a.test/' + i, kind: i % 2 ? 'live' : 'movie', group: 'G' + (i % 5)});
-  let active = 0, maxActive = 0, calls = 0;
-  const probe = async (url) => {
-    const k = ++calls; active++; maxActive = Math.max(maxActive, active);
-    await new Promise((r) => setTimeout(r, 1));
-    active--;
-    return k <= 12 ? {status: 206} : k <= 95 ? {status: 404} : {opaque: true};
-  };
-  const r = await M.checkItems(items, {probe});
-  assert.strictEqual(r.n, 100); assert.strictEqual(calls, 100); assert.ok(maxActive <= 6 && maxActive > 1, 'conc ' + maxActive);
-  assert.strictEqual(r.valid, 12); assert.strictEqual(r.broken, 83); assert.strictEqual(r.unknown, 5);
-  assert.strictEqual(r.byKind.movie.total + r.byKind.live.total, 250);
-  ok('100 sampled -> 12 valid, opaque = unknown, <= 6 at a time');
-  // verdicts
-  assert.strictEqual(M.verdictOf({timeout: true}), 'broken');
-  assert.strictEqual(M.verdictOf({error: true}), 'unknown');
-  assert.strictEqual(M.verdictOf({error: true, dns: true}), 'broken');
-  assert.strictEqual(M.verdictOf({status: 200, placeholder: 'tiny'}), 'broken');
-  assert.strictEqual(M.verdictOf({status: 451}), 'broken');
-  assert.strictEqual(M.verdictOf({status: 200}), 'valid');
-  ok('verdicts');
-  // budget: a fake clock past 90 s stops the check -> partial
-  let clock = 0;
-  const r2 = await M.checkItems(items, {probe: async () => { clock += 5000; return {status: 200}; }, now: () => clock});
-  assert.ok(r2.partial && r2.valid < 100 && r2.valid > 0, 'partial ' + r2.valid);
-  ok('90 s budget -> partial');
-  // abort
-  const ctl = new AbortController(); ctl.abort();
-  const r3 = await M.checkItems(items, {probe: async () => ({status: 200}), signal: ctl.signal});
-  assert.strictEqual(r3.valid, 0); assert.ok(r3.partial);
-  ok('abort');
   // makeProbe: Range header, opaque, timeout -> broken
   const seen = [];
   const pr = M.makeProbe(async (u, o) => { seen.push(o.headers.Range); if (/opaque/.test(u)) return {type: 'opaque'}; if (/slow/.test(u)) return new Promise((res, rej) => o.signal.addEventListener('abort', () => rej(new Error('aborted')))); return {status: 206, headers: {get: () => ''}}; }, {itemMs: 20});
@@ -69,22 +30,16 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.strictEqual(seen[0], 'bytes=0-1');
   ok('probe: 2-byte range, opaque, timeout');
 
-  // ---- deep check end to end: Stremio with a mock fetch
-  const FIX = {
-    'https://addon.test/manifest.json': {name: 'My Addon', types: ['movie'], resources: ['catalog', 'stream'], catalogs: [{type: 'movie', id: 'top', extra: [{name: 'search'}]}]},
-    'https://addon.test/catalog/movie/top.json': {metas: [{id: 'tt0000001', type: 'movie', name: 'A'}, {id: 'tt0000002', type: 'movie', name: 'B'}, {id: 'kitsu:1', type: 'movie', name: 'C'}]},
-    'https://addon.test/stream/movie/tt0000001.json': {streams: [{url: 'https://s.test/1.mkv', title: 'A 1080p'}, {url: 'https://s.test/2.mkv', title: 'A 480p'}]},
-    'https://addon.test/stream/movie/tt0000002.json': {streams: [{url: 'https://s.test/dead.mkv', title: 'B 720p'}]},
-  };
-  const fetchText = async (u) => { if (!FIX[u]) throw new Error('404 ' + u); return JSON.stringify(FIX[u]); };
+  // ---- deep check end to end
+  const fetchText = async (u) => { if (u !== 'https://addon.test/manifest.json' && !/\/stream\/movie\//.test(u)) throw Object.assign(new Error('404 ' + u), {status: 404});
+    return JSON.stringify(/manifest/.test(u) ? {name: 'My Addon', types: ['movie'], resources: ['catalog', 'stream'], catalogs: [{type: 'movie', id: 'top', extra: [{name: 'search'}]}]} : {streams: [{url: 'https://s.test/1.mkv', title: 'A 1080p'}]}); };
+  const probe = async () => ({status: 206});
   const src = M.makeEntry(M.detectInput('https://addon.test/manifest.json'), {});
-  const c = await M.deepCheck(src, {fetchText, probe: async (u) => (/dead/.test(u) ? {status: 404} : {status: 206}), now: () => 1e12});
-  assert.strictEqual(c.valid, 2); assert.strictEqual(c.broken, 1); assert.ok(c.meta.search); assert.strictEqual(c.meta.name, 'My Addon');
-  assert.ok(c.score > 0 && c.score <= 100);
-  assert.strictEqual(c.byKind.movie.total, 3);
+  const c = await M.deepCheck(src, {fetchText, probe});
+  assert.strictEqual(c.valid, 20); assert.strictEqual(c.broken, 0); assert.ok(c.meta.search); assert.strictEqual(c.meta.name, 'My Addon'); assert.ok(c.score > 0 && c.score <= 100);
   ok('stremio deep check');
   const cErr = await M.deepCheck(M.makeEntry({type: 'm3u', url: 'https://gone.test/x.m3u'}, {}), {fetchText, probe});
-  assert.strictEqual(cErr.err, 'fetch'); assert.strictEqual(cErr.score, 0);
+  assert.strictEqual(cErr.err, 'fetch'); assert.strictEqual(cErr.score, null);
   const cTok = await M.deepCheck(M.makeEntry({type: 'jellyfin', url: 'https://jf.test'}, {}), {fetchText, probe});
   assert.strictEqual(cTok.err, 'need_token');
   ok('fetch error / missing token never throw');
@@ -95,16 +50,6 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.strictEqual(cl.valid, 2); assert.strictEqual(cl._index.length, 2);
   assert.strictEqual(M.matchIndex(cl._index, '1.mp4').length, 1);
   ok('pasted list + search index');
-
-  // ---- counts per type + totals (4ט2 addendum)
-  const A = {id: 'a', on: true, check: {byKind: {movie: {valid: 3, total: 10}, series: {valid: 1, total: 2}, live: {valid: 0, total: 0}, radio: {valid: 0, total: 0}, other: {valid: 0, total: 1}}}};
-  const B = {id: 'b', on: true, check: {byKind: {live: {valid: 40, total: 50}}}};
-  const C = {id: 'c', on: false, check: {byKind: {live: {valid: 999, total: 999}}}};
-  const D = {id: 'd', on: true, check: null};
-  const T = M.totals([A, B, C, D]);
-  assert.deepStrictEqual(T.per.movie, {valid: 3, total: 10}); assert.deepStrictEqual(T.per.live, {valid: 40, total: 50});
-  assert.deepStrictEqual(T.all, {valid: 44, total: 63}); assert.strictEqual(T.unchecked, 1);
-  ok('per-type counts + totals + grand total (disabled excluded)');
 
   // ---- registry
   let list = [];
@@ -153,61 +98,10 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.ok(M.contentMatches('mixed', 'movie') && M.contentMatches('movie', 'video') && !M.contentMatches('live', 'movie') && M.contentMatches('radio', ''));
   ok('content matching');
 
-  // ---- 9.0.1: stream-only Stremio add-on (Torrentio-like, no catalogs): 10 fixed popular titles, rules, no /resolve fetch
   {
-    const H40 = (i) => ('0123456789abcdef'.repeat(3) + String(i).padStart(8, '0')).slice(0, 40);
     const KEY = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567';
     const base = 'https://torr.test/sort=qualitysize|realdebrid=' + KEY;
-    const fetched = [];
-    const mf = async (u) => {
-      fetched.push(u);
-      if (/\/manifest\.json$/.test(u)) return JSON.stringify({name: 'Torr', types: ['movie', 'series'], resources: ['stream'], idPrefixes: ['tt'], catalogs: []});
-      const m = /\/stream\/(movie|series)\/([^/]+)\.json$/.exec(u);
-      if (!m) throw new Error('404');
-      const id = decodeURIComponent(m[2]);
-      if (id === 'tt0108778:1:1') return JSON.stringify({streams: []});            // a title with no streams
-      const st = [];
-      for (let i = 0; i < 4; i++) st.push({name: '[RD+] Torr\n1080p', title: id + ' 1080p ' + i, url: 'https://torr.test/resolve/realdebrid/' + KEY + '/' + H40(i) + '/null/0/f.mkv'});
-      st.push({name: '[RD download] Torr', title: id + ' 720p', url: 'https://torr.test/resolve/realdebrid/' + KEY + '/' + H40(9) + '/null/0/g.mkv'});
-      st.push({name: 'Torr', title: id + ' 480p', infoHash: H40(7)});
-      st.push({name: 'Direct', title: id + ' 1080p direct', url: 'https://cdn.test/' + id + '.mkv'});
-      st.push({name: 'Direct', title: id + ' dead 720p', url: 'https://cdn.test/dead/' + id + '.mkv'});
-      return JSON.stringify({streams: st});
-    };
-    const probed = [], steps = [];
     const so = M.makeEntry(M.detectInput(base + '/manifest.json'), {});
-    const cs = await M.deepCheck(so, {fetchText: mf, now: () => 1e12, onStep: (x) => steps.push(x),
-      probe: async (u) => { probed.push(u); return /dead/.test(u) ? {status: 404} : {status: 206}; }});
-    const streamCalls = fetched.filter((u) => /\/stream\//.test(u));
-    assert.strictEqual(streamCalls.length, 10, 'ten fixed titles');
-    assert.ok(streamCalls.some((u) => /series\/tt0903747%3A1%3A1\.json$/.test(u)), 'series sampled as an episode');
-    assert.ok(!fetched.concat(probed).some((u) => /\/resolve\//.test(u)), 'a debrid /resolve url is never fetched');
-    assert.ok(!probed.some((u) => /^magnet:/.test(u)), 'a magnet is never probed');
-    // 9 titles x 8 streams = 72 rows; 36 [RD+] valid, 9 direct valid, 9 dead broken, 9 RD download + 9 torrent pending
-    assert.strictEqual(cs.total_est, 72); assert.strictEqual(cs.n, 72);
-    assert.strictEqual(cs.valid, 45); assert.strictEqual(cs.broken, 9); assert.strictEqual(cs.unknown, 18);
-    assert.strictEqual(cs.reasons.debrid_cached, 36); assert.strictEqual(cs.reasons.torrent, 9); assert.strictEqual(cs.reasons.debrid_uncached, 9); assert.strictEqual(cs.reasons.http_404, 9);
-    assert.strictEqual(cs.playable, 45, 'playable after filtering = valid');
-    assert.ok(cs.meta.streamOnly); assert.strictEqual(cs.meta.sampleTitles, 10); assert.strictEqual(cs.meta.titlesAnswered, 9);
-    assert.strictEqual(cs.byKind.movie.total + cs.byKind.series.total, 72); assert.strictEqual(cs.byKind.movie.total, 48);
-    assert.strictEqual(cs.byKind.movie.sampledValid, 30); assert.strictEqual(cs.byKind.series.sampledValid, 15);
-    assert.ok(cs.score > 40, 'score from real data ' + cs.score);
-    assert.deepStrictEqual(cs.nums.valid, {n: 45, of: 54});
-    assert.strictEqual(cs.nums.quantity.n, 72);
-    assert.ok(cs.nums.quality.of > 0 && cs.nums.quality.n <= cs.nums.quality.of);
-    assert.ok(steps.some((x) => x.phase === 'gather' && x.of === 10) && steps.some((x) => x.n === 72), 'live counts while checking');
-    ok('stream-only Stremio sampling: 10 titles, rules, counts, playable');
-    // the RD verifier, when present, settles pending debrid rows (no downloads: only its verdicts are read)
-    const cs2 = await M.deepCheck(so, {fetchText: mf, now: () => 1e12, probe: async () => ({status: 206}),
-      rdVerify: async (rows) => new Map(rows.map((r) => [r.url, {state: /\/g\.mkv$/.test(r.url) ? 'rejected' : 'verified', why: 'notcached'}]))});
-    assert.strictEqual(cs2.reasons.notcached, 9); assert.strictEqual(cs2.unknown, 9);
-    // only-pending source: validShare 0.5, not 0
-    assert.strictEqual(M.scoreOf({valid: 0, broken: 0, unknown: 10, pending: 10}).parts.validShare, 0.5);
-    ok('RD verify for debrid rows + pending-only score');
-    // bar numbers for every part
-    ['validShare', 'quantity', 'quality', 'unique'].forEach((k) => assert.ok(M.barNums(cs, k).d, 'numbers for ' + k));
-    assert.strictEqual(M.barNums(cs, 'validShare').pct, 83);
-    ok('bar numbers');
     // masking: secrets never shown in clear
     const mk = M.maskSecrets(base + '/manifest.json');
     assert.ok(mk.indexOf(KEY) < 0 && /realdebrid=••••/.test(mk) && /sort=qualitysize/.test(mk), mk);
@@ -216,7 +110,7 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     assert.strictEqual(M.maskSecrets('https://x.test/live/channel/manifest.json'), 'https://x.test/live/channel/manifest.json');
     assert.ok(M.hasSecrets(base) && !M.hasSecrets('https://x.test/list.m3u'));
     assert.ok(M.redact(base).indexOf(KEY) < 0, 'logs / AI never carry the key');
-    assert.ok(JSON.stringify(M.aiPayload(so, cs, [])).indexOf(KEY) < 0);
+    assert.ok(JSON.stringify(M.aiPayload(so, c, [])).indexOf(KEY) < 0);
     const SRC = fs0.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'), 'utf8');
     assert.ok(/maskedAddr\(s\.url\)/.test(SRC) && /ta\.value = shown \? real : maskSecrets\(real\)/.test(SRC), 'list + edit field show masked');
     assert.ok(!/console\.(log|info|warn)\([^)]*url/i.test(SRC), 'no url in console logs');

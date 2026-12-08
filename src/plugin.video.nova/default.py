@@ -1073,6 +1073,7 @@ def router(p):
         'mysrc_del': lambda: _mysrc().route('mysrc_del', p),
         'mysrc_check': lambda: _mysrc().route('mysrc_check', p),
         'mysrc_login': lambda: _mysrc().route('mysrc_login', p),
+        'mysrc_menu': lambda: _mysrc().route('mysrc_menu', p),                    # 9.5: one source: details + actions
         'mysrc_move': lambda: _mysrc().route('mysrc_move', p),
         'mysrc_toggle': lambda: _mysrc().route('mysrc_toggle', p),
         'mysrc_open': lambda: _mysrc().route('mysrc_open', p),                    # 9.4.8: browse one source

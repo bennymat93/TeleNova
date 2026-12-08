@@ -10,6 +10,10 @@
   const TN = root.TN || null;
   const M3 = root.TNM3u || (typeof require === 'function' ? require('./m3ulib.js') : null);   // the playlist / guide reader (m3ulib.js)
 
+  // 9.5: the counting model (srcstat.js) and the check (srcscan.js); in the browser ready() loads them before the first use
+  let S = root.TNSrcStat || (typeof require === 'function' ? require('./srcstat.js') : null);
+  let X = root.TNSrcScan || (typeof require === 'function' ? require('./srcscan.js') : null);
+
   // ------------------------------------------------------------------ constants
   const TYPES = ['stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
     'list', 'jellyfin', 'emby', 'plex'];
@@ -266,11 +270,17 @@
   }
   function parseXmltv(xml) {
     const chans = (str(xml).match(/<channel\s[^>]*id=["'][^"']+["']/gi) || []).map((c) => /id=["']([^"']+)["']/i.exec(c)[1]);
-    let last = 0;
-    const rx = /<programme\s[^>]*stop=["'](\d{14})/gi;
-    let m;
-    while ((m = rx.exec(str(xml)))) { const s = m[1]; const t = Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12)); if (t > last) last = t; }
-    return {channels: chans, lastStop: last};
+    const last = new Map(), rx = /<programme\s[^>]*>/gi;
+    let m, lastStop = 0;
+    while ((m = rx.exec(str(xml)))) {
+      const s = /stop=["'](\d{14})\s*([+-]\d{4})?/i.exec(m[0]), c = /channel=["']([^"']+)["']/i.exec(m[0]);
+      if (!s) continue;
+      const d = s[1], z = s[2] ? (s[2][0] === '-' ? -1 : 1) * (+s[2].slice(1, 3) * 60 + +s[2].slice(3)) : 0;
+      const t = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(8, 10), +d.slice(10, 12)) - z * 60000;
+      if (t > lastStop) lastStop = t;
+      if (c && t > (last.get(c[1]) || 0)) last.set(c[1], t);
+    }
+    return {channels: chans, lastStop, stops: chans.map((c) => last.get(c) || 0)};
   }
   function parseItems(type, text, base) {
     if (type === 'm3u' || type === 'xtream') return parseM3u(text, base);
@@ -281,51 +291,7 @@
     return [];
   }
 
-  // ------------------------------------------------------------------ 3. sampling, checking, scoring
-  // stratified: spread n picks across groups (category), round robin, deterministic
-  function sample(items, n) {
-    n = n || LIM.sample;
-    if (!Array.isArray(items) || items.length <= n) return (items || []).slice();
-    const groups = new Map();
-    items.forEach((it) => { const g = str(it.group || it.kind); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(it); });
-    const lists = [...groups.values()].map((l) => {
-      const step = Math.max(1, Math.floor(l.length / Math.ceil(n / groups.size)));
-      return l.filter((_, i) => i % step === 0);
-    });
-    const out = [];
-    for (let i = 0; out.length < n; i++) {
-      let any = false;
-      for (const l of lists) { if (i < l.length) { out.push(l[i]); any = true; if (out.length >= n) break; } }
-      if (!any) break;
-    }
-    return out;
-  }
-  // one item -> 'valid' | 'broken' | 'unknown' from a probe result {status, opaque, error, timeout, placeholder}
-  function verdictOf(r) {
-    if (!r) return 'unknown';
-    if (r.timeout) return 'broken';
-    if (r.opaque) return 'unknown';
-    if (r.error) return r.dns ? 'broken' : 'unknown';
-    if (r.placeholder) return 'broken';
-    const s = +r.status || 0;
-    if (s === 200 || s === 206) return 'valid';
-    if (s >= 400 && s < 600) return 'broken';
-    if (s >= 300 && s < 400) return 'unknown';
-    return 'unknown';
-  }
-  // 9.0.1: a stream row the link verifier rules settle WITHOUT a probe -> {v: 'valid'|'unknown'|'broken', why} | null.
-  // A debrid /resolve url is never fetched (that starts an RD download); a magnet is never probed (P2P activity).
-  const DEBRID_RX = /\/resolve\/(realdebrid|alldebrid|premiumize|debridlink|torbox|offcloud|easydebrid|putio)\//i;
-  function streamRule(it) {
-    const u = str(it && it.url), name = str(it && it.name);
-    if (/\b(sample|trailer)\b/i.test(name) && !/\b(1080p|720p|2160p)\b/i.test(name)) return {v: 'broken', why: 'sample'};
-    const debrid = DEBRID_RX.test(u) || /realdebrid=|\/realdebrid\//i.test(u);
-    if (/\[(RD|AD|PM|TB|DL)\+\]|⚡/.test(name)) return {v: 'valid', why: 'debrid_cached'};
-    if (/\[(RD|AD|PM|TB|DL) ?download\]/i.test(name)) return {v: 'unknown', why: 'debrid_uncached'};
-    if (debrid) return {v: 'unknown', why: 'debrid'};
-    if (/^magnet:/i.test(u)) return {v: 'unknown', why: 'torrent'};
-    return null;
-  }
+  // ------------------------------------------------------------------ 3. one real test of a link
   // default probe: Range 0-1, 6 s; opaque / CORS = unknown (never valid)
   function makeProbe(fetchFn, opts) {
     opts = opts || {};
@@ -346,326 +312,69 @@
           try { placeholder = opts.placeholderWhy({url, final: r.url || url, size: total, want: -1}) || ''; } catch (e) { placeholder = ''; }
         }
         try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) { /* fine */ }
-        return {status: r.status, placeholder};
+        const ra = r.status === 429 && r.headers && r.headers.get ? +r.headers.get('retry-after') || 0 : 0;
+        return ra ? {status: r.status, placeholder, retryAfter: ra} : {status: r.status, placeholder};
       } catch (e) {
         if (timedOut) return {timeout: true};
         return {error: true, dns: /ENOTFOUND|EAI_AGAIN|NAME_NOT_RESOLVED/i.test(str(e && (e.code || e.message)))};
       } finally { clearTimeout(tm); if (signal) signal.removeEventListener('abort', onAbort); }
     };
   }
-  async function pool(list, conc, fn, stop) {
-    let i = 0, active = 0, maxActive = 0;
-    const workers = [];
-    const next = async () => {
-      while (i < list.length && !stop()) {
-        const k = i++;
-        active++; if (active > maxActive) maxActive = active;
-        try { await fn(list[k], k); } finally { active--; }
-      }
-    };
-    for (let w = 0; w < Math.min(conc, list.length); w++) workers.push(next());
-    await Promise.all(workers);
-    return maxActive;
-  }
-  function emptyByKind() { const o = {}; KINDS.forEach((k) => { o[k] = {valid: 0, total: 0}; }); return o; }
-  // checkItems(items, {probe, total, signal, now, budgetMs, conc, onStep}) -> counts + byKind (scaled to the whole)
-  async function checkItems(items, o) {
-    o = o || {};
-    const now = o.now || Date.now;
-    const t0 = now(), budget = o.budgetMs || LIM.budgetMs;
-    // 7.2 (4יב): magnet links are never probed (a probe would be P2P activity) and never marked broken: counted apart
-    const torrents = items.filter((it) => /^magnet:/i.test(str(it && it.url))).length;
-    // 9.0.1: rows the verifier rules settle (magnets, debrid rows) are counted with their state and reason, unprobed
-    const ruled = [];
-    const picks = sample(items.filter((it) => { const r = streamRule(it); if (r) ruled.push([it, r]); return !r; }), o.sample || LIM.sample);
-    const res = {torrents, n: picks.length, valid: 0, broken: 0, unknown: 0, sampled: picks.length, total_est: o.total || items.length, partial: false, byKind: emptyByKind(), validUrls: [], brokenUrls: [], why: {}};
-    const sampleKinds = emptyByKind();
-    const kindOf = (it) => (KINDS.indexOf(it.kind) >= 0 ? it.kind : 'other');
-    const settle = (it, v, why) => {
-      res[v]++;
-      if (why) res.why[why] = (res.why[why] || 0) + 1;
-      const k = kindOf(it);
-      sampleKinds[k].total++;
-      if (v !== 'unknown') sampleKinds[k].tested = (sampleKinds[k].tested || 0) + 1;
-      if (v === 'valid') sampleKinds[k].valid++;
-      if (v === 'broken' && res.brokenUrls.length < LIM.rows) res.brokenUrls.push(it.url);
-    };
-    // debrid rows: the existing RD verifier (no downloads) may turn 'pending' into verified / rejected
-    let rdv = null;
-    const rdRows = ruled.filter((x) => x[1].why === 'debrid' || x[1].why === 'debrid_uncached').map((x) => x[0]);
-    if (o.rdVerify && rdRows.length) { try { rdv = await o.rdVerify(rdRows, o.signal); } catch (e) { rdv = null; } }
-    ruled.slice(0, LIM.sample).forEach(([it, r]) => {
-      const st = rdv && rdv.get ? rdv.get(it.url) : null;
-      if (st && st.state === 'verified') settle(it, 'valid', 'debrid_verified');
-      else if (st && st.state === 'rejected') settle(it, 'broken', st.why || 'rejected');
-      else settle(it, r.v, r.why);
-    });
-    res.n += Math.min(ruled.length, LIM.sample); res.sampled = res.n;
-    if (o.onStep && ruled.length) { try { o.onStep({done: 0, of: picks.length, valid: res.valid, broken: res.broken, unknown: res.unknown, n: res.n}); } catch (e) { /* ui only */ } }
-    const stop = () => (o.signal && o.signal.aborted) || (now() - t0 > budget);
-    let done = 0;
-    res.maxActive = await pool(picks, o.conc || LIM.conc, async (it) => {
-      const pr = await o.probe(it.url, o.signal, it.headers);
-      const v = verdictOf(pr);
-      settle(it, v, v === 'broken' ? (pr && (pr.timeout ? 'timeout' : pr.placeholder ? 'placeholder' : pr.dns ? 'dns' : 'http_' + (+pr.status || 0))) : v === 'unknown' ? (pr && pr.opaque ? 'cors' : 'no_answer') : '');
-      if (v === 'valid' && res.validUrls.length < LIM.fullProbe) res.validUrls.push(it.url);
-      done++;
-      if (o.onStep) { try { o.onStep({done, of: picks.length, valid: res.valid, broken: res.broken, unknown: res.unknown, n: res.n}); } catch (e) { /* ui only */ } }
-    }, stop);
-    if (done < picks.length) res.partial = true;
-    // scale per kind to the whole list: total per kind is exact (counted on all items), valid is estimated by share
-    const allKinds = emptyByKind();
-    items.forEach((it) => { allKinds[KINDS.indexOf(it.kind) >= 0 ? it.kind : 'other'].total++; });
-    const scale = items.length ? res.total_est / items.length : 1;
-    KINDS.forEach((k) => {
-      const tot = Math.round(allKinds[k].total * scale);
-      const sk = sampleKinds[k];
-      res.byKind[k] = {total: tot, valid: sk.tested ? Math.round(tot * sk.valid / sk.tested) : 0, sampled: sk.total, sampledValid: sk.valid};
-    });
-    return res;
-  }
-  // score parts -> {score, conf, why[]}; every part in 0..1
-  function scoreOf(p) {
-    p = p || {};
-    const valid = +p.valid || 0, broken = +p.broken || 0, unknown = +p.unknown || 0;
-    const parts = {
-      // 9.0.1: only pending rows (debrid / torrent, nothing tested) -> 0.5 'unknown', not 0
-      validShare: valid + broken === 0 && p.pending ? 0.5 : clamp01(valid / Math.max(1, valid + broken)),
-      quantity: clamp01(Math.log10(1 + (+p.total_est || 0)) / 4),
-      quality: p.quality == null ? 0.5 : clamp01(p.quality),
-      speed: p.mbit == null ? 0.5 : clamp01((+p.mbit) / 5),
-      fresh: p.ageDays == null ? 0.3 : p.ageDays < 30 ? 1 : p.ageDays < 365 ? 0.6 : 0.3,
-      unique: p.dupShare == null ? 1 : clamp01(1 - p.dupShare),
-    };
-    const W = {validShare: 0.40, quantity: 0.15, quality: 0.15, speed: 0.10, fresh: 0.10, unique: 0.10};
-    let s = 0;
-    Object.keys(W).forEach((k) => { s += W[k] * parts[k]; });
-    const checked = valid + broken, all = checked + unknown;
-    const conf = checked < 10 || (all && unknown / all > 0.5) ? 'low' : 'ok';
-    return {score: Math.round(100 * s), conf, parts, why: Object.keys(W).map((k) => ({k, w: W[k], v: Math.round(parts[k] * 100) / 100}))};
-  }
-  const band = (score) => (score >= 70 ? 'good' : score >= 40 ? 'mid' : 'low');
-  // quality from names: share of items that say >= 720p
-  function qualityOf(items) {
-    const named = (items || []).filter((it) => /\b(2160p|4k|uhd|1080p|720p|480p|360p|sd)\b/i.test(it.name));
-    if (!named.length) return null;
-    return named.filter((it) => /\b(2160p|4k|uhd|1080p|720p)\b/i.test(it.name)).length / named.length;
-  }
-  function dupShare(items, existingKeys) {
-    if (!existingKeys || !existingKeys.size || !items.length) return 0;
-    return items.filter((it) => existingKeys.has(normUrl(it.url))).length / items.length;
-  }
 
   // ------------------------------------------------------------------ 4. per-type gathering (needs fetch)
-  // gather(src, ctx) -> {items, total, newest?, meta?}; ctx = {fetchText(url, {headers, signal}), token, signal}
+  // gather(src, ctx) -> {items (all of them), total, newest?, xmltv?, more?}; Stremio add-ons and media servers: srcscan.js
   async function gather(src, ctx) {
     const now = ctx.now || Date.now, g0 = now(), gBudget = (ctx.budgetMs || LIM.budgetMs);
     const over = () => (ctx.signal && ctx.signal.aborted) || now() - g0 > gBudget;
     const t = src.type, base = fullUrl(src, ctx.token);
-    if (t === 'stremio') return gatherStremio(src, ctx);
     if (t === 'tg') return ctx.tgCount ? ctx.tgCount(src, ctx) : {items: [], total: 0, unsupported: 'tg_line'};
     if (t === 'radio' || t === 'direct') return {items: [{name: src.name || base, url: base, kind: t === 'radio' ? 'radio' : kindOfName(src.name, base), group: ''}], total: 1};
     if (t === 'xmltv') {
       const x = parseXmltv(await ctx.fetchText(base, ctx));
       return {items: [], total: x.channels.length, xmltv: x, kindsExact: {other: x.channels.length}};
     }
-    if (t === 'jellyfin' || t === 'emby') {
-      const tok = ctx.token && ctx.token.token;
-      if (!tok) return {items: [], total: 0, unsupported: 'need_token'};
-      const j = JSON.parse(await ctx.fetchText(base.replace(/\/+$/, '') + '/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio&Limit=100&Fields=Path', Object.assign({}, ctx, {headers: {'X-Emby-Token': tok}})));
-      const items = (j.Items || []).map((x) => ({name: str(x.Name), url: base.replace(/\/+$/, '') + (x.Type === 'Audio' ? '/Audio/' : '/Videos/') + x.Id + '/stream?static=true', kind: x.Type === 'Movie' ? 'movie' : x.Type === 'Audio' ? 'radio' : 'series', group: str(x.Type), headers: {'X-Emby-Token': tok}}));
-      return {items, total: +j.TotalRecordCount || items.length};
-    }
-    if (t === 'plex') {
-      const tok = ctx.token && ctx.token.token;
-      if (!tok) return {items: [], total: 0, unsupported: 'need_token'};
-      const H = {headers: {'X-Plex-Token': tok, Accept: 'application/json'}};
-      const secs = JSON.parse(await ctx.fetchText(base.replace(/\/+$/, '') + '/library/sections', Object.assign({}, ctx, H)));
-      const items = [];
-      let total = 0;
-      for (const d of ((secs.MediaContainer || {}).Directory || []).slice(0, 4)) {
-        const j = JSON.parse(await ctx.fetchText(base.replace(/\/+$/, '') + '/library/sections/' + d.key + '/all?X-Plex-Container-Start=0&X-Plex-Container-Size=100', Object.assign({}, ctx, H)));
-        const mc = j.MediaContainer || {};
-        total += +mc.totalSize || +mc.size || 0;
-        (mc.Metadata || []).forEach((x) => {
-          const part = x.Media && x.Media[0] && x.Media[0].Part && x.Media[0].Part[0];
-          items.push({name: str(x.title), url: part ? base.replace(/\/+$/, '') + part.key : '', kind: d.type === 'movie' ? 'movie' : d.type === 'show' ? 'series' : d.type === 'artist' ? 'radio' : 'other', group: str(d.title), headers: H.headers});
-        });
-      }
-      return {items: items.filter((x) => x.url), total};
-    }
     if (t === 'xtream') {
       const tok = ctx.token || {};
       if (!tok.user || !tok.pass) return {items: [], total: 0, unsupported: 'need_token'};
       const text = await ctx.fetchText(xtreamM3u(base, tok), ctx);
-      return {items: parseM3u(text), total: countM3u(text), title: titleOf(text)};
+      const items = parseM3u(text, '', 1e6);
+      return {items, total: items.length, title: titleOf(text)};
     }
     if (t === 'dir') {
       const all = [];
       const seen = new Set();
+      let dirNewest = 0;
       const walk = async (u, depth) => {
         if (seen.has(u) || all.length >= LIM.dirLinks || seen.size >= LIM.dirPages || over()) return;
         seen.add(u);
-        const p = parseDir(await ctx.fetchText(u, ctx), u);
+        const html = await ctx.fetchText(u, ctx), p = parseDir(html, u);
+        (html.match(/\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}\b|\b\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}\b/g) || []).forEach((d) => { dirNewest = Math.max(dirNewest, Date.parse(d.replace(/-(?=[A-Z]|\d{4} )/g, ' ')) || 0); });
         p.items.forEach((x) => { if (all.length < LIM.dirLinks) all.push(x); });
         if (depth < LIM.dirDepth) for (const s of p.subdirs.slice(0, 20)) { if (over()) return; try { await walk(s, depth + 1); } catch (e) { /* skip */ } }
       };
       await walk(base, 0);
-      return {items: all, total: all.length};
+      return {items: all, total: all.length, newest: dirNewest, more: all.length >= LIM.dirLinks || seen.size >= LIM.dirPages || over()};
     }
     if (/^file:/i.test(str(src.url)) && !(src.rows && src.rows.length)) return {items: [], total: 0, unsupported: 'local'};   // a file whose rows are on another device
     const one = {items: [{name: src.name || base, url: base, kind: 'live', group: ''}], total: 1};
     if (t === 'm3u' && M3.STREAM.test(base)) return one;
     const text = src.rows ? null : await ctx.fetchText(base, ctx);
     if (t === 'm3u' && text && M3.isHls(text)) return one;       // one live stream kept as a list of one
-    if (src.rows) return {items: src.rows, total: src.rows.length};
+    if (src.rows) return {items: src.rows, total: src.rows.length, more: src.rows.length >= LIM.rows};
     const title = titleOf(text);
     if (t === 'rss') { const r = parseRss(text); return {items: r.items, total: r.items.length, newest: r.newest, title}; }
-    const items = parseItems(t, text, base);
-    return {items, total: t === 'm3u' ? countM3u(text) : items.length, title};
+    const items = t === 'm3u' ? parseM3u(text, base, 1e6) : parseItems(t, text, base);
+    return {items, total: items.length, title, more: t !== 'm3u' && items.length >= LIM.rows};
   }
   const xtreamM3u = (base, tok) => M3.hlsForm(M3.xtream(base, tok.user, tok.pass).m3u);
-  // Stremio: manifest -> up to 3 catalogs -> up to 10 tt metas -> /stream rows (3 per title)
-  // 9.0.1: stream-only add-ons (Torrentio and the like, no catalogs) are sampled on 10 fixed popular public titles
-  const WELL_KNOWN = [['movie', 'tt0111161'], ['movie', 'tt0068646'], ['movie', 'tt0468569'], ['movie', 'tt1375666'], ['movie', 'tt0816692'], ['movie', 'tt0133093'],
-    ['series', 'tt0903747:1:1'], ['series', 'tt0944947:1:1'], ['series', 'tt4574334:1:1'], ['series', 'tt0108778:1:1']];
-  const STREAM_ONLY_PER_TITLE = 10;
-  async function gatherStremio(src, ctx) {
-    const base = addonBase(src.url);
-    const man = JSON.parse(await ctx.fetchText(base + '/manifest.json', ctx));
-    const resNames = (man.resources || []).map((r) => (typeof r === 'string' ? r : r && r.name));
-    const cats = (man.catalogs || []).filter((c) => c && c.type && c.id);
-    const meta = {name: str(man.name), types: man.types || [], idPrefixes: man.idPrefixes || [], hasStream: resNames.indexOf('stream') >= 0,
-      search: cats.filter((c) => (c.extra || []).some((e) => e && e.name === 'search') || (c.extraSupported || []).indexOf('search') >= 0).map((c) => ({type: c.type, id: c.id}))};
-    let titles = [], metaCount = 0;
-    for (const c of cats.slice(0, LIM.catalogs)) {
-      try {
-        const j = JSON.parse(await ctx.fetchText(base + '/catalog/' + encodeURIComponent(c.type) + '/' + encodeURIComponent(c.id) + '.json', ctx));
-        const metas = j.metas || [];
-        metaCount += metas.length;
-        metas.forEach((m) => { if (m && m.id) titles.push({type: m.type || c.type, id: str(m.id), name: str(m.name)}); });
-      } catch (e) { /* a catalog that fails counts nothing */ }
-    }
-    const prefOk = !meta.idPrefixes.length || meta.idPrefixes.some((x) => /^tt/.test(str(x)));
-    const streamOnly = !titles.length && meta.hasStream && prefOk;
-    if (streamOnly) titles = WELL_KNOWN.filter((w) => !meta.types.length || meta.types.indexOf(w[0]) >= 0).map((w) => ({type: w[0], id: w[1], name: w[1]}));
-    const items = [];
-    let streamsFound = 0, titlesAnswered = 0;
-    const per = streamOnly ? STREAM_ONLY_PER_TITLE : LIM.streamsPerTitle;
-    const list = titles.filter((x) => /^tt\d+/.test(x.id)).slice(0, LIM.metas);
-    if (meta.hasStream) {
-      let i = 0;
-      for (const ti of list) {
-        if (ctx.signal && ctx.signal.aborted) break;
-        try {
-          const j = JSON.parse(await ctx.fetchText(base + '/stream/' + encodeURIComponent(ti.type) + '/' + encodeURIComponent(ti.id) + '.json', ctx));
-          // 7.2 (4יב): an info-hash stream is kept as its magnet (played by RD or this device's torrent engine)
-          const ok = (j.streams || []).filter((s) => s && (s.url || /^[a-f0-9]{40}$/i.test(str(s.infoHash))));
-          streamsFound += ok.length; if (ok.length) titlesAnswered++;
-          ok.slice(0, per).forEach((s) => items.push({name: ((/\[(RD|AD|PM|TB|DL)[^\]]*\]|⚡/.test(str(s.name)) ? str(s.name).split(/[\r\n]/)[0] + ' ' : '') + str(s.title || s.name || ti.name)).replace(/\s+/g, ' '), url: s.url ? str(s.url) : magnetOf(s), kind: ti.type === 'series' ? 'series' : ti.type === 'movie' ? 'movie' : ti.type === 'tv' ? 'live' : 'other', group: ti.id}));
-        } catch (e) { /* skip */ }
-        i++;
-        if (ctx.onStep) { try { ctx.onStep({phase: 'gather', done: i, of: list.length, found: streamsFound}); } catch (e) { /* ui only */ } }
-      }
-    }
-    // stream-only: the total is what the sampled titles really returned (all their streams), not a catalog size
-    return {items, total: streamOnly ? Math.max(streamsFound, items.length) : Math.max(metaCount, items.length), meta, titles: titles.length, title: meta.name,
-      streamOnly, sampleTitles: list.length, titlesAnswered, streamsFound};
-  }
-
-  // deepCheck(src, {fetchText, probe, signal, onStep, now, existingKeys, token, tgCount}) -> check object (never throws)
-  async function deepCheck(src, ctx) {
-    ctx = ctx || {};
-    const now = ctx.now || Date.now;
-    const check = {at: now(), score: 0, n: 0, valid: 0, broken: 0, unknown: 0, byKind: emptyByKind(), sampled: 0, total_est: 0, conf: 'low', why: [], partial: false, err: ''};
-    let g;
-    try { g = await gather(src, ctx); } catch (e) { check.err = 'fetch'; check.why = scoreOf({}).why; return check; }
-    if (g.unsupported) { check.err = g.unsupported; check.why = scoreOf({}).why; return check; }
-    const items = g.items || [];
-    check.total_est = g.total || items.length;
-    if (g.title) check.title = str(g.title).slice(0, 120);
-    if (g.meta) check.meta = {name: g.meta.name, types: g.meta.types, search: g.meta.search.length > 0, titles: g.titles, streamOnly: !!g.streamOnly, sampleTitles: g.sampleTitles || 0, titlesAnswered: g.titlesAnswered || 0};
-    if (g.xmltv) {
-      check.xmltv = {channels: g.xmltv.channels.length, lastStop: g.xmltv.lastStop};
-      const gv = g.xmltv.lastStop > now() ? g.xmltv.channels.length : 0;   // 7.0.3: a guide, not files: byKind stays empty
-      check.valid = gv; check.n = check.total_est;
-      const fresh = g.xmltv.lastStop > now() ? 0 : 400;
-      Object.assign(check, pick(scoreOf({valid: check.valid ? 10 : 0, broken: check.valid ? 0 : 10, total_est: check.total_est, ageDays: fresh}), ['score', 'conf', 'why']));
-      return check;
-    }
-    const r = await checkItems(items, {probe: ctx.probe, total: check.total_est, signal: ctx.signal, now, budgetMs: ctx.budgetMs, conc: ctx.conc, onStep: ctx.onStep, rdVerify: ctx.rdVerify});
-    Object.assign(check, {torrents: r.torrents || 0, n: r.n, valid: r.valid, broken: r.broken, unknown: r.unknown, sampled: r.sampled, byKind: r.byKind, partial: r.partial, reasons: r.why});
-    let ageDays = null;
-    if (g.newest) ageDays = (now() - g.newest) / 864e5;
-    let mbit = null;
-    if (ctx.speedOf && r.validUrls.length) { try { mbit = await ctx.speedOf(r.validUrls, ctx); } catch (e) { mbit = null; } }
-    const q = qualityOf(items), ds = dupShare(items, ctx.existingKeys);
-    const sc = scoreOf({valid: r.valid, broken: r.broken, unknown: r.unknown, pending: r.unknown, total_est: check.total_est, quality: q, mbit, ageDays, dupShare: ds});
-    Object.assign(check, pick(sc, ['score', 'conf', 'why']));
-    // 9.0.1: the real numbers behind every bar (the UI shows them; nothing here is a default)
-    const named = items.filter((it) => /\b(2160p|4k|uhd|1080p|720p|480p|360p|sd)\b/i.test(it.name));
-    check.nums = {valid: {n: r.valid, of: r.valid + r.broken}, quantity: {n: check.total_est}, quality: q == null ? null : {n: named.filter((it) => /\b(2160p|4k|uhd|1080p|720p)\b/i.test(it.name)).length, of: named.length},
-      speed: mbit == null ? null : {mbit: Math.round(mbit * 10) / 10}, fresh: ageDays == null ? null : {days: Math.round(ageDays)}, unique: {n: Math.round(items.length * (1 - ds)), of: items.length}};
-    check.playable = playableOf(check);
-    // the search index of the 'self' types (names only; kept by the caller in IndexedDB)
-    // 7.1: a link the check found broken stays in the index marked b:1 - the search hides it with the reason 'failed'
-    const bad = new Set(r.brokenUrls);
-    if (!FACADE[src.type]) check._index = items.slice(0, LIM.rows).map((x) => (bad.has(x.url) ? {n: x.name, u: x.url, k: x.kind, b: 1} : {n: x.name, u: x.url, k: x.kind}));
-    else if (src.type === 'm3u' || src.type === 'xtream') {
-      // 7.1 live-check: the playlist's channels are searched by iptv.js; My sources keeps only what that search must
-      // not show there - the stations (radio="true", found here as radio) and the links the check found broken
-      check._index = items.slice(0, LIM.rows).filter((x) => x.kind === 'radio' || bad.has(x.url)).map((x) => (bad.has(x.url) ? {n: x.name, u: x.url, k: x.kind, b: 1} : {n: x.name, u: x.url, k: x.kind}));
-      check.bad = r.brokenUrls.slice(0, 500);
-    }
-    return check;
-  }
+  // deepCheck(src, ctx) -> the stat of srcstat.js (never throws)
+  const deepCheck = (src, ctx) => X.scan(src, ctx, pure);
   // 7.1.1: an enabled M3U / Xtream source whose check predates the 7.1 live-check (no check.bad list) - pure
   const STALE_MAX = 3;
   function staleSources(list) {
     return (list || []).filter((x) => x && x.on !== false && (x.type === 'm3u' || x.type === 'xtream') && x.check && !Array.isArray(x.check.bad));
   }
   function pick(o, keys) { const r = {}; keys.forEach((k) => { r[k] = o[k]; }); return r; }
-  // 9.0.1: files available after filtering that were found valid (tested ok; pending / broken excluded), scaled to the whole
-  function playableOf(check) {
-    if (!check || !check.n) return 0;
-    if (check.total_est <= check.n) return check.valid;
-    return Math.round(check.total_est * check.valid / check.n);
-  }
-  // a bar's numbers as text parts {count, pct} for the UI
-  function barNums(check, k) {
-    const nu = (check && check.nums) || {};
-    const w = ((check && check.why) || []).find((x) => x.k === k);
-    const pct = w ? Math.round(w.v * 100) : 0;
-    const map = {validShare: nu.valid, quantity: nu.quantity, quality: nu.quality, speed: nu.speed, fresh: nu.fresh, unique: nu.unique};
-    return {pct, d: map[k] || null};
-  }
-  // estimate of valid in the whole source from the sample share
-  function estimate(check) {
-    if (!check) return null;
-    const tested = check.valid + check.broken;
-    return {valid: tested ? Math.round(check.total_est * check.valid / tested) : 0, of: check.total_est};
-  }
-
-  // ------------------------------------------------------------------ 5. counts per type + totals (4ט2 addendum)
-  function countsOf(src) {
-    const out = {};
-    const bk = (src && src.check && src.check.byKind) || {};
-    KINDS.forEach((k) => { const v = bk[k] || {}; out[k] = {valid: Math.max(0, +v.valid || 0), total: Math.max(0, +v.total || 0)}; });
-    return out;
-  }
-  function totals(list) {
-    const per = {};
-    KINDS.forEach((k) => { per[k] = {valid: 0, total: 0}; });
-    let unchecked = 0;
-    (list || []).filter((s) => s && s.on !== false).forEach((s) => {
-      if (!s.check) { unchecked++; return; }
-      const c = countsOf(s);
-      KINDS.forEach((k) => { per[k].valid += c[k].valid; per[k].total += c[k].total; });
-    });
-    const all = {valid: 0, total: 0};
-    KINDS.forEach((k) => { all.valid += per[k].valid; all.total += per[k].total; });
-    return {per, all, unchecked};
-  }
 
   // ------------------------------------------------------------------ 6. registry (pure; storage injected)
   function validEntry(x) {
@@ -755,20 +464,20 @@
 
   // ------------------------------------------------------------------ 7. AI (feature-checked TN.AI.text) + rules fallback
   function ruleClassify(src, check, items) {
-    const bk = (check && check.byKind) || {};
-    const tot = (k) => (bk[k] && bk[k].total) || 0;
+    const c = check && check.v === 2 ? check : null, cov = c && c.map ? S.coverage(c.map, c.ks).per : null;
+    const tot = (k) => (!c ? 0 : cov ? (cov[k] ? cov[k].any : 0) : c.cat && c.mode === 'cat' ? c.cat[k] || 0 : c.per && c.per[k] ? c.per[k][0] : 0);
     const kinds = KINDS.filter((k) => tot(k) > 0);
     let content = defaultContent(src.type);
     if (kinds.length === 1) content = kinds[0] === 'other' ? 'mixed' : kinds[0];
-    else if (kinds.length && kinds.every((k) => k === 'movie' || k === 'series' || k === 'other')) content = tot('series') > tot('movie') ? 'series' : 'movie';
+    else if (kinds.length && kinds.every((k) => k === 'movie' || k === 'series' || k === 'other')) content = cov && tot('series') && tot('movie') ? 'mixed' : tot('series') > tot('movie') ? 'series' : 'movie';
     if (check && check.meta && check.meta.types && check.meta.types.length === 1) content = {movie: 'movie', series: 'series', tv: 'live', channel: 'live'}[check.meta.types[0]] || content;
     const own = src.name && src.name !== hostOf(src.url) ? src.name : '';
     const name = (check && check.title) || (check && check.meta && check.meta.name) || own || hostOf(src.url) || src.type;
     return {name: str(name).slice(0, 60), content, cats: kinds, explain: '', fixes: [], rules: true};
   }
   function aiPayload(src, check, items) {
-    return {type: src.type, where: redact(src.url), name: src.name || '', counts: check ? pick(check, ['n', 'valid', 'broken', 'unknown', 'total_est', 'score', 'conf']) : null,
-      parts: check ? check.why : null, byKind: check ? check.byKind : null, meta: check && check.meta ? check.meta : null,
+    return {type: src.type, where: redact(src.url), name: src.name || '', counts: check ? pick(check, ['mode', 'score', 'conf', 'cap', 'partial', 'per', 'q', 'lang', 'ms', 'wrong', 'dup', 'cat', 'guide']) : null,
+      titles_asked: check && check.map ? S.coverage(check.map, check.ks).per : null, parts: check && check.v === 2 ? S.score(check).parts : null, meta: check && check.meta ? check.meta : null,
       titles: (items || []).slice(0, 30).map((x) => str(x.name).slice(0, 80))};
   }
   async function aiReview(src, check, items, opts) {
@@ -880,8 +589,8 @@
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
   // ------------------------------------------------------------------ the pure API
-  const pure = {sniff, fullUrl, countM3u, maskSecrets, hasSecrets, streamRule, playableOf, barNums, WELL_KNOWN, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
-    kindOfName, sample, verdictOf, makeProbe, checkItems, scoreOf, band, qualityOf, gather, deepCheck, estimate, countsOf, totals, sanitize, stripSecrets, makeEntry,
+  const pure = {sniff, fullUrl, countM3u, maskSecrets, hasSecrets, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
+    kindOfName, makeProbe, gather, deepCheck, sanitize, stripSecrets, makeEntry,
     tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
@@ -894,71 +603,71 @@
       ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
       ms_add: 'הוספת מקור', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
       ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה', ms_save: 'שמירה',
-      ms_checking: 'בודק %s מתוך %s…', ms_found: 'נמצאו %s פריטים בדגימה · %s תקינים · %s שבורים · %s לא נבדקו', ms_est: '≈ %s תקינים מתוך ~%s',
-      ms_score: 'ציון %s', ms_score_est: 'ציון משוער %s', ms_low_warn: 'הציון נמוך או שאין פריטים תקינים – אפשר להוסיף בכל זאת.', ms_partial: 'הבדיקה נעצרה באמצע (מגבלת זמן) – התוצאה חלקית.',
-      ms_valid_of: '%s תקינים מתוך %s', ms_not_checked: 'לא נבדק', ms_last: 'נבדק %s', ms_on: 'פעיל', ms_off: 'כבוי', ms_edit: 'עריכה', ms_recheck: 'בדיקה חוזרת',
-      ms_up: 'למעלה', ms_down: 'למטה', ms_del: 'מחיקה', ms_del_q: 'למחוק את "%s"? הוא יוסר מכל המכשירים.', ms_totals: 'סה"כ בכל המקורות', ms_grand: 'סה"כ כללי',
+      
+      ms_low_warn: 'הציון נמוך או שאין פריטים תקינים – אפשר להוסיף בכל זאת.', 
+      ms_on: 'פעיל', ms_off: 'כבוי', ms_edit: 'עריכה', ms_recheck: 'בדיקה חוזרת',
+      ms_up: 'למעלה', ms_down: 'למטה', ms_del: 'מחיקה', ms_del_q: 'למחוק את "%s"? הוא יוסר מכל המכשירים.', 
       ms_k_movie: 'סרטים', ms_k_series: 'סדרות/פרקים', ms_k_live: 'ערוצי לייב', ms_k_radio: 'רדיו', ms_k_other: 'אחר', ms_c_mixed: 'מעורב',
-      ms_p_validShare: 'תקינים', ms_p_quantity: 'כמות', ms_p_quality: 'איכות', ms_p_speed: 'מהירות', ms_p_fresh: 'עדכניות', ms_p_unique: 'ייחודיות',
+      ms_p_quality: 'איכות', ms_p_speed: 'מהירות', ms_p_fresh: 'עדכניות', ms_p_unique: 'ייחודיות',
       ms_e_fetch: 'לא הצלחתי לקרוא את המקור (חיבור, CORS או כתובת שגויה).', ms_e_need_token: 'צריך מפתח גישה כדי לבדוק.', ms_e_tg_line: 'ערוצי Telegram נספרים דרך החשבון – הבדיקה תרוץ ברקע.',
       ms_e_type: 'לא זוהה סוג. בחרו סוג ידנית.', ms_mixed: 'כתובת http במכשיר הזה עובדת רק דרך העוזר המקומי או האפליקציה.', ms_ai_fix: 'הצעה לתיקון: %s', ms_apply: 'החלה',
       ms_local: 'קובץ גדול – נשמר רק במכשיר הזה.', ms_tok_local: 'המפתח נשמר רק במכשיר הזה – הגדירו סיסמת סנכרון כדי להעביר.', ms_full: 'הרשימה מלאה (%s) – מחקו מקור כדי להוסיף.',
-      ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', ms_unknown_note: 'פריטים שלא ניתן היה לבדוק (חסימת דפדפן) לא נספרים כתקינים.'},
+      ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', },
     en: {ms_big: 'The file is too large (up to %s MB).', ms_portal: 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.',
       ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
       ms_add: 'Add a source', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
       ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add', ms_save: 'Save',
-      ms_checking: 'Checking %s of %s…', ms_found: '%s items sampled · %s valid · %s broken · %s not checked', ms_est: '≈ %s valid of ~%s',
-      ms_score: 'Score %s', ms_score_est: 'Estimated score %s', ms_low_warn: 'Low score or no valid items - you can still add it.', ms_partial: 'The check stopped early (time limit) - partial result.',
-      ms_valid_of: '%s valid of %s', ms_not_checked: 'Not checked', ms_last: 'Checked %s', ms_on: 'On', ms_off: 'Off', ms_edit: 'Edit', ms_recheck: 'Check again',
-      ms_up: 'Up', ms_down: 'Down', ms_del: 'Delete', ms_del_q: 'Delete "%s"? It is removed from every device.', ms_totals: 'Total across sources', ms_grand: 'Grand total',
+      
+      ms_low_warn: 'Low score or no valid items - you can still add it.', 
+      ms_on: 'On', ms_off: 'Off', ms_edit: 'Edit', ms_recheck: 'Check again',
+      ms_up: 'Up', ms_down: 'Down', ms_del: 'Delete', ms_del_q: 'Delete "%s"? It is removed from every device.', 
       ms_k_movie: 'Movies', ms_k_series: 'Series/episodes', ms_k_live: 'Live channels', ms_k_radio: 'Radio', ms_k_other: 'Other', ms_c_mixed: 'Mixed',
-      ms_p_validShare: 'Valid', ms_p_quantity: 'Quantity', ms_p_quality: 'Quality', ms_p_speed: 'Speed', ms_p_fresh: 'Freshness', ms_p_unique: 'Uniqueness',
+      ms_p_quality: 'Quality', ms_p_speed: 'Speed', ms_p_fresh: 'Freshness', ms_p_unique: 'Uniqueness',
       ms_e_fetch: 'Could not read the source (connection, CORS or a wrong address).', ms_e_need_token: 'An access key is needed to check it.', ms_e_tg_line: 'Telegram channels are counted through the account - the check runs in the background.',
       ms_e_type: 'Type not recognised. Pick one by hand.', ms_mixed: 'An http address works on this device only through the local helper or the app.', ms_ai_fix: 'Suggested fix: %s', ms_apply: 'Apply',
       ms_local: 'Large file - kept on this device only.', ms_tok_local: 'The key stays on this device - set a sync password to move it.', ms_full: 'The list is full (%s) - delete a source to add one.',
-      ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', ms_unknown_note: 'Items that could not be checked (browser blocking) are not counted as valid.'},
+      ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', },
     ru: {ms_big: 'Файл слишком большой (до %s МБ).', ms_portal: 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.',
       ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
       ms_add: 'Добавить источник', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
       ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить', ms_save: 'Сохранить',
-      ms_checking: 'Проверка %s из %s…', ms_found: 'В выборке %s · %s рабочих · %s нерабочих · %s не проверено', ms_est: '≈ %s рабочих из ~%s',
-      ms_score: 'Оценка %s', ms_score_est: 'Примерная оценка %s', ms_low_warn: 'Низкая оценка или нет рабочих - добавить всё равно можно.', ms_partial: 'Проверка остановлена (лимит времени) - результат частичный.',
-      ms_valid_of: '%s рабочих из %s', ms_not_checked: 'Не проверено', ms_last: 'Проверено %s', ms_on: 'Вкл', ms_off: 'Выкл', ms_edit: 'Изменить', ms_recheck: 'Проверить снова',
-      ms_up: 'Вверх', ms_down: 'Вниз', ms_del: 'Удалить', ms_del_q: 'Удалить «%s»? Он исчезнет на всех устройствах.', ms_totals: 'Итого по источникам', ms_grand: 'Всего',
+      
+      ms_low_warn: 'Низкая оценка или нет рабочих - добавить всё равно можно.', 
+      ms_on: 'Вкл', ms_off: 'Выкл', ms_edit: 'Изменить', ms_recheck: 'Проверить снова',
+      ms_up: 'Вверх', ms_down: 'Вниз', ms_del: 'Удалить', ms_del_q: 'Удалить «%s»? Он исчезнет на всех устройствах.', 
       ms_k_movie: 'Фильмы', ms_k_series: 'Сериалы/серии', ms_k_live: 'ТВ-каналы', ms_k_radio: 'Радио', ms_k_other: 'Другое', ms_c_mixed: 'Смешанный',
-      ms_p_validShare: 'Рабочие', ms_p_quantity: 'Количество', ms_p_quality: 'Качество', ms_p_speed: 'Скорость', ms_p_fresh: 'Свежесть', ms_p_unique: 'Уникальность',
+      ms_p_quality: 'Качество', ms_p_speed: 'Скорость', ms_p_fresh: 'Свежесть', ms_p_unique: 'Уникальность',
       ms_e_fetch: 'Не удалось прочитать источник (связь, CORS или неверный адрес).', ms_e_need_token: 'Для проверки нужен ключ доступа.', ms_e_tg_line: 'Каналы Telegram считаются через аккаунт - проверка идёт в фоне.',
       ms_e_type: 'Тип не определён. Выберите вручную.', ms_mixed: 'Адрес http на этом устройстве работает только через локальный помощник или приложение.', ms_ai_fix: 'Предлагаемое исправление: %s', ms_apply: 'Применить',
       ms_local: 'Большой файл - хранится только на этом устройстве.', ms_tok_local: 'Ключ хранится только здесь - задайте пароль синхронизации, чтобы перенести.', ms_full: 'Список полон (%s) - удалите источник, чтобы добавить.',
-      ms_builtin: 'Встроенные источники', ms_added: 'Источник добавлен', ms_none: 'Вы ещё не добавили источники.', ms_unknown_note: 'Элементы, которые не удалось проверить (блокировка браузера), не считаются рабочими.'},
+      ms_builtin: 'Встроенные источники', ms_added: 'Источник добавлен', ms_none: 'Вы ещё не добавили источники.', },
   });
 
   // 9.0.1: the numbers on every bar, per-type 'valid out of', the playable headline, sections, masked addresses
   TN.i18n.add({
-    he: {ms_sec_addr: 'כתובת', ms_sec_type: 'סוג ותוכן', ms_sec_sum: 'סיכום', ms_sec_det: 'פרטים', ms_playable: 'ניתנים לניגון אחרי סינון: %s קבצים',
-      ms_sum_line: 'נמצאו %s · תקינים %s · שבורים %s · ממתינים %s', ms_n_valid: '%s/%s (%s%)', ms_n_qty: '~%s קבצים', ms_n_q: '%s/%s ב-720p ומעלה (%s%)',
-      ms_n_speed: '%s Mbit/s', ms_n_fresh: 'לפני %s ימים', ms_n_unique: '%s/%s חדשים (%s%)', ms_n_none: 'אין נתון (%s%)', ms_kv: '%s תקינים מתוך %s',
-      ms_gathering: 'אוסף קישורים: כותר %s מתוך %s · %s זרמים', ms_live: 'בודק %s מתוך %s · תקינים %s · שבורים %s · ממתינים %s',
-      ms_stream_only: 'תוסף זרמים בלבד – נדגמו %s כותרים פופולריים (%s החזירו זרמים)', ms_show: 'הצגה', ms_hide: 'הסתרה', ms_secret_note: 'הכתובת מכילה מפתח – הוא מוסתר.',
-      ms_why_torrent: 'טורנט (לא נבדק)', ms_why_debrid: 'דבריד – ממתין לאימות', ms_why_debrid_uncached: 'דבריד – לא במטמון', ms_why_debrid_cached: 'דבריד – במטמון',
-      ms_why_debrid_verified: 'דבריד – אומת', ms_why_sample: 'קטע דוגמה', ms_why_timeout: 'זמן תגובה', ms_why_cors: 'נחסם בדפדפן', ms_why_no_answer: 'אין תשובה', ms_why_dns: 'שרת לא קיים', ms_why_placeholder: 'קובץ ממלא מקום',
+    he: {ms_sec_addr: 'כתובת', ms_sec_type: 'סוג ותוכן', 
+      
+      
+      
+      ms_show: 'הצגה', ms_hide: 'הסתרה', ms_secret_note: 'הכתובת מכילה מפתח – הוא מוסתר.',
+      ms_why_torrent: 'טורנט (לא נבדק)', ms_why_debrid: 'דבריד – ממתין לאימות', 
+      ms_why_sample: 'קטע דוגמה', ms_why_timeout: 'זמן תגובה', ms_why_cors: 'נחסם בדפדפן', ms_why_no_answer: 'אין תשובה', ms_why_dns: 'שרת לא קיים', ms_why_placeholder: 'קובץ ממלא מקום',
       ms_reasons: 'סיבות'},
-    en: {ms_sec_addr: 'Address', ms_sec_type: 'Type and content', ms_sec_sum: 'Summary', ms_sec_det: 'Details', ms_playable: 'Playable after filtering: %s files',
-      ms_sum_line: 'Found %s · valid %s · broken %s · pending %s', ms_n_valid: '%s/%s (%s%)', ms_n_qty: '~%s files', ms_n_q: '%s/%s at 720p+ (%s%)',
-      ms_n_speed: '%s Mbit/s', ms_n_fresh: '%s days old', ms_n_unique: '%s/%s new (%s%)', ms_n_none: 'no data (%s%)', ms_kv: '%s valid of %s',
-      ms_gathering: 'Collecting links: title %s of %s · %s streams', ms_live: 'Checking %s of %s · valid %s · broken %s · pending %s',
-      ms_stream_only: 'Stream-only add-on - sampled %s popular titles (%s returned streams)', ms_show: 'Show', ms_hide: 'Hide', ms_secret_note: 'The address holds a key - it is hidden.',
-      ms_why_torrent: 'torrent (not probed)', ms_why_debrid: 'debrid - awaiting verification', ms_why_debrid_uncached: 'debrid - not cached', ms_why_debrid_cached: 'debrid - cached',
-      ms_why_debrid_verified: 'debrid - verified', ms_why_sample: 'sample clip', ms_why_timeout: 'timeout', ms_why_cors: 'blocked by browser', ms_why_no_answer: 'no answer', ms_why_dns: 'no such server', ms_why_placeholder: 'placeholder file',
+    en: {ms_sec_addr: 'Address', ms_sec_type: 'Type and content', 
+      
+      
+      
+      ms_show: 'Show', ms_hide: 'Hide', ms_secret_note: 'The address holds a key - it is hidden.',
+      ms_why_torrent: 'torrent (not probed)', ms_why_debrid: 'debrid - awaiting verification', 
+      ms_why_sample: 'sample clip', ms_why_timeout: 'timeout', ms_why_cors: 'blocked by browser', ms_why_no_answer: 'no answer', ms_why_dns: 'no such server', ms_why_placeholder: 'placeholder file',
       ms_reasons: 'Reasons'},
-    ru: {ms_sec_addr: 'Адрес', ms_sec_type: 'Тип и содержимое', ms_sec_sum: 'Итог', ms_sec_det: 'Подробно', ms_playable: 'Воспроизводимо после фильтра: %s файлов',
-      ms_sum_line: 'Найдено %s · рабочих %s · битых %s · ожидают %s', ms_n_valid: '%s/%s (%s%)', ms_n_qty: '~%s файлов', ms_n_q: '%s/%s в 720p+ (%s%)',
-      ms_n_speed: '%s Мбит/с', ms_n_fresh: '%s дн. назад', ms_n_unique: '%s/%s новых (%s%)', ms_n_none: 'нет данных (%s%)', ms_kv: '%s рабочих из %s',
-      ms_gathering: 'Сбор ссылок: тайтл %s из %s · %s потоков', ms_live: 'Проверка %s из %s · рабочих %s · битых %s · ожидают %s',
-      ms_stream_only: 'Аддон только с потоками - проверено %s популярных тайтлов (%s дали потоки)', ms_show: 'Показать', ms_hide: 'Скрыть', ms_secret_note: 'В адресе есть ключ - он скрыт.',
-      ms_why_torrent: 'торрент (не проверялся)', ms_why_debrid: 'дебрид - ждёт проверки', ms_why_debrid_uncached: 'дебрид - не в кэше', ms_why_debrid_cached: 'дебрид - в кэше',
-      ms_why_debrid_verified: 'дебрид - проверен', ms_why_sample: 'сэмпл', ms_why_timeout: 'тайм-аут', ms_why_cors: 'заблокировано браузером', ms_why_no_answer: 'нет ответа', ms_why_dns: 'нет такого сервера', ms_why_placeholder: 'файл-заглушка',
+    ru: {ms_sec_addr: 'Адрес', ms_sec_type: 'Тип и содержимое', 
+      
+      
+      
+      ms_show: 'Показать', ms_hide: 'Скрыть', ms_secret_note: 'В адресе есть ключ - он скрыт.',
+      ms_why_torrent: 'торрент (не проверялся)', ms_why_debrid: 'дебрид - ждёт проверки', 
+      ms_why_sample: 'сэмпл', ms_why_timeout: 'тайм-аут', ms_why_cors: 'заблокировано браузером', ms_why_no_answer: 'нет ответа', ms_why_dns: 'нет такого сервера', ms_why_placeholder: 'файл-заглушка',
       ms_reasons: 'Причины'},
   });
   const t = (k, ...a) => TN.t(k, ...a);
@@ -968,7 +677,7 @@
   // ---- storage (validated on read)
   const getList = () => sanitize(TN.get(STORE, []));
   // 9.0.1: any list change (save, edit, on/off, delete, order) drops the cached search answers at once
-  const putList = (l) => { try { CACHE.clear(); } catch (e) { /* before init */ } return TN.put(STORE, l.map((x) => { const y = Object.assign({}, x); delete y.migrated; delete y.needsMove; if (y.check) { y.check = Object.assign({}, y.check); delete y.check._index; } return y; })); };
+  const putList = (l) => { try { CACHE.clear(); } catch (e) { /* before init */ } return TN.put(STORE, l.map((x) => { const y = Object.assign({}, x); delete y.migrated; delete y.needsMove; if (y.check) { y.check = Object.assign({}, y.check); delete y.check._index; delete y.check._keys; } return y; })); };
   const getTokens = () => { const v = TN.get(TOKENS, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
   const putToken = (id, tok) => { const all = Object.assign({}, getTokens()); if (tok) all[id] = tok; else delete all[id]; TN.put(TOKENS, all); };
   function ensureMigrated() {
@@ -1058,6 +767,7 @@
       if (normUrl(edit.url) !== normUrl(e.url) || edit.type !== e.type) { facadeWrite(edit, false); if (!o.index) idxDrop(e.id); }
     }
     if (o.index) idxPut(e.id, o.index);
+    if (o.keys) idxPut('keys_' + e.id, o.keys);
     if (o.token) putToken(e.id, o.token);
     putList(upsert(getList(), e));
     if (e.on) facadeWrite(e, true);
@@ -1075,10 +785,14 @@
     if (!s) return null;
     const out = remove(getList(), id, TN.get(TOMBS, {}) || {});
     putList(out.list); TN.put(TOMBS, out.tombs);
-    facadeWrite(s, false); putToken(id, null); idxDrop(id);
+    facadeWrite(s, false); putToken(id, null); idxDrop(id); idxDrop('keys_' + id);
     return s;
   }
 
+  // ---- 9.5: srcstat.js + srcscan.js, once
+  let readyP = null;
+  const ready = () => (S && X ? Promise.resolve() : readyP = readyP || Promise.resolve().then(() => TN.loadScript('srcstat.js')).then(() => TN.loadScript('srcscan.js'))
+    .then(() => { S = root.TNSrcStat; X = root.TNSrcScan; }, (e) => { readyP = null; throw e; }));
   // ---- network for checks: direct fetch, then the local helper (iptv.fetchText) when CORS blocks
   async function fetchText(url, o) {
     o = o || {};
@@ -1088,117 +802,238 @@
     if (o.signal && ac) o.signal.addEventListener('abort', onAb, {once: true});
     try {
       const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
-      if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; throw he; }
-      return await M3.readText(r, 0, {});                         // past the limit: the part that was read
+      if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; he.retryAfter = +r.headers.get('retry-after') || 0; throw he; }
+      const part = {}, text = await M3.readText(r, 0, part);      // past the limit: the part that was read
+      if (part.cut) o.cut = true;                                 // ... and the totals are "at least"
+      return text;
     } catch (e) {
       if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path
       if ((o.signal && o.signal.aborted) || (ac && ac.signal.aborted) || e.status) throw e;   // only a CORS / network failure tries the helper
       const I = await TN.provider('iptv').catch(() => null);
-      if (I && I.fetchText) return I.fetchText(url);
+      if (I && I.fetchText) return I.fetchText(url, o);
       throw e;
     } finally { if (tm) clearTimeout(tm); if (o.signal) o.signal.removeEventListener('abort', onAb); }
   }
-  async function makeCtx(src, signal, onStep) {
-    const S = await TN.provider('sources').catch(() => null);
-    const probe0 = makeProbe(root.fetch ? root.fetch.bind(root) : null, {placeholderWhy: S && S.placeholderWhy});
+  const playing = () => [...document.querySelectorAll('video,audio')].some((v) => !v.paused && !v.ended) || !!document.querySelector('.pl-host');
+  // hashes of what each source holds (links of an add-on, titles of a list): this device only, for "already in another source"
+  async function keysFor(id) {
+    const on = getList().filter((x) => x.id !== id && x.on), sets = {links: new Set(), titles: new Set()};
+    for (const x of on) { const k = await idxGet('keys_' + x.id); if (k && sets[k.t]) k.k.forEach((h) => sets[k.t].add(h)); }
+    return (t0) => sets[t0];
+  }
+  async function makeCtx(src, signal, onStep, bg) {
+    await ready();
+    const Sp = await TN.provider('sources').catch(() => null);
+    const matcher = await TN.provider('matcher').catch(() => null);
+    const probe = makeProbe(root.fetch ? root.fetch.bind(root) : null, {placeholderWhy: Sp && Sp.placeholderWhy});
     const tok = getTokens()[src.id] || src._token || null;
-    const list = getList();
-    const keys = new Set(list.filter((x) => x.id !== src.id).map((x) => normUrl(x.url)));
-    // 9.0.1: debrid rows through the existing RD verifier (noAdd: never starts a download) when the owner has RD
+    // debrid rows through the existing RD verifier (noAdd: never starts a download) when the owner has RD
     const rdVerify = root.TNRdv ? async (rows, sig) => {
-      const rr = rows.map((x) => ({url: x.url, label: x.name, rd: true}));
+      const rr = rows.slice(0, 12).map((x) => ({url: x.url, label: x.name, rd: true}));
       await root.TNRdv.verify(rr, {signal: sig, limit: 12});
       const m = new Map(); rr.forEach((x) => m.set(x.url, root.TNRdv.state(x))); return m;
     } : null;
-    return {fetchText, probe: probe0, signal, onStep, token: tok, existingKeys: keys, rdVerify};
+    const cl = document.documentElement && document.documentElement.classList;
+    return {fetchText, probe, signal, onStep, token: tok, matcher, rdVerify, bg, playing, weak: !!(cl && cl.contains('lite')), gapMs: bg ? 600 : 120, perHost: bg ? 1 : 3, conc: bg ? 2 : 6, keysOf: await keysFor(src.id)};
   }
   const runCheck = async (src, signal, onStep, prio) => {
-    const ctx = await makeCtx(src, signal, onStep);
+    const ctx = await makeCtx(src, signal, onStep, prio === 'bg');
     // the harmony scheduler (TN.net) when present, else run directly. 7.0.3 integration: TN.net knows
     // 'play' | 'first' | 'user' | 'bg' - a button press is 'user', the idle re-check is 'bg' (waits while playing)
     const job = () => deepCheck(src, ctx);
     return TN.net && TN.net.run ? TN.net.run(job, {prio: prio || 'user', signal: signal || undefined}) : job();
   };
+  function saveCheck(id, c) {
+    if (c._index) idxPut(id, c._index);
+    if (c._keys) idxPut('keys_' + id, c._keys);
+    putList(getList().map((x) => (x.id === id ? Object.assign({}, x, {check: X.keep(x.check, c)}) : x)));
+  }
+  // after "check all": every source against all the others, also those checked after it
+  async function fillDup() {
+    for (const s of getList().filter((x) => x.on && x.check && x.check.v === 2 && !x.check.err)) {
+      const own = await idxGet('keys_' + s.id), other = own && (await keysFor(s.id))(own.t);
+      if (!other || !other.size || !own.k.length) continue;
+      const c = Object.assign({}, s.check, {dup: [own.k.filter((k) => other.has(k)).length, own.k.length]});
+      if (s.check.dup && s.check.dup[0] === c.dup[0] && s.check.dup[1] === c.dup[1]) continue;
+      const sc = S.score(c); c.score = sc.score; c.conf = sc.conf; c.cap = sc.cap;
+      putList(getList().map((x) => (x.id === s.id ? Object.assign({}, x, {check: c}) : x)));
+    }
+  }
 
   // ---- UI bits
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   const btn = (text, fn, ghost) => TN.button('btn' + (ghost ? ' ghost' : ''), text, fn);
   const kindLabel = (k) => t('ms_k_' + k);
   const contentLabel = (c) => (c === 'mixed' ? t('ms_c_mixed') : kindLabel(c));
-  function countsLine(c) {
-    return KINDS.filter((k) => c[k].total > 0).map((k) => kindLabel(k) + ': ' + t('ms_valid_of', TN.fmtNum ? TN.fmtNum(c[k].valid) : c[k].valid, TN.fmtNum ? TN.fmtNum(c[k].total) : c[k].total)).join(' · ');
+  function section(title) { const s0 = el('section', 'ms-sec'); s0.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:10px'; s0.append(el('h3', '', title)); s0.firstChild.style.cssText = 'margin:0 0 6px;font-size:1em'; return s0; }
+  // ---- the source card (9.5): the numbers come only from srcstat.js, the words of a verdict too
+  TN.i18n.add({
+    he: {ms_more: 'עוד', ms_details: 'פרטים', ms_details_x: 'סגירת הפרטים', ms_stop: 'עצירה', ms_all: 'בדיקת הכול', ms_all_stop: 'עצירת הבדיקה', ms_sort_own: 'הסדר שלי', ms_sort_score: 'לפי ציון', ms_sort: 'סדר',
+      ms_today: 'היום %s', ms_yday: 'אתמול %s', ms_at: 'נבדק %s', ms_sum_h: 'כל המקורות יחד', ms_sum_n: '%s מקורות פעילים, %s נבדקו', ms_sum_old: '%s עם בדיקה ישנה (לא נספרים כאן)', ms_sum_err: '%s לא ענו לבדיקה',
+      ms_sum_dup: 'הרשימות נספרות יחד, כולל כפילויות ביניהן', ms_rep: 'מוכנים לפי דיווח המקור, הניגון לא נבדק', ms_sum_set: 'כותרים', ms_best_movie: 'הכי טוב לסרטים', ms_best_series: 'הכי טוב לסדרות', ms_run_t: 'שואל על כותרים: %s מתוך %s', ms_run_l: 'בודק קישורים: %s מתוך %s', ms_run_c: 'קורא קטלוגים: %s כותרים', ms_run_0: 'מתחיל לבדוק…', ms_wait: 'ממתין בתור…',
+      ms_pt_time: 'תוצאה חלקית: נגמר הזמן לבדיקה', ms_pt_stop: 'תוצאה חלקית: הבדיקה נעצרה', ms_pt_play: 'תוצאה חלקית: הבדיקה נעצרה כי התחיל ניגון', ms_pt_limit: 'תוצאה חלקית: המקור הפסיק לענות או ביקש להאט', ms_weak: 'במכשיר הזה נבדק מדגם קטן יותר',
+      ms_fail: 'ניסיון הבדיקה האחרון לא הצליח (%s)', ms_up_by: 'עלה ב-%s', ms_dn_by: 'ירד ב-%s', ms_h_kind: 'סוג', ms_h_found: 'נמצאו', ms_h_any: 'עם קישור', ms_h_works: 'עובדים', ms_h_broken: 'שבורים', ms_h_ready: 'מוכנים*', ms_h_open: 'לא נבדק',
+      ms_n_ready: '* מוכנים: כך מדווח המקור או שירות הדבריד. הם לא נבדקו בפועל ולא נספרים כעובדים.', ms_n_set: 'תוסף כזה לא מוסר כמה כותרים יש לו. לכן שואלים אותו על אותם %s כותרים קבועים (חדש, פופולרי, קלאסי, ילדים, תיעודי, ישראלי, רוסי, קוריאני, סיני ואנימה).', ms_n_own: 'נבדקו %s כותרים שנבחרו באקראי מתוך הקטלוג של התוסף.',
+      ms_n_est: 'טווח = הערכה (95%) לפי מדגם אקראי. מה שלא נבדק לא נספר כעובד.', ms_d_lang: 'שפת שמע בשם הקובץ', ms_en: 'אנגלית', ms_he: 'עברית', ms_ru: 'רוסית', ms_d_4k: 'עם 4K', ms_d_links: 'קישורים לכותר (חציון)', ms_d_slow: 'תשובה איטית', ms_d_wrong: 'קבצים של כותר אחר', ms_d_dup: 'כבר קיים במקור אחר', ms_d_only: 'כותרים שיש רק כאן',
+      ms_d_cat: 'כותרים בקטלוג', ms_d_movie: 'סרטים שונים', ms_d_series: 'סדרות שונות', ms_d_episode: 'פרקים שונים', ms_d_fresh: 'הפריט האחרון נוסף', ms_days: 'לפני %s ימים', ms_d_tvg: 'ערוצים עם מזהה ללוח שידורים', ms_d_ahead: 'לוח השידורים מגיע עד', ms_ahead: 'עוד %s ימים', ms_least: 'לפחות %s',
+      ms_p_h: 'ממה מורכב הציון', ms_p_works: 'קישורים שעובדים', ms_p_size: 'כמות', ms_p_cover: 'כותרים עם קישור', ms_p_ready: 'מוכן לניגון', ms_p_right: 'התאמה לכותר', ms_p_none: 'לא ידוע, לא נספר', ms_conf: 'מידת הביטחון בציון', ms_conf_high: 'גבוהה', ms_conf_mid: 'בינונית', ms_conf_low: 'נמוכה',
+      ms_cap_notest: 'הציון מוגבל: שום קישור לא נבדק בפועל.', ms_cap_few: 'הציון מוגבל: נבדקו מעט קישורים.', ms_cap_partial: 'הציון מוגבל: הבדיקה חלקית.', ms_cap_some: 'הציון מוגבל: חלק מהקישורים שנבדקו שבורים.', ms_cap_broken: 'הציון מוגבל: רוב הקישורים שנבדקו שבורים.', ms_cap_narrow: 'הציון מוגבל: לרוב הכותרים אין קישור.', ms_cap_none: 'אין כאן קישור שעובד.', ms_old_n: 'הבדיקה נעשתה בשיטה הקודמת, שניפחה מספרים. היא לא מוצגת ולא נספרת. בדיקה חוזרת תציג נתונים מדויקים.',
+      ms_why_uncached: 'דבריד: עדיין לא מוכן', ms_why_cached: 'דבריד: מסומן כמוכן', ms_why_verified: 'דבריד: אומת מול השירות', ms_why_scheme: 'שידור שנפתח רק ב-Kodi', ms_g_h: 'לפי סוג כותר', ms_g_new: 'חדשים', ms_g_pop: 'פופולריים', ms_g_classic: 'קלאסיים', ms_g_kids: 'ילדים', ms_g_doc: 'תיעודי', ms_g_il: 'ישראלי', ms_g_ru: 'רוסי', ms_g_ko: 'קוריאני', ms_g_zh: 'סיני', ms_g_anime: 'אנימה', ms_t_stremio: 'תוסף Stremio', ms_t_m3u: 'רשימת M3U', ms_t_xtream: 'Xtream', ms_t_xmltv: 'לוח שידורים', ms_t_tg: 'ערוץ Telegram', ms_t_radio: 'תחנת רדיו', ms_t_direct: 'קישור ישיר', ms_t_dir: 'תיקייה', ms_t_rss: 'פיד', ms_t_json_catalog: 'קטלוג JSON', ms_t_json_list: 'רשימת JSON', ms_t_list: 'רשימת קישורים', ms_e_nosample: 'התוסף דורש בחירה או חיפוש, ולכן אי אפשר לדגום אותו.'},
+    en: {ms_more: 'More', ms_details: 'Details', ms_details_x: 'Close details', ms_stop: 'Stop', ms_all: 'Check all', ms_all_stop: 'Stop checking', ms_sort_own: 'My order', ms_sort_score: 'By score', ms_sort: 'Order',
+      ms_today: 'today %s', ms_yday: 'yesterday %s', ms_at: 'Checked %s', ms_sum_h: 'All sources together', ms_sum_n: '%s active sources, %s checked', ms_sum_old: '%s with an old check (not counted here)', ms_sum_err: '%s did not answer the check',
+      ms_sum_dup: 'Lists are added up, titles in several lists are counted each time', ms_rep: 'Ready as reported by the source, playback not tested', ms_sum_set: 'Titles with a link', ms_best_movie: 'Best for films', ms_best_series: 'Best for series', ms_run_t: 'Asking for titles: %s of %s', ms_run_l: 'Testing links: %s of %s', ms_run_c: 'Reading catalogues: %s titles', ms_run_0: 'Starting…', ms_wait: 'Waiting its turn…',
+      ms_pt_time: 'Partial result: the check ran out of time', ms_pt_stop: 'Partial result: the check was stopped', ms_pt_play: 'Partial result: stopped because something started playing', ms_pt_limit: 'Partial result: the source stopped answering or asked to slow down', ms_weak: 'This device tests a smaller sample',
+      ms_fail: 'The last try to check it did not succeed (%s)', ms_up_by: 'up %s', ms_dn_by: 'down %s', ms_h_kind: 'Kind', ms_h_found: 'Found', ms_h_any: 'With a link', ms_h_works: 'Work', ms_h_broken: 'Broken', ms_h_ready: 'Ready*', ms_h_open: 'Not tested',
+      ms_n_ready: '* Ready: reported by the source or the debrid service. Not really tested, and not counted as working.', ms_n_set: 'An add-on like this does not say how many titles it has, so it is asked for the same %s fixed titles (new, popular, classic, kids, documentary, Israeli, Russian, Korean, Chinese and anime).', ms_n_own: '%s titles picked at random from the add-on\'s own catalogue were tested.',
+      ms_n_est: 'A range is an estimate (95%) from a random sample. What was not tested is not counted as working.', ms_d_lang: 'Sound language in the file name', ms_en: 'English', ms_he: 'Hebrew', ms_ru: 'Russian', ms_d_4k: 'With 4K', ms_d_links: 'Links per title (median)', ms_d_slow: 'Slow answer', ms_d_wrong: 'Files of another title', ms_d_dup: 'Already in another source', ms_d_only: 'Titles found only here',
+      ms_d_cat: 'Titles in its catalogues', ms_d_movie: 'Different films', ms_d_series: 'Different series', ms_d_episode: 'Different episodes', ms_d_fresh: 'Newest item added', ms_days: '%s days ago', ms_d_tvg: 'Channels with a guide id', ms_d_ahead: 'The guide reaches', ms_ahead: '%s days ahead', ms_least: 'at least %s',
+      ms_p_h: 'What the score is made of', ms_p_works: 'Links that work', ms_p_size: 'Quantity', ms_p_cover: 'Titles with a link', ms_p_ready: 'Ready to play', ms_p_right: 'Right title', ms_p_none: 'not known, not counted', ms_conf: 'Confidence in the score', ms_conf_high: 'high', ms_conf_mid: 'medium', ms_conf_low: 'low',
+      ms_cap_notest: 'Score limited: no link was really tested.', ms_cap_few: 'Score limited: only a few links were tested.', ms_cap_partial: 'Score limited: the check is partial.', ms_cap_some: 'Score limited: some of the tested links are broken.', ms_cap_broken: 'Score limited: most tested links are broken.', ms_cap_narrow: 'Score limited: most titles have no link.', ms_cap_none: 'No working link here.', ms_old_n: 'This check was made the previous way, which inflated the numbers. It is not shown or counted. Check again for exact data.',
+      ms_why_uncached: 'debrid: not ready yet', ms_why_cached: 'debrid: marked ready', ms_why_verified: 'debrid: confirmed by the service', ms_why_scheme: 'stream that only Kodi opens', ms_g_h: 'By kind of title', ms_g_new: 'New', ms_g_pop: 'Popular', ms_g_classic: 'Classic', ms_g_kids: 'Kids', ms_g_doc: 'Documentary', ms_g_il: 'Israeli', ms_g_ru: 'Russian', ms_g_ko: 'Korean', ms_g_zh: 'Chinese', ms_g_anime: 'Anime', ms_t_stremio: 'Stremio add-on', ms_t_m3u: 'M3U list', ms_t_xtream: 'Xtream', ms_t_xmltv: 'TV guide', ms_t_tg: 'Telegram channel', ms_t_radio: 'Radio station', ms_t_direct: 'Direct link', ms_t_dir: 'Folder', ms_t_rss: 'Feed', ms_t_json_catalog: 'JSON catalogue', ms_t_json_list: 'JSON list', ms_t_list: 'Link list', ms_e_nosample: 'The add-on needs a choice or a search, so it cannot be sampled.'},
+    ru: {ms_more: 'Ещё', ms_details: 'Подробно', ms_details_x: 'Скрыть', ms_stop: 'Стоп', ms_all: 'Проверить все', ms_all_stop: 'Остановить', ms_sort_own: 'Мой порядок', ms_sort_score: 'По оценке', ms_sort: 'Порядок',
+      ms_today: 'сегодня %s', ms_yday: 'вчера %s', ms_at: 'Проверено %s', ms_sum_h: 'Все источники вместе', ms_sum_n: 'Активных источников: %s, проверено: %s', ms_sum_old: 'Со старой проверкой: %s (здесь не учтены)', ms_sum_err: 'Не ответили на проверку: %s',
+      ms_sum_dup: 'Списки сложены вместе, с повторами между ними', ms_rep: 'Готово по данным источника, воспроизведение не проверено', ms_sum_set: 'Названия', ms_best_movie: 'Лучший для фильмов', ms_best_series: 'Лучший для сериалов', ms_run_t: 'Запрос названий: %s из %s', ms_run_l: 'Проверка ссылок: %s из %s', ms_run_c: 'Чтение каталогов: %s названий', ms_run_0: 'Начинаем…', ms_wait: 'Ждёт очереди…',
+      ms_pt_time: 'Неполный результат: время проверки вышло', ms_pt_stop: 'Неполный результат: проверка остановлена', ms_pt_play: 'Неполный результат: началось воспроизведение', ms_pt_limit: 'Неполный результат: источник перестал отвечать или просит замедлиться', ms_weak: 'На этом устройстве выборка меньше',
+      ms_fail: 'Последняя попытка проверки не удалась (%s)', ms_up_by: 'выше на %s', ms_dn_by: 'ниже на %s', ms_h_kind: 'Вид', ms_h_found: 'Найдено', ms_h_any: 'Есть ссылка', ms_h_works: 'Рабочие', ms_h_broken: 'Битые', ms_h_ready: 'Готовы*', ms_h_open: 'Нет теста',
+      ms_n_ready: '* Готовы: так сообщает источник или дебрид-сервис. На деле не проверены и рабочими не считаются.', ms_n_set: 'Такой аддон не сообщает, сколько у него названий, поэтому его спрашивают об одних и тех же %s названиях (новые, популярные, классика, детские, документальные, израильские, русские, корейские, китайские и аниме).', ms_n_own: 'Проверено случайных названий из каталога аддона: %s.',
+      ms_n_est: 'Диапазон - оценка (95%) по случайной выборке. Непроверенное рабочим не считается.', ms_d_lang: 'Язык звука в имени файла', ms_en: 'английский', ms_he: 'иврит', ms_ru: 'русский', ms_d_4k: 'С 4K', ms_d_links: 'Ссылок на название (медиана)', ms_d_slow: 'Медленный ответ', ms_d_wrong: 'Файлы другого названия', ms_d_dup: 'Уже есть в другом источнике', ms_d_only: 'Названия только здесь',
+      ms_d_cat: 'Названий в каталогах', ms_d_movie: 'Разных фильмов', ms_d_series: 'Разных сериалов', ms_d_episode: 'Разных серий', ms_d_fresh: 'Последнее добавление', ms_days: '%s дн. назад', ms_d_tvg: 'Каналы с кодом программы', ms_d_ahead: 'Программа охватывает', ms_ahead: 'ещё %s дн.', ms_least: 'не менее %s',
+      ms_p_h: 'Из чего состоит оценка', ms_p_works: 'Рабочие ссылки', ms_p_size: 'Количество', ms_p_cover: 'Названия со ссылкой', ms_p_ready: 'Готово к просмотру', ms_p_right: 'То самое название', ms_p_none: 'неизвестно, не учтено', ms_conf: 'Уверенность в оценке', ms_conf_high: 'высокая', ms_conf_mid: 'средняя', ms_conf_low: 'низкая',
+      ms_cap_notest: 'Оценка ограничена: ни одна ссылка не проверена на деле.', ms_cap_few: 'Оценка ограничена: проверено мало ссылок.', ms_cap_partial: 'Оценка ограничена: проверка неполная.', ms_cap_some: 'Оценка ограничена: часть проверенных ссылок не работает.', ms_cap_broken: 'Оценка ограничена: большинство проверенных ссылок битые.', ms_cap_narrow: 'Оценка ограничена: у большинства названий нет ссылки.', ms_cap_none: 'Рабочих ссылок нет.', ms_old_n: 'Проверка сделана прежним способом, который завышал числа. Она не показана и не учтена. Проверьте снова.',
+      ms_why_uncached: 'дебрид: ещё не готово', ms_why_cached: 'дебрид: отмечено как готовое', ms_why_verified: 'дебрид: подтверждено сервисом', ms_why_scheme: 'поток, который открывает только Kodi', ms_g_h: 'По виду названия', ms_g_new: 'Новые', ms_g_pop: 'Популярные', ms_g_classic: 'Классика', ms_g_kids: 'Детские', ms_g_doc: 'Документальные', ms_g_il: 'Израильские', ms_g_ru: 'Русские', ms_g_ko: 'Корейские', ms_g_zh: 'Китайские', ms_g_anime: 'Аниме', ms_t_stremio: 'Аддон Stremio', ms_t_m3u: 'Список M3U', ms_t_xtream: 'Xtream', ms_t_xmltv: 'Телепрограмма', ms_t_tg: 'Канал Telegram', ms_t_radio: 'Радиостанция', ms_t_direct: 'Прямая ссылка', ms_t_dir: 'Папка', ms_t_rss: 'Лента', ms_t_json_catalog: 'Каталог JSON', ms_t_json_list: 'Список JSON', ms_t_list: 'Список ссылок', ms_e_nosample: 'Аддону нужен выбор или поиск, поэтому выборку сделать нельзя.'},
+  });
+  const CSS = `
+.ms-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25em),1fr));gap:12px;align-items:start;margin-top:12px}
+.ms-card,.ms-sum{box-sizing:border-box;min-width:0;background:var(--s1);border:1px solid var(--line);border-radius:var(--r,12px);padding:14px}
+.ms-sum{margin-top:12px}.ms-sum h3{margin:0 0 4px;font-size:1.05em}.ms-sum p,.ms-card p{margin:0}
+.ms-card.off{opacity:.75}
+.ms-top{display:flex;align-items:center;gap:12px;min-height:44px}
+.ms-top h3{flex:1;min-width:0;margin:0;font-size:1.1em;line-height:1.3;overflow-wrap:anywhere;text-align:start}
+.ms-sw{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:88px;min-height:44px;padding:0;padding-inline-start:8px;border:0;background:none;color:var(--text2);font:inherit;font-size:.9em;cursor:pointer;border-radius:var(--r-s,8px)}
+.ms-sw i{position:relative;width:44px;height:26px;border-radius:13px;background:var(--s3);border:1px solid var(--line-strong);box-sizing:border-box}
+.ms-sw i::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:var(--text2)}
+.ms-sw[aria-checked="true"] i{background:var(--accent);border-color:var(--accent)}.ms-sw[aria-checked="true"] i::after{inset-inline-start:20px;background:var(--on-accent)}
+.ms-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:2px;color:var(--text2);font-size:.9em}
+.ms-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-weight:700;color:#fff;background:#555f70}
+.ms-badge b{font-size:1.05em}.ms-badge.b3{background:#176b34}.ms-badge.b2{background:#1d6a5e}.ms-badge.b1{background:#8a5800}.ms-badge.b0{background:#a12a2a}
+.ms-say{margin-top:8px!important;font-weight:600;line-height:1.4}
+.ms-rows{display:grid;grid-template-columns:minmax(0,max-content) minmax(24px,1fr) fit-content(70%);gap:7px 12px;align-items:center;margin-top:10px;font-size:.95em}
+.ms-rows>span{color:var(--text2)}.ms-rows>b{font-weight:600;font-variant-numeric:tabular-nums;text-align:start}
+.ms-bar{position:relative;height:5px;border-radius:3px;background:var(--s3);overflow:hidden}.ms-bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:3px;background:var(--accent)}.ms-bar i.lt{opacity:.4}
+.ms-foot{margin-top:10px!important;color:var(--text2);font-size:.85em}.ms-foot+.ms-foot{margin-top:2px!important}
+.ms-acts.actions{flex-wrap:nowrap;gap:8px;margin-top:12px}.ms-acts.actions>.btn{flex:1 1 auto;min-height:44px;min-width:44px;padding-left:10px;padding-right:10px;white-space:nowrap}
+.ms-det{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:.92em}.ms-det h4{margin:14px 0 4px;font-size:.95em}.ms-det p{margin:8px 0 0;line-height:1.45}
+.ms-kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;margin-top:8px}.ms-kv>span{color:var(--text2)}.ms-kv>b{font-weight:600;font-variant-numeric:tabular-nums;text-align:end;max-width:11em}
+.ms-tab{width:100%;border-collapse:collapse;margin-top:8px;font-size:.82em;font-variant-numeric:tabular-nums}.ms-tab th,.ms-tab td{padding:6px 3px;text-align:start;border-bottom:1px solid var(--line);font-weight:400;vertical-align:bottom}.ms-tab thead th{color:var(--text2)}.ms-tab td{font-weight:600}
+:root:has(.ms-list) .popmenu button{min-height:44px}
+.ms-addr{display:flex;align-items:center;gap:8px}.ms-addr small{flex:1;min-width:0;overflow-wrap:anywhere}.ms-addr .btn{flex:none;min-height:44px}`;
+  function css() { if (document.getElementById('ms-css')) return; const s = el('style'); s.id = 'ms-css'; s.textContent = CSS; document.head.append(s); }
+  const lang = () => (TN.lang ? TN.lang() : 'he');
+  const kv = (into, k, v) => { if (v === '' || v == null) return; const b = el('b', '', String(v)); b.dir = 'auto'; into.append(el('span', '', k), b); };
+  const ofText = (n, of) => S.text(lang(), 'of', S.num(n), S.num(of));
+  function when(at) {
+    const d = new Date(at), n = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), ago = Math.round((day(n) - day(d)) / 864e5);
+    return ago === 0 ? t('ms_today', hm) : ago === 1 ? t('ms_yday', hm) : d.getDate() + '.' + (d.getMonth() + 1) + (d.getFullYear() === n.getFullYear() ? '' : '.' + d.getFullYear());
   }
-  function scoreBadge(check) {
-    const b = el('span', 'badge ms-' + band(check.score), t(check.conf === 'low' ? 'ms_score_est' : 'ms_score', check.score));
-    b.style.cssText = 'position:static;display:inline-block;padding:2px 8px;border-radius:10px;font-weight:600;background:' + ({good: '#1b7f3b', mid: '#a66b00', low: '#a12a2a'})[band(check.score)] + ';color:#fff';
+  function badge(c, v) {
+    const b = el('span', 'ms-badge b' + v.level);
+    if (c && c.v === 2 && c.score != null) b.append(el('b', '', String(c.score)));
+    b.append(el('span', '', v.word));
     return b;
   }
-  const fmt = (x) => (TN.fmtNum ? TN.fmtNum(x) : String(x));
-  const pctOf = (n, of) => (of ? Math.round(100 * n / of) : 0);
-  function barText(check, k) {
-    const b = barNums(check, k), d = b.d;
-    if (!d) return t('ms_n_none', b.pct);
-    if (k === 'validShare') return t('ms_n_valid', fmt(d.n), fmt(d.of), pctOf(d.n, d.of));
-    if (k === 'quantity') return t('ms_n_qty', fmt(d.n));
-    if (k === 'quality') return t('ms_n_q', fmt(d.n), fmt(d.of), pctOf(d.n, d.of));
-    if (k === 'speed') return t('ms_n_speed', d.mbit);
-    if (k === 'fresh') return t('ms_n_fresh', fmt(d.days));
-    if (k === 'unique') return t('ms_n_unique', fmt(d.n), fmt(d.of), pctOf(d.n, d.of));
-    return b.pct + '%';
-  }
-  function breakdown(check) {
-    const box = el('div', 'ms-bars');
-    (check.why || []).forEach((p) => {
-      const r = el('div'); r.style.cssText = 'display:grid;grid-template-columns:minmax(80px,auto) minmax(60px,1fr) auto;gap:8px;align-items:center;margin:4px 0';
-      const lab = el('small', '', t('ms_p_' + p.k));
-      const bar = el('div'); bar.style.cssText = 'height:8px;border-radius:4px;background:rgba(127,127,127,.25);overflow:hidden';
-      bar.setAttribute('role', 'meter'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(Math.round(p.v * 100)));
-      const fill = el('div'); fill.style.cssText = 'height:100%;width:' + Math.round(p.v * 100) + '%;background:var(--accent,#4a8)';
-      const num = el('small', '', barText(check, p.k)); num.dir = 'auto'; num.style.cssText = 'font-variant-numeric:tabular-nums;white-space:nowrap';
-      bar.append(fill); r.append(lab, bar, num); box.append(r);
+  function bars(rows) {
+    const g = el('div', 'ms-rows');
+    rows.forEach((r) => {
+      const bar = el('div'), b = el('b', '', r.value); b.dir = 'auto';
+      if (r.pct != null) {
+        bar.className = 'ms-bar'; bar.setAttribute('aria-hidden', 'true');
+        const i = el('i', r.pct2 == null ? '' : 'lt'); i.style.width = r.pct + '%'; bar.append(i);
+        if (r.pct2 != null) { const j = el('i'); j.style.width = r.pct2 + '%'; bar.append(j); }
+      }
+      g.append(el('span', '', r.label), bar, b);
     });
-    return box;
+    return g;
   }
-  function section(title) { const s0 = el('section', 'ms-sec'); s0.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:10px'; s0.append(el('h3', '', title)); s0.firstChild.style.cssText = 'margin:0 0 6px;font-size:1em'; return s0; }
-  function kindTable(check) {
-    const c = countsOf({check});
-    const tb = el('div'); tb.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px';
-    KINDS.forEach((k) => {
-      const bk = (check.byKind || {})[k] || {};
-      if (!c[k].total && !bk.sampled) return;
-      const cell = el('div'); cell.style.cssText = 'padding:6px 8px;border-radius:8px;background:rgba(127,127,127,.12)';
-      cell.append(el('small', '', kindLabel(k)), el('br'), el('b', '', t('ms_kv', fmt(c[k].valid), fmt(c[k].total))));
-      tb.append(cell);
-    });
-    return tb;
+  // everything that is not on the card itself
+  function details(c, s, all) {
+    const d = el('div', 'ms-det'), L = lang();
+    if (s && s.url && !/^file:/i.test(s.url)) d.append(maskedAddr(s.url));
+    if (!c) return d;
+    if (S.isOld(c)) { d.append(el('p', '', t('ms_old_n'))); return d; }
+    if (c.err) { d.append(el('p', '', t('ms_e_' + c.err))); return d; }
+    const addon = c.mode === 'addon', cov = addon ? S.coverage(c.map, c.ks) : null, rows = [];
+    if (addon) Object.keys(cov.per).forEach((k) => { const p = cov.per[k]; if (p.answered) rows.push([k, p.any, p.works, p.broken, p.ready, p.open]); });
+    else { const cs = S.cellsOf(c); Object.keys(cs).forEach((k) => { const p = cs[k]; rows.push([k, p.found, p.works, p.broken, p.ready, p.open]); }); }
+    if (rows.length) {
+      const tb = el('table', 'ms-tab'), h = el('tr'), th = el('thead'), bd = el('tbody');
+      const rd = rows.some((r) => r[4]);                                    // the "ready" column only where a source reports it
+      ['kind', addon ? 'any' : 'found', 'works', 'broken', 'ready', 'open'].forEach((k) => { if (k !== 'ready' || rd) { const x = el('th', '', t('ms_h_' + k)); x.scope = 'col'; h.append(x); } });
+      rows.forEach((r) => { const tr = el('tr'); r.forEach((v, i) => { if (i === 4 && !rd) return; const x = el(i ? 'td' : 'th', '', i ? S.num(v) : S.text(L, v)); if (!i) x.scope = 'row'; tr.append(x); }); bd.append(tr); });
+      th.append(h); tb.append(th, bd); d.append(tb);
+      if (rd) d.append(el('p', 'hint', t('ms_n_ready')));
+      d.append(el('p', 'hint', addon ? t(c.ks ? 'ms_n_own' : 'ms_n_set', cov.of) : t('ms_n_est')));
+    }
+    const g = el('div', 'ms-kv'), at = (n) => (c.more ? t('ms_least', S.num(n)) : S.num(n));
+    if (addon) {
+      if (c.q && c.q.uhd) kv(g, t('ms_d_4k'), ofText(c.q.uhd, cov.any));
+      kv(g, t('ms_d_links'), c.lpt);
+      if (c.slow != null) kv(g, t('ms_d_slow'), S.text(L, 'sec', S.secs(c.slow)));
+      if (c.wrong) kv(g, t('ms_d_wrong'), ofText(c.wrong[0], c.wrong[1]));
+      kv(g, t('ms_d_only'), S.only(c, (all || []).filter((x) => x && x.on !== false && !(s && x.id === s.id)).map((x) => x.check)));
+    }
+    ['movie', 'series', 'episode'].forEach((k) => { if (c.uniq && c.uniq[k]) kv(g, t('ms_d_' + k), S.num(c.uniq[k])); });
+    if (c.dup) kv(g, t('ms_d_dup'), Math.round(100 * c.dup[0] / c.dup[1]) + '%');
+    if (c.lang) ['he', 'en', 'ru'].forEach((k) => { if (c.lang[k]) kv(g, t('ms_d_lang') + ': ' + t('ms_' + k), ofText(c.lang[k], addon ? cov.any : c.lang.of)); });
+    if (c.cat && c.mode !== 'cat') kv(g, t('ms_d_cat'), at(Object.values(c.cat).reduce((a, b) => a + b, 0)));
+    if (c.fresh != null) kv(g, t('ms_d_fresh'), t('ms_days', S.num(c.fresh)));
+    if (c.tvg) kv(g, t('ms_d_tvg'), ofText(c.tvg[0], c.tvg[1]));
+    if (c.ahead > 0) kv(g, t('ms_d_ahead'), t('ms_ahead', c.ahead));
+    if (g.childNodes.length) d.append(g);
+    if (addon && !c.ks) {
+      const x = el('div', 'ms-kv');
+      Object.keys(cov.groups).forEach((k) => { const p = cov.groups[k]; if (p.answered) kv(x, t('ms_g_' + k), ofText(p.any, p.answered)); });
+      d.append(el('h4', '', t('ms_g_h')), x);
+    }
+    const sc = S.score(c);
+    if (sc.score != null) {
+      d.append(el('h4', '', t('ms_p_h')), bars(sc.parts.map((p) => ({label: t('ms_p_' + p.k), value: p.v == null ? t('ms_p_none') : Math.round(p.v * 100) + '%', pct: p.v == null ? null : Math.round(p.v * 100)}))));
+      const x = el('div', 'ms-kv'); kv(x, t('ms_conf'), t('ms_conf_' + c.conf)); d.append(x);
+      if (c.cap) d.append(el('p', '', t('ms_cap_' + c.cap)));
+    }
+    const rk = Object.keys(c.why || {});
+    if (rk.length) {
+      const x = el('div', 'ms-kv');
+      rk.sort((a, b) => c.why[b] - c.why[a]).slice(0, 8).forEach((k) => { const w = t('ms_why_' + k); kv(x, w === 'ms_why_' + k ? k.replace('http_', 'HTTP ') : w, S.num(c.why[k])); });
+      d.append(el('h4', '', t('ms_reasons')), x);
+    }
+    return d;
+  }
+  // the top of a check: badge, plain verdict, at most four rows, one small line
+  function face(into, c, live) {
+    const v = S.view(c, lang());
+    into.append(el('p', 'ms-say', live || v.verdict));
+    if (v.rows.length) into.append(bars(v.rows));
+    if (!c) return;
+    const f = el('p', 'ms-foot', t('ms_at', when(c.at)) + (v.foot ? ' · ' + v.foot : '')); into.append(f);
+    if (c.v === 2 && c.mode === 'addon' && !c.err && !c.n && S.coverage(c.map, c.ks).ready) into.append(el('p', 'ms-foot', t('ms_rep')));
+    if (c.partial && !c.err) into.append(el('p', 'ms-foot', t('ms_pt_' + c.partial)));
+    if (c.weak && !c.err) into.append(el('p', 'ms-foot', t('ms_weak')));
+    if (c.fail) into.append(el('p', 'ms-foot', t('ms_fail', when(c.fail.at))));
   }
   function resultView(into, check, ai) {
-    into.replaceChildren();
-    if (check.err) { into.append(el('p', 'hint', t('ms_e_' + check.err) || check.err)); return; }
-    const sum = section(t('ms_sec_sum'));
-    const head = el('div'); head.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap';
-    const pl = el('b', '', t('ms_playable', fmt(check.playable != null ? check.playable : playableOf(check)))); pl.style.fontSize = '1.1em';
-    head.append(scoreBadge(check), pl);
-    sum.append(head, el('p', '', t('ms_sum_line', fmt(check.n), fmt(check.valid), fmt(check.broken), fmt(check.unknown))));
-    if (check.meta && check.meta.streamOnly) sum.append(el('small', 'hint', t('ms_stream_only', check.meta.sampleTitles, check.meta.titlesAnswered)));
-    const kt = kindTable(check); if (kt.childNodes.length) sum.append(kt);
-    into.append(sum);
-    const det = section(t('ms_sec_det'));
-    det.append(breakdown(check));
-    const rs = check.reasons || {};
-    const rk = Object.keys(rs);
-    if (rk.length) det.append(el('small', 'hint', t('ms_reasons') + ': ' + rk.map((k) => (t('ms_why_' + k) && t('ms_why_' + k) !== 'ms_why_' + k ? t('ms_why_' + k) : k) + ' ' + fmt(rs[k])).join(' · ')));
-    if (check.unknown) det.append(el('small', 'hint', ' ' + t('ms_unknown_note')));
-    if (check.partial) det.append(el('p', 'hint', t('ms_partial')));
-    if (check.score < 30 || !check.valid) det.append(el('p', 'warn', t('ms_low_warn')));
-    if (ai && ai.explain) { const p = el('p', '', ai.explain); p.dir = 'auto'; det.append(p); }
-    into.append(det);
+    css();
+    const box = el('div', 'ms-card'), m = el('div', 'ms-meta'); m.append(badge(check, S.view(check, lang())));
+    box.append(m); face(box, check); box.append(details(check, null, getList()));
+    if (check.score == null || check.score < 30) box.append(el('p', 'warn', t('ms_low_warn')));
+    if (ai && ai.explain) { const p = el('p', '', ai.explain); p.dir = 'auto'; box.append(p); }
+    into.replaceChildren(box);
   }
   // a masked address with a show / hide toggle (the real one only on tap; never logged)
   function maskedAddr(url) {
-    const w = el('div'); w.style.cssText = 'display:flex;gap:6px;align-items:center;min-width:0';
-    const sp = el('small', 'hint', maskSecrets(url)); sp.dir = 'ltr'; sp.style.cssText = 'overflow-wrap:anywhere;min-width:0';
+    const w = el('div', 'ms-addr');
+    const sp = el('small', 'hint', maskSecrets(url)); sp.dir = 'ltr';
     w.append(sp);
     if (hasSecrets(url)) {
       let shown = false;
@@ -1207,6 +1042,74 @@
     }
     return w;
   }
+  const stepText = (x) => (x.phase === 'titles' ? t('ms_run_t', x.done, x.of) : x.phase === 'links' ? t('ms_run_l', x.done, x.of) : x.phase === 'catalog' ? t('ms_run_c', S.num(x.found)) : t('ms_run_0'));
+
+  // ---- checks started from the list: they go on when the page is left, and the card shows them when it is back
+  const RUN = new Map(), OPEN = new Set();
+  let redraw = null, allCtl = null;
+  const paint = (id) => { if (redraw) redraw(id); };
+  async function checkOne(s, prio, signal) {
+    if (RUN.has(s.id)) return null;
+    const ctl = new AbortController(), off = () => ctl.abort();
+    if (signal) signal.addEventListener('abort', off);
+    const r = {ctl, text: t('ms_run_0')};
+    RUN.set(s.id, r); paint(s.id);
+    let c = null;
+    try {
+      c = await runCheck(s, ctl.signal, (x) => { r.text = stepText(x); if (r.el && r.el.isConnected) r.el.textContent = r.text; }, prio);
+      if (!(c.err && c.partial)) saveCheck(s.id, c);                         // stopped before an answer: nothing to keep
+    } catch (e) { /* the scheduler dropped it */ } finally { RUN.delete(s.id); if (signal) signal.removeEventListener('abort', off); paint(s.id); }
+    return c;
+  }
+  async function checkAll() {
+    if (allCtl) { allCtl.abort(); return; }
+    allCtl = new AbortController(); paint('');
+    try { for (const s of getList().filter((x) => x.on && x.type !== 'tg')) { if (allCtl.signal.aborted || playing()) break; await checkOne(s, 'user', allCtl.signal); } await fillDup(); } finally { allCtl = null; paint(''); }
+  }
+
+  function cardOf(s, i, n, own) {
+    const c = s.check, run = RUN.get(s.id), r = el('section', 'ms-card' + (s.on ? '' : ' off')); r.dataset.id = s.id;
+    const top = el('div', 'ms-top'), h = el('h3'); h.append(el('bdi', '', s.name));
+    const key = (b, k) => { b.dataset.k = k; return b; };
+    const sw = key(TN.button('ms-sw', '', () => { setOn(s.id, !s.on); paint(''); }), 'sw');
+    sw.replaceChildren(el('span', '', t(s.on ? 'ms_on' : 'ms_off')), el('i'));
+    sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!!s.on)); sw.setAttribute('aria-label', s.name + ': ' + t(s.on ? 'ms_on' : 'ms_off'));
+    top.append(h, sw);
+    const m = el('div', 'ms-meta'), ty = t('ms_t_' + s.type), v = S.view(c, lang());
+    if (c && c.v === 2 && !c.err) m.append(badge(c, v));
+    m.append(el('span', '', ty === 'ms_t_' + s.type ? s.type : ty));
+    const dif = c && c.was && c.score != null ? c.score - c.was.score : 0;
+    if (Math.abs(dif) >= 3) m.append(el('span', '', (dif > 0 ? '▲ ' : '▼ ') + t(dif > 0 ? 'ms_up_by' : 'ms_dn_by', Math.abs(dif))));
+    r.append(top, m);
+    if (s.type === 'tg' && !c) r.append(el('p', 'ms-say', t('ms_e_tg_line')));
+    else face(r, c, run && run.text);
+    if (run) { run.el = r.querySelector('.ms-say'); run.el.setAttribute('role', 'status'); }
+    const acts = el('div', 'actions ms-acts'), isOpen = OPEN.has(s.id);
+    const det = key(btn(t(isOpen ? 'ms_details_x' : 'ms_details'), () => { if (OPEN.has(s.id)) OPEN.delete(s.id); else OPEN.add(s.id); paint(s.id); }, true), 'det'); det.setAttribute('aria-expanded', String(isOpen));
+    acts.append(det);
+    if (s.type !== 'tg') acts.append(key(run ? btn(t('ms_stop'), () => run.ctl.abort(), true) : btn(t('ms_recheck'), () => checkOne(s, 'user'), true), 'chk'));
+    const more = key(btn(t('ms_more'), () => TN.menu(more, [{label: t('ms_edit'), onClick: () => openAdd(s)},
+      own && i > 0 && {label: t('ms_up'), onClick: () => { putList(move(getList(), s.id, -1)); paint(''); }},
+      own && i < n - 1 && {label: t('ms_down'), onClick: () => { putList(move(getList(), s.id, 1)); paint(''); }},
+      {label: t('ms_del'), danger: true, onClick: async () => { if (await TN.confirm({title: t('ms_del'), text: t('ms_del_q', s.name), danger: true})) { deleteEntry(s.id); paint(''); } }}]), true), 'more');
+    more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-label', t('ms_more') + ': ' + s.name);
+    acts.append(more); r.append(acts);
+    if (isOpen) r.append(details(c, s, getList()));
+    return r;
+  }
+  function summaryOf(list) {
+    const o = S.overall(list), p = el('section', 'ms-sum'), L = lang(), rows = [];
+    p.append(el('h3', '', t('ms_sum_h')), el('p', '', t('ms_sum_n', o.on, o.checked)));
+    if (o.of) rows.push({label: t('ms_sum_set'), value: ofText(o.union, o.of), pct: Math.round(100 * o.union / o.of)});
+    KINDS.forEach((k) => { const x = o.lists[k]; if (x && rows.length < 4) rows.push({label: S.text(L, k), value: !x.lo && x.hi === x.found ? S.text(L, 'nt', S.num(x.found)) : S.text(L, 'of', x.lo === x.hi ? S.num(x.lo) : S.num(x.lo) + '-' + S.num(x.hi), x.more ? t('ms_least', S.num(x.found)) : S.num(x.found)), pct: !x.lo && x.hi === x.found ? null : Math.round(50 * (x.lo + x.hi) / x.found)}); });
+    if (rows.length) p.append(bars(rows));
+    if (list.filter((s) => s.on && s.check && s.check.v === 2 && s.check.mode === 'list').length > 1) p.append(el('p', 'ms-foot', t('ms_sum_dup')));
+    ['movie', 'series'].forEach((k) => { if (o.best[k] && o.checked > 1) { const x = el('p', 'ms-foot', t('ms_best_' + k) + ': '), b = el('bdi', '', o.best[k].name); x.append(b); p.append(x); } });
+    if (o.old) p.append(el('p', 'ms-foot', t('ms_sum_old', o.old)));
+    if (o.failed) p.append(el('p', 'ms-foot', t('ms_sum_err', o.failed)));
+    return p;
+  }
+
 
   // ---- the add / edit window
   function openAdd(edit) {
@@ -1297,6 +1200,7 @@
       if (d.type !== was) { typeSel.value = d.type; contSel.value = d.content || defaultContent(d.type); tokenFields(d.type); }
     }
     async function doCheck() {
+      await ready();
       const d = current();
       if (!d.url && !d.text) return;
       // pasted content / file: becomes rows; an unknown address is fetched + sniffed first
@@ -1312,10 +1216,10 @@
       ctl = new AbortController();
       const src = Object.assign(makeEntry(d, {name: nameIn.value, content: contSel.value}), {_token: tokenOf(d)});
       if (d.rows) src.rows = d.rows;
-      const live = el('p', 'hint', t('ms_checking', 0, '…')); live.style.fontVariantNumeric = 'tabular-nums';
+      const live = el('p', 'hint', t('ms_run_0')); live.style.fontVariantNumeric = 'tabular-nums';
       res.replaceChildren(live);
       check = await runCheck(src, ctl.signal, (s) => {
-        live.textContent = s.phase === 'gather' ? t('ms_gathering', s.done, s.of, fmt(s.found)) : t('ms_live', fmt(s.done + Math.max(0, (s.n || 0) - s.of)), fmt(s.n || s.of), fmt(s.valid), fmt(s.broken), fmt(s.unknown));
+        live.textContent = stepText(s);
       });
       ai = await aiReview(src, check, check._index ? check._index.map((x) => ({name: x.n})) : [], {lang: TN.lang ? TN.lang() : 'he'});
       if (check.title && det) det.title = check.title;
@@ -1338,7 +1242,7 @@
       if (edit && !d.rows && (!edit.url || /^file:/i.test(edit.url)) && normUrl(d.url || '') === normUrl(edit.url || '')) { d.rows = edit.rows; d.url = edit.url; }
       const e = makeEntry(d, {id: edit && edit.id, local: !!(edit && edit.local && d.rows === edit.rows), name: nameIn.value, content: contSel.value, check: check ? Object.assign({}, check) : edit && edit.check, ai: ai ? {label: ai.name, explain: ai.explain, cats: ai.cats} : edit && edit.ai, prio: edit ? edit.prio : list.length});
       if (d.whole) { const I = await TN.provider('iptv').catch(() => null); if (I && I.keepBig) await I.keepBig(e.name, d.whole.map((c) => ({name: c.name, url: c.url, logo: c.attrs['tvg-logo'] || '', group: c.group, attrs: c.attrs, opts: c.opts}))); }
-      saveEntry(e, edit, {index: check && check._index, token: tokenOf(d)});
+      saveEntry(e, edit, {index: check && check._index, keys: check && check._keys, token: tokenOf(d)});
       if (TN.closeModal) TN.closeModal();
       if (TN.toast) TN.toast(t('ms_added'), {kind: 'ok'});
       TN.route(true);
@@ -1355,52 +1259,37 @@
 
   // ---- the list (settings panel and #/mysources share it)
   async function renderList(into) {
-    const list = ensureMigrated();
-    into.append(el('p', 'hint', t('ms_intro')));
-    into.append(btn(t('ms_add'), () => openAdd(null)));
-    if (!list.length) into.append(el('p', 'hint', t('ms_none')));
-    list.forEach((s, i) => {
-      const r = el('div', 'hrow'); r.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line,rgba(127,127,127,.25))';
-      const tx = el('div'); tx.style.cssText = 'flex:1;min-width:180px';
-      const b = el('b', '', s.name); b.dir = 'auto'; tx.append(b, el('small', 'hint', ' · ' + s.type + ' · ' + contentLabel(s.content)));
-      if (s.url && !/^file:/i.test(s.url)) tx.append(maskedAddr(s.url));
-      if (s.check) {
-        tx.append(el('br'), scoreBadge(s.check), el('span', '', ' ' + t('ms_playable', fmt(s.check.playable != null ? s.check.playable : playableOf(s.check))) + ' · ' + t('ms_valid_of', s.check.valid, s.check.n)));
-        const cl = countsLine(countsOf(s)); if (cl) { const c = el('small', '', cl); c.style.display = 'block'; tx.append(c); }
-        const lc = el('small', 'hint', t('ms_last', TN.fmtDate ? TN.fmtDate(s.check.at) : new Date(s.check.at).toLocaleDateString())); lc.style.display = 'block'; tx.append(lc);
-      } else tx.append(el('small', 'hint', ' · ' + t('ms_not_checked')));
-      r.append(tx);
-      const sw = btn(t(s.on ? 'ms_on' : 'ms_off'), () => { setOn(s.id, !s.on); TN.route(true); }, !s.on);
-      sw.setAttribute('aria-pressed', String(s.on));
-      r.append(sw,
-        btn(t('ms_edit'), () => openAdd(s), true),
-        btn(t('ms_recheck'), async (ev) => {
-          const b2 = ev && ev.currentTarget; if (b2) b2.disabled = true;
-          const c = await runCheck(s, null, null);
-          if (c._index) idxPut(s.id, c._index);
-          putList(getList().map((x) => (x.id === s.id ? Object.assign({}, x, {check: c}) : x)));
-          TN.route(true);
-        }, true),
-        i > 0 ? btn('▲', () => { putList(move(getList(), s.id, -1)); TN.route(true); }, true) : null,
-        i < list.length - 1 ? btn('▼', () => { putList(move(getList(), s.id, 1)); TN.route(true); }, true) : null,
-        btn(t('ms_del'), async () => {
-          if (!(await TN.confirm({title: t('ms_del'), text: t('ms_del_q', s.name), danger: true}))) return;
-          deleteEntry(s.id);
-          TN.route(true);
-        }, true));
-      [...r.childNodes].forEach((x) => { if (x.nodeType === 3) x.remove(); });   // append(null) adds a "null" text node (first / last row)
-      [...r.querySelectorAll('button')].forEach((x) => { if (x.textContent === '▲') x.setAttribute('aria-label', t('ms_up')); if (x.textContent === '▼') x.setAttribute('aria-label', t('ms_down')); });
-      into.append(r);
-    });
-    // footer: totals per type + grand total (only enabled, checked sources)
-    const tot = totals(list);
-    const f = el('div', 'panel'); f.style.cssText = 'margin-top:12px;padding:10px 14px';
-    f.append(el('h3', '', t('ms_totals')));
-    KINDS.forEach((k) => f.append(el('div', '', kindLabel(k) + ': ' + t('ms_valid_of', tot.per[k].valid, tot.per[k].total))));
-    const g = el('b', '', t('ms_grand') + ': ' + t('ms_valid_of', tot.all.valid, tot.all.total)); g.style.display = 'block';
-    f.append(g);
-    if (tot.unchecked) f.append(el('small', 'hint', t('ms_not_checked') + ': ' + tot.unchecked));
-    into.append(f);
+    await ready(); css();
+    const head = el('div'), box = el('div', 'ms-list');
+    into.append(el('p', 'hint', t('ms_intro')), head, box);
+    const draw = (id) => {
+      if (!into.isConnected) return;
+      const a = document.activeElement, in0 = a && a.closest && a.closest('.ms-card'), was = in0 && box.contains(in0) ? [in0.dataset.id, a.dataset.k] : head.contains(a) ? ['', a.dataset.k] : null;
+      const list = getList(), own = TN.get('ms_sort', 'own') !== 'score', val = (s) => (s.check && s.check.v === 2 && s.check.score != null ? s.check.score : -1);
+      const shown = own ? list : list.slice().sort((x, y) => (y.on - x.on) || val(y) - val(x));
+      const old = id && [...box.children].find((x) => x.dataset.id === id), i = shown.findIndex((x) => x.id === id);
+      if (old && i >= 0) old.replaceWith(cardOf(shown[i], list.findIndex((x) => x.id === id), list.length, own));
+      else box.replaceChildren(...shown.map((s) => cardOf(s, list.indexOf(s), list.length, own)));
+      const acts = el('div', 'actions ms-acts'), add = btn(t('ms_add'), () => openAdd(null)); add.dataset.k = 'add';
+      const all = btn(t(allCtl ? 'ms_all_stop' : 'ms_all'), () => checkAll(), true); all.dataset.k = 'all';
+      acts.append(add);
+      if (list.length) acts.append(all);
+      head.replaceChildren(acts);
+      if (!list.length) head.append(el('p', 'hint', t('ms_none')));
+      else head.append(summaryOf(list));
+      if (list.length > 1) {
+        const seg = el('div', 'actions ms-acts'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', t('ms_sort'));
+        ['own', 'score'].forEach((k) => { const on = own === (k === 'own'), b = btn(t('ms_sort_' + k), () => { TN.put('ms_sort', k); draw(''); }, !on); b.dataset.k = 'so' + k; b.setAttribute('aria-pressed', String(on)); seg.append(b); });
+        head.append(seg);
+      }
+      if (was && was[1] && (document.activeElement === document.body || !document.activeElement)) {
+        const w = was[0] ? [...box.children].find((x) => x.dataset.id === was[0]) : head, b = w && w.querySelector('[data-k="' + was[1] + '"]');
+        if (b) b.focus({preventScroll: true});
+      }
+    };
+    ensureMigrated();
+    redraw = draw;
+    draw('');
     // built-in providers, read-only switches (the one picture)
     // (own switches on TN.providerOn / TN.setProviderOn - no dependency on srcedit.js, which may be retired)
     if (TN.providerOn && TN.setProviderOn) {
@@ -1411,7 +1300,7 @@
           const r = el('div', 'hrow'); r.style.cssText = 'display:flex;gap:8px;align-items:center';
           const b = btn(t(on ? 'ms_on' : 'ms_off'), () => { TN.setProviderOn(n, !on); TN.route(true); }, !on);
           b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', l + ': ' + t(on ? 'ms_on' : 'ms_off'));
-          r.append(el('span', '', l), b); p.append(r);
+          const nm = el('span', '', l); nm.style.flex = '1'; r.append(nm, b); p.append(r);
         });
       into.append(p);
     }
@@ -1419,16 +1308,19 @@
   async function settingsPanel(group) { const box = el('div'); group.append(box); await renderList(box); }
   TN.registerPage('mysources', async () => { TN.page('mysources', t('ms_title')); await renderList(TN.view()); });
 
-  // ---- background re-check: idle, visible, never while playing, one source per 10 min, older than 7 days
+  // ---- quiet re-check: idle, visible, on line, never while playing, one source per 10 minutes, older than 7 days
   let lastBg = 0;
-  function bgTick() {
+  async function bgTick() {
     try {
-      if (document.hidden || Date.now() - lastBg < 600000) return;
-      if (document.querySelector('.player video:not([paused]), .pl-host')) return;
-      const due = getList().filter((s) => s.on && s.type !== 'tg' && (!s.check || Date.now() - s.check.at > 7 * 864e5))[0];
-      if (!due) return;
+      if (document.hidden || Date.now() - lastBg < 600000 || (root.navigator && navigator.onLine === false) || playing() || RUN.size || allCtl) return;
+      const list = getList();
+      if (!list.some((s) => s.on && s.type !== 'tg' && (!s.check || s.check.v !== 2 || Date.now() - s.check.at > 7 * 864e5))) return;
+      await ready();
+      const s = X.due(getList(), Date.now(), 7);
+      if (!s) return;
       lastBg = Date.now();
-      runCheck(due, null, null, 'bg').then((c) => { if (c._index) idxPut(due.id, c._index); putList(getList().map((x) => (x.id === due.id ? Object.assign({}, x, {check: c}) : x))); }).catch(() => {});
+      const c = await runCheck(s, null, null, 'bg');
+      if (!(c.partial === 'play' && (c.err || c.score == null))) { saveCheck(s.id, c); if (redraw) redraw(s.id); }
     } catch (e) { /* background only */ }
   }
   // 7.0.3 integration: the shared timer (TN.every pauses while playing / hidden); the old interval only without it
@@ -1529,8 +1421,7 @@
         try {
           const c = await runCheck(s, null, null);
           if (!c || !Array.isArray(c.bad)) continue;
-          if (c._index) idxPut(s.id, c._index);
-          putList(getList().map((x) => (x.id === s.id ? Object.assign({}, x, {check: c}) : x)));
+          saveCheck(s.id, c);
           n++;
         } catch (e) { /* stays as it was; not retried this session */ }
       }
