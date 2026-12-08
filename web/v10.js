@@ -18,7 +18,7 @@
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['srcedit', 'library']],
+    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library']],
     system: [['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
@@ -27,27 +27,27 @@
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
   const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
-  const VIA = {status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', mysources: 'settings', gdrive: 'backup', aio: 'services',
+  const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', aio: 'services',
                tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   const T = {
     he: {live_short: 'חי', favs: 'הרשימה שלי', favs_s: 'המועדפים שלך', browse: 'קטלוג פתוח', browse_s: 'כל הכותרים, גם בלי מפתח', devcheck: 'בדיקת מכשיר',
          devcheck_s: 'בדיקה עצמית מהירה', faults: 'יומן תקלות', faults_s: 'נשמר רק במכשיר הזה', stats: 'נתוני מערכת', stats_s: 'מספרים וקרדיטים',
-         searchhist_s: 'מה שחיפשתם', deck: 'ממשיכים מאיפה שעצרת', more_cont: 'עוד בהמשך צפייה', tab_live: 'ערוצים', tab_radio: 'רדיו', tabs: 'שידור חי',
+         users: 'משתמשים', mysources: 'מקורות שלי', mysources_s: 'המקורות שהוספתם', searchhist_s: 'מה שחיפשתם', deck: 'ממשיכים מאיפה שעצרת', more_cont: 'עוד בהמשך צפייה', tab_live: 'ערוצים', tab_radio: 'רדיו', tabs: 'שידור חי',
          time: 'כמה זמן יש לך?', t30: 'עד חצי שעה', t90: 'שעה וחצי', teve: 'ערב שלם', tkids: 'עם הילדים', tsup: 'הפתע אותי',
          s_t30: 'עד חצי שעה: מה שנשאר לסיים, או פרק מסדרה', s_t90: 'שעה וחצי: סרט אחד', s_teve: 'ערב שלם: המדורגים ביותר', s_tkids: 'עם הילדים', s_tsup: 'הפתעה',
          time_none: 'אין כרגע מה להציע כאן. אחרי שתצפו במשהו או תחברו מפתח TMDb יופיעו כאן הצעות.', zoom_reset: 'איפוס',
          set_ui: 'הממשק החדש (V10, בבדיקה)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
     en: {live_short: 'Live', favs: 'My list', favs_s: 'Your favourites', browse: 'Open catalogue', browse_s: 'Every title, even without a key', devcheck: 'Device check',
          devcheck_s: 'A quick self-test', faults: 'Fault log', faults_s: 'Kept on this device only', stats: 'System stats', stats_s: 'Numbers and credits',
-         searchhist_s: 'What you searched', deck: 'Pick up where you stopped', more_cont: 'More to continue', tab_live: 'Channels', tab_radio: 'Radio', tabs: 'Live',
+         users: 'Users', mysources: 'My sources', mysources_s: 'The sources you added', searchhist_s: 'What you searched', deck: 'Pick up where you stopped', more_cont: 'More to continue', tab_live: 'Channels', tab_radio: 'Radio', tabs: 'Live',
          time: 'How much time do you have?', t30: 'Under half an hour', t90: 'An hour and a half', teve: 'The whole evening', tkids: 'With the kids', tsup: 'Surprise me',
          s_t30: 'Under half an hour: what is left to finish, or one episode', s_t90: 'An hour and a half: one film', s_teve: 'The whole evening: the best rated', s_tkids: 'With the kids', s_tsup: 'A surprise',
          time_none: 'Nothing to suggest here yet. Watch something or add a TMDb key and suggestions appear here.', zoom_reset: 'Reset',
          set_ui: 'The new interface (V10, in testing)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
     ru: {live_short: 'Эфир', favs: 'Мой список', favs_s: 'Ваше избранное', browse: 'Открытый каталог', browse_s: 'Все названия, даже без ключа', devcheck: 'Проверка устройства',
          devcheck_s: 'Быстрая самопроверка', faults: 'Журнал сбоев', faults_s: 'Хранится только на этом устройстве', stats: 'Статистика системы', stats_s: 'Цифры и авторы',
-         searchhist_s: 'Что вы искали', deck: 'Продолжить с того же места', more_cont: 'Ещё к продолжению', tab_live: 'Каналы', tab_radio: 'Радио', tabs: 'Эфир',
+         users: 'Профили', mysources: 'Мои источники', mysources_s: 'Добавленные вами', searchhist_s: 'Что вы искали', deck: 'Продолжить с того же места', more_cont: 'Ещё к продолжению', tab_live: 'Каналы', tab_radio: 'Радио', tabs: 'Эфир',
          time: 'Сколько у вас времени?', t30: 'До получаса', t90: 'Полтора часа', teve: 'Весь вечер', tkids: 'С детьми', tsup: 'Удивите меня',
          s_t30: 'До получаса: досмотреть начатое или одна серия', s_t90: 'Полтора часа: один фильм', s_teve: 'Весь вечер: с лучшим рейтингом', s_tkids: 'С детьми', s_tsup: 'Сюрприз',
          time_none: 'Пока нечего предложить. Посмотрите что-нибудь или добавьте ключ TMDb - и здесь появятся подсказки.', zoom_reset: 'Сброс',
@@ -319,6 +319,7 @@
     for (const g of GROUPS) {
       const h = el('h2', 'menuh', K.N('grp_' + g)), box = el('div', 'menu vmore');
       MORE[g].forEach((m) => box.append(tile(m[0], m[1], K)));
+      if (g === GROUPS[0]) box.firstChild.setAttribute('data-autofocus', '');      // not the zoom buttons above: a second OK would shrink the interface
       K.view.append(h, box);
       if (g === 'system') {
         // "update everything" was the last tile of Home's menu in 9.4.9; Sleep watch + Transfer keep their own row
@@ -468,7 +469,9 @@
       '<span class="vl-a">' + J([P.audio, P.lang, P.hesub]) + '</span>' +
       '<span class="vl-f">' + J([P.name, P.rec, P.seeds, P.dup, P.smooth, P.slow, P.engine, P.app, P.why]) + '</span>';
   }
-  function ladder(box) {
+  // o = {rows() -> every row of the list, also the ones behind "show more", redraw() -> the list is drawn again}. Returns
+  // {on() -> a filter is chosen, name(), keep(row)}: sources.js draws only the rows of the filter, before it cuts the groups
+  function ladder(box, o) {
     const list = box && box.querySelector('#src_list');
     if (!list || box.querySelector('.vlchips')) return;
     const L = (k) => text(lang(), k);
@@ -477,17 +480,18 @@
     bar.setAttribute('aria-label', L('lf'));
     bar.hidden = true; none.hidden = true;
     let cur = 'all', raf = 0, mo = null;
+    const keep = (r) => cur === 'all' || !!rowFacts(r)[cur];
     const chips = {};
     const apply = () => {
       raf = 0;
       if (!bar.isConnected) { if (mo) mo.disconnect(); return; }
       const rows = Array.prototype.slice.call(list.querySelectorAll('.src_row'));
-      const n = ladderCount(rows.map((x) => x._r));
+      const n = ladderCount(o && o.rows ? o.rows() : rows.map((x) => x._r));
       const a = document.activeElement;
       let lost = false;
       rows.forEach((x) => {
-        const keep = cur === 'all' || rowFacts(x._r)[cur];
-        if (x.hidden !== !keep) { x.hidden = !keep; if (!keep && x === a) lost = true; }
+        const k = keep(x._r);
+        if (x.hidden !== !k) { x.hidden = !k; if (!k && x === a) lost = true; }
       });
       LAD_F.forEach((f) => {
         const b = chips[f], s = L('lf_' + f) + ' ' + n[f];
@@ -505,7 +509,7 @@
       b.type = 'button';
       b.setAttribute('data-k', 'vf:' + f);
       b.setAttribute('aria-pressed', 'false');
-      b.onclick = () => { cur = cur === f ? 'all' : f; apply(); };
+      b.onclick = () => { cur = cur === f ? 'all' : f; if (o && o.redraw) o.redraw(); apply(); };
       chips[f] = b;
       bar.append(b);
     });
@@ -513,6 +517,7 @@
     list.parentNode.insertBefore(none, list);
     if ('MutationObserver' in window) { mo = new MutationObserver(later); mo.observe(list, {childList: true, subtree: true}); }
     apply();
+    return {on: () => cur !== 'all', name: () => cur, keep};
   }
   // resolves after the next frame was painted (at most 80 ms later: a hidden tab has no frames) - a press that is about
   // to wait for the network lets its stage label appear first
@@ -522,15 +527,18 @@
     if (window.requestAnimationFrame) window.requestAnimationFrame(() => setTimeout(f, 0));
     setTimeout(f, 80);
   });
-  let staged = [], stageT = 0, stageMo = null;
+  let staged = [], stageT = 0, stageMo = null, stageOf = null;
   function stageClear() {
     staged.forEach((x) => x.removeAttribute('data-vstage'));
-    staged = [];
+    staged = []; stageOf = null;
     clearTimeout(stageT);
     if (stageMo) { stageMo.disconnect(); stageMo = null; }
   }
-  function stage(row, kind) {
+  // the press of `owner` (the row object) ended: without a player on the screen nothing runs, so nothing says it does
+  function stageEnd(owner) { if (stageOf && stageOf === owner && !document.querySelector('.pl-root')) stageClear(); }
+  function stage(row, kind, owner) {
     stageClear();
+    stageOf = owner || null;
     const L = (k) => text(lang(), k), a = document.activeElement;
     staged = [row];
     // the pressed control is the row itself, or a button of the sheet that started it ("play the best one")
@@ -549,7 +557,7 @@
   }
 
   const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
-               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, painted,
+               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, stageEnd, painted,
                MARKS, markHtml, stripPick, stripRow, titleMark, source};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNV10 = api;

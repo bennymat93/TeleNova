@@ -40,6 +40,7 @@ ap.add_argument('--journal', default='')        # V10 P2: off | on forces the li
 ap.add_argument('--preresolve', default='')     # V10 P5: off | on forces the linkspec flag `preresolve`
 ap.add_argument('--rdcore', default='')         # V10 P3: off | on forces the linkspec flag `rdcore`
 ap.add_argument('--match', default='')          # V10 P1: off | on forces the linkspec flag `match`
+ap.add_argument('--p2p', default='')            # V10 P8: on = the linkspec flag `p2p`
 ap.add_argument('--only', default='')           # id prefixes, comma separated
 A = ap.parse_args()
 ALT = A.alt or A.mock
@@ -53,6 +54,7 @@ MATCH = {'off': 'false', 'on': 'true'}.get(A.match, '')
 JOURNAL = {'off': 'false', 'on': 'true'}.get(A.journal, '')
 PREP = {'off': 'false', 'on': 'true'}.get(A.preresolve, '')
 RDCORE = {'off': 'false', 'on': 'true'}.get(A.rdcore, '')
+torrent.V10 = True if A.p2p == 'on' else None
 torrent.MATCH_FLAG = {'off': False, 'on': True}.get(A.match)
 MB = 1048576
 TOKEN = 'BENCH' + '0' * 27                      # not a real token: the mock accepts any
@@ -113,7 +115,7 @@ def ts_run(row, want=None):
     def run(c):
         eng = torengine.TorrServer(A.mock + '/ts')
         r = dict(row, torrent=dict(row['torrent']))
-        v = eng.check(r, want)
+        v = eng.check(r, want, **({'deadline': torrent.META_V10_S} if torrent.v10() else {}))
         tnperfrec.note('src', 'torrent')
         if (v or {}).get('state') != 'verified':
             raise RuntimeError('p2p_' + str((v or {}).get('why') or 'unknown'))

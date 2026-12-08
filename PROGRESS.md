@@ -545,6 +545,32 @@ Workflow bn-forms-debrid: `web-archscan` (from gh-pages, publish at once; the ow
 sends the anonymous report, because this PC has no Telegram login), v10-forms(-fix), v10-torbox(-fix). Forms found in the
 report that v10-forms lacks are added after it. Kodi compat: verifier items fixed on v10-kodicompat-fix, then merge.
 
+### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished
+Only wf_41574aff-350 (V10 main track, shared folder) goes on. Start nothing else, also on the hourly automatic message,
+while that session is busy or its work is not finished (ListAgents; when unsure, stay slow). Then continue one or two at a
+time: rel-9.5.0 (agent a4b616c9f84255485) and v10-kodicompat-fix (agent a07773c4f4e8828d4) first, then archive scan, POOL, the rest.
+23:30: the main track is finished (P8-P10, U4, review fixes, 0ac150e8). Still slow, ONE agent only.
+23:50: 9.5.0 RELEASED and verified on the site (c1ac8114); v10-iptv-fix merged into v10. v10-kodicompat-fix merged (not released: goes out with the next add-on release). Web 9.5.1 LIVE: archive scan (#/archscan), the owner sends its report. V10 POOL checked, fixed and merged (38390125). Web 9.6.0 LIVE (coverage + pool, branch web-pool; owner check with one channel + one bot open). Now: one agent finishes v10-srcstat in wf_c53c4780-2c6-1; Kodi side goes out with the next add-on release.
+Before flags go on: rank_v10 replaces "grouped by source, Telegram first" (owner decision); rdcore cold press about 610-690 ms.
+Paused workflows (resumeFromRunId; scripts in the session's workflows/scripts): wf_27faf00e-1d6 POOL, wf_d8967fc5-ea1 SYNC,
+wf_ea9ebf00-c01 SRCCHECK (Dailymotion part done on v10-dm), wf_c53c4780-2c6 SRCSTAT, wf_269d99ff-8a4 DRIVES (map done),
+wf_85b85ed4-add FORMS / TORBOX / archive scan. A resumed agent gets a new worktree: first look at the old ones for
+unfinished files, continue from them, delete nothing:
+  - agent-a07773c4f4e8828d4: v10-kodicompat-fix, 25 uncommitted files
+  - agent-a4b616c9f84255485: rel-9.5.0, 15 uncommitted files
+  - wf_06262e95-13f-1: worktree-wf_06262e95-13f-1, 1 uncommitted files
+  - wf_269d99ff-8a4-2: v10-drives, 16 uncommitted files
+  - wf_27faf00e-1d6-1: v10-pool, 16 uncommitted files
+  - wf_85b85ed4-add-1: web-archscan, 11 uncommitted files
+  - wf_85b85ed4-add-2: v10-forms, 1 uncommitted files
+  - wf_85b85ed4-add-3: v10-torbox, 20 uncommitted files
+  - wf_c53c4780-2c6-1: v10-srcstat, 19 uncommitted files
+  - wf_d8967fc5-ea1-2: v10-sync, 9 uncommitted files
+  - wf_dbf9afa4-334-1: worktree-wf_dbf9afa4-334-1, 1 uncommitted files
+  - wf_dbf9afa4-334-2: worktree-wf_dbf9afa4-334-2, 1 uncommitted files
+  - wf_ea9ebf00-c01-3: worktree-wf_ea9ebf00-c01-3, 8016 uncommitted files
+V10 INPUT audit done: `docs/v10/phase3/INPUT-AUDIT.json`, gates `src/qa/v10/gate_*`; the fixes wait (release gate).
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
@@ -630,3 +656,70 @@ next direct 4898 / 10590 -> 3905 / 4486, next RD 6172 / 12490 -> 4039 / 4517. Ad
 RD requests of a good press with an RD row next: 7 -> 14 (the plan's limit is 10: MISSED). Left in the account by a loser: 0.
 Before the flag is turned on: repeat on an idle PC, and decide on the request cost.
 Not verified: real Real-Debrid, inside Kodi (does play() replace a link Kodi is still opening), a TV.
+
+## V10 U4 - player chrome, source strip in the player, readiness marks (2026-12-08) - DONE, flag `ui_v10`
+Code in a9b18316; touch, 960x540 and test fixes in the commit of this entry.
+- Flat player chrome. The links button (TV: Up with the controls hidden) opens the strip: what plays now, up to 3 other links
+  (known to start first), "all links". The film plays on while a choice is checked; a dead choice stays in its row as
+  "not available"; a good one goes on from the same position, and the link that worked is next in line.
+- Marks (shape + word, he / en / ru) only from `S.ready` / `S.readyTitle`: strip, ladder, Home resume, title page. No verdict
+  or a verdict past `until` = no mark. Flag off: no strip, no mark, the links button leaves for the list as before.
+- From the input audit, V10 only: a tap on the bare picture now shows the controls and presses nothing; touch sizes 44 px;
+  TV shell up to 1100 px wide (TV apps: 960x540): play group in its own row, the gear no longer covers "back 10 s".
+  The other player findings of the audit (AI menu by remote, key fields, Space after mute) are still open.
+Gate `src/qa/v10/u4_gates.mjs` (real app, headless Edge / Chrome, local clip, no network): 157 checks OK, 1920 / 960 / 1366 /
+360 x he / en / ru + flag off; with the touch fix switched off the tap check fails, as it should.
+Tests in the shared folder (with the unfinished P8+P9 edits): full web run 2 problems = undef_web `vo` (known false alarm) and
+t_cross701 (looked for the old text of the switchLink guard; updated, passes alone). t_v10 500 checks again after the last CSS.
+Known: at 960x540 the strip covers most of the picture. Not run: G-b, G-c, G-d, G-g, link bench, real TV / phone, real Real-Debrid,
+a switch to a Telegram row. The old interface keeps the tap and gear faults.
+
+## V10 P8+P9: torrent fixes, search cache, next episode ahead, early subtitles (08/12, branch v10, not pushed)
+New flags, all false: `p2p`, `findcache`, `nextready`, `subsearly` (per device: link_v10_<name>).
+D2 not answered: WebTorrent rows stay, are never checked and never "verified" (no flag); the Kodi engine order is unchanged.
+p2p: swarm of a verified row kept (web until the list closes, at most 5 min; Kodi TorrServer 2 min, not Torrest); metadata
+8 s; an unchecked row is checked at the press; no piece in 15 s = the next link; Kodi checks 3 swarms side by side and the
+list waits 2 s for them. Without a flag: engine limits are sent only when they differ (a web 'set' wiped TorrServer's others).
+findcache: a finished search kept 30 min in the page (5 min if a source failed), with "search again". nextready: web - the next
+episode searched and its link prepared, the press plays it; Kodi - searched 5 min before the end. subsearly: subtitle search
+at the press.
+Numbers (simulated, N=5, busy PC, median / worst, off -> on). Checked row, press -> frame 2778 / 3046 -> 1963 / 1986 (target
+1950 / 2100: median missed by 13 ms, worst met). 0 seeds pressed unchecked: 12 s timeout -> 805. Dead 10018 -> 8015 (Kodi
+10049 -> 8042). SLOWER: unchecked healthy press 2034 / 3014 -> 3467 / 3988 (the check comes first; the mock's "off" row does
+not count joining the swarm). Next episode press -> frame (`p9_page.js`, N=3) 1292 / 2014 -> 342 / 380, 0 searches at the
+press; the pre-resolved target 140 / 200 is MISSED.
+Not verified: real swarms, TorrServer / Torrest, real Real-Debrid, inside Kodi, a TV or phone.
+
+## V10 P10: one merged, ranked link list (08/12, branch v10, not pushed)
+Flag `rank_v10` = FALSE (device key / Kodi setting `link_v10_rank_v10`). Off = the old order and groups.
+On: every source in one list ordered by linkcore.rank (web sources.js rankRows, Kodi rankv10.py), the best 8 and "show more";
+each row says why it stands there (he / en / ru, linkspec rank.text) in place of the % number. The same release is folded
+after the ranking on the web. Web: a better link that arrives later moves up until the viewer touches the list, then frozen.
+OWNER: this replaces the 6.7.6 rule "grouped by source, Telegram first". Decide before the flag is turned on.
+ADDED TO THE PLAN'S WEIGHTS: Telegram file not tested 380, index says cached 300, live torrent 200, outside page / Dailymotion
+-400; doubtful match -2000, too slow -300, failing source -200; sound en / he / ru +150, only another language -150 (owner
+request 08/12). A slow, unplayable or doubtful row is never "playable now". Other weights as planned (unmeasured).
+Device profile: web canPlayType + 4K smoothness from mediaCapabilities; Kodi a static table (AV1 in software on Android /
+Linux). NOT built: learning from failed plays per device, link memory and source health on Kodi, the nova hub's own list.
+Gate: rank vectors identical in JS and Python (met). Mixed list in the real app (`p10_page.js`, simulated, N=5; an index says
+cached but Real-Debrid must download, a good direct link comes 600 ms later, first row pressed): off = the RD row is first,
+0/5 frames in 12 s; on = the direct link is first, 5/5, 178 / 361 ms. One earlier run of the page test ended with a browser
+tab crash (PC busy, other scenario), not seen again and not explained.
+Not verified: inside Kodi, real accounts, real long lists, a TV or phone.
+
+## V10 review fixes (08/12, branch v10, not pushed)
+All findings were real and are fixed, except the speed one (below). Flags unchanged.
+- Files of a pack (`match`, ON): season from the name or any folder, Specials / OVA = season 0, E892 as absolute number,
+  S01E01-S01E02 / 1x01-1x02 / & / +, a film by its year (no film of that year = no match). Files that say no season and are not
+  copies of one episode = no match instead of the biggest. Kodi sends type and year; it still knows no absolute number.
+- Real-Debrid: an add carries no abort signal; an add without an answer is remembered by hash (`p:<hash>`) and the sweep deletes
+  only entries of that hash nobody chose a file of; one ledger for all tabs; deletes pass the 429 pause (so cleanup may go above
+  120 calls a minute); a press for another episode waits for the running one; a download the viewer waits for survives 4 lost
+  answers in a row.
+- Interface: filter chips count and filter the whole list, chips wrap on a phone, dialogs fit a 4K window, a tested web link is
+  "ready" for 10 min, no label after a failed press, More starts on a tile and has My sources. `#/library` has no link (nor in 9.4.9).
+- rank_v10: Kodi uses the badge's sound language; en, he, ru only settle a draw.
+OPEN, not fixed: cold cached press, simulated, N=5, rdcore on, median to 128 KB: hash row 606, [RD+] 685, Kodi 610 (target 560).
+The account list is still asked before the add of an [RD+] row: without it a torrent the owner has would be added twice.
+Gate `src/qa/v10/review_gates.mjs` 25 checks, u4_gates 157 (one earlier run: browser page crash, not explained).
+Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.

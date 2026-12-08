@@ -8,7 +8,7 @@ import re
 import zlib
 from urllib.parse import quote, urljoin
 
-LIMIT = 64 * 1024 * 1024
+LIMIT = 300 * 1024 * 1024                # a big Xtream m3u_plus answer (films and series too) passes 64 MB
 EXTINF = re.compile(r'^#EXTINF', re.I)
 OPTION = re.compile(r'^#(EXTVLCOPT|KODIPROP)\s*:', re.I)
 SCHEME = re.compile(r'^[a-z][a-z0-9+.-]*://\S', re.I)
@@ -56,6 +56,14 @@ def unpack(raw, limit=LIMIT):
         with lzma.open(io.BytesIO(raw)) as f:
             return f.read(limit)
     return raw
+
+
+def whole_lines(raw):
+    """the complete lines of an answer that was cut in the middle"""
+    at = max(raw.rfind(b'\n'), raw.rfind(b'\r')) + 1
+    if b'\0' in raw[:400] and (raw[:2] == b'\xff\xfe' or raw[1:2] == b'\0'):
+        at += 1                                         # UTF-16 LE: the zero byte belongs to the line end
+    return raw[:at]
 
 
 def _guess(raw):

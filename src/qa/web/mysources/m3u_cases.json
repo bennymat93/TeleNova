@@ -1,4 +1,5 @@
 {
+  "xtream": "http://ex.test:8080/get.php?username=u+1&password=p%261&type=m3u_plus&output=ts",
   "lists": [
     {"what": "quoted values with commas, a stream header after |", "text": "#EXTM3U\n#EXTINF:-1 tvg-name=\"A, B\" group-title=\"Kids, Fun\",Real\nhttps://s.test/a.m3u8|User-Agent=X&Referer=https://r/\n",
      "want": [["Real", "https://s.test/a.m3u8", "Kids, Fun", ""]]},

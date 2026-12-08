@@ -71,6 +71,7 @@ OWN = '#EXTM3U url-tvg="/g.xml" catchup="append" catchup-days="7"\n' \
       '#EXTINF:-1 tvg-chno="²",Sq\n#EXTHTTP:{"User-Agent":"U 2"}\nstreams/1.m3u8\n' \
       '#EXTINF:5400 tvg-type="movie",Film 2020\nhttp://s.test/movie/u/p/1.mkv\n#EXTINF:-1,Same A\nhttp://s.test/same\n#EXTINF:-1,Same B\nhttp://s.test/same\n'
 state = {'own': 'ok'}
+DOGS = ''.join('<channel id="Dog\'s %s"><display-name>D</display-name></channel><programme start="20260101110000 +0000" stop="20260101120000 +0000" channel="Dog\'s %s"><title>T%s</title></programme>' % (x, x, x) for x in 'AB')
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -81,6 +82,23 @@ class H(http.server.BaseHTTPRequestHandler):
         p = self.path.split('?')[0]
         if p == '/own.m3u' and state['own'] != 'ok':
             body, code = (b'<html>login</html>', 200) if state['own'] == 'html' else (b'', 404)
+        elif p in ('/huge.m3u', '/slow.m3u'):                # 70 MB: one live channel, then films; or a line that crawls
+            self.send_response(200)
+            self.end_headers()
+            try:
+                self.wfile.write(b'#EXTM3U\n#EXTINF:-1,Live One\nhttp://s.test/live1\n')
+                if p == '/huge.m3u':
+                    film = b'#EXTINF:-1 tvg-name="' + b'F' * 900 + b'",Film\nhttp://s.test/movie/u/p/1.mkv\n'
+                    for i in range(72):
+                        self.wfile.write(film * (1048576 // len(film)))
+                else:
+                    for i in range(40 if state.get('slow') else 1):
+                        self.wfile.write(b'#EXTINF:-1,S%d\nhttp://s.test/s%d\n#EXTINF:-1,Half\nhttp://s.te' % (i, i) if state.get('slow') else MANY.encode()[8:40000])
+                        self.wfile.flush()
+                        time.sleep(0.1 if state.get('slow') else 0)
+            except OSError:
+                pass
+            return
         elif p == '/endless':
             self.send_response(200)
             self.end_headers()
@@ -91,7 +109,7 @@ class H(http.server.BaseHTTPRequestHandler):
             except OSError:
                 return
         else:
-            body = {'/own.m3u': OWN.encode(), '/g.xml': XML, '/many.m3u.gz': gzip.compress(MANY.encode()), '/demo.m3u': b'#EXTINF:-1 group-title="Democracy Now",D\nhttp://s.test/d\n',
+            body = {'/own.m3u': OWN.encode(), '/g.xml': XML, '/dogs.xml': ('<tv>' + DOGS + '</tv>').encode(), '/many.m3u.gz': gzip.compress(MANY.encode()), '/demo.m3u': b'#EXTINF:-1 group-title="Democracy Now",D\nhttp://s.test/d\n',
                     '/media.m3u8': b'#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg1.ts\n#EXTINF:6.0,\nseg2.ts\n', '/html.m3u8': b'<html>x</html>'}.get(p)
             code = 200 if body else 404
         self.send_response(code)
@@ -139,6 +157,56 @@ check(BASE + '/endless' in text and ',HLS one\n' in text and 'seg1.ts' not in te
 n, errors, text = run([{'name': 'Many', 'url': BASE + '/many.m3u.gz'}])
 check(n == n0 + 20000 and 'group-title="My list;G49"' in text, 'a gzip list of 20,000 channels with its groups')
 check(iptv.check_m3u(BASE + '/many.m3u.gz')[1].startswith('20000 ') and iptv.check_m3u(BASE + '/demo.m3u')[0], 'check_m3u reads what the merge reads')
+_, got = M3.parse(M3.decode_text(M3.whole_lines('#EXTINF:-1,א\nhttp://s.test/1\n#EXTINF:-1,ב\nhttp://s.te'.encode('utf-16')))) if hasattr(M3, 'whole_lines') else (0, [])
+check([x['url'] for x in got] == ['http://s.test/1'], 'a cut UTF-16 list keeps its whole lines')
+errs = []
+got = iptv.read_source({'name': 'Huge', 'url': BASE + '/huge.m3u'}, errs)[0]
+check(len(got) > 60000 and got[0]['name'] == 'Live One' and not errs, 'a 70 MB list is read whole (%d, %s)' % (len(got), errs))
+real_open = iptv._open
+
+
+def cut_open(limit, secs):
+    iptv._open = lambda u, *a, **k: real_open(u, **dict(k, limit=limit, secs=secs))
+
+
+cut_open(1 << 20, 60)
+errs = []
+got = iptv.read_source({'name': 'Big', 'url': BASE + '/huge.m3u?2'}, errs)[0]
+check(len(got) > 900 and errs == ['Big: list cut'], 'past the size limit: the part that was read, "list cut" (%d, %s)' % (len(got), errs))
+iptv._open = real_open
+slow = {'name': 'Slow', 'url': BASE + '/slow.m3u'}
+whole = len(iptv.read_source(slow, [])[0])
+state['slow'] = True
+cut_open(1 << 20, 0.5)
+errs = []
+got = iptv.read_source(slow, errs)[0]
+check(len(got) == whole > 300 and errs == ['Slow: list cut'], 'a fuller last copy wins over a cut list and is not overwritten (%d, %s)' % (len(got), errs))
+errs = []
+got = iptv.read_source(dict(slow, url=slow['url'] + '?new'), errs)[0]
+check(got and got[0]['name'] == 'Live One' and all(x['url'] != 'http://s.te' for x in got) and errs == ['Slow: list cut'], 'too slow: the complete lines, no half address (%d, %s)' % (len(got), errs))
+iptv._open = real_open
+lim, M3.LIMIT = M3.LIMIT, 100000
+unp = M3.unpack
+M3.unpack = lambda raw, limit=100000: unp(raw, limit)
+errs = []
+got = iptv.read_source({'name': 'Gz', 'url': BASE + '/many.m3u.gz?3'}, errs)[0]
+check(1000 < len(got) < 20000 and errs == ['Gz: list cut'], 'a gzip list past the limit says so (%d, %s)' % (len(got), errs))
+M3.LIMIT, M3.unpack = lim, unp
+n, errors, text = run([], [BASE + '/dogs.xml'])
+epg = gzip.open(iptv.MERGED_EPG, 'rt', encoding='utf-8').read()
+check(len(re.findall(r'<channel id=.Dog', epg)) == 2 and '>TB<' in epg and not errors, 'two guide ids with an apostrophe stay two channels')
+seen, fill = [], iptv.fill_unserved
+iptv.fill_unserved = lambda served, m3u=None: seen.append(set(served)) or []
+iptv.merge_epg([BASE + '/dogs.xml'], [])
+iptv.fill_unserved = fill
+check({"Dog's A", "Dog's B"} <= seen[0], 'and both count as served %s' % seen)
+backup = importlib.import_module('resources.lib.backup')
+backup.USERDATA = os.path.join(tmp, 'ud')
+for rel in ('iptv_kept/a.gz', 'iptv_guides.json', 'iptv.json'):
+    p = os.path.join(backup.USERDATA, 'addon_data', 'plugin.video.nova', rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, 'w').close()
+check([os.path.basename(a) for a, _ in backup._members()] == ['iptv.json'], 'a backup leaves the kept list copies out')
 check(not iptv.probe(BASE + '/html.m3u8') and iptv.probe(BASE + '/media.m3u8'), 'probe: a web page is not a live .m3u8')
 check(iptv.check_m3u('http://portal.test/c/')[0] is False and iptv.as_address('192.168.1.5:8080/l.m3u') == 'http://192.168.1.5:8080/l.m3u', 'MAC portal said plainly; ip:port is http')
 
@@ -163,6 +231,7 @@ def add(eid, **det):
 
 
 x = 'http://ex.test:8080'
+check(iptv.xtream_urls(x, 'u 1', 'p&1')[0] == CASES['xtream'], 'the stored Xtream address (the web twin checks the same one)')
 for u in ('u1', 'u2'):
     add(u, **MS.detect_input(x + '/get.php?username=%s&password=p' % u))
 I = DB['iptv.json']

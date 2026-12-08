@@ -121,7 +121,7 @@ def main():
         run('users, lists and the sync loop in the browser (Node)', [node, os.path.join(HERE, 't_store.js'), lib])
         run('Kodi devices and browsers on one account (Python + Node)', [sys.executable, os.path.join(HERE, 't_mixed.py')])
         # 4.3.0: the module tests (pure parts, fake DOM) and the helper Worker's own test ran only by hand before
-        for name in ('t_matcher', 't_sources', 't_search_stream', 't_search_quality', 't_srt', 't_texts', 't_tgsearch', 't_tgcover', 't_content', 't_live', 't_playback', 't_shell', 't_compat', 't_compat_sound', 'undef_web', 't_tglink', 't_tglogin', 't_aio',
+        for name in ('t_matcher', 't_sources', 't_search_stream', 't_search_quality', 't_srt', 't_texts', 't_tgsearch', 't_tgcover', 't_tgpool', 't_content', 't_live', 't_playback', 't_shell', 't_compat', 't_compat_sound', 'undef_web', 't_tglink', 't_tglogin', 't_aio',
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
@@ -155,7 +155,7 @@ def main():
                      # 9.4.1: Global catalogue switches, full System data lists, sheet, iPhone endless lists
                      't_v941',
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
-                     't_devcheck', 't_faultlog',
+                     't_devcheck', 't_faultlog', 't_archscan',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
                      't_sleepsync'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
@@ -174,6 +174,9 @@ def main():
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)
         run('link core twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkcore.py')], quiet=True)
         run('link core wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkmatch.py')], quiet=True)
+        # V10 P10: the merged list (flag rank_v10), web and Kodi
+        run('t_rankv10.js (Node)', [node, os.path.join(HERE, 't_rankv10.js')], quiet=True)
+        run('merged list, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rankv10.py')], quiet=True)
         # V10 P2: the Real-Debrid journal (web rd.js / rdv.js sweep, Kodi realdebrid.py + rd_cancel)
         run('t_rd_journal.js (Node)', [node, os.path.join(HERE, 't_rd_journal.js')], quiet=True)
         run('RD journal, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rd_journal.py')], quiet=True)

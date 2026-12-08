@@ -9,6 +9,7 @@ import xbmcplugin
 import xbmcvfs
 
 from .common import ADDON, PROFILE, load, save, update, log, ui_lang, now_str, monitor, gold_item, mark_plain
+from .kodi19 import vtag
 from . import gdrive
 
 S = {
@@ -154,7 +155,7 @@ def menu(handle, url):
         li = mark_plain(xbmcgui.ListItem(label), label)
         li.setArt({'icon': icon, 'thumb': icon})
         if plot:
-            li.getVideoInfoTag().setPlot(plot)
+            vtag(li).setPlot(plot)
         xbmcplugin.addDirectoryItem(handle, target, li, folder)
     if not configured():
         row('[COLOR grey]%s[/COLOR]' % s('no_client'), url(a='noop'))
@@ -376,7 +377,7 @@ def browse(handle, url, fid=''):
             xbmcplugin.addDirectoryItem(handle, url(a='gd_play', id=f['id'], name=f['name']), li, False)
         else:
             li.setArt({'icon': 'DefaultFile.png'})
-            li.getVideoInfoTag().setPlot('%s · %s' % (_human(int(f.get('size', 0))), f.get('modifiedTime', '')[:16].replace('T', ' ')))
+            vtag(li).setPlot('%s · %s' % (_human(int(f.get('size', 0))), f.get('modifiedTime', '')[:16].replace('T', ' ')))
             target = url(a='gd', do='restore') if f['name'].endswith('.zip') else url(a='noop')
             xbmcplugin.addDirectoryItem(handle, target, li, False)
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)

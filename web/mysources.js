@@ -803,7 +803,7 @@
     try {
       const r = await fetch(url, {headers: o.headers || {}, signal: ac ? ac.signal : o.signal, cache: 'no-store'});
       if (!r.ok) { const he = new Error('http ' + r.status); he.status = r.status; he.retryAfter = +r.headers.get('retry-after') || 0; throw he; }
-      return await M3.readText(r);
+      return await M3.readText(r, 0, {});                         // past the limit: the part that was read
     } catch (e) {
       if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path

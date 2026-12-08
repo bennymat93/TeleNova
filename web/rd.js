@@ -72,6 +72,19 @@
       info = null;
     }
   }
+  // a failure that says nothing about the link: no answer (network, time limit) or a server error. Not an abort
+  const tempErr = (e) => !!e && e.name !== 'AbortError' && (e.status >= 500 || (e.status == null && e.rdCode == null && !/^(closed|no_token|needs_helper|rd_expired)$/.test(String(e.code || ''))));
+  // a question asked again (up to `tries` times in a row) while it fails that way: one lost status answer must not end a
+  // download the viewer waits for. o = {tries, ms, sleep, stop()}
+  async function patient(fn, o) {
+    for (let i = 1; ; i++) {
+      try { return await fn(); } catch (e) {
+        if (!tempErr(e) || o.tries < 2 || (o.stop && o.stop())) throw e;
+        if (i >= o.tries) { e.lostAnswer = true; throw e; }
+      }
+      await o.sleep(o.ms);
+    }
+  }
   // 7.0.3 (My sources hook 3d): search the owner's OWN Real-Debrid account - /torrents?limit=100 and /downloads -
   // by file name. No indexer, nothing added, nothing downloaded; cached 10 minutes. -> [{title, url?, id?, size, source}]
   function matchOwn(items, q) {
@@ -97,6 +110,7 @@
   // after use, at most readyCap) | borrowed (found in the account, not ours: never deleted) | kept_by_user (never deleted).
   // Only ids in this journal are ever deleted: the owner's own torrents and another device's are never touched.
   const J_CFG = {addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, borrowedMin: 10};
+  const LOST = {waiting_files_selection: 1, magnet_conversion: 1};
   const J_KEEP = {kept_by_user: 1, borrowed: 1};
   function makeJournal(d) {
     const c = Object.assign({}, J_CFG, d.cfg || {}), M = 60000;
@@ -120,7 +134,26 @@
     // written right after RD's answer to addMagnet, before anything else is awaited
     function add(id, hash, owner) {
       const t = d.now();
-      write((j) => { j[String(id)] = {hash: String(hash || '').toLowerCase(), st: 'added', ts: t, until: t + c.addedMin * M, owner: owner || 'press'}; });
+      write((j) => { j[String(id)] = {hash: String(hash || '').toLowerCase(), st: 'added', ts: t, until: t + c.addedMin * M, owner: owner || 'press'}; delete j['p:' + String(hash || '').toLowerCase()]; });
+    }
+    // addMagnet (fn) with a row 'p:<hash>' while no answer came: a torrent Real-Debrid accepted although the answer was
+    // lost (time limit, closed tab) is found by its hash in the sweep
+    async function adding(hash, fn) {
+      const k = 'p:' + String(hash || '').toLowerCase(), t = d.now();
+      if (k.length < 42) return fn();
+      write((j) => { j[k] = {hash: k.slice(2), st: 'pend', ts: t, until: t + M, owner: 'press'}; });
+      try { return await fn(); } catch (e) { if (!tempErr(e) && !(e && e.name === 'AbortError')) write((j) => { delete j[k]; }); throw e; }
+    }
+    // entries of that hash nobody chose a file of, and that are not in the journal, are ours. -> how many were deleted
+    async function lost(k) {
+      let list = [], n = 0;
+      try { list = d.list ? await d.list() : []; } catch (e) { return 0; }   // asked again at the next sweep
+      for (const x of list || []) {
+        if (!x || String(x.hash || '').toLowerCase() !== k.slice(2) || !LOST[x.status] || all()[x.id] || (d.known && d.known(x.id))) continue;
+        try { await d.del(x.id); n++; } catch (e) { if (!gone(e)) return n; }
+      }
+      write((j) => { delete j[k]; });
+      return n;
     }
     // the press got its address: this torrent plays; the one that played before is kept as ready (readyMin), and the
     // oldest ready ones beyond readyCap are deleted
@@ -152,6 +185,7 @@
       for (const id of Object.keys(j).filter((k) => j[k].st !== 'kept_by_user' && j[k].until <= t)) {
         const row = j[id];
         const forget = () => write((x) => { delete x[id]; });
+        if (row.st === 'pend') { n += await lost(id); continue; }
         if (row.st === 'borrowed') { forget(); continue; }
         let info = null;
         if (d.info) { try { info = await d.info(id); } catch (e) { if (gone(e)) { forget(); continue; } } }
@@ -166,9 +200,9 @@
       const j = all(), t = d.now();
       return (hash && Object.keys(j).filter((k) => j[k].hash === hash && (j[k].st === 'in_use' || j[k].st === 'ready') && j[k].until > t).sort((a, b) => j[b].ts - j[a].ts)[0]) || '';
     }
-    return {add, use, borrow, release, sweep, drop, find, cfg: c, ids: () => Object.keys(all()), get: (id) => all()[String(id)] || null};
+    return {adding, add, use, borrow, release, sweep, drop, find, cfg: c, ids: () => Object.keys(all()).filter((k) => k.slice(0, 2) !== 'p:'), get: (id) => all()[String(id)] || null};
   }
-  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, matchPick, waitReady, matchOwn, makeJournal, J_CFG};
+  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, matchPick, waitReady, matchOwn, makeJournal, J_CFG, tempErr, patient};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -251,6 +285,7 @@
     if (!JR) {
       JR = makeJournal({load: () => TN.get('rd_journal', {}), save: (v) => TN.put('rd_journal', v), now: () => Date.now(), cfg: (G.TNLinkSpec && G.TNLinkSpec.journal) || {},
         del: (id) => rdFetch('/torrents/delete/' + encodeURIComponent(id), {method: 'DELETE'}),
+        list: () => rdFetch('/torrents?limit=500', {prio: 'bg'}), known: (id) => !!(TN.get('rdv_added', {}) || {})[id],
         info: (id) => rdFetch('/torrents/info/' + encodeURIComponent(id))});
     }
     return JR;
@@ -399,6 +434,10 @@
     });
     return rows.filter((x) => x.url || x.hash);
   }
+  // the viewer waits for a download (no o.cut: no other link): a lost status answer is asked again, and when the network
+  // stays away the download is left running (the sweep removes it after addedMin); with another link to move to: as before
+  const wait = (o) => ({tries: o.cut ? 1 : 5, ms: POLL_STEADY_MS, sleep, stop: () => !!(o.signal && o.signal.aborted)});
+  const stay = (e, o) => !!(e && e.lostAnswer) && !(o.signal && o.signal.aborted);
   // one torrent (info hash or magnet) -> a direct link. say(text) shows the progress; returns {url, name, mime, size}
   // V10 P1: o.want = the request (which episode); with the flag `match` on, a pack without that episode fails with
   // pack_no_match (the torrent just added is deleted) instead of playing its biggest file
@@ -412,9 +451,11 @@
     const LC = await linkLib();
     const J = jrn();                               // V10 P2: null = flag off (9.4.9 behaviour)
     if (LC && coreOn()) return resolveCore(LC, J, row, o, say, hash, mag);   // V10 P3: the state machine
-    let jid = '', played = false;
+    let jid = '', played = false, leave = false;
     try {
-      const add = await rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: o.signal});
+      // the add carries no signal once the journal is on: what Real-Debrid accepted always gets into the journal, then the press ends
+      const addIt = (signal) => rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal});
+      const add = J ? await J.adding(hash, () => addIt()) : await addIt(o.signal);
       const id = encodeURIComponent(add.id);
       if (J && add.id) { jid = String(add.id); J.add(jid, hash, o.owner); }
       let info = await rdFetch('/torrents/info/' + id, {signal: o.signal});
@@ -435,7 +476,7 @@
       };
       try {
         info = await waitReady({first: info, max: o.maxWait || 360000, now: () => Date.now(), sleep, select,
-          info: () => rdFetch('/torrents/info/' + id, {signal: o.signal}),
+          info: () => patient(() => rdFetch('/torrents/info/' + id, {signal: o.signal}), wait(o)),
           onWait: (i) => say(t('rd_notcached', i.progress || 0))});
       } catch (e) {
         if (e && e.bad) { markDead(hash); throw fail(e.code); }
@@ -450,10 +491,11 @@
       if (J && jid) { played = true; J.use(jid).catch(() => null); }
       return {url: un.download, name: un.filename || '', mime: un.mimeType || '', size: Number(un.filesize) || 0, handle: jid ? {kind: 'rd', id: jid} : null};
     } catch (e) {
+      leave = stay(e, o);
       if (e && (e.code === 'permission_denied' || e.code === 'bad_token')) throw fail(e.code, t('rd_notprem'));
       throw e;
     } finally {
-      if (J && jid && !played) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
+      if (J && jid && !played && !leave) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
     }
   }
   // V10 P3 (flag `rdcore`): the same press through the state machine of linkcore (rdDrive). What changes for the viewer:
@@ -464,13 +506,13 @@
   //  - a 429 fails at once with rd_rate and Real-Debrid is not asked again for 30 s (the caller moves to the next link)
   // Errors carry a code of the one error list (rd_notcached, rd_dead, rd_removed, rd_rate, pack_no_match, ...)
   async function resolveCore(LC, J, row, o, say, hash, mag) {
-    let jid = '', played = false, last = null;
+    let jid = '', played = false, leave = false, last = null;
     const sig = o.signal, tid = (a) => encodeURIComponent(a.id);
     const have = J && hash ? J.find(hash) : '';
     try {
       const act = await LC.rdDrive({now: () => Date.now(), sleep, aborted: () => !!(sig && sig.aborted),
-        call: (a) => (last = null, a.do === 'add' ? rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: sig})
-          : a.do === 'info' ? rdFetch('/torrents/info/' + tid(a), {signal: sig})
+        call: (a) => (last = null, a.do === 'add' ? (J ? J.adding(hash, () => rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag})})) : rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: sig}))
+          : a.do === 'info' ? patient(() => rdFetch('/torrents/info/' + tid(a), {signal: sig}), wait(o))
             : a.do === 'select' ? rdFetch('/torrents/selectFiles/' + tid(a), {method: 'POST', body: 'files=' + a.files, signal: sig})
               : rdFetch('/unrestrict/link', {method: 'POST', body: form({link: a.link}), signal: sig})).catch((e) => { last = e; throw e; }),
         onAdd: (id) => { jid = id; if (J) J.add(id, hash, o.owner); },           // the journal, before anything else is asked
@@ -492,8 +534,8 @@
       const mine = J && act.id && J.get(act.id) ? String(act.id) : '';
       if (mine) { played = true; J.use(mine).catch(() => null); }
       return {url: act.url, name: act.file.name || '', mime: act.file.mime || '', size: act.file.size || 0, handle: mine ? {kind: 'rd', id: mine} : null};
-    } finally {
-      if (J && jid && !played) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
+    } catch (e) { leave = stay(e, o) || stay(last, o); throw e; } finally {
+      if (J && jid && !played && !leave) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
     }
   }
   // a pasted magnet: resolve and play

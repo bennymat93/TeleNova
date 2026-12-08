@@ -10,10 +10,34 @@
   const err = (code) => Object.assign(new Error(code), {code});
 
   // ---- bytes -> text
-  async function unpack(buf) {
+  function join(parts, size) {
+    const buf = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) { buf.set(p, at); at += p.length; }
+    return buf;
+  }
+  // part (optional): an answer past the limit, or half a gzip file, gives what could be read and part.cut = true
+  async function unpack(buf, part, max) {
     if (!(buf[0] === 0x1f && buf[1] === 0x8b)) return buf;
     if (typeof DecompressionStream !== 'function') throw err('gzip');
-    return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const out = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    if (!part) return new Uint8Array(await new Response(out).arrayBuffer());
+    const rd = out.getReader(), parts = [];
+    let size = 0;
+    for (;;) {
+      let x;
+      try { x = await rd.read(); } catch (e) { if (!part.cut || !size) throw e; break; }
+      if (x.done) break;
+      parts.push(x.value); size += x.value.length;
+      if (size > max) { part.cut = true; rd.cancel().catch(() => {}); break; }
+    }
+    return join(parts, size);
+  }
+  // the complete lines of an answer that was cut in the middle
+  function wholeLines(buf) {
+    const at = Math.max(buf.lastIndexOf(10), buf.lastIndexOf(13)) + 1;
+    const le = buf.subarray(0, 400).includes(0) && ((buf[0] === 0xff && buf[1] === 0xfe) || buf[1] === 0);      // UTF-16 LE: the zero byte belongs to the line end
+    return buf.subarray(0, at + (le ? 1 : 0));
   }
   function guess(buf) {                                 // single accented letters in Latin words, Cyrillic, Hebrew
     let total = 0, single = 0, cyr = 0, run = 0;
@@ -46,12 +70,16 @@
     if (/^(video|audio)\//.test(ct) && !ct.includes('mpegurl')) return true;
     return (buf[0] === 0x47 && buf[188] === 0x47) || a.slice(4, 8) === 'ftyp' || /^(\x1aE\xdf\xa3|OggS|ID3|FLV)/.test(a);
   }
-  // a Response or a File -> text, unpacked and decoded. Throws code 'media' (it is the broadcast itself) / 'big'
-  async function readText(r, max) {
+  // a Response or a File -> text, unpacked and decoded. Throws code 'media' (it is the broadcast itself) / 'big'.
+  // With a `part` object a list past the limit is not an error: its first `max` bytes are read and part.cut is true
+  async function readText(r, max, part) {
     max = max || LIMIT;
     const h = r.headers && r.headers.get ? (k) => r.headers.get(k) || '' : () => '';
     const ct = h('content-type'), cs = (/charset=["']?([\w-]+)/i.exec(ct) || [])[1];
-    if (Number(h('content-length') || r.size || 0) > max) throw err('big');
+    if (Number(h('content-length') || r.size || 0) > max) {
+      if (!part) throw err('big');
+      if (!r.headers && typeof r.slice === 'function') { r = r.slice(0, max); part.cut = true; }
+    }
     let buf;
     if (r.headers && r.body && typeof r.body.getReader === 'function') {
       const rd = r.body.getReader(), parts = [];
@@ -61,15 +89,15 @@
         if (x.done) break;
         parts.push(x.value); size += x.value.length;
         const bad = parts.length === 1 && isMedia(x.value, ct) ? 'media' : size > max ? 'big' : '';
+        if (bad === 'big' && part) { part.cut = true; rd.cancel().catch(() => {}); break; }
         if (bad) { rd.cancel().catch(() => {}); throw err(bad); }
       }
-      buf = new Uint8Array(size);
-      let at = 0;
-      for (const p of parts) { buf.set(p, at); at += p.length; }
+      buf = join(parts, size);
     } else if (typeof r.arrayBuffer === 'function') buf = new Uint8Array(await r.arrayBuffer());
     else return r.text();
-    buf = await unpack(buf);
+    buf = await unpack(buf, part, 4 * max);
     if (isMedia(buf, '')) throw err('media');
+    if (part && part.cut) buf = wholeLines(buf);
     return decode(buf, cs);
   }
 
@@ -149,16 +177,19 @@
   function rowAttrs(a) { const o = {}; ROW_ATTRS.forEach((k) => { if (a && a[k]) o[k] = String(a[k]); }); return o; }
   // a Stalker / MAG portal (http://host/c/): needs a registered box, it gives no list
   const isPortal = (u) => /^https?:\/\/[^/]+\/(stalker_portal(\/.*)?|c\/?)$/i.test(String(u || '').trim());
-  // an Xtream Codes account -> {m3u, xml}. A browser plays the HLS form (output=m3u8) of its channels
+  // an Xtream Codes account -> {m3u, xml}: the address Kodi stores too (output=ts), so one account is one list after a
+  // sync. A browser plays the HLS form of its channels: hlsForm() is what it asks the panel for, never what it stores
   function xtream(server, user, pass) {
     let base = String(server || '').trim().replace(/\/+$/, '');
     if (!base || !String(user || '').trim() || !String(pass || '')) return null;
     if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
     const q = new URLSearchParams({username: String(user).trim(), password: String(pass)}).toString();
-    return {m3u: base + '/get.php?' + q + '&type=m3u_plus&output=m3u8', xml: base + '/xmltv.php?' + q};
+    return {m3u: base + '/get.php?' + q + '&type=m3u_plus&output=ts', xml: base + '/xmltv.php?' + q};
   }
 
-  const api = {LIMIT, STREAM, unpack, decode, isMedia, readText, lines, isHls, looksList, extinf, resolve, parse, guides, isVod, rowAttrs, isPortal, xtream};
+  const hlsForm = (u) => (/\/get\.php\?/i.test(u) ? String(u).replace(/([?&]output=)(ts|mpegts)(?=&|$)/i, '$1m3u8') : u);
+
+  const api = {LIMIT, hlsForm, STREAM, unpack, decode, isMedia, readText, lines, isHls, looksList, extinf, resolve, parse, guides, isVod, rowAttrs, isPortal, xtream};
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.TNM3u = api;
 })(typeof self !== 'undefined' ? self : globalThis);

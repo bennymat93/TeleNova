@@ -312,10 +312,11 @@ def screen(handle, url):
         busy.close()
 
     from .common import gold_item, mark_plain
+    from .kodi19 import vtag
 
     def row(text, do, plot='', icon='DefaultAddonService.png'):
         li = mark_plain(xbmcgui.ListItem(text), text)
-        li.getVideoInfoTag().setPlot(plot)
+        vtag(li).setPlot(plot)
         li.setArt({'icon': icon})
         xbmcplugin.addDirectoryItem(handle, url(a='svc', do=do), li, False)
 
@@ -329,7 +330,7 @@ def screen(handle, url):
     from . import webpair                          # 4.2.9: open TeleNova Web with the API details filled in
     if webpair.available():
         li = xbmcgui.ListItem(webpair.s('title'))
-        li.getVideoInfoTag().setPlot('%s[CR][CR]%s' % (webpair.s('scan'), webpair.s('note')))
+        vtag(li).setPlot('%s[CR][CR]%s' % (webpair.s('scan'), webpair.s('note')))
         li.setArt({'icon': 'DefaultNetwork.png'})
         xbmcplugin.addDirectoryItem(handle, url(a='web_pair'), li, False)
     group = None
