@@ -61,6 +61,7 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   const fetchFn = async (u) => { const a = answers[u]; return a ? {ok: true, status: 200, text: async () => JSON.stringify(a)} : {ok: false, status: 404, text: async () => ''}; };
   const ctx = {TN: TNf, document: {}, console, setTimeout, clearTimeout, setInterval: () => 0, URL, JSON, Promise, Math, Date, Map, Set, fetch: fetchFn, AbortController};
   ctx.self = ctx;
+  ctx.TNM3u = require('../../../web/m3ulib.js');
   vm.runInNewContext(fs.readFileSync(path.join(WEB, 'mysources.js'), 'utf8'), ctx);
   store.mysrc = [{id: 's1', type: 'stremio', name: 'st.test', url: 'https://st.test', on: true, content: 'mixed', check: null},
     {id: 'r1', type: 'list', name: 'Mine', url: 'file:mine', on: true, content: 'movie', rows: [{name: 'Dune Live', url: 'https://f.test/dune.m3u8', kind: 'live'}, {name: 'Dune 2021', url: 'https://f.test/dune.mkv', kind: 'movie'}]}];

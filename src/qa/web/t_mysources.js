@@ -231,6 +231,7 @@ const ok = (name) => { n++; console.log('ok', n, name); };
     registerPage: (k, f) => { pages[k] = f; }, registerProvider: (k, o) => { reg[k] = o; }, provider: async () => null, lang: () => 'he'};
   const ctx = {TN: TNf, document: {}, console, setTimeout, clearTimeout, setInterval: () => 0, URL, JSON, Promise, Math, Date, Map, Set};
   ctx.self = ctx;
+  ctx.TNM3u = require('../../../web/m3ulib.js');
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'), 'utf8'), ctx);
   assert.ok(reg.mysrc && reg.mysources && pages.mysources); assert.strictEqual(JSON.stringify(reg.mysrc.kinds), '["search","service"]');
   assert.strictEqual(reg.mysrc.list().length, 0);   // nothing written before the page opens
