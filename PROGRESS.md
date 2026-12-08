@@ -351,3 +351,14 @@ Restructure (what changed and why)
   new files only; live web/ untouched, nothing published).
 - Seven agents now: U2, P2 (main checkout), K1, Android, extras + graphics, T-harness, U6-preview (worktrees).
   iOS stays queued behind Android inside `bn-v10-parallel-tracks` (starting it twice would redo it).
+
+### 08/12 12:10 - owner request: sources kept in the Telegram archive (commit 339fe0fc)
+- Checked every place that lists the account's chats. Kodi engine (`tgclient.py:716`) already asks for the main list
+  and the archive together (`archived=None`, since 4.1.2) and reads every chat for sources; Telegram-wide search on
+  both platforms names no folder, so it covers the archive too. Worker, Android and iOS shells do not list chats.
+- Gap found and fixed: the web read the list five times with caps of 100 / 200 / 400 chats, and the Kodi chats
+  screen with 300 - an archived source with no recent message fell below the cap. Now one whole read, reused.
+- Verified: `t_tgsearch` 173 checks (request shape, single read), `t_tglink`, `t_tglogin`, `t_tg_first`; syntax.
+- Not verified: against the real account (needs the owner's login); that Telegram returns archived chats when no
+  folder is named was taken from the library's behaviour and the 4.1.2 Kodi fix, not re-measured here.
+- Not on the live site yet: goes out with the next web publish.
