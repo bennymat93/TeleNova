@@ -80,9 +80,23 @@
     return out;
   }
   // the resume deck: the newest started item is the large card, the next three are the side rows, the rest is a rail
-  function deckSplit(cont) {
-    const list = Array.isArray(cont) ? cont : [];
-    return {main: list[0] || null, side: list.slice(1, 4), rest: list.slice(4)};
+  // a phone gets one low row (owner, 08/12: the top took half the screen), everything else goes into the rail
+  function deckSplit(cont, small) {
+    const list = Array.isArray(cont) ? cont : [], n = small ? 1 : 4;
+    return {main: list[0] || null, side: list.slice(1, n), rest: list.slice(n)};
+  }
+  // a history label that is a file name -> the title: "Shelter_2026_iNTERNAL_BluRay" -> "Shelter"; the episode mark at
+  // the end goes when it is shown beside the title anyway
+  function niceLabel(label, se) {
+    const raw = String(label || '').trim();
+    let s = raw;
+    if (se) s = s.replace(/\s+[·-]\s+[^·]*\d{1,2}x\d{1,3}\s*$/i, '').replace(/\s+[·-]\s+S\d{1,2}E\d{1,3}\s*$/i, '');
+    if (!/\s/.test(s) && /[_.]/.test(s)) {
+      s = s.replace(/\.(mkv|mp4|avi|m4v|ts|webm)$/i, '').replace(/[_.]+/g, ' ').trim();
+      const m = /\s(?:(?:19|20)\d\d|\d{3,4}p|4k)(?=\s|$)/i.exec(s);
+      if (m) s = s.slice(0, m.index);
+    }
+    return s.trim() || raw;
   }
   const mediaOf = (r) => (r && (r.media_type || (r.title ? 'movie' : 'tv'))) || '';
   // "how much time do you have?": only what Home already holds (started items with their time left, the catalogue
@@ -132,7 +146,7 @@
     const h = c.entry, tg = K.SC.histTarget(h), m = /^tv:\d+:(\d+):(\d+)$/.exec(String(h.key));
     const se = m ? 'S' + String(m[1]).padStart(2, '0') + 'E' + String(m[2]).padStart(2, '0') : '';
     const pic = K.fanartOf(h) || K.SC.picOf(h) || (tg.type === 'title' ? K.store.art(tg.media === 'movie' ? 'movie' : 'series', tg.id) : '');
-    return {h, tg, se, pic, left: c.left ? K.N('home_left', K.SC.leftText(c.left)) : '', title: String(h.label || h.key)};
+    return {h, tg, se, pic, left: c.left ? K.N('home_left', K.SC.leftText(c.left)) : '', title: niceLabel(h.label || h.key, se)};
   }
   const bgPic = (node, pic) => { if (pic) node.style.backgroundImage = 'url("' + String(pic).replace(/["\\\n]/g, '') + '")'; };
 
@@ -143,10 +157,11 @@
     for (const r of Array.isArray(results) ? results : []) if (r && r.id != null && r.poster_path) pool.push(type && !r.media_type ? Object.assign({media_type: type}, r) : r);
   }
   function deck(root, cont, K) {
-    const L = (k) => text(K.cfg.lang, k), d = deckSplit(cont), f = contFacts(d.main, K);
+    const L = (k) => text(K.cfg.lang, k), small = !!(window.matchMedia && matchMedia('(max-width:820px)').matches), d = deckSplit(cont, small), f = contFacts(d.main, K);
     const box = el('section', 'vdeck');
     box.setAttribute('aria-label', K.N('home_continue'));
-    const res = el('article', 'vresume'), still = el('div', 'vstill'), txt = el('div', 'vtxt');
+    const res = el('article', 'vresume' + (f.pic || f.tg.type === 'title' ? '' : ' vnopic')), still = el('div', 'vstill'), txt = el('div', 'vtxt');
+    if (small) res.addEventListener('click', (e) => { if (!e.target.closest('button,a')) K.openHistory(f.h, f.tg); });
     bgPic(still, f.pic);
     if (!f.pic && f.tg.type === 'title') { try { K.lazyPoster(still, f.tg.media, f.tg.id); } catch (e) { /* the flat plate stays */ } }
     const h1 = el('h1', '', f.title);
@@ -161,7 +176,7 @@
     acts.append(play);
     if (f.tg.type === 'title') acts.append(K.linkBtn('btn ghost', K.N('home_details'), '#/title/' + f.tg.media + '/' + f.tg.id));
     acts.append(K.linkBtn('btn ghost', K.N('m_history'), '#/history'));
-    txt.append(el('span', 'vsub', L('deck')), h1, sub, kav(d.main.frac || 0.02), acts);
+    txt.append(el('span', 'vsub vlead', L('deck')), h1, sub, kav(d.main.frac || 0.02), acts);
     res.append(still, txt);
     box.append(res);
     if (d.side.length) {
@@ -185,7 +200,11 @@
     root.append(box);
     if (d.rest.length) {
       const sc = K.row(L('more_cont'), {into: root, shape: 'land', more: '#/history'});
-      d.rest.forEach((c) => sc.append(K.continueCard(c)));
+      d.rest.forEach((c) => {
+        const card = K.continueCard(c), raw = String(c.entry.label || ''), x = contFacts(c, K);
+        if (raw && x.title !== raw) for (const n of Array.from(card.querySelectorAll('*'))) if (!n.children.length && n.textContent === raw) n.textContent = x.title;
+        sc.append(card);
+      });
     }
   }
   function timeChips(root, cont, K, ctx) {
@@ -336,7 +355,7 @@
   }
   function boot(K) { try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } }
 
-  const api = {NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot};
+  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNV10 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
