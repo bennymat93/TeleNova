@@ -465,3 +465,13 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
   `bn-v10-continue-opus`, run `wf_bde2fdc6-c45` (P3, P4+P5, P6, P8+P9, P10 in the main checkout; scout on branch
   `v10-scout`). The old workflow `wf_5bcd87e9-800` goes on with U3 / U4 only; its P chain has stopped.
 - Research on other self-improving sources: done, `docs/v10/phase3/AUTO-SOURCES.md` on `worktree-wf_06262e95-13f-2`.
+
+### 08/12 12:00 - web 9.4.12 (web only): sound language on every link
+- LIVE: web 9.4.12 (df48c739) = 9.4.11 + `web/sources.js` + `web/matcher.js` (v10 commit 6ff06614). Each link shows the
+  sound language: read from the MKV tracks when the link was probed, else from the name, else "~" + the title's original
+  language, else "unknown". After "works" checks, English / Hebrew / Russian (or multi) links come first, links known to
+  be only in another language last. Subtitles have their own badge.
+- Kodi: same (`parser.audio_names / audio_of / audio_bonus`), without the original-language guess; in v10, not released
+  and not seen inside Kodi. Tests: `src/qa/t_audio_lang.py`, `src/qa/web/t_audio_lang.js` (shared cases `audio_lang.json`).
+- Known: `node t_player_dom.js sources` has 6 stale failures also without this change (check in step T).
+- Workflows running: wf_5bcd87e9-800 (U3, U4), wf_bde2fdc6-c45 (P3-P10, scout fix), wf_dbf9afa4-334 (T-harness).
