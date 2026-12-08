@@ -232,6 +232,7 @@ class Cover(object):
                     wait = pace.wait()
                     if wait is None:             # not today
                         return
+                    last = max([last] + pace.get()['log'][-1:])          # (also the first round, and before a restart)
                     if not self._ready(max(time.time() + wait if wait else 0, last + self.bot_gap * random.uniform(1, 1.5) if last else 0)):
                         return
                     if pace.wait():

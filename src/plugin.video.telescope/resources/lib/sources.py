@@ -740,6 +740,8 @@ class Finder(object):
             for key, res in results:
                 if tgbots.is_limit(res.get('error')) or (res.get('reused') and not res.get('files')):
                     continue                     # nothing was asked
+                if res.get('error') and not res.get('answered') and not res.get('files') and re.search(r'connect|network|timeout|OSError', res['error'], re.I):
+                    continue                     # the network, not the bot
                 st = data['stats'].setdefault(key, {'asked': 0, 'hits': 0, 'files': 0, 'last': 0})
                 st['asked'] = st.get('asked', 0) + 1
                 if res.get('files'):
@@ -855,7 +857,7 @@ class Finder(object):
             else:
                 res = await self.tg.bot_ask(bot['id'] if pool else bot['ref'], asks, timeout=float(self.s.get('bot_timeout', 14)),
                                             clicks=int(self.s.get('bot_clicks', 5)), rank=rank,
-                                            autojoin=self.s.get('bot_autojoin', False) and not pool, **({'pool': True} if pool else {}))
+                                            autojoin=self.s.get('bot_autojoin', False) and not pool, **({'pool': True} if pool else {'auto': True}))
             res['series'] = bool(bot.get('series'))
             job.bots.append((bot, res))
             if bot.get('series'):
@@ -1306,7 +1308,13 @@ class Finder(object):
 
     def _pool_of(self, target):
         """the archived bots of a fresh chat list -> the bots the sweep writes to, best first"""
-        return lambda pool: [b for b in self.content_bots(limit=10 ** 6, target=target, pool=pool) if b['why'] != 'auto']
+        def get(pool):
+            stats = self._bots_load()['stats']
+            best = [b for b in self.content_bots(limit=10 ** 6, target=target, pool=pool) if b['why'] != 'auto']
+            # a search often reaches only a few bots: every second one is the one that waited longest (a new one first)
+            wait = sorted(best, key=lambda b: (stats.get(b['key']) or {}).get('last', 0))
+            return list(dict((b['key'], b) for pair in zip(best, wait) for b in pair).values())
+        return get
 
     def _asker(self, words, rank):
         def ask(b):

@@ -255,6 +255,56 @@ const sentTo = (name) => A.sent.filter((x) => x[0] === name).length;
   const h2 = await d5.S.bots.ask('filmsbot', 'Blue Comet', {speed: 400});
   ok(A.sent.length > k && !h2.error, 'the next day it goes on');
   ok(A.dialogs.find((d) => d.entity === films).folderId === 1, 'the bots stay archived');
+  // ======== second look (V10 POOL fix)
+  const fresh = () => { A.dialogs = []; A.sent.length = 0; A.clicks.length = 0; return device(); };
+  // ---- which chats count as a film bot
+  let d = fresh();
+  const IN = [['mlwbd', 'Choose\nThe Matrix (1999)\nThe Matrix Reloaded (2003)'], ['shortx', 'Send me the name of a series'], ['kr1', '시리즈 이름을 보내세요'], ['ru1', 'Пришлите название дорамы'], ['he1', 'עונה 2 פרק 5'], ['smallep', '', 'Show.S01E02.mp4'],
+    ['Movie_AI_bot', 'hello'], ['film_code_bot', 'hello']];
+  const OUT = [['clinicx', 'מידע על סרטן השד'], ['dizionario', 'ciao'], ['kinocity1', 'Choose a movie and book your tickets'], ['kinocity2', 'סרטים. הכרטיסים שלך מוכנים'], ['relay1', 'Films! You can contact us using this bot'], ['relay2', 'סרטים. נציג יחזור אליך'],
+    ['doorx', 'Motion detected, 1080p clip'], ['es1', 'cine film. Código de verificación 1234'], ['ar1', 'film رمز التحقق 1234'], ['codex', 'movie. Your code is 12345'], ['telcox', 'You have 3 GB left until 31.12.2026'], ['film_feedback_bot', 'x'], ['filmcam', 'motion detected', 'cam_20260101.mp4']];
+  let nid = 5000;
+  for (const [name, hello, f] of IN.concat(OUT)) { const e = bot(++nid, name, 1, true, {hello: hello || 'hi'}); if (f) { const m = file(nid, f); m.document.size = 3e7; say(e, {media: m, date: 1}); } }
+  const linky = bot(++nid, 'linky', 1, true, {hello: 'hi'}); say(linky, {message: 'Heat', out: true, date: 1}); say(linky, {message: 'Heat: https://t.me/somestore?start=abc1', date: 1});
+  const refer = bot(++nid, 'refer', 1, true, {hello: 'hi'}); say(refer, {message: 'Dana', out: true, date: 1}); say(refer, {message: 'Dana: https://t.me/somestore?start=ref_1', date: 1});
+  await d.run();
+  for (const x of IN.map((i) => i[0]).concat('linky')) ok(sentTo(x) > 0, 'a film bot is asked: ' + x);
+  for (const x of OUT.map((i) => i[0]).concat('refer')) ok(!sentTo(x), 'not a film bot, not written to: ' + x);
+  // ---- a film bot whose chat turned sensitive since it was checked
+  d = fresh(); const turn = bot(6000, 'turnfilms', 1, true); SCRIPT.turnfilms = gives(60, 'Blue.Comet.T.mkv');
+  await d.run(); k = sentTo('turnfilms'); say(turn, {message: 'Your verification code is 5'}); d.minute(); await d.run();
+  ok(k === 1 && sentTo('turnfilms') === 1, 'the chat turned sensitive: no more messages: ' + k + ' ' + sentTo('turnfilms'));
+  // ---- switched on by hand, on the sensitive side
+  d = fresh(); let mid = 6100;
+  for (const [x, hello] of [['MyWalletBot', 'movie'], ['some_bank_bot', 'x'], ['plainx', 'Your verification code is 5'], ['movie_bank_bot', 'send a movie'], ['plainy', 'x']]) { bot(++mid, x, 1, true, {hello}); d.S.bots.mark(x, true, {username: x, id: mid}); }
+  await d.run();
+  ok(!sentTo('MyWalletBot') && !sentTo('some_bank_bot') && !sentTo('plainx') && sentTo('movie_bank_bot') && sentTo('plainy'), 'switched on by hand: wallet, bank and login chats are still never written to: ' + [...new Set(A.sent.map((x) => x[0]))]);
+  // ---- buttons
+  d = fresh(); got = [];
+  const NEVER2 = ['Send 5 TON', 'Withdraw files', 'Send request to admin', 'שלח בקשה למנהל', 'Eliminar file', 'Get 1 month', 'Löschen file', '삭제 1080p', 'حذف HD', 'Send /delete'];
+  for (let i = 0; i < NEVER2.length; i += 2) got = got.concat(await press('Blue Comet 2019', NEVER2.slice(i, i + 2)));
+  got = got.concat(await press('Buy Now 2024', ['Buy Now', 'Buy Now ⭐ 50'], 'Buy Now'));
+  ok(!got.length, 'more buttons that are never pressed: ' + got);
+  // ---- the hour limit also holds inside one request and over the first round
+  d = fresh(); d.S._pace.hour = 10;
+  for (let i = 0; i < 3; i++) { bot(6200 + i, 'hit' + i, 1, true); SCRIPT['hit' + i] = (e) => say(e, {message: 'nothing'}); }
+  d.store.tg_bots = JSON.stringify({cfg: {}, stats: {hit0: {asked: 9, hits: 2}, hit1: {asked: 9, hits: 2}, hit2: {asked: 9, hits: 2}}});
+  await d.S.bots.list(); d.store.tg_bot_pace = JSON.stringify({log: Array(9).fill(Date.now() - 1e5)});
+  await d.run({nowait: true}); await sleep(200);
+  ok(A.sent.length === 1, 'one message left in the hour: one is sent: ' + A.sent.length);
+  // ---- every tab keeps the distance between two bots
+  d = fresh(); d.S._cover.botGap = 600; bot(6300, 'gapfilms', 1, true); d.store.tg_bot_pace = JSON.stringify({log: [Date.now()]});
+  const g0 = Date.now(); await d.run();
+  ok(A.sent[0] && A.sent[0][2] - g0 >= 550, 'another tab wrote a moment ago: the distance is kept: ' + (A.sent[0] && A.sent[0][2] - g0));
+  // ---- few bots are reached by each search: the ones not asked for the longest time get their turn too
+  d = fresh(); const stats = {};
+  for (let i = 0; i < 12; i++) { bot(6400 + i, 'turn' + i, 1, true); if (i < 11) stats['turn' + i] = {asked: 5, hits: 3, last: now() - 100}; }
+  d.store.tg_bots = JSON.stringify({cfg: {}, stats}); d.S._pace.hour = 8;
+  await d.run({nowait: true}); await d.until(() => A.sent.length >= 8, 5000);
+  ok(sentTo('turn11') === 1, 'a new bot behind eleven good ones is asked by the first search: ' + A.sent.map((x) => x[0]));
+  // ---- a connection that breaks while writing is not the fault of the bot
+  d.S.bots.note('netbot', {files: [], answered: false, error: 'Not connected'});
+  ok(!(JSON.parse(d.store.tg_bots).stats.netbot || {}).asked, 'a network error does not bring a bot nearer to its rest');
   console.log(`t_tgpool: ${n} checks, ${bad} failures`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });

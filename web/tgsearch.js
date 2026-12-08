@@ -387,8 +387,8 @@
   const isSystemBot = (u) => SYSTEM_BOTS.has(String(u || '').toLowerCase());
   // ---- safety (tgbots.py guarded / press_ok): a bot of these kinds is never written to by itself, even when archived
   const word = (list) => new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + list + ')(?=$|[^\\p{L}\\p{N}])', 'iu');
-  const GUARD = /wallet|bank|payment|paypal|pay(?:$|\s)|crypto|bitcoin|usdt|binance|casino|exchange|login|signin|passw|verif|captcha|2fa|ארנק|בנק|תשלו|קריפטו|אימות|סיסמ|кошел|банк|оплат|плат[её]ж|крипт|авториз|парол|ticket|booking|clinic|doctor|insurance|delivery|courier|assistant|reminder|calendar|chatgpt|openai|camera|doorbell|invoice|כרטיס|קופת חולים|רופא|ביטוח|משלוח|חשמל|ארנונה|עיריי?ת|ממשל|מצלמ|תזכור|עוזר|билет|доставк|страхов|клиник|врач|ассистент|напомин|камер|госуслуг/iu;
-  const GUARD_W = word('pays|gpt|ai|mail|email|notes?|todo|tax|taxi|alarm|health|medical|jobs?|shop|order|orders|crm|bill|bills|smart ?home|תור|תורים|שירות|דואר|מס|почта|такси|налог|магазин|otp|auth|authenticator|support|code|codes|bet|ton|trade|trading|p2p|gov|вход|כניסה|התחברות');
+  const GUARD = /wallet|bank|banco|banque|بنك|محفظة|银行|钱包|錢包|은행|지갑|אשראי|сбер|тинько|payment|paypal|pay(?:$|\s)|crypto|bitcoin|usdt|binance|casino|exchange|login|signin|passw|verif|captcha|2fa|ארנק|בנק|תשלו|קריפטו|אימות|סיסמ|кошел|банк|оплат|плат[её]ж|крипт|авториз|парол|ticket|booking|clinic|doctor|insurance|delivery|courier|assistant|reminder|calendar|chatgpt|openai|camera|doorbell|invoice|כרטיס|קופת חולים|רופא|ביטוח|משלוח|חשמל|ארנונה|עיריי?ת|ממשל|מצלמ|תזכור|עוזר|билет|доставк|страхов|клиник|врач|ассистент|напомин|камер|госуслуг/iu;
+  const GUARD_W = word('pays|contact|feedback|admin|helpdesk|operator|credit|visa|loans?|gpt|ai|mail|email|notes?|todo|tax|taxi|alarm|health|medical|jobs?|shop|order|orders|crm|bill|bills|smart ?home|תור|תורים|שירות|דואר|מס|почта|такси|налог|магазин|otp|auth|authenticator|support|code|codes|bet|ton|trade|trading|p2p|gov|вход|כניסה|התחברות');
   // fancy letters ("𝗣𝗮𝘆", "ᴘᴀʏ", "Ｐay", a Cyrillic letter inside a Latin word, invisible signs) -> plain ones
   const SMALL = 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ', CYR = 'аеорсухкмтнвіјѕ';
   function fold(x) {
@@ -397,37 +397,76 @@
   }
   // is this the chat of a film bot? Only such a bot is written to by itself: its name or its welcome speaks of films, or it
   // sent film files; a chat with login codes, invoices or appointments never counts (a bank, a clinic, an assistant)
-  const FILM = /movies?|films?|cinema|kino|tv ?shows?|tv ?series|web ?series|anime|netflix|\bimdb\b|кино|фильм|сериал|аниме|סרט|סדרה|סדרות|קולנוע|pel[ií]cula|dizi|فيلم|فيلام|أفلام|افلام|مسلسل|电影|फिल्म|मूवी|드라마|영화/iu;
-  const REL = /(?:1080|720|2160|480)p|\.(?:mkv|mp4|avi)\b|x26[45]|s\d\de\d\d|(?:file|video|media|קובץ|קבצים|файл|видео)[^]{0,80}(?:deleted|יימחק|ימחק|удал)/iu;
-  const SERVICE = /(?:verification|login|security|confirmation|one.?time) ?(?:code|password|pin)|\botp\b|your (?:appointment|invoice|account balance|order is)|קוד (?:אימות|כניסה|חד|אישור)|התור שלך|חשבונית|היתרה בחשבון|ההזמנה שלך|код (?:подтверж|для входа|авториз)|одноразов|ваш (?:заказ|счёт|счет|баланс)/iu;
+  const FILM = /\bseries\b|\bdramas?\b|дорам|мульт(?:ф|ик|сер)|фільм|серіал|צפייה ישירה|시리즈|電影|电视剧|映画|アニメ|ドラマ|سریال|movies?|films?|cinema|kino|tv ?shows?|tv ?series|web ?series|anime|netflix|\bimdb\b|кино|фильм|сериал|аниме|סרט(?!ן)|סדרה|סדרות|קולנוע|pel[ií]cula|\bdizi(?:ler)?\b|فيلم|فيلام|أفلام|افلام|مسلسل|电影|फिल्म|मूवी|드라마|영화/iu;
+  const REL = /\((?:19|20)\d\d\)[^]{0,200}\((?:19|20)\d\d\)|\((?:19|20)\d\d\)[^\n]{0,40}\d ?(?:gb|mb)|(?:עונה|season|сезон|시즌) ?\d+[^\n]{0,20}(?:פרק|episode|серия|화) ?\d|\d ?сезон[^\n]{0,12}\d ?сери|(?:1080|720|2160|480)p|\.(?:mkv|mp4|avi)\b|x26[45]|s\d\de\d\d|(?:file|video|media|קובץ|קבצים|файл|видео)[^]{0,80}(?:deleted|יימחק|ימחק|удал)/iu;
+  // (the text is fold()ed: no accents) codes, bookings, cameras, and bots that pass a message on to a person
+  const SERVICE = /\byour (?:\w+ )?(?:code|pin)(?: is|:)|is your (?:\w+ )?code|your (?:bookings?|tickets?|reservation|balance is)|(?:book|buy|reserve) (?:your |a )?(?:tickets?|seats?)|motion detected|contact us using this bot|livegram|(?:admin|operator|manager|agent|we) will (?:reply|answer|get back)|codigo de (?:verific|segur|acceso)|code de (?:verif|secur|connexion)|bestätigungscode|رمز التحقق|验证码|驗證碼|인증 ?번호|認証コード|הקוד שלך|קוד האימות|הזמנת כרטיסים|הכרטיסים שלך|זוהתה תנועה|נציג (?:יחזור|ישיב|יענה)|ваш (?:код|билет)|купить билет|оператор (?:ответит|свяжется)|обнаружено движение|(?:verification|login|security|confirmation|one.?time) ?(?:code|password|pin)|\botp\b|your (?:appointment|invoice|account balance|order is)|קוד (?:אימות|כניסה|חד|אישור)|התור שלך|חשבונית|היתרה בחשבון|ההזמנה שלך|код (?:подтверж|для входа|авториз)|одноразов|ваш (?:заказ|счёт|счет|баланс)/iu;
+  // never written to by a search, whatever else the name says and even when switched on by hand
+  const HARD = /wallet|payment|paypal|pay(?:$|\s)|crypto|bitcoin|usdt|binance|casino|login|signin|passw|2fa|ארנק|תשלו|קריפטו|סיסמ|кошел|оплат|плат[её]ж|крипт|парол/iu;
+  const SOFT = /(^|[^\p{L}\p{N}])(?:ai|gpt|codes?|notes?)(?=$|[^\p{L}\p{N}])/giu;      // harmless in the name of a film bot ("Movie AI", "film by code")
+  const REFC = word('auth|login|ref|referral|invite|connect|order');      // a start code that signs in or counts an invitation
+  const msgText = (m) => fold([m.message || ''].concat(buttonsOf(m).map((b) => b.text || '')).join('\n'));
+  // login codes, invoices, appointments, a camera, a person behind the bot, a button that asks for the phone number
+  const serviceChat = (ms) => [...(ms || [])].some((m) => m && !m.out && (SERVICE.test(msgText(m)) || buttonsOf(m).some((b) => /RequestPhone|RequestGeo/.test(b.className || ''))));
+  // the bot answered a typed name with that name and a link to the file in Telegram (a file bot, a post of a channel)
+  function gaveLink(ms) {
+    let want = '';
+    for (const m of ms.filter(Boolean).sort((a, b) => a.id - b.id)) {
+      const text = m.message || '';
+      if (m.out) want = text[0] === '/' || text.trim().length < 4 ? '' : fold(text).trim();
+      else if (want && msgText(m).includes(want) && linksIn(text).concat(buttonsOf(m).map((b) => b.url), (m.entities || []).map((x) => x.url)).some((u) => {
+        const w = u && tme(u);
+        return w && (w[0] === 'msg' || (w[0] === 'start' && !pays(w[2], '') && !REFC.test(w[2].replace(/_/g, ' '))));
+      })) return true;
+    }
+    return false;
+  }
   function filmChat(e, first, last) {
-    const ms = [...(first || []), ...(last || [])].filter((m) => m && !m.out), text = (m) => fold([m.message || ''].concat(buttonsOf(m).map((b) => b.text || '')).join('\n'));
-    if (ms.some((m) => SERVICE.test(text(m)) || buttonsOf(m).some((b) => /RequestPhone|RequestGeo/.test(b.className || '')))) return false;
+    const ms = [...(first || []), ...(last || [])].filter((m) => m && !m.out);
+    if (serviceChat(ms)) return false;
     if (FILM.test(fold([e.username, e.firstName, e.lastName].filter(Boolean).join(' ').replace(/_/g, ' ')))) return true;
-    return (first || []).some((m) => m && !m.out && FILM.test(text(m))) || ms.some((m) => {
+    return (first || []).some((m) => m && !m.out && FILM.test(msgText(m))) || gaveLink([...(first || []), ...(last || [])]) || ms.some((m) => {
       const d = m.media && m.media.document;
-      return REL.test(text(m)) || (!!d && Number(d.size) >= 8e7 && (/^video\//.test(d.mimeType || '') || (d.attributes || []).some((a) => /\.(?:mkv|mp4|avi|ts|m4v)$/i.test(a.fileName || ''))));
+      // (an episode may be small)
+      if (d && (d.attributes || []).some((a) => { const f = fold(a.fileName); return /\.mkv$/.test(f) || REL.test(f.replace(/\.\w{2,4}$/, '')) || /[ ._-]e\d{2,3}[ ._-]/.test(f); })) return true;
+      return REL.test(msgText(m)) || (!!d && Number(d.size) >= 8e7 && (/^video\//.test(d.mimeType || '') || (d.attributes || []).some((a) => /\.(?:mkv|mp4|avi|ts|m4v)$/i.test(a.fileName || ''))));
     });
   }
   function guarded(e) {
     if (!e || isSystemBot(e.username) || e.verified || e.support || e.scam || e.fake || e.restricted) return true;
+    return guardName(e) > 0;
+  }
+  // 2 = a wallet, payment or login name, 1 = another name that is not written to by itself, 0 = fine
+  function guardName(e) {
     const name = (String(e.username || '') + ' ' + [e.firstName, e.lastName].filter(Boolean).join(' ')).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/bot(?=$|\s)/gi, ' ');
-    return [name, fold(name)].some((x) => GUARD.test(x) || GUARD_W.test(x));
+    const both = [name, fold(name)], film = FILM.test(both[1]);
+    if (both.some((x) => HARD.test(x))) return 2;
+    return Number(both.some((x) => GUARD.test(x) || GUARD_W.test(film ? x.replace(SOFT, '$1 ') : x)));
+  }
+  // may a search write to a bot the viewer switched on by hand? His choice stands for a bot with a harmless chat;
+  // "Movie Bank" needs signs of films, a wallet / login name or a chat with codes never passes
+  function markedOk(e, last) {
+    if (isSystemBot(e.username) || e.support || e.scam || e.fake || serviceChat(last)) return false;
+    const kind = guardName(e);
+    return kind === 0 || (kind === 1 && filmChat(e, [], last));
   }
   // a button is pressed only when it names the wanted title or is a choice of a file / quality / season / episode;
   // never one that pays, shares a contact, signs in or confirms something
-  const PAY_W = word('price|plans?|stars?|xtr|usd|eur|ils|nis|inr|rub|руб|цена|тариф|location|email|comprar|pagar|pago|acheter|payer|abonner|kaufen|bezahlen|pagamento|beli|bayar|satın al|öde|abone|pay|paid|payments?|buy|purchase|checkout|invoice|premium|vip|upgrade|unlock|donate|donation|subscription|wallet|deposit|top ?up|contacts?|phone|my number|share|log ?in|sign ?in|sign ?up|authori[sz]e|password|passport|codes?|otp|קוד|код');
-  const PAY = /[$€₪₽£₹₴¥₺₩₸]|^[^\p{L}]*[⭐🌟][^\p{L}]*$|מחיר|מנוי|ש"ח|ש״ח|מיקום|שתפ|подпис|геолокац|اشتر|شراء|دفع|ادفع|خرید|پرداخت|भुगतान|खरीद|购买|支付|付款|購買|💳|💰|💎|🛒|תשלום|לשלם|שלמו|קנה|קנו|קנייה|לקנות|רכוש|רכיש|פרימיום|תרומ|תרמו|שתף|שתפו|שיתוף|לשתף|איש קשר|טלפון|התחבר|כניסה|סיסמ|оплат|купить|покупк|премиум|подписк|донат|контакт|телефон|подели|войти|парол|кошел|пополн/iu;
+  const PAY_W = word('ton|btc|eth|trx|usdt|withdraw|transfer|trial|rent|months?|tickets?|requests?|admins?|(?:order|book) now|place order|price|plans?|stars?|xtr|usd|eur|ils|nis|inr|rub|руб|цена|тариф|location|email|comprar|pagar|pago|acheter|payer|abonner|kaufen|bezahlen|pagamento|beli|bayar|satın al|öde|abone|pay|paid|payments?|buy|purchase|checkout|invoice|premium|vip|upgrade|unlock|donate|donation|subscription|wallet|deposit|top ?up|contacts?|phone|my number|share|log ?in|sign ?in|sign ?up|authori[sz]e|password|passport|codes?|otp|קוד|код');
+  const PAY = /[$€₪₽£₹₴¥₺₩₸]|^[^\p{L}]*[⭐🌟][^\p{L}]*$|בקשה|מנהל|заявк|админ|결제|구매|מחיר|מנוי|ש"ח|ש״ח|מיקום|שתפ|подпис|геолокац|اشتر|شراء|دفع|ادفع|خرید|پرداخت|भुगतान|खरीद|购买|支付|付款|購買|💳|💰|💎|🛒|תשלום|לשלם|שלמו|קנה|קנו|קנייה|לקנות|רכוש|רכיש|פרימיום|תרומ|תרמו|שתף|שתפו|שיתוף|לשתף|איש קשר|טלפון|התחבר|כניסה|סיסמ|оплат|купить|покупк|премиум|подписк|донат|контакт|телефон|подели|войти|парол|кошел|пополн/iu;
   const SURE_W = word('join|joined|subscribe|follow|invite|refer|referral|register|unirse|rejoindre|beitreten|katıl|unir|confirm|verify|agree|accept|allow|approve|yes|ok|okay|continue|proceed|delete|remove|stop|unsubscribe|reset|כן|אישור|אשר|אשרו|לאשר|אימות|מסכים|מסכימה|המשך|מחק|מחיקה|да|ок|принять|принимаю|продолжить');
-  const SURE = /подтвер|соглас|разреш|удали|вступ|присоедин|пригласи|הצטרפ|הצטרף|הירשמ|הרשמ|עקוב|עקבו|הזמינו|הזמן חבר|انضم|加入|订阅/iu;
+  const SURE = /подтвер|соглас|разреш|удали|eliminar|borrar|confirm(?:ar|er|a$)|aceptar|supprimer|accepter|löschen|bestätig|حذف|تأكيد|删除|刪除|确认|確認|삭제|확인|вступ|присоедин|пригласи|הצטרפ|הצטרף|הירשמ|הרשמ|עקוב|עקבו|הזמינו|הזמן חבר|انضم|加入|订阅/iu;
   const PICK = /(?:^|[^\d])\d{3,4}p(?:$|[^\p{L}])|\d\s*(?:gb|mb|gib|mib|гб|мб|ג"ב|מ"ב|גיגה|מגה)|download|הורד|להוריד|скачать|קובץ|קבצים|файл|איכות|качеств|צפייה|לצפות|смотреть|(?:season|episode|עונה|פרק|сезон|серия)\s*\d|\d\s*(?:сезон|серия)|^[^\p{L}\p{N}]*\d{1,3}[^\p{L}\p{N}]*$/iu;
   const PICK_W = word('4k|uhd|fhd|hd|sd|hdr|cam|hevc|x26[45]|h26[45]|mkv|mp4|avi|files?|watch|get|get it|send|quality|s\\d{1,2}|e\\d{1,3}|s\\d{1,2} ?e\\d{1,3}|web ?dl|web ?rip|blu ?ray|שלח|שלחו');
+  const DANGER = word('delete|remove|reset|unsubscribe|confirm|agree|accept|allow|approve|register|invite|מחק|מחיקה|אשר|אישור|מסכים');
   const HERE = word('here|click here|link|כאן|לחצו כאן|קישור|здесь|тут|ссылка');
   const isPick = (label) => { const l = fold(label); return PICK.test(l) || PICK_W.test(l); };
   // the wanted title itself may hold such a word ("Pay It Forward"): the whole title is taken out of the label first
   function bare(label, query) {
     const t = fold(query).replace(/\s+(?:s\d+e\d+|\d{4})\s*$/i, '').trim(), l = fold(label).replace(/[._]+/g, ' ');
-    return t.split(/\s+/).length > 1 ? l.split(t).join(' ') : l;
+    const n = t.split(/\s+/).length, rest = n > 1 ? l.split(t).join(' ') : l;
+    // "Buy Now" alone is a button, "Buy Now 2024" the film
+    return rest !== l && n === 2 && (PAY_W.test(t) || SURE_W.test(t)) && !isPick(rest) && !/(?:19|20)\d\d/.test(rest) ? l : rest;
   }
   const pays = (label, query) => { const l = bare(label, query); return PAY_W.test(l) || PAY.test(l); };
   const pressOk = (label, query) => { const l = bare(label, query); return !(PAY_W.test(l) || PAY.test(l) || SURE_W.test(l) || SURE.test(l)); };
@@ -508,6 +547,7 @@
   const botLocks = new Map();                  // one conversation at a time with one bot
   // tgbots.ask: one request to one bot. Never throws for a bot that misbehaves.
   // o: {timeout (s), clicks, rank, autojoin, speed (tests: every wait divided by it), onStep(res)}
+  // o.auto: a search asks, not the viewer himself: a sensitive chat is not written to, also when the bot is switched on
   // o.pool: an archived bot asked by itself: it stays archived, and a request another device sent lately is not repeated
   async function botAskRaw(bot, query, o) {
     o = o || {};
@@ -558,7 +598,7 @@
         if (!hasFile && (JOIN.test(label || '') || JOIN.test(text || ''))) T.joins.push(what[1]);
         return;
       }
-      if (r === null || (what[0] === 'start' && (pays(what[2], '') || (label && !pressOk(label, query)) || (r < 0.5 && !pick)))) return;
+      if (r === null || (what[0] === 'start' && (pays(what[2], '') || REFC.test(what[2].replace(/_/g, ' ')) || (label && !pressOk(label, query)) || (r < 0.5 && !pick)))) return;
       push(r >= 0.5 ? r : r - 1, what[0], what.slice(1), label || url);
     };
     const handle = (m, chat) => {
@@ -575,7 +615,7 @@
         else if (b.data !== undefined && b.data !== null && !b.requiresPassword) callbacks.push([label, b.data]);
       }
       for (const [label, data] of callbacks) {
-        if (RETRY.test(label) && res.join.length && !pays(label, query)) { T.retry = {m, data, chat}; continue; }
+        if (RETRY.test(label) && res.join.length && !pays(label, query) && !SURE.test(fold(label)) && !DANGER.test(fold(label))) { T.retry = {m, data, chat}; continue; }
         if (PAGE.test(label)) continue;
         if (NAV.test(label)) { if (NEXT.test(label) && pressOk(label, query) && callbacks.some(([l]) => !NAV.test(l) && !PAGE.test(l) && (isPick(l) || rank(l) === null || rank(l) >= 0.5))) push(-0.5, 'click', {m, data, chat}, label); continue; }
         let r = rank(label);
@@ -616,13 +656,13 @@
       const b = await resolve(botKey(name));
       if (!b || !b.bot || guarded(b) || isOff(b.username, b.id)) return;
       const id = String(b.id);
-      if (id !== String(ent.id) && !pace.started(id)) {       // another bot that sends the file: not one the viewer uses for something else
+      if (id !== String(ent.id)) {       // another bot that sends the file: not one the viewer uses for something else
         const ms = await c.getMessages(b, {limit: 50});
-        if (ms && ms.length && !filmChat(b, [], ms)) return;
+        if (serviceChat(ms) || (ms && ms.length && !pace.started(id) && !filmChat(b, [], ms))) return;
       }
       if (!T.watch.has(id)) { const last = await c.getMessages(b, {limit: 1}); T.watch.set(id, [b, last && last[0] ? last[0].id : 0]); }
       await hush(b);
-      if (pace.blocked()) { T.left = 0; return; }
+      if (pace.blocked() || (o.pool && pace.wait() > 0)) { T.left = 0; return; }
       pace.sent(id);
       await c.sendMessage(b, {message: '/start ' + code});
       T.lastStart = [name, code];
@@ -655,8 +695,10 @@
       if (lim) { res.error = lim; return done(); }
       let twin = null;
       try {
+        const last = await c.getMessages(ent, {limit: o.pool || o.auto ? 100 : 1});
+        // (it may have turned sensitive since it was checked)
+        if (o.pool ? serviceChat(last) : o.auto && !markedOk(ent, [...(last || [])])) { res.error = 'guarded'; return done(); }
         await hush(ent);                               // the bot's answers must not ring on the viewer's phone
-        const last = await c.getMessages(ent, {limit: o.pool ? 30 : 1});
         // the viewer's other device asked the same thing in the last half hour: its answers are read, nothing is written
         if (o.pool) twin = (last || []).find((m) => m && m.out && m.message === String(query) && Date.now() / 1000 - (m.date || 0) < 1800) || null;
         if (twin) {
@@ -673,6 +715,7 @@
           T.actions = []; res.answered = false;       // the welcome menu is not an answer to the request
         }
         if (!twin) {
+          if (o.pool && pace.wait() > 0) { res.error = 'no_check'; return done(); }      // the last message of this hour went to another bot meanwhile
           pace.sent();
           const sent = await c.sendMessage(ent, {message: String(query)});
           T.watch.set(id, [ent, sent.id]);
@@ -720,7 +763,7 @@
     let res = null;
     for (const q of (queries || []).slice(0, 2)) {
       const left = total - ((Date.now() - t0) / 1000) * speed;
-      if (left < 5) break;
+      if (left < 5 || (res && o.pool && pace.wait() > 0)) break;
       const one = await botAskRaw(bot, q, Object.assign({}, o, {timeout: left}));
       if (res) {
         one.join = [...new Set(res.join.concat(one.join))];
@@ -804,7 +847,7 @@
   async function poolAsk(b, queries, opts) {
     const no = (error) => ({files: [], join: [], notes: [], answered: false, clicked: 0, bot: null, took: 0, error});
     if (b.why === 'auto' && guarded(await resolve(b.ref).catch(() => null))) return no('not_in_pool');
-    if (b.why !== 'archive') return botAskMany(b.ref, queries, opts);
+    if (b.why !== 'archive') return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
     try {
       const {c, Api} = await client();
       const ent = b.entity || await resolve(b.id, b.username);
@@ -852,6 +895,7 @@
     wake(key) { const d = botsLoad(), st = d.stats[botKey(key)]; if (st) { st.asked = st.silent = 0; st.error = ''; TN.put(BOTS, d); } },
     note(key, res) {
       if (isLimit(res.error) || (res.reused && !res.files.length)) return;
+      if (res.error && !res.answered && !(res.files || []).length && /connect|network|timeout|failed to fetch/i.test(res.error)) return;      // the network, not the bot
       const d = botsLoad();
       const st = d.stats[key] || {asked: 0, hits: 0, files: 0, last: 0};
       st.asked = (st.asked || 0) + 1;
@@ -1101,6 +1145,9 @@
       s.skip = new Map([...s.skip].filter((x) => list.has(x[0]) && x[1] !== 'off'));
       for (const [id, e] of list) if (isOff(e && e.username, id)) { s.skip.set(id, 'off'); s.askedIds.delete(id); }
       todo = s.askBot ? (await bots.content(Infinity, arch)).filter((b) => b.why !== 'auto') : [];
+      // a search often reaches only a few bots: every second one is the one that waited longest (a new one first)
+      const st = botsLoad().stats, wait = todo.slice().sort((a, b) => ((st[a.key] || {}).last || 0) - ((st[b.key] || {}).last || 0));
+      todo = [...new Set([].concat(...todo.map((b, i) => [b, wait[i]])))];
       count();
     };
     s.state = 'run';
@@ -1131,6 +1178,7 @@
       for (let tries = 0; !s.written.has(b.key); tries++) {
         const w = pace.wait();
         if (w === Infinity) return;              // not today
+        last = Math.max(last, paceGet().log.slice(-1)[0] || 0);      // (also the first round, another tab, and before a reload)
         if (!(await coverReady(s, Math.max(w && Date.now() + w, last && last + COVER.botGap * (1 + Math.random() / 2))))) return;
         if (pace.wait() > 0) continue;
         if (!bots.enabled() || isOff(b.username || b.key, b.id)) { s.dropped.add(b.key); count(); break; }

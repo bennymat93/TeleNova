@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const S = provs.tgsearch;
-  if (S._cover) Object.assign(S._cover, {delay: 1, gap: 0});
+  if (S._cover) Object.assign(S._cover, {delay: 1, gap: 0, botGap: 0});
   const until = async (f) => { for (let i = 0; i < 800 && !f(); i++) await sleep(10); return f(); };
   const ended = () => { const c = S.coverage && S.coverage(); return c && (c.state === 'done' || c.state === 'stopped'); };
   const target = {kind: 'movie', aliases: ['Parasite', 'פרזיטים', '기생충'], year: 2019, runtime: 131};

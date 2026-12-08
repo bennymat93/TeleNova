@@ -414,6 +414,86 @@ def main():
     d5.f.bot_ask('filmsbot', 'Blue Comet')
     ok(len(A.sent) > k, 'the next day it goes on')
 
+    # ======== second look (V10 POOL fix)
+    clock.add += 90000
+    Pace.HOUR, Pace.DAY = 60, 10 ** 9
+
+    def fresh(**s):
+        A.dialog_list = []
+        del A.sent[:]
+        return Device(**s)
+    d = fresh()
+    yes = [('mlwbd', 'Choose\nThe Matrix (1999)\nThe Matrix Reloaded (2003)', ''), ('shortx', 'Send me the name of a series', ''), ('kr1', u'시리즈 이름을 보내세요', ''), ('ru1', u'Пришлите название дорамы', ''),
+           ('he1', u'עונה 2 פרק 5', ''), ('smallep', 'hi', 'Show.S01E02.mp4'), ('Movie_AI_bot', 'hello', ''), ('film_code_bot', 'hello', '')]
+    no = [('clinicx', u'מידע על סרטן השד', ''), ('dizionario', 'ciao', ''), ('kinocity1', 'Choose a movie and book your tickets', ''), ('kinocity2', u'סרטים. הכרטיסים שלך מוכנים', ''),
+          ('relay1', 'Films! You can contact us using this bot', ''), ('relay2', u'סרטים. נציג יחזור אליך', ''), ('doorx', 'Motion detected, 1080p clip', ''), ('es1', u'cine film. Código de verificación 1234', ''),
+          ('ar1', u'film رمز التحقق 1234', ''), ('codex', 'movie. Your code is 12345', ''), ('telcox', 'You have 3 GB left until 31.12.2026', ''), ('film_feedback_bot', 'x', ''), ('filmcam', 'motion detected', 'cam_20260101.mp4')]
+    for i, (name, hello, f) in enumerate(yes + no):
+        e = bot(5000 + i, name, hello=hello)
+        if f:
+            A.post(e, '', file=B.FFile(f, size=3 * 10 ** 7, duration=1200)).date = None
+    for i, (name, me, code) in enumerate((('linky', 'Heat', 'abc1'), ('refer', 'Dana', 'ref_1'))):
+        e = bot(5100 + i, name, hello='hi')
+        A.post(e, me, out=True).date = None
+        A.post(e, '%s: https://t.me/somestore?start=%s' % (me, code)).date = None
+    d.run()
+    ok(not [x for x in [y[0] for y in yes] + ['linky'] if not to(x)], 'film bots are asked; missed: %s' % [x for x in [y[0] for y in yes] + ['linky'] if not to(x)])
+    ok(not [x for x in [y[0] for y in no] + ['refer'] if to(x)], 'not film bots; written to: %s' % [x for x in [y[0] for y in no] + ['refer'] if to(x)])
+    # a film bot whose chat turned sensitive since it was checked
+    d = fresh()
+    e = bot(6000, 'turnfilms', script=Gives('BOT', 2 * 10 ** 9))
+    d.run()
+    n = to('turnfilms')
+    A.post(e, 'Your verification code is 5')
+    later()
+    d.run()
+    ok(n == 1 and to('turnfilms') == 1, 'the chat turned sensitive: no more messages: %d %d' % (n, to('turnfilms')))
+    # switched on by hand, on the sensitive side
+    clock.add += 3700
+    d = fresh()
+    for i, (x, hello) in enumerate((('MyWalletBot', 'movie'), ('some_bank_bot', 'x'), ('plainx', 'Your verification code is 5'), ('movie_bank_bot', 'send a movie'), ('plainy', 'x'))):
+        bot(6100 + i, x, hello=hello)
+        d.f.bot_mark(x, True, x, x, 6100 + i)
+    d.run()
+    got = set(x[0] for x in A.sent)
+    ok(got == {'movie_bank_bot', 'plainy'}, 'switched on by hand: wallet, bank and login chats are still never written to: %s' % got)
+    # buttons
+    d1 = d
+    never = ['Send 5 TON', 'Withdraw files', 'Send request to admin', u'שלח בקשה למנהל', 'Eliminar file', 'Get 1 month', u'Löschen file', u'삭제 1080p', u'حذف HD', 'Send /delete']
+    got = sum((press('Blue Comet 2019', never[i:i + 2]) for i in range(0, len(never), 2)), []) + press('Buy Now 2024', ['Buy Now', u'Buy Now ⭐ 50'], 'Buy Now')
+    ok(not got, 'more buttons that are never pressed: %s' % got)
+
+    def stats(d, st, log=()):
+        data = d.f._bots_load()
+        data['stats'], data['pace'] = st, {'log': list(log)}
+        d.f._bots_save(data)
+    # the hour limit also holds over the first round
+    clock.add += 3700
+    d = fresh()
+    Pace.HOUR = 10
+    for i in range(3):
+        bot(6200 + i, 'hit%d' % i, script=Gives('', 0))
+    d.f.bot_list()
+    stats(d, dict(('hit%d' % i, {'asked': 9, 'hits': 2, 'last': 0}) for i in range(3)), [int(clock.time()) - 100] * 9)
+    SEQ[0] += 1
+    d.start(SEQ[0])
+    real.sleep(0.5)
+    ok(len(A.sent) == 1, 'one message left in the hour: one is sent: %d' % len(A.sent))
+    d.f.cover_stop()
+    # few bots are reached by each search: the ones not asked for the longest time get their turn too
+    d = fresh()
+    Pace.HOUR = 8
+    for i in range(12):
+        bot(6400 + i, 'turn%d' % i)
+    stats(d, dict(('turn%d' % i, {'asked': 5, 'hits': 3, 'last': int(clock.time()) - 100}) for i in range(11)))
+    SEQ[0] += 1
+    d.start(SEQ[0])
+    until(lambda: len(A.sent) >= 8, 15)
+    ok(to('turn11') == 1, 'a new bot behind eleven good ones is asked by the first search: %s' % [x[0] for x in A.sent])
+    d.f.cover_stop()
+    d.f._bot_note([('netbot', {'files': [], 'error': 'ConnectionError'})])
+    ok(not (d.f._bots_load()['stats'].get('netbot') or {}).get('asked'), 'a network error does not bring a bot nearer to its rest')
+
 
 code = 1
 try:

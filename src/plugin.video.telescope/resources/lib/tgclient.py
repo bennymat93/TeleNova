@@ -969,11 +969,11 @@ class TG(object):
             self._virtual.popitem(last=False)
         return m
 
-    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True, pool=False):
+    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True, pool=False, auto=False):
         from . import tgbots
         if not isinstance(queries, (list, tuple)):
             queries = [queries]
-        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin, pool)]
+        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin, pool, auto)]
         if inline:
             jobs.append(tgbots.inline(self, bot, queries[0], timeout=min(6.0, timeout)))
         got = await asyncio.gather(*jobs)
