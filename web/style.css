@@ -1359,3 +1359,55 @@ html[data-shell="tv"] [data-fit="scroll"]{padding:.75rem;margin-left:-.75rem;mar
 /* 9.4.16 what's new (update page) */
 .clog{padding:8px 0;border-bottom:1px solid var(--line)}.clog .hint{margin-inline-start:10px}.clog ul{margin:4px 0 0;padding-inline-start:20px}.clog li{margin:2px 0;line-height:1.4}
 .clogb{display:block;margin:8px 0}
+
+/* ================================================================ V10 INPUT: remote, touch, mouse (both looks) */
+html[data-shell="tv"] .skip{display:none}
+html[data-shell="tv"] .toast.tvact button::before{content:"\25B2\00a0"}
+html[data-shell="tv"] .row{scroll-padding:0 var(--gutter) 0 2rem}html[dir="rtl"][data-shell="tv"] .row{scroll-padding:0 2rem 0 var(--gutter)}
+/* our keyboard: above every dialog; on a television in rem (it scales with the screen) and inside the safe area */
+.osk{z-index:1100}
+html[data-shell="tv"] .osk{padding:.75rem 6rem 3.375rem;gap:.5rem}
+html[data-shell="tv"] .osk_kbd{max-width:64rem;gap:.375rem}html[data-shell="tv"] .osk_row{gap:.375rem}
+html[data-shell="tv"] .osk_k,html[data-shell="tv"] .osk_k.osk_w{min-height:3.5rem;font-size:1.5rem;max-width:8rem}html[data-shell="tv"] .osk_k.osk_space{max-width:none}
+html[data-shell="tv"] .osk_b,html[data-shell="tv"] .osk_h{min-height:3rem;font-size:1.25rem;padding:0 1.25rem}
+html[data-shell="tv"] .popmenu{max-height:80vh;overflow:auto}
+/* the page zoom (--uiz, app.js applyZoom) scales dvh too: a limit "in windows" is divided by it */
+html .sheet:not(.sz-player){max-height:92vh;max-height:calc(92dvh / var(--uiz,1))}
+html[data-shell="phone"] .sheet:not(.sz-player){max-height:90vh;max-height:min(calc(90dvh / var(--uiz,1)),calc((100dvh - env(safe-area-inset-top,0px) - 12px) / var(--uiz,1)))}
+html .sheet.sz-player,html[data-shell="phone"] .sheet.sz-player{height:100vh;height:calc(100dvh / var(--uiz,1))}
+html .sheet.sz-player .player{max-height:100vh;max-height:calc(100dvh / var(--uiz,1))}
+html .pl-host{height:100vh;height:calc(100dvh / var(--uiz,1))}
+html:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100dvh / var(--uiz,1) - 15rem)}
+/* a live channel without its picture: the name starts beside the round Back button, not under it */
+.sheet.sz-player .player[hidden]+.detail,.sheet.sz-player .player[style*="none"]+.detail{padding-inline-start:72px!important;padding-top:14px}
+/* a phone on its side: nothing under the notch */
+html[dir="ltr"][data-shell="tablet"],html[dir="ltr"][data-shell="desktop"]{--safe-a:env(safe-area-inset-left,0px);--safe-z:env(safe-area-inset-right,0px)}
+html[dir="rtl"][data-shell="tablet"],html[dir="rtl"][data-shell="desktop"]{--safe-a:env(safe-area-inset-right,0px);--safe-z:env(safe-area-inset-left,0px)}
+html[data-shell="tablet"]{--rail-w:calc(72px + var(--safe-a,0px))}
+@media (max-width:1279px){html[data-shell="desktop"]{--rail-w:calc(72px + var(--safe-a,0px))}}
+html[data-shell="tablet"] .rail,html[data-shell="desktop"] .rail{padding-inline-start:calc(var(--sp-2) + var(--safe-a,0px))}
+html[data-shell="tablet"] body,html[data-shell="desktop"] body{padding-inline-end:var(--safe-z,0px)}
+html[data-shell="tablet"] .modal:not(.full),html[data-shell="desktop"] .modal:not(.full){padding-left:calc(16px + env(safe-area-inset-left,0px));padding-right:calc(16px + env(safe-area-inset-right,0px))}
+@supports (padding:env(safe-area-inset-top)){html[dir="rtl"][data-shell="phone"] .top{padding-top:env(safe-area-inset-top)}}
+/* settings on a tablet / a phone on its side: the section tabs stay one line above (the grid centred them 2,600 px down) */
+@media (min-width:600px) and (max-width:1023px) and (pointer:coarse){.settings-2col{display:block}}
+.panel.settings{grid-template-columns:minmax(0,1fr)}
+[data-fit="scroll"]{scroll-snap-type:none}
+.setrow,.hr-row,.lb_row{-webkit-tap-highlight-color:transparent}
+/* a finger: 44 px */
+@media (pointer:coarse){
+  html .osk_b,html .chip,html[data-input="touch"] .chip,html[data-shell] .seg button,html .tnh-crumbs button,html a.lb_dim,html .hub_src,html details>summary{min-height:44px}
+  html .ais-mbtn,html .ais-voice{min-width:44px;min-height:44px;justify-content:center}html .ais-form{gap:8px}
+  html .tnh-q,html .ucard-more,html .close{min-width:44px;min-height:44px}
+  html .tnh-crumbs button,html a.lb_dim{display:inline-flex;align-items:center}
+  html .cat-fav{width:44px;height:44px;line-height:44px;top:1px;inset-inline-end:1px;background:radial-gradient(circle,rgba(0,0,0,.55) 17px,transparent 18px)}
+  html .cw-strip .cw-all{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+  html input[type="checkbox"].switch::after,html input[role="switch"]::after{content:"";position:absolute;top:-12px;bottom:-12px;left:-2px;right:-2px}
+}
+/* a mouse: row arrows in every shell, and every control answers to the pointer and to the press */
+html[data-input="pointer"] .rowh .rownav{display:inline-flex}
+.rowh .rownav button[disabled]{opacity:.35;cursor:default}
+html[data-input="pointer"] :is(.ais-mbtn,.ais-voice,.hub_src:not([disabled]),.rownav button:not([disabled]),.rowh .more,.me,.rail-brand,.ucard-main,.ucard-more,.tnh-crumbs button,.backbtn,.chip:not(.on):not([aria-pressed="true"])):hover{background-color:var(--s3);color:var(--text)}
+html[data-input="pointer"] .cat-fav:hover{background-color:rgba(0,0,0,.85)}
+html[data-input="pointer"] :is(.ais-mbtn,.ais-voice,.hub_src:not([disabled]),.rownav button:not([disabled]),.rowh .more,.me,.rail-brand,.ucard-main,.ucard-more,.tnh-crumbs button,.backbtn,.chip,.cat-fav):active{opacity:.7}
+html[data-ui="v10"][data-input="pointer"] .src_row:hover{background:var(--s3)}html[data-ui="v10"][data-input="pointer"] .src_row:active{opacity:.8}

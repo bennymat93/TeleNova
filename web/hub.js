@@ -97,7 +97,7 @@
     let host = '';
     try { host = u ? new URL(u, document.baseURI).host + '/' : ''; } catch (e) { host = ''; }
     const photo = !!host && PHOTO.test(host);
-    const el = TN.card(u, it.title, it.sub, () => it.open(), shape, null, {cover: photo, sharp: photo, mono: !u});
+    const el = TN.card(u, it.title, it.sub, () => it.open(), shape, null, {cover: photo, sharp: photo, mono: !u, href: it.href || ''});
     if (it.raw && el && el.setAttribute) el.setAttribute('title', it.raw);   // the file name: a detail, never the card's title
     return el;
   };
@@ -258,7 +258,7 @@
       const d = await TN.tmdb('/search/multi', {query: text, include_adult: 'false'});
       return (d.results || []).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').map((x) => ({
         title: x.title || x.name, sub: (x.release_date || x.first_air_date || '').slice(0, 4) + (x.media_type === 'tv' ? se : ''),
-        img: x.poster_path ? TN.tmdbImg(x.poster_path) : 'icon.png', kind: '', open: () => TN.openTitle(x.media_type, x.id)}));
+        img: x.poster_path ? TN.tmdbImg(x.poster_path) : 'icon.png', kind: '', href: '#/title/' + (x.media_type === 'tv' ? 'tv' : 'movie') + '/' + x.id, open: () => TN.openTitle(x.media_type, x.id)}));
     },
   });
   TN.registerProvider('archive', {
@@ -321,7 +321,10 @@
     // V10 U3 (defects D2 / D9): on a TV or a phone the field is not focused on entry - that opened the keyboard / the
     // keyboard strip over the page by itself; the page's first other control takes the focus (app.js firstTarget)
     const sh = TN.shell ? TN.shell() : '';
-    if (!(v10() && (sh === 'tv' || sh === 'phone'))) f.firstChild.focus();
+    // V10 INPUT: nor on any touch screen, in both looks
+    let touch = sh === 'tv' || sh === 'phone' || sh === 'tablet';
+    try { touch = touch || matchMedia('(pointer:coarse)').matches; } catch (e) { /* a mouse */ }
+    if (!touch) f.firstChild.focus();
     TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${TN.esc(TN.t('core_hub_txt'))} ${TN.esc(TN.t('hub_paste'))}</p>`);
     const recent = recentSearches(TN.store.searches(), 12);
     if (recent.length) {
@@ -460,7 +463,7 @@
       // 6.5.1: 36 px pills (40 on touch, a TV size), theme colours, and a pill that does nothing is not a focus stop
       st.textContent = '.hub_srcs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}.hub_src{display:inline-flex;gap:6px;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;' +
         'border:1px solid var(--line,rgba(127,127,127,.35));font-size:13px;color:inherit;text-decoration:none;background:none;cursor:pointer;font-family:inherit}' +
-        'html[data-input="touch"] .hub_src,html[data-shell="phone"] .hub_src{min-height:44px}html[data-shell="tv"] .hub_src{min-height:3.5rem;padding:0 1rem;font-size:inherit}' +
+        '@media (pointer:coarse){.hub_src{min-height:44px}}html[data-shell="phone"] .hub_src{min-height:44px}html[data-shell="tv"] .hub_src{min-height:3.5rem;padding:0 1rem;font-size:inherit}' +
         '.hub_src[disabled]{cursor:default}.hub_src b{font-weight:600}.hub_src.ok{border-color:var(--ok,#3ddc84)}.hub_src.ok i{color:var(--ok,#3ddc84)}.hub_src.wait{opacity:.7}.hub_src.none{opacity:.6}' +
         '.hub_src.off,.hub_src.late{border-color:var(--accent-text,#ffc857)}.hub_src i{font-style:normal}';
       document.head.append(st);

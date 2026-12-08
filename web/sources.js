@@ -2013,10 +2013,10 @@
       '@media (max-width:480px){.src_ib span{display:none}.src_ib{padding:4px 9px}}' +
       'html.tv .src_ib span{display:inline}html.tv .src_ib,html.tv .src_lnk{font-size:17px;min-height:48px}html.tv .src_top .src_play{min-height:52px;font-size:19px}' +
       '.src_kinds{gap:6px;align-items:center;flex-wrap:wrap}.src_kinds .btn{min-height:38px;padding:6px 12px;font-size:14px}' +
-      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st{font-size:15px}' +
+      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st,html.tv .src_rec{font-size:max(1.05rem,12px)}html.tv .src_g,html.tv .src_res,html.tv .src_meta,html.tv .src_info{font-size:max(1.05rem,12px)}' +
       // 6.5.1: placeholder rows while the sources answer, the failures folded into one line, sprite icons
       '.src_skel{height:64px;border-radius:10px;margin:6px 0;pointer-events:none;background:var(--panel);animation:sk 1.4s ease-in-out infinite}html.lite .src_skel{animation:none}' +
-      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}' +
+      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}@media (pointer:coarse){.src_ib,.src_errbox>summary,.src_kinds .btn,.src_top .src_play{min-height:44px}}' +
       'html.tv .src_errbox>summary{font-size:17px;min-height:48px}.src_seed{display:inline-flex;align-items:center;gap:3px}' +
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
@@ -2781,6 +2781,15 @@
     box.addEventListener('keydown', onKey);
     if ($('src_det')) $('src_det').onclick = () => TN.openTitle(req.type === 'tv' ? 'tv' : 'movie', req.id);
     const alive = () => current === ctl && document.body.contains(sheet);
+    // V10 INPUT: until the viewer presses something, the focus stands on a link that is not dead (a second OK used to open
+    // the "did not answer" line, the settings or a dead link). It leaves a row only when that row died.
+    const firstLive = () => {
+      const root = document.documentElement, a = document.activeElement;
+      if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
+      if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead')))) return;
+      const to = sheet.querySelector('.src_row:not(.dead)');
+      if (to) { try { to.focus({preventScroll: true}); } catch (e) { to.focus(); } }
+    };
     // 6.5.1: automatic play never takes a viewer who is already using the list (see startAuto)
     let touched = false, autoTimer = 0;
     const stopAuto = () => { if (autoTimer) { clearInterval(autoTimer); autoTimer = 0; } const a = $('src_auto'); if (a) { a.innerHTML = ''; a.className = ''; } };
@@ -3305,7 +3314,7 @@
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);
         eb.setAttribute('data-n', String(out.errors.length));
-        eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
+        eb.innerHTML = out.errors.length ? `<details class="src_errbox" data-nofirst${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
           out.errors.map((e) => `<p class="src_err" dir="auto">${esc(e.from)}: ${esc(t('src_err'))} (${esc(e.msg)})</p>`).join('') + '</details>' : '';
       }
       // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
@@ -3315,6 +3324,7 @@
         const go = early || (done && !testing() ? best : null);
         if (go) { autoDone = true; startAuto(go); }
       }
+      firstLive();
       if (bestNow) preconnect(bestNow);
       // (pre-resolve needs rdv.js and linkcore, which load after the first rows: asked again at the next draw)
       if (done && bestNow && !prepTop && G.TNRdv && G.TNRdv.prepOn && G.TNRdv.prepOn()) { prepTop = true; prep(bestNow); }
@@ -3325,7 +3335,7 @@
     try {
       const out = await find(req, {signal: ctl.signal, onRows: draw, fresh: !!(opts && opts.fresh)});
       draw(out);
-      const first = sheet.querySelector('.src_row');
+      const first = sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');
       // 6.7.3: back from the player: the row that was chosen has the focus again, in the middle of the screen
       // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)

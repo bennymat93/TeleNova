@@ -329,12 +329,14 @@
       : kind === 'tv' ? () => TN.go(link({m: 'tv', v: 'seasons', id: String(it.id)})) : () => TN.openTitle('movie', it.id);
     const cell = document.createElement('div');
     cell.className = 'cat-cell';
-    const c = TN.card(poster, name, sub, open);
+    const c = TN.card(poster, name, sub, open, '', '', it.cine ? null : {href: kind === 'tv' ? link({m: 'tv', v: 'seasons', id: String(it.id)}) : '#/title/movie/' + it.id});
     if (it.overview) c.title = it.overview.slice(0, 300);
     // an IMDb id is not a favourite the other devices understand (they keep TMDb ids): no star on key-less rows
     if (it.cine) { cell.append(c); return cell; }
     const favKind = kind === 'movie' ? 'movie' : 'series', label = year ? `${name} (${year})` : name;
     const f = document.createElement('button');
+    f.type = 'button';
+    if (TN.shell && TN.shell() === 'tv') f.tabIndex = -1;      // a remote: one press per poster (the title page has the favourite button)
     const paint = () => { const on = TN.store.isFav(favKind, it.id); f.className = 'cat-fav' + (on ? ' on' : ''); f.textContent = on ? '★' : '☆';
                           f.title = t(on ? 'cat_fav_rm' : 'cat_fav_add'); f.setAttribute('aria-label', f.title); };
     f.onclick = (e) => {
