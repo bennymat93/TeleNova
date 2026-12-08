@@ -1937,10 +1937,11 @@ class Finder(object):
         if tor:
             from . import torrent
             if tor_t is not None:
-                tor_t.join(torrent.TOTAL_S + 2)
+                # V10 P8 (flag p2p): a slow swarm does not hold the list; its row is checked at the press
+                tor_t.join(torrent.JOIN_V10_S if torrent.v10() else torrent.TOTAL_S + 2)
             for c in tor:
                 c['probe'] = 'torrent'
-                if not c.get('p2p') or torrent.state(c) == 'checking':
+                if not c.get('p2p') or torrent.state(c) == 'checking' or c['p2p'].get('why') == 'checking':
                     c['p2p'] = torrent.pending('p2p_unchecked')
             # verified (playable now) before pending; rejected ones are hidden WITH their reason, never dropped
             ok += sorted([c for c in tor if torrent.verified(c)], key=lambda c: -c['score'])
@@ -2004,6 +2005,7 @@ class Finder(object):
         if not tor:
             return None
         from . import torrent, torengine
+        torrent.V10 = self.s.get('link_v10_p2p') if torrent.V10 is None else torrent.V10
         for c in tor:
             c['p2p'] = torrent.pending('checking')
         want = None

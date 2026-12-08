@@ -19,7 +19,7 @@
 */
 (function (G) {
   'use strict';
-  const MIN_PEERS = 3, CHECK_TOP = 3, MAX_SWARMS = 3, META_MS = 10000, ALL_MS = 15000, SIZE_TOL = 0.03;
+  const MIN_PEERS = 3, CHECK_TOP = 3, MAX_SWARMS = 3, META_MS = 10000, META_V10 = 8000, CALL_MS = 5000, KEEP_MS = 300000, ALL_MS = 15000, SIZE_TOL = 0.03;
   // per device, never synced (twins.js LOCAL): the keys and their defaults
   const DEFAULTS = Object.freeze({torrent_p2p: false, torrent_engine: 'auto', torrserver_url: '', torrent_up_kbps: 150,
     torrent_keep: 'delete', torrent_cache_mb: 2048, torrent_vpn_required: false, torrent_notice_ok: 0, torrent_wt: false});
@@ -59,7 +59,7 @@
     if (!d.on) return 'p2p_off';
     if (!d.noticeAt) return 'p2p_notice';
     if (d.vpnRequired && d.vpn !== true) return 'vpn_needed';
-    if (!d.engine) return 'engine_missing';
+    if (!d.engine || d.engine.noPlay) return 'engine_missing';      // V10 P8 (D2): an engine that cannot play is never asked: no swarm contact, nothing "verified"
     return '';
   }
   // a Torrentio row (rd.js hash mode: rd / status 'rd') is the app's own indexer, not the owner's source: never P2P
@@ -99,18 +99,19 @@
     }
     return vids.sort((a, b) => b.f.size - a.f.size)[0] || null;
   }
-  function verdict(meta, row, q) {
+  // o (V10 P8, the viewer's own press): {min: fewest peers, size: false = the size is not compared}
+  function verdict(meta, row, q, o) {
     const at = Date.now(), out = (state, why, x) => Object.assign({state, why, at}, x || {});
     if (!meta || meta.error === 'timeout' || !meta.files) return out('rejected', meta && meta.error && meta.error !== 'timeout' ? meta.error : 'no_metadata');
     const peers = meta.peers | 0, seeds = meta.seeds | 0, base = {peers, seeds, eng: meta.eng || ''};
     if (meta.browserPeers === 0) return out('rejected', 'no_browser_peers', base);
     if (!peers && !seeds) return out('rejected', 'no_peers', base);
-    if (Math.max(seeds, peers) < MIN_PEERS) return out('rejected', 'seeds', base);
+    if (Math.max(seeds, peers) < ((o && o.min) || MIN_PEERS)) return out('rejected', 'seeds', base);
     const p = pickFile(meta, row, q);
     if (!p) return out('rejected', 'file_mismatch', base);
     if (p.pack) return out('rejected', 'pack', base);
     if (q && q.season != null && q.episode != null) { const m = SXE.exec(p.f.name); if (m && (+(m[1] || m[3]) !== +q.season || +(m[2] || m[4]) !== +q.episode)) return out('rejected', 'file_mismatch', base); }
-    if (row.size > 0 && p.f.size > 0 && Math.abs(p.f.size - row.size) / row.size > SIZE_TOL) return out('rejected', 'size_mismatch', Object.assign(base, {size: p.f.size}));
+    if (!(o && o.size === false) && row.size > 0 && p.f.size > 0 && Math.abs(p.f.size - row.size) / row.size > SIZE_TOL) return out('rejected', 'size_mismatch', Object.assign(base, {size: p.f.size}));
     if (meta.pieces != null && meta.pieces < 1) return out('rejected', 'pieces_missing', base);
     return out('verified', 'ok', Object.assign(base, {file: p.f.name, fileIdx: p.i, size: p.f.size, rate: meta.rate || 0}));
   }
@@ -129,13 +130,21 @@
         const r = top[next++];
         if (dev.onActivity) dev.onActivity('check', r);
         const meta = await withTimeout(eng.check(r, opt.signal), Math.min(opt.metaMs || META_MS, opt.allMs || ALL_MS));
-        r.p2p = verdict(meta, r, opt.q);
+        r.p2p = opt.signal && opt.signal.aborted && !(meta && meta.files) ? {state: 'pending', why: 'p2p_unchecked', at: Date.now()} : verdict(meta, r, opt.q);
+        if (eng.settle) eng.settle(r, r.p2p.state === 'verified' && !(opt.signal && opt.signal.aborted));
         if (opt.onRow) opt.onRow(r);
       }
     };
     await Promise.all(Array.from({length: Math.min(MAX_SWARMS, top.length)}, lane));
     list.forEach((r) => { if (r.p2p && r.p2p.why === 'checking') r.p2p = {state: 'pending', why: 'p2p_unchecked', at: Date.now()}; });
     return list;
+  }
+  // V10 P8 (flag p2p): a row the viewer pressed before it was checked. Metadata by 8 s and a connected peer, else the
+  // reason; few seeds or another size do not stop the viewer's own choice. -> the verdict (fileIdx = what to open)
+  async function pressCheck(eng, row, q, signal) {
+    const meta = await withTimeout(eng.check(row, signal), META_V10 + 100), v = verdict(meta, row, q, {min: 1, size: false});
+    if (eng.settle) eng.settle(row, v.state === 'verified');
+    return v;
   }
   // which route can play this row automatically on this device
   function routeOf(row, dev) {
@@ -178,11 +187,44 @@
     const f = o.fetch;
     const post = async (path, body, signal) => { const r = await f(base + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal}); if (!r.ok) throw Object.assign(new Error('http'), {code: 'engine_error'}); return r.json(); };
     const added = {};
+    // V10 P8 (o.v10() = flag p2p): the swarm of a verified row on the screen is kept (at most KEEP_MS, until the list
+    // closes), every engine call has a deadline, metadata has META_V10
+    const v10 = () => { try { return typeof o.v10 === 'function' ? !!o.v10() : !!o.v10; } catch (e) { return false; } };
+    const kept = new Map(), playing = new Set();
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const timed = async (path, body, ms, signal) => {
+      const ac = new AbortController(), off = () => ac.abort(), tm = setTimeout(off, Math.max(1, ms));
+      if (signal) { if (signal.aborted) off(); else signal.addEventListener('abort', off, {once: true}); }
+      try { return await post(path, body, ac.signal); } finally { clearTimeout(tm); if (signal) signal.removeEventListener('abort', off); }
+    };
+    const drop = (h) => { clearTimeout(kept.get(h)); kept.delete(h); if (!playing.has(h)) timed('/torrents', {action: 'drop', hash: h}, CALL_MS).catch(() => {}); };
+    const filesOf = (t) => ((t && t.file_stats) || []).map((x) => ({name: String(x.path || ''), size: +x.length || 0}));
+    const peersOf = (t) => +(t && (t.active_peers || t.total_peers)) || 0, seedsOf = (t) => +(t && t.connected_seeders) || 0;
+    async function look(row, link, signal) {
+      const t0 = Date.now(), left = () => META_V10 - (Date.now() - t0), get = () => timed('/torrents', {action: 'get', hash: row.hash}, Math.min(CALL_MS, left()), signal);
+      try {
+        let st = await timed('/torrents', {action: 'add', link, save_to_db: false}, left(), signal), files = filesOf(st);
+        while (!files.length) {                       // the engine answered before the swarm did
+          if (left() < 300) throw new Error('timeout');
+          await pause(250);
+          st = await get(); files = filesOf(st);
+        }
+        const metaMs = Date.now() - t0;
+        st = await get().catch(() => st);
+        // metadata the engine already had says nothing about the swarm: its peers get up to 3 s to connect
+        while (metaMs < 500 && !peersOf(st) && !seedsOf(st) && Date.now() - t0 < 3000) { await pause(250); st = await get(); }
+        return {files, peers: peersOf(st), seeds: seedsOf(st), eng: 'torrserver'};
+      } catch (e) {
+        drop(row.hash);
+        return {error: (signal && signal.aborted) || left() < 300 ? 'timeout' : (e && e.code) || 'engine_error'};
+      }
+    }
     return {
       name: 'torrserver', usable: !why, why,
       async detect() { if (why) return false; try { const r = await f(base + '/echo', {}); return !!r.ok; } catch (e) { return false; } },
       async check(row, signal) {
         const link = row.magnet || ('magnet:?xt=urn:btih:' + row.hash + (row.trackers || []).map((t) => '&tr=' + encodeURIComponent(t)).join(''));
+        if (v10()) return look(row, link, signal);
         const t = await post('/torrents', {action: 'add', link, save_to_db: false}, signal);
         added[row.hash] = 1;
         const files = ((t && t.file_stats) || []).map((x) => ({name: String(x.path || ''), size: +x.length || 0}));
@@ -191,15 +233,33 @@
         if (!o.keep) post('/torrents', {action: 'drop', hash: row.hash}).catch(() => {});   // drop the swarm right after the check
         return out;
       },
+      settle(row, ok) {
+        if (!v10()) return;
+        if (!ok) { drop(row.hash); return; }
+        clearTimeout(kept.get(row.hash));
+        const tm = setTimeout(() => drop(row.hash), KEEP_MS);
+        if (tm && tm.unref) tm.unref();
+        kept.set(row.hash, tm);
+      },
+      release(rows) { (rows ? rows.map((r) => r.hash) : Array.from(kept.keys())).forEach((h) => { if (kept.has(h)) drop(h); }); },
       open(row) {
+        if (v10()) { clearTimeout(kept.get(row.hash)); kept.delete(row.hash); playing.add(row.hash); }
         const idx = (row.p2p && row.p2p.fileIdx >= 0 ? row.p2p.fileIdx : row.fileIdx >= 0 ? row.fileIdx : 0) + 1;   // TorrServer counts files from 1
         const name = encodeURIComponent(String((row.p2p && row.p2p.file) || row.file || 'video').split('/').pop());
-        return {url: base + '/stream/' + name + '?link=' + row.hash + '&index=' + idx + '&play', close: () => (o.keepAfter ? null : post('/torrents', {action: 'rem', hash: row.hash}).catch(() => {}))};
+        return {url: base + '/stream/' + name + '?link=' + row.hash + '&index=' + idx + '&play', close: () => (playing.delete(row.hash), o.keepAfter ? null : post('/torrents', {action: 'rem', hash: row.hash}).catch(() => {}))};
       },
-      setLimits(s) { return post('/settings', {action: 'set', sets: {UploadRateLimit: s.torrent_up_kbps | 0, CacheSize: (s.torrent_cache_mb | 0) * 1048576}}).catch(() => null); },
+      // V10 P8: 'set' replaces ALL settings of the server (and restarts its torrents): read first, sent only when one differs
+      async setLimits(s) {
+        const want = {UploadRateLimit: s.torrent_up_kbps | 0, CacheSize: (s.torrent_cache_mb | 0) * 1048576};
+        try {
+          const now = await timed('/settings', {action: 'get'}, CALL_MS);
+          if (!now || typeof now !== 'object' || now.CacheSize == null || Object.keys(want).every((k) => (Number(now[k]) || 0) === want[k])) return null;
+          return await timed('/settings', {action: 'set', sets: Object.assign({}, now, want)}, CALL_MS);
+        } catch (e) { return null; }
+      },
     };
   }
-  const api = {matchFlag, MIN_PEERS, CHECK_TOP, MAX_SWARMS, META_MS, ALL_MS, DEFAULTS, KEYS, PENDING, REJECT, DEVICE_WHY, parseMagnet, trackersOf, gate, pending,
+  const api = {matchFlag, META_V10, pressCheck, MIN_PEERS, CHECK_TOP, MAX_SWARMS, META_MS, ALL_MS, DEFAULTS, KEYS, PENDING, REJECT, DEVICE_WHY, parseMagnet, trackersOf, gate, pending,
     verdict, checkTop, routeOf, rankStatus, split, remember, torrentioMigrate, validServerUrl, torrServer, isTorrent};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else G.TNTorrent = api;

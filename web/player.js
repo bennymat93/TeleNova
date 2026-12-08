@@ -2075,9 +2075,9 @@
       if (Array.isArray(peek)) left = Math.min(left || peek.length, peek.length);
       for (let i = 1; i <= Math.min(left, C.CHAIN_MAX - 1); i++) {
         const p = peek && peek[i - 1] ? peek[i - 1] : null;
-        cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : ''});
+        cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : '', v10: !!(p && p.kind === 'p2p')});
       }
-      ctl.begin({kind: s.kind || 'movie', primary: {idx: 0, kind, bitrate: Number(o.bitrate) || 0}, candidates: cands});
+      ctl.begin({kind: s.kind || 'movie', primary: Object.assign({idx: 0, kind, bitrate: Number(o.bitrate) || 0}, o.p2pInfo ? {kind: 'p2p', v10: true, picked: !!o.p2pInfo.picked, peers: o.p2pInfo.peers} : null), candidates: cands});
       s.stc = ctl;
       const iv = setInterval(stTick, 250);
       s.stIv = iv;
@@ -2244,6 +2244,7 @@
       if (d && !s.live && now - lastSave > 5000 && s.started) { lastSave = now; saveResume(s.key, v.currentTime, d); }
       if (now - lastMs > 4000) { lastMs = now; mediaPos(); }
       softCheck();
+      nextAhead(d);
       if (d && s.nextReq && !s.nextOff && !s.nextShown && d - v.currentTime <= 30 && d > 120 && card.hidden) {
         s.nextShown = true;
         showCard({kind: 'next', text: t('pl_next'), ms: 12000, buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; }}]});
@@ -2368,11 +2369,19 @@
 
     // ---------- next episode
     if (o.next) Promise.resolve().then(o.next).then((n) => { if (alive() && n) { s.nextReq = n; nextB.hidden = false; mediaMeta(); } }).catch(() => {});
+    // V10 P9 (flag nextready): the next episode is searched and its best link prepared ahead (sources.js ahead)
+    function nextAhead(d) {
+      if (s.aheadOn || !o.ahead || !s.nextReq || s.nextOff || s.live || !(d > 120) || d - v.currentTime > Math.max(120, Math.min(d * 0.4, 1500))) return;
+      s.aheadOn = true;
+      let stop = null;
+      try { stop = o.ahead(s.nextReq); } catch (e) { stop = null; }
+      if (typeof stop === 'function') s.cleanup.push(stop);
+    }
     async function goNext() {
       const n = s.nextReq;
       if (!n) return;
       const src = await TN.provider('sources').catch(() => null);
-      leave(() => { if (src) src.open(n); });
+      leave(() => { if (src) (src.openNext || src.open)(n); });
     }
 
     // ---------- subtitles (through subs.js)
@@ -2499,6 +2508,20 @@
       s.subsInit = false;
       if (s.panelKind === 'subs' || s.panelKind === 'ai') redraw();
     }
+    // V10 P9 (flag subsearly): the subtitle search starts at the press, beside the link; initSubs uses its answer. Not
+    // when the video brings its own file, or when the viewer's subtitle server would be asked (it needs the address)
+    function subsEarly() {
+      let on = false;
+      try { const ov = TN.get('link_v10_subsearly', null); on = G.TNLink ? G.TNLink.flag('subsearly', ov) : ov === true; } catch (e) { on = false; }
+      if (!on || s.live || o.embed || s.extra.length || !hasId() || (o.meta || {}).embeddedHe) return;
+      subsSvc().then((sv) => {
+        if (!sv || !alive() || s.found || s.early || !sv.autoOn || !sv.autoOn() || (sv._internal && sv._internal.srvUrl && sv._internal.srvUrl())) return;
+        const errors = {};
+        perfMark('subs_early');
+        s.early = {errors, p: Promise.resolve(sv.find(subQuery(), {errors})).catch(() => null)};
+      }).catch(() => null);
+    }
+    subsEarly();
     async function initSubs() {
       if (s.subsInit) return;
       s.subsInit = true;
@@ -2558,8 +2581,10 @@
         const seq = s.aiSeq, pseq = s.pickSeq, mine = () => alive() && seq === s.aiSeq && pseq === s.pickSeq;
         s.subsBusy = t('pl_subs_searching'); say(s.subsBusy);
         if (!s.found) {
-          const errors = {};
-          s.found = await sv.find(subQuery(), {errors});
+          const e0 = s.early, early = e0 ? await e0.p : null;
+          const errors = early ? e0.errors : {};
+          s.early = null;
+          if (!s.found) s.found = early || await sv.find(subQuery(), {errors});
           s.subsErr = Object.keys(errors).map((k) => errors[k]).filter(Boolean).join(' · ');
           if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }

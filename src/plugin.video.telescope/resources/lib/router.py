@@ -2108,11 +2108,14 @@ def _torrent_open(s, want=None, dialog=None, detect=None, vpn=None):
     except Exception:
         pass
     try:                            # the torrent_* settings: keep/delete the ones played before, upload cap, cache
-        torengine.cleanup(eng, cfg.get('torrent_keep') or 'delete', current=(s.get('torrent') or {}).get('hash'))
+        torrent.V10 = common.setting('link_v10_p2p', '') if torrent.V10 is None else torrent.V10
+        torengine.cleanup(eng, cfg.get('torrent_keep') or 'delete', current=(s.get('torrent') or {}).get('hash'), later=torrent.v10())
         getattr(eng, 'apply', lambda c: False)(cfg)
     except Exception:
         pass
     try:
+        if torrent.v10():
+            s = torengine.press_check(eng, s, want)
         return eng.open(s, want)
     except torengine.EngineError as e:
         raise rpc.RPCError(p2p_text(str(e)))

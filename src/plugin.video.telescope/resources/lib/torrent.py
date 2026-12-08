@@ -27,6 +27,9 @@ P2P_MIN_PEERS = 3
 CHECK_TOP = 3            # at most 3 swarms looked at per list, never more at once
 META_S = 10              # metadata deadline per swarm
 TOTAL_S = 15             # the whole check
+META_V10_S = 8           # V10 P8 (flag p2p): metadata deadline
+JOIN_V10_S = 2           # ... how long the finished list waits for the swarm checks
+V10 = None               # None = the linkspec flag `p2p`; True / False / 'true' set by a harness or the caller's setting
 SIZE_TOL = 0.03          # a file is the advertised one within +-3% (exact size: behaviorHints.videoSize)
 SIZE_TOL_TEXT = 0.25     # a size read from the caption text is rounded ('1.4 GB'), maybe the pack's: loose
 
@@ -45,6 +48,10 @@ _HEX = re.compile(r'^[0-9a-fA-F]{40}$')
 _B32 = re.compile(r'^[A-Za-z2-7]{32}$')
 _SE = re.compile(r'\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b', re.I)
 _VIDEO = re.compile(r'\.(mkv|mp4|m4v|avi|ts|m2ts|mov|wmv|webm|mpg|mpeg)$', re.I)
+
+
+def v10():
+    return bool(linkcore.flag('p2p', None if V10 in ('', None) else V10))
 
 
 def norm_hash(h):
