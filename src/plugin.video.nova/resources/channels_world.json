@@ -1,6 +1,6 @@
 {
  "about": "World channels of the build: free channels from the broadcasters' own public streams or their own free ad-supported feeds. No restream servers, no paid channels, no tokens. Every row is played to its first segment by src/qa/check_channels.py before it is listed; read by resources/lib/livefail.py world() and merged into the TV list by resources/lib/iptv.py add_world().",
- "checked": "2026-11-18",
+ "checked": "2026-12-08",
  "checked_from": "Israel",
  "channels": [
   {
@@ -60,7 +60,8 @@
    "lang": "en",
    "url": "https://english-livebkali.cgtn.com/live/encgtn.m3u8",
    "source": "the broadcaster's own public stream (cgtn.com)",
-   "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/CGTN.svg/960px-CGTN.svg.png"
+   "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/CGTN.svg/960px-CGTN.svg.png",
+   "country": "CN"
   },
   {
    "id": "trt_world",
@@ -101,7 +102,8 @@
    "group": "News",
    "lang": "en",
    "url": "https://amdlive-ch01-ctnd-com.akamaized.net/arirang_1ch/smil:arirang_1ch.smil/playlist.m3u8",
-   "source": "the broadcaster's own public stream (Arirang, Akamai)"
+   "source": "the broadcaster's own public stream (Arirang, Akamai)",
+   "country": "KR"
   },
   {
    "id": "ndtv",
@@ -287,7 +289,8 @@
    "group": "Documentary",
    "lang": "en",
    "url": "https://english-livebkali.cgtn.com/live/doccgtn.m3u8",
-   "source": "the broadcaster's own public stream (cgtn.com)"
+   "source": "the broadcaster's own public stream (cgtn.com)",
+   "country": "CN"
   },
   {
    "id": "classic_arts",
@@ -506,6 +509,132 @@
    "lang": "ru",
    "url": "https://hls-tvsoyuz.cdnvideo.ru/tvsoyuz2/muzsoyuz.6fw0-58xp-acts-esy0/playlist.m3u8",
    "source": "the broadcaster's own public stream (tv-soyuz.ru CDN)"
+  },
+  {
+   "id": "arirang_un",
+   "name": "Arirang TV UN",
+   "group": "Documentary",
+   "lang": "en",
+   "url": "https://amdlive-ch02-ctnd-com.akamaized.net/arirang_2ch/smil:arirang_2ch.smil/playlist.m3u8",
+   "source": "Arirang's own public stream (the host of Arirang TV)",
+   "country": "KR"
+  },
+  {
+   "id": "asiancrush",
+   "name": "AsianCrush",
+   "group": "Series",
+   "lang": "en",
+   "url": "https://linear-900.frequency.stream/dist/cineverse/900/hls/master/playlist.m3u8",
+   "source": "Cineverse's own free ad-supported feed",
+   "country": "KR"
+  },
+  {
+   "id": "ebs1_kr",
+   "name": "EBS 1 Korea",
+   "group": "Documentary",
+   "lang": "ko",
+   "url": "https://ebsonair.ebs.co.kr/ebs1familypc/familypc1m/playlist.m3u8",
+   "source": "the public broadcaster's own stream (ebs.co.kr)",
+   "country": "KR"
+  },
+  {
+   "id": "ebs2_kr",
+   "name": "EBS 2 Korea",
+   "group": "Documentary",
+   "lang": "ko",
+   "url": "https://ebsonair.ebs.co.kr/ebs2familypc/familypc1m/playlist.m3u8",
+   "source": "the public broadcaster's own stream (ebs.co.kr)",
+   "country": "KR"
+  },
+  {
+   "id": "ebs_kids_kr",
+   "name": "EBS Kids Korea",
+   "group": "Kids",
+   "lang": "ko",
+   "url": "https://ebsonair.ebs.co.kr/ebsufamilypc/familypc1m/playlist.m3u8",
+   "source": "the public broadcaster's own stream (ebs.co.kr)",
+   "country": "KR"
+  },
+  {
+   "id": "ktv_kr",
+   "name": "KTV Korea",
+   "group": "News",
+   "lang": "ko",
+   "url": "https://hlive.ktv.go.kr/live/klive_h.stream/playlist.m3u8",
+   "source": "the Korean government channel's own stream (ktv.go.kr)",
+   "country": "KR"
+  },
+  {
+   "id": "tbs_seoul",
+   "name": "TBS Seoul",
+   "group": "Other",
+   "lang": "ko",
+   "url": "https://cdntv.tbs.seoul.kr/tbs/tbs_tv_web.smil/playlist.m3u8",
+   "source": "the Seoul city broadcaster's own stream (tbs.seoul.kr)",
+   "country": "KR"
+  },
+  {
+   "id": "gugak_tv",
+   "name": "Gugak TV",
+   "group": "Music",
+   "lang": "ko",
+   "url": "https://mgugaklive.nowcdn.co.kr/gugakvideo/gugakvideo.stream/playlist.m3u8",
+   "source": "Gugak Broadcasting (public, traditional music), its own feed",
+   "country": "KR"
+  },
+  {
+   "id": "cgtn_ru",
+   "name": "CGTN Russian",
+   "group": "Russian",
+   "lang": "ru",
+   "url": "https://russian-liveali.cgtn.com/hls/LSvexABhNipibK5KRuUkvHZ7220802LSTeze9o8tdFXMHsb1VosgoT220802cd/playlist.m3u8",
+   "source": "the broadcaster's own public stream (cgtn.com)",
+   "country": "CN"
+  },
+  {
+   "id": "cgtn_biz",
+   "name": "CGTN Global Biz",
+   "group": "News",
+   "lang": "en",
+   "url": "https://fastlive.cctvplus.com/out/v1/2b3d8a0c805d437f9dc85b764c2ac599/index.m3u8",
+   "source": "China Media Group's own free feed (cctvplus.com)",
+   "country": "CN"
+  },
+  {
+   "id": "china_travel",
+   "name": "China Travel",
+   "group": "Documentary",
+   "lang": "en",
+   "url": "https://fastlive.cctvplus.com/out/v1/ca6f9297b7314a63959435028af287fc/index.m3u8",
+   "source": "China Media Group's own free feed (cctvplus.com)",
+   "country": "CN"
+  },
+  {
+   "id": "discovering_china",
+   "name": "Discovering China",
+   "group": "Documentary",
+   "lang": "en",
+   "url": "https://fastlive.cctvplus.com/out/v1/8442c3bfd4c64a3984389328f6087879/index.m3u8",
+   "source": "China Media Group's own free feed (cctvplus.com)",
+   "country": "CN"
+  },
+  {
+   "id": "rthk31",
+   "name": "RTHK TV 31",
+   "group": "Other",
+   "lang": "zh",
+   "url": "https://rthktv31-live.akamaized.net/hls/live/2036818/RTHKTV31/master.m3u8",
+   "source": "Hong Kong's public broadcaster, its own stream",
+   "country": "CN"
+  },
+  {
+   "id": "titv_tw",
+   "name": "Taiwan Indigenous TV",
+   "group": "Other",
+   "lang": "zh",
+   "url": "https://streamipcfapp.akamaized.net/live/_definst_/live_720/key_b1500.m3u8",
+   "source": "Taiwan's public indigenous channel, its own stream",
+   "country": "CN"
   }
  ]
 }
