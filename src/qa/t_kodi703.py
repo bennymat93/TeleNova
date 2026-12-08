@@ -172,6 +172,7 @@ for k in [k for k in sys.modules if k == 'resources' or k.startswith('resources.
 sys.path.insert(0, NOVA)
 yt = importlib.import_module('resources.lib.yt')
 check(yt.blocked({'badges': [{'metadataBadgeRenderer': {'style': 'BADGE_STYLE_TYPE_MEMBERS_ONLY'}}]}), 'yt: members-only blocked')
+check(yt.blocked({'badgeViewModel': {'badgeStyle': 'BADGE_MEMBERS_ONLY'}}), 'yt: the members-only badge of the new layout')
 check(yt.blocked({'upcomingEventData': {'startTime': '1'}}), 'yt: a premiere not started is blocked')
 check(not yt.blocked({'videoId': 'a', 'title': {'runs': [{'text': 'x'}]}}), 'yt: a normal video passes')
 data = {'contents': [{'videoRenderer': {'videoId': 'v1', 'title': {'runs': [{'text': 'one'}]}}},

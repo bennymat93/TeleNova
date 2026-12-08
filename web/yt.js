@@ -94,10 +94,14 @@
   }
   const first = (it, d) => { for (const x of it) return x; return d; };
   // a youtubei answer -> videos {id, title, img, channel, channel_id, secs, views, age, short}; Shorts dropped (yt.py _items)
+  // rows a viewer cannot open: members-only (old and new badge), a premiere not started, paid-only, private (yt.py _BLOCK_RX)
+  const BLOCK = /BADGE_(?:STYLE_TYPE_)?MEMBERS_ONLY|"upcomingEventData"|BADGE_STYLE_TYPE_YPC|"isPremium"\s*:\s*true|PRIVACY_PRIVATE|"isPrivate"\s*:\s*true/;
+  const blocked = (r) => BLOCK.test(JSON.stringify(r) || '');
   function parseInnertube(data) {
     const out = [], seen = new Set();
     const add = (v) => { if (v.id && ID.test(v.id) && !seen.has(v.id) && v.title) { seen.add(v.id); out.push(v); } };
     for (const v of walk(data, 'videoRenderer')) {
+      if (blocked(v)) continue;
       const th = ((v.thumbnail || {}).thumbnails || [{}]);
       const url = first(walk(v.navigationEndpoint || {}, 'url'), '');
       add({id: v.videoId, title: text(v.title), img: (th[th.length - 1] || {}).url || '', channel: text(v.ownerText),
@@ -109,6 +113,7 @@
       const meta = (v.metadata || {}).lockupMetadataViewModel || {};
       const src = first(walk(v.contentImage || {}, 'sources'), [{}]) || [{}];
       const blob = JSON.stringify(v);
+      if (BLOCK.test(blob)) continue;
       const dur = (blob.match(/"text":\s*"(\d{1,2}:\d{2}(?::\d{2})?)"/) || [])[1] || '';
       const vw = (blob.match(/"content":\s*"([\d.,]+[KMB]?) (?:views|צפיות)"/) || [])[1] || '';
       const ago = (blob.match(/"content":\s*"(\d+ \w+ ago|לפני [^"]+)"/) || [])[1] || '';
