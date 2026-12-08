@@ -1179,8 +1179,17 @@ class QRWindow(xbmcgui.WindowDialog):
         except Exception as exc:
             common.log('login QR: %s' % type(exc).__name__)
         self.addControl(xbmcgui.ControlImage(390, 100, 500, 500, self.img))
-        self.addControl(xbmcgui.ControlLabel(140, 620, 1000, 60, L(30061), alignment=2))
+        self.addControl(xbmcgui.ControlLabel(140, 605, 1000, 50, L(30061), alignment=2))
         self.closed = False
+        # touch and mouse have no Back key
+        self.btn = xbmcgui.ControlButton(540, 660, 200, 48, xbmc.getLocalizedString(15067) or 'Close', alignment=6)
+        self.addControl(self.btn)
+        self.setFocus(self.btn)
+
+    def onControl(self, control):
+        if control == self.btn:
+            self.closed = True
+            self.close()
 
     def close(self):
         super(QRWindow, self).close()

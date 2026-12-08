@@ -1154,7 +1154,11 @@ function toast(text, o) {
   let timer = null;
   const close = () => { clearTimeout(timer); el.remove(); };
   if (o.action && o.action.label) {
-    const b = button('', o.action.label, () => { close(); try { if (o.action.onClick) o.action.onClick(); } catch (e) {} });
+    const b = button('', o.action.label, () => {
+      const k = toastKey && toastKey.b === b ? toastKey.from : null;
+      close();
+      if (isTvShell()) { if (k && shown(k)) focusEl(k); else guardSoon(); }
+      try { if (o.action.onClick) o.action.onClick(); } catch (e) {} });
     b.type = 'button';
     el.append(b);
     // V10 INPUT: a remote could never reach it: the first Up after the line appears goes to its button (marked with an
