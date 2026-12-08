@@ -70,8 +70,26 @@
     return rows;
   }
   const SXE = /\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b/i;
+  // V10 P1: linkcore.matchFile for an episode request when the linkspec flag `match` is on (the device key
+  // link_v10_match, or matchFlag(v) in a harness, overrides it). null = the old rule below
+  let NODE_LC = null, matchOv = null;
+  try { if (typeof module === 'object' && module.exports) NODE_LC = require('./linkcore.js'); } catch (e) { /* not there: old rule */ }
+  const matchFlag = (v) => { matchOv = v; };
+  function linkLib(q) {
+    const L = G.TNLink || NODE_LC;
+    if (!L || !q || !L.isEpisode(q)) return null;
+    let ov = matchOv;
+    try { if (ov == null && G.TN && G.TN.get) ov = G.TN.get('link_v10_match', null); } catch (e) { /* no store */ }
+    return L.flag('match', ov) ? L : null;
+  }
   function pickFile(meta, row, q) {
     const files = (meta && meta.files) || [];
+    const LC = linkLib(q);
+    if (LC) {                                    // the wanted episode, or a reason: 'pack' (not in it) / file_mismatch (the row's file is another)
+      const m = LC.matchFile(files, q, {fileIdx: row.fileIdx >= 0 ? row.fileIdx : null, fileName: row.file || ''});
+      if (m.error) return m.error === 'pack_no_match' && m.why !== 'no_video' ? {pack: true} : null;
+      return {f: files[m.index], i: m.index};
+    }
     if (row.fileIdx >= 0 && files[row.fileIdx]) return {f: files[row.fileIdx], i: row.fileIdx};
     if (row.file) { const i = files.findIndex((f) => f.name === row.file || String(f.name).split('/').pop() === row.file); if (i >= 0) return {f: files[i], i}; }
     const vids = files.map((f, i) => ({f, i})).filter((x) => /\.(mkv|mp4|m4v|avi|ts|webm|mov)$/i.test(x.f.name));
@@ -181,7 +199,7 @@
       setLimits(s) { return post('/settings', {action: 'set', sets: {UploadRateLimit: s.torrent_up_kbps | 0, CacheSize: (s.torrent_cache_mb | 0) * 1048576}}).catch(() => null); },
     };
   }
-  const api = {MIN_PEERS, CHECK_TOP, MAX_SWARMS, META_MS, ALL_MS, DEFAULTS, KEYS, PENDING, REJECT, DEVICE_WHY, parseMagnet, trackersOf, gate, pending,
+  const api = {matchFlag, MIN_PEERS, CHECK_TOP, MAX_SWARMS, META_MS, ALL_MS, DEFAULTS, KEYS, PENDING, REJECT, DEVICE_WHY, parseMagnet, trackersOf, gate, pending,
     verdict, checkTop, routeOf, rankStatus, split, remember, torrentioMigrate, validServerUrl, torrServer, isTorrent};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else G.TNTorrent = api;

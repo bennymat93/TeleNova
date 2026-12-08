@@ -1952,7 +1952,7 @@
           return op && op.url ? Object.assign(srcOf(x), {url: op.url, p2p: true, close: typeof op.close === 'function' ? op.close : null}) : {bad: 'p2p_' + ((op && op.why) || 'engine_error')};
         }
         if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
-          const v = await Rv.resolve(x, {timeout: 8000}).catch(() => null);   // 9.4.2: bounded, like a Telegram part
+          const v = await Rv.resolve(x, {timeout: 8000, want: q}).catch(() => null);   // 9.4.2: bounded, like a Telegram part; V10 P1: want = which episode
           if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
           if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
           // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
@@ -2029,10 +2029,12 @@
     const Rv = G.TNRdv;
     if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
-      const v = await Rv.resolve(r, {timeout: 6000}).catch(() => null);
+      const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
       perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
       if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
-        failRow(r, 'rd_' + v.v); perfFail('rd_' + v.v);
+        // V10 P1: "another episode" is about this request, not the link: shown on the row, not remembered as a bad link
+        if (v.why === 'pack_no_match' || v.why === 'file_mismatch') r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
+        perfFail(v.why === 'pack_no_match' || v.why === 'file_mismatch' ? v.why : 'rd_' + v.v);
         if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);
         note(t('src_err') + ': ' + v.v);
         return;
@@ -2063,7 +2065,7 @@
       const acts = document.getElementById('src_rda');
       acts.append(TN.button('btn ghost', t('src_back'), () => pick(q)));
       try {
-        const f = await rd.resolve(r, {say, maxWait: 600000});
+        const f = await rd.resolve(r, {say, maxWait: 600000, want: q});   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return;
         url = f.url; mime = f.mime;
         say(t('src_rd_ready'));

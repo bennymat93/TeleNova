@@ -36,6 +36,8 @@ ap.add_argument('--mock', required=True)
 ap.add_argument('--alt', default='')
 ap.add_argument('--runs', type=int, default=5)
 ap.add_argument('--out', default='')
+ap.add_argument('--match', default='')          # V10 P1: off | on forces the linkspec flag `match`
+ap.add_argument('--only', default='')           # id prefixes, comma separated
 A = ap.parse_args()
 ALT = A.alt or A.mock
 
@@ -44,6 +46,8 @@ tn_fakekodi.install()
 from resources.lib import realdebrid as RD, torengine, torrent, router, tnperf, tnperfrec, stream  # noqa: E402
 
 RD.API = A.mock + '/rest/1.0'
+MATCH = {'off': 'false', 'on': 'true'}.get(A.match, '')
+torrent.MATCH_FLAG = {'off': False, 'on': True}.get(A.match)
 MB = 1048576
 TOKEN = 'BENCH' + '0' * 27                      # not a real token: the mock accepts any
 FILM = [{'path': '/Bench.Film.2024.1080p.mkv', 'bytes': 2400 * MB}]
@@ -63,7 +67,7 @@ def ctl(cfg=None):
 
 def code(exc):
     s = str(exc).lower()
-    for k, v in (('not cached', 'rd_notcached'), ('too_many', 'rd_too_many_requests'), ('infring', 'rd_infringing'), ('placeholder', 'placeholder'),
+    for k, v in (('pack_no_match', 'pack_no_match'), ('file_mismatch', 'file_mismatch'), ('not cached', 'rd_notcached'), ('too_many', 'rd_too_many_requests'), ('infring', 'rd_infringing'), ('placeholder', 'placeholder'),
                  ('refused (404)', 'link_refused_404'), ('refused', 'link_refused'), ('no video', 'no_video'), ('network', 'network')):
         if k in s:
             return v
@@ -72,7 +76,7 @@ def code(exc):
 
 def rd_run(cand, want=None, twice=False, expect=None):
     def run(c):
-        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True}, lambda k, v: None, lambda m: None)
+        rd = RD.RealDebrid({'rd_token': TOKEN, 'rd_enabled': True, 'link_v10_match': MATCH}, lambda k, v: None, lambda m: None)
         if twice:
             rd.resolve(dict(cand), want)
             c['t0'] = time.time()
@@ -170,6 +174,9 @@ SC = [
     ('k_rd_hash_repeat', 'rd', 'the same row pressed a second time (5 min memory)', {'rd': {'files': FILM}}, rd_run(HASH, twice=True)),
     ('k_rd_hash_pack_episode', 'rd', 'cached 6-episode pack, S01E03 wanted', {'rd': {'files': PACK}}, rd_run(HASH, {'season': 1, 'episode': 3}, expect='S01E03')),
     ('k_rd_hash_pack_wrong_episode', 'rd', 'cached pack, no episode known (wanted E03)', {'rd': {'files': PACK}}, rd_run(HASH, None, expect='S01E03')),
+    ('k_rd_hash_pack_idx_wrong', 'rd', 'cached pack, the row index points at E05, S01E03 wanted', {'rd': {'files': PACK}},
+     rd_run({'rd': {'hash': H(0xc0de), 'idx': 4}, 'file': 'Bench.Show.S01.1080p', 'size': 0}, {'season': 1, 'episode': 3}, expect='S01E03')),
+    ('k_rd_hash_pack_absent', 'rd', 'cached pack, S01E09 wanted (not in it)', {'rd': {'files': PACK}}, rd_run(HASH, {'season': 1, 'episode': 9}, expect='S01E09')),
     ('k_rd_hash_uncached', 'rd', 'not cached on RD (queued/downloading)', {'rd': {'mode': 'uncached', 'files': FILM}}, rd_run(HASH)),
     ('k_rd_hash_zero_seeders', 'rd', 'not cached, 0 seeders', {'rd': {'mode': 'zero_seeders', 'files': FILM}}, rd_run(HASH)),
     ('k_rd_hash_dead', 'rd', 'dead torrent (magnet_error after 4 s)', {'rd': {'mode': 'dead', 'files': FILM}}, rd_run(HASH)),
@@ -207,7 +214,10 @@ tnperfrec.configure(tmp, True)
 torengine.STATE = None
 quiet = lambda m: None  # noqa: E731
 rows = []
+ONLY = [x for x in A.only.split(',') if x]
 for sid, src, what, cfg, run in SC:
+    if ONLY and not any(sid.startswith(x) for x in ONLY):
+        continue
     runs = []
     for i in range(A.runs):
         ctl(cfg)

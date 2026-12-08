@@ -1,0 +1,345 @@
+# -*- coding: utf-8 -*-
+"""V10 P1: the link core, pure (no Kodi, no network). Twin of web/linkcore.js - read its header for the interface.
+Both read the same data (linkspec.json beside this file is a copy of src/shared/linkspec.json, written by
+src/tools/linkspec_build.py) and must give the same answers on src/qa/v10/linkcore/vectors/*.json
+(src/qa/t_linkcore.py, src/qa/web/t_linkcore.js). No numbers of its own; integer arithmetic only.
+
+  flag(name, override=None)            a linkspec flag; override True / False (or 'true' / 'false') wins
+  want_of(q)                           {'type', 'season', 'episode', ...} -> {'s', 'e', 'abs', 'date', 'year', 'res'}
+  parse_name(path)                     -> {'s', 'eps', 'abs', 'date', 'years', 'res', 'video', 'junk', 'dirS'}
+  match_file(files, want, hint)        -> {'fileId', 'index', 'name', 'size', 'why'} | {'error': code, 'why'?}
+  is_episode(want)                     does the request name an episode
+  hint_check(want, name)               '' | 'file_mismatch'
+  size_ok(got, promised, caption)      P2P identity
+  rd_error(code, http_status), status_error(rd_status), err_info(code)
+  rank(cands, device, prefs, net)      -> [{'key', 'score', 'reasons'}] best first; dropped rows last with 'drop'
+"""
+import io
+import json
+import os
+import re
+
+with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'linkspec.json'), encoding='utf-8') as _f:
+    SPEC = json.load(_f)
+RX = dict((k, re.compile(v, re.I | re.A)) for k, v in SPEC['rx'].items())
+M, R = SPEC['match'], SPEC['rank']
+ERRORS = list(SPEC['errors'].keys())
+_INT = re.compile(r'^\s*([-+]?\d+)')
+
+
+def _int(v):
+    """as JS parseInt(v, 10): None for nothing / not a number"""
+    if v is None or v == '' or isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if v == v and v not in (float('inf'), float('-inf')) else None
+    m = _INT.match(str(v))
+    return int(m.group(1)) if m else None
+
+
+def _num(v):
+    """as JS Math.floor(Number(v) || 0)"""
+    if isinstance(v, bool) or v is None:
+        return 0
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0
+    if x != x or x in (float('inf'), float('-inf')):
+        return 0
+    return int(x // 1)
+
+
+def _first(a, b):
+    return a if a is not None else b
+
+
+def flag(name, override=None):
+    if override is True or override in ('true', 1, '1'):
+        return True
+    if override is False or override in ('false', 0, '0'):
+        return False
+    return bool((SPEC.get('flags') or {}).get(name))
+
+
+def want_of(q):
+    q = q or {}
+    movie = q.get('type') == 'movie'
+    return {'movie': movie, 's': None if movie else _int(_first(q.get('s'), q.get('season'))),
+            'e': None if movie else _int(_first(q.get('e'), q.get('episode'))),
+            'abs': None if movie else _int(q.get('abs')),
+            'date': '' if movie else str(q.get('date') or ''),
+            'year': _int(q.get('year')), 'res': _int(q.get('res'))}
+
+
+def _all(key, text):
+    return [_int(m.group(1)) for m in RX[key].finditer(text)]
+
+
+def _spread(nums):
+    lo, hi = nums[0], nums[-1]
+    if len(nums) >= 2 and hi > lo and hi - lo <= M['rangeMax']:
+        return list(range(lo, hi + 1))
+    out = []
+    for n in nums:
+        if n not in out:
+            out.append(n)
+    return out
+
+
+def parse_name(path):
+    p = str(path or '').replace('\\', '/')
+    cut = p.rfind('/')
+    base, folder = p[cut + 1:], (p[:cut] if cut >= 0 else '')
+    stem = RX['video'].sub('', base, count=1)
+    out = {'s': None, 'eps': [], 'abs': None, 'date': '', 'years': _all('year', stem), 'res': None,
+           'video': bool(RX['video'].search(base)), 'junk': bool(RX['junk'].search(p)), 'dirS': None}
+    d = RX['seasonDir'].search(folder[folder.rfind('/') + 1:])
+    if d:
+        out['dirS'] = _int(d.group(1))
+    m = RX['sxe'].search(stem)
+    if m:
+        out['s'] = _int(m.group(1))
+        out['eps'] = _spread([_int(m.group(2))] + [_int(x) for x in RX['num'].findall(m.group(3) or '')])
+    else:
+        m = RX['nxn'].search(stem)
+        if m:
+            out['s'], out['eps'] = _int(m.group(1)), [_int(m.group(2))]
+        else:
+            m = RX['epOnly'].search(stem)
+            if m:
+                out['s'], out['eps'] = out['dirS'], [_int(m.group(1))]
+            else:
+                for n in _all('abs', stem):
+                    if n in M['absSkip'] or M['yearMin'] <= n <= M['yearMax']:
+                        continue
+                    out['abs'] = n
+                    break
+    m = RX['date'].search(stem)
+    if m:
+        out['date'] = '%s-%s-%s' % (m.group(1), m.group(2), m.group(3))
+        out['abs'] = None               # a dated name: its day / month are not an episode number
+    m = RX['res'].search(stem)
+    if m:
+        out['res'] = _int(m.group(1))
+    elif RX['uhd'].search(stem):
+        out['res'] = 2160
+    return out
+
+
+def _kind(P, W):
+    """how a parsed file relates to the wanted episode: 'date' | 'episode' | 'noseason' | 'abs' | 'other' | ''"""
+    if W['date'] and P['date'] == W['date']:
+        return 'date'
+    if P['eps']:
+        if W['e'] is not None and W['e'] in P['eps']:
+            if P['s'] == W['s']:
+                return 'episode'
+            if P['s'] is None:
+                return 'noseason'
+        return 'other' if W['e'] is not None else ''
+    if P['abs'] is not None:
+        if W['abs'] is not None:
+            return 'abs' if P['abs'] == W['abs'] else ''
+        if W['e'] is not None and P['abs'] == W['e'] and (W['s'] == 1 if P['dirS'] is None else P['dirS'] == W['s']):
+            return 'abs'
+    return ''
+
+
+def _is_episode(W):
+    return W['e'] is not None or W['abs'] is not None or bool(W['date'])
+
+
+def is_episode(want):
+    return _is_episode(want_of(want))
+
+
+def hint_check(want, name):
+    W = want_of(want)
+    if not _is_episode(W) or not name:
+        return ''
+    return 'file_mismatch' if _kind(parse_name(name), W) == 'other' else ''
+
+
+def _ok(f, why):
+    return {'fileId': f['id'], 'index': f['i'], 'name': f['path'], 'size': f['size'], 'why': why}
+
+
+def _bigger(f):
+    return (-f['size'], f['i'])
+
+
+def match_file(files, want, hint=None):
+    W, H = want_of(want), hint or {}
+    L = []
+    for i, f in enumerate(files if isinstance(files, (list, tuple)) else []):
+        f = f if isinstance(f, dict) else {}
+        path = str(_first(f.get('path'), _first(f.get('name'), '')))
+        size = _num(_first(f.get('bytes'), _first(f.get('size'), _first(f.get('length'), 0))))
+        L.append({'i': i, 'id': f['id'] if f.get('id') is not None else i, 'path': path, 'size': size, 'P': parse_name(path)})
+    vids = [f for f in L if f['P']['video']]
+    if not vids:
+        return {'error': 'pack_no_match', 'why': 'no_video'}
+    total = sum(f['size'] for f in vids)
+    cand = [f for f in vids if not f['P']['junk'] and (f['size'] == 0 or f['size'] >= M['minBytes'] or total < M['smallTotalBytes'])]
+    if not cand:
+        cand = vids
+    hinted = None
+    hid, hix, hname = _int(H.get('fileId')), _int(H.get('fileIdx')), str(H.get('fileName') or '').lower()
+    if hid is not None:
+        hinted = next((f for f in vids if f['id'] == hid), None)
+    if not hinted and hix is not None and hix >= 0:
+        hinted = next((f for f in vids if f['i'] == hix), None)
+    if not hinted and hname:
+        hinted = next((f for f in vids if f['path'].replace('\\', '/').lower() == hname
+                       or f['path'].replace('\\', '/').lower().endswith('/' + hname)), None)
+    if not _is_episode(W):
+        if hinted:
+            return _ok(hinted, 'hint')
+        if not W['movie']:                    # nobody said which episode and the pack holds several: no guess
+            seen = []
+            for f in cand:
+                for e in f['P']['eps']:
+                    k = (f['P']['s'], e)
+                    if k not in seen:
+                        seen.append(k)
+            if len(seen) >= 2:
+                return {'error': 'pack_no_match', 'why': 'ambiguous'}
+        pool, why = cand, 'largest'
+        if W['year'] is not None:
+            y = [f for f in cand if W['year'] in f['P']['years']]
+            if y:
+                pool, why = y, 'movie_year'
+        return _ok(sorted(pool, key=_bigger)[0], why)
+    hint_open = False
+    if hinted:
+        k = _kind(hinted['P'], W)
+        if k == 'other':
+            return {'error': 'file_mismatch', 'why': 'hint'}
+        if k:
+            return _ok(hinted, 'hint')
+        hint_open = True
+    for tier in ('date', 'episode', 'abs', 'noseason'):
+        hits = [f for f in cand if _kind(f['P'], W) == tier]
+        if hits:
+            hits.sort(key=lambda f: (0 if W['res'] is not None and f['P']['res'] == W['res'] else 1,) + _bigger(f))
+            return _ok(hits[0], tier)
+    if hint_open and not [f for f in vids if f['P']['eps'] or f['P']['date']]:
+        return _ok(hinted, 'hint_unparsed')
+    if len(cand) == 1:
+        return {'error': 'file_mismatch', 'why': 'single'} if _kind(cand[0]['P'], W) == 'other' else _ok(cand[0], 'single')
+    return {'error': 'pack_no_match'}
+
+
+def size_ok(got, promised, caption=False):
+    got, promised = _num(got), _num(promised)
+    if got <= 0 or promised <= 0:
+        return True
+    return abs(got - promised) * 100 <= promised * (M['sizeTolCaptionPct'] if caption else M['sizeTolPct'])
+
+
+# ---------------------------------------------------------------------- the one error list
+def rd_error(code, http_status=None):
+    return SPEC['rdCodes'].get(str(_int(code))) or SPEC['httpStatus'].get(str(_int(http_status))) or 'error'
+
+
+def status_error(st):
+    return '' if st == 'downloaded' else SPEC['rdStatus'].get(str(st or '')) or 'error'
+
+
+def err_info(code):
+    code = str(code or 'error')
+    e = SPEC['errors'].get(code) or (SPEC['errors']['timeout'] if code.startswith('timeout_') else None)
+    k = code if e else 'error'
+    e = e or SPEC['errors']['error']
+    return {'code': k, 'cls': e['cls'], 'next': e['next']}
+
+
+# ---------------------------------------------------------------------- rank (pure; wired in P10)
+def _rank_one(c, i, dev, prefs, net):
+    reasons = []
+    avail = str(c.get('avail') or 'unknown')
+    row = {'key': str(_first(c.get('key'), i)), 'score': 0, 'reasons': reasons, 'i': i, 'play': 0, 'av': 0, 'fit': 0,
+           'seeds': 0, 'size': _num(c.get('size'))}
+
+    def add(n, why):
+        if n:
+            reasons.append(why)
+        return n
+
+    if avail in R['availDrop']:
+        row['drop'] = 'avail_' + avail
+        return row
+    if c.get('quality') in R['srcDrop']:
+        row['drop'] = 'src_' + c['quality']
+        return row
+    if c.get('memory') in R['memDrop']:
+        row['drop'] = 'memory_' + c['memory']
+        return row
+    seeds = _int(c.get('seeders'))
+    swarm = c.get('src') == 'torrent' and avail in ('unknown', 'uncached')
+    if swarm and seeds == 0:
+        row['drop'] = 'no_seeders'
+        return row
+    s = 0
+    if avail in R['playable']:
+        row['play'] = 1
+        s += add(R['playableNow'], 'playable_now')
+    row['av'] = R['avail'].get(avail, 0)
+    s += add(row['av'], 'avail_' + avail)
+    res, want, lad = _int(c.get('res')), _int(prefs.get('res')), R['resLadder']
+    if res is not None and want is not None and res in lad and want in lad:
+        d = lad.index(res) - lad.index(want)
+        k = 'exact' if d == 0 else 'lower1' if d == -1 else ('higher1Weak' if dev.get('weak') else 'higher1') if d == 1 else 'other'
+        row['fit'] = R['res'][k]
+        s += add(row['fit'], 'res_' + k)
+    video, audio, cont = dev.get('video') or {}, dev.get('audio') or {}, dev.get('containers') or {}
+    if res is not None and res >= 2160 and video.get('hevc') is not True and video.get('av1') is not True:
+        s += add(R['uhdNoHw'], 'uhd_no_hw')
+    if c.get('quality') in R['src']:
+        s += add(R['src'][c['quality']], 'src_' + c['quality'])
+    if c.get('repack'):
+        s += add(R['repack'], 'repack')
+    if c.get('proper'):
+        s += add(R['proper'], 'proper')
+    if c.get('codec'):
+        v = video.get(c['codec'])
+        if v is True:
+            s += add(R['codecOk'], 'codec_ok')
+        elif v == 'soft':
+            s += add(R['codecSoft'], 'codec_soft')
+        elif v is False:
+            s += add(R['videoNo'], 'video_no')
+    if c.get('container') and (cont.get(c['container']) is False or cont.get(c['container']) == 'soft'):
+        s += add(R['containerSoft'], 'container_soft')
+    if c.get('audio') and audio.get(c['audio']) is False:
+        s += add(R['audioNo'], 'audio_no')
+    if [x for x in c.get('langs') or [] if x in (prefs.get('langs') or [])]:
+        s += add(R['lang'], 'lang')
+    if [x for x in c.get('subs') or [] if x in (prefs.get('subLangs') or [])]:
+        s += add(R['subs'], 'subs')
+    if swarm and seeds is not None:
+        pts = 0
+        for st in R['seedSteps']:
+            if seeds >= st[0]:
+                pts = st[1]
+        row['seeds'] = seeds
+        s += add(pts, 'seeders')
+    bps, secs = _int(net.get('bps')), _int(_first(c.get('runtimeS'), prefs.get('runtimeS')))
+    if bps is not None and bps > 0 and secs is not None and secs > 0 and row['size'] * 8 * 100 > bps * secs * R['lineSharePct']:
+        s += add(R['sizeOverLine'], 'size_over_line')
+    if c.get('memory') == 'good':
+        s += add(R['memGood'], 'memory_good')
+    if c.get('upscaled'):
+        s += add(R['upscaled'], 'upscaled')
+    row['score'] = s
+    return row
+
+
+def rank(cands, device=None, prefs=None, net=None):
+    rows = [_rank_one(c or {}, i, device or {}, prefs or {}, net or {}) for i, c in enumerate(cands or [])]
+    rows.sort(key=lambda r: (1 if r.get('drop') else 0, -r['score'], -r['play'], -r['av'], -r['fit'], -r['seeds'], -r['size'], r['i']))
+    return [{'key': r['key'], 'score': 0, 'reasons': [], 'drop': r['drop']} if r.get('drop')
+            else {'key': r['key'], 'score': r['score'], 'reasons': r['reasons']} for r in rows]

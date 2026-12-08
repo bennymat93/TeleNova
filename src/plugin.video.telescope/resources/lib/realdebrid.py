@@ -23,6 +23,7 @@ OAUTH = 'https://api.real-debrid.com/oauth/v2'
 CLIENT = 'X245A4XAIBGVM'               # RD's client id for open-source apps (documented at api.real-debrid.com)
 TORRENTIO = 'https://torrentio.strem.fun'
 from .parser import VIDEO_EXT_RX as VIDEO         # 6.7.5: the engine's one list of video extensions
+from . import linkcore                            # V10 P1: the shared file matcher (twin of web/linkcore.js)
 TRACKERS = ('udp://tracker.opentrackr.org:1337/announce', 'udp://open.stealth.si:80/announce',
             'udp://tracker.torrent.eu.org:451/announce')
 
@@ -568,6 +569,25 @@ class RealDebrid(object):
                 return max(hit, key=lambda f: f[2])
         return max(vids, key=lambda f: f[2]) if vids else None
 
+    def _match_on(self):
+        """V10 P1: the linkspec flag `match`; the setting link_v10_match ('true' / 'false') overrides it"""
+        try:
+            ov = self.s.get('link_v10_match')
+        except Exception:
+            ov = None
+        return linkcore.flag('match', None if ov in ('', None) else ov)
+
+    @staticmethod
+    def _match(files, want, hint=None):
+        """V10 P1: files [(id, path, bytes)] -> the file linkcore.match_file chooses (the wanted episode; never
+        'the biggest' for an episode request). RDError 'pack_no_match' / 'file_mismatch' - a failure of this
+        request, not of the link (dead_for gives 0: the pack stays listed for its other episodes)"""
+        m = linkcore.match_file([{'id': f[0], 'path': f[1], 'bytes': f[2]} for f in files], want, hint)
+        if m.get('error'):
+            raise RDError('%s: %s' % (m['error'], 'this episode is not in the torrent' if m['error'] == 'pack_no_match'
+                                      else 'the file of this row is another episode'))
+        return files[m['index']]
+
     def unrestrict(self, link):
         r = self.api('POST', '/unrestrict/link', {'link': link})
         url = r.get('download')
@@ -766,7 +786,11 @@ class RealDebrid(object):
             info = self.api('GET', '/torrents/info/%s' % ref['torrent'])
             files = [(f['id'], f.get('path'), f.get('bytes') or 0) for f in info.get('files') or [] if f.get('selected')]
             links = info.get('links') or []
-            chosen = self._pick(files, want)
+            if self._match_on() and any(VIDEO.search(f[1] or '') for f in files):
+                # a torrent of the account opened without an episode plays its main file, as before
+                chosen = self._match(files, want if linkcore.is_episode(want) else {'type': 'movie'})
+            else:
+                chosen = self._pick(files, want)
             if not chosen or not links:
                 raise RDError('empty torrent')
             pos = [f[0] for f in files].index(chosen[0]) if len(links) == len(files) else 0
@@ -788,7 +812,9 @@ class RealDebrid(object):
                 files = [(f['id'], f.get('path'), f.get('bytes') or 0) for f in info.get('files') or []]
                 idx = ref.get('idx')
                 chosen = None
-                if idx is not None and 0 <= int(idx) < len(files):
+                if self._match_on() and any(VIDEO.search(f[1] or '') for f in files):
+                    chosen = self._match(files, want, {'fileIdx': idx})
+                elif idx is not None and 0 <= int(idx) < len(files):
                     chosen = files[int(idx)]
                 chosen = chosen or self._pick(files, want)
                 if not chosen:

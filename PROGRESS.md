@@ -271,3 +271,31 @@ Not verified
 - The Kodi outputs are generated but not loaded by any window (K1).
 - The "before" link list was captured from the working tree of branch `v10` at the time (9.4.9 plus the debug-flag
   timing code of phases 0-2), not from a checkout of the 9.4.9 tag; one row still shows "checking" in some shots.
+
+## V10 P1 - link core twins + file match (2026-12-08)
+State: done, flag `match` (in `src/shared/linkspec.json`; per-device override `link_v10_match`, Kodi setting of
+the same name; off = the 9.4.9 pickers). Default ON, as 22-pipeline-plan section 7 says ("default on once its bench
+gate passes").
+- New: `src/shared/linkspec.json` (flags, regexes, limits, error list, RD code / status tables, rank weights) and its
+  generated copies `web/linkspec.js` + `telescope/resources/lib/linkspec.json` (`src/tools/linkspec_build.py`,
+  `--check` in the tests); twins `web/linkcore.js` / `telescope/resources/lib/linkcore.py`: `matchFile`, `parseName`,
+  `isEpisode`, `hintCheck`, `sizeOk`, error classes, `rank`. Shared vectors `src/qa/v10/linkcore/` (golden + match /
+  rank / misc).
+- Wired: web `rd.js` (`matchPick`; a pack without the episode is deleted at once, 0 orphans), `rdv.js` (`linkMatch`,
+  `nameOf`; a row that names another episode fails with no RD call; "another episode" is not stored as a bad link),
+  `torrent.js` / `p2p.js` (P2P verdict), `sources.js` passes the request as `want` (3 one-line edits); Kodi
+  `realdebrid.py` (`_match`, both pickers) and `torrent.py` `pick_file`. New texts `rd_pack_no_match`,
+  `rd_file_mismatch` in he / en / ru.
+- Decision: linkcore is loaded without delaying the RD engine; only a press that names an episode waits for it
+  (an awaited load in `engine()` cost 1 pre-check call and +75 ms in `abort_sheet_precheck` - measured, removed).
+- Numbers (bench, simulated, N=5; flag off -> on): `rd_hash_pack_wrong_episode` 0/5 wrong_file, 1 orphan -> 5/5
+  `pack_no_match`, 0 orphans, 599 ms instead of 725; `k_rd_hash_pack_wrong_episode` same (451 ms instead of 586);
+  new rows `rd_hash_pack_want` / `rdv_pack_want` 0/5 -> 5/5 S01E03; `*_hint_wrong` / `*_absent` / `k_*_idx_wrong` /
+  `k_*_absent` wrong_file -> `file_mismatch` / `pack_no_match` with 0 orphans; `rdv_pack_name_wrong` 619 -> 1 ms (no RD
+  call). Unchanged against baseline v2: every other rd_ / rdv_ / torrent_ / abort_ / race_ / next_ / pre_ / k_rd_ /
+  k_torrent row (`two_clients_sweep` 185 -> 217-233 ms is machine noise: HEAD measures 218 the same hour).
+- Tests: t_linkcore.js (512), t_linkmatch.js (55), t_linkcore.py (326), t_linkmatch.py (20), WEB TESTS OK,
+  t_rd_resolve / t_rd_precheck / t_torrent / t_tnperf OK, undef clean, Python 3.8 grammar OK.
+Not verified: `rank` is built and vector-tested but not wired (P10); real RD / real packs (needs the owner's account);
+the full-page rows were not re-run (P1 touches no page path but the press `want`); the Kodi settings.xml entry for
+`link_v10_match` was not added (the override is read if present, default = the linkspec flag).

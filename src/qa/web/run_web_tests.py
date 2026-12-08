@@ -167,6 +167,11 @@ def main():
         # V10 U1: the design tokens (web/tokens.css is generated, inert until data-ui="v10") and their generator
         run('t_tokens.js (Node)', [node, os.path.join(HERE, 't_tokens.js')], quiet=True)
         run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
+        # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
+        run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
+        run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)
+        run('link core twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkcore.py')], quiet=True)
+        run('link core wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkmatch.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

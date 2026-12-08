@@ -15,6 +15,8 @@ import base64
 import binascii
 import re
 
+from . import linkcore              # V10 P1: the shared file matcher (pure, no Kodi imports)
+
 try:
     from urllib.parse import parse_qs, quote, urlsplit
 except ImportError:                                  # pragma: no cover
@@ -151,6 +153,9 @@ def _ep(name):
     return (int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4))) if m else None
 
 
+MATCH_FLAG = None        # V10 P1: None = the linkspec flag `match`; True / False set by a harness or the service
+
+
 def pick_file(files, row, want=None):
     """the file of the torrent that is the row: its fileIdx, else the episode wanted, else the biggest video.
     -> (index, file) or (None, why)"""
@@ -159,6 +164,14 @@ def pick_file(files, row, want=None):
         return None, 'no_metadata'
     tor = (row or {}).get('torrent') or {}
     idx = tor.get('idx')
+    if linkcore.flag('match', MATCH_FLAG) and linkcore.is_episode(want):
+        # V10 P1: the wanted episode through the shared matcher; the row's index counts only when it is that episode
+        if idx is not None and not 0 <= idx < len(files):
+            return None, 'file_mismatch'
+        m = linkcore.match_file(files, want, {'fileIdx': idx})
+        if m.get('error'):
+            return None, 'pack' if m['error'] == 'pack_no_match' else 'file_mismatch'
+        return m['index'], files[m['index']]
     if idx is not None:
         if 0 <= idx < len(files):
             return idx, files[idx]

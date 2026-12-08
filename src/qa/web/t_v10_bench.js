@@ -75,7 +75,7 @@ const H = (x) => ('0'.repeat(40) + x.toString(16)).slice(-40);
 
   // ---- the marks P0 added (docs/v10/phase2/22-pipeline-plan.md, step 0)
   const src = fs.readFileSync(path.join(ROOT, 'web', 'sources.js'), 'utf8');
-  const at = src.indexOf('const v = await Rv.resolve(r, {timeout: 6000})');
+  const at = src.indexOf('const v = await Rv.resolve(r, {timeout: 6000');   // V10 P1: the call also carries want: q
   ok(at > 0 && /perfMark\('rd', \{x:/.test(src.slice(at, at + 400)), "sources.js: an [RD+] row marks its 'rd' stage right after TNRdv.resolve");
   const Perf = require(path.join(ROOT, 'web', 'perf.js'));
   ok(Perf.STAGES.indexOf('rd') >= 0, "perf.js knows the 'rd' stage");

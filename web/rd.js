@@ -40,6 +40,16 @@
       (row.fileIdx >= 0 && files.find((f) => f && f.id === row.fileIdx + 1 && isVideo(f.path))) ||
       (vids.length ? vids : files).slice().sort((a, b) => b.bytes - a.bytes)[0] || null;
   }
+  // V10 P1 (linkspec flag `match`): the file through linkcore.matchFile (LC) - the wanted episode, never "the biggest"
+  // for an episode request. want = the request ({type, season, episode, year}); -> the RD file, or throws
+  // {code: 'pack_no_match' | 'file_mismatch'}
+  function matchPick(LC, files, row, want) {
+    files = Array.isArray(files) ? files : [];
+    row = row || {};
+    const m = LC.matchFile(files, want, {fileId: row.fileIdx >= 0 ? row.fileIdx + 1 : null, fileName: row.file || ''});
+    if (m.error) throw Object.assign(new Error(m.error), {code: m.error});
+    return files[m.index] || null;
+  }
   // the wait for a torrent, without a page: o = {info() -> Promise<torrent info>, sleep(ms), now(), max (ms),
   // first: an info already in hand, onWait(info) -> false ends it, select(info) -> Promise<bool>: chooses the file
   // when the torrent first asks for it ('waiting_files_selection' - also when that comes only after the magnet was
@@ -81,7 +91,7 @@
     }
     return out;
   }
-  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, waitReady, matchOwn};
+  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, matchPick, waitReady, matchOwn};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -104,7 +114,7 @@
       rd_tio_on: 'קישורי Torrentio', rd_tio_on_note: 'מציג קישורים מ-Torrentio דרך Real-Debrid (כבוי בהתקנה חדשה)',
       rd_keymode: 'לשאול את Torrentio עם המפתח שלי (מסמן אילו קישורים מוכנים, כמו ב-Kodi)',
       rd_keymode_note: 'גילוי נאות: Torrentio מקבל את המפתח רק בתוך נתיב הכתובת (לא בפרמטרים). כשהעוזר מוגדר, הבקשה עוברת דרכו; אחרת היא יוצאת ישר מהדפדפן ל-torrentio.strem.fun ב-https. כבוי: Torrentio נשאל בלי מפתח, והקישור שנבחר נבדק מול Real-Debrid עצמו.',
-      rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_open_site: 'פתח את האתר',
+      rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_pack_no_match: 'הפרק הזה לא נמצא בחבילה', rd_file_mismatch: 'הקישור מוביל לפרק אחר', rd_open_site: 'פתח את האתר',
       rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
     en: {rd_token: 'Real-Debrid API token', rd_save: 'Save', rd_clear: 'Sign out and remove', rd_saved: 'Signed in. The details stay in this browser only.',
       rd_none: 'Not signed in. Sign in with a code, or paste a token from real-debrid.com/apitoken', rd_bad: 'That does not look like a token', rd_user: 'Signed in: %s · premium until %s',
@@ -117,7 +127,7 @@
       rd_tio_on: 'Torrentio links', rd_tio_on_note: 'Shows links from Torrentio through Real-Debrid (off on a new install)',
       rd_keymode: 'Ask Torrentio with my key (marks which links are ready, as in Kodi)',
       rd_keymode_note: 'Plainly: Torrentio accepts the key only inside the address path (not in parameters). With the helper set, the request goes through it; otherwise it leaves the browser straight to torrentio.strem.fun over https. Off: Torrentio is asked without a key and the chosen link is checked with Real-Debrid itself.',
-      rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_open_site: 'Open the site',
+      rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_pack_no_match: 'This episode is not in the pack', rd_file_mismatch: 'The link leads to another episode', rd_open_site: 'Open the site',
       rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_copy: 'Copy code', rd_copied: 'Copied'},
     ru: {rd_token: 'API-токен Real-Debrid', rd_save: 'Сохранить', rd_clear: 'Выйти и удалить', rd_saved: 'Вход выполнен. Данные хранятся только в этом браузере.',
       rd_none: 'Вход не выполнен. Войдите по коду или вставьте токен с real-debrid.com/apitoken', rd_bad: 'Это не похоже на токен', rd_user: 'Вход: %s · премиум до %s',
@@ -130,7 +140,7 @@
       rd_tio_on: 'Ссылки Torrentio', rd_tio_on_note: 'Показывает ссылки Torrentio через Real-Debrid (выключено при новой установке)',
       rd_keymode: 'Спрашивать Torrentio с моим ключом (отмечает готовые ссылки, как в Kodi)',
       rd_keymode_note: 'Честно: Torrentio принимает ключ только внутри пути адреса (не в параметрах). Если помощник задан, запрос идёт через него; иначе прямо из браузера на torrentio.strem.fun по https. Выключено: Torrentio спрашивается без ключа, а выбранная ссылка проверяется в самом Real-Debrid.',
-      rd_expired: 'Вход в Real-Debrid истёк. Войдите снова.', rd_notprem: 'Аккаунт не премиум', rd_open_site: 'Открыть сайт',
+      rd_expired: 'Вход в Real-Debrid истёк. Войдите снова.', rd_notprem: 'Аккаунт не премиум', rd_pack_no_match: 'Этой серии нет в раздаче', rd_file_mismatch: 'Ссылка ведёт на другую серию', rd_open_site: 'Открыть сайт',
       rd_adding: 'Добавляем в Real-Debrid...', rd_notcached: 'Файл ещё не готов в Real-Debrid (%s%). Подождите или выберите другую ссылку.', rd_copy: 'Скопировать код', rd_copied: 'Скопировано'},
   });
   const t = TN.t, esc = TN.esc;
@@ -152,6 +162,10 @@
   // gets its token from sync later turns ON then, and no migrated default is ever pushed to the account
   const torrentioOn = () => { try { const v = TN.get('rd_torrentio_on', null); return v === true || v === false ? v : !!String(TN.get('rd_token', '') || '').trim(); } catch (e) { return false; } };
   const fail = (code, msg) => Object.assign(new Error(msg || code), {code});
+  // V10 P1: linkcore (matchFile) when the linkspec flag `match` is on; the device key link_v10_match (true / false)
+  // overrides the flag. null = the old picker (flag off, or the two files did not load)
+  const linkLib = () => Promise.resolve(G.TNLink || !TN.loadScript || TN.get('link_v10_match', null) === false ? null : Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')))
+    .then(() => null, () => null).then(() => { try { return G.TNLink && G.TNLink.flag('match', TN.get('link_v10_match', null)) ? G.TNLink : null; } catch (e) { return null; } });
   const clean = (e) => String((e && (e.code || e.message)) || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const form = (o) => new URLSearchParams(o).toString();
@@ -257,6 +271,8 @@
     return rows.filter((x) => x.url || x.hash);
   }
   // one torrent (info hash or magnet) -> a direct link. say(text) shows the progress; returns {url, name, mime, size}
+  // V10 P1: o.want = the request (which episode); with the flag `match` on, a pack without that episode fails with
+  // pack_no_match (the torrent just added is deleted) instead of playing its biggest file
   async function resolve(row, o) {
     o = o || {};
     const say = o.say || (() => true);
@@ -264,6 +280,7 @@
     const mag = row.magnet || (/^[a-f0-9]{40}$/.test(hash) ? 'magnet:?xt=urn:btih:' + hash : '');
     if (!mag) throw fail('bad_magnet', 'magnet');
     say(t('rd_adding'));
+    const LC = await linkLib();
     try {
       const add = await rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: o.signal});
       const id = encodeURIComponent(add.id);
@@ -272,7 +289,13 @@
       // 'magnet_conversion' with no files first. (After a file was chosen the answer is stale: it is asked again; a
       // torrent that is already there - 'downloaded' in the first answer - costs no second request)
       const select = async (i) => {
-        const best = pickFile(i.files, row);
+        let best = null;
+        if (LC) {
+          try { best = matchPick(LC, i.files, row, o.want); } catch (e) {
+            await rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {});
+            throw e && e.code ? fail(e.code, e.code === 'file_mismatch' ? t('rd_file_mismatch') : t('rd_pack_no_match')) : e;
+          }
+        } else best = pickFile(i.files, row);
         if (!best) return false;
         await rdFetch('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + best.id, signal: o.signal});
         return true;
@@ -301,7 +324,7 @@
     TN.modal(`<p class="msg" id="rd_msg" role="status">${esc(t('rd_adding'))}</p>`);
     const say = (s) => { const el = document.getElementById('rd_msg'); if (el) el.textContent = s; return !!el; };
     try {
-      const f = await resolve({magnet: url}, {say});
+      const f = await resolve({magnet: url}, {say, want: {type: 'movie'}});   // V10 P1: a pasted magnet plays its main file, as before
       const pl = await TN.provider('player');
       return pl.open({url: f.url, title: (o && o.title) || f.name || 'Real-Debrid', mime: f.mime, release: f.name});
     } catch (e) { if (e.code !== 'closed') say(e.code === 'needs_helper' || e.code === 'no_token' ? e.message : t('rd_fail', clean(e))); }

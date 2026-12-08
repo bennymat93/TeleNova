@@ -109,6 +109,21 @@
     const at = sel.findIndex((f) => f.id === fi + 1);                       // Torrentio's index is 0-based, RD ids 1-based
     return at >= 0 ? links[at] || '' : '';
   }
+  // V10 P1 (linkspec flag `match`): the link of the file linkcore.matchFile (LC) chooses among the selected files for
+  // the wanted episode -> {link, fn} | {error: 'pack_no_match' | 'file_mismatch'}
+  function linkMatch(LC, info, fi, want) {
+    const sel = (info.files || []).filter((f) => f.selected);
+    const links = info.links || [];
+    if (!links.length) return {link: ''};
+    const m = LC.matchFile(sel, want, {fileId: fi == null ? null : fi + 1});
+    if (m.error) return {error: m.error};
+    return {link: links[m.index] || '', fn: m.name};
+  }
+  // the file name a row itself states (row.file, else the last part of its address) - '' when it states none
+  function nameOf(row) {
+    if (row && row.file) return String(row.file);
+    try { const seg = decodeURIComponent(new URL(row.url).pathname.split('/').pop() || ''); return /\.[a-z0-9]{2,4}$/i.test(seg) ? seg : ''; } catch (e) { return ''; }
+  }
 
   // ---------------------------------------------------------------- the engine
   // deps: api(path,{method,body,signal}) -> json (throws {rdCode,status}), refresh(), now(), sleep(ms), load(k,d), save(k,v),
@@ -123,6 +138,19 @@
     let index = null, indexAt = 0, indexP = null;
     const bucket = {left: 120, at: 0};
     const stats = {calls: 0, deleted: 0, added: 0, pre: 0};
+    // V10 P1: linkcore when the flag `match` is on (deps.link), and the request names an episode (a click passes o.want)
+    const linkLib = (o) => { const lc = o && o.want && deps.link ? deps.link() : null; return lc && lc.isEpisode(o.want) ? lc : null; };
+    let fnBy = {}, fnN = 0;                                                  // RD link -> the name of its file (this session)
+    const noteFn = (link, fn) => { if (link && fn) { if (fnN++ > 500) { fnBy = {}; fnN = 0; } fnBy[link] = fn; } return link; };
+    function pickLink(info, h, o) {
+      const lc = linkLib(o);
+      const r = lc ? linkMatch(lc, info, h.fi, o.want) : {link: linkFor(info, h.fi)};
+      if (!r.error && r.link && deps.link && deps.link()) {
+        const sel = (info.files || []).filter((f) => f.selected), at = (info.links || []).indexOf(r.link);
+        noteFn(r.link, r.fn || (sel[at] && sel[at].path) || '');
+      }
+      return r;
+    }
     let preLast = -1e12, preMin = {at: -1e12, n: 0};
     const preLive = {};                                                      // ids a pre-check added and has not deleted yet
     const preTitles = {};                                                    // title -> count of rows pre-checked
@@ -226,7 +254,9 @@
       if (have && have.status !== 'downloaded' && A()[have.id]) { await drop(have.id); have = null; }
       if (have && have.status === 'downloaded') {
         const info = await call('/torrents/info/' + have.id, {signal});
-        const link = linkFor(info, h.fi);
+        const pk = pickLink(info, h, o);
+        if (pk.error) return {v: 'gone', why: pk.error, nostore: 1};
+        const link = pk.link;
         if (link) {
           if (A()[have.id]) A()[have.id].t = now();
           const u = o.wantUrl ? await unrestrict(link, signal) : null;
@@ -263,7 +293,9 @@
         }
         const v = statusVerdict(info.status);
         if (v !== 'ok') return {v, why: v === 'notcached' ? info.status : info.status, q: queued};
-        const link = linkFor(info, h.fi);
+        const pk = pickLink(info, h, o);
+        if (pk.error) return {v: 'gone', why: pk.error, nostore: 1};
+        const link = pk.link;
         if (!link) return {v: 'gone', why: 'nofile'};
         keep = true;
         const u = o.wantUrl ? await unrestrict(link, signal) : null;
@@ -279,7 +311,7 @@
       if (have && have.status === 'downloaded' && !A()[have.id]) {           // the owner's own copy: read-only
         await pace(signal);
         const info = await call('/torrents/info/' + have.id, {signal});
-        const link = linkFor(info, h.fi);
+        const link = pickLink(info, h, {}).link;
         if (link) { await pace(signal); const u = await unrestrict(link, signal); return {v: 'ok', url: u && u.url, file: u, link, why: 'account'}; }
         return {v: 'unknown', why: 'nofile'};
       }
@@ -295,7 +327,7 @@
         const st = info && info.status;
         if (st === 'magnet_error' || st === 'dead' || st === 'virus' || st === 'error') return {v: 'gone', why: st};
         if (st !== 'downloaded') return {v: 'unknown', why: 'pending'};          // waiting_files_selection etc.: until a click
-        const link = linkFor(info, h.fi);
+        const link = pickLink(info, h, {}).link;
         if (!link) return {v: 'unknown', why: 'nofile'};
         await pace(signal);
         const u = await unrestrict(link, signal);
@@ -330,7 +362,13 @@
       const h = hashOf(row);
       if (!h) return Promise.resolve({v: 'unknown', why: 'nohash'});
       const key = 'ih:' + h.ih + ':' + (h.fi == null ? '-' : h.fi);
-      const e = get(key);
+      // V10 P1: a click for an episode. A row that itself names another episode fails at once (no call, nothing
+      // stored: the row is right for its own episode); a kept link is used only when its file is that episode
+      const lc = linkLib(o);
+      const wtag = lc ? JSON.stringify(lc.wantOf(o.want)) : '';
+      const e0 = get(key);
+      if (lc && (lc.hintCheck(o.want, nameOf(row)) || lc.hintCheck(o.want, (h.fi != null && e0 && e0.v === 'ok' && e0.fn) || ''))) return Promise.resolve({v: 'gone', why: 'file_mismatch', key});
+      const e = lc && h.fi == null && e0 && e0.v === 'ok' && e0.w !== wtag ? null : e0;
       if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
       if (e && e.v === 'ok' && e.url && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
       const run = inflight[key];
@@ -355,7 +393,10 @@
           else r = o.pre ? await chainPre(h, o) : await chain(h, o);
         } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
         r.key = key;
+        if (r.nostore) return r;                                             // V10 P1: about this request, not about the link
         const pf = o.pre ? {pre: 1} : {};
+        if (r.v === 'ok' && r.link && fnBy[r.link]) pf.fn = fnBy[r.link];
+        if (r.v === 'ok' && lc && h.fi == null) pf.w = wtag;
         put(key, r.v, r.v === 'ok' ? Object.assign({id: r.id, link: r.link, url: r.url || '', ut: r.url ? now() : 0}, pf) : Object.assign({why: r.why, q: r.q ? 1 : 0}, pf));
         return r;
       })().finally(() => { if (inflight[key] && inflight[key].p === p) delete inflight[key]; });
@@ -467,16 +508,22 @@
     if (e && e.v === 'unknown' && e.why === 'pending') return false;
     return true;
   }
-  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, POLL, POLL_CAP, RESOLVE_MS, FRESH_AGE, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, create};
+  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, POLL, POLL_CAP, RESOLVE_MS, FRESH_AGE, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, linkMatch, nameOf, create};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
-  let eng = null;
+  let eng = null, linkP = null;
+  // V10 P1: linkcore for the episode match (flag `match`; the device key link_v10_match overrides it). Loaded once;
+  // only a press that names an episode waits for it (resolve below), so the sheet's verify / pre-check never do
+  const linkLoad = () => linkP || (linkP = G.TNLink || !TN.loadScript ? Promise.resolve() :
+    Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).then(() => null, () => null));
   async function engine() {
     if (eng) return eng;
     const rd = await TN.provider('rd');
     if (!rd || !rd.api) return null;
+    linkLoad();                                      // V10 P1: not awaited - an await here delays the sheet's verify / pre-check
     eng = create({
+      link: () => { try { return G.TNLink && G.TNLink.flag('match', TN.get('link_v10_match', null)) ? G.TNLink : null; } catch (e) { return null; } },
       api: (p, o) => rd.api(p, o), refresh: () => rd.fresh && rd.fresh(), token: () => (TN.get('rd_token', '') || ''),
       load: (k, d) => { try { return TN.get(k, d); } catch (e) { return d; } }, save: (k, v) => { try { TN.put(k, v); } catch (e) { /* full */ } },
       log: (l) => { if (TN.log) TN.log(l); },
@@ -486,7 +533,7 @@
   async function hasRd() { const rd = await TN.provider('rd'); return !!(rd && rd.hasToken && rd.hasToken()); }
   G.TNRdv = Object.assign({}, pure, {
     async verify(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.verify(rows, o) : []; },
-    async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
+    async resolve(row, o) { if (!(await hasRd())) return {v: 'unknown', fallback: true, play: row.url}; const e = await engine(); if (e && o && o.want) await linkLoad(); return e ? e.resolve(row, o) : {v: 'unknown', fallback: true, play: row.url}; },
     state(row) { return eng ? eng.state(row) : {state: 'pending'}; },
     autoOk(row) { return autoOk(row, eng ? eng.verdictOf(row) : null, G.TNP2P ? String(G.TNP2P.routeOf(row) || '') : ''); },
     async pre(rows, o) { if (!(await hasRd())) return []; const e = await engine(); return e ? e.pre(rows, o) : []; },
