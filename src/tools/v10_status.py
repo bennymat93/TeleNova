@@ -76,7 +76,13 @@ def running_labels(journal):
 
 def build(journal):
     log = run(['git', 'log', '--format=%s', '-200', 'v10'])
-    run_set, age = running_labels(journal) if journal else ({}, None)
+    run_set, age = {}, None
+    for jj in (journal or []):
+        r, ag = running_labels(jj)
+        for l, t0 in r.items():
+            run_set[l.split('-')[0]] = t0          # track labels like "K1-kodi" count for step K1
+        if ag is not None:
+            age = ag if age is None else min(age, ag)
     last = run(['git', 'log', '-1', '--format=%cd', '--date=format:%d/%m %H:%M', 'v10']).strip()
     rows, left, ndone = [], 0.0, 0
     for sid, marker, title, text, hours in STEPS:
@@ -124,7 +130,7 @@ table{border-collapse:collapse;width:100%%;margin-top:16px}td{padding:10px 8px;b
 
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if x != '--loop']
-    j = a[0] if a else None
+    j = a or None
     build(j)
     while '--loop' in sys.argv:
         time.sleep(30)

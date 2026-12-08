@@ -1,6 +1,7 @@
 # TeleNova – Handoff
 
 ## IN PROGRESS (08/12 00:05) – BN Stream V10.0 (ענף `v10`) – להמשיך מכאן
+**08/12 10:40 – נקודת שחזור והאצה (גובר על מה שמתחת):** תג `pre-speedup-checkpoint` (4ee5a5d1). בוצעו: שלבים 0–2, K0, P0, U1, P1. רצים: workflow `bn-v10-phase3-4` (`wf_5bcd87e9-800`, ב-checkout הראשי: U2, P2 ואחריהם שאר P/U) + workflow `bn-v10-parallel-tracks` (`wf_c157765b-014`, כל מסלול ב-worktree וענף משלו: Kodi K1, Android, תוספות+גרפיקה, ואז iOS). מיזוג המסלולים ל-`v10`: אחד-אחד, רק על ידי הסשן הראשי, בדיקות מהירות אחרי כל מיזוג. קבצים משותפים (tokens, linkspec, web/, גרסאות, PROGRESS, HANDOFF) בבעלות הסשן הראשי. פירוט מלא: `PROGRESS.md` סעיף "Speed-up checkpoint". דף מצב חי: `python src/tools/v10_status.py <journal...> --loop` -> `docs/v10/status.html`. חוב לבעלים: פרסום web בלבד של U2 מיד כשהוא עובר שער (דגל כבוי, `?ui=v10`).
 - **ענף:** כל עבודת V10 על `v10` (נחתך מ-`gh-pages` אחרי 9.4.9). `gh-pages` = האתר החי, לא נוגעים בו עד השחרור הסופי. **9.4.9 חי ואומת** (`repo/addons.xml`).
 - **הבריף:** הודעת הבעלים "BN Stream V10.0 — master plan" (אנגלית, שלבים 0–9): ממשק חדש זהה ב-Web וב-Kodi, ניגון מיידי מכל קישור (טורנט / Real-Debrid מהירים כמו טלגרם), אמינות במכשירים חלשים. סדר עדיפויות: שום דבר לא שבור → לחיצה מנגנת מיד → Web=Kodi → עיצוב מקורי.
 - **החלטות הבעלים (07/12 בלילה):**
