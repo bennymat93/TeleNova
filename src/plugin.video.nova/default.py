@@ -1069,6 +1069,7 @@ def router(p):
         'mysrc_add': lambda: _mysrc().route('mysrc_add', p),
         'mysrc_del': lambda: _mysrc().route('mysrc_del', p),
         'mysrc_check': lambda: _mysrc().route('mysrc_check', p),
+        'mysrc_login': lambda: _mysrc().route('mysrc_login', p),
         'mysrc_move': lambda: _mysrc().route('mysrc_move', p),
         'mysrc_toggle': lambda: _mysrc().route('mysrc_toggle', p),
         'mysrc_open': lambda: _mysrc().route('mysrc_open', p),                    # 9.4.8: browse one source

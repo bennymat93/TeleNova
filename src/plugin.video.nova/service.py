@@ -1799,6 +1799,20 @@ def main():
         except Exception as e:
             log('iptv merge: %s' % e, xbmc.LOGWARNING)
 
+    def iptv_due_job():         # My sources changed a playlist / account / guide: one refresh, 20 s after the last change
+        mon5, home = monitor(), xbmcgui.Window(10000)
+        while not mon5.waitForAbort(10):
+            try:
+                due = home.getProperty('NovaTV.iptv_due')
+                if due and time.time() - float(due) > 20 and wait_idle():
+                    home.clearProperty('NovaTV.iptv_due')
+                    from resources.lib import iptv
+                    iptv.merge(notify=False, force=True)
+            except Exception as e:
+                home.clearProperty('NovaTV.iptv_due')
+                log('iptv change: %s' % type(e).__name__, xbmc.LOGWARNING)
+    later(30, iptv_due_job)
+
     def backup_job():
         try:
             if not wait_idle():
