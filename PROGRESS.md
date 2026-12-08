@@ -140,3 +140,25 @@ Never run `src/qa/qa_all.ps1`, `qa_fast.ps1` or `t_quiet_live.py`.
   stop a running workflow for a change of instructions.
 
 ## Now running (2026-12-08): steps K0, U1-U4, P0-P10 (workflow `bn-v10-phase3-4`)
+
+### K0 - Kodi spike: DONE, gate passed (2026-12-08). Note: `docs/v10/phase3/K0-kodi-spike.md`
+- State: every [K] item and playback hook has a pass / fail with evidence (Kodi 21.3, Fentastic 1.0.25, this PC);
+  Kodi baseline 41 / 41 screens in `design/v10/baseline/kodi/`. K1 may start. Kodi is left not running.
+- Plan was wrong: the local Kodi already ran 9.4.9, not 6.6.1 (D5 = a 7-file refresh by `deploy_local.py`).
+- Fail -> fallback: add-on fonts (R1) -> skin `Font.xml` patch + TTF copy (proven in run2); add-on colour names (text
+  vanishes) -> hex at build time, runtime colours by window property; add-on includes / `$VAR` / constants -> build-time
+  expansion; small diffuse mask (ellipses) -> one mask per card shape; "close the window at onAVStarted" (drops out
+  of fullscreen) -> the window stays open under the video (focus kept: id 500, position 10).
+- Works: 9-slice planes / rings, pulse, progress, fixedlist rail, peek line, U+200F / isolates, window opened from a
+  plugin call (322 ms), PlayMedia + setResolvedUrl with a handle, resume by `setResumePoint` (7.91 s for 7),
+  `Player().play(url, li)`.
+- Numbers (this PC only): first open 363 - 373 ms, reopen 196 - 200 ms, 200 items 3 - 12 ms, press -> onAVStarted
+  1208 - 1459 ms (local clip), FPS 52.6 - 60.5 at the 60 Hz cap; dead local address heard after 533 ms, dead http
+  address after 51.5 s, `setResolvedUrl False` never heard; player callbacks do not arrive in a bare `Event.wait`.
+- Decisions: capture by the `TakeScreenshot(<file>)` builtin through the test add-on (`kodi_shots.py --via-addon`),
+  because it needs no Kodi setting; build-time expansion instead of skin-installed includes, because BN windows then
+  do not depend on a patched skin.
+- Firm cost: **K1 20 h (18 - 22), K2 16 h (14 - 18)** - tables in the note, section 3.
+- Not verified: any TV box (frame rate, memory), right-to-left rail order, the real TeleNova play routes from a
+  window (would play the owner's content), Kodi's own bookmark resume, other skins, Rubik glyphs in Kodi, 16:9
+  captures (the Kodi window here is 1879x1992).

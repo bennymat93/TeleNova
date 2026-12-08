@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """V10 phase 0: baseline screenshots of the Kodi build, taken by Kodi itself over JSON-RPC (TCP 9090).
 
-    python src/qa/v10/kodi_shots.py [out_dir] [--start] [--set-path] [--only 01,02] [--private] [--any-version]
+    python src/qa/v10/kodi_shots.py [out_dir] [--start] [--set-path] [--via-addon] [--only 01,02] [--private] [--any-version]
 
 Read-only by design:
   * Kodi 21 takes NO screenshot while its "Screenshot folder" (debug.screenshotpath) is empty: it only opens a
@@ -9,6 +9,10 @@ Read-only by design:
     So either the owner sets Settings > System > Logging > Screenshot folder once, or pass --set-path: the script then
     points debug.screenshotpath at <out_dir>/_raw for the run and RESTORES the previous value at the end (the only
     setting it ever touches, and only with that flag);
+  * --via-addon (K0 finding, the way that works with NO setting touched): the builtin TakeScreenshot(<file>,sync)
+    writes a PNG to a given file even with an empty screenshot folder. JSON-RPC cannot run a builtin, so the test
+    add-on of src/qa/v10/kodi_spike (plugin.video.bnk0spike, route ?a=shot) runs it; install it first with
+    `python src/qa/v10/kodi_spike/spike.py setup`, remove it with `... cleanup`;
   * stops when the installed plugin.video.nova is not the version of this checkout (a baseline of an old build is
     misleading) unless --any-version;
   * checks Player.GetActivePlayers before EVERY step and stops when something plays;
@@ -147,7 +151,27 @@ def shot_dirs():
     return [d for d in (v,) if d and os.path.isdir(d)]
 
 
+def shot_addon(out, name):
+    src = os.path.join(TEMP, 'bnk0', 'shots', name + '.png')
+    if os.path.exists(src):
+        os.remove(src)
+    rpc('Files.GetDirectory', {'directory': 'plugin://plugin.video.bnk0spike/?a=shot&n=' + name}, 20)
+    ok, last = False, -1
+    for _ in range(40):
+        time.sleep(0.25)
+        size = os.path.getsize(src) if os.path.exists(src) else 0
+        if size > 0 and size == last:
+            shutil.copyfile(src, os.path.join(out, name + '.png'))
+            ok = True
+            break
+        last = size
+    print('  %-28s %s' % (name, 'ok' if ok else 'NOT captured'))
+    return ok
+
+
 def shot(out, name, dirs):
+    if '--via-addon' in sys.argv:
+        return shot_addon(out, name)
     before = set(p for d in dirs for p in glob.glob(os.path.join(d, 'screenshot*.png')))
     rpc('Input.ExecuteAction', {'action': 'screenshot'}, 15)
     ok = False
@@ -217,7 +241,7 @@ def main():
         rows = []
     else:
         rows = SCREENS + (PRIVATE if '--private' in sys.argv else [])
-    if not dirs:
+    if not dirs and '--via-addon' not in sys.argv:
         print('NOTE: no screenshot folder is set in Kodi - nothing will be captured (see --set-path)')
     done, skipped = [], []
     try:
