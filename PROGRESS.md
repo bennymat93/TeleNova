@@ -452,3 +452,16 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
   release build (owner's key), every Swift file (no Mac), Media3 playback of real streams.
 - Owner request 08/12: source scout - workflow `bn-v10-scout`, run `wf_06262e95-13f` (build in a worktree, research
   on other self-improving sources, 3-lens review, fix). Off by default when it lands.
+
+### 08/12 11:45 - web 9.4.11 (web only), correction about flags, Fable limit
+- LIVE: web 9.4.11 (632c0c16) = 9.4.10 + `web/telegram.js` only: counters of channels / groups / bots on the Telegram
+  screen and `v=sources` (full list, Open in Telegram per source). t_tgsearch 180 checks. Seen live logged out (block
+  hidden, no console errors); NOT seen with a real account. Kodi has no such screen yet.
+- CORRECTION: the 9.4.10 entry above and its commit message say the P1 code is behind a flag that is off. Wrong: the
+  linkspec flag `match` is ON by default, so episode-file matching is active on the live web since 9.4.10. `journal` is
+  also true in the live linkspec.js but its code (P2 rd.js / rdv.js) is not published, so it does nothing there.
+  P2 deletes torrents this device added to Real-Debrid: publish it only with the owner told. New flags: commit false.
+- The Fable limit (resets 09/12 14:00) cut P3 and the scout builder. Continued on Opus: workflow
+  `bn-v10-continue-opus`, run `wf_bde2fdc6-c45` (P3, P4+P5, P6, P8+P9, P10 in the main checkout; scout on branch
+  `v10-scout`). The old workflow `wf_5bcd87e9-800` goes on with U3 / U4 only; its P chain has stopped.
+- Research on other self-improving sources: done, `docs/v10/phase3/AUTO-SOURCES.md` on `worktree-wf_06262e95-13f-2`.
