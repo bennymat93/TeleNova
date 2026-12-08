@@ -99,7 +99,7 @@ function crawl(page, osk) {
         const go = () => n.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
         go();
         // the viewer presses on: long text between two controls scrolls under the key, a caret walks to the end of its box
-        if (n === document.activeElement && /Down|Up/.test(k)) for (let i = 0, y = scrollY, z; i < 25 && n === document.activeElement && (z = scrollY, i === 0 || z !== y); i++) { y = z; go(); }
+        if (n === document.activeElement && /Down|Up/.test(k)) for (let i = 0, y = 0, z; i < 60 && n === document.activeElement && (z = scrollY + n.scrollTop, i === 0 || z !== y); i++) { y = z; go(); }
         if (n === document.activeElement && /Left|Right/.test(k) && n.value && n.selectionStart != null) for (const at of [0, n.value.length]) if (n === document.activeElement) { n.setSelectionRange(at, at); go(); }
         const a = document.activeElement;
         if (!a || a === document.body) { if (vis(n)) out.lost.push(name(n) + ' ' + k); continue; }

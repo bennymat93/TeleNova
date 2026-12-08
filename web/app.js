@@ -3839,6 +3839,16 @@ function move(dir) {
     const first = (scope === document.body ? firstTarget() : null) || raw(scope).find(can);
     return first ? focusEl(first) : false;
   }
+  // the focus is on a block of text that holds controls (a help article): Down reads on, and stops at each control on the screen
+  if (!cur.matches('a,button,input,select,textarea,summary') && (dir === 'down' || dir === 'up')) {
+    const inner = raw(cur).filter(can), H = window.innerHeight;
+    if (inner.length) {
+      const box = document.scrollingElement || HTML, y = box.scrollTop, r = cur.getBoundingClientRect();
+      const on = dir === 'down' ? inner.find((el) => { const q = el.getBoundingClientRect(); return q.top >= 0 && q.bottom <= H; }) : null;
+      if (on && focusEl(on)) return true;
+      if (dir === 'down' ? r.bottom > H : r.top < 0) { box.scrollTop = y + (dir === 'down' ? 0.6 : -0.6) * H; if (box.scrollTop !== y) return true; }
+    }
+  }
   const groupOf = (el) => { const g = el.closest(GROUP_SEL); return g && scope.contains(g) && g !== scope ? g : null; };
   const g = groupOf(cur), cr = cur.getBoundingClientRect();
   const horiz = dir === 'left' || dir === 'right';
@@ -3875,7 +3885,7 @@ function move(dir) {
   // the side menu or the tab bar. Whether an item can take the focus is asked only for what was picked.
   const bars = !horiz && view.contains(cur), buckets = new Map(), cands = [], rects = [], vh = window.innerHeight;
   for (const el of raw(scope)) {
-    if (el === cur || el.tabIndex < 0 || el.classList.contains('skip')) continue;
+    if (el.contains(cur) || el.tabIndex < 0 || el.classList.contains('skip')) continue;
     const gg = groupOf(el);
     if (gg && (gg === g || (bars && (gg.id === 'rail' || gg.id === 'tabs')) || (isTvShell() && gg.classList.contains('toasts')))) continue;
     if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = gg.getBoundingClientRect(); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
