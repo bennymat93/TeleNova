@@ -391,17 +391,26 @@ def _q_tag(q):
     return '[COLOR %s][B]%s[/B][/COLOR]' % (QCOL.get(q, 'FFBDBDBD'), name)
 
 
+AUDIO_WORD = {'en': (u'אנגלית', 'English', u'английский'), 'he': (u'עברית', 'Hebrew', u'иврит'), 'ru': (u'רוסית', 'Russian', u'русский'),
+              'multi': (u'כמה שפות', 'several languages', u'несколько языков'), '': (u'שפה לא ידועה', 'language unknown', u'язык неизвестен')}
+
+
+def _audio_tag(s):
+    """the language of the sound of a link; a tick = read from the file itself, not from its name"""
+    from . import parser, tnprogress
+    codes, sure = parser.audio_of(s)
+    i = {'he': 0, 'ru': 2}.get(tnprogress.lang(), 1)
+    words = [AUDIO_WORD[c][i] if c in AUDIO_WORD else c.upper() for c in (codes[:4] or [''])]
+    return u'♪ ' + u' + '.join(words) + (u' ' + TICK if sure else u'')
+
+
 def _lang_tags(s):
     langs = set(s.get('langs') or [])
-    tags = []
-    if 'he_dub' in langs:
-        tags.append(L(30094) + (' ' + TICK if s.get('he_audio_inside') else ''))
+    tags = [_audio_tag(s)]
     if 'he_sub' in langs:
         tags.append(L(30093) + (' ' + TICK if s.get('he_sub_inside') else ''))
     elif s.get('he_sub_synced'):          # 4.0.5: a Hebrew subtitle for this very release exists (Wizdom)
         tags.append(L(30093) + ' Wizdom')
-    if 'ru_audio' in langs:
-        tags.append(L(30095))
     if 'ru_sub' in langs:
         tags.append(L(30096))
     return tags
@@ -2159,12 +2168,9 @@ def _plain_label(s, title):
     q = s.get('quality') or 0
     bits = [title, '%dp' % q if q else '', common.human_size(s.get('size'))]
     langs = set(s.get('langs') or [])
-    if langs & {'he_dub'}:
-        bits.append(L(30094))
-    elif langs & {'he_sub'}:
+    bits.append(_audio_tag(s))
+    if langs & {'he_sub'}:
         bits.append(L(30093))
-    if 'ru_audio' in langs:
-        bits.append(L(30095))
     if s.get('chiko'):
         bits.append(L(30009))
     if s.get('chat_kind') == 'bot':

@@ -590,7 +590,61 @@
     if (/title mismatch/.test(r)) return 'offtopic';
     return 'offtopic';
   }
-  const M = {rejectWhy,
+  // ------------------------------------------------------------ the language of the SOUND (twin: parser.py audio_names)
+  // text (file name, caption lines) -> language codes the name states for the sound, 'multi' for "dual / multi audio".
+  // Subtitle marks are taken out first. A language word inside a title ("The Italian Job", "Russian Doll") is not a
+  // mark: words count after the quality / source tag, or in capitals after the year / episode, or after "audio:".
+  const AL_MAP = {eng: 'en', english: 'en', heb: 'he', hebrew: 'he', rus: 'ru', russian: 'ru', ukr: 'uk', ukrainian: 'uk', vff: 'fr', vfq: 'fr', fre: 'fr', fra: 'fr', french: 'fr', truefrench: 'fr', ger: 'de', deu: 'de', german: 'de', deutsch: 'de', spa: 'es', esp: 'es', spanish: 'es', castellano: 'es', latino: 'es', ita: 'it', italian: 'it', por: 'pt', portuguese: 'pt', dublado: 'pt', pol: 'pl', polish: 'pl', lektor: 'pl', tur: 'tr', turkish: 'tr', ara: 'ar', arabic: 'ar', hin: 'hi', hindi: 'hi', tam: 'ta', tamil: 'ta', tel: 'te', telugu: 'te', kor: 'ko', korean: 'ko', jpn: 'ja', jap: 'ja', japanese: 'ja', chi: 'zh', chn: 'zh', chinese: 'zh', mandarin: 'zh', cantonese: 'zh'};
+  const AL_SUB = /(?<![a-z])(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq|multi|e|m|h)?[\s._-]*(?:hard|soft|forced)?[\s._-]*sub(?:s|bed|titles?)?(?![a-z])(?:[\s._:+,/&-]+(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z]))*/gi;
+  const AL_WORD = /(?<![a-z])(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z])/gi;
+  const AL_TECH = /(?<![a-z0-9])(?:(?:2160|1080|720|576|480)[pi]|4k(?![a-z0-9])|uhd|blu-?ray|b[dr]rip|web-?dl|webrip|hdtv|hdrip|dvdrip|remux|x\.?26[45]|h\.?26[45]|hevc)/i, AL_MID = /(?<![a-z0-9])(?:s\d{1,2}[\s._-]*e\d{1,4}|s\d{1,2}(?![a-z0-9])|\d{1,2}x\d{2,3}(?!\d)|(?:19[2-9]\d|20[0-4]\d)(?![0-9p]))/i;
+  // a line of flags only (Torrentio: "Multi Audio / GB / RU" in flags) lists the sound; a flag inside other text is decoration
+  const AL_FLAG = {GB: 'en', US: 'en', IL: 'he', RU: 'ru', UA: 'uk', FR: 'fr', DE: 'de', ES: 'es', MX: 'es', IT: 'it', PT: 'pt', BR: 'pt', PL: 'pl', TR: 'tr', SA: 'ar', IN: 'hi', KR: 'ko', JP: 'ja', CN: 'zh', TW: 'zh'};
+  const AL_FLAGS = /^[\s/|,+]*(?:(?:(?:multi|dual) ?(?:audio|subs?)|[\u{1F1E6}-\u{1F1FF}]{2})[\s/|,+]*)+$/iu;
+  function audioNames(text) {
+    const out = [], add = (c) => { if (!out.includes(c)) out.push(c); };
+    for (const raw of String(text || '').split('\n')) {
+      if (/מדובב|דיבוב|heb(?:rew)?[\s._-]*dub/i.test(raw)) add('he');
+      if (/дубляж|дублир|многоголос|озвуч|(?<![a-z])[mda]vo(?![a-z])/i.test(raw) || (/[а-яё]/i.test(raw) && /(?<![a-z])dub(?![a-z])/i.test(raw))) add('ru');
+      const s = raw.replace(AL_SUB, ' ');
+      if (raw.length < 200 && AL_FLAGS.test(raw)) for (const f of raw.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) || []) { const c = AL_FLAG[Array.from(f, (x) => String.fromCharCode(x.codePointAt(0) - 0x1F1A5)).join('')]; if (c) add(c); }
+      if (/(?<![a-z])(?:multi|dual)[\s._-]*(?:audio|lang)|(?<![a-z])MULT[Ii]\d?(?![a-z])/.test(s) || /(?:multi|dual)[\s._-]*audio/i.test(s)) add('multi');
+      const a = /(?:^|[^a-z])(?:audio|sound|язык|звук|שפה|שמע)\s*[:=]/i.exec(s), tech = AL_TECH.exec(s), mid = AL_MID.exec(s);
+      AL_WORD.lastIndex = 0;
+      let m;
+      while ((m = AL_WORD.exec(s))) {
+        const w = m[0], at = m.index;
+        if ((a && at > a.index) || (tech && at > tech.index) || (mid && at > mid.index && w === w.toUpperCase())) add(AL_MAP[w.toLowerCase()]);
+      }
+    }
+    return out;
+  }
+  // the sound tracks a Matroska header lists -> language codes ([] = not a Matroska head, or none stated)
+  const AL_ISO = {eng: 'en', heb: 'he', rus: 'ru', ukr: 'uk', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', pol: 'pl', tur: 'tr', ara: 'ar', hin: 'hi', tam: 'ta', tel: 'te', kor: 'ko', jpn: 'ja', chi: 'zh', zho: 'zh'};
+  function mkvAudio(b) {
+    const out = [];
+    if (!b || b.length < 64 || b[0] !== 0x1a || b[1] !== 0x45 || b[2] !== 0xdf || b[3] !== 0xa3) return out;
+    const id = (p) => { const f = b[p], n = f >= 0x80 ? 1 : f >= 0x40 ? 2 : f >= 0x20 ? 3 : f >= 0x10 ? 4 : 0; let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[p + i]; return n && p + n <= b.length ? [v, p + n] : null; };
+    const size = (p) => { const f = b[p]; let n = 1, k = 0x80; while (n <= 8 && !(f & k)) { k >>= 1; n++; } if (n > 8 || p + n > b.length) return null; let v = f & (k - 1); for (let i = 1; i < n; i++) v = v * 256 + b[p + i]; return [v, p + n]; };
+    const each = (p, end, fn) => { while (p < end) { const i = id(p), s = i && size(i[1]); if (!s) return; const e = s[1] + s[0]; if (e > b.length) return; fn(i[0], s[1], e); p = e; } };
+    for (let p = 0; p + 8 < b.length; p++) {
+      if (b[p] !== 0x16 || b[p + 1] !== 0x54 || b[p + 2] !== 0xae || b[p + 3] !== 0x6b) continue;
+      const s = size(p + 4);
+      if (!s || s[0] < 8 || s[0] > 4194304) continue;
+      let seen = false;
+      each(s[1], Math.min(b.length, s[1] + s[0]), (t, x, y) => {
+        if (t !== 0xae) return;
+        seen = true;
+        let type = 0, lang = '';
+        each(x, y, (k, u, v) => { if (k === 0x83) type = b[u]; else if (k === 0x22b59c || k === 0x22b59d) { const l = String.fromCharCode.apply(null, b.subarray(u, Math.min(v, u + 12))).replace(/\0/g, '').toLowerCase().split('-')[0]; if (l) lang = l; } });
+        const c = AL_ISO[lang] || (/^[a-z]{2}$/.test(lang) ? lang : '');
+        if (type === 2 && c && !out.includes(c)) out.push(c);
+      });
+      if (seen) break;
+    }
+    return out;
+  }
+  const M = {rejectWhy, audioNames, mkvAudio,
     VIDEO_EXT, normalize, splitName, titlePart, parse, isJunkName, findYear, findQuality, seqRatio, titleSimilarity,
     bestTitleScore, containsAlias, isVideoFile, evaluate, languageBonus, episodeLabel, cleanQuery, planQueries,
     releaseName, playsBest, unionDedup, orderGroups, isReleaseName, displayName,
