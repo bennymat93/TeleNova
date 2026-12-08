@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+"""V10 K1: what every BN window shares (docs/v10/phase3/K0-kodi-spike.md section G is the rule book).
+
+* open by route (bnwin_routes.open_route), XML file by language direction and by the fonts the skin has (K0 A, E);
+* the window STAYS OPEN under the video (K0 G1); Back from the player lands on the same row;
+* every wait is a waitForAbort poll (K0 G5) - never time.sleep / Event.wait / xbmc.sleep (t_bnwin_build.py greps);
+* one Player listener per process; a start that stops before AV start = this candidate failed (K0 G4); Kodi's own
+  "playback failed" OK dialog is closed by the window; a route that gives up sets the Home property BN.PlayFail;
+* focus memory per route + arguments (getSelectedPosition, never the Container infolabel - empty under the video);
+* strings in he / en / ru (the add-on's settings have no language files; same pattern as default._t)."""
+import os
+import threading
+import time
+
+import xbmc
+import xbmcaddon
+import xbmcgui
+import xbmcvfs
+
+from . import bnwin_core as core
+from .common import monitor, ui_lang, log
+
+ADDON_PATH = xbmcaddon.Addon('plugin.video.nova').getAddonInfo('path')
+HOME = xbmcgui.Window(10000)
+FAIL_PROP = 'BN.PlayFail'
+ROUTE_PROP = 'BN.Route'
+
+ACTION_BACK = (9, 10, 92, 216, 247, 257, 275, 61467, 61448)     # back, previous menu, nav back, escape ...
+ACTION_MENU = (11, 117)                                         # info, context menu
+
+STR = {
+    'brand': (u'BN Stream', u'BN Stream', u'BN Stream'),
+    'm_home': (u'בית', u'Home', u'Главная'),
+    'm_movies': (u'סרטים', u'Movies', u'Фильмы'),
+    'm_series': (u'סדרות', u'Series', u'Сериалы'),
+    'm_live': (u'שידור חי', u'Live', u'Эфир'),
+    'm_search': (u'חיפוש', u'Search', u'Поиск'),
+    'm_more': (u'עוד', u'More', u'Ещё'),
+    'resume': (u'המשך צפייה', u'Continue watching', u'Продолжить просмотр'),
+    'nothing_resume': (u'עוד לא נצפה כלום - בחרו משהו מהשורות למטה', u'Nothing to continue yet - pick something below',
+                       u'Пока нечего продолжать - выберите ниже'),
+    'r_movies': (u'סרטים חמים השבוע', u'Trending movies', u'Популярные фильмы недели'),
+    'r_series': (u'סדרות חמות השבוע', u'Trending series', u'Популярные сериалы недели'),
+    'r_top': (u'הסרטים המדורגים ביותר', u'Top rated movies', u'Лучшие фильмы'),
+    'play': (u'ניגון', u'Play', u'Смотреть'),
+    'play_ep': (u'ניגון %s', u'Play %s', u'Смотреть %s'),
+    'resume_ep': (u'המשך %s', u'Resume %s', u'Продолжить %s'),
+    'next_ep': (u'הבא: %s', u'Next: %s', u'Далее: %s'),
+    'links': (u'כל הקישורים', u'All links', u'Все ссылки'),
+    'fav': (u'למועדפים', u'Add to favourites', u'В избранное'),
+    'seasons': (u'עונות', u'Seasons', u'Сезоны'),
+    'season': (u'עונה %s', u'Season %s', u'Сезон %s'),
+    'more_like': (u'עוד בסגנון', u'More like this', u'Похожие'),
+    'loading': (u'טוען…', u'Loading…', u'Загрузка…'),
+    'searching': (u'מחפש קישורים…', u'Looking for links…', u'Ищу ссылки…'),
+    'found': (u'%d קישורים', u'%d links', u'Ссылок: %d'),
+    'none': (u'לא נמצא קישור לכותר הזה', u'No link found for this title', u'Ссылок для этого названия нет'),
+    'c_all': (u'הכול', u'All', u'Все'),
+    'c_dub': (u'מדובב', u'Hebrew audio', u'Иврит (звук)'),
+    'col_rank': (u'#', u'#', u'#'),
+    'col_ready': (u'מצב', u'Ready', u'Готово'),
+    'col_quality': (u'איכות', u'Quality', u'Качество'),
+    'col_size': (u'גודל', u'Size', u'Размер'),
+    'col_audio': (u'שמע', u'Audio', u'Звук'),
+    'col_source': (u'מקור', u'Source', u'Источник'),
+    'col_file': (u'קובץ', u'File', u'Файл'),
+    'rd_ready': (u'מוכן', u'ready', u'готово'),
+    'rd_checking': (u'בבדיקה', u'checking', u'проверка'),
+    'rd_unknown': (u'לא נבדק', u'not checked', u'не проверено'),
+    'rd_failed': (u'נכשל', u'failed', u'не работает'),
+    'a_dub': (u'מדובב', u'Hebrew', u'иврит'),
+    'a_subs': (u'תרגום', u'subtitles', u'субтитры'),
+    'starting': (u'מתחיל…', u'Starting…', u'Запуск…'),
+    'no_start': (u'לא התחיל לנגן', u'did not start', u'не запустилось'),
+    'best': (u'הכי טוב', u'best', u'лучшее'),
+}
+
+
+def s(key, *args):
+    row = STR.get(key)
+    if not row:
+        return key
+    text = row[{'he': 0, 'en': 1, 'ru': 2}.get(ui_lang(), 1)]
+    return text % args if args else text
+
+
+def is_rtl():
+    return ui_lang() == 'he'
+
+
+def T(text):
+    """a label for the screen: U+200F in front of a Latin-first line in the right-to-left interface"""
+    return core.rlm(text, is_rtl())
+
+
+_FONTS = {}
+
+
+def skin_has_bn_fonts():
+    """K0 A: an add-on window draws only fonts of the ACTIVE skin's Font.xml. The skinpatch font step adds bn_*;
+    a skin without them gets the _sf window files (the skin's own font names)."""
+    skin = xbmc.getSkinDir()
+    if skin in _FONTS:
+        return _FONTS[skin]
+    found = False
+    root = xbmcvfs.translatePath('special://skin/')
+    for sub in ('xml', '1080i', '720p', '16x9', '21x9'):
+        p = os.path.join(root, sub, 'Font.xml')
+        if os.path.exists(p):
+            try:
+                with open(p, encoding='utf-8', errors='ignore') as f:
+                    found = core.has_bn_fonts(f.read())
+            except OSError:
+                found = False
+            break
+    _FONTS[skin] = found
+    return found
+
+
+def xml_file(base):
+    return core.xml_name(base, is_rtl(), skin_has_bn_fonts())
+
+
+def nap(sec):
+    """the ONE wait of window code (K0 G5): Kodi keeps delivering callbacks while the thread sits in waitForAbort.
+    -> True when Kodi is closing"""
+    return monitor().waitForAbort(sec)
+
+
+def run_bg(fn, *args):
+    t = threading.Thread(target=_guard, args=(fn,) + args)
+    t.daemon = True
+    t.start()
+    return t
+
+
+def _guard(fn, *args):
+    try:
+        fn(*args)
+    except Exception as e:                       # a worker never takes the window down
+        import traceback
+        log('BN window worker %s: %s\n%s' % (getattr(fn, '__name__', '?'), e, traceback.format_exc()), xbmc.LOGWARNING)
+
+
+# ------------------------------------------------------------------ playback heard by the window
+class Listener(xbmc.Player):
+    """one per process (a Player freed while Kodi notifies it crashed Kodi, player_menus._pl)"""
+
+    def __init__(self):
+        xbmc.Player.__init__(self)
+        self.reset('')
+
+    def reset(self, tag):
+        self.tag, self.t0, self.av, self.stopped, self.started = tag, time.time(), 0.0, 0.0, 0.0
+
+    def onPlayBackStarted(self):
+        self.started = self.started or time.time()
+
+    def onAVStarted(self):
+        self.av = self.av or time.time()
+        HOME.clearProperty(FAIL_PROP)
+
+    def onPlayBackStopped(self):
+        self.stopped = time.time()
+
+    def onPlayBackEnded(self):
+        self.stopped = time.time()
+
+    def onPlayBackError(self):
+        self.stopped = time.time()
+
+
+_LISTENER = []
+
+
+def listener():
+    if not _LISTENER:
+        _LISTENER.append(Listener())
+    return _LISTENER[0]
+
+
+def watch_start(tag, deadline=90.0, on_fail=None, on_av=None):
+    """after a start was handed to Kodi: polls (waitForAbort) until AV start, a stop without AV start, the route's
+    BN.PlayFail property, or the window's own deadline (K0 G4: setResolvedUrl(False) tells the window nothing).
+    Runs in a worker thread. -> 'av' | 'failed' | 'gave_up' | 'timeout' | 'abort'"""
+    pl = listener()
+    pl.reset(tag)
+    HOME.clearProperty(FAIL_PROP)
+    end = time.time() + deadline
+    what = 'timeout'
+    while time.time() < end:
+        if nap(0.25):
+            return 'abort'
+        if pl.av:
+            what = 'av'
+            break
+        if pl.stopped and not pl.av:
+            what = 'failed'
+            break
+        if HOME.getProperty(FAIL_PROP):
+            what = 'gave_up'
+            break
+    if what in ('failed', 'gave_up'):
+        close_fail_dialog()
+        if on_fail:
+            on_fail(what)
+    elif what == 'av' and on_av:
+        on_av()
+    return what
+
+
+def close_fail_dialog():
+    """K0 G: Kodi puts up its own "playback failed" OK dialog; the window closes it before the next start"""
+    for _ in range(8):
+        if xbmc.getCondVisibility('Window.IsActive(okdialog)'):
+            xbmc.executebuiltin('Dialog.Close(okdialog,true)')
+            return True
+        if nap(0.1):
+            return False
+    return False
+
+
+def run_url(target):
+    """hands a 9.4.9 route to Kodi unchanged: our own action routes (a=play ...) as RunPlugin, a playable address
+    of another add-on as PlayMedia. The window stays open."""
+    if not target:
+        return
+    if target.startswith('plugin://plugin.video.nova/'):
+        xbmc.executebuiltin('RunPlugin(%s)' % target)
+    else:
+        xbmc.executebuiltin('PlayMedia(%s)' % target)
+
+
+def open_listing(target):
+    """an old directory screen (Movies, Series, Live, Search, More): the window stays below it; Back returns here"""
+    xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % target)
+
+
+# ------------------------------------------------------------------ the window base class
+_FOCUS = {}
+
+
+class BNWindow(xbmcgui.WindowXML):
+    """subclasses set RAILS (list ids fed right-to-left), DEFAULT_FOCUS, and implement fill() / click(control_id)"""
+    RAILS = ()
+    DEFAULT_FOCUS = 0
+
+    def __init__(self, *a, **kw):
+        xbmcgui.WindowXML.__init__(self)
+        self.route = kw.get('route', '')
+        self.args = kw.get('args') or {}
+        self.rtl = is_rtl()
+        self.data = {}              # list id -> items in logical order (index = what the viewer sees as 1st, 2nd ...)
+        self.ready = False
+        self.closing = False
+
+    # --- life cycle
+    def onInit(self):
+        HOME.setProperty(ROUTE_PROP, self.route)
+        self.setProperty('bn.dir', 'rtl' if self.rtl else 'ltr')
+        if not self.ready:
+            self.ready = True
+            self.fill()
+        self.restore_focus()
+
+    def key(self):
+        return '%s|%s' % (self.route, '&'.join('%s=%s' % kv for kv in sorted(self.args.items())))
+
+    def remember(self):
+        mem = {'focus': self.getFocusId()}
+        for cid in self.RAILS:
+            try:
+                mem[cid] = self.getControl(cid).getSelectedPosition()
+            except (RuntimeError, TypeError):
+                pass
+        _FOCUS[self.key()] = mem
+
+    def restore_focus(self):
+        mem = _FOCUS.get(self.key())
+        if not mem:
+            if self.DEFAULT_FOCUS:
+                self.focus(self.DEFAULT_FOCUS)
+            return
+        for cid, pos in mem.items():
+            if cid != 'focus' and pos is not None and pos >= 0:
+                try:
+                    self.getControl(cid).selectItem(pos)
+                except (RuntimeError, TypeError):
+                    pass
+        self.focus(mem.get('focus') or self.DEFAULT_FOCUS)
+
+    def focus(self, cid):
+        try:
+            self.setFocusId(cid)
+        except (RuntimeError, TypeError):
+            pass
+
+    def onAction(self, action):
+        aid = action.getId()
+        if aid in ACTION_BACK:
+            self.leave()
+            return
+        if aid in ACTION_MENU:
+            self.menu(self.getFocusId())
+
+    def leave(self):
+        self.closing = True
+        self.remember()
+        HOME.clearProperty(ROUTE_PROP)
+        self.close()
+
+    def onClick(self, cid):
+        self.remember()
+        self.click(cid)
+
+    # --- lists fed in the reading direction
+    def set_rail(self, cid, items, select_first=True):
+        """items in logical order (ListItems). Right-to-left: fed reversed, focus at the right end (K0 E)"""
+        feed, first = core.rail_order(items, self.rtl and cid in self.RAILS)
+        self.data[cid] = list(items)
+        try:
+            c = self.getControl(cid)
+            c.reset()
+            c.addItems(feed)
+            if select_first and feed:
+                c.selectItem(first)
+        except (RuntimeError, TypeError) as e:
+            log('BN window %s list %s: %s' % (self.route, cid, e), xbmc.LOGWARNING)
+
+    def picked(self, cid):
+        """-> (logical index, ListItem) of the focused item of a list"""
+        try:
+            c = self.getControl(cid)
+            pos = c.getSelectedPosition()
+        except (RuntimeError, TypeError):
+            return -1, None
+        items = self.data.get(cid) or []
+        idx = core.logical_index(pos, len(items), self.rtl and cid in self.RAILS)
+        return idx, (items[idx] if 0 <= idx < len(items) else None)
+
+    def label(self, cid, text):
+        try:
+            self.getControl(cid).setLabel(T(text))
+        except (RuntimeError, TypeError):
+            pass
+
+    # --- to override
+    def fill(self):
+        pass
+
+    def click(self, cid):
+        pass
+
+    def menu(self, cid):
+        pass
+
+
+def item(label, label2='', art=None, props=None, path=''):
+    li = xbmcgui.ListItem(T(label), T(label2), path=path, offscreen=True)
+    if art:
+        li.setArt(art)
+    for k, v in (props or {}).items():          # raw values (routes, ids); text props are passed through T() by the caller
+        li.setProperty(k, v if isinstance(v, str) else str(v))
+    return li
+
+
+def placeholders(n, props=None):
+    """the skeleton (21 section 5): same-size flat plates from the first paint; nothing shifts when data comes"""
+    return [item('', props=dict(props or {}, skeleton='1')) for _ in range(n)]
+
+
+def show(cls, xml_base, route, args):
+    """opens a window class modally with the right XML file; returns when the viewer leaves it"""
+    w = cls(xml_file(xml_base), ADDON_PATH, 'Default', '1080i', route=route, args=args)
+    try:
+        w.doModal()
+    finally:
+        del w

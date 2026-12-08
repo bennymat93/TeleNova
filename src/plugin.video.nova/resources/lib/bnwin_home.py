@@ -1,0 +1,111 @@
+# -*- coding: utf-8 -*-
+"""V10 K1: BN Home (route ?a=bn&w=home) - phase2/21 "Kav", PLAN section 3 I1, I10, I11.
+
+Controls (bn_home*.xml, generated from skins/Default/_tpl/bn_home.xml):
+  100 the 6-entry menu (Home, Movies, Series, Live, Search, More) - entries other than Home open the 9.4.9 screens
+  201 resume card (Play focused on entry: one press resumes with the remembered link, history 'play')
+  210 three more resume rows
+  600 grouplist of rails: 610 trending movies, 620 trending series, 630 top rated movies
+  Peek line: one label per rail bound to Container(<rail>).ListItem.Property(peek) (no Python per move).
+Readiness marks on Home only where a verdict is already kept (PLAN 2): resume cards (history), never per card."""
+from . import bnwin_base as B
+from . import bnwin_core as core
+from . import bnwin_routes as routes
+from .common import load, tmdb, art, IMG
+
+MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
+RAIL_IDS = (610, 620, 630)
+N = 'plugin://plugin.video.nova/'
+MENU_ITEMS = [('m_home', ''), ('m_movies', N + '?a=media_root&m=movie'), ('m_series', N + '?a=media_root&m=tv'),
+              ('m_live', N + '?a=tv_root'), ('m_search', N + '?a=hub_search'), ('m_more', N)]
+RAILS = [(610, 'r_movies', 'movie', '/trending/movie/week'), (620, 'r_series', 'tv', '/trending/tv/week'),
+         (630, 'r_top', 'movie', '/movie/top_rated')]
+
+
+def history_deck(n=4):
+    """the newest history entries that can be started again (they carry the remembered 'play' route)"""
+    return [h for h in load('history.json', []) if isinstance(h, dict) and h.get('play')][:n]
+
+
+class Home(B.BNWindow):
+    RAILS = (MENU,) + RAIL_IDS
+    DEFAULT_FOCUS = DECK
+
+    def fill(self):
+        menu = [B.item(B.s(k), props={'sel': '1' if i == 0 else '', 'target': t}) for i, (k, t) in enumerate(MENU_ITEMS)]
+        self.set_rail(MENU, menu)
+        self.setProperty('brand', B.s('brand'))
+        self.setProperty('resume_head', B.s('resume'))
+        for cid, key, _m, _p in RAILS:
+            self.setProperty('rail%d' % cid, B.T(B.s(key)))
+            self.set_rail(cid, B.placeholders(8))
+        self.fill_deck()
+        B.run_bg(self.fill_rails)
+
+    def fill_deck(self):
+        deck = history_deck()
+        self.deck = deck
+        if not deck:
+            self.setProperty('deck.empty', B.T(B.s('nothing_resume')))
+            self.DEFAULT_FOCUS = RAIL_IDS[0]            # the deck is hidden: the first rail takes the entry focus
+            try:                                        # and menu <-> first rail skip the hidden deck
+                self.getControl(MENU).controlDown(self.getControl(RAIL_IDS[0]))
+                self.getControl(RAIL_IDS[0]).controlUp(self.getControl(MENU))
+            except (RuntimeError, TypeError):
+                pass
+            return
+        h = deck[0]
+        self.setProperty('deck.title', B.T(h.get('label') or ''))
+        self.setProperty('deck.art', h.get('fanart') or h.get('thumb') or '')
+        self.setProperty('deck.when', B.T(h.get('when') or ''))
+        self.setProperty('deck.mark', 'bn_rd_dot.png')                # the remembered link already played here
+        self.setProperty('deck.word', B.s('rd_ready'))
+        if h.get('pct'):
+            self.setProperty('deck.pct', str(int(float(h['pct']))))
+        rows = [B.item(x.get('label') or '', x.get('when') or '', art={'thumb': x.get('thumb') or x.get('fanart') or ''},
+                       props={'play': x.get('play') or ''}) for x in deck[1:4]]
+        self.set_rail(ROWS, rows)
+
+    def fill_rails(self):
+        for cid, _key, m, path in RAILS:
+            if self.closing:
+                return
+            try:
+                rows = [it for it in tmdb(path).get('results', []) if it.get('id')][:20]
+            except Exception as e:
+                B.log('BN home rail %s: %s' % (path, e))
+                rows = []
+            items = []
+            for it in rows:
+                a = art(it)
+                if it.get('poster_path'):
+                    a['poster'] = IMG + 'w342' + it['poster_path']
+                items.append(B.item(it.get('title') or it.get('name') or '', art=a,
+                                    props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']),
+                                           'm': m, 'q': ('%s %s' % (it.get('title') or it.get('name') or '',
+                                                                    (it.get('release_date') or it.get('first_air_date') or '')[:4])).strip()}))
+            self.set_rail(cid, items, select_first=True)
+
+    def click(self, cid):
+        if cid == MENU:
+            _i, li = self.picked(MENU)
+            target = li.getProperty('target') if li else ''
+            if target:
+                B.open_listing(target)
+            return
+        if cid == DECK and getattr(self, 'deck', None):
+            B.run_url(self.deck[0].get('play'))
+            return
+        if cid == ROWS:
+            _i, li = self.picked(ROWS)
+            if li:
+                B.run_url(li.getProperty('play'))
+            return
+        if cid in RAIL_IDS:
+            _i, li = self.picked(cid)
+            if li and li.getProperty('id'):
+                routes.open_route('title', {'m': li.getProperty('m'), 'id': li.getProperty('id'), 'q': li.getProperty('q')})
+
+
+def open_window(xml_base, route, args):
+    B.show(Home, xml_base, route, args)
