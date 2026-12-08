@@ -2187,6 +2187,7 @@ async function pageTitle(arg, ctx) {
   const first = acts.querySelector('[data-autofocus]') || acts.querySelector('.btn');
   if (first) { first.classList.remove('ghost'); first.setAttribute('data-autofocus', ''); }
   tidyActs(acts, (b) => b === first || b.hasAttribute('data-trailer'));
+  if (V10 && first) V10.titleMark(acts, first);      // V10 U4: the readiness mark of Play / Continue (only from a kept verdict)
   if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; view.append(p); }
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {

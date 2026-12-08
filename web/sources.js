@@ -1037,6 +1037,21 @@
         cur = row;
         return Object.assign({}, res, {row, n, of});
       },
+      // V10 U4: the viewer's own choice in the player's source strip. The film keeps playing while the row is resolved
+      // and checked (own(row, signal), else the chain's resolve), so a dead choice costs nothing: {bad}. It does not
+      // count as a try; the link that played goes first in the queue, so a choice that fails later leads back to it.
+      // null = cancelled (an engine opened meanwhile is closed)
+      async jump(row, sig, own) {
+        if (!row || row === cur || (sig && sig.aborted)) return null;
+        let res = own ? await Promise.resolve().then(() => own(row, sig)).catch(() => null) : null;
+        if (!res && !(sig && sig.aborted)) res = await resolveOf(row, sig);
+        if (sig && sig.aborted) { if (res && typeof res.close === 'function') { try { res.close(); } catch (e) { /* gone */ } } return null; }
+        if (!res || res.bad || !(res.url || res.tg)) { const why = (res && res.bad) || 'failed'; tried.add(row); bad(row, why); return {bad: why}; }
+        const old = cur;
+        tried.add(row); failed.delete(row); cur = row;
+        if (old && !failed.has(old) && (old.url || old.tg)) { tried.delete(old); const i = queue.indexOf(old); if (i >= 0) queue.splice(i, 1); queue.unshift(old); }
+        return Object.assign({}, res, {row, n, of: Math.min(max, n + left())});
+      },
       stopWarm() { warms.clear(); if (wctl) { try { wctl.abort(); } catch (e) { /* done */ } } },
       async next(why, opt) {
         opt = opt || {};
@@ -1904,13 +1919,14 @@
   const v10ui = () => G.TNV10 && typeof G.TNV10.ladderRow === 'function' && document.documentElement.getAttribute('data-ui') === 'v10' ? G.TNV10 : null;
   function rowHtml(r) {
     const P = rowParts(r), V = v10ui();
-    if (V) { try { return V.ladderRow(P, r); } catch (e) { /* the 9.4.9 row below */ } }
+    if (V) { try { return V.ladderRow(P, r, readyOf(r, r.rq || {})); } catch (e) { /* the 9.4.9 row below */ } }
     return P.name + P.st + `<span class="src_meta">${PARTS.map((k) => P[k]).filter(Boolean).join('')}</span>`;
   }
   const playable = (r) => r.kind !== 'app' && !!(r.tg || r.url || r.yt || r.dm || r.hash || r.open) && !unplayable(r, devEnv());
   function rowEl(r, q, ctx) {
     const b = document.createElement('button');
     b.className = 'src_row' + (r.dead || (r.probe && r.probe.ok === false) ? ' dead' : '');
+    r.rq = q;                                     // V10 U4: the request its readiness verdict is for
     b.innerHTML = rowHtml(r);
     b._k = rowKey(r);
     b._mv = Date.now();                           // a row that has just appeared: see tapTooSoon
@@ -2173,6 +2189,19 @@
           mem.put(rowKey(c), true); health.note(c.from, true);
           noteReady(q, c);                          // V10 P5: "resume" of this title can say whether its link is still in hand
         },
+        // V10 U4: the source strip of the player (v10.js stripPick): the rows it may move to, best first, with the
+        // readiness verdict of each (no request) and the same badges as the list; jump(row) = the viewer's choice
+        board: () => {
+          const c = chain.current() || r;
+          const can = (x) => x === c || (playable(x) && !x.yt && !x.dm && rdAuto(x) && (((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || !!(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')));
+          return [...new Set([c].concat(ctx.rows || [], r))].filter(can).map((x) => { const P = rowParts(x); return {row: x, now: x === c, ready: readyOf(x, q), q: P.q, size: P.size, lang: P.lang, from: P.from, name: x.label || x.from || ''}; });
+        },
+        verdict: (x) => readyOf(x, q),
+        jump: (x, opt) => chain.jump(x, opt && opt.signal, async (y, sig) => {
+          const Rv = G.TNRdv, k = Rv && Rv.ready && !y.tg && Rv.rdFlagged(y) && Rv.hashOf(y) ? Rv.ready(y, q) : null;
+          if (k) { Rv.used(y); y.rdOk = true; return Object.assign(srcOf(y), {url: k.url, mime: k.mime || '', probe: null}); }
+          return y.url && !rdResolveRow(y) && (await scoutRow(y, {signal: sig})) === 'bad' ? {bad: 'failed'} : null;
+        }),
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
         peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
         // 7.0.2: the quiet check the start controller asks for (idx 1 = the first row peek() gives)
@@ -2414,7 +2443,7 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
-    { const V = v10ui(); if (V && V.ladder) { try { V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
+    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);
@@ -2676,6 +2705,7 @@
         if (!alive() || sig.aborted || prepN >= 3 || (still && !still())) return null;
         prepN++;
         const run = prepare(r, q, sig);
+        if (v10ui()) setTimeout(() => { if (alive()) patch(r); }, 60);      // V10 U4: the row shows "checking" meanwhile
         return run.then((x) => {
           const st = Rv.state(r);
           if (x.state === 'ready') r.rdOk = true;
@@ -3177,6 +3207,7 @@
     let label = t('src_play'), run = seasons;
     const b = TN.button('btn', label, () => run());
     if (type !== 'tv') {
+      b.setAttribute('data-rk', 'movie:' + id);   // V10 U4: the title whose kept verdict may be shown beside the button
       run = () => pick({type: 'movie', id, title, original: detail && detail.original_title, year: ((detail && detail.release_date) || '').slice(0, 4),
         imdb: (detail && detail.imdb_id) || '', poster});
     } else {
@@ -3187,7 +3218,7 @@
           imdb: (detail && detail.imdb_id) || '', show: detail || null};
         const r = (TN.get(RES, {}) || {})[last.key] || last.progress;
         const done = !!(r && Number(r.d) > 0 && Number(r.t) >= Number(r.d) * 0.95);        // (player.js isWatched)
-        if (!done) { label = t('src_continue', seCode(last.season, last.episode)); run = () => pick(req); }
+        if (!done) { b.setAttribute('data-rk', keyOf(req)); label = t('src_continue', seCode(last.season, last.episode)); run = () => pick(req); }
         else {
           label = t('src_next_ep');
           let busy = false;                       // (not `disabled`: a disabled focused button drops the TV focus)
