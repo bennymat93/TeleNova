@@ -33,11 +33,20 @@ ok(Object.keys(need).length >= 35, 'the old-page list was read (' + Object.keys(
 for (const k of Object.keys(need)) ok(k in reach, 'page "' + k + '" (' + need[k] + ') has a place in V10');
 // the named rows of the 7b table
 const inMore = (k) => V.GROUPS.some((g) => V.MORE[g].some((it) => it[0] === k)) || V.MORE_ACTS.indexOf(k) >= 0;
-for (const k of ['radio', 'history', 'favs', 'browse', 'youtube', 'topics', 'telegram', 'srcedit', 'users', 'services', 'backup', 'settings', 'transfer', 'devcheck', 'faults', 'stats', 'info', 'sleep', 'update'])
+for (const k of ['mysources', 'radio', 'history', 'favs', 'browse', 'youtube', 'topics', 'telegram', 'srcedit', 'users', 'services', 'backup', 'settings', 'transfer', 'devcheck', 'faults', 'stats', 'info', 'sleep', 'update'])
   ok(inMore(k), '7b: "' + k + '" is on the More page');
 eq([reach.hub, reach.movies, reach.tv, reach.live, reach[''], reach.menu], ['nav', 'nav', 'nav', 'nav', 'nav', 'nav'], '7b: Search, Movies, Series, Live are menu entries');
-eq([reach.aio, reach.mysources, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:settings', 'via:backup', 'via:settings', 'via:favs'], '7b: pages behind another page');
+eq([reach.aio, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:backup', 'via:settings', 'via:favs'], '7b: pages behind another page');
 for (const k of Object.keys(V.VIA)) ok(V.VIA[k] in reach, 'the way in to "' + k + '" exists: ' + V.VIA[k]);
+// review: the VIA table is hand-written, so each page in it must really be linked by the app's code (a comment is no link)
+const code = fs.readdirSync(path.join(ROOT, 'web')).filter((f) => /\.js$/.test(f) && f !== 'v10.js').map((f) => rd(f).replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')).join('\n') + idx;
+// ('library': an old address, no page of 9.4.9 links to it either)
+for (const k of Object.keys(V.VIA).filter((x) => x !== 'library')) ok(new RegExp("#/" + k + "(?![a-z_])|go\\('" + k + "'|\\['" + k + "', '").test(code), 'some page links to "' + k + '"');
+{
+  const pl = rd('player.js'), sw1 = pl.slice(pl.indexOf('async function switchLink('));
+  ok(/s\.jumpCtl = null; s\.jumpRow = null; c\.abort\(\)/.test(sw1.slice(0, 500)) && /const busy = !!s\.jumpCtl && x\.row === s\.jumpRow/.test(pl), 'review: a failover takes the "checking" mark off the strip');
+  ok(/if \(r\.tg\) return out\('ready', 'tested'\);\s+const until = \(p\.at \|\| 0\) \+ TESTED_MS;/.test(rd('sources.js')), 'review: a tested web address is "ready" for a limited time');
+}
 
 // ---- Back and the lit entry
 eq([V.backHash('radio', '', SC), V.backHash('favs', '', SC), V.backHash('history', '', SC), V.backHash('telegram', '', SC), V.backHash('devcheck', '', SC)],
@@ -137,7 +146,7 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   eq(F({quality: 720}).q3 || F({quality: 720}).q4, false, '720 is neither');
   eq(F({probe: {ok: true}}).ready, true, 'a link that answered the test is ready');
   eq(F({verified: true}).ready, true, 'a kept good start is ready');
-  eq(F({rdv: {ok: true}}).ready, true, 'a Real-Debrid ok verdict is ready');
+  eq(F({}, {state: 'cached'}).ready, true, 'a Real-Debrid ok verdict is ready');
   eq(F({verified: true, probe: {ok: false}}).ready, false, 'a failed test is never ready');
   eq(F({dead: true, verified: true}).ready, false, 'a dead row is never ready');
   eq(F({status: 'cached'}).ready, false, '"cached" alone is not ready (phase1/13: error 35)');
@@ -165,10 +174,10 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   eq(keys, PARTS.concat(['name', 'st']), 'rowParts builds the parts in the 9.4.9 order');
   ok(/return P\.name \+ P\.st \+ `<span class="src_meta">\$\{PARTS\.map\(\(k\) => P\[k\]\)\.filter\(Boolean\)\.join\(''\)\}<\/span>`;/.test(sources), 'flag off: the old row join');
   ok(/const v10ui = \(\) => G\.TNV10 && typeof G\.TNV10\.ladderRow === 'function' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(sources), 'sources.js asks V10 only with the flag on');
-  ok(/b\._r = r;/.test(sources) && /V\.ladder\(box\)/.test(sources) && /V\.stage\(r\.el, 'resolve'\)/.test(sources), 'sources.js hooks: row facts, chips, press stage');
+  ok(/b\._r = r;/.test(sources) && /V\.ladder\(box, \{rows: /.test(sources) && /V\.stage\(r\.el, 'resolve', r\)/.test(sources), 'sources.js hooks: row facts, chips, press stage');
   // press feedback: the label is set inside the press, before anything is awaited; no layout read
-  const pl = sources.slice(sources.indexOf('async function play(r, q, ctx)'), sources.indexOf('const perf = perfBegin(r, q);'));
-  const sti = pl.indexOf("V.stage(r.el, 'resolve')"), ci = pl.indexOf('const cant = unplayable(');
+  const pl = sources.slice(sources.indexOf('async function playRow(r, q, ctx)'), sources.indexOf('const perf = perfBegin(r, q);'));
+  const sti = pl.indexOf("V.stage(r.el, 'resolve', r)"), ci = pl.indexOf('const cant = unplayable(');
   ok(sti > 0 && ci > 0 && pl.slice(ci, sti).indexOf('await ') < 0, 'press stage: set right after the last check, nothing awaited before it');
   ok(/if \(!r\.url && !r\.tg && !r\.yt && !r\.dm && V\.painted\) await V\.painted\(\);/.test(sources), 'press stage: a row that needs the network first lets the label paint (one frame)');
   const st = src.slice(src.indexOf('function stage('), src.indexOf('const api = '));
@@ -195,5 +204,34 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   ok(/html\[data-ui="v10"\] \.ais-opt:focus\{/.test(css), 'D11: the search-mode menu has the V10 focus');
 }
 
+// ---- U4: readiness marks, the source strip
+(async () => {
+  const sources = rd('sources.js'), player = rd('player.js');
+  eq([null, undefined, {}, {state: ''}, {state: 'x'}, {state: 'ready', until: Date.now() - 1}].map((v) => V.markHtml(v, 'en')), ['', '', '', '', '', ''], 'no mark without a live verdict');
+  for (const l of ['he', 'en', 'ru']) for (const s of V.MARKS) ok(V.markHtml({state: s}, l).indexOf('data-s="' + s + '"') > 0 && V.markHtml({state: s}, l).indexOf(V.T[l]['rd_' + s]) > 0, 'mark ' + s + ' has its word (' + l + ')');
+  for (const k of ['sp_title', 'sp_now', 'sp_all', 'sp_go']) for (const l of ['he', 'en', 'ru']) ok(typeof V.T[l][k] === 'string' && V.T[l][k].length > 2, 'text ' + l + '.' + k);
+  for (const r of [{}, {status: 'cached', label: '[RD+] x'}, {verified: true}, {rdv: {ok: true}}]) ok(V.ladderRow({}, r, {state: ''}).indexOf('vmark') < 0 && V.ladderRow({}, r).indexOf('vmark') < 0, 'ladder row: no verdict, no mark, whatever the row says of itself');
+  eq([V.ladderFacts({rdv: {ok: true}}).ready, V.ladderFacts({}, {state: 'cached'}).ready, V.ladderFacts({}, {state: ''}).ready, V.ladderFacts({dead: true}, {state: 'ready'}).ready], [false, true, false, false], 'the "works" chip reads the verdict, not row.rdv');
+  const b = [['a', ''], ['b', 'dead'], ['c', 'cached'], ['n', 'ready', 1], ['d', ''], ['e', 'ready'], ['f', 'preparing']].map((x) => ({id: x[0], ready: {state: x[1]}, now: !!x[2]}));
+  eq(V.stripPick(b).map((x) => x.id), ['n', 'e', 'c', 'f'], 'strip: now, then ready / cached / being checked; never a dead one');
+  eq(V.stripPick(b.slice(0, 2)).map((x) => x.id), ['a'], 'strip: an unknown link is offered (without a mark)');
+  ok(V.stripRow({name: '<b>"x'}, {state: ''}, 'en').indexOf('vmark') < 0 && V.stripRow({name: '<b>"x'}, null, 'en').indexOf('&lt;b&gt;') > 0, 'strip row: no verdict, no mark; the name is escaped');
+  ok((src.match(/class="vmark"/g) || []).length === 1 && sources.indexOf('vmark') < 0 && player.indexOf('vmark') < 0 && app.indexOf('vmark') < 0, 'markHtml is the one place that draws a mark');
+  ok(/function stripOn\(\) \{ return !!\(v10 && /.test(player) && /if \(V10 && first\) V10\.titleMark/.test(app), 'flag off: no strip, no title mark');
+  // the chain: the viewer's choice
+  const C = require(path.join(WEB, 'sources.js')), mk = (k) => ({id: k, url: 'https://x/' + k});
+  const x1 = mk('1'), x2 = mk('2'), x3 = mk('3'), bad = [];
+  const ch = C.linkChain({first: x1, rows: [x2, x3], onBad: (r, w) => bad.push(r.id + w), resolve: async (r) => (r === x2 ? {bad: 'gone'} : {url: r.url})});
+  eq([(await ch.jump(x2)).bad, ch.current().id, bad, ch.n()], ['gone', '1', ['2gone'], 1], 'jump: a dead choice leaves the playing link as it is');
+  const j = await ch.jump(x3);
+  eq([j.url, ch.current().id, ch.n(), ch.peek().map((r) => r.id)], ['https://x/3', '3', 1, ['1']], 'jump: the choice plays, is no "try", and the link that worked is next in line');
+  const nx = await ch.next('failed');
+  eq([nx && nx.row.id, bad], ['1', ['2gone', '3failed']], 'the choice fails later: back to the link that worked');
+  const ac = new AbortController(); let closed = 0;
+  const p = ch.jump(mk('4'), ac.signal, async () => { await new Promise((r) => setTimeout(r, 5)); return {url: 'u', close: () => { closed++; }}; });
+  ac.abort();
+  eq([await p, ch.current().id, closed], [null, '1', 1], 'a cancelled choice changes nothing and closes what it opened');
+})().catch((e) => { fails++; console.log('FAIL U4 threw', e); }).then(() => {
 console.log(fails ? 'FAILED ' + fails + ' of ' + n : 'OK ' + n + ' checks');
 process.exit(fails ? 1 : 0);
+});

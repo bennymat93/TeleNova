@@ -135,7 +135,7 @@ def main():
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
                      't_rdv', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
-                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
+                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
                      't_v711',
                      # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark
@@ -155,7 +155,7 @@ def main():
                      # 9.4.1: Global catalogue switches, full System data lists, sheet, iPhone endless lists
                      't_v941',
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
-                     't_devcheck', 't_faultlog',
+                     't_devcheck', 't_faultlog', 't_archscan',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
                      't_sleepsync'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
@@ -174,6 +174,9 @@ def main():
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)
         run('link core twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkcore.py')], quiet=True)
         run('link core wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkmatch.py')], quiet=True)
+        # V10 P10: the merged list (flag rank_v10), web and Kodi
+        run('t_rankv10.js (Node)', [node, os.path.join(HERE, 't_rankv10.js')], quiet=True)
+        run('merged list, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rankv10.py')], quiet=True)
         # V10 P2: the Real-Debrid journal (web rd.js / rdv.js sweep, Kodi realdebrid.py + rd_cancel)
         run('t_rd_journal.js (Node)', [node, os.path.join(HERE, 't_rd_journal.js')], quiet=True)
         run('RD journal, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rd_journal.py')], quiet=True)

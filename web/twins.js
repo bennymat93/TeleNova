@@ -230,10 +230,10 @@
       out.epg = epg;
       return out;
     },
-    // the projection -> {own, epg} for this browser (file-made lists of this browser kept first, 8 lists at most)
+    // the projection -> {own, epg} for this browser (file-made lists of this browser kept first, 60 lists at most)
     toWeb(p, curOwn) {
       const rows = (Array.isArray(curOwn) ? curOwn : []).filter((x) => isDict(x) && !httpUrl(x.url) && x.rows);
-      return {own: rows.concat(p.m3u.map((e) => ({name: e.name, url: e.url}))).slice(0, 8), epg: p.epg.slice(0, 20)};
+      return {own: rows.concat(p.m3u.map((e) => ({name: e.name, url: e.url}))).slice(0, 60), epg: p.epg.slice(0, 20)};
     },
   };
 

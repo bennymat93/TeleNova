@@ -1293,6 +1293,11 @@ function liveAi(o) {
 // of a channel: the next one is tried when one fails; when all failed the viewer gets a message with "try again" and
 // "copy the address" (for VLC / Kodi) instead of a black box.
 function openChannel(c) {
+  // IPTV shapes hls.js cannot read (raw MPEG-TS, DASH, an Xtream address, http): the Live TV player has their engines
+  if (!c.key && !c.kodi_only && (/^http:/i.test(c.url || '') || /\.(ts|mpd)([?#]|$)|\/[^/?]+\/[^/?]+\/\d+$/i.test(c.url || ''))) {
+    provider('iptv').then((I) => { if (I && I.openUrl) I.openUrl(c.name, c.url, c.logo); });
+    return undefined;
+  }
   const name = chName(c), favId = c.key ? 'il:' + c.key : c.url;
   const fav = {kind: 'web_channel', id: favId, label: name, extra: httpsOnly(c.logo), img: c.logo || ''};
   if (c.kodi_only || !httpsOnly(c.url)) return kodiOnly(name, X(c.why === 'youtube' ? 'kodi_yt' : 'kodi_idan'), store.isFav('web_channel', favId) ? fav : null);
@@ -1548,6 +1553,7 @@ function applyZoom() {
   // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
   if (V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
   HTML.style.zoom = Math.abs(z - 1) < 0.001 ? '' : String(Math.round(z * 1000) / 1000);
+  if (V10) HTML.style.setProperty('--uiz', String(Math.round(z * 1000) / 1000));      // the zoom scales vh too: v10.css divides by it
 }
 function zoomControl() {
   const box = document.createElement('div');
@@ -2187,6 +2193,7 @@ async function pageTitle(arg, ctx) {
   const first = acts.querySelector('[data-autofocus]') || acts.querySelector('.btn');
   if (first) { first.classList.remove('ghost'); first.setAttribute('data-autofocus', ''); }
   tidyActs(acts, (b) => b === first || b.hasAttribute('data-trailer'));
+  if (V10 && first) V10.titleMark(acts, first);      // V10 U4: the readiness mark of Play / Continue (only from a kept verdict)
   if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; view.append(p); }
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {
@@ -2921,6 +2928,7 @@ const MODULES = {
   sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source']},     // WP-5
   srt: {pages: [], kinds: []}, subs: {pages: [], kinds: ['subs']},             // WP-6
   compat: {pages: [], kinds: ['service']},                                      // 5.1: MKV / HEVC / AC3 / DTS through vendor/avplayer
+  m3ulib: {pages: [], kinds: []},                                               // playlist / guide reader (window.TNM3u), before its users: NEEDS
   iptv: {pages: ['live'], kinds: ['search']}, epg: {pages: [], kinds: ['service']}, radio: {pages: ['radio'], kinds: ['search']},   // WP-7
   yt: {pages: ['youtube'], kinds: ['search', 'source']}, topics: {pages: ['topics'], kinds: []}, hub: {pages: ['hub', 'search'], kinds: ['search']},   // WP-8
   services: {pages: ['services', 'device'], kinds: []}, library: {pages: ['library'], kinds: []}, backup: {pages: ['backup'], kinds: []},            // WP-9
@@ -2941,6 +2949,7 @@ const MODULES = {
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
+  archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
 };
 const MODULE_OF = {};
@@ -2967,10 +2976,11 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
+const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
-    const p = loadScript(name + '.js');
+    const p = NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }

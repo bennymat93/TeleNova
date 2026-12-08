@@ -18,12 +18,24 @@ REMOVED = ['plugin.video.pov', 'repository.kodifitzwell', 'script.module.magneto
            'script.speedtester', 'plugin.video.archive.org', 'plugin.video.tekthing', 'plugin.video.fosdem',
            'plugin.video.media-ccc-de', 'plugin.video.esa', 'plugin.video.filmsforaction',
            'plugin.video.motorsporthub', 'plugin.video.formula1', 'plugin.video.redbull.tv',
-           'plugin.video.documentaryheaven', 'plugin.video.vimeo', 'plugin.video.dailymotion_com']
+           'plugin.video.documentaryheaven', 'plugin.video.vimeo']
 
 # 3.2: add-ons that only worked in the background (a second automatic subtitle search at every start of a video,
 # resume helpers, keyboard suggestions fetched per key press)
 REMOVED_LITE = ['service.subtitles.all_subs_plus', 'script.common.plugin.cache', 'script.xbmc.unpausejumpback',
                 'script.module.bossanova808', 'plugin.program.autocompletion', 'script.module.autocompletion']
+
+
+def old_build(path):
+    """True when userdata/novatv_build.txt says this box was installed from a build before 4.0 (the POV time). Only
+    there may add-ons be switched off: anywhere else they are the viewer's own choice."""
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            m = re.search(r'(\d+)\.\d', f.read())
+    except OSError:
+        return False
+    return bool(m and int(m.group(1)) < 4)
+
 
 _P = r'plugin://plugin\.video\.pov/\?'
 _A = r'(?:&amp;|&)'

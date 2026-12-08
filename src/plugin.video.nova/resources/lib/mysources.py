@@ -18,6 +18,11 @@ try:                                    # py3 only add-on; the urllib import is 
 except ImportError:                     # pragma: no cover
     unquote = urljoin = urlparse = None
 
+try:
+    from . import m3ulib                # the playlist / guide reader shared with iptv.py
+except ImportError:                     # t_mysources.py loads this file alone
+    import m3ulib
+
 TYPES = ('stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
          'list', 'jellyfin', 'emby', 'plex')
 KINDS = ('movie', 'series', 'live', 'radio', 'other')
@@ -96,7 +101,7 @@ def detect_input(raw):
     s = _s(raw).strip()
     if not s:
         return {'type': '', 'why': 'empty'}
-    if re.search(r'[\n\r]', s) or re.match(r'^(#EXTM3U|<\?xml|<tv[\s>]|<rss|<feed|[\[{])', s, re.I):
+    if re.search(r'[\n\r]', s) or re.match(r'^(#EXTM3U|#EXTINF|<\?xml|<tv[\s>]|<rss|<feed|[\[{])', s, re.I):
         d = detect_content(text=s)
         d.update({'text': s, 'pasted': True})
         return d
@@ -113,16 +118,27 @@ def detect_input(raw):
         if base:
             return {'type': 'stremio', 'url': base, 'why': 'manifest'}
     if not re.match(r'^https?://', s, re.I):
-        if re.match(r'^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(/.*)?$', s, re.I):
-            d = detect_input('https://' + s)
-            d['fixed'] = 'https'
+        if m3ulib.STREAM.match(s):                      # rtmp / rtsp / udp: the address itself is one live channel
+            return {'type': 'm3u', 'url': s, 'why': 'stream'}
+        m = re.match(r'^(\d{1,3}(?:\.\d{1,3}){3}|localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(:\d+)?([/?].*)?$', s, re.I)
+        if m:                                           # no scheme: a home address or a port of its own is http
+            plain = re.match(r'^[\d.]+$|^localhost$', m.group(1), re.I) or (m.group(2) or ':443') not in (':443', ':8443')
+            d = detect_input(('http://' if plain else 'https://') + s)
+            d['fixed'] = 'http' if plain else 'https'
             return d
         return {'type': '', 'why': 'not_url'}
 
     def out(d):
         if re.match(r'^http://', s, re.I):
             d['mixed'] = True
+        # the address alone only hints (a stream called ch11.m3u8, a list under /epg/): the content decides when it can
+        # be read (add_flow)
+        if d.get('type') in ('m3u', 'xmltv', 'radio', 'direct') and not AUDIO_RX.search(s) and not re.search(
+                r'\.(m3u|xml|xml\.gz|mp4|mkv|avi|mov|m4v|webm|m2ts|mpg|mpeg|wmv|flv)(\?|$)', s, re.I):
+            d['hint'] = True
         return d
+    if m3ulib.is_portal(s):
+        return {'type': '', 'url': s, 'why': 'portal'}
     m = re.match(r'^(https?://[^/?#]+)(?:/[^?#]*)?/(?:get|player_api)\.php\?([^#]*)$', s, re.I)
     if m:
         q = {}
@@ -162,9 +178,11 @@ def detect_content(text='', content_type='', status=0, headers=None):
     if ct.startswith('video/'):
         return {'type': 'direct', 'why': 'ct_video'}
     if re.match(r'^#EXTM3U', t, re.I):
-        if re.search(r'#EXT-X-(TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)', t):
+        if m3ulib.is_hls(t):
             return {'type': 'direct', 'why': 'hls'}
         return {'type': 'm3u', 'why': 'extm3u'}
+    if m3ulib.looks_list(t):
+        return {'type': 'm3u', 'why': 'extinf'}
     if re.match(r'^(<\?xml[^>]*>\s*)?(<!DOCTYPE[^>]*>\s*)?<tv[\s>]', t, re.I):
         return {'type': 'xmltv', 'why': 'tv_tag'}
     if re.search(r'<rss[\s>]', t, re.I) or re.search(r'<feed[\s>].*xmlns=["\']http://www\.w3\.org/2005/Atom', t, re.I | re.S):
@@ -212,42 +230,53 @@ def kind_of_name(name, url, hint=''):
     return hint if hint in KINDS else 'other'
 
 
-def parse_m3u(text):
-    out, cur = [], None
-    for line in _s(text).splitlines():
-        l = line.strip()
-        if not l:
-            continue
-        if re.match(r'^#EXTINF', l, re.I):
-            def attr(k):
-                m = re.search(k + r'="([^"]*)"', l, re.I)
-                return m.group(1) if m else ''
-            dm = re.match(r'^#EXTINF:\s*(-?\d+)', l, re.I)
-            name = re.sub(r'^.*?,', '', l, count=1).strip() or attr('tvg-name')
-            cur = {'name': name, 'group': attr('group-title'), 'type': attr('tvg-type'), 'dur': int(dm.group(1)) if dm else -1}
-        elif not l.startswith('#'):
-            c = cur or {'name': l, 'group': '', 'type': '', 'dur': -1}
-            url = l
-            if re.match(r'^movies?$', c['type'], re.I) or re.search(r'/movie/', url, re.I):
-                kind = 'movie'
-            elif re.match(r'^series$', c['type'], re.I) or re.search(r'/series/', url, re.I):
+def _url_with_options(c):
+    """#EXTVLCOPT user-agent / referrer of a listed channel join its address (url|Header=value): a row has no options"""
+    url = c['url']
+    if '|' in url or not url.lower().startswith('http'):
+        return url
+    from urllib.parse import quote
+    h = {}
+    for o in c['opts']:
+        k, _, v = o.split(':', 1)[-1].partition('=')
+        h[k.strip().lower()] = v.strip()
+    add = [(n, h.get(k)) for n, k in (('User-Agent', 'http-user-agent'), ('Referer', 'http-referrer')) if h.get(k)]
+    return url + ('|' + '&'.join('%s=%s' % (n, quote(v, safe='')) for n, v in add) if add else '')
+
+
+def parse_m3u(text, base='', limit=None):
+    """-> rows {name, url, kind, group[, logo][, attrs]}, at most LIM['rows'] of them"""
+    out = []
+    for c in m3ulib.parse(text, base)[1][:limit or LIM['rows']]:
+        a, url = c['attrs'], _url_with_options(c)
+        typ, real = a.get('tvg-type', ''), url.split('|')[0]
+        if re.match(r'^movies?$', typ, re.I) or re.search(r'/movie/', real, re.I):
+            kind = 'movie'
+        elif re.match(r'^series$', typ, re.I) or re.search(r'/series/', real, re.I):
+            kind = 'series'
+        elif re.match(r'^(true|1|yes)$', a.get('radio', ''), re.I) or re.search('radio', typ + ' ' + c['group'], re.I) or AUDIO_RX.search(real):
+            kind = 'radio'
+        elif c['dur'] in (-1, 0):
+            if re.search(r'\bS\d{1,2}\s?E\d{1,3}\b', c['name'], re.I):
                 kind = 'series'
-            elif re.search('radio', c['type'] + ' ' + c['group'], re.I) or AUDIO_RX.search(url):
-                kind = 'radio'
-            elif c['dur'] in (-1, 0):
-                if re.search(r'\bS\d{1,2}\s?E\d{1,3}\b', c['name'], re.I):
-                    kind = 'series'
-                elif re.search(r'vod|movie|סרט', c['group'], re.I):
-                    kind = 'movie'
-                else:
-                    kind = 'live'
+            elif re.search(r'vod|movie|סרט', c['group'], re.I):
+                kind = 'movie'
             else:
-                kind = kind_of_name(c['name'], url)
-            out.append({'name': c['name'] or url, 'url': url, 'kind': kind, 'group': c['group'] or ''})
-            cur = None
-            if len(out) >= LIM['rows']:
-                break
+                kind = 'live'
+        else:
+            kind = kind_of_name(c['name'], real)
+        row = {'name': c['name'], 'url': url, 'kind': kind, 'group': c['group']}
+        if a.get('tvg-logo'):
+            row['logo'] = a['tvg-logo']
+        keep = m3ulib.row_attrs(a)
+        if keep:
+            row['attrs'] = keep
+        out.append(row)
     return out
+
+
+def count_m3u(text):
+    return len(m3ulib.parse(text)[1])
 
 
 def parse_list(text):
@@ -312,7 +341,7 @@ def parse_rss(xml):
 
 def parse_items(typ, text, base=''):
     if typ in ('m3u', 'xtream'):
-        return parse_m3u(text)
+        return parse_m3u(text, base)
     if typ == 'dir':
         return parse_dir(text, base)[0]
     if typ == 'rss':
@@ -479,7 +508,7 @@ def _check_items(items, probe, total=None, budget_s=None, conc=None, clock=None,
                     on_step(done[0], len(picks))
                 except Exception:
                     pass
-    threads = [threading.Thread(target=worker) for _ in range(min(conc or LIM['conc'], len(picks)))]
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(min(conc or LIM['conc'], len(picks)))]
     for th in threads:
         th.start()
     for th in threads:
@@ -503,7 +532,10 @@ def make_probe(opener=None, timeout=None):
         import socket
         import urllib.error
         import urllib.request
-        req = urllib.request.Request(url, headers={'Range': 'bytes=0-1', 'User-Agent': 'Mozilla/5.0'})
+        url, _, extra = _s(url).partition('|')         # url|Header=value: the header goes with the request
+        hdr = {'Range': 'bytes=0-1', 'User-Agent': 'Mozilla/5.0'}
+        hdr.update((k, unquote(v)) for k, v in (kv.split('=', 1) for kv in extra.split('&') if '=' in kv))
+        req = urllib.request.Request(url, headers=hdr)
         try:
             r = (opener or urllib.request.urlopen)(req, timeout=timeout or LIM['item_s'])
             st = getattr(r, 'status', None) or r.getcode()
@@ -527,7 +559,7 @@ def make_probe(opener=None, timeout=None):
 
 def gather(src, fetch_text, token=None):
     """-> dict(items, total[, meta][, unsupported]); fetch_text(url, headers=None) -> str"""
-    t, base = src.get('type'), src.get('url') or ''
+    t, base = src.get('type'), full_url(src, token)
     if src.get('rows'):
         return {'items': src['rows'], 'total': len(src['rows'])}
     if t == 'stremio':
@@ -579,8 +611,8 @@ def gather(src, fetch_text, token=None):
         if not tok.get('user') or not tok.get('pass'):
             return {'items': [], 'total': 0, 'unsupported': 'need_token'}
         from urllib.parse import quote
-        items = parse_m3u(fetch_text('%s/get.php?username=%s&password=%s&type=m3u_plus&output=ts' % (base.rstrip('/'), quote(tok['user']), quote(tok['pass']))))
-        return {'items': items, 'total': len(items)}
+        text = fetch_text('%s/get.php?username=%s&password=%s&type=m3u_plus&output=ts' % (base.rstrip('/'), quote(tok['user'], safe=''), quote(tok['pass'], safe='')))
+        return {'items': parse_m3u(text), 'total': count_m3u(text)}
     if t == 'xmltv':
         x = _s(fetch_text(base))
         ch = len(re.findall(r'<channel\s[^>]*id=', x, re.I))
@@ -602,8 +634,13 @@ def gather(src, fetch_text, token=None):
                         pass
         walk(base, 0)
         return {'items': allit, 'total': len(allit)}
-    items = parse_items(t, fetch_text(base), base)
-    return {'items': items, 'total': len(items)}
+    if t == 'm3u' and m3ulib.STREAM.match(base):        # rtmp / udp: nothing to read ahead, Kodi opens it when it plays
+        return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'live', 'group': ''}], 'total': 1}
+    text = fetch_text(base)
+    if t == 'm3u' and m3ulib.is_hls(text):              # one live stream kept as a list of one
+        return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'live', 'group': ''}], 'total': 1}
+    items = parse_items(t, text, base)
+    return {'items': items, 'total': count_m3u(text) if t == 'm3u' else len(items)}
 
 
 def deep_check(src, fetch_text, probe=None, token=None, existing=None, clock=None, on_step=None, stop=None):
@@ -712,7 +749,15 @@ def token_of(det):
         return {'user': _s(det.get('user')), 'pass': _s(det.get('pass'))}
     if det.get('token'):
         return {'token': _s(det['token'])}
+    if det.get('type') in ('m3u', 'xmltv') and strip_secrets(det.get('url')) != _s(det.get('url')):
+        return {'url': _s(det['url'])}                  # the row is stored (and synced) without its key; the key stays here
     return None
+
+
+def full_url(src, tok):
+    """the row's address with the access key this device keeps for it"""
+    u, full = _s((src or {}).get('url')), _s((tok or {}).get('url'))
+    return full if full and norm_url(strip_secrets(full)) == norm_url(u) else u
 
 
 def _renumber(lst):
@@ -820,15 +865,21 @@ def _pin_of(url):
     return '@' + m.group(1) if m else ''
 
 
-def _xtream_server(u):
-    d = detect_input(u) if re.search(r'/get\.php\?', _s(u), re.I) else None
-    return d['url'] if d and d.get('type') == 'xtream' else ''
+def _xtream(u):
+    """a get.php address -> (server, user, its xmltv.php address), ('', '', '') for anything else"""
+    d = detect_input(u) if re.search(r'/get\.php\?', _s(u), re.I) else {}
+    if d.get('type') != 'xtream':
+        return '', '', ''
+    from urllib.parse import urlencode
+    return d['url'], d['user'], d['url'].rstrip('/') + '/xmltv.php?' + urlencode({'username': d['user'], 'password': d['pass']})
 
 
-def facade_apply(src, on, iptv, radio, pins, tok=None, stash=None):
+def facade_apply(src, on, iptv, radio, pins, tok=None, stash=None, others=()):
     """pure write-through of one My sources row into the existing stores (FACADE): m3u/xtream -> iptv['m3u'],
     xmltv -> iptv['epg'], tg -> pins (["@name"]), radio -> radio['own']. Turning off removes the row and returns
     what it removed (stash) so turning on again restores it with its secrets (an Xtream/M3U url may carry them).
+    An Xtream account is its server AND its user (others = the users other rows hold on the same server), and its TV
+    guide comes and goes with it. A pasted / uploaded list has no address: it is kept by its name, with its rows.
     -> (iptv, radio, pins, stash)"""
     t, url = src.get('type'), _s(src.get('url'))
     iptv = dict(iptv or {})
@@ -840,31 +891,44 @@ def facade_apply(src, on, iptv, radio, pins, tok=None, stash=None):
     stash = list(stash or [])
     k = norm_url(strip_secrets(url))
     if t in ('m3u', 'xtream'):
-        same = (lambda r: norm_url(_xtream_server(r.get('url'))) == norm_url(url)) if t == 'xtream' else \
-            (lambda r: norm_url(strip_secrets(_s(r.get('url')))) == k)
+        user = _s((tok or {}).get('user'))
+        fileish = t == 'm3u' and (not url or url.lower().startswith('file:'))
+
+        def same(r):
+            if t == 'xtream':
+                sv, us, _ = _xtream(r.get('url'))
+                return bool(sv) and norm_url(sv) == norm_url(url) and (us == user if user else us not in others)
+            if fileish:
+                return not r.get('url') and _s(r.get('name')) == _s(src.get('name'))
+            return bool(r.get('url')) and norm_url(strip_secrets(_s(r.get('url')))) == k
         gone = [r for r in iptv['m3u'] if same(r)]
         iptv['m3u'] = [r for r in iptv['m3u'] if not same(r)]
         if on:
             rows = stash or gone
-            if not rows and t == 'xtream' and tok and tok.get('user') and tok.get('pass'):
-                try:
-                    from urllib.parse import urlencode
-                except ImportError:                     # pragma: no cover
-                    from urllib import urlencode
+            if t == 'xtream' and user and tok.get('pass') and not (rows and all(_xtream(r.get('url'))[1] == user for r in rows)):
+                rows = []
+            if not rows and t == 'xtream' and user and tok.get('pass'):
+                from urllib.parse import urlencode
                 base = url.strip().rstrip('/')
                 base = base if base.lower().startswith(('http://', 'https://')) else 'http://' + base
-                rows = [{'name': src.get('name') or 'Xtream', 'url': base + '/get.php?' + urlencode({'username': tok['user'], 'password': tok['pass']}) + '&type=m3u_plus&output=ts'}]
-            elif not rows and t == 'm3u':
-                rows = [{'name': src.get('name') or host_of(url), 'url': url}]
-            iptv['m3u'] += [dict(r) for r in rows if isinstance(r, dict) and r.get('url')]
+                rows = [{'name': src.get('name') or 'Xtream', 'url': base + '/get.php?' + urlencode({'username': user, 'password': tok['pass']}) + '&type=m3u_plus&output=ts'}]
+            elif fileish and src.get('rows'):
+                rows = [{'name': _s(src.get('name')), 'rows': src['rows']}]
+            elif not rows and t == 'm3u' and url and not fileish:
+                rows = [{'name': src.get('name') or host_of(url), 'url': full_url(src, tok)}]
+            rows = [dict(r) for r in rows if isinstance(r, dict) and (r.get('url') or r.get('rows'))]
+            iptv['m3u'] += rows
             stash = []
         else:
-            stash = gone or stash
+            rows, stash = [], gone or stash
+        if t == 'xtream':
+            xml = [x for x in (_xtream(r.get('url'))[2] for r in (rows if on else gone)) if x]
+            iptv['epg'] = [u for u in iptv['epg'] if u not in xml] + (xml if on else [])
     elif t == 'xmltv':
         gone = [u for u in iptv['epg'] if norm_url(strip_secrets(u)) == k]
         iptv['epg'] = [u for u in iptv['epg'] if norm_url(strip_secrets(u)) != k]
         if on:
-            iptv['epg'].append((stash or gone or [url])[0])
+            iptv['epg'].append((stash or gone or [full_url(src, tok)])[0])
             stash = []
         else:
             stash = gone or stash
@@ -998,19 +1062,22 @@ STR = {
            'not_checked': 'לא נבדק', 'on': 'פעיל', 'off': 'כבוי', 'edit': 'עריכה', 'recheck': 'בדיקה חוזרת', 'up': 'למעלה', 'down': 'למטה',
            'del': 'מחיקה', 'del_q': 'למחוק את "%s"?', 'totals': 'סה"כ', 'grand': 'סה"כ כללי', 'token': 'מפתח גישה', 'user': 'שם משתמש', 'pass': 'סיסמה',
            'k_movie': 'סרטים', 'k_series': 'סדרות/פרקים', 'k_live': 'ערוצי לייב', 'k_radio': 'רדיו', 'k_other': 'אחר', 'e_type': 'לא זוהה סוג המקור',
-           'e_fetch': 'לא הצלחתי לקרוא את המקור', 'file': 'בחירת קובץ', 'type': 'סוג'},
+           'e_fetch': 'לא הצלחתי לקרוא את המקור', 'file': 'בחירת קובץ', 'type': 'סוג',
+           'first': 'קיימים %s, מוצגים %s הראשונים', 'login': 'כניסה לחשבון', 'portal': 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.'},
     'en': {'title': 'My sources', 'add': 'Add a source', 'input': 'Link / @channel / manifest.json', 'checking': 'Checking…', 'add_q': 'Add this source?',
            'torrent_n': '%s torrent links (play with RD or a torrent engine)', 'valid_of': '%s valid of %s', 'score': 'Score %s', 'score_est': 'Estimated score %s', 'low': 'Low score - you can still add it.',
            'not_checked': 'Not checked', 'on': 'On', 'off': 'Off', 'edit': 'Edit', 'recheck': 'Check again', 'up': 'Up', 'down': 'Down',
            'del': 'Delete', 'del_q': 'Delete "%s"?', 'totals': 'Total', 'grand': 'Grand total', 'token': 'Access key', 'user': 'User name', 'pass': 'Password',
            'k_movie': 'Movies', 'k_series': 'Series/episodes', 'k_live': 'Live channels', 'k_radio': 'Radio', 'k_other': 'Other', 'e_type': 'Source type not recognised',
-           'e_fetch': 'Could not read the source', 'file': 'Choose a file', 'type': 'Type'},
+           'e_fetch': 'Could not read the source', 'file': 'Choose a file', 'type': 'Type',
+           'first': '%s in the list, the first %s are shown here', 'login': 'Enter login', 'portal': 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.'},
     'ru': {'title': 'Мои источники', 'add': 'Добавить источник', 'input': 'Ссылка / @канал / manifest.json', 'checking': 'Проверка…', 'add_q': 'Добавить источник?',
            'torrent_n': '%s торрент-ссылок (через RD или торрент-движок)', 'valid_of': '%s рабочих из %s', 'score': 'Оценка %s', 'score_est': 'Примерная оценка %s', 'low': 'Низкая оценка - добавить всё равно можно.',
            'not_checked': 'Не проверено', 'on': 'Вкл', 'off': 'Выкл', 'edit': 'Изменить', 'recheck': 'Проверить снова', 'up': 'Вверх', 'down': 'Вниз',
            'del': 'Удалить', 'del_q': 'Удалить «%s»?', 'totals': 'Итого', 'grand': 'Всего', 'token': 'Ключ доступа', 'user': 'Имя пользователя', 'pass': 'Пароль',
            'k_movie': 'Фильмы', 'k_series': 'Сериалы/серии', 'k_live': 'ТВ-каналы', 'k_radio': 'Радио', 'k_other': 'Другое', 'e_type': 'Тип источника не определён',
-           'e_fetch': 'Не удалось прочитать источник', 'file': 'Выбрать файл', 'type': 'Тип'},
+           'e_fetch': 'Не удалось прочитать источник', 'file': 'Выбрать файл', 'type': 'Тип',
+           'first': 'Всего %s, здесь показаны первые %s', 'login': 'Ввести логин', 'portal': 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.'},
 }
 
 
@@ -1089,7 +1156,17 @@ def _fetch_text(url, headers=None):
     h = {'User-Agent': 'Mozilla/5.0'}
     h.update(headers or {})
     with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=15) as r:
-        return r.read(4 * 1024 * 1024).decode('utf-8', 'replace')
+        ct = r.headers.get('content-type') or ''
+        raw = r.read(65536)
+        if m3ulib.is_media(raw, ct):                    # the stream itself: never read to its end
+            return ''
+        until = time.time() + 45
+        parts = [raw]
+        while raw and len(parts) < 512 and time.time() < until:
+            raw = r.read(65536)
+            parts.append(raw)
+        m = re.search(r'charset=["\']?([\w-]+)', ct, re.I)
+        return m3ulib.decode_text(m3ulib.unpack(b''.join(parts)), m.group(1) if m else '')
 
 
 def _summary(src):
@@ -1101,6 +1178,8 @@ def _summary(src):
     parts += ['%s: %s' % (_t('k_' + k), _t('valid_of') % (cs[k]['valid'], cs[k]['total'])) for k in KINDS if cs[k]['total']]
     if c.get('torrent'):
         parts.append(_t('torrent_n') % c['torrent'])
+    if src.get('type') in ('m3u', 'xtream') and int(c.get('total_est') or 0) > LIM['rows']:
+        parts.append(_t('first') % (c['total_est'], LIM['rows']))
     return ' · '.join(parts)
 
 
@@ -1117,11 +1196,13 @@ def _engine_stremio(base, on):
 
 
 def _facade(src, on, tok=None):
-    """Kodi: one row -> its existing store (stremio_servers / iptv.json / pinned_chats / radio.json)"""
+    """Kodi: one row -> its existing store (stremio_servers / iptv.json / pinned_chats / radio.json).
+    -> False when the row could not be written (an Xtream row whose login is on another device, a failure)"""
     if src.get('type') == 'stremio':
-        return _engine_stremio(src['url'], on)
+        _engine_stremio(src['url'], on)
+        return True
     if src.get('type') not in FACADE:
-        return
+        return True
     from resources.lib import common
     try:
         import xbmcaddon
@@ -1135,9 +1216,18 @@ def _facade(src, on, tok=None):
         stashes = common.load(STASH_FILE, {})
         stashes = stashes if isinstance(stashes, dict) else {}
         iptv, radio, pins, st = facade_apply(src, on, iptv0 if isinstance(iptv0, dict) else {}, radio0 if isinstance(radio0, dict) else {},
-                                             pins0, tok, stashes.get(src['id']))
+                                             pins0, tok, stashes.get(src['id']), _other_users(src))
+        done = True
         if src['type'] in ('m3u', 'xtream', 'xmltv'):
-            common.save('iptv.json', dict(iptv0 if isinstance(iptv0, dict) else {}, m3u=iptv['m3u'], epg=iptv['epg']))
+            old = iptv0 if isinstance(iptv0, dict) else {}
+            new = dict(old, m3u=iptv['m3u'], epg=iptv['epg'])
+            if [x for k in ('m3u', 'epg') for x in old.get(k) or [] if x not in new[k]] or \
+                    [x for k in ('m3u', 'epg') for x in new[k] if x not in (old.get(k) or [])]:
+                common.save('iptv.json', new)
+                _iptv_changed()
+            if on and src['type'] == 'xtream':
+                done = any(norm_url(_xtream(x.get('url'))[0]) == norm_url(src['url']) and
+                           (not (tok or {}).get('user') or _xtream(x.get('url'))[1] == tok['user']) for x in new['m3u'])
         elif src['type'] == 'radio':
             common.save('radio.json', dict(radio0 if isinstance(radio0, dict) else {}, own=radio['own']))
         elif src['type'] == 'tg' and eng and pins != pins0:
@@ -1147,6 +1237,27 @@ def _facade(src, on, tok=None):
         else:
             stashes.pop(src['id'], None)
         common.save(STASH_FILE, stashes)
+        return done
+    except Exception:
+        return False
+
+
+def _other_users(src):
+    """the users that other My sources rows hold on the same Xtream server"""
+    if src.get('type') != 'xtream':
+        return ()
+    from resources.lib import common
+    lst, tok = common.load(FILE, {}), _tokens()
+    lst = lst.get('items') if isinstance(lst, dict) else lst
+    return tuple(_s((tok.get(x.get('id')) or {}).get('user')) for x in lst or [] if isinstance(x, dict) and x.get('type') == 'xtream' and
+                 x.get('id') != src.get('id') and norm_url(x.get('url')) == norm_url(src.get('url')) and (tok.get(x.get('id')) or {}).get('user'))
+
+
+def _iptv_changed():
+    """the service refreshes the channel list once, a moment after the last change (service.iptv_due_job)"""
+    try:
+        import xbmcgui
+        xbmcgui.Window(10000).setProperty('NovaTV.iptv_due', str(time.time()))
     except Exception:
         pass
 
@@ -1163,7 +1274,8 @@ def reconcile():
         todo, now = facade_plan(lst, common.load(APPLIED_FILE, {}))
         tok = _tokens()
         for src, on in todo:
-            _facade(src, on, tok.get(src.get('id')))
+            if not _facade(src, on, tok.get(src.get('id'))) and on:
+                now.pop(src.get('id'), None)            # not written (no login here yet): tried again next time
         if todo or now != common.load(APPLIED_FILE, {}):
             common.save(APPLIED_FILE, now)
         return len(todo)
@@ -1236,20 +1348,65 @@ def _do_check(src):
         dp.close()
 
 
+def sniff(det, fetch_text):
+    """the content decides what the address only hinted at; the guess stays when nothing can be read. A live HLS
+    stream becomes a live TV channel (a list of one), a film (#EXT-X-ENDLIST) stays a direct link"""
+    det = dict(det)
+    try:
+        text = fetch_text(det['url'])
+        c = detect_content(text=text)
+    except Exception:
+        return det
+    if c.get('type'):
+        det.update(c)
+        if c.get('why') == 'hls':
+            v = re.search(r'#EXT-X-STREAM-INF[^\r\n]*[\r\n]+([^#\r\n]+)', text)
+            try:
+                text = fetch_text(urljoin(det['url'], v.group(1).strip())) if v else text
+            except Exception:
+                pass
+            if not re.search('#EXT-X-ENDLIST|PLAYLIST-TYPE:VOD', text):
+                det.update({'type': 'm3u', 'content': 'live'})
+    return det
+
+
+def _file_det(path):
+    import xbmcvfs
+    try:
+        with xbmcvfs.File(path, 'rb') as f:
+            text = m3ulib.decode_text(m3ulib.unpack(bytes(f.readBytes())))
+    except Exception:
+        return {}
+    name = re.split(r'[\\/]', path)[-1]
+    det = detect_content(text=text)
+    det.update({'url': 'file:' + name, 'name': re.sub(r'\.[^.]+$', '', name)})
+    if det.get('type'):
+        det['rows'] = parse_items(det['type'], text, '')
+    return det
+
+
 def add_flow(preset_type=''):
     import xbmcgui
     d = xbmcgui.Dialog()
-    raw = d.input(_t('input'))
+    i = d.select(_t('add'), [_t('input'), _t('file')])
+    if i < 0:
+        return
+    if i == 1:
+        path = d.browse(1, _t('file'), 'files', '.m3u|.m3u8|.gz|.zip|.xml|.txt|.json')
+        det = _file_det(path) if path else {}
+        raw = path
+    else:
+        raw = d.input(_t('input'))
+        det = detect_input(raw) if raw else {}
     if not raw:
         return
-    det = detect_input(raw)
+    if det.get('why') == 'portal':
+        d.ok(_t('title'), _t('portal'))
+        return
     if preset_type and not det.get('type'):
         det['type'] = preset_type
-    if not det.get('type'):
-        try:
-            det.update(detect_content(text=_fetch_text(det.get('url') or raw)))
-        except Exception:
-            pass
+    if not det.get('type') or det.get('hint'):
+        det = sniff(det, _fetch_text)
     if not det.get('type'):
         i = d.select(_t('type'), list(TYPES))
         if i < 0:
@@ -1278,7 +1435,7 @@ def add_flow(preset_type=''):
     tok = token_of(det)
     if tok:
         _put_token(e['id'], tok)
-    save_list(upsert(lst, e))
+    save_list(upsert(load_list(), e))
     _facade(e, True, tok)
 
 
@@ -1312,7 +1469,7 @@ def route(a, params):
         lst, tombs = remove(lst, pid, common.load('mysources_tombs.json', {}))
         common.save('mysources_tombs.json', tombs)
         save_list(lst)
-        _facade(src, False)
+        _facade(src, False, _tokens().get(pid))
         _put_token(pid, None)
         try:
             st = common.load(STASH_FILE, {})
@@ -1320,6 +1477,13 @@ def route(a, params):
                 common.save(STASH_FILE, st)
         except Exception:
             pass
+    elif a == 'mysrc_login' and src:    # a row that came by sync without its login
+        dlg = xbmcgui.Dialog()
+        user = (dlg.input(_t('user')) or '').strip()
+        pw = user and dlg.input(_t('pass'), option=xbmcgui.ALPHANUM_HIDE_INPUT)
+        if user and pw:
+            _put_token(pid, {'user': user, 'pass': pw})
+            _facade(src, src.get('on', True), _tokens().get(pid))
     elif a == 'mysrc_check' and src:
         src['check'] = _do_check(src)
         save_list(upsert(lst, src))
@@ -1340,7 +1504,8 @@ def route(a, params):
         li = xbmcgui.ListItem(label)
         li.setInfo('video', {'plot': _summary(s)})
         u = lambda act, extra='': 'RunPlugin(%s?a=%s&id=%s%s)' % (base, act, s['id'], extra)
-        li.addContextMenuItems([(_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
+        login = [(_t('login'), u('mysrc_login'))] if s['type'] == 'xtream' else []
+        li.addContextMenuItems(login + [(_t('recheck'), u('mysrc_check')), (_t('on') + '/' + _t('off'), u('mysrc_toggle')),
                                 (_t('up'), u('mysrc_move', '&d=-1')), (_t('down'), u('mysrc_move', '&d=1')), (_t('del'), u('mysrc_del'))])
         if 'index' in surfaces_of(s.get('type')) and s.get('on', True):     # 9.4.8: a 'self' source opens its contents
             xbmcplugin.addDirectoryItem(h, base + '?a=mysrc_open&id=' + s['id'], li, True)

@@ -41,6 +41,7 @@ const ONLY = arg('only', '') ? String(arg('only', '')).split(',') : null;
 const MATCH = arg('match', '') === 'off' ? false : arg('match', '') === 'on' ? true : null;
 const JOURNAL = arg('journal', '') === 'off' ? false : arg('journal', '') === 'on' ? true : null;   // V10 P2: forces the flag `journal`
 const RDCORE = arg('rdcore', '') === 'off' ? false : arg('rdcore', '') === 'on' ? true : null;      // V10 P3: forces the flag `rdcore`
+const P2P10 = arg('p2p', '') === 'on';                                  // V10 P8: the flag `p2p` (torrent rows)
 const PREP = arg('preresolve', '') === 'off' ? false : arg('preresolve', '') === 'on' ? true : null;   // V10 P5: forces the flag `preresolve` (it needs rdcore on)
 const MB = 1048576;
 const DL = 'https://dl.bench.invalid';             // rd.js accepts only an https download address; fetched from the mock
@@ -195,12 +196,17 @@ const stremio = (o) => async (c) => {
   return row && row.url ? {url: row.url, want: (o && o.want) ? Number(row.size) || 0 : -1} : {fail: 'no_row'};
 };
 const torr = (o) => async (c) => {
-  const eng = T.torrServer({url: c.mock.base + '/ts', https: false, fetch});
+  const eng = T.torrServer({url: c.mock.base + '/ts', https: false, fetch, v10: P2P10});
   const row = Object.assign({hash: H(0xbeef), label: 'Bench.Film.2024.1080p', file: 'Bench.Film.2024.1080p.mkv', fileIdx: 0, size: 2400 * MB}, o && o.row);
   if (o && o.check) {                                         // what the link sheet does before any press (top 3 rows)
-    await T.checkTop([row], eng, {on: true, noticeAt: 1, vpnRequired: false, vpn: null, engine: eng}, {q: o.q});
+    await T.checkTop([row], eng, {on: true, noticeAt: 1, vpnRequired: false, vpn: null, engine: eng}, {q: o.q, metaMs: P2P10 ? T.META_V10 + 100 : 0});
     c.mark('p2p_check');
     if (!row.p2p || row.p2p.state !== 'verified') return {fail: 'p2p_' + ((row.p2p && row.p2p.why) || 'unknown')};
+    if (o.press) { await wait(200); press(c); }               // the viewer presses after the check (its drop has landed)
+  } else if (P2P10) {                                         // what web/p2p.js open() does with a row not checked yet
+    const v = await T.pressCheck(eng, row, o && o.q);
+    if (v.state !== 'verified') return {fail: 'p2p_' + v.why};
+    row.p2p = v;
   }
   const op = eng.open(row);
   return {url: op.url};
@@ -400,6 +406,7 @@ const SC = [
   // ---- a torrent on the device engine (TorrServer API)
   {id: 'torrent_press', src: 'torrent', path: 'web torrent.js torrServer', what: 'healthy swarm, press (no check)', cfg: {}, run: torr()},
   {id: 'torrent_check_press', src: 'torrent', path: 'web torrent.js checkTop', what: 'healthy swarm, sheet check + press', cfg: {}, run: torr({check: true})},
+  {id: 'torrent_checked_press', src: 'torrent', path: 'web torrent.js checkTop', what: 'checked row, timed from the press; a dropped swarm is joined again', cfg: {ts: {cold: true}}, run: torr({check: true, press: true})},
   {id: 'torrent_zero_seeders', src: 'torrent', path: 'web torrent.js checkTop', what: 'metadata but 0 peers / 0 seeds', cfg: {ts: {peers: 0, seeds: 0}}, run: torr({check: true})},
   {id: 'torrent_zero_seeders_press', src: 'torrent', path: 'web torrent.js torrServer', what: '0 seeds, pressed without a check', cfg: {ts: {peers: 0, seeds: 0}}, run: torr()},
   {id: 'torrent_dead', src: 'torrent', path: 'web torrent.js checkTop', what: 'dead torrent: no metadata ever', cfg: {ts: {dead: true}}, run: torr({check: true}), cap: 20000},
@@ -686,7 +693,7 @@ async function oncePage(sc, mock, ap) {
   const KONLY = ONLY ? ONLY.filter((o) => /^k_/.test(o)) : [];
   if (!arg('no-kodi', false) && (!ONLY || KONLY.length)) {
     const tmp = path.join(os.tmpdir(), 'telenova-bench-kodi-' + process.pid + '.json');
-    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--rdcore', RDCORE == null ? '' : RDCORE ? 'on' : 'off', '--preresolve', PREP == null ? '' : PREP ? 'on' : 'off', '--only', KONLY.join(',')], {stdio: 'inherit'});
+    const k = spawn('python', [path.join(HERE, 'run_kodi.py'), '--mock', mock.base, '--alt', mock.alt || mock.base, '--runs', String(RUNS), '--out', tmp, '--match', MATCH == null ? '' : MATCH ? 'on' : 'off', '--journal', JOURNAL == null ? '' : JOURNAL ? 'on' : 'off', '--rdcore', RDCORE == null ? '' : RDCORE ? 'on' : 'off', '--preresolve', PREP == null ? '' : PREP ? 'on' : 'off', '--p2p', P2P10 ? 'on' : '', '--only', KONLY.join(',')], {stdio: 'inherit'});
     const code = await new Promise((r) => k.on('exit', r));
     if (code === 0) { kodi = JSON.parse(fs.readFileSync(tmp, 'utf8')); fs.unlinkSync(tmp); } else console.log('run_kodi.py failed: ' + code);
   }

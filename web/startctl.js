@@ -86,6 +86,8 @@
     const bw = usableBw(net, o.downlink);
     const rtt = Number(net.rtt) || 0;
     const FB = fbDeadline(rtt);
+    // V10 P6 (o.race): a link whose first bytes were already read takes over a link without a byte also past
+    // LAST_SWITCH (a slow second link is proven later). The 2 s deadline stays: the planned 4 s was measured slower
     let t0 = 0, began = false, done = false, ffAt = 0, missed = false, card = '';
     let cur = null, link = null, tries = 0;
     let queue = [];
@@ -111,9 +113,9 @@
       queue = queue.filter((x) => x !== r);
       return r;
     }
-    function promote(why, hard) {
+    function promote(why, hard, late) {
       if (done) return false;
-      if (!hard && el() > LAST_SWITCH) return false;
+      if (!hard && !late && el() > LAST_SWITCH) return false;
       if (tries >= CHAIN_MAX) { if (hard) { push({a: 'giveup'}); done = true; } return false; }
       const r = nextRow();
       if (!r) { if (hard) { push({a: 'giveup'}); done = true; } return false; }
@@ -188,7 +190,11 @@
         if (r0 && r0.kind === 'p2p' && L) {
           if (L.fbAt < 0) status('pl_st_p2p', [Number(r0.peers) || 0]);
           if (!r0.picked && L.fbAt < 0 && t >= LAST_SWITCH && t < LAST_SWITCH + (o.tick || 250) && cur === r0 && queue.some((x) => eligible(x) && x.kind !== 'p2p')) promote('p2p_slow', false);
-          if (cur === r0 && L.fbAt < 0 && t >= p2pDeadlines().firstBytes && !missed) { missed = true; push({a: 'miss', stage: 'p2p'}); card = 'stuck'; push({a: card}); }
+          // V10 P8 (r0.v10): no piece by the deadline = a dead swarm: the next link, when there is one
+          if (cur === r0 && L.fbAt < 0 && t - L.at >= p2pDeadlines().firstBytes && !missed) {
+            missed = true; push({a: 'miss', stage: 'p2p'});
+            if (!(r0.v10 && promote('p2p_no_peers', false, true))) { card = 'stuck'; push({a: card}); }
+          }
           if (cur === r0) { const r = out; out = []; return r; }
         }
         // Telegram: a FLOOD wait longer than 3 s -> the next non-Telegram row at once (F13)
@@ -201,7 +207,7 @@
           else if (r0.kind === 'tg' && since >= 0 && L.tgPartAt < 0 && since >= tgPartDeadline(bw) && !L.health) { L.health = true; push({a: 'tg_health'}); scout('tg_late'); }
           else if (since >= FB && L.fbAt < 0 && !L.scouted) { L.scouted = true; scout('first_byte'); }
           // no first byte at all past the deadline and a scout already proved another row: it takes over now
-          if (cur === r0 && since >= FB && L.fbAt < 0 && t <= LAST_SWITCH && queue.some((x) => scouts[x.idx] && scouts[x.idx].verdict === 'ok')) promote('first_byte', false);
+          if (cur === r0 && since >= FB && L.fbAt < 0 && (o.race || t <= LAST_SWITCH) && queue.some((x) => scouts[x.idx] && scouts[x.idx].verdict === 'ok')) promote('first_byte', false, !!o.race);
           // the rate check: by 3000 the link must hold 1.5 s of video at the row's bitrate. It is projected from 2500
           // so a lighter row can be scouted and promoted while a switch still ends inside the budget ("slow but valid")
           const br = Number(r0.bitrate) || 0;

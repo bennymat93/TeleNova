@@ -93,6 +93,7 @@ const ctx = vm.createContext({TN, console, URLSearchParams, setTimeout, clearTim
   fetch: fetchMock, document: dom.document, AbortController, Audio: FakeAudio, TextDecoder, Uint8Array,
   MutationObserver: class { observe() {} disconnect() {} }, navigator: {clipboard: {writeText: async () => {}}}, window: {prompt() {}, open() {}}});
 ctx.self = ctx;
+ctx.TNM3u = require(path.join(WEB, 'm3ulib.js'));
 // 6.7.5: the real start-timing module (perf.js) with its own store: a channel sheet must leave a 'live' record
 const perfKept = [];
 ctx.TNPerf = require(path.join(WEB, 'perf.js')).make({load: () => [], save: (l) => { perfKept.length = 0; perfKept.push(...JSON.parse(JSON.stringify(l))); }});
@@ -158,8 +159,8 @@ for (const f of ['epg', 'iptv', 'radio']) vm.runInContext(fs.readFileSync(path.j
   // ================================================================ failover order, dead marks
   const ch = {name: 'T', urls: ['https://a.example/1.m3u8', 'https://dead.example/2.m3u8'], http: ['http://h.example/3.m3u8'], yt: 'UCvcdHbNAQvbe2GuIDLhlwaw'};
   eq(L.candidates(ch, false).map((c) => c.via + ':' + c.kind), ['direct:hls', 'direct:hls', 'direct:yt', 'upgrade:hls'], 'failover order without a helper');
-  eq(L.candidates(ch, true).map((c) => c.via + ':' + c.kind), ['direct:hls', 'direct:hls', 'direct:yt', 'upgrade:hls', 'helper:hls'], 'failover order with the helper');
-  ok(L.candidates(ch, true)[3].url === 'https://h.example/3.m3u8' && L.candidates(ch, true)[4].url === 'http://h.example/3.m3u8', 'http stream: its https copy first, then through the helper');
+  eq(L.candidates(ch, true).map((c) => c.via + ':' + c.kind), ['direct:hls', 'direct:hls', 'direct:yt', 'upgrade:hls'], 'failover order with the helper (it refuses http, so it is not asked)');
+  ok(L.candidates(ch, true, true)[3].url === 'http://h.example/3.m3u8' && L.candidates(ch, true, true)[4].url === 'https://h.example/3.m3u8', 'http stream where the page may ask it: itself, then its https copy');
   ok(L.ytEmbed('UCvcdHbNAQvbe2GuIDLhlwaw').startsWith('https://www.youtube-nocookie.com/embed/live_stream?channel=UCvcdHbNAQvbe2GuIDLhlwaw') && L.ytEmbed('@handle') === '', 'YouTube live: the embedded player for a channel id only');
   const dead = await L.checkAll([ch], null, fetchMock);
   ok(dead === 0 && !L.isDead(ch), 'a channel with one live stream is not dead');

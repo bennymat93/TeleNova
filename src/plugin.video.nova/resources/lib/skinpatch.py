@@ -30,6 +30,12 @@ def apply(xml):
             k = 0
         LAST[name] = k
         n += k
+    try:                                    # V10: windows Kodi 21 / 22 added after this skin was made
+        LAST['windows'] = new_windows(xml)
+    except Exception:
+        LAST_ERRORS.append('windows')
+        LAST['windows'] = 0
+    n += LAST['windows']
     before = n
     try:
         n = _ai_buttons(xml, n)
@@ -183,6 +189,20 @@ def _menu_button(xml):
 
 BN_OSD = 'Includes_VideoOsdBN.xml'
 BN_INCLUDE = '<include condition="String.IsEqual(Skin.String(__chooseplayer),__bnplayer)">videosd_bn</include>'
+
+
+def new_windows(xml):
+    """video versions / extras (Kodi 21) and PVR providers (Kodi 22): only added when the skin has no such file"""
+    n = 0
+    for fn in ('DialogVideoManager.xml', 'MyPVRProviders.xml'):
+        dst = os.path.join(xml, fn)
+        if not os.path.exists(dst):
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'skin', fn), encoding='utf-8') as f:
+                body = f.read()
+            with open(dst, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(body)
+            n += 1
+    return n
 
 
 def bn_player(xml):
