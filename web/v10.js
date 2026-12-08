@@ -171,6 +171,7 @@
     { const sm = K.sleepBadge(K.sleepMarks(), f.h.key); if (sm) h1.prepend(sm); }
     const sub = el('span', 'vsub');
     sub.innerHTML = K.bdis([f.se, f.left]);
+    sub.append(keyMark(f.h.key));
     const acts = el('div', 'vrow');
     const play = K.labelButton('btn vpri', 'play', K.N('home_resume'), () => K.openHistory(f.h, f.tg));
     play.setAttribute('data-autofocus', '');
@@ -192,6 +193,7 @@
         { const sm = K.sleepBadge(K.sleepMarks(), x.h.key); if (sm) t.prepend(sm); }
         const s = el('span', 'vsub');
         s.innerHTML = K.bdis([x.se, x.left]);
+        s.append(keyMark(x.h.key));
         b.append(t, s, kav(c.frac || 0.02));
         b.title = x.title;
         b.addEventListener('click', () => K.openHistory(x.h, x.tg));
@@ -205,6 +207,7 @@
       d.rest.forEach((c) => {
         const card = K.continueCard(c), raw = String(c.entry.label || ''), x = contFacts(c, K);
         if (raw && x.title !== raw) for (const n of Array.from(card.querySelectorAll('*'))) if (!n.children.length && n.textContent === raw) n.textContent = x.title;
+        { const s = card.querySelector('.s'); if (s) s.append(keyMark(c.entry.key)); }
         sc.append(card);
       });
     }
@@ -355,7 +358,66 @@
       if ('MutationObserver' in root) { mo = new MutationObserver(() => put(key)); mo.observe(K.view, {childList: true}); }
     });
   }
-  function boot(K) { KIT = K; try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } }
+  function boot(K) { KIT = K; try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } K.on('ready', onReady); }
+
+  // ---------------------------------------------------------------- U4: readiness marks (shape + word) and the source strip
+  // The only source is sources.js ready / readyTitle (PROGRESS "READINESS CONTRACT"): state '' = no mark. A verdict with
+  // an end time (until) takes its mark off the page at that time. Home and the title page show only "ready" / "cached"
+  // and never load or ask anything for it: no 'ready' event in this session = nothing is known = no mark.
+  const U4T = {
+    he: {rd_ready: 'מוכן לניגון', rd_cached: 'ב-Real-Debrid', rd_preparing: 'בבדיקה…', rd_dead: 'לא זמין', sp_title: 'החלפת מקור', sp_now: 'מתנגן עכשיו', sp_all: 'כל הקישורים', sp_go: 'עוברים למקור שבחרת…'},
+    en: {rd_ready: 'Ready to play', rd_cached: 'In Real-Debrid', rd_preparing: 'Checking…', rd_dead: 'Not available', sp_title: 'Switch source', sp_now: 'Playing now', sp_all: 'All links', sp_go: 'Switching to your source…'},
+    ru: {rd_ready: 'Готово к запуску', rd_cached: 'В Real-Debrid', rd_preparing: 'Проверяем…', rd_dead: 'Недоступно', sp_title: 'Сменить источник', sp_now: 'Сейчас играет', sp_all: 'Все ссылки', sp_go: 'Переходим к выбранному источнику…'},
+  };
+  Object.keys(U4T).forEach((l) => Object.assign(T[l], U4T[l]));
+  const MARKS = ['ready', 'cached', 'preparing', 'dead'];
+  let expT = 0, expAt = 0;
+  function expire() {
+    expAt = 0;
+    const now = Date.now();
+    let next = 0;
+    document.querySelectorAll('.vmark[data-until]').forEach((m) => { const u = Number(m.getAttribute('data-until')); if (u <= now) m.remove(); else if (!next || u < next) next = u; });
+    if (next) expireAt(next);
+  }
+  function expireAt(u) {
+    if (typeof document === 'undefined' || (expAt && expAt <= u)) return;
+    clearTimeout(expT); expAt = u;
+    expT = setTimeout(expire, Math.max(50, Math.min(u - Date.now() + 20, 2e9)));
+  }
+  // quiet = the shape alone (the word is already beside it), named for a screen reader
+  function markHtml(v, lg, quiet) {
+    const st = v && v.state;
+    if (MARKS.indexOf(st) < 0 || (v.until && v.until <= Date.now())) return '';
+    if (v.until) expireAt(v.until);
+    const w = text(lg, 'rd_' + st);
+    return '<span class="vmark" data-s="' + st + '"' + (v.until ? ' data-until="' + Number(v.until) + '"' : '') + (quiet ? ' role="img" aria-label="' + w + '"' : '') + '><i></i>' + (quiet ? '' : w) + '</span>';
+  }
+  let SRC = null;                                  // the sources module, once it said something about a title
+  function titleReady(key) {
+    if (!SRC || !key) return '';
+    const v = SRC.readyTitle(key);
+    return v && (v.state === 'ready' || v.state === 'cached') ? markHtml(v, lang()) : '';
+  }
+  function keyMark(key) { const s = el('span', 'vrdy'); s.setAttribute('data-vr', String(key || '')); s.innerHTML = titleReady(key); return s; }
+  function onReady() {
+    const draw = () => document.querySelectorAll('[data-vr]').forEach((s) => { const h = titleReady(s.getAttribute('data-vr')); if (s.innerHTML !== h) s.innerHTML = h; });
+    if (SRC) { draw(); return; }
+    Promise.resolve(root.TN && root.TN.provider ? root.TN.provider('sources') : null).then((S) => { if (S && S.readyTitle) { SRC = S; draw(); } }).catch(() => null);
+  }
+  function source(S) { SRC = SRC || S; }           // (the link list hands over the verdict functions when it opens)
+  function titleMark(acts, first) { const k = first.getAttribute('data-rk'); if (k) acts.parentNode.insertBefore(keyMark(k), acts); }
+  // the strip: what plays now + up to n others; known to start first, then being checked, then unknown (list order kept)
+  function stripPick(list, n) {
+    list = Array.isArray(list) ? list : [];
+    const rank = (x) => { const i = ['ready', 'cached', 'preparing', ''].indexOf((x.ready && x.ready.state) || ''); return i < 0 ? 9 : i; };
+    const rest = list.map((x, i) => ({x, i})).filter((y) => !y.x.now && rank(y.x) < 9).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).slice(0, n || 3).map((y) => y.x);
+    return list.filter((x) => x.now).slice(0, 1).concat(rest);
+  }
+  // x.q / size / lang / from: the badges of the link list, already escaped by sources.js
+  function stripRow(x, v, lg) {
+    const nm = String(x.name || '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    return '<span class="vs-a">' + (x.now ? '<span class="vs-now">' + text(lg, 'sp_now') + '</span>' : markHtml(v, lg)) + J([x.q, x.size, x.lang, x.from]) + '</span><span class="vs-n" dir="auto">' + nm + '</span>';
+  }
 
   // ---------------------------------------------------------------- U3: the ladder (the link list of sources.js)
   // sources.js asks for three things when the flag is on: ladderRow(parts, row) - the same parts as the 9.4.9 row, put
@@ -377,25 +439,29 @@
   const LAD_F = ['all', 'ready', 'q4', 'q3', 'heb', 'subs'];
   // the facts a chip filters on - only what the row already carries (no request, no guess): "ready" = positive
   // evidence of sources.js tierOf (the test answered, a kept good start, a Real-Debrid ok verdict)
-  function ladderFacts(r) {
+  // rd = the readiness verdict of the row (sources.js), when the caller has it
+  function ladderFacts(r, rd) {
     r = r && typeof r === 'object' ? r : {};
     const p = r.probe || null, sn = p && p.sniff, q = Number(r.quality) || 0;
     const langs = String(r.lang || '').toLowerCase().split(',').map((s) => s.trim());
     const dead = !!(r.dead || (p && p.ok === false));
-    return {all: true, dead, ready: !dead && !!((p && p.ok === true) || r.verified || (r.rdv && r.rdv.ok === true)),
+    return {all: true, dead, ready: !dead && !!((p && p.ok === true) || r.verified || (rd && (rd.state === 'ready' || rd.state === 'cached'))),
             q4: q >= 2160, q3: q >= 1080 && q < 2160, heb: langs.indexOf('he') >= 0 || !!(r.alang && r.alang.codes && r.alang.codes.indexOf('he') >= 0),
             subs: langs.some((l) => /_sub$/.test(l)) || !!((Array.isArray(r.subs) && r.subs.length) || (sn && sn.subs))};
   }
+  const rowFacts = (r) => ladderFacts(r, SRC && SRC.ready && r ? SRC.ready(r, r.rq || {}) : null);
   function ladderCount(rows) {
     const n = {};
     LAD_F.forEach((f) => { n[f] = 0; });
-    (Array.isArray(rows) ? rows : []).forEach((r) => { const x = ladderFacts(r); LAD_F.forEach((f) => { if (x[f]) n[f]++; }); });
+    (Array.isArray(rows) ? rows : []).forEach((r) => { const x = rowFacts(r); LAD_F.forEach((f) => { if (x[f]) n[f]++; }); });
     return n;
   }
   const J = (a) => a.filter(Boolean).join('');
-  function ladderRow(P, r) {
+  // U4: v = the row's readiness verdict. Its mark leads the state column; the shape alone where the list's own words
+  // (test answered / verified / dead) already say it
+  function ladderRow(P, r, v) {
     P = P || {};
-    return '<span class="vl-st">' + J([P.probe, P.tier, P.testing, P.p2pok, P.p2ppend]) + '</span>' +
+    return '<span class="vl-st">' + J([v && v.state ? markHtml(v, lang(), !!(P.probe || P.tier)) : '', P.probe, P.tier, P.testing, P.p2pok, P.p2ppend]) + '</span>' +
       '<span class="vl-src">' + J([P.st, P.from]) + '</span>' +
       '<span class="vl-q">' + J([P.q, P.codec, P.hdr, P.src]) + '</span>' +
       '<span class="vl-sz">' + J([P.size, P.dur]) + '</span>' +
@@ -420,7 +486,7 @@
       const a = document.activeElement;
       let lost = false;
       rows.forEach((x) => {
-        const keep = cur === 'all' || ladderFacts(x._r)[cur];
+        const keep = cur === 'all' || rowFacts(x._r)[cur];
         if (x.hidden !== !keep) { x.hidden = !keep; if (!keep && x === a) lost = true; }
       });
       LAD_F.forEach((f) => {
@@ -483,7 +549,8 @@
   }
 
   const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
-               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, painted};
+               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, painted,
+               MARKS, markHtml, stripPick, stripRow, titleMark, source};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNV10 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -212,3 +212,67 @@ html[data-ui="v10"] .vtitle .plot{display:none}
 html[data-ui="v10"] .vtitle .hero-acts{margin-top:var(--bn-gap);margin-bottom:calc(var(--bn-gap) / 2)}
 html[data-ui="v10"] .vtitle .hero-acts>*{margin-top:calc(var(--bn-ring) * 2);margin-bottom:calc(var(--bn-ring) * 2);margin-inline-end:calc(var(--bn-ring) * 3)}
 html[data-ui="v10"] .hero.vtitle .hero-acts .moreacts{min-width:var(--ctl);width:var(--ctl)}
+
+
+/* ================================================================ U4: readiness marks, player chrome, source strip */
+/* the mark: shape + word. full dot = ready now, ring = Real-Debrid has it (the address is fetched at the press),
+   half ring = being checked, slash = not available. No verdict = no mark (v10.js markHtml) */
+html[data-ui="v10"] .vmark{display:inline-flex;align-items:center;font-size:var(--bn-fs-label);font-weight:500;color:inherit;white-space:nowrap}
+html[data-ui="v10"] .vmark>i{flex:none;box-sizing:border-box;width:.75em;height:.75em;margin-inline-end:.4em;border:.16em solid var(--accent-text);border-radius:50%}
+html[data-ui="v10"] .vmark[role="img"]>i{margin-inline-end:0}
+html[data-ui="v10"] .vmark[data-s="ready"]>i{background:var(--accent-text)}
+html[data-ui="v10"] .vmark[data-s="preparing"]>i{border-left-color:transparent;border-bottom-color:transparent}
+html[data-ui="v10"] .vmark[data-s="dead"]>i{width:.16em;border:0;border-radius:0;background:currentColor;margin-inline-start:.3em;transform:rotate(30deg)}
+html[data-ui="v10"] button:focus .vmark>i{border-color:currentColor}
+html[data-ui="v10"] button:focus .vmark[data-s="ready"]>i{background:currentColor}
+html[data-ui="v10"] button:focus .vmark[data-s="preparing"]>i{border-left-color:transparent;border-bottom-color:transparent}
+html[data-ui="v10"] .vrdy .vmark{margin-inline-start:.8em}
+html[data-ui="v10"] .hero-txt>.vrdy .vmark{margin:calc(var(--bn-gap) / 2) 0 0}
+
+/* the player is a dark surface in both themes: its own fixed values of the dark palette, flat, one paper focus plate */
+html[data-ui="v10"] .pl-root{--p-bg:#0b0f19;--p-s2:#1f2532;--p-s3:#2e3544;--p-text:#f3f0e7;--p-text2:#b9bcc4;--p-focus:#f8f0da;--p-on:#0b0f19;--accent:#edb345;--accent-text:#edb345;--on-accent:#1d1406;--text:#f3f0e7;--text2:#b9bcc4;--muted:#838997;--panel2:#2e3544;
+  color:var(--p-text);font-family:var(--bn-font)}
+html[data-ui="v10"] .pl-root .pl-top,html[data-ui="v10"] .pl-root .pl-bottom{background:rgba(11,15,25,.86)}
+html[data-ui="v10"] .pl-root.pl-embed-basic .pl-bottom{background:none}
+html[data-ui="v10"] .pl-root .pl-bottom{padding-top:10px}
+html[data-ui="v10"] .pl-root .pl-status{text-shadow:none}
+html[data-ui="v10"] .pl-root .pl-status:empty{min-height:0;margin:0}
+html[data-ui="v10"] .pl-root .pl-btn{filter:none;color:var(--p-text)}
+html[data-ui="v10"] .pl-root .pl-knob{box-shadow:none;background:var(--p-text)}
+html[data-ui="v10"] .pl-root .pl-seek::before{background:var(--p-s3)}
+html[data-ui="v10"] .pl-root .pl-buf{background:#70757e}
+html[data-ui="v10"] .pl-root .pl-card,html[data-ui="v10"] .pl-root .pl-panel,html[data-ui="v10"] .pl-root .pl-pre{background:var(--p-bg);box-shadow:none;border:0;border-radius:var(--bn-radius);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-ui="v10"] .pl-root .pl-panel{border-radius:0}
+html[data-ui="v10"] .pl-root .pl-phead{border-bottom-color:var(--p-s3)}
+html[data-ui="v10"] .pl-root .pl-cbtn{background:var(--p-s2);border-color:transparent;border-radius:var(--bn-radius)}
+html[data-ui="v10"] .pl-root .pl-cbtn.pl-pri{background:var(--accent);color:var(--on-accent)}
+html[data-ui="v10"] .pl-root .pl-prow,html[data-ui="v10"] .pl-root .pl-chip{border-radius:var(--bn-radius)}
+html[data-ui="v10"] .pl-root .pl-skip{background:var(--p-s2);border-color:transparent;border-radius:var(--bn-radius);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-ui="v10"] .pl-root .pl-btn:focus,html[data-ui="v10"] .pl-root .pl-prow:focus,html[data-ui="v10"] .pl-root .pl-chip:focus,html[data-ui="v10"] .pl-root .pl-cbtn:focus,
+html[data-ui="v10"] .pl-root .pl-skip:focus,html[data-ui="v10"] .pl-root .pl-big:focus{background:var(--p-focus);color:var(--p-on);outline:var(--bn-ring) solid var(--p-focus);outline-offset:0}
+html[data-ui="v10"] .pl-root .pl-seek:focus::before{outline:var(--bn-ring) solid var(--p-focus);outline-offset:3px}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-btn:focus:not(:focus-visible),html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-prow:focus:not(:focus-visible){background:transparent;color:var(--p-text);outline:0}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-chip:focus:not(:focus-visible),html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-cbtn:focus:not(:focus-visible),
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-skip:focus:not(:focus-visible),html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-big:focus:not(:focus-visible){background:var(--p-s2);color:var(--p-text);outline:0}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-cbtn.pl-pri:focus:not(:focus-visible),
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-chip[aria-checked="true"]:focus:not(:focus-visible){background:var(--accent);color:var(--on-accent)}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-seek:focus:not(:focus-visible)::before{outline:0}
+
+/* the source strip: the panel laid along the bottom edge */
+html[data-ui="v10"] .pl-root .pl-panel.pl-strip{top:auto;bottom:0;left:0;right:0;width:100%;height:auto;max-height:86%}
+html[data-ui="v10"] .pl-strip .pl-phead{padding-top:8px;padding-bottom:8px;border-bottom:0}
+html[data-ui="v10"] .pl-strip .pl-pbody{flex:0 1 auto;min-height:0}
+html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-phead,html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-pbody{padding-left:5vw;padding-right:5vw}
+html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-pbody{padding-bottom:5vh}
+html[data-ui="v10"] .pl-strip .pl-src::before{display:none}
+html[data-ui="v10"] .pl-strip .pl-src[aria-checked="true"]{box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"] .pl-strip .pl-src span{flex:none;min-width:0}
+html[data-ui="v10"] .pl-strip .pl-src>span{flex:1 1 0;display:block}
+html[data-ui="v10"] .pl-strip .vs-a{display:flex;flex-wrap:wrap;align-items:center}
+html[data-ui="v10"] .pl-strip .vs-a>*{margin:1px 0;margin-inline-end:8px;font-size:.9em}
+html[data-ui="v10"] .pl-strip .vs-now{font-weight:700}
+html[data-ui="v10"] .pl-strip .vs-n{display:block;font-size:.8em;color:var(--p-text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-ui="v10"] .pl-strip .pl-src:focus .vs-n,html[data-ui="v10"] .pl-strip .pl-src:focus .src_bd.lang{color:inherit}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-strip .pl-src:focus:not(:focus-visible) .vs-n{color:var(--p-text2)}
+html[data-ui="v10"][dir="rtl"] .pl-strip .vs-n{text-align:right}html[data-ui="v10"][dir="ltr"] .pl-strip .vs-n{text-align:left}
+html[data-ui="v10"] .pl-root .pl-seek:focus{outline:0;box-shadow:none}

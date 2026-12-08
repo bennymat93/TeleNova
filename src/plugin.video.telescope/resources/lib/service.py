@@ -828,6 +828,8 @@ class Service(xbmc.Monitor):
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
             if method == 'rd_cancel':            # V10 P2: the plugin gave up on the press - stop and delete what it added
                 return rd.cancel()
+            if method == 'rd_second':            # V10 P6: the next link, while the pressed one gives no byte
+                return rd.second(p.get('cand') or {}, p.get('want'))
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)

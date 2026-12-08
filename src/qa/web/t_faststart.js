@@ -247,4 +247,14 @@ const GOOD = (idx, extra) => Object.assign({idx, resolve: 100, ttfb: 300, meta: 
   const lc = (SRC.pure || SRC).linkChain || null;
   if (lc) { const ch = lc({first: 'a', rows: ['a', 'b', 'c'], max: 5}); eq(ch.peek(), ['b', 'c'], 'linkChain.peek lists the rows to come'); }
 }
+// V10 P6: no byte, and the second link is proven only after 3.5 s: taken with race, not without
+for (const race of [false, true]) {
+  let now = 0;
+  const ctl = C.make({now: () => now, net: {bw: 8e6, rtt: 80}, plat: 'desktop', race});
+  ctl.begin({primary: {idx: 0, kind: 'file'}, candidates: [{idx: 1, kind: 'file'}]});
+  ctl.signal('src_set', {});
+  let at = 0;
+  for (now = 0; now <= 6000; now += 250) { if (now === 4000) ctl.signal('scout', {idx: 1, verdict: 'ok'}); if (ctl.step().some((a) => a.a === 'promote')) at = at || now; }
+  eq(at, race ? 4000 : 0, 'a late proven link, race ' + race);
+}
 console.log('t_faststart OK (' + n + ' checks)');

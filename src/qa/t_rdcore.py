@@ -185,6 +185,13 @@ rd, h = make(**P5)
 rd.prepare(dict(film), WANT)
 rd.sweep(ahead=31 * 60)
 check(h.t == {}, 'after 30 minutes it is deleted')
+# V10 P6: the second link of a press (flag race): prepare()'s rules without the flag preresolve; the loser is deleted
+rd, h = make(link_v10_preresolve='')
+check(rd.second(dict(film), WANT) == {'ready': True, 'mine': True} and rd.second(dict(film), WANT) == {'ready': True, 'mine': False}, 'second: ready, and whose work it was')
+rd.forget(dict(film))
+check(h.t == {}, 'second: the loser leaves nothing in the account')
+rd, h = make(link_v10_preresolve='')
+check(not rd.second(dict(cand), WANT)['ready'] and not h.log, 'second: a row not called cached is never added')
 import threading  # noqa: E402
 for same in (True, False):
     rd, h = make(**P5)
