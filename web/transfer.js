@@ -379,7 +379,7 @@
   }
 
   // 7.0.3 (resilience X1): the local error log and boot record never leave the device
-  const LOCAL_ONLY_RX = /^tn_(errlog|boot)$/;
+  const LOCAL_ONLY_RX = /^(?:tn_(errlog|boot)|bn_archscan)$/;
   function lsKeys(ls) { const out = []; for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (/^(bn_|tn_)/.test(k) && !LOCAL_ONLY_RX.test(k)) out.push(k); } return out; }
   function deviceInfo() {
     const ua = (root.navigator && navigator.userAgent) || '';
