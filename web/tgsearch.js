@@ -20,17 +20,20 @@
       tgs_no_ai: 'חיפוש חכם צריך מפתח Gemini או Claude. אפשר להזין אותו כאן (נשמר בדפדפן הזה בלבד) או לסנכרן מהחשבון.', tgs_bots_off: 'חיפוש בבוטים כבוי.',
       tgs_open_tg: 'פתיחה בטלגרם', tgs_gone: 'הקובץ הזה כבר לא זמין בטלגרם (נמחק, או שהחשבון לא חבר בצ\'אט).',
       tgs_bot_none: 'הבוט לא ענה.', tgs_bot_nobot: 'זה לא בוט.', tgs_bot_missing: 'הבוט לא נמצא.', tgs_bot_flood: 'טלגרם מבקש להמתין %s שניות.',
-      tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).'},
+      tgs_bot_blocked: 'אי אפשר לכתוב לבוט הזה (חסום או לא זמין).',
+      tgs_cov: 'נשאלו %s מתוך %s מקורות בטלגרם', tgs_cov_run: 'ממשיך ברקע', tgs_cov_wait: 'ממתין', tgs_cov_skip: 'דולגו %s', tgs_cov_no_access: 'אין גישה: %s', tgs_cov_error: 'שגיאה: %s', tgs_cov_bots: 'בוטים שלא נשלחה אליהם בקשה: %s'},
     en: {tgs_noformat: 'This device cannot play this file type (%s). Choose another file.', tgs_noformat_s: 'does not play on this device', tgs_label: 'Telegram files', tgs_login: 'Sign in to Telegram to search there.', tgs_noplayer: 'The player did not load. Check the connection and try again.',
       tgs_no_ai: 'Smart search needs a Gemini or Claude key. Type it here (kept in this browser only) or sync it from the account.', tgs_bots_off: 'Bot search is off.',
       tgs_open_tg: 'Open in Telegram', tgs_gone: 'This file is no longer available in Telegram (deleted, or the account is not in the chat).',
       tgs_bot_none: 'The bot did not answer.', tgs_bot_nobot: 'This is not a bot.', tgs_bot_missing: 'The bot was not found.', tgs_bot_flood: 'Telegram asks to wait %s seconds.',
-      tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).'},
+      tgs_bot_blocked: 'This bot cannot be written to (blocked or unavailable).',
+      tgs_cov: 'Asked %s of %s Telegram sources', tgs_cov_run: 'continues in the background', tgs_cov_wait: 'waiting', tgs_cov_skip: '%s skipped', tgs_cov_no_access: 'no access: %s', tgs_cov_error: 'error: %s', tgs_cov_bots: 'bots not sent a request: %s'},
     ru: {tgs_noformat: 'Это устройство не воспроизводит такой тип файла (%s). Выберите другой файл.', tgs_noformat_s: 'не воспроизводится на этом устройстве', tgs_label: 'Файлы в Telegram', tgs_login: 'Чтобы искать в Telegram, нужно войти.', tgs_noplayer: 'Плеер не загрузился. Проверьте соединение и повторите.',
       tgs_no_ai: 'Для умного поиска нужен ключ Gemini или Claude. Введите его здесь (хранится только в этом браузере) или синхронизируйте из аккаунта.', tgs_bots_off: 'Поиск через ботов выключен.',
       tgs_open_tg: 'Открыть в Telegram', tgs_gone: 'Этот файл больше недоступен в Telegram (удалён, или аккаунт не состоит в чате).',
       tgs_bot_none: 'Бот не ответил.', tgs_bot_nobot: 'Это не бот.', tgs_bot_missing: 'Бот не найден.', tgs_bot_flood: 'Telegram просит подождать %s с.',
-      tgs_bot_blocked: 'Этому боту нельзя написать (заблокирован или недоступен).'},
+      tgs_bot_blocked: 'Этому боту нельзя написать (заблокирован или недоступен).',
+      tgs_cov: 'Опрошено источников Telegram: %s из %s', tgs_cov_run: 'продолжается в фоне', tgs_cov_wait: 'ожидание', tgs_cov_skip: 'пропущено: %s', tgs_cov_no_access: 'нет доступа: %s', tgs_cov_error: 'ошибка: %s', tgs_cov_bots: 'ботов без запроса: %s'},
   });
   const CACHE_MS = 30 * 60 * 1000;
   const S = {max_aliases: 4, max_queries: 6, max_results: 25, rd_max: 15, per_query: 60, per_chat: 30, bot_max: 3, bot_timeout: 14};
@@ -41,6 +44,8 @@
   }
   async function client() { const TG = await TN.tg(); return {TG, c: await TG.client(), Api: self.GramJS.Api}; }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // seconds Telegram asks to wait (0 = not a flood wait)
+  const floodOf = (e) => { const m = /FLOOD(?:_PREMIUM)?(?:_WAIT)?_?(\d+)?|A wait of (\d+)/i.exec(errCode(e)); return m || (e && e.seconds) ? Math.max(1, Number((e && e.seconds) || (m && (m[1] || m[2])) || 5)) : 0; };
   const errCode = (e) => String((e && (e.errorMessage || e.message)) || e || '');
 
   // ------------------------------------------------------------ messages -> candidates (tgclient.py _to_cand)
@@ -74,7 +79,7 @@
     if (ch.title !== undefined) return 'group';
     return 'user';
   }
-  function toCand(msg, chat) {
+  function toCand(msg, chat, noKeep) {
     const media = msg && msg.media;
     const doc = media && (media.document || (media.className === 'Document' ? media : null));
     if (!doc || doc.className !== 'Document') return null;
@@ -86,7 +91,7 @@
     chat = chat || peers.get(chatId) || null;
     let name = (fa && fa.fileName) || '';
     if (!name && mime.startsWith('video/')) name = `video_${msg.id}.${(mime.split('/')[1] || 'mp4').replace(/^x-/, '').replace('quicktime', 'mov').replace('x-matroska', 'mkv')}`;
-    remember(chatId, msg.id, msg);
+    if (!noKeep) remember(chatId, msg.id, msg);
     const title = chat ? (chat.title || [chat.firstName, chat.lastName].filter(Boolean).join(' ')) : '';
     return {
       backend: 'tg', chat_kind: chatKind(chat), chat_id: chatId, msg_id: msg.id, file: name, size: num(doc.size), mime,
@@ -107,9 +112,10 @@
   // to this session only after the chat list was read once: that is done here when needed
   // Every chat of the account - the main list AND the archive (most sources are kept archived so that the phone does
   // not ring and the chat list stays tidy). No folder is named in the request, so Telegram answers with both; the list
-  // is read whole (up to DIALOG_CAP), because an archived bot or channel rarely has a new message and sits far down a
+  // is read whole (up to DIALOG_CAP; private chats count too), because an archived bot or channel rarely has a new message and sits far down a
   // list ordered by date - a short limit silently dropped exactly those. Read once per client, kept for 3 minutes.
-  const DIALOG_CAP = 3000, DIALOG_TTL = 180000;
+  const DIALOG_CAP = 10000, DIALOG_TTL = 180000;
+  const joinedNow = new Map();                 // chats joined here during this visit
   let dialogsAll = null, dialogsAt = 0, dialogsOf = null;
   function allDialogs(c, fresh) {
     const now = Date.now();
@@ -120,7 +126,6 @@
     }
     return dialogsAll;
   }
-  let dialogsRead = null;
   async function resolve(ref, username) {
     if (ref && typeof ref === 'object' && ref.className) { rememberEntities([ref]); return ref; }
     const id = String(ref === undefined || ref === null ? '' : ref).trim();
@@ -134,8 +139,7 @@
       } catch (er) { if (!numeric) throw er; }
     }
     try { const e = await c.getEntity(bigId(id)); if (e) { rememberEntities([e]); return e; } } catch (er) {}
-    if (!dialogsRead) dialogsRead = allDialogs(c).catch(() => { dialogsRead = null; });
-    await dialogsRead;
+    await allDialogs(c).catch(() => {});         // (kept 3 minutes: a chat joined later is found as well)
     if (peers.has(id)) return peers.get(id);
     const e = new Error('TG_NO_CHAT'); e.code = 'TG_NO_CHAT'; throw e;
   }
@@ -150,7 +154,7 @@
     const ms = r.messages || [], cands = [];
     for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); }
     let next = null;
-    if (ms.length >= 20 && r.className !== 'messages.Messages') {
+    if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
       const pe = peer(markedId(last.peerId));
       const ip = pe ? await c.getInputEntity(pe).catch(() => null) : null;
@@ -161,8 +165,9 @@
   async function searchGlobal(c, Api, q, limit, signal, state) {
     const out = [];
     let cur = (state && state.cur) || null, more = true;
-    while (out.length < limit && !(signal && signal.aborted)) {
-      const pg = await globalPage(c, Api, q, cur, limit - out.length);
+    // always whole pages: asking for "the 3 that are missing" gave a 3-message page, which read as "the end"
+    for (let n = 0; n < 6 && out.length < limit && !(signal && signal.aborted); n++) {
+      const pg = await globalPage(c, Api, q, cur, 50);
       for (const cd of pg.cands) out.push(cd);
       cur = pg.next;
       if (!cur) { more = false; break; }
@@ -242,6 +247,7 @@
     const res = j.invite ? await c.invoke(new Api.messages.ImportChatInvite({hash: j.invite}))
       : await c.invoke(new Api.channels.JoinChannel({channel: j.name}));
     rememberEntities(res && res.chats);
+    for (const ch of (res && res.chats) || []) joinedNow.set(entityId(ch), ch);      // the next search knows it at once (the kept chat list does not)
     if (beQuiet === undefined ? quiet() : beQuiet) for (const ch of (res && res.chats) || []) await hush(ch, true);
     return res;
   }
@@ -303,7 +309,7 @@
     try { db.transaction('c', 'readwrite').objectStore('c').put({t: Date.now(), v}, k); } catch (e) { dbP = null; return; }
     if (!pruned) { pruned = true; prune(db); }
   }
-  TN.on('clearcache', async () => { freeState.clear(); pruned = false; const db = await idb(); try { if (db) db.transaction('c', 'readwrite').objectStore('c').clear(); } catch (e) { dbP = null; } });
+  TN.on('clearcache', async () => { freeState.clear(); if (cover) cover.stop = 'cleared'; cover = null; pruned = false; const db = await idb(); try { if (db) db.transaction('c', 'readwrite').objectStore('c').clear(); } catch (e) { dbP = null; } });
 
   // ------------------------------------------------------------ t.me links (tgbots.py tme)
   // -> ['start', bot, code] | ['msg', channel | '-100<id>', message id] | ['join', link] | null
@@ -675,7 +681,8 @@
       autoBots = (async () => {
         const {c, Api} = await client();
         const good = [];
-        for (const b of (list || []).slice(0, 30)) {
+        let flood = false;
+        for (const b of list || []) {              // every bot chat (only the first 30 were looked at)
           try {
             let got = await c.getMessages(b.entity, {limit: 1, filter: new Api.InputMessagesFilterVideo()});
             if (!got || !got.length) {
@@ -683,10 +690,11 @@
               got = (docs || []).filter((m) => isVideoCand(toCand(m, b.entity)));
             }
             if (got && got.length) good.push(String(b.id));
-          } catch (e) {}
+          } catch (e) { if (floodOf(e)) { flood = true; break; } }
           await sleep(150);
         }
-        TN.put('tg_bots_auto', {t: Date.now(), ids: good});
+        if (flood) for (const id of (saved && saved.ids) || []) if (!good.includes(id)) good.push(id);
+        TN.put('tg_bots_auto', {t: Date.now() - (flood ? 828e5 : 0), ids: good});      // cut short: again in an hour
         return good;
       })().finally(() => { autoBots = null; });
       return autoBots;
@@ -781,6 +789,170 @@
     },
   };
 
+  // ------------------------------------------------------------ every source is asked (coverage)
+  // Telegram's search over all chats answers with the newest hits of the busiest chats, so a quiet or archived source
+  // may never show up in it. After the quick answer every channel, group and bot chat of the account (main list +
+  // archive) is therefore searched from the inside, one request at a time in the background: best sources first,
+  // paced, waiting when Telegram asks to and while a film plays. One search at a time; a newer search stops it and the
+  // same search goes on later from where it stopped (30 minutes, also after a reload). A search inside a forum covers
+  // all its topics. Reading only: no bot is written to here, except the ones the viewer switched on that did not fit
+  // into the first round. Setting 'tgsearch_cover' (default on).
+  //   coverage() -> {key, total, asked, left, skipped, why: {no_access, error}, state: 'run' | 'wait' | 'done' | 'stopped',
+  //                  stop, bots_silent, failed, found}; event 'tgcover' {status, target, rows}: rows = the new whole
+  //                  list when something was added, null at the end
+  const COVER = {delay: 2500, gap: 400, weakGap: 900, page: 100, timeout: 75000, busy: 2000};
+  let cover = null, coverGate = 0;               // the running sweep; no sweep request before this time
+  const weakDevice = () => { const n = typeof navigator === 'undefined' ? {} : navigator; return (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2); };
+  const playing = () => typeof document !== 'undefined' && !!document.querySelectorAll && Array.prototype.some.call(document.querySelectorAll('video'), (v) => !v.paused && !v.muted && !v.ended);
+  const scriptOf = (x) => (/[\u0590-\u05ff]/.test(x) ? 'he' : /[\u0400-\u04ff]/.test(x) ? 'ru' : /[\u1100-\u11ff\uac00-\ud7af]/.test(x) ? 'ko' : /[\u3040-\u30ff]/.test(x) ? 'ja' : /[\u4e00-\u9fff]/.test(x) ? 'zh' : 'la');
+  const rowKey = (cd) => cd.chat_id + ':' + cd.msg_id;
+  function coverNew(key, names, rankAll, fits, refresh) {
+    return {key, names, rankAll, fits, refresh: !!refresh, save: key, at: Date.now(), base: [], found: [], askedIds: new Set(), skip: new Map(), written: new Set(), bots: [],
+      total: 0, silent: 0, state: 'run', stop: '', failed: 0, full: null, target: null};
+  }
+  function coverage() {
+    const s = cover;
+    if (!s) return null;
+    const why = {};
+    for (const w of s.skip.values()) why[w] = (why[w] || 0) + 1;
+    return {key: s.key, total: s.total, asked: s.askedIds.size, skipped: s.skip.size, why, left: Math.max(0, s.total - s.askedIds.size - s.skip.size),
+      state: s.state, stop: s.stop, bots_silent: s.silent, failed: s.failed, found: s.found.length};
+  }
+  function coverText(c) {
+    c = c || coverage();
+    if (!c || !c.total) return '';
+    return [TN.t('tgs_cov', c.asked, c.total), c.state === 'run' ? TN.t('tgs_cov_run') : c.state === 'wait' ? TN.t('tgs_cov_wait') : '',
+      c.skipped ? TN.t('tgs_cov_skip', c.skipped) + ' (' + Object.keys(c.why).map((w) => TN.t('tgs_cov_' + w, c.why[w])).join(', ') + ')' : '',
+      c.bots_silent ? TN.t('tgs_cov_bots', c.bots_silent) : ''].filter(Boolean).join(' · ');
+  }
+  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written]});
+  const coverKeep = (s) => cachePut('c' + s.key, coverData(s));
+  function coverStart(s, base) {
+    if (TN.settings.get('tgsearch_cover', true) === false) return;
+    const prev = cover;
+    if (prev && prev.key === s.key && !s.refresh) {
+      if (prev.state === 'run' || prev.state === 'wait') {
+        prev.onLate = s.onLate || prev.onLate;
+        if (prev.save !== s.key && s.save === s.key) { prev.save = s.save; prev.failed = 0; prev.base = prev.base.concat(base || []); cachePut(s.save, prev.rankAll(coverRows(prev))); }
+        return;
+      }
+      s.old = coverData(prev);
+    }
+    if (prev) prev.stop = prev.stop || 'newer_search';
+    cover = s;
+    s.base = (base || []).filter(Boolean);
+    setTimeout(() => coverRun(s).catch(() => { s.stop = s.stop || 'error'; }).then(() => {
+      if (s.state !== 'done') s.state = 'stopped';
+      if (s.total) coverKeep(s);
+      coverTell(s, null);
+    }), COVER.delay);
+  }
+  const coverTell = (s, rows) => { if (cover === s && s.onLate) try { s.onLate(rows, coverage()); } catch (e) { /* drawing */ } if (cover === s && TN.emit) try { TN.emit('tgcover', {status: coverage(), target: s.target, rows}); } catch (e) { /* drawing */ } };
+  const coverRows = (s) => s.base.concat(s.found).map((cd) => Object.assign({}, cd, {also: cd.also && cd.also.slice(), mirrors: cd.mirrors && cd.mirrors.slice()}));
+  const coverFits = (s, cd) => { try { return isVideoCand(cd) && s.fits(cd); } catch (e) { return false; } };
+  async function coverAdd(s, cands) {
+    const known = new Set(s.base.concat(s.found).map(rowKey));
+    const fresh = cands.filter((cd) => !known.has(rowKey(cd)) && coverFits(s, cd));
+    if (!fresh.length || s.stop === 'cleared') return 0;
+    s.found = s.found.concat(fresh);
+    const rows = s.rankAll(coverRows(s));
+    await cachePut(s.save, rows);
+    coverTell(s, rows);
+    return fresh.length;
+  }
+  async function coverRun(s) {
+    if (s.stop) return;
+    const old = s.refresh ? null : s.old || await cacheGet('c' + s.key);
+    if (old && Date.now() - old.at < CACHE_MS) {
+      s.at = old.at;
+      for (const x of old.asked) s.askedIds.add(x);
+      for (const x of old.written) s.written.add(x);
+      for (const x of old.skip) if (x[1] === 'no_access') s.skip.set(x[0], x[1]);
+    }
+    const {c} = await client();
+    let ds;
+    try { ds = await allDialogs(c); } catch (e) { s.stop = 'list_failed'; return; }
+    const list = new Map();
+    for (const d of ds.concat([...joinedNow.values()].map((entity) => ({entity})))) {
+      const e = d && d.entity, id = entityId(e);
+      if (!id || list.has(id) || !['channel', 'group', 'bot'].includes(chatKind(e)) || (e.bot && (e.deleted || isSystemBot(e.username)))) continue;
+      list.set(id, e);
+    }
+    for (const p of pinnedChats()) {
+      if (list.has(String(p.id))) continue;
+      const e = await resolve(p.id, p.username).catch(() => null);
+      list.set(entityId(e) || String(p.id), e);
+    }
+    s.total = list.size;
+    s.askedIds = new Set([...s.askedIds].filter((x) => list.has(x)));          // (chats left since then)
+    s.skip = new Map([...s.skip].filter((x) => list.has(x[0])));
+    const silent = () => [...list.values()].filter((e) => e && e.bot && !s.written.has(botKey(e.username || e.id)) && !s.written.has(String(e.id))).length;
+    s.silent = silent();
+    let gap = COVER.gap && weakDevice() ? COVER.weakGap : COVER.gap, bad = 0;
+    const ready = async () => {                  // waits out a flood wait and a playing film; false = stopped
+      while (!s.stop && (Date.now() < coverGate || playing())) {
+        s.state = 'wait';
+        await sleep(Math.min(COVER.busy, Math.max(20, Date.now() < coverGate ? coverGate - Date.now() : COVER.busy)));
+      }
+      if (!s.stop) s.state = 'run';
+      return !s.stop;
+    };
+    for (const b of s.bots) {
+      if (s.written.has(b.key)) continue;
+      if (!(await ready())) return;
+      const res = await s.askBot(b).catch(() => null);
+      const f = /^flood_wait_(\d+)/.exec((res && res.error) || '');
+      if (f) { coverGate = Date.now() + Math.max(5, Number(f[1])) * 1000; break; }
+      s.written.add(b.key);
+      if (res) { bots.note(b.key, res); await coverAdd(s, res.files); }
+    }
+    s.silent = silent();
+    // best first: chats that gave hits for this very search, chats that gave files before, then the most recent ones
+    const hits = new Map(), good = TN.get('tg_cover_good', {}) || {};
+    for (const cd of s.base) hits.set(String(cd.chat_id), (hits.get(String(cd.chat_id)) || 0) + 1);
+    const score = (id) => (hits.get(id) || 0) * 1000 + (good[id] || 0);
+    let queue = [...list.keys()].filter((id) => !s.askedIds.has(id) && !s.skip.has(id)).sort((a, b) => score(b) - score(a));
+    const names = s.names.map((x) => (M.cleanQuery ? M.cleanQuery(x) : x) || x).filter(Boolean);
+    if (!names.length) { s.stop = 'no_name'; return; }
+    // a Korean channel is asked by the Korean name, a Hebrew one by the Hebrew name ...
+    const wording = (e) => { const k = scriptOf(e.title || e.firstName || ''); return names.find((x) => scriptOf(x) === k) || names.find((x) => scriptOf(x) === 'la') || names[0]; };
+    const ask = async (ent, q) => {
+      let t;
+      try { return (await Promise.race([c.getMessages(ent, {search: q, limit: COVER.page}), new Promise((ok, no) => { t = setTimeout(() => no(new Error('TIMEOUT')), COVER.timeout); })])) || []; } finally { clearTimeout(t); }
+    };
+    for (let round = 0; round < 2 && queue.length; round++) {
+      const again = [];
+      for (let i = 0; i < queue.length; i++) {
+        const id = queue[i], ent = list.get(id);
+        if (!ent || /Forbidden$/.test(ent.className || '') || (ent.left && !ent.username)) { s.skip.set(id, 'no_access'); continue; }
+        if (!(await ready())) return;
+        const t0 = Date.now();
+        try {
+          const q = wording(ent);
+          let ms = [...await ask(ent, q)];
+          // a chat with more hits than one page holds: once more with the exact wording
+          if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
+          s.askedIds.add(id); bad = 0;
+          // only files that fit are kept in the playback memory (500 messages)
+          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
+          if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
+        } catch (e) {
+          const f = floodOf(e);
+          if (f) { coverGate = Date.now() + f * 1000 + 300; gap = Math.min(5000, gap * 2); i--; continue; }       // the same source again after the wait
+          if (/PRIVATE|FORBIDDEN|INVALID|BANNED|NO_CHAT|ADMIN_REQUIRED/i.test(errCode(e))) { s.skip.set(id, 'no_access'); bad = 0; }
+          else { if (round) s.skip.set(id, 'error'); else again.push(id); if (++bad >= 8) { s.stop = 'offline'; return; } }
+        }
+        if (s.askedIds.size % 50 === 0) await coverKeep(s);
+        const rest = gap - (Date.now() - t0);
+        if (rest > 0) await sleep(rest);
+      }
+      queue = again;
+    }
+    const top = Object.entries(good).sort((a, b) => b[1] - a[1]).slice(0, 200);
+    if (top.length) TN.put('tg_cover_good', Object.fromEntries(top));
+    s.state = 'done';
+  }
+
   // ------------------------------------------------------------ the pipeline
   function langPref() {
     const cl = String((TN.settings.synced() || {}).content_lang || '0');
@@ -805,23 +977,34 @@
   // 6.7.1: onPartial(rows) streams the ranked rows while the queries / bots still answer (at most every 400 ms); a
   // search cut short (deadline, closed sheet) keeps what it had as a partial cache entry, shown at once next time
   // while the full search runs again
-  async function find(target, {signal, refresh, strict = true, onProgress, onPartial} = {}) {
+  async function find(target, {signal, refresh, strict = true, onProgress, onPartial, onLate} = {}) {
     await libs();
     const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
-    if (!refresh) { const hit = await cacheGet(key); if (hit) return hit; }
+    const queries = M.planQueries(target, S);
+    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(withParsed(cd), target, strict)[0] !== 'reject', refresh);
+    cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
+    if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
+    else if (target.year) cov.full = (w) => w + ' ' + target.year;
+    const askable = await bots.content(Infinity).catch(() => []);
+    const asked = askable.slice(0, S.bot_max);
+    const botQs = askable.length ? bots.queries(target, queries) : [];
+    const askBot = (b) => botAskMany(b.ref, botQs, {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+    // the other bots the viewer switched on: asked one by one in the background (they were dropped silently)
+    cov.bots = askable.slice(S.bot_max).filter((b) => b.why !== 'auto');
+    cov.askBot = askBot;
+    for (const b of asked) cov.written.add(b.key);
+    if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit; } }
     if (onPartial && !refresh) { const part = await cacheGet('p' + key); if (part && part.length) try { onPartial(part); } catch (e) { /* drawing */ } }
     const {c, Api} = await client();
-    const queries = M.planQueries(target, S);
     const pins = pinnedChats();
+    let failed = 0;
     const tasks = [];
     for (const q of queries) {
-      tasks.push(() => searchGlobal(c, Api, q, S.per_query, signal));
+      tasks.push(() => searchGlobal(c, Api, q, S.per_query, signal).catch((e) => { failed++; throw e; }));
       for (const p of pins) tasks.push(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat));
     }
-    const asked = await bots.content().catch(() => []);
-    const botQs = asked.length ? bots.queries(target, queries) : [];
     const botTasks = asked.map((b) => async () => {
-      const res = await botAskMany(b.ref, botQs, {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+      const res = await askBot(b);
       bots.note(b.key, res);
       return res.files;
     });
@@ -850,8 +1033,13 @@
       clearTimeout(partT);
       if (signal) signal.removeEventListener('abort', onAbort);
     }
-    const out = rank(lists.concat(botLists).flat(), target, strict);
-    await cachePut(key, out);
+    const raw = lists.concat(botLists).flat();
+    const out = rank(raw, target, strict);
+    // a search cut short (closed, or Telegram refused a query) is not the full answer: only the partial entry is kept
+    cov.save = failed || (signal && signal.aborted) ? 'p' + key : key;
+    cov.failed = failed;
+    if (out.length || cov.save === key) await cachePut(cov.save, out);
+    coverStart(cov, raw);
     return out;
   }
   function rank(cands, target, strict) {
@@ -901,30 +1089,39 @@
     rows.sort((a, b) => b.score - a.score);
     return M.unionDedup(rows)[0];
   }
-  function freeStart(q) {
+  function freeStart(q, apart) {
     const want = E.wanted(q);
     const show = q.replace(/\bS\d{1,2}\s*E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|עונה\s*\d+|פרק\s*\d+|\d+\s*сезон|\d+\s*серия/giu, ' ').replace(/\s+/g, ' ').trim();
     const qs = [q];
     if (show && show !== q) qs.push(show);
-    const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show};
+    const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};
+    if (apart) return st;
     freeState.set(freeKey(q), st);
     while (freeState.size > 20) freeState.delete(freeState.keys().next().value);
     return st;
   }
   async function freeRun(q, st, limit, signal) {
     const {c, Api} = await client();
-    const lists = await pool(st.qs.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x, limit, signal, st.states[i]) : [])), 2);
+    const lists = await pool(st.qs.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x, limit, signal, st.states[i]).catch((e) => { st.failed = (st.failed || 0) + 1; throw e; }) : [])), 2);
     return freeFilter(st, q, lists.flat());
   }
   async function free(q, {signal, limit = 60, refresh = false} = {}) {
     await libs();
     const key = freeKey(q);
-    if (!refresh) { const hit = await cacheGet(key); if (hit) return hit; }
-    const out = (await freeRun(q, freeStart(q), limit, signal)).slice(0, limit).map(slim);
-    await cachePut(key, out);
+    const fit = freeStart(q, true);
+    const cov = coverNew(key, [fit.show || q], (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
+      (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
+    if (fit.show && fit.show !== q) cov.full = () => q;
+    if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit; } }
+    const st = freeStart(q), rows = await freeRun(q, st, limit, signal);
+    st.rest = rows.slice(limit);                 // found already, shown by freeMore (they were lost)
+    const out = rows.slice(0, limit).map(slim);
+    if (!(signal && signal.aborted) && !st.failed) await cachePut(key, out);
+    else cov.save = 'p' + key;                   // cut short: not the full answer
+    if (!(signal && signal.aborted)) coverStart(cov, out);
     return out;
   }
-  const freeHasMore = (q) => { const st = freeState.get(freeKey(q)); return !st || st.states.some((s) => s.more); };
+  const freeHasMore = (q) => { const st = freeState.get(freeKey(q)); return !st || st.rest.length > 0 || st.states.some((s) => s.more); };
   // the next page: -> {items: rows no earlier page gave, more}. After a reload (first page from the cache) the first
   // page is read again quietly to find the place to go on from.
   async function freeMore(q, {signal, limit = 60, have = []} = {}) {
@@ -932,11 +1129,13 @@
     let st = freeState.get(freeKey(q));
     if (!st) {
       st = freeStart(q);
-      await freeRun(q, st, limit, signal);
+      st.rest = await freeRun(q, st, limit, signal);
     }
     for (const r of have) st.seen.add(r.chat_id + ':' + r.msg_id);
     const haveDocs = new Set(have.map((r) => r.doc_id).filter(Boolean));
-    let items = [];
+    const haveKeys = new Set(have.map((r) => r.chat_id + ':' + r.msg_id));
+    let items = st.rest.filter((cd) => !haveDocs.has(cd.doc_id) && !haveKeys.has(cd.chat_id + ':' + cd.msg_id));
+    st.rest = [];
     for (let i = 0; i < 3 && !items.length && st.states.some((s) => s.more); i++) {
       items = (await freeRun(q, st, limit, signal)).filter((cd) => !haveDocs.has(cd.doc_id));
     }
@@ -1120,17 +1319,20 @@
       return rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
         noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
     },
-    async sources(req, {signal, onPartial} = {}) {
+    // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
+    async sources(req, {signal, onPartial, onLate} = {}) {
       if (!(await loggedIn())) return [];
       const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
         open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null});
+      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
+        onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
       return toRows(rows);
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
+    coverage, coverText, _cover: COVER,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

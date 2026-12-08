@@ -461,7 +461,7 @@ class TG(object):
         while len(self._docs) > 500:           # 3.3: whole Message objects - 3000 of them is a lot on a 1 GB box
             self._docs.popitem(last=False)
 
-    def _to_cand(self, msg):
+    def _to_cand(self, msg, keep=True):
         f = msg.file
         if f is None:
             return None
@@ -477,7 +477,7 @@ class TG(object):
         doc = getattr(msg.media, 'document', None)
         if doc is None and hasattr(msg.media, 'mime_type') and hasattr(msg.media, 'access_hash'):
             doc = msg.media                    # 3.3.3: a virtual message carries the document itself
-        if not getattr(msg, 'virtual', False):
+        if keep and not getattr(msg, 'virtual', False):
             self._remember(msg)
         if chat is None:
             kind = ''
@@ -694,10 +694,21 @@ class TG(object):
         res['more'] = bool(row['more'])
         return res
 
-    async def search_in(self, chat, query, limit=100):
+    async def search_in(self, chat, query, limit=100, quiet=False):
         """3.3.5: the files of ONE chat that match the text. Inside a chat Telegram's search is complete; the search
         over all chats returns the newest hits only."""
         out = []
+        if quiet:
+            # the background sweep over every source (tgcover.py): it never takes a place from a search the viewer
+            # waits for (a flood wait would hold it), and does not push the playing film out of the message memory.
+            # -> (files, how many messages the page held)
+            n = 0
+            async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
+                n += 1
+                c = self._to_cand(msg, keep=False) if msg.file is not None else None
+                if c:
+                    out.append(c)
+            return out, n
         async with self._search_sem:
             async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
                 if msg.file is None:
@@ -808,6 +819,7 @@ class TG(object):
         else:
             name = re.sub(r'^(?:https?://)?(?:t\.me/|telegram\.me/)?@?', '', link).split('/')[0]
             res = await self.client(JoinChannelRequest(name))
+        self.joined_at = time.time()             # the kept chat list is too old now (tgcover.py)
         if quiet if quiet is not None else self.quiet_mode():
             for chat in getattr(res, 'chats', None) or []:
                 await self.hush(chat, archive=True)

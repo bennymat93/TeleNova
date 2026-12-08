@@ -1187,3 +1187,7 @@ msgstr "אחרי הצפייה"
 msgctxt "#32137"
 msgid "Torrent cache MB"
 msgstr "מטמון טורנטים MB"
+
+msgctxt "#32138"
+msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
+msgstr "מקורות טלגרם שנשאלו: %d מתוך %d, דולגו %d (אין גישה %d, שגיאה %d)"
