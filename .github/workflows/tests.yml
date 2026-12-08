@@ -1,0 +1,59 @@
+# V10 extras (PLAN 6b "Tests in CI"): the release checks of src/HANDOFF.md ("before every release") on every push to
+# branch v10, so a broken module is seen before a release, not at it. Read-only: no secrets, no commits, no deploy.
+# Runs on Windows because the tests are written and run there (paths, PowerShell recipe). Never touches a Kodi:
+# deploy_local.py / qa_live.ps1 / qa_all.ps1 / qa_fast.ps1 / t_quiet_live.py are NOT run here.
+# Every test runs even after a failure; the job fails at the end with the list of failed ones.
+name: tests
+on:
+  push:
+    branches: [v10]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'   # add-on code is checked against 3.8 syntax below
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'       # run_web_tests needs Node 18+ (WebCrypto)
+      - name: Python 3.8 syntax (add-ons and tools)
+        run: |
+          python -c "import ast,glob; fs=glob.glob(r'plugin.*\**\*.py',recursive=True)+glob.glob(r'tools\*.py'); [ast.parse(open(f,encoding='utf-8').read(),f,feature_version=(3,8)) for f in fs]; print('ast 3.8 ok', len(fs))"
+      - name: Undefined names
+        run: python qa\undef.py "$env:GITHUB_WORKSPACE\src"
+      - name: Unit tests (the HANDOFF release list)
+        run: |
+          $env:PYTHONIOENCODING = 'utf-8'
+          $tests = 't_bump','t_services','t_autosync','t_syncdoc','t_pairing','t_ptt','t_dedup','t_bug012','t_bug014','t_tvfail','t_skinxml','t_epg_xml','t_channels_world','t_paging_probe','t_opensubs','t_linkspeed','t_slowwatch','t_recommend','t_linklogin','t_aio','t_links','t_helpcenter','t_skindepth','t_skin651','t_menus651','t_users','t_searchhist','t_tgauth','t_tgstate','t_rpcclient','t_qrflow','t_tnprogress','t_sleepkodi','t_sleepsync','t_search_quality','t_search_pipeline','t_free_refresh','t_ai_shared','t_claude','t_nova_subs_claude','t_aistatus','t_listfocus','t_nextlink','t_sniff_kodi','t_ext_lists','t_partial_list','t_stream_first','t_rd_resolve','t_tnperf','t_nova675','t_watchsvc','t_illineup','t_srcgroups','t_aieng','t_p256','t_acl','t_transfer','t_kodi702','t_aisearch','t_supervisor','t_mysources','t_kodi703','t_rd_precheck','t_torrent','t_v8kodi','t_skipintro','t_sleepwatch','t_catindex_kodi','t_ai_park942','t_mysrc_registry'
+          $failed = @()
+          foreach ($t in $tests) {
+            if (-not (Test-Path "qa\$t.py")) { Write-Host "::warning::missing qa\$t.py"; continue }
+            Write-Host "--- $t"
+            python "qa\$t.py"
+            if ($LASTEXITCODE -ne 0) { $failed += $t; Write-Host "::error::$t failed" }
+          }
+          Push-Location qa\agentC
+          python test_all.py; if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_all' }
+          python test_rd.py;  if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_rd' }
+          Pop-Location
+          python qa\t_profiles.py plugin.video.nova\resources\lib; if ($LASTEXITCODE -ne 0) { $failed += 't_profiles' }
+          if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')"; exit 1 }
+          Write-Host 'UNIT TESTS OK'
+      - name: Web tests (+ Worker)
+        if: always()
+        run: python qa\web\run_web_tests.py
