@@ -483,6 +483,13 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
 - RUNNING: wf_41574aff-350 (script bn-v10-continue-3) = P3-P10, U3, U4, scout fix in worktree wf_bde2fdc6-c45-6, review,
   fix. The older runs (wf_5bcd87e9-800, wf_bde2fdc6-c45, wf_dbf9afa4-334) are finished or dead: do not resume them.
 
+### 08/12 17:20 - web 9.4.14 (web only); IPTV audit
+- LIVE: web 9.4.14 (12d7df48): `web/fitrow.js` keeps button groups on one line (shrink in 3 steps, else sideways scroll;
+  over 8 buttons in a dialog / the streaming-service list keep their lines).
+- RUNNING: wf_533273dd-b1a (bn-iptv-check): audit done (16 web + 25 Kodi style findings in its journal), fix on branch
+  `v10-iptv`, then verify. Merge commit message must start with "V10 IPTV". Worst: Kodi iptv._merge() `xbmc` unbound.
+- Scout review fixes done on `v10-scout-fix` (1a0567eb): to merge + wire (settings, strings, service hook, sync), OFF.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
