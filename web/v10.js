@@ -27,7 +27,7 @@
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
   const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
-  const VIA = {status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', aio: 'services',
+  const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', aio: 'services',
                tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   const T = {

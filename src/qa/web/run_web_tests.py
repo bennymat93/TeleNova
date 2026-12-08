@@ -155,7 +155,7 @@ def main():
                      # 9.4.1: Global catalogue switches, full System data lists, sheet, iPhone endless lists
                      't_v941',
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
-                     't_devcheck', 't_faultlog',
+                     't_devcheck', 't_faultlog', 't_archscan',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
                      't_sleepsync'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
