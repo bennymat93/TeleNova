@@ -490,6 +490,12 @@ activeCount guard; DELETE without keepalive on pagehide; real RD (owner live run
   `v10-iptv`, then verify. Merge commit message must start with "V10 IPTV". Worst: Kodi iptv._merge() `xbmc` unbound.
 - Scout review fixes done on `v10-scout-fix` (1a0567eb): to merge + wire (settings, strings, service hook, sync), OFF.
 
+### 08/12 - OWNER REQUIREMENT, "most critical", release gate for V10: input per device
+Remote-only on streamers / TV, touch on touch devices, mouse + keyboard on a computer: each fully adapted, on web, the
+Android / iOS apps and Kodi. Step "V10 INPUT": workflow bn-input-audit (audit + gates `src/qa/v10/gate_remote.mjs`,
+`gate_touch.mjs`, `gate_desktop.mjs`, `gate_native_nav.py`); the fixes start AFTER U3 is committed (same files). V10.0 is
+not released while a gate fails.
+
 ## V10 P3 - Real-Debrid state machine, request budget, 429 pause (2026-12-08) - DONE, flag off; one gate number missed and accepted
 State: flag `rdcore` in linkspec = FALSE (device key / Kodi setting `link_v10_rdcore` true turns it on; needs `match`).
 - linkcore twins: rdStart / rdStep / rdDrive / bucketTake, vectors `rdcore.json`. The file is chosen over ALL files of a
