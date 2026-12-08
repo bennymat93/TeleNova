@@ -592,6 +592,7 @@
     async function next() {
       if (busy || page >= pages || !ctx.current()) return;
       busy = true;
+      const had = document.activeElement === more ? g.lastElementChild : null;
       more.disabled = true;
       try {
         const r = await fetchPage(def, page + 1);
@@ -609,6 +610,8 @@
         busy = false;
         more.disabled = false;
         more.hidden = page >= pages;
+        // a remote standing on "more": the new titles went in above it, the focus goes to the first of them
+        if (had && had.nextElementSibling && (document.activeElement === more || document.activeElement === document.body)) { const c = had.nextElementSibling, f = c.matches('a,button') ? c : c.querySelector('a,button'); if (f) f.focus(); }
         if (page >= pages && io) io.disconnect();
       }
     }

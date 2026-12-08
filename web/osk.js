@@ -264,7 +264,22 @@
     place();
     if (!wanted() || tv()) return;                             // (the target is kept: BN_OSK.open() and the history still work)
     wrapEl().hidden = false;
+    setTimeout(clear, 60); setTimeout(clear, 400);
   });
+  // the bar (with the system keyboard under it) never covers the box being typed in
+  function clear() {
+    if (!target || !bar || wrapEl().hidden || tv() || doc.activeElement !== target) return;
+    const over = () => target.getBoundingClientRect().bottom + 6 - wrapEl().getBoundingClientRect().top;
+    if (over() <= 0) return;
+    doc.documentElement.classList.add('osk_room');
+    for (let p = target.parentElement; p && over() > 0; p = p.parentElement) {
+      if (p === doc.body || p === doc.documentElement) continue;
+      if (p.scrollHeight > p.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop += over();
+    }
+    if (over() > 0) root.scrollBy({top: over(), behavior: 'instant'});
+  }
+  root.addEventListener('resize', () => setTimeout(clear, 60));
+  if (root.visualViewport && root.visualViewport.addEventListener) root.visualViewport.addEventListener('resize', () => setTimeout(clear, 60));
   // V10 INPUT: OK (or a click of a pointer remote) on a text box opens the keyboard on a television. After letters typed
   // on a real keyboard Enter stays Enter. On the window: before the page's and the player's own handlers
   let typed = false;
@@ -288,6 +303,7 @@
       const a = doc.activeElement;
       if (a && (isText(a) || (wrapEl() && wrapEl().contains(a)))) return;
       if (wrapEl()) wrapEl().hidden = true;
+      doc.documentElement.classList.remove('osk_room');
       if (list) list.hidden = true;
       closeKbd(false);
     }, 250);

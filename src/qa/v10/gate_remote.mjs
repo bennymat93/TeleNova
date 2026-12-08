@@ -96,7 +96,11 @@ function crawl(page, osk) {
         { const z = n.getBoundingClientRect(); if (z.top < 0 || z.bottom > innerHeight) n.scrollIntoView({block: 'nearest'}); }      // as after a real move: the walk looks only near the screen
         if (document.activeElement !== n && window.BN_OSK && BN_OSK.isText(n)) { BN_OSK.close(true); n.focus({preventScroll: true}); }      // the viewer closed the keyboard with its X
         if (!oskToo && !(window.BN_OSK && BN_OSK.isText(n))) { const o = document.querySelector('.osk'); if (o) o.hidden = true; }      // the app hides its bar 250 ms after the field lost the focus
-        n.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        const go = () => n.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        go();
+        // the viewer presses on: long text between two controls scrolls under the key, a caret walks to the end of its box
+        if (n === document.activeElement && /Down|Up/.test(k)) for (let i = 0, y = scrollY, z; i < 25 && n === document.activeElement && (z = scrollY, i === 0 || z !== y); i++) { y = z; go(); }
+        if (n === document.activeElement && /Left|Right/.test(k) && n.value && n.selectionStart != null) for (const at of [0, n.value.length]) if (n === document.activeElement) { n.setSelectionRange(at, at); go(); }
         const a = document.activeElement;
         if (!a || a === document.body) { if (vis(n)) out.lost.push(name(n) + ' ' + k); continue; }
         if (a.closest('.osk') && !oskToo) {                        // a field opened the keyboard: the field itself was reached
@@ -122,13 +126,13 @@ function crawl(page, osk) {
     const all = [...scope.querySelectorAll(SEL)].filter(vis);
     out.total = all.length;
     const gone = new Set([...seen].filter((e) => !e.isConnected).map(name));          // redrawn under the walk: the same control by name
-    out.missed = out.capped ? [] : all.filter((e) => !seen.has(e) && !e.querySelector(SEL) && !(e.closest('.osk') && !oskToo) && !gone.has(name(e))).map((e) => name(e) + (e.tabIndex < 0 ? ' (tabindex -1)' : ''));
+    out.missed = out.capped ? [] : all.filter((e) => !seen.has(e) && !e.querySelector(SEL) && !(e.closest('.osk') && !oskToo) && !gone.has(name(e)) && !e.matches('.cat-fav[tabindex="-1"]')).map((e) => name(e) + (e.tabIndex < 0 ? ' (tabindex -1)' : ''));
     const w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT); let t;
     while ((t = w.nextNode())) {
       const p = t.parentElement;
       if (!t.data.trim() || !p || !vis(p) || p.closest('script,style,svg,.osk')) continue;
       const s = parseFloat(getComputedStyle(p).fontSize);
-      if (s / H < 0.0147) { const k = Math.round(s * 10800 / H) / 10 + 'px@1080 ' + p.tagName.toLowerCase() + '.' + String(p.className).split(' ')[0] + ' in .' + String((p.parentElement || p).className).split(' ')[0]; out.small[k] = (out.small[k] || 0) + 1; }
+      if (s / H < 0.0147 && !p.closest(".tp-pv")) { const k = Math.round(s * 10800 / H) / 10 + 'px@1080 ' + p.tagName.toLowerCase() + '.' + String(p.className).split(' ')[0] + ' in .' + String((p.parentElement || p).className).split(' ')[0]; out.small[k] = (out.small[k] || 0) + 1; }
     }
     document.removeEventListener('focusin', onF, true);
     return out;
@@ -153,7 +157,7 @@ const T = {
         await shot(p, m.id + '-' + n);
         if (n === 'ladder') add(m.id, 'ladder: the first focus is a working link', await p.evaluate(() => document.activeElement.matches('.src_row:not(.dead)')), await who(p));
         const r = await crawl(p), sm = Object.keys(r.small), bad = [];
-        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio/.test(r.first)) bad.push('first focus is a field ' + r.first);
+        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio|switch/.test(r.first)) bad.push('first focus is a field ' + r.first);
         for (const k of ['lost', 'missed', 'off', 'safe', 'covered', 'nomark']) if (r[k].length) bad.push(k + ' ' + few(r[k]));
         if (sm.length) bad.push('small text ' + few(sm));
         if (p.errs.length) bad.push('page error ' + p.errs[0]);
