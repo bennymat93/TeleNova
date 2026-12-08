@@ -5,6 +5,7 @@
 #   ./build.sh prepare      copy web/ into build/web, make the icon, write TeleNova.xcodeproj
 #   ./build.sh ipa          unsigned device build -> build/TeleNova-Web-<version>.ipa
 #   ./build.sh sim <udid>   simulator build -> build/sim/TeleNova.app (installed and started by the workflow)
+#   ./build.sh test [udid]  V10: unit tests of the device profile (Tests/DeviceProfileTests.swift) on a simulator
 #
 # The web files are copied from ../web at build time and never edited here.
 # Version: ios-app/VERSION (file name ios/TeleNova-Web-<version>.ipa, release tag ios-<version>-b<build>).
@@ -83,10 +84,19 @@ sim() {
   echo "simulator app: build/sim/TeleNova.app"
 }
 
+unittest() {
+  [ -d TeleNova.xcodeproj ] || prepare
+  local dest="platform=iOS Simulator,name=iPhone 15"
+  [ -n "${1:-}" ] && dest="id=$1"
+  xcodebuild -project TeleNova.xcodeproj -scheme TeleNovaTests -sdk iphonesimulator -destination "$dest"     -derivedDataPath build/ddtest "${NOSIGN[@]}" test > build/xcodebuild-test.log 2>&1     || { show_errors build/xcodebuild-test.log; exit 1; }
+  grep -E "Executed [0-9]+ tests" build/xcodebuild-test.log | tail -1
+}
+
 case "${1:-}" in
   prepare) prepare ;;
   ipa) ipa ;;
   sim) sim "${2:-}" ;;
+  test) unittest "${2:-}" ;;
   version) echo "$TN_VERSION" ;;
-  *) echo "usage: $0 prepare | ipa | sim [udid] | version" >&2; exit 2 ;;
+  *) echo "usage: $0 prepare | ipa | sim [udid] | test [udid] | version" >&2; exit 2 ;;
 esac

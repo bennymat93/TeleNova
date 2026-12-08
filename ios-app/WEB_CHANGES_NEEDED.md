@@ -36,6 +36,13 @@ agent ends with `TeleNovaApp/<version>`.
    Services row shows "built into the app" instead of a URL field, and a backup made in the app does not carry
    the `.invalid` address to a computer (there it would fail the ping and show "needs helper").
 
+8. **Device profile (V10)**: `TeleNovaNative.device` + event `tn-device` exist in the app now (same shape as the
+   Android app, `docs/IOS_APP.md`). The web side can use them as `android/research/web-device.md` section 8 proposes
+   (`web/device.js`, `pickShell` with a profile). iOS-specific: `type` follows the app WINDOW (an iPad in Slide Over
+   says `phone`), `safe` equals `env(safe-area-inset-*)` of the web view, `insets.t` is the status bar strip the app
+   keeps the page out of (do not add it again), `ios.carplay` = sound goes to CarPlay (the page may prefer audio /
+   radio then; video never shows on the car screen).
+
 ## Sign-in findings (2026-11-18, read-only review of `web/`, each point checked against the code)
 
 Full text with file:line evidence: `login-map.json` in the shared notes folder of the sessions. In order of value:

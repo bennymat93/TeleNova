@@ -40,6 +40,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var online = true
     private var playing = false                         // 6.5: a video plays (bridge.js op "play")
     private var pendingLink: String?
+    // V10: the device profile (DeviceProfile.swift) and the full-screen orientation policy
+    private var lastDevice = ""
+    private var deviceQueued = false
+    private var videoW = 0, videoH = 0
+    private var lockLandscape = false
+    private var fullscreenObs: NSKeyValueObservation?
 
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
     private let forceOffline = ProcessInfo.processInfo.arguments.contains("-forceOffline")
@@ -50,7 +56,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     // iPad: the page's wide layout puts its logo in the top corner, under the clock - so no status bar there
     override var prefersHomeIndicatorAutoHidden: Bool { playing }
-    override var prefersStatusBarHidden: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    override var prefersStatusBarHidden: Bool { UIDevice.current.userInterfaceIdiom == .pad || lockLandscape }
+    // V10: an iPhone turns sideways for a landscape video in full screen (profile policy "landscape-on-play");
+    // otherwise the Info.plist set (iPhone: no upside down; iPad: all four, needed for Split View / Stage Manager)
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        if lockLandscape { return .landscape }
+        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
 
     // ------------------------------------------------------------------ view
     override func viewDidLoad() {
@@ -69,8 +81,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // the default is "Mobile/15E148"; the page's checks expect a Safari-like string
         cfg.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1 TeleNovaApp/" + ver
         if let u = Bundle.main.url(forResource: "bridge", withExtension: "js"), let src = try? String(contentsOf: u, encoding: .utf8) {
+            // V10: the profile at document start (window.__tnDevInit, read by bridge.js); later values: pushDevice()
+            let dev = "window.__tnDevInit=" + currentProfile().jsonText() + ";\n"
             cfg.userContentController.addUserScript(
-                WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+                WKUserScript(source: dev + src, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "telenova")
 
@@ -103,6 +117,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
         nc.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+        for n in DeviceSignalsReader.changeNotifications {
+            nc.addObserver(self, selector: #selector(deviceMayHaveChanged), name: n, object: nil)
+        }
+        if #available(iOS 16.0, *) {
+            fullscreenObs = webView.observe(\.fullscreenState, options: []) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.updateOrientationLock() }
+            }
+        }
 
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
@@ -135,6 +157,68 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let frame = CGRect(x: 0, y: barHeight, width: view.bounds.width, height: view.bounds.height - barHeight)
         if webView.frame != frame { webView.frame = frame }
         offlineBar.contentEdgeInsets = UIEdgeInsets(top: top, left: 12, bottom: 0, right: 12)
+        scheduleDevice()                 // rotation, Split View / Stage Manager resize, offline bar, safe area
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        scheduleDevice()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        scheduleDevice()
+    }
+
+    // ------------------------------------------------------------------ V10: device profile to the page
+    // TeleNovaNative.device + window event 'tn-device' (bridge.js), the same additive field as the Android app.
+    private func currentProfile() -> DeviceProfile {
+        let wv: UIView? = webView
+        let appTop = max(0, wv?.frame.minY ?? 0)                        // the strip above the page (status / offline bar)
+        return DeviceProfile(DeviceSignalsReader.read(view: view, webView: wv, appTop: appTop))
+    }
+
+    @objc private func deviceMayHaveChanged() {
+        DispatchQueue.main.async { [weak self] in self?.scheduleDevice() }   // route changes arrive on another thread
+    }
+
+    /// Several layout passes in a row (a rotation) give one update, 150 ms after the last.
+    private func scheduleDevice() {
+        guard isViewLoaded, webView != nil, !deviceQueued else { return }
+        deviceQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.deviceQueued = false
+            self?.pushDevice(force: false)
+        }
+    }
+
+    /// force: a new document (it got the profile of the moment the web view was made at its document start)
+    private func pushDevice(force: Bool) {
+        guard isViewLoaded, let wv = webView else { return }
+        let text = currentProfile().jsonText()
+        if !force && text == lastDevice { return }
+        lastDevice = text
+        wv.evaluateJavaScript("try{window.__tnDev&&window.__tnDev(\(text))}catch(e){}", completionHandler: nil)
+    }
+
+    /// Full-screen orientation (profile policy): an iPhone in element full screen with a landscape (or not yet
+    /// known) video turns sideways; a portrait video, an iPad and a Mac window stay as they are. Released when the
+    /// full screen ends, the video stops or the page changes.
+    private func updateOrientationLock() {
+        var want = false
+        if #available(iOS 16.0, *), let wv = webView, playing {
+            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen
+            want = fs && currentProfile().fullscreenOrientation(videoW: videoW, videoH: videoH) == DeviceProfile.orientLandscape
+        }
+        guard want != lockLandscape else { return }
+        lockLandscape = want
+        setNeedsStatusBarAppearanceUpdate()
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            if want, let scene = view.window?.windowScene {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in /* the system said no: stays */ }
+            }
+        }
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
@@ -212,6 +296,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func cameToForeground() {
         guard isViewLoaded else { return }
+        scheduleDevice()                                 // V10: a keyboard, CarPlay or a screen may have come or gone
         if mode == .local {                              // the listening socket does not survive a suspended app
             LocalServer.shared.start { [weak self] port in
                 guard let self = self, self.mode == .local else { return }
@@ -381,7 +466,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.reload()
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if playing { setPlaying(false) } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if playing { setPlaying(false) }
+        pushDevice(force: true)                          // the new document has the profile of its document start
+    }
 
     // 6.5: while a video plays the screen stays awake, the home indicator hides and pull-to-refresh is off
     private func setPlaying(_ on: Bool) {
@@ -389,6 +477,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         UIApplication.shared.isIdleTimerDisabled = on
         webView.scrollView.refreshControl?.isEnabled = !on && !keyboardUp
         setNeedsUpdateOfHomeIndicatorAutoHidden()
+        if !on { videoW = 0; videoH = 0 }
+        updateOrientationLock()
     }
 
     // ------------------------------------------------------------------ page dialogs and new windows
@@ -507,7 +597,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "clipRead": replyHandler(UIPasteboard.general.string ?? "", nil)
         case "clipWrite": UIPasteboard.general.string = (body["text"] as? String) ?? ""; replyHandler(true, nil)
         case "update": checkAppUpdate { replyHandler($0, nil) }
-        case "play": setPlaying((body["on"] as? Bool) ?? false); replyHandler(true, nil)
+        case "play":
+            videoW = (body["w"] as? NSNumber)?.intValue ?? 0
+            videoH = (body["h"] as? NSNumber)?.intValue ?? 0
+            setPlaying((body["on"] as? Bool) ?? false); replyHandler(true, nil)
+        case "device":                                   // V10: the current profile (also pushed on every change)
+            let text = currentProfile().jsonText()
+            replyHandler((try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? NSNull(), nil)
         case "files": showFiles(); replyHandler(true, nil)
         case "import": importFiles(); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
@@ -618,6 +714,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func scanPair() {
+        // V10: no camera (a Mac without one, the simulator): say so instead of an empty scanner (as on Android)
+        guard DeviceSignalsReader.hasCamera else { note("אין מצלמה במכשיר הזה. אפשר להדביק את הקישור במקום לסרוק אותו."); return }
         let s = QRScannerController()
         s.onCode = { [weak self] code in
             guard let self = self else { return }
@@ -631,7 +729,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     // 7.0.1: the Transfer & Sync tool (web/transfer.js) asks for one QR code; the text goes back as it is, nil = cancelled
     private var qrAnswer: ((String?) -> Void)?
     func scanQr(_ done: @escaping (String?) -> Void) {
-        if qrAnswer != nil { done(nil); return }        // one scanner at a time
+        if qrAnswer != nil || !DeviceSignalsReader.hasCamera { done(nil); return }   // one scanner at a time; no camera = cancelled
         qrAnswer = done
         let s = QRScannerController()
         s.heading = "סריקת קוד"
@@ -669,10 +767,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         func item(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> UIAction {
             UIAction(title: title, image: UIImage(systemName: icon)) { _ in run() }
         }
-        b.menu = UIMenu(title: "BN Stream", children: [
+        // V10: the QR item only where a camera exists
+        var items: [UIMenuElement] = [
             item("קבצי האפליקציה", "folder") { [weak self] in self?.showFiles() },
-            item("ייבוא קבצים לאפליקציה", "square.and.arrow.down") { [weak self] in self?.importFiles() },
-            item("סריקת קוד צימוד (QR)", "qrcode.viewfinder") { [weak self] in self?.scanPair() },
+            item("ייבוא קבצים לאפליקציה", "square.and.arrow.down") { [weak self] in self?.importFiles() }
+        ]
+        if DeviceSignalsReader.hasCamera {
+            items.append(item("סריקת קוד צימוד (QR)", "qrcode.viewfinder") { [weak self] in self?.scanPair() })
+        }
+        b.menu = UIMenu(title: "BN Stream", children: items + [
             item("הדבקת קישור (צימוד / t.me)", "doc.on.clipboard") { [weak self] in self?.pasteLink() },
             item("רענון", "arrow.clockwise") { [weak self] in
                 guard let self = self else { return }
@@ -885,6 +988,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         out.tn = !!self.TN; out.ver = self.WEB_VERSION || ''; out.shell = document.documentElement.dataset.shell || '';
         out.input = document.documentElement.dataset.input || '';
         out.standalone = navigator.standalone === true; out.native = !!window.TeleNovaNative;
+        out.device = (window.TeleNovaNative && window.TeleNovaNative.device) || null;
         out.secure = self.isSecureContext === true; out.swApi = 'serviceWorker' in navigator;
         out.fullscreenApi = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
         out.mse = !!(self.MediaSource || self.ManagedMediaSource); out.hls = !!self.Hls;
