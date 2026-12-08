@@ -1293,6 +1293,11 @@ function liveAi(o) {
 // of a channel: the next one is tried when one fails; when all failed the viewer gets a message with "try again" and
 // "copy the address" (for VLC / Kodi) instead of a black box.
 function openChannel(c) {
+  // IPTV shapes hls.js cannot read (raw MPEG-TS, DASH, an Xtream address, http): the Live TV player has their engines
+  if (!c.key && !c.kodi_only && (/^http:/i.test(c.url || '') || /\.(ts|mpd)([?#]|$)|\/[^/?]+\/[^/?]+\/\d+$/i.test(c.url || ''))) {
+    provider('iptv').then((I) => { if (I && I.openUrl) I.openUrl(c.name, c.url, c.logo); });
+    return undefined;
+  }
   const name = chName(c), favId = c.key ? 'il:' + c.key : c.url;
   const fav = {kind: 'web_channel', id: favId, label: name, extra: httpsOnly(c.logo), img: c.logo || ''};
   if (c.kodi_only || !httpsOnly(c.url)) return kodiOnly(name, X(c.why === 'youtube' ? 'kodi_yt' : 'kodi_idan'), store.isFav('web_channel', favId) ? fav : null);
@@ -2110,7 +2115,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.4.9.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.5.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2919,6 +2924,7 @@ const MODULES = {
   sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source']},     // WP-5
   srt: {pages: [], kinds: []}, subs: {pages: [], kinds: ['subs']},             // WP-6
   compat: {pages: [], kinds: ['service']},                                      // 5.1: MKV / HEVC / AC3 / DTS through vendor/avplayer
+  m3ulib: {pages: [], kinds: []},                                               // playlist / guide reader (window.TNM3u), before its users: NEEDS
   iptv: {pages: ['live'], kinds: ['search']}, epg: {pages: [], kinds: ['service']}, radio: {pages: ['radio'], kinds: ['search']},   // WP-7
   yt: {pages: ['youtube'], kinds: ['search', 'source']}, topics: {pages: ['topics'], kinds: []}, hub: {pages: ['hub', 'search'], kinds: ['search']},   // WP-8
   services: {pages: ['services', 'device'], kinds: []}, library: {pages: ['library'], kinds: []}, backup: {pages: ['backup'], kinds: []},            // WP-9
@@ -2939,7 +2945,7 @@ const MODULES = {
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
-  archscan: {pages: ['archscan'], kinds: []},                                   // 9.4.18: forms of links in the Telegram archive (#/archscan)
+  archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
 };
 const MODULE_OF = {};
@@ -2966,10 +2972,11 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
+const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
-    const p = loadScript(name + '.js');
+    const p = NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }

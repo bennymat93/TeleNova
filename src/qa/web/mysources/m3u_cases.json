@@ -1,0 +1,44 @@
+{
+  "xtream": "http://ex.test:8080/get.php?username=u+1&password=p%261&type=m3u_plus&output=ts",
+  "lists": [
+    {"what": "quoted values with commas, a stream header after |", "text": "#EXTM3U\n#EXTINF:-1 tvg-name=\"A, B\" group-title=\"Kids, Fun\",Real\nhttps://s.test/a.m3u8|User-Agent=X&Referer=https://r/\n",
+     "want": [["Real", "https://s.test/a.m3u8", "Kids, Fun", ""]]},
+    {"what": "no quotes / single quotes / a space before the comma", "text": "#EXTINF:-1 tvg-id=x1 group-title=News,Ch\nhttps://s.test/1\n#EXTINF:-1 tvg-id='x2' group-title='News, A',N\nhttps://s.test/2\n#EXTINF:-1 tvg-id=\"x3\" group-title=\"Kids, Fun\" ,Real\nhttps://s.test/3\n",
+     "want": [["Ch", "https://s.test/1", "News", "x1"], ["N", "https://s.test/2", "News, A", "x2"], ["Real", "https://s.test/3", "Kids, Fun", "x3"]]},
+    {"what": "commas and quotes in the name", "text": "#EXTINF:-1,News, Sport\nhttps://s.test/1\n#EXTINF:-1 tvg-id=\"x\" group-title=\"A, B\",Канал \"Мир\"\nhttps://s.test/2\n#EXTINF:-1,The \"Best\", TV\nhttps://s.test/3\n",
+     "want": [["News, Sport", "https://s.test/1", "", ""], ["Канал \"Мир\"", "https://s.test/2", "A, B", "x"], ["The \"Best\", TV", "https://s.test/3", "", ""]]},
+    {"what": "a comma right after the duration, attributes after it", "text": "#EXTINF:-1,tvg-id=\"q\" group-title=\"G\",Late\nhttps://s.test/1\n", "want": [["Late", "https://s.test/1", "G", "q"]]},
+    {"what": "any letter case", "text": "#extm3u\n#extinf:-1 TVG-ID=\"U\" Group-Title=\"GG\",Low\nhttps://s.test/1\n", "want": [["Low", "https://s.test/1", "GG", "U"]]},
+    {"what": "#EXTGRP, an empty name, no name at all", "text": "#EXTINF:0,S\n#EXTGRP:Sport\nhttps://s.test/1\n#EXTINF:-1 tvg-name=\"Nm\",\nhttps://s.test/2\n#EXTINF:-1,\nhttps://s.test/x/tv3.m3u8?k=1\n",
+     "want": [["S", "https://s.test/1", "Sport", ""], ["Nm", "https://s.test/2", "", ""], ["tv3.m3u8", "https://s.test/x/tv3.m3u8?k=1", "", ""]]},
+    {"what": "relative entries, against the address after redirects", "base": "http://host.test/a/l.m3u", "text": "#EXTM3U\n#EXTINF:-1,R\nstreams/1.m3u8\n#EXTINF:-1,T\n/abs/2.ts\n",
+     "want": [["R", "http://host.test/a/streams/1.m3u8", "", ""], ["T", "http://host.test/abs/2.ts", "", ""]]},
+    {"what": "plain address lines", "text": "https://s.test/one.m3u8\nhttps://s.test/two\n", "want": [["one.m3u8", "https://s.test/one.m3u8", "", ""], ["two", "https://s.test/two", "", ""]]},
+    {"what": "CR only line ends, a BOM, no header", "text": "﻿#EXTINF:-1,A\rhttps://s.test/1\r#EXTINF:-1,B\rhttps://s.test/2\r", "want": [["A", "https://s.test/1", "", ""], ["B", "https://s.test/2", "", ""]]},
+    {"what": "U+2028 is part of a name", "text": "#EXTINF:-1,A B\nhttps://s.test/1\n", "want": [["A B", "https://s.test/1", "", ""]]},
+    {"what": "a browser user-agent as a value", "text": "#EXTINF:-1 tvg-id=\"k\" http-user-agent=\"Mozilla/5.0 (X; Y) AppleWebKit (KHTML, like Gecko)\" group-title=\"General\",Kan 11 (1080p)\nhttps://s.test/1\n", "want": [["Kan 11 (1080p)", "https://s.test/1", "General", "k"]]},
+    {"what": "a web page is no list", "text": "<html>\nhttps://s.test/x\n</html>", "want": []},
+    {"what": "the guides of the first line", "base": "https://h.test/d/l.m3u", "text": "#EXTM3U url-tvg=\"https://g.test/a.xml,b.xml.gz\" x-tvg-url='https://g.test/c.xml' tvg-shift=2\n#EXTINF:-1 tvg-id=\"z\",Z\nhttps://s.test/1\n",
+     "want": [["Z", "https://s.test/1", "", "z"]], "guides": ["https://g.test/a.xml", "https://h.test/d/b.xml.gz", "https://g.test/c.xml"], "attrs": {"tvg-shift": "2"}}
+  ],
+  "bytes": [
+    {"what": "windows-1255", "enc": "windows-1255", "text": "#EXTM3U\n#EXTINF:-1,ערוץ 12 חדשות\nhttps://s.test/1\n"},
+    {"what": "windows-1251", "enc": "windows-1251", "text": "#EXTM3U\n#EXTINF:-1,Первый канал\nhttps://s.test/1\n#EXTINF:-1,Россия 1\nhttps://s.test/2\n"},
+    {"what": "windows-1252", "enc": "windows-1252", "text": "#EXTM3U\n#EXTINF:-1,Télé Québec\nhttps://s.test/1\n"},
+    {"what": "utf-16 with a BOM", "enc": "utf-16le-bom", "text": "#EXTM3U\n#EXTINF:-1,ערוץ Первый\nhttps://s.test/1\n"},
+    {"what": "utf-16 without a BOM", "enc": "utf-16le", "text": "#EXTM3U\n#EXTINF:-1,Plain 12\nhttps://s.test/1\n"},
+    {"what": "utf-8", "enc": "utf-8", "text": "#EXTM3U\n#EXTINF:-1,ערוץ Первый é\nhttps://s.test/1\n"}
+  ],
+  "hints": [
+    ["https://h.test/tv/channel11.m3u8", true], ["https://h.test/playlist.m3u8", true], ["https://h.test/epg/list.php", true], ["https://h.test/live", true],
+    ["https://h.test/list.m3u", false], ["https://h.test/a.mp3", false], ["https://h.test/guide.xml.gz", false]
+  ],
+  "bare": [
+    ["host.test:8080/get.php?username=U&password=P", "xtream", "http://host.test:8080"],
+    ["192.168.1.5:8080/list.m3u", "m3u", "http://192.168.1.5:8080/list.m3u"],
+    ["lists.example.test/my.m3u", "m3u", "https://lists.example.test/my.m3u"],
+    ["rtmp://h.test/x", "m3u", "rtmp://h.test/x"],
+    ["udp://@239.0.0.1:1234", "m3u", "udp://@239.0.0.1:1234"],
+    ["#EXTINF:-1,N\nhttps://s.test/a.m3u8", "m3u", ""]
+  ]
+}

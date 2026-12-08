@@ -1,5 +1,5 @@
 'use strict';
-// 9.4.18 Archive scan (#/archscan, from the Telegram page): in which FORMS do videos and links appear in the archived
+// 9.5.1 Archive scan (#/archscan, from the Telegram page): in which FORMS do videos and links appear in the archived
 // channels, groups and bots of this account, and which of them can the app use today.
 //   - read only: the dialog list of folder 1 and messages.getHistory. Nothing is pressed, sent, joined, opened or marked
 //     as read, and no link is followed.

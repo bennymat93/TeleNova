@@ -109,7 +109,7 @@ def main():
         pg.keyboard.press('Enter')
         pg.wait_for_function("JSON.parse(localStorage.getItem('bn_archscan') || '{}').st === 'done'", timeout=90000)
         pg.wait_for_timeout(200)
-        print('focus after the scan:', pg.evaluate("document.activeElement.textContent.slice(0, 40)"))
+        print('focus after the scan:', ascii(pg.evaluate("document.activeElement.textContent.slice(0, 40)")))
         pg.locator('.asc-acts button:visible').first.focus()
         pg.keyboard.press('Enter')
         pg.wait_for_selector('.asc-rep')

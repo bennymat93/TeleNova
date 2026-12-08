@@ -1,5 +1,5 @@
 'use strict';
-// node src/qa/web/t_archscan.js [-v] - 9.4.18 web/archscan.js with the fake account (fixtures/archscan_fake.js):
+// node src/qa/web/t_archscan.js [-v] - 9.5.1 web/archscan.js with the fake account (fixtures/archscan_fake.js):
 // every form, its support against the real tgsearch.js, sampling, flood wait, pause / resume / cancel, no leak.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const WEB = path.join(__dirname, '..', '..', '..', 'web');
@@ -66,7 +66,7 @@ function rig(o) {
 (async () => {
   const a = rig({floodAt: [7, 40], floodSec: 33}), ja = A.makeJob(a.env);
   await ja.run();
-  const s = ja.st, rep = A.report(s, '9.4.18');
+  const s = ja.st, rep = A.report(s, '9.5.1');
   eq([s.st, s.done.length, s.total, s.unread, s.src], ['done', 100, 100, 1, {channel: 49, group: 25, bot: 25}], 'all sources read, one private');
   eq(a.acc.log.dialogs, [{archived: true, limit: 3000}], 'only the archive list is asked');
   eq(a.acc.log.other, [], 'nothing but GetHistory is sent');
@@ -85,7 +85,7 @@ function rig(o) {
   // a state with many long shapes still gives at most 12,000 characters
   const fat = A.fresh();
   A.FORMS.forEach((k) => { fat.forms[k] = {n: 99999, ok: 0, src: 999, sk: Array.from({length: 12}, (x, i) => ['text: ' + 'w+ '.repeat(70) + i, 9999, 99])}; });
-  const fr = A.report(fat, '9.4.18').length;
+  const fr = A.report(fat, '9.5.1').length;
   ok(fr <= 12000 && fr > 11000, 'the cap of the report (' + fr + ')');
 
   // the page is closed in the middle: a new job from what was saved ends with the same counts
