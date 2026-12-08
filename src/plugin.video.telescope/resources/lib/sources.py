@@ -300,6 +300,7 @@ class Finder(object):
         self._chiko = (0, {'tg': [], 'telemedia': []})
         self._bridge_ok = (0, False)
         self._bots_io = threading.Lock()
+        self._cov = {'now': None, 'lock': threading.Lock()}      # the running tgcover.Cover (shared with the clones)
 
     # ------------------------------------------------------------------ backends
     def bridge_ok(self):
@@ -452,9 +453,13 @@ class Finder(object):
                 return []
         bots = [d for d in self.tg.run(self.tg.dialogs(0), 90)
                 if d.get('kind') == 'bot' and not tgbots.is_system_bot(d.get('username'))]
-        good = set(self.tg.run(self.tg.bots_with_videos([b['id'] for b in bots]), 120)) if bots else set()
+        scan = {}
+        good = set(self.tg.run(tgbots.with_videos(self.tg, [b['id'] for b in bots], state=scan), 120 + 2 * len(bots))) if bots else set()
+        if scan.get('cut'):                      # Telegram asked to wait: what was known stays, and again in an hour
+            good.update(b['id'] for b in self.cache.get('bots:last') or [])
         res = [{'id': b['id'], 'username': b.get('username'), 'title': b['title']} for b in bots if b['id'] in good]
-        self.cache.set('bots:auto', res, 86400)
+        self.cache.set('bots:auto', res, 3600 if scan.get('cut') else 86400)
+        self.cache.set('bots:last', res, 30 * 86400)
         self.log('bots: %d bot chats, %d of them hold videos' % (len(bots), len(res)))
         return res
 
@@ -941,6 +946,133 @@ class Finder(object):
                 out.append(q)
         return out[:max(int(self.s.get('max_queries', 6)), 8 if t['kind'] != 'movie' else 0)]
 
+    # ------------------------------------------------------------------ every source is asked (tgcover.py)
+    def cover_status(self):
+        c = self._cov.get('now')
+        return c.status() if c is not None else None
+
+    def _cover(self, key, names, full, fits, target, result, job, raw=(), bots=(), written=(), ask=None, fresh=False,
+               ttl=1800):
+        """Starts (or goes on with) the background sweep over every source of the account for this search. What it
+        finds is tested and added to the kept list `key`. fits(c) -> True and c['score'] set. Never raises."""
+        try:
+            if not self.s.get('cover_search', True) or not hasattr(self.tg, 'search_in') or not getattr(self.tg, 'me', None):
+                return
+            from . import tgcover
+            hits = {}
+            for c in list(raw) or result or []:
+                if (c.get('backend') or 'tg') == 'tg' and c.get('chat_id'):
+                    hits[c['chat_id']] = hits.get(c['chat_id'], 0) + 1
+            rows = list(result or [])
+
+            def add(cands):
+                new = self._cover_rows(cands, rows, fits, target)
+                if new:
+                    from . import recommend
+                    rows.extend(new)
+                    self.cache.set(key, recommend.rank(list(rows), getattr(self, '_link_rate', 0),
+                                                       ((target or {}).get('runtime') or 0) * 60), ttl)
+                return len(new)
+            with self._cov['lock']:
+                old = self._cov['now']
+                if old is not None:
+                    if old.key == key and not fresh and old.state in ('run', 'wait') and not old.stop:
+                        job.stats = dict(job.stats or {}, cover=old.status())
+                        return
+                    old.stop = old.stop or 'newer_search'
+                c = tgcover.Cover(self.tg, self.cache, key, names, full=full, hits=hits, good=self.library_chats(60),
+                                  pins=self._pinned(), bots=bots, written=written, add=add, ask_bot=ask,
+                                  gap=self.s.get('cover_gap'), shared=self._cov, fresh=fresh, log=self.log)
+                self._cov['now'] = c
+            if old is not None and old.key == key:
+                c.total, c.asked, c.skip = old.total, set(old.asked), dict(old.skip)      # shown until the list is read
+                if fresh or time.time() - old.at >= tgcover.KEEP:
+                    c.total, c.asked, c.skip = 0, set(), {}
+                else:
+                    c.at = old.at
+            job.stats = dict(job.stats or {}, cover=c.status())
+            c.start()
+        except Exception as exc:
+            self.log('coverage: %r' % exc)
+
+    def _cover_rows(self, cands, have, fits, target):
+        """files of the sweep -> new public rows: matched, filtered and link-tested like the rows of the search"""
+        from . import hints
+        known = set((r.get('chat_id'), r.get('msg_id')) for r in have)
+        same = set((r.get('file'), r.get('size')) for r in have)
+        out = []
+        for c in cands:
+            if (c['chat_id'], c['msg_id']) in known or (c['file'], c['size']) in same:
+                continue
+            known.add((c['chat_id'], c['msg_id']))
+            c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
+            c['ext'] = c['parsed']['ext']
+            if fits(c) and not (target and self.s.get('only_good', True) and quality_reasons(c, target, False)):
+                out.append(c)
+        if not out:
+            return []
+        out = hints.merge_same_files(sorted(out, key=lambda c: -c['score']))[0]
+        out = self.device_fit(self.playable(out, ((target or {}).get('runtime') or 0) * 60)[0])[0]
+        out = sorted(out, key=lambda c: -c['score'])[:12]
+        if self.s.get('probe', True):
+            out = self.probe(out, Job(), target)
+        return [self._public(c) for c in out]
+
+    def _lang_score(self, c):
+        pref = self.s.get('lang_pref', 'any')
+        langs = set(c['parsed']['langs'])
+        ai = c.get('ai') or {}
+        if ai.get('audio') == 'he':
+            langs.add('he_dub')
+        if ai.get('subs') == 'he':
+            langs.add('he_sub')
+        if ai.get('audio') == 'ru':
+            langs.add('ru_audio')
+        c['langs'] = sorted(langs)
+        c['score'] += matcher.language_bonus(langs, pref)
+        c['audio_bonus'] = parser.audio_bonus(parser.audio_of(c)[0])      # English / Hebrew / Russian sound first
+        c['score'] += c['audio_bonus']
+        if self.s.get('hide_cam', True) and c['parsed'].get('source') == 'cam':
+            c['score'] = -1
+
+    def _cover_find(self, t, key, job, result, raw=(), fresh=False, bots=None):
+        """the sweep of a title search"""
+        strict, min_q = self.s.get('strict', True), int(self.s.get('min_quality', 0))
+        chiko = self.chiko_chats(background=True) if self.s.get('chiko', True) else {}
+
+        def fits(c):
+            verdict, c['score'], c['why'] = matcher.evaluate(c, t, strict=strict)
+            c['verdict'] = verdict
+            if verdict != 'accept' and not (c.get('trusted_id') and not self._conflicts(c['parsed'], t, c)):
+                return False
+            c['chiko'] = self.is_chiko(c, chiko)
+            if c['chiko']:
+                c['score'] += float(self.s.get('chiko_boost', 15))
+            self._lang_score(c)
+            q = c['parsed']['quality'] or 0
+            return c['score'] >= 0 and not (min_q and q and q < min_q)
+        if t['kind'] == 'movie':
+            full = (lambda q: '%s %s' % (q, t['year'])) if t.get('year') else None
+        else:
+            def full(q):
+                return '%s S%02dE%02d' % (q, int(t['season']), int(t['episode']))
+        bots = self.content_bots(limit=10 ** 6, target=t) if bots is None else bots
+        top = int(self.s.get('bot_max', 3))
+        queries = self.plan_queries(t)
+
+        def ask(b):
+            j = Job()
+            wait = float(self.s.get('bot_timeout', 14)) + 20
+            try:
+                self._ask_bot(b, self.bot_queries(t, queries), self._button_rank(t), j).result(wait)
+            except Exception as exc:
+                self.log('bot %s: %r' % (b['title'], exc))
+            self._bots_report(j)
+            return j.bots[0][1] if j.bots else {}
+        self._cover(key, [matcher.clean_query(a) for a in t['aliases']], full, fits, t, result, job, raw=raw,
+                    bots=[b for b in bots[top:] if b['why'] != 'auto'], written=[b['key'] for b in bots[:top]],
+                    ask=ask, fresh=fresh)
+
     # ------------------------------------------------------------------ main
     def find(self, req, job):
         if req.get('opts'):                      # per-request overrides (embedded / fast searches)
@@ -987,6 +1119,9 @@ class Finder(object):
                 hid = self.cache.get(used + ':hidden')
                 if isinstance(hid, dict):
                     job.stats = dict(job.stats or {}, **hid)
+                tgt = self.cache.get(used + ':target')
+                if tgt and logged_in:            # goes on where the sweep stopped; sources joined since are asked
+                    self._cover_find(tgt, used, job, hit)
                 job.update(100, 'cached')
                 return hit
         job.update(3, 'metadata')
@@ -1000,7 +1135,9 @@ class Finder(object):
         tg_chats += [c['id'] for c in chiko['tg'] if c['id'] not in tg_chats]
         tm_chats = [c['id'] for c in chiko['telemedia']]
         # 3.3.3: the chats of the content bots are searched by name as well - what a bot sent last week is there
-        bots = self.content_bots(target=t) if logged_in else []
+        # (the switched-on bots above bot_max are asked by the background sweep, one by one)
+        all_bots = self.content_bots(limit=10 ** 6, target=t) if logged_in else []
+        bots = all_bots[:int(self.s.get('bot_max', 3))]
         tg_chats += [b['ref'] for b in bots if b['ref'] not in tg_chats]
 
         job.update(15, 'telegram_search')
@@ -1177,22 +1314,8 @@ class Finder(object):
             accepted = sorted([c for c in maybe if c['score'] >= 30], key=lambda c: -c['score'])[:15]
 
         # ---- language preference
-        pref = self.s.get('lang_pref', 'any')
         for c in accepted:
-            langs = set(c['parsed']['langs'])
-            ai = c.get('ai') or {}
-            if ai.get('audio') == 'he':
-                langs.add('he_dub')
-            if ai.get('subs') == 'he':
-                langs.add('he_sub')
-            if ai.get('audio') == 'ru':
-                langs.add('ru_audio')
-            c['langs'] = sorted(langs)
-            c['score'] += matcher.language_bonus(langs, pref)
-            c['audio_bonus'] = parser.audio_bonus(parser.audio_of(c)[0])      # English / Hebrew / Russian sound first
-            c['score'] += c['audio_bonus']
-            if self.s.get('hide_cam', True) and c['parsed'].get('source') == 'cam':
-                c['score'] = -1
+            self._lang_score(c)
         accepted = [c for c in accepted if c['score'] >= 0]
         min_q = int(self.s.get('min_quality', 0))
         if min_q:
@@ -1246,6 +1369,12 @@ class Finder(object):
             self.cache.set(store_key, result, 1800)
             st = job.stats or {}
             self.cache.set(store_key + ':hidden', {'hidden': st.get('hidden') or {}, 'hidden_n': st.get('hidden_n') or 0}, 1800)
+        if logged_in and not job.cancel:
+            try:
+                self.cache.set(store_key + ':target', t, 3600)
+            except Exception as exc:
+                self.log('coverage: %r' % exc)
+            self._cover_find(t, store_key, job, result, raw=raw, fresh=bool(req.get('refresh')), bots=all_bots)
         job.update(100, 'done')
         return result
 
@@ -1462,9 +1591,42 @@ class Finder(object):
         if not q:
             return []
         key = 'free:%s' % q.lower()
+        s_, e_, _ = find_se(q)
+        name = (title_part(q) or q) if e_ is not None else q
+        want = [name]
+
+        def relevance(c):
+            p = c['parsed']
+            sc, _ = matcher.best_title_score(p.get('titles') or [], want)
+            if matcher.contains_alias((c.get('file') or '') + ' ' + (c.get('caption') or ''), want):
+                sc = max(sc, 0.85)
+            return sc
+
+        def usable(c):
+            """a video of the wanted episode; c['score'] set"""
+            p = c['parsed']
+            if p.get('is_archive') or not matcher.is_video_file(c) or (c.get('size') or 0) < 5 * 1024 * 1024:
+                return False
+            if e_ is not None and p.get('episode') is not None and int(p['episode']) != int(e_):
+                return False
+            if s_ is not None and p.get('season') is not None and int(p['season']) != int(s_):
+                return False
+            rel = relevance(c)
+            c['why'] = ['title %.2f' % rel]
+            c['score'] = rel * 50.0 + {2160: 12, 1080: 10, 720: 6, 480: 2}.get(p.get('quality') or 0, 3)
+            if p.get('is_trailer'):
+                c['score'] -= 20
+            c['langs'] = p.get('langs')
+            c['loose'] = rel < 0.6
+            return True
+
+        def cover(rows, raw=(), bots=()):
+            self._cover(key, [name], (lambda _q: q) if name != q else None, lambda c: usable(c) and not c['loose'],
+                        None, rows, job, raw=raw, written=[b['key'] for b in bots], fresh=bool(req.get('refresh')), ttl=900)
         if not req.get('refresh'):
             hit = self.cache.get(key)
             if hit is not None:                 # 6.7.1: an empty list is a (short-lived) answer too
+                cover(hit)
                 job.update(100, 'cached')
                 return hit
         job.update(10, 'telegram_search')
@@ -1483,16 +1645,6 @@ class Finder(object):
             futs.append(self._pool.submit(self.rd.cloud))
         if not futs:
             raise RuntimeError('no_backend')
-        s_, e_, _ = find_se(q)
-        name = (title_part(q) or q) if e_ is not None else q
-        want = [name]
-
-        def relevance(c):
-            p = c['parsed']
-            sc, _ = matcher.best_title_score(p.get('titles') or [], want)
-            if matcher.contains_alias((c.get('file') or '') + ' ' + (c.get('caption') or ''), want):
-                sc = max(sc, 0.85)
-            return sc
 
         def is_good(c):
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
@@ -1530,21 +1682,8 @@ class Finder(object):
             if 'parsed' not in c:
                 c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
                 c['ext'] = c['parsed']['ext']
-            p = c['parsed']
-            if p.get('is_archive') or not matcher.is_video_file(c) or (c.get('size') or 0) < 5 * 1024 * 1024:
-                continue
-            if e_ is not None and p.get('episode') is not None and int(p['episode']) != int(e_):
-                continue
-            if s_ is not None and p.get('season') is not None and int(p['season']) != int(s_):
-                continue
-            rel = relevance(c)
-            c['why'] = ['title %.2f' % rel]
-            c['score'] = rel * 50.0 + {2160: 12, 1080: 10, 720: 6, 480: 2}.get(p.get('quality') or 0, 3)
-            if p.get('is_trailer'):
-                c['score'] -= 20
-            c['langs'] = p.get('langs')
-            c['loose'] = rel < 0.6
-            rows.append(c)
+            if usable(c):
+                rows.append(c)
         rows.sort(key=lambda c: -c['score'])
         rows, unfit = self.device_fit(rows)                          # 4.3
         rows.sort(key=lambda c: -c['score'])
@@ -1575,6 +1714,8 @@ class Finder(object):
             # list after the job, and that refreshed call must find this empty answer instead of searching again
             # (which listed the rows early again and refreshed again, forever)
             self.cache.set(key, [], 300)
+        if logged_in and not job.cancel:
+            cover(result, raw, bots)
         job.update(100, 'done')
         return result
 

@@ -1002,12 +1002,12 @@ class RealDebrid(object):
         return bool(linkcore.flag('preresolve', None if ov in ('', None) else ov)) and self._core_on() and self._j_on() \
             and bool(self.s.get('rd_precheck', True))
 
-    def prepare(self, cand, want=None):
+    def prepare(self, cand, want=None, race=False):
         """resolve a row before it is pressed (the engine calls it with the first row of a finished list). A torrent is
         added, and one file of it chosen, only for a row the index calls cached; any other row is answered from the
         account alone (choosing a file of an uncached torrent starts a download). -> True when it is ready"""
         h, rkey = hash_of(cand or {}), self._resolved_key(cand or {}, want)
-        if not (h and rkey and self.token and self._prep_on()):
+        if not (h and rkey and self.token and ((self._core_on() and self._j_on()) if race else self._prep_on())):
             return False
         if self._resolved_get(rkey):
             return True
@@ -1045,6 +1045,13 @@ class RealDebrid(object):
                 return max(mine)[1]
         own = getattr(self, '_owned', None)
         return getattr(self, '_owned_ids', {}).get(h, '') if own and own[0] > t else ''
+
+    def second(self, cand, want=None):
+        """V10 P6 (flag `race`): the next link of a press whose link gives no byte; prepare()'s rules, not its flag.
+        -> {'ready': bool, 'mine': this call resolved it}"""
+        had = bool(self._resolved_get(self._resolved_key(cand or {}, want)))
+        ok = had or self.prepare(cand, want, race=True)
+        return {'ready': bool(ok), 'mine': bool(ok and not had)}
 
     def _resolve_core(self, cand, want, magnet, ahead=None, key='', no_add=False):
         ref = cand.get('rd') or {}

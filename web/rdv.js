@@ -691,6 +691,7 @@
   }
   // V10 P5: the linkspec flag `preresolve` (device key link_v10_preresolve). Needs rdcore (the request budget) and the
   // journal; the viewer's switch rd_ready (rd.js settings) off = nothing is added to the account before a press
+  const coreJ = () => { try { const L = G.TNLink; return !!(L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) && L.flag('journal', TN.get('link_v10_journal', null))); } catch (e) { return false; } };
   const prepOn = () => { try { const L = G.TNLink; return !!(L && L.rdDrive && L.flag('match', TN.get('link_v10_match', null)) && L.flag('rdcore', TN.get('link_v10_rdcore', null)) && L.flag('journal', TN.get('link_v10_journal', null)) &&
     L.flag('preresolve', TN.get('link_v10_preresolve', null)) && TN.get('rd_ready', true) !== false); } catch (e) { return false; } };
   async function hasRd() { const rd = await TN.provider('rd'); return !!(rd && rd.hasToken && rd.hasToken()); }
@@ -704,6 +705,16 @@
     ready(row, want) { return eng && prepOn() ? eng.ready(row, want) : null; },
     preparing(row) { return !!eng && eng.preparing(row); },
     adopt(row) { return !!eng && eng.adopt(row); },
+    // V10 P6 (flag `race`): the second link of a press, under prepare()'s rules (only a row the add-on calls cached is
+    // added). Needs rdcore + match + journal, not `preresolve`. -> {url, mine: this call resolved it} | null
+    async second(row, o) {
+      if (!(await hasRd())) return null;
+      const e = await engine();
+      await linkLoad();
+      if (!e || !coreJ()) return null;
+      const had = !!e.ready(row, o && o.want) || e.preparing(row), k = await e.prepare(row, o).catch(() => null);
+      return k ? {url: k.url, mime: k.mime, mine: !had} : null;
+    },
     used(row) { if (eng) eng.used(row); },
     unready(row) { return eng ? eng.unready(row) : Promise.resolve(); },
     keep(row, want, f) { if (eng && prepOn()) eng.keep(row, want, f); },

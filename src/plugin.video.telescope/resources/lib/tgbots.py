@@ -462,11 +462,12 @@ async def inline(tg, bot, query, limit=20, timeout=6.0):
     return out
 
 
-async def with_videos(tg, ids, limit=30):
-    """Which of these bot chats already hold a video? (= bots that have sent the user films before)"""
+async def with_videos(tg, ids, limit=None, state=None):
+    """Which of these bot chats already hold a video? (= bots that have sent the user films before). Every bot is looked
+    at (it was the first 30 only); a flood wait ends the scan, state['cut'] then says that it is not complete."""
     from telethon.tl import types
     good = []
-    for cid in list(ids)[:limit]:
+    for cid in list(ids)[:limit or None]:
         try:
             msgs = await tg.client.get_messages(cid, limit=1, filter=types.InputMessagesFilterVideo())
             if not msgs:
@@ -476,5 +477,9 @@ async def with_videos(tg, ids, limit=30):
                 good.append(cid)
         except Exception as exc:
             tg.log('bot scan %s failed: %r' % (cid, exc))
+            if getattr(exc, 'seconds', None):
+                if state is not None:
+                    state['cut'] = True
+                break
         await asyncio.sleep(0.15)
     return good
