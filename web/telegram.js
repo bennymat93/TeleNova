@@ -288,6 +288,7 @@
       box.append(btn[k]);
     }
     box.append(TN.button('btn ghost', '📥 ' + t('tgm_arc_head'), () => TN.go(L({v: 'archive'}))));
+    if (TN.settings.get('archscan', true) !== false) box.append(TN.button('btn ghost', '🔎 ' + ({he: 'סריקת הארכיון', ru: 'Проверка архива'}[TN.lang()] || 'Archive scan'), () => TN.go('#/archscan')));
     TN.view().append(h, box);
     ready().then(srcAll).then((by) => { for (const k of SRC_KINDS) btn[k].textContent = KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length; })
       .catch(() => { h.remove(); box.remove(); });           // not logged in: the screen stays as it was
