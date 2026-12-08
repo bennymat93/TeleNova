@@ -1320,7 +1320,13 @@ if __name__ == '__main__':
     finally:
         # Kodi crashes (access violation in python3.8.dll) when a plugin script ends while its worker threads
         # (TMDb details, parallel source search) still run: let them finish first - the listing is already shown
+        # V10: one limit for all of them together; Kodi gives a script 5 s once it is closing
         import threading
+        import time
+        from resources.lib.common import monitor as _mon
+        end = time.time() + 45
         for th in threading.enumerate():
-            if th is not threading.current_thread() and th.is_alive():
-                th.join(30)
+            while th is not threading.current_thread() and th.is_alive() and time.time() < end:
+                th.join(0.25)
+                if _mon().abortRequested():
+                    end = min(end, time.time() + 4)

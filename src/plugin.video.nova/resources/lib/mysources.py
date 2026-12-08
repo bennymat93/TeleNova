@@ -479,7 +479,7 @@ def _check_items(items, probe, total=None, budget_s=None, conc=None, clock=None,
                     on_step(done[0], len(picks))
                 except Exception:
                     pass
-    threads = [threading.Thread(target=worker) for _ in range(min(conc or LIM['conc'], len(picks)))]
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(min(conc or LIM['conc'], len(picks)))]
     for th in threads:
         th.start()
     for th in threads:

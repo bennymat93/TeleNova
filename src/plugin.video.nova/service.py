@@ -1295,7 +1295,7 @@ class Player(xbmc.Player):
                     pass
         if episode and tmdb and season and ep_no:
             import threading
-            threading.Thread(target=_cdb).start()
+            threading.Thread(target=_cdb, daemon=True).start()
         names = {'he': {'intro': 'דלג על הפתיח', 'recap': 'דלג על הסיכום', 'credits': 'דלג לסוף', 'next': 'לפרק הבא'},
                  'en': {'intro': 'Skip intro', 'recap': 'Skip recap', 'credits': 'Skip credits', 'next': 'Next episode'},
                  'ru': {'intro': 'Пропустить заставку', 'recap': 'Пропустить пересказ', 'credits': 'Пропустить титры',
@@ -2049,7 +2049,7 @@ def main():
             n = depov.patch_skin(xbmcvfs.translatePath('special://home/addons/skin.fentastic/xml'))
             n += depov.patch_skin33(xbmcvfs.translatePath('special://home/addons/skin.fentastic/xml'))
             f = depov.clean_favourites(xbmcvfs.translatePath('special://profile/favourites.xml'))
-            for aid in depov.REMOVED:
+            for aid in depov.REMOVED if depov.old_build(xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():
                 if xbmc.getCondVisibility('System.HasAddon(%s)' % aid):
                     xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Addons.SetAddonEnabled',
                                                     'params': {'addonid': aid, 'enabled': False}}))
@@ -2105,14 +2105,15 @@ def main():
         try:
             for k in ('ticker', 'status_on_start', 'ai_prepare'):
                 ADDON.setSetting(k, 'false')
-            for aid in depov.REMOVED_LITE:
+            for aid in depov.REMOVED_LITE if depov.old_build(xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():
                 if xbmc.getCondVisibility('System.HasAddon(%s)' % aid):
                     xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Addons.SetAddonEnabled',
                                                     'params': {'addonid': aid, 'enabled': False}}))
             ram = profiles.ram_mb()
             for sid, val in (('filecache.memorysize', profiles.cache_mb(ram, profiles.current() or 'tv')),
                              ('lookandfeel.enablerssfeeds', False), ('epg.epgupdate', 720),
-                             ('epg.preventupdateswhileplayingtv', True)):
+                             ('epg.preventupdateswhileplayingtv', True)) if os.path.exists(
+                    xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():      # V10: not in somebody's own Kodi
                 xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.SetSettingValue',
                                                 'params': {'setting': sid, 'value': val}}))
             ADDON.setSetting('lite_done', '3.2')
