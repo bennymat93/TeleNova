@@ -292,18 +292,19 @@
     const kind = ['channel', 'group', 'bot'].includes(p.k) ? p.k : '';
     TN.chips([['', t('tgm_k_all')], ['channel', t('tgm_k_channel')], ['group', t('tgm_k_group')], ['bot', t('tgm_k_bot')]], kind,
       (k) => TN.go(L(Object.assign({v: 'chats'}, k ? {k} : {}))));
-    const n = Math.min(500, parseInt(p.n, 10) || 100);
+    const n = Math.min(3000, parseInt(p.n, 10) || 100);
     const sk = TN.skeleton(12, 'wide');
     let ds;
-    try { ds = await R.c.getDialogs({limit: n}); } catch (e) { if (ctx.current()) { sk.remove(); note('msg', t('tgm_err', errText(e))); } return; }
+    try { ds = await R.S.allDialogs(R.c); /* main list + archive, whole: the kind filter and the paging happen here */ } catch (e) { if (ctx.current()) { sk.remove(); note('msg', t('tgm_err', errText(e))); } return; }
     if (!ctx.current()) return;
     sk.remove();
     const list = (ds || []).filter((d) => d.entity && !(d.entity.className === 'User' && d.entity.self) && !d.entity.deleted &&
       (d.isChannel || d.isGroup || d.entity.bot || d.entity.title !== undefined));
     R.S.rememberEntities(list.map((d) => d.entity));
-    const shown = list.filter((d) => !kind || kindOf(d.entity) === kind);
-    shown.sort((a, b) => (isPinned(R.S.entityId(b.entity)) - isPinned(R.S.entityId(a.entity))));
-    const g = grid(t('tgm_chats'), shown.length);
+    const every = list.filter((d) => !kind || kindOf(d.entity) === kind);
+    every.sort((a, b) => (isPinned(R.S.entityId(b.entity)) - isPinned(R.S.entityId(a.entity))));
+    const shown = every.slice(0, n);
+    const g = grid(t('tgm_chats'), every.length);
     for (const d of shown) {
       const id = R.S.entityId(d.entity), k = kindOf(d.entity);
       const sub = [KIND_ICON[k], isPinned(id) ? '📌' : '', d.unreadCount ? String(d.unreadCount) : ''].filter(Boolean).join(' ');
@@ -311,7 +312,7 @@
     }
     if (!shown.length) TN.empty(g, t('tgm_none'));
     const acts = el('div', 'tgm-acts');
-    if ((ds || []).length >= n && n < 500) acts.append(TN.button('btn ghost', t('tgm_more'), () => TN.go(L(Object.assign({v: 'chats', n: n + 100}, kind ? {k: kind} : {})))));
+    if (every.length > n) acts.append(TN.button('btn ghost', t('tgm_more'), () => TN.go(L(Object.assign({v: 'chats', n: n + 100}, kind ? {k: kind} : {})))));
     acts.append(TN.button('btn ghost', t('tgm_join'), () => TN.go(L({v: 'join'}))));
     TN.view().append(acts);
   }
@@ -554,7 +555,7 @@
         // account's channels - the ones several of them point to come first
         let bases;
         if (p.similar === 'mine') {
-          const ds = await c.getDialogs({limit: 200});
+          const ds = await R.S.allDialogs(c);
           bases = (ds || []).map((d) => d.entity).filter((e) => e && e.className === 'Channel' && e.broadcast).slice(0, 8);
           R.S.rememberEntities(bases);
         } else bases = [await R.S.resolve(p.similar)];
@@ -790,7 +791,7 @@
     try { R = await ready(); } catch (e) { return needLogin(e); }
     const kws = chikoKeywords();
     const sk = TN.skeleton();
-    const ds = await R.c.getDialogs({limit: 400});
+    const ds = await R.S.allDialogs(R.c);
     if (!ctx.current()) return;
     sk.remove();
     const hit = (ds || []).filter((d) => { const ti = String(d.title || '').toLowerCase(); return kws.some((k) => ti.includes(k)) || CHIKO_TAG.test(d.title || ''); });

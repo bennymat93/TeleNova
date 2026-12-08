@@ -945,7 +945,7 @@ class Service(xbmc.Monitor):
             'qr_check': lambda: tg.qr_check(),
             'qr_cancel': lambda: tg.qr_cancel(),                         # 6.5.1: the login window was closed
             'logout': lambda: tg.logout(),
-            'dialogs': lambda: tg.dialogs(p.get('limit', 300)),
+            'dialogs': lambda: tg.dialogs(p.get('limit', 0)),      # 0 = every chat, main list + archive (300 hid old archived sources)
             'chat_videos': lambda: tg.chat_videos(p['chat_id'], int(p.get('offset', 0)), int(p.get('limit', 50)),
                                                   p.get('query')),
             'join': lambda: tg.join(p['link']),
