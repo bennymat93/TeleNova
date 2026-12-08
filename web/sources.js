@@ -1645,12 +1645,19 @@
       let host = '';
       try { host = r.url ? new URL(r.url).hostname : ''; } catch (e) { host = ''; }
       const kind = r.tg ? 'tg' : r.hash && !r.url ? 'rd' : /\.m3u8(\?|#|$)/i.test(r.url || '') ? 'hls' : 'link';
-      const id = P.begin(kind, {title: (q && q.title) || '', host, from: r.group || ''});
+      // V10: only with the debug layer of perf.js on, the record also gets the source type and an 8-hex hash of the
+      // address path (hashed HERE - the address itself never reaches the timer)
+      const src = r.tg ? 'tg' : r.yt || r.dm ? 'embed' : (r.hash && !r.url) || r.status === 'rd' || r.status === 'cached' || r.group === 'rd' ? 'rd' : kind === 'hls' ? 'hls' : r.group === 'addons' ? 'stremio' : 'direct';
+      const meta = {title: (q && q.title) || '', host, from: r.group || ''};
+      if (P.debugOn && P.debugOn()) { meta.src = src; meta.ph = P.pathHash ? P.pathHash(r.url || '') : ''; }
+      const id = P.begin(kind, meta);
       if (P.mark) P.mark('click');
       return id == null ? null : id;
     } catch (e) { return null; }
   }
   function perfMark(stage, extra) { const P = G.TNPerf; if (P && P.mark) { try { P.mark(stage, extra); } catch (e) { /* no timer */ } } }
+  // V10 (debug layer only, a no-op otherwise): a link that failed before the player opened closes its record with the reason
+  function perfFail(why) { const P = G.TNPerf; if (P && P.fail) { try { P.fail(why); } catch (e) { /* no timer */ } } }
   async function probeUrl(url, signal, want) {
     const ctl = new AbortController();
     const to = setTimeout(() => ctl.abort(), 12000);
@@ -1945,7 +1952,7 @@
           return op && op.url ? Object.assign(srcOf(x), {url: op.url, p2p: true, close: typeof op.close === 'function' ? op.close : null}) : {bad: 'p2p_' + ((op && op.why) || 'engine_error')};
         }
         if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
-          const v = await Rv.resolve(x, {timeout: 8000}).catch(() => null);   // 9.4.2: bounded, like a Telegram part
+          const v = await Rv.resolve(x, {timeout: 8000, want: q}).catch(() => null);   // 9.4.2: bounded, like a Telegram part; V10 P1: want = which episode
           if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
           if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
           // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
@@ -2022,9 +2029,12 @@
     const Rv = G.TNRdv;
     if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
-      const v = await Rv.resolve(r, {timeout: 6000}).catch(() => null);
+      const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
+      perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
       if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
-        failRow(r, 'rd_' + v.v);
+        // V10 P1: "another episode" is about this request, not the link: shown on the row, not remembered as a bad link
+        if (v.why === 'pack_no_match' || v.why === 'file_mismatch') r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
+        perfFail(v.why === 'pack_no_match' || v.why === 'file_mismatch' ? v.why : 'rd_' + v.v);
         if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);
         note(t('src_err') + ': ' + v.v);
         return;
@@ -2039,7 +2049,7 @@
       const op = G.TNP2P ? await G.TNP2P.open(r).catch(() => ({why: 'engine_error'})) : {why: 'engine_missing'};
       if (!op || !op.url) {
         const why = 'p2p_' + ((op && op.why) || 'engine_error');
-        failRow(r, why);
+        failRow(r, why); perfFail(why);
         if (alt && (ctx.tries || 0) < 5 && !/^p2p_(p2p_off|p2p_notice|vpn_needed|engine_missing)$/.test(why)) return alt(why);
         note(t('src_err') + ': ' + t(['src_why', why].join('_')));
         return;
@@ -2055,12 +2065,13 @@
       const acts = document.getElementById('src_rda');
       acts.append(TN.button('btn ghost', t('src_back'), () => pick(q)));
       try {
-        const f = await rd.resolve(r, {say, maxWait: 600000});
+        const f = await rd.resolve(r, {say, maxWait: 600000, want: q});   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return;
         url = f.url; mime = f.mime;
         say(t('src_rd_ready'));
       } catch (e) {
         if (e && e.code === 'closed') return;
+        perfFail('rd_' + String((e && e.code) || 'error'));
         if (alt && (ctx.tries || 0) < 5 && e && e.code !== 'needs_helper' && e.code !== 'no_token' && document.getElementById('src_rdm')) { say(t('src_next_try')); return alt(); }
         say(e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired') ? e.message : t('src_err') + ': ' + safeMsg(e));
         return;

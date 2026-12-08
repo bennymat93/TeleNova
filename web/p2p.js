@@ -131,7 +131,9 @@
     T.pending(rows, dev);
     if (T.gate(dev)) return Promise.resolve(rows);
     if (dev.engine && dev.engine.setLimits) { try { dev.engine.setLimits({torrent_up_kbps: set('torrent_up_kbps'), torrent_cache_mb: set('torrent_cache_mb')}); } catch (e) { /* engine without limits */ } }
-    return T.checkTop(rows, dev.engine, dev, {q: o && o.q, signal: o && o.signal, onRow: o && o.onRow});
+    // V10 P1: linkcore (the episode match of torrent.js) is loaded before the check; without it the old rule runs
+    const lib = G.TNLink || !TN.loadScript ? Promise.resolve() : Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).then(() => null, () => null);
+    return lib.then(() => T.checkTop(rows, dev.engine, dev, {q: o && o.q, signal: o && o.signal, onRow: o && o.onRow}));
   }
   // open(row) -> {url, close} | {why}. A click on a torrent row with the device enabled shows the notice first.
   async function open(row) {

@@ -105,6 +105,21 @@
   }
   // a chat reference (marked id, '@name', 'name', 'me', an entity) -> its entity. A private chat's numeric id is known
   // to this session only after the chat list was read once: that is done here when needed
+  // Every chat of the account - the main list AND the archive (most sources are kept archived so that the phone does
+  // not ring and the chat list stays tidy). No folder is named in the request, so Telegram answers with both; the list
+  // is read whole (up to DIALOG_CAP), because an archived bot or channel rarely has a new message and sits far down a
+  // list ordered by date - a short limit silently dropped exactly those. Read once per client, kept for 3 minutes.
+  const DIALOG_CAP = 3000, DIALOG_TTL = 180000;
+  let dialogsAll = null, dialogsAt = 0, dialogsOf = null;
+  function allDialogs(c, fresh) {
+    const now = Date.now();
+    if (!dialogsAll || fresh || dialogsOf !== c || now - dialogsAt > DIALOG_TTL) {
+      dialogsAt = now; dialogsOf = c;
+      const p = dialogsAll = c.getDialogs({limit: DIALOG_CAP}).then((ds) => { ds = ds || []; rememberEntities(ds.map((d) => d.entity)); return ds; })
+        .catch((e) => { if (dialogsAll === p) dialogsAll = null; throw e; });
+    }
+    return dialogsAll;
+  }
   let dialogsRead = null;
   async function resolve(ref, username) {
     if (ref && typeof ref === 'object' && ref.className) { rememberEntities([ref]); return ref; }
@@ -119,7 +134,7 @@
       } catch (er) { if (!numeric) throw er; }
     }
     try { const e = await c.getEntity(bigId(id)); if (e) { rememberEntities([e]); return e; } } catch (er) {}
-    if (!dialogsRead) dialogsRead = c.getDialogs({limit: 400}).then((ds) => rememberEntities((ds || []).map((d) => d.entity))).catch(() => { dialogsRead = null; });
+    if (!dialogsRead) dialogsRead = allDialogs(c).catch(() => { dialogsRead = null; });
     await dialogsRead;
     if (peers.has(id)) return peers.get(id);
     const e = new Error('TG_NO_CHAT'); e.code = 'TG_NO_CHAT'; throw e;
@@ -680,7 +695,7 @@
     async list(opts) {
       const {c} = await client();
       const d = botsLoad(), listed = new Set(settingBots());
-      const ds = await c.getDialogs({limit: (opts && opts.limit) || 400});
+      const ds = await allDialogs(c, opts && opts.refresh);       // main list + archive, whole
       const mine = (ds || []).map((x) => x.entity).filter((e) => e && e.bot && !e.deleted && !isSystemBot(e.username));
       rememberEntities(mine);
       const withEnt = mine.map((e) => ({id: String(e.id), entity: e}));
@@ -1115,7 +1130,7 @@
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
-    rememberEntities, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
+    rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

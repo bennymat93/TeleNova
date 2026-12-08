@@ -304,6 +304,11 @@ function announce(text) {                      // the screen reader's line (a pa
 }
 const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion:reduce)').matches; } catch (e) { return false; } };
 let shellName = HTML.getAttribute('data-shell') || 'desktop';
+// V10 U2: the new shell behind the flag ui_v10. theme.js sets <html data-ui="v10"> and loads v10.js (self.TNV10) only
+// when the flag is on; V10 is null otherwise and every "V10" branch below is skipped (the 9.4.9 behaviour).
+const V10 = self.TNV10 && HTML.getAttribute('data-ui') === 'v10' ? self.TNV10 : null;
+const RAIL_ITEMS = V10 ? V10.NAV : SC.RAIL, TAB_ITEMS = V10 ? V10.NAV : SC.TABS;
+const backHash = (key, arg) => (V10 ? V10.backHash(key, arg, SC) : SC.backHash(key, arg));
 const isTvShell = () => shellName === 'tv';
 
 // ---------------------------------------------------------------- the last input method (<html data-input>)
@@ -610,7 +615,7 @@ let pageTitleText = '';
 function page(key, title, opts) {
   opts = opts || {};
   const here = hereNow(), text = String(title || (key ? (I18N.has('m_' + key) ? N('m_' + key) : t(key)) : '') || '');
-  const back = opts.back || SC.backHash(here.key, here.arg);
+  const back = opts.back || backHash(here.key, here.arg);
   view.innerHTML = `<div class="pagehead${opts.solo === false ? '' : ' solo'}"><a class="backbtn" href="${esc(back)}" aria-label="${esc(N('core_back'))}">${icon('back')}<span>${esc(N('core_back'))}</span></a>` +
                    `<h1 dir="auto">${esc(text)}</h1><div class="pageacts"></div></div>`;
   if (opts.actions) { const box = view.querySelector('.pageacts'); [].concat(opts.actions).forEach((a) => a && box.append(a)); view.firstChild.classList.remove('solo'); }
@@ -1537,17 +1542,27 @@ function litePref() { try { return localStorage.getItem('bn_lite') || 'auto'; } 
 function setLite(v) { try { if (v === 'auto') localStorage.removeItem('bn_lite'); else localStorage.setItem('bn_lite', v); } catch (e) {} applyCfg(); }
 const ZOOM_MIN = 50, ZOOM_MAX = 200, ZOOM_STEP = 10;
 const zoomOf = (x) => { const n = Math.round(Number(String(x).replace('%', '').trim())); return n >= ZOOM_MIN && n <= ZOOM_MAX ? n : (n > ZOOM_MAX ? ZOOM_MAX : n > 0 ? ZOOM_MIN : 100); };
-function applyZoom() { const z = zoomOf(cfg.zoom || 100); HTML.style.zoom = z === 100 ? '' : String(z / 100); }
+function applyZoom() {
+  let z = zoomOf(cfg.zoom || 100) / 100;
+  // V10 U2 (defect D5): the desktop shell is sized in px, so a window wider than 1920 (a 4K monitor) is drawn as a
+  // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
+  if (V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
+  HTML.style.zoom = Math.abs(z - 1) < 0.001 ? '' : String(Math.round(z * 1000) / 1000);
+}
 function zoomControl() {
   const box = document.createElement('div');
   box.className = 'zoomctl';
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', N('set_zoom'));
   const mk = (txt, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost zoombtn'; b.textContent = txt; b.setAttribute('aria-label', label); return b; };
-  const minus = mk('\u2212', N('set_zoom_out')), plus = mk('+', N('set_zoom_in')), reset = mk('100%', N('set_zoom_reset'));
+  // (V10 U2, defect D6: the reset button is named "Reset" and shows only when the size is not 100 % - no second "100%")
+  const minus = mk('\u2212', N('set_zoom_out')), plus = mk('+', N('set_zoom_in')), reset = mk(V10 ? V10.text(cfg.lang, 'zoom_reset') : '100%', N('set_zoom_reset'));
   const inp = document.createElement('input');
   inp.type = 'text'; inp.inputMode = 'numeric'; inp.className = 'input zoominp'; inp.setAttribute('aria-label', N('set_zoom_pct')); inp.maxLength = 4; inp.dir = 'ltr';
-  const show = () => { const z = zoomOf(cfg.zoom || 100); inp.value = z + '%'; minus.disabled = z <= ZOOM_MIN; plus.disabled = z >= ZOOM_MAX; };
+  const show = () => {
+    const z = zoomOf(cfg.zoom || 100); inp.value = z + '%'; minus.disabled = z <= ZOOM_MIN; plus.disabled = z >= ZOOM_MAX;
+    if (V10) { const had = document.activeElement === reset; reset.hidden = z === 100; if (had && reset.hidden) focusEl(inp, true); }
+  };
   const set = (z) => { cfg.zoom = zoomOf(z); put('cfg', cfg); applyZoom(); show(); emit('settings', 'zoom'); };
   minus.onclick = () => set(zoomOf(cfg.zoom || 100) - ZOOM_STEP);
   plus.onclick = () => set(zoomOf(cfg.zoom || 100) + ZOOM_STEP);
@@ -1560,6 +1575,7 @@ function zoomControl() {
   return box;
 }
 function pageMenu() {
+  if (V10) return V10.more(v10kit());                // V10 U2: the More page of the 6-entry menu (v10.js)
   page('menu', N('nav_more'));
   const z = document.createElement('div');
   z.className = 'zoomrow';
@@ -1619,6 +1635,7 @@ function tmdbRow(root, title, path, params, type, more) {
   if (!tmdbKey()) return;
   row(title, {into: root, more, load: async (sc) => {
     const d = await tmdb(path, params);
+    if (V10) V10.note(type, d.results);              // V10 U2: the time chips filter what Home already loaded
     (d.results || []).filter((r) => r.poster_path).slice(0, 20).forEach((r) => sc.append(tmdbCard(Object.assign({media_type: type}, r))));
   }});
 }
@@ -1780,7 +1797,19 @@ const HOME = {
     menuGroups(root);
   },
 };
+let v10k = null;
+function v10kit() {
+  if (!v10k) {
+    v10k = {N, X, t, cfg, SC, I18N, store, get, view, esc, icon, bdis, card, row, hero, page, setTitle, go, on, toast, button, labelButton, linkBtn,
+            openHistory, fanartOf, lazyPoster, sleepBadge, sleepMarks, continueCard, tmdbKey, tmdb, tmdbCard, HOME, transferBox, fullUpdate, zoomControl,
+            focusEl, isTvShell, shell: () => shellName,
+            homeWelcome: (slot, ctx) => homeWelcome((el) => { el.classList.add('hero-home'); slot.replaceChildren(el); }, ctx),
+            homeBanners: (root, cont, ctx) => homeBanners(root, cont, isTvShell(), ctx)};
+  }
+  return v10k;
+}
 function pageHome(arg, ctx) {
+  if (V10) { homeHero = null; return V10.home(arg, ctx, v10kit()); }     // V10 U2: resume deck, time chips, peek line (v10.js)
   setTitle('');
   view.innerHTML = '<div class="home"></div>';
   const root = view.firstChild, tv = isTvShell();
@@ -1811,7 +1840,16 @@ function pageHome(arg, ctx) {
                  backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path,
                  actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]}));
     }).catch(() => { if (slot.isConnected) slot.innerHTML = ''; });
-  } else {
+  } else homeWelcome(put1, ctx);
+  homeBanners(root, cont, tv, ctx);
+  for (const r of SC.homeRows(get('home_rows', null))) {
+    if (!r.on || !HOME[r.id]) continue;
+    try { HOME[r.id](root, cont); } catch (e) {}
+  }
+}
+// (V10 U2: the welcome card and the one-time banners of Home are functions now - the V10 Home shows the same ones)
+function homeWelcome(put1, ctx) {
+  {
     // 6.5.1: one welcome card, one main button. A device with nothing connected (aio.fresh) gets "All in one" as that
     // button - it connects Telegram too - with "add a key" beside it; the swap happens inside the card (no box that
     // arrives later and pushes the page down, no second primary button, the focus follows).
@@ -1833,6 +1871,8 @@ function pageHome(arg, ctx) {
       if (had) focusEl(primary, true);
     }).catch(() => {});
   }
+}
+function homeBanners(root, cont, tv, ctx) {
   // one-time banners: install the app (with the iOS way), add a TMDb key. The very first screen (nothing watched, no
   // key) shows one decision only: the install banner waits for the next visit to Home.
   if (!get('install_seen', 0) && !standalone() && (installEvt || IOS) && !tv && (cont.length || tmdbKey())) {
@@ -1848,10 +1888,6 @@ function pageHome(arg, ctx) {
       if (!ctx.current() || !need.isConnected || !A || !A.fresh()) return;
       need.replaceWith(banner('key', N('aio_first'), '', [button('btn', N('aio_first_btn'), () => go('#/aio'))]));
     }).catch(() => {});
-  }
-  for (const r of SC.homeRows(get('home_rows', null))) {
-    if (!r.on || !HOME[r.id]) continue;
-    try { HOME[r.id](root, cont); } catch (e) {}
   }
 }
 // TV: the hero shows the focused card of the rows below (texts and backdrop swap after 400 ms of rest; no video)
@@ -2694,6 +2730,16 @@ function pageSettings(arg) {
     l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
+    // V10 U2: the new interface, off by default. Kept in this browser only (bn_ui_v10; theme.js reads it at the start,
+    // before anything is drawn); the page reloads because the shell is built once.
+    {
+      const VT = (self.TNV10 && self.TNV10.T) || V10_SET, vt = VT[cfg.lang] || VT.en, isOn = !!V10;
+      const sw = seg([['off', vt.off], ['on', vt.on]], isOn ? 'on' : 'off', (v) => {
+        try { if (v === 'on') localStorage.setItem('bn_ui_v10', '1'); else localStorage.removeItem('bn_ui_v10'); } catch (e) { return; }
+        if ((v === 'on') !== isOn) setTimeout(() => { try { history.replaceState(null, '', location.pathname + '#/settings/app'); } catch (e) { /* a ?ui= in the address stays */ } try { location.reload(); } catch (e) { /* stays until the next start */ } }, 150);
+      }, vt.set_ui);
+      l.append(setRow(vt.set_ui, vt.set_ui_txt, sw));
+    }
     // 9.4.9: Device check (devcheck.js) and the local fault log (faultlog.js) - both load only when opened
     {
       const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log'],
@@ -2710,6 +2756,13 @@ function pageSettings(arg) {
     provider('stats').then((M) => { if (M && M.credits && group.isConnected) M.credits(group); }).catch(() => {});
   }
 }
+
+// V10 U2: the texts of the "new interface" switch while v10.js is not loaded (flag off); v10.js carries the same ones
+const V10_SET = {
+  he: {set_ui: 'הממשק החדש (V10, בבדיקה)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
+  en: {set_ui: 'The new interface (V10, in testing)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
+  ru: {set_ui: 'Новый интерфейс (V10, тестируется)', set_ui_txt: 'Меню из шести пунктов, новая главная и вид «Кав». Вернуться можно в любой момент. Хранится только на этом устройстве.', on: 'Вкл', off: 'Выкл'},
+};
 
 // ---------------------------------------------------------------- search box: a combobox with history and suggestions (the build's searchhist.py)
 // nothing typed = the latest searches; while typing = earlier searches that contain the text, then catalogue titles
@@ -3261,6 +3314,7 @@ function applyCfg() {
   const dev = ['tv', 'phone', 'desktop'].includes(cfg.device) ? cfg.device : 'auto';
   shellName = SC.pickShell(dev, IS_TV, window.innerWidth || HTML.clientWidth);
   HTML.setAttribute('data-shell', shellName);
+  if (V10) applyZoom();                            // (the 4K desktop scale needs the shell that was just chosen)
   for (const c of ['phone', 'desktop']) HTML.classList.toggle(c, dev === c);
   HTML.classList.toggle('tv', shellName === 'tv');
   HTML.classList.toggle('lite', SC.wantLite(litePref(), shellName, navigator.deviceMemory, location.search));
@@ -3298,10 +3352,11 @@ function shell() {
   tabs.setAttribute('aria-label', N('nav_main'));
   let seps = 0;
   rail.innerHTML = '<a class="rail-brand" href="#/" tabindex="-1" aria-hidden="true"><img src="icon.png" alt="" width="32" height="32"><span>BN Stream</span></a>' +
-    SC.RAIL.map((it) => (it ? `<a class="rail-i" href="#/${it[0]}" data-p="${it[0]}" title="${esc(navLabel(it[0]))}">${icon(it[1])}<span>${esc(navLabel(it[0]))}</span></a>`
+    RAIL_ITEMS.map((it) => (it ? `<a class="rail-i" href="#/${it[0]}" data-p="${it[0]}" title="${esc(navLabel(it[0]))}">${icon(it[1])}<span>${esc(navLabel(it[0]))}</span></a>`
       : seps++ ? '<i class="rail-sp"></i>' : '<i class="rail-sep"></i>')).join('') +
     `<a class="rail-i rail-me" href="#/users" data-p="users" title="${esc(N('m_users'))}">${icon('user')}<span>${esc(N('m_users'))}</span></a>`;
-  tabs.innerHTML = SC.TABS.map((it) => `<a class="tab" href="#/${it[0]}" data-p="${it[0]}">${icon(it[1])}<span>${esc(navLabel(it[0]))}</span></a>`).join('');
+  // (V10: the phone bar has six cells; "Live TV" is shortened there)
+  tabs.innerHTML = TAB_ITEMS.map((it) => `<a class="tab" href="#/${it[0]}" data-p="${it[0]}">${icon(it[1])}<span>${esc(V10 && it[0] === 'live' ? V10.text(cfg.lang, 'live_short') : navLabel(it[0]))}</span></a>`).join('');
   const hb = $('#hback');
   hb.innerHTML = icon('back'); hb.setAttribute('aria-label', N('core_back'));
   const so = $('#sopen'), sc = $('#sclose');
@@ -3316,15 +3371,15 @@ function shell() {
 }
 function markNav(p, a) {
   const mark = (sel, items) => {
-    const own = SC.navOwner(p, a, items);
+    const own = V10 ? V10.owner(p, a, SC) : SC.navOwner(p, a, items);
     document.querySelectorAll(sel).forEach((el) => {
       const onIt = el.getAttribute('data-p') === own && !(sel === '#rail .rail-i' && el.classList.contains('rail-me') && own !== 'users');
       el.classList.toggle('on', onIt);
       if (onIt) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
   };
-  mark('#rail .rail-i', SC.RAIL.filter(Boolean).concat([['users', 'user']]));
-  mark('#tabs .tab', SC.TABS);
+  mark('#rail .rail-i', RAIL_ITEMS.filter(Boolean).concat([['users', 'user']]));
+  mark('#tabs .tab', TAB_ITEMS);
 }
 
 // ---------------------------------------------------------------- router
@@ -3371,7 +3426,7 @@ function firstTarget() {
   const auto = view.querySelector('[data-autofocus]');
   if (auto && shown(auto)) return auto;
   for (const el of view.querySelectorAll(FOCUSABLE)) {
-    if (el.tabIndex < 0 || el.closest('.pagehead') || el.closest('.skel') || el.classList.contains('more')) continue;
+    if (el.tabIndex < 0 || el.closest('.pagehead') || el.closest('.skel') || el.classList.contains('more') || el.closest('.vtabs')) continue;
     if (shown(el)) return el;
   }
   return null;
@@ -3429,7 +3484,7 @@ function route(keep) {
   $('#top').classList.toggle('sub', !!p);
   const hb = $('#hback');
   hb.hidden = !p;
-  hb.setAttribute('href', SC.backHash(p, a));
+  hb.setAttribute('href', backHash(p, a));
   homeHero = null;
   HTML.classList.remove('hdr-hide');
   const pg = p ? PAGES[p] : {render: pageHome};
@@ -3492,7 +3547,7 @@ window.addEventListener('popstate', (e) => {
 // "Back": inside the app's own history when there is one, else up to the page's parent
 function goBack() {
   const here = hereNow();
-  if (hIdx > 0) history.back(); else if (here.key) go(SC.backHash(here.key, here.arg));
+  if (hIdx > 0) history.back(); else if (here.key) go(backHash(here.key, here.arg));
 }
 // the back links (page head, phone title bar): when the previous entry IS the link's target, go back in the history,
 // so that page returns with its scroll position and focus; else follow the link
@@ -3660,7 +3715,7 @@ document.addEventListener('keydown', (e) => {
     if (HTML.classList.contains('searching') || !sug.hidden) { e.preventDefault(); closeSearchLayer(); return; }
     if (!tvBack) return;                             // Escape on a desktop never leaves a page
     const here = hereNow();
-    if (isTvShell() && el && view.contains(el) && SC.RAIL.some((it) => it && it[0] === here.key) && focusRail()) { e.preventDefault(); return; }
+    if (isTvShell() && el && view.contains(el) && RAIL_ITEMS.some((it) => it && it[0] === here.key) && focusRail()) { e.preventDefault(); return; }
     if (!here.key) return;                           // Home with nothing open: the browser / the TV decides
     e.preventDefault();
     goBack();
@@ -3743,6 +3798,7 @@ function swSetup() {
 
 // ---------------------------------------------------------------- start
 applyCfg(); shell(); netState(true);
+if (V10) { try { V10.boot(v10kit()); } catch (e) { /* the shell works without the extras */ } }
 pendingAfter = {restore: null, nav: false};
 route();
 if (!SAFE) swSetup();   // 7.0.3 R: not in safe mode

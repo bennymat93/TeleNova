@@ -2110,6 +2110,12 @@
       try { if (typeof v.requestVideoFrameCallback === 'function') v.requestVideoFrameCallback(() => { if (alive() && s.linkGen === gen && !engineOn()) firstFrame(); }); } catch (e) { /* the clock below */ }
     }
     s.cleanup.push(() => perfDone('closed'));
+    // V10: the debug layer of perf.js (off by default) counts stalls, seek times and the time played of this start
+    if (myPerf && G.TNPerf && G.TNPerf.live && G.TNPerf.debugOn && G.TNPerf.debugOn()) {
+      const lv = (e) => { try { G.TNPerf.live(e, {id: myPerf, paused: !!v.paused}); } catch (x) { /* timing only */ } };
+      ['waiting', 'playing', 'pause', 'seeking', 'seeked', 'ended'].forEach((e) => on(v, e, () => { if (alive()) lv(e); }));
+      s.cleanup.push(() => lv('close'));
+    }
     const dbgEl = TN.settings.get('player_debug', false) === true || /[#&?]pldebug=1\b/.test(String(location.hash || '')) ? el('pre', 'pl-dbg') : null;
     function dbgDraw() {
       if (!dbgEl) return;

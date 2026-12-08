@@ -1,0 +1,115 @@
+/* BN Stream V10, step U2: the new shell (docs/v10/PLAN.md section 7, design: docs/v10/phase2/21-design-direction.md).
+   Loaded by theme.js ONLY when the flag ui_v10 is on (<html data-ui="v10">); every rule starts with that attribute.
+   Two scopes:
+     html[data-ui="v10"]                           structure of the new parts (6-entry menu, Home deck, chips, peek) -
+                                                   colours come from the OLD names (--bg, --s1, --accent, --focus ...),
+                                                   so an old theme pack paints them with its own palette (decision D1)
+     html[data-ui="v10"]:not([data-theme-pack])    the "Kav" look itself: flat planes, no shadow / glass / gradient,
+                                                   Rubik, the paper focus plate. A pack that is chosen keeps the old CSS.
+   Old-engine rules (21 section 7a): focus is plain :focus with a :focus:not(:focus-visible) reset (never on the TV
+   shell); no :has(), no clamp(), no inset-inline, no aspect-ratio; flex children are spaced with margins; grid gaps
+   are written as grid-gap + gap. */
+
+html[data-ui="v10"]{--v-on-focus:var(--bn-on-focus);--v-peek:calc(var(--bn-fs-label) * 1.4 + 6px)}
+html[data-ui="v10"][data-theme-pack]{--v-on-focus:var(--bg)}
+
+/* ---------------------------------------------------------------- Kav: the old components, flat */
+html[data-ui="v10"]:not([data-theme-pack]){--e1:none;--e2:none;--e3:none;--e4:none;--e5:none;--glow:none;--glow-accent:none;--sheen:none;
+  --rim:0 0 0 0 transparent;--glass:var(--bn-s1);--glass-blur:none;--accent-hi:var(--bn-accent);--accent-lo:var(--bn-accent);--focus-off:var(--bn-ring);--bg-grad:none}
+html[data-ui="v10"]:not([data-theme-pack]) body{font-family:var(--bn-font);background:var(--bg)}
+html[data-ui="v10"]:not([data-theme-pack]) h1,html[data-ui="v10"]:not([data-theme-pack]) h2{font-family:inherit}
+html[data-ui="v10"]:not([data-theme-pack]) .btn:not(.ghost){background-image:none}
+html[data-ui="v10"]:not([data-theme-pack]) .card.live .img{background-image:none;background-color:var(--s2)}
+html[data-ui="v10"]:not([data-theme-pack]) .top{background:var(--bg);border-bottom-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-ui="v10"]:not([data-theme-pack]) .brand span,html[data-ui="v10"]:not([data-theme-pack]) .rail-brand span{border-bottom:var(--bn-kav) solid var(--accent);padding-bottom:1px}
+html[data-ui="v10"]:not([data-theme-pack]) .rail{background:var(--bg);border-color:transparent}
+html[data-ui="v10"]:not([data-theme-pack])[data-shell="tv"].rail-open .rail{background:var(--s1)}
+html[data-ui="v10"]:not([data-theme-pack])[data-shell="phone"] .tabs{background:var(--s1);border-top-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-ui="v10"]:not([data-theme-pack]) .tile{border-color:transparent}
+html[data-ui="v10"]:not([data-theme-pack]) .tile:hover{transform:none;border-color:transparent}
+html[data-ui="v10"]:not([data-theme-pack]) .chip{border-color:transparent;border-radius:var(--bn-radius)}
+html[data-ui="v10"]:not([data-theme-pack]) .zoomrow{border-radius:var(--bn-radius)}
+
+/* one focus style: the paper plate. A control names its resting colours once (--plate / --ink); focus swaps them. */
+html[data-ui="v10"]:not([data-theme-pack]) .btn{--plate:var(--accent);--ink:var(--on-accent)}
+html[data-ui="v10"]:not([data-theme-pack]) .btn.ghost,html[data-ui="v10"]:not([data-theme-pack]) .chip{--plate:var(--s2);--ink:var(--text)}
+html[data-ui="v10"]:not([data-theme-pack]) .btn.quiet{--plate:transparent;--ink:var(--text)}
+html[data-ui="v10"]:not([data-theme-pack]) .btn.danger{--plate:var(--danger);--ink:var(--bn-on-focus)}
+html[data-ui="v10"]:not([data-theme-pack]) .btn.ghost.danger{--plate:var(--s2);--ink:var(--danger)}
+html[data-ui="v10"]:not([data-theme-pack]) .tile{--plate:var(--s1);--ink:var(--text)}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i,html[data-ui="v10"]:not([data-theme-pack]) .tab{--plate:transparent;--ink:var(--text2)}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"],html[data-ui="v10"]:not([data-theme-pack]) .tab[aria-current="page"]{--ink:var(--text)}
+html[data-ui="v10"]:not([data-theme-pack]) .btn,html[data-ui="v10"]:not([data-theme-pack]) .chip,html[data-ui="v10"]:not([data-theme-pack]) .tile,
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i,html[data-ui="v10"]:not([data-theme-pack]) .tab{background-color:var(--plate);color:var(--ink);
+  transition:background-color var(--bn-dur-fast) var(--bn-ease-out),color var(--bn-dur-fast) var(--bn-ease-out)}
+/* selected = the kav, not a filled plate */
+html[data-ui="v10"]:not([data-theme-pack]) .chip.on,html[data-ui="v10"]:not([data-theme-pack]) .chip[aria-pressed="true"]{font-weight:500;box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"]{box-shadow:none;font-weight:500}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"]::before{width:var(--bn-kav)}
+html[data-ui="v10"]:not([data-theme-pack]) .tab[aria-current="page"]{font-weight:500;box-shadow:inset 0 var(--bn-kav) 0 var(--accent)}
+html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .btn.ghost:hover,html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .chip:hover,
+html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .tile:hover,html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .rail-i:hover{background-color:var(--s3);filter:none}
+html[data-ui="v10"]:not([data-theme-pack]) .btn:focus,html[data-ui="v10"]:not([data-theme-pack]) .chip:focus,html[data-ui="v10"]:not([data-theme-pack]) .tile:focus,
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i:focus,html[data-ui="v10"]:not([data-theme-pack]) .tab:focus,
+html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .btn:focus,html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .chip:focus,
+html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .tile:focus,html[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .rail-i:focus{
+  background-color:var(--focus);background-image:none;color:var(--v-on-focus);box-shadow:none;filter:none}
+html[data-ui="v10"]:not([data-theme-pack]) .tile:focus small,html[data-ui="v10"]:not([data-theme-pack]) .tile:focus .ic,html[data-ui="v10"]:not([data-theme-pack]) .chip:focus .ico{color:inherit}
+html[data-ui="v10"]:not([data-theme-pack]) .tile:focus .ic{background:none}
+html[data-ui="v10"]:not([data-theme-pack]) .tab:focus{outline-offset:calc(var(--bn-ring) * -1)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .btn:focus:not(:focus-visible),html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip:focus:not(:focus-visible),
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .tile:focus:not(:focus-visible),html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .rail-i:focus:not(:focus-visible),
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .tab:focus:not(:focus-visible){background-color:var(--plate);color:var(--ink)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .tile:focus:not(:focus-visible) small{color:var(--text3)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .tile:focus:not(:focus-visible) .ic{color:var(--accent-text);background:var(--s2)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip.on:focus:not(:focus-visible),
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip[aria-pressed="true"]:focus:not(:focus-visible){box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .tab[aria-current="page"]:focus:not(:focus-visible){box-shadow:inset 0 var(--bn-kav) 0 var(--accent)}
+
+/* ---------------------------------------------------------------- the 6-entry menu */
+html[data-ui="v10"][data-shell="phone"] .tab{font-size:12px;padding:0 1px}
+html[data-ui="v10"] .rail-sep,html[data-ui="v10"] .rail-sp{display:none}
+
+/* ---------------------------------------------------------------- the kav: one line = position / progress / state */
+html[data-ui="v10"] .vkav{display:block;height:var(--bn-kav);background:var(--s3);border-radius:var(--bn-kav);overflow:hidden}
+html[data-ui="v10"] .vkav>i{display:block;height:100%;background:var(--accent)}
+html[data-ui="v10"] .vsub{color:var(--text2);font-size:var(--bn-fs-label);font-weight:500}
+
+/* ---------------------------------------------------------------- Home: resume deck */
+html[data-ui="v10"] .v10home{position:relative}
+html[data-ui="v10"] .vdeck{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-gap:var(--bn-gap);gap:var(--bn-gap);margin-top:var(--bn-gap)}
+html[data-ui="v10"] .vresume{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);background:var(--s1);border-radius:var(--bn-radius);overflow:hidden}
+html[data-ui="v10"] .vstill{min-height:11em;background:var(--s2) center/cover no-repeat}
+html[data-ui="v10"] .vtxt{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:calc(var(--bn-gap) * 1.25)}
+html[data-ui="v10"] .vtxt>*+*{margin-top:calc(var(--bn-gap) * .6)}
+html[data-ui="v10"] .vtxt h1{margin-bottom:0;font-size:var(--bn-fs-headline);font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-ui="v10"] .vrow{display:flex;flex-wrap:wrap;margin-left:calc(var(--bn-gap) * -.25);margin-right:calc(var(--bn-gap) * -.25)}
+html[data-ui="v10"] .vrow>*{margin:calc(var(--bn-gap) * .25)}
+html[data-ui="v10"] .vside{display:flex;flex-direction:column}
+html[data-ui="v10"] .vside>*+*{margin-top:calc(var(--bn-gap) / 2)}
+html[data-ui="v10"] .vmini{--plate:var(--s1);--ink:var(--text);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-gap:.2em .8em;gap:.2em .8em;align-items:center;
+  flex:1;width:100%;min-height:var(--bn-ctl);padding:.7em 1em;border:0;border-radius:var(--bn-radius);background:var(--plate);color:var(--ink);font:inherit;text-align:start;cursor:pointer;
+  transition:background-color var(--bn-dur-fast) var(--bn-ease-out),color var(--bn-dur-fast) var(--bn-ease-out)}
+html[data-ui="v10"] .vmini b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="v10"] .vmini .vkav{grid-column:1 / -1}
+html[data-ui="v10"][data-input="pointer"] .vmini:hover{background:var(--s2)}
+html[data-ui="v10"] .vmini:focus,html[data-ui="v10"][data-input="pointer"] .vmini:focus{background:var(--focus);color:var(--v-on-focus)}
+html[data-ui="v10"] .vmini:focus .vsub{color:inherit}
+html[data-ui="v10"]:not([data-shell="tv"]) .vmini:focus:not(:focus-visible){background:var(--plate);color:var(--ink)}
+html[data-ui="v10"]:not([data-shell="tv"]) .vmini:focus:not(:focus-visible) .vsub{color:var(--text2)}
+html[data-ui="v10"] .vpri{font-weight:700}
+@media (max-width:820px){html[data-ui="v10"] .vdeck{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){html[data-ui="v10"] .vresume{grid-template-columns:minmax(0,1fr)}html[data-ui="v10"] .vstill{min-height:8.5em}}
+
+/* ---------------------------------------------------------------- Home: time chips, rails, the peek line */
+html[data-ui="v10"] .vh{display:block;margin:calc(var(--bn-gap) * 1.5) 0 0;font-size:var(--bn-fs-title);font-weight:500}
+html[data-ui="v10"] .vtime{flex-wrap:wrap;overflow:visible}
+html[data-ui="v10"] .vtime>*{margin-bottom:var(--sp-2)}
+html[data-ui="v10"] .vnone{margin:0 0 var(--bn-gap)}
+html[data-ui="v10"] .v10home .row{margin-bottom:var(--v-peek)}
+html[data-ui="v10"] .vpeek{position:absolute;left:0;right:0;margin-top:calc(var(--v-peek) * -1);height:var(--v-peek);line-height:var(--v-peek);font-size:var(--bn-fs-label);font-weight:500;color:var(--text2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+
+/* ---------------------------------------------------------------- the theme picker's Kav card */
+html[data-ui="v10"] [data-tp-preview="kav"]{--bg:var(--bn-bg);--bg-grad:none;--text:var(--bn-text);--line:var(--bn-line);--font:var(--bn-font);--font-display:var(--bn-font);--fw-display:700}
+html[data-ui="v10"] [data-tp-preview="kav"] .tp-pv-kav{display:block;width:45%;height:var(--bn-kav);margin-top:6px;border-radius:var(--bn-kav);background:var(--bn-accent)}
