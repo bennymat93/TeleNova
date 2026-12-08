@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, wait as fut_wait, FIRST_COMPL
 
 import requests
 
-from . import matcher
+from . import matcher, parser
 from .parser import parse, normalize, VIDEO_EXT_RX
 
 MAGIC = (
@@ -1181,6 +1181,8 @@ class Finder(object):
                 langs.add('ru_audio')
             c['langs'] = sorted(langs)
             c['score'] += matcher.language_bonus(langs, pref)
+            c['audio_bonus'] = parser.audio_bonus(parser.audio_of(c)[0])      # English / Hebrew / Russian sound first
+            c['score'] += c['audio_bonus']
             if self.s.get('hide_cam', True) and c['parsed'].get('source') == 'cam':
                 c['score'] = -1
         accepted = [c for c in accepted if c['score'] >= 0]
@@ -2156,6 +2158,10 @@ class Finder(object):
         if langs != before:
             c['score'] += matcher.language_bonus(langs, pref) - matcher.language_bonus(before, pref)
         c['langs'] = sorted(langs)
+        if 'audio_bonus' in c:                   # the real tracks replace what the name said
+            new = parser.audio_bonus(parser.audio_of(c)[0])
+            c['score'] += new - c['audio_bonus']
+            c['audio_bonus'] = new
         if not target or not real:
             return None
         runtime = (target.get('runtime') or 0) * 60

@@ -362,6 +362,82 @@ def find_langs(text):
     return tags
 
 
+# ------------------------------------------------------------------ the language of the SOUND (twin: web/matcher.js audioNames)
+_AL_MAP = {'eng': 'en', 'english': 'en', 'heb': 'he', 'hebrew': 'he', 'rus': 'ru', 'russian': 'ru', 'ukr': 'uk', 'ukrainian': 'uk', 'vff': 'fr', 'vfq': 'fr', 'fre': 'fr', 'fra': 'fr', 'french': 'fr', 'truefrench': 'fr', 'ger': 'de', 'deu': 'de', 'german': 'de', 'deutsch': 'de', 'spa': 'es', 'esp': 'es', 'spanish': 'es', 'castellano': 'es', 'latino': 'es', 'ita': 'it', 'italian': 'it', 'por': 'pt', 'portuguese': 'pt', 'dublado': 'pt', 'pol': 'pl', 'polish': 'pl', 'lektor': 'pl', 'tur': 'tr', 'turkish': 'tr', 'ara': 'ar', 'arabic': 'ar', 'hin': 'hi', 'hindi': 'hi', 'tam': 'ta', 'tamil': 'ta', 'tel': 'te', 'telugu': 'te', 'kor': 'ko', 'korean': 'ko', 'jpn': 'ja', 'jap': 'ja', 'japanese': 'ja', 'chi': 'zh', 'chn': 'zh', 'chinese': 'zh', 'mandarin': 'zh', 'cantonese': 'zh'}
+_AL_SUB = re.compile(u'(?<![a-z])' + r'(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq|multi|e|m|h)?[\s._-]*(?:hard|soft|forced)?[\s._-]*sub(?:s|bed|titles?)?(?![a-z])(?:[\s._:+,/&-]+(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z]))*', re.I)
+_AL_WORD = re.compile(r'(?<![a-z])(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z])', re.I)
+_AL_TECH = re.compile(r'(?<![a-z0-9])(?:(?:2160|1080|720|576|480)[pi]|4k(?![a-z0-9])|uhd|blu-?ray|b[dr]rip|web-?dl|webrip|hdtv|hdrip|dvdrip|remux|x\.?26[45]|h\.?26[45]|hevc)', re.I)
+_AL_MID = re.compile(r'(?<![a-z0-9])(?:s\d{1,2}[\s._-]*e\d{1,4}|s\d{1,2}(?![a-z0-9])|\d{1,2}x\d{2,3}(?!\d)|(?:19[2-9]\d|20[0-4]\d)(?![0-9p]))', re.I)
+_AL_HE = re.compile(u'מדובב|דיבוב|heb(?:rew)?[\\s._-]*dub', re.I)
+_AL_RU = re.compile(u'дубляж|дублир|многоголос|озвуч|(?<![a-z])[mda]vo(?![a-z])', re.I)
+_AL_CYR = re.compile(u'[а-яё]', re.I)
+_AL_DUB = re.compile(r'(?<![a-z])dub(?![a-z])', re.I)
+_AL_MULTI = re.compile(r'(?<![a-z])(?:multi|dual)[\s._-]*(?:audio|lang)|(?<![a-z])MULT[Ii]\d?(?![a-z])')
+_AL_MULTI2 = re.compile(r'(?:multi|dual)[\s._-]*audio', re.I)
+_AL_HEAD = re.compile(u'(?:^|[^a-z])(?:audio|sound|язык|звук|שפה|שמע)\\s*[:=]', re.I)
+
+# a line of flags only (Torrentio) lists the sound; a flag inside other text is decoration
+_AL_FLAG = {'GB': 'en', 'US': 'en', 'IL': 'he', 'RU': 'ru', 'UA': 'uk', 'FR': 'fr', 'DE': 'de', 'ES': 'es', 'MX': 'es', 'IT': 'it', 'PT': 'pt', 'BR': 'pt', 'PL': 'pl', 'TR': 'tr', 'SA': 'ar', 'IN': 'hi', 'KR': 'ko', 'JP': 'ja', 'CN': 'zh', 'TW': 'zh'}
+_AL_FLAG1 = re.compile(u'[\U0001F1E6-\U0001F1FF]{2}')
+_AL_FLAGS = re.compile(u'^[\\s/|,+]*(?:(?:(?:multi|dual) ?(?:audio|subs?)|[\U0001F1E6-\U0001F1FF]{2})[\\s/|,+]*)+$', re.I)
+
+
+def audio_names(text):
+    """Languages a file name / caption states for the sound ('multi' = dual / multi audio); subtitle marks do not
+    count, nor does a language word that is part of the title ("The Italian Job")."""
+    out = []
+
+    def add(code):
+        if code not in out:
+            out.append(code)
+    for raw in (text or '').split('\n'):
+        if _AL_HE.search(raw):
+            add('he')
+        if _AL_RU.search(raw) or (_AL_CYR.search(raw) and _AL_DUB.search(raw)):
+            add('ru')
+        s = _AL_SUB.sub(' ', raw)
+        if len(raw) < 200 and _AL_FLAGS.search(raw):
+            for f in _AL_FLAG1.findall(raw):
+                code = _AL_FLAG.get(''.join(chr(ord(x) - 0x1F1A5) for x in f))
+                if code:
+                    add(code)
+        if _AL_MULTI.search(s) or _AL_MULTI2.search(s):
+            add('multi')
+        a, tech, mid = _AL_HEAD.search(s), _AL_TECH.search(s), _AL_MID.search(s)
+        for m in _AL_WORD.finditer(s):
+            w, at = m.group(0), m.start()
+            if (a and at > a.start()) or (tech and at > tech.start()) or (mid and at > mid.start() and w == w.upper()):
+                add(_AL_MAP[w.lower()])
+    return out
+
+
+AUDIO_FIRST = ('en', 'he', 'ru')          # the owner's order (08/12)
+
+
+def audio_of(row):
+    """-> (codes, sure): the tracks read from the file itself (sure), else what its name says."""
+    real = [x for x in ((row.get('media') or {}).get('audio') or []) if x]
+    codes = []
+    for x in real or audio_names(u'%s\n%s' % (row.get('file') or '', row.get('caption') or '')):
+        if x not in codes:
+            codes.append(x)
+    if not real:
+        tags = row.get('langs') or []
+        for tag, code in (('he_dub', 'he'), ('ru_audio', 'ru')):
+            if tag in tags and code not in codes and (tag == 'he_dub' or (row.get('ai') or {}).get('audio') == 'ru'):
+                codes.append(code)
+    codes.sort(key=lambda c: AUDIO_FIRST.index(c) if c in AUDIO_FIRST else 9)
+    return codes, bool(real)
+
+
+def audio_bonus(codes):
+    """English, then Hebrew, then Russian sound first; a file known to have only another language goes down."""
+    for i, c in enumerate(AUDIO_FIRST):
+        if c in codes:
+            return 9 - i
+    return 6 if 'multi' in codes else (-9 if codes else 0)
+
+
 def parse(filename, caption='', chat_title=''):
     name, ext = split_name(filename or '')
     caption = caption or ''
