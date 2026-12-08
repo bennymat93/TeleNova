@@ -3,7 +3,7 @@
 //
 //   node src/qa/v10/u3_gates.mjs --pw %TEMP%\bn-v10-pw [--cpu 6] [--runs 3] [--json out.json] [--only title,ladder,remote]
 //
-// Serves web/ itself (python http.server on a free port, 127.0.0.1). Read-only: writes nothing in the repo.
+// Serves web/ itself (Node, a free port, 127.0.0.1). Read-only: writes nothing in the repo.
 //   G-c    CLS on the title page, load -> settled, CPU x6, TV 1920x1080 and desktop 1366 (+ DOM nodes, images asked for)
 //   G-d    long tasks (> 100 ms) that START during a 10-press arrow walk on the title page and in the ladder, CPU x6, TV
 //   I7     press feedback: Enter on the torrent row, which must be resolved through Real-Debrid first (a test value as
@@ -12,8 +12,7 @@
 //          field; Play reached and opened with Enter; every chip and row of the ladder reached with arrows (breadth-
 //          first search over key presses); Back closes the ladder and the focus returns to Play
 import {createRequire} from 'node:module';
-import {spawn} from 'node:child_process';
-import net from 'node:net';
+import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -29,7 +28,6 @@ const TV_UA = 'Mozilla/5.0 (Linux; Android 11; BRAVIA 4K VH2 Build/RTT2.211109.0
 const TITLE = '#/title/movie/603';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const med = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 const KEY = {D: 'ArrowDown', U: 'ArrowUp', L: 'ArrowLeft', R: 'ArrowRight'};
 
 const OBS = () => {
@@ -178,9 +176,14 @@ async function remote(browser, base, flag) {
   return out;
 }
 
-const port = await freePort();
-const srv = spawn('python', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', WEB], {stdio: 'ignore'});
-await sleep(1200);
+// a Node server: Python's http.server refuses parallel loads now and then (a missing module = a false timeout)
+const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm'};
+const srv = http.createServer((q, r) => {
+  const f = path.join(WEB, path.normalize(decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')));
+  fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, {'content-type': MIME[path.extname(f)] || 'application/octet-stream'}); r.end(e ? '' : d); });
+});
+await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+const port = srv.address().port;
 const base = 'http://127.0.0.1:' + port + '/';
 const res = {when: new Date().toISOString(), cpu: CPU, runs: RUNS};
 try {
@@ -205,7 +208,7 @@ try {
   }
   if (ONLY.includes('remote')) for (const flag of [0, 1]) res[(flag ? 'v10' : 'old') + '_remote'] = await remote(browser, base, flag);
   await browser.close();
-} finally { srv.kill(); }
+} finally { srv.close(); }
 const j = arg('json', '');
 if (j) fs.writeFileSync(j, JSON.stringify(res, null, 1));
 console.log(JSON.stringify(res, null, 1));

@@ -562,3 +562,20 @@ Frame target 140 / 200 MISSED: 210 / 419 (N=5), 183 / 311 (N=15); the control ro
 gave 271 / 480 and 212 / 873 in the same runs, 129 / 197 earlier: other work ran on this PC. Repeat on an idle PC.
 Real app (`src/qa/v10/p45_page.js`, N=5): player visible 805 -> 84 after the press, first frame 1180 -> 1057 cold, 384 prepared.
 Not verified: real Real-Debrid, inside Kodi, a TV, two tabs.
+
+## V10 U3 - title page, link ladder, search, press feedback, dialogs (2026-12-08) - DONE, flag `ui_v10`; G-g and G-b open
+The code is in commit f95dfca1 (another session's commit took the staged files; its message names only the plan change).
+- Title page without backdrop; link rows in fixed columns (all parts of the old row kept, sound badge too), filter chips with
+  counts; a pressed row says "finding the link"; D1-D4, D9, D11-D13. Last fixes: a long state badge wraps in its column,
+  the file name no longer touches the percent pill in Hebrew.
+- Search field, 1366x768: the "text" button covered the icon in he / en / ru; fixed with V10 on (button after the
+  field). The old interface (flag off) still has it.
+Gates (mock data, CPU x6 simulated, median of 3, `u3_gates.mjs`): CLS old -> V10 0 -> 0 TV, 0.0005 -> 0.0017 desktop; ladder
+walk 0 tasks > 100 ms; title walk 1 -> 1 (longest 145 -> 115 ms; an earlier run 1 -> 0); press label painted 28 and
+123 ms (target 150; single runs up to 303 on the busy PC); remote walk 1 trap -> 0, ladder 13 of 13 controls reached.
+Hub / title / ladder at 7 sizes x 3 languages: no overflow. Console errors seen there were blocked outside hosts / mock 404.
+Tests on the committed code: t_v10, t_sources, t_player, t_engine_pick, t_ai_matrix, t_audio_lang pass; undef_web `vo` is the
+known false alarm. In the shared folder t_engine_pick and t_ai_matrix fail with the unfinished P4 / P5 edits (t_ai_matrix
+looks for the literal `pl.open({url, tg: ...` call): the pipeline step must settle them.
+Not run: G-g (no old Chromium on this PC; a download needs the owner's yes), G-b (PC too busy: DCL 3 s instead of 0.3),
+link bench, real TV.
