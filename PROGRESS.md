@@ -557,6 +557,10 @@ Next web release = FORMS + TORBOX + DRIVES (drives is in its check), port from v
 Open: helper Worker must be redeployed from worker/index.js (owner) for TorBox on the web; drives provider needs fromLink(url, {title});
 Kodi list does not show Telegram leads yet; t_noexternal: window.open at web/app.js:1104 (allow or remove); t_linkrun.py + t_menutext.py
 belong in the HANDOFF unit list; live Kodi gate for ui_v10 / novatile / midfail (K1-kodi-windows.md section 5).
+09/12 morning: web 9.7.2 LIVE (Real-Debrid start fix, branch web-rdfix ac241673; bench src/qa/v10/rdstart_page.js there).
+Its port into v10 and the Kodi side run on branch kodi-rdfix; MKV on iPhone and a dead host are still open there.
+Merged in v10: SYNC (livesync off), U5 (compare page docs/v10/phase5/compare.html), DRIVES. Running: link list redesign (v10-links).
+OWNER DECISIONS asked 09/12 08:20 (10 min, then decided here): link order (merged rank_v10 or grouped, Telegram first); new app icon.
 Then: merge one at a time, publish web, add-on release, U6, T, M, R.
 U5 (v10-u5, ce4e768d): compare.html at docs/v10/phase5 (before / after, light, en / ru, TV 720, link list grouped vs rank_v10 for the owner). Held arrow, cpu x6, gate_remote hold, p95 key->paint before -> after: V10 1920 Home Down 920 -> 150, sideways 796 -> 79; 1280 Home Down 361 -> 169-234 (3 runs, 2 of 3 over 200: still OPEN, borderline); old look Home 212-374 -> 146; catalogue 231-326 -> 52-180.
 
