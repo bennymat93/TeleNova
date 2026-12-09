@@ -252,12 +252,18 @@
   // one text line under the rail of the focused card (a hero costs a picture and long tasks; a line costs nothing).
   // It is placed over room every rail reserves (v10.css .v10home .row margin), so nothing moves when it appears.
   function peek(root, K) {
-    const line = el('div', 'vpeek');
-    line.setAttribute('aria-hidden', 'true');
-    line.hidden = true;
-    root.append(line);
-    // the same card again (mouseover fires on every child) costs nothing; nothing is measured: the line is moved to
-    // just after the rail and drawn there by CSS (v10.css .vpeek), so a focus move never forces a layout (gate G-d)
+    // V10 U5: every rail has its own line from the start. One line that moved from rail to rail made the browser work out
+    // the style of everything below it again (about 600 elements, 150-300 ms a step on a slow television)
+    const lines = new WeakMap(), lineOf = (sc) => {
+      let x = lines.get(sc);
+      if (!x) { x = el('div', 'vpeek'); x.setAttribute('aria-hidden', 'true'); x.hidden = true; lines.set(sc, x); }
+      if (x.previousSibling !== sc) sc.parentNode.insertBefore(x, sc.nextSibling);
+      return x;
+    };
+    Array.from(root.querySelectorAll('.row')).forEach(lineOf);
+    let line = el('div');
+    // the same card again (mouseover fires on every child) costs nothing; nothing is measured: the line is drawn just
+    // after the rail by CSS (v10.css .vpeek), so a focus move never forces a layout (gate G-d)
     let last = null, raf = 0;
     const place = () => {
       raf = 0;
@@ -266,8 +272,9 @@
       const t = c.querySelector('.t'), s = c.querySelector('.s');
       const parts = peekParts(c._hero, t ? t.textContent : c.title, s ? s.textContent : '');
       if (!parts.length) { line.hidden = true; return; }
+      const own = lineOf(sc);
+      if (own !== line) { line.hidden = true; line = own; }
       line.innerHTML = K.bdis(parts);
-      if (line.previousSibling !== sc) sc.parentNode.insertBefore(line, sc.nextSibling);
       line.hidden = false;
     };
     const show = (e) => {

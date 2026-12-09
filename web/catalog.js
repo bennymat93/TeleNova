@@ -601,9 +601,13 @@
         pages = r.pages;
         if (sk.isConnected) sk.remove();
         if (page === 1 && !r.rows.length) { g.insertAdjacentHTML('afterend', `<p class="msg">${esc(t('cat_empty'))}</p>`); }
+        let n = 0;
         for (const it of r.rows) {
           const kind = it.media_type || m;
           if (kind !== 'movie' && kind !== 'tv') continue;
+          // V10 U5: a slow television gets the next page one line of the grid per picture, so a held arrow does not stop
+          if (page > 1 && n && n % 6 === 0 && document.documentElement.classList.contains('lite')) { await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 250); }); if (!ctx.current()) return; }
+          n++;
           g.append(titleCell(Object.assign({media_type: kind}, it), m, it.cine ? '' : (it.genre_ids || []).slice(0, 2).map((id) => gname[id] || genreName(id)).filter(Boolean).join(', ')));
         }
       } finally {

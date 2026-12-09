@@ -1414,4 +1414,9 @@ html[data-ui="v10"][data-input="pointer"] .src_row:hover{background:var(--s3)}ht
 html.osk_room #view{padding-bottom:220px}
 html[data-shell="tv"] .subs-set h4{font-size:1.125rem}
 html[data-shell="tv"] #view .row{content-visibility:auto;contain-intrinsic-height:auto 20rem}
+/* V10 U5, a held arrow on a slow television. Every badge and cut-off title was sorted into a layer of its own on every
+   picture, most of all while a card grew (64 ms a step, now 4): a card is one unit, and in light mode it grows at once */
+.card{isolation:isolate}
+html.lite[data-shell="tv"] .card,html.lite[data-shell="tv"] .card .img{transition:none}
+html.lite[data-shell="tv"] #view .row:not(.open)>.card:nth-child(n+11){content-visibility:hidden}
 @media (pointer:coarse){html .tnh-crumbs button{min-width:44px}}

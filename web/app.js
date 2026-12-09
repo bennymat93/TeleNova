@@ -316,6 +316,10 @@ const isTvShell = () => shellName === 'tv';
 // key press starts with the focus on its first item. Typing in a field is not "keyboard navigation".
 const DIR = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down'};
 let inputMode = 'pointer', sawPointer = false;
+// V10 U5: an arrow is held down: modules fetched ahead of time wait (compiling the player stopped the picture for 200 ms)
+let heldAt = 0;
+document.addEventListener('keydown', (e) => { if (e.repeat && DIR[e.key]) heldAt = Date.now(); }, true);
+const calm = (fn) => { if (Date.now() - heldAt < 500) setTimeout(() => calm(fn), 300); else fn(); };
 function setInput(m) { if (inputMode !== m) { inputMode = m; HTML.setAttribute('data-input', m); } }
 // remote "Back": Tizen 10009, webOS 461, Android TV browsers send BrowserBack / GoBack
 const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
@@ -765,7 +769,8 @@ function row(title, opts) {
   const ends = () => { const x = Math.abs(sc.scrollLeft), max = sc.scrollWidth - sc.clientWidth; nav[0].disabled = x < 4; nav[1].disabled = max > 0 && x > max - 4; };
   nav[0].disabled = true;
   let endT = 0;
-  sc.addEventListener('scroll', () => { if (!endT) endT = setTimeout(() => { endT = 0; ends(); }, 120); }, {passive: true});
+  sc.addEventListener('scroll', () => { if (!endT) endT = setTimeout(() => { endT = 0; if (!isTvShell() || inputMode === 'pointer') ends(); }, 120); }, {passive: true});
+  h.addEventListener('pointerenter', ends);
   (opts.into || view).append(h, sc);
   if (typeof opts.load === 'function') {
     const n = 8, shape = opts.shape && opts.shape !== 'poster' ? ' ' + opts.shape : '';
@@ -776,7 +781,8 @@ function row(title, opts) {
       started = true;
       Promise.resolve().then(() => opts.load(sc, () => { sc.querySelectorAll('.skel').forEach((x) => x.remove()); })).catch(() => {}).then(() => {
         sc.querySelectorAll('.skel').forEach((x) => x.remove());
-        if (!sc.children.length) { h.remove(); sc.remove(); }
+        // taking a row out makes the browser style the whole page again: while an arrow is held it is only hidden
+        if (!sc.children.length) { h.hidden = sc.hidden = true; calm(() => { h.remove(); sc.remove(); }); }
       });
     };
     if ('IntersectionObserver' in window) {
@@ -3827,9 +3833,13 @@ document.addEventListener('focusin', (e) => {
   }
   const g = el.closest(GROUP_SEL);
   if (g) grpLast.set(g, el);
+  if (g && g.classList.contains('row') && !g.classList.contains('open') && Array.prototype.indexOf.call(g.children, el) > 1) g.classList.add('open');
   if (view.contains(el)) lastContent = el;
   HTML.classList.toggle('rail-open', isTvShell() && !!el.closest('#rail'));
 });
+// V10 U5: a row on a light device draws its first ten cards; the rest (off the screen) wait until the viewer goes along
+// the row (style.css .row:not(.open)). They are in the page all the time: focus, Back and search by key find them
+for (const ev of ['scroll', 'pointerover', 'touchstart']) document.addEventListener(ev, (e) => { const r = e.target && e.target.closest ? e.target.closest('.row:not(.open)') : null; if (r) r.classList.add('open'); }, {capture: true, passive: true});
 const oskEl = () => { const a = document.activeElement; return a && a.closest ? a.closest('.osk') : null; };
 const scopeEl = () => (popOpen ? popEl : oskEl() || (sheetOpen ? modalEl : document.body));
 function move(dir) {
@@ -4146,7 +4156,7 @@ setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
 // 7.0.2 (fix 1): the start controller (8 KB) before the first Play can need it
 setTimeout(() => { loadModule('startctl').catch(() => {}); }, 300);
 // 6.5.1: the player module too (120 KB), a little later, so the first Play does not wait for it (not on a data saver)
-setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; loadModule('player').catch(() => {}); }, 5000);
+setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; calm(() => { loadModule('player').catch(() => {}); }); }, 5000);
 // 6.7.5: the small modules the first Play needs next (subtitles, the 21 KB compatibility layer - not its engine - and,
 // with Telegram connected, its stream module), one by one while the page is idle; not on a data saver
 setTimeout(() => {
@@ -4154,7 +4164,7 @@ setTimeout(() => {
   if (c && c.saveData) return;
   const names = ['srt', 'subs', 'compat'].concat(get('tg_session', '') && get('tg_api', null) ? ['tgplay'] : []);
   const idle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, {timeout: 4000}) : (fn) => setTimeout(fn, 400);
-  const step = () => { const n = names.shift(); if (n) idle(() => loadModule(n).then(step, step)); };
+  const step = () => { const n = names.shift(); if (n) idle(() => calm(() => loadModule(n).then(step, step))); };
   step();
 }, 7000);
 // a browser that was connected: the sync starts again by itself, after the page is on the screen
