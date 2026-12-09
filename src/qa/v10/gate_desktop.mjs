@@ -473,7 +473,7 @@ const T = {
       if (!await p.waitForSelector('#src_list .src_row').catch(() => null)) { check(`${lang}: the link list opens with Enter`, false); await p.context().close(); continue; }
       await p.waitForTimeout(2000); await shot(p, `${ui}-ladder-${lang}`);
       const rows = p.locator('#src_list .src_row').filter({visible: true});
-      check(`${lang}: the link list opens with Enter and the focus is on a link or a filter`, await p.evaluate(() => !!document.activeElement.closest('#sheet .src_row,#sheet .chip')), await active(p));
+      check(`${lang}: the link list opens with Enter and the focus is on a link or a filter`, await p.evaluate(() => !!document.activeElement.closest('#sheet .src_row,#sheet .chip,#src_best')), await active(p));
       await rows.first().focus(); const r0 = await active(p); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(100);
       check(`${lang}: arrows walk the links`, await p.evaluate(() => [...document.querySelectorAll('#src_list .src_row')].indexOf(document.activeElement)) === 1, [r0, await active(p)]);
       const bb = await rows.first().boundingBox(); await p.mouse.move(5, 5); await p.mouse.move(9, 12); const l0 = await rows.first().evaluate((e) => window.__look(e));

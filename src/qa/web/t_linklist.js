@@ -1,0 +1,48 @@
+'use strict';
+// node t_linklist.js - the link list (web/linklist.js): short names, states in words, merging, filters, sorting, no jump
+const fs = require('fs'), path = require('path'), W = path.join(__dirname, '../../../web/');
+const L = require(W + 'linklist.js'), S = require(W + 'sources.js');
+let n = 0, bad = 0;
+const ok = (c, name) => { n++; if (!c) { bad++; console.log('FAIL ' + name); } };
+const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name + ': ' + JSON.stringify(a));
+const GB = 1073741824;
+// ---- names
+[['The.Matrix.1999.1080p.BluRay.x264-SPARKS.mkv', 'The Matrix 1999'], ['@MoviesHeb_Channel המטריקס 1999 תרגום מובנה 1080p.mp4', 'המטריקס 1999'], ['המטריקס (1999) מדובב לעברית 720p.mp4', 'המטריקס 1999'],
+  ['Матрица.1999.BDRip.1080p.mkv', 'Матрица 1999'], ['[www.site.example] Film.2020.WEB-DL.mkv', 'Film 2020'], ['1080p.mkv', '1080p'], ['Show.S02E05.720p.WEB.mkv', 'Show S02E05'], ['', '']].forEach((x) => eq(L.shortName(x[0]), x[1], 'short name of ' + x[0]));
+// ---- states
+const st = (r, v) => L.stateOf(r, v).k;
+eq([st({status: 'tg', tg: {}}), st({status: 'tg', probe: {ok: true}}), st({status: 'cached', url: 'x'}, {state: 'cached'}), st({status: 'rd', url: 'x'}), st({hash: 'h', status: 'torrent'}), st({hash: 'h', status: 'torrent', p2p: {state: 'verified'}}),
+  st({status: 'direct', url: 'x', probe: {ok: true, verdict: {play: 'no', web: false}}}), st({status: 'direct', url: 'x', rec: {slow: true}}), st({why: ['notcached'], status: 'rd'}), st({testing: true, status: 'tg'})],
+['soon', 'now', 'now', 'prep', 'prep', 'p2p', 'doubt', 'slow', 'prep', 'check'], 'states');
+eq([L.stateOf({probe: {ok: false, why: 'tiny'}}), L.stateOf({why: ['notcached', 'cam']}), L.stateOf({}, {state: 'dead', why: 'rd_gone'})], [{k: 'bad', why: 'tiny'}, {k: 'bad', why: 'cam'}, {k: 'bad', why: 'rd_gone'}], 'the reason of a bad link');
+// ---- merging
+const row = (label, size, o) => Object.assign({label, size: Math.round(size), quality: 1080, from: 'a', group: 'rd'}, o);
+let m = L.mergeSame([row('Film.1080p.WEB.x264.mkv', 2 * GB + 12345), row('another name.mp4', 2 * GB + 12345, {from: 'b'}), row('Film 4K', 2 * GB + 12345, {quality: 2160})], S.tags);
+eq([m.length, m[0].also, m[0].alts.length], [2, ['b'], 1], 'the same bytes and quality = one row with its sources');
+eq(L.mergeSame([row('Film.1080p.WEB.x264', 5.63 * GB), row('Film 1080p WEB H.264', 5.63 * GB), row('Film.1080p.BluRay.x264', 5.63 * GB), row('Film.1080p.WEB.x265', 5.63 * GB)], S.tags).length, 3, 'a rounded size merges only the same kind of release');
+eq(L.mergeSame([row('F.1080p.WEB.x264', 5.63 * GB, {alang: {how: 'name', codes: ['ru']}}), row('F.1080p.WEB.x264', 5.63 * GB, {alang: {how: 'name', codes: ['en']}})], S.tags).length, 2, 'another sound language is another link');
+eq(L.mergeSame([row('a', 0), row('b', 0), row('c', 0, {quality: 0})], S.tags).length, 3, 'no size: never merged');
+// ---- filters
+const F = [{label: '', status: 'tg', probe: {ok: true}, quality: 1080, lang: 'he_sub', alang: {codes: ['en']}}, {label: '', status: 'rd', quality: 2160, alang: {codes: ['en']}}, {label: '', status: 'tg', quality: 2160, lang: 'he', alang: {codes: ['he']}}, {label: '', status: 'yt', quality: 0, lang: 'he', alang: {codes: ['en']}}].map((r) => L.facts(r));
+eq(F.map((f) => [f.ready, f.q, f.sub]), [[true, '1080p', 'he'], [false, '4K', ''], [false, '4K', ''], [false, '', 'q']], 'facts');
+eq([L.facts({label: 'סרט מדובב.mp4', lang: 'he', alang: {codes: ['en'], how: 'guess'}}), L.facts({label: 'סרט תרגום מובנה.mp4', lang: 'he', alang: {codes: ['en'], how: 'guess'}})].map((f) => [f.langs, f.guess, f.sub]), [[['he'], false, ''], [['en'], true, 'he']], 'dubbed / burnt-in subtitles by the name');
+eq(L.counts(F, {}), {ready: 1, sub: 2, q: {'1080p': 1, '4K': 2}, lang: {en: 3, he: 1}}, 'counts with no filter');
+eq(L.counts(F, {q: '4K'}), {ready: 0, sub: 0, q: {'1080p': 1, '4K': 2}, lang: {en: 1, he: 1}}, 'a count = what the press will show');
+eq([F.filter((f) => L.viewKeep({ready: true, lang: 'en'}, f)).length, F.filter((f) => L.viewKeep({q: '720p'}, f)).length, L.viewOn({sort: 'big'}), L.viewOn({sub: true})], [1, 0, false, true], 'filters together, the empty one, sorting is not a filter');
+const q = [{quality: 720, size: 3}, {quality: 2160, size: 0}, {quality: 1080, size: 1}, {quality: 1080, size: 9}];
+eq(['', 'quality', 'small', 'big'].map((s) => L.sortRows(q, s).map((r) => q.indexOf(r)).join('')), ['0123', '1230', '2031', '3021'], 'sort (an unknown size is never "smallest")');
+// ---- grouping and no jump: what is on the screen stays, in its order
+const k = (r) => r.k, R = (s) => s.split('').map((x) => ({k: x})), show = (h) => h.groups.map((g) => g.name + ':' + g.rows.map(k).join('')).join(' ');
+let h = L.hold([{name: 'rd', rows: R('xbca')}], R('dz'), {rd: ['a', 'd', 'b']}, k, S.sourceOrder);
+eq([show(h), h.bad.map(k)], ['rd:adbxc', ['z']], 'better rows join below, a row that died keeps its place');
+h = L.hold([{name: 'yt', rows: R('y')}, {name: 'tgsearch', rows: R('t')}], R('r'), {rd: ['r']}, k, S.sourceOrder);
+eq(show(h), 'tgsearch:t rd:r yt:y', 'Telegram first; a group whose only link died stays until the list is opened again');
+// ---- wiring
+const src = fs.readFileSync(W + 'sources.js', 'utf8'), ll = fs.readFileSync(W + 'linklist.js', 'utf8'), app = fs.readFileSync(W + 'app.js', 'utf8'), sw = fs.readFileSync(W + 'sw.js', 'utf8');
+ok(/loadScript\('sources\.js'\), loadModule\('linklist'\)/.test(app) && /'linklist\.js'/.test(sw), 'loaded with sources.js, kept offline');
+ok(!/\br\.url\b[^)]*TN\.copy|TN\.copy\([^)]*url/.test(ll), 'no address is copied');
+ok(/PARTS\b/.test(src) && /host\.parts\(r\)/.test(ll), 'every badge of the old row is in the details');
+const keys = (lg) => { const a = new RegExp('\\n    ' + lg + ': \\{([\\s\\S]*?)\\},\\n').exec(ll)[1]; return (a.match(/\bll_\w+(?=: ')/g) || []).sort().join(); };
+ok(keys('he') === keys('en') && keys('en') === keys('ru') && keys('he').length > 400, 'the same texts in he, en, ru');
+console.log((bad ? 'FAILED ' + bad + ' of ' : 'ok ') + n);
+process.exit(bad ? 1 : 0);
