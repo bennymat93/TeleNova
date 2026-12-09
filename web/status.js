@@ -317,12 +317,11 @@
       return {ok: old ? false : true, text: d && !isNaN(d) ? t('st_epg_date', TN.fmtDate ? TN.fmtDate(d) : d.toLocaleString()) : t('st_ok', 0).replace(/\s*\(.*\)/, '')};
     }));
 
-    // ---------------- content (H07 counts)
+    // ---------------- content (H07 counts) — the real TeleNova catalogue (the open global index served with the site), not TMDb's /discover total, which TMDb caps at 20,001
     list = group('st_g_content');
-    for (const [key, path] of [['st_movies', '/discover/movie'], ['st_series', '/discover/tv']]) {
-      const set = line(list, t(key));
-      if (!TN.hasTmdbKey()) { set(t('st_need_key'), null, setup()); continue; }
-      jobs.push(run(set, async () => { const d = await TN.tmdb(path); return {ok: d.total_results > 0, text: num(d.total_results)}; }));
+    const catOpen = (async () => { const P = await TN.provider('metaindex'); const man = P && await P.manifest(); return (man && man.counts && man.counts.open) || null; })();
+    for (const [key, typ] of [['st_movies', 'm'], ['st_series', 's']]) {
+      jobs.push(run(line(list, t(key)), async () => { const o = await catOpen; const n = (o && Number(o[typ])) || 0; return {ok: n > 0, text: n > 0 ? num(n) : t('st_fail')}; }));
     }
     jobs.push(run(line(list, t('st_channels')), async () => { const c = await TN.channels('tn'); return {ok: c.length > 0, text: num(c.length)}; }));
     line(list, t('st_favs'))(num((TN.store.favs() || []).length), null);
