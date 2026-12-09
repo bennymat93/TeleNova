@@ -259,7 +259,6 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq(S.versionOf(read('version.js')).split('.').length >= 3, true, 'the real version.js states a version');
     eq([S.newer('4.3.0', '4.2.9'), S.newer('4.2.9', '4.2.9'), S.newer('4.2.10', '4.2.9'), S.newer('4.2', '4.2.1')], [true, false, true, false], 'version compare');
     eq([S.size(1536), S.size(5 * 1048576), S.size(3 * 1073741824)], ['2 KB', '5 MB', '3.0 GB'], 'sizes');
-    eq([S.catTotal(543), S.catTotal(19999), S.catTotal(20000), S.catTotal(20001), S.catTotal(948321)], [{cap:false,n:543},{cap:false,n:19999},{cap:true,n:20000},{cap:true,n:20000},{cap:true,n:940000}], 'catalogue count: TMDb cap shown as a floor, real numbers exact');
   }
   // ---- backup: files, the settings file, founding the document
   {

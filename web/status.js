@@ -36,10 +36,7 @@
     return false;
   }
   const size = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.round((n || 0) / 1024) + ' KB');
-  // TMDb caps /discover total_results at 20,001, so the true catalogue is larger: show a floor with '+', never the cap as an exact figure (the Kodi add-on's status.py does the same).
-  const CAT_CAP = 20000;
-  const catTotal = (v) => { v = Math.max(0, Math.floor(Number(v) || 0)); return v >= CAT_CAP ? {cap: true, n: Math.floor(v / 10000) * 10000} : {cap: false, n: v}; };
-  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size, catTotal};
+  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -320,12 +317,11 @@
       return {ok: old ? false : true, text: d && !isNaN(d) ? t('st_epg_date', TN.fmtDate ? TN.fmtDate(d) : d.toLocaleString()) : t('st_ok', 0).replace(/\s*\(.*\)/, '')};
     }));
 
-    // ---------------- content (H07 counts)
+    // ---------------- content (H07 counts) — the real TeleNova catalogue (the open global index served with the site), not TMDb's /discover total, which TMDb caps at 20,001
     list = group('st_g_content');
-    for (const [key, path] of [['st_movies', '/discover/movie'], ['st_series', '/discover/tv']]) {
-      const set = line(list, t(key));
-      if (!TN.hasTmdbKey()) { set(t('st_need_key'), null, setup()); continue; }
-      jobs.push(run(set, async () => { const d = await TN.tmdb(path); const c = catTotal(d.total_results); return {ok: c.n > 0, text: c.cap ? num(c.n) + '+' : num(c.n)}; }));
+    const catOpen = (async () => { const P = await TN.provider('metaindex'); const man = P && await P.manifest(); return (man && man.counts && man.counts.open) || null; })();
+    for (const [key, typ] of [['st_movies', 'm'], ['st_series', 's']]) {
+      jobs.push(run(line(list, t(key)), async () => { const o = await catOpen; const n = (o && Number(o[typ])) || 0; return {ok: n > 0, text: n > 0 ? num(n) : t('st_fail')}; }));
     }
     jobs.push(run(line(list, t('st_channels')), async () => { const c = await TN.channels('tn'); return {ok: c.length > 0, text: num(c.length)}; }));
     line(list, t('st_favs'))(num((TN.store.favs() || []).length), null);
