@@ -115,6 +115,9 @@
     }
     function promote(why, hard, late) {
       if (done) return false;
+      // RD start: a Real-Debrid link is never left for a guess (an iPhone shows no byte count before the metadata, the
+      // built-in engine none at all): player.js tries its own second address first and moves only when nothing arrives
+      if (!hard && cur && cur.steady) return false;
       if (!hard && !late && el() > LAST_SWITCH) return false;
       if (tries >= CHAIN_MAX) { if (hard) { push({a: 'giveup'}); done = true; } return false; }
       const r = nextRow();
@@ -127,7 +130,7 @@
     }
     function scout(why) {
       const limit = el() < LAST_SWITCH ? 1 : 2;
-      if (nScouts >= limit || done) return false;
+      if (nScouts >= limit || done || (cur && cur.steady)) return false;
       const r = queue.find((x) => eligible(x) && !scouts[x.idx]);
       if (!r) return false;
       const mode = scoutMode(plat, bw, r);

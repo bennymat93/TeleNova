@@ -80,7 +80,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
   {
     const x = app({mode: 'uncached'}), t0 = Date.now();
     eq(await codeOf(x.rd.resolve({hash}, {say, cut: true})), 'rd_notcached', 'another link exists: not cached is answered');
-    ok(Date.now() - t0 < 2500, '... within 2.5 s');
+    ok(Date.now() - t0 < 4500, '... within 4.5 s (RD start: a ready torrent gets 3.5 s after the choice)');
     await settle();
     eq(Object.keys(x.a.t).length, 0, '... and nothing stays in the account');
   }
@@ -131,7 +131,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
   {
     const x = eng({mode: 'uncached'}), t0 = x.clock();
     eq((await x.e.check(row, {wantUrl: true})).v, 'notcached', 'not cached');
-    ok(x.clock() - t0 <= 2300, 'within 2300 ms (60 ms a request)');
+    ok(x.clock() - t0 <= 4300, 'within 4300 ms (60 ms a request; RD start: 3.5 s after the choice)');
     eq(Object.keys(x.a.t).length, 0, 'deleted');
   }
   {

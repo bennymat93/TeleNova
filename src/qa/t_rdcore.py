@@ -132,23 +132,37 @@ for jon in ('true', 'false'):
     rd, h = make('uncached', link_v10_journal=jon)
     t0 = time.time()
     msg = fails(rd)
-    check('not cached' in msg and time.time() - t0 < 2.3 and h.t == {}, 'not cached: told within 2.3 s, deleted (journal %s)' % jon)
+    check('not cached' in msg and time.time() - t0 < 4.3 and h.t == {}, 'not cached: told within 4.3 s (RD start: 3.5 s after the choice), deleted (journal %s)' % jon)
 rd, h = make('infringing')
 check(RD.RealDebrid.dead_for(fails(rd)) == RD.RealDebrid.DEAD_REFUSED, "RD's own refusal is kept (remembered 30 days)")
 
-# 429: one request, then nothing is sent for 30 s except deletes; says nothing about the link
+# 429: a press asks once more, then fails (RD start: a press is never refused by the pause; background checks are); says nothing about the link
 rd, h = make('rate')
 a, b = fails(rd), fails(rd)
-check('too_many_requests' in a and 'too_many_requests' in b and len(h.log) == 1, '429: the next press fails without a request')
+check('too_many_requests' in a and 'too_many_requests' in b and len(h.log) == 4, '429: each press asks twice, then fails')
 check(RD.RealDebrid.dead_for(a) == 0 and RD.RealDebrid.dead_for(b) == 0, '429 does not mark the link')
 until = rd._pause_until
 check(25000 < until - time.time() * 1000 <= 30000, 'paused for 30 s')
 rd._j_drop('5')
 check(h.log[-1].startswith('DELETE') and rd._pause_until == until, 'a delete goes out during the pause and does not lengthen it')
-check(rd._pre_one(HASH) == '' and len(h.log) == 2 and rd._pre_state()['stop_until'] == 0, 'a pre-check during the pause sends nothing')
+check(rd._pre_one(HASH) == '' and len(h.log) == 5 and rd._pre_state()['stop_until'] == 0, 'a pre-check during the pause sends nothing')
 rd._pause_until = time.time() * 1000 - 1
 fails(rd)
 check(rd._pause_until - time.time() * 1000 > 55000, 'refused again right after the pause: 60 s')
+
+# RD start: a press survives one lost answer and one 503 (asked once more, quietly); a ready torrent gets 3.5 s
+rd, h = make()
+real, hit = h.request, {'n': 0}
+def flaky(method, url, data=None, timeout=None, headers=None):
+    hit['n'] += 1
+    if hit['n'] == 2:
+        raise RD.requests.ConnectionError('lost')
+    if hit['n'] == 4:
+        return Answer(503, {})
+    return real(method, url, data, timeout, headers)
+h.request = flaky
+check(rd._resolve({'rd': {'hash': HASH, 'idx': 0}}).startswith('https://'), 'a lost answer and a 503 on a press: asked again, plays')
+check(RD.RealDebrid.NOT_CACHED_S >= 3.0, 'a torrent is not called "not cached" before 3 s')
 
 rd, h = make()
 for _ in range(50):

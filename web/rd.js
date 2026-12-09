@@ -337,23 +337,42 @@
     if (DEV_RD && String(url).indexOf(DEV_RD) === 0) return fetch(url, {method: opts.method, headers: opts.headers, body: opts.body, signal: opts.signal});
     const H = await helper();
     // 9.4.2: a short per-call limit (a hung RD call no longer stalls a click / the next link for 25 s)
-    try { return await H.fetch(url, Object.assign({via: 'try', timeout: 6000}, opts)); } catch (e) {
+    // RD start: api.real-debrid.com answers no browser (no CORS header, checked 09/12/2026), so with a helper set it is
+    // asked through the helper at once; asking the host itself first cost a failed request, or 6 s when it hung
+    const o2 = Object.assign({via: H.has && H.has() ? 'auto' : 'try'}, opts);
+    if (!(o2.timeout > 0)) o2.timeout = 6000;
+    try { return await H.fetch(url, o2); } catch (e) {
+      if (e && e.name === 'AbortError' && !(opts && opts.signal && opts.signal.aborted)) throw fail('timeout', 'timeout');
       if (e && e.code === 'needs_helper') throw fail('needs_helper', t('rd_nohelper'));
       throw e;
     }
   }
+  // the body of an answer, with its own limit (a body that never ends used to wait for ever)
+  const bodyOf = (r, ms) => new Promise((ok, no) => {
+    const tm = setTimeout(() => no(fail('timeout', 'timeout')), ms > 0 ? ms : 6000);
+    r.json().catch(() => ({})).then((j) => { clearTimeout(tm); ok(j); });
+  });
   let refreshing = null;
   async function fresh() {                         // a device sign-in's token lasts about an hour: renew it in time
     const a = auth();
     if (!a || !(a.exp > 0) || a.exp - Date.now() > 300000) return;   // 9.4.2: renewed 5 min ahead, not on a code 8
     refreshing = refreshing || (async () => {
-      const r = await call(OAUTH + '/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: form({client_id: a.cid, client_secret: a.sec, code: a.refresh, grant_type: GRANT})});
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !valid(j.access_token)) { if (r.status === 400 || r.status === 401 || r.status === 403) signOut(); throw fail('rd_expired', t('rd_expired')); }
+      const ask = async () => {
+        const r = await call(OAUTH + '/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: form({client_id: a.cid, client_secret: a.sec, code: a.refresh, grant_type: GRANT})});
+        const j = await bodyOf(r);
+        if (r.status >= 500 || r.status === 429) throw Object.assign(fail('http_' + r.status), {status: r.status});
+        return {r, j};
+      };
+      // RD start: a lost answer is asked again once; it never reads as "the sign-in expired"
+      const {r, j} = await ask().catch((e) => { if (!tempErr(e)) throw e; return sleep(400).then(ask); });
+      // signed out only when Real-Debrid itself refused (its JSON error), not for a 403 page of something on the way
+      if (!r.ok || !valid(j.access_token)) { if (j.error && (r.status === 400 || r.status === 401 || r.status === 403)) signOut(); throw fail('rd_expired', t('rd_expired')); }
       TN.put('rd_token', j.access_token);
       TN.put('rd_auth', {cid: a.cid, sec: a.sec, refresh: j.refresh_token || a.refresh, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000});
     })().finally(() => { refreshing = null; });
+    // RD start: the token still works for a while: renewed beside the request, not in front of it
+    if (a.exp - Date.now() > 30000) { refreshing.catch(() => {}); return; }
     return refreshing;
   }
   async function rdFetch(path, opts) {
@@ -362,14 +381,14 @@
     await fresh();
     budget(opts.prio, opts.method === 'DELETE');                             // V10 P3: the device's request budget and the pause after a 429
     const headers = Object.assign({Authorization: 'Bearer ' + token()}, opts.body ? {'Content-Type': 'application/x-www-form-urlencoded'} : {});
-    const r = await call(RD + path, {method: opts.method || 'GET', headers, body: opts.body, signal: opts.signal});
+    const r = await call(RD + path, {method: opts.method || 'GET', headers, body: opts.body, signal: opts.signal, timeout: opts.timeout});
     if (r.status === 429) paused();
     if (r.status === 204) return {};
-    const j = await r.json().catch(() => ({}));
+    const j = await bodyOf(r, opts.timeout);
     if (r.status === 401 && auth()) { TN.put('rd_auth', Object.assign(auth(), {exp: 1})); }
     // 7.0.2: keep RD's error_code and the HTTP status (TNRdv maps them: 35 removed, 21 too many downloads, 8 bad token...)
     if (!r.ok && j.error_code === 34 && r.status !== 429) paused();
-    if (!r.ok) throw Object.assign(fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status)), {rdCode: j.error_code, status: r.status});
+    if (!r.ok) throw Object.assign(fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status)), {rdCode: j.error_code, status: r.status, retryAfter: Number(r.headers && r.headers.get ? r.headers.get('retry-after') : 0) || 0});
     return j;
   }
   const user = () => rdFetch('/user');

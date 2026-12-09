@@ -168,7 +168,8 @@ class RealDebrid(object):
             return
         now = time.time() * 1000
         with self._blk:
-            ok = (delete or now >= self._pause_until) and linkcore.bucket_take(self._bucket, now, prio)
+            # RD start: the pause after a 429 is for background checks; a press is always sent
+            ok = (delete or prio == 'press' or now >= self._pause_until) and linkcore.bucket_take(self._bucket, now, prio)
         if not ok and not delete:
             raise _rd_err('rd rate: too_many_requests', 34, 429)
 
@@ -249,9 +250,21 @@ class RealDebrid(object):
             r = self.http.request(method, API + path, data=data, timeout=min(self.timeout, self.API_S),
                                   headers={'Authorization': 'Bearer ' + self.token})
         except requests.RequestException as exc:
+            # RD start: a lost answer on a press is asked once more, quietly (one hung call cost the whole link)
+            if prio == 'press' and retry != 'again' and method != 'DELETE':
+                time.sleep(0.25)
+                return self.api(method, path, data, 'again', prio)
             raise RDError('network: %s' % exc)
-        if r.status_code == 401 and retry and self._refresh():
+        if r.status_code == 401 and retry is True and self._refresh():
             return self.api(method, path, data, False, prio)
+        # RD start: a 5xx / 429 on a press: once more after a short wait (Retry-After, at most 2.5 s)
+        if (r.status_code == 429 or r.status_code >= 500) and prio == 'press' and retry != 'again' and method != 'DELETE':
+            try:
+                ra = float((getattr(r, 'headers', None) or {}).get('Retry-After') or 0)
+            except (TypeError, ValueError):
+                ra = 0
+            time.sleep(min(2.5, max(1.2, ra)) if r.status_code == 429 else 0.25)
+            return self.api(method, path, data, 'again', prio)
         body = {}
         if r.status_code >= 400:
             try:
@@ -755,7 +768,7 @@ class RealDebrid(object):
     # hub that lists and then plays, cost a full round of requests each time. Kept in memory only, 5 minutes.
     RESOLVED_TTL, RESOLVED_MAX = 300, 64
     API_S = 5.0
-    NOT_CACHED_S = 1.5                       # 9.4.2: queued/downloading this long after selectFiles = not cached
+    NOT_CACHED_S = 3.5                       # RD start: 1.5 s called ready torrents 'not cached' (RD can take 2-3 s)
     POLL = (0.15, 0.15, 0.2, 0.3, 0.5)        # seconds between two looks at a torrent; the last one repeats
 
     def _resolved_key(self, cand, want):
@@ -1158,11 +1171,19 @@ class RealDebrid(object):
         ref = cand.get('rd') or {}
         url = cand.get('url')
         if url:                                           # Torrentio link: it redirects to the RD download link
-            try:
-                r = self.http.get(url, allow_redirects=False, timeout=self.timeout, stream=True)
-                r.close()
-            except requests.RequestException as exc:
-                raise RDError('network: %s' % type(exc).__name__)
+            r = None
+            for n in (0, 1):                                  # RD start: one more try after no answer / 429 / 5xx
+                try:
+                    r = self.http.get(url, allow_redirects=False, timeout=min(self.timeout, 8), stream=True)
+                    r.close()
+                except requests.RequestException as exc:
+                    if n:
+                        raise RDError('network: %s' % type(exc).__name__)
+                    time.sleep(0.3)
+                    continue
+                if n or not (r.status_code == 429 or r.status_code >= 500):
+                    break
+                time.sleep(1.0)
             loc = r.headers.get('Location') or ''
             # 6.7.2: a redirect to the add-on's own stand-in video is a failure (the caller tries the next link)
             if loc.startswith('http') and placeholder_why(url, loc):

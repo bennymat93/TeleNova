@@ -99,6 +99,8 @@
       }, () => { clearTimeout(tm); res(false); });
     });
   }
+  const RD_DL = /(^|\.)download\.real-debrid\.com$/i;
+  const hostOf = (u) => { try { return new URL(String(u)).hostname; } catch (e) { return ''; } };
   const nocors = () => { const e = new Error('nocors'); e.code = 'nocors'; return e; };
   // 6.7.5 (P1): the sound decoders no browser has, fetched ahead into the HTTP cache (jsDelivr serves them immutable).
   // The address is the one the engine itself builds: <base>/decode/<codec>{-simd|-atomic|}.wasm with its own two
@@ -157,11 +159,31 @@
     const tm = setTimeout(() => no(new Error(what || 'timeout')), ms);
     Promise.resolve(p).then((x) => { clearTimeout(tm); ok(x); }, (e) => { clearTimeout(tm); no(e); });
   });
+  // RD start: the same for a step that reads the file: past ms it ends only when bytes() stood still for `idle` ms (a slow
+  // line that still delivers is waited for; 3 minutes at most)
+  const movingDeadline = (p, ms, what, bytes, idle) => new Promise((ok, no) => {
+    const t0 = Date.now();
+    let last = bytes(), at = t0;
+    const tm = setInterval(() => {
+      const n = bytes(), t = Date.now();
+      if (n !== last) { last = n; at = t; }
+      if (t - t0 >= ms && (t - at >= idle || t - t0 > 180000)) { clearInterval(tm); no(new Error(what)); }
+    }, 500);
+    Promise.resolve(p).then((x) => { clearInterval(tm); ok(x); }, (e) => { clearInterval(tm); no(e); });
+  });
   // 6.1.6: how many seconds the engine reads ahead (libmedia preLoadTime = the demuxer's packet queue, kept full while
   // playing). Its default 4 s empties on any dip of a weak line; the start does not wait for the whole queue, so a
   // deeper one costs only memory. Picked from the measured line (TN.get('net_bw'), bits/s): weaker line -> deeper.
   function preloadSecs(opts) {
     if (opts && opts.live) return 4;
+    // RD start: an iPhone closes a page that holds too much memory (a 4K file of 80 Mbit/s x 10 s = 100 MB): at most
+    // about 32 MB ahead there, never under 3 s
+    const n = lineSecs(), br = Number(opts && opts.bitrate) || 0;
+    let ios = false;
+    try { const N = G.navigator; ios = /iPhone|iPad|iPod/.test(N.userAgent) || (/Macintosh/.test(N.userAgent) && N.maxTouchPoints > 1); } catch (e) { ios = false; }
+    return ios && br > 0 ? Math.max(3, Math.min(n, Math.floor(32e6 * 8 / br))) : n;
+  }
+  function lineSecs() {
     let bw = 0;
     try { bw = Number(G.TN && G.TN.get && G.TN.get('net_bw')) || 0; } catch (e) { /* unknown */ }
     if (!bw) return 10;
@@ -234,6 +256,8 @@
     const libReady = lib();
     libReady.catch(() => {});
     const can = await readable;
+    // RD start: Real-Debrid's download hosts let every page read them, so a refusal there is a dead host, not a rule
+    if (can === false && RD_DL.test(hostOf(url))) { const e = new Error('http'); e.code = 'http'; throw e; }
     if (can === false) throw nocors();
     if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
     const AV = await libReady;
@@ -390,7 +414,14 @@
       const how = {http: {credentials: 'omit'}, ioLoaderOptions: {preload: 1048576, retryCount: RETRIES, retryInterval: 1}};
       const ext = String(opts.ext || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       if (ext) how.ext = ext;
-      await deadline(player.load(url, how), 25000, 'load timeout');
+      let seenB = '';
+      const read = () => {
+        let n = '';
+        try { const x = player.getStats(); n = String(x && x.bufferReceiveBytes); } catch (e) { n = ''; }
+        if (n !== seenB) { seenB = n; if (opts.onBytes) { try { opts.onBytes(); } catch (e) { /* the player is gone */ } } }
+        return n;
+      };
+      await movingDeadline(player.load(url, how), 25000, 'load timeout', read, 12000);
       cut();
       if (st.dead) throw new Error('closed');
       const streams = player.getStreams() || [];
@@ -408,7 +439,7 @@
       applyVol();
       st.pausedSincePlay = false; // 6.1.5: a pause during the awaits below must stay
       cut();
-      await deadline(player.play({subtitle: subId >= 0}), 12000, 'play timeout');
+      await movingDeadline(player.play({subtitle: subId >= 0}), 12000, 'play timeout', read, 12000);
       if (sig && sig.aborted) { try { player.pause(); } catch (e) { /* stopped */ } throw abortErr(); }
       if (suspended()) fire('needgesture');
       if (subId >= 0) { try { await player.selectSubtitle(subId); } catch (e) { /* the default one stays */ } } else { try { player.setSubtitleEnable(false); } catch (e) { /* none */ } }
