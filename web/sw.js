@@ -73,7 +73,7 @@ self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== VENDOR_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== VENDOR_CACHE && k.indexOf('pv:') !== 0).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // ---------------------------------------------------------------- Telegram playback (WP-3)
 // <video src=".../tgstream/<key>"> : the SW answers each Range request with a 206 built from bytes the page sends over

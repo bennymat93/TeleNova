@@ -3175,7 +3175,7 @@ function pageSearchHist() {
 }
 // about / version / update app / clear cache (replaces Kodi settings + System update, plan rows 1, 46, 48)
 async function clearCaches() {
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try { for (const k of await caches.keys()) if (k.indexOf('pv:') !== 0) await caches.delete(k); } catch (e) {}
   emit('clearcache', null);
 }
 let swAsked = false, swHold = false;

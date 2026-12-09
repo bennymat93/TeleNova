@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, 'src', 'tools'))
 import preview_build as pb  # noqa: E402
 
 WEB = os.path.join(ROOT, 'web')
-OUT = os.path.join(ROOT, '.preview_out', 'unit', 'web-v10')
+OUT = os.environ.get('TN_PV_UNIT_OUT') or os.path.join(ROOT, '.preview_out', 'unit', 'web-v10')
 EXPECTED_CHANGED = {'index.html', 'gdrive_cb.html', 'sw.js'}
 
 NODE_SHIM_TEST = r"""

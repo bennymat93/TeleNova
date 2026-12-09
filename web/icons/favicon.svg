@@ -1,15 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><radialGradient id="night" cx="28%" cy="22%" r="95%"><stop offset="0" stop-color="#3A3478"/><stop offset=".45" stop-color="#1B1940"/><stop offset="1" stop-color="#0A0B18"/></radialGradient>
-<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".18" stop-color="#fff" stop-opacity="0"/><stop offset=".85" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
-<radialGradient id="aura" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#F6C25A" stop-opacity=".38"/><stop offset="1" stop-color="#F6C25A" stop-opacity="0"/></radialGradient>
-<radialGradient id="spark" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#FFF3CF" stop-opacity=".9"/><stop offset="1" stop-color="#FFD271" stop-opacity="0"/></radialGradient>
-<filter id="contact" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="22"/></filter>
-<filter id="lift" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000" flood-opacity=".45"/><feDropShadow dx="0" dy="34" stdDeviation="30" flood-color="#05040F" flood-opacity=".55"/></filter>
-<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="8"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .035 0"/></filter><radialGradient id="glass" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#9C8CFF" stop-opacity=".95"/><stop offset=".45" stop-color="#4B3FB0"/><stop offset="1" stop-color="#140F3A"/></radialGradient>
-<radialGradient id="glint" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="ring" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8A5410"/><stop offset=".3" stop-color="#FFE3A0"/><stop offset=".55" stop-color="#F2B84B"/><stop offset="1" stop-color="#7A470D"/></linearGradient>
-<linearGradient id="ringBack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5E370A"/><stop offset="1" stop-color="#A9691A"/></linearGradient>
-<linearGradient id="playG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF6DA"/><stop offset="1" stop-color="#F2B84B"/></linearGradient><clipPath id="tile"><rect width="1024" height="1024" rx="225"/></clipPath></defs><g clip-path="url(#tile)"><rect width="1024" height="1024" fill="url(#night)"/><g transform="translate(0.0 0.0) scale(1.0)"><circle cx="512" cy="512" r="420" fill="url(#aura)" opacity=".6"/>
-<g transform="rotate(-18 512 512)"><ellipse cx="512" cy="512" rx="392" ry="118" fill="none" stroke="url(#ringBack)" stroke-width="60"/></g>
-<g><circle cx="512" cy="512" r="270" fill="url(#glass)"/>
-<path d="M448 386 L660 512 L448 638 Z" fill="url(#playG)" stroke="#FFF1C4" stroke-width="14" stroke-linejoin="round"/></g>
-<g transform="rotate(-18 512 512)"><path d="M120 512 A392 118 0 0 0 904 512" fill="none" stroke="url(#ring)" stroke-width="72" stroke-linecap="round"/></g><circle cx="770" cy="290" r="102" fill="url(#spark)"/><path d="M770.0 199.9 L780.2 279.8 L860.1 290.0 L780.2 300.2 L770.0 380.1 L759.8 300.2 L679.9 290.0 L759.8 279.8 Z" fill="#fff"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 16-48 px: simplified - no track, heavier strokes -->
+  <rect data-token="bg" x="0" y="0" width="64" height="64" rx="14" fill="#0B0F19"/>
+  <polygon data-token="text" points="23,13 23,39 45,26" fill="#F3F0E7" stroke="#F3F0E7" stroke-width="5" stroke-linejoin="round"/>
+  <line data-token="accent" x1="15" y1="51" x2="40" y2="51" stroke="#EDB345" stroke-width="6" stroke-linecap="round"/>
+</svg>
