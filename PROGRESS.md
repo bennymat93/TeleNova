@@ -1,7 +1,7 @@
 # BN Stream V10.0 - progress (branch `v10`)
 
 This file is the V10 state. `docs/PROGRESS.md` is the older programme log (9.x) and stays as it is.
-Released and live: 9.4.9. Nothing of V10 is released or pushed.
+Released and live: web + Kodi 9.7.8 (V10 interface still behind `ui_v10`; preview at /TeleNova/web-v10/).
 
 ## Current phase
 
@@ -758,3 +758,8 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 - Preview: `preview_build.py` skips top-level local folders (`web/_samples`, 45 MB of test videos, had been published under `web-v10/_samples`; removed from the tree, still in history). Preview rebuilt at 9.7.8.
 - Checked and clean: secrets scan of this run's diffs, service-worker precache list and every loaded file exist, link-core flags all off except `match` / `journal` (as in 9.7.4), he / en / ru key parity in the web modules, live site and preview load in one headless browser without page errors.
 - Tests: run_web_tests WEB TESTS OK; HANDOFF unit list, agentC, t_profiles, ast 3.8, undef, assets --check, t_preview_build green. Not run on a real Kodi or device. PowerShell still hangs here: Clean-Build ran as a Python twin of the same steps.
+
+### 09/12 (STEP 5) - shift state
+- Live 9.7.8 (gh-pages 92162ec0); v10 contains it (e714fec9). Next: M+R (V10 UI release), Android, iOS, V10.0 release, Python twin of Clean-Build, remaining app icons.
+- Owner only: TorBox Worker redeploy and key, recycle bin, live tests (Kodi, drives, sync, iPhone MKV), APK signing key.
+- Unverified: everything on real Kodi / devices; forms, TorBox, drives in a real browser; RD bench has no browser first frame; new icon in installed PWA / Kodi.
