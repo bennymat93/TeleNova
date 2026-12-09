@@ -1225,13 +1225,16 @@
           if (!alive()) return;
           say('');
         }
-        if (info.cant) { text = t('pl_cant_here'); sub = ''; }
+        // (a type that is known by name and that no engine plays keeps its own sentence - "This file type (WMV / ASF)
+        // cannot play in the browser": it says more than "this device cannot play this file")
+        const cantHere = !!info.cant && noEngine !== 'unsupported';
+        if (cantHere) { text = t('pl_cant_here'); sub = ''; }
         if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
         if ((k.kind === 'dead' || k.kind === 'network' || s.engFail === 'net') && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
         if (canSwitch()) {
           const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
           s.afterSwitch = () => errCard(kind, text, sub, at);
-          if (await switchLink('failed', keep, info.cant || noEngine || k.kind === 'codec' ? {text: info.cant ? t('pl_cant_here') : text} : undefined)) return;
+          if (await switchLink('failed', keep, info.cant || noEngine || k.kind === 'codec' ? {text: cantHere ? t('pl_cant_here') : text} : undefined)) return;
           if (!alive()) return;
         }
         // a Real-Debrid / cached link that failed before anything played: the next link by itself (router.play, 3 tries);
