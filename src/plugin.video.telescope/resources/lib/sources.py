@@ -1280,7 +1280,7 @@ class Finder(object):
         same = set((r.get('file'), r.get('size')) for r in have)
         out = []
         for c in cands:
-            if (c['chat_id'], c['msg_id']) in known or (c['size'] and (c['file'], c['size']) in same) or self.is_off(c.get('chat_username'), c['chat_id']):
+            if (c['chat_id'], c['msg_id']) in known or (c['size'] and (c['file'], c['size']) in same) or self.is_off(c.get('chat_username'), c['chat_id'] or c.get('from_chat')):
                 continue
             known.add((c['chat_id'], c['msg_id']))
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
@@ -1373,7 +1373,7 @@ class Finder(object):
 
     def _not_off(self, rows):
         """without the files of chats the viewer switched off"""
-        return [c for c in rows if not c.get('chat_id') or not self.is_off(c.get('chat_username'), c['chat_id'])]
+        return [c for c in rows if not (c.get('chat_id') or c.get('from_chat')) or not self.is_off(c.get('chat_username'), c.get('chat_id') or c['from_chat'])]
 
     # ------------------------------------------------------------------ main
     def find(self, req, job):

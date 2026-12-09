@@ -20,6 +20,7 @@ G = 'https://www.googleapis.com/drive/v3/files'
 G_FIELDS = 'id,name,mimeType,size,resourceKey,shortcutDetails'
 Y = 'https://cloud-api.yandex.net/v1/disk/public/resources'
 MAX_ITEMS, MAX_CALLS, MAX_DEPTH, HOPS = 1000, 30, 3, 5
+LONG = 16384                                     # a drive's own address of a file (signed, with the file's name in it) can be long
 SECRET = ('authorization', 'x-goog-api-key', 'x-goog-drive-resource-keys')
 
 
@@ -122,7 +123,7 @@ class Drives(object):
             self.http.trust_env = False              # no password of a .netrc file joins a request
         first, headers = None, dict({'User-Agent': 'BN-Stream', 'Accept-Encoding': 'identity'}, **(headers or {}))
         for _ in range(HOPS + 1):
-            host = (split(url) or ('',))[0]
+            host = (split(url, LONG) or ('',))[0]
             if not host or url[:8].lower() != 'https://' or not self._allowed(drive, host):
                 raise DriveError('foreign')
             if time.time() - self._dns.get(host, 0) > 300:
@@ -231,9 +232,10 @@ class Drives(object):
         bp, rows, me = split(base)[1].rstrip('/'), [], None
         for n in root.findall('{DAV:}response'):
             href = re.sub(r'^https?://[^/]+', '', n.findtext('{DAV:}href') or '')
-            if not href.startswith(bp) or '..' in unquote(href).split('/'):
+            segs, at = href.split('/'), unquote(bp).split('/')               # a server may spell the same folder in another way (@ as %40)
+            if [unquote(x) for x in segs[:len(at)]] != at or '..' in unquote(href).split('/'):
                 continue
-            p, folder = href[len(bp):] or '/', n.find('.//{DAV:}collection') is not None
+            p, folder = '/' + '/'.join(segs[len(at):]), n.find('.//{DAV:}collection') is not None
             p += '/' if folder and not p.endswith('/') else ''
             name, size = plain(p.rstrip('/').split('/')[-1]), n.findtext('.//{DAV:}getcontentlength') or ''
             kind = 'folder' if folder else 'file'
@@ -396,12 +398,14 @@ class Drives(object):
         finally:
             r.close()
 
-    def open(self, ref, want=None):
+    def open(self, ref, want=None, plain_have=None):
         """-> {url, head, name, size, seek, drive} for the player, or {folder: True, id, name}; raises DriveError"""
         link = self.link(ref)
         if not link:
             raise DriveError('short' if not isinstance(ref, dict) and is_short(ref) else 'unknown')
-        h = self.have()
+        if isinstance(ref, str) and re.match(r'^[0-9a-f]{12}$', ref.strip()):
+            self.keep(link, True)                                    # a row in use stays known
+        h = plain_have or self.have()
         lv = level(link, 'kodi', h)
         if lv['mode'] == 'rd':
             try:
@@ -411,10 +415,16 @@ class Drives(object):
                 raise DriveError('rd_refused', link)
         if lv['mode'] != 'direct':
             raise DriveError(lv['need'] or 'page', link)
-        it = self.info(link)
+        try:
+            it = self.info(link)
+        except DriveError as exc:                                    # Google does not take the key: what works without one
+            bare = dict(h, gkey='')
+            if exc.code != 'key' or plain_have or level(link, 'kodi', bare)['mode'] != 'rd':
+                raise
+            return self.open(link, want, bare)
         if it['folder']:
             ep = (want or {}).get('episode') is not None
-            one = pick(self.list(it['link'], deep=ep), want)
+            one = pick(self.list(it['link'], deep=ep), want, it['name'])
             if not one and ep:
                 raise DriveError('noepisode', link)
             if not one:

@@ -175,6 +175,11 @@ class Service(xbmc.Monitor):
         from . import drivenet
         if method == 'drive_ms':
             return self.ms.poll(p['code']) if p.get('code') else self.ms.start()
+        if method == 'drive_keep':               # a pasted link -> its number (only the number is in an address Kodi logs)
+            link = self.drives.link(p.get('ref'))
+            if not link:
+                raise drivenet.DriveError('short' if drivenet.is_short(p.get('ref')) else 'unknown')
+            return {'id': self.drives.keep(link, True), 'folder': link['kind'] == 'folder', 'url': link['url']}
         if method == 'drive_list':
             link = self.drives.link(p.get('ref'))
             if not link:
@@ -948,7 +953,7 @@ class Service(xbmc.Monitor):
                 raise RuntimeError('no AI key (Gemini or Claude)')
             return self.ai.smart_search(p['text'])
 
-        if method in ('drive_open', 'drive_list', 'drive_ms'):
+        if method in ('drive_open', 'drive_list', 'drive_keep', 'drive_ms'):
             return self._drive_rpc(method, p)
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',
                       'bot_list', 'bot_mark', 'bot_ask', 'bot_wake', 'pool_list', 'similar', 'discover'):

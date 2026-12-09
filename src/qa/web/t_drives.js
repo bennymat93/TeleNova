@@ -72,6 +72,42 @@ const why = async (p) => { try { await p; return 'ok'; } catch (e) { return e.wh
   eq(await why(C.open(P('https://pixeldrain.com/u/AbCdEf12'))), 'hotlink', 'Pixeldrain hotlink');
   on = () => ans(200, {name: 'setup.exe', size: 9, mime_type: 'application/x-dosexec'});
   eq(await why(C.open(P('https://pixeldrain.com/u/AbCdEf12'))), 'not_video', 'a program is never played');
+  // ---- attack round: the season is read from every folder above the file and from the opened folder itself; specials are season 0
+  const f1 = (name, dir) => ({name, dir: dir || '', size: 1});
+  eq([D.pick([f1('01.mkv', 'Season 2/1080p')], {season: 1, episode: 1}), D.pick([f1('01.mkv')], {season: 1, episode: 1}, 'Show Season 2'), D.pick([f1('S01E01.mkv')], {season: 0, episode: 1})], [null, null, null], 'a file of another season is never played');
+  eq([D.pick([f1('01.mkv', 'Season 2/1080p')], {season: 2, episode: 1}), D.pick([f1('01.mkv')], {season: 2, episode: 1}, 'Show Season 2'), D.pick([f1('S00E01.mkv')], {season: 0, episode: 1})].map((r) => !!r), [true, true, true], 'the right season is found');
+  // a drive's own media address can be long
+  const long = 'https://downloader.disk.yandex.ru/disk/x?filename=' + '%D0%A1'.repeat(400);
+  have = {};
+  on = (u) => (u.includes('/download?') ? ans(200, {href: long}) : u === long ? ans(206, 'ab', {'content-range': 'bytes 0-1/9', 'content-type': 'video/mp4'}) : ans(200, {type: 'file', name: 'a.mp4', mime_type: 'video/mp4', size: 9}));
+  eq([await why(C.open(P('https://disk.yandex.ru/i/AbCdEf_12345')))], ['ok'], 'a long media address plays');
+  // a key Google does not take must not stop what plays without a key
+  have = {gkey: 'BADKEY'};
+  on = () => ans(400, 'API key not valid');
+  eq(((await C.open(P('https://drive.google.com/file/d/' + G + '/view')).catch(() => ({}))).embed || {}).kind, 'gdrive', 'a bad key: the drive\'s own player');
+  // own WebDAV: the server spells the folder in another way (@ as %40); a sibling account is not part of it
+  have = {dav: {url: 'https://dav.example.net/files/me@x.org', user: 'u', pass: 'p'}};
+  const node = (href, folder) => ({getElementsByTagNameNS: (ns, k) => (k === 'href' ? [{textContent: href}] : k === 'collection' && folder ? [{}] : [])});
+  global.DOMParser = class { parseFromString() { return {getElementsByTagNameNS: () => [node('/files/me%40x.org/', 1), node('/files/me%40x.org/a%20b.mkv'), node('/files/me%40x.orgother/c.mkv')]}; } };
+  on = () => ans(207, '<x/>');
+  eq(await C.list(D.parse('https://dav.example.net/files/me@x.org/', [], have.dav.url), true).then((r) => r.map((q) => q.name), (e) => e.why), ['a b.mkv'], 'WebDAV names');
+  // hostile texts of 4096 signs must not hold the page
+  for (const [k, s] of Object.entries({parens: 'https://pixeldrain.com/u/' + ')'.repeat(4000), digits: '1'.repeat(4000), links: 'https://a.co/x\n'.repeat(270), lines: '\n'.repeat(2000) + 'https://a.co/x\n'.repeat(130)})) {
+    const t0 = Date.now();
+    D.candsOf(s + ' https://pixeldrain.com/u/AbCdEf12');
+    ok(Date.now() - t0 < 150, 'hostile text ' + k + ': ' + (Date.now() - t0) + ' ms');
+  }
+  // the paced check of drive rows holds up neither the other link tests nor the automatic play
+  const SP = require(path.join(WEB, 'sources.js'));
+  const did = [], pool = SP.rowPool ? SP.rowPool(async (r) => { if (r.drive) await new Promise((z) => setTimeout(z, 80)); did.push(r.k); }) : null;
+  if (pool) { pool.add([{k: 1, drive: {}}, {k: 2, drive: {}}, {k: 3, drive: {}}, {k: 4}], (r) => r.k); await new Promise((z) => setTimeout(z, 20)); }
+  ok(pool && did.join() === '4' && !pool.busy(), 'drive rows have a line of their own');
+  if (pool) pool.stop();
+  // a sound or a stream kept on a drive still opens as before
+  global.self = global.self || {};
+  global.self.TNDrives = D;
+  const cl = require(path.join(WEB, 'services.js')).classify;
+  eq(['song.mp3?raw=1', 'live.m3u8?raw=1', 'film.mkv'].map((n9) => cl('https://www.dropbox.com/s/abcdef123456/' + n9).kind), ['media', 'media', 'drive'], 'pasted links of a drive');
   console.log(bad ? 't_drives: ' + bad + ' of ' + n + ' failed' : 'DRIVES OK (' + n + ')');
   process.exit(bad ? 1 : 0);
 })();

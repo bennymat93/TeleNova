@@ -120,6 +120,24 @@
 502,
 "",
 "network"
+],
+[
+"gdrive",
+403,
+"API_KEY_HTTP_REFERRER_BLOCKED",
+"key"
+],
+[
+"gdrive",
+403,
+"Requests from referer <empty> are blocked.",
+"key"
+],
+[
+"gdrive",
+403,
+"Drive API has not been used in project 1 before",
+"key"
 ]
 ],
 "hosts": [
@@ -397,6 +415,10 @@
 [
 "https://www.dropbox.com/s/abcdef123456/%ff.mp4",
 266874046543094
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
 ]
 ],
 "level": [
@@ -6111,6 +6133,90 @@
 "mode": "direct",
 "need": ""
 }
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
 ]
 ],
 "parse": [
@@ -6874,6 +6980,23 @@ null
 null
 ],
 [
+"https://drive.google.com/uc?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345%0A",
+null
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-a%0A",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/%ff/a.mkv",
+null
+],
+[
 "https://bit.ly/abc123",
 null
 ],
@@ -6984,11 +7107,18 @@ null
 null,
 12
 ]
+],
+[
+"٣.mkv",
+[
+null,
+null
+]
 ]
 ],
 "short": [
 [
-"https://www.dropbox.com\\@evil.com/s/abcdef123456/a.mp4",
+"https://dav.example.net/remote.php/dav/files/me/%ff/a.mkv",
 false
 ],
 [
@@ -7018,7 +7148,8 @@ false
 "Show.S01E02.mkv",
 "Сезон 3 Серия 8",
 "עונה 2 פרק 7.mp4",
-"פרק 6.mkv"
+"פרק 6.mkv",
+"٣.mkv"
 ],
 "texts": [
 {
@@ -7289,6 +7420,43 @@ false
 "caption": "480p\nThe Matrix 1999",
 "file": "The Matrix 1999 480p",
 "msg_id": 267363401816584,
+"size": 0
+}
+]
+},
+{
+"text": "Great Film 2021 1080p BluRay H.264\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"want": [
+{
+"caption": "Great Film 2021 1080p BluRay H.264\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"file": "Great Film 2021 1080p BluRay H.264",
+"msg_id": 97271916300000,
+"size": 0
+}
+]
+},
+{
+"text": "Great Film 2021 1,400 MB\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"want": [
+{
+"caption": "Great Film 2021 1,400 MB\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"file": "Great Film 2021 1,400 MB",
+"msg_id": 97271916300000,
+"size": 1468006400
+}
+]
+},
+{
+"text": "Great Film 2021.part.001\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"want": []
+},
+{
+"text": "Film ٣ GB https://disk.yandex.ru/i/AbCdEf_12341",
+"want": [
+{
+"caption": "Film ٣ GB https://disk.yandex.ru/i/AbCdEf_12341",
+"file": "Film ٣ GB",
+"msg_id": 97271916300000,
 "size": 0
 }
 ]

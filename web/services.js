@@ -29,7 +29,7 @@
     if (tg) return {kind: 'telegram', url: /^https?:/i.test(tg[0]) ? tg[0].replace(/^http:/i, 'https:') : 'https://' + tg[0]};
     const D = typeof self !== 'undefined' && self.TNDrives, du = D && s.match(/https?:\/\/[^\s"'<>]+|^[a-z0-9.-]+\.[a-z]{2,}\/[^\s"'<>]+/i);      // V10 DRIVES
     const dl = du && D.parse(/^https?:/i.test(du[0]) ? du[0] : 'https://' + du[0], [], TNdav());
-    if (dl) return {kind: 'drive', url: dl.url};
+    if (dl && !D.FEED.test(dl.name || '')) return {kind: 'drive', url: dl.url};
     const yt = s.match(/(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\/[^\s"'<>]+/i);
     if (yt) return {kind: 'youtube', url: /^https?:/i.test(yt[0]) ? yt[0].replace(/^http:/i, 'https:') : 'https://' + yt[0]};
     const dm = s.match(/(?:https?:\/\/)?(?:www\.)?(?:dailymotion\.com\/(?:embed\/)?video|dai\.ly)\/([a-zA-Z0-9]{5,12})/i);

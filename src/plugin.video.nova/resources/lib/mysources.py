@@ -103,7 +103,9 @@ def detect_input(raw):
         inv = bool(re.match(r'^\+|^joinchat', cid, re.I))
         return {'type': 'tg', 'url': 'https://t.me/' + cid, 'name': '' if inv else cid, 'invite': inv, 'why': 'tg_link'}
     d = drives.parse(s if re.match(r'^https?://', s, re.I) else 'https://' + s)      # V10 DRIVES: a cloud drive link
-    if d and d['drive'] != 'rdhost':
+    if d and d['drive'] != 'rdhost' and not drives.FEED.search(d.get('name') or ''):
+        if re.match(r'^https?://[^/]+/(uc|download)\?', s, re.I):          # a download address: it may be a channel list, the content decides
+            return {'type': 'drive', 'url': s, 'name': drives.NAMES[d['drive']], 'why': 'drive', 'hint': True}
         return {'type': 'drive', 'url': d['url'], 'name': d.get('name') or drives.NAMES[d['drive']], 'why': 'drive'}
     if re.match(r'^stremio://', s, re.I) or re.search(r'/manifest\.json(\?.*)?$', s, re.I):
         base = addon_base(s)

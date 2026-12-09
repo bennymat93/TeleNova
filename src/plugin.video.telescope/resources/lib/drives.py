@@ -18,7 +18,8 @@ SHORT = ('bit.ly', 'tinyurl.com', 'linkvertise.com', 'ouo.io', 'ouo.press', 'cut
 TERA = ('terabox.com', '1024terabox.com', 'terabox.app', 'teraboxapp.com', '1024tera.com')
 VIDEO = re.compile(r'\.(mkv|mp4|avi|m4v|webm|ts|m2ts|mov|wmv|mpg|mpeg|flv|3gp|ogv)$', re.I)
 OTHER = re.compile(r'\.(zip|rar|7z|tar|gz|pdf|apk|exe|srt|ass|vtt|sub|jpe?g|png|gif|webp|txt|docx?|xlsx?|nfo|epub|iso|torrent'
-                   r'|mp3|flac|m4a|aac|ogg|wav|r\d\d|z\d\d|\d{3})$', re.I)
+                   r'|mp3|flac|m4a|aac|ogg|wav|r\d\d|z\d\d|0\d\d)$', re.I)
+FEED = re.compile(r'\.(m3u8?|xml|gz|json|rss|atom|opml|pls|xspf|mp3|aac|m4a|flac|ogg|opus|wav)$', re.I)     # a list or a sound kept on a drive: a source of its own type
 INVIS = u'​-‏  ‪-‮⁠-⁩﻿'
 _HOST = re.compile(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$')
 _LOCAL = re.compile(r'(?:^|\.)(?:local|internal|lan|home|corp|localhost|localdomain|arpa|intranet|private)$')
@@ -27,10 +28,10 @@ _PAGEQ = re.compile(r"^[A-Za-z0-9\-._~!$&'()*+,;=:@%/?]*$")
 _GID = r'[A-Za-z0-9_-]{10,100}'
 
 
-def split(url):
+def split(url, most=2048):
     """a safe address -> (host, path, {query}, fragment, raw query) or None; http is read as https"""
     s = (u'%s' % (url or '')).strip()
-    if not s or len(s) > 2048 or re.search(u'[\\x00-\\x20\\x7f-\\xa0\\\\<>"' + INVIS + ']', s):
+    if not s or len(s) > most or re.search(u'[\\x00-\\x20\\x7f-\\xa0\\\\<>"' + INVIS + ']', s):
         return None
     m = re.match(r'^https?://([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$', s, re.I | re.S)
     if not m:
@@ -40,7 +41,7 @@ def split(url):
         return None                                   # also: user@host, ports, IP numbers in any spelling
     q = {}
     for k, v in parse_qsl(m.group(3) or '', keep_blank_values=True):
-        q.setdefault(k, v)
+        q.setdefault(k, '' if re.search(r'[\x00-\x1f\x7f]', v) else v)
     return host, m.group(2) or '/', q, m.group(4) or '', m.group(3) or ''
 
 
@@ -77,7 +78,11 @@ def parse(url, hosts=(), dav=''):
         root = base[1].rstrip('/')
         if path == root or path.startswith(root + '/'):
             p = path[len(root):] or '/'
-            if not _PAGE.match(path) or '..' in unquote(path).split('/'):
+            try:
+                up = '..' in unquote(path, errors='strict').split('/')
+            except UnicodeDecodeError:
+                up = True
+            if up or not _PAGE.match(path):
                 return None
             return make('dav', 'folder' if p.endswith('/') else 'file', p, 'https://%s%s%s' % (host, root, p),
                         name=plain(p.rstrip('/').split('/')[-1]))
@@ -267,7 +272,7 @@ def err_of(drive, status, body=''):
         if 7001 <= n <= 7011:
             return 'gone'
     if drive == 'gdrive':
-        if re.search(r'api_key_invalid|keyinvalid|accessnotconfigured|service_disabled|api key not valid|api key expired', t):
+        if re.search(r'api_key_|keyinvalid|accessnotconfigured|service_disabled|api key not valid|api key expired|has not been used in project|requests .{1,200} are blocked', t):
             return 'key'
         if re.search(r'quota|ratelimit|dailylimit', t):
             return 'quota'
@@ -292,12 +297,12 @@ def redact(text):
 
 # ------------------------------------------------------------------ links inside a Telegram message
 _URL = re.compile(u'https?://[^\\s<>"' + INVIS + u']+|(?<![\\w@/.-])(?:[a-z0-9-]+\\.)+[a-z]{2,}/[^\\s<>"' + INVIS + u']+', re.I)
-_GENERIC = re.compile(u'(?<!\\w)(?:\\d+\\s*(?:gb|gib|mb|mib|гб|мб|גיגה|מגה)|download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire'
+_GENERIC = re.compile(u'(?<!\\w)(?:[0-9]{1,5}\\s*(?:gb|gib|mb|mib|гб|мб|גיגה|מגה)|download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire'
                       u'|onedrive|pixeldrain|gofile|terabox|box|server|mirror|quality|full|hd|uhd|fhd|sd|part|gb|mb|web|dl|webrip|bluray|x264|x265|hevc'
-                      u'|season|episode|ep|s\\d+e?\\d*|e\\d+|\\d+p?|4k|הורדה|להורדה|לצפייה|צפייה|קישור|לינק|כאן|לחצו|לחץ|עונה|פרק|איכות'
+                      u'|season|episode|ep|s[0-9]+e?[0-9]*|e[0-9]+|[0-9]+p?|4k|הורדה|להורדה|לצפייה|צפייה|קישור|לינק|כאן|לחצו|לחץ|עונה|פרק|איכות'
                       u'|скачать|смотреть|ссылка|сезон|серия|гб|мб)(?!\\w)', re.I)
-_EPISODE = re.compile(u'(?<!\\w)(?:s\\d{1,2}\\s*e\\d{1,3}|e(?:p(?:isode)?)?\\s*\\d{1,3}|\\d{1,2}x\\d{2,3}|פרק\\s*\\d+|серия\\s*\\d+|\\d+\\s*серия)(?!\\w)', re.I)
-_SIZE = re.compile(u'(\\d+(?:[.,]\\d+)?)\\s*(gb|gib|mb|mib|гб|мб|גיגה|מגה|ג["״\']?ב|מ["״\']?ב)(?!\\w)', re.I)
+_EPISODE = re.compile(u'(?<!\\w)(?:s[0-9]{1,2}\\s*e[0-9]{1,3}|e(?:p(?:isode)?)?\\s*[0-9]{1,3}|[0-9]{1,2}x[0-9]{2,3}|פרק\\s*[0-9]+|серия\\s*[0-9]+|[0-9]+\\s*серия)(?!\\w)', re.I)
+_SIZE = re.compile(u'([0-9]{1,5}(?:[.,][0-9]{1,6})?)\\s*(gb|gib|mb|mib|гб|мб|גיגה|מגה|ג["״\']?ב|מ["״\']?ב)(?!\\w)', re.I)
 
 
 def tidy(s):
@@ -313,9 +318,15 @@ def wordy(s):
 
 def cut(u):
     u = re.sub(u'[' + INVIS + ']', '', u or '')
-    while u and (u[-1] in u'.,;:!?\'"»”’*|' or (u[-1] in ')]}' and u.count({')': '(', ']': '[', '}': '{'}[u[-1]]) < u.count(u[-1]))):
-        u = u[:-1]
-    return u
+    n, end = dict((c, u.count(c)) for c in '()[]{}'), len(u)
+    while end:
+        c = u[end - 1]
+        if not (c in u'.,;:!?\'"»”’*|' or (c in ')]}' and n[{')': '(', ']': '[', '}': '{'}[c]] < n[c])):
+            break
+        if c in n:
+            n[c] -= 1
+        end -= 1
+    return u[:end]
 
 
 def links_in(text, entities=(), buttons=(), hosts=(), dav=''):
@@ -337,22 +348,28 @@ def links_in(text, entities=(), buttons=(), hosts=(), dav=''):
         a, b = text.rfind('\n', 0, pos) + 1, text.find('\n', pos)
         return a, b if b >= 0 else len(text)
 
-    def add(u, part):
-        u = cut(u)
-        link = parse(u if re.match(r'(?i)^[a-z][a-z0-9+.-]*:', u) else 'https://' + u, hosts, dav)
-        if link and key_of(link) not in seen and len(out) < 20:
-            seen.add(key_of(link))
-            out.append({'link': link, 'part': part})
+    def new(u):                                      # (most links of a message are no drive: their words are never read)
+        u = cut(u) if len(out) < 20 else ''
+        link = parse(u if re.match(r'(?i)^[a-z][a-z0-9+.-]*:', u) else 'https://' + u, hosts, dav) if u else None
+        if not link or key_of(link) in seen:
+            return None
+        seen.add(key_of(link))
+        return link
     for pos, u, label in found:
+        link = new(u)
+        if not link:
+            continue
         a, b = line(pos)
         part = label
         if not label or not (wordy(label) or sum(1 for f in found if a <= f[0] <= b) > 1):
             part = tidy(text[a:b])
             if not part:                             # the link stands alone: the line above it names it
-                part = next((x for x in (tidy(y) for y in reversed(text[:a].split('\n'))) if x), '')
-        add(u, part)
+                part = next((x for x in (tidy(y) for y in reversed(text[:a].split('\n')) if y) if x), '')
+        out.append({'link': link, 'part': part})
     for b in buttons or ():
-        add(b.get('url'), tidy(b.get('text')))
+        link = new(b.get('url'))
+        if link:
+            out.append({'link': link, 'part': tidy(b.get('text'))})
     return out
 
 
@@ -360,13 +377,18 @@ def size_in(text):
     m = _SIZE.search(text or '')
     if not m:
         return 0
-    return int(float(m.group(1).replace(',', '.')) * (1073741824 if m.group(2).lower()[0] in u'gгג' else 1048576))
+    v = m.group(1)
+    if re.match(r'^[0-9]{1,2}[.,][0-9]{3}$', v) and m.group(2).lower()[0] in u'mмמ':
+        v = re.sub('[.,]', '', v)                    # "1,400 MB"
+    return int(float(v.replace(',', '.')) * (1073741824 if m.group(2).lower()[0] in u'gгג' else 1048576))
 
 
 def cands_of(text, entities=(), buttons=(), msg=None, hosts=(), dav=''):
     """a message -> its drive links as search rows (the fields of tgclient._to_cand)"""
     got = links_in(text, entities, buttons, hosts, dav)
     msg, out, text = msg or {}, [], u'%s' % (text or '')
+    if not got:
+        return out
     lines = [x for x in text.split('\n') if tidy(x)]
     head, many = next((tidy(x) for x in lines if wordy(tidy(x))), ''), len(got) > 1
     if many:                     # "480p 720p 1080p Film": each link keeps its own label only
@@ -408,24 +430,25 @@ def natural(name):
 def se_of(name):
     """what a file name states -> (season or None, episode or None)"""
     n = re.sub(r'[._]', ' ', name or '')
-    m = re.search(r'(?<!\w)s(\d{1,2})\s*-?\s*ep?\s*(\d{1,3})(?!\d)', n, re.I) or re.search(r'(?<!\w)(\d{1,2})x(\d{2,3})(?!\w)', n, re.I)
+    m = re.search(r'(?<!\w)s([0-9]{1,2})\s*-?\s*ep?\s*([0-9]{1,3})(?![0-9])', n, re.I) or re.search(r'(?<!\w)([0-9]{1,2})x([0-9]{2,3})(?!\w)', n, re.I)
     if m:
         return int(m.group(1)), int(m.group(2))
-    m = re.search(u'(?<!\\w)(?:episode|ep|e|פרק|серия)\\s*#?(\\d{1,3})(?!\\w)', n, re.I) or re.match(r'^\s*(\d{1,3})(?:\s+-\s.*|\s+[a-z0-9]{2,4})?$', n, re.I)
-    s = re.search(u'(?<!\\w)(?:season|s|עונה|сезон)\\s*(\\d{1,2})(?!\\w)', n, re.I)
+    m = re.search(u'(?<!\\w)(?:episode|ep|e|פרק|серия)\\s*#?([0-9]{1,3})(?!\\w)', n, re.I) or re.match(r'^\s*([0-9]{1,3})(?:\s+-\s.*|\s+[a-z0-9]{2,4})?$', n, re.I)
+    s = re.search(u'(?<!\\w)(?:season|s|עונה|сезон)\\s*([0-9]{1,2})(?!\\w)', n, re.I)
     return (int(s.group(1)) if s else None), (int(m.group(1)) if m else None)
 
 
-def pick(items, want):
-    """the file of a folder for a request: the exact episode, or the only video. None = the list is shown"""
+def pick(items, want, top=''):
+    """the file of a folder for a request: the exact episode, or the only video. None = the list is shown.
+    A file that names no season has the season of the nearest folder above it; top = the name of the opened folder"""
     vids = [x for x in items if not x.get('folder')]
     if want and want.get('episode') is not None:
-        best = None
+        best, num = None, 1 if want.get('season') in (None, '') else int(want['season'])      # 0 = specials
         for x in vids:
             s, e = se_of(x['name'])
             if s is None:
-                s = se_of((x.get('dir') or '').split('/')[-1])[0]
-            if e != int(want['episode']) or (s is not None and s != int(want.get('season') or 1)):
+                s = next((v for v in (se_of(n)[0] for n in reversed([top or ''] + (x.get('dir') or '').split('/'))) if v is not None), None)
+            if e != int(want['episode']) or (s is not None and s != num):
                 continue
             rank = (s is not None, x.get('size') or 0)
             if best is None or rank > best[0]:

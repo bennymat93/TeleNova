@@ -1,4 +1,9 @@
 [
+  ["https://www.dropbox.com/s/abcdef123456/channels.m3u?dl=1", "m3u"],
+  ["https://www.dropbox.com/scl/fi/abcdef1234567890/epg.xml.gz?rlkey=abcde12345&dl=1", "xmltv"],
+  ["https://www.dropbox.com/s/abcdef123456/song.mp3?raw=1", "radio"],
+  ["https://www.dropbox.com/s/abcdef123456/film.mkv?dl=0", "drive"],
+  ["https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "drive"],
   ["@my_channel", "tg"],
   ["https://t.me/some_channel", "tg"],
   ["t.me/+AbCdEfGh123", "tg"],

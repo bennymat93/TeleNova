@@ -108,6 +108,9 @@ https://www.dropbox.com/s/abc def123456/a.mp4
 https://www.dropbox.com/s/abcdef123456/%00a.mp4
 https://www.dropbox.com/s/abcdef123456/%ff.mp4
 https://www.dropbox.com\\@evil.com/s/abcdef123456/a.mp4
+https://drive.google.com/uc?id={G}%0A
+https://drive.google.com/file/d/{G}/view?resourcekey=0-a%0A
+https://dav.example.net/remote.php/dav/files/me/%ff/a.mkv
 https://bit.ly/abc123
 https://t.me/channel/5
 https://example.com/film.mp4'''.replace('{G}', G).replace('{K}', K).replace('{F}', F).split('\n')
@@ -130,14 +133,17 @@ TEXTS = [
     {'text': u'Show Name Season 1 complete\nhttps://drive.google.com/drive/folders/' + G},
     {'text': u'Film https://bit.ly/abc https://example.com/a.mp4 mail@box.com/s/abcdefgh1'},
     {'text': u'The Matrix 1999\n1080p ' + PD % 1 + u'\n720p 480p', 'entities': [{'offset': 56, 'length': 4, 'url': PD % 2}, {'offset': 61, 'length': 4, 'url': PD % 3}]},
+    {'text': u'Great Film 2021 1080p BluRay H.264\n' + Y1},
+    {'text': u'Great Film 2021 1,400 MB\n' + Y1}, {'text': u'Great Film 2021.part.001\n' + Y1}, {'text': u'Film \u0663 GB ' + Y1},
     {'text': u''}, {'text': u'no links here / at all'},
     {'text': u'\n'.join('Film %d %s' % (i, 'https://pixeldrain.com/u/Ab%06d' % i) for i in range(25))},
 ]
 ERRS = [['gdrive', 403, '{"reason":"downloadQuotaExceeded"}'], ['gdrive', 400, 'API key not valid'], ['gdrive', 404, ''], ['gdrive', 403, 'insufficientFilePermissions'],
         ['pcloud', 200, '{"result": 7005}'], ['pcloud', 200, '{"result": 7001}'], ['pcloud', 200, '{"result": 2258, "error": "Password needed"}'], ['pixeldrain', 403, 'hotlink_detected'],
         ['pixeldrain', 403, 'file_rate_limited_captcha_required'], ['dropbox', 404, ''], ['dropbox', 429, ''], ['dropbox', 200, '<html>'], ['dropbox', 403, ''], ['dav', 401, ''], ['nextcloud', 401, ''],
-        ['yandex', 509, ''], ['yandex', 403, 'limit exceeded'], ['yandex', 401, ''], ['yandex', 410, ''], ['yandex', 502, '']]
-NAMES = ['Show.S01E02.mkv', 'Show 1x03', '04.mkv', '05 - Title.mkv', u'פרק 6.mkv', u'עונה 2 פרק 7.mp4', u'Сезон 3 Серия 8', 'Episode 9', 'Film 2020.mkv', 'Season 2', 'S03', '1917.mkv', 's01 e10 x', '12 mkv']
+        ['yandex', 509, ''], ['yandex', 403, 'limit exceeded'], ['yandex', 401, ''], ['yandex', 410, ''], ['yandex', 502, ''],
+        ['gdrive', 403, 'API_KEY_HTTP_REFERRER_BLOCKED'], ['gdrive', 403, 'Requests from referer <empty> are blocked.'], ['gdrive', 403, 'Drive API has not been used in project 1 before']]
+NAMES = ['Show.S01E02.mkv', 'Show 1x03', '04.mkv', '05 - Title.mkv', u'פרק 6.mkv', u'עונה 2 פרק 7.mp4', u'Сезон 3 Серия 8', 'Episode 9', 'Film 2020.mkv', 'Season 2', 'S03', '1917.mkv', 's01 e10 x', '12 mkv', u'\u0663.mkv']
 HAVE = [{}, {'gkey': 'x'}, {'rd': 1}, {'ms': 1}]
 
 

@@ -47,7 +47,10 @@ def drive(p):
     except rpc.RPCError as exc:
         router._resolve_fail()
         # nothing is opened by itself: the reason, and the link to open in a browser on another device
-        link = p.get('link') or ''
+        try:
+            link = rpc.call('drive_keep', ref=p.get('id') or p.get('link'), timeout=10)['url']
+        except rpc.RPCError:
+            link = ''
         xbmcgui.Dialog().ok('%s' % (p.get('name') or _t('paste')), _why(exc) + (('\n' + link) if link else ''))
         return
     if got.get('folder'):
@@ -77,15 +80,22 @@ def drivefolder(p):
 
 
 def drive_paste(p):
+    """the link stays in the engine: Kodi writes the address of every page into its log and its history"""
     from . import router
     link = (p.get('link') or xbmcgui.Dialog().input(_t('paste'))).strip()
     if not link:
         return
-    got = drives.parse(link)
-    if got and got['kind'] == 'folder':
-        xbmc.executebuiltin('Container.Update(%s)' % router.url(mode='drivefolder', link=link))
+    if not re.match(r'(?i)^[a-z][a-z0-9+.-]*:', link):
+        link = 'https://' + link
+    try:
+        got = rpc.call('drive_keep', ref=link, timeout=30)
+    except rpc.RPCError as exc:
+        xbmcgui.Dialog().ok(_t('paste'), _why(exc))
+        return
+    if got['folder']:
+        xbmc.executebuiltin('Container.Update(%s)' % router.url(mode='drivefolder', id=got['id']))
     else:
-        xbmc.executebuiltin('PlayMedia(%s)' % router.url(mode='drive', link=link))
+        xbmc.executebuiltin('PlayMedia(%s)' % router.url(mode='drive', id=got['id']))
 
 
 def drive_ms(_):

@@ -8,7 +8,9 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
+import time
 import types
 import urllib.error
 import urllib.request
@@ -164,5 +166,70 @@ try:
 except urllib.error.HTTPError as e:
     ok(e.code == 403, 'a wrong ticket is refused')
 srv.shutdown()
+
+# ---- attack round
+def f1(name, where=''):
+    return {'name': name, 'dir': where, 'size': 1}
+
+
+def season(rows, s, *top):
+    try:
+        return bool(D.pick(rows, {'season': s, 'episode': 1}, *top))
+    except TypeError:
+        return 'old'
+
+
+for rows, top, s in (([f1('01.mkv', 'Season 2/1080p')], (), 2), ([f1('01.mkv')], ('Show Season 2',), 2), ([f1('S00E01.mkv')], (), 0)):
+    ok(season(rows, s, *top) is True and season(rows, 1, *top) is False, 'season %d of %s' % (s, rows))
+ok(season([f1('S01E01.mkv')], 0) is False, 'a special is not episode 1 of season 1')
+LONG = 'https://downloader.disk.yandex.ru/disk/x?filename=' + '%D0%A1' * 400
+have.clear()
+H.on = lambda u, h: R(200, {'href': LONG}) if '/download?' in u else R(206, b'ab', Content_Type='video/mp4', Content_Range='bytes 0-1/9') if u == LONG else \
+    R(200, {'type': 'file', 'name': 'a.mp4', 'mime_type': 'video/mp4', 'size': 9})
+ok(isinstance(why('https://disk.yandex.ru/i/AbCdEf_12345'), dict), 'a long media address plays')
+have.update(gkey='BADKEY', rd=E(unrestrict=lambda u: 'https://rd.example/x'))
+H.on = lambda u, h: R(400, b'API key not valid')
+got = why('https://drive.google.com/file/d/%s/view' % G)
+ok(isinstance(got, dict) and got['drive'] == 'rd', 'a bad Google key does not stop Real-Debrid')
+have.clear()
+have.update(dav_url='https://dav.example.net/files/me@x.org', dav_user='u', dav_pass='p')
+ITEM = '<d:response><d:href>%s</d:href><d:x>%s</d:x></d:response>'
+H.on = lambda u, h: R(207, ('<d:multistatus xmlns:d="DAV:">' + ITEM % ('/files/me%40x.org/', '<d:collection/>') + ITEM % ('/files/me%40x.org/a%20b.mkv', '') +
+                            ITEM % ('/files/me%40x.orgother/c.mkv', '') + '</d:multistatus>').encode('ascii'))
+try:
+    got = [x['name'] for x in drv.list(drv.parse('https://dav.example.net/files/me@x.org/'), True)]
+except N.DriveError as e:
+    got = e.code
+ok(got == ['a b.mkv'], 'WebDAV names: %s' % got)
+for k, s in (('parens', 'https://pixeldrain.com/u/' + ')' * 4000), ('digits', '1' * 4000), ('links', 'https://a.co/x\n' * 270), ('lines', '\n' * 2000 + 'https://a.co/x\n' * 130)):
+    t0 = time.time()
+    D.cands_of(s + ' https://pixeldrain.com/u/AbCdEf12')
+    ok(time.time() - t0 < 0.15, 'hostile text %s: %.2f s' % (k, time.time() - t0))
+
+# "clear the cache" keeps what the rows of My sources / favourites need
+C = importlib.import_module('tlib.cache')
+tmp = tempfile.mkdtemp()
+c = C.Cache(os.path.join(tmp, 'c.db'))
+c.set('drv:abc', {'x': 1}, 99)
+c.set('other', 1)
+c.purge()
+ok(c.get('drv:abc') == {'x': 1} and c.get('other') is None, 'links of kept rows survive "clear the cache"')
+
+# a chat the viewer switched off: its drive links too
+src = importlib.import_module('tlib.sources')
+fi = src.Finder.__new__(src.Finder)
+fi.s = {'bots_off': ['-1005']}
+ok([r['x'] for r in fi._not_off([{'x': 1, 'chat_id': 0, 'from_chat': -1005}, {'x': 2, 'chat_id': 0, 'from_chat': -1006}, {'x': 3, 'chat_id': 0}])] == [2, 3], 'links of a chat that is switched off')
+
+# a pasted link is never part of an address Kodi writes into its log
+said = []
+for name, mod in (('xbmc', E(executebuiltin=said.append)), ('xbmcgui', E(Dialog=lambda: E(input=lambda t: 'mega.nz/file/AbCdEfGh#' + 'k' * 43, ok=lambda *a: None))), ('xbmcplugin', E()),
+                  ('tlib.common', E(ui_language=lambda: 'en', scrub=str)), ('tlib.router', E(url=lambda **q: 'plugin://t/?' + '&'.join('%s=%s' % x for x in q.items()))),
+                  ('tlib.rpc', E(RPCError=RuntimeError, call=lambda m, **q: {'id': drv.keep(drv.link(q['ref'])), 'folder': False}))):
+    sys.modules[name] = mod
+    if name.startswith('tlib.'):
+        setattr(pkg, name[5:], mod)
+importlib.import_module('tlib.driveui').drive_paste({})
+ok(len(said) == 1 and 'mode=drive&id=' in said[0] and 'kkk' not in said[0], 'a pasted link is not in the log')
 print('t_drives: %d checks, %d failures' % (count[0], len(bad)))
 sys.exit(1 if bad else 0)

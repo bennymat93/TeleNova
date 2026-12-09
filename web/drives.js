@@ -15,7 +15,8 @@
     'exe.io', 'k00.fr', 'gplinks.co', 'droplink.co', 'lnk.to'];
   const TERA = ['terabox.com', '1024terabox.com', 'terabox.app', 'teraboxapp.com', '1024tera.com'];
   const VIDEO = /\.(mkv|mp4|avi|m4v|webm|ts|m2ts|mov|wmv|mpg|mpeg|flv|3gp|ogv)$/i;
-  const OTHER = /\.(zip|rar|7z|tar|gz|pdf|apk|exe|srt|ass|vtt|sub|jpe?g|png|gif|webp|txt|docx?|xlsx?|nfo|epub|iso|torrent|mp3|flac|m4a|aac|ogg|wav|r\d\d|z\d\d|\d{3})$/i;
+  const OTHER = /\.(zip|rar|7z|tar|gz|pdf|apk|exe|srt|ass|vtt|sub|jpe?g|png|gif|webp|txt|docx?|xlsx?|nfo|epub|iso|torrent|mp3|flac|m4a|aac|ogg|wav|r\d\d|z\d\d|0\d\d)$/i;
+  const FEED = /\.(m3u8?|xml|gz|json|rss|atom|opml|pls|xspf|mp3|aac|m4a|flac|ogg|opus|wav)$/i;      // a list or a sound kept on a drive: a source of its own type
   const INVIS = '\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2069\\ufeff';
   const W = '\\p{L}\\p{N}_';
   const BADCH = new RegExp('[\\x00-\\x20\\x7f-\\xa0\\\\<>"' + INVIS + ']'), INV = new RegExp('[' + INVIS + ']', 'g');
@@ -24,9 +25,9 @@
   const str = (v) => String(v == null ? '' : v);
 
   // a safe address -> {host, path, q, frag, rawq} or null; http is read as https
-  function split(url) {
+  function split(url, most) {
     const s = str(url).trim();
-    if (!s || s.length > 2048 || BADCH.test(s)) return null;
+    if (!s || s.length > (most || 2048) || BADCH.test(s)) return null;
     const m = /^https?:\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#([^]*))?$/i.exec(s);
     if (!m) return null;
     const host = m[1].toLowerCase().replace(/:443$/, '');
@@ -216,7 +217,7 @@
       if (n >= 7001 && n <= 7011) return 'gone';
     }
     if (drive === 'gdrive') {
-      if (/api_key_invalid|keyinvalid|accessnotconfigured|service_disabled|api key not valid|api key expired/.test(t)) return 'key';
+      if (/api_key_|keyinvalid|accessnotconfigured|service_disabled|api key not valid|api key expired|has not been used in project|requests .{1,200} are blocked/.test(t)) return 'key';
       if (/quota|ratelimit|dailylimit/.test(t)) return 'quota';
       if (status === 404) return 'noaccess';
     }
@@ -230,12 +231,12 @@
   // ------------------------------------------------------------ links inside a Telegram message
   const REST = `[^\\s<>"${INVIS}]+`;
   const urlRx = () => new RegExp(`https?://${REST}|(^|[^${W}@/.\\-])((?:[a-z0-9\\-]+\\.)+[a-z]{2,}/${REST})`, 'giu');
-  const GENERIC = new RegExp(`(^|[^${W}])(?:\\d+\\s*(?:gb|gib|mb|mib|гб|мб|גיגה|מגה)|download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire` +
+  const GENERIC = new RegExp(`(^|[^${W}])(?:\\d{1,5}\\s*(?:gb|gib|mb|mib|гб|мб|גיגה|מגה)|download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire` +
     '|onedrive|pixeldrain|gofile|terabox|box|server|mirror|quality|full|hd|uhd|fhd|sd|part|gb|mb|web|dl|webrip|bluray|x264|x265|hevc' +
     '|season|episode|ep|s\\d+e?\\d*|e\\d+|\\d+p?|4k|הורדה|להורדה|לצפייה|צפייה|קישור|לינק|כאן|לחצו|לחץ|עונה|פרק|איכות' +
     `|скачать|смотреть|ссылка|сезон|серия|гб|мб)(?![${W}])`, 'giu');
   const EPISODE = new RegExp(`(?:^|[^${W}])(?:s\\d{1,2}\\s*e\\d{1,3}|e(?:p(?:isode)?)?\\s*\\d{1,3}|\\d{1,2}x\\d{2,3}|פרק\\s*\\d+|серия\\s*\\d+|\\d+\\s*серия)(?![${W}])`, 'iu');
-  const SIZE = new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(gb|gib|mb|mib|гб|мб|גיגה|מגה|ג["״']?ב|מ["״']?ב)(?![${W}])`, 'iu');
+  const SIZE = new RegExp(`(\\d{1,5}(?:[.,]\\d{1,6})?)\\s*(gb|gib|mb|mib|гб|мб|גיגה|מגה|ג["״']?ב|מ["״']?ב)(?![${W}])`, 'iu');
   const JUNK = new RegExp(`[^${W}\\s.,'&!?()\\[\\]:+\\-]`, 'gu');
   const hasUrl = (s) => urlRx().test(s);
   const tidy = (s) => head160(str(s).replace(urlRx(), (m, p) => (p || '') + ' ').replace(INV, '').replace(JUNK, ' ').replace(/\s+/g, ' ').replace(/^[ .,:\-+()[\]]+|[ .,:\-+()[\]]+$/g, ''));
@@ -243,12 +244,15 @@
   const wordy = (s) => /\p{L}{2}/u.test(str(s).replace(GENERIC, '$1 '));
   function cut(u) {
     u = str(u).replace(INV, '');
-    const pair = {')': '(', ']': '[', '}': '{'}, cnt = (c) => u.split(c).length;
-    for (;;) {
-      const c = u[u.length - 1];
-      if (!c || !('.,;:!?\'"»”’*|'.includes(c) || (pair[c] && cnt(pair[c]) < cnt(c)))) return u;
-      u = u.slice(0, -1);
+    const pair = {')': '(', ']': '[', '}': '{'}, n = {};
+    let end = u.length;
+    for (const c of '()[]{}') n[c] = u.split(c).length;
+    for (; end; end--) {
+      const c = u[end - 1];
+      if (!('.,;:!?\'"»”’*|'.includes(c) || (pair[c] && n[pair[c]] < n[c]))) break;
+      if (n[c]) n[c]--;
     }
+    return u.slice(0, end);
   }
   // a message -> [{link, part}] in reading order, at most 20, each drive file once. entities = [{offset, length, url}],
   // buttons = [{text, url}]. part = the words that belong to the link
@@ -259,26 +263,31 @@
     for (const rx = urlRx(); ;) { const m = rx.exec(text); if (!m) break; found.push([m.index + (m[1] || '').length, m[2] || m[0], '']); }
     found.forEach((f, i) => f.push(i));
     found.sort((a, b) => a[0] - b[0] || a[3] - b[3]);
-    const add = (u, part) => {
-      u = cut(u);
-      const link = parse(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : 'https://' + u, hosts, dav);
-      if (link && !seen.has(keyOf(link)) && out.length < 20) { seen.add(keyOf(link)); out.push({link, part}); }
+    const fresh = (u) => {                       // (most links of a message are no drive: their words are never read)
+      u = out.length < 20 ? cut(u) : '';
+      const link = u ? parse(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : 'https://' + u, hosts, dav) : null;
+      if (!link || seen.has(keyOf(link))) return null;
+      seen.add(keyOf(link));
+      return link;
     };
     for (const [pos, u, label] of found) {
+      const link = fresh(u);
+      if (!link) continue;
       const a = (pos > 0 ? text.lastIndexOf('\n', pos - 1) : -1) + 1, b0 = text.indexOf('\n', pos), b = b0 < 0 ? text.length : b0;
       let part = label;
       if (!label || !(wordy(label) || found.filter((f) => f[0] >= a && f[0] <= b).length > 1)) {
         part = tidy(text.slice(a, b));
-        if (!part) part = text.slice(0, a).split('\n').reverse().map(tidy).find(Boolean) || '';      // the link stands alone: the line above it names it
+        if (!part) part = text.slice(0, a).split('\n').reverse().filter(Boolean).map(tidy).find(Boolean) || '';      // the link stands alone: the line above it names it
       }
-      add(u, part);
+      out.push({link, part});
     }
-    for (const b of buttons || []) if (b) add(b.url, tidy(b.text));
+    for (const b of buttons || []) { const link = b && fresh(b.url); if (link) out.push({link, part: tidy(b.text)}); }
     return out;
   }
   function sizeIn(text) {
     const m = SIZE.exec(str(text));
-    return m ? Math.trunc(parseFloat(m[1].replace(',', '.')) * ('gгג'.includes(m[2].toLowerCase()[0]) ? 1073741824 : 1048576)) : 0;
+    const v = m && (/^\d{1,2}[.,]\d{3}$/.test(m[1]) && 'mмמ'.includes(m[2].toLowerCase()[0]) ? m[1].replace(/[.,]/, '') : m[1]);      // "1,400 MB"
+    return m ? Math.trunc(parseFloat(v.replace(',', '.')) * ('gгג'.includes(m[2].toLowerCase()[0]) ? 1073741824 : 1048576)) : 0;
   }
   // a message -> its drive links as search rows (the fields of tgsearch.js toCand)
   function candsOf(text, entities, buttons, msg, hosts, dav) {
@@ -330,15 +339,17 @@
     const s = new RegExp(P + '(?:season|s|עונה|сезон)\\s*(\\d{1,2})' + E, 'iu').exec(n);
     return [s ? +s[1] : null, m ? +m[1] : null];
   }
-  // the file of a folder for a request: the exact episode, or the only video. null = the list is shown
-  function pick(items, want) {
+  // the file of a folder for a request: the exact episode, or the only video. null = the list is shown.
+  // A file that names no season has the season of the nearest folder above it; top = the name of the opened folder
+  function pick(items, want, top) {
     const vids = items.filter((x) => !x.folder);
     if (want && want.episode != null) {
+      const num = want.season == null || want.season === '' ? 1 : Number(want.season);      // 0 = specials
       let best = null;
       for (const x of vids) {
         let [s, e] = seOf(x.name);
-        if (s === null) s = seOf(str(x.dir).split('/').pop())[0];
-        if (e !== Number(want.episode) || (s !== null && s !== Number(want.season || 1))) continue;
+        for (const n of [str(top)].concat(str(x.dir).split('/')).reverse()) if (s === null) s = seOf(n)[0];
+        if (e !== Number(want.episode) || (s !== null && s !== num)) continue;
         const r = (s !== null ? 1e15 : 0) + (x.size || 0);
         if (!best || r > best[0]) best = [r, x];
       }
@@ -356,7 +367,7 @@
   function client(have, fetchFn) {
     async function ask(drive, url, o) {
       o = o || {};
-      const s = split(url), own = drive === 'dav' ? (split((have().dav || {}).url) || {}).host : '';
+      const s = split(url, 16384), own = drive === 'dav' ? (split((have().dav || {}).url) || {}).host : '';
       if (!s || !/^https:/i.test(url) || !(drive === 'dav' ? s.host === own : on(s.host, FILES[drive] || []))) throw err('foreign');
       const ctl = new AbortController(), stop = () => ctl.abort(), tm = setTimeout(stop, o.ms || 15000);
       if (o.signal) { if (o.signal.aborted) stop(); else o.signal.addEventListener('abort', stop, {once: true}); }
@@ -406,9 +417,10 @@
       for (const n of Array.from(new DOMParser().parseFromString(t, 'text/xml').getElementsByTagNameNS('DAV:', 'response'))) {
         const val = (k) => { const x = n.getElementsByTagNameNS('DAV:', k)[0]; return x ? str(x.textContent).trim() : ''; };
         const href = val('href').replace(/^https?:\/\/[^/]+/i, '');
-        if (!href.startsWith(bp) || dec(href).split('/').includes('..')) continue;
+        const segs = href.split('/'), at = dec(bp).split('/');       // a server may spell the same folder in another way (@ as %40)
+        if (!at.every((x, i) => i < segs.length && dec(segs[i]) === x) || dec(href).split('/').includes('..')) continue;
         const folder = n.getElementsByTagNameNS('DAV:', 'collection').length > 0;
-        let p = href.slice(bp.length) || '/';
+        let p = '/' + segs.slice(at.length).join('/');
         if (folder && !p.endsWith('/')) p += '/';
         const ln = parse(bs + p, [], d.url);
         const it = {name: plain(p.replace(/\/+$/, '').split('/').pop()), size: Number(val('getcontentlength')) || 0, mime: val('getcontenttype'), folder, link: ln};
@@ -508,17 +520,22 @@
       return {size: m ? +m[1] : r.status === 200 ? Number(r.headers.get('content-length')) || 0 : 0, seek: r.status === 206};
     }
     // -> {url, name, size, mime} | {read(start, end), name, size, mime} (a key goes with every read) | {embed} | {folder: link}
-    async function open(l, want, signal) {
-      const h = have(), lv = level(l, 'web', h);
+    async function open(l, want, signal, bare) {
+      const h = bare || have(), lv = level(l, 'web', h);
       const embed = () => ({embed: {kind: l.drive, id: l.drive === 'mega' ? l.id + '#' + l.key : l.id + (l.rkey ? '/' + l.rkey : '')}, name: l.name || ''});
       if (lv.mode === 'rd') {
         try { return await h.rd.unrestrict(l.url, signal); } catch (e) { if (level(l, 'web', Object.assign({}, h, {rd: null})).mode === 'embed') return embed(); throw err('rd_refused', l); }
       }
       if (lv.mode === 'embed') return embed();
       if (lv.mode !== 'direct') throw err(lv.need || 'page', l);
-      let it = await info(l, signal);
+      let it;
+      try { it = await info(l, signal); } catch (e) {          // Google does not take the key / the sign-in: what works without one
+        const less = Object.assign({}, h, {gkey: '', gtoken: ''});
+        if (l.drive !== 'gdrive' || bare || !/^(key|signin)$/.test(e.why) || !/^(rd|embed)$/.test(level(l, 'web', less).mode)) throw e;
+        return open(l, want, signal, less);
+      }
       if (it.folder) {
-        const ep = !!want && want.episode != null, one = pick(await list(it.link, ep, signal), want);
+        const ep = !!want && want.episode != null, one = pick(await list(it.link, ep, signal), want, it.name);
         if (!one && ep) throw err('noepisode', l);
         if (!one) return {folder: it.link, name: it.name};
         it = one;
@@ -538,7 +555,7 @@
     return {info, list, open, check, media};
   }
 
-  const core = {NAMES, PAGE, str, err, split, parse, isShort, keyOf, numOf, rdOk, level, errOf, linksIn, candsOf, sizeIn, fit, seOf, pick, natural, client};
+  const core = {NAMES, FEED, PAGE, str, err, split, parse, isShort, keyOf, numOf, rdOk, level, errOf, linksIn, candsOf, sizeIn, fit, seOf, pick, natural, client};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   root.TNDrives = core;
   const TN = root.TN;
@@ -685,8 +702,12 @@
   const quiet = {};
   let line = Promise.resolve();
   function probe(l, signal) {
+    const skip = () => (signal && signal.aborted) || quiet[l.drive] > Date.now() || level(l, 'web', have()).mode !== 'direct';
+    if (skip()) return Promise.resolve({ok: null, soft: true});              // nothing is asked: nobody waits for it
+    let asked = false;
     const run = async () => {
-      if ((signal && signal.aborted) || quiet[l.drive] > Date.now() || level(l, 'web', have()).mode !== 'direct') return {ok: null, soft: true};
+      if (skip()) return {ok: null, soft: true};
+      asked = true;
       try {
         if (l.drive === 'dropbox') { const [u] = await C.media({link: l}), c = await C.check('dropbox', u, null, signal); return c.seek === null ? {ok: null, soft: true} : {ok: true, at: Date.now()}; }
         await C.info(l, signal);
@@ -698,7 +719,7 @@
       }
     };
     const mine2 = line.then(run);
-    line = mine2.then(() => new Promise((r) => setTimeout(r, 1200)));
+    line = mine2.then(() => new Promise((r) => setTimeout(r, asked ? 1200 : 0)));
     return mine2;
   }
   const list = (x, deep, signal) => { const l = linkOf(x); return l ? C.list(l, deep, signal) : Promise.reject(err('unknown')); };

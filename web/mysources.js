@@ -83,7 +83,8 @@
       return {type: 'tg', url: 'https://t.me/' + id, name: /^\+|^joinchat/.test(id) ? '' : id, invite: /^\+|^joinchat/i.test(id), why: 'tg_link'};
     }
     const dl = Dr() && Dr().parse(/^https?:\/\//i.test(s) ? s : 'https://' + s);
-    if (dl && dl.drive !== 'rdhost') return {type: 'drive', url: dl.url, name: dl.name || Dr().NAMES[dl.drive], why: 'drive'};
+    if (dl && dl.drive !== 'rdhost' && !Dr().FEED.test(dl.name || '') && /^https?:\/\/[^/]+\/(uc|download)\?/i.test(s)) return {type: 'drive', url: s, name: Dr().NAMES[dl.drive], why: 'drive', hint: true};      // a download address: it may be a channel list, the content decides
+    if (dl && dl.drive !== 'rdhost' && !Dr().FEED.test(dl.name || '')) return {type: 'drive', url: dl.url, name: dl.name || Dr().NAMES[dl.drive], why: 'drive'};
     if (/^stremio:\/\//i.test(s) || /\/manifest\.json(\?.*)?$/i.test(s)) {
       const base = addonBase(s);
       if (base) return {type: 'stremio', url: base, why: 'manifest'};
@@ -1404,7 +1405,7 @@
   async function openRow(x) {
     if (PAGE_RX.test(str(x.url))) { const V = await TN.provider('services'); return V && V.openPasted(x.url, (m) => TN.toast && TN.toast(m)); }
     if (x.msrc) x = Object.assign({}, x, {url: playUrl(x)});   // 9.4.8: the key joins the link only now, never stored
-    { const D = Dr() && Dr().parse(x.url) ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null; if (D) { const l = D.parse(x.url); return D.play(l.drive === 'yandex' ? Object.assign(l, {kind: 'file'}) : l, {name: x.title}); } }      // V10 DRIVES
+    { const dl = x.kind !== 'radio' && x.kind !== 'live' && Dr() && Dr().parse(x.url), D = dl && !Dr().FEED.test(dl.name || '') ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null; if (D) { const l = D.parse(x.url); return D.play(l.drive === 'yandex' ? Object.assign(l, {kind: 'file'}) : l, {name: x.title}); } }      // V10 DRIVES
     if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});
     if (x.kind !== 'live') {
       const S = await Promise.resolve(TN.provider ? TN.provider('sources') : null).catch(() => null);

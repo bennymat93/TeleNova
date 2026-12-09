@@ -701,6 +701,12 @@
       },
     };
   }
+  // V10 DRIVES: drive rows are checked one by one, seconds apart: in a line of their own, so that neither the other link
+  // tests nor the automatic play (busy) wait for them
+  function rowPool(fn) {
+    const a = workPool(3, fn), b = workPool(1, fn);
+    return {add: (items, k) => { const l = [].concat(items || []); a.add(l.filter((r) => !r.drive), k); b.add(l.filter((r) => r.drive), k); }, busy: a.busy, stop: () => { a.stop(); b.stop(); }};
+  }
   // a bounded pool: fn(item) at most n at a time; add() may be called while it runs; stop() ends it; idle() resolves
   // when nothing is left
   function workPool(n, fn) {
@@ -1145,7 +1151,7 @@
     return '';
   }
   const pure = {rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
-    addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
+    addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
@@ -3016,7 +3022,7 @@
       if (r.el._h !== html) { r.el.innerHTML = html; r.el._h = html; }
       r.el.classList.toggle('dead', !!(r.probe && r.probe.ok === false));
     };
-    const newTester = () => workPool(3, async (r) => {
+    const newTester = () => rowPool(async (r) => {
       if (!alive()) return;
       const k = rowKey(r);
       testingKeys.add(k); r.testing = true; view(() => patch(r));
