@@ -2187,7 +2187,13 @@
     // 7.1.2: an uncached RD row is never taken by an automatic move; a click asks first (default No)
     if (!rdAuto(r)) {
       if (ctx.auto) return pick(q);
-      const go = TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
+      // V10 TORBOX: asked before the question (its cache check adds nothing); TorBox alone never starts a download
+      const B = tbHash(r) ? await tbOf() : null;
+      const sheet = document.getElementById('src_list');
+      if (B) await withTimeout(B.warm([tbHash(r)]), 2500).catch(() => null);
+      if (B && sheet && !document.body.contains(sheet)) return;      // the viewer left the list meanwhile
+      const go = tbHas(r) || (B && !r.url && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) !== true) ? true
+        : TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
       if (!go) return;
     }
     // 6.7.0: an APP row (official app / site of a service) never reaches the player.
