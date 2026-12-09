@@ -105,8 +105,57 @@
   }
   const message = (chatId, msgId) => msgs.get(chatId + ':' + msgId) || null;
   const peer = (chatId) => peers.get(String(chatId)) || null;
-  const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv)$/i;
+  const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv|m2ts|mts|vob|3gp|ogv|ogm|divx|xvid|rm|rmvb|asf|f4v|m2v|mk3d)$/i;
   const isVideoCand = (cd) => !!cd && (String(cd.mime || '').toLowerCase().startsWith('video/') || VIDEO_EXT.test(cd.file || '') || !!cd.is_video_attr);
+
+  // ------------------------------------------------------------ V10 FORMS (tgforms.js, setting tg_forms, off by default)
+  // What a search meets that is no plain video: a post whose file is behind a link, a button, a comment or in the
+  // message below it, an archive, a slice of a cut film. Kept here (nothing is asked) until the sweep follows those that
+  // name the wanted title: reading only, one at a time, where the account has access. No channel is joined; a bot is
+  // started only when it is a film bot this account opened before (botMay).
+  const leads = new Map(), LEADS = {keep: 400, each: 12, gap: 500};
+  const formsOn = () => TN.settings.get('tg_forms', false) === true;
+  function leadNote(m, cd) {
+    if (!m || m.className !== 'Message' || m.out || isVideoCand(cd) || !formsOn() || !(cd || (m.message && (m.replyMarkup || m.entities || (m.media && m.media.photo) || /t\.me\/|telegra\.ph/i.test(m.message))))) return;
+    const k = markedId(m.peerId) + ':' + m.id;
+    leads.delete(k); leads.set(k, m);
+    while (leads.size > LEADS.keep) leads.delete(leads.keys().next().value);
+  }
+  async function formsRun(s) {
+    if (!formsOn() || !leads.size) return;
+    const F = await TN.provider('tgforms').catch(() => null);
+    if (!F) return;
+    const names = s.names.filter(Boolean), list = [];
+    s.lead = s.lead || new Set(); s.need = s.need || [];
+    for (const [k, m] of leads) {
+      const p = F.fromTg(m);
+      if (s.lead.has(k) || isOff(null, p.chat)) continue;
+      const own = (p.file && p.file.name) || '', text = [own.replace(/[._]+/g, ' '), p.text].concat((p.btns || []).map((b) => b.t)).join('\n');
+      if (!text.split('\n').some((l) => M.containsAlias(l, names) || M.bestTitleScore([l], names)[0] >= 0.9)) continue;
+      const cs = F.core.classify(p).filter((c) => c.kind !== 'next' || p.photo);
+      if (cs.length) list.push({k, m, cost: cs[0].cost});
+    }
+    list.sort((a, b) => a.cost - b.cost);
+    const t = s.target, want = !t ? null : t.kind === 'episode' ? {season: t.season, episode: t.episode} : {movie: true};
+    const fits = (f) => s.fits(withParsed({backend: 'tg', chat_id: f.chat, msg_id: f.id, file: f.name, caption: [f.title, f.caption].filter(Boolean).join('\n'), chat_title: '', mime: f.mime, size: f.size,
+      duration: f.sequence ? f.sequence.reduce((a, x) => a + (x.dur || 0), 0) : (!f.segs && f.m && f.m.file && f.m.file.dur) || 0, is_video_attr: true}));
+    for (const x of list) {
+      if (s.lead.size >= LEADS.each || !(await coverReady(s))) return;
+      s.lead.add(x.k);
+      const r = await F.find(x.m, {key: s.key, want, fits, rank: t ? buttonRank(t) : (l) => (M.containsAlias(l, names) ? 0.9 : M.bestTitleScore([l], names)[0]), bots: bots.enabled() ? 'known' : 'off', steps: 6}).catch((e) => ({rows: [], why: floodOf(e) ? 'flood' : 'error'}));
+      if (r.why === 'flood') coverGate = Math.max(coverGate, Date.now() + 30000);
+      if (r.rows.length) await coverAdd(s, r.rows);
+      else if ((r.join || []).length || (r.others || []).length || /^(?:bot|gate|compressed|password|incomplete)$/.test(r.why)) s.need.push({chat: markedId(x.m.peerId), msg: x.m.id, why: r.why, text: r.text, join: r.join || [], others: r.others || []});
+      await sleep(COVER.gap ? LEADS.gap : 0);
+    }
+  }
+  // may this bot be written to for a link that leads to it? press: the viewer pressed the link himself
+  async function botMay(c, e, press) {
+    if (guarded(e) || isOff(e.username, e.id) || pace.wait() > 0) return false;
+    const last = [...((await c.getMessages(e, {limit: 50})) || [])];
+    if (serviceChat(last)) return false;
+    return press ? !last.length || pace.started(String(e.id)) || filmChat(e, [], last) : last.some((m) => m && m.out) && filmChat(e, [], last);
+  }
 
   function bigId(ref) {                          // a marked id string -> the number GramJS expects
     try { return self.GramJS.helpers && self.GramJS.helpers.returnBigInt ? self.GramJS.helpers.returnBigInt(ref) : ref; } catch (e) { return ref; }
@@ -156,7 +205,7 @@
       offsetRate: cur.rate || 0, offsetPeer: cur.peer || new Api.InputPeerEmpty(), offsetId: cur.id || 0, limit: Math.max(1, Math.min(50, limit || 50))}));
     rememberEntities(r.chats); rememberEntities(r.users);
     const ms = r.messages || [], cands = [];
-    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); }
+    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); leadNote(m, cd); }
     let next = null;
     if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
@@ -183,7 +232,7 @@
     const r = await c.getMessages(ent, {search: q || undefined, limit, filter: filter ? new Api[filter]() : undefined});
     const out = [];
     rememberEntities([ent]);
-    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); }
+    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); leadNote(m, cd); }
     return out;
   }
   // chat_videos (tgclient.py): videos, and when few, documents that are videos; newest first; next = offset for more
@@ -360,7 +409,9 @@
     const got = await c.getMessages(chat, {ids: w[2]});
     const m = (got || [])[0] || null;
     const cd = m ? toCand(m, chat) : null;
-    return {kind: 'msg', chat, row: cd && isVideoCand(cd) ? slim(withParsed(cd)) : null, text: (m && m.message) || '', msg: w[2]};
+    let row = cd && isVideoCand(cd) ? slim(withParsed(cd)) : null, why = '';
+    if (!row && m && formsOn()) { const F = await TN.provider('tgforms').catch(() => null), r = F && await F.find(m, {chat: entityId(chat)}).catch(() => null); if (r) { row = r.rows.length ? slim(withParsed(r.rows[0])) : null; why = r.text; } }
+    return {kind: 'msg', chat, row, why, text: (m && m.message) || '', msg: w[2]};
   }
 
   // ------------------------------------------------------------ request bots (tgbots.py)
@@ -1155,7 +1206,9 @@
       s.rescan = false; s.dropped.clear();
       try { await load(); } catch (e) { s.stop = 'list_failed'; return; }
       s.readDone = !s.read;
+      await formsRun(s).catch(() => {});
       await Promise.all([s.read ? coverRead(s, c, list).finally(() => { s.readDone = true; }) : null, coverBots(s, todo, count)]);
+      if (!s.stop && !s.rescan) await formsRun(s).catch(() => {});
       count();
     } while (s.rescan && !s.stop);
     poolSave();
@@ -1223,6 +1276,7 @@
           // a chat with more hits than one page holds: once more with the exact wording
           if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
           s.askedIds.add(id); bad = 0;
+          for (const m of ms) leadNote(m, toCand(m, ent, true));
           // only files that fit are kept in the playback memory (500 messages)
           const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
           rec(id, fit.length);
@@ -1269,7 +1323,8 @@
   // while the full search runs again
   async function find(target, {signal, refresh, strict = true, onProgress, onPartial, onLate} = {}) {
     await libs();
-    const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
+    if (formsOn()) await TN.provider('tgforms').catch(() => null);
+    const key = (formsOn() ? 'fp:' : 'f:') + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
     const queries = M.planQueries(target, S);
     const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(withParsed(cd), target, strict)[0] !== 'reject', refresh);
     cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
@@ -1331,7 +1386,8 @@
     return out;
   }
   function rank(cands, target, strict) {
-    const seenRows = new Set(), rows = [];
+    const seenRows = new Set(), rows = [], F = formsOn() && self.TNForms;
+    if (F) cands = F.mergeParts(cands.filter((x, i) => x && cands.findIndex((y) => y && y.chat_id === x.chat_id && y.msg_id === x.msg_id) === i), target.runtime, target.kind === 'movie');
     const pref = langPref();
     for (const cd of cands) {
       if (!cd || candOff(cd)) continue;
@@ -1349,11 +1405,12 @@
     const [deduped] = M.unionDedup(rows);
     return M.orderGroups(deduped, S.max_results, S.rd_max).map(slim);
   }
+  const isJoin = (cd) => String(cd.chat_id).startsWith('tgf:');      // a film read out of archive volumes / slices (tgforms.js)
   function slim(cd) {                          // what is kept / handed on: no Message objects
     const p = cd.parsed || {};
     return {backend: cd.backend, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
       file: cd.file, size: cd.size, mime: cd.mime, duration: cd.duration, caption: (cd.caption || '').slice(0, 400), date: cd.date,
-      doc_id: cd.doc_id, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
+      doc_id: cd.doc_id, sequence: cd.sequence, form: cd.form, peer: isJoin(cd) ? cd.peer : undefined, msg: isJoin(cd) ? cd.msg : undefined, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
       quality: p.quality || 0, langs: p.langs || [], source: p.source || '', season: p.season, episode: p.episode, year: p.year};
   }
   // free text (sources.py find_free): every video file the search gives; S/E in the text must match exactly.
@@ -1539,7 +1596,7 @@
     noteRecent(r);
     const ep = d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
     return pl.open({
-      tg: Object.assign({}, r, {peer: r.chat_username || r.chat_id, msg: r.msg_id}),
+      tg: Object.assign({}, r, {peer: isJoin(r) ? r.chat_id : r.chat_username || r.chat_id, msg: r.msg_id}),
       title: label, mime: r.mime || '', size: r.size || 0, resumeKey: key,
       sub: [d.episode !== null ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
       meta: Object.assign({type: d.episode !== null ? 'tv' : 'movie', title: d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
@@ -1558,13 +1615,14 @@
   }
   // a history row 'tg:<chat>:<msg>' (this browser's, or the same file noted by another browser of the account)
   async function openHistory(entry) {
-    const m = /^tg:(-?\d+|@?[A-Za-z][\w]{3,31}):(\d+)$/.exec(String((entry && entry.key) || ''));
+    const m = /^tg:(-?\d+|@?[A-Za-z][\w]{3,31}|tgf:join):(\d+)$/.exec(String((entry && entry.key) || ''));
     if (!m) return false;
     const info = (TN.get(RECENT, {}) || {})[entry.key] || {};
     const r = {backend: 'tg', chat_id: m[1], msg_id: parseInt(m[2], 10), file: info.f || entry.label || '', chat_title: info.c || '', chat_username: info.u || null,
       size: info.s || 0, duration: info.d || 0};
     try {
       await libs();
+      if (isJoin(r)) { await play(r, entry.label || r.file); return true; }
       const ent = await resolve(r.chat_id, r.chat_username);
       r.chat_username = ent.username || r.chat_username;
       r.chat_title = r.chat_title || ent.title || '';
@@ -1623,7 +1681,7 @@
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolSrc: () => poolGet().src, POOL_TTL,
+    botMay, leads: () => (cover && cover.need) || [], _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

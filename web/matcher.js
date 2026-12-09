@@ -11,7 +11,8 @@
   const rx = (src, flags) => new RegExp(src.replace(/\\b/g, BD), (flags || '') + 'u');
   const glob = (r) => new RegExp(r.source, r.flags.includes('g') ? r.flags : r.flags + 'g');
 
-  const VIDEO_EXT = new Set(['mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob']);
+  const VIDEO_EXT = new Set(['mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob',
+    'mts', 'm2v', 'mpe', 'divx', 'xvid', 'ogv', 'ogm', 'rm', 'rmvb', 'asf', 'f4v', 'mk3d', 'tp', 'trp']);      // = parser.py VIDEO_EXT
   const ARCHIVE_EXT = new Set(['rar', 'zip', '7z', 'tar', 'gz', 'r00', 'r01', 'iso']);
   const JUNK_EXT = new Set(['nfo', 'txt', 'srt', 'sub', 'idx', 'ass', 'jpg', 'jpeg', 'png', 'sfv', 'md5', 'url', 'exe', 'lnk']);
   const HEB = /[֐-׿]/u, CYR = /[Ѐ-ӿ]/u;

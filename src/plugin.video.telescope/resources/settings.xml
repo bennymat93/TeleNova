@@ -65,6 +65,7 @@
         <setting id="bot_archive" type="bool" label="32139" default="true" enable="eq(-6,true)"/>
         <setting id="bots_off" type="text" default="" visible="false"/>
         <setting id="tg_quiet" type="bool" label="32121" default="true"/>
+        <setting id="tg_forms" type="bool" label="32190" default="false"/>
     </category>
     <category label="32030">
         <setting id="strict" type="bool" label="32031" default="true"/>

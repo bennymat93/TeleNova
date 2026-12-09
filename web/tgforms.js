@@ -10,7 +10,7 @@
 // Switch: setting tg_forms (off until switched on). Nothing here runs for an ordinary video file.
 (function (root) {
   // the data of the forms: src/shared/tgforms.json (a new form is added there), written here by src/tools/tgforms_build.py
-  const D = /*DATA*/{"cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|localhost)|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
+  const D = /*DATA*/{"caption_part":"(?:^|[ |,:-])(?:part|pt|cd|חלק|часть)[ .:#]{0,2}([0-9]{1,2})(?: ?(?:of|/|מתוך|из) ?([0-9]{1,2}))?[ .!)\\]]*$","command":"(?:^|[ :])(/[a-z0-9_]*[0-9][a-z0-9_]{1,40})(?![a-z0-9_/])","cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|localhost)|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
   const rx = (x, f) => new RegExp(x, f || 'i'), VIDEO = D.video;
   const ARCH = {zip: 'zip', rar: 'rar', '7z': '7z'};
   const MIME = {mkv: 'video/x-matroska', mk3d: 'video/x-matroska', webm: 'video/webm', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo', divx: 'video/x-msvideo',
@@ -68,6 +68,47 @@
     if (seed.style === 'part' && (missing || parts.some((m) => !m.file.dur || m.file.dur > 4500))) return null;
     return {style: seed.style, name: seed.base, ext: seed.ext, parts, missing};
   }
+  // ---- whole videos that are the halves of one film: "x.part1.mkv", or the caption says "part 1" (code-like names)
+  const CAPART = rx(D.caption_part);
+  function partOf(name, text) {
+    const p = splitOf(name);
+    if (p && /^(?:part|cd|of)$/.test(p.style) && (!p.ext || isVideoExt(p.ext))) return {base: isGeneric(p.base) ? titleLine(text) : p.base, n: p.n, total: p.total};
+    for (const l of String(text || '').split('\n').slice(0, 8)) {
+      const m = CAPART.exec(l.trim());
+      if (m) return {base: titleLine(String(text).split('\n').map((x) => x.trim().replace(CAPART, '')).join('\n')), n: +m[1], total: +(m[2] || 0)};
+    }
+    return null;
+  }
+  // search candidates (chat_id, msg_id, file, caption, duration, size) -> the same list with every complete set of parts
+  // as one row {sequence}. The lengths decide: together they are the film (runtime, minutes), each alone is not
+  function mergeParts(cands, runtime, movie) {
+    const sets = new Map();
+    for (const c of cands) {
+      const d = c && !c.sequence && c.duration > 0 && c.duration <= 4500 ? c.duration : 0, p = d && partOf(c.file, c.caption);
+      if (!p || !p.base || p.n < 1) continue;
+      const k = c.chat_id + '|' + p.base.toLowerCase().replace(/[ ._()\[\]-]+/g, ' ').trim(), s = sets.get(k) || [];
+      s.push({c, n: p.n, total: p.total, base: p.base}); sets.set(k, s);
+    }
+    const gone = new Set(), add = [];
+    for (const s of sets.values()) {
+      for (const one of s.filter((x) => x.n === 1)) {
+        const run = [one];
+        for (let n = 2; n <= 12; n++) {
+          const near = s.filter((x) => x.n === n && Math.abs(x.c.msg_id - one.c.msg_id) <= 40).sort((a, b) => Math.abs(a.c.msg_id - one.c.msg_id) - Math.abs(b.c.msg_id - one.c.msg_id))[0];
+          if (!near) break;
+          run.push(near);
+        }
+        const sum = run.reduce((a, x) => a + x.c.duration, 0), want = (runtime || 0) * 60, total = Math.max(...run.map((x) => x.total));
+        if (run.length < 2 || (total && total !== run.length) || run.some((x) => gone.has(x.c))) continue;
+        if (want ? Math.abs(sum - want) > Math.max(600, 0.15 * want) || run.some((x) => x.c.duration > 0.85 * want) : !movie || sum < 3600) continue;
+        run.forEach((x) => gone.add(x.c));
+        const e = extOf(one.c.file);
+        add.push(Object.assign({}, one.c, {file: one.base + '.' + (isVideoExt(e) ? e : 'mp4'), duration: sum, size: run.reduce((a, x) => a + (x.c.size || 0), 0), parsed: undefined, doc_id: one.c.doc_id + '+' + run.length,
+          sequence: run.map((x) => ({chat: x.c.chat_id, id: x.c.msg_id, dur: x.c.duration}))}));
+      }
+    }
+    return add.length ? cands.filter((c) => !gone.has(c)).concat(add) : cands;
+  }
   const LETTER = 'a-zA-Z֐-׿Ѐ-ӿ぀-ヿ一-鿿가-힯';
   const HASLETTER = new RegExp('[' + LETTER + ']'), TWO = new RegExp('[' + LETTER + ']{2}');
   const flat = (n) => stemOf(n).replace(/[ ._()\[\]-]+/g, ' ').trim();
@@ -114,6 +155,7 @@
         if (x.file && !isGeneric(x.file.name) && !onlyEpisode(x.file.name)) break;
       }
     }
+    take(ctx.hint, 'link');
     take(ctx.topic, 'topic');
     if (ep) take(ctx.chat_title, 'chat');
     if (!title) return {name: raw || 'video_' + m.id + '.' + ext, from: '', text: ''};
@@ -234,8 +276,8 @@
     if (e === 'm3u' || e === 'm3u8' || /mpegurl/.test(mime)) return 'm3u';
     if (p && (p.style === 'part' ? f.dur && f.dur <= 4500 : p.style !== 'raw' || f.size >= BIG / 4 || isVideoExt(p.ext) || ARCH[p.ext])) return 'parts';
     if (isVideoExt(e) || /^video\//.test(mime) || f.video) return 'file';
+    if (!ARCH[e] && f.size >= BIG && hiddenExt(f.name)) return 'sniff';      // "Film (2020). mp4", whatever its type says: the bytes decide
     if (ARCH[e] || /^application\/(?:zip|x-zip-compressed|x-rar|x-rar-compressed|vnd\.rar|x-7z-compressed)$/.test(mime)) return 'archive';
-    if (f.size >= BIG && hiddenExt(f.name)) return 'sniff';
     return f.size >= BIG * 2.5 && !/^(?:apk|exe|msi|dmg|iso)$/.test(e) ? 'sniff' : '';
   }
   // the ordinary case: a named video file. One look, no request; the extractor has nothing to add to it
@@ -547,7 +589,7 @@
   }
 
   // ---------------------------------------------------------------- bot menus
-  const NEVER = rx(W.never), NEXTP = rx(W.next), GET = rx(W.get), JOINS = rx(W.join), BOTCHECK = rx(W.human), ADGATE = rx(W.gate), PAGED = rx(W.page);
+  const NEVER = rx(W.never), NEXTP = rx(W.next), GET = rx(W.get), JOINS = rx(W.join), BOTCHECK = rx(W.human), ADGATE = rx(W.gate), PAGED = rx(W.page), COMMAND = rx(D.command);
   const BARE = /^[^a-z0-9֐-׿Ѐ-ӿ]*([0-9]{1,3})[^a-z0-9֐-׿Ѐ-ӿ]*$/i;
   function numbers(label) {
     const s = String(label || ''), r = {s: null, e: null, q: 0};
@@ -602,12 +644,18 @@
         if (ADGATE.test(words) && links.some((l) => l.kind === 'gate' || l.kind === 'page')) { res.why = 'gate'; return res; }
         const paged = PAGED.test(m.text || ''), cbs = (m.btns || []).filter((b) => b.k === 'cb');
         for (const b of cbs) { const s = (paged && BARE.test(b.t || '')) || (io.pressOk && !io.pressOk(b.t)) ? null : buttonScore(b.t, o.want, o.rank); if (s !== null) acts.push({m, b, s, k: m.id + sig + b.d}); }
+        // "/12ab" in a line that names the wanted file, and a keyboard key that does: both are sent as text
+        for (const l of io.send && !paged ? String(m.text || '').split('\n') : []) {
+          const x = COMMAND.exec(l), w = x ? l.replace(x[1], ' ').replace(/[ :>-]+$/, '').trim() : '', s = x && (w.length < 3 || (io.pressOk && !io.pressOk(w)) ? null : buttonScore(w, o.want, o.rank));
+          if (x && s !== null && s >= 0.5 && !NEXTP.test(w)) acts.push({m, b: {k: 'say', t: x[1]}, s, k: 'say' + x[1]});
+        }
+        for (const b of (m.btns || []).filter((x) => x.k === 'key')) { const s = io.pressOk && !io.pressOk(b.t) ? null : buttonScore(b.t, o.want, o.rank); if (s !== null && s >= 0.6) acts.push({m, b: {k: 'say', t: b.t}, s, k: 'say' + b.t}); }
         // a bot that answers with links only (posts, other bots): the walker follows them
         if (!cbs.length && links.some((l) => ['post', 'range', 'bot', 'telegraph', 'direct', 'magnet', 'drive'].includes(l.kind))) return res;
       }
       acts = acts.filter((x) => !done.has(x.k)).sort((a, b) => b.s - a.s || a.m.id - b.m.id);
       if (acts.length && res.pressed < (o.clicks || 6)) {
-        const a = acts[0], ans = (done.add(a.k), res.pressed++, await io.press(bot, a.m, a.b)) || {};
+        const a = acts[0], ans = (done.add(a.k), res.pressed++, await (a.b.k === 'say' ? io.send(bot, a.b.t).then(() => null) : io.press(bot, a.m, a.b))) || {};
         quiet = io.now();
         if (JOINS.test(ans.text || '')) { res.why = 'join'; return res; }
         if (ans.url) { res.msgs.push({chat: a.m.chat, id: 0, text: ans.url}); return res; }
@@ -631,6 +679,8 @@
     const file = (f) => { const k = f.segs ? f.segs.map((s) => s.chat + ':' + s.id + ':' + s.off).join() : f.chat + ':' + f.id + (f.sequence ? ':s' : ''); if (taken.has(k)) return; taken.add(k); f.ok = !!fits(f); if (f.ok) hit = true; res.files.push(f); };
     const bad = (w) => { if (w && !res.why) res.why = w; };
     const base = (m, n, x) => Object.assign({chat: m.chat, id: m.id, name: n.name, named: n.from, title: n.text, caption: m.text || '', size: m.file.size || 0, mime: mimeOf(n.name, m.file.mime), m}, x);
+    // the words that led here: those on the link, or the title of a post that has one link only
+    const hintOf = (c, m) => { const l = titleLine(c.label); if (l && !GET.test(l) && !NOTITLE.test(l)) return l; return m && linksOf(m).filter((x) => /^(?:post|range|bot)$/.test((linkKind(x.url) || {}).kind)).length < 2 ? titleLine(m.text) : ''; };
     const look = (m, depth, near, ctx) => {
       if (!m || m.gone) { bad('gone'); return; }
       ctx = Object.assign({topic: m.topicName, chat_title: m.chatTitle}, ctx, {near});
@@ -703,7 +753,7 @@
           if (!e) { bad('unknown'); return; }
           if (!ARCH[e]) {
             const n = naming(m, {near, topic: m.topicName}), h = hiddenExt(n.name);
-            const st = n.from === 'name' ? (h ? n.name.slice(0, n.name.toLowerCase().lastIndexOf(h) - 1) : /^(?:txt|bin|dat|pdf|jpg|png|file|tmp|doc|x|unknown)$/.test(extOf(n.name)) ? stemOf(n.name) : n.name) : stemOf(n.name);
+            const st = n.from === 'name' ? (h ? n.name.slice(0, n.name.toLowerCase().lastIndexOf(h) - 1).replace(/[ ._]+$/, '') : /^(?:txt|bin|dat|pdf|jpg|png|file|tmp|doc|x|unknown)$/.test(extOf(n.name)) ? stemOf(n.name) : n.name) : stemOf(n.name);
             file(base(m, n, {name: st + '.' + e, mime: MIME[e] || 'video/mp4'})); return;
           }
         }
@@ -713,9 +763,10 @@
         const l = await io.get(c.chat, c.single ? [c.id] : span(c.id - 9, c.id + 9)), x = l.find((y) => y && y.id === c.id);
         if (!x || x.gone) { bad('gone'); return; }
         const live = c.single ? undefined : l.filter((y) => y && !y.gone);
-        look(x, depth + 1, live);
-        if (live && x.group) for (const y of live) if (y.id !== x.id && y.group === x.group) look(y, depth + 1, live);
-      } else if (c.kind === 'range') { const l = await fetchIds(c.chat, c.id, c.to); for (const x of l) look(x, depth + 1, l); if (!l.length) bad('gone'); }
+        const ctx = {hint: hintOf(c, m)};
+        look(x, depth + 1, live, ctx);
+        if (live && x.group) for (const y of live) if (y.id !== x.id && y.group === x.group) look(y, depth + 1, live, ctx);
+      } else if (c.kind === 'range') { const l = await fetchIds(c.chat, c.id, c.to); for (const x of l) look(x, depth + 1, l, {hint: hintOf(c, m)}); if (!l.length) bad('gone'); }
       else if (c.kind === 'comments') { const l = await io.comments(c.chat, c.id, 0); for (const x of l) if (x.file || linksOf(x).length) look(x, depth + 1, [Object.assign({}, m, {id: 0})].concat(l)); }
       else if (c.kind === 'telegraph') { const p = await io.page(c); if (p) look({chat: m.chat, id: 0, text: p.text || '', ents: (p.links || []).map((l) => ({t: 'text_url', s: l.s || '', u: l.u}))}, depth + 1, []); }
       else if (c.kind === 'inline' || c.kind === 'bot') {
@@ -737,7 +788,7 @@
       const q = queue.shift(), t = io.now();
       if (rankOf(q.c) === null) continue;
       try { await step(q); } catch (e) {
-        const x = String((e && (e.errorMessage || e.message)) || e), w = /FLOOD|A wait of/i.test(x) || (e && e.seconds) ? 'flood' : /PRIVATE|FORBIDDEN|INVALID|BANNED/i.test(x) ? 'private' : 'error';
+        const x = String((e && (e.errorMessage || e.message)) || e), w = /FLOOD|A wait of/i.test(x) || (e && (e.seconds || e.why === 'flood')) ? 'flood' : /PRIVATE|FORBIDDEN|INVALID|BANNED/i.test(x) ? 'private' : 'error';
         if (w === 'flood') res.why = '';
         bad(w); if (w === 'flood') { res.steps.push([q.c.kind, io.now() - t]); break; }
       }
@@ -748,7 +799,7 @@
     return res;
   }
 
-  const core = {extOf, splitOf, groupParts, isGeneric, onlyEpisode, hiddenExt, titleLine, naming, tme, linkKind, urlsIn, linksOf, fileKind, plain, classify, shape, sniff, probe, ranges, infoSpan, m3uList, numbers, buttonScore, botWalk, extract, MIME};
+  const core = {extOf, splitOf, partOf, mergeParts, groupParts, isGeneric, onlyEpisode, hiddenExt, titleLine, naming, tme, linkKind, urlsIn, linksOf, fileKind, plain, classify, shape, sniff, probe, ranges, infoSpan, m3uList, numbers, buttonScore, botWalk, extract, MIME};
   root.TNForms = core;
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
 
@@ -779,7 +830,7 @@
     return {name: (f && f.fileName) || '', mime: d.mimeType || '', size: Number(String(d.size || 0)), dur: v ? Math.trunc(v.duration || 0) : 0, h: (v && v.h) || 0, video: !!v && !still, round: still || !!(v && v.roundMessage), doc: String(d.id)};
   }
   const ENT = {MessageEntityCode: 'code', MessageEntityPre: 'pre', MessageEntityTextUrl: 'text_url'};
-  const BTN = {KeyboardButtonUrl: 'url', KeyboardButtonCallback: 'cb', KeyboardButtonSwitchInline: 'inline', KeyboardButtonCopy: 'copy', KeyboardButtonRequestPhone: 'contact'};
+  const BTN = {KeyboardButtonUrl: 'url', KeyboardButtonCallback: 'cb', KeyboardButtonSwitchInline: 'inline', KeyboardButtonCopy: 'copy', KeyboardButton: 'key', KeyboardButtonRequestPhone: 'contact'};
   // a GramJS message -> the plain message of the core; the original stays in .raw
   function fromTg(m, chat) {
     if (!m) return null;
@@ -787,6 +838,7 @@
     const out = {chat: id, id: m.id, date: m.date || 0, text: m.message || '', raw: m};
     if (m.className === 'MessageEmpty') { out.gone = true; return out; }
     if (m.out) out.out = true;
+    if (m.media && m.media.photo) out.photo = true;
     if (m.editDate) out.edit = m.editDate;
     if (m.groupedId) out.group = String(m.groupedId);
     const md = m.media || {}, r = m.replyTo || {}, wp = md.webpage || {};
@@ -837,10 +889,16 @@
     },
     async botOk(name, mode) {
       const {c} = await api(), e = await T.resolve(name);
-      if (!e || !e.bot || e.deleted || e.support || /^(?:botfather|spambot|premiumbot|wallet|cryptobot|donate|stickers|gif|fragment|verifybot|stars|telegram|replies|botsupport|gmailbot|ifttt|tonkeeper)$/i.test(e.username || '')) return false;
-      return mode === 'press' || ((await c.getMessages(e, {limit: 1})) || []).length > 0;
+      if (!e || !e.bot || e.deleted || !T.botMay) return false;
+      return T.botMay(c, e, mode === 'press');       // the rules of the bot pool: a film bot that was opened before, or a press of the viewer
     },
-    async send(bot, text) { const {c} = await api(), e = await T.resolve(bot); if (!e || !e.bot) throw fail('bot'); if (T.hush) await T.hush(e); return (await c.sendMessage(e, {message: text})).id; },
+    async send(bot, text) { const {c} = await api(), e = await T.resolve(bot); if (!e || !e.bot) throw fail('bot');
+      if (T.pace.wait() > 0) throw fail('flood');     // the hourly / daily limit, or a wait Telegram asked for
+      if (T.hush) await T.hush(e);
+      T.pace.sent();
+      try { return (await c.sendMessage(e, {message: text})).id; } catch (x) { T.pace.error(x); throw x; }
+    },
+    pressOk: (label) => T.pressOk(label, ''),
     async since(bot, id) { const {c} = await api(), e = await T.resolve(bot); return [...((await c.getMessages(e, {minId: id, limit: 40})) || [])].filter((m) => m && m.id > id).map((m) => { const x = keep(fromTg(m)); for (const b of x.btns || []) b.b = b.b || e.username; return x; }); },
     async press(bot, m, b) {
       const {c, Api} = await api(), peer = await T.resolve(bot); let t;

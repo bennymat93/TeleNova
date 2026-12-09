@@ -7,6 +7,8 @@ of the add-on can be tested with a fake client.
 """
 import asyncio
 import collections
+import zlib
+import os
 import json
 import re
 import threading
@@ -57,6 +59,8 @@ class TG(object):
         self._virtual = collections.OrderedDict()   # 3.3.3: files of inline bots (no message exists for them)
         self._virtual_seq = 0
         self._bot_locks = {}
+        self.leads_on, self.leads = False, collections.OrderedDict()      # V10 FORMS: messages that may lead to a file
+        self._joins, self._join_parts = None, collections.OrderedDict()
 
     # ------------------------------------------------------------------ lifecycle
     def start(self, timeout=60):
@@ -513,6 +517,7 @@ class TG(object):
                         # 4.3: the first page of the search over all chats is asked for by hand, so that the
                         # place it stopped at is known and search_more() can go on from there
                         for msg in await self._global_first(query, lim):
+                            self.lead(msg)
                             if msg.file is None:
                                 continue
                             c = self._to_cand(msg)
@@ -520,6 +525,7 @@ class TG(object):
                                 out.append(c)
                         return
                     async for msg in self.client.iter_messages(entity, search=query, limit=lim):
+                        self.lead(msg)
                         if msg.file is None:
                             continue
                         c = self._to_cand(msg)
@@ -705,6 +711,7 @@ class TG(object):
             n = 0
             async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
                 n += 1
+                self.lead(msg)
                 c = self._to_cand(msg, keep=False) if msg.file is not None else None
                 if c:
                     out.append(c)
@@ -989,6 +996,74 @@ class TG(object):
         return await tgbots.with_videos(self, ids)
 
     # ------------------------------------------------------------------ files
+    # V10 FORMS (tgforms.py, setting tg_forms): leads, and films read out of archive volumes / slices. A joined file has
+    # the chat id tgforms.JOIN_CHAT and a number; its recipe is kept beside the session, so "continue" finds it later
+    def lead(self, msg):
+        if not self.leads_on:
+            return
+        try:
+            from . import tgforms
+            if tgforms.worth(msg) and tgforms.file_kind(tgforms.doc_file(getattr(msg.media, 'document', None))) != 'file':
+                self.leads[(msg.chat_id, msg.id)] = msg
+                self.leads.move_to_end((msg.chat_id, msg.id))
+                while len(self.leads) > 300:
+                    self.leads.popitem(last=False)
+        except Exception as exc:
+            self.log('lead: %r' % exc)
+
+    def _join_file(self):
+        return os.path.join(os.path.dirname(os.path.abspath(str(self.session_path))), 'tgjoins.json')
+
+    def joins(self):
+        if self._joins is None:
+            try:
+                with open(self._join_file(), 'r') as fh:
+                    self._joins = dict((int(k), v) for k, v in json.load(fh).items())
+            except (OSError, ValueError, AttributeError):
+                self._joins = {}
+        return self._joins
+
+    def join_add(self, rec):
+        num = zlib.crc32(json.dumps(rec['segs'], sort_keys=True).encode('utf-8')) % 2000000000 + 1
+        rows = self.joins()
+        if num not in rows:
+            rows[num] = rec
+            for k in list(rows)[:-60]:
+                del rows[k]
+            try:
+                with open(self._join_file(), 'w') as fh:
+                    json.dump(rows, fh)
+            except OSError as exc:
+                self.log('joined files: %r' % exc)
+        return num
+
+    def joined(self, chat_id, msg_id):
+        if int(chat_id) != -7:                 # tgforms.JOIN_CHAT
+            return None
+        rec = self.joins().get(int(msg_id))
+        if rec is None:
+            raise TGError('joined file unknown - search again')
+        return rec
+
+    async def _join_read(self, rec, offset, size, chunk):
+        from . import tgforms
+        out = b''
+        for i, off, n in tgforms.ranges(rec['segs'], offset, size):
+            seg = rec['segs'][i]
+            while n > 0:
+                key = (seg['chat'], seg['id'], off // chunk)
+                task = self._join_parts.get(key)
+                if task is None or (task.done() and (task.cancelled() or task.exception())):
+                    task = self._join_parts[key] = asyncio.ensure_future(self.read_chunk(key[0], key[1], key[2], chunk))
+                    while len(self._join_parts) > 6:
+                        self._join_parts.popitem(last=False)
+                data = (await asyncio.shield(task))[off % chunk:][:n]        # (two neighbours share this chunk)
+                if not data:
+                    raise TGError('joined file: a part is shorter than before')
+                out += data
+                off, n = off + len(data), n - len(data)
+        return out
+
     async def get_message(self, chat_id, msg_id, refresh=False):
         key = (int(chat_id), int(msg_id))
         if key in self._virtual:
@@ -1004,6 +1079,11 @@ class TG(object):
         return msg
 
     async def file_info(self, chat_id, msg_id):
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            return {'chat_id': int(chat_id), 'msg_id': int(msg_id), 'file': rec['name'], 'size': rec['size'], 'mime': rec['mime'], 'duration': 0,
+                    'caption': '', 'chat_title': '', 'chat_kind': '', 'chat_username': None, 'date': 0, 'width': 0, 'height': 0,
+                    'doc_id': None, 'is_video_attr': True}
         msg = await self.get_message(chat_id, msg_id)
         return self._to_cand(msg)
 
@@ -1347,6 +1427,11 @@ class TG(object):
     async def read_head(self, chat_id, msg_id, size=131072, timed=False):
         """First bytes of a file (link test): one small request, cheap even with slow crypto.
         3.3: timed=True returns (data, seconds the download itself took)."""
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            t0 = time.time()
+            data = await self._join_read(rec, 0, size, CHUNK)
+            return (data, time.time() - t0) if timed else data
         from telethon import errors
         took = []
         msg = await self.get_message(chat_id, msg_id)
@@ -1366,6 +1451,9 @@ class TG(object):
     async def read_chunk(self, chat_id, msg_id, index, chunk=CHUNK):
         """Download chunk #index (1 MiB aligned) as two concurrent 512 KiB requests (Telethon clamps
         request_size to 512 KiB).  Retries reference expiry, flood waits and transient errors."""
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            return await self._join_read(rec, index * chunk, chunk, chunk)
         from telethon import errors
         attempt = 0
         refresh = False

@@ -1988,7 +1988,7 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         if s.get('backend') == 'torrent':       # 7.2 (4יב): Real-Debrid first, then the device's own engine
             u = _torrent_route(s, want)
         elif s.get('backend') != 'rd':
-            u = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
+            u = rpc.row_url(s)
         else:
             u = _rd_resolve(s, want)
         # 7.0.3 (K1): only worth 2 s when there is a next link to walk to; 7.2: only an http url (never plugin://)
@@ -2447,7 +2447,7 @@ def hub(p):
                                name=s.get('file') or '', season=target.get('season'), episode=target.get('episode'),
                                job=job)       # 6.7.4: a failed link is followed by the next row of this list
                 else:
-                    path = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
+                    path = rpc.row_url(s)
                 label = _plain_label(s, title or s.get('file') or '')
                 li = common.make_listitem(label, path=path)
                 li.setProperty('IsPlayable', 'true')

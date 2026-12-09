@@ -450,8 +450,17 @@
   const UA = navigator.userAgent || '';
   const isIphone = /iPhone|iPod/.test(UA);
 
-  function saveResume(key, pos, dur) {
+  // V10 FORMS: a film that was cut into several videos (o.tg.sequence = [{chat, id, dur}]), played in order. The place
+  // is kept as one film -> {list, i: the part that plays, before: seconds in front of it, total}
+  function seqOf(o) {
+    const list = o && o.tg && o.tg.sequence;
+    if (!list || list.length < 2) return null;
+    const i = o.tg.part || 0, sum = (n) => list.slice(0, n).reduce((a, x) => a + (x.dur || 0), 0);
+    return {list, i, before: sum(i), total: sum(list.length), known: list.every((x) => x.dur > 0)};
+  }
+  function saveResume(key, pos, dur, o) {
     if (!key || !(pos >= 0)) return;
+    { const q = seqOf(o || (session && session.key === key && session.o)); if (q) { pos += q.before; dur = q.total; if (!q.known) return; } }
     TN.put(RES, nextResume(TN.get(RES, {}) || {}, key, pos, dur, Date.now()));
   }
   const resumeOf = (key) => resumePoint(TN.get(RES, {}) || {}, key);
@@ -528,7 +537,7 @@
     session = null;
     netPlay('closed');
     const mine = ourState(s);
-    try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration); } catch (e) { /* no position */ }
+    try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration, s.o); } catch (e) { /* no position */ }
     (s.cleanup || []).slice().reverse().forEach((f) => { try { f(); } catch (e) { /* the rest still runs */ } });
     try { if (s.hls) s.hls.destroy(); } catch (e) { /* gone */ }
     try { s.v.pause(); s.v.removeAttribute('src'); s.v.load(); } catch (e) { /* gone */ }
@@ -1029,7 +1038,7 @@
       if (why === 'login') return [{label: t('pl_tg_login'), pri: true, act: () => leave(() => TN.go('tglogin'))}];
       return out;
     }
-    const tgRef = () => { const x = o.tg || {}; return x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
+    const tgRef = () => { const x = o.tg || {}, q = seqOf(o); if (q) return {peer: q.i ? q.list[q.i].chat : x.chat_username || q.list[0].chat, msg: q.list[q.i].id}; return x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
 
     // ---------- errors
     const CODEC_NAME = {hevc: 'HEVC (H.265)', av1: 'AV1', mpeg4: 'MPEG-4 (XviD / DivX)', mpeg2: 'MPEG-2', h264: 'H.264', vp9: 'VP9', ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', truehd: 'TrueHD',
@@ -1295,7 +1304,7 @@
       if (!nx || !(nx.url || nx.tg || nx.embed)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
       // 7.1 (fix): the row is resolved now; a Telegram / embed row opens slowly and must not count as "no link yet"
       if (fast) stSig('resolved', {kind: nx.embed ? 'embed' : nx.tg ? 'tg' : 'file'});
-      const label = own ? V10T('sp_go') : t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
+      const label = own ? (G.TNV10 ? V10T('sp_go') : '') : t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
       flash(label); say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
@@ -1316,7 +1325,7 @@
     }
     // what plays is not the film (far too short for it): the next link before a second of it is shown
     function phCheck() {
-      if (!canSwitch() || s.switching || s.failed || typeof o.links.judge !== 'function') return false;
+      if (seqOf(o) || !canSwitch() || s.switching || s.failed || typeof o.links.judge !== 'function') return false;
       const d = v.duration;
       if (!(d > 0) || !isFinite(d)) return false;
       let why = '';
@@ -1701,6 +1710,12 @@
     }
     async function openTg() {
       say(t('pl_loading')); spin.hidden = false;
+      const sq = seqOf(o);
+      if (sq && o.tg.part === undefined) {            // the part the kept place is in
+        const w = s.swAt > 0 ? s.swAt : at0; let i = 0, rest = w;
+        while (sq.known && i < sq.list.length - 1 && rest >= sq.list[i].dur) rest -= sq.list[i++].dur;
+        o.tg = Object.assign({}, o.tg, {part: i, at: sq.known ? rest : 0});
+      }
       const tgp = await TN.provider('tgplay').catch(() => null);
       if (!alive()) return;
       if (!tgp) { fail('open'); return; }
@@ -1730,7 +1745,7 @@
         say('');
         // 6.5.1: a file this browser cannot play (MKV / HEVC / AC3 on iOS ...) goes straight to the engine: no wait for
         // a WebKit error, part 0 is read once (probe reads through the stream's cache)
-        const at = s.swAt > 0 ? s.swAt : at0;       // 6.7.4: a link the player moved to starts where the last one stopped
+        const at = sq ? o.tg.at || 0 : s.swAt > 0 ? s.swAt : at0;       // 6.7.4: a link the player moved to starts where the last one stopped
         const gen0 = ++s.linkGen;
         // 6.7.5 (A5): the MP4 family starts in the <video> at once; its first part is looked at alongside, and only a
         // "the browser cannot" (HEVC without support, AC3 only ...) hands it to the engine - nothing is loaded for a yes
@@ -2301,6 +2316,8 @@
     on(v, 'ended', () => {
       if (!alive() || s.switching) return;
       drawPlay(); wake(false);
+      const sq = seqOf(o);
+      if (sq && sq.i < sq.list.length - 1) { switchLink('part', 0, {nx: Object.assign({}, {tg: Object.assign({}, o.tg, {part: sq.i + 1, at: 0}), size: o.size, bitrate: o.bitrate})}); return; }
       if (total()) saveResume(s.key, total(), total());
       const autoNext = TN.settings.get('player_autonext', true) !== false;
       // V9.0.x: no countdown into the next episode while the sleep watch says drowsy or beyond (sleep.js holdNext):

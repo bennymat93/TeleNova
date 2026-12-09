@@ -87,3 +87,10 @@ def stream_url(chat_id, msg_id, filename=''):
         from urllib import quote
     safe = quote((filename or 'video.mkv').replace('/', '_')[-120:])
     return '%s/stream/%d/%d/%s/%s' % (base, int(chat_id), int(msg_id), stream_token(secret, chat_id, msg_id), safe)
+
+
+def row_url(s):
+    """the address of a source row; a film in several files (V10 FORMS) plays as one Kodi stack"""
+    if s.get('sequence') and not s.get('url'):
+        return 'stack://' + ' , '.join(stream_url(x['chat'], x['id'], x.get('file')) for x in s['sequence'])
+    return s.get('url') or stream_url(s['chat_id'], s['msg_id'], s.get('file'))
