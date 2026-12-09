@@ -568,7 +568,11 @@
     return Rv.state(x).state !== 'verified';
   }
   // 7.1.2: an automatic move never takes an uncached RD row (rdv.js autoOk); without rdv.js: not an 'rd' row
-  function rdAuto(x) {
+  // V10 TORBOX: the hash of a row, and "TorBox said it has this torrent ready" (no request; false while TorBox is off)
+  const tbHash = (x) => { const h = x && !x.tg ? (x.hash ? x.hash : G.TNRdv && G.TNRdv.hashOf && x.url && G.TNRdv.rdFlagged(x) ? (G.TNRdv.hashOf(x) || {}).ih : '') : ''; return String(h || '').toLowerCase(); };
+  const tbHas = (x) => { const B = G.TNTorBox, h = B ? tbHash(x) : ''; return !!h && B.cached(h) === true; };
+  const rdAuto = (x) => tbHas(x) || rdAutoOwn(x);
+  function rdAutoOwn(x) {                          // without TorBox: Real-Debrid / P2P may be used with no question
     const Rv = G.TNRdv;
     // livecheck fix: the P2P route of THIS device is passed on (no route = '' : gate closed or not verified), and with
     // rdv.js not loaded (no RD account) an info-hash row moves on automatically only when its swarm was verified
@@ -1043,7 +1047,7 @@
           .filter((x) => x && x.status !== 'rd' && x.status !== 'torrent' && !x.hash);
         if (o.ahead && wctl && wctl.signal.aborted) wctl = new AbortController();
         const go = o.ahead || o.resolve;
-        rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (go ? go(row, wctl && wctl.signal) : {})).catch(() => ({bad: 'failed'}))); });
+        rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (go ? go(row, wctl && wctl.signal, true) : {})).catch(() => ({bad: 'failed'}))); });
         return rows.length;
       },
       warming: () => warms.size,
@@ -2112,12 +2116,12 @@
       const k = Rv.ready ? Rv.ready(r, q) : null;
       if (k) return out('ready', 'kept', k.until);
       const st = Rv.state(r);
-      if (st.state === 'rejected') return out('dead', st.why);
+      if (st.state === 'rejected') return tbHas(r) ? out('cached', 'tb_ok') : out('dead', st.why);
       if (Rv.preparing && Rv.preparing(r)) return out('preparing');
-      return st.state === 'verified' ? out('cached', 'rd_ok') : out('');
+      return st.state === 'verified' ? out('cached', 'rd_ok') : tbHas(r) ? out('cached', 'tb_ok') : out('');
     }
     // a test is an answer about then: a web address may have ended since (a Telegram file stays)
-    if (!p || p.ok !== true) return out('');
+    if (!p || p.ok !== true) return r.hash && !r.url && tbHas(r) ? out('cached', 'tb_ok') : out('');
     if (r.tg) return out('ready', 'tested');
     const until = (p.at || 0) + TESTED_MS;
     return r.url && until > Date.now() ? out('ready', 'tested', until) : out('');
@@ -2149,6 +2153,27 @@
     if (k) noteReady(q, r);
     return readyOf(r, q);
   }
+  // V10 TORBOX: the second debrid account (torbox.js; its own switch tb_enabled, off = nothing here runs)
+  const tbSet = () => String(TN.get('tb_enabled', false)) === 'true' && !!TN.get('tb_token', '');
+  async function tbOf() {
+    if (!tbSet()) return null;
+    if (!G.TNTorBox) await Promise.resolve(TN.loadScript('torbox.js')).catch(() => null);
+    return G.TNTorBox && G.TNTorBox.on() ? G.TNTorBox : null;
+  }
+  const tbRow = (r) => { const k = !r.hash && G.TNRdv ? G.TNRdv.hashOf(r) : null; return {hash: tbHash(r), file: r.file || '', fileIdx: r.hash ? r.fileIdx : k && k.fi != null ? k.fi : -1}; };
+  // a row Real-Debrid cannot play -> TorBox's address, or null (only what TorBox already has ready)
+  async function tbTry(r, q, signal) {
+    const B = tbHash(r) ? await tbOf() : null;
+    if (!B) return null;
+    const end = Date.now() + 8000;                 // bounded, as the Real-Debrid way: past it what was added is deleted
+    const sig = {get aborted() { return Date.now() > end || !!(signal && signal.aborted); }};
+    return withTimeout(B.resolve(tbRow(r), {want: q, signal: sig}), 8000).catch(() => null);
+  }
+  // an info-hash row through the account that has it; rd(x) = the Real-Debrid way
+  async function debrid(r, q, signal, rd, cuts) {
+    const B = await tbOf();
+    return B ? B.play(tbRow(r), {want: q, signal, rd, cuts, rdKnown: rdVerified(r)}) : rd({});
+  }
   // V10 P4: the player opens at the press, the Real-Debrid address is found inside it (linkspec flag `playerfirst`)
   const playerFirst = () => { try { return !!(G.TNLink && G.TNLink.flag('playerfirst', TN.get('link_v10_playerfirst', null))); } catch (e) { return false; } };
   // V10 P6: the pressed link and the next one are opened together (linkspec flag `race`); see raceRow in play()
@@ -2163,10 +2188,18 @@
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
     try { const C = G.TNCompat; if (C && C.unlock) C.unlock(); } catch (e) { /* no engine loaded */ }
     // 7.1.2: an uncached RD row is never taken by an automatic move; a click asks first (default No)
+    let agreed = rdAutoOwn(r);                     // V10 TORBOX: false = only TorBox may play it; Real-Debrid would start a download
     if (!rdAuto(r)) {
       if (ctx.auto) return pick(q);
-      const go = TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
+      // V10 TORBOX: asked before the question (its cache check adds nothing); TorBox alone never starts a download
+      const B = tbHash(r) ? await tbOf() : null;
+      const sheet = document.getElementById('src_list');
+      if (B) await withTimeout(B.warm([tbHash(r)]), 2500).catch(() => null);
+      if (B && sheet && !document.body.contains(sheet)) return;      // the viewer left the list meanwhile
+      const go = tbHas(r) || (B && !r.url && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) !== true) ? true
+        : TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
       if (!go) return;
+      agreed = !tbHas(r);
     }
     // 6.7.0: an APP row (official app / site of a service) never reaches the player.
     // 6.7.5: inside the apps it opens the app's own in-app official player (watch.openApp, as before); in a plain
@@ -2220,7 +2253,7 @@
       const Rv = G.TNRdv;
       if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') return {cold: true};
       const rec = {x, mine: false, over: false, live: null}, st = {r: null, live: false};
-      if (x.tg) return {cold: true};
+      if (x.tg || !x.url) return {cold: true};
       let url = x.url, mime = '';
       const rdx = rdResolveRow(x);
       seconds.push(rec);
@@ -2271,8 +2304,11 @@
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      if (why === 'tb_failed') return;             // V10 TORBOX: the account (a limit, a 429) said no: not a bad link
+      const viaTb = !!(G.TNTorBox && tbHash(x) && G.TNTorBox.ready(tbRow(x), q));
       if (why === 'p2p_slow' && G.TNP2P && G.TNP2P.v10()) return;      // V10 P8: a torrent left for a faster link is not a bad one
       if (race && why === 'first_byte') return;     // V10 P6: slow now, not dead: nothing is remembered against it
+      if (viaTb) { G.TNTorBox.forget(tbRow(x), q).catch(() => null); if (!x.url) { x.probe = {ok: false, status: 0, why: 'failed'}; return; } }   // its address is not handed out again; the swarm was never touched
       // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
       // http code for the local stream): that is a P2P failure, never the link's or RD's
       if (G.TNTorrent && G.TNTorrent.isTorrent(x) && !/^(p2p|rd)_/.test(String(why || ''))) why = 'p2p_failed';
@@ -2303,9 +2339,16 @@
       // 7.0.2 fix: a pending RD row stays in the chain - its resolve below IS the RD check (a pending verdict is
       // permanent for anything not in the account, since background checks never add)
       // 7.2: a torrent row joins only when this device's engine verified it (torrent.js routeOf)
-      rows: after.filter((x) => ((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')),
-      resolve: async (x) => {
+      rows: after.filter((x) => ((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') || tbHas(x)),
+      resolve: async (x, sig, ahead) => {               // ahead = warmed, not taken yet: TorBox is left for the move itself ({cold})
         const Rv = G.TNRdv;
+        if (tbHas(x) && ahead) return {cold: true};
+        if (tbHas(x) && (!x.url || (x.status !== 'cached' && !rdVerified(x)))) {      // V10 TORBOX: ready there, not known at Real-Debrid
+          const f = await tbTry(x, q, sig);
+          if (f) return Object.assign(srcOf(x), {url: f.url});
+          if (!rdAutoOwn(x)) return {bad: 'tb_failed'};       // never on to Real-Debrid by itself: that would start a download there
+        }
+        if (!x.url && !x.tg && !(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')) return {bad: 'tb_failed'};
         // 7.2: a P2P-verified torrent row opens on this device's engine (never through RD: that would start an RD download)
         if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') {
           const op = await G.TNP2P.open(x).catch(() => ({why: 'engine_error'}));
@@ -2313,7 +2356,7 @@
         }
         if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
           const v = await Rv.resolve(x, {timeout: 8000, want: q}).catch(() => null);   // 9.4.2: bounded, like a Telegram part; V10 P1: want = which episode
-          if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
+          if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) { if (ahead && tbSet()) return {cold: true}; const f = await tbTry(x, q, sig); return f ? Object.assign(srcOf(x), {url: f.url}) : {bad: 'rd_' + v.v}; }
           if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
           // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
           if (v && v.play && v.play !== x.url) x = Object.assign({}, x, {url: v.play});
@@ -2363,7 +2406,7 @@
         // readiness verdict of each (no request) and the same badges as the list; jump(row) = the viewer's choice
         board: () => {
           const c = chain.current() || r;
-          const can = (x) => x === c || (playable(x) && !x.yt && !x.dm && rdAuto(x) && (((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || !!(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')));
+          const can = (x) => x === c || (playable(x) && !x.yt && !x.dm && rdAuto(x) && (((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || !!(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') || tbHas(x)));
           return [...new Set([c].concat(ctx.rows || [], r))].filter(can).map((x) => { const P = rowParts(x); return {row: x, now: x === c, ready: readyOf(x, q), q: P.q, size: P.size, lang: P.lang, from: P.from, name: x.label || x.from || ''}; });
         },
         verdict: (x) => readyOf(x, q),
@@ -2409,31 +2452,48 @@
     const Rv = G.TNRdv;
     const isRd = !!(Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', ''));
     const kept = isRd && Rv.ready ? Rv.ready(r, q) : null;          // V10 P5: resolved ahead (or a moment ago): no request
-    let waitRd = null;
+    let waitRd = null, tb = null;
     if (kept) { url = kept.url; mime = kept.mime; r.rdOk = true; Rv.used(r); perfMark('rd', {x: 'kept'}); }
-    else if ((url ? isRd : !!r.hash && !!TN.get('rd_token', '')) && playerFirst()) waitRd = (io) => rdInside(io);
+    else if (!agreed && TN.get('rd_token', '')) {        // V10 TORBOX: TorBox alone may play it; when it cannot, the viewer is asked as without it
+      const sheet = document.getElementById('src_list'), left = () => !!sheet && !document.body.contains(sheet);
+      tb = await tbTry(r, q, {get aborted() { return left(); }});
+      if (left()) return raceEnd();
+      if (!tb) {
+        perfFail('tb_error');
+        if (ctx.auto && alt && (ctx.tries || 0) < 5) return alt();
+        raceEnd();
+        if (G.TNTorBox) G.TNTorBox.miss(tbHash(r));
+        return ctx.auto ? pick(q) : playRow(r, q, ctx);
+      }
+      url = tb.url; perfMark('rd', {x: 'tb'});
+    } else if (isRd && url && tbHas(r) && r.status !== 'cached' && !rdVerified(r)) {      // V10 TORBOX: ready there, a download at Real-Debrid
+      tb = await tbTry(r, q);
+      if (tb) { url = tb.url; perfMark('rd', {x: 'tb'}); }
+    }
+    if (!kept && !tb && (url ? isRd : !!r.hash && !!TN.get('rd_token', '')) && playerFirst()) waitRd = (io) => rdInside(io);
     if (race && !kept && !(r.probe && r.probe.ok === true && Date.now() - (r.probe.at || 0) < PROBE_FRESH_MS)) chain.warm(1);
     // V10 P4: the two Real-Debrid branches below, run inside the open player. -> player.js o.wait's answer
     async function rdInside(io) {
-      let u = '', m = '';
+      let u = '', m = '', f2 = null;
       if (r.url) {
         const v = await Rv.resolve(r, {timeout: 6000, want: q, signal: io.signal}).catch(() => null);
         if (io.signal.aborted) return null;         // the viewer left: the add-on's address is not asked either (that would add the torrent)
         perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});
-        if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
+        if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v] && !(f2 = await tbTry(r, q, io.signal))) {
+          if (io.signal.aborted) return null;
           const pack = v.why === 'pack_no_match' || v.why === 'file_mismatch';
           if (pack) r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
           return {bad: '', text: t('src_err') + ': ' + (pack ? v.why : v.v)};
         }
-        u = v && v.play ? v.play : Rv.swapToken(r.url, TN.get('rd_token', ''));
+        u = f2 ? f2.url : v && v.play ? v.play : Rv.swapToken(r.url, TN.get('rd_token', ''));
         if (v && v.play) r.rdOk = !v.fallback;
       } else {
         const rd = await TN.provider('rd').catch(() => null);
         if (!rd) return {bad: '', text: t('src_need_rd'), stop: true};
         try {
-          const f = await rd.resolve(r, {say: io.say, signal: io.signal, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});
+          const f = await debrid(r, q, io.signal, (x) => rd.resolve(r, {say: io.say, signal: io.signal, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}), !!alt && (ctx.tries || 0) < 5);
           u = f.url; m = f.mime;
-          if (Rv && Rv.keep) Rv.keep(r, q, f);
+          if (Rv && Rv.keep && f.by !== 'tb') Rv.keep(r, q, f);
           perfMark('rd');
         } catch (e) {
           const own = e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired');
@@ -2443,11 +2503,11 @@
       perfMark('link_ready');
       return {url: u, mime: m, probe: u === (r.url || '') ? probeOut(r.probe, canType) : null, pre: startPre(r, u, (why) => fail(why))};
     }
-    if (!kept && !waitRd && url && isRd) {
+    if (!kept && !waitRd && !tb && url && isRd) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
       const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
       perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
-      if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
+      if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v] && !(tb = await tbTry(r, q))) {
         // V10 P1: "another episode" is about this request, not the link: shown on the row, not remembered as a bad link
         if (v.why === 'pack_no_match' || v.why === 'file_mismatch') r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
         perfFail(v.why === 'pack_no_match' || v.why === 'file_mismatch' ? v.why : 'rd_' + v.v);
@@ -2455,11 +2515,32 @@
         note(t('src_err') + ': ' + v.v);
         return;
       }
-      if (v && v.play) { url = v.play; r.rdOk = !v.fallback; } else if (!v && Rv.swapToken) url = Rv.swapToken(url, TN.get('rd_token', ''));
+      if (tb) url = tb.url;
+      else if (v && v.play) { url = v.play; r.rdOk = !v.fallback; } else if (!v && Rv.swapToken) url = Rv.swapToken(url, TN.get('rd_token', ''));
     }
     // 7.2 (4יב) livecheck fix: the row the viewer pressed, with no Real-Debrid account and torrents enabled on this
     // device, opens on the device's engine (the notice is asked first if needed); before this it always asked for RD
-    let p2pClose = null;
+    let p2pClose = null, tbErr = null;
+    const viaP2p = !!(r.hash && !url && G.TNTorrent && G.TNTorrent.isTorrent(r) && TN.get('torrent_p2p', false) === true);
+    if (r.hash && !url && !TN.get('rd_token', '') && tbSet()) {      // V10 TORBOX alone; what it has not ready goes on to this device's engine
+      TN.modal(`<div class="src_box"><p class="msg" id="src_tbm" role="status">TorBox…</p><div class="links" id="src_tba"></div></div>`);
+      const here = () => document.getElementById('src_tbm');
+      document.getElementById('src_tba').append(TN.button('btn ghost', t('src_back'), () => pick(q)));
+      try {
+        const B = await tbOf();
+        if (!B) throw new Error('TorBox');
+        url = (await B.resolve(tbRow(r), {want: q, signal: {get aborted() { return !here(); }}})).url;
+        perfMark('rd', {x: 'tb'});
+      } catch (e) { tbErr = e; }
+      if (!here()) return raceEnd();
+      if (tbErr && !viaP2p) {
+        perfFail(String(tbErr.code || 'tb_error'));
+        if (alt && (ctx.tries || 0) < 5 && !/^(needs_helper|helper_refused|tb_auth)$/.test(String(tbErr.code))) return alt();
+        raceEnd();
+        here().textContent = tbErr.code && tbErr.message ? tbErr.message : 'TorBox';
+        return;
+      }
+    }
     if (r.hash && !url && G.TNTorrent && G.TNTorrent.isTorrent(r) && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) === true) {
       await TN.load('p2p').catch(() => null);
       // V10 P8 (flag p2p): a row not checked yet is checked now (up to 8 s): the sheet says so and Back leaves it
@@ -2490,10 +2571,11 @@
       try {
         // V10 P3 (flag rdcore): cut = there is another link to move to, so 'not cached' is answered in about 2 s
         // instead of waiting for the download (with no other link the viewer waits, as before)
-        const f = await rd.resolve(r, {say, maxWait: 600000, want: q, cut: !!alt && (ctx.tries || 0) < 5});   // V10 P1: want = which episode
+        const f = await debrid(r, q, {get aborted() { return !document.getElementById('src_rdm'); }},
+          (x) => rd.resolve(r, {say, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}), !!alt && (ctx.tries || 0) < 5);   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return raceEnd();
         url = f.url; mime = f.mime;
-        if (Rv && Rv.keep) Rv.keep(r, q, f);        // V10 P5: the same row pressed again starts from this address
+        if (Rv && Rv.keep && f.by !== 'tb') Rv.keep(r, q, f);        // V10 P5: the same row pressed again starts from this address
         say(t('src_rd_ready'));
       } catch (e) {
         if (e && e.code === 'closed') return raceEnd();
@@ -2927,6 +3009,22 @@
         Promise.resolve(TN.load('p2p')).then(() => G.TNP2P && G.TNP2P.kick(tr, {q, signal: ctl.signal, onRow: redraw})).then(redraw, () => null);
       } catch (e) { /* no torrent engine module */ }
     }
+    // V10 TORBOX: the hashes on the screen are asked in one request (TorBox's cache check adds nothing to the account)
+    const tbAsked = new Set();
+    let tbPrep = false;
+    async function tbKick(rows) {
+      const fresh = tbSet() ? rows.filter((r) => { const h = tbHash(r); return h && !tbAsked.has(h); }).slice(0, 100) : [];
+      if (!fresh.length) return;
+      fresh.forEach((r) => tbAsked.add(tbHash(r)));
+      const B = await tbOf();
+      if (!B || !alive()) return;
+      await B.warm(fresh.map(tbHash));
+      const top = fresh.find((r) => tbHas(r));
+      if (!top || !alive() || !last) return;
+      draw(last);
+      // flag `preresolve`: the best hash row TorBox has is resolved ahead, one a sheet (the journal of torbox.js deletes it after 30 minutes)
+      if (!tbPrep && !top.url && !rdVerified(top) && lflag('preresolve')) { tbPrep = true; B.prepare(tbRow(top), {want: q}); }
+    }
     function rdvKick(rows) {
       if (!rows.length || !TN.get('rd_token', '')) return;
       rows.forEach((r) => rdvAsked.add(r));
@@ -3238,6 +3336,7 @@
       // never a new magnet (TNRdv.verify noAdd). A removed / gone / not-cached verdict marks the row with its reason
       rdvKick(shown.filter((r) => !rdvAsked.has(r)));
       p2pKick(shown);
+      tbKick(shown).catch(() => null);
       ytKick([].concat(...Object.keys(out.groups || {}).map((g) => out.groups[g])).filter((r) => r && r.yt && !ytAsked.has(r)));
       const ib = (id, ico, label, full, fn) => {
         const b = TN.button('src_ib', '', fn);

@@ -115,6 +115,7 @@
          sv_quiet: 'מצב שקט', sv_quiet_hint: 'ערוצים שהאתר מצטרף אליהם מושתקים ועוברים לארכיון, כדי שהטלפון לא יצלצל.',
          sv_bots: 'חיפוש בבוטים של טלגרם', sv_bots_hint: 'כשאין קובץ, האתר שואל את הבוטים שבחרתם (בעמוד טלגרם). כבוי כברירת מחדל.',
          sv_api_page: 'API ID / Hash: my.telegram.org',
+         sv_tb_hint: 'חשבון שני לקישורי טורנט מוכנים, לבד או לצד Real-Debrid. המפתח נשמר ומסונכרן כמו הטוקן של Real-Debrid.',
          sv_rd: 'Real-Debrid', sv_rd_hint: 'קישורים מהירים לסרטים ולסדרות. מתחברים עם קוד קצר או עם טוקן; הפרטים נשמרים רק בדפדפן הזה.', sv_rd_token: 'טוקן API של Real-Debrid', sv_rd_missing: 'רכיב Real-Debrid לא נטען. רעננו את העמוד.',
          sv_st: 'StremThru', sv_st_hint: 'בודק אילו קבצים באמת זמינים ב-Real-Debrid לפני שהם מוצגים. שימו לב: מפתח ה-Real-Debrid נשלח לשרת StremThru. צריך עוזר (Worker).',
          sv_st_url: 'כתובת שרת StremThru', sv_need_helper: 'צריך עוזר (Worker)', sv_need_rd: 'צריך Real-Debrid מחובר',
@@ -158,6 +159,7 @@
          sv_quiet: 'Quiet mode', sv_quiet_hint: 'Channels the site joins are muted and archived, so the phone does not ring.',
          sv_bots: 'Search through Telegram bots', sv_bots_hint: 'When no file is found the site asks the bots you chose (on the Telegram page). Off by default.',
          sv_api_page: 'API ID / Hash: my.telegram.org',
+         sv_tb_hint: 'A second account for ready torrent links, alone or beside Real-Debrid. The key is kept and synced like the Real-Debrid token.',
          sv_rd: 'Real-Debrid', sv_rd_hint: 'Fast links for films and series. Sign in with a short code or a token; the details stay in this browser only.', sv_rd_token: 'Real-Debrid API token', sv_rd_missing: 'The Real-Debrid part did not load. Reload the page.',
          sv_st: 'StremThru', sv_st_hint: 'Checks which files really are available at Real-Debrid before they are listed. Note: the Real-Debrid key is sent to the StremThru server. Needs the helper (Worker).',
          sv_st_url: 'StremThru server address', sv_need_helper: 'Needs the helper (Worker)', sv_need_rd: 'Needs Real-Debrid connected',
@@ -201,6 +203,7 @@
          sv_quiet: 'Тихий режим', sv_quiet_hint: 'Каналы, в которые вступает сайт, отключают звук и уходят в архив, чтобы телефон не звонил.',
          sv_bots: 'Поиск через ботов Telegram', sv_bots_hint: 'Когда файл не найден, сайт спрашивает выбранных вами ботов (на странице Telegram). По умолчанию выключено.',
          sv_api_page: 'API ID / Hash: my.telegram.org',
+         sv_tb_hint: 'Второй аккаунт для готовых торрент-ссылок, отдельно или вместе с Real-Debrid. Ключ хранится и синхронизируется как токен Real-Debrid.',
          sv_rd: 'Real-Debrid', sv_rd_hint: 'Быстрые ссылки на фильмы и сериалы. Вход по короткому коду или токену; данные хранятся только в этом браузере.', sv_rd_token: 'API-токен Real-Debrid', sv_rd_missing: 'Модуль Real-Debrid не загрузился. Обновите страницу.',
          sv_st: 'StremThru', sv_st_hint: 'Проверяет, какие файлы действительно доступны в Real-Debrid, до показа. Внимание: ключ Real-Debrid отправляется на сервер StremThru. Нужен помощник (Worker).',
          sv_st_url: 'Адрес сервера StremThru', sv_need_helper: 'Нужен помощник (Worker)', sv_need_rd: 'Нужен подключённый Real-Debrid',
@@ -676,6 +679,19 @@
       }
       rd.say(t('sv_rd_missing'));
     }, () => rd.say(t('sv_rd_missing')));
+
+    // V10: TorBox (torbox.js draws its own panel, as rd.js does)
+    const tb = add(list, row('TorBox', t('sv_tb_hint')));
+    const tbBox = el('div'); tb.body.append(tbBox);
+    const paintTb = () => { const B = window.TNTorBox; tb.setState(B && B.on() ? 'on' : 'off'); };
+    paintTb();
+    (window.TNTorBox ? Promise.resolve() : TN.loadScript('torbox.js')).then(() => {
+      if (!ctx.current()) return;
+      paintTb();
+      window.TNTorBox.settingsPanel(tbBox);
+      if (typeof MutationObserver === 'function') new MutationObserver(() => { if (ctx.current()) paintTb(); }).observe(tbBox, {childList: true});
+      tbBox.addEventListener('change', paintTb);
+    }).catch(() => tb.say(t('sv_rd_missing')));
 
     // X03 StremThru
     const st = add(list, row(t('sv_st'), t('sv_st_hint')));

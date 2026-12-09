@@ -37,6 +37,8 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  'netsched.js', 'clock.js',
                  // 7.0.2: Real-Debrid link verdicts (sources.js loads it through TN.load('rdv'))
                  'rdv.js',
+                 // V10: TorBox (the Services page and the link press load it)
+                 'torbox.js',
                  // 7.2 (4יב): torrent rows (pure core) and the engine adapters of this device
                  'torrent.js', 'p2p.js',
                  // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources

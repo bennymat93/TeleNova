@@ -12,6 +12,7 @@ const DEFAULT_ORIGINS = ['https://bennymat93.github.io'];
 // host -> optional path prefixes (null = any path)
 const ALLOW = {
   'api.real-debrid.com': null,
+  'api.torbox.app': ['/v1/api/torrents/', '/v1/api/user/me'],   // V10: web/torbox.js (the viewer's own key)
   'stremthru.13377001.xyz': null,
   'stremthru.elfhosted.com': null,
   'www.ktuvit.me': null,
@@ -31,7 +32,7 @@ const PASS_RES = ['content-type', 'content-length', 'content-range', 'accept-ran
   'cache-control', 'etag', 'last-modified', 'retry-after'];
 // secret request headers -> the only hosts that may receive them (an ALLOW_HOSTS host never gets them)
 const SECRET_HOSTS = {
-  'authorization': ['api.real-debrid.com', 'stremthru.13377001.xyz', 'stremthru.elfhosted.com'],
+  'authorization': ['api.real-debrid.com', 'api.torbox.app', 'stremthru.13377001.xyz', 'stremthru.elfhosted.com'],
   'x-stremthru-authorization': ['stremthru.13377001.xyz', 'stremthru.elfhosted.com'],
   'x-goog-api-key': ['www.youtube.com', 'youtubei.googleapis.com'],
 };

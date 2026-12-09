@@ -124,6 +124,16 @@ Done: filter links by source (Kodi + web); smooth-on-this-connection-first order
 ## 6.5.0 (2026-11-25) - V6.5
 Done: sync phase 2 (clock-skew fix via the Telegram server offset, keyed list merges incl. EPG, optional sync passphrase envelope for keys, Kodi sync screen); web V6.5 redesign (elevation / 3D, Lite look, the ⋯ menu); web and Kodi bug fixes; Kodi skin depth patch; Russian Kodi guide. Open: Android / iOS / Mac 6.5 app builds (own sessions); passphrase on two real devices (owner).
 
+### V10 TORBOX (branch v10-torbox)
+TorBox as a second debrid account: web/torbox.js + Kodi torbox.py (same vectors), off until the viewer types a key. Only
+files TorBox already has are played; only torrents this device added are deleted. Web needs the viewer's helper Worker
+in the new version (api.torbox.app). Kodi `torrent_fast` (off): faster start of the torrent engines (p2pfast.py).
+Simulated (torbox_page.js, 60 ms a request, 5 runs, press to first frame, median / worst ms): Real-Debrid 1135 / 1852,
+with rdcore 1003 / 1027; TorBox cold 662 / 728, sheet open 637 / 889, prepared 386 / 458; both accounts, TorBox has it
+627 / 654; both, only Real-Debrid has it 1277 / 1419 (the question costs about 140). Torrest open, fake engine with
+250 ms metadata: 501 -> 313.
+Open: a test with a real TorBox key (owner); the Kodi list does not yet put TorBox-ready rows first.
+
 ## Next
 
 9.4.9 (07/12, released): sleep-guard V9.0.x leftovers on web + Kodi (stable content id, chip layout, marks on cards, next episode held while drowsy, Sleep settings tab, direct play from the mark, volume duck, monotonic clocks, sleepwatch on sleepcore), marks sync as a separate opt-in (off by default - owner decision whether consent alone is enough), System stats windows match their numbers (0c), clean titles + sheet X + WebKit scroll fallback (0e), Device check (#/devcheck) and local fault log (#/faults). Unit-tested + adversarial review (13 findings fixed); NOT seen in a real browser / live Kodi / iPhone. Open: native BLE in the apps, live check of 9.4.9, help topics for the two new screens, start-up weight (measured, unchanged), Android / iOS / Mac builds.

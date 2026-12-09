@@ -936,6 +936,12 @@ def account(_):
                 {'mode': 'rd_login'}, folder=False)
     else:
         add_dir(u'    [COLOR orange]◐[/COLOR] ' + L(30175), {'mode': 'rd_login'}, folder=False)
+    head('TorBox')                                                            # V10: the viewer's own key
+    if _tb_key():
+        add_dir(u'    [COLOR %s]●[/COLOR] TorBox' % ('limegreen' if common.setting_bool('tb_enabled') else 'orange'), {'mode': 'tb_status'}, folder=False)
+        add_dir('    ' + _tb_text('out'), {'mode': 'tb_logout'}, folder=False)
+    else:
+        add_dir(u'    [COLOR orange]◐[/COLOR] ' + _tb_text('none'), {'mode': 'tb_login'}, folder=False)
     head(LT('acc_backup'))
     add_dir('    ' + L(30150), {'mode': 'config_export'}, folder=False)       # 3.3.4
     add_dir('    ' + L(30151), {'mode': 'config_import'}, folder=False)
@@ -993,6 +999,53 @@ def rd_status(_):
         xbmcgui.Dialog().ok('Real-Debrid', common.scrub(st['error'])[:200])
     else:
         xbmcgui.Dialog().ok('Real-Debrid', Lf(30173, st.get('username', ''), st.get('days', 0)))
+
+
+# ------------------------------------------------------------------ TorBox (V10 TORBOX, torbox.py)
+def _tb_text(code):
+    from . import torbox
+    return torbox.text(code, common.ui_language())
+
+
+def _tb_key():
+    return (common.setting('tb_token') or '').strip()
+
+
+def _tb(key=None):
+    from . import torbox
+    return torbox.TorBox(key or _tb_key(), os.path.join(common.PROFILE, 'torbox_state.json'), log=common.log)
+
+
+def _tb_show(key=None):
+    """asks TorBox who this key belongs to -> '' or the error code; the answer is shown"""
+    from . import torbox
+    try:
+        u = _tb(key).user()
+    except torbox.TBError as exc:
+        xbmcgui.Dialog().ok('TorBox', torbox.text(exc.code, common.ui_language()))
+        return exc.code
+    xbmcgui.Dialog().ok('TorBox', _tb_text('until') % (u['name'], u['until']))
+    return ''
+
+
+def tb_login(_):
+    key = (xbmcgui.Dialog().input(_tb_text('key'), option=xbmcgui.ALPHANUM_HIDE_INPUT) or '').strip()
+    if key and _tb_show(key) != 'tb_auth':
+        common.set_setting('tb_token', key)
+        common.set_setting('tb_enabled', 'true')
+        xbmc.executebuiltin('Container.Refresh')
+
+
+def tb_logout(_):
+    if xbmcgui.Dialog().yesno('TorBox', _tb_text('out') + '?'):
+        _tb().sweep(10 ** 12)                   # what this device added goes while the key is still here
+        common.set_setting('tb_token', '')
+        common.set_setting('tb_enabled', 'false')
+        xbmc.executebuiltin('Container.Refresh')
+
+
+def tb_status(_):
+    _tb_show()
 
 
 # ------------------------------------------------------------------ configuration file (3.3.4)
@@ -1990,7 +2043,7 @@ def _play_chain(rows, at, want, item, watch_cls=None):
         elif s.get('backend') != 'rd':
             u = s.get('url') or rpc.stream_url(s['chat_id'], s['msg_id'], s.get('file'))
         else:
-            u = _rd_resolve(s, want)
+            u = _debrid(s, want, _rd_resolve)
         # 7.0.3 (K1): only worth 2 s when there is a next link to walk to; 7.2: only an http url (never plugin://)
         if RANGE_CHECK_S and len(order) > 1 and (u or '').startswith(('http://', 'https://')):
             if race_on:
@@ -2126,15 +2179,46 @@ def _rd_connected():
     return common.setting_bool('rd_enabled', True) and bool((common.setting('rd_token') or '').strip())
 
 
+def _tb_on():
+    return common.setting_bool('tb_enabled') and bool(_tb_key())
+
+
+def _debrid(s, want, rd=None):
+    """V10 TORBOX: one debrid row -> an address, from the account that has it. rd(s, want) = the Real-Debrid way (None =
+    not connected). TorBox off, or a row without a hash = rd alone, as before"""
+    from . import realdebrid, torbox
+    h = realdebrid.hash_of(s)
+    if rd and not (h and _tb_on()):
+        return rd(s, want)
+    tb, ref = _tb(), s.get('rd') if isinstance(s.get('rd'), dict) else {}
+    name = '' if s.get('torrent') else s.get('file') or ''
+    try:
+        if rd is None:
+            url, by = tb.resolve(h, ref.get('idx'), name, want), 'tb'
+        else:
+            url, by = torbox.both(tb, h, ref.get('idx'), name, want, lambda: rd(s, want), rd_known=bool(s.get('rd_cached') or s.get('rd_owned')))
+    except torbox.TBError as exc:
+        raise rpc.RPCError(torbox.text(exc.code, common.ui_language()))
+    common.log('play: address from %s' % by)
+    threading.Thread(target=tb.sweep).start()           # not waited for; no request when nothing is past its time
+    return url
+
+
 def _torrent_route(s, want=None, rd_on=None, rd=None, p2p=None):
     """7.2 fix: a torrent row is played (1) through Real-Debrid when it is connected - nothing reaches the swarm
     from this device - and (2) only when RD cannot, through the device's P2P engine (enable + notice asked there)."""
     if rd_on if rd_on is not None else _rd_connected():
         t = s.get('torrent') or {}
         try:
-            return (rd or _rd_resolve)(dict(s, backend='rd', url=None, rd={'hash': t.get('hash'), 'idx': t.get('idx')}), want)
+            return _debrid(dict(s, backend='rd', url=None, rd={'hash': t.get('hash'), 'idx': t.get('idx')}), want, rd or _rd_resolve)
         except Exception as e:
             common.log('play: torrent row - Real-Debrid could not play it (%s), P2P next' % common.scrub(e)[:60])
+    elif _tb_on():
+        t = s.get('torrent') or {}
+        try:
+            return _debrid(dict(s, url=None, rd={'hash': t.get('hash'), 'idx': t.get('idx')}), want)
+        except Exception as e:
+            common.log('play: torrent row - TorBox could not play it (%s), P2P next' % common.scrub(e)[:60])
     return (p2p or _torrent_open)(s, want)
 
 
@@ -2156,6 +2240,9 @@ def _torrent_open(s, want=None, dialog=None, detect=None, vpn=None):
         cfg['torrent_notice_ok'] = str(int(time.time()))
         common.set_setting('torrent_notice_ok', cfg['torrent_notice_ok'])
     found = vpn if vpn is not None else (torengine.vpn_present() if cfg['torrent_vpn_required'] else None)
+    if detect is None and common.setting_bool('torrent_fast'):      # V10 TORBOX: a faster start of the same engines
+        from . import p2pfast
+        detect = p2pfast.detect
     eng = (detect or torengine.detect)(cfg['torrent_engine'], lambda i: bool(xbmc.getCondVisibility('System.HasAddon(%s)' % i)),
                                        lambda i, k: xbmcaddon.Addon(i).getSetting(k), cfg['torrserver_url'])
     why = torrent.gate(cfg, eng.name if eng else None, found)
@@ -2536,7 +2623,7 @@ MODES = {
     'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'bot_wake': bot_wake, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
     'noop': lambda p: None,            # a heading row
-    'grp': grp, 'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'playrd': playrd,
+    'grp': grp, 'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'tb_login': tb_login, 'tb_logout': tb_logout, 'tb_status': tb_status, 'playrd': playrd,
 }
 
 
