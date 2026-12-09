@@ -782,3 +782,6 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 - Tests: run_web_tests WEB TESTS OK; the 72 HANDOFF unit tests + t_linkrun, t_menutext, t_bnwin_*, t_check_v10, t_branding, agentC, t_profiles, ast 3.8, undef, assets --check green.
 - OPEN / not verified: `gate_remote` and `gate_touch` could not finish here (browser pages crash, PC short of memory with another session running); `u4_gates` 154 / 157 - at 960x540 TV two player-strip buttons are 33 / 36 px (rem scale 8 px; passes at 1920); theme-pack names in Settings are 16-18 px on a TV; nothing ran in Kodi, on a TV, phone or Mac; the new banner / splash / .ico were looked at as files only. Android app version stays 9.7.8 while the bundled web is 9.7.9 (the V10.0 release passes its own version). `manifest.webmanifest` background #0a0b18 differs a hair from the Kav #0b0f19 (left).
 - The media files outside git (`resources/media/bn_splash.jpg`, `bn.ico`, `fanart.jpg`) are swapped in the MAIN checkout only - one more reason to package there.
+
+## 10.0.0 - BN Stream V10.0 released (10/12)
+v10 merged into gh-pages; one version 10.0.0 for all four add-ons and web. Tests before push: run_web_tests OK, 72 Kodi unit tests, agentC, t_profiles, ast 3.8, undef, t_bump. nova zip 856 files. Not verified: Kodi/TV/phone; Android APK not rebuilt (signing key is owner-only).
