@@ -16,12 +16,13 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
   let bad = 0;
   async function open(o) {
     mock.set({dlBase: DL, rd: Object.assign({files: FILM}, o.rdCfg)});
-    tb.set({latency: 60, cached: o.tbHas ? TBF : {}});
+    tb.set({latency: o.lat || 60, cached: o.tbHas ? TBF : {}, fail: o.tbFail || {}});
     const ctx = await b.newContext({serviceWorkers: 'block'}), errs = [];
     await ctx.route('**/*', async (route) => {
       const u = route.request().url();
       if (u.indexOf(mock.base) === 0 || u.indexOf(tb.base) === 0) return route.continue();
       if (u.indexOf(DL) !== 0) return route.abort();
+      if (o.dlDead && /^\/dl\/\d+\/\d+\//.test(u.slice(DL.length))) return route.fulfill({status: 404, headers: {'access-control-allow-origin': '*'}, body: ''});
       // a TorBox address plays the same clip (and waits as long for its first byte) as a Real-Debrid one
       const r = await fetch(/^\/dl\/\d+\/\d+\//.test(u.slice(DL.length)) ? mock.base + '/media/clip.mp4' : mock.base + u.slice(DL.length), {headers: {range: route.request().headers().range || 'bytes=0-'}}).catch(() => null);
       if (!r) return route.abort();
@@ -64,7 +65,7 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       S.play(rows[0], q, {rows}).catch((e) => { m.threw = String(e && e.message); });
       if (o.leave) { for (let i = 0; i < 500 && !document.getElementById('src_tbm'); i++) await wait(5); await wait(o.leave); if (TN.closeModal) TN.closeModal(); const x = document.getElementById('src_tbm') || document.getElementById('src_rdm'); if (x) x.remove(); }
       await done;
-      return {m, why: st.why || '', src: (document.querySelector('video') || {}).currentSrc || '', text: ((document.getElementById('src_tbm') || {}).textContent || ''), playing: pl.playing()};
+      return {m, asks: !!document.querySelector('[role=alertdialog]'), p2pBad: !!(r.p2p && r.p2p.state === 'rejected'), kept: !!(window.TNTorBox && TNTorBox.ready({hash: h1, fileIdx: 0, file: r.file}, q)), why: st.why || '', src: (document.querySelector('video') || {}).currentSrc || '', text: ((document.getElementById('src_tbm') || {}).textContent || ''), playing: pl.playing()};
     }, [o, DL, H(0xa1), mock.base]);
     await new Promise((x) => setTimeout(x, 300));
     Object.assign(out, {rd: mock.stats().rd || 0, left: mock.left().length, tb: tb.log.length, tbLeft: tb.items.length, by: /\/dl\/\d+\/\d+\//.test(out.src) ? 'tb' : out.src ? 'other' : '', errs});
@@ -97,6 +98,9 @@ const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
   await sc('chain_to_tb_row', {tb: 1, tbHas: 1, warm: 1, chain: 1}, byTb);
   await sc('tb_not_ready', {tb: 1, once: 1, limit: 1500}, (r) => !frame(r) && r.tbLeft === 0 && /does not have/.test(r.text));
   await sc('tb_left', {tb: 1, tbHas: 1, leave: 70, once: 1, limit: 1500}, (r) => !frame(r) && !r.playing && r.tbLeft === 0);
+  // review: TorBox said ready and then refused: Real-Debrid is not added to without the question; a dead address is not handed out again
+  await sc('tb_refuses_asks', Object.assign({st: 'rd', warm: 1, once: 1, limit: 2500, rdCfg: un, tbFail: {requestdl: [429, 'MONTHLY_LIMIT']}}, two), (r) => !frame(r) && r.rd === 0 && r.asks && r.tbLeft === 0);
+  await sc('tb_dead_address', {tb: 1, tbHas: 1, warm: 1, once: 1, limit: 4000, dlDead: 1}, (r) => !frame(r) && !r.kept && !r.p2pBad && r.tbLeft === 0);
   // the account panel: keyboard only, then the sizes of what a finger presses
   if (!arg('only', '') || arg('only') === 'panel') {
     const {ctx, page, errs} = await open({lang: 'he'});

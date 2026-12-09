@@ -571,9 +571,9 @@
   // V10 TORBOX: the hash of a row, and "TorBox said it has this torrent ready" (no request; false while TorBox is off)
   const tbHash = (x) => { const h = x && !x.tg ? (x.hash ? x.hash : G.TNRdv && G.TNRdv.hashOf && x.url && G.TNRdv.rdFlagged(x) ? (G.TNRdv.hashOf(x) || {}).ih : '') : ''; return String(h || '').toLowerCase(); };
   const tbHas = (x) => { const B = G.TNTorBox, h = B ? tbHash(x) : ''; return !!h && B.cached(h) === true; };
-  function rdAuto(x) {
+  const rdAuto = (x) => tbHas(x) || rdAutoOwn(x);
+  function rdAutoOwn(x) {                          // without TorBox: Real-Debrid / P2P may be used with no question
     const Rv = G.TNRdv;
-    if (tbHas(x)) return true;
     // livecheck fix: the P2P route of THIS device is passed on (no route = '' : gate closed or not verified), and with
     // rdv.js not loaded (no RD account) an info-hash row moves on automatically only when its swarm was verified
     const route = G.TNP2P && typeof G.TNP2P.routeOf === 'function' ? G.TNP2P.routeOf(x) : '';
@@ -2164,12 +2164,15 @@
   // a row Real-Debrid cannot play -> TorBox's address, or null (only what TorBox already has ready)
   async function tbTry(r, q, signal) {
     const B = tbHash(r) ? await tbOf() : null;
-    return B ? B.resolve(tbRow(r), {want: q, signal}).catch(() => null) : null;
+    if (!B) return null;
+    const end = Date.now() + 8000;                 // bounded, as the Real-Debrid way: past it what was added is deleted
+    const sig = {get aborted() { return Date.now() > end || !!(signal && signal.aborted); }};
+    return withTimeout(B.resolve(tbRow(r), {want: q, signal: sig}), 8000).catch(() => null);
   }
   // an info-hash row through the account that has it; rd(x) = the Real-Debrid way
-  async function debrid(r, q, signal, rd) {
+  async function debrid(r, q, signal, rd, cuts) {
     const B = await tbOf();
-    return B ? B.play(tbRow(r), {want: q, signal, rd, rdKnown: rdVerified(r)}) : rd({});
+    return B ? B.play(tbRow(r), {want: q, signal, rd, cuts, rdKnown: rdVerified(r)}) : rd({});
   }
   // V10 P4: the player opens at the press, the Real-Debrid address is found inside it (linkspec flag `playerfirst`)
   const playerFirst = () => { try { return !!(G.TNLink && G.TNLink.flag('playerfirst', TN.get('link_v10_playerfirst', null))); } catch (e) { return false; } };
@@ -2185,6 +2188,7 @@
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
     try { const C = G.TNCompat; if (C && C.unlock) C.unlock(); } catch (e) { /* no engine loaded */ }
     // 7.1.2: an uncached RD row is never taken by an automatic move; a click asks first (default No)
+    let agreed = rdAutoOwn(r);                     // V10 TORBOX: false = only TorBox may play it; Real-Debrid would start a download
     if (!rdAuto(r)) {
       if (ctx.auto) return pick(q);
       // V10 TORBOX: asked before the question (its cache check adds nothing); TorBox alone never starts a download
@@ -2195,6 +2199,7 @@
       const go = tbHas(r) || (B && !r.url && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) !== true) ? true
         : TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
       if (!go) return;
+      agreed = !tbHas(r);
     }
     // 6.7.0: an APP row (official app / site of a service) never reaches the player.
     // 6.7.5: inside the apps it opens the app's own in-app official player (watch.openApp, as before); in a plain
@@ -2299,8 +2304,11 @@
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      if (why === 'tb_failed') return;             // V10 TORBOX: the account (a limit, a 429) said no: not a bad link
+      const viaTb = !!(G.TNTorBox && tbHash(x) && G.TNTorBox.ready(tbRow(x), q));
       if (why === 'p2p_slow' && G.TNP2P && G.TNP2P.v10()) return;      // V10 P8: a torrent left for a faster link is not a bad one
       if (race && why === 'first_byte') return;     // V10 P6: slow now, not dead: nothing is remembered against it
+      if (viaTb) { G.TNTorBox.forget(tbRow(x), q).catch(() => null); if (!x.url) { x.probe = {ok: false, status: 0, why: 'failed'}; return; } }   // its address is not handed out again; the swarm was never touched
       // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
       // http code for the local stream): that is a P2P failure, never the link's or RD's
       if (G.TNTorrent && G.TNTorrent.isTorrent(x) && !/^(p2p|rd)_/.test(String(why || ''))) why = 'p2p_failed';
@@ -2338,8 +2346,9 @@
         if (tbHas(x) && (!x.url || (x.status !== 'cached' && !rdVerified(x)))) {      // V10 TORBOX: ready there, not known at Real-Debrid
           const f = await tbTry(x, q, sig);
           if (f) return Object.assign(srcOf(x), {url: f.url});
-          if (!x.url && !(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')) return {bad: 'failed'};
+          if (!rdAutoOwn(x)) return {bad: 'tb_failed'};       // never on to Real-Debrid by itself: that would start a download there
         }
+        if (!x.url && !x.tg && !(G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')) return {bad: 'tb_failed'};
         // 7.2: a P2P-verified torrent row opens on this device's engine (never through RD: that would start an RD download)
         if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') {
           const op = await G.TNP2P.open(x).catch(() => ({why: 'engine_error'}));
@@ -2445,7 +2454,19 @@
     const kept = isRd && Rv.ready ? Rv.ready(r, q) : null;          // V10 P5: resolved ahead (or a moment ago): no request
     let waitRd = null, tb = null;
     if (kept) { url = kept.url; mime = kept.mime; r.rdOk = true; Rv.used(r); perfMark('rd', {x: 'kept'}); }
-    else if (isRd && url && tbHas(r) && r.status !== 'cached' && !rdVerified(r)) {      // V10 TORBOX: ready there, a download at Real-Debrid
+    else if (!agreed && TN.get('rd_token', '')) {        // V10 TORBOX: TorBox alone may play it; when it cannot, the viewer is asked as without it
+      const sheet = document.getElementById('src_list'), left = () => !!sheet && !document.body.contains(sheet);
+      tb = await tbTry(r, q, {get aborted() { return left(); }});
+      if (left()) return raceEnd();
+      if (!tb) {
+        perfFail('tb_error');
+        if (ctx.auto && alt && (ctx.tries || 0) < 5) return alt();
+        raceEnd();
+        if (G.TNTorBox) G.TNTorBox.miss(tbHash(r));
+        return ctx.auto ? pick(q) : playRow(r, q, ctx);
+      }
+      url = tb.url; perfMark('rd', {x: 'tb'});
+    } else if (isRd && url && tbHas(r) && r.status !== 'cached' && !rdVerified(r)) {      // V10 TORBOX: ready there, a download at Real-Debrid
       tb = await tbTry(r, q);
       if (tb) { url = tb.url; perfMark('rd', {x: 'tb'}); }
     }
@@ -2470,7 +2491,7 @@
         const rd = await TN.provider('rd').catch(() => null);
         if (!rd) return {bad: '', text: t('src_need_rd'), stop: true};
         try {
-          const f = await debrid(r, q, io.signal, (x) => rd.resolve(r, {say: io.say, signal: io.signal, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}));
+          const f = await debrid(r, q, io.signal, (x) => rd.resolve(r, {say: io.say, signal: io.signal, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}), !!alt && (ctx.tries || 0) < 5);
           u = f.url; m = f.mime;
           if (Rv && Rv.keep && f.by !== 'tb') Rv.keep(r, q, f);
           perfMark('rd');
@@ -2551,7 +2572,7 @@
         // V10 P3 (flag rdcore): cut = there is another link to move to, so 'not cached' is answered in about 2 s
         // instead of waiting for the download (with no other link the viewer waits, as before)
         const f = await debrid(r, q, {get aborted() { return !document.getElementById('src_rdm'); }},
-          (x) => rd.resolve(r, {say, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}));   // V10 P1: want = which episode
+          (x) => rd.resolve(r, {say, maxWait: x.max || 600000, want: q, cut: x.cut || (!!alt && (ctx.tries || 0) < 5)}), !!alt && (ctx.tries || 0) < 5);   // V10 P1: want = which episode
         if (!document.getElementById('src_rdm')) return raceEnd();
         url = f.url; mime = f.mime;
         if (Rv && Rv.keep && f.by !== 'tb') Rv.keep(r, q, f);        // V10 P5: the same row pressed again starts from this address

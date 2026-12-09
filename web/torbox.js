@@ -482,7 +482,7 @@
     if (said) { st.textContent = said; said = ''; }
     else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
   }
-  const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w),
+  const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
     sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text};
   G.TNTorBox = api;
   TN.registerProvider('torbox', api);
