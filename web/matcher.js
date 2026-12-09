@@ -205,7 +205,7 @@
   // V10 FORMS: a name that says nothing of the content: a phone's / Telegram's own ("video_2023-01-05.mp4", "IMG_2031")
   // or a code ("s4e7k2m9x", hex). Its digits are no year and no episode: the caption is read instead
   const CAMERA = /^(?:video|vid|img|mov|pxl|document|screenrecording|וידאו|סרטון|видео)[ _-]*[0-9][0-9 _:.@()-]*$/i;
-  const CODE_OK = /^[a-z]*s[0-9]{2}e[0-9]{2}|[xh]26[45]|[0-9]{3}p/i;
+  const CODE_OK = /^[a-z]*s[0-9]{2}e[0-9]{2}|^[a-z]*s[0-9]e[0-9]{2}(?![0-9a-z]*[0-9][a-z]+[0-9])|[xh]26[45]|[0-9]{3}p/i;
   function codeName(name) {
     const s = String(name || '').trim().replace(/^[{}\[\]()]+|[{}\[\]()]+$/g, '');
     if (CAMERA.test(s)) return true;
@@ -340,16 +340,19 @@
     const nt = ' ' + tokens(text).join(' ') + ' ';
     return aliases.some((a) => { const na = tokens(a).join(' '); return Array.from(na).length >= 4 && nt.includes(' ' + na + ' '); });
   }
-  // "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits, no picture height) -> the episode or null
-  function bareEpisode(texts, aliases) {
-    for (const text of texts) {
-      const ct = tokens(text);
+  // "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits) -> the episode or null. Numbers that are
+  // something else: a range, date, score or sound ("1-10", "5/3/23", "8.5", "5.1"), "2 05", "10 bit", "2 seasons", "18+"
+  const NOTEP = /(^|[^0-9])[0-9]{1,3}(?:[ _.]*[–,\/:-][ _.]*|[.])[0-9]{1,2}(?![0-9])|(^|[^0-9])[0-9]{1,3}[ _]+[0-9]{1,2}(?![0-9]|[.][0-9])|(^|[^0-9])[0-9]{1,3}(?:[ ._-]*[%+]|[ ._-]*(?:bits?|fps|[gmk]i?b|ch|min|mins|minutes?|hours?|seasons?|vol|volumes?|parts?|years?|st|nd|rd|th|movies?|films?|imdb|עונות|סרטים|סרטונים|דקות|דק|שנים|שעות|חלקים|פרקים|ג"ב|מ"ב|гб|мб|лет|мин|минут|сезон|сезона|сезонов|фильма|фильмов|серий|частей)(?![a-z֐-׿Ѐ-ӿ]))/gi;
+  function bareEpisode(texts, aliases, sure) {
+    for (const text0 of texts) {
+      const text = String(text0 || '').replace(NOTEP, ' zz '), ct = tokens(text);
       for (const a of aliases) {
         const at = tokens(a);
         if (at.join(' ').length < 4) continue;
         for (let i = 0; i + at.length <= ct.length; i++) {
           if (!at.every((x, j) => ct[i + j] === x)) continue;
-          for (const n of [ct[i + at.length], i === 1 ? ct[0] : '']) if (/^[0-9]{1,3}$/.test(n || '') && +n > 0 && !/^(?:240|360|480|576|720)$/.test(n)) return +n;
+          // before the title only "05": "13 Ghosts", "12 Monkeys" are films (sure: the length is that of an episode)
+          for (const n of [ct[i + at.length], i === 1 && (sure || ct[0][0] === '0') ? ct[0] : '']) if (/^[0-9]{1,3}$/.test(n || '') && +n > 0 && !/^(?:240|264|265|360|480|576|720)$/.test(n) && new RegExp('(?:^|[^0-9])' + n + '(?![0-9])').test(text)) return +n;
         }
       }
     }
@@ -400,9 +403,11 @@
       const sReq = parseInt(target.season, 10), eReq = parseInt(target.episode, 10);
       if (p.season_pack && isNone(p.episode)) return ['reject', 0, ['season pack']];
       let ep = p.episode;
-      if (isNone(ep) && !(runtime && duration > 2 * runtime)) {
-        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases);
-        if (!isNone(ep)) reasons.push('episode by number');
+      // a bare number can be a sequel ("Show 2 2009"): the length decides; unknown or with a year it is a close match only
+      const fit = !!(runtime && duration) && Math.abs(duration - runtime) <= Math.max(360, 0.35 * runtime);
+      if (isNone(ep) && (fit || (!(runtime && duration) && !p.year))) {
+        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases, fit);
+        if (!isNone(ep)) { reasons.push('episode by number'); if (!fit || p.year) verdict = 'maybe'; }
       }
       if (isNone(ep)) return ['reject', 0, ['no episode marker']];
       const epEnd = p.episode_end;

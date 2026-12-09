@@ -36,5 +36,21 @@
  {"n": 1, "t": "film", "file": "w8q2m9k4z.mp4", "caption": "", "dur": 6600, "want": "reject"},
  {"n": 1, "t": "part", "file": "Iron.Dune.Part.Two.2024.1080p.mkv", "dur": 9600, "want": "accept"},
  {"n": 1, "t": "film", "file": "Silver.Harbor.2016.1080p.mkv", "dur": 6600, "want": "reject"},
- {"n": 1, "t": "ep", "file": "Glass River 2005 HebSub.mkv", "dur": 6600, "want": "reject"}
+ {"n": 1, "t": "ep", "file": "Glass River 2005 HebSub.mkv", "dur": 6600, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5 2019 1080p.mkv", "dur": 0, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 05.03.2023.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "a.mkv", "caption": "Glass River 5/3/23", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5.1 DTS.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5-10.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5 - 02.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "a.mkv", "caption": "Glass River 5 עונות", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "a.mkv", "caption": "Glass River 5 GB", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5 Vol 2.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River V.mkv", "dur": 2700, "want": "reject"},
+ {"n": 0, "t": "one", "file": "5 Glass River.mkv", "dur": 0, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5.mkv", "dur": 5400, "want": "reject"},
+ {"n": 0, "t": "one", "file": "Glass River 5.mkv", "dur": 0, "want": "maybe"},
+ {"n": 0, "t": "ep", "file": "S1E05v2.mkv", "caption": "Glass River", "dur": 2700, "want": "accept"},
+ {"n": 0, "t": "ep", "file": "S1E05HD1.mkv", "caption": "נהר הזכוכית", "dur": 2700, "want": "accept"},
+ {"n": 0, "t": "one", "file": "Glass River - 05 - 720p.mkv", "dur": 2700, "want": "accept"}
 ]}

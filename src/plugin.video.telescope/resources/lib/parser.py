@@ -441,7 +441,7 @@ def audio_bonus(codes):
 # V10 FORMS (twin: web/matcher.js codeName): a name that says nothing of the content: a phone's / Telegram's own
 # ("video_2023-01-05.mp4", "IMG_2031") or a code ("s4e7k2m9x", hex). Its digits are no year and no episode
 _CAMERA = re.compile(u'^(?:video|vid|img|mov|pxl|document|screenrecording|וידאו|סרטון|видео)[ _-]*[0-9][0-9 _:.@()-]*$', re.I)
-_CODE_OK = re.compile(r'^[a-z]*s[0-9]{2}e[0-9]{2}|[xh]26[45]|[0-9]{3}p', re.I)
+_CODE_OK = re.compile(r'^[a-z]*s[0-9]{2}e[0-9]{2}|^[a-z]*s[0-9]e[0-9]{2}(?![0-9a-z]*[0-9][a-z]+[0-9])|[xh]26[45]|[0-9]{3}p', re.I)
 # "uploaded: 05.03.2023" in a caption is not the year of the film
 _DATES = re.compile(r'(^|[^0-9])(?:[0-9]{1,2}([./-])[0-9]{1,2}\2(?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}([./-])[0-9]{1,2}\3[0-9]{1,2})(?![0-9])')
 
