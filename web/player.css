@@ -195,3 +195,12 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
 .pl-top .tnsl_chip .tnsl_ci{flex:none}.pl-top .tnsl_chip .tnsl_ct{min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:600px){.pl-top .tnsl_chip{padding:.35em .55em}.pl-top .tnsl_chip .tnsl_ct{display:none}.pl-top .tnsl_chip[data-st="DETECTED"] .tnsl_ct,.pl-top .tnsl_chip[data-st="PROBABLY"] .tnsl_ct{display:inline;max-width:9em}}
 html.tv .pl-top .tnsl_chip,html[data-shell=tv] .pl-top .tnsl_chip{font-size:.7em;max-width:30%}
+/* V10 INPUT: a finger gets 44 px */
+@media (pointer:coarse){.pl-root .pl-chip,.pl-root .pl-aiq,.pl-root .pl-cbtn{min-height:44px}.pl-root .pl-aikey-more{display:inline-flex;align-items:center;min-height:44px;margin-top:0}
+.pl-seek::after{top:-12px;bottom:-8px}.pl-vol{height:44px}}
+/* V10 INPUT: a 1080p streamer shows the page at 960 x 540: the controls scale with the screen (1rem = 1/120 of its width) */
+html[data-shell=tv] .pl-root{font-size:max(1.5rem,14px)}
+html[data-shell=tv] .pl-root .pl-btn{min-width:4.125rem;height:4.125rem}html[data-shell=tv] .pl-root .pl-ico{width:2.25rem;height:2.25rem}
+html[data-shell=tv] .pl-root .pl-zs .pl-btn,html[data-shell=tv] .pl-root .pl-ze .pl-btn{height:5.25rem;min-width:6rem;padding:0 .375rem}
+html[data-shell=tv] .pl-root .pl-zc .pl-btn{min-width:4.5rem;height:4.5rem}html[data-shell=tv] .pl-root .pl-zc .pl-play{min-width:5.25rem;height:5.25rem}
+html[data-shell=tv] .pl-root .pl-lbl{font-size:1.1rem}html[data-shell=tv] .pl-root .pl-panel{width:min(35rem,100%)}html[data-shell=tv] .pl-root .pl-prow{min-height:4rem}

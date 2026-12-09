@@ -1137,7 +1137,7 @@
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
-      src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
+      src_why_needdm: 'Dailymotion לא מאפשר ניגון כאן בלי Player ID עסקי', src_no_needdm: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו קישור אחר.',
       src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
       src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_rd_nr_t: 'הקובץ לא מוכן ב-Real-Debrid', src_rd_nr: 'הקובץ הזה עוד לא מוכן ב-Real-Debrid. להתחיל להוריד אותו?', src_rd_nr_ok: 'כן, להוריד', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
@@ -1173,7 +1173,7 @@
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
-      src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
+      src_why_needdm: 'Dailymotion does not allow playing here without a business Player ID', src_no_needdm: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another link.',
       src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
       src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_rd_nr_t: 'Not ready on Real-Debrid', src_rd_nr: 'This file is not ready on Real-Debrid. Start downloading it?', src_rd_nr_ok: 'Yes, download', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
@@ -1209,7 +1209,7 @@
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
-      src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
+      src_why_needdm: 'Dailymotion не разрешает воспроизведение здесь без бизнес-Player ID', src_no_needdm: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другую ссылку.',
       src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
       src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_rd_nr_t: 'Не готово в Real-Debrid', src_rd_nr: 'Этот файл ещё не готов в Real-Debrid. Начать его загрузку?', src_rd_nr_ok: 'Да, загрузить', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
@@ -1843,10 +1843,10 @@
       '@media (max-width:480px){.src_ib span{display:none}.src_ib{padding:4px 9px}}' +
       'html.tv .src_ib span{display:inline}html.tv .src_ib,html.tv .src_lnk{font-size:17px;min-height:48px}html.tv .src_top .src_play{min-height:52px;font-size:19px}' +
       '.src_kinds{gap:6px;align-items:center;flex-wrap:wrap}.src_kinds .btn{min-height:38px;padding:6px 12px;font-size:14px}' +
-      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st{font-size:15px}' +
+      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st,html.tv .src_rec{font-size:max(1.05rem,12px)}html.tv .src_g,html.tv .src_res,html.tv .src_meta,html.tv .src_info{font-size:max(1.05rem,12px)}' +
       // 6.5.1: placeholder rows while the sources answer, the failures folded into one line, sprite icons
       '.src_skel{height:64px;border-radius:10px;margin:6px 0;pointer-events:none;background:var(--panel);animation:sk 1.4s ease-in-out infinite}html.lite .src_skel{animation:none}' +
-      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}' +
+      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}@media (pointer:coarse){.src_ib,.src_errbox>summary,.src_kinds .btn,.src_top .src_play{min-height:44px}}' +
       'html.tv .src_errbox>summary{font-size:17px;min-height:48px}.src_seed{display:inline-flex;align-items:center;gap:3px}' +
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
@@ -2399,6 +2399,15 @@
     box.addEventListener('keydown', onKey);
     if ($('src_det')) $('src_det').onclick = () => TN.openTitle(req.type === 'tv' ? 'tv' : 'movie', req.id);
     const alive = () => current === ctl && document.body.contains(sheet);
+    // V10 INPUT: until the viewer presses something, the focus stands on a link that is not dead (a second OK used to open
+    // the "did not answer" line, the settings or a dead link). It leaves a row only when that row died.
+    const firstLive = () => {
+      const root = document.documentElement, a = document.activeElement;
+      if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
+      if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead')))) return;
+      const to = sheet.querySelector('.src_row:not(.dead)');
+      if (to) { try { to.focus({preventScroll: true}); } catch (e) { to.focus(); } }
+    };
     // 6.5.1: automatic play never takes a viewer who is already using the list (see startAuto)
     let touched = false, autoTimer = 0;
     const stopAuto = () => { if (autoTimer) { clearInterval(autoTimer); autoTimer = 0; } const a = $('src_auto'); if (a) { a.innerHTML = ''; a.className = ''; } };
@@ -2893,7 +2902,7 @@
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);
         eb.setAttribute('data-n', String(out.errors.length));
-        eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
+        eb.innerHTML = out.errors.length ? `<details class="src_errbox" data-nofirst${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
           out.errors.map((e) => `<p class="src_err" dir="auto">${esc(e.from)}: ${esc(t('src_err'))} (${esc(e.msg)})</p>`).join('') + '</details>' : '';
       }
       // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
@@ -2903,6 +2912,7 @@
         const go = early || (done && !testing() ? best : null);
         if (go) { autoDone = true; startAuto(go); }
       }
+      firstLive();
       if (bestNow) preconnect(bestNow);
     };
     // 6.1.4: a link starts playing: everything this sheet still does in the background stops (see play())
@@ -2911,7 +2921,7 @@
     try {
       const out = await find(req, {signal: ctl.signal, onRows: draw});
       draw(out);
-      const first = sheet.querySelector('.src_row');
+      const first = sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');
       // 6.7.3: back from the player: the row that was chosen has the focus again, in the middle of the screen
       // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)

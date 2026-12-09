@@ -601,7 +601,7 @@
   TN.i18n.add({
     he: {ms_big: 'הקובץ גדול מדי (עד %s MB).', ms_portal: 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.',
       ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
-      ms_add: 'הוספת מקור', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
+      ms_add: 'הוספת מקור', ms_checker: 'בודק מקורות', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
       ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה', ms_save: 'שמירה',
       
       ms_low_warn: 'הציון נמוך או שאין פריטים תקינים – אפשר להוסיף בכל זאת.', 
@@ -615,7 +615,7 @@
       ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', },
     en: {ms_big: 'The file is too large (up to %s MB).', ms_portal: 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.',
       ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
-      ms_add: 'Add a source', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
+      ms_add: 'Add a source', ms_checker: 'Source checker', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
       ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add', ms_save: 'Save',
       
       ms_low_warn: 'Low score or no valid items - you can still add it.', 
@@ -629,7 +629,7 @@
       ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', },
     ru: {ms_big: 'Файл слишком большой (до %s МБ).', ms_portal: 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.',
       ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
-      ms_add: 'Добавить источник', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
+      ms_add: 'Добавить источник', ms_checker: 'Проверка источника', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
       ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить', ms_save: 'Сохранить',
       
       ms_low_warn: 'Низкая оценка или нет рабочих - добавить всё равно можно.', 
@@ -1272,7 +1272,8 @@
       else box.replaceChildren(...shown.map((s) => cardOf(s, list.indexOf(s), list.length, own)));
       const acts = el('div', 'actions ms-acts'), add = btn(t('ms_add'), () => openAdd(null)); add.dataset.k = 'add';
       const all = btn(t(allCtl ? 'ms_all_stop' : 'ms_all'), () => checkAll(), true); all.dataset.k = 'all';
-      acts.append(add);
+      const chk = btn(t('ms_checker'), () => TN.go('#/srccheck'), true); chk.dataset.k = 'chk';
+      acts.append(add, chk);
       if (list.length) acts.append(all);
       head.replaceChildren(acts);
       if (!list.length) head.append(el('p', 'hint', t('ms_none')));
@@ -1369,7 +1370,7 @@
         } else if (!FACADE[s.type] || s.type === 'm3u' || s.type === 'xtream') {
           let idx = await idxGet(s.id);
           if (!idx && s.rows && !FACADE[s.type]) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind}));
-          rowsOf(idx, q, o.content, s.name).forEach((x) => rows.push(x));
+          rowsOf(idx, q, o.content, s.name).forEach((x) => { if (!(o.noStremio && PAGE_RX.test(str(x.url)))) rows.push(x); });   // (a page is no direct link: the links page asks those sites itself)
         }
       } catch (e) { /* one source failing never breaks the search */ }
       rows.forEach((x) => { x.sid = s.id; allRows.push(x); });
@@ -1388,7 +1389,10 @@
   }
   // 7.1: a row plays like every other row: radio in the bar, live in the channel player, films / episodes through
   // the sources player (direct link, fail-over, resume); the channel player only when that module is missing
+  // V10 (source checker): a kept YouTube / Dailymotion / archive.org list holds page addresses - they open in our player
+  const PAGE_RX = /^https:\/\/(www\.youtube\.com\/watch\?|www\.dailymotion\.com\/video\/|archive\.org\/details\/)/i;
   async function openRow(x) {
+    if (PAGE_RX.test(str(x.url))) { const V = await TN.provider('services'); return V && V.openPasted(x.url, (m) => TN.toast && TN.toast(m)); }
     if (x.msrc) x = Object.assign({}, x, {url: playUrl(x)});   // 9.4.8: the key joins the link only now, never stored
     if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});
     if (x.kind !== 'live') {

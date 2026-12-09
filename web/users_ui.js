@@ -126,7 +126,8 @@
       const mk = (txt, aria, fn, cls) => { const b = doc.createElement('button'); b.type = 'button'; b.className = 'pinkey' + (cls ? ' ' + cls : ''); b.textContent = txt; if (aria) b.setAttribute('aria-label', aria); b.onclick = fn; return b; };
       const add = (d) => { if (val.length < max) { val += d; err.textContent = ''; show(); } };
       const back = () => { val = val.slice(0, -1); show(); };
-      const close = (v) => { wrap.remove(); doc.removeEventListener('keydown', onKey, true); try { if (prev && prev.focus) prev.focus(); } catch (e) {} done(v); };
+      const layer = () => close(null), layers = root.TNLayers || [];
+      const close = (v) => { const at = layers.indexOf(layer); if (at >= 0) layers.splice(at, 1); wrap.remove(); doc.removeEventListener('keydown', onKey, true); try { if (prev && prev.focus) prev.focus(); } catch (e) {} done(v); };
       const submit = async () => {
         if (waitLeft()) { err.textContent = L('wait', waitLeft()); return; }
         if (val.length < min) { err.textContent = L('short'); shake(); return; }
@@ -146,7 +147,7 @@
         const k = e.key;
         if (/^[0-9]$/.test(k)) { add(k); }
         else if (k === 'Backspace') back();
-        else if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack') close(null);
+        else if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461) close(null);
         else if (k === 'Enter' && !(doc.activeElement && box.contains(doc.activeElement) && doc.activeElement.tagName === 'BUTTON')) submit();
         else if (k === 'Enter') return;            // the focused button's own click
         else if (/^Arrow/.test(k)) {
@@ -156,7 +157,7 @@
             const r = Math.floor(i / 3), c = i % 3;
             if (k === 'ArrowUp') j = r > 0 ? i - 3 : i;
             else if (k === 'ArrowDown') j = r < 3 ? i + 3 : 12;
-            else if ((k === 'ArrowRight') !== rtl) j = c < 2 ? i + 1 : i;
+            else if (k === 'ArrowRight') j = c < 2 ? i + 1 : i;      // the digits run left to right in every language
             else j = c > 0 ? i - 1 : i;
           } else if (i >= 12) {
             if (k === 'ArrowUp') j = 10;
@@ -172,6 +173,7 @@
         e.preventDefault(); e.stopPropagation();
       }
       doc.addEventListener('keydown', onKey, true);
+      layers.push(layer);
       doc.body.append(wrap);
       show();
       const k5 = keys.children[4];
@@ -280,14 +282,16 @@
       inp.value = String(opt.value || '');
       inp.style.cssText = 'font-size:22px;min-height:48px;width:100%;box-sizing:border-box;margin:8px 0;padding:6px 10px';
       const mk = (txt, fn, cls) => { const b = doc.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; return b; };
-      const close = (v) => { wrap.remove(); doc.removeEventListener('keydown', onKey, true); try { if (prev && prev.focus) prev.focus(); } catch (e) {} done(v); };
+      const layer = () => close(''), layers = root.TNLayers || [];
+      const close = (v) => { const at = layers.indexOf(layer); if (at >= 0) layers.splice(at, 1); wrap.remove(); doc.removeEventListener('keydown', onKey, true); try { if (prev && prev.focus) prev.focus(); } catch (e) {} done(v); };
       const okB = mk(L('ok'), () => close(String(inp.value || '').trim()), 'btn');
       const noB = mk(L('cancel'), () => close(''), 'btn ghost');
       acts.append(okB, noB);
       const order = [inp, okB, noB];
       function onKey(e) {
         const k = e.key, a = doc.activeElement;
-        if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack') close('');
+        if (a && a.closest && a.closest('.osk')) return;      // our keyboard: app.js moves in it and closes it
+        if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461) close('');
         else if (k === 'Enter' && a === inp) close(String(inp.value || '').trim());
         else if (k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)) { const i = order.indexOf(a); order[Math.min(order.length - 1, i + 1)].focus(); }
         else if (k === 'ArrowUp' || (k === 'Tab' && e.shiftKey)) { const i = order.indexOf(a); order[Math.max(0, i - 1)].focus(); }
@@ -296,6 +300,7 @@
         e.preventDefault(); e.stopPropagation();
       }
       doc.addEventListener('keydown', onKey, true);
+      layers.push(layer);
       doc.body.append(wrap);
       try { inp.focus(); } catch (e) { /* not focusable */ }
     });
@@ -475,7 +480,7 @@
     if (ctx.focusEl && m.firstChild) ctx.focusEl(m.firstChild);
   }
 
-  root.TNUsersAcl = {can, unlock, isOwner, filterIncoming, hash, verify, recoveryCode, _setStore: (x) => { S = x; }, _rate: tries};
+  root.TNUsersAcl = {can, unlock, isOwner, filterIncoming, hash, verify, recoveryCode, _setStore: (x) => { S = x; }, _rate: tries, _pad: pad};
   root.TNUsersUI = {render, textBox};
   if (typeof module === 'object' && module.exports) module.exports = {TNUsersAcl: root.TNUsersAcl, TNUsersUI: root.TNUsersUI};
 })(typeof globalThis !== 'undefined' ? globalThis : this);

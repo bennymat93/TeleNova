@@ -359,7 +359,11 @@
       a.href = srcTgLink(d); a.target = '_blank'; a.rel = 'noopener';
       a.setAttribute('aria-label', t('tgm_open_tg') + ': ' + titleOf(e));
       const here = TN.button('btn ghost', t('tgm_src_in_app'), () => TN.go(kind === 'bot' ? L({v: 'bot', b: e.username ? '@' + e.username : id}) : L({v: 'chat', c: id})));
-      row.append(name); if (un) row.append(un); row.append(a, here, offB); if (wake) row.append(wake);
+      // V10 INPUT: the buttons are one group that never breaks over two lines (fitrow.js makes them smaller on a phone)
+      const acts = el('span', 'btnrow');
+      acts.style.cssText = 'display:flex;gap:8px;min-width:0;max-width:100%';
+      acts.append(a, here, offB); if (wake) acts.append(wake);
+      row.append(name); if (un) row.append(un); row.append(acts);
       ul.append(row);
     }
     g.append(ul);
