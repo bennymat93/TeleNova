@@ -561,6 +561,9 @@ belong in the HANDOFF unit list; live Kodi gate for ui_v10 / novatile / midfail 
 Its port into v10 and the Kodi side run on branch kodi-rdfix; MKV on iPhone and a dead host are still open there.
 Merged in v10: SYNC (livesync off), U5 (compare page docs/v10/phase5/compare.html), DRIVES. Running: link list redesign (v10-links).
 OWNER DECISIONS asked 09/12 08:20 (10 min, then decided here): link order (merged rank_v10 or grouped, Telegram first); new app icon.
+DECIDED (no answer after 10 min): (1) link order stays the owner's own rule, grouped by source with Telegram first; rank_v10 stays
+off. Reason: it is the owner's stated rule, and the new list's "best for this device" card already gives the one top pick across all
+sources. (2) The new app icon is approved and goes in with the V10 release. Web 9.7.3 LIVE: the clearer link list.
 Then: merge one at a time, publish web, add-on release, U6, T, M, R.
 U5 (v10-u5, ce4e768d): compare.html at docs/v10/phase5 (before / after, light, en / ru, TV 720, link list grouped vs rank_v10 for the owner). Held arrow, cpu x6, gate_remote hold, p95 key->paint before -> after: V10 1920 Home Down 920 -> 150, sideways 796 -> 79; 1280 Home Down 361 -> 169-234 (3 runs, 2 of 3 over 200: still OPEN, borderline); old look Home 212-374 -> 146; catalogue 231-326 -> 52-180.
 
