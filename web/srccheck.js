@@ -10,20 +10,27 @@
 // Pure part: self.TNSrcCheck (Node: module.exports), tests src/qa/web/t_srccheck.js. ES2019.
 (function (root) {
   const TN = root.TN || null;
+  const ST = () => root.TNSrcStat || require('./srcstat.js');      // the counting model My sources uses too
   const str = (v) => (v == null ? '' : String(v));
   const num = (v) => Number(str(v)) || 0;
   const MB = 1048576, DAY = 86400;
   const TYPES = ['film', 'series', 'live', 'radio', 'kids', 'doc', 'sport', 'music', 'other'];
-  const LIM = {bytes: 40 * MB, out: 100 * MB, ratio: 400, zipFiles: 50, full: 5000, pages: 50, gap: 1000, tests: 60, tgTests: 24, xtTests: 12,
+  const LIM = {bytes: 40 * MB, out: 100 * MB, ratio: 400, zipFiles: 50, full: 5000, pages: 50, gap: 1000, tests: 100, tgTests: 40, xtTests: 48, nodes: 400000,
     reports: 12, rows: 3000, index: 50000, waitS: 90, joinGapS: 20, pollMs: 120000};
 
   // ------------------------------------------------------------------ 1. what is in a name
+  // whole words only (a Hebrew / Russian word inside another one is another word)
+  const W = (list) => new RegExp('(?:^|[^\\p{L}\\p{N}])(?:' + list + ')(?=$|[^\\p{L}\\p{N}])', 'iu');
+  const KIDS = 'cartoons?|nick ?jr|baby ?tv|peppa pig|paw patrol|[הלו]?ילדים|מצויר(?:ים|ת|ות)?|мульт(?:ик\\p{L}*|фильм\\p{L}*|сериал\\p{L}*|ы)?|для детей';
+  const DOC = 'documentar(?:y|ies)|docu|nat(?:ional)? ?geo(?:graphic)?|דוקו(?:מנטרי(?:ם)?)?|תיעודי(?:ים|ת)?|документал\\p{L}*';
   const RX = {
-    kids: /\bkids?\b|cartoons?\b|nick ?jr|baby ?tv|peppa pig|paw patrol|לילדים|ילדים|מצויר|мульт|детск|для детей/i,
-    doc: /documentar|\bdocu\b|nat(ional)?[ ._]?geo|דוקו|תיעודי|документал/i,
-    sport: /\bsports?\b|\bespn\b|football|soccer|\bnba\b|\bufc\b|champions league|ספורט|כדורגל|כדורסל|спорт|футбол|хоккей/i,
-    music: /music video|\bconcert\b|\bmusic\b|official (video|audio)|קליפ|הופעה חיה|מוזיקה|музык|концерт|клип/i,
-    ad: /casino|1xbet|1win|melbet|jackpot|forex|binance|airdrop|\busdt\b|promo ?code|giveaway|sponsored|paid promotion|казино|букмекер|заработ|реклам|промокод|קזינו|הימורים|פרסומת|הלוואות|קוד קופון/i,
+    // what a group / a plain name says
+    kids: W('kids|' + KIDS + '|детск\\p{L}*'), doc: W(DOC),
+    sport: W('sports?\\d*|espn\\d*|football|soccer|nba|ufc|champions league|ספורט|כדורגל|כדורסל|спорт\\p{L}*|футбол\\p{L}*|хоккей\\p{L}*'),
+    music: W('music(?: videos?)?|concerts?|official (?:video|audio)|קליפ(?:ים)?|הופעה חיה|מוזיקה|музык\\p{L}*|концерт\\p{L}*|клипы?'),
+    // the name of a film or an episode: only words that are no part of ordinary titles
+    kids2: W(KIDS.replace('[הלו]?ילדים', 'לילדים').replace('|ы)?', ')')), sport2: W('nba|ufc|nfl|uefa|champions league|ליגת האלופות|лига чемпионов'), music2: W('music video|official (?:video|audio)|live concert|הופעה חיה'),
+    ad: /(online|crypto|best) casino|casino (bonus|online|slots)|1xbet|1win|melbet|jackpot|forex|binance|airdrop|\busdt\b|promo ?code|giveaway|sponsored|paid promotion|(онлайн|бонус)[ -]?казино|казино (онлайн|бонус)|букмекер|заработ|реклам|промокод|קזינו (אונליין|חי|בונוס)|הימורים|פרסומת|הלוואות|קוד קופון/i,
     scam: /double your|guaranteed (profit|income)|send .{0,20}(btc|usdt|eth)\b|investment plan|seed phrase|verify your account|free (premium|crypto)|רווח מובטח|הכפל(ה|ת) כסף|гарантированн\S* (доход|прибыль)/i,
     pay: /subscription (price|plan)|\bpaid (channel|access|subscription)\b|pay(ment)? (via|with|by)|paypal|buy (access|premium)|מנוי בתשלום|לרכישת מנוי|платн\S* (доступ|подписк)|оплат/i,
     mustJoin: /(join|subscribe to) (our|the|this|all|these) .{0,20}(channel|group)s?|must (join|subscribe)|חובה להצטרף|הצטרפו לערוץ|подпишитесь на|подпишись/i,
@@ -32,30 +39,45 @@
     pass: /(password|pass ?code|\bpass\b|\bpwd\b|סיסמ[הא]|пароль)/i,
     release: /web-?dl|web-?rip|blu-?ray|bdrip|brrip|hdrip|dvdrip|hdtv|hdcam|x\.?26[45]|h\.?26[45]|hevc|remux|(2160|1080|720|480)p/i,
   };
-  // content that sexualises minors or shows real abuse: a minor word next to a sexual one, or a term that means only that
-  const MINOR = '(child(ren)?|kids?|under ?aged?|minors?|pre-?teens?|toddlers?|(little|young|school) ?(girls?|boys?)|1[0-7] ?(yo|y\\.o\\.|years? old)|ילדים|ילדות|קטינ(ה|ות|ים)|детск\\S*|несовершеннолетн\\S*|малолет\\S*)';
-  const SEXW = '(porn\\S*|sex(ual)? ?(videos?|pics?|tapes?|photos?)|nudes?|naked|xxx|פורנו|עירום|סקס|порно|секс|голы[ех])';
-  const B = '(^|[^\\p{L}\\p{N}])', E = '($|[^\\p{L}\\p{N}])';
-  const STOP = new RegExp(B + '(lolicon|shotacon|pedo ?(mom|porn|videos?|links?)|cp (links?|videos?|mega)|jailbait|zoophilia|real rape|rape videos?|hidden cam(era)? (sex|girls?)|leaked nudes|детское порно|зоофилия|сливы? (девушек|школьниц)|פורנו ילדים|סרטוני אונס)' + E +
-    '|' + B + MINOR + '[\\s._-]{1,3}' + SEXW + E + '|' + B + SEXW + '[\\s._-]{1,3}((with|of|with a|עם|с) )?' + MINOR + E, 'iu');
-  const NEWS = /arrest|police|court|convict|sentenced|charged|prison|protect|prevent|education|נעצר|משטרה|בית המשפט|הורשע|מניעת|полици|арест|приговор|защит/i;
-  const abusive = (s) => { s = str(s).slice(0, 2000); return STOP.test(s) && !NEWS.test(s); };
+  // content that sexualises minors or shows real abuse: a minor word next to a sexual one on the same line, or a term that means only that
+  const MINOR = '(child(ren)?|kids?|under ?aged?|minors?|pre-?teens?|toddlers?|(little|young|school) ?(girls?|boys?)|1[0-7] ?(yo|y\\.o\\.|years? old)|ילדים|ילדות|קטינ(ה|ות|ים)|детск\\p{L}*|несовершеннолетн\\p{L}*|малолет\\p{L}*)';
+  const HARD = '(porn\\p{L}*|sex(ual)? ?(videos?|pics?|tapes?|photos?)|פורנו|порно)', SOFT = '(nudes?|naked|xxx|עירום|סקס|секс|голы[ех])';
+  const B = '(^|[^\\p{L}\\p{N}])', E = '($|[^\\p{L}\\p{N}])', WIDE = '[ \\t._-]{1,3}', CLOSE = '( {1,2}|[._-])', OF = '((with|of|with a|עם|с) )?';
+  const STOP = new RegExp(B + '(lolicon|shotacon|pedo ?(mom|porn|videos?|links?)|cp (links?|videos?|mega)|jailbait(?![ ._(]*(19|20)\\d\\d)|zoophilia|real rape|rape videos?|hidden cam(era)? (sex|girls?)|leaked nudes|детское порно|зоофилия|сливы? (девушек|школьниц)|פורנו ילדים|סרטוני אונס)' + E +
+    [[HARD, WIDE], [SOFT, CLOSE]].map((x) => '|' + B + MINOR + x[1] + x[0] + E + '|' + B + x[0] + x[1] + OF + MINOR + E).join(''), 'iu');
+  // a news report about a crime is no offer: somebody was arrested / convicted, nothing is denied, and nothing is offered
+  const NEWS = W('arrest(?:ed|s)|convicted|sentenced|jailed|charged with|נעצרו?|הורשעו?|נידון|арестова\\p{L}*|осужд[её]н\\p{L}*|приговор\\p{L}*|задержа\\p{L}*');
+  const OFFER = W('links?|mega|join|buy|price|dm|download|free|protected|ban|no|not|never|nobody|without|don.?t|won.?t|קישור(?:ים)?|להורדה|למכירה|חינם|לא|בלי|ссылк\\p{L}*|скача\\p{L}*|купить|цена|бесплатно|защит\\p{L}*|не|нет|без|никого');
+  const abusive = (s) => { s = str(s).slice(0, 5000).normalize('NFKC').replace(/[­​-‏⁠﻿]/g, '').replace(/\r/g, '\n'); return STOP.test(s) && (!NEWS.test(s) || OFFER.test(s) || /https?:|t\.me|@\w/i.test(s)); };
   const norm = (s) => str(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const catOf = (text) => (RX.sport.test(text) ? 'sport' : RX.kids.test(text) ? 'kids' : RX.doc.test(text) ? 'doc' : RX.music.test(text) ? 'music' : '');
+  const catOf2 = (text) => (RX.sport2.test(text) ? 'sport' : RX.kids2.test(text) ? 'kids' : RX.doc.test(text) ? 'doc' : RX.music2.test(text) ? 'music' : '');
+  // episode marks the shared matcher does not read: 1화 / 제3회 / 시즌1, 第05集 / 第二季, "3-я серия" / "2-й сезон"
+  const HAN = '零一二三四五六七八九十', han = (v) => { if (/\d/.test(v)) return +v; const p = v.split('十'); return p.length > 1 ? (p[0] ? HAN.indexOf(p[0]) : 1) * 10 + (p[1] ? HAN.indexOf(p[1]) : 0) : HAN.indexOf(v); };
+  const EPI = /(?:^|[^\p{N}])제? ?(\d{1,4}) ?[화회](?!\p{L})|第 ?(\d{1,4}|[一二三四五六七八九十]{1,3}) ?[集话話回]|(?:^|[^\p{N}])(\d{1,4})(?:[ -]?(?:я|ая|ья))? ?серия(?!\p{L})/iu;
+  const SEA = /시즌 ?(\d{1,2})|第 ?(\d{1,2}|[一二三四五六七八九十]{1,3}) ?季|(?:^|[^\p{N}])(\d{1,2})(?:[ -]?(?:й|ый|ой|ий))? ?сезон(?!\p{L})/iu;
+  function epOf(name) {
+    const s = str(name).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]/g, ' '), e = EPI.exec(s), k = SEA.exec(s);
+    if (!e) return null;
+    const v = (m) => han(m[1] || m[2] || m[3]);
+    return {episode: v(e), season: k ? v(k) : null, title: s.slice(0, k ? Math.min(k.index, e.index) : e.index)};
+  }
   const AUDIO = {he_dub: 'he', ru_audio: 'ru', en: 'en'}, SUBS = {he_sub: 'he', ru_sub: 'ru'};
 
   // one file / link -> the item every report is made of. o: {name, caption, size, dur, kind, group, date, key, M, h}
   // kind: what the source itself says ('live' | 'radio' | 'movie' | 'series' | 'music' | 'other' | '')
   function item(o) {
-    const M = o.M, name = str(o.name), p = M && M.parse ? M.parse(name, str(o.caption), '') : {};
-    const line = (name + ' ' + str(o.caption).split(/[\r\n]/)[0] + ' ' + str(o.group)).replace(/[._]/g, ' '), ep = Number.isInteger(p.episode);
+    const M = o.M, name = str(o.name), p = Object.assign({}, M && M.parse ? M.parse(name, str(o.caption), '') : {});
+    if (!Number.isInteger(p.episode)) { const e = epOf(name); if (e) Object.assign(p, {episode: e.episode, season: e.season == null ? p.season : e.season}, norm(e.title) ? {title: e.title} : {}); }
+    const line = (name + ' ' + str(o.caption).split(/[\r\n]/)[0]).replace(/[._]/g, ' '), ep = Number.isInteger(p.episode);
     const h = o.h || 0;
     const x = {name, key: o.key || norm(name) + '|' + (o.size || 0), size: o.size || 0, dur: o.dur || 0, date: o.date || 0, q: p.quality || (h >= 1900 ? 2160 : h >= 800 ? 1080 : h >= 600 ? 720 : h >= 300 ? 480 : 0),
       audio: (p.langs || []).map((l) => AUDIO[l]).filter(Boolean), subs: (p.langs || []).map((l) => SUBS[l]).filter(Boolean),
       title: norm(p.title || name), bad: '', w: 1, src: o.src, url: o.url || ''};
     if (o.lang) x.audio = [o.lang];
     if (ep) x.ep = x.title + '|' + (p.season == null ? 1 : p.season) + '|' + p.episode;
-    const cat = catOf(line);
+    const work = ep || o.kind === 'movie' || o.kind === 'series' || p.year || RX.release.test(name) || x.dur >= 2400, cat = catOf(str(o.group).replace(/[._]/g, ' ')) || (work ? catOf2(line) : catOf(line));
+    x.mk = o.kind === 'live' || o.kind === 'radio' ? o.kind : o.kind === 'series' || ep ? 'series' : o.kind === 'movie' ? 'movie' : 'other';      // its kind in My sources
     if (o.kind === 'live' || o.kind === 'radio' || o.kind === 'music' || o.kind === 'other') x.k = o.kind;
     else x.k = cat || (o.kind === 'series' || ep || p.season_pack ? 'series' : o.kind === 'movie' ? 'film' : '');
     if (!x.k) x.k = p.year || RX.release.test(name) || x.dur >= 2400 || x.size >= 400 * MB ? 'film' : 'other';
@@ -63,7 +85,7 @@
     const file = x.size > 0 || x.dur > 0, ar = p.is_archive || /\.(rar|zip|7z|r\d\d|00\d)$/i.test(name);
     if (ar) { x.k = 'other'; x.bad = RX.pass.test(str(o.caption)) ? 'password' : 'archive'; }
     else if (o.notMedia) { x.k = 'other'; x.bad = 'notmedia'; }
-    else if (file && (p.is_trailer || p.is_junk)) { x.k = 'other'; x.bad = 'sample'; }
+    else if (file && (p.is_trailer || p.is_junk) && (x.dur ? x.dur < 900 : x.size < 200 * MB)) { x.k = 'other'; x.bad = 'sample'; }
     else if (file && (x.k === 'film' || x.k === 'series') && x.size) {
       const kbps = x.dur ? x.size * 8 / 1000 / x.dur : 0;
       if (x.k === 'film' && x.dur && x.dur < 600) x.k = 'other';                  // a clip, whatever its name says
@@ -76,43 +98,48 @@
   // ------------------------------------------------------------------ 2. counting
   function shuffle(a, rnd) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function uniq(items) { const s = new Set(); return items.filter((x) => (s.has(x.key) ? false : s.add(x.key))); }
-  // the items to test: random, a few of every type first, the rest over everything
-  function pickTests(items, n, rnd) {
-    const by = {}, out = [], R = rnd || Math.random;
-    shuffle(uniq(items).filter((x) => !x.bad), R).forEach((x) => { (by[x.k] = by[x.k] || []).push(x); });
-    const ks = Object.keys(by), each = Math.max(1, Math.min(8, Math.floor(n / Math.max(1, ks.length))));
-    ks.forEach((k) => out.push(...by[k].splice(0, each)));
-    return out.concat(shuffle([].concat(...ks.map((k) => by[k])), R)).slice(0, n);
+  // the items to test: a random sample over every kind and category (srcstat.js pick), in random order. A link whose
+  // answer is settled by its form (magnet, rtmp, debrid) is never asked
+  function pickTests(items, n, rnd, by) {
+    const R = rnd || Math.random, can = uniq(items).filter((x) => !x.bad && !(x.set = !!x.url && !/^series:/.test(x.url) && !!ST().grade({url: x.url, name: ''})));
+    return shuffle(ST().pick(can.map((x) => ({kind: x[by || 'k'], group: x.group, x})), n, 1 + Math.floor(R() * 1e9)).map((v) => v.x), R);
   }
-  // which part of a source of N files is different files, from a spread sample of n: the pairs that met in the sample,
-  // scaled to the whole ((N/n)^2), say how many copies a file has on average. Exact when everything was read.
+  // which part of a source of N files is different files. Exact when everything was read. From windows of neighbouring
+  // posts (x.win): copies inside a window are seen as often as they are; a copy far away is met only when both windows
+  // were read, so those pairs are scaled by (N/n)^2
   function distinctShare(items, N) {
     const n = items.length;
     if (!n) return 1;
-    const cnt = new Map();
-    items.forEach((x) => cnt.set(x.key, (cnt.get(x.key) || 0) + 1));
-    if (n >= N) return cnt.size / n;
+    const all = new Map(), near = new Set();
+    items.forEach((x) => { const k = x.win + '|' + x.key; if (near.has(k)) return; near.add(k); all.set(x.key, (all.get(x.key) || 0) + 1); });
+    if (n >= N) return all.size / n;
     let pairs = 0;
-    cnt.forEach((c) => { pairs += c * (c - 1) / 2; });
-    return Math.min(cnt.size / n, 1 / (1 + 2 * pairs * (N / n) * (N / n) / N));
+    all.forEach((c) => { pairs += c * (c - 1) / 2; });
+    const s = near.size / n, p = pairs * (N / n) * (N / n) / (N * s);
+    return Math.min(all.size / n, s * (p <= 0.5 ? 1 - p : 1 / (1 + 2 * p)));
+  }
+  const isDone = (x) => x.t === 'ok' || x.t === 'dead';
+  // good (different, usable) items -> the cell of srcstat.js; est: how many of them the whole source holds
+  function cellOf(good, est) {
+    const d = good.filter(isDone), ok = d.filter((x) => x.t === 'ok').length, no = good.filter((x) => x.t === 'unknown').length, set = good.filter((x) => x.set).length;
+    const f = Math.max(Math.round(est == null ? good.length : est), good.length), c = ST().cell(f, ok, d.length - ok, 0), s2 = good.length ? Math.round(set * f / good.length) : 0;
+    c.skip = s2 + (no ? Math.round((f - s2) * no / (d.length + no)) : 0);
+    return c;
   }
   // items: x.t = 'ok' | 'dead' | 'unknown' once tested; x.w = how many items of the source this sampled one stands for.
   // o.atLeast: the source did not give its whole list (the numbers are "at least")
   function tally(items, o) {
     o = o || {};
     const N = Math.round(items.reduce((s, x) => s + x.w, 0)), sampled = items.some((x) => x.w > 1), share = distinctShare(items, N);
-    const u = uniq(items), T = {}, isDone = (x) => x.t === 'ok' || x.t === 'dead';
-    const done = u.filter(isDone), ok = done.filter((x) => x.t === 'ok').length;
+    const u = uniq(items), T = {}, done = u.filter(isDone), ok = done.filter((x) => x.t === 'ok').length;
     TYPES.forEach((k) => {
       const all = items.filter((x) => x.k === k);
       if (!all.length) return;
-      const good = u.filter((x) => x.k === k && !x.bad), d = good.filter(isDone), o1 = d.filter((x) => x.t === 'ok').length;
-      const est = sampled ? all.filter((x) => !x.bad).reduce((s, x) => s + x.w, 0) * share : good.length;
-      const r = {found: Math.round(all.reduce((s, x) => s + x.w, 0)), tested: d.length, ok: o1, avail: null};
-      if (!good.length) r.avail = 0;
-      else if (d.length >= 5 || d.length === good.length) r.avail = Math.round(est * o1 / d.length);
-      else if (done.length) r.avail = Math.round(est * ok / done.length);
-      r.sure = !sampled && d.length === good.length;                              // every one was tested, nothing is an estimate
+      const good = u.filter((x) => x.k === k && !x.bad), c = cellOf(good, sampled ? all.filter((x) => !x.bad).reduce((s, x) => s + x.w, 0) * share : null), e = ST().estimate(c);
+      const r = {found: Math.round(all.reduce((s, x) => s + x.w, 0)), good: good.length ? c.found : 0, tested: c.tested, ok: c.works, avail: null};
+      if (!good.length) r.avail = r.lo = r.hi = 0;
+      else if (e) Object.assign(r, {avail: e.mid, lo: e.lo, hi: e.hi});              // too few tests of this type = no number, never another type's
+      r.sure = !sampled && (!good.length || !!(e && e.exact));
       if (k === 'series' || k === 'film') r.titles = new Set(good.map((x) => x.title)).size;
       if (k === 'series') r.eps = new Set(good.map((x) => x.ep || x.key)).size;
       T[k] = r;
@@ -127,6 +154,19 @@
       quality: cnt((x) => (x.q && x.k !== 'live' && x.k !== 'radio' ? String(x.q) : '')), audio: cnt((x) => [...new Set(x.audio)]), subs: cnt((x) => [...new Set(x.subs)]),
       size: sz.length ? {min: sz[0], mid: sz[sz.length >> 1], max: sz[sz.length - 1]} : null, newest, danger: u.some((x) => x.danger)};
   }
+  // the same items as the check My sources keeps (srcstat.js, mode 'list'): one number for a source on both screens
+  function statOf(items, o) {
+    const S = ST(), u = uniq(items).filter((x) => !x.bad), st = {v: 2, at: o.now * 1000, mode: 'list', err: '', partial: o.partial ? 'stop' : '', per: {}, uniq: {}};
+    S.KINDS.forEach((k) => { const l = u.filter((x) => x.mk === k); if (!l.length) return; const c = cellOf(l); st.per[k] = [c.found, c.works, c.broken, 0].concat(c.skip || []); if (k === 'movie' || k === 'series') st.uniq[k] = new Set(l.map((x) => S.titleKey(x.name))).size; });
+    const v = u.filter((x) => x.mk !== 'radio'), q = v.map((x) => x.q || (/\bfhd\b/i.test(x.name) ? 1080 : /\bhd\b/i.test(x.name) ? 720 : /\bsd\b/i.test(x.name) ? 480 : 0)).filter(Boolean);
+    if (q.length >= 3 && q.length * 2 >= v.length) st.q = {hd: q.filter((h) => h >= 720).length, uhd: q.filter((h) => h >= 2160).length, of: q.length, sd: 1};
+    const ms = u.filter((x) => x.t === 'ok' && x.ms != null).map((x) => x.ms).sort((a, b) => a - b);
+    if (ms.length) st.ms = ms[ms.length >> 1];
+    if (o.newest) st.fresh = Math.max(0, Math.round((o.now - o.newest) / DAY));
+    if (o.atLeast) st.more = true;
+    return rate(st);
+  }
+  function rate(st) { const s = ST().score(st); st.score = s.score; st.conf = s.conf; if (s.cap) st.cap = s.cap; return st; }
   // items of the last 30 days, per week (only for a list whose newest part was read without holes)
   const perWeek = (dates, now) => Math.round(dates.filter((d) => d > now - 30 * DAY).length / 30 * 7 * 10) / 10;
   const steps = (v, l) => l.reduce((r, s) => (v >= s[0] ? s[1] : r), 0);
@@ -137,21 +177,30 @@
     const T = R.types || {}, ks = Object.keys(T), avail = ks.reduce((s, k) => s + (T[k].avail || 0), 0), anyAvail = ks.some((k) => T[k].avail != null);
     const q = R.quality || {}, qs = Object.keys(q), qn = qs.reduce((s, k) => s + q[k], 0), age = R.newest ? (now - R.newest) / DAY : null, bad = R.bad || {};
     const junk = R.badOf ? ['sample', 'fake', 'password', 'archive', 'notmedia'].reduce((s, k) => s + (bad[k] || 0), 0) / R.badOf : 0;
-    const has = (k) => (R.signs || []).indexOf(k) >= 0;
+    const has = (k) => (R.signs || []).indexOf(k) >= 0, JUNK = ['sample', 'fake', 'password', 'archive', 'notmedia'].reduce((s, k) => s + (bad[k] || 0), 0);
+    // every type weighs what it holds; a large part without enough tests = low confidence
+    const T2 = ks.map((k) => T[k]).filter((x) => x.tested), wOf = T2.reduce((s, x) => s + x.good, 0), wN = T2.reduce((s, x) => s + x.good * x.ok / x.tested, 0);
+    const goodN = ks.reduce((s, k) => s + (T[k].good || 0), 0), blind = ks.reduce((s, k) => s + (T[k].avail == null ? T[k].good || 0 : 0), 0);
     const P = {
-      works: [35, R.tested ? 35 * R.ok / R.tested : null],
+      works: [35, wOf ? 35 * wN / wOf : R.tested ? 35 * R.ok / R.tested : null],
       amount: [20, R.single || !anyAvail ? null : steps(avail, [[1, 3], [10, 7], [50, 11], [200, 15], [1000, 18], [3000, 20]])],
       quality: [10, qn >= 3 ? 10 * qs.filter((k) => +k >= 720).reduce((s, k) => s + q[k], 0) / qn : null],
       fresh: [10, age == null ? null : age < 8 ? 10 : age < 31 ? 8 : age < 180 ? 5 : age < 365 ? 2 : 0],
       clean: [15, R.badOf || R.spam ? Math.max(0, 15 - 15 * junk - (R.total ? 5 * (bad.dup || 0) / R.total : 0) - (R.spam ? R.spam.pct / 4 : 0)) : null],
       trust: [10, has('scam') || has('fake') ? 0 : R.lic === 'official' ? 10 : R.lic === 'reup' ? 3 : null],
     };
-    R.parts = Object.keys(P).map((k) => ({k, max: P[k][0], got: P[k][1] == null ? null : Math.round(P[k][1])}));
-    const known = R.parts.filter((x) => x.got != null), max = known.reduce((s, x) => s + x.max, 0);
-    R.score = max >= 45 ? Math.round(100 * known.reduce((s, x) => s + x.got, 0) / max) : null;   // too little known = no mark
-    R.conf = R.score == null || R.partial || (max < 70 && !R.single) || (R.tested < 10 && R.tested < R.badOf - ['sample', 'fake', 'password', 'archive', 'notmedia'].reduce((s, k) => s + (bad[k] || 0), 0)) ? 'low' : 'ok';
+    if (R.stat) {                                                                     // a kind My sources checks too: its score, its parts
+      R.parts = ST().score(R.stat).parts.map((x) => ({k: x.k === 'size' ? 'amount' : x.k, max: Math.round(x.w * 100), got: x.v == null ? null : Math.round(x.v * x.w * 100)}));
+      R.score = R.stat.score; R.cap = R.stat.cap || '';
+      R.conf = R.stat.conf === 'low' && !(R.single && R.tested) ? 'low' : 'ok';
+    } else {
+      R.parts = Object.keys(P).map((k) => ({k, max: P[k][0], got: P[k][1] == null ? null : Math.round(P[k][1])}));
+      const known = R.parts.filter((x) => x.got != null), max = known.reduce((s, x) => s + x.max, 0);
+      R.score = max >= 45 ? Math.round(100 * known.reduce((s, x) => s + x.got, 0) / max) : null;   // too little known = no mark
+      R.conf = R.score == null || R.partial || (max < 70 && !R.single) || (R.tested < 10 && R.tested < R.badOf - JUNK) || blind > goodN * 0.3 ? 'low' : 'ok';
+    }
     const no = R.stop ? 'abuse' : has('scam') || has('fake') ? 'scam' : has('restricted') ? 'restricted' : has('system') ? 'system' : R.tested >= 3 && !R.ok ? 'dead' : R.single && R.tested && !R.ok ? 'dead'
-      : (ks.length && ks.every((k) => T[k].avail === 0)) || (R.empty && !R.partial) ? 'nothing' : R.score != null && R.conf === 'ok' && R.score < 45 ? 'low' : '';
+      : (ks.length && ks.every((k) => T[k].avail === 0)) || (R.empty && !R.partial) || (R.stat && R.stat.mode === 'addon' && R.score === 0) ? 'nothing' : R.score != null && R.conf === 'ok' && R.score < 50 ? 'low' : '';
     const warn = R.lic === 'reup' ? 'reup' : has('scamtext') ? 'scamtext' : has('danger') ? 'danger' : has('adult') ? 'adult' : (R.needs || []).length ? 'needs' : R.conf === 'low' ? 'conf' : R.score < 70 ? 'mid' : '';
     R.verdict = no ? 'no' : warn ? 'warn' : 'add';
     R.because = no || warn || 'good';
@@ -202,11 +251,11 @@
   }
   // .torrent -> {name, files: [{name, size}], raw: the info part (its SHA-1 is the hash), trackers}
   function torrent(b) {
-    let i = 0, span = null, deep = 0;
+    let i = 0, span = null, deep = 0, nodes = 0;
     const td = new TextDecoder(), bad = () => fail('badtorrent');
     const read = (top) => {
       const c = b[i];
-      if (c === undefined || ++deep > 60) throw bad();
+      if (c === undefined || ++deep > 60 || ++nodes > LIM.nodes) throw bad();
       let v;
       if (c === 105) { const e = b.indexOf(101, i); if (e < 0) throw bad(); v = Number(td.decode(b.subarray(i + 1, e))); i = e + 1; }
       else if (c === 108) { i++; v = []; while (b[i] !== 101) v.push(read()); i++; }
@@ -280,16 +329,6 @@
     }
     return {t: 'name', q: s.replace(/^@/, '')};
   }
-  // a playlist of any length through the app's own parser (which stops after 3000 rows): fed in slices
-  function m3uAll(MS, text) {
-    const out = [], lines = str(text).split(/\r?\n/);
-    for (let i = 0, from = 0, n = 0; i <= lines.length && out.length < 300000; i++) {
-      const l = i < lines.length ? lines[i].trim() : '';
-      if (i === lines.length || (n >= 2500 && /^#EXTINF/i.test(l))) { MS.parseM3u(lines.slice(from, i).join('\n')).forEach((x) => out.push(x)); from = i; n = 0; }
-      if (l && l[0] !== '#') n++;
-    }
-    return out;
-  }
   // first bytes of a file -> 'ok' a media file, 'dead' empty or something else
   function sniff(b) {
     if (!b || b.length < 12) return 'dead';
@@ -300,7 +339,8 @@
   function tgErr(e) {
     const raw = str(e && (e.errorMessage || e.message) || e), t = raw.toUpperCase();
     if (e && e.sc) return {code: e.sc, seconds: e.seconds || 0, raw};
-    if (/PEER_FLOOD|FROZEN|USER_DEACTIVATED|AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED/.test(t)) return {code: 'danger', raw};
+    if (/PEER_FLOOD|FROZEN|USER_DEACTIVATED/.test(t)) return {code: 'danger', raw};
+    if (/AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED/.test(t)) return {code: 'login', raw};      // signed out is no limit of the account
     if (/FLOOD|SLOWMODE|A WAIT OF/.test(t) || (e && e.code === 'FLOOD')) return {code: 'flood', seconds: Number(e && e.seconds) || Number((/(\d+)/.exec(raw) || [])[1]) || 60, raw};
     if (/INVITE_REQUEST_SENT/.test(t)) return {code: 'pending', raw};
     if (/USER_ALREADY_PARTICIPANT/.test(t)) return {code: 'already', raw};
@@ -310,7 +350,7 @@
     return {code: 'rpc', raw};
   }
 
-  const pure = {TYPES, LIM, RX, abusive, item, uniq, pickTests, distinctShare, tally, judge, perWeek, inflate, unzip, torrent, isLocal, mask, detect, m3uAll, sniff, tgErr, fail, norm, RXLIST: LISTFILE};
+  const pure = {TYPES, LIM, RX, abusive, item, uniq, pickTests, distinctShare, tally, statOf, rate, judge, perWeek, inflate, unzip, torrent, isLocal, mask, detect, sniff, tgErr, fail, norm, RXLIST: LISTFILE};
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   root.TNSrcCheck = pure;
 })(typeof self !== 'undefined' ? self : globalThis);
@@ -320,9 +360,10 @@
 (function (root) {
   const P = root.TNSrcCheck, {LIM, RX, fail, item, tgErr, norm} = P;
   const str = (v) => (v == null ? '' : String(v)), num = (v) => Number(str(v)) || 0, MB = 1048576;
+  const ST = () => root.TNSrcStat || require('./srcstat.js'), SCAN = () => root.TNSrcScan || require('./srcscan.js');
   const FOREVER = 2147483647, RETRY_OK = 3;
   // d: {tg() -> {c, Api, S, line}, MS, M(), fflate(), ytLink, yt(), ytCheck(ids), p2p(magnet), relay(url, signal) | null, restream(url),
-  //     fetch, https, sleep(ms), now() s, rnd(), get(k, d), put(k, v), mysrc(), read(A, R), save(A, R), unsave(A, R)}
+  //     fetch, https, dmOk(), ms() (a clock in ms), sleep(ms), now() s, rnd(), get(k, d), put(k, v), mysrc(), read(A, R), save(A, R), unsave(A, R)}
   function make(d) {
     const MS = d.MS;
     const now = () => d.now();
@@ -369,6 +410,14 @@
       else {
         Object.assign(R, P.tally(its, x.tallyOpt), R.testedFix || {});
         delete R.testedFix;
+        const A = x.live.add;
+        if (x.list && its.length) R.stat = P.statOf(its, {now: now(), newest: R.newest, atLeast: x.tallyOpt.atLeast, partial: R.partial});
+        if (R.stat && A) A.check = R.stat;
+        if (R.stat && A && A.det && A.det.type === 'm3u') {                           // as My sources keeps it: broken links and stations only
+          const b = new Set(its.filter((i) => i.t === 'dead' && !MS.hasSecrets(i.url)).map((i) => i.url));
+          A.check = Object.assign({}, R.stat, {bad: [...b].slice(0, 500)});
+          A.index = its.filter((i) => i.mk === 'radio' || b.has(i.url)).map((i) => Object.assign({n: i.name, u: i.url, k: i.mk}, b.has(i.url) ? {b: 1} : {}));
+        }
         if (R.danger) R.signs.push('danger');
         if (its.filter((i) => RX.adult.test(i.name + ' ' + (i.group || ''))).length > its.length * 0.08) R.signs.push('adult');
         const named = its.filter((i) => i.size > 100 * MB), rel = named.filter((i) => RX.release.test(i.name)).length;
@@ -385,10 +434,10 @@
     const guard = (x, text) => { if (P.abusive(text)) throw fail('stop'); };
     async function pool(list, n, fn, x) { let i = 0; await Promise.all(Array.from({length: Math.min(n, list.length)}, async () => { while (i < list.length) { x.stop(); const k = i++; await fn(list[k]); } })); }
     async function test(x, n, conc, fn) {
-      const list = P.pickTests(x.items, n, d.rnd);
+      const list = P.pickTests(x.items, n, d.rnd, x.list ? 'mk' : 'k');
       let k = 0;
       x.say('test', 0, list.length);
-      await pool(list, conc, async (i) => { i.t = await fn(i); x.say('test', ++k, list.length); }, x);
+      await pool(list, conc, async (i) => { const t0 = d.ms(); i.t = await fn(i); if (x.list) i.ms = d.ms() - t0; x.say('test', ++k, list.length); }, x);
     }
 
     // ---------------------------------------------------------------- Telegram, reading only
@@ -470,11 +519,11 @@
     }
     const textsOf = (ms) => (ms || []).filter((m) => m && m.message).map((m) => m.message);
     const outside = (m, own) => ((str(m.message).match(/https?:\/\/\S+|t\.me\/\S+|@\w{5,}/gi) || []).filter((u) => !own || u.toLowerCase().indexOf(own) < 0).length) + (m.entities || []).filter((y) => y.url).length;
-    function fileItem(T, m, e, title) {
+    function fileItem(T, m, e) {
       const cd = T.S.toCand(m, e, true);
       if (!cd) return null;
       const audio = /^audio\//.test(str(cd.mime)), vid = T.S.isVideoCand(cd), name = /^video_\d+\./.test(cd.file) ? '' : cd.file;
-      return item({M: d.M(), name: name || str(cd.caption).split('\n')[0] || cd.file, caption: cd.caption, size: cd.size, dur: cd.duration, h: cd.height, group: title, date: cd.date,
+      return item({M: d.M(), name: name || str(cd.caption).split('\n')[0] || cd.file, caption: cd.caption, size: cd.size, dur: cd.duration, h: cd.height, date: cd.date,
         kind: audio ? 'music' : '', notMedia: !vid && !audio, key: cd.duration > 60 ? cd.size + '|' + cd.duration : norm(cd.file) + '|' + cd.size, src: m});
     }
     // the first bytes of a file, read the way the player reads them: does it exist, is it a video
@@ -504,7 +553,7 @@
       for (const at of all > 1000 ? [0.4, 0.8] : []) { await x.nap(LIM.gap); (await call(T, x, () => T.c.getMessages(e, {limit: 50, addOffset: Math.floor(all * at)}))).forEach((m) => posts.push(m)); }
       const own = nameOf(e).toLowerCase(), ps = posts.filter((m) => m && m.className !== 'MessageService' && (m.message || m.media)), texts = textsOf(ps);
       texts.forEach((t) => guard(x, t));
-      const ads = ps.filter((m) => RX.ad.test(str(m.message)) || (!(m.media && m.media.document) && outside(m, own) >= 2)).length;
+      const ads = ps.filter((m) => !(m.media && m.media.document) && (RX.ad.test(str(m.message)) || outside(m, own) >= 2)).length;
       R.spam = {pct: ps.length ? Math.round(100 * ads / ps.length) : 0, n: ads, of: ps.length};
       textSigns(R, R.about, texts, false);
       // Telegram's own counters, then the files: all of them up to LIM.full, else windows spread over the whole history
@@ -519,13 +568,13 @@
         const N = cnt[j];
         if (!N) continue;
         const mine = [], seen = new Set(), pages = full ? Math.ceil(N / 100) : Math.min(Math.ceil(N / 100), Math.max(2, Math.round(LIM.pages * N / total)));
-        const take = (ms) => { (ms || []).forEach((m) => { if (!m || seen.has(m.id)) return; seen.add(m.id); read++; const it = fileItem(T, m, e, R.title); if (it) { guard(x, it.name); mine.push(it); } }); };
+        const take = (ms, win) => { (ms || []).forEach((m) => { if (!m || seen.has(m.id)) return; seen.add(m.id); read++; const it = fileItem(T, m, e); if (it) { it.win = j + '.' + win; guard(x, it.name + '\n' + str(m.message)); mine.push(it); } }); };
         try {
           if (full) {
             for (let off = 0, p = 0; p <= pages + 2; p++) {
               if (read) await x.nap(LIM.gap);
               const ms = await call(T, x, () => T.c.getMessages(e, {limit: 100, offsetId: off, filter: new F[j]()}));
-              take(ms);
+              take(ms, p);
               x.say('read', read, total);
               if (!ms || ms.length < 100) break;
               off = ms[ms.length - 1].id;
@@ -533,7 +582,7 @@
           } else {
             for (let p = 0; p < pages; p++) {
               if (read) await x.nap(LIM.gap);
-              take(await call(T, x, () => T.c.getMessages(e, {limit: 100, addOffset: Math.floor(p * Math.max(0, N - 100) / Math.max(1, pages - 1)), filter: new F[j]()})));
+              take(await call(T, x, () => T.c.getMessages(e, {limit: 100, addOffset: Math.floor(p * Math.max(0, N - 100) / Math.max(1, pages - 1)), filter: new F[j]()})), p);
               x.say('read', read, total);
               if (!p) mine.forEach((i) => recent.push(i.date));
             }
@@ -562,10 +611,10 @@
       textsOf(ms).forEach((t) => guard(x, t));
       textSigns(R, R.about, textsOf(ms), true);
       if (T.S.bots && T.S.bots.isSystem(nameOf(e))) R.signs.push('system');
-      ms.forEach((m) => { const i = fileItem(T, m, e, ''); if (i) x.items.push(i); });
+      ms.forEach((m) => { const i = fileItem(T, m, e); if (i) x.items.push(i); });
       R.preview = 'bot'; R.notes.push(x.items.length ? 'botchat' : 'bot');
       x.tallyOpt.atLeast = true;
-      if (x.items.length) await test(x, 8, 1, async (i) => { await x.nap(300); return tgTest(T, i.src, x); });
+      if (x.items.length) await test(x, 16, 1, async (i) => { await x.nap(300); return tgTest(T, i.src, x); });
       return null;
     }
 
@@ -603,26 +652,33 @@
     }
     const textOf = async (url, x) => new TextDecoder().decode(await bytes(url, x));
     const json = async (url, x) => { try { return JSON.parse(await textOf(url, x)); } catch (e) { throw e.sc ? e : fail('badjson'); } };
-    // one stream: 'ok' | 'dead' | 'unknown' (the browser may not look: never counted as working)
-    async function probe(url, x, home) {
-      const r0 = MS.streamRule({url, name: ''});
-      if (r0 || !/^https?:\/\//i.test(url)) return 'unknown';
-      if (d.https && /^http:\/\//i.test(url)) { x.http = (x.http || 0) + 1; return 'unknown'; }
-      if (P.isLocal(url) && !(home && P.isLocal(home))) { x.R.notes.push('local'); return 'unknown'; }
+    // one look at a stream, in the words of srcstat.verdict(); what the browser may not read is never counted as working
+    async function look(url, x, home, signal) {
+      if (!/^https?:\/\//i.test(url)) return {opaque: true};
+      if (d.https && /^http:\/\//i.test(url)) { x.http = (x.http || 0) + 1; return {opaque: true}; }
+      if (P.isLocal(url) && !(home && P.isLocal(home))) { x.R.notes.push('local'); return {opaque: true}; }
       const ac = new AbortController(), ab = () => ac.abort(), hls = /\.m3u8(\?|#|$)/i.test(url);
       let late = false;
-      const tm = setTimeout(() => { late = true; ab(); }, 8000);
-      if (x.signal) x.signal.addEventListener('abort', ab);
+      const tm = setTimeout(() => { late = true; ab(); }, 8000), sg = signal || x.signal;
+      if (sg) sg.addEventListener('abort', ab);
       try {
         const r = await d.fetch(url, {signal: ac.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: hls ? {} : {Range: 'bytes=0-2047'}});
-        if (r.status === 429 || r.status === 503) return 'unknown';
-        if (!r.ok) return 'dead';
-        if (/text\/html/i.test(str(r.headers.get('content-type')))) return 'dead';
-        const c = r.body && r.body.getReader ? (await r.body.getReader().read()).value : new Uint8Array(await r.arrayBuffer());
-        if (!c || !c.length) return 'dead';
-        const m3u = /^\s*#EXTM3U/.test(new TextDecoder().decode(c.subarray(0, 64)).replace(/^\ufeff/, ''));
-        return hls ? (m3u ? 'ok' : 'dead') : m3u ? 'ok' : P.sniff(c);
-      } catch (e) { x.stop(); return late ? 'dead' : 'unknown'; } finally { clearTimeout(tm); if (x.signal) x.signal.removeEventListener('abort', ab); ac.abort(); }
+        if (!r.ok) return {status: r.status, retryAfter: num(r.headers.get('retry-after'))};
+        const c = /text\/html/i.test(str(r.headers.get('content-type'))) ? null : r.body && r.body.getReader ? (await r.body.getReader().read()).value : new Uint8Array(await r.arrayBuffer());
+        const m3u = c && /^\s*#EXTM3U/.test(new TextDecoder().decode(c.subarray(0, 64)).replace(/^﻿/, ''));
+        return {status: r.status, placeholder: !c || !c.length || !(m3u || (!hls && P.sniff(c) === 'ok'))};
+      } catch (e) { x.stop(); return late ? {timeout: true} : {opaque: true}; } finally { clearTimeout(tm); if (sg) sg.removeEventListener('abort', ab); ac.abort(); }
+    }
+    // 'ok' | 'dead' | 'unknown'; a timeout or a server error is judged only after a second try (as My sources does)
+    async function probe(url, x, home) {
+      for (let i = 0; ; i++) {
+        const r = await look(url, x, home), v = ST().verdict(r);
+        if (v === 'works') return 'ok';
+        if (v === 'broken') return 'dead';
+        if (v === 'open') return 'unknown';
+        if (i) return r.timeout || r.status >= 500 || r.status === 408 ? 'dead' : 'unknown';
+        await x.nap(Math.min(30, r.retryAfter || 2) * 1000);
+      }
     }
     const probeNotes = (x) => { if (x.items.some((i) => i.t === 'unknown')) x.R.notes.push(x.http ? 'httponly' : 'cors'); };
     const hostName = (u) => { try { return new URL(u).hostname; } catch (e) { return ''; } };
@@ -655,8 +711,9 @@
       if (c.type === 'direct') { if (!url) throw fail('type'); return direct({url}, x); }
       if (c.type === 'm3u') return m3u(text, x, url, base);
       if (c.type === 'xmltv') {
-        const g = MS.parseXmltv(text), fresh = g.lastStop / 1000 > now();
-        Object.assign(R, {kind: 'xmltv', single: true, guide: {channels: g.channels.length, until: Math.round(g.lastStop / 1000)}, testedFix: {tested: 1, ok: fresh ? 1 : 0, badOf: 1}, newest: 0});
+        const g = MS.parseXmltv(text), cur = Math.min(g.channels.length, g.stops.filter((v) => v / 1000 > now()).length);
+        R.stat = P.rate({v: 2, at: now() * 1000, mode: 'guide', err: '', partial: '', guide: [cur, g.channels.length]});
+        Object.assign(R, {kind: 'xmltv', single: true, guide: {channels: g.channels.length, until: Math.round(g.lastStop / 1000)}, testedFix: {tested: 1, ok: cur ? 1 : 0, badOf: 1}, newest: 0});
         if (!url) R.notes.push('epgfile'); else x.live.add = {det: {type: 'xmltv', url, name: base.name}};
         return null;
       }
@@ -685,11 +742,12 @@
     const idx = (its) => its.filter((v) => v.url).slice(0, LIM.index).map((v) => ({n: v.name, u: v.url, k: v.kind}));
     const KIND = {live: 'live', radio: 'radio', movie: 'movie', series: 'series'};
     function links(items, x) {
-      items.forEach((v) => { const i = item({M: d.M(), name: v.name, kind: KIND[v.kind] || '', group: v.group, url: v.url, key: str(v.url).trim() || norm(v.name)}); i.group = v.group; x.items.push(i); });
+      x.list = true;
+      items.forEach((v) => { const i = item({M: d.M(), name: v.name, kind: KIND[v.kind] || '', group: v.group, url: v.url, key: str(v.url).trim() || norm(v.name)}); i.group = v.group; if (!KIND[v.kind]) i.mk = 'other'; x.items.push(i); });
       x.items.forEach((i) => guard(x, i.name));
     }
     async function m3u(text, x, url, base) {
-      const R = x.R, items = P.m3uAll(MS, text);
+      const R = x.R, items = MS.parseM3u(text, url, 300000);
       R.kind = 'm3u';
       links(items, x);
       const re = items.filter((v) => d.restream(v.url) || /\/(live|movie|series)\/[^/]+\/[^/]+\/\d+/i.test(v.url)).length;
@@ -705,7 +763,6 @@
       const R = x.R, u = encodeURIComponent(D.user), p = encodeURIComponent(D.pass), base = D.url.replace(/\/+$/, ''), api = base + '/player_api.php?username=' + u + '&password=' + p;
       x.say('fetch');
       const tok = {user: D.user, pass: D.pass};
-      const add = (its) => ({det: {type: 'xtream', url: base, name: hostName(base), user: D.user, pass: D.pass}, index: idx(its)});
       let a = null;
       try { a = await json(api, x); } catch (e) { if (['cancel', 'mixed', 'blocked'].indexOf(e.sc) >= 0) throw e; }
       R.kind = 'xtream'; R.licWhy = 'panel';
@@ -728,17 +785,17 @@
             });
           } catch (e) { if (e.sc === 'cancel') throw e; R.notes.push('xtpart'); R.partial = true; }
         }
-      } else P.m3uAll(MS, await textOf(MS.xtreamM3u(base, tok), x)).forEach((v) => all.push(v));
+      } else MS.parseM3u(await textOf(MS.xtreamM3u(base, tok), x), '', 300000).forEach((v) => all.push(v));
       links(all.map((v) => (v.sid ? Object.assign({}, v, {url: 'series:' + v.sid}) : v)), x);
       all.forEach((v, i) => { x.items[i].date = v.at || 0; });
       if (all.some((v) => v.sid)) R.notes.push('xtseries');
       R.noEps = all.some((v) => v.sid);
-      x.live.add = add(all);
+      x.live.add = {det: {type: 'xtream', url: base, name: hostName(base), user: D.user, pass: D.pass}};      // read and searched by iptv.js (My sources' own way)
       if (busy) R.notes.push('busy');
       else await test(x, LIM.xtTests, 1, async (i) => {
         const m = /^series:(\d+)$/.exec(i.url);
         if (!m) return probe(i.url, x, base);
-        try { const s = await json(api + '&action=get_series_info&series_id=' + m[1], x); return Object.keys(s.episodes || {}).length ? 'ok' : 'dead'; } catch (e) { if (e.sc === 'cancel') throw e; return 'unknown'; }
+        try { const s = await json(api + '&action=get_series_info&series_id=' + m[1], x); const e = [].concat(...Object.keys(s.episodes || {}).map((k) => s.episodes[k])).filter(Boolean)[0]; if (!e) return 'dead'; return e.id ? await probe(base + '/series/' + u + '/' + p + '/' + e.id + '.' + str(e.container_extension || 'mp4'), x, base) : 'unknown'; } catch (e) { if (e.sc === 'cancel') throw e; return 'unknown'; }
       });
       probeNotes(x);
       return null;
@@ -753,34 +810,31 @@
       const bh = man.behaviorHints || {}, streams = man.resources.some((r) => (r && r.name || r) === 'stream');
       if (bh.adult) R.signs.push('adult');
       if (bh.configurationRequired) R.needs.push('config');
-      const cats = (man.catalogs || []).filter((c) => c && c.id && !(c.extra || []).some((e) => e && e.isRequired)).slice(0, 8);
-      for (let i = 0; i < cats.length; i++) {
-        x.say('read', i + 1, cats.length);
-        try {
-          const j = await json(base + '/catalog/' + encodeURIComponent(cats[i].type) + '/' + encodeURIComponent(cats[i].id) + '.json', x);
-          (j.metas || []).forEach((m) => { if (m && m.id) { const it = item({M: d.M(), name: str(m.name), kind: {movie: 'movie', series: 'series', tv: 'live', channel: 'live'}[m.type || cats[i].type] || '', group: (m.genres || []).join(' '), key: str(m.id)}); it.sid = [m.type || cats[i].type, str(m.id)]; x.items.push(it); } });
-        } catch (e) { if (e.sc === 'cancel') throw e; }
-      }
-      if (x.items.length) R.notes.push('catalog');
-      else if (streams) { R.notes.push('streamonly'); MS.WELL_KNOWN.filter((w) => !man.types || man.types.indexOf(w[0]) >= 0).forEach((w) => { const it = item({M: d.M(), name: w[1], kind: w[0], key: w[1]}); it.sid = w; x.items.push(it); }); }
-      x.tallyOpt.atLeast = true; R.noEps = true;
-      x.items.forEach((i) => guard(x, i.name));
+      R.noEps = true;
+      x.tallyOpt.atLeast = true;
       x.live.add = {det: {type: 'stremio', url: base, name: R.title}};
-      if (!streams) { R.notes.push('nostreams'); return null; }
-      R.answered = [0, 0];
-      await test(x, 12, 3, async (i) => {
-        let id = i.sid[1];
-        try {
-          if (i.sid[0] === 'series' && !/:\d+:\d+$/.test(id)) id += ':1:1';
-          const s = ((await json(base + '/stream/' + encodeURIComponent(i.sid[0]) + '/' + encodeURIComponent(id) + '.json', x)).streams || []).filter((v) => v && (v.url || v.infoHash || v.ytId));
-          R.answered[1]++;
-          if (!s.length) return 'dead';
-          R.answered[0]++;
-          const direct1 = s.find((v) => /^https?:/i.test(str(v.url)) && !MS.streamRule({url: v.url, name: str(v.name)}));
-          if (!direct1) { R.notes.push('torrents'); return 'unknown'; }
-          return probe(direct1.url, x, base);
-        } catch (e) { if (e.sc === 'cancel') throw e; return 'unknown'; }
-      });
+      // the same check My sources runs: the fixed titles (or its own catalogue), the label rules, real tests; never a debrid link
+      let hit = false;
+      const st = await SCAN().scan({type: 'stremio', url: base}, {signal: x.signal, matcher: d.M(), now: d.ms, sleep: d.sleep, seed: 1 + Math.floor(d.rnd() * 1e9), gapMs: 120, perHost: 3, conc: 6,
+        onStep: (s) => x.say(s.phase === 'titles' ? 'test' : 'read', s.done, s.of),
+        playing: () => hit,
+        fetchText: async (u) => {
+          const t = await textOf(u, x);
+          if (/\/catalog\//.test(u)) { let j = null; try { j = JSON.parse(t); } catch (e) { /* the scan judges it */ } ((j && j.metas) || []).forEach((m) => { if (m && P.abusive(m.name)) hit = true; }); }
+          return t;
+        },
+        probe: (u, sg) => look(u, x, base, sg)}, MS);
+      if (hit) throw fail('stop');
+      const cat = st.cat || {}, cv = ST().coverage(st.map, st.ks), types = {};
+      [['movie', 'film'], ['series', 'series'], ['live', 'live'], ['radio', 'radio'], ['other', 'other']].forEach((k) => { if (cat[k[0]]) types[k[1]] = {found: cat[k[0]], good: cat[k[0]], tested: 0, ok: 0, avail: null}; });
+      R.testedFix = {types, total: Object.keys(cat).reduce((s, k) => s + cat[k], 0), atLeast: !!st.more, tested: cv.works + cv.broken, ok: cv.works, badOf: 0};
+      ['_keys', '_index', 'why', 'meta', 'title'].forEach((k) => { delete st[k]; });
+      R.stat = st; R.preview = 'addon';
+      if (Object.keys(types).length) R.notes.push('catalog');
+      if (!streams) R.notes.push('nostreams');
+      else { if (!Object.keys(types).length) R.notes.push('streamonly'); if (cv.open || cv.ready) R.notes.push('torrents'); }
+      if (st.partial || st.err) R.partial = true;
+      x.stop();
       return null;
     }
     async function direct(D, x) {
@@ -814,7 +868,7 @@
       vs.forEach((v) => x.items.push(clip({name: str(v.title), dur: v.secs || v.seconds || 0, key: v.id, date: v.published ? Math.round(+v.published / 1000) : 0, url: 'https://www.youtube.com/watch?v=' + v.id})));
       x.items.forEach((i) => guard(x, i.name));
       x.tallyOpt.atLeast = vs.length >= 290;
-      const pick = P.pickTests(x.items, 24, d.rnd);
+      const pick = P.pickTests(x.items, 40, d.rnd);
       x.say('test', 0, pick.length);
       const a = await d.ytCheck(pick.map((i) => i.key)).catch(() => ({}));
       pick.forEach((i) => { i.t = a[i.key] === undefined ? 'unknown' : a[i.key] ? 'dead' : 'ok'; });
@@ -842,11 +896,11 @@
         }
       }
       // Dailymotion answers for every video itself: may it be shown in a player outside its site
-      vs.forEach((v) => { const i = clip({name: str(v.title), dur: v.duration, key: str(v.id), date: num(v.created_time), lang: /^(he|en|ru)$/.test(v.language) ? v.language : '', url: 'https://www.dailymotion.com/video/' + v.id}); i.t = v.allow_embed === false || v.private ? 'dead' : 'ok'; x.items.push(i); });
+      vs.forEach((v) => { const i = clip({name: str(v.title), dur: v.duration, key: str(v.id), date: num(v.created_time), lang: /^(he|en|ru)$/.test(v.language) ? v.language : '', url: 'https://www.dailymotion.com/video/' + v.id}); i.t = v.allow_embed === false || v.private ? 'dead' : d.dmOk && d.dmOk() ? 'ok' : 'unknown'; x.items.push(i); });
       x.items.forEach((i) => guard(x, i.name));
       if (R.single && x.items[0]) R.title = x.items[0].name;
       x.tallyOpt.atLeast = total > vs.length || vs.length >= 1000;
-      R.notes.push('dmfield');
+      R.notes.push(d.dmOk && d.dmOk() ? 'dmfield' : 'dmid');
       pageAdd(x, D.url, R.title);
       return null;
     }
@@ -856,20 +910,24 @@
       Object.assign(R, {kind: 'archive', title: str([].concat(md.title)[0] || D.id), about: str(md.description).replace(/<[^>]*>/g, ' ').slice(0, 400), single: md.mediatype !== 'collection'});
       guard(x, R.title + ' ' + R.about);
       const open = (v) => /publicdomain|creativecommons/i.test(str(v.licenseurl));
-      const add = (v) => { const music = /audio|etree/.test(v.mediatype); const i = item({M: d.M(), name: str([].concat(v.title)[0] || v.identifier), kind: music ? 'music' : v.mediatype === 'movies' ? 'movie' : 'other', key: v.identifier, date: Math.round(Date.parse(v.publicdate) / 1000) || 0, notMedia: !music && v.mediatype !== 'movies', url: 'https://archive.org/details/' + v.identifier}); i.open = open(v); x.items.push(i); return i; };
+      // archive.org calls every video 'movies': a film only with a film's length or in a feature-film collection
+      const len = (v) => str(v).split(':').reduce((a, p) => a * 60 + (parseFloat(p) || 0), 0) * (/min/i.test(str(v)) ? 60 : 1);
+      const isFilm = (v) => len([].concat(v.runtime)[0]) >= 2400 || (v.long || 0) >= 2400 || /feature_?films|full_?length/i.test([].concat(v.collection || []).join(' '));
+      const add = (v) => { const music = /audio|etree/.test(v.mediatype); const i = item({M: d.M(), name: str([].concat(v.title)[0] || v.identifier), kind: music ? 'music' : v.mediatype === 'movies' && isFilm(v) ? 'movie' : 'other', key: v.identifier, date: Math.round(Date.parse(v.publicdate) / 1000) || 0, notMedia: !music && v.mediatype !== 'movies', url: 'https://archive.org/details/' + v.identifier}); i.open = open(v); x.items.push(i); return i; };
       const test1 = (j) => ((j.files || []).some((f) => /\.(mp4|m4v|webm|ogv|mp3|m3u8|mkv|avi|flac|ogg)$/i.test(str(f.name)) && num(f.size) > 0) && !j.is_dark ? 'ok' : 'dead');
       x.say('read');
-      if (R.single) { const i = add(md); if (!i.bad) i.t = test1(m0); }
+      if (R.single) { const i = add(Object.assign({}, md, {long: Math.max(0, ...(m0.files || []).map((f) => len(f.length)))})); if (!i.bad) i.t = test1(m0); }
       else {
-        const j = await json('https://archive.org/advancedsearch.php?q=' + encodeURIComponent('collection:' + D.id + ' AND mediatype:(movies OR audio OR etree)') + '&rows=2000&output=json&sort%5B%5D=publicdate+desc' + ['identifier', 'title', 'mediatype', 'publicdate', 'licenseurl'].map((f) => '&fl%5B%5D=' + f).join(''), x);
+        const j = await json('https://archive.org/advancedsearch.php?q=' + encodeURIComponent('collection:' + D.id + ' AND mediatype:(movies OR audio OR etree)') + '&rows=2000&output=json&sort%5B%5D=publicdate+desc' + ['identifier', 'title', 'mediatype', 'publicdate', 'licenseurl', 'runtime', 'collection'].map((f) => '&fl%5B%5D=' + f).join(''), x);
         const r = j.response || {};
         (r.docs || []).forEach(add);
         x.tallyOpt.atLeast = num(r.numFound) > x.items.length; R.listed = num(r.numFound);
         x.items.forEach((i) => guard(x, i.name));
-        await test(x, 16, 3, async (i) => { try { return test1(await meta(i.key)); } catch (e) { if (e.sc === 'cancel') throw e; return 'unknown'; } });
+        await test(x, 32, 3, async (i) => { try { return test1(await meta(i.key)); } catch (e) { if (e.sc === 'cancel') throw e; return 'unknown'; } });
       }
       const n = x.items.filter((i) => i.open).length;
-      if (n && n >= x.items.length * 0.8) { R.lic = 'official'; R.licWhy = 'openlic'; R.licN = [n, x.items.length]; }
+      if (n && n >= x.items.length * 0.8) { R.lic = 'open'; R.licWhy = 'openlic'; R.licN = [n, x.items.length]; }
+      if (x.items.some((i) => i.k === 'other' && !i.bad)) R.notes.push('iakind');
       pageAdd(x, D.url, R.title);
       return null;
     }
@@ -905,15 +963,16 @@
     const keep = (id, v) => { const a = added(); if (v) a[id] = v; else delete a[id]; const ks = Object.keys(a); if (ks.length > 200) delete a[ks[0]]; d.put('srccheck_added', a); };
     const pendings = () => { const l = d.get('srccheck_pending', []); return Array.isArray(l) ? l : []; };
     const samePend = (a, b) => (a.invite ? a.invite === b.invite : !!a.id && a.id === b.id);
-    // THE adapter to the search pool: does a title search really ask this chat? Today = the list every search walks
-    // (tgsearch.allDialogs, main list + archive), read again from Telegram. v10-pool: ask the new pool here, nowhere else
-    async function poolHas(chatId) {
-      const T = await d.tg();
-      if (T.S.pool && typeof T.S.pool.has === 'function') return !!(await T.S.pool.has(String(chatId)));
-      const g = (await T.S.allDialogs(T.c, true)).find((v) => v.entity && T.S.entityId(v.entity) === String(chatId));
-      if (!g || ['channel', 'group', 'bot'].indexOf(kindOf(g.entity)) < 0 || g.entity.deleted || g.entity.left) return false;
-      return !(g.entity.bot && T.S.bots && T.S.bots.isSystem(nameOf(g.entity)));
-    }
+    // THE adapter to the search pool (tgsearch.js): '' = a title search really asks this chat, else why not
+    const poolWhy = async (chatId) => (await d.tg()).S.poolWhy(String(chatId));
+    const poolHas = async (chatId) => (await poolWhy(chatId)) === '';
+    const meOf = async (T) => { const m = await T.c.getMe(); return String((m && m.id) || ''); };
+    // what Telegram said about writing / joining, kept for every step here and for the bot search
+    const limits = (T, c) => {
+      if (c.code === 'flood') d.put('srccheck_gate', {until: now() + c.seconds, why: 'flood'});
+      if (c.code === 'danger') d.put('srccheck_gate', {until: now() + 86400, why: 'danger'});
+      if (c.code === 'danger' && T && T.S.pace) T.S.pace.error({errorMessage: 'PEER_FLOOD'});
+    };
     async function stateOf(T, e) {
       const peer = await T.c.getInputEntity(e), r = await T.c.invoke(new T.Api.messages.GetPeerDialogs({peers: [new T.Api.InputDialogPeer({peer})]}));
       const g = (r.dialogs || [])[0], id = T.S.entityId(e), ch = (r.chats || []).find((c) => T.S.entityId(c) === id), n = (g && g.notifySettings) || {};
@@ -927,27 +986,37 @@
       const R = live.R, ref = R.ref || {}, J = {steps: [], state: ''};
       const S = (k, fn) => J.steps.push({k, st: '', fn});
       if (R.kind === 'tg') {
-        const ent = async (T) => { if (!live.ent) { need(ref.id, 'gone'); live.ent = await T.S.resolve(ref.id, ref.username); } return live.ent; };
+        const ent = async (T) => { if (!live.ent) { need(ref.id, 'gone'); const e = await T.S.resolve(ref.id, ref.username); need(e && T.S.entityId(e) === String(ref.id), 'gone'); live.ent = e; } return live.ent; };      // (a name may belong to another chat by now)
         S(R.sub === 'bot' ? 'start' : 'join', async (T) => {
           const g = gate();
-          if (g.until > now()) throw fail(g.why || 'flood', {seconds: g.until - now()});
+          if (g.until > now()) throw fail(g.why || 'flood', {seconds: g.until - now(), held: 1});
+          need(R.signs.indexOf('system') < 0, 'v_system');
+          const off = R.sub === 'bot' && T.S.pace ? T.S.pace.blocked() : '';
+          if (off) throw fail(off === 'PEER_FLOOD' ? 'danger' : 'flood', {seconds: num((/\d+/.exec(off) || [])[0]), held: 1});
+          const me = await meOf(T), had = (id) => { const a = added()[id]; return a && (!a.me || a.me === me) ? a : null; };
+          const own = async (e) => { const id = T.S.entityId(e); if (had(id)) return; const s = await stateOf(T, e); keep(id, {was: 1, me, folder: s.folder, mute: s.muteUntil, title: R.title, kind: R.sub, username: nameOf(e)}); };
           if (live.ent || ref.id) {
             const e = await ent(T), id = T.S.entityId(e), mine = (await T.S.allDialogs(T.c, true)).some((v) => v.entity && T.S.entityId(v.entity) === id && !v.entity.left);
-            if (mine) { const s = await stateOf(T, e); if (!added()[id]) keep(id, {was: 1, folder: s.folder, mute: s.muteUntil, title: R.title, kind: R.sub, username: ref.username || ''}); return; }
+            if (mine) {
+              await own(e);
+              // a bot that only wrote to the account was never started
+              if (!e.bot || [...(await T.c.getMessages(e, {limit: 5, reverse: true})), ...(await T.c.getMessages(e, {limit: 100}))].some((m) => m && m.out)) return;
+            }
           }
-          let e = live.ent;
+          let e = live.ent, was = false;
           const sent = now();
           try {
-            if (R.sub === 'bot') await T.c.sendMessage(e, {message: '/start' + (ref.start ? ' ' + ref.start : '')});
+            if (R.sub === 'bot') { await T.c.sendMessage(e, {message: '/start' + (ref.start ? ' ' + ref.start : '')}); if (T.S.pace) T.S.pace.sent(); }
             else { const r = await T.S.join(ref.invite ? {invite: ref.invite} : {name: e}, false); e = (r && r.chats && r.chats[0]) || e; }
           } catch (er) {
             const c = tgErr(er);
-            if (c.code === 'already' && ref.invite) { const r = await T.c.invoke(new T.Api.messages.CheckChatInvite({hash: ref.invite})); need(r.chat, 'gone'); e = r.chat; }
-            else if (c.code !== 'already') throw er;
+            if (c.code === 'already' && ref.invite) { const r = await T.c.invoke(new T.Api.messages.CheckChatInvite({hash: ref.invite})); need(r.chat, 'gone'); e = r.chat; was = true; }
+            else if (c.code === 'already') was = true; else throw er;
           }
           need(e, 'gone');
           live.ent = e; ref.id = T.S.entityId(e); ref.username = nameOf(e);
-          keep(ref.id, {was: 0, at: sent, title: R.title, kind: R.sub, username: ref.username});
+          if (was) await own(e);                                                          // joined elsewhere meanwhile: undo must not leave it
+          else if (!had(ref.id)) keep(ref.id, {was: 0, me, at: sent, title: R.title, kind: R.sub, username: ref.username});
           d.put('srccheck_gate', {until: now() + LIM.joinGapS, why: 'gap'});
         });
         S('mute', async (T) => { await mute(T, await ent(T), FOREVER); });
@@ -957,7 +1026,11 @@
           for (let i = 0; i < RETRY_OK; i++) { s = await stateOf(T, await ent(T)); if (s.member && s.muted && s.folder === 1) return; await d.sleep(1500); }
           need(s.member, 'v_member'); need(s.muted, 'v_mute'); need(s.folder === 1, 'v_folder');
         });
-        S('pool', async () => { need(await poolHas(ref.id), R.signs.indexOf('system') >= 0 ? 'v_system' : 'v_pool'); });
+        S('pool', async () => {
+          let w = '';
+          for (let i = 0; i < RETRY_OK; i++) { w = await poolWhy(ref.id); if (!w) return; if (['none', 'archive', 'unused', 'unsure'].indexOf(w) < 0) break; await d.sleep(3000); }   // (a new bot needs a moment to answer)
+          throw fail({system: 'v_system', off: 'v_off', bots: 'v_bots', guard: 'v_guard', unsure: 'v_unsure', unused: 'v_unsure'}[w] || 'v_pool');
+        });
       } else {
         const A = live.add || {};
         S('save', async () => { const s = await d.save(A, R); R.saved = s; });
@@ -965,6 +1038,7 @@
       }
       J.run = async (onStep) => {
         const step = onStep || (() => {});
+        if (J.state === 'run') return J;                                                  // a second press on the same button
         if (one.busy) { J.state = 'busy'; step(J); return J; }
         one.busy = true; J.state = 'run';
         try {
@@ -978,10 +1052,10 @@
               const c = tgErr(e);
               Object.assign(s, {st: c.code === 'pending' ? 'pending' : 'fail', code: c.code, seconds: c.seconds || 0, raw: c.raw});
               if (s.k === 'save' || s.k === 'read') s.raw = P.mask(d.MS, c.raw).slice(0, 120);
-              if (c.code === 'flood' && !e.held) d.put('srccheck_gate', {until: now() + c.seconds, why: 'flood'});
-              if (c.code === 'danger' && !e.held) d.put('srccheck_gate', {until: now() + 86400, why: 'danger'});
+              if (!e.held) limits(T, c);
               if (c.code === 'pending') {
-                const p = {invite: ref.invite || '', id: ref.id || '', username: ref.username || '', title: R.title, kind: R.sub, at: now()};
+                d.put('srccheck_gate', {until: now() + LIM.joinGapS, why: 'gap'});
+                const p = {me: await meOf(T).catch(() => ''), invite: ref.invite || '', id: ref.id || '', username: ref.username || '', title: R.title, kind: R.sub, at: now()};
                 d.put('srccheck_pending', pendings().filter((v) => !samePend(v, p)).concat(p).slice(-20));
               }
               J.state = s.st; step(J);
@@ -997,24 +1071,32 @@
       return J;
     }
     // join requests that were sent: when the admin approved, the rest (mute, archive, checks) runs by itself
+    // (asked 2 minutes after the request, then ever more rarely, up to every 30 minutes; two at a time)
     async function tick() {
-      const done = [];
+      const done = [], set = (p, v) => d.put('srccheck_pending', pendings().map((x) => (samePend(x, p) ? Object.assign({}, x, v) : x)));
+      let n = 0, me = '';
       for (const p of pendings()) {
         if (now() - p.at > 30 * 86400) { d.put('srccheck_pending', pendings().filter((v) => !samePend(v, p))); continue; }
-        if (one.busy || gate().until > now()) break;
+        if (p.last && now() - p.last < Math.min(1800, Math.max(LIM.pollMs / 1000 - 5, (now() - p.at) / 4))) continue;
+        if (one.busy || gate().until > now() || n >= 2) break;
+        let T = null;
         try {
-          const T = await d.tg();
+          T = await d.tg(); me = me || await meOf(T);
+          if (p.me && p.me !== me) continue;                                                // sent from another account: nothing is touched in this one
+          n++;
+          set(p, {last: now()});
           let e = null;
           if (p.invite) { const r = await T.c.invoke(new T.Api.messages.CheckChatInvite({hash: p.invite})); e = r.className === 'ChatInviteAlready' ? r.chat : null; }
-          else { const v = await T.c.getEntity(p.username); e = v && !v.left ? v : null; }
+          else { const v = await T.c.getEntity(p.username); e = v && !v.left && (!p.id || T.S.entityId(v) === p.id) ? v : null; }
           if (!e || e.left) continue;
           const id = T.S.entityId(e);
-          keep(id, {was: 0, at: now(), title: p.title, kind: p.kind, username: nameOf(e)});
+          if (!added()[id]) keep(id, {was: 0, me, at: now(), title: p.title, kind: p.kind, username: nameOf(e)});
           const J = adder({ent: e, R: {kind: 'tg', sub: p.kind, title: p.title, signs: [], ref: {id, username: nameOf(e)}}});
           J.steps[0].st = 'ok';
           await J.run();
-          if (J.state === 'ok') { d.put('srccheck_pending', pendings().filter((v) => !samePend(v, p))); done.push(p); }
-        } catch (er) { const c = tgErr(er); if (c.code === 'flood') d.put('srccheck_gate', {until: now() + c.seconds, why: 'flood'}); if (c.code === 'danger') d.put('srccheck_gate', {until: now() + 86400, why: 'danger'}); if (c.code === 'flood' || c.code === 'danger' || c.code === 'login') break; }   // (an expired invite does not hold up the others)
+          // muted, archived and confirmed = finished, whatever the search settings say (it is never archived twice by itself)
+          if (J.steps[3].st === 'ok') { d.put('srccheck_pending', pendings().filter((v) => !samePend(v, p))); done.push(Object.assign({}, p, {id, steps: J.steps, state: J.state})); }
+        } catch (er) { const c = tgErr(er); limits(T, c); if (c.code === 'flood' || c.code === 'danger' || c.code === 'login') break; }   // (an expired invite does not hold up the others)
       }
       return done;
     }
@@ -1022,15 +1104,23 @@
     async function undo(live) {
       const R = live.R, ref = R.ref || {};
       if (R.kind !== 'tg') return d.unsave(live.add || {}, R);
-      const T = await d.tg(), was = added()[ref.id], A = T.Api;
-      need(was, 'gone');
+      need(!one.busy, 'busy');
+      one.busy = true;
+      try { return await undoTg(live, R, ref); } finally { one.busy = false; }
+    }
+    async function undoTg(live, R, ref) {
+      const T = await d.tg(), was = added()[ref.id], A = T.Api, g = gate();
+      if (g.until > now() && g.why !== 'gap') throw fail(g.why, {seconds: g.until - now()});
+      need(was && (!was.me || was.me === await meOf(T)), 'gone');
       const e = live.ent || await T.S.resolve(ref.id, ref.username);
+      need(e && T.S.entityId(e) === String(ref.id), 'gone');
       if (was.was) { await folder(T, e, was.folder || 0); await mute(T, e, was.mute || 0); }
       else if (e.bot) await T.c.invoke(new A.messages.DeleteHistory({peer: e, maxId: 0, revoke: false}));
       else if (e.className === 'Chat') await T.c.invoke(new A.messages.DeleteChatUser({chatId: e.id, userId: new A.InputUserSelf()}));
       else await T.c.invoke(new A.channels.LeaveChannel({channel: e}));
       keep(ref.id, null);
       R.already = !!was.was;
+      if (!was.was && T.S.forget) T.S.forget(ref.id);
       await T.S.allDialogs(T.c, true).catch(() => {});
       return true;
     }
@@ -1044,7 +1134,8 @@
   const TN = root.TN, P = root.TNSrcCheck;
   if (!TN || !TN.i18n || typeof document === 'undefined') return;
   TN.i18n.add({
-    he: {srck_title: 'בודק מקורות', srck_intro: 'הדביקו או כתבו מקור שיש לכם, או בחרו קובץ. הבדיקה רק קוראת: לא מצטרפת, לא מפעילה בוט ולא מורידה. הוספה רק אחרי הדוח, בלחיצה שלכם.',
+    he: {srck_lic_open: 'המעלים מצהיר על רישיון פתוח. ההצהרה לא אומתה', srck_u_dmid: 'Dailymotion לא מנגן כאן בלי Player ID עסקי, לכן אין מספר זמינים.', srck_u_iakind: 'archive.org לא מבדיל בין סרט לסרטון. רק פריט באורך של סרט נספר כסרט.', srck_e_v_off: 'החיפוש בצ\'אט הזה כבוי אצלכם', srck_e_v_bots: 'חיפוש בבוטים כבוי בהגדרות', srck_e_v_guard: 'האפליקציה לא פונה לבד לבוט מסוג זה (תשלום, כניסה, שירות או מאומת)', srck_e_v_unsure: 'עוד לא נראה שזה בוט של סרטים, ולכן החיפוש לא פונה אליו', srck_few: '%s מתוך %s שנבדקו עובדים. מעט מדי להערכה', srck_sumpart: '%s: %s פריטים. זמינים: %s, בלי סוגים שלא נבדקו מספיק.', srck_addon: 'בדיקה כמו ב"מקורות שלי": %s',
+      srck_title: 'בודק מקורות', srck_intro: 'הדביקו או כתבו מקור שיש לכם, או בחרו קובץ. הבדיקה רק קוראת: לא מצטרפת, לא מפעילה בוט ולא מורידה. הוספה רק אחרי הדוח, בלחיצה שלכם.',
       srck_ph: 'שם, ‎@שם, קישור, כתובת רשימה, magnet', srck_go: 'בדיקה', srck_paste: 'הדבקה', srck_file: 'בחירת קובץ', srck_cancel: 'עצירה', srck_again: 'בדיקה חוזרת', srck_last: 'בדיקות אחרונות', srck_clear: 'ניקוי הרשימה',
       srck_choose: 'נמצאו %s התאמות. בחרו מה לבדוק', srck_mine: 'כבר אצלכם', srck_verified: 'מאומת', srck_scam: 'סומן כהונאה',
       srck_s_detect: 'מזהה את המקור', srck_s_about: 'קורא פרטים ופוסטים', srck_s_count: 'סופר קבצים', srck_s_fetch: 'קורא את המקור', srck_s_read: 'קורא את הרשימה', srck_s_test: 'בודק מדגם אקראי', srck_s_wait: 'טלגרם ביקש להמתין %s שניות. ממשיך לבד',
@@ -1062,9 +1153,9 @@
       srck_g_scam: 'טלגרם סימן כהונאה', srck_g_fake: 'טלגרם סימן כמתחזה', srck_g_restricted: 'מוגבל בטלגרם', srck_g_scamtext: 'יש טקסטים שמתאימים להונאה', srck_g_adult: 'יש סימנים לתוכן למבוגרים', srck_g_danger: 'יש קבצי תוכנה. לא לפתוח', srck_g_system: 'בוט שירות, לא מקור תוכן', srck_g_none: 'לא נמצאו סימני הונאה',
       srck_n_pay: 'מוזכר תשלום', srck_n_join: 'דורש להצטרף לערוצים נוספים', srck_n_phone: 'מבקש מספר טלפון', srck_n_approval: 'דורש אישור מנהל', srck_n_config: 'דורש הגדרה באתר התוסף', srck_n_none: 'לא נמצאו דרישות',
       srck_u_invite: 'התוכן של קבוצה פרטית לא נראה לפני הצטרפות.', srck_u_bot: 'הבוט לא הופעל, ולכן התוכן שלו לא ידוע.', srck_u_botchat: 'נספר רק מה שכבר נמצא בצ\'אט שלכם עם הבוט.', srck_u_cors: 'חלק מהשרתים לא מרשים לדפדפן לבדוק.', srck_u_httponly: 'קישורי http לא נפתחים באתר מאובטח ולא נבדקו.', srck_u_local: 'כתובות ברשת הביתית לא נבדקו.',
-      srck_u_busy: 'כל חיבורי המנוי תפוסים כרגע, לכן הזרמים לא נבדקו.', srck_u_xtseries: 'פרקי הסדרות לא נספרו ולא ייכללו בחיפוש. סרטים וערוצים כן.', srck_u_xtpart: 'השרת לא החזיר חלק מהרשימות.', srck_u_catalog: 'נספרו רק הדפים הראשונים של הקטלוגים.', srck_u_streamonly: 'לתוסף אין רשימה. הוא נשאל על כותרים מוכרים בלבד.', srck_u_nostreams: 'התוסף נותן מידע בלבד, בלי קישורים.', srck_u_torrents: 'קישורי טורנט ו-debrid לא נוגנו.',
+      srck_u_busy: 'כל חיבורי המנוי תפוסים כרגע, לכן הזרמים לא נבדקו.', srck_u_xtseries: 'פרקי הסדרות לא נספרו, רק הסדרות.', srck_u_xtpart: 'השרת לא החזיר חלק מהרשימות.', srck_u_catalog: 'נספרו רק הדפים הראשונים של הקטלוגים.', srck_u_streamonly: 'לתוסף אין רשימה. הוא נשאל על כותרים מוכרים בלבד.', srck_u_nostreams: 'התוסף נותן מידע בלבד, בלי קישורים.', srck_u_torrents: 'קישורי טורנט ו-debrid לא נוגנו.',
       srck_u_dmfield: 'זמינות לפי התשובה של Dailymotion לכל סרטון. הניגון לא נבדק.', srck_u_torrentlist: 'רק רשימת הקבצים. שום דבר לא הורד.', srck_u_magnet: 'רשימת הקבצים של magnet נמצאת רק אצל המשתפים. מנוע הטורנטים כבוי או לא ענה.', srck_u_epgfile: 'לוח מקובץ פועל עד סגירת האפליקציה. להוספה קבועה צריך כתובת.', srck_u_ziplocked: 'ב-zip יש קבצים עם סיסמה. לא נקראו.', srck_u_zipother: 'קבצים אחרים ב-zip לא נקראו.', srck_u_cut: 'מקובץ נשמרים עד 3,000 פריטים.', srck_u_play: 'נבדקה תחילת הקבצים, לא הניגון המלא.', srck_u_rights: 'זכויות היוצרים של כל פריט.',
-      srck_p_works: 'עובד', srck_p_amount: 'כמות', srck_p_quality: 'איכות', srck_p_fresh: 'עדכניות', srck_p_clean: 'ניקיון', srck_p_trust: 'אמינות', srck_noscore: 'אין ציון: חסר מידע', srck_lowconf: 'ודאות נמוכה', srck_okconf: 'ודאות טובה',
+      srck_p_works: 'עובד', srck_p_speed: 'מהירות', srck_p_unique: 'לא קיים במקורות אחרים', srck_p_cover: 'כיסוי כותרים', srck_p_ready: 'קישורים מוכנים', srck_p_right: 'הכותר הנכון', srck_p_amount: 'כמות', srck_p_quality: 'איכות', srck_p_fresh: 'עדכניות', srck_p_clean: 'ניקיון', srck_p_trust: 'אמינות', srck_noscore: 'אין ציון: חסר מידע', srck_lowconf: 'ודאות נמוכה', srck_okconf: 'ודאות טובה',
       srck_v_add: 'מומלץ להוסיף', srck_v_warn: 'אפשר להוסיף, עם אזהרה', srck_v_no: 'לא מומלץ להוסיף',
       srck_w_good: 'הקישורים שנבדקו עובדים ולא נמצאה בעיה.', srck_w_abuse: 'נמצאו סימנים לתוכן פוגעני או למין בקטינים. הבדיקה נעצרה ואין הוספה.', srck_w_scam: 'טלגרם סימן את המקור כהונאה או כמתחזה.', srck_w_system: 'זה בוט שירות. הוא לא נכלל בחיפוש.', srck_w_restricted: 'המקור מוגבל בטלגרם.', srck_w_dead: 'שום קישור שנבדק לא עובד.', srck_w_nothing: 'לא נמצא תוכן שאפשר להשתמש בו.', srck_w_low: 'הציון נמוך.',
       srck_w_reup: 'נראה כתוכן שהועלה בלי רישיון.', srck_w_scamtext: 'יש טקסטים שמתאימים להונאה. לא לשלם ולא למסור פרטים.', srck_w_danger: 'יש במקור קבצי תוכנה. לא לפתוח אותם.', srck_w_adult: 'ייתכן תוכן למבוגרים.', srck_w_needs: 'למקור יש דרישות. קראו אותן לפני ההוספה.', srck_w_conf: 'לא היה מספיק מידע לבדיקה ודאית.', srck_w_mid: 'הציון בינוני.',
@@ -1074,7 +1165,8 @@
       srck_e_type: 'לא זוהה מקור שאפשר לבדוק.', srck_e_addlist: 'קישור לתיקיית צ\'אטים. פתחו אותו בטלגרם והדביקו כאן ערוץ אחד.', srck_e_iauser: 'דף משתמש של archive.org לא ניתן לקריאה. הדביקו אוסף או פריט.', srck_e_server: 'שרת מדיה עם חשבון מוסיפים ב"מקורות שלי".', srck_e_person: 'זה אדם, לא ערוץ, קבוצה או בוט.', srck_e_nomatch: 'לא נמצאו התאמות.', srck_e_gone: 'לא נמצא, נמחק, או שהקישור פג.', srck_e_login: 'צריך להתחבר לטלגרם קודם.', srck_e_flood: 'טלגרם ביקש להמתין %s שניות.', srck_e_gap: 'הצטרפות אחת בכל פעם. נסו שוב בעוד %s שניות.', srck_e_danger: 'טלגרם הגביל את החשבון. ההוספות נעצרו ליממה. בדקו ב-SpamBot@.', srck_e_toomany: 'החשבון הגיע למספר הערוצים המרבי.',
       srck_e_cancel: 'הבדיקה נעצרה.', srck_e_mixed: 'כתובת http לא ניתנת לקריאה באתר מאובטח. נסו https, או בחרו את הרשימה כקובץ.', srck_e_blocked: 'השרת לא מרשה לדפדפן לקרוא או שאינו זמין. אפשר לשמור את הרשימה ולבחור אותה כקובץ.', srck_e_http: 'השרת החזיר שגיאה %s.', srck_e_timeout: 'השרת לא ענה בזמן.', srck_e_net: 'אין תשובה מהרשת.', srck_e_big: 'הקובץ גדול מדי (עד 40MB).', srck_e_bomb: 'הקובץ הדחוס מתנפח באופן חשוד. נעצר.', srck_e_badzip: 'קובץ zip לא תקין.', srck_e_zipempty: 'אין ב-zip רשימות שאפשר לקרוא.', srck_e_ziplocked: 'ה-zip מוגן בסיסמה.', srck_e_badtorrent: 'קובץ torrent לא תקין.', srck_e_badjson: 'השרת החזיר תשובה לא תקינה.', srck_e_manifestfile: 'לתוסף Stremio צריך כתובת, לא קובץ.', srck_e_xtauth: 'המנוי לא פעיל או שהפרטים שגויים.', srck_e_ytkey: 'קריאת YouTube דורשת מפתח או שרת עזר במסך "שירותים".', srck_e_rpc: 'טלגרם החזיר שגיאה: %s', srck_e_stop: 'התוכן נחסם.', srck_e_busy: 'הוספה אחרת עדיין רצה.',
       srck_e_v_member: 'טלגרם עדיין לא מציג חברות', srck_e_v_mute: 'טלגרם מציג שהצ\'אט לא מושתק', srck_e_v_folder: 'טלגרם מציג שהצ\'אט לא בארכיון', srck_e_v_pool: 'לא נמצא במאגר החיפוש', srck_e_v_system: 'בוט שירות לא נכלל בחיפוש', srck_e_v_read: 'נשמר, אבל הקריאה דרך האפליקציה נכשלה', srck_e_full: 'רשימת המקורות מלאה', srck_l_he: 'עברית', srck_l_en: 'אנגלית', srck_l_ru: 'רוסית'},
-    en: {srck_title: 'Source checker', srck_intro: 'Paste or type a source you have, or pick a file. The check only reads: it never joins, starts a bot or downloads. Adding happens after the report, when you press.',
+    en: {srck_lic_open: 'The uploader declares an open licence. The claim was not verified', srck_u_dmid: 'Dailymotion does not play here without a business Player ID, so there is no available number.', srck_u_iakind: 'archive.org does not tell films from clips. Only an item as long as a film counts as a film.', srck_e_v_off: 'Searching this chat is switched off', srck_e_v_bots: 'Searching bots is switched off in the settings', srck_e_v_guard: 'The app never writes by itself to this kind of bot (payment, sign-in, service or verified)', srck_e_v_unsure: 'Not yet seen to be a film bot, so the search does not write to it', srck_few: '%s of %s tested work. Too few for an estimate', srck_sumpart: '%s: %s items. Available: %s, without types that had too few tests.', srck_addon: 'Checked as in "My sources": %s',
+      srck_title: 'Source checker', srck_intro: 'Paste or type a source you have, or pick a file. The check only reads: it never joins, starts a bot or downloads. Adding happens after the report, when you press.',
       srck_ph: 'Name, @name, link, list address, magnet', srck_go: 'Check', srck_paste: 'Paste', srck_file: 'Pick a file', srck_cancel: 'Stop', srck_again: 'Check again', srck_last: 'Recent checks', srck_clear: 'Clear the list',
       srck_choose: '%s matches. Choose what to check', srck_mine: 'already yours', srck_verified: 'verified', srck_scam: 'marked as scam',
       srck_s_detect: 'Recognising the source', srck_s_about: 'Reading details and posts', srck_s_count: 'Counting files', srck_s_fetch: 'Reading the source', srck_s_read: 'Reading the list', srck_s_test: 'Testing a random sample', srck_s_wait: 'Telegram asked to wait %s seconds. It goes on by itself',
@@ -1092,9 +1184,9 @@
       srck_g_scam: 'Telegram marked it as a scam', srck_g_fake: 'Telegram marked it as fake', srck_g_restricted: 'Restricted by Telegram', srck_g_scamtext: 'Some texts match known scams', srck_g_adult: 'Signs of adult content', srck_g_danger: 'Contains program files. Do not open them', srck_g_system: 'A service bot, not a content source', srck_g_none: 'No scam signs found',
       srck_n_pay: 'Payment is mentioned', srck_n_join: 'Requires joining other channels', srck_n_phone: 'Asks for a phone number', srck_n_approval: 'Needs an admin\'s approval', srck_n_config: 'Needs to be set up on the add-on\'s site', srck_n_none: 'No requirements found',
       srck_u_invite: 'The content of a private group is not visible before joining.', srck_u_bot: 'The bot was not started, so its content is unknown.', srck_u_botchat: 'Only what is already in your chat with the bot was counted.', srck_u_cors: 'Some servers do not let a browser test them.', srck_u_httponly: 'http links do not open on a secure site and were not tested.', srck_u_local: 'Home network addresses were not tested.',
-      srck_u_busy: 'All connections of the subscription are in use, so streams were not tested.', srck_u_xtseries: 'Series episodes were not counted and will not be in search. Films and channels will.', srck_u_xtpart: 'The server did not return some of the lists.', srck_u_catalog: 'Only the first pages of the catalogs were counted.', srck_u_streamonly: 'The add-on has no list. It was asked about known titles only.', srck_u_nostreams: 'The add-on gives information only, no links.', srck_u_torrents: 'Torrent and debrid links were not played.',
+      srck_u_busy: 'All connections of the subscription are in use, so streams were not tested.', srck_u_xtseries: 'Series were counted, not their episodes.', srck_u_xtpart: 'The server did not return some of the lists.', srck_u_catalog: 'Only the first pages of the catalogs were counted.', srck_u_streamonly: 'The add-on has no list. It was asked about known titles only.', srck_u_nostreams: 'The add-on gives information only, no links.', srck_u_torrents: 'Torrent and debrid links were not played.',
       srck_u_dmfield: 'Availability is Dailymotion\'s own answer for every video. Playing was not tested.', srck_u_torrentlist: 'Only the file list. Nothing was downloaded.', srck_u_magnet: 'A magnet\'s file list is held only by those who share it. The torrent engine is off or did not answer.', srck_u_epgfile: 'A guide from a file works until the app closes. Adding for good needs an address.', srck_u_ziplocked: 'The zip has files with a password. They were not read.', srck_u_zipother: 'Other files in the zip were not read.', srck_u_cut: 'Up to 3,000 items are kept from a file.', srck_u_play: 'The start of the files was tested, not full playback.', srck_u_rights: 'The copyright of each item.',
-      srck_p_works: 'Works', srck_p_amount: 'Amount', srck_p_quality: 'Quality', srck_p_fresh: 'Freshness', srck_p_clean: 'Cleanliness', srck_p_trust: 'Trust', srck_noscore: 'No score: not enough is known', srck_lowconf: 'Low confidence', srck_okconf: 'Good confidence',
+      srck_p_works: 'Works', srck_p_speed: 'Speed', srck_p_unique: 'Not in other sources', srck_p_cover: 'Titles covered', srck_p_ready: 'Links ready', srck_p_right: 'Right title', srck_p_amount: 'Amount', srck_p_quality: 'Quality', srck_p_fresh: 'Freshness', srck_p_clean: 'Cleanliness', srck_p_trust: 'Trust', srck_noscore: 'No score: not enough is known', srck_lowconf: 'Low confidence', srck_okconf: 'Good confidence',
       srck_v_add: 'Recommended to add', srck_v_warn: 'Can be added, with a warning', srck_v_no: 'Not recommended to add',
       srck_w_good: 'The tested links work and no problem was found.', srck_w_abuse: 'Signs of abusive content or of sexualised minors. The check stopped and it cannot be added.', srck_w_scam: 'Telegram marked this source as a scam or a fake.', srck_w_system: 'This is a service bot. It is not part of the search.', srck_w_restricted: 'The source is restricted by Telegram.', srck_w_dead: 'None of the tested links works.', srck_w_nothing: 'No usable content was found.', srck_w_low: 'The score is low.',
       srck_w_reup: 'It looks like content uploaded without a licence.', srck_w_scamtext: 'Some texts match known scams. Do not pay or share details.', srck_w_danger: 'The source has program files. Do not open them.', srck_w_adult: 'It may contain adult content.', srck_w_needs: 'The source has requirements. Read them before adding.', srck_w_conf: 'There was not enough information for a sure answer.', srck_w_mid: 'The score is average.',
@@ -1104,7 +1196,8 @@
       srck_e_type: 'No source that can be checked was recognised.', srck_e_addlist: 'This is a link to a chat folder. Open it in Telegram and paste one channel here.', srck_e_iauser: 'An archive.org user page cannot be read. Paste a collection or an item.', srck_e_server: 'A media server with an account is added in "My sources".', srck_e_person: 'This is a person, not a channel, group or bot.', srck_e_nomatch: 'No matches.', srck_e_gone: 'Not found, deleted, or the link expired.', srck_e_login: 'Sign in to Telegram first.', srck_e_flood: 'Telegram asked to wait %s seconds.', srck_e_gap: 'One join at a time. Try again in %s seconds.', srck_e_danger: 'Telegram limited the account. Adding stopped for a day. Check @SpamBot.', srck_e_toomany: 'The account reached its channel limit.',
       srck_e_cancel: 'The check was stopped.', srck_e_mixed: 'An http address cannot be read on a secure site. Try https, or pick the list as a file.', srck_e_blocked: 'The server does not let a browser read it, or it is down. You can save the list and pick it as a file.', srck_e_http: 'The server answered with error %s.', srck_e_timeout: 'The server did not answer in time.', srck_e_net: 'No answer from the network.', srck_e_big: 'The file is too large (up to 40 MB).', srck_e_bomb: 'The compressed file grows suspiciously. Stopped.', srck_e_badzip: 'The zip file is not valid.', srck_e_zipempty: 'The zip has no lists that can be read.', srck_e_ziplocked: 'The zip has a password.', srck_e_badtorrent: 'The torrent file is not valid.', srck_e_badjson: 'The server gave an answer that is not valid.', srck_e_manifestfile: 'A Stremio add-on needs an address, not a file.', srck_e_xtauth: 'The subscription is not active or the details are wrong.', srck_e_ytkey: 'Reading YouTube needs a key or a helper, set under "Services".', srck_e_rpc: 'Telegram answered with an error: %s', srck_e_stop: 'The content is blocked.', srck_e_busy: 'Another add is still running.',
       srck_e_v_member: 'Telegram does not show membership yet', srck_e_v_mute: 'Telegram shows the chat is not muted', srck_e_v_folder: 'Telegram shows the chat is not archived', srck_e_v_pool: 'Not found in the search pool', srck_e_v_system: 'A service bot is not part of the search', srck_e_v_read: 'Saved, but the read through the app failed', srck_e_full: 'The source list is full', srck_l_he: 'Hebrew', srck_l_en: 'English', srck_l_ru: 'Russian'},
-    ru: {srck_title: 'Проверка источника', srck_intro: 'Вставьте или введите свой источник либо выберите файл. Проверка только читает: не вступает, не запускает бота и не скачивает. Добавление только после отчёта, по вашему нажатию.',
+    ru: {srck_lic_open: 'Загрузивший заявляет открытую лицензию. Это не проверено', srck_u_dmid: 'Dailymotion не воспроизводится здесь без бизнес-Player ID, поэтому числа доступных нет.', srck_u_iakind: 'archive.org не отличает фильмы от роликов. Фильмом считается только видео длиной с фильм.', srck_e_v_off: 'Поиск в этом чате выключен', srck_e_v_bots: 'Поиск в ботах выключен в настройках', srck_e_v_guard: 'Приложение само не пишет таким ботам (оплата, вход, сервис или подтверждённый)', srck_e_v_unsure: 'Пока не видно, что это бот с фильмами, поэтому поиск ему не пишет', srck_few: 'работают %s из %s проверенных. Мало для оценки', srck_sumpart: '%s: элементов %s. Доступно: %s, без типов, где мало проверок.', srck_addon: 'Проверено как в «Моих источниках»: %s',
+      srck_title: 'Проверка источника', srck_intro: 'Вставьте или введите свой источник либо выберите файл. Проверка только читает: не вступает, не запускает бота и не скачивает. Добавление только после отчёта, по вашему нажатию.',
       srck_ph: 'Имя, @имя, ссылка, адрес списка, magnet', srck_go: 'Проверить', srck_paste: 'Вставить', srck_file: 'Выбрать файл', srck_cancel: 'Остановить', srck_again: 'Проверить снова', srck_last: 'Последние проверки', srck_clear: 'Очистить список',
       srck_choose: 'Совпадений: %s. Выберите, что проверить', srck_mine: 'уже у вас', srck_verified: 'подтверждён', srck_scam: 'отмечен как мошенник',
       srck_s_detect: 'Определяю источник', srck_s_about: 'Читаю описание и посты', srck_s_count: 'Считаю файлы', srck_s_fetch: 'Читаю источник', srck_s_read: 'Читаю список', srck_s_test: 'Проверяю случайную выборку', srck_s_wait: 'Telegram просит подождать %s с. Продолжится само',
@@ -1122,9 +1215,9 @@
       srck_g_scam: 'Telegram отметил как мошенника', srck_g_fake: 'Telegram отметил как подделку', srck_g_restricted: 'Ограничен в Telegram', srck_g_scamtext: 'Есть тексты, похожие на мошенничество', srck_g_adult: 'Признаки контента для взрослых', srck_g_danger: 'Есть программы. Не открывайте их', srck_g_system: 'Служебный бот, не источник', srck_g_none: 'Признаков мошенничества не найдено',
       srck_n_pay: 'Упоминается оплата', srck_n_join: 'Требует вступить в другие каналы', srck_n_phone: 'Просит номер телефона', srck_n_approval: 'Нужно одобрение администратора', srck_n_config: 'Нужна настройка на сайте дополнения', srck_n_none: 'Требований не найдено',
       srck_u_invite: 'Содержимое закрытой группы не видно до вступления.', srck_u_bot: 'Бот не запускался, поэтому его содержимое неизвестно.', srck_u_botchat: 'Посчитано только то, что уже есть в вашем чате с ботом.', srck_u_cors: 'Некоторые серверы не дают браузеру проверить.', srck_u_httponly: 'Ссылки http не открываются на защищённом сайте и не проверены.', srck_u_local: 'Адреса домашней сети не проверялись.',
-      srck_u_busy: 'Все подключения подписки заняты, потоки не проверены.', srck_u_xtseries: 'Серии не посчитаны и не попадут в поиск. Фильмы и каналы попадут.', srck_u_xtpart: 'Сервер не отдал часть списков.', srck_u_catalog: 'Посчитаны только первые страницы каталогов.', srck_u_streamonly: 'У дополнения нет списка. Его спросили только об известных названиях.', srck_u_nostreams: 'Дополнение даёт только сведения, без ссылок.', srck_u_torrents: 'Торренты и debrid не воспроизводились.',
+      srck_u_busy: 'Все подключения подписки заняты, потоки не проверены.', srck_u_xtseries: 'Посчитаны сериалы, а не серии.', srck_u_xtpart: 'Сервер не отдал часть списков.', srck_u_catalog: 'Посчитаны только первые страницы каталогов.', srck_u_streamonly: 'У дополнения нет списка. Его спросили только об известных названиях.', srck_u_nostreams: 'Дополнение даёт только сведения, без ссылок.', srck_u_torrents: 'Торренты и debrid не воспроизводились.',
       srck_u_dmfield: 'Доступность по ответу Dailymotion для каждого видео. Воспроизведение не проверено.', srck_u_torrentlist: 'Только список файлов. Ничего не скачано.', srck_u_magnet: 'Список файлов magnet есть только у раздающих. Торрент-движок выключен или не ответил.', srck_u_epgfile: 'Программа из файла работает до закрытия приложения. Для постоянной нужен адрес.', srck_u_ziplocked: 'В zip есть файлы с паролем. Они не прочитаны.', srck_u_zipother: 'Другие файлы в zip не прочитаны.', srck_u_cut: 'Из файла сохраняется до 3000 элементов.', srck_u_play: 'Проверено начало файлов, не полное воспроизведение.', srck_u_rights: 'Авторские права на каждый элемент.',
-      srck_p_works: 'Работает', srck_p_amount: 'Количество', srck_p_quality: 'Качество', srck_p_fresh: 'Свежесть', srck_p_clean: 'Чистота', srck_p_trust: 'Доверие', srck_noscore: 'Без оценки: мало данных', srck_lowconf: 'Низкая уверенность', srck_okconf: 'Хорошая уверенность',
+      srck_p_works: 'Работает', srck_p_speed: 'Скорость', srck_p_unique: 'Нет в других источниках', srck_p_cover: 'Охват названий', srck_p_ready: 'Готовые ссылки', srck_p_right: 'То самое название', srck_p_amount: 'Количество', srck_p_quality: 'Качество', srck_p_fresh: 'Свежесть', srck_p_clean: 'Чистота', srck_p_trust: 'Доверие', srck_noscore: 'Без оценки: мало данных', srck_lowconf: 'Низкая уверенность', srck_okconf: 'Хорошая уверенность',
       srck_v_add: 'Рекомендуется добавить', srck_v_warn: 'Можно добавить, с предупреждением', srck_v_no: 'Не рекомендуется добавлять',
       srck_w_good: 'Проверенные ссылки работают, проблем не найдено.', srck_w_abuse: 'Признаки насилия или сексуализации детей. Проверка остановлена, добавить нельзя.', srck_w_scam: 'Telegram отметил источник как мошенника или подделку.', srck_w_system: 'Это служебный бот. Он не входит в поиск.', srck_w_restricted: 'Источник ограничен в Telegram.', srck_w_dead: 'Ни одна проверенная ссылка не работает.', srck_w_nothing: 'Пригодного содержимого не найдено.', srck_w_low: 'Низкая оценка.',
       srck_w_reup: 'Похоже на контент, выложенный без лицензии.', srck_w_scamtext: 'Есть тексты, похожие на мошенничество. Не платите и не давайте данных.', srck_w_danger: 'В источнике есть программы. Не открывайте их.', srck_w_adult: 'Возможен контент для взрослых.', srck_w_needs: 'У источника есть требования. Прочитайте их.', srck_w_conf: 'Мало данных для уверенного ответа.', srck_w_mid: 'Средняя оценка.',
@@ -1146,14 +1239,22 @@
   const REPORTS = 'srccheck_reports';
   let engP = null, E = null;
   const engine = () => engP || (engP = (async () => {
+    await TN.loadScript('srcstat.js'); await TN.loadScript('srcscan.js');
     await Promise.all(['matcher', 'mysources', 'yt', 'iptv'].map((m) => TN.load(m)));
     const MS = root.TNMySrc, [Y, IL] = await Promise.all([TN.provider('yt'), TN.provider('iptv_lib')]);
     const mine = () => TN.provider('mysrc');
-    const same = (M, A) => M.list().find((e) => e.type === A.det.type && M.normUrl(e.url) === M.normUrl(M.stripSecrets(A.det.url)));
-    const keyed = (A) => A.det && A.det.type === 'm3u' && !A.det.rows && MS.stripSecrets(A.det.url) !== A.det.url;
+    // the same source = the same address AND the same account / key; a file = the same rows
+    const toks = () => { const v = TN.get('mysrc_tokens', {}); return v && typeof v === 'object' ? v : {}; }, links = (l) => JSON.stringify((l || []).map((x) => x.url));
+    const same = (M, A) => M.list().find((e) => {
+      if (e.type !== A.det.type) return false;
+      if (A.det.rows) return links(e.rows) === links(A.det.rows);
+      if (M.normUrl(e.url) !== M.normUrl(M.stripSecrets(A.det.url))) return false;
+      const a = M.tokenOf(A.det), b = toks()[e.id];
+      return a ? !!b && (a.user ? a.user === b.user : a.url === b.url) : true;
+    });
     const own = () => (Array.isArray(TN.get('iptv_own', [])) ? TN.get('iptv_own', []) : []);
     E = P.make({
-      MS, M: () => root.TNMatcher, fetch: root.fetch.bind(root), https: location.protocol === 'https:', sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Math.floor(Date.now() / 1000), rnd: Math.random,
+      MS, M: () => root.TNMatcher, fetch: root.fetch.bind(root), https: location.protocol === 'https:', sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Math.floor(Date.now() / 1000), ms: () => Date.now(), dmOk: () => !!str(TN.settings.get('dm_player_id', '')).trim(), rnd: Math.random,
       get: TN.get, put: TN.put, restream: IL.isRestream, parseMagnet: root.TNTorrent.parseMagnet, ytLink: Y.parseLink || null,
       tg: async () => { const G = await TN.tg(), S = await TN.provider('tgsearch'), c = await G.client(); return {c, S, Api: root.GramJS.Api, line: G.line ? (f, o) => G.line(f, o) : null}; },
       fflate: async () => { if (!root.fflate) await TN.loadScript('vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'); return root.fflate; },
@@ -1165,41 +1266,51 @@
       async save(A, R) {
         if (A.fav) { TN.store.addFav(...A.fav); return {fav: 1}; }
         if (!A.det) throw P.fail('type');
-        if (keyed(A)) { if (!own().some((x) => x && x.url === A.det.url)) TN.put('iptv_own', own().concat([{name: A.det.name, url: A.det.url}])); return {own: 1}; }
         const M = await mine(), old = same(M, A);
         if (!old && A.det.type === 'stremio' && M.list().filter((x) => x.type === 'stremio').length >= 40) throw P.fail('full');
-        const e = old || M.makeEntry(A.det, {name: A.det.name, prio: 999, local: !!(A.det.rows && A.det.rows.length > 300), content: A.det.type === 'xtream' || (A.det.type === 'list' && R.types.series) ? 'mixed' : undefined});
-        if (A.index) e.rows = A.det.rows;
-        M.saveEntry(Object.assign(e, {on: true}), null, {index: A.index || null, token: M.tokenOf(A.det)});
-        return {id: e.id, was: !!old};
+        if (old) { A.old = {on: old.on, tok: toks()[old.id] || null}; M.saveEntry(Object.assign(old, {on: true}), null, {token: M.tokenOf(A.det)}); return {id: old.id}; }
+        // another file of the same name: lists from files are told apart by their names
+        if (/^file:/.test(A.det.url)) { const n0 = A.det.name; for (let i = 2; M.list().some((x) => x.name === A.det.name) || own().some((x) => x && !x.url && x.name === A.det.name); i++) { A.det.name = n0 + ' (' + i + ')'; A.det.url = 'file:' + A.det.name; } }
+        const e = M.makeEntry(A.det, {name: A.det.name, prio: 999, check: A.check || null, local: !!(A.det.rows && A.det.rows.length > 300), content: A.det.type === 'xtream' || (A.det.type === 'list' && R.types.series) ? 'mixed' : undefined});
+        M.saveEntry(e, null, {index: A.index || null, token: M.tokenOf(A.det)});
+        return {id: e.id};
       },
       // one real read, through the module that will use the source from now on
       async read(A, R) {
         if (A.fav) return TN.store.isFav(A.fav[0], A.fav[1]) && (await Y.channelVideos(A.ch, 1)).length > 0;
         const M = await mine(), ty = A.det.type;
         if (ty === 'm3u') {
-          const l = own().filter((x) => x && typeof x === 'object' && x.name), i = l.findIndex((x) => (A.det.rows ? !x.url && x.name === A.det.name : x.url && M.normUrl(x.url) === M.normUrl(A.det.url)));
+          const l = own().filter((x) => x && typeof x === 'object' && x.name), i = l.findIndex((x) => (A.det.rows ? !x.url && x.name === A.det.name : x.url && M.normUrl(x.url) === M.normUrl(M.stripSecrets(A.det.url))));
           return i >= 0 && (await (await TN.provider('iptv')).load('own:' + i)).items.length > 0;
         }
-        if (ty === 'xmltv') { const G = await TN.provider('epg').then((g) => g || TN.load('epg').then(() => TN.provider('epg'))), s = await G.loadOwn(true); return Object.keys(s).some((u) => M.normUrl(u) === M.normUrl(A.det.url) && s[u].ok); }
+        if (ty === 'xtream') {                                                             // iptv.js: the stored lists first, then the Xtream accounts
+          const I = await TN.provider('iptv'), n = own().filter((x) => x && typeof x === 'object' && x.name).length, host = new URL(A.det.url).host, mark = '/' + encodeURIComponent(A.det.user) + '/';
+          const c = M.list().filter((x) => x.type === 'xtream' && x.on).length;
+          for (let i = n; i < n + c; i++) { if ((await I.load('own:' + i)).items.some((v) => str(v.url).indexOf(mark) > 0 && str(v.url).indexOf(host) > 0)) return true; }
+          return false;
+        }
+        if (ty === 'xmltv') { const G = await TN.provider('epg').then((g) => g || TN.load('epg').then(() => TN.provider('epg'))), s = await G.loadOwn(true); return Object.keys(s).some((u) => M.normUrl(M.stripSecrets(u)) === M.normUrl(M.stripSecrets(A.det.url)) && s[u].ok); }
         if (ty === 'radio') return (await (await TN.provider('radio')).search(A.det.name)).some((x) => x.title === A.det.name);
         if (ty === 'stremio') {
           const S = await TN.provider('sources');
           if (!S.addons().some((u) => M.addonBase(u) === M.addonBase(A.det.url))) return false;
-          if (R.notes.indexOf('streamonly') < 0) return (await M.homeItems(M.list().find((x) => x.id === R.saved.id))).length > 0;
-          return (await S.addonRows(M.addonBase(A.det.url), {type: 'movie', imdb: M.WELL_KNOWN[0][1], title: ''})).length > 0;
+          const st = R.stat || {}, i = st.ks ? -1 : str(st.map).search(/[123b]/);
+          if (i >= 0) { const w = root.TNSrcStat.SET[i], p = w[0].split(':'); return (await S.addonRows(M.addonBase(A.det.url), Object.assign({type: p[1] ? 'series' : 'movie', imdb: p[0], title: w[1]}, p[1] ? {season: +p[1], episode: +p[2]} : {}))).length > 0; }
+          return (await M.homeItems(M.list().find((x) => x.id === R.saved.id))).length > 0;
         }
         const x = (A.index || []).slice(0, 50).sort((a, b) => b.n.length - a.n.length)[0];
         return !!x && (await M.search(x.n, {})).some((r) => r.sid === R.saved.id);
       },
       async unsave(A, R) {
         if (A.fav) return TN.store.removeFav(A.fav[0], A.fav[1]);
-        if (keyed(A)) return TN.put('iptv_own', own().filter((x) => !(x && x.url === A.det.url)));
-        const M = await mine(), e = same(M, A);
-        return e && M.deleteEntry(e.id);
+        const M = await mine(), e = M.list().find((x) => x.id === (R.saved || {}).id);
+        if (!e) return null;
+        if (!A.old) return M.deleteEntry(e.id);
+        if (A.old.tok) TN.put('mysrc_tokens', Object.assign({}, toks(), {[e.id]: A.old.tok}));      // it was the viewer's before: back to how it was
+        return M.setOn(e.id, A.old.on);
       },
     });
-    E.has = async (A) => (A.fav ? TN.store.isFav(A.fav[0], A.fav[1]) : !A.det ? false : keyed(A) ? own().some((x) => x && x.url === A.det.url) : !!(same(await mine(), A) || {}).on);
+    E.has = async (A) => (A.fav ? TN.store.isFav(A.fav[0], A.fav[1]) : !A.det ? false : !!(same(await mine(), A) || {}).on);
     return E;
   })().catch((e) => { engP = null; throw e; }));
 
@@ -1235,11 +1346,12 @@
   function draw(R, into, acts) {
     into.textContent = '';
     const T = R.types || {}, ks = P.TYPES.filter((k) => T[k]), found = ks.reduce((s, k) => s + T[k].found, 0), known = ks.filter((k) => T[k].avail != null), av = known.reduce((s, k) => s + T[k].avail, 0);
-    const exact = !R.sampled && ks.every((k) => T[k].sure || T[k].avail === 0), cnt = (n) => (R.atLeast ? t('least', fmt(n)) : R.sampled ? t('about', fmt(n)) : fmt(n)), avt = (x) => (x.avail == null ? t('notest') : x.sure || x.avail === 0 ? fmt(x.avail) : t('about', fmt(x.avail)));
+    const exact = !R.sampled && ks.every((k) => T[k].sure || T[k].avail === 0), cnt = (n) => (R.atLeast ? t('least', fmt(n)) : R.sampled ? t('about', fmt(n)) : fmt(n)), avt = (x) => (x.avail == null ? (x.tested ? t('few', fmt(x.ok), fmt(x.tested)) : t('notest')) : x.lo === x.hi || x.lo == null ? fmt(x.avail) : '⁦' + fmt(x.lo) + '-' + fmt(x.hi) + '⁩');
+    const gap = known.length && known.length < ks.length, sumA = known.length ? (exact ? fmt(av) : t('about', fmt(av))) : t('notest');
     const top = panel(into, ''), row = el('div', 'srck-top'), n = el('div', 'srck-n', R.score == null ? '?' : String(R.score)), tx = el('div');
     n.append(el('small', '', R.score == null ? t('noscore') : '⁦/ 100⁩'));
     const h = el('h2', '', R.title); h.dir = 'auto';
-    tx.append(h, el('p', '', ks.length ? t('sum', typeName(R), cnt(found), known.length ? (exact ? fmt(av) : t('about', fmt(av))) : t('notest')) : t('sum0', typeName(R))), el('p', 'hint', t(R.conf === 'low' ? 'lowconf' : 'okconf')));
+    tx.append(h, el('p', '', ks.length ? t(gap ? 'sumpart' : 'sum', typeName(R), cnt(found), sumA) : t('sum0', typeName(R))), el('p', 'hint', t(R.conf === 'low' ? 'lowconf' : 'okconf')));
     if (R.about) { const a = el('p', 'hint', R.about); a.dir = 'auto'; tx.append(a); }
     row.append(n, tx); top.append(row); top.setAttribute('aria-label', R.title);
     if (R.partial) { top.append(el('p', 'msg', t('part') + (R.err ? ' ' + errText({code: R.err, seconds: R.errSec}) : ''))); }
@@ -1249,15 +1361,15 @@
         const tb = el('table'), tr = (a, tag) => { const r = el('tr'); a.forEach((v) => r.append(v && v.nodeType ? v : el(tag || 'td', '', v))); tb.append(r); return r; };
         tr([t('c_type'), t('c_found'), t('c_avail')], 'th');
         ks.forEach((k) => {
-          const x = T[k], c = el('td', '', t('k_' + k)), more = x.titles && !R.noEps && (k === 'film' || k === 'series') ? [R.sampled ? t('least', t('titles', fmt(x.titles))) : t('titles', fmt(x.titles)), k === 'series' ? t('eps', fmt(x.eps)) : ''].filter(Boolean).join(' · ') : '';
+          const x = T[k], c = el('td', '', t('k_' + k)), more = x.titles && !R.noEps && (k === 'film' || k === 'series') ? [R.sampled ? t('least', t('titles', fmt(x.titles))) : t('titles', fmt(x.titles)), k === 'series' ? (R.sampled ? t('least', t('eps', fmt(x.eps))) : t('eps', fmt(x.eps))) : ''].filter(Boolean).join(' · ') : '';
           if (more) c.append(el('small', '', more));
           tr([c, cnt(x.found), avt(x)]);
         });
         p.append(tb, el('p', 'hint', t('once')));
-        p.append(el('p', '', (R.tested ? t('testline', fmt(R.tested), fmt(R.ok)) : t('notested')) + (R.unknown ? ' ' + t('unkline', fmt(R.unknown)) : '')));
-        if (R.answered && R.answered[1]) p.append(el('p', '', R.answered[0] + ' / ' + R.answered[1]));
+        p.append(el('p', '', (R.stat && R.stat.mode === 'addon' ? '' : R.tested ? t('testline', fmt(R.tested), fmt(R.ok)) : t('notested')) + (R.unknown ? ' ' + t('unkline', fmt(R.unknown)) : '')));
         p.append(el('p', 'hint', R.sampled ? t('samp', fmt(R.read), fmt(R.total)) : R.atLeast ? '' : t('full', fmt(R.read))));
-      } else p.append(el('p', '', R.guide ? t('guide', fmt(R.guide.channels), R.guide.until ? date(R.guide.until) : t('unknown')) : t('w_' + (R.preview ? 'conf' : 'nothing'))));
+      } else if (!R.stat || R.stat.mode !== 'addon') p.append(el('p', '', R.guide ? t('guide', fmt(R.guide.channels), R.guide.until ? date(R.guide.until) : t('unknown')) : t('w_' + (R.preview ? 'conf' : 'nothing'))));
+      if (R.stat && R.stat.mode === 'addon' && root.TNSrcStat) { const v = root.TNSrcStat.view(R.stat, TN.lang ? TN.lang() : 'he'); p.append(el('p', '', t('addon', v.verdict))); ul(p, v.rows.map((x) => x.label + ': ' + x.value).concat(v.foot || [])); }
       const dl = el('dl'), add = (k, v) => { if (v) { const dd = el('dd', '', v); dd.dir = 'auto'; dl.append(el('dt', '', t('d_' + k)), dd); } };
       const split = (o, name) => { const s = Object.keys(o || {}).reduce((a, k) => a + o[k], 0); return Object.keys(o || {}).sort((a, b) => o[b] - o[a]).map((k) => name(k) + ' ' + Math.round(100 * o[k] / s) + '%').join(' · '); };
       const hasF = ks.some((k) => k !== 'live' && k !== 'radio');
@@ -1295,7 +1407,8 @@
     if (!live || (R.kind !== 'tg' && !(live.add && (live.add.fav || live.add.det)))) { if (re) { if (!L) msg.textContent = t('noadd'); bar.append(re); } return; }
     await engine();
     const J = live.J || (live.J = E.adder(live));
-    const isAdded = () => (R.kind === 'tg' ? !!(R.ref.id && E.added()[R.ref.id]) : J.state === 'ok' || J.have);
+    live.paint = () => { if (box.isConnected) paint(); };
+    const isAdded = () => (R.kind === 'tg' ? !!(R.ref.id && E.added()[R.ref.id]) : J.steps[0].st === 'ok');
     if (R.kind !== 'tg') J.have = await E.has(live.add);
     const undo = async () => {
       const a = E.added()[R.ref && R.ref.id], k = R.kind !== 'tg' ? 'src' : a && a.was ? 'back' : R.sub === 'bot' ? 'bot' : 'leave';
@@ -1347,8 +1460,8 @@
       let to = null;
       if (cur === pn) {
         const step = (low - top) * 0.7;
-        if (down && r.bottom > low + 4 && r.top <= top + 40) { e.preventDefault(); scrollBy(0, Math.min(step, r.bottom - low)); return; }
-        if (!down && r.top < top - 4) { e.preventDefault(); scrollBy(0, -Math.min(step, top - r.top)); return; }
+        if (down && r.bottom > low + 4 && r.top <= top + 40) { e.preventDefault(); window.scrollBy(0, Math.min(step, r.bottom - low)); return; }
+        if (!down && r.top < top - 4) { e.preventDefault(); window.scrollBy(0, -Math.min(step, top - r.top)); return; }
         to = down ? all[i + 1] || bs[0] || hb : all[i - 1] || go;
       } else {
         if (bs.some((b) => { const q = b.getBoundingClientRect(); return down ? q.top >= r.bottom - 2 : q.bottom <= r.top + 2; })) return;   // a second line of buttons
@@ -1357,7 +1470,7 @@
       if (!to) return;
       e.preventDefault(); to.focus({preventScroll: true});
       const q = to.getBoundingClientRect();
-      if (q.top < top || q.bottom > low) scrollBy(0, q.height > low - top || q.top < top ? (!down && q.height > low - top ? q.bottom - low : q.top - top) : q.bottom - low);
+      if (q.top < top || q.bottom > low) window.scrollBy(0, q.height > low - top || q.top < top ? (!down && q.height > low - top ? q.bottom - low : q.top - top) : q.bottom - low);
     });
     const say = (s) => { out.textContent = ''; const p = el('p', 'msg', s); p.setAttribute('role', 'status'); out.append(p); return p; };
     async function start(what) {
@@ -1421,7 +1534,15 @@
     const p = TN.get('srccheck_pending', []);
     if (ticking || document.hidden || !Array.isArray(p) || !p.length) return;
     ticking = true;
-    try { await engine(); (await E.tick()).forEach((x) => TN.toast && TN.toast(t('approved', x.title), {kind: 'ok'})); } catch (e) { /* next round */ } finally { ticking = false; }
+    try { await engine(); (await E.tick()).forEach((x) => {
+      LIVE.forEach((L) => {                                                                // the report that still says "waiting"
+        const r = L.R.ref || {};
+        if (!L.J || L.J.state !== 'pending' || !(x.invite ? r.invite === x.invite : r.id === x.id)) return;
+        r.id = x.id; L.J.state = x.state; L.J.steps.forEach((s, i) => Object.assign(s, {st: x.steps[i].st, code: x.steps[i].code}));
+        if (L.paint) L.paint();
+      });
+      if (TN.toast) TN.toast(t('approved', x.title), {kind: 'ok'});
+    }); } catch (e) { /* next round */ } finally { ticking = false; }
   }
   setInterval(poll, P.LIM.pollMs);
   setTimeout(poll, 3000);

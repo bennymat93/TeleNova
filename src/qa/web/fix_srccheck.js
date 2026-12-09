@@ -59,11 +59,13 @@
       connected: true,
       invoke: async (r) => { W.calls.push(r.className); if (!H[r.className]) err('NOT_FAKED_' + r.className); return H[r.className](r); },
       getInputEntity: async (e) => e,
+      getMe: async () => ({id: W.me || 1}),
       getEntity: async (n) => all().find((e) => typeof n === 'string' && e.username === n.replace(/^@/, '').toLowerCase()) || err('USERNAME_NOT_OCCUPIED'),
       getDialogs: async () => all().filter((e) => W.ds.has(e.id)).map((e) => ({entity: e, folderId: W.ds.get(e.id).folder, dialog: {}})),
       getMessages: async (e, o) => {
         if (W.floodOnce) { const s = W.floodOnce; W.floodOnce = 0; throw Object.assign(new Error('A wait of ' + s + ' seconds is required'), {errorMessage: 'FLOOD', seconds: s}); }
         W.calls.push('getMessages');
+        if (e.bot) return W.botMsgs || [];
         const l = (o.filter ? W.media : W.posts)[e.id] || [], at = o.offsetId ? l.findIndex((m) => m.id < o.offsetId) : 0, r = at < 0 ? [] : l.slice(at + (o.addOffset || 0), at + (o.addOffset || 0) + o.limit);
         r.total = l.length;
         return r;

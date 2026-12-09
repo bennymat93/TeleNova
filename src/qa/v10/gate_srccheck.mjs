@@ -20,6 +20,7 @@ async function open(width, height, v10, lang) {
     const u = r.request().url();
     if (/tv\.example\/list\.m3u$/.test(u)) return r.fulfill({headers: CORS, contentType: 'audio/x-mpegurl', body: M3U});
     if (/tv\.example\/\d+\.m3u8/.test(u)) return +/(\d+)\.m3u8/.exec(u)[1] % 4 === 0 ? r.fulfill({status: 404, headers: CORS}) : r.fulfill({headers: CORS, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-VERSION:3\n'});
+    if (/panel\.example\/get\.php/.test(u)) return r.fulfill({headers: CORS, contentType: 'audio/x-mpegurl', body: '#EXTM3U\n#EXTINF:-1,Panel TV\nhttps://panel.example/live/joe77/fakepw99/1.m3u8\n'});
     if (/panel\.example\/player_api/.test(u)) return r.fulfill({headers: CORS, json: XT(u)});
     if (/panel\.example\/(live|movie)/.test(u)) return r.fulfill({headers: CORS, contentType: 'video/mp4', body: u.includes('m3u8') ? '#EXTM3U\n' : Buffer.from('000000206674797069736f6d0000020069736f6d', 'hex')});
     return r.abort();
@@ -73,10 +74,29 @@ try {
       await ask(p, 'https://panel.example/get.php?username=joe77&password=fakepw99&type=m3u_plus'); await p.getByRole('heading', {name: 'panel.example', exact: true}).waitFor({timeout: 30000});
       ok(!/fakepw99/.test(await p.evaluate(() => document.querySelector('.srck').innerText + document.querySelector('.srck .input').value + JSON.stringify(TN.get('srccheck_reports', '')))), 'Xtream password not on screen, not kept in reports');
       await acts(p).first().click(); await p.waitForFunction(() => document.querySelectorAll('.srck-st b').length === 2 && [...document.querySelectorAll('.srck-st b')].every((x) => /[✓✕]/.test(x.textContent)), null, {timeout: 20000}).catch(() => {});
-      ok(await p.evaluate(() => [...document.querySelectorAll('.srck-st b')].every((x) => x.textContent === '✓')), 'Xtream saved and found by the search of My sources', await p.locator('.srck-st').innerText());
+      ok(await p.evaluate(() => [...document.querySelectorAll('.srck-st b')].every((x) => x.textContent === '✓')), 'Xtream saved and read through Live', await p.locator('.srck-st').innerText());
       await p.locator('.srck input[type=file]').setInputFiles({name: 'my.m3u', mimeType: 'text/plain', buffer: Buffer.from(M3U)}); await p.getByRole('heading', {name: 'my', exact: true}).waitFor({timeout: 30000});
       await acts(p).first().click(); await p.waitForFunction(() => document.querySelectorAll('.srck-st b').length === 2 && [...document.querySelectorAll('.srck-st b')].every((x) => /[✓✕]/.test(x.textContent)), null, {timeout: 20000}).catch(() => {});
       ok(await p.evaluate(() => [...document.querySelectorAll('.srck-st b')].every((x) => x.textContent === '✓')), 'an M3U file saved and read through Live', await p.locator('.srck-st').innerText());
+      // saving beside what the viewer already has, and undo (the engine itself, with the real My sources)
+      const own = await p.evaluate(async (m3u) => {
+        const E = await (await TN.provider('srccheck')).engine(), M = await TN.provider('mysrc'), o = {}, add = async (x) => { const L = await E.run(x), J = E.adder(L); await J.run(); return [L, J.state]; };
+        const n0 = M.list().filter((x) => x.type === 'xtream').length, tok = JSON.stringify(TN.get('mysrc_tokens', {}));
+        const [L2, s2] = await add('https://panel.example/get.php?username=anna55&password=otherpw1&type=m3u_plus');
+        o.second = M.list().filter((x) => x.type === 'xtream').length === n0 + 1 && s2 !== 'busy';
+        await E.undo(L2); o.firstKept = M.list().filter((x) => x.type === 'xtream').length === n0 && JSON.stringify(TN.get('mysrc_tokens', {})) === tok;
+        const enc = (t) => new TextEncoder().encode(t), n1 = M.list().length;
+        const [L3] = await add({file: {name: 'my.m3u', bytes: enc(m3u.replace(/tv\.example/g, 'tv2.example'))}});
+        o.file2 = M.list().length === n1 + 1 && M.list().some((x) => x.name === 'my') && M.list().some((x) => x.name === 'my (2)');
+        await E.undo(L3); o.fileKept = M.list().some((x) => x.name === 'my') && !M.list().some((x) => x.name === 'my (2)');
+        const [L4] = await add({file: {name: 'my.m3u', bytes: enc(m3u)}}); await E.undo(L4); o.mineStays = M.list().some((x) => x.name === 'my' && x.on);
+        const [, s5] = await add('https://tv.example/list.m3u?token=SECRETTOK1'); o.keyed = s5 === 'ok' && !/SECRETTOK1/.test(JSON.stringify(TN.get('iptv_own', [])) + JSON.stringify(TN.get('mysrc', [])) + JSON.stringify(M.list()));
+        const c = M.list().find((x) => x.type === 'm3u' && /list\.m3u/.test(x.url)).check; o.check = !!c && c.v === 2 && c.per.live.slice(0, 3).join() === '20,15,5';
+        return o;
+      }, M3U);
+      ok(Object.values(own).every(Boolean) && Object.keys(own).length === 7, 'a second account / file / key is kept beside the first; undo removes only what was added; My sources shows the same check', own);
+      await ask(p, '@hugehub'); await p.getByRole('heading', {name: 'Huge Hub', exact: true}).waitFor({timeout: 60000}); await shot(p, tag + '-4');
+      ok(/פרקים לפחות/.test(await p.locator('.srck table').first().innerText()), 'a sampled channel: episodes are "at least"');
       for (const h2 of ['#/services', '#/mysources']) { await p.evaluate((x) => { location.hash = x; }, h2); const e = h2 === '#/services' ? p.locator('a[href="#/srccheck"]').first() : p.getByRole('button', {name: 'בודק מקורות'}).first(); await e.waitFor({timeout: 10000}); await e.click(); await p.locator('.srck .input').waitFor({timeout: 10000}); ok(true, 'entry from ' + h2); }
       ok(await p.locator('.srck .hlist .hrow').count() >= 4, 'recent checks kept');
     }
