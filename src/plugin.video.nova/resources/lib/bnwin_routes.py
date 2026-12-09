@@ -6,6 +6,8 @@ A BN window is opened by its own route, never only from Home:
     plugin://plugin.video.nova/?a=bn&w=home
     plugin://plugin.video.nova/?a=bn&w=title&m=movie|tv&id=<tmdb>[&q=<name year>]
     plugin://plugin.video.nova/?a=bn&w=ladder&m=movie|episode&id=<tmdb>&q=<name>[&s=&e=&alt=]
+    plugin://plugin.video.nova/?a=bn&w=search[&q=<text>]          K2
+    plugin://plugin.video.nova/?a=bn&w=strip                      K2: switch source, over the playing video
 
 so a Kodi favourite, a keymap key or a skin button can open any of them (RunPlugin, PlayMedia or
 ActivateWindow(Videos,<url>,return)). Every other plugin:// URL of the add-on is untouched: default.py hands only
@@ -16,7 +18,7 @@ When a bn route does NOT open a window (the fallback, = the screens of 9.4.9):
   * the call is a directory listing that is not the Videos window (a skin widget on Home asks for rows): it gets
     the rows of the old screen;
   * a required parameter is missing or not a number.
-Fallbacks: home -> the root menu; title of a series -> its seasons; title of a movie / ladder -> the existing link
+Fallbacks: home -> the root menu; search -> the search of all sources; strip -> the same links in Kodi's own list; title of a series -> its seasons; title of a movie / ladder -> the existing link
 list (a=play, the resolver's entry point, unchanged).
 
 decide() is pure (unit tests); dispatch() / open_route() run inside Kodi."""
@@ -33,11 +35,13 @@ ROUTES = {
     'home': {'xml': 'bn_home', 'mod': 'bnwin_home', 'need': (), 'fallback': 'root'},
     'title': {'xml': 'bn_title', 'mod': 'bnwin_title', 'need': ('m', 'id'), 'fallback': 'title'},
     'ladder': {'xml': 'bn_ladder', 'mod': 'bnwin_ladder', 'need': ('m', 'id'), 'fallback': 'play'},
+    'search': {'xml': 'bn_search', 'mod': 'bnwin_search', 'need': (), 'fallback': 'search'},         # K2
+    'strip': {'xml': 'bn_strip', 'mod': 'bnwin_strip', 'need': (), 'fallback': 'strip'},             # K2, over the video
 }
 MEDIA = {'movie', 'tv', 'episode'}
 
 # The routes of 9.4.9 that stay directory listings / actions in V10.0 (documentation of the table; they never
-# reach this module - the hook in default.py is "a == 'bn'" only). K2 adds search, player strip and prompt.
+# reach this module - the hook in default.py is "a == 'bn'" only).
 STAYS = {
     'listing': ('', 'media_root', 'list', 'seasons', 'episodes', 'genres', 'langs', 'years', 'search', 'hub_search',
                 'history', 'favs', 'watchlist', 'tv_root', 'radio_root', 'cat_root', 'asleep', 'src_menu', 'sys_menu',
@@ -100,6 +104,19 @@ def _fallback(screen, args, g):
     """the 9.4.9 screen, through default.py's own functions (g = its globals)"""
     if screen == 'root':
         return g['root']()
+    if screen == 'search':
+        import xbmc
+        if g.get('HANDLE', -1) < 0:     # RunPlugin has no rows of its own: the old screen is opened
+            return xbmc.executebuiltin('ActivateWindow(Videos,%s?%s,return)' % (BASE, urlencode({'a': 'hub_search', 'q': args.get('q') or ''})))
+        if not args.get('q') and not xbmc.getCondVisibility('Window.IsActive(videos)'):
+            return g['root']()          # a widget: never a keyboard over the home screen
+        return g['hub_search'](args.get('q') or '')
+    if screen == 'strip':
+        if g.get('HANDLE', -1) >= 0:    # a widget: no rows and never a list over the home screen
+            import xbmcplugin
+            return xbmcplugin.endOfDirectory(g['HANDLE'], succeeded=False, updateListing=False, cacheToDisc=False)
+        from . import linkrun
+        return linkrun.plain_list()
     m, tid = args.get('m'), args.get('id')
     if screen == 'title' and m == 'tv':
         return g['seasons'](tid)

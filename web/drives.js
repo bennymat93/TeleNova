@@ -723,7 +723,9 @@
     return mine2;
   }
   const list = (x, deep, signal) => { const l = linkOf(x); return l ? C.list(l, deep, signal) : Promise.reject(err('unknown')); };
-  TN.registerProvider('drives', {kinds: ['service'], label: 'Cloud drives', parse: mine, linkOf, NAMES, level: (l) => level(l, 'web', have()), open, list, play, probe, say, why, fit,
+  // the forms leads list (tgforms.js): a link -> {open} that plays it here, or null when it is no drive link
+  const fromLink = (url, o) => { const l = linkOf(url); return l ? {link: l, open: () => play(l, {name: (o && o.title) || ''})} : null; };
+  TN.registerProvider('drives', {kinds: ['service'], label: 'Cloud drives', parse: mine, linkOf, fromLink, NAMES, level: (l) => level(l, 'web', have()), open, list, play, probe, say, why, fit,
     candsOf: (a, b, c, m) => candsOf(a, b, c, m, [], get('dav_url'))});
 
   // ------------------------------------------------------------ the page: paste a link, a folder as a list, own accounts

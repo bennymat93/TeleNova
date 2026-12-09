@@ -13,7 +13,7 @@
   const FORMS = ['video', 'oddname', 'split', 'archive', 'archparts', 'album', 'forward', 'reply', 'comments', 'topic',
     'textlink', 'hidden', 'urlbtn', 'callback', 'deeplink', 'post', 'chat', 'invite', 'webapp', 'inline', 'copytext', 'replykey', 'botcmd', 'mention',
     'wrapped', 'picture', 'preview', 'shortener', 'drive', 'magnet', 'hash', 'torrent', 'm3u', 'direct', 'telegraph', 'vsite', 'web', 'base64', 'obfus',
-    'captcha', 'joinreq', 'contactreq', 'pay', 'unknown'];
+    'captcha', 'joinreq', 'contactreq', 'pay', 'unknown', 'advert'];
   // never automated, whatever is built later: shown to the viewer, who decides
   const OWN = new Set(['shortener', 'captcha', 'joinreq', 'contactreq', 'pay']);
 
@@ -139,11 +139,13 @@
   }
   const OBFUS = /hxxps?:|h\s?t\s?t\s?p\s?s?\s:\s?\/|\bt\s*(?:\[\s*\.?\s*\]|\(\s*\.?\s*\)|[\[(]?\s*dot\s*[\])]?|\s\.\s?|\.\s)\s*me\b|\b[a-z0-9-]{2,}\s*(?:\[\.\]|\(\.\)|[\[(]dot[\])])\s*[a-z]{2,6}\b/i;
   const HASH = /(?:^|[^a-z0-9])[a-f0-9]{40}(?![a-z0-9])/i;
-  const CAPTCHA = /captcha|not a robot|i.?m human|verify (?:you|that you)|רובוט|קפצ|אימות אנושי|капч|не робот/iu;
+  const CAPTCHA = /captcha|not a robot|(?:i.?m|you are|you.?re) (?:a )?human|(?:לא|אינך|אינכם|אינני) רובוט|קפצ['׳]ה|אימות אנושי|капч|не робот/iu;
   const JOINQ = /(?:must|need to|have to|please|first)[^\n]{0,40}(?:join|subscribe)|(?:join|subscribe)[^\n]{0,40}(?:to (?:use|continue|get|access|watch|download)|first)|(?:יש|צריך|חובה|עליך|נא)[^\n]{0,30}(?:להצטרף|להירשם)|הצטרפו? [^\n]{0,30}(?:כדי|על מנת)|(?:подпишитесь|вступите)[^\n]{0,40}(?:чтобы|для|на канал)/iu;
   const BTN = {KeyboardButtonUrl: 'url', KeyboardButtonUrlAuth: 'login', InputKeyboardButtonUrlAuth: 'login', KeyboardButtonCallback: 'cb', KeyboardButtonSwitchInline: 'inline', KeyboardButtonWebView: 'web',
     KeyboardButtonSimpleWebView: 'web', KeyboardButtonCopy: 'copy', KeyboardButton: 'key', KeyboardButtonRequestPhone: 'phone', KeyboardButtonRequestGeoLocation: 'geo',
     KeyboardButtonRequestPeer: 'peer', KeyboardButtonUserProfile: 'user', KeyboardButtonBuy: 'buy', KeyboardButtonGame: 'game', KeyboardButtonRequestPoll: 'poll'};
+  // pages that never hold a film (app downloads, link lists, "share this"), and web apps that do not speak of watching
+  const ADVERT = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:github\.com|linktr\.ee|wa\.me|whatsapp\.com)(?:[/?#]|$)|^(?:https?:\/\/)?t\.me\/share(?:[/?]|$)/i, WATCH = /watch|play|film|movie|serie|stream|צפ|סרט|סדר|смотр|фильм|сериал/i;
   const num = (v) => Number(String(v === undefined || v === null ? 0 : v)) || 0;
 
   // the document of a message, as tgsearch.js toCand reads it (without touching its cache of playable messages)
@@ -175,7 +177,7 @@
       else if (plays && /(?:^|[ ._\-(\[])(?:part|cd|pt|disc|חלק|часть)[ ._-]?\d{1,2}(?=[ ._\-)\]]|$)/iu.test(n)) hit('split', plays * 0.5);      // whole videos, played one at a time
       else if (plays) hit(VID.indexOf(e) >= 0 || !n ? 'video' : 'oddname', plays);
       else if (VID.indexOf(e) >= 0 || (PLAIN.indexOf(e) < 0 && d.size >= 20971520)) hit('oddname', 0);
-      else { file = false; if (PLAIN.indexOf(e) < 0 && !/^(?:image|audio|text|font)\/|pdf|epub|package-archive/i.test(d.mime)) hit('unknown', 0); }
+      else file = false;                                                             // under 20 MB and no kind of video (.bin, .dat): no film
       if (file) {
         const v = Math.max(hits.video || 0, hits.oddname || 0, hits.split || 0), rt = m.replyTo;
         if (o.album > 1) hit('album', v * (n && text ? 1 : 0.5));                     // without a caption of its own a file is found by its name only
@@ -201,7 +203,7 @@
         if (k === 'url') add(b.url, 'urlbtn');
         else if (k === 'login') hit('urlbtn', 0);
         else if (k === 'cb') hit('callback', bot ? 1 : 0);
-        else if (k === 'web' || k === 'game') hit('webapp', 0);
+        else if (k === 'web' || k === 'game') hit(k === 'web' && WATCH.test(text + ' ' + b.text) ? 'webapp' : 'advert', 0);
         else if (k === 'inline') hit('inline', 0);
         else if (k === 'copy') { const c = String(b.copyText || ''), u = urlsIn(c)[0]; hit('copytext', 0); if (u) hit(kindOfUrl(u.u), 0); else if (HASH.test(c)) hit('hash', 0); }
         else if (k === 'key') hit('replykey', 0);
@@ -214,7 +216,7 @@
     // what the app does with a link: in a bot's answer t.me start / post links are followed and a join link is shown
     // (tgsearch.js botAskRaw, through the same tme()); in a channel or a group only files are read
     const follow = (u) => { const w = bot ? S.tme(u) : null; return w ? (w[0] === 'join' ? 0.5 : 1) : 0; };
-    for (const l of links) { const ok = l.via === 'preview' || (file && l.via !== 'urlbtn') ? 0 : follow(l.u); hit(l.via, ok); hit(kindOfUrl(l.u), ok); }
+    for (const l of links) { if (ADVERT.test(l.u)) { hit('advert', 0); continue; } const ok = l.via === 'preview' || (file && l.via !== 'urlbtn') ? 0 : follow(l.u); hit(l.via, ok); hit(kindOfUrl(l.u), ok); }
     const wrap = ents.filter((e) => /Entity(?:Blockquote|Spoiler|Code|Pre)$/.test(e.className || ''));
     for (const e of wrap) {
       const a = e.offset || 0, z = a + (e.length || 0), part = text.slice(a, z);
@@ -230,14 +232,36 @@
     if (!file && o.kind !== 'group' && ents.some((e) => /^MessageEntityMention/.test(e.className || ''))) hit('mention', 0);
     if (m.viaBotId) hit('inline', hits.video || hits.oddname || 0);
     // ---- demands: only with something to press or follow, so that ordinary talk about captchas is not counted
-    if ((links.length || layout.length) && CAPTCHA.test(text)) hit('captcha', 0);
+    if (!file && text.length < 400 && (links.length || layout.some((r) => r.some((k) => k !== 'key'))) && CAPTCHA.test(text)) hit('captcha', 0);
     if ((links.length || layout.length) && JOINQ.test(text)) hit('joinreq', 0);
     if (cls === 'MessageMediaPaidMedia' || cls === 'MessageMediaInvoice') hit('pay', 0);
     if (cls && !/^MessageMedia(?:Photo|Document|WebPage|Empty|Poll|Dice|Geo|GeoLive|Venue|Contact|Game|Giveaway|GiveawayResults|PaidMedia|Invoice)$/.test(cls)) hit('unknown', 0);
     if (!file && m.replies && m.replies.comments && num(m.replies.replies) > 0) hit('comments', 0);
     // a picture and no link of any kind: the address, if there is one, is inside the picture (it is not read)
     if (cls === 'MessageMediaPhoto' && !links.length && !layout.length && Object.keys(hits).every((k) => k === 'comments')) hit('picture', 0);
+    if (o.F) withForms(m, o, hits, d);
     return {hits, skel: Object.keys(hits).length ? skeleton(m, {d, cls, text, found, links, layout, wrap, album: o.album, forum: o.forum, b64: b64.length, hash}) : ''};
+  }
+  // V10 FORMS (o.F: the pure part of tgforms.js, given when its switch is on): what it adds. 1 = read by itself, 0.5 = it
+  // depends (the first bytes of an archive, a bot that was opened before). Links are followed in a post without a video.
+  // Magnets, torrents, playlists and drive links are recognised but not yet listed, so they stay as they are
+  function withForms(m, o, hits, d) {
+    const up = (k, v) => { if (k in hits) hits[k] = Math.max(hits[k], v); };
+    const k = d && !d.skip ? o.F.fileKind({name: d.file, mime: d.mime, size: d.size, video: d.is_video_attr, dur: 1}) : '', v = k === 'file' ? 1 : k ? 0.5 : 0;
+    if (k) { up('oddname', v); up('split', v); up('archive', 0.5); up('archparts', 0.5); }
+    if (k === 'parts' && 'split' in hits) hits.split = 1;
+    if (k === 'file') return;
+    up('comments', 1);
+    let best = 0;
+    for (const l of o.F.linksOf(o.plain(m))) {
+      const w = o.F.linkKind(l.url), s = !w ? 0 : /^(?:post|range|telegraph)$/.test(w.kind) ? 1 : w.kind === 'bot' ? 0.5 : 0;
+      if (!s) continue;
+      best = Math.max(best, s);
+      up(kindOfUrl(l.url), s);
+      up({button: 'urlbtn', entity: 'hidden', copy: 'copytext', code: 'wrapped', preview: 'preview', text: 'textlink'}[l.via], s);
+    }
+    if (best) { up('wrapped', best); up('base64', best); up('obfus', best); }
+    if (o.kind === 'bot') { up('replykey', 0.5); up('botcmd', 0.5); }
   }
   function skeleton(m, x) {
     const p = [];
@@ -296,22 +320,22 @@
       if (a.sk.length > 12) a.sk.length = 12;
     }
   }
-  const support = (k, f) => (OWN.has(k) ? 'own' : f.ok >= f.n ? 'yes' : f.ok > 0 ? 'part' : 'no');
+  const support = (k, f) => (OWN.has(k) ? 'own' : k === 'advert' ? 'skip' : f.ok >= f.n ? 'yes' : f.ok > 0 ? 'part' : 'no');
 
   const EN = {video: 'Video file', oddname: 'File with an odd name or type', split: 'Video cut into parts', archive: 'Archive (zip / rar / 7z)', archparts: 'Archive in several parts', album: 'Album', forward: 'Forwarded file', reply: 'File sent as a reply',
     comments: 'Post with comments', topic: 'File in a topic', textlink: 'Link in the text', hidden: 'Link hidden behind words', urlbtn: 'Link button', callback: 'Bot action button', deeplink: 'Bot start link', post: 'Link to another post', chat: 'Link to a channel or a bot',
     invite: 'Invite link', webapp: 'Web app button or link', inline: 'Inline bot', copytext: 'Copy-text button', replykey: 'Bot keyboard', botcmd: 'Bot command in the text', mention: '@name in the text', wrapped: 'Link in a quote, spoiler or code', picture: 'Picture without a link (may hold one)',
     preview: 'Link only in the preview', shortener: 'Shortened link', drive: 'Drive or file host', magnet: 'Magnet', hash: 'Torrent hash or ed2k', torrent: 'Torrent file', m3u: 'Playlist or stream (m3u)', direct: 'Direct video address', telegraph: 'Telegraph page',
-    vsite: 'Video site', web: 'Other web page', base64: 'Encoded text (base64)', obfus: 'Address written in disguise', captcha: 'Captcha', joinreq: 'Demand to join', contactreq: 'Demand for phone, place or contact', pay: 'Payment', unknown: 'Unknown'};
+    vsite: 'Video site', web: 'Other web page', base64: 'Encoded text (base64)', obfus: 'Address written in disguise', captcha: 'Captcha', joinreq: 'Demand to join', contactreq: 'Demand for phone, place or contact', pay: 'Payment', unknown: 'Unknown', advert: 'Advert or app, not video'};
   const MAX = 12000;
   function report(st, version) {
-    const F = Object.keys(st.forms).filter((k) => EN[k]).sort((a, b) => st.forms[b].n - st.forms[a].n), S = {yes: 'yes', part: 'partly', no: 'no', own: 'user decides'};
+    const F = Object.keys(st.forms).filter((k) => EN[k]).sort((a, b) => st.forms[b].n - st.forms[a].n), S = {yes: 'yes', part: 'partly', no: 'no', own: 'user decides', skip: 'not video'};
     const n = (v) => String(Math.round(num(v)));
     let out = 'BN Stream archive scan ' + String(version || '').replace(/[^0-9.]/g, '').slice(0, 12) + '\nsources read: ' + n(st.src.channel) + ' channels, ' + n(st.src.group) + ' groups, ' + n(st.src.bot) + ' bots; not read: ' + n(st.unread) + '; of: ' + n(st.total) +
       '\nmessages: ' + n(st.msgs) + '; with a form: ' + n(st.withForm) + '\nw = word, 9 = number, s = sign, x4 = unknown file type of 4 characters, host = any other host\n\nform | messages | sources | supported today\n' +
-      F.map((k) => EN[k] + ' | ' + n(st.forms[k].n) + ' | ' + n(st.forms[k].src) + ' | ' + S[support(k, st.forms[k])]).join('\n');
+      F.map((k) => EN[k] + ' | ' + n(st.forms[k].n) + ' | ' + n(st.forms[k].src) + ' | ' + S[support(k, st.forms[k])] + (support(k, st.forms[k]) === 'part' ? ' ' + n(Math.max(1, Math.min(99, Math.floor(100 * st.forms[k].ok / st.forms[k].n)))) + '%' : '')).join('\n');
     // shapes: one per form and round, the forms the app cannot use first, until the text is full
-    const rank = {no: 1, part: 2, own: 3, yes: 4}, pos = (k) => (k === 'unknown' ? 0 : rank[support(k, st.forms[k])]), order = F.slice().sort((a, b) => pos(a) - pos(b)), pick = {};
+    const rank = {no: 1, part: 2, own: 3, yes: 4, skip: 5}, pos = (k) => (k === 'unknown' ? 0 : rank[support(k, st.forms[k])]), order = F.slice().sort((a, b) => pos(a) - pos(b)), pick = {};
     let left = MAX - out.length;
     for (let i = 0; i < 12; i++) for (const k of order) {
       const s = st.forms[k].sk[i];
@@ -362,9 +386,9 @@
     }
     async function scanOne(d, kind) {
       const all = [], seen = new Set();
-      let S = null;
+      let S = null, X = {};
       const part = async (addOffset, limit) => {
-        const r = await ask((R) => { S = R.S; return R.c.invoke(new R.Api.messages.GetHistory({peer: d.inputEntity || d.entity, offsetId: 0, offsetDate: 0, addOffset, limit, maxId: 0, minId: 0, hash: R.big0})); });
+        const r = await ask((R) => { S = R.S; X = R; return R.c.invoke(new R.Api.messages.GetHistory({peer: d.inputEntity || d.entity, offsetId: 0, offsetDate: 0, addOffset, limit, maxId: 0, minId: 0, hash: R.big0})); });
         for (const m of r.messages || []) if (!seen.has(m.id)) { seen.add(m.id); all.push(m); }
         await rest(env.gap);
         return num(r.count) || (r.messages || []).length;
@@ -372,7 +396,7 @@
       const total = await part(0, 50);
       if (total > 50 && total <= 150) await part(50, 100);
       else if (total > 150) { await part(Math.floor(total / 2) - 25, 50); await part(total - 50, 50); }
-      return tally(all, {kind, forum: !!d.entity.forum, S});
+      return tally(all, {kind, forum: !!d.entity.forum, S, F: X.F, plain: X.plain});
     }
     const kindOf = (e) => (e.bot ? 'bot' : e.broadcast ? 'channel' : e.title !== undefined ? 'group' : '');
     job.run = async () => {
@@ -417,23 +441,23 @@
   TN.i18n.add({
     he: Object.assign({m_archscan: 'סריקת הארכיון', asc_hint: 'האפליקציה קוראת דוגמה מכל ערוץ, קבוצה ובוט שבארכיון ומראה באילו צורות מופיעים בהם סרטונים וקישורים. קריאה בלבד: שום דבר לא נשלח, נלחץ או נפתח.', asc_start: 'התחלת סריקה', asc_pause: 'השהיה', asc_resume: 'המשך', asc_cancel: 'ביטול', asc_again: 'סריקה חדשה',
       asc_run: 'נסרקו %s מתוך %s', asc_list: 'קורא את רשימת הארכיון', asc_wait: 'טלגרם מבקשת להמתין %s שניות. הסריקה תמשיך לבד.', asc_paused: 'מושהה. נסרקו %s מתוך %s.', asc_done: 'הסריקה הסתיימה: %s מקורות, %s הודעות.', asc_unread: 'לא ניתן היה לקרוא: %s.', asc_none: 'אין ערוצים, קבוצות או בוטים בארכיון.',
-      asc_err: 'הסריקה נעצרה: %s', asc_forms: 'צורות שנמצאו', asc_n: '%s הודעות · %s מקורות', asc_yes: 'נתמך', asc_part: 'חלקי', asc_no: 'לא נתמך', asc_own: 'בהחלטתכם', asc_report: 'הצגת הדוח', asc_copy: 'העתקת הדוח', asc_rep_hint: 'זה כל הטקסט שיועתק: מספרים ותבניות, בלי שמות, קישורים או כותרות.', asc_login: 'כדי לסרוק צריך להתחבר לטלגרם.', asc_login_b: 'התחברות', asc_off: 'סריקת הארכיון כבויה.'},
-    form(['קובץ וידאו', 'קובץ עם שם או סוג חריג', 'סרטון מחולק לחלקים', 'ארכיון (zip / rar / 7z)', 'ארכיון בכמה חלקים', 'אלבום', 'קובץ שהועבר', 'קובץ כתגובה להודעה', 'פוסט עם תגובות', 'קובץ בנושא (Topic)', 'קישור בטקסט', 'קישור מוסתר מאחורי מילים', 'לחצן קישור', 'לחצן פעולה של בוט', 'קישור הפעלה לבוט', 'קישור לפוסט אחר', 'קישור לערוץ או לבוט', 'קישור הזמנה', 'לחצן או קישור ליישומון', 'בוט מוטבע (Inline)', 'לחצן העתקת טקסט', 'מקלדת בוט', 'פקודת בוט בטקסט', 'שם משתמש (@) בטקסט', 'קישור בציטוט, ספוילר או קוד', 'תמונה בלי קישור (ייתכן שהוא בתוכה)', 'קישור בתצוגה המקדימה בלבד', 'קישור מקוצר', 'כונן או אתר קבצים', 'מגנט', 'מזהה טורנט או ed2k', 'קובץ טורנט', 'רשימת ניגון או שידור (m3u)', 'כתובת וידאו ישירה', 'עמוד Telegraph', 'אתר וידאו', 'עמוד אינטרנט אחר', 'טקסט מקודד (base64)', 'כתובת כתובה במסווה', 'קפצ\'ה', 'דרישה להצטרף', 'דרישה לטלפון, מיקום או איש קשר', 'תשלום', 'לא מזוהה'])),
+      asc_err: 'הסריקה נעצרה: %s', asc_forms: 'צורות שנמצאו', asc_n: '%s הודעות · %s מקורות', asc_yes: 'נתמך', asc_part: 'חלקי', asc_no: 'לא נתמך', asc_own: 'בהחלטתכם', asc_skip: 'לא וידאו', asc_report: 'הצגת הדוח', asc_copy: 'העתקת הדוח', asc_rep_hint: 'זה כל הטקסט שיועתק: מספרים ותבניות, בלי שמות, קישורים או כותרות.', asc_login: 'כדי לסרוק צריך להתחבר לטלגרם.', asc_login_b: 'התחברות', asc_off: 'סריקת הארכיון כבויה.'},
+    form(['קובץ וידאו', 'קובץ עם שם או סוג חריג', 'סרטון מחולק לחלקים', 'ארכיון (zip / rar / 7z)', 'ארכיון בכמה חלקים', 'אלבום', 'קובץ שהועבר', 'קובץ כתגובה להודעה', 'פוסט עם תגובות', 'קובץ בנושא (Topic)', 'קישור בטקסט', 'קישור מוסתר מאחורי מילים', 'לחצן קישור', 'לחצן פעולה של בוט', 'קישור הפעלה לבוט', 'קישור לפוסט אחר', 'קישור לערוץ או לבוט', 'קישור הזמנה', 'לחצן או קישור ליישומון', 'בוט מוטבע (Inline)', 'לחצן העתקת טקסט', 'מקלדת בוט', 'פקודת בוט בטקסט', 'שם משתמש (@) בטקסט', 'קישור בציטוט, ספוילר או קוד', 'תמונה בלי קישור (ייתכן שהוא בתוכה)', 'קישור בתצוגה המקדימה בלבד', 'קישור מקוצר', 'כונן או אתר קבצים', 'מגנט', 'מזהה טורנט או ed2k', 'קובץ טורנט', 'רשימת ניגון או שידור (m3u)', 'כתובת וידאו ישירה', 'עמוד Telegraph', 'אתר וידאו', 'עמוד אינטרנט אחר', 'טקסט מקודד (base64)', 'כתובת כתובה במסווה', 'קפצ\'ה', 'דרישה להצטרף', 'דרישה לטלפון, מיקום או איש קשר', 'תשלום', 'לא מזוהה', 'פרסומת או אפליקציה, לא וידאו'])),
     en: Object.assign({m_archscan: 'Archive scan', asc_hint: 'The app reads a sample of every archived channel, group and bot and shows in which forms videos and links appear there. Read only: nothing is sent, pressed or opened.', asc_start: 'Start the scan', asc_pause: 'Pause', asc_resume: 'Resume', asc_cancel: 'Cancel', asc_again: 'New scan',
       asc_run: '%s of %s scanned', asc_list: 'Reading the archive list', asc_wait: 'Telegram asks to wait %s seconds. The scan goes on by itself.', asc_paused: 'Paused. %s of %s scanned.', asc_done: 'The scan is complete: %s sources, %s messages.', asc_unread: 'Could not be read: %s.', asc_none: 'There are no channels, groups or bots in the archive.',
-      asc_err: 'The scan stopped: %s', asc_forms: 'Forms found', asc_n: '%s messages · %s sources', asc_yes: 'Supported', asc_part: 'Partly', asc_no: 'Not supported', asc_own: 'You decide', asc_report: 'Show the report', asc_copy: 'Copy the report', asc_rep_hint: 'This is all the text that is copied: numbers and patterns, with no names, links or titles.', asc_login: 'Sign in to Telegram to scan.', asc_login_b: 'Sign in', asc_off: 'The archive scan is off.'},
+      asc_err: 'The scan stopped: %s', asc_forms: 'Forms found', asc_n: '%s messages · %s sources', asc_yes: 'Supported', asc_part: 'Partly', asc_no: 'Not supported', asc_own: 'You decide', asc_skip: 'Not video', asc_report: 'Show the report', asc_copy: 'Copy the report', asc_rep_hint: 'This is all the text that is copied: numbers and patterns, with no names, links or titles.', asc_login: 'Sign in to Telegram to scan.', asc_login_b: 'Sign in', asc_off: 'The archive scan is off.'},
     form(FORMS.map((k) => EN[k]))),
     ru: Object.assign({m_archscan: 'Проверка архива', asc_hint: 'Приложение читает выборку из каждого канала, группы и бота в архиве и показывает, в каком виде там встречаются видео и ссылки. Только чтение: ничего не отправляется, не нажимается и не открывается.', asc_start: 'Начать проверку', asc_pause: 'Пауза', asc_resume: 'Продолжить', asc_cancel: 'Отмена', asc_again: 'Новая проверка',
       asc_run: 'Проверено %s из %s', asc_list: 'Чтение списка архива', asc_wait: 'Telegram просит подождать %s с. Проверка продолжится сама.', asc_paused: 'Пауза. Проверено %s из %s.', asc_done: 'Проверка завершена. Источников: %s, сообщений: %s.', asc_unread: 'Не удалось прочитать: %s.', asc_none: 'В архиве нет каналов, групп и ботов.',
-      asc_err: 'Проверка остановлена: %s', asc_forms: 'Найденные виды', asc_n: 'Сообщений: %s · источников: %s', asc_yes: 'Есть', asc_part: 'Частично', asc_no: 'Нет', asc_own: 'Решаете вы', asc_report: 'Показать отчёт', asc_copy: 'Скопировать отчёт', asc_rep_hint: 'Это весь копируемый текст: числа и шаблоны, без имён, ссылок и названий.', asc_login: 'Для проверки войдите в Telegram.', asc_login_b: 'Войти', asc_off: 'Проверка архива выключена.'},
-    form(['Видеофайл', 'Файл с необычным именем или типом', 'Видео, разбитое на части', 'Архив (zip / rar / 7z)', 'Архив из нескольких частей', 'Альбом', 'Пересланный файл', 'Файл в ответе', 'Пост с комментариями', 'Файл в теме', 'Ссылка в тексте', 'Ссылка, скрытая за словами', 'Кнопка-ссылка', 'Кнопка действия бота', 'Ссылка запуска бота', 'Ссылка на другой пост', 'Ссылка на канал или бота', 'Ссылка-приглашение', 'Кнопка или ссылка мини-приложения', 'Встроенный бот (inline)', 'Кнопка копирования текста', 'Клавиатура бота', 'Команда бота в тексте', 'Имя (@) в тексте', 'Ссылка в цитате, спойлере или коде', 'Картинка без ссылки (может быть внутри)', 'Ссылка только в предпросмотре', 'Сокращённая ссылка', 'Диск или файлообменник', 'Магнет', 'Хеш торрента или ed2k', 'Торрент-файл', 'Плейлист или поток (m3u)', 'Прямой адрес видео', 'Страница Telegraph', 'Видеосайт', 'Другая веб-страница', 'Закодированный текст (base64)', 'Замаскированный адрес', 'Капча', 'Требование вступить', 'Требование телефона, места или контакта', 'Оплата', 'Не распознано'])),
+      asc_err: 'Проверка остановлена: %s', asc_forms: 'Найденные виды', asc_n: 'Сообщений: %s · источников: %s', asc_yes: 'Есть', asc_part: 'Частично', asc_no: 'Нет', asc_own: 'Решаете вы', asc_skip: 'Не видео', asc_report: 'Показать отчёт', asc_copy: 'Скопировать отчёт', asc_rep_hint: 'Это весь копируемый текст: числа и шаблоны, без имён, ссылок и названий.', asc_login: 'Для проверки войдите в Telegram.', asc_login_b: 'Войти', asc_off: 'Проверка архива выключена.'},
+    form(['Видеофайл', 'Файл с необычным именем или типом', 'Видео, разбитое на части', 'Архив (zip / rar / 7z)', 'Архив из нескольких частей', 'Альбом', 'Пересланный файл', 'Файл в ответе', 'Пост с комментариями', 'Файл в теме', 'Ссылка в тексте', 'Ссылка, скрытая за словами', 'Кнопка-ссылка', 'Кнопка действия бота', 'Ссылка запуска бота', 'Ссылка на другой пост', 'Ссылка на канал или бота', 'Ссылка-приглашение', 'Кнопка или ссылка мини-приложения', 'Встроенный бот (inline)', 'Кнопка копирования текста', 'Клавиатура бота', 'Команда бота в тексте', 'Имя (@) в тексте', 'Ссылка в цитате, спойлере или коде', 'Картинка без ссылки (может быть внутри)', 'Ссылка только в предпросмотре', 'Сокращённая ссылка', 'Диск или файлообменник', 'Магнет', 'Хеш торрента или ed2k', 'Торрент-файл', 'Плейлист или поток (m3u)', 'Прямой адрес видео', 'Страница Telegraph', 'Видеосайт', 'Другая веб-страница', 'Закодированный текст (base64)', 'Замаскированный адрес', 'Капча', 'Требование вступить', 'Требование телефона, места или контакта', 'Оплата', 'Не распознано', 'Реклама или приложение, не видео'])),
   });
   const t = (k, ...a) => TN.t(k, ...a), el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
   let job = null, draw = () => {};
   function theJob() {
     if (job) return job;
     job = makeJob({
-      ready: async () => { const TG = await TN.tg(), S = await TN.provider('tgsearch'), c = await TG.client(); return {c, Api: G.GramJS.Api, S, big0: G.GramJS.helpers.returnBigInt(0), line: (fn) => TG.line(fn, {cls: 'sync'})}; },
+      ready: async () => { const TG = await TN.tg(), S = await TN.provider('tgsearch'), c = await TG.client(), P = TN.settings.get('tg_forms', true) !== false ? await TN.provider('tgforms').catch(() => null) : null; return {F: P && P.core, plain: P && P.fromTg, c, Api: G.GramJS.Api, S, big0: G.GramJS.helpers.returnBigInt(0), line: (fn) => TG.line(fn, {cls: 'sync'})}; },
       load: () => { const s = TN.get('archscan', null); return s && s.v === 1 && s.forms && Array.isArray(s.done) ? s : null; },
       save: (st) => { try { TN.put('archscan', st); } catch (e) { /* storage full: goes on in memory */ } },
       now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), hidden: () => !!document.hidden, gap: 380, onChange: () => draw(),
@@ -508,7 +532,7 @@
           const d = el('div'); d.append(el('b', '', t('asc_f_' + k)), r.sub); r.row.append(d, r.tag); r.row.setAttribute('role', 'listitem'); r.row.tabIndex = 0;
         }
         const f = s.forms[k], sp = support(k, f);
-        r.sub.textContent = t('asc_n', N(f.n), N(f.src)); r.tag.textContent = {yes: '✓ ', part: '◐ ', no: '✕ ', own: '! '}[sp] + t('asc_' + sp);
+        r.sub.textContent = t('asc_n', N(f.n), N(f.src)); r.tag.textContent = {yes: '✓ ', part: '◐ ', no: '✕ ', own: '! ', skip: '– '}[sp] + t('asc_' + sp);
         if (list.children[i] !== r.row) list.insertBefore(r.row, list.children[i] || null);
       });
     };

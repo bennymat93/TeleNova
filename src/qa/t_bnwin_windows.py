@@ -78,7 +78,7 @@ class WindowXML(object):
 
 
 xbmc, xbmcgui = sys.modules['xbmc'], sys.modules['xbmcgui']
-xbmcgui.WindowXML = WindowXML
+xbmcgui.WindowXML = xbmcgui.WindowXMLDialog = WindowXML
 xbmc.getSkinDir = lambda: 'skin.fentastic'
 LANG = ['he']
 xbmc.getLanguage = lambda *a, **k: LANG[0]
@@ -247,6 +247,58 @@ check('failed reason shown', any(u'לא התחיל לנגן' in r.label for r in
 lad.ctls[L.CHIPS].sel = 1               # 1080p (feed reversed)
 lad.onClick(L.CHIPS)
 check('chip filters', len(lad.ctls[L.ROWS].items), 1)
+
+# ---- K2: search
+from resources.lib import bnwin_search as SS, bnwin_strip as ST, bnwin_prompt as P, searchhist, linkrun  # noqa: E402
+SS.tmdb = lambda path, **k: {'results': []} if k['query'] == 'zzz' else MOVIES if path == '/search/movie' else {'results': [dict(SHOW, id=1399)]}
+searchhist.load = lambda: [{'q': 'matrix', 'ts': 2}, {'q': u'פאודה', 'ts': 1}]
+se = SS.Search('bn_search.xml', NOVA, 'Default', '1080i', route='search', args={})
+se.onInit()
+check('search: focus on the text, history reversed', (se.focus_id, [i.getProperty('q') for i in se.ctls[300].items]), (SS.TEXT, [u'פאודה', 'matrix']))
+searchhist.ask = lambda h, d='': 'the matrix'
+se.onClick(SS.TEXT)
+check('search: both rails, focus on the first', (len(se.ctls[610].items), len(se.ctls[620].items), se.focus_id), (2, 1, 610))
+se.onClick(610)
+check('search card -> title', opened[-1], ('title', {'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'}))
+del st.EVENTS[:]
+se.onClick(SS.ALL)
+check('all sources -> the 9.4.9 search', builtins(), ['ActivateWindow(Videos,plugin://plugin.video.nova/?a=hub_search&q=the+matrix,return)'])
+se.search('zzz')
+check('no hits: said, focus on all sources', (bool(se.props['status']), se.focus_id), (True, SS.ALL))
+H.load = lambda name, default: HIST
+w.ctls[H.MENU].sel = 1
+w.onClick(H.MENU)
+check('home menu Search -> BN search', opened[-1], ('search', {}))
+
+# ---- K2: player strip
+RUN = linkrun.make([{'src': 'telescope', 'src_name': 'Telegram', 'file': 'http://t/%d' % i, 'label': 'M %s 2GB' % q} for i, q in
+                    enumerate(('2160p', '1080p', '720p'))], 1, {'tmdb': '603', 'mediatype': 'movie', 'title': 'The Matrix'})
+linkrun.load, linkrun.plays_run = (lambda: RUN), (lambda r=None: True)
+sp = ST.Strip('bn_strip.xml', NOVA, 'Default', '1080i', route='strip', args={})
+sp.onInit()
+check('strip: cards, the playing one marked and focused', ([i.getProperty('sel') for i in sp.ctls[400].items], sp.ctls[400].sel, sp.focus_id), (['', '1', ''], 1, 400))
+pressed = []
+linkrun.switch = lambda i, still=None: pressed.append(i) or i == 2
+sp.ctls[400].sel = 2                     # right-to-left: the right end = link 1
+sp.onClick(400)
+check('strip: a dead link keeps the strip open', (pressed, sp.closed), ([0], False))
+sp.ctls[400].sel = 0
+sp.onClick(400)
+check('strip: a live link closes it', (pressed, sp.closed), ([0, 2], True))
+sp.onClick(ST.LINKS)
+check('strip: all links', sp.ladder, {'m': 'movie', 'id': '603', 'q': 'The Matrix'})
+linkrun.load = lambda: None
+ST.Strip.playing_title = staticmethod(lambda: {})
+sp = ST.Strip('bn_strip.xml', NOVA, 'Default', '1080i', route='strip', args={})
+sp.onInit()
+check('strip without links: Back has the focus', (sp.focus_id, bool(sp.props['status'])), (B.BACK_BUTTON, True))
+
+# ---- K2: prompt
+R.enabled = lambda: True
+WindowXML.doModal = lambda self: (self.onInit(), self.onClick(202))
+check('prompt: second button', P.ask('t', 'x', ['a', 'b']), 1)
+WindowXML.doModal = lambda self: (self.onInit(), self.onClick(203), self.onAction(types.SimpleNamespace(getId=lambda: 92)))
+check('prompt: Back', P.ask('t', 'x', ['a', 'b']), -1)
 
 if fails:
     print('\n'.join('FAIL ' + f for f in fails).encode('ascii', 'backslashreplace').decode())

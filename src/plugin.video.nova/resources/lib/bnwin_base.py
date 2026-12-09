@@ -74,6 +74,15 @@ STR = {
     'a_subs': (u'תרגום', u'subtitles', u'субтитры'),
     'starting': (u'מתחיל…', u'Starting…', u'Запуск…'),
     'no_start': (u'לא התחיל לנגן', u'did not start', u'не запустилось'),
+    'k_search': (u'חיפוש סרט או סדרה', u'Search for a movie or a series', u'Поиск фильма или сериала'),
+    'all_sources': (u'בכל המקורות', u'All sources', u'Все источники'),
+    'more_ways': (u'תמונה / AI', u'Image / AI', u'Фото / ИИ'),
+    'no_hits': (u'לא נמצאו כותרים - אפשר לנסות "בכל המקורות"', u'No titles found - try "All sources"',
+                u'Ничего не найдено - попробуйте "Все источники"'),
+    'failed_ask': (u'הקישור לא התחיל לנגן. לנסות את הבא?', u'This link did not start. Try the next one?',
+                   u'Ссылка не запустилась. Попробовать следующую?'),
+    'try_next': (u'הקישור הבא', u'Next link', u'Следующая'),
+    'to_list': (u'חזרה לרשימה', u'Back to the list', u'К списку'),
     'best': (u'הכי טוב', u'best', u'лучшее'),
 }
 
@@ -146,7 +155,7 @@ def _guard(fn, *args):
 
 # ------------------------------------------------------------------ playback heard by the window
 class Listener(xbmc.Player):
-    """one per process (a Player freed while Kodi notifies it crashed Kodi, player_menus._pl)"""
+    """kept for the life of the process (a Player freed while Kodi notifies it crashed Kodi, player_menus._pl)"""
 
     def __init__(self):
         xbmc.Player.__init__(self)
@@ -176,9 +185,10 @@ _LISTENER = []
 
 
 def listener():
-    if not _LISTENER:
-        _LISTENER.append(Listener())
-    return _LISTENER[0]
+    """K2: one per waiting thread - Kodi hands a Player's events to the thread that made it, so the listener of an
+    earlier (finished) worker would hear nothing. Kept until the script ends, never freed during an event."""
+    _LISTENER.append(Listener())
+    return _LISTENER[-1]
 
 
 def watch_start(tag, deadline=90.0, on_fail=None, on_av=None):
@@ -242,13 +252,15 @@ def open_listing(target):
 _FOCUS = {}
 
 
-class BNWindow(xbmcgui.WindowXML):
+class _BN(object):
     """subclasses set RAILS (list ids fed right-to-left), DEFAULT_FOCUS, and implement fill() / click(control_id)"""
     RAILS = ()
     DEFAULT_FOCUS = 0
 
+    KIND = None
+
     def __init__(self, *a, **kw):
-        xbmcgui.WindowXML.__init__(self)
+        self.KIND.__init__(self)
         self.route = kw.get('route', '')
         self.args = kw.get('args') or {}
         self.rtl = is_rtl()
@@ -366,6 +378,18 @@ class BNWindow(xbmcgui.WindowXML):
 
     def menu(self, cid):
         pass
+
+
+class BNWindow(_BN, xbmcgui.WindowXML):
+    KIND = xbmcgui.WindowXML
+
+
+_DIALOG = getattr(xbmcgui, 'WindowXMLDialog', xbmcgui.WindowXML)
+
+
+class BNDialog(_BN, _DIALOG):
+    """K2: over the video or over another window (strip, prompt)"""
+    KIND = _DIALOG
 
 
 def item(label, label2='', art=None, props=None, path=''):

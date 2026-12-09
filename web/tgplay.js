@@ -425,6 +425,8 @@
   function errCode(e) { return e && typeof e.errorMessage === 'string' ? e.errorMessage : ''; }
 
   async function tgSource(ref) {
+    // V10 FORMS: a film inside archive volumes / cut into slices, read as one file
+    if (ref && String(ref.peer || '').startsWith('tgf:')) { const F = await TN.provider('tgforms').catch(() => null); if (!F) throw fail('TGPLAY_NO_FILE'); return F.source(ref, tgSource); }
     const TG = await TN.tg();
     // 6.5.1: nothing here waits forever: the client within 35 s, the message within 15 s (each ends in a clear error)
     const within = (p, ms, code) => { let t = 0; return Promise.race([Promise.resolve(p).finally(() => clearTimeout(t)), new Promise((res, rej) => { t = setTimeout(() => rej(fail(code)), ms); })]); };

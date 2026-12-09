@@ -59,6 +59,7 @@ class Cover(object):
         self.bot_gap = float(bot_gap if bot_gap is not None else 6)
         self.queue, self.dropped = 0, set()
         self.ended = lambda: None
+        self.forms = None                        # V10 FORMS: forms(self) follows the leads the search met
         self.rescan = self._read_done = False    # rescan: the same search was asked again - the chat list is read anew
         self.gap = float(gap if gap is not None else (0.9 if _weak() else 0.4))
         self.shared = shared if shared is not None else {}
@@ -203,7 +204,9 @@ class Cover(object):
             side.start()
             if self.read:
                 try:
+                    self._forms(time.time() + 8)        # (the sweep does not wait longer; the rest follows after it)
                     self._sweep(src)
+                    self._forms()
                 finally:
                     self._read_done = True
                     if not self.rescan and not self.stop:
@@ -216,6 +219,13 @@ class Cover(object):
                 break
         self._flush()
         self.state = 'done'
+
+    def _forms(self, until=0):
+        if self.forms and not self.stop and not self.rescan:
+            try:
+                self.forms(self, until)
+            except Exception as exc:
+                self.log('forms: %r' % exc)
 
     def _count(self, src, todo):
         self.silent = sum(1 for d in src.values() if d.get('kind') == 'bot' and str(d['id']) not in self.written

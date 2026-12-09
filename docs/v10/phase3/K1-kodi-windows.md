@@ -112,3 +112,19 @@ list), `?a=fav_add`, `ActivateWindow(Videos, <old screen>, return)`, and in the 
    above (and K0 section 6's list of corrections).
 4. Release build: `resources/skins/Default/_tpl/` and `resources/lib/bnwin_build.py` are build inputs; they may ship
    (small) or be left out of the zip.
+
+## 7. Step K2 (2026-12-09, branch `v10-k2`)
+
+| Part | File(s) | Switch |
+|---|---|---|
+| Search `?a=bn&w=search[&q=]`, player strip `?a=bn&w=strip`, question box `bnwin_prompt.ask()` | `bnwin_search.py`, `bnwin_strip.py`, `bnwin_prompt.py`, `_tpl/bn_{search,strip,prompt}.xml` (24 generated files now) | `ui_v10` (off); fallbacks: the 9.4.9 search, the same links in Kodi's list |
+| Nova-tile path (P7): warm-up of the first Telegram row, no cancel at the press, RD resolved over RPC (no `playrd` interpreter), next link when a start fails | `linkrun.py`, hooks in `providers._pick`, the ladder, service thread `run_job` | linkspec flag `novatile` (off), hidden engine setting `link_v10_novatile` |
+| Mid-film failover: error, early end, 20 s stall -> a fresh address of the same RD link, else the next good link, same second; a stop by the viewer is never replaced | `linkrun.py` (`Watch`, `follow`) | flag `midfail` (off), `link_v10_midfail` |
+| Settings in he / en / ru | `src/tools/settings_lang.py` (table + generator; run it after any change or merge of `settings.xml`) | always on |
+| Player menus, player buttons, live bar in he / en / ru | `menutext.py`, `player_menus._t`, `BN_L_*` variables in `Includes_VideoOsdBN.xml` | always on |
+| K5 screenshot (Shift+P, menu row) saves a file and says where; K6 categories, new "Backup and sync" | `player_menus.screenshot`, `settings_lang.MOVED` | always on |
+
+"Switch source": first row of the player's settings menu, or Ctrl+L. Tests: `t_linkrun.py`, `t_menutext.py`, `t_bnwin_*.py`.
+Changed in K1 code: `watch_start` makes its own Player listener per worker thread (from knowledge of Kodi's callback
+code, not measured: events go to the thread that made the Player).
+Nothing of K2 was seen in Kodi; `picked -> av_started` was not measured. The gate of section 5 applies unchanged.

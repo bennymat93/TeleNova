@@ -44,6 +44,8 @@
         <setting id="st_url" type="text" label="32118" default="https://stremthru.13377001.xyz" enable="eq(-1,true)"/>
         <setting id="os_enabled" type="bool" label="32119" default="false"/>
         <setting id="os_key" type="text" label="32120" default="" option="hidden" enable="eq(-1,true)"/>
+        <setting id="tb_enabled" type="bool" label="32190" default="false"/>
+        <setting id="tb_token" type="text" label="32191" default="" option="hidden" enable="eq(-1,true)"/>
     </category>
     <category label="32170">
         <setting id="gdrive_key" type="text" label="32171" default="" option="hidden"/>
@@ -63,6 +65,7 @@
         <setting id="torrent_keep" type="labelenum" label="32136" values="delete|keep" default="delete" enable="eq(-5,true)"/>
         <setting id="torrent_cache_mb" type="slider" label="32137" default="2048" range="256,256,16384" option="int" enable="eq(-6,true)"/>
         <setting id="torrent_notice_ok" type="text" default="" visible="false"/>
+        <setting id="torrent_fast" type="bool" label="32192" default="false" enable="eq(-8,true)"/>
     </category>
     <category label="32100">
         <setting id="bot_request" type="bool" label="32101" default="true"/>
@@ -74,6 +77,7 @@
         <setting id="bot_archive" type="bool" label="32139" default="true" enable="eq(-6,true)"/>
         <setting id="bots_off" type="text" default="" visible="false"/>
         <setting id="tg_quiet" type="bool" label="32121" default="true"/>
+        <setting id="tg_forms" type="bool" label="32193" default="true"/>
     </category>
     <category label="32030">
         <setting id="strict" type="bool" label="32031" default="true"/>

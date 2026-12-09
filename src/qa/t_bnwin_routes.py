@@ -45,6 +45,8 @@ lad = {'w': 'ladder', 'm': 'episode', 'id': '1399', 's': '1', 'e': '2', 'q': 'Ga
 check('ladder episode', D(lad, -1, True, False)[0:2], ('window', 'ladder'))
 check('ladder episode without s/e', D({'w': 'ladder', 'm': 'episode', 'id': '1399'}, -1, True, False), ('fallback', 'root', {}))
 check('ladder widget', D(lad, 4, True, False)[0:2], ('fallback', 'play'))
+check('search', D({'w': 'search', 'q': 'x'}, -1, True, False), ('window', 'search', {'q': 'x'}))
+check('strip off', D({'w': 'strip'}, -1, False, False), ('fallback', 'strip', {}))
 check('unknown route', D({'w': 'player'}, -1, True, False), ('fallback', 'root', {}))
 # a route URL built by url() decides to the same window
 for route, kw in (('home', {}), ('title', {'m': 'tv', 'id': '1399', 'q': u'משחקי הכס'}),
@@ -58,7 +60,7 @@ for route, kw in (('home', {}), ('title', {'m': 'tv', 'id': '1399', 'q': u'מש�
 for route, r in R.ROUTES.items():
     check('route %s module file' % route, os.path.exists(os.path.join(NOVA, 'resources', 'lib', r['mod'] + '.py')), True)
     check('route %s xml' % route, os.path.exists(os.path.join(NOVA, 'resources', 'skins', 'Default', '1080i', r['xml'] + '.xml')), True)
-    check('route %s fallback' % route, r['fallback'] in ('root', 'title', 'play'), True)
+    check('route %s fallback' % route, r['fallback'] in ('root', 'title', 'play', 'search', 'strip'), True)
 
 # ---- 2. default.py: the hook is one comparison, and no old action is called 'bn'
 src = open(os.path.join(NOVA, 'default.py'), encoding='utf-8').read()

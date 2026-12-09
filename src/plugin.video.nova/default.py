@@ -1100,6 +1100,7 @@ def router(p):
         'kodi_settings': lambda: (category(T('kodi_settings')), __import__('resources.lib.kodisettings', fromlist=['x']).menu(HANDLE, url)),
         'kodi_go': lambda: __import__('resources.lib.kodisettings', fromlist=['x']).go(p.get('k', '')),
         'audio_menu': lambda: _pm().audio(),
+        'screenshot': lambda: _pm().screenshot(),     # V10 K5
         'subs_pick': lambda: _pm().picker(),
         'next_episode': lambda: _pm().next_episode(),
         'yt_channel': lambda: providers.yt_channel(HANDLE, url, p['id'], p.get('token', '')),
@@ -1154,7 +1155,7 @@ def router(p):
 
 ACTIONS = {'xfer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
-           'settings_menu', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
+           'settings_menu', 'screenshot', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
            'help_topic', 'skip_now', 'theme_pick', 'cat_item', 'stats_credits'}
 
 

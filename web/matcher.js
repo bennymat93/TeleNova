@@ -11,7 +11,8 @@
   const rx = (src, flags) => new RegExp(src.replace(/\\b/g, BD), (flags || '') + 'u');
   const glob = (r) => new RegExp(r.source, r.flags.includes('g') ? r.flags : r.flags + 'g');
 
-  const VIDEO_EXT = new Set(['mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob']);
+  const VIDEO_EXT = new Set(['mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob',
+    'mts', 'm2v', 'mpe', 'divx', 'xvid', 'ogv', 'ogm', 'rm', 'rmvb', 'asf', 'f4v', 'mk3d', 'tp', 'trp']);      // = parser.py VIDEO_EXT
   const ARCHIVE_EXT = new Set(['rar', 'zip', '7z', 'tar', 'gz', 'r00', 'r01', 'iso']);
   const JUNK_EXT = new Set(['nfo', 'txt', 'srt', 'sub', 'idx', 'ass', 'jpg', 'jpeg', 'png', 'sfv', 'md5', 'url', 'exe', 'lnk']);
   const HEB = /[֐-׿]/u, CYR = /[Ѐ-ӿ]/u;
@@ -201,9 +202,22 @@
     return tags;
   }
   const or = (a, b) => (a ? a : b);            // Python `a or b` (0 / null / '' fall through)
+  // V10 FORMS: a name that says nothing of the content: a phone's / Telegram's own ("video_2023-01-05.mp4", "IMG_2031")
+  // or a code ("s4e7k2m9x", hex). Its digits are no year and no episode: the caption is read instead
+  const CAMERA = /^(?:video|vid|img|mov|pxl|document|screenrecording|וידאו|סרטון|видео)[ _-]*[0-9][0-9 _:.@()-]*$/i;
+  const CODE_OK = /^[a-z]*s[0-9]{2}e[0-9]{2}|^[a-z]*s[0-9]e[0-9]{2}(?![0-9a-z]*[0-9][a-z]+[0-9])|[xh]26[45]|[0-9]{3}p/i;
+  function codeName(name) {
+    const s = String(name || '').trim().replace(/^[{}\[\]()]+|[{}\[\]()]+$/g, '');
+    if (CAMERA.test(s)) return true;
+    if (/^[0-9a-f-]{16,}$/i.test(s) && /[0-9]/.test(s) && /[a-f]/i.test(s)) return true;
+    return /^[a-z0-9]{7,}$/i.test(s) && (s.match(/[0-9]+/g) || []).length >= 3 && !/[a-z]{5}/i.test(s) && !CODE_OK.test(s);
+  }
+  // "uploaded: 05.03.2023" in a caption is not the year of the film
+  const DATES = /(^|[^0-9])(?:[0-9]{1,2}([.\/-])[0-9]{1,2}\2(?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}([.\/-])[0-9]{1,2}\3[0-9]{1,2})(?![0-9])/g;
   function parse(filename, caption, chatTitle) {
-    const [name, ext] = splitName(filename || '');
+    const [realName, ext] = splitName(filename || '');
     caption = caption || '';
+    const name = codeName(realName) && /[\p{L}]{2}/u.test(clean(caption)) ? '' : realName;
     let firstLine = '';
     for (let line of caption.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)) {
       line = stripChars(clean(line), ' -|:*_');
@@ -218,7 +232,7 @@
       seasonOnly = or(findSeasonOnly(name), findSeasonOnly(caption));
       if (epOnly !== null) { e = epOnly; s = seasonOnly; }
     }
-    const year = or(findYear(name), findYear(caption));
+    const year = or(findYear(name), findYear(caption.replace(DATES, '$1 ')));
     if (e !== null) {
       const more = findEpisodeEnd(name, s, e);
       if (more !== null && (eEnd === null || more > eEnd)) eEnd = more;
@@ -235,7 +249,7 @@
     const source = or(findSource(name), findSource(caption));
     const codec = CODEC.find(([, r]) => r.test(tech));
     return {
-      ext, name, title: titles[0] || '', titles, year: year === undefined ? null : year,
+      ext, name: realName, title: titles[0] || '', titles, year: year === undefined ? null : year,
       season: s, episode: e, episode_end: eEnd, season_hint: seasonOnly === undefined ? null : seasonOnly,
       season_pack: !!(e === null && (seasonOnly !== null || PACK.test(full))),
       quality: findQuality(tech), source, codec: codec ? codec[0] : '', hdr: HDR.test(tech),
@@ -326,6 +340,26 @@
     const nt = ' ' + tokens(text).join(' ') + ' ';
     return aliases.some((a) => { const na = tokens(a).join(' '); return Array.from(na).length >= 4 && nt.includes(' ' + na + ' '); });
   }
+  // "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits) -> the episode or null. Numbers that are
+  // something else: a range, date, score or sound ("1-10", "5/3/23", "8.5", "5.1"), "2 05", "10 bit", "2 seasons", "18+"
+  const NOTEP = /(^|[^0-9])[0-9]{1,3}(?:[ _.]*[–,\/:-][ _.]*|[.])[0-9]{1,2}(?![0-9])|(^|[^0-9])[0-9]{1,3}[ _]+[0-9]{1,2}(?![0-9]|[.][0-9])|(^|[^0-9])[0-9]{1,3}(?:[ ._-]*[%+]|[ ._-]*(?:bits?|fps|[gmk]i?b|ch|min|mins|minutes?|hours?|seasons?|vol|volumes?|parts?|years?|st|nd|rd|th|movies?|films?|imdb|עונות|סרטים|סרטונים|דקות|דק|שנים|שעות|חלקים|פרקים|ג"ב|מ"ב|гб|мб|лет|мин|минут|сезон|сезона|сезонов|фильма|фильмов|серий|частей)(?![a-z֐-׿Ѐ-ӿ]))/gi;
+  function bareEpisode(texts, aliases, sure, want) {
+    const num = new RegExp('(?:^|[^0-9])0{0,2}' + want + '(?![0-9])');
+    for (const text0 of texts) {
+      if (!num.test(text0 || '')) continue;                   // the wanted number is not there at all: the usual case, no work
+      const text = String(text0 || '').replace(NOTEP, ' zz '), ct = tokens(text);
+      for (const a of aliases) {
+        const at = tokens(a);
+        if (at.join(' ').length < 4) continue;
+        for (let i = 0; i + at.length <= ct.length; i++) {
+          if (!at.every((x, j) => ct[i + j] === x)) continue;
+          // before the title only "05": "13 Ghosts", "12 Monkeys" are films (sure: the length is that of an episode)
+          for (const n of [ct[i + at.length], i === 1 && (sure || ct[0][0] === '0') ? ct[0] : '']) if (/^[0-9]{1,3}$/.test(n || '') && +n > 0 && !/^(?:240|264|265|360|480|576|720)$/.test(n) && new RegExp('(?:^|[^0-9])' + n + '(?![0-9])').test(text)) return +n;
+        }
+      }
+    }
+    return null;
+  }
   function isVideoFile(c) {
     const ext = (c.ext || '').toLowerCase(), mime = (c.mime || '').toLowerCase();
     return mime.startsWith('video/') || VIDEO_EXT.has(ext) || !!c.is_video_attr;
@@ -370,7 +404,13 @@
     } else {
       const sReq = parseInt(target.season, 10), eReq = parseInt(target.episode, 10);
       if (p.season_pack && isNone(p.episode)) return ['reject', 0, ['season pack']];
-      const ep = p.episode;
+      let ep = p.episode;
+      // a bare number can be a sequel ("Show 2 2009"): the length decides; unknown or with a year it is a close match only
+      const fit = !!(runtime && duration) && Math.abs(duration - runtime) <= Math.max(360, 0.35 * runtime);
+      if (isNone(ep) && (fit || (!(runtime && duration) && !p.year))) {
+        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases, fit, eReq);
+        if (!isNone(ep)) { reasons.push('episode by number'); if (!fit || p.year) verdict = 'maybe'; }
+      }
       if (isNone(ep)) return ['reject', 0, ['no episode marker']];
       const epEnd = p.episode_end;
       if (epEnd) {

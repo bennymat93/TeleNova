@@ -32,6 +32,7 @@
     ['stremthru_on', TELE, 'st_enabled', 'b', 't'],
     ['telegram_quiet', TELE, 'tg_quiet', 'b', 't'],
     ['tgsearch_bots', TELE, 'bot_request', 'b', 't'],
+    ['tg_forms', TELE, 'tg_forms', 'b', ''],                  // V10 FORMS
     ['tgsearch_bots_auto', TELE, 'bot_auto', 'b', ''],
     ['tgsearch_bots_archive', TELE, 'bot_archive', 'b', ''],   // V10 POOL: archived bots are asked by themselves
     ['tg_sources_off', TELE, 'bots_off', 's', ''],             // V10 POOL: bots / channels / groups switched off by hand
@@ -49,6 +50,8 @@
     ['bn:rd_auth.cid', TELE, 'rd_client_id', 's', ''],
     ['bn:rd_auth.sec', TELE, 'rd_client_secret', 's', ''],
     ['bn:rd_auth.refresh', TELE, 'rd_refresh', 's', ''],
+    ['bn:tb_token', TELE, 'tb_token', 's', ''],                       // V10: the TorBox key, as the Real-Debrid token
+    ['bn:tb_enabled', TELE, 'tb_enabled', 'b', ''],
     ['bn:rd_torrentio', TELE, 'rd_torrentio_key', 'b', ''],
     ['bn:rd_torrentio_on', TELE, 'rd_torrentio_on', 'b', ''],         // 7.2: Torrentio on / off (web default off on a new install)
     ['bn:tg_api.id', TELE, 'api_id', 's', 'r'],

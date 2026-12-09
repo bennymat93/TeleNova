@@ -90,6 +90,9 @@ class Home(B.BNWindow):
         if cid == MENU:
             _i, li = self.picked(MENU)
             target = li.getProperty('target') if li else ''
+            if target == MENU_ITEMS[4][1]:              # K2: the BN search (its "all sources" is the 9.4.9 screen)
+                routes.open_route('search')
+                return
             if target:
                 B.open_listing(target)
             return

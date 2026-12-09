@@ -273,9 +273,10 @@ def main():
     until(lambda: f._cov['now'].state == 'stopped', 5)
 
 
-try:
-    main()
-finally:
-    shutil.rmtree(TMP, ignore_errors=True)
-print('t_tgcover: %d checks, %d failures' % (count[0], len(bad)))
-sys.exit(1 if bad else 0)
+if __name__ == '__main__':
+    try:
+        main()
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)
+    print('t_tgcover: %d checks, %d failures' % (count[0], len(bad)))
+    sys.exit(1 if bad else 0)

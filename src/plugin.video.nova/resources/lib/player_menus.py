@@ -16,12 +16,17 @@ import zipfile
 import xbmc
 import xbmcgui
 
-from . import playerctl, substore, subfix, syncmath
+from . import menutext, playerctl, substore, subfix, syncmath
 from .common import ADDON, PROFILE, log, ui_lang
 from .kodi19 import uid
 
 WIN = xbmcgui.Window(10000)
 GOLD = 'FFE8BE5A'
+
+
+def _t(he):
+    """V10 K2: the menus in the interface language; the Hebrew text is the key (texts in menutext.py)"""
+    return menutext.text(he, ui_lang())
 
 
 def _sel(title, rows, pre=0):
@@ -64,18 +69,18 @@ def sync():
         sd, ad = playerctl.sub_delay(), playerctl.audio_delay()
         a, s = WIN.getProperty('NovaTV.SyncMarkAudio'), WIN.getProperty('NovaTV.SyncMarkSub')
         rows = [
-            ('slider', 'סרגל היסט כתוביות (עדין)'),
-            ('earlier', 'כתוביות מוקדם יותר  −%ss' % step),
-            ('later', 'כתוביות מאוחר יותר  +%ss' % step),
-            ('step', 'גודל צעד: %ss' % step),
-            ('mark_a', 'סנכרון בסימון 1/2: שמעתי את השורה עכשיו' + ('  ✓' if a else '')),
-            ('mark_s', 'סנכרון בסימון 2/2: הכתובית הופיעה עכשיו' + ('  ✓' if s else '')),
-            ('reset_s', 'איפוס כתוביות ל-0'),
-            ('a_earlier', 'שמע מוקדם יותר  −0.025s'),
-            ('a_later', 'שמע מאוחר יותר  +0.025s'),
-            ('reset_a', 'איפוס שמע ל-0'),
+            ('slider', _t('סרגל היסט כתוביות (עדין)')),
+            ('earlier', _t('כתוביות מוקדם יותר  −%ss') % step),
+            ('later', _t('כתוביות מאוחר יותר  +%ss') % step),
+            ('step', _t('גודל צעד: %ss') % step),
+            ('mark_a', _t('סנכרון בסימון 1/2: שמעתי את השורה עכשיו') + ('  ✓' if a else '')),
+            ('mark_s', _t('סנכרון בסימון 2/2: הכתובית הופיעה עכשיו') + ('  ✓' if s else '')),
+            ('reset_s', _t('איפוס כתוביות ל-0')),
+            ('a_earlier', _t('שמע מוקדם יותר  −0.025s')),
+            ('a_later', _t('שמע מאוחר יותר  +0.025s')),
+            ('reset_a', _t('איפוס שמע ל-0')),
         ]
-        i = _sel('סנכרון · כתוביות %s · שמע %s' % (_fmt(sd), _fmt(ad)), [r[1] for r in rows], 1)
+        i = _sel(_t('סנכרון · כתוביות %s · שמע %s') % (_fmt(sd), _fmt(ad)), [r[1] for r in rows], 1)
         if i < 0:
             return
         k = rows[i][0]
@@ -87,7 +92,7 @@ def sync():
         elif k == 'later':
             playerctl.set_sub_delay(sd + step)
         elif k == 'step':
-            j = _sel('גודל צעד', ['%ss' % x for x in STEPS], STEPS.index(step) if step in STEPS else 3)
+            j = _sel(_t('גודל צעד'), ['%ss' % x for x in STEPS], STEPS.index(step) if step in STEPS else 3)
             if j >= 0:
                 ADDON.setSetting('sync_step', str(STEPS[j]))          # remembered
         elif k in ('mark_a', 'mark_s'):
@@ -103,7 +108,7 @@ def sync():
                 playerctl.set_sub_delay(target)
                 WIN.clearProperty('NovaTV.SyncMarkAudio')
                 WIN.clearProperty('NovaTV.SyncMarkSub')
-                _note('הכתוביות סונכרנו: %s' % _fmt(playerctl.sub_delay()))
+                _note(_t('הכתוביות סונכרנו: %s') % _fmt(playerctl.sub_delay()))
         elif k == 'reset_s':
             playerctl.set_sub_delay(0.0)
         elif k == 'a_earlier':
@@ -116,7 +121,7 @@ def sync():
 
 # ------------------------------------------------------------------ settings (gear)
 def _jump_to_time():
-    t = xbmcgui.Dialog().numeric(2, 'קפיצה לזמן (שש:דד)')
+    t = xbmcgui.Dialog().numeric(2, _t('קפיצה לזמן (שש:דד)'))
     if t and _player():
         h, m = (t.split(':') + ['0'])[:2]
         try:            # 3.3: the video may have closed while the dialog was open
@@ -129,20 +134,23 @@ def settings():
     while _player():
         auto_next = playerctl.rpc('Settings.GetSettingValue', setting='videoplayer.autoplaynextitem').get('result', {}).get('value')
         rows = [
-            ('next', 'הגדרות הפרק הבא: ניגון אוטומטי %s' % ('פעיל' if auto_next else 'כבוי')),
-            ('audio', 'הגדרות אודיו'),
-            ('subs', 'הגדרות כתוביות'),
-            ('subs_adv', 'הגדרות כתוביות – מתקדם'),
-            ('video', 'הגדרות וידאו'),
-            ('astream', 'החלף זרם שמע   [%s]' % (xbmc.getInfoLabel('VideoPlayer.AudioLanguage') or '-')),
-            ('stoggle', 'Toggle subtitle   [%s]' % (xbmc.getInfoLabel('VideoPlayer.SubtitlesLanguage') or '-')),
-            ('speed', 'מהירות ניגון   [%s]' % xbmc.getInfoLabel('Player.PlaySpeed')),
-            ('view', 'יחס תצוגה / זום'),
-            ('ab', 'לולאה A-B   [%s]' % (WIN.getProperty('NovaTV.ABLoop') or 'כבוי')),
-            ('jump', 'קפיצה לזמן'),
-            ('shot', 'צילום מסך'),
+            ('next', _t('הגדרות הפרק הבא: ניגון אוטומטי %s') % (_t('פעיל') if auto_next else _t('כבוי'))),
+            ('audio', _t('הגדרות אודיו')),
+            ('subs', _t('הגדרות כתוביות')),
+            ('subs_adv', _t('הגדרות כתוביות – מתקדם')),
+            ('video', _t('הגדרות וידאו')),
+            ('astream', _t('החלף זרם שמע   [%s]') % (xbmc.getInfoLabel('VideoPlayer.AudioLanguage') or '-')),
+            ('stoggle', _t('הצג / הסתר כתוביות   [%s]') % (xbmc.getInfoLabel('VideoPlayer.SubtitlesLanguage') or '-')),
+            ('speed', _t('מהירות ניגון   [%s]') % xbmc.getInfoLabel('Player.PlaySpeed')),
+            ('view', _t('יחס תצוגה / זום')),
+            ('ab', _t('לולאה A-B   [%s]') % (WIN.getProperty('NovaTV.ABLoop') or _t('כבוי'))),
+            ('jump', _t('קפיצה לזמן')),
+            ('shot', _t('צילום מסך')),
         ]
-        i = _sel('הגדרות', [r[1] for r in rows])
+        from . import linkrun           # V10 K2: the other links of this film (kept while ui_v10 / novatile / midfail is on)
+        if linkrun.ui_on() or (linkrun.load() and linkrun.plays_run()):
+            rows.insert(0, ('src', linkrun.text('switch')))
+        i = _sel(_t('הגדרות'), [r[1] for r in rows])
         if i < 0:
             return
         k = rows[i][0]
@@ -162,15 +170,15 @@ def settings():
         elif k == 'speed':
             speeds = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0]
             if not xbmc.getCondVisibility('Player.TempoEnabled'):
-                _note('שינוי מהירות לא זמין בקובץ הזה')
+                _note(_t('שינוי מהירות לא זמין בקובץ הזה'))
                 continue
-            j = _sel('מהירות ניגון', ['%.2fx' % x for x in speeds], speeds.index(1.0))
+            j = _sel(_t('מהירות ניגון'), ['%.2fx' % x for x in speeds], speeds.index(1.0))
             if j >= 0:
                 playerctl.set_speed(speeds[j])
         elif k == 'view':
-            modes = [('normal', 'רגיל'), ('zoom', 'זום'), ('stretch4x3', 'מתיחה 4:3'), ('widezoom', 'זום רחב'),
-                     ('stretch16x9', 'מתיחה 16:9'), ('original', 'גודל מקורי')]
-            j = _sel('יחס תצוגה / זום', [m[1] for m in modes])
+            modes = [('normal', _t('רגיל')), ('zoom', _t('זום')), ('stretch4x3', _t('מתיחה 4:3')), ('widezoom', _t('זום רחב')),
+                     ('stretch16x9', _t('מתיחה 16:9')), ('original', _t('גודל מקורי'))]
+            j = _sel(_t('יחס תצוגה / זום'), [m[1] for m in modes])
             if j >= 0:
                 playerctl.rpc('Player.SetViewMode', viewmode=modes[j][0])
         elif k == 'ab':
@@ -187,15 +195,41 @@ def settings():
                 b = now_t if p else a
                 if b > a + 1:
                     WIN.setProperty('NovaTV.ABLoop', '%.2f,%.2f' % (a, b))
-                    _note('לולאה A-B פעילה')
+                    _note(_t('לולאה A-B פעילה'))
             elif p:
                 WIN.setProperty('NovaTV.ABLoop', '%.2f' % now_t)
-                _note('נקודה A נקבעה – בחר שוב לקביעת B')
+                _note(_t('נקודה A נקבעה – בחר שוב לקביעת B'))
         elif k == 'jump':
             _jump_to_time()
             return
         elif k == 'shot':
-            xbmc.executebuiltin('TakeScreenshot')
+            screenshot()
+        elif k == 'src':
+            xbmc.executebuiltin('RunPlugin(plugin://plugin.video.nova/?a=bn&w=strip)')
+            return
+
+
+def screenshot():
+    """V10 K5: with no screenshot folder set Kodi opened a folder browser over the film and saved nothing. Now the file
+    name is given: Kodi's own folder when one is set, else the add-on's "screenshots" folder"""
+    from .common import monitor
+    folder = _setting('debug.screenshotpath') or ''
+    if not folder or '://' in folder:
+        folder = os.path.join(PROFILE, 'screenshots')
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError:
+        folder = os.path.join(PROFILE, 'screenshots')
+        os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, time.strftime('BN %Y-%m-%d %H-%M-%S.png'))
+    monitor().waitForAbort(0.5)                 # the menu has left the picture
+    xbmc.executebuiltin('TakeScreenshot("%s",sync)' % path.replace('\\', '/'), True)
+    for _ in range(20):
+        if os.path.exists(path):
+            return _note(_t('הצילום נשמר: %s') % path)
+        if monitor().waitForAbort(0.25):
+            return
+    _note(_t('הצילום לא נשמר'), kind=xbmcgui.NOTIFICATION_WARNING)
 
 
 # ------------------------------------------------------------------ audio
@@ -211,9 +245,9 @@ def audio():
         rows = [('track', s['index'], '%s%s · %s %sch' % ('● ' if s['index'] == cur else '', s.get('language') or '?',
                                                          (s.get('codec') or '').upper(), s.get('channels') or ''))
                 for s in streams]
-        rows += [('delay', None, 'השהיית שמע (%s)' % _fmt(playerctl.audio_delay())),
-                 ('boost', None, 'הגברת עוצמה והגדרות שמע')]
-        i = _sel('שמע', [r_[2] for r_ in rows])
+        rows += [('delay', None, _t('השהיית שמע (%s)') % _fmt(playerctl.audio_delay())),
+                 ('boost', None, _t('הגברת עוצמה והגדרות שמע'))]
+        i = _sel(_t('שמע'), [r_[2] for r_ in rows])
         if i < 0:
             return
         k, v, _ = rows[i]
@@ -238,20 +272,20 @@ def _set(sid, v):
 
 def appearance():
     items = [
-        ('subtitles.fontsize', 'גודל כתובית', [28, 34, 40, 46, 52, 58, 64, 72]),
-        ('subtitles.colorpick', 'צבע', [('FFFFFFFF', 'לבן'), ('FFFFFF00', 'צהוב'), ('FFE8BE5A', 'זהב'), ('FF00FFFF', 'תכלת')]),
-        ('subtitles.bordersize', 'עובי מתאר', [0, 10, 25, 41, 60]),
-        ('subtitles.backgroundtype', 'רקע לכתובית', [(0, 'ללא'), (1, 'צל'), (2, 'מלבן'), (3, 'מלבן מלא')]),
-        ('subtitles.bgopacity', 'אטימות רקע', [0, 25, 35, 50, 75, 100]),
-        ('subtitles.marginvertical', 'מיקום (מרווח מלמטה)', [0.0, 3.3, 6.0, 10.0, 15.0]),
-        ('subtitles.charset', 'קידוד טקסט', [('DEFAULT', 'אוטומטי'), ('UTF-8', 'UTF-8'), ('CP1255', 'Windows-1255'),
+        ('subtitles.fontsize', _t('גודל כתובית'), [28, 34, 40, 46, 52, 58, 64, 72]),
+        ('subtitles.colorpick', _t('צבע'), [('FFFFFFFF', _t('לבן')), ('FFFFFF00', _t('צהוב')), ('FFE8BE5A', _t('זהב')), ('FF00FFFF', _t('תכלת'))]),
+        ('subtitles.bordersize', _t('עובי מתאר'), [0, 10, 25, 41, 60]),
+        ('subtitles.backgroundtype', _t('רקע לכתובית'), [(0, _t('ללא')), (1, _t('צל')), (2, _t('מלבן')), (3, _t('מלבן מלא'))]),
+        ('subtitles.bgopacity', _t('אטימות רקע'), [0, 25, 35, 50, 75, 100]),
+        ('subtitles.marginvertical', _t('מיקום (מרווח מלמטה)'), [0.0, 3.3, 6.0, 10.0, 15.0]),
+        ('subtitles.charset', _t('קידוד טקסט'), [('DEFAULT', _t('אוטומטי')), ('UTF-8', 'UTF-8'), ('CP1255', 'Windows-1255'),
                                               ('ISO-8859-8', 'ISO-8859-8')]),
     ]
     while True:
         rows = []
         for sid, name, _ in items:
             rows.append('%s   [%s]' % (name, _setting(sid)))
-        i = _sel('הגדרות כתוביות – מתקדם (מוחל מיד)', rows)
+        i = _sel(_t('הגדרות כתוביות – מתקדם (מוחל מיד)'), rows)
         if i < 0:
             return
         sid, name, opts = items[i]
@@ -353,26 +387,26 @@ def auto_subtitles():
     except RuntimeError:
         return
     dlg = xbmcgui.DialogProgress()
-    dlg.create('BN', 'מחפש כתוביות בעברית...')
+    dlg.create('BN', _t('מחפש כתוביות בעברית...'))
     try:
         res = wizdom_search(info)
     except Exception as e:
         log('wizdom: %s' % e, xbmc.LOGWARNING)
         res = []
     if res:
-        dlg.update(60, 'מוריד: %s' % res[0].get('versioname', '')[:60])
+        dlg.update(60, _t('מוריד: %s') % res[0].get('versioname', '')[:60])
         try:
             text = wizdom_download(res[0]['id'])
             path = substore.save(subs_folder(), info['base'], 'he', 'dl', text=text)
             dlg.close()
             load(path)
             WIN.setProperty('NovaTV.SubsSource', 'wizdom')
-            _note('כתוביות עבריות נטענו (%d%% התאמה)' % int(res[0]['match'] * 100))
+            _note(_t('כתוביות עבריות נטענו (%d%% התאמה)') % int(res[0]['match'] * 100))
             return
         except Exception as e:
             log('wizdom download: %s' % e, xbmc.LOGWARNING)
     dlg.close()
-    _note('לא נמצאו כתוביות אנושיות – מתרגם אוטומטית (ללא AI)')
+    _note(_t('לא נמצאו כתוביות אנושיות – מתרגם אוטומטית (ללא AI)'))
     WIN.setProperty('NovaTV.AIMode', 'mt')
     xbmc.executebuiltin('NotifyAll(plugin.video.nova,ai_now)')
 
@@ -404,14 +438,14 @@ def picker(filter_lang=None, filter_src=None):
         pid, streams, cur, enabled = _tracks()
         rows = []
         head = lambda t: rows.append(('head', None, '[COLOR %s][B]%s[/B][/COLOR]' % (GOLD, t)))
-        head('רצועות בסרטון')
+        head(_t('רצועות בסרטון'))
         for s in streams:
             if filter_lang and (s.get('language') or '') != filter_lang:
                 continue
             mark = '[COLOR limegreen]●[/COLOR] ' if (s['index'] == cur and enabled) else ''
-            rows.append(('stream', s, '%s%s · %s' % (mark, s.get('language') or '?', (s.get('name') or '').split(' (')[0] or 'פנימית')))
+            rows.append(('stream', s, '%s%s · %s' % (mark, s.get('language') or '?', (s.get('name') or '').split(' (')[0] or _t('פנימית'))))
         stored = substore.entries(subs_folder(), info['base'])
-        for src, title in (('dl', 'תיקייה מקומית / הורדות'), ('auto', 'נוצרו – אוטומטי'), ('ai', 'נוצרו – AI')):
+        for src, title in (('dl', _t('תיקייה מקומית / הורדות')), ('auto', _t('נוצרו – אוטומטי')), ('ai', _t('נוצרו – AI'))):
             group = [e for e in stored if e['source'] == src and (not filter_lang or e['lang'] == filter_lang)
                      and (not filter_src or filter_src == src)]
             if not group:
@@ -419,12 +453,12 @@ def picker(filter_lang=None, filter_src=None):
             head(title)
             for e in group:
                 rows.append(('file', e, '%s · %s · %s%s\n[COLOR grey]%s[/COLOR]' % (
-                    e['lang'], SRC_NAME[e['source']], time.strftime('%d/%m %H:%M', time.localtime(e['mtime'])),
+                    e['lang'], _t(SRC_NAME[e['source']]), time.strftime('%d/%m %H:%M', time.localtime(e['mtime'])),
                     '' if e['version'] == 1 else ' (v%d)' % e['version'], e['preview'][:120])))
-        head('חיפוש ברשת')
-        rows.append(('online', None, 'חיפוש כתוביות באתרים (Wizdom ועוד)'))
-        rows.append(('filter', None, 'סינון לפי שפה / מקור'))
-        i = _sel('כתוביות – בחירה', [r[2] for r in rows])
+        head(_t('חיפוש ברשת'))
+        rows.append(('online', None, _t('חיפוש כתוביות באתרים (Wizdom ועוד)')))
+        rows.append(('filter', None, _t('סינון לפי שפה / מקור')))
+        i = _sel(_t('כתוביות – בחירה'), [r[2] for r in rows])
         if i < 0:
             return
         kind, val, _ = rows[i]
@@ -443,12 +477,12 @@ def picker(filter_lang=None, filter_src=None):
         elif kind == 'online':
             online(info)
         elif kind == 'filter':
-            j = _sel('סינון', ['הכול', 'עברית בלבד', 'אנגלית בלבד', 'AI בלבד', 'הורדות בלבד'])
+            j = _sel(_t('סינון'), [_t('הכול'), _t('עברית בלבד'), _t('אנגלית בלבד'), _t('AI בלבד'), _t('הורדות בלבד')])
             filter_lang, filter_src = [(None, None), ('he', None), ('en', None), (None, 'ai'), (None, 'dl')][max(0, j)]
 
 
 def _entry_actions(e):
-    acts = ['הפעל', 'הגדר כמשנית (שתי כתוביות)', 'סנכרון מחדש', 'שינוי שם', 'מחיקה']
+    acts = [_t('הפעל'), _t('הגדר כמשנית (שתי כתוביות)'), _t('סנכרון מחדש'), _t('שינוי שם'), _t('מחיקה')]
     j = _sel(os.path.basename(e['path']), acts)
     own = e.get('source') in ('ai', 'auto')        # a stored file the service made is not "leaving AI"
     if j == 0:
@@ -456,7 +490,7 @@ def _entry_actions(e):
     elif j == 1:
         primary = WIN.getProperty('NovaTV.PrimaryFile')
         if not primary or not os.path.exists(primary):
-            _note('הפעל קודם כתובית ראשית מהרשימה')
+            _note(_t('הפעל קודם כתובית ראשית מהרשימה'))
             return
         with open(primary, 'rb') as f:
             a = subfix.parse_subtitles(subfix.decode_bytes(f.read()))
@@ -472,11 +506,11 @@ def _entry_actions(e):
         load(e['path'], ai=own)
         sync()
     elif j == 3:
-        name = xbmcgui.Dialog().input('שם חדש', e['base'])
+        name = xbmcgui.Dialog().input(_t('שם חדש'), e['base'])
         if name:
             substore.rename(e['path'], name)
     elif j == 4:
-        if xbmcgui.Dialog().yesno('BN', 'למחוק את הכתובית?'):
+        if xbmcgui.Dialog().yesno('BN', _t('למחוק את הכתובית?')):
             os.remove(e['path'])
     if j == 0:
         WIN.setProperty('NovaTV.PrimaryFile', e['path'])
@@ -484,15 +518,15 @@ def _entry_actions(e):
 
 def online(info):
     dlg = xbmcgui.DialogProgress()
-    dlg.create('BN', 'מחפש...')
+    dlg.create('BN', _t('מחפש...'))
     try:
         res = wizdom_search(info)
     except Exception:
         res = []
     dlg.close()
     rows = ['[%d%%] %s' % (int(r['match'] * 100), r.get('versioname', '')) for r in res[:40]]
-    rows.append('חלון החיפוש של Kodi (כל השירותים)')
-    i = _sel('תוצאות ברשת', rows)
+    rows.append(_t('חלון החיפוש של Kodi (כל השירותים)'))
+    i = _sel(_t('תוצאות ברשת'), rows)
     if i < 0:
         return
     if i == len(rows) - 1:
@@ -514,14 +548,14 @@ def subtitles():
         rows = []
         if note:
             rows.append((note[0], '[COLOR %s]%s[/COLOR]' % ('FFFF6B6B' if note[0] == 'failed' else GOLD, note[1])))
-        rows += [('auto', 'הורד כתובית (אוטומטי, ללא AI)'),
-                 ('ai', 'כתוביות AI'),
-                 ('pick', 'בחר כתובית (כל הרצועות והכתוביות שנוצרו)'),
-                 ('lang', 'שפת כתובית   [%s]' % (xbmc.getInfoLabel('VideoPlayer.SubtitlesLanguage') or '-')),
-                 ('bg', 'רקע לכתובית'), ('size', 'גודל כתובית'), ('opacity', 'אטימות כתובית'),
-                 ('adv', 'הגדרות כתוביות – מתקדם'),
-                 ('off', ('כבה כתוביות' if enabled else 'הפעל כתוביות'))]
-        i = _sel('כתוביות', [r[1] for r in rows])
+        rows += [('auto', _t('הורד כתובית (אוטומטי, ללא AI)')),
+                 ('ai', _t('כתוביות AI')),
+                 ('pick', _t('בחר כתובית (כל הרצועות והכתוביות שנוצרו)')),
+                 ('lang', _t('שפת כתובית   [%s]') % (xbmc.getInfoLabel('VideoPlayer.SubtitlesLanguage') or '-')),
+                 ('bg', _t('רקע לכתובית')), ('size', _t('גודל כתובית')), ('opacity', _t('אטימות כתובית')),
+                 ('adv', _t('הגדרות כתוביות – מתקדם')),
+                 ('off', (_t('כבה כתוביות') if enabled else _t('הפעל כתוביות')))]
+        i = _sel(_t('כתוביות'), [r[1] for r in rows])
         if i < 0:
             return
         k = rows[i][0]
@@ -535,7 +569,7 @@ def subtitles():
             picker()
         elif k == 'lang':
             langs = sorted({s.get('language') or '?' for s in streams})
-            j = _sel('שפת כתובית', langs)
+            j = _sel(_t('שפת כתובית'), langs)
             if j >= 0:
                 s = next(s for s in streams if (s.get('language') or '?') == langs[j])
                 playerctl.rpc('Player.SetSubtitle', playerid=pid, subtitle=s['index'], enable=True)
@@ -546,9 +580,9 @@ def subtitles():
                 except RuntimeError:
                     return
         elif k in ('bg', 'size', 'opacity'):
-            sid, name, opts = {'bg': ('subtitles.backgroundtype', 'רקע לכתובית', [(0, 'ללא'), (1, 'צל'), (2, 'מלבן'), (3, 'מלבן מלא')]),
-                               'size': ('subtitles.fontsize', 'גודל כתובית', [34, 40, 46, 52, 58, 64, 72]),
-                               'opacity': ('subtitles.bgopacity', 'אטימות כתובית', [0, 25, 35, 50, 75, 100])}[k]
+            sid, name, opts = {'bg': ('subtitles.backgroundtype', _t('רקע לכתובית'), [(0, _t('ללא')), (1, _t('צל')), (2, _t('מלבן')), (3, _t('מלבן מלא'))]),
+                               'size': ('subtitles.fontsize', _t('גודל כתובית'), [34, 40, 46, 52, 58, 64, 72]),
+                               'opacity': ('subtitles.bgopacity', _t('אטימות כתובית'), [0, 25, 35, 50, 75, 100])}[k]
             labels = [o[1] if isinstance(o, tuple) else str(o) for o in opts]
             values = [o[0] if isinstance(o, tuple) else o for o in opts]
             cur_v = _setting(sid)
@@ -580,7 +614,7 @@ def next_episode():
     tag = p.getVideoInfoTag()
     tmdb_id, s, e = uid(tag), tag.getSeason(), tag.getEpisode()
     if not (tmdb_id and s > 0 and e > 0):
-        _note('אין פרק הבא')
+        _note(_t('אין פרק הבא'))
         return
     from urllib.parse import urlencode
     xbmc.executebuiltin('RunPlugin(plugin://plugin.video.nova/?%s)' % urlencode(

@@ -12,7 +12,7 @@ mode) or 'reject'.
 import re
 from difflib import SequenceMatcher
 
-from .parser import normalize, VIDEO_EXT
+from .parser import normalize, code_name, VIDEO_EXT
 
 _ROMAN = {'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'x': '10'}
 _STOPWORDS = {'the', 'a', 'an', 'of', 'and', 'le', 'la', 'il', 'der', 'die', 'das'}
@@ -79,6 +79,35 @@ def contains_alias(text, aliases):
         if len(na) >= 4 and (' ' + na + ' ') in nt:
             return True
     return False
+
+
+# numbers that are no episode: a range, date, score or sound ("1-10", "5/3/23", "8.5", "5.1"), "2 05", "10 bit", "2 seasons", "18+"
+_NOTEP = re.compile(
+    r'''(^|[^0-9])[0-9]{1,3}(?:[ _.]*[–,/:-][ _.]*|[.])[0-9]{1,2}(?![0-9])'''
+    r'''|(^|[^0-9])[0-9]{1,3}[ _]+[0-9]{1,2}(?![0-9]|[.][0-9])'''
+    r'''|(^|[^0-9])[0-9]{1,3}(?:[ ._-]*[%+]|[ ._-]*(?:bits?|fps|[gmk]i?b|ch|min|mins|minutes?|hours?|seasons?|vol|volumes?|parts?|years?|st|nd|rd|th|movies?|films?|imdb|עונות|סרטים|סרטונים|דקות|דק|שנים|שעות|חלקים|פרקים|ג"ב|מ"ב|гб|мб|лет|мин|минут|сезон|сезона|сезонов|фильма|фильмов|серий|частей)(?![a-z֐-׿Ѐ-ӿ]))''', re.I)
+
+
+def bare_episode(texts, aliases, sure, want):
+    """V10 FORMS: "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits)"""
+    for text in texts:
+        if not re.search('(?:^|[^0-9])0{0,2}%d(?![0-9])' % want, text or ''):
+            continue                              # the wanted number is not there at all: the usual case, no work
+        text = _NOTEP.sub(' zz ', text or '')
+        ct = _tokens(text)
+        for a in aliases:
+            at = _tokens(a)
+            if len(' '.join(at)) < 4:
+                continue
+            for i in range(len(ct) - len(at) + 1):
+                if ct[i:i + len(at)] != at:
+                    continue
+                # before the title only "05": "13 Ghosts", "12 Monkeys" are films (sure: the length is that of an episode)
+                for n in (ct[i + len(at)] if i + len(at) < len(ct) else '', ct[0] if i == 1 and (sure or ct[0][0] == '0') else ''):
+                    if re.match('^[0-9]{1,3}$', n) and int(n) > 0 and n not in ('240', '264', '265', '360', '480', '576', '720') \
+                            and re.search('(?:^|[^0-9])%s(?![0-9])' % n, text):
+                        return int(n)
+    return None
 
 
 def is_video_file(cand):
@@ -160,6 +189,15 @@ def evaluate(cand, target, strict=True):
         if p.get('season_pack') and p.get('episode') is None:
             return 'reject', 0, ['season pack']
         ep = p.get('episode')
+        # a bare number can be a sequel ("Show 2 2009"): the length decides; unknown or with a year it is a close match only
+        fit = bool(runtime and duration) and abs(duration - runtime) <= max(360, 0.35 * runtime)
+        if ep is None and (fit or (not (runtime and duration) and not p.get('year'))):
+            name = p.get('name') or ''
+            ep = bare_episode(['' if code_name(name) else name, (cand.get('caption') or '').split('\n')[0]], aliases, fit, int(target['episode']))
+            if ep is not None:
+                reasons.append('episode by number')
+                if not fit or p.get('year'):
+                    verdict = 'maybe'
         if ep is None:
             return 'reject', 0, ['no episode marker']
         ep_end = p.get('episode_end')

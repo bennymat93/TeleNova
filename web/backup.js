@@ -134,12 +134,14 @@
     if (!out.cfg.tmdb && str(s.tmdb_token)) out.cfg.tmdb = str(s.tmdb_token);
     if (!out.cfg.subs_os_key && str(s.opensubs_key)) out.cfg.subs_os_key = str(s.opensubs_key);
     if (/^[A-Za-z0-9]{20,80}$/.test(str(s.rd_token))) out.rd = str(s.rd_token);
+    if (/^[A-Za-z0-9._-]{20,1000}$/.test(str(s.tb_token))) out.tb = str(s.tb_token);
     if (/^\d{3,12}$/.test(str(s.api_id)) && /^[0-9a-f]{32}$/i.test(str(s.api_hash))) out.api = {id: str(s.api_id), hash: str(s.api_hash).toLowerCase()};
     out.addons = str(s.stremio_servers).split(/[\s,;]+/).filter((u) => /^(https|stremio):\/\//i.test(u)).slice(0, 12);
     const label = {tmdb: 'TMDb', gemini_key: 'Gemini', claude_key: 'Claude', subs_os_key: 'OpenSubtitles', stremthru_url: 'StremThru', yt_key: 'YouTube', helper: 'Worker',
       subs_server_url: 'AI subtitles', gdrive_client: 'Google Drive', gdrive_web_client: 'Google Drive'};
     for (const k of Object.keys(label)) if (str(out.cfg[k])) out.names.push(label[k]);
     if (out.rd) out.names.push('Real-Debrid');
+    if (out.tb) out.names.push('TorBox');
     if (out.addons.length) out.names.push('Stremio');
     return out;
   }
@@ -319,6 +321,8 @@
     if (opt && opt.full && password) {
       const tok = TN.get('rd_token', ''), auth = TN.get('rd_auth', null), api = TN.get('tg_api', null);
       if (/^[A-Za-z0-9]{20,80}$/.test(String(tok || ''))) kodi.rd_token = String(tok);
+      const tb = String(TN.get('tb_token', '') || '');
+      if (/^[A-Za-z0-9._-]{20,1000}$/.test(tb)) { kodi.tb_token = tb; kodi.tb_enabled = String(TN.get('tb_enabled', false)); }
       if (auth && auth.cid && auth.sec && auth.refresh) web.rd_auth = {cid: auth.cid, sec: auth.sec, refresh: auth.refresh, exp: 1};
       if (api && /^\d{3,12}$/.test(String(api.id)) && /^[0-9a-f]{32}$/.test(String(api.hash))) { kodi.api_id = String(api.id); kodi.api_hash = String(api.hash); }
       web.tg_was_on = !!(tgStatus() && tgStatus().state === 'on') || tgSaved();
@@ -344,6 +348,7 @@
       if (!(R && R.setToken && R.setToken(got.rd))) names.splice(names.indexOf('Real-Debrid'), 1);
       else if (xweb.rd_auth && xweb.rd_auth.cid && xweb.rd_auth.sec && xweb.rd_auth.refresh) TN.put('rd_auth', {cid: String(xweb.rd_auth.cid), sec: String(xweb.rd_auth.sec), refresh: String(xweb.rd_auth.refresh), exp: 1});
     }
+    if (got.tb) { TN.put('tb_token', got.tb); TN.put('tb_enabled', String(((packed && packed.settings) || {}).tb_enabled) === 'true'); }
     importCfg.tgWasOn = !!xweb.tg_was_on;
     if (/^[\w-]{40,64}$/.test(String(xweb.tg_link || ''))) TN.put('tg_link', String(xweb.tg_link));
     importCfg.autoTg = !!xweb.tg_was_on && /^[\w-]{40,64}$/.test(String(xweb.tg_link || ''));
