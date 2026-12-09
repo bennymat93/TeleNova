@@ -1,0 +1,7 @@
+[
+  {"type": "direct", "url": "https://example.com/path/to/film.mp4"},
+  {"type": "direct", "url": "https://example.com/live/stream.m3u8"},
+  {"type": "rd", "hash": "0000000000000000000000000000000000000000"},
+  {"type": "rd", "url": "https://addon.example/resolve/realdebrid/<the add-on's own address as the app shows it>"},
+  {"type": "stremio", "addon": "https://addon.example/manifest.json", "kind": "movie", "id": "tt0111161"}
+]

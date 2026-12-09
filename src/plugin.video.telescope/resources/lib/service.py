@@ -2,6 +2,7 @@
 """Background service: owns the Telegram session, the streaming proxy and the search jobs."""
 import contextlib
 import os
+import re
 import secrets
 import threading
 import time
@@ -101,12 +102,21 @@ def _load_settings():
         'chiko_boost': gi('chiko_boost', 15),
         'stremio_servers': [x.strip() for x in g('stremio_servers', '').replace('\n', ',').split(',') if x.strip()],
         # 3.3.3: bots that hand out files on request + testing every listed link
-        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', True),
+        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', False), 'bot_archive': gb('bot_archive', True),
+        'bots_off': [x.strip().lstrip('@').lower() for x in g('bots_off', '').replace(' ', ',').split(',') if x.strip()],
+        'save_off': lambda v: common.ADDON.setSetting('bots_off', v),
         'bots': [x.strip().lstrip('@') for x in g('bots', '').replace(' ', ',').split(',') if x.strip()],
         'bot_max': gi('bot_max', 3), 'bot_timeout': gi('bot_timeout', 14), 'bot_autojoin': gb('bot_autojoin', False),
+        'cover_search': gb('cover_search', True),    # every source of the account is asked, in the background (tgcover.py)
+        'tg_forms': gb('tg_forms', True),          # V10 FORMS: files behind links, in archives, films in parts (tgforms.py)
         'tg_quiet': gb('tg_quiet', True),           # 4.1.2: chats the engine writes to are muted, their answers marked read
         'probe_all': gb('probe_all', True), 'bots_file': os.path.join(common.PROFILE, 'bots.json'),
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time
+        'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
+        'link_v10_journal': g('link_v10_journal', ''), 'link_v10_rdcore': g('link_v10_rdcore', ''),
+        'link_v10_preresolve': g('link_v10_preresolve', ''), 'link_v10_p2p': g('link_v10_p2p', ''),
+        'ui_lang': common.ui_language(),
+        'link_v10_rank_v10': g('link_v10_rank_v10', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
         'rd_client_id': g('rd_client_id').strip(), 'rd_client_secret': g('rd_client_secret').strip(),
@@ -123,6 +133,10 @@ def _load_settings():
         'torrserver_url': g('torrserver_url').strip(), 'torrent_vpn_required': gb('torrent_vpn_required', False),
         'torrent_up_kbps': gi('torrent_up_kbps', 150), 'torrent_keep': g('torrent_keep', 'delete').strip() or 'delete',
         'torrent_cache_mb': gi('torrent_cache_mb', 2048), 'torrent_notice_ok': g('torrent_notice_ok').strip(),
+        # V10 DRIVES: the viewer's own keys / servers (drivenet.py)
+        'gdrive_key': g('gdrive_key').strip(), 'pixeldrain_key': g('pixeldrain_key').strip(), 'ms_client': g('ms_client').strip(),
+        'drive_hosts': [x for x in g('drive_hosts').replace(',', ' ').lower().split() if x],
+        'dav_url': g('dav_url').strip(), 'dav_user': g('dav_user').strip(), 'dav_pass': g('dav_pass'),
     }
 
 
@@ -141,8 +155,46 @@ class Service(xbmc.Monitor):
         self.finder = None
         self.meta = None
         self.ai = None
+        self._drives_init()
         self._started = threading.Event()   # 3.3: set when start() finished (the HTTP server answers before that)
         self._init_tg_state()
+
+    def _drives_init(self):
+        from .drivenet import Drives, MsAuth
+        path = os.path.join(common.PROFILE, 'drive_ms.json')
+        self.ms = MsAuth(lambda: self.s.get('ms_client'), lambda: common.read_json(path, {}), lambda v: common.write_json(path, v))
+
+        def have():
+            rd = getattr(self, 'rd', None)
+            return {'gkey': self.s.get('gdrive_key'), 'pdkey': self.s.get('pixeldrain_key'), 'hosts': self.s.get('drive_hosts') or [],
+                    'dav_url': self.s.get('dav_url'), 'dav_user': self.s.get('dav_user'), 'dav_pass': self.s.get('dav_pass'),
+                    'rd': rd if rd and rd.enabled else None, 'ms': self.ms.ready()}
+        self.drives = Drives(have, self.cache, log=common.log)
+
+    def _drive_rpc(self, method, p):
+        """V10 DRIVES: works without a Telegram login"""
+        from . import drivenet
+        if method == 'drive_ms':
+            return self.ms.poll(p['code']) if p.get('code') else self.ms.start()
+        if method == 'drive_keep':               # a pasted link -> its number (only the number is in an address Kodi logs)
+            link = self.drives.link(p.get('ref'))
+            if not link:
+                raise drivenet.DriveError('short' if drivenet.is_short(p.get('ref')) else 'unknown')
+            return {'id': self.drives.keep(link, True), 'folder': link['kind'] == 'folder', 'url': link['url']}
+        if method == 'drive_list':
+            link = self.drives.link(p.get('ref'))
+            if not link:
+                raise drivenet.DriveError('unknown')
+            return [{'name': x['name'], 'size': x['size'], 'folder': x['folder'], 'dir': x['dir'],
+                     'url': drivenet.address(self.drives.keep(x['link'], True), dict(x['link'], kind='folder' if x['folder'] else 'file'))}
+                    for x in self.drives.list(link, deep=bool(p.get('deep')))]
+        got = self.drives.open(p.get('ref'), p.get('want') or {})
+        if got.get('head'):
+            from urllib.parse import quote
+            got['url'] = 'http://127.0.0.1:%d/drive/%s/%s' % (self.app.server.server_address[1], self.drives.ticket(got),
+                                                              quote(re.sub(r'[\\/]', '_', got['name'] or 'video')[-100:]))
+        got.pop('head', None)
+        return got
 
     def _init_tg_state(self):
         """6.5.1: what makes connect / restart / status end in a definite state (also called by the unit tests)"""
@@ -241,9 +293,16 @@ class Service(xbmc.Monitor):
                             lambda: self.rd.token, common.log)
         self.rd.st = self.st
         self.osub = OpenSubs(lambda: self.s.get('os_key') if self.s.get('os_enabled') else '', common.log)
+        if self.finder:
+            self.finder.cover_stop()             # the sweep of the old settings (it would go on writing to bots)
         self.finder = Finder(self.tg, meta, ai, self.app.store if self.app else None, self.cache, self.s,
                              common.log, bridge=self.bridge, servers=servers, rd=self.rd)
         self.finder.osub = self.osub
+        self.finder.drives = self.bridge.drives = self.drives
+        if self.tg:
+            self.tg.drives = self.drives
+        if self.app:
+            self.app.drives = self.drives
 
     def _rd_store(self, key, value):
         """Real-Debrid writes its login into the settings; that write must not restart Telegram or the finder."""
@@ -667,6 +726,8 @@ class Service(xbmc.Monitor):
             if self.waitForAbort(10):
                 break
             ticks += 1
+            if ticks % 60 == 6 and getattr(self, 'rd', None):    # V10 P2: the journal sweep, 1 min after start then every 10 min
+                threading.Thread(target=self._rd_sweep, name='telescope-rd-sweep', daemon=True).start()
             if ticks % 3 == 0:
                 try:
                     self._watchdog()
@@ -697,6 +758,14 @@ class Service(xbmc.Monitor):
             except Exception:
                 pass
         self._threads_left('after shutdown')
+
+    def _rd_sweep(self):
+        try:
+            n = self.rd.sweep()
+            if n:
+                common.log('rd: journal sweep deleted %d torrent(s) this device had added' % n)
+        except Exception as exc:
+            common.log('rd: journal sweep failed: %s' % type(exc).__name__)
 
     def _threads_left(self, when):
         """what is still running in this script when it ends (Kodi waits for every thread): one log line each"""
@@ -774,6 +843,8 @@ class Service(xbmc.Monitor):
             st['state'] = self._state(st)
             if self.finder:
                 st['telemedia_bridge'] = self.finder.bridge_ok()
+                st['cover'] = self.finder.cover_status()
+                st['pool'] = self.finder.pool_status()
                 st['stremio_servers'] = len(self.finder.servers.bases) if self.finder.servers else 0
             st['stream'] = {'speed': int(self.app.store.speed()), 'cached_mb': self.app.store.size // 1048576,
                             'hits': self.app.store.stats['hits'], 'miss': self.app.store.stats['miss'],
@@ -811,6 +882,10 @@ class Service(xbmc.Monitor):
             if method == 'rd_resolve':
                 rd.precheck_cancel()             # 7.1.1: a row is played - no new pre-verify adds
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
+            if method == 'rd_cancel':            # V10 P2: the plugin gave up on the press - stop and delete what it added
+                return rd.cancel()
+            if method == 'rd_second':            # V10 P6: the next link, while the pressed one gives no byte
+                return rd.second(p.get('cand') or {}, p.get('want'))
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)
@@ -879,8 +954,10 @@ class Service(xbmc.Monitor):
                 raise RuntimeError('no AI key (Gemini or Claude)')
             return self.ai.smart_search(p['text'])
 
+        if method in ('drive_open', 'drive_list', 'drive_keep', 'drive_ms'):
+            return self._drive_rpc(method, p)
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',
-                      'bot_list', 'bot_mark', 'bot_ask', 'similar', 'discover'):
+                      'bot_list', 'bot_mark', 'bot_ask', 'bot_wake', 'pool_list', 'similar', 'discover'):
             if not self.finder:
                 self._build()
             if method == 'find_start':
@@ -900,12 +977,16 @@ class Service(xbmc.Monitor):
             if method == 'bot_mark':             # 3.3.3
                 return self.finder.bot_mark(p.get('bot'), p.get('on'), p.get('title') or '', p.get('username') or '',
                                             p.get('id'))
-            if method in ('bot_list', 'bot_ask', 'similar', 'discover'):
+            if method == 'bot_wake':
+                return self.finder.bot_wake(p['bot'])
+            if method in ('bot_list', 'bot_ask', 'similar', 'discover', 'pool_list'):
                 tg = self._need_tg()
                 if self.finder.tg is not tg:
                     self._build()
+                if method == 'pool_list':
+                    return self.finder.pool_list()
                 if method == 'bot_list':
-                    if p.get('refresh'):
+                    if p.get('refresh') and self.s.get('bot_auto'):
                         self.finder.auto_bots(refresh=True)
                     return self.finder.bot_list()
                 if method == 'bot_ask':
@@ -945,7 +1026,7 @@ class Service(xbmc.Monitor):
             'qr_check': lambda: tg.qr_check(),
             'qr_cancel': lambda: tg.qr_cancel(),                         # 6.5.1: the login window was closed
             'logout': lambda: tg.logout(),
-            'dialogs': lambda: tg.dialogs(p.get('limit', 300)),
+            'dialogs': lambda: tg.dialogs(p.get('limit', 0)),      # 0 = every chat, main list + archive (300 hid old archived sources)
             'chat_videos': lambda: tg.chat_videos(p['chat_id'], int(p.get('offset', 0)), int(p.get('limit', 50)),
                                                   p.get('query')),
             'join': lambda: tg.join(p['link']),

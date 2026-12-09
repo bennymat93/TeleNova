@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""V10 K1: the three BN windows driven with fake Kodi modules and fake controls (no Kodi, no network):
+fill, right-to-left rails, presses -> the 9.4.9 entry points (RunPlugin a=play / fav_add, ActivateWindow of the old
+screens, providers.play_item), the title -> ladder route, a failed start marked in place.
+Run: python src/qa/t_bnwin_windows.py"""
+import os
+import sys
+import types
+from urllib.parse import parse_qsl
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NOVA = os.path.normpath(os.path.join(HERE, '..', 'plugin.video.nova'))
+sys.path.insert(0, HERE)
+import tn_fakekodi  # noqa: E402
+
+st = tn_fakekodi.install()
+sys.path[:] = [x for x in sys.path if 'plugin.video.telescope' not in x]
+sys.path.insert(0, NOVA)
+fails = []
+
+
+def check(name, got, want):
+    if got != want:
+        fails.append('%s: got %r want %r' % (name, got, want))
+
+
+st.Item.getProperty = lambda self, k: self.props.get(k, '')
+st.Item.getLabel = lambda self: self.label
+
+
+class Ctl(object):
+    def __init__(self, cid):
+        self.cid, self.items, self.sel, self.label, self.down = cid, [], -1, '', None
+
+    def reset(self):
+        self.items, self.sel = [], -1
+
+    def addItems(self, items):
+        self.items += list(items)
+
+    def selectItem(self, i):
+        self.sel = i
+
+    def getSelectedPosition(self):
+        return self.sel
+
+    def setLabel(self, t):
+        self.label = t
+
+    def controlDown(self, c):
+        self.down = c.cid
+
+    def controlUp(self, c):
+        self.up = c.cid
+
+
+class WindowXML(object):
+    def __init__(self, *a, **k):
+        self.props, self.ctls, self.focus_id, self.closed = {}, {}, 0, False
+
+    def setProperty(self, k, v):
+        self.props[k] = v
+
+    def getProperty(self, k):
+        return self.props.get(k, '')
+
+    def getControl(self, cid):
+        return self.ctls.setdefault(cid, Ctl(cid))
+
+    def setFocusId(self, cid):
+        self.focus_id = cid
+
+    def getFocusId(self):
+        return self.focus_id
+
+    def close(self):
+        self.closed = True
+
+
+xbmc, xbmcgui = sys.modules['xbmc'], sys.modules['xbmcgui']
+xbmcgui.WindowXML = xbmcgui.WindowXMLDialog = WindowXML
+xbmc.getSkinDir = lambda: 'skin.fentastic'
+LANG = ['he']
+xbmc.getLanguage = lambda *a, **k: LANG[0]
+
+# fake data sources
+MOVIES = {'results': [{'id': 603, 'title': 'The Matrix', 'release_date': '1999-03-30', 'poster_path': '/m.jpg',
+                       'vote_average': 8.2, 'overview': 'Neo'}, {'id': 604, 'title': u'מטריקס 2', 'release_date': '2003'}]}
+SHOW = {'name': 'Show', 'original_name': 'Show', 'first_air_date': '2011-04-17', 'number_of_seasons': 2,
+        'seasons': [{'season_number': 0, 'episode_count': 3}, {'season_number': 1, 'episode_count': 10},
+                    {'season_number': 2, 'episode_count': 10}]}
+SEASON = {'episodes': [{'episode_number': n, 'name': 'Ep %d' % n, 'air_date': '2011-05-0%d' % n} for n in range(1, 6)]}
+MOVIE = {'title': 'The Matrix', 'original_title': 'The Matrix', 'release_date': '1999-03-30', 'runtime': 136,
+         'genres': [{'name': 'Action'}], 'recommendations': MOVIES}
+
+
+def fake_tmdb(path, **k):
+    if path.startswith('/tv/') and '/season/' in path:
+        return SEASON
+    if path.startswith('/tv/'):
+        return SHOW
+    if path.startswith('/movie/6'):
+        return MOVIE
+    return MOVIES
+
+
+HIST = [{'key': 'tv:1399:1:3', 'label': 'Show S01E03', 'when': '01/12/2026 20:00', 'play':
+         'plugin://plugin.video.nova/?a=play&m=episode&id=1399&s=1&e=3&q=Show', 'fanart': 'f.jpg'},
+        {'key': 'movie:603', 'label': 'The Matrix', 'when': '30/11/2026', 'play': 'plugin://plugin.video.nova/?a=play&m=movie&id=603&q=The+Matrix'},
+        {'key': 'movie:9', 'label': 'No route'}]
+
+from resources.lib import bnwin_base as B, bnwin_home as H, bnwin_title as TT, bnwin_ladder as L, bnwin_routes as R  # noqa: E402
+
+
+class Done(object):
+    def is_alive(self):
+        return False
+
+
+def sync(fn, *a):
+    fn(*a)
+    return Done()
+
+
+B.run_bg = sync
+opened = []
+R.open_route = lambda route, args=None: opened.append((route, dict(args or {})))
+for m in (H, TT):
+    m.tmdb, m.load = fake_tmdb, (lambda name, default: HIST)
+watch = []
+B.watch_start = lambda *a: watch.append(a)
+B.skin_has_bn_fonts = lambda: True
+
+
+def builtins():
+    return [e[1] for e in st.EVENTS if e[0] == 'builtin']
+
+
+def args_of(cmd):
+    return dict(parse_qsl(cmd.split('?', 1)[1].rstrip(')')))
+
+
+# ---- Home, right-to-left
+w = H.Home('bn_home.xml', NOVA, 'Default', '1080i', route='home', args={})
+w.onInit()
+check('xml variant he', B.xml_file('bn_home'), 'bn_home.xml')
+check('brand', w.props.get('brand'), 'BN Stream')
+check('deck title', w.props.get('deck.title'), u'‏Show S01E03')
+check('focus on Play (deck)', w.focus_id, H.DECK)
+check('resume rows (only entries with a route)', len(w.ctls[H.ROWS].items), 1)
+menu = w.ctls[H.MENU]
+check('menu reversed, Home at the right end', (menu.items[-1].label, menu.sel), (u'בית', 5))
+rail = w.ctls[610]
+check('rail reversed', [i.label for i in rail.items], [u'מטריקס 2', u'‏The Matrix'])
+check('rail focus on item 1', rail.sel, 1)
+check('peek', rail.items[1].getProperty('peek').startswith(u'‏1999'), True)
+del st.EVENTS[:]
+w.onClick(H.DECK)
+check('deck press = remembered route', builtins(), ['RunPlugin(%s)' % HIST[0]['play']])
+w.onClick(610)
+check('card -> title route', opened[-1], ('title', {'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'}))
+del st.EVENTS[:]
+menu.sel = 4                    # Movies (second from the right)
+w.onClick(H.MENU)
+check('menu Movies -> 9.4.9 screen', builtins(), ['ActivateWindow(Videos,plugin://plugin.video.nova/?a=media_root&m=movie,return)'])
+w.focus_id = H.MENU
+w.onAction(types.SimpleNamespace(getId=lambda: 92))
+check('Back closes', w.closed, True)
+check('focus remembered', B._FOCUS['home|']['focus'], H.MENU)
+
+H.load = lambda name, default: []
+e = H.Home('bn_home.xml', NOVA, 'Default', '1080i', route='home', args={'x': '1'})
+e.onInit()
+check('empty history: entry focus on the first rail', (e.focus_id, e.ctls[H.MENU].down, e.ctls[610].up), (610, 610, H.MENU))
+check('empty history: text', bool(e.props.get('deck.empty')), True)
+
+# ---- Title of a series (left-to-right interface)
+LANG[0] = 'en'
+t = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'tv', 'id': '1399'})
+t.onInit()
+check('xml variant en', B.xml_file('bn_title'), 'bn_title_ltr.xml')
+check('play label = next episode', t.ctls[TT.PLAY].label, 'Play S01E04')
+check('buttons lead down to seasons', t.ctls[TT.PLAY].down, TT.SEASONS)
+check('episodes listed', len(t.ctls[TT.EPISODES].items), 5)
+check('next episode selected + marked', (t.ctls[TT.EPISODES].sel, t.ctls[TT.EPISODES].items[3].getProperty('mark')), (3, 'bn_rd_arc.png'))
+del st.EVENTS[:]
+t.onClick(TT.PLAY)
+a = args_of(builtins()[0])
+check('play -> a=play episode', (a['a'], a['m'], a['id'], a['s'], a['e']), ('play', 'episode', '1399', '1', '4'))
+t.onClick(TT.LINKS)
+check('links -> ladder route', opened[-1], ('ladder', {'m': 'episode', 'id': '1399', 'q': 'Show', 's': '1', 'e': '4'}))
+del st.EVENTS[:]
+t.ctls[TT.EPISODES].sel = 1
+t.onClick(TT.EPISODES)
+check('episode press', args_of(builtins()[0])['e'], '2')
+t.focus_id = TT.EPISODES
+t.onAction(types.SimpleNamespace(getId=lambda: 117))
+check('menu key on episode -> its ladder', opened[-1][1]['e'], '2')
+del st.EVENTS[:]
+t.onClick(TT.FAV)
+check('favourite -> fav_add', args_of(builtins()[0])['a'], 'fav_add')
+
+# ---- Title of a movie
+m = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'movie', 'id': '603'})
+m.onInit()
+check('movie meta', m.props.get('meta'), u'1999 · 2:16 · Action')
+check('movie remembered link marked', m.props.get('mark'), 'bn_rd_dot.png')
+check('more like this', len(m.ctls[TT.MORE].items), 2)
+del st.EVENTS[:]
+m.onClick(TT.PLAY)
+check('movie play', args_of(builtins()[0])['q'], 'The Matrix 1999')
+
+# ---- Ladder
+prov = types.ModuleType('resources.lib.providers')
+played = []
+prov.telegram_sources = lambda *a, **k: [(('telescope',), [{'label': 'M 1080p 2GB', 'file': 'http://t/1', 'tested': True},
+                                                            {'label': 'M 720p', 'file': 'http://t/2', 'tested': False}])]
+prov.name_of = lambda p: {'telescope': 'Telegram', 'youtube': 'YouTube'}[p[0]]
+prov.search_targets = lambda: [('telescope',), ('youtube',)]
+prov.run_search = lambda q, ps, per_timeout=0: [(('youtube',), [{'label': 'M trailer', 'file': 'plugin://yt/1'}])]
+prov.exact = lambda found, want, show='': found
+prov.telegram_cancel = lambda *a, **k: None
+prov.play_item = lambda it, meta=None: played.append((it['file'], meta['mediatype'])) or True
+prov.why = lambda r: None
+ep = types.ModuleType('resources.lib.epmatch')
+ep.query_for = lambda q, s, e: '%s S%02dE%02d' % (q, s, e)
+sys.modules['resources.lib.providers'], sys.modules['resources.lib.epmatch'] = prov, ep
+import resources.lib as RL  # noqa: E402
+RL.providers, RL.epmatch = prov, ep
+LANG[0] = 'he'
+lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'})
+lad.onInit()
+rows = lad.ctls[L.ROWS].items
+check('ladder rows', [r.getProperty('rank') for r in rows], ['1', '2', '3'])
+check('ladder columns row 1', (rows[0].getProperty('quality'), rows[0].getProperty('size'), rows[0].getProperty('state'),
+                               rows[0].getProperty('best')), ('1080p', '2.0 GB', 'ready', '1'))
+check('ladder status', lad.props.get('status'), u'3 קישורים')
+check('chips (reversed)', [c.label for c in lad.ctls[L.CHIPS].items], [u'‏720p (1)', u'‏1080p (1)', u'הכול (3)'])
+lad.ctls[L.ROWS].sel = 0
+lad.onClick(L.ROWS)
+check('row press -> play_item', played, [('http://t/1', 'movie')])
+check('window listens after the start', watch[-1][0], 'http://t/1')
+watch[-1][2]('failed')                  # the start stopped before AV start
+rows = lad.ctls[L.ROWS].items
+check('failed row stays, marked', (len(rows), [r.getProperty('state') for r in rows].count('failed')), (3, 1))
+check('failed reason shown', any(u'לא התחיל לנגן' in r.label for r in rows), True)
+lad.ctls[L.CHIPS].sel = 1               # 1080p (feed reversed)
+lad.onClick(L.CHIPS)
+check('chip filters', len(lad.ctls[L.ROWS].items), 1)
+
+# ---- K2: search
+from resources.lib import bnwin_search as SS, bnwin_strip as ST, bnwin_prompt as P, searchhist, linkrun  # noqa: E402
+SS.tmdb = lambda path, **k: {'results': []} if k['query'] == 'zzz' else MOVIES if path == '/search/movie' else {'results': [dict(SHOW, id=1399)]}
+searchhist.load = lambda: [{'q': 'matrix', 'ts': 2}, {'q': u'פאודה', 'ts': 1}]
+se = SS.Search('bn_search.xml', NOVA, 'Default', '1080i', route='search', args={})
+se.onInit()
+check('search: focus on the text, history reversed', (se.focus_id, [i.getProperty('q') for i in se.ctls[300].items]), (SS.TEXT, [u'פאודה', 'matrix']))
+searchhist.ask = lambda h, d='': 'the matrix'
+se.onClick(SS.TEXT)
+check('search: both rails, focus on the first', (len(se.ctls[610].items), len(se.ctls[620].items), se.focus_id), (2, 1, 610))
+se.onClick(610)
+check('search card -> title', opened[-1], ('title', {'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'}))
+del st.EVENTS[:]
+se.onClick(SS.ALL)
+check('all sources -> the 9.4.9 search', builtins(), ['ActivateWindow(Videos,plugin://plugin.video.nova/?a=hub_search&q=the+matrix,return)'])
+se.search('zzz')
+check('no hits: said, focus on all sources', (bool(se.props['status']), se.focus_id), (True, SS.ALL))
+H.load = lambda name, default: HIST
+w.ctls[H.MENU].sel = 1
+w.onClick(H.MENU)
+check('home menu Search -> BN search', opened[-1], ('search', {}))
+
+# ---- K2: player strip
+RUN = linkrun.make([{'src': 'telescope', 'src_name': 'Telegram', 'file': 'http://t/%d' % i, 'label': 'M %s 2GB' % q} for i, q in
+                    enumerate(('2160p', '1080p', '720p'))], 1, {'tmdb': '603', 'mediatype': 'movie', 'title': 'The Matrix'})
+linkrun.load, linkrun.plays_run = (lambda: RUN), (lambda r=None: True)
+sp = ST.Strip('bn_strip.xml', NOVA, 'Default', '1080i', route='strip', args={})
+sp.onInit()
+check('strip: cards, the playing one marked and focused', ([i.getProperty('sel') for i in sp.ctls[400].items], sp.ctls[400].sel, sp.focus_id), (['', '1', ''], 1, 400))
+pressed = []
+linkrun.switch = lambda i, still=None: pressed.append(i) or i == 2
+sp.ctls[400].sel = 2                     # right-to-left: the right end = link 1
+sp.onClick(400)
+check('strip: a dead link keeps the strip open', (pressed, sp.closed), ([0], False))
+sp.ctls[400].sel = 0
+sp.onClick(400)
+check('strip: a live link closes it', (pressed, sp.closed), ([0, 2], True))
+sp.onClick(ST.LINKS)
+check('strip: all links', sp.ladder, {'m': 'movie', 'id': '603', 'q': 'The Matrix'})
+linkrun.load = lambda: None
+ST.Strip.playing_title = staticmethod(lambda: {})
+sp = ST.Strip('bn_strip.xml', NOVA, 'Default', '1080i', route='strip', args={})
+sp.onInit()
+check('strip without links: Back has the focus', (sp.focus_id, bool(sp.props['status'])), (B.BACK_BUTTON, True))
+
+# ---- K2: prompt
+R.enabled = lambda: True
+WindowXML.doModal = lambda self: (self.onInit(), self.onClick(202))
+check('prompt: second button', P.ask('t', 'x', ['a', 'b']), 1)
+WindowXML.doModal = lambda self: (self.onInit(), self.onClick(203), self.onAction(types.SimpleNamespace(getId=lambda: 92)))
+check('prompt: Back', P.ask('t', 'x', ['a', 'b']), -1)
+
+if fails:
+    print('\n'.join('FAIL ' + f for f in fails).encode('ascii', 'backslashreplace').decode())
+    sys.exit(1)
+print('BNWIN WINDOWS OK')

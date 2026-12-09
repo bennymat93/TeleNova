@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K2 question box (bnwin_prompt.py): title, text, one to three buttons (the first is the main one) -->
+<window type="dialog">
+	<defaultcontrol always="false">201</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_fast}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:s1@B3}"/>
+		<bn use="rplane" left="402" top="340" width="1116" height="400" color="{c:s1}"/>
+		<control type="label">
+			<left>458</left><top>372</top><width>1004</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(head)]</label>
+		</control>
+		<control type="textbox">
+			<left>458</left><top>448</top><width>1004</width><height>140</height>
+			<font>{f:body}</font><textcolor>{c:text2}</textcolor><align>right</align>
+			<label>$INFO[Window.Property(text)]</label>
+		</control>
+		<bn use="button_primary" id="201" left="1142" top="632" width="320" onleft="202" onright="201" onup="201" ondown="201"/>
+		<bn use="ring" left="1134" top="624" width="336" height="80" visible="Control.HasFocus(201)"/>
+		<control type="group">
+			<left>792</left><top>624</top><width>336</width><height>80</height>
+			<visible>!String.IsEmpty(Window.Property(two))</visible>
+			<bn use="button" id="202" left="8" top="8" width="320" onleft="203" onright="201" onup="202" ondown="202"/>
+			<bn use="ring" left="0" top="0" width="336" height="80" visible="Control.HasFocus(202)"/>
+		</control>
+		<control type="group">
+			<left>450</left><top>624</top><width>336</width><height>80</height>
+			<visible>!String.IsEmpty(Window.Property(three))</visible>
+			<bn use="button" id="203" left="8" top="8" width="320" onleft="203" onright="202" onup="203" ondown="203"/>
+			<bn use="ring" left="0" top="0" width="336" height="80" visible="Control.HasFocus(203)"/>
+		</control>
+	</controls>
+</window>

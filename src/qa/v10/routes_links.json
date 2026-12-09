@@ -1,0 +1,19 @@
+[
+{
+"name": "links-movie-mock",
+"hash": "#/title/movie/603",
+"title": "Link list, film (mock add-on)",
+"what": "Sources sheet with the 3 rows of the bench Stremio add-on (mock_links.mjs)",
+"local": {
+"bn_cfg": {
+"tmdb": "mock-test-key"
+},
+"bn_sources_addons": ["https://bench-addon.test/addon"]
+},
+"steps": [
+{"waitFor": "#acts button"},
+{"click": "#acts button"},
+{"wait": 5000}
+]
+}
+]

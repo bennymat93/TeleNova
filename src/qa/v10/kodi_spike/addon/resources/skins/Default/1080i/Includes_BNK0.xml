@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<includes>
+	<include name="BNK0_FileRel">
+		<param name="txt" default="default-param"/>
+		<definition>
+			<control type="label" id="222">
+				<left>500</left><top>230</top><width>420</width><height>50</height>
+				<font>font13</font><textcolor>FFFFFFFF</textcolor>
+				<label>222 file= relative: $PARAM[txt]</label>
+			</control>
+		</definition>
+	</include>
+	<include name="BNK0_Unused2">
+		<param name="txt" default="default-param"/>
+		<definition>
+			<control type="label" id="223">
+				<left>940</left><top>230</top><width>420</width><height>50</height>
+				<font>font13</font><textcolor>FFFFFFFF</textcolor>
+				<label>223 file= special://: $PARAM[txt]</label>
+			</control>
+		</definition>
+	</include>
+</includes>

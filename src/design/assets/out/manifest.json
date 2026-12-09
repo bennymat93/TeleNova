@@ -1,0 +1,605 @@
+{
+ "files": {
+  "app/adaptive-bg-432.png": [
+   432,
+   432
+  ],
+  "app/adaptive-fg-432.png": [
+   432,
+   432
+  ],
+  "app/apple-touch-icon-180.png": [
+   180,
+   180
+  ],
+  "app/favicon.ico": [
+   48,
+   48
+  ],
+  "app/icon-1024.png": [
+   1024,
+   1024
+  ],
+  "app/icon-128.png": [
+   128,
+   128
+  ],
+  "app/icon-144.png": [
+   144,
+   144
+  ],
+  "app/icon-16.png": [
+   16,
+   16
+  ],
+  "app/icon-180.png": [
+   180,
+   180
+  ],
+  "app/icon-192.png": [
+   192,
+   192
+  ],
+  "app/icon-256.png": [
+   256,
+   256
+  ],
+  "app/icon-32.png": [
+   32,
+   32
+  ],
+  "app/icon-48.png": [
+   48,
+   48
+  ],
+  "app/icon-512.png": [
+   512,
+   512
+  ],
+  "app/icon-64.png": [
+   64,
+   64
+  ],
+  "app/icon-72.png": [
+   72,
+   72
+  ],
+  "app/icon-96.png": [
+   96,
+   96
+  ],
+  "app/ios-1024.png": [
+   1024,
+   1024
+  ],
+  "app/maskable-192.png": [
+   192,
+   192
+  ],
+  "app/maskable-512.png": [
+   512,
+   512
+  ],
+  "icons/1080p/ai.png": [
+   48,
+   48
+  ],
+  "icons/1080p/audio.png": [
+   48,
+   48
+  ],
+  "icons/1080p/back.png": [
+   48,
+   48
+  ],
+  "icons/1080p/check.png": [
+   48,
+   48
+  ],
+  "icons/1080p/close.png": [
+   48,
+   48
+  ],
+  "icons/1080p/delete.png": [
+   48,
+   48
+  ],
+  "icons/1080p/download.png": [
+   48,
+   48
+  ],
+  "icons/1080p/favourite.png": [
+   48,
+   48
+  ],
+  "icons/1080p/guide.png": [
+   48,
+   48
+  ],
+  "icons/1080p/help.png": [
+   48,
+   48
+  ],
+  "icons/1080p/home.png": [
+   48,
+   48
+  ],
+  "icons/1080p/info.png": [
+   48,
+   48
+  ],
+  "icons/1080p/language.png": [
+   48,
+   48
+  ],
+  "icons/1080p/list.png": [
+   48,
+   48
+  ],
+  "icons/1080p/live.png": [
+   48,
+   48
+  ],
+  "icons/1080p/lock.png": [
+   48,
+   48
+  ],
+  "icons/1080p/more.png": [
+   48,
+   48
+  ],
+  "icons/1080p/movies.png": [
+   48,
+   48
+  ],
+  "icons/1080p/next.png": [
+   48,
+   48
+  ],
+  "icons/1080p/pause.png": [
+   48,
+   48
+  ],
+  "icons/1080p/play.png": [
+   48,
+   48
+  ],
+  "icons/1080p/plus.png": [
+   48,
+   48
+  ],
+  "icons/1080p/refresh.png": [
+   48,
+   48
+  ],
+  "icons/1080p/resume.png": [
+   48,
+   48
+  ],
+  "icons/1080p/search.png": [
+   48,
+   48
+  ],
+  "icons/1080p/series.png": [
+   48,
+   48
+  ],
+  "icons/1080p/settings.png": [
+   48,
+   48
+  ],
+  "icons/1080p/source.png": [
+   48,
+   48
+  ],
+  "icons/1080p/speed.png": [
+   48,
+   48
+  ],
+  "icons/1080p/subtitles.png": [
+   48,
+   48
+  ],
+  "icons/1080p/sync.png": [
+   48,
+   48
+  ],
+  "icons/1080p/tv.png": [
+   48,
+   48
+  ],
+  "icons/1080p/user.png": [
+   48,
+   48
+  ],
+  "icons/1080p/warning.png": [
+   48,
+   48
+  ],
+  "icons/2160p/ai.png": [
+   96,
+   96
+  ],
+  "icons/2160p/audio.png": [
+   96,
+   96
+  ],
+  "icons/2160p/back.png": [
+   96,
+   96
+  ],
+  "icons/2160p/check.png": [
+   96,
+   96
+  ],
+  "icons/2160p/close.png": [
+   96,
+   96
+  ],
+  "icons/2160p/delete.png": [
+   96,
+   96
+  ],
+  "icons/2160p/download.png": [
+   96,
+   96
+  ],
+  "icons/2160p/favourite.png": [
+   96,
+   96
+  ],
+  "icons/2160p/guide.png": [
+   96,
+   96
+  ],
+  "icons/2160p/help.png": [
+   96,
+   96
+  ],
+  "icons/2160p/home.png": [
+   96,
+   96
+  ],
+  "icons/2160p/info.png": [
+   96,
+   96
+  ],
+  "icons/2160p/language.png": [
+   96,
+   96
+  ],
+  "icons/2160p/list.png": [
+   96,
+   96
+  ],
+  "icons/2160p/live.png": [
+   96,
+   96
+  ],
+  "icons/2160p/lock.png": [
+   96,
+   96
+  ],
+  "icons/2160p/more.png": [
+   96,
+   96
+  ],
+  "icons/2160p/movies.png": [
+   96,
+   96
+  ],
+  "icons/2160p/next.png": [
+   96,
+   96
+  ],
+  "icons/2160p/pause.png": [
+   96,
+   96
+  ],
+  "icons/2160p/play.png": [
+   96,
+   96
+  ],
+  "icons/2160p/plus.png": [
+   96,
+   96
+  ],
+  "icons/2160p/refresh.png": [
+   96,
+   96
+  ],
+  "icons/2160p/resume.png": [
+   96,
+   96
+  ],
+  "icons/2160p/search.png": [
+   96,
+   96
+  ],
+  "icons/2160p/series.png": [
+   96,
+   96
+  ],
+  "icons/2160p/settings.png": [
+   96,
+   96
+  ],
+  "icons/2160p/source.png": [
+   96,
+   96
+  ],
+  "icons/2160p/speed.png": [
+   96,
+   96
+  ],
+  "icons/2160p/subtitles.png": [
+   96,
+   96
+  ],
+  "icons/2160p/sync.png": [
+   96,
+   96
+  ],
+  "icons/2160p/tv.png": [
+   96,
+   96
+  ],
+  "icons/2160p/user.png": [
+   96,
+   96
+  ],
+  "icons/2160p/warning.png": [
+   96,
+   96
+  ],
+  "icons/720p/ai.png": [
+   32,
+   32
+  ],
+  "icons/720p/audio.png": [
+   32,
+   32
+  ],
+  "icons/720p/back.png": [
+   32,
+   32
+  ],
+  "icons/720p/check.png": [
+   32,
+   32
+  ],
+  "icons/720p/close.png": [
+   32,
+   32
+  ],
+  "icons/720p/delete.png": [
+   32,
+   32
+  ],
+  "icons/720p/download.png": [
+   32,
+   32
+  ],
+  "icons/720p/favourite.png": [
+   32,
+   32
+  ],
+  "icons/720p/guide.png": [
+   32,
+   32
+  ],
+  "icons/720p/help.png": [
+   32,
+   32
+  ],
+  "icons/720p/home.png": [
+   32,
+   32
+  ],
+  "icons/720p/info.png": [
+   32,
+   32
+  ],
+  "icons/720p/language.png": [
+   32,
+   32
+  ],
+  "icons/720p/list.png": [
+   32,
+   32
+  ],
+  "icons/720p/live.png": [
+   32,
+   32
+  ],
+  "icons/720p/lock.png": [
+   32,
+   32
+  ],
+  "icons/720p/more.png": [
+   32,
+   32
+  ],
+  "icons/720p/movies.png": [
+   32,
+   32
+  ],
+  "icons/720p/next.png": [
+   32,
+   32
+  ],
+  "icons/720p/pause.png": [
+   32,
+   32
+  ],
+  "icons/720p/play.png": [
+   32,
+   32
+  ],
+  "icons/720p/plus.png": [
+   32,
+   32
+  ],
+  "icons/720p/refresh.png": [
+   32,
+   32
+  ],
+  "icons/720p/resume.png": [
+   32,
+   32
+  ],
+  "icons/720p/search.png": [
+   32,
+   32
+  ],
+  "icons/720p/series.png": [
+   32,
+   32
+  ],
+  "icons/720p/settings.png": [
+   32,
+   32
+  ],
+  "icons/720p/source.png": [
+   32,
+   32
+  ],
+  "icons/720p/speed.png": [
+   32,
+   32
+  ],
+  "icons/720p/subtitles.png": [
+   32,
+   32
+  ],
+  "icons/720p/sync.png": [
+   32,
+   32
+  ],
+  "icons/720p/tv.png": [
+   32,
+   32
+  ],
+  "icons/720p/user.png": [
+   32,
+   32
+  ],
+  "icons/720p/warning.png": [
+   32,
+   32
+  ],
+  "kodi/fanart.jpg": [
+   1920,
+   1080
+  ],
+  "kodi/icon.png": [
+   512,
+   512
+  ],
+  "ready/1080p/ready-arc.png": [
+   48,
+   48
+  ],
+  "ready/1080p/ready-dot.png": [
+   48,
+   48
+  ],
+  "ready/1080p/ready-slash.png": [
+   48,
+   48
+  ],
+  "ready/1080p/ready-square.png": [
+   48,
+   48
+  ],
+  "ready/2160p/ready-arc.png": [
+   96,
+   96
+  ],
+  "ready/2160p/ready-dot.png": [
+   96,
+   96
+  ],
+  "ready/2160p/ready-slash.png": [
+   96,
+   96
+  ],
+  "ready/2160p/ready-square.png": [
+   96,
+   96
+  ],
+  "ready/720p/ready-arc.png": [
+   32,
+   32
+  ],
+  "ready/720p/ready-dot.png": [
+   32,
+   32
+  ],
+  "ready/720p/ready-slash.png": [
+   32,
+   32
+  ],
+  "ready/720p/ready-square.png": [
+   32,
+   32
+  ],
+  "sheet-app.png": null,
+  "sheet-icons.png": null,
+  "sprite.svg": null
+ },
+ "generator": "src/tools/assets_export.py",
+ "icons": [
+  "ai",
+  "audio",
+  "back",
+  "check",
+  "close",
+  "delete",
+  "download",
+  "favourite",
+  "guide",
+  "help",
+  "home",
+  "info",
+  "language",
+  "list",
+  "live",
+  "lock",
+  "more",
+  "movies",
+  "next",
+  "pause",
+  "play",
+  "plus",
+  "refresh",
+  "resume",
+  "search",
+  "series",
+  "settings",
+  "source",
+  "speed",
+  "subtitles",
+  "sync",
+  "tv",
+  "user",
+  "warning"
+ ],
+ "mirror_rtl": [
+  "back",
+  "list"
+ ],
+ "ready": [
+  "ready-arc",
+  "ready-dot",
+  "ready-slash",
+  "ready-square"
+ ],
+ "scales": {
+  "1080p": 48,
+  "2160p": 96,
+  "720p": 32
+ },
+ "src_sha": "2c4a9270c32f98d77ed13e36589ffc7470eb8c4163b95dc392186998f3841945",
+ "version": 2
+}

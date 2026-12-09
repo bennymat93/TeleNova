@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K1 BN title page (bnwin_title.py). Right-to-left authoring. -->
+<window>
+	<defaultcontrol always="false">301</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_fast}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
+		<control type="image">
+			<left>0</left><top>0</top><width>1920</width><height>1080</height>
+			<texture background="true">$INFO[Window.Property(fanart)]</texture>
+			<aspectratio>scale</aspectratio><fadetime>400</fadetime>
+		</control>
+		<!-- one flat dim plane over the picture (no gradient, no blur) -->
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg@E0}"/>
+		<!-- poster -->
+		<bn use="rplane" left="1524" top="96" width="300" height="450" color="{c:s2}"/>
+		<control type="image">
+			<left>1524</left><top>96</top><width>300</width><height>450</height>
+			<texture diffuse="bn_mask_poster.png" background="true">$INFO[Window.Property(poster)]</texture>
+			<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+		</control>
+		<!-- name, meta, readiness, synopsis -->
+		<control type="label">
+			<left>400</left><top>90</top><width>1084</width><height>84</height>
+			<font>{f:display}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(name)]</label>
+		</control>
+		<control type="label">
+			<left>400</left><top>180</top><width>1084</width><height>44</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(meta)]</label>
+		</control>
+		<control type="group">
+			<left>400</left><top>232</top><width>1084</width><height>44</height>
+			<visible>!String.IsEmpty(Window.Property(word))</visible>
+			<control type="image">
+				<left>1052</left><top>6</top><width>32</width><height>32</height>
+				<texture colordiffuse="{c:ok}">$INFO[Window.Property(mark)]</texture>
+			</control>
+			<control type="label">
+				<left>0</left><top>0</top><width>1040</width><height>44</height>
+				<font>{f:label}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(word)]</label>
+			</control>
+		</control>
+		<control type="textbox">
+			<left>400</left><top>290</top><width>1084</width><height>200</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>right</align>
+			<label>$INFO[Window.Property(overview)]</label>
+			<autoscroll delay="6000" time="2500" repeat="8000">true</autoscroll>
+		</control>
+		<bn use="back_button" left="96" top="96" onright="301" ondown="301"/>
+		<bn use="ring" left="88" top="88" width="196" height="80" visible="Control.HasFocus(900)"/>
+		<!-- actions: Play is the one amber control; focus is paper -->
+		<bn use="button_primary" id="301" left="1164" top="516" width="320" onleft="302" onright="301" onup="900" ondown="301"/>
+		<bn use="button" id="302" left="824" top="516" width="320" onleft="303" onright="301" onup="900" ondown="302"/>
+		<bn use="button" id="303" left="484" top="516" width="320" onleft="303" onright="302" onup="900" ondown="303"/>
+		<bn use="ring" left="1156" top="508" width="336" height="80" visible="Control.HasFocus(301)"/>
+		<bn use="ring" left="816" top="508" width="336" height="80" visible="Control.HasFocus(302)"/>
+		<bn use="ring" left="476" top="508" width="336" height="80" visible="Control.HasFocus(303)"/>
+		<control type="label">
+			<left>96</left><top>604</top><width>1728</width><height>48</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(more_head)]</label>
+		</control>
+		<!-- movie: more like this -->
+		<control type="group">
+			<left>96</left><top>650</top><width>1728</width><height>430</height>
+			<visible>String.IsEqual(Window.Property(kind),movie)</visible>
+			<bn use="rail_poster" id="420" left="0" top="0" width="1728" onup="301" ondown="420"/>
+		</control>
+		<!-- series: seasons + episodes -->
+		<control type="group">
+			<left>96</left><top>660</top><width>1728</width><height>420</height>
+			<visible>String.IsEqual(Window.Property(kind),tv)</visible>
+			<bn use="chips" id="400" left="0" top="0" width="1728" onup="301" ondown="410"/>
+			<control type="list" id="410">
+				<left>0</left><top>80</top><width>1728</width><height>340</height>
+				<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+				<onup>400</onup><ondown>410</ondown>
+				<itemlayout width="1728" height="112">
+					<bn use="row_plate" focused="false" list="410" width="1728" height="104"/>
+					<control type="image">
+						<left>1540</left><top>6</top><width>176</width><height>92</height>
+						<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+						<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+					</control>
+					<control type="image">
+						<left>1490</left><top>36</top><width>32</width><height>32</height>
+						<texture colordiffuse="{c:accent}">$INFO[ListItem.Property(mark)]</texture>
+					</control>
+					<bn use="row_text" focused="false" list="410" left="760" top="8" width="720" height="48" info="$INFO[ListItem.Label]"/>
+					<bn use="row_text" focused="false" list="410" left="760" top="56" width="720" height="40" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+					<bn use="row_text" focused="false" list="410" left="16" top="8" width="720" height="88" info="$INFO[ListItem.Property(plot)]" font="label" color="text2"/>
+				</itemlayout>
+				<focusedlayout width="1728" height="112">
+					<bn use="row_plate" focused="true" list="410" width="1728" height="104"/>
+					<control type="image">
+						<left>1540</left><top>6</top><width>176</width><height>92</height>
+						<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+						<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+					</control>
+					<control type="image">
+						<left>1490</left><top>36</top><width>32</width><height>32</height>
+						<texture colordiffuse="{c:accent}">$INFO[ListItem.Property(mark)]</texture>
+					</control>
+					<bn use="row_text" focused="true" list="410" left="760" top="8" width="720" height="48" info="$INFO[ListItem.Label]"/>
+					<bn use="row_text" focused="true" list="410" left="760" top="56" width="720" height="40" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+					<bn use="row_text" focused="true" list="410" left="16" top="8" width="720" height="88" info="$INFO[ListItem.Property(plot)]" font="label" color="text2"/>
+				</focusedlayout>
+			</control>
+		</control>
+	</controls>
+</window>

@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K1: the shared pieces of the BN windows (row, card, button, chip, readiness mark), inlined by
+     resources/lib/bnwin_build.py (K0 C: an add-on window cannot use includes of its own). Authored right-to-left;
+     the _ltr outputs are the generator's mirror. Coordinates on the 1920x1080 canvas. -->
+<pieces>
+	<piece name="plane" params="left,top,width,height,color,visible=true">
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<texture colordiffuse="{p:color}">bn_white.png</texture>
+			<visible>{p:visible}</visible>
+		</control>
+	</piece>
+	<piece name="rplane" params="left,top,width,height,color,visible=true">
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{p:color}">bn_mask.png</texture>
+			<visible>{p:visible}</visible>
+		</control>
+	</piece>
+	<piece name="ring" params="left,top,width,height,visible">
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>
+			<visible>{p:visible}</visible>
+		</control>
+	</piece>
+	<!-- a flat control: s2 plate, focus = inverted paper plate + paper ring (rule 2) -->
+	<piece name="button" params="id,left,top,width,onleft,onright,onup,ondown,height=64">
+		<control type="button" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s2}">bn_mask.png</texturenofocus>
+			<onleft>{p:onleft}</onleft><onright>{p:onright}</onright><onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
+	<!-- the on-screen Back (bnwin_base.BACK_BUTTON): touch and mouse have no Back key -->
+	<piece name="back_button" params="left,top,onright,ondown">
+		<control type="button" id="900">
+			<left>{p:left}</left><top>{p:top}</top><width>180</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(back)]</label>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s2}">bn_mask.png</texturenofocus>
+			<onleft>900</onleft><onright>{p:onright}</onright><onup>900</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
+	<!-- the single primary action of a screen: amber plate (rule 3); focus is still paper, never amber -->
+	<piece name="button_primary" params="id,left,top,width,onleft,onright,onup,ondown,height=64">
+		<control type="button" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<font>{f:title}</font><textcolor>{c:on_accent}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:accent}">bn_mask.png</texturenofocus>
+			<onleft>{p:onleft}</onleft><onright>{p:onright}</onright><onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
+	<!-- readiness: shape + word, never colour only (rule 4). The arc pulses while a link is being checked -->
+	<piece name="ready_mark" params="left,top">
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>32</width><height>32</height>
+			<texture colordiffuse="{c:ok}">bn_rd_dot.png</texture>
+			<visible>String.IsEqual(ListItem.Property(state),ready)</visible>
+		</control>
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>32</width><height>32</height>
+			<texture colordiffuse="{c:info}">bn_rd_arc.png</texture>
+			<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
+			<visible>String.IsEqual(ListItem.Property(state),checking)</visible>
+		</control>
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>32</width><height>32</height>
+			<texture colordiffuse="{c:text3}">bn_rd_square.png</texture>
+			<visible>String.IsEqual(ListItem.Property(state),unknown)</visible>
+		</control>
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>32</width><height>32</height>
+			<texture colordiffuse="{c:danger}">bn_rd_slash.png</texture>
+			<visible>String.IsEqual(ListItem.Property(state),failed)</visible>
+		</control>
+	</piece>
+	<!-- poster card of a rail: slot 268 x 430 (6.5 cards on 1728 with 40 px gaps), artwork 228 x 342 -->
+	<piece name="card_poster" params="focused,list">
+		<control type="group">
+			<left>20</left><top>12</top><width>228</width><height>342</height>
+			<animation effect="zoom" start="100" end="105" center="auto" time="{t:dur_fast}" tween="cubic" easing="out" condition="{p:focused} + Control.HasFocus({p:list})">Conditional</animation>
+			<control type="image">
+				<left>0</left><top>0</top><width>228</width><height>342</height>
+				<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			</control>
+			<control type="image">
+				<left>0</left><top>0</top><width>228</width><height>342</height>
+				<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+			</control>
+		</control>
+		<control type="image">
+			<left>10</left><top>2</top><width>248</width><height>362</height>
+			<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>20</left><top>366</top><width>228</width><height>52</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="label">
+			<left>28</left><top>366</top><width>212</width><height>52</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+		</control>
+		<control type="label">
+			<left>28</left><top>366</top><width>212</width><height>52</height>
+			<font>{f:label}</font><textcolor>{c:on_focus}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label><scroll>true</scroll>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<piece name="rail_poster" params="id,left,top,width,onup,ondown">
+		<control type="list" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>430</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<preloaditems>2</preloaditems>
+			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+			<itemlayout width="268" height="430"><bn use="card_poster" focused="false" list="{p:id}"/></itemlayout>
+			<focusedlayout width="268" height="430"><bn use="card_poster" focused="true" list="{p:id}"/></focusedlayout>
+		</control>
+	</piece>
+	<!-- chip / menu entry: s2 plate, the kav (amber 6 px) under the selected one, paper plate on focus -->
+	<piece name="chip_x" params="focused,list,width,kav">
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+		</control>
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:on_focus}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>28</left><top>58</top><width>{p:kav}</width><height>{t:kav}</height>
+			<texture colordiffuse="{c:accent}">bn_white.png</texture>
+			<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+		</control>
+	</piece>
+	<piece name="chips" params="id,left,top,width,onup,ondown,item=220,plate=204,kav=164">
+		<control type="list" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>64</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+			<itemlayout width="{p:item}" height="64"><bn use="chip_x" focused="false" list="{p:id}" width="{p:plate}" kav="{p:kav}"/></itemlayout>
+			<focusedlayout width="{p:item}" height="64"><bn use="chip_x" focused="true" list="{p:id}" width="{p:plate}" kav="{p:kav}"/></focusedlayout>
+		</control>
+	</piece>
+	<!-- a text row (resume rows, episodes, ladder rows): s2 plate, inverted on focus -->
+	<piece name="row_plate" params="focused,list,width,height">
+		<control type="image">
+			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+		</control>
+		<control type="image">
+			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<piece name="row_text" params="focused,list,left,top,width,height,info,font=body,color=text,align=right">
+		<control type="label">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<font>{f:{p:font}}</font><textcolor>{c:{p:color}}</textcolor><align>{p:align}</align><aligny>center</aligny>
+			<label>{p:info}</label>
+			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+		</control>
+		<control type="label">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<font>{f:{p:font}}</font><textcolor>{c:on_focus}</textcolor><align>{p:align}</align><aligny>center</aligny>
+			<label>{p:info}</label><scroll>true</scroll>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<!-- a row of the link ladder: rank, readiness (shape + word), quality, size, audio, source, file; kav = best -->
+	<piece name="ladder_row" params="focused">
+		<bn use="row_plate" focused="{p:focused}" list="400" width="1728" height="76"/>
+		<control type="image">
+			<left>0</left><top>70</top><width>1728</width><height>{t:kav}</height>
+			<texture colordiffuse="{c:accent}">bn_white.png</texture>
+			<visible>String.IsEqual(ListItem.Property(best),1)</visible>
+		</control>
+		<bn use="row_text" focused="{p:focused}" list="400" left="1648" top="0" width="80" height="76" info="$INFO[ListItem.Property(rank)]" align="center" color="text2"/>
+		<bn use="ready_mark" left="1600" top="22"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="1428" top="0" width="164" height="76" info="$INFO[ListItem.Property(word)]" font="label"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="1288" top="0" width="132" height="76" info="$INFO[ListItem.Property(quality)]" font="title"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="1148" top="0" width="132" height="76" info="$INFO[ListItem.Property(size)]" font="label" color="text2"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="1008" top="0" width="132" height="76" info="$INFO[ListItem.Property(audio)]" font="label" color="text2"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="768" top="0" width="232" height="76" info="$INFO[ListItem.Property(source)]" font="label" color="text2"/>
+		<bn use="row_text" focused="{p:focused}" list="400" left="16" top="0" width="744" height="76" info="$INFO[ListItem.Label]"/>
+	</piece>
+	<!-- K2: a link of the player strip: quality + readiness, size / audio, source; kav = the one that plays -->
+	<piece name="strip_card" params="focused">
+		<control type="group">
+			<left>8</left><top>0</top><width>416</width><height>212</height>
+			<bn use="row_plate" focused="{p:focused}" list="400" width="416" height="212"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="80" top="8" width="316" height="52" info="$INFO[ListItem.Property(quality)]" font="title"/>
+			<bn use="ready_mark" left="20" top="18"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="60" width="376" height="44" info="$INFO[ListItem.Property(facts)]" font="label" color="text2"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="104" width="376" height="44" info="$INFO[ListItem.Property(source)]" font="label"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="148" width="376" height="44" info="$INFO[ListItem.Label]" font="label" color="text2"/>
+			<control type="image">
+				<left>20</left><top>202</top><width>376</width><height>{t:kav}</height>
+				<texture colordiffuse="{c:accent}">bn_white.png</texture>
+				<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+			</control>
+		</control>
+	</piece>
+</pieces>

@@ -7,6 +7,8 @@ of the add-on can be tested with a fake client.
 """
 import asyncio
 import collections
+import zlib
+import os
 import json
 import re
 import threading
@@ -57,6 +59,8 @@ class TG(object):
         self._virtual = collections.OrderedDict()   # 3.3.3: files of inline bots (no message exists for them)
         self._virtual_seq = 0
         self._bot_locks = {}
+        self.leads_on, self.leads = False, collections.OrderedDict()      # V10 FORMS: messages that may lead to a file
+        self._joins, self._join_parts = None, collections.OrderedDict()
 
     # ------------------------------------------------------------------ lifecycle
     def start(self, timeout=60):
@@ -461,7 +465,7 @@ class TG(object):
         while len(self._docs) > 500:           # 3.3: whole Message objects - 3000 of them is a lot on a 1 GB box
             self._docs.popitem(last=False)
 
-    def _to_cand(self, msg):
+    def _to_cand(self, msg, keep=True):
         f = msg.file
         if f is None:
             return None
@@ -477,7 +481,7 @@ class TG(object):
         doc = getattr(msg.media, 'document', None)
         if doc is None and hasattr(msg.media, 'mime_type') and hasattr(msg.media, 'access_hash'):
             doc = msg.media                    # 3.3.3: a virtual message carries the document itself
-        if not getattr(msg, 'virtual', False):
+        if keep and not getattr(msg, 'virtual', False):
             self._remember(msg)
         if chat is None:
             kind = ''
@@ -500,6 +504,15 @@ class TG(object):
             'doc_id': getattr(doc, 'id', None), 'is_video_attr': msg.video is not None,
         }
 
+    def _drv(self, msg):
+        """V10 DRIVES: the links to cloud drives a message holds, as rows (drivenet.py); never raises"""
+        d = getattr(self, 'drives', None)
+        try:
+            return d.of_message(msg) if d is not None else []
+        except Exception as exc:
+            self.log('drive links: %s' % type(exc).__name__)
+            return []
+
     # ------------------------------------------------------------------ search / browse
     async def search(self, query, limit=100, chats=None, kinds=None):
         """One unfiltered request per query (the way Telemedia searches): Telegram answers faster and is far
@@ -513,6 +526,8 @@ class TG(object):
                         # 4.3: the first page of the search over all chats is asked for by hand, so that the
                         # place it stopped at is known and search_more() can go on from there
                         for msg in await self._global_first(query, lim):
+                            self.lead(msg)
+                            out.extend(self._drv(msg))
                             if msg.file is None:
                                 continue
                             c = self._to_cand(msg)
@@ -520,6 +535,8 @@ class TG(object):
                                 out.append(c)
                         return
                     async for msg in self.client.iter_messages(entity, search=query, limit=lim):
+                        self.lead(msg)
+                        out.extend(self._drv(msg))
                         if msg.file is None:
                             continue
                         c = self._to_cand(msg)
@@ -681,6 +698,7 @@ class TG(object):
             res['pages'] += 1
             res['messages'] += len(new)
             for msg in new:
+                res['items'].extend(self._drv(msg))
                 if msg.file is None:
                     continue
                 c = self._to_cand(msg)
@@ -694,12 +712,26 @@ class TG(object):
         res['more'] = bool(row['more'])
         return res
 
-    async def search_in(self, chat, query, limit=100):
+    async def search_in(self, chat, query, limit=100, quiet=False):
         """3.3.5: the files of ONE chat that match the text. Inside a chat Telegram's search is complete; the search
         over all chats returns the newest hits only."""
         out = []
+        if quiet:
+            # the background sweep over every source (tgcover.py): it never takes a place from a search the viewer
+            # waits for (a flood wait would hold it), and does not push the playing film out of the message memory.
+            # -> (files, how many messages the page held)
+            n = 0
+            async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
+                n += 1
+                self.lead(msg)
+                out.extend(self._drv(msg))
+                c = self._to_cand(msg, keep=False) if msg.file is not None else None
+                if c:
+                    out.append(c)
+            return out, n
         async with self._search_sem:
             async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
+                out.extend(self._drv(msg))
                 if msg.file is None:
                     continue
                 c = self._to_cand(msg)
@@ -710,6 +742,7 @@ class TG(object):
     async def dialogs(self, limit=300, bots=True):
         """Channels, groups and - 3.3.3 - bots. A bot chat is where "request" bots leave their files; it used to be
         filtered out, so those files could be searched but never browsed and the bot could not be chosen."""
+        from .tgbots import guarded
         res = []
         # 4.1.2: archived=None asks for the main list AND the archive (the viewer keeps most sources archived so
         # that they do not ring); limit=None = every chat, however many
@@ -726,7 +759,27 @@ class TG(object):
                         'inline': bool(getattr(ent, 'bot_inline_placeholder', None)) if is_bot else False,
                         'members': getattr(ent, 'participants_count', None),
                         'archived': bool(getattr(d, 'archived', False) or getattr(d, 'folder_id', 0) == 1)})
+            if is_bot:                           # V10 POOL: may it be written to by itself, is its chat used (tgbots.py)
+                last = getattr(d, 'message', None)
+                res[-1].update(guard=guarded(ent), top=getattr(last, 'id', 0) or 0, out=bool(getattr(last, 'out', False)))
         return res
+
+    async def in_archive(self, chat):
+        """V10 POOL: is this one chat in the archive now (one small request, asked right before a bot is written to)"""
+        from telethon.tl import functions, types
+        peer = await self.client.get_input_entity(chat)
+        r = await self.client(functions.messages.GetPeerDialogsRequest(peers=[types.InputDialogPeer(peer)]))
+        return bool(r.dialogs) and getattr(r.dialogs[0], 'folder_id', None) == 1
+
+    async def bot_used(self, chat):
+        """V10 POOL: 0 = the bot's chat holds no outgoing message (a login bot that only writes to the account),
+        1 = used, and the chat of a film bot (tgbots.film_chat), 2 = used, but not seen to be a film bot"""
+        from .tgbots import film_chat
+        first = await self.client.get_messages(chat, limit=5, reverse=True) or []
+        last = await self.client.get_messages(chat, limit=100) or []
+        if not any(getattr(m, 'out', False) for m in list(first) + list(last)):
+            return 0
+        return 1 if film_chat(await self.client.get_entity(chat), first, last) else 2
 
     # ------------------------------------------------------------------ 4.1.2: the engine never makes the phone ring
     # Searching is silent by nature. Talking to a bot is not: its answers are new messages, and every search that asked
@@ -794,8 +847,25 @@ class TG(object):
                     if not any(x['msg_id'] == c['msg_id'] for x in out):
                         out.append(c)
                 last = min(last or msg.id, msg.id)
-        out.sort(key=lambda c: c['msg_id'], reverse=True)
-        return {'items': out, 'next': last if len(out) >= limit // 2 else 0}
+        nxt = last if len(out) >= limit // 2 else 0
+        if getattr(self, 'drives', None) is not None:
+            # V10 DRIVES: messages that hold drive links instead of files, for the stretch this page covers. The
+            # address filter finds written and hidden links; links in buttons come from the newest plain messages
+            links, seen = [], set()
+            for flt, most in ((types.InputMessagesFilterUrl(), limit * 4 if nxt else limit), (None, 100)):
+                n = low = 0
+                async for msg in self.client.iter_messages(chat_id, limit=most, offset_id=offset_id, search=query or None,
+                                                           min_id=max(0, nxt - 1), filter=flt):
+                    n, low = n + 1, msg.id
+                    for c in self._drv(msg):
+                        if c['doc_id'] not in seen:
+                            seen.add(c['doc_id'])
+                            links.append(c)
+                if flt is not None and n >= most:          # more links than fit: the page ends where they end
+                    out, nxt = [c for c in out if c['msg_id'] >= low], low
+            out += [c for c in links if (c.get('from_msg') or 0) >= nxt]
+        out.sort(key=lambda c: c.get('from_msg') or c['msg_id'], reverse=True)
+        return {'items': out, 'next': nxt}
 
     async def join(self, link, quiet=None):
         """quiet: mute the joined chat and put it into the archive (default: the engine's quiet mode)"""
@@ -808,6 +878,7 @@ class TG(object):
         else:
             name = re.sub(r'^(?:https?://)?(?:t\.me/|telegram\.me/)?@?', '', link).split('/')[0]
             res = await self.client(JoinChannelRequest(name))
+        self.joined_at = time.time()             # the kept chat list is too old now (tgcover.py)
         if quiet if quiet is not None else self.quiet_mode():
             for chat in getattr(res, 'chats', None) or []:
                 await self.hush(chat, archive=True)
@@ -936,11 +1007,11 @@ class TG(object):
             self._virtual.popitem(last=False)
         return m
 
-    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True):
+    async def bot_ask(self, bot, queries, timeout=14.0, clicks=5, rank=None, autojoin=False, inline=True, pool=False, auto=False):
         from . import tgbots
         if not isinstance(queries, (list, tuple)):
             queries = [queries]
-        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin)]
+        jobs = [tgbots.ask_many(self, bot, list(queries), timeout, clicks, rank, autojoin, pool, auto)]
         if inline:
             jobs.append(tgbots.inline(self, bot, queries[0], timeout=min(6.0, timeout)))
         got = await asyncio.gather(*jobs)
@@ -956,6 +1027,74 @@ class TG(object):
         return await tgbots.with_videos(self, ids)
 
     # ------------------------------------------------------------------ files
+    # V10 FORMS (tgforms.py, setting tg_forms): leads, and films read out of archive volumes / slices. A joined file has
+    # the chat id tgforms.JOIN_CHAT and a number; its recipe is kept beside the session, so "continue" finds it later
+    def lead(self, msg):
+        if not self.leads_on:
+            return
+        try:
+            from . import tgforms
+            if tgforms.worth(msg) and tgforms.file_kind(tgforms.doc_file(getattr(msg.media, 'document', None))) != 'file':
+                self.leads[(msg.chat_id, msg.id)] = msg
+                self.leads.move_to_end((msg.chat_id, msg.id))
+                while len(self.leads) > 300:
+                    self.leads.popitem(last=False)
+        except Exception as exc:
+            self.log('lead: %r' % exc)
+
+    def _join_file(self):
+        return os.path.join(os.path.dirname(os.path.abspath(str(self.session_path))), 'tgjoins.json')
+
+    def joins(self):
+        if self._joins is None:
+            try:
+                with open(self._join_file(), 'r') as fh:
+                    self._joins = dict((int(k), v) for k, v in json.load(fh).items())
+            except (OSError, ValueError, AttributeError):
+                self._joins = {}
+        return self._joins
+
+    def join_add(self, rec):
+        num = zlib.crc32(json.dumps(rec['segs'], sort_keys=True).encode('utf-8')) % 2000000000 + 1
+        rows = self.joins()
+        if num not in rows:
+            rows[num] = rec
+            for k in list(rows)[:-60]:
+                del rows[k]
+            try:
+                with open(self._join_file(), 'w') as fh:
+                    json.dump(rows, fh)
+            except OSError as exc:
+                self.log('joined files: %r' % exc)
+        return num
+
+    def joined(self, chat_id, msg_id):
+        if int(chat_id) != -7:                 # tgforms.JOIN_CHAT
+            return None
+        rec = self.joins().get(int(msg_id))
+        if rec is None:
+            raise TGError('joined file unknown - search again')
+        return rec
+
+    async def _join_read(self, rec, offset, size, chunk):
+        from . import tgforms
+        out = b''
+        for i, off, n in tgforms.ranges(rec['segs'], offset, size):
+            seg = rec['segs'][i]
+            while n > 0:
+                key = (seg['chat'], seg['id'], off // chunk)
+                task = self._join_parts.get(key)
+                if task is None or (task.done() and (task.cancelled() or task.exception())):
+                    task = self._join_parts[key] = asyncio.ensure_future(self.read_chunk(key[0], key[1], key[2], chunk))
+                    while len(self._join_parts) > 6:
+                        self._join_parts.popitem(last=False)
+                data = (await asyncio.shield(task))[off % chunk:][:n]        # (two neighbours share this chunk)
+                if not data:
+                    raise TGError('joined file: a part is shorter than before')
+                out += data
+                off, n = off + len(data), n - len(data)
+        return out
+
     async def get_message(self, chat_id, msg_id, refresh=False):
         key = (int(chat_id), int(msg_id))
         if key in self._virtual:
@@ -971,6 +1110,11 @@ class TG(object):
         return msg
 
     async def file_info(self, chat_id, msg_id):
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            return {'chat_id': int(chat_id), 'msg_id': int(msg_id), 'file': rec['name'], 'size': rec['size'], 'mime': rec['mime'], 'duration': 0,
+                    'caption': '', 'chat_title': '', 'chat_kind': '', 'chat_username': None, 'date': 0, 'width': 0, 'height': 0,
+                    'doc_id': None, 'is_video_attr': True}
         msg = await self.get_message(chat_id, msg_id)
         return self._to_cand(msg)
 
@@ -1314,6 +1458,11 @@ class TG(object):
     async def read_head(self, chat_id, msg_id, size=131072, timed=False):
         """First bytes of a file (link test): one small request, cheap even with slow crypto.
         3.3: timed=True returns (data, seconds the download itself took)."""
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            t0 = time.time()
+            data = await self._join_read(rec, 0, size, CHUNK)
+            return (data, time.time() - t0) if timed else data
         from telethon import errors
         took = []
         msg = await self.get_message(chat_id, msg_id)
@@ -1333,6 +1482,9 @@ class TG(object):
     async def read_chunk(self, chat_id, msg_id, index, chunk=CHUNK):
         """Download chunk #index (1 MiB aligned) as two concurrent 512 KiB requests (Telethon clamps
         request_size to 512 KiB).  Retries reference expiry, flood waits and transient errors."""
+        rec = self.joined(chat_id, msg_id)
+        if rec is not None:
+            return await self._join_read(rec, index * chunk, chunk, chunk)
         from telethon import errors
         attempt = 0
         refresh = False

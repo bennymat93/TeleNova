@@ -1,0 +1,34 @@
+{
+ "scale": 2,
+ "bn_ring.png": {
+  "size": [
+   80,
+   80
+  ],
+  "border": 36,
+  "stroke": 12,
+  "radius": 36
+ },
+ "bn_mask.png": {
+  "size": [
+   56,
+   56
+  ],
+  "border": 24,
+  "radius": 24
+ },
+ "bn_kav.png": {
+  "size": [
+   8,
+   12
+  ],
+  "note": "white; tinted with colordiffuse"
+ },
+ "bn_white.png": {
+  "size": [
+   8,
+   8
+  ],
+  "note": "every flat plane = this + colordiffuse"
+ }
+}

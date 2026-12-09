@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<includes>
+	<constant name="BNK0_Const">333</constant>
+	<variable name="BNK0_Var">
+		<value>var-from-addon-Includes.xml</value>
+	</variable>
+	<include name="BNK0_Own">
+		<param name="txt" default="default-param"/>
+		<definition>
+			<control type="label" id="221">
+				<left>60</left><top>230</top><width>420</width><height>50</height>
+				<font>font13</font><textcolor>FFFFFFFF</textcolor>
+				<label>221 own Includes.xml: $PARAM[txt]</label>
+			</control>
+		</definition>
+	</include>
+</includes>

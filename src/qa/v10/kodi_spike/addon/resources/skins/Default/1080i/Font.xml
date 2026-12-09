@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fonts>
+	<fontset id="Default" unicode="true">
+		<font>
+			<name>bnk0_font</name>
+			<filename>bnk0_test.ttf</filename>
+			<size>30</size>
+		</font>
+	</fontset>
+</fonts>

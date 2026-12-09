@@ -1187,3 +1187,118 @@ msgstr "אחרי הצפייה"
 msgctxt "#32137"
 msgid "Torrent cache MB"
 msgstr "מטמון טורנטים MB"
+
+msgctxt "#32138"
+msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
+msgstr "מקורות טלגרם שנשאלו: %d מתוך %d, דולגו %d (אין גישה %d, שגיאה %d)"
+
+msgctxt "#32190"
+msgid "Use TorBox"
+msgstr "להשתמש ב-TorBox"
+
+msgctxt "#32191"
+msgid "TorBox API key"
+msgstr "מפתח API של TorBox"
+
+msgctxt "#32192"
+msgid "Faster torrent start (adds public trackers)"
+msgstr "התחלת טורנט מהירה (מוסיף טראקרים ציבוריים)"
+
+msgctxt "#32139"
+msgid "Ask archived bots by themselves"
+msgstr "לשאול לבד בוטים מהארכיון"
+
+msgctxt "#32140"
+msgid "In the search, from the archive"
+msgstr "בחיפוש, מהארכיון"
+
+msgctxt "#32141"
+msgid "Resting: brought no files"
+msgstr "נח: לא הביא קבצים"
+
+msgctxt "#32142"
+msgid "Archived, but you never wrote to it"
+msgstr "בארכיון, אבל עוד לא כתבתם לו"
+
+msgctxt "#32143"
+msgid "Protected: never written to by itself"
+msgstr "מוגן: לא כותבים לו לבד"
+
+msgctxt "#32144"
+msgid "Added by itself"
+msgstr "נוסף לבד"
+
+msgctxt "#32145"
+msgid "Wake up this bot"
+msgstr "להעיר את הבוט"
+
+msgctxt "#32146"
+msgid "Searched, not in the archive"
+msgstr "נקרא בחיפוש, לא בארכיון"
+
+msgctxt "#32147"
+msgid "Not archived: not written to by itself"
+msgstr "לא בארכיון: לא כותבים לו לבד"
+
+msgctxt "#32148"
+msgid "Off"
+msgstr "כבוי"
+
+msgctxt "#32149"
+msgid "Take out of the search"
+msgstr "להוציא מהחיפוש"
+
+msgctxt "#32150"
+msgid "Back into the search"
+msgstr "להחזיר לחיפוש"
+
+msgctxt "#32151"
+msgid "Asked %s, files: %d"
+msgstr "נשאל %s, קבצים: %d"
+
+msgctxt "#32152"
+msgid "Archived sources: %d, resting bots: %d, switched off: %d"
+msgstr "מקורות בארכיון: %d, בוטים נחים: %d, כבויים: %d"
+
+msgctxt "#32153"
+msgid "Telegram limited writing to bots. It goes on tomorrow."
+msgstr "טלגרם הגביל כתיבה לבוטים. ממשיכים מחר."
+
+msgctxt "#32154"
+msgid "Bots waiting for their turn: %d"
+msgstr "בוטים שממתינים לתורם: %d"
+
+msgctxt "#32155"
+msgid "Not recognised as a film bot: not written to by itself"
+msgstr "לא זוהה כבוט סרטים: לא כותבים לו לבד"
+
+msgctxt "#32170"
+msgid "Cloud drives"
+msgstr "כונני ענן"
+
+msgctxt "#32171"
+msgid "Your own Google API key (Drive API on)"
+msgstr "מפתח Google API משלכם (Drive API מופעל)"
+
+msgctxt "#32172"
+msgid "Pixeldrain API key"
+msgstr "מפתח Pixeldrain"
+
+msgctxt "#32173"
+msgid "Nextcloud / ownCloud servers you trust (names, comma)"
+msgstr "שרתי Nextcloud / ownCloud שאתם סומכים עליהם (שמות, פסיק)"
+
+msgctxt "#32174"
+msgid "WebDAV address (https://...)"
+msgstr "כתובת WebDAV (https://...)"
+
+msgctxt "#32175"
+msgid "WebDAV user name"
+msgstr "שם משתמש WebDAV"
+
+msgctxt "#32176"
+msgid "WebDAV password"
+msgstr "סיסמת WebDAV"
+msgctxt "#32193"
+msgid "Also find files behind links, in archives and in parts"
+msgstr "לחפש גם קבצים מאחורי קישורים, בארכיונים ובחלקים"

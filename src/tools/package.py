@@ -67,12 +67,46 @@ def addon_xml(aid):
     return text, re.search(r'<addon[^>]*\bversion="([^"]+)"', text).group(1)
 
 
+def check_xml(stage):
+    """V10: one broken XML file can stop a skin, a settings window or an add-on: refuse to package it"""
+    import xml.etree.ElementTree as ET
+    bad = []
+    for p in files_of(stage):
+        if p.lower().endswith('.xml'):
+            try:
+                ET.parse(p)
+            except ET.ParseError as e:
+                bad.append('%s: %s' % (os.path.relpath(p, stage), e))
+    if bad:
+        raise SystemExit('invalid XML in the build:\n' + '\n'.join(bad))
+
+
+def old_kodi(out):
+    """repo/old: what the repository shows on Kodi 17 / 18 - one notice add-on that runs on Python 2"""
+    aid = 'script.telenova.oldkodi'
+    text, ver = addon_xml(aid)
+    folder = os.path.join(out, aid)
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    zip_dir(os.path.join(SRC, aid), os.path.join(folder, '%s-%s.zip' % (aid, ver)), aid + '/')
+    xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<addons>\n%s\n</addons>\n' % text
+    with open(os.path.join(out, 'addons.xml'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(xml)
+    with open(os.path.join(out, 'addons.xml.md5'), 'w', newline='\n') as f:
+        f.write(hashlib.md5(xml.encode('utf-8')).hexdigest())
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == '--help-only':
         sync_help()
         return
     sync_help()
     stage = sys.argv[1]
+    check_xml(stage)
+    import subprocess
+    if subprocess.call([sys.executable, os.path.join(SRC, 'qa', 't_kodi_compat.py'), stage]):
+        raise SystemExit('t_kodi_compat failed: nothing was packaged')
+    old_kodi(os.path.join(ROOT, 'repo', 'old'))
     index = os.path.join(ROOT, 'repo', 'addons.xml')
     with open(index, encoding='utf-8') as f:
         xml = f.read().replace('\r\n', '\n')
@@ -117,7 +151,8 @@ def main():
             parts.append(SITE + 'build/' + name)
             n += 1
     os.remove(whole)
-    info = {'name': 'TeleNova', 'version': version, 'kodi': '21', 'parts': parts, 'url': parts[0], 'size': size,
+    info = {'name': 'TeleNova', 'version': version, 'kodi': '21', 'kodi_min': 21, 'kodi_max': 22,
+            'unpacked': sum(os.path.getsize(p) for p in files_of(stage)), 'parts': parts, 'url': parts[0], 'size': size,
             'sha256': sha.hexdigest()}
     with open(os.path.join(ROOT, 'build.json'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(json.dumps(info, indent=1) + '\n')

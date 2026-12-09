@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K1 BN Home (bnwin_home.py). Right-to-left authoring; safe area 96 / 54. -->
+<window>
+	<defaultcontrol always="false">201</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_fast}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
+		<!-- top bar: the brand at the inline start, the 6-entry menu beside it (I10) -->
+		<control type="label">
+			<left>1484</left><top>54</top><width>340</width><height>64</height>
+			<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(brand)]</label>
+		</control>
+		<bn use="chips" id="100" left="244" top="54" width="1200" onup="100" ondown="201" item="200" plate="184" kav="144"/>
+		<!-- resume deck (I1): one large card (Play focused on entry) + three rows -->
+		<control type="label">
+			<left>96</left><top>136</top><width>1728</width><height>48</height>
+			<font>{f:title}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(resume_head)]</label>
+		</control>
+		<control type="label">
+			<left>96</left><top>200</top><width>1728</width><height>60</height>
+			<font>{f:body}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(deck.empty)]</label>
+			<visible>String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="group">
+			<left>1264</left><top>190</top><width>560</width><height>380</height>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+			<bn use="rplane" left="0" top="0" width="560" height="315" color="{c:s2}"/>
+			<control type="image">
+				<left>0</left><top>0</top><width>560</width><height>315</height>
+				<texture diffuse="bn_mask_land.png" background="true">$INFO[Window.Property(deck.art)]</texture>
+				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+			</control>
+			<!-- the readiness of the remembered link: a verdict already kept on the device (PLAN 2) -->
+			<bn use="rplane" left="352" top="12" width="196" height="44" color="{c:s1}"/>
+			<control type="image">
+				<left>504</left><top>18</top><width>32</width><height>32</height>
+				<texture colordiffuse="{c:ok}">$INFO[Window.Property(deck.mark)]</texture>
+			</control>
+			<control type="label">
+				<left>364</left><top>12</top><width>132</width><height>44</height>
+				<font>{f:label}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.word)]</label>
+			</control>
+			<!-- the kav: how far along -->
+			<control type="progress">
+				<left>0</left><top>307</top><width>560</width><height>{t:kav}</height>
+				<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+				<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+				<info>Window.Property(deck.pct)</info>
+				<visible>!String.IsEmpty(Window.Property(deck.pct))</visible>
+			</control>
+			<control type="label">
+				<left>0</left><top>322</top><width>560</width><height>58</height>
+				<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.title)]</label>
+			</control>
+			<bn use="ring" left="-8" top="-8" width="576" height="331" visible="Control.HasFocus(201)"/>
+		</control>
+		<control type="button" id="201">
+			<left>1264</left><top>190</top><width>560</width><height>315</height>
+			<texturefocus></texturefocus><texturenofocus></texturenofocus>
+			<label></label><font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:text}</focusedcolor>
+			<onleft>210</onleft><onright>201</onright><onup>100</onup><ondown>610</ondown>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="list" id="210">
+			<left>584</left><top>190</top><width>640</width><height>372</height>
+			<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onright>201</onright><onleft>210</onleft><onup>100</onup><ondown>610</ondown>
+			<itemlayout width="640" height="124">
+				<bn use="row_plate" focused="false" list="210" width="640" height="112"/>
+				<control type="image">
+					<left>432</left><top>6</top><width>196</width><height>100</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="false" list="210" left="16" top="10" width="400" height="48" info="$INFO[ListItem.Label]"/>
+				<bn use="row_text" focused="false" list="210" left="16" top="58" width="400" height="44" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+			</itemlayout>
+			<focusedlayout width="640" height="124">
+				<bn use="row_plate" focused="true" list="210" width="640" height="112"/>
+				<control type="image">
+					<left>432</left><top>6</top><width>196</width><height>100</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="true" list="210" left="16" top="10" width="400" height="48" info="$INFO[ListItem.Label]"/>
+				<bn use="row_text" focused="true" list="210" left="16" top="58" width="400" height="44" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+			</focusedlayout>
+		</control>
+		<!-- rails; the peek line (I11) shares the header line of its rail -->
+		<control type="grouplist" id="600">
+			<left>96</left><top>590</top><width>1728</width><height>490</height>
+			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
+			<onup>201</onup>
+			<control type="group">
+				<width>1728</width><height>480</height>
+				<control type="label">
+					<left>928</left><top>0</top><width>800</width><height>48</height>
+					<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Window.Property(rail610)]</label>
+				</control>
+				<control type="label">
+					<left>0</left><top>0</top><width>900</width><height>48</height>
+					<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Container(610).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(610)</visible>
+				</control>
+				<bn use="rail_poster" id="610" left="0" top="50" width="1728" onup="201" ondown="620"/>
+			</control>
+			<control type="group">
+				<width>1728</width><height>480</height>
+				<control type="label">
+					<left>928</left><top>0</top><width>800</width><height>48</height>
+					<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Window.Property(rail620)]</label>
+				</control>
+				<control type="label">
+					<left>0</left><top>0</top><width>900</width><height>48</height>
+					<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Container(620).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(620)</visible>
+				</control>
+				<bn use="rail_poster" id="620" left="0" top="50" width="1728" onup="610" ondown="630"/>
+			</control>
+			<control type="group">
+				<width>1728</width><height>480</height>
+				<control type="label">
+					<left>928</left><top>0</top><width>800</width><height>48</height>
+					<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Window.Property(rail630)]</label>
+				</control>
+				<control type="label">
+					<left>0</left><top>0</top><width>900</width><height>48</height>
+					<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Container(630).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(630)</visible>
+				</control>
+				<bn use="rail_poster" id="630" left="0" top="50" width="1728" onup="620" ondown="630"/>
+			</control>
+		</control>
+	</controls>
+</window>

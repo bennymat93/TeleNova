@@ -23,6 +23,7 @@ OAUTH = 'https://api.real-debrid.com/oauth/v2'
 CLIENT = 'X245A4XAIBGVM'               # RD's client id for open-source apps (documented at api.real-debrid.com)
 TORRENTIO = 'https://torrentio.strem.fun'
 from .parser import VIDEO_EXT_RX as VIDEO         # 6.7.5: the engine's one list of video extensions
+from . import linkcore                            # V10 P1: the shared file matcher (twin of web/linkcore.js)
 TRACKERS = ('udp://tracker.opentrackr.org:1337/announce', 'udp://open.stealth.si:80/announce',
             'udp://tracker.torrent.eu.org:451/announce')
 
@@ -117,7 +118,14 @@ def hash_of(cand):
     return h.lower()
 
 class RDError(Exception):
-    pass
+    rd_code = None                              # V10 P3: RD's error_code and the HTTP status, when RD answered
+    status = None
+
+
+def _rd_err(text, code, status):
+    exc = RDError(text)
+    exc.rd_code, exc.status = code, status
+    return exc
 
 
 def _size(text):
@@ -136,6 +144,64 @@ class RealDebrid(object):
         self.http = requests.Session()
         self.http.headers['User-Agent'] = 'Kodi TeleNova'
         self._user = (0, None)
+        # V10 P3: the request budget of this device (the service holds one instance) and the pause after a 429
+        self._bucket = {'at': 0, 'used': 0}
+        self._pause_until, self._pause_step = 0, 0
+        self._blk = threading.Lock()
+        self._tok_exp = 0                       # when the token ends (known after a login / refresh of this run)
+        self._tok_lock = threading.Lock()
+
+    # ------------------------------------------------------------------ V10 P3: flag `rdcore`, budget, pause, refresh
+    def _core_on(self):
+        """the state machine of linkcore resolves hash rows, every request is counted, a 429 stops RD for a while. Needs
+        the flag `match`; the setting link_v10_rdcore ('true' / 'false') overrides the linkspec flag"""
+        try:
+            ov = self.s.get('link_v10_rdcore')
+        except Exception:
+            ov = None
+        return bool(linkcore.flag('rdcore', None if ov in ('', None) else ov)) and self._match_on()
+
+    def _budget(self, prio='press', delete=False):
+        """before a request: RDError (nothing is sent) while RD is paused or this minute's budget is used up. A delete
+        is counted but never refused: cleanup always goes out"""
+        if not self._core_on():
+            return
+        now = time.time() * 1000
+        with self._blk:
+            # RD start: the pause after a 429 is for background checks; a press is always sent
+            ok = (delete or prio == 'press' or now >= self._pause_until) and linkcore.bucket_take(self._bucket, now, prio)
+        if not ok and not delete:
+            raise _rd_err('rd rate: too_many_requests', 34, 429)
+
+    def _rate_hit(self, status, code=None):
+        """RD answered 429 / code 34: no request for ratePauseMs (doubled when the one after a pause is refused again)"""
+        if not (status == 429 or code == 34) or not self._core_on():
+            return
+        c, now = linkcore.SPEC['rd'], time.time() * 1000
+        with self._blk:
+            if now < self._pause_until:
+                return                          # a delete or a parallel request during the pause
+            again = self._pause_until and now - self._pause_until < c['ratePauseMs']
+            self._pause_step = self._pause_step + 1 if again else 0
+            self._pause_until = now + min(c['ratePauseMs'] * 2 ** self._pause_step, c['ratePauseMaxMs'])
+
+    def _fresh(self):
+        """a token that ends within refreshAheadMs is renewed before the request, once at a time"""
+        if not self._tok_exp or not self._core_on():
+            return
+        ahead = linkcore.SPEC['rd']['refreshAheadMs'] / 1000.0
+        if time.time() < self._tok_exp - ahead:
+            return
+        with self._tok_lock:
+            if self._tok_exp and time.time() >= self._tok_exp - ahead and not self._refresh():
+                self._tok_exp = 0               # not renewed: the 401 path decides
+
+    def _token_life(self, data):
+        try:
+            left = int(data.get('expires_in') or 0)
+        except (TypeError, ValueError):
+            left = 0
+        self._tok_exp = time.time() + left if left > 600 else 0
 
     # ------------------------------------------------------------------ account
     @property
@@ -161,6 +227,7 @@ class RealDebrid(object):
         if not data.get('access_token'):
             return False
         self._save(token=data['access_token'], refresh=data.get('refresh_token') or ref)
+        self._token_life(data)
         return True
 
     def _save(self, **kw):
@@ -173,17 +240,31 @@ class RealDebrid(object):
             except Exception as exc:
                 self.log('rd: saving %s failed: %s' % (key, exc))
 
-    def api(self, method, path, data=None, retry=True):
+    def api(self, method, path, data=None, retry=True, prio='press'):
         if not self.token:
             raise RDError('not_logged_in')
+        self._fresh()
+        self._budget(prio, method == 'DELETE')
         try:
             # 9.4.2: one RD API call gets API_S (a hung call no longer holds the next-link move for 12 s)
             r = self.http.request(method, API + path, data=data, timeout=min(self.timeout, self.API_S),
                                   headers={'Authorization': 'Bearer ' + self.token})
         except requests.RequestException as exc:
+            # RD start: a lost answer on a press is asked once more, quietly (one hung call cost the whole link)
+            if prio == 'press' and retry != 'again' and method != 'DELETE':
+                time.sleep(0.25)
+                return self.api(method, path, data, 'again', prio)
             raise RDError('network: %s' % exc)
-        if r.status_code == 401 and retry and self._refresh():
-            return self.api(method, path, data, False)
+        if r.status_code == 401 and retry is True and self._refresh():
+            return self.api(method, path, data, False, prio)
+        # RD start: a 5xx / 429 on a press: once more after a short wait (Retry-After, at most 2.5 s)
+        if (r.status_code == 429 or r.status_code >= 500) and prio == 'press' and retry != 'again' and method != 'DELETE':
+            try:
+                ra = float((getattr(r, 'headers', None) or {}).get('Retry-After') or 0)
+            except (TypeError, ValueError):
+                ra = 0
+            time.sleep(min(2.5, max(1.2, ra)) if r.status_code == 429 else 0.25)
+            return self.api(method, path, data, 'again', prio)
         body = {}
         if r.status_code >= 400:
             try:
@@ -195,15 +276,16 @@ class RealDebrid(object):
         # 7.0.2 (design_rd B8): RD's own error_code first - a 403 "infringing" (35) or "virus" (28) is a verdict on
         # the link, not on the account, and must reach dead_for so the link is remembered (not 'not_premium')
         code = body.get('error_code')
+        self._rate_hit(r.status_code, code)
         if code in (35, 28):
-            raise RDError('rd %s: %s' % ('infringing' if code == 35 else 'file_not_allowed', body.get('error') or code))
+            raise _rd_err('rd %s: %s' % ('infringing' if code == 35 else 'file_not_allowed', body.get('error') or code), code, r.status_code)
         if code == 24:                          # 7 (unknown_ressource) is a missing id, not a verdict on the file
-            raise RDError('rd unavailable_file: %s' % (body.get('error') or code))
+            raise _rd_err('rd unavailable_file: %s' % (body.get('error') or code), code, r.status_code)
         if r.status_code in (401, 403):
-            raise RDError('bad_token' if r.status_code == 401 else 'not_premium')
+            raise _rd_err('bad_token' if r.status_code == 401 else 'not_premium', code, r.status_code)
         if r.status_code >= 400:
             msg = body.get('error') or r.status_code
-            raise RDError('rd %s: %s' % (path.split('/')[1] if '/' in path else path, msg))
+            raise _rd_err('rd %s: %s' % (path.split('/')[1] if '/' in path else path, msg), code, r.status_code)
         if r.status_code == 204 or not r.content:
             return {}
         try:
@@ -245,11 +327,13 @@ class RealDebrid(object):
             raise RDError('token refused')
         self._save(client_id=cred['client_id'], client_secret=cred['client_secret'], token=tok['access_token'],
                    refresh=tok.get('refresh_token') or '')
+        self._token_life(tok)
         self._user = (0, None)
         return True
 
     def logout(self):
         self._save(token='', refresh='', client_id='', client_secret='')
+        self._tok_exp, self._owned_ids = 0, {}      # V10 P3: the list belongs to that login
         self._user = (0, None)
         return True
 
@@ -366,9 +450,13 @@ class RealDebrid(object):
             return None
 
         def fetch():
+            self._budget('bg')
             r = self.http.request('GET', API + '/torrents?limit=200&filter=downloaded', timeout=self.CALL_S,
                                   headers={'Authorization': 'Bearer ' + self.token})
+            self._rate_hit(r.status_code)
             items = r.json() if r.status_code == 200 else []
+            self._owned_ids = dict((str(t.get('hash') or '').lower(), str(t['id'])) for t in items or []     # V10 P3
+                                   if isinstance(t, dict) and t.get('status') == 'downloaded' and t.get('id'))
             return set(str(t.get('hash') or '').lower() for t in items or [] if isinstance(t, dict)
                        and t.get('status') == 'downloaded')
 
@@ -458,12 +546,17 @@ class RealDebrid(object):
 
     def _pre_call(self, method, path, data=None):
         """one RD call, CALL_S seconds -> (http status, json body or {}); raises on network trouble"""
+        try:
+            self._budget('pre', method == 'DELETE')
+        except RDError:                                   # nothing was sent: no verdict, no 5 minute stop
+            raise requests.RequestException('budget')
         r = self.http.request(method, API + path, data=data, timeout=self.CALL_S,
                               headers={'Authorization': 'Bearer ' + self.token})
         try:
             body = r.json() if r.content else {}
         except ValueError:
             body = {}
+        self._rate_hit(r.status_code, body.get('error_code') if isinstance(body, dict) else None)
         return r.status_code, (body if isinstance(body, (dict, list)) else {})
 
     def _pre_gate(self):
@@ -568,6 +661,25 @@ class RealDebrid(object):
                 return max(hit, key=lambda f: f[2])
         return max(vids, key=lambda f: f[2]) if vids else None
 
+    def _match_on(self):
+        """V10 P1: the linkspec flag `match`; the setting link_v10_match ('true' / 'false') overrides it"""
+        try:
+            ov = self.s.get('link_v10_match')
+        except Exception:
+            ov = None
+        return linkcore.flag('match', None if ov in ('', None) else ov)
+
+    @staticmethod
+    def _match(files, want, hint=None):
+        """V10 P1: files [(id, path, bytes)] -> the file linkcore.match_file chooses (the wanted episode; never
+        'the biggest' for an episode request). RDError 'pack_no_match' / 'file_mismatch' - a failure of this
+        request, not of the link (dead_for gives 0: the pack stays listed for its other episodes)"""
+        m = linkcore.match_file([{'id': f[0], 'path': f[1], 'bytes': f[2]} for f in files], want, hint)
+        if m.get('error'):
+            raise RDError('%s: %s' % (m['error'], 'this episode is not in the torrent' if m['error'] == 'pack_no_match'
+                                      else 'the file of this row is another episode'))
+        return files[m['index']]
+
     def unrestrict(self, link):
         r = self.api('POST', '/unrestrict/link', {'link': link})
         url = r.get('download')
@@ -656,7 +768,7 @@ class RealDebrid(object):
     # hub that lists and then plays, cost a full round of requests each time. Kept in memory only, 5 minutes.
     RESOLVED_TTL, RESOLVED_MAX = 300, 64
     API_S = 5.0
-    NOT_CACHED_S = 1.5                       # 9.4.2: queued/downloading this long after selectFiles = not cached
+    NOT_CACHED_S = 3.5                       # RD start: 1.5 s called ready torrents 'not cached' (RD can take 2-3 s)
     POLL = (0.15, 0.15, 0.2, 0.3, 0.5)        # seconds between two looks at a torrent; the last one repeats
 
     def _resolved_key(self, cand, want):
@@ -664,7 +776,8 @@ class RealDebrid(object):
         if not key:
             return ''
         want = want or {}
-        return '%s|%s|%s' % (key, want.get('season'), want.get('episode'))
+        film = '|%s' % want.get('year') if linkcore.is_film(want) else ''     # two films of one collection
+        return '%s|%s|%s%s' % (key, want.get('season'), want.get('episode'), film)
 
     def _resolved_get(self, key):
         hit = self.__dict__.setdefault('_resolved', {}).get(key) if key else None
@@ -674,11 +787,11 @@ class RealDebrid(object):
             self._resolved.pop(key, None)
         return None
 
-    def _resolved_put(self, key, url):
+    def _resolved_put(self, key, url, ttl=None):
         if not key or not url:
             return
         box = self.__dict__.setdefault('_resolved', {})
-        box[key] = (time.time() + self.RESOLVED_TTL, url)
+        box[key] = (time.time() + (ttl or self.RESOLVED_TTL), url)
         if len(box) > self.RESOLVED_MAX:
             for k in sorted(box, key=lambda k: box[k][0])[:len(box) - self.RESOLVED_MAX]:
                 box.pop(k, None)
@@ -688,9 +801,205 @@ class RealDebrid(object):
         key = self.link_key(cand or {})
         box = self.__dict__.setdefault('_resolved', {})
         gone = [k for k in list(box) if key and k.split('|', 1)[0] == key]
+        self.__dict__.setdefault('_owned_ids', {}).pop(hash_of(cand or {}), None)      # V10 P3: not served from there again
         for k in gone:
             box.pop(k, None)
+        if key and self._j_on():                # V10 P2: the torrent behind that address is deleted now
+            for tid, row in list(self._j_load().items()):
+                if row.get('key') == key and row.get('st') not in self.J_KEEP:
+                    self._j_drop(tid)
         return bool(gone)
+
+    # ------------------------------------------------------------------ V10 P2: the journal (twin of web/rd.js makeJournal)
+    # The torrents THIS device added to Real-Debrid: {id: {hash, key, st, ts, until}}; st: added (a press works on it) |
+    # in_use (it plays) | ready (kept after use, at most readyCap) | kept_by_user | borrowed (never deleted). Only ids
+    # of this journal are ever deleted. Kept in rd_journal_file (JSON, like rd_dead_file); in memory without one.
+    # Flag `journal` of linkspec; the setting link_v10_journal ('true' / 'false') overrides it.
+    J_KEEP = ('kept_by_user', 'borrowed')
+
+    def _j_on(self):
+        try:
+            ov = self.s.get('link_v10_journal')
+        except Exception:
+            ov = None
+        return linkcore.flag('journal', None if ov in ('', None) else ov)
+
+    def _j_cfg(self, name, default):
+        try:
+            return float((linkcore.SPEC.get('journal') or {}).get(name, default))
+        except Exception:
+            return float(default)
+
+    def _j_load(self):
+        if getattr(self, '_journal', None) is None:
+            import json
+            self._journal = {}
+            self.__dict__.setdefault('_jlock', threading.Lock())
+            path = self.s.get('rd_journal_file')
+            try:
+                if path:
+                    with open(path, encoding='utf-8') as fh:
+                        data = json.load(fh)
+                    if isinstance(data, dict):
+                        self._journal = dict((str(k), v) for k, v in data.items() if isinstance(v, dict))
+            except (OSError, ValueError):
+                pass
+        return self._journal
+
+    def _j_save(self):
+        path = self.s.get('rd_journal_file')
+        if not path:
+            return
+        import json
+        import os
+        try:
+            with open(path + '.tmp', 'w', encoding='utf-8') as fh:
+                json.dump(self._j_load(), fh)
+            os.replace(path + '.tmp', path)
+        except OSError as exc:
+            self.log('rd: journal not saved: %s' % type(exc).__name__)
+
+    def _j_write(self, fn):
+        j = self._j_load()
+        with self._jlock:
+            fn(j)
+            self._j_save()
+
+    def _j_add(self, tid, h, key):
+        """written right after RD's answer to addMagnet, before anything else is asked"""
+        t = time.time()
+        row = {'hash': str(h or '').lower(), 'key': key or '', 'st': 'added', 'ts': t, 'until': t + self._j_cfg('addedMin', 15) * 60}
+
+        def fn(j):
+            j[str(tid)] = row
+            j.pop('p:' + row['hash'], None)
+        self._j_write(fn)
+
+    def _add(self, magnet, h, **kw):
+        """addMagnet with a journal row 'p:<hash>' while no answer came: a torrent Real-Debrid accepted although the
+        answer was lost (the 5 s limit, a crash) is found by its hash in the sweep"""
+        jon, pid = self._j_on(), 'p:' + str(h or '').lower()
+        if jon:
+            t = time.time()
+            self._j_write(lambda j: j.__setitem__(pid, {'hash': pid[2:], 'st': 'pend', 'ts': t, 'until': t + 60}))
+        try:
+            return self.api('POST', '/torrents/addMagnet', {'magnet': magnet}, **kw)
+        except RDError as exc:
+            if jon and not str(exc).startswith('network'):      # an answer: nothing was added
+                self._j_write(lambda j: j.pop(pid, None))
+            raise
+
+    def _j_lost(self, pid):
+        """the row of an add without an answer: entries of that hash that nobody chose a file of, and that are not in
+        the journal, are ours -> how many were deleted"""
+        n = 0
+        try:
+            items = self.api('GET', '/torrents?limit=500') or []
+        except Exception:
+            return 0                                             # asked again at the next sweep
+        for t in items:
+            tid = str(t.get('id') or '')
+            if str(t.get('hash') or '').lower() == pid[2:] and t.get('status') in ('waiting_files_selection', 'magnet_conversion') \
+                    and tid and tid not in self._j_load():
+                try:
+                    self.api('DELETE', '/torrents/delete/%s' % tid)
+                    n += 1
+                except Exception:
+                    return n
+        self._j_write(lambda j: j.pop(pid, None))
+        return n
+
+    def _j_use(self, tid):
+        """the press got its address: it plays; the one that played before is kept as ready (readyMin), the oldest
+        ready ones beyond readyCap are deleted"""
+        tid, t, extra = str(tid), time.time(), []
+
+        def fn(j):
+            for k, r in j.items():
+                if k != tid and r.get('st') == 'in_use':
+                    r['st'], r['until'] = 'ready', min(r.get('until') or 0, t + self._j_cfg('readyMin', 30) * 60)
+            if tid in j:
+                j[tid].update(st='in_use', ts=t, until=t + self._j_cfg('inUseMin', 240) * 60)
+            ready = sorted([k for k in j if j[k].get('st') == 'ready'], key=lambda k: -(j[k].get('ts') or 0))
+            extra.extend(ready[int(self._j_cfg('readyCap', 6)):])
+        self._j_write(fn)
+        for k in extra:
+            self._j_drop(k)
+
+    def _j_ready(self, tid):
+        """V10 P5: resolved ahead of a press: kept readyMin, at most readyCap of them (the oldest are deleted)"""
+        tid, t, extra = str(tid), time.time(), []
+
+        def fn(j):
+            if tid in j:
+                j[tid].update(st='ready', ts=t, until=t + self._j_cfg('readyMin', 30) * 60)
+            ready = sorted([k for k in j if j[k].get('st') == 'ready'], key=lambda k: -(j[k].get('ts') or 0))
+            extra.extend(ready[int(self._j_cfg('readyCap', 6)):])
+        self._j_write(fn)
+        for k in extra:
+            self._j_drop(k)
+
+    def _j_drop(self, tid):
+        """delete one id of the journal; 404 / unknown = already gone = done. A failed delete stays (until 0) for the
+        next sweep. -> True when it is gone"""
+        tid = str(tid)
+        try:
+            self.api('DELETE', '/torrents/delete/%s' % tid)
+            ok = True
+        except RDError as exc:
+            ok = bool(re.search(r'unknown_ressource|unavailable_file|rd delete: 404|\b404\b', str(exc)))
+        except Exception:
+            ok = False
+
+        def fn(j):
+            if ok:
+                j.pop(tid, None)
+            elif tid in j and j[tid].get('st') not in self.J_KEEP:
+                j[tid]['until'] = 0
+        self._j_write(fn)
+        return ok
+
+    def sweep(self, ahead=0):
+        """every id past its time (never kept_by_user). Each is read again first: one that is gone, or is now another
+        torrent, is only forgotten; a borrowed one is only forgotten. ahead (s): as if that much later. -> deleted"""
+        if not (self._j_on() and self.token):
+            return 0
+        t, n = time.time() + (ahead or 0), 0
+        for tid, row in list(self._j_load().items()):
+            if row.get('st') == 'kept_by_user' or (row.get('until') or 0) > t:
+                continue
+            if row.get('st') == 'pend':
+                n += self._j_lost(tid)
+                continue
+            if row.get('st') == 'borrowed':
+                self._j_write(lambda j: j.pop(tid, None))
+                continue
+            try:
+                info = self.api('GET', '/torrents/info/%s' % tid)
+            except RDError as exc:
+                if re.search(r'unknown_ressource|unavailable_file|404', str(exc)):
+                    self._j_write(lambda j: j.pop(tid, None))
+                    continue
+                info = {}
+            if row.get('hash') and info.get('hash') and str(info['hash']).lower() != row['hash']:
+                self._j_write(lambda j: j.pop(tid, None))
+                continue
+            if self._j_drop(tid):
+                n += 1
+        return n
+
+    def journal_ids(self):
+        return [k for k in self._j_load() if not k.startswith('p:')] if self._j_on() else []
+
+    def cancel(self):
+        """V10 P2 (rd_cancel): the plugin gave up on the press (its timeout, or another row was picked). A resolve
+        that started before now stops at its next step and deletes what it added"""
+        self._cancel_at = time.time()
+        return True
+
+    def _cancelled(self, started):
+        if getattr(self, '_cancel_at', 0) >= started:
+            raise RDError('aborted')
 
     @staticmethod
     def download_host(url):
@@ -703,8 +1012,17 @@ class RealDebrid(object):
     def resolve(self, cand, want=None, wait=8.0):
         """A candidate -> a direct HTTPS link Kodi can play. Raises RDError (the caller tries the next source)."""
         rkey = self._resolved_key(cand, want)
+        run = self.__dict__.get('_prep')
+        if run and not run['ev'].is_set():      # V10 P5: this row is being resolved ahead: its answer; another row: it stops
+            if run['key'] == rkey:
+                run['ev'].wait(6)
+            run['stop'] = True
         known = self._resolved_get(rkey)
         if known:
+            key = self.link_key(cand)
+            for tid, row in list(self._j_load().items()) if self._j_on() else []:
+                if key and row.get('key') == key and row.get('st') == 'ready' and row.get('pre') == rkey:
+                    self._j_use(tid)            # V10 P5: kept ahead, now it plays
             self.log('rd: link resolved less than %d min ago - used again' % (self.RESOLVED_TTL // 60))
             return known
         try:
@@ -730,15 +1048,142 @@ class RealDebrid(object):
             return False
         return bool(placeholder_why(url, loc, size, cand.get('size') or 0))
 
+    # ------------------------------------------------------------------ V10 P5: the top row resolved ahead of the press
+    PREP_TTL = 600
+
+    def _prep_on(self):
+        """the linkspec flag `preresolve` (setting link_v10_preresolve). Needs rdcore (the budget) and the journal"""
+        ov = self.s.get('link_v10_preresolve')
+        return bool(linkcore.flag('preresolve', None if ov in ('', None) else ov)) and self._core_on() and self._j_on() \
+            and bool(self.s.get('rd_precheck', True))
+
+    def prepare(self, cand, want=None, race=False):
+        """resolve a row before it is pressed (the engine calls it with the first row of a finished list). A torrent is
+        added, and one file of it chosen, only for a row the index calls cached; any other row is answered from the
+        account alone (choosing a file of an uncached torrent starts a download). -> True when it is ready"""
+        h, rkey = hash_of(cand or {}), self._resolved_key(cand or {}, want)
+        if not (h and rkey and self.token and ((self._core_on() and self._j_on()) if race else self._prep_on())):
+            return False
+        if self._resolved_get(rkey):
+            return True
+        if not (cand.get('rd_cached') or self._have(h)):
+            return False
+        idx = (cand.get('rd') or {}).get('idx')
+        if idx is None and cand.get('url'):
+            m = re.search(h + r'/(?:[^/]*/)*?(\d+)(?:/|$)', cand['url'], re.I)
+            idx = int(m.group(1)) if m else None
+        old = self.__dict__.get('_prep')
+        if old:
+            old['stop'] = True
+        run = self._prep = {'key': rkey, 'stop': False, 'ev': threading.Event()}
+        try:
+            magnet = 'magnet:?xt=urn:btih:%s&%s' % (h, '&'.join('tr=' + t for t in TRACKERS))
+            url = self._resolve_core({'rd': {'hash': h, 'idx': idx}}, want, magnet, ahead=run, key=self.link_key(cand),
+                                     no_add=not cand.get('rd_cached'))
+            self._resolved_put(rkey, url, self.PREP_TTL)
+            return True
+        except Exception as exc:                          # says nothing to the viewer: the press asks by itself
+            self.log('rd: not prepared: %s' % type(exc).__name__)
+            return False
+        finally:
+            run['ev'].set()
+
+    # ------------------------------------------------------------------ V10 P3: a hash row through linkcore.rd_drive
+    def _have(self, h):
+        """a finished torrent of this hash: one this device keeps (journal), else one of the account's list (at most
+        OWNED_TTL old; borrowed: used, never deleted) -> its id or ''"""
+        h, t = str(h or '').lower(), time.time()
+        if self._j_on():
+            mine = [(r.get('ts') or 0, k) for k, r in list(self._j_load().items())
+                    if r.get('hash') == h and r.get('st') in ('in_use', 'ready') and (r.get('until') or 0) > t]
+            if mine:
+                return max(mine)[1]
+        own = getattr(self, '_owned', None)
+        return getattr(self, '_owned_ids', {}).get(h, '') if own and own[0] > t else ''
+
+    def second(self, cand, want=None):
+        """V10 P6 (flag `race`): the next link of a press whose link gives no byte; prepare()'s rules, not its flag.
+        -> {'ready': bool, 'mine': this call resolved it}"""
+        had = bool(self._resolved_get(self._resolved_key(cand or {}, want)))
+        ok = had or self.prepare(cand, want, race=True)
+        return {'ready': bool(ok), 'mine': bool(ok and not had)}
+
+    def _resolve_core(self, cand, want, magnet, ahead=None, key='', no_add=False):
+        ref = cand.get('rd') or {}
+        started, jon, mine = time.time(), self._j_on(), ['']
+        prio = 'pre' if ahead else 'press'
+
+        def call(a):
+            io['last'] = None                             # only the request that ended the run explains it
+            if a['do'] == 'add':
+                return self._add(magnet, ref['hash'], prio=prio)
+            if a['do'] == 'info':
+                return self.api('GET', '/torrents/info/%s' % a['id'], prio=prio)
+            if a['do'] == 'select':
+                return self.api('POST', '/torrents/selectFiles/%s' % a['id'], {'files': a['files']}, prio=prio)
+            return self.api('POST', '/unrestrict/link', {'link': a['link']}, prio=prio)
+
+        def on_add(tid):
+            mine[0] = tid
+            if jon:
+                self._j_add(tid, ref['hash'], key or self.link_key(cand))
+
+        def err_code(exc):
+            st, rc = getattr(exc, 'status', None), getattr(exc, 'rd_code', None)
+            return linkcore.rd_error(rc, st) if st or rc else 'error'
+        io = {'call': call, 'sleep': lambda ms: time.sleep(ms / 1000.0), 'now': lambda: int(time.time() * 1000),
+              'on_add': on_add, 'err_code': err_code, 'aborted': lambda: getattr(self, '_cancel_at', 0) >= started or bool(ahead and ahead['stop'])}
+        played = False
+        try:
+            have = self._have(ref['hash'])
+            act = linkcore.rd_drive(io, {'hash': ref['hash'], 'have': {'id': have} if have else None, 'want': want or {},
+                                         'hint': {'fileIdx': ref.get('idx')}, 'noAdd': bool(no_add)})
+            if act['do'] == 'done':
+                if io['aborted']():
+                    raise RDError('aborted')
+                played = True
+                if ahead and mine[0]:                     # (a kept or borrowed torrent stays what it is)
+                    self._j_write(lambda j: j.get(mine[0], {}).update(pre=ahead['key']))
+                    self._j_ready(mine[0])
+                elif not ahead and jon and act['id'] in self._j_load():
+                    self._j_use(act['id'])
+                return act['url']
+            if act['error'] != 'aborted' and isinstance(io.get('last'), RDError):
+                raise io['last']                          # RD's own words: dead_for and the messages know them
+            e, why = act['error'], act.get('why') or ''
+            raise RDError('no video in torrent' if why == 'no_video'
+                          else 'pack_no_match: this episode is not in the torrent' if e == 'pack_no_match'
+                          else 'file_mismatch: the file of this row is another episode' if e == 'file_mismatch'
+                          else 'no link' if why == 'no_link' else 'empty torrent' if why == 'nofile'
+                          else 'not cached at Real-Debrid' if e in ('rd_notcached', 'rd_dead', 'timeout')
+                          else 'add failed' if why == 'add' else e)
+        finally:
+            if mine[0] and not played:                    # every exit that does not play deletes what it added
+                try:
+                    if jon:
+                        self._j_drop(mine[0])
+                    else:
+                        self.api('DELETE', '/torrents/delete/%s' % mine[0])
+                except Exception:
+                    pass
+
     def _resolve(self, cand, want=None, wait=8.0):
         ref = cand.get('rd') or {}
         url = cand.get('url')
         if url:                                           # Torrentio link: it redirects to the RD download link
-            try:
-                r = self.http.get(url, allow_redirects=False, timeout=self.timeout, stream=True)
-                r.close()
-            except requests.RequestException as exc:
-                raise RDError('network: %s' % type(exc).__name__)
+            r = None
+            for n in (0, 1):                                  # RD start: one more try after no answer / 429 / 5xx
+                try:
+                    r = self.http.get(url, allow_redirects=False, timeout=min(self.timeout, 8), stream=True)
+                    r.close()
+                except requests.RequestException as exc:
+                    if n:
+                        raise RDError('network: %s' % type(exc).__name__)
+                    time.sleep(0.3)
+                    continue
+                if n or not (r.status_code == 429 or r.status_code >= 500):
+                    break
+                time.sleep(1.0)
             loc = r.headers.get('Location') or ''
             # 6.7.2: a redirect to the add-on's own stand-in video is a failure (the caller tries the next link)
             if loc.startswith('http') and placeholder_why(url, loc):
@@ -766,29 +1211,45 @@ class RealDebrid(object):
             info = self.api('GET', '/torrents/info/%s' % ref['torrent'])
             files = [(f['id'], f.get('path'), f.get('bytes') or 0) for f in info.get('files') or [] if f.get('selected')]
             links = info.get('links') or []
-            chosen = self._pick(files, want)
+            if self._match_on() and any(VIDEO.search(f[1] or '') for f in files):
+                # a torrent of the account opened without an episode plays its main file, as before
+                chosen = self._match(files, want if linkcore.is_episode(want) or linkcore.is_film(want) else {'type': 'movie'})
+            else:
+                chosen = self._pick(files, want)
             if not chosen or not links:
                 raise RDError('empty torrent')
             pos = [f[0] for f in files].index(chosen[0]) if len(links) == len(files) else 0
             return self.unrestrict(links[min(pos, len(links) - 1)])
         if ref.get('hash'):                               # an index entry without the key: add, select, check cache
             magnet = 'magnet:?xt=urn:btih:%s&%s' % (ref['hash'], '&'.join('tr=' + t for t in TRACKERS))
-            tid = self.api('POST', '/torrents/addMagnet', {'magnet': magnet}).get('id')
+            if self._core_on():
+                return self._resolve_core(cand, want, magnet)
+            started, jon = time.time(), self._j_on()      # V10 P2: the journal and rd_cancel
+            tid = self._add(magnet, ref['hash']).get('id')
             if not tid:
                 raise RDError('add failed')
+            if jon:
+                self._j_add(tid, ref['hash'], self.link_key(cand))
             info = {}
+            played = False
             try:
+                if jon:
+                    self._cancelled(started)
                 info = self.api('GET', '/torrents/info/%s' % tid)
                 end = time.time() + 4
                 n = 0
                 while info.get('status') == 'magnet_conversion' and time.time() < end:
                     self._pause(n)                # 6.7.5: 0.3 s (was 0.5)
                     n += 1
+                    if jon:
+                        self._cancelled(started)
                     info = self.api('GET', '/torrents/info/%s' % tid)
                 files = [(f['id'], f.get('path'), f.get('bytes') or 0) for f in info.get('files') or []]
                 idx = ref.get('idx')
                 chosen = None
-                if idx is not None and 0 <= int(idx) < len(files):
+                if self._match_on() and any(VIDEO.search(f[1] or '') for f in files):
+                    chosen = self._match(files, want, {'fileIdx': idx})
+                elif idx is not None and 0 <= int(idx) < len(files):
                     chosen = files[int(idx)]
                 chosen = chosen or self._pick(files, want)
                 if not chosen:
@@ -798,9 +1259,16 @@ class RealDebrid(object):
                 end = time.time() + wait
                 n = 0
                 while True:
+                    if jon:
+                        self._cancelled(started)
                     info = self.api('GET', '/torrents/info/%s' % tid)
                     if info.get('status') == 'downloaded' and info.get('links'):
-                        return self.unrestrict(info['links'][0])
+                        url = self.unrestrict(info['links'][0])
+                        if jon:
+                            self._cancelled(started)
+                            played = True
+                            self._j_use(tid)
+                        return url
                     if info.get('status') in ('error', 'magnet_error', 'virus', 'dead') or time.time() > end:
                         raise RDError('not cached at Real-Debrid')
                     # 9.4.2: a cached torrent turns 'downloaded' at once; queued/downloading means a real download -
@@ -810,6 +1278,10 @@ class RealDebrid(object):
                     self._pause(n)                # 6.7.5: a cached torrent is ready within a second - 0.3 s (was 0.7)
                     n += 1
             except Exception:
+                if jon:                           # V10 P2: every exit that does not play deletes what it added
+                    if not played:
+                        self._j_drop(tid)
+                    raise
                 try:                              # nothing half-added stays in the account
                     if not (info.get('status') == 'downloaded'):
                         self.api('DELETE', '/torrents/delete/%s' % tid)

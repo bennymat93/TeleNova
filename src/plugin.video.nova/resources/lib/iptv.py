@@ -11,6 +11,7 @@ import xbmc
 import xbmcgui
 
 from .common import monitor
+from .kodi19 import has_values, vtag
 import xbmcvfs
 
 from . import m3ulib
@@ -1019,16 +1020,17 @@ def configure_pvr(force=False):
     was_installed = xbmc.getCondVisibility('System.HasAddon(%s)' % PVR)
     data_dir = xbmcvfs.translatePath('special://profile/addon_data/%s/' % PVR)
     os.makedirs(data_dir, exist_ok=True)
-    sp = os.path.join(data_dir, 'instance-settings-1.xml')
+    from .hubwait import kodi_major
+    single = 0 < kodi_major(xbmc.getInfoLabel('System.BuildVersion')) < 20      # Kodi 19: one settings file, no instances
+    sp = os.path.join(data_dir, 'settings.xml' if single else 'instance-settings-1.xml')
     try:
         with open(sp, encoding='utf-8') as f:
             old = f.read()
     except Exception:
         old = ''
 
-    def body(interval):
-        settings = {
-            'kodi_addon_instance_name': 'TeleNova', 'kodi_addon_instance_enabled': 'true',
+    def values(interval):
+        return {
             'm3uPathType': '0', 'm3uPath': MERGED_M3U, 'm3uCache': 'true', 'startNum': '1',
             'numberByOrder': 'false', 'epgPathType': '0', 'epgPath': MERGED_EPG, 'epgCache': 'true',
             'epgTimeShift': '0', 'logoPathType': '1', 'logoFromEpg': '1', 'catchupEnabled': 'true',
@@ -1037,10 +1039,12 @@ def configure_pvr(force=False):
             # get it per channel (#KODIPROP in the merged list)
             'useInputstreamAdaptiveforHls': 'false',
         }
-        return NL.join(['<settings version="2">'] + ['    <setting id="%s">%s</setting>' % (k, v) for k, v in settings.items()]
-                         + ['</settings>'])
-    new = body('60')
-    same = old == new
+    settings = values('60')
+    if not single:
+        settings = dict([('kodi_addon_instance_name', 'TeleNova'), ('kodi_addon_instance_enabled', 'true')], **settings)
+    new = NL.join(['<settings version="2">'] + ['    <setting id="%s">%s</setting>' % (k, v) for k, v in settings.items()]
+                   + ['</settings>'])
+    same = has_values(old, settings) if single else old == new
     enabled = was_installed and _addon_enabled()
     if not same:
         tmp = sp + '.tmp'
@@ -1332,7 +1336,7 @@ def countries_list(handle, url):
             continue
         li = xbmcgui.ListItem(names[cc][col])
         li.setArt({'icon': flag, 'thumb': flag})
-        li.getVideoInfoTag().setPlot('%d' % len(by[cc]))
+        vtag(li).setPlot('%d' % len(by[cc]))
         li.setProperty('count', '%d' % len(by[cc]))          # badge on the tile (Includes_BNWidgets)
         xbmcplugin.addDirectoryItem(handle, url(a='tv_country', cc=cc), li, True)
         shown += 1
@@ -1437,7 +1441,7 @@ def channel_list(handle, group=None, gname=None, widget=False):
                                                 int(now.get('progresspercentage') or 0), now.get('plot') or '')
         if nxt.get('title'):
             plot += '\n\n[COLOR grey]%s %s[/COLOR]' % (nxt.get('starttime', '')[11:16], nxt['title'])
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setPlot(plot)
         tag.setTitle(c['label'])
         li.setProperty('IsPlayable', 'false')

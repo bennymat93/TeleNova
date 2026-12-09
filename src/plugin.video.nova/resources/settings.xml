@@ -1,121 +1,129 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <settings>
-  <category label="General">
+  <category label="30100">
     <setting id="tmdb_token" type="text" default="" visible="false"/>
     <setting id="lite_done" type="text" default="" visible="false"/>
+    <setting id="perf_record" type="bool" default="false" visible="false"/>
     <setting id="depov_done" type="text" default="" visible="false"/>
     <setting id="wizard_fix" type="text" default="" visible="false"/>
     <setting id="tune_done" type="text" default="" visible="false"/>
-    <setting id="tmdb_key" label="TMDb API key (v3, optional)" type="text" default=""/>
+    <setting id="tmdb_key" label="30109" type="text" default=""/>
     <setting id="cat_base" type="text" default="" visible="false"/><!-- V9.4: open catalogue base URL (tests); empty = TeleNova/catalog/v1 -->
-    <setting id="content_lang" label="Metadata language" type="enum" values="auto|he-IL|en-US|ru-RU" default="0"/>
-    <setting id="open_on_start" label="Open NovaTV on Kodi start" type="bool" default="false"/>
+    <setting id="content_lang" label="30110" type="enum" values="auto|he-IL|en-US|ru-RU" default="0"/>
+    <setting id="open_on_start" label="30111" type="bool" default="false"/>
     <setting id="bn_player_ver" type="text" default="" visible="false"/>
     <setting id="help_lang" type="text" default="" visible="false"/>
     <setting id="brand_ver" type="text" default="" visible="false"/>
     <setting id="device_profile" type="text" default="" visible="false"/>
     <setting id="brand_offer" type="text" default="" visible="false"/>
-    <setting id="ui_sounds" label="Navigation sounds" type="bool" default="true"/>
-    <setting id="lite" label="Light mode: no background extras (best for TV boxes)" type="bool" default="true"/>
-    <setting id="ticker" label="News and weather ticker at the bottom of the home screen" type="bool" default="false"/>
-    <setting id="ticker_city" label="Weather city" type="text" default="באר שבע"/>
+    <setting id="ui_sounds" label="30112" type="bool" default="true"/>
+    <setting id="lite" label="30113" type="bool" default="true"/>
+    <setting id="ticker" label="30114" type="bool" default="false"/>
+    <setting id="ticker_city" label="30115" type="text" default="באר שבע"/>
+    <setting id="status_on_start" label="30162" type="bool" default="false"/>
   </category>
   <!-- V9.4.1 (4יז): the global (open) catalogue - master switch + one switch per part; ids = the web twins, synced -->
-  <category label="Global catalogue">
-    <setting id="gcat_on" label="Global catalogue (off = as before: TMDB / Cinemeta only)" type="bool" default="true"/>
-    <setting id="gcat_wikidata" label="   Wikidata films and series" type="bool" default="true" enable="eq(-1,true)"/>
-    <setting id="gcat_tvmaze" label="   TVmaze series" type="bool" default="true" enable="eq(-2,true)"/>
-    <setting id="gcat_animedb" label="   Anime (anime-offline-database)" type="bool" default="true" enable="eq(-3,true)"/>
-    <setting id="gcat_archive" label="   Free classics (Internet Archive)" type="bool" default="true" enable="eq(-4,true)"/>
-    <setting id="gcat_tmdb" label="   TMDB counts in System data" type="bool" default="true" enable="eq(-5,true)"/>
-    <setting label="Help: the catalogue and System data" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=catalog)"/>
+  <category label="30101">
+    <setting id="gcat_on" label="30116" type="bool" default="true"/>
+    <setting id="gcat_wikidata" label="30117" type="bool" default="true" enable="eq(-1,true)"/>
+    <setting id="gcat_tvmaze" label="30118" type="bool" default="true" enable="eq(-2,true)"/>
+    <setting id="gcat_animedb" label="30119" type="bool" default="true" enable="eq(-3,true)"/>
+    <setting id="gcat_archive" label="30120" type="bool" default="true" enable="eq(-4,true)"/>
+    <setting id="gcat_tmdb" label="30121" type="bool" default="true" enable="eq(-5,true)"/>
+    <setting label="30122" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=catalog)"/>
   </category>
   <!-- v8 (4יא, 4יג): theme ids = the web theme ids (bnthemes.py); theme / reduce_motion / skip_* / skips sync -->
-  <category label="Appearance and player">
-    <setting label="Theme: choose the colour theme (Nova Night, Classic and more)" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=theme_pick)"/>
+  <category label="30102">
+    <setting label="30123" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=theme_pick)"/>
     <setting id="theme" type="text" default="nova-night" visible="false"/>
     <setting id="theme_v8_done" type="text" default="" visible="false"/>
-    <setting id="reduce_motion" label="Reduce animations" type="bool" default="false"/>
-    <setting id="skip_button" label="Show a Skip intro / Next episode button" type="bool" default="true"/>
-    <setting id="skip_auto" label="Skip the intro automatically" type="bool" default="false"/>
-    <setting id="skip_learn" label="Learn intro times from my manual skips" type="bool" default="true"/>
-    <setting id="skip_introdb" label="Use the community intro database (TheIntroDB, exact episode only)" type="bool" default="true"/>
+    <setting id="reduce_motion" label="30124" type="bool" default="false"/>
+    <setting id="skip_button" label="30125" type="bool" default="true"/>
+    <setting id="skip_auto" label="30126" type="bool" default="false"/>
+    <setting id="skip_learn" label="30127" type="bool" default="true"/>
+    <setting id="skip_introdb" label="30128" type="bool" default="true"/>
     <setting id="skips" type="text" default="" visible="false"/>
     <setting id="skip_db" type="text" default="" visible="false"/>
-    <setting label="Help (?) - themes and skip intro" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=themes)"/>
+    <setting label="30129" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=themes)"/>
+    <setting id="resume_same" label="30130" type="enum" lvalues="30131|30132|30133" default="0"/>
   </category>
   <!-- V9.0 (4יד): "Fell asleep" - ids are the web twins (web settings tab "sleep"); calibration and the log stay on
        the device and are never settings. Health data never enters Kodi: only the hub's state. -->
-  <category label="Sleep (fell asleep while watching)">
-    <setting id="sleep_on" label="Detect falling asleep during playback (opt-in, needs a linked watch/band hub)" type="bool" default="false"/>
-    <setting label="Link to the watch / sensor hub (code)" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=sleep_pair)"/>
-    <setting id="sleep_link" label="Hub link code" type="text" default=""/>
-    <setting id="sleep_delay" label="Wait after detection (minutes)" type="slider" range="0,1,60" option="int" default="15"/>
-    <setting id="sleep_prompt" label="&quot;Still watching?&quot; prompt time (seconds, always shown)" type="slider" range="30,10,180" option="int" default="90"/>
-    <setting id="sleep_action" label="Then" type="enum" values="Pause|Pause and open Fell asleep|Stop|Mark only" default="0"/>
-    <setting id="sleep_resume" label="Resume from" type="enum" values="Estimated sleep moment - margin|Stop - wait - margin|Stop point" default="0"/>
-    <setting id="sleep_margin" label="Resume margin (minutes)" type="slider" range="0,1,15" option="int" default="5"/>
-    <setting id="sleep_cool" label="After &quot;I am awake&quot;, do not ask again for (minutes)" type="slider" range="10,5,120" option="int" default="30"/>
-    <setting id="sleep_learn" label="Learning mode: only log for the first N sessions" type="slider" range="0,1,7" option="int" default="2"/>
-    <setting id="sleep_from" label="Active from (hour)" type="slider" range="0,1,23" option="int" default="20"/>
-    <setting id="sleep_to" label="Active until (hour)" type="slider" range="0,1,23" option="int" default="6"/>
-    <setting id="sleep_naps" label="Also outside these hours (naps)" type="bool" default="false"/>
-    <setting id="sleep_live" label="Also for live TV" type="bool" default="false"/>
-    <setting id="sleep_saver" label="Start the screensaver after the pause" type="bool" default="true"/>
-    <setting id="sleep_next" label="Do not auto-play the next episode while drowsy or asleep" type="bool" default="true"/>
-    <setting id="sleep_duck" label="Volume while &quot;Still watching?&quot; is shown (% of the current volume, 100 = unchanged)" type="slider" range="0,5,100" option="int" default="30"/>
-    <setting id="sleep_sync" label="Sync my &quot;fell asleep here&quot; marks between my devices (the marks only, never body data)" type="bool" default="false"/>
-    <setting label="Fell asleep - list, accuracy and learning" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=asleep,return)"/>
+  <category label="30103">
+    <setting id="sleep_on" label="30134" type="bool" default="false"/>
+    <setting label="30135" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=sleep_pair)"/>
+    <setting id="sleep_link" label="30136" type="text" default=""/>
+    <setting id="sleep_delay" label="30137" type="slider" range="0,1,60" option="int" default="15"/>
+    <setting id="sleep_prompt" label="30138" type="slider" range="30,10,180" option="int" default="90"/>
+    <setting id="sleep_action" label="30139" type="enum" lvalues="30140|30141|30142|30143" default="0"/>
+    <setting id="sleep_resume" label="30144" type="enum" lvalues="30145|30146|30147" default="0"/>
+    <setting id="sleep_margin" label="30148" type="slider" range="0,1,15" option="int" default="5"/>
+    <setting id="sleep_cool" label="30149" type="slider" range="10,5,120" option="int" default="30"/>
+    <setting id="sleep_learn" label="30150" type="slider" range="0,1,7" option="int" default="2"/>
+    <setting id="sleep_from" label="30151" type="slider" range="0,1,23" option="int" default="20"/>
+    <setting id="sleep_to" label="30152" type="slider" range="0,1,23" option="int" default="6"/>
+    <setting id="sleep_naps" label="30153" type="bool" default="false"/>
+    <setting id="sleep_live" label="30154" type="bool" default="false"/>
+    <setting id="sleep_saver" label="30155" type="bool" default="true"/>
+    <setting id="sleep_next" label="30156" type="bool" default="true"/>
+    <setting id="sleep_duck" label="30157" type="slider" range="0,5,100" option="int" default="30"/>
+    <setting id="sleep_sync" label="30158" type="bool" default="false"/>
+    <setting label="30159" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=asleep,return)"/>
   </category>
-  <category label="Subtitles">
-    <setting id="ai_subs" label="AI Hebrew subtitles when none found" type="bool" default="true"/>
-    <setting id="auto_align" label="Sync downloaded subtitles to the speech automatically" type="bool" default="true"/>
-    <setting id="status_on_start" label="Show the system status table when BN starts" type="bool" default="false"/>
-    <setting id="ai_prepare" label="Pause at start until Hebrew subtitles are ready" type="bool" default="false"/>
-    <setting id="ai_wait" label="Seconds to wait for human subtitles" type="slider" range="5,5,90" option="int" default="10"/>
-    <setting id="sub_server" label="AI subtitle server (http://PC-IP:8765)" type="text" default="http://127.0.0.1:8765"/>
-    <setting id="gd_auto" label="Google Drive: weekly backup + sync" type="bool" default="true"/>
-    <setting id="gd_keep" label="Google Drive: backups to keep" type="slider" range="1,1,20" option="int" default="5"/>
+  <category label="30104">
+    <setting id="ai_subs" label="30160" type="bool" default="true"/>
+    <setting id="auto_align" label="30161" type="bool" default="true"/>
+    <setting id="ai_prepare" label="30163" type="bool" default="false"/>
+    <setting id="ai_wait" label="30164" type="slider" range="5,5,90" option="int" default="10"/>
+    <setting id="sub_server" label="30165" type="text" default="http://127.0.0.1:8765"/>
+    <setting id="sub_server_remote" label="30168" type="text" default="http://100.104.55.83:8765"/>
+    <setting id="subs_folder" label="30169" type="folder" default=""/>
+    <setting id="subs_cleanup" label="30170" type="enum" lvalues="30171|30172|30173" default="0"/>
+    <setting id="subs_keep_last" label="30174" type="slider" range="1,1,120" option="int" default="10"/>
+    <setting id="subs_pref_source" label="30175" type="enum" lvalues="30176|30177|30178|30179" default="0"/>
+    <setting id="opensubs_key" label="30180" type="text" option="hidden" default=""/>
+    <setting id="sync_step" type="number" default="0.5" visible="false"/>
+    <setting id="gemini_key" label="30181" type="text" option="hidden" default=""/>
+    <setting id="claude_key" label="30182" type="text" option="hidden" default=""/>
+    <setting id="claude_model" label="30183" type="labelenum" values="auto|claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="auto"/>
+    <setting id="ai_provider" label="30184" type="labelenum" values="auto|gemini|claude" default="auto"/>
+    <!-- V7.0: the on-device AI engine (aieng.py); the same ids as the web twins (web/twins.js) -->
+    <setting id="ai_mode" label="30185" type="labelenum" values="auto|on|off" default="auto"/>
+    <setting id="ai_quality" label="30186" type="labelenum" values="balanced|fast|best" default="balanced"/>
+    <setting id="ai_dst_lang" label="30187" type="text" default="he"/>
+    <setting id="ai_strict_hold" label="30188" type="bool" default="false"/>
+    <setting id="ai_pc_boost" label="30189" type="bool" default="true"/>
+    <setting id="gemini_keys" label="30190" type="text" option="hidden" default=""/>
+    <setting id="claude_keys" label="30191" type="text" option="hidden" default=""/>
+  </category>
+  <category label="30108">
+    <setting id="gd_auto" label="30166" type="bool" default="true"/>
+    <setting id="gd_keep" label="30167" type="slider" range="1,1,20" option="int" default="5"/>
     <setting id="gd_client_id" label="Google OAuth client id (set by the build)" type="text" option="hidden" visible="false" default=""/>
     <setting id="gd_client_secret" label="Google OAuth client secret (set by the build)" type="text" option="hidden" visible="false" default=""/>
-    <setting id="sub_server_remote" label="Subtitle server outside home (Tailscale address)" type="text" default="http://100.104.55.83:8765"/>
-    <setting id="subs_folder" label="Subtitle folder (every created subtitle is saved here)" type="folder" default=""/>
-    <setting id="subs_cleanup" label="Keep subtitles" type="enum" values="All|Last N per video|Delete older than N days" default="0"/>
-    <setting id="subs_keep_last" label="N (subtitles per video / days)" type="slider" range="1,1,120" option="int" default="10"/>
-    <setting id="subs_pref_source" label="Preferred subtitle source" type="enum" values="Automatic|Human (downloaded)|AI|Machine translation" default="0"/>
-    <setting id="opensubs_key" label="OpenSubtitles API key (optional, for hash search)" type="text" option="hidden" default=""/>
-    <setting id="resume_same" label="Resume the same video" type="enum" values="Ask (Kodi)|Always|Never" default="0"/>
-    <setting id="sync_step" type="number" default="0.5" visible="false"/>
-    <setting id="gemini_key" label="Gemini API key (optional)" type="text" option="hidden" default=""/>
-    <setting id="claude_key" label="Claude API key (optional)" type="text" option="hidden" default=""/>
-    <setting id="claude_model" label="Claude model" type="labelenum" values="auto|claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5" default="auto"/>
-    <setting id="ai_provider" label="AI provider (auto = Gemini first, the other one when it fails)" type="labelenum" values="auto|gemini|claude" default="auto"/>
-    <!-- V7.0: the on-device AI engine (aieng.py); the same ids as the web twins (web/twins.js) -->
-    <setting id="ai_mode" label="AI subtitles on this device" type="labelenum" values="auto|on|off" default="auto"/>
-    <setting id="ai_quality" label="AI quality (fast / balanced / best)" type="labelenum" values="balanced|fast|best" default="balanced"/>
-    <setting id="ai_dst_lang" label="AI target language (code, he = Hebrew)" type="text" default="he"/>
-    <setting id="ai_strict_hold" label="Strict start: wait up to 8 s more for subtitles" type="bool" default="false"/>
-    <setting id="ai_pc_boost" label="Use the PC subtitle server as an accelerator (only when the device cannot read the audio)" type="bool" default="true"/>
-    <setting id="gemini_keys" label="More Gemini keys (comma separated, used when one is out of quota)" type="text" option="hidden" default=""/>
-    <setting id="claude_keys" label="More Claude keys (comma separated)" type="text" option="hidden" default=""/>
   </category>
-  <category label="Sources">
-    <setting id="tg_first" label="Telegram first: search Telegram (TeleScope AI) before POV / Real-Debrid" type="bool" default="false"/>
-    <setting label="Telegram engine settings (login, Chiko Media, Gemini / Claude AI)" type="action" action="Addon.OpenSettings(plugin.video.telescope)"/>
-    <setting label="My sources: add, check and order your own sources (Stremio, IPTV, EPG, Telegram, radio)" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=mysrc,return)"/><!-- 7.0.3 M -->
-    <setting id="ai_search_picker" label="Search: ask for the search type (text / image / clip / AI) on an empty search" type="bool" default="true"/><!-- 7.0.3 A -->
-    <setting label="Sources: view, enable or disable every source searched by NovaTV" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=sources,return)"/>
-    <setting label="Install all stable sources" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=prov_install_all)"/>
+  <category label="30105">
+    <setting id="tg_first" label="30192" type="bool" default="false"/>
+    <setting label="30193" type="action" action="Addon.OpenSettings(plugin.video.telescope)"/>
+    <setting label="30194" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=mysrc,return)"/><!-- 7.0.3 M -->
+    <setting id="ai_search_picker" label="30195" type="bool" default="true"/><!-- 7.0.3 A -->
+    <setting label="30196" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=sources,return)"/>
+    <setting label="30197" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=prov_install_all)"/>
     <!-- 6.7.6: not a secret. The web app plays Dailymotion through the official embed of this player; Kodi plays through the Dailymotion add-on and only carries the value between devices (sync) -->
-    <setting id="dm_player_id" label="Dailymotion Player ID (for the web app; from Dailymotion Studio - Players. Kodi does not need it)" type="text" default=""/>
+    <setting id="dm_player_id" label="30198" type="text" default=""/>
   </category>
-  <category label="Live TV">
-    <setting id="free_epg" label="TV guide for the free channels" type="bool" default="true"/>
-    <setting id="epg_lang" label="TV guide language" type="select" values="he|en|orig" default="he"/>
+  <category label="30106">
+    <setting id="free_epg" label="30199" type="bool" default="true"/>
+    <setting id="epg_lang" label="30200" type="select" values="he|en|orig" default="he"/>
     <setting id="paid_on" type="text" default="" visible="false"/>
     <setting id="free_on" type="text" default="official_live,yt_official,archive" visible="false"/>
     <setting id="paid_hint" type="text" default="" visible="false"/>
     <setting id="watchlist_x" type="text" default="" visible="false"/>
-    <setting id="iptv_refresh_h" label="Refresh every (hours)" type="slider" range="1,1,48" option="int" default="12"/>
+    <setting id="iptv_refresh_h" label="30201" type="slider" range="1,1,48" option="int" default="12"/>
+  </category>
+  <!-- V10 K1: the new BN screens (home, title page, link ladder) behind one switch, OFF by default = the screens of 9.4.9 -->
+  <category label="30107">
+    <setting id="ui_v10" label="30202" type="bool" default="false"/>
+    <setting label="30203" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=bn&amp;w=home)" enable="eq(-1,true)"/>
   </category>
 </settings>

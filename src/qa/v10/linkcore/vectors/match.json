@@ -1,0 +1,226 @@
+{
+  "fn": "matchFile",
+  "about": "args = [files, want, hint]. expect = the fields that must be equal (the full answer of both twins is pinned in golden.json). MB = 1048576.",
+  "sets": {
+    "pack": [
+      {"id": 1, "path": "/Bench.Show.S01/Bench.Show.S01E01.1080p.mkv", "bytes": 1268776960},
+      {"id": 2, "path": "/Bench.Show.S01/Bench.Show.S01E02.1080p.mkv", "bytes": 1279262720},
+      {"id": 3, "path": "/Bench.Show.S01/Bench.Show.S01E03.1080p.mkv", "bytes": 1289748480},
+      {"id": 4, "path": "/Bench.Show.S01/Bench.Show.S01E04.1080p.mkv", "bytes": 1300234240},
+      {"id": 5, "path": "/Bench.Show.S01/Bench.Show.S01E05.1080p.mkv", "bytes": 1992294400},
+      {"id": 6, "path": "/Bench.Show.S01/Bench.Show.S01E06.1080p.mkv", "bytes": 1321205760},
+      {"id": 7, "path": "/Bench.Show.S01/readme.txt", "bytes": 900}
+    ],
+    "film": [
+      {"id": 1, "path": "/Bench.Film.2024.1080p.mkv", "bytes": 2516582400}
+    ],
+    "filmJunk": [
+      {"id": 1, "path": "/Film.2024/Sample/film-sample.mkv", "bytes": 62914560},
+      {"id": 2, "path": "/Film.2024/Film.2024.1080p.BluRay.mkv", "bytes": 9000000000},
+      {"id": 3, "path": "/Film.2024/Extras/Making.Of.mkv", "bytes": 9900000000},
+      {"id": 4, "path": "/Film.2024/Film.2024.Trailer.mp4", "bytes": 80000000},
+      {"id": 5, "path": "/Film.2024/cover.jpg", "bytes": 200000}
+    ],
+    "collection": [
+      {"id": 1, "path": "/Trilogy/Part.One.1999.1080p.mkv", "bytes": 8000000000},
+      {"id": 2, "path": "/Trilogy/Part.Two.2003.1080p.mkv", "bytes": 9500000000},
+      {"id": 3, "path": "/Trilogy/Part.Three.2003.2160p.mkv", "bytes": 9000000000}
+    ],
+    "multiSeason": [
+      {"id": 1, "path": "/Show/Season 1/Show.S01E03.720p.mkv", "bytes": 700000000},
+      {"id": 2, "path": "/Show/Season 2/Show.S02E03.720p.mkv", "bytes": 710000000},
+      {"id": 3, "path": "/Show/Season 2/Show.S02E03.1080p.mkv", "bytes": 1500000000},
+      {"id": 4, "path": "/Show/Season 2/Show.S02E03.2160p.mkv", "bytes": 6000000000},
+      {"id": 5, "path": "/Show/Season 2/Show.S02E04.1080p.mkv", "bytes": 1600000000}
+    ],
+    "ranges": [
+      {"id": 1, "path": "Show.S01E01E02.1080p.mkv", "bytes": 3000000000},
+      {"id": 2, "path": "Show.S01E03-E05.1080p.mkv", "bytes": 4000000000},
+      {"id": 3, "path": "Show.S01E06-07.1080p.mkv", "bytes": 3000000000},
+      {"id": 4, "path": "Show.S01E08-10bit.1080p.mkv", "bytes": 1500000000},
+      {"id": 5, "path": "Show.S01E09.1080p.x264-720.mkv", "bytes": 1500000000}
+    ],
+    "nxn": [
+      {"id": 1, "path": "Show - 1x02 - Title 1920x1080.mkv", "bytes": 900000000},
+      {"id": 2, "path": "Show - 1x03 - Title 1920x1080.mkv", "bytes": 900000000},
+      {"id": 3, "path": "Show - 2x03 - Title 1920x1080.mkv", "bytes": 900000000}
+    ],
+    "seasonDirs": [
+      {"id": 1, "path": "Show/Season 1/Episode 3.mkv", "bytes": 500000000},
+      {"id": 2, "path": "Show/Season 2/Episode 3.mkv", "bytes": 500000000},
+      {"id": 3, "path": "Show/Season 2/Episode 13.mkv", "bytes": 500000000},
+      {"id": 4, "path": "Show/S03/E03.mkv", "bytes": 500000000}
+    ],
+    "anime": [
+      {"id": 1, "path": "[Grp] Show - 01 [1080p][A1B2C3D4].mkv", "bytes": 400000000},
+      {"id": 2, "path": "[Grp] Show - 02v2 [1080p][00112233].mkv", "bytes": 400000000},
+      {"id": 3, "path": "[Grp] Show - 03 [1080p][x264].mkv", "bytes": 400000000},
+      {"id": 4, "path": "[Grp] Show - 112 [720p].mkv", "bytes": 400000000}
+    ],
+    "daily": [
+      {"id": 1, "path": "Talk.Show.2024.03.14.Guest.720p.mkv", "bytes": 600000000},
+      {"id": 2, "path": "Talk.Show.2024.03.15.Guest.720p.mkv", "bytes": 600000000}
+    ],
+    "opaque": [
+      {"id": 1, "path": "disc/title_a.mkv", "bytes": 900000000},
+      {"id": 2, "path": "disc/title_b.mkv", "bytes": 1900000000},
+      {"id": 3, "path": "disc/title_c.mkv", "bytes": 900000000}
+    ],
+    "single": [
+      {"id": 1, "path": "some.release.name.mkv", "bytes": 900000000},
+      {"id": 2, "path": "info.nfo", "bytes": 100}
+    ],
+    "singleOther": [
+      {"id": 1, "path": "Show.S01E05.mkv", "bytes": 900000000}
+    ],
+    "smallPack": [
+      {"id": 1, "path": "Web.Series.S01E01.mp4", "bytes": 31457280},
+      {"id": 2, "path": "Web.Series.S01E02.mp4", "bytes": 31457280},
+      {"id": 3, "path": "Web.Series.S01E03.mp4", "bytes": 31457280}
+    ],
+    "smallInBig": [
+      {"id": 1, "path": "Show.S01E03.sample.mkv", "bytes": 20971520},
+      {"id": 2, "path": "Show.S01E03.1080p.mkv", "bytes": 1500000000},
+      {"id": 3, "path": "Show.S01E03.recap.mkv", "bytes": 31457280}
+    ],
+    "tsNames": [
+      {"name": "Bench.Show.S01/Bench.Show.S01E01.1080p.mkv", "length": 1268776960},
+      {"name": "Bench.Show.S01/Bench.Show.S01E02.1080p.mkv", "length": 1279262720},
+      {"name": "Bench.Show.S01/Bench.Show.S01E03.1080p.mkv", "length": 1289748480}
+    ],
+    "noVideo": [
+      {"id": 1, "path": "archive.rar", "bytes": 900000000},
+      {"id": 2, "path": "readme.txt", "bytes": 100}
+    ],
+    "hebrew": [
+      {"id": 1, "path": "סדרה/עונה 1/סדרה.S01E01.פרק ראשון.mkv", "bytes": 800000000},
+      {"id": 2, "path": "סדרה/עונה 1/סדרה.S01E02.פרק שני.mkv", "bytes": 800000000}
+    ],
+    "winPaths": [
+      {"id": 1, "path": "Show\\Season 4\\Show.S04E01.mkv", "bytes": 800000000},
+      {"id": 2, "path": "Show\\Season 4\\Show.S04E02.mkv", "bytes": 800000000}
+    ],
+    "revEp": [{"id": 1, "path": "Show.S01.EP05.mkv", "bytes": 500000000}, {"id": 2, "path": "Show.S02.EP05.mkv", "bytes": 900000000}],
+    "revWords": [{"id": 1, "path": "Show Season 1 Episode 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Show Season 2 Episode 05.mkv", "bytes": 900000000}],
+    "revAnime": [{"id": 1, "path": "Show - 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Show S2 - 05.mkv", "bytes": 900000000}],
+    "revRoman": [{"id": 1, "path": "Show - 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Show II - 05.mkv", "bytes": 900000000}],
+    "revCopies": [{"id": 1, "path": "[A] Show - 05 [720p].mkv", "bytes": 500000000}, {"id": 2, "path": "[B] Show - 05 [1080p].mkv", "bytes": 900000000}],
+    "revDeep": [{"id": 1, "path": "Season 1/1080p/Episode 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Season 2/1080p/Episode 05.mkv", "bytes": 900000000}],
+    "revRoot": [{"id": 1, "path": "Show S01-S02/2nd Season/Show - 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Show S01-S02/1st Season/Show - 05.mkv", "bytes": 400000000}],
+    "revOne": [{"id": 1, "path": "Show.S02.EP05.mkv", "bytes": 500000000}],
+    "revPiece": [{"id": 1, "path": "One Piece E891.mkv", "bytes": 500000000}, {"id": 2, "path": "One Piece E892.mkv", "bytes": 500000000}],
+    "revPiece1": [{"id": 1, "path": "One.Piece.EP892.mkv", "bytes": 500000000}],
+    "revPiece4": [{"id": 1, "path": "One Piece E1091.mkv", "bytes": 500000000}, {"id": 2, "path": "One Piece E1092.mkv", "bytes": 500000000}],
+    "revE05": [{"id": 1, "path": "Show E05.mkv", "bytes": 500000000}],
+    "revDbl": [{"id": 1, "path": "Show.S01E01-S01E02.mkv", "bytes": 900000000}, {"id": 2, "path": "Show.S01E03.mkv", "bytes": 500000000}],
+    "revDblX": [{"id": 1, "path": "Show 1x01-1x02.mkv", "bytes": 900000000}, {"id": 2, "path": "Show 1x03 - 24 Hours.mkv", "bytes": 500000000}],
+    "revAmp": [{"id": 1, "path": "Show S01E01 & E02.mkv", "bytes": 900000000}, {"id": 2, "path": "Show S01E03.mkv", "bytes": 500000000}],
+    "revPlus": [{"id": 1, "path": "Show S01E01+02.mkv", "bytes": 900000000}, {"id": 2, "path": "Show S01E03.mkv", "bytes": 500000000}],
+    "revCross": [{"id": 1, "path": "Show S01E12-S02E01.mkv", "bytes": 900000000}, {"id": 2, "path": "Show S01E01.mkv", "bytes": 500000000}],
+    "revSpec": [{"id": 1, "path": "Show E05.mkv", "bytes": 900000000}, {"id": 2, "path": "Specials/Show E05.mkv", "bytes": 500000000}],
+    "revSpec6": [{"id": 1, "path": "Season 1/Show E05.mkv", "bytes": 900000000}, {"id": 2, "path": "Specials/Show E06.mkv", "bytes": 500000000}],
+    "revSpecAbs": [{"id": 1, "path": "Specials/Show - 05.mkv", "bytes": 500000000}, {"id": 2, "path": "Specials/Show - 06.mkv", "bytes": 500000000}],
+    "revOva": [{"id": 1, "path": "Show + OVA/Show - 02.mkv", "bytes": 500000000}, {"id": 2, "path": "Show + OVA/Show OVA 02.mkv", "bytes": 900000000}],
+    "revWall": [{"id": 1, "path": "Wall-E.2008.1080p.mkv", "bytes": 900000000}],
+    "revFilms": [{"id": 1, "path": "Film 1 (2001).mkv", "bytes": 500000000}, {"id": 2, "path": "Film 2 (2003).mkv", "bytes": 900000000}],
+    "revFilmDirs": [{"id": 1, "path": "Film 1 (2001)/film.mkv", "bytes": 500000000}, {"id": 2, "path": "Film 2 (2003)/film.mkv", "bytes": 900000000}]
+  },
+  "cases": [
+    {"name": "bench wrong-episode: pack, no hint, E03 wanted", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 3, "why": "episode"}},
+    {"name": "same pack, type tv and string numbers", "files": "pack", "want": {"type": "tv", "season": "1", "episode": "3"}, "hint": {}, "expect": {"fileId": 3}},
+    {"name": "pack: the largest file is E05, never chosen for E01", "files": "pack", "want": {"s": 1, "e": 1}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "pack: episode 9 is not there", "files": "pack", "want": {"season": 1, "episode": 9}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "pack: wrong season", "files": "pack", "want": {"season": 2, "episode": 3}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "pack: hint by index agrees", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": {"fileIdx": 2}, "expect": {"fileId": 3, "why": "hint"}},
+    {"name": "pack: hint by RD file id agrees", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": {"fileId": 3}, "expect": {"fileId": 3, "why": "hint"}},
+    {"name": "pack: hint by name agrees", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": {"fileName": "bench.show.s01e03.1080p.MKV"}, "expect": {"fileId": 3, "why": "hint"}},
+    {"name": "pack: hint points at E05, E03 wanted", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": {"fileIdx": 4}, "expect": {"error": "file_mismatch"}},
+    {"name": "pack: hint names E05, E03 wanted", "files": "pack", "want": {"season": 1, "episode": 3}, "hint": {"fileName": "Bench.Show.S01E05.1080p.mkv"}, "expect": {"error": "file_mismatch"}},
+    {"name": "pack: hint points at the text file, ignored", "files": "pack", "want": {"season": 1, "episode": 4}, "hint": {"fileIdx": 6}, "expect": {"fileId": 4, "why": "episode"}},
+    {"name": "pack: hint out of range, ignored", "files": "pack", "want": {"season": 1, "episode": 4}, "hint": {"fileIdx": 40, "fileName": "nothing.mkv"}, "expect": {"fileId": 4}},
+    {"name": "pack, no request (old callers): hint wins", "files": "pack", "want": null, "hint": {"fileIdx": 3}, "expect": {"fileId": 4, "why": "hint"}},
+    {"name": "bench wrong-episode as P0 built it: pack, nobody says which episode, no hint: no guess", "files": "pack", "want": null, "hint": null, "expect": {"error": "pack_no_match", "why": "ambiguous"}},
+    {"name": "pack, tv request without an episode: no guess", "files": "pack", "want": {"type": "tv"}, "hint": null, "expect": {"error": "pack_no_match", "why": "ambiguous"}},
+    {"name": "pack, the caller says play the main file (pasted magnet, account torrent): largest, as before", "files": "pack", "want": {"type": "movie"}, "hint": null, "expect": {"fileId": 5, "why": "largest"}},
+    {"name": "one episode and its sample, nobody says which episode: that episode", "files": "smallInBig", "want": null, "hint": null, "expect": {"fileId": 2, "why": "largest"}},
+    {"name": "film: one file", "files": "film", "want": {"type": "movie", "year": 2024}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "film: season / episode of a movie request are ignored", "files": "film", "want": {"type": "movie", "season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "film with sample, extras and trailer: the film", "files": "filmJunk", "want": {"type": "movie", "year": 2024}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "film with junk, no year", "files": "filmJunk", "want": {}, "hint": null, "expect": {"fileId": 2, "why": "largest"}},
+    {"name": "collection: the 1999 part, not the largest", "files": "collection", "want": {"type": "movie", "year": 1999}, "hint": null, "expect": {"fileId": 1, "why": "movie_year"}},
+    {"name": "collection: two parts of 2003, the larger", "files": "collection", "want": {"type": "movie", "year": 2003}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "collection: year not there, no guess", "files": "collection", "want": {"type": "movie", "year": 2010}, "hint": null, "expect": {"error": "pack_no_match", "why": "movie_year"}},
+    {"name": "collection: the hint wins for a movie", "files": "collection", "want": {"type": "movie", "year": 1999}, "hint": {"fileIdx": 2}, "expect": {"fileId": 3, "why": "hint"}},
+    {"name": "several seasons, three copies: larger wins", "files": "multiSeason", "want": {"season": 2, "episode": 3}, "hint": null, "expect": {"fileId": 4}},
+    {"name": "several seasons: preferred resolution first", "files": "multiSeason", "want": {"season": 2, "episode": 3, "res": 1080}, "hint": null, "expect": {"fileId": 3}},
+    {"name": "several seasons: season 1", "files": "multiSeason", "want": {"season": 1, "episode": 3, "res": 1080}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "range E01E02 holds E02", "files": "ranges", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "range E03-E05 holds E04", "files": "ranges", "want": {"season": 1, "episode": 4}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "range E06-07 holds E07", "files": "ranges", "want": {"season": 1, "episode": 7}, "hint": null, "expect": {"fileId": 3}},
+    {"name": "E08-10bit is not a range", "files": "ranges", "want": {"season": 1, "episode": 10}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "E08-10bit is E08", "files": "ranges", "want": {"season": 1, "episode": 8}, "hint": null, "expect": {"fileId": 4}},
+    {"name": "E09 ... x264-720 is E09", "files": "ranges", "want": {"season": 1, "episode": 9}, "hint": null, "expect": {"fileId": 5}},
+    {"name": "1x03 form; 1920x1080 is not an episode", "files": "nxn", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "2x03 form", "files": "nxn", "want": {"season": 2, "episode": 3}, "hint": null, "expect": {"fileId": 3}},
+    {"name": "1x80 is not in the pack", "files": "nxn", "want": {"season": 1, "episode": 80}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "season folder + Episode N", "files": "seasonDirs", "want": {"season": 2, "episode": 3}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "season folder S03 + E03", "files": "seasonDirs", "want": {"season": 3, "episode": 3}, "hint": null, "expect": {"fileId": 4}},
+    {"name": "season folder: Episode 13 is not Episode 1", "files": "seasonDirs", "want": {"season": 2, "episode": 1}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "absolute numbering, season 1", "files": "anime", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 3, "why": "abs"}},
+    {"name": "absolute numbering, v2 file", "files": "anime", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "absolute number given", "files": "anime", "want": {"season": 5, "episode": 8, "abs": 112}, "hint": null, "expect": {"fileId": 4, "why": "abs"}},
+    {"name": "absolute numbering, season 2 without a number: no guess", "files": "anime", "want": {"season": 2, "episode": 3}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "air date", "files": "daily", "want": {"season": 12, "episode": 44, "date": "2024-03-15"}, "hint": null, "expect": {"fileId": 2, "why": "date"}},
+    {"name": "air date not in the pack", "files": "daily", "want": {"season": 12, "episode": 44, "date": "2024-03-16"}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "names say nothing, no hint: never the largest", "files": "opaque", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "names say nothing, the list named a file: the list's file", "files": "opaque", "want": {"season": 1, "episode": 2}, "hint": {"fileIdx": 0}, "expect": {"fileId": 1, "why": "hint_unparsed"}},
+    {"name": "the hint names a file that is not a video and episode 9 is not there", "files": "pack", "want": {"season": 1, "episode": 9}, "hint": {"fileName": "readme.txt"}, "expect": {"error": "pack_no_match"}},
+    {"name": "one video with no number: it is the release", "files": "single", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1, "why": "single"}},
+    {"name": "one video that says another episode", "files": "singleOther", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"error": "file_mismatch"}},
+    {"name": "one video that says the episode", "files": "singleOther", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1, "why": "episode"}},
+    {"name": "small files in a small torrent are kept", "files": "smallPack", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "sample and a tiny clip beside the episode", "files": "smallInBig", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "engine file list (name / length, no ids): index is the id", "files": "tsNames", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"fileId": 2, "index": 2}},
+    {"name": "engine file list: hint at E01, E03 wanted", "files": "tsNames", "want": {"season": 1, "episode": 3}, "hint": {"fileIdx": 0}, "expect": {"error": "file_mismatch"}},
+    {"name": "no video at all", "files": "noVideo", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"error": "pack_no_match", "why": "no_video"}},
+    {"name": "no video, movie", "files": "noVideo", "want": {"type": "movie"}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "empty list", "files": "empty", "want": {"season": 1, "episode": 3}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "Hebrew names", "files": "hebrew", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "backslash paths", "files": "winPaths", "want": {"season": 4, "episode": 2}, "hint": {"fileName": "Show.S04E02.mkv"}, "expect": {"fileId": 2, "why": "hint"}},
+    {"name": "review: S01.EP05", "files": "revEp", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: Season 1 Episode 05", "files": "revWords", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: Season 2 Episode 05", "files": "revWords", "want": {"season": 2, "episode": 5}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: S2 - 05 is not season 1", "files": "revAnime", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: S2 - 05", "files": "revAnime", "want": {"season": 2, "episode": 5}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: two shows without a season", "files": "revRoman", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "review: two copies of one episode", "files": "revCopies", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: season one folder higher", "files": "revDeep", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: 2nd Season folder under a span", "files": "revRoot", "want": {"season": 2, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: single of another season", "files": "revOne", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"error": "file_mismatch"}},
+    {"name": "review: E892 with abs and hint", "files": "revPiece", "want": {"season": 21, "episode": 1, "abs": 892}, "hint": {"fileIdx": 1}, "expect": {"fileId": 2}},
+    {"name": "review: E892 with abs", "files": "revPiece", "want": {"season": 21, "episode": 1, "abs": 892}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: E892 hinted, abs unknown", "files": "revPiece", "want": {"season": 21, "episode": 1}, "hint": {"fileIdx": 1}, "expect": {"fileId": 2}},
+    {"name": "review: E892 no hint, abs unknown", "files": "revPiece", "want": {"season": 21, "episode": 1}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "review: EP892 alone hinted", "files": "revPiece1", "want": {"season": 21, "episode": 1}, "hint": {"fileIdx": 0}, "expect": {"fileId": 1}},
+    {"name": "review: E1092", "files": "revPiece4", "want": {"season": 22, "episode": 4, "abs": 1092}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: season 1: a hinted other number is still wrong", "files": "revE05", "want": {"season": 1, "episode": 6}, "hint": {"fileIdx": 0}, "expect": {"error": "file_mismatch"}},
+    {"name": "review: S01E01-S01E02 holds E02", "files": "revDbl", "want": {"season": 1, "episode": 2}, "hint": {"fileIdx": 0}, "expect": {"fileId": 1}},
+    {"name": "review: 1x01-1x02 holds 02", "files": "revDblX", "want": {"season": 1, "episode": 2}, "hint": {"fileIdx": 0}, "expect": {"fileId": 1}},
+    {"name": "review: 1x03 - 24 is no range", "files": "revDblX", "want": {"season": 1, "episode": 10}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "review: E01 & E02", "files": "revAmp", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: E01+02", "files": "revPlus", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: a range across seasons", "files": "revCross", "want": {"season": 1, "episode": 1}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: special wanted", "files": "revSpec", "want": {"season": 0, "episode": 5}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: regular wanted beside a special", "files": "revSpec", "want": {"season": 1, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: special is not S1E6", "files": "revSpec6", "want": {"season": 1, "episode": 6}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "review: special by number", "files": "revSpecAbs", "want": {"season": 0, "episode": 5}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: no season is no special", "files": "revE05", "want": {"season": 0, "episode": 5}, "hint": null, "expect": {"error": "file_mismatch"}},
+    {"name": "review: OVA 02 is special 2", "files": "revOva", "want": {"season": 0, "episode": 2}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: root named + OVA is season 1", "files": "revOva", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: Wall-E is no episode", "files": "revWall", "want": {"season": 1, "episode": 2}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: film collection by year", "files": "revFilms", "want": {"type": "movie", "year": 2001}, "hint": null, "expect": {"fileId": 1}},
+    {"name": "review: no film of that year", "files": "revFilms", "want": {"type": "movie", "year": 2010}, "hint": null, "expect": {"error": "pack_no_match"}},
+    {"name": "review: one year off", "files": "revFilms", "want": {"type": "movie", "year": 2004}, "hint": null, "expect": {"fileId": 2}},
+    {"name": "review: year in the folder", "files": "revFilmDirs", "want": {"type": "movie", "year": 2001}, "hint": null, "expect": {"fileId": 1}}
+  ]
+}

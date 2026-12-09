@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 16-48 px: simplified - no track, heavier strokes -->
+  <rect data-token="bg" x="0" y="0" width="64" height="64" rx="14" fill="#0B0F19"/>
+  <polygon data-token="text" points="23,13 23,39 45,26" fill="#F3F0E7" stroke="#F3F0E7" stroke-width="5" stroke-linejoin="round"/>
+  <line data-token="accent" x1="15" y1="51" x2="40" y2="51" stroke="#EDB345" stroke-width="6" stroke-linecap="round"/>
+</svg>

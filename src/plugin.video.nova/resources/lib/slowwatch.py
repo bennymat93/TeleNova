@@ -92,5 +92,10 @@ def run(monitor, log=None):
         except Exception as exc:
             if log:
                 log('slow watch: %s' % exc)
+        try:        # V10: the timing record (tnperfrec.py, off by default): stalls and jumps of this playback
+            from . import tnperfrec
+            tnperfrec.tick(time.time(), cond)
+        except Exception:
+            pass
         if monitor.waitForAbort(1 if cond('Player.HasVideo') else 5):
             break

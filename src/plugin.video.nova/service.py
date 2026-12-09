@@ -18,6 +18,7 @@ import xbmcgui
 import xbmcvfs
 
 from resources.lib.common import monitor
+from resources.lib.kodi19 import uid
 
 from resources.lib.common import ADDON, ADDON_PATH, T, load, save, now_str, log, PROFILE
 from resources.lib.subsnet import discover_server
@@ -246,7 +247,7 @@ class Flow:
         eng = aieng.Engine(deps)
         self.p.engine = eng
         tag = p.getVideoInfoTag()
-        title = '%s_s%se%s' % (tag.getUniqueID('tmdb') or tag.getIMDBNumber() or tag.getTVShowTitle() or tag.getTitle(),
+        title = '%s_s%se%s' % (uid(tag) or tag.getIMDBNumber() or tag.getTVShowTitle() or tag.getTitle(),
                                tag.getSeason(), tag.getEpisode())
         dst = _ai_get('ai_dst_lang') or 'he'
 
@@ -605,7 +606,7 @@ class Flow:
         base = ADDON.getSetting('sub_server').rstrip('/')
         tag = p.getVideoInfoTag()
         job = {'url': path, 'title': tag.getTVShowTitle() or tag.getTitle(), 'season': tag.getSeason(),
-               'episode': tag.getEpisode(), 'imdb': tag.getIMDBNumber(), 'tmdb': tag.getUniqueID('tmdb'),
+               'episode': tag.getEpisode(), 'imdb': tag.getIMDBNumber(), 'tmdb': uid(tag),
                'position': p.getTime(), 'gemini_key': ADDON.getSetting('gemini_key'),
                # 6.7: Claude translates when Gemini fails (body only, never in the URL); the server picks by ai_provider
                'claude_key': ADDON.getSetting('claude_key'), 'claude_model': ADDON.getSetting('claude_model'),
@@ -887,7 +888,7 @@ def align_job():
             path = p.getPlayingFile()
             tag = p.getVideoInfoTag()
             spec = {'url': path, 'title': tag.getTVShowTitle() or tag.getTitle(), 'season': tag.getSeason(),
-                    'episode': tag.getEpisode(), 'tmdb': tag.getUniqueID('tmdb'), 'srt': _read_sub(f)}
+                    'episode': tag.getEpisode(), 'tmdb': uid(tag), 'srt': _read_sub(f)}
             yid = youtube_id(path + ' ' + xbmc.getInfoLabel('Player.FilenameAndPath'))
             if yid:
                 spec['youtube_id'] = yid
@@ -1118,6 +1119,11 @@ class Player(xbmc.Player):
             return ''
 
     def onAVStarted(self):
+        try:        # V10 P0: the picture is up = the last stage of a press that began in a nova list (tnperf: once per
+            from resources.lib import tnperf            # press, nothing without a press in the last minutes)
+            tnperf.mark('av_started', 'nova')
+        except Exception:
+            pass
         # 3.3: the "one more try" channel belongs to the playback it was set for - anything else that plays
         # clears it, so a later unrelated playback error never re-opens an old channel
         try:
@@ -1205,6 +1211,8 @@ class Player(xbmc.Player):
         threading.Thread(target=self.ab_loop, args=(gen,), daemon=True).start()
         threading.Thread(target=self.skip_loop, args=(gen,), daemon=True).start()     # 4יג
         threading.Thread(target=self.sleep_loop, args=(gen,), daemon=True).start()    # V9.0 4יד
+        if not live:
+            threading.Thread(target=self.ahead_loop, args=(gen,), daemon=True).start()    # V10 P9
 
         def again():
             # on playlist auto-advance (next episode) Kodi applies the item's saved subtitle state a moment
@@ -1220,6 +1228,32 @@ class Player(xbmc.Player):
                 except RuntimeError:
                     return
         threading.Thread(target=again, daemon=True).start()
+
+    def ahead_loop(self, gen):
+        """V10 P9 (flag nextready of the engine's linkspec, its setting link_v10_nextready wins): 5 minutes before an
+        episode ends the next one is searched, so the "next episode" press finds a kept list (and, with the flag
+        preresolve, its first Real-Debrid row prepared). Off unless the flag is on."""
+        try:
+            import xbmcaddon
+            a = xbmcaddon.Addon('plugin.video.telescope')
+            on = a.getSetting('link_v10_nextready')
+            if not on:
+                with open(os.path.join(xbmcvfs.translatePath(a.getAddonInfo('path')), 'resources', 'lib', 'linkspec.json'), encoding='utf-8') as f:
+                    on = json.load(f)['flags'].get('nextready')
+            if str(on).lower() != 'true':
+                return
+            tag = self.getVideoInfoTag()
+            tmdb, season, ep, show = uid(tag), tag.getSeason(), tag.getEpisode(), tag.getTVShowTitle()
+            if not (tmdb and season > 0 and ep > 0):
+                return
+            while not monitor().waitForAbort(10) and gen == self.gen and self.isPlayingVideo():
+                total = self.getTotalTime()
+                if total > 600 and total - self.getTime() <= 300:
+                    from resources.lib import providers
+                    providers.telegram_sources('episode', tmdb, season, ep + 1, show)
+                    return
+        except Exception as e:
+            log('next episode ahead: %s' % type(e).__name__, xbmc.LOGWARNING)
 
     def sleep_loop(self, gen):
         """V9.0 (4יד): "Fell asleep" receiver - polls the hub's mailbox only while this video plays and the feature
@@ -1239,7 +1273,7 @@ class Player(xbmc.Player):
             return
         try:
             tag = self.getVideoInfoTag()
-            tmdb, season = tag.getUniqueID('tmdb') or '', tag.getSeason()
+            tmdb, season = uid(tag) or '', tag.getSeason()
             episode = tag.getMediaType() == 'episode' or season > 0
             dur = self.getTotalTime()
         except (RuntimeError, AttributeError):
@@ -1290,7 +1324,7 @@ class Player(xbmc.Player):
                     pass
         if episode and tmdb and season and ep_no:
             import threading
-            threading.Thread(target=_cdb).start()
+            threading.Thread(target=_cdb, daemon=True).start()
         names = {'he': {'intro': 'דלג על הפתיח', 'recap': 'דלג על הסיכום', 'credits': 'דלג לסוף', 'next': 'לפרק הבא'},
                  'en': {'intro': 'Skip intro', 'recap': 'Skip recap', 'credits': 'Skip credits', 'next': 'Next episode'},
                  'ru': {'intro': 'Пропустить заставку', 'recap': 'Пропустить пересказ', 'credits': 'Пропустить титры',
@@ -1481,7 +1515,7 @@ class Player(xbmc.Player):
         if not self.isPlayingVideo():
             return
         tag = self.getVideoInfoTag()
-        tmdb_id = tag.getUniqueID('tmdb') or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
+        tmdb_id = uid(tag) or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
         show = tag.getTVShowTitle()
         s, e = tag.getSeason(), tag.getEpisode()
         if show and e > 0:
@@ -1709,6 +1743,14 @@ def main():
         except Exception as e:
             log('slow watch: %s' % e, xbmc.LOGWARNING)
     threading.Thread(target=slow_job, daemon=True).start()
+
+    def run_job():              # V10 K2: next link at the start and in mid-film (linkrun.py; flags novatile / midfail, off)
+        try:
+            from resources.lib import linkrun
+            linkrun.follow(monitor(), log)
+        except Exception as e:
+            log('link run: %s' % type(e).__name__, xbmc.LOGWARNING)
+    threading.Thread(target=run_job, daemon=True).start()
     try:        # YouTube's local server port inside a range Windows reserved -> no YouTube playback
         from resources.lib import ytport
         ytport.check(fix=True)
@@ -1854,6 +1896,18 @@ def main():
                 return
     if not lite():
         later(1200, streams_job)
+
+    def srccheck_job():             # 9.5: My sources - the oldest check is made again quietly, one source an hour
+        while wait_idle():
+            try:
+                from resources.lib import mysources
+                mysources.quiet_check()
+            except Exception as e:
+                log('source check: %s' % e, xbmc.LOGWARNING)
+            if monitor().waitForAbort(3600):
+                return
+    if not lite():
+        later(1800, srccheck_job)
 
     def gdrive_job():
         # Google Drive (when signed in): sync favourites/history/IPTV between devices, weekly backup to Drive
@@ -2058,7 +2112,7 @@ def main():
             n = depov.patch_skin(xbmcvfs.translatePath('special://home/addons/skin.fentastic/xml'))
             n += depov.patch_skin33(xbmcvfs.translatePath('special://home/addons/skin.fentastic/xml'))
             f = depov.clean_favourites(xbmcvfs.translatePath('special://profile/favourites.xml'))
-            for aid in depov.REMOVED:
+            for aid in depov.REMOVED if depov.old_build(xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():
                 if xbmc.getCondVisibility('System.HasAddon(%s)' % aid):
                     xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Addons.SetAddonEnabled',
                                                     'params': {'addonid': aid, 'enabled': False}}))
@@ -2114,14 +2168,15 @@ def main():
         try:
             for k in ('ticker', 'status_on_start', 'ai_prepare'):
                 ADDON.setSetting(k, 'false')
-            for aid in depov.REMOVED_LITE:
+            for aid in depov.REMOVED_LITE if depov.old_build(xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():
                 if xbmc.getCondVisibility('System.HasAddon(%s)' % aid):
                     xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Addons.SetAddonEnabled',
                                                     'params': {'addonid': aid, 'enabled': False}}))
             ram = profiles.ram_mb()
             for sid, val in (('filecache.memorysize', profiles.cache_mb(ram, profiles.current() or 'tv')),
                              ('lookandfeel.enablerssfeeds', False), ('epg.epgupdate', 720),
-                             ('epg.preventupdateswhileplayingtv', True)):
+                             ('epg.preventupdateswhileplayingtv', True)) if os.path.exists(
+                    xbmcvfs.translatePath('special://userdata/novatv_build.txt')) else ():      # V10: not in somebody's own Kodi
                 xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.SetSettingValue',
                                                 'params': {'setting': sid, 'value': val}}))
             ADDON.setSetting('lite_done', '3.2')

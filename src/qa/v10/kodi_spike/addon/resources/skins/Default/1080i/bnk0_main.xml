@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 step K0 test window (not shipped). Every numbered control answers one question of the K0 row;
+     spike_window.py reads the controls back and takes the screenshots. Canvas 1920x1080. -->
+<window>
+	<defaultcontrol always="true">500</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="200">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="150">WindowClose</animation>
+	<controls>
+		<!-- flat plane: 8x8 white texture tinted with a hex literal -->
+		<control type="image" id="100">
+			<left>0</left><top>0</top><width>1920</width><height>1080</height>
+			<texture colordiffuse="FF14161A">bn_white.png</texture>
+		</control>
+		<control type="label" id="200">
+			<left>60</left><top>20</top><width>1500</width><height>50</height>
+			<font>font13</font><textcolor>FF9AA3B2</textcolor>
+			<label>BN K0 spike - A fonts / B colours / C includes / D masks / E RTL / F rail</label>
+		</control>
+		<!-- pulse animation (readiness arc) -->
+		<control type="image" id="510">
+			<left>1780</left><top>20</top><width>80</width><height>50</height>
+			<texture colordiffuse="FFE6B450">bn_white.png</texture>
+			<animation effect="fade" start="100" end="10" time="1200" pulse="true" condition="true">Conditional</animation>
+		</control>
+
+		<!-- A: fonts (R1). Same text three times: skin font, add-on Font.xml font, unknown name -->
+		<control type="label" id="201">
+			<left>60</left><top>90</top><width>580</width><height>50</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor>
+			<label>Rubik אבגדהוז 0123 Qq</label>
+		</control>
+		<control type="label" id="202">
+			<left>660</left><top>90</top><width>580</width><height>50</height>
+			<font>bnk0_font</font><textcolor>FFFFFFFF</textcolor>
+			<label>Rubik אבגדהוז 0123 Qq</label>
+		</control>
+		<control type="label" id="203">
+			<left>1260</left><top>90</top><width>580</width><height>50</height>
+			<font>bnk0_no_such_font</font><textcolor>FFFFFFFF</textcolor>
+			<label>Rubik אבגדהוז 0123 Qq</label>
+		</control>
+
+		<!-- B: colours (R2) -->
+		<control type="label" id="211">
+			<left>60</left><top>160</top><width>280</width><height>50</height>
+			<font>font13</font><textcolor>FFE6B450</textcolor>
+			<label>211 hex literal</label>
+		</control>
+		<control type="label" id="212">
+			<left>350</left><top>160</top><width>280</width><height>50</height>
+			<font>font13</font><textcolor>bnk0_gold</textcolor>
+			<label>212 add-on name</label>
+		</control>
+		<control type="label" id="213">
+			<left>640</left><top>160</top><width>280</width><height>50</height>
+			<font>font13</font><textcolor>accent_color</textcolor>
+			<label>213 skin name</label>
+		</control>
+		<control type="label" id="215">
+			<left>930</left><top>160</top><width>280</width><height>50</height>
+			<font>font13</font><textcolor>$INFO[Window.Property(bn.col)]</textcolor>
+			<label>215 window prop</label>
+		</control>
+		<control type="image" id="217">
+			<left>1240</left><top>165</top><width>100</width><height>40</height>
+			<texture colordiffuse="FFE6B450">bn_white.png</texture>
+		</control>
+		<control type="image" id="216">
+			<left>1360</left><top>165</top><width>100</width><height>40</height>
+			<texture colordiffuse="bnk0_gold">bn_white.png</texture>
+		</control>
+		<control type="image" id="214">
+			<left>1480</left><top>165</top><width>100</width><height>40</height>
+			<texture colordiffuse="$INFO[Window.Property(bn.col)]">bn_white.png</texture>
+		</control>
+		<control type="image" id="218">
+			<left>1600</left><top>165</top><width>100</width><height>40</height>
+			<texture colordiffuse="accent_color">bn_white.png</texture>
+		</control>
+		<control type="label" id="219">
+			<left>1720</left><top>160</top><width>180</width><height>50</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor>
+			<label>[COLOR FFE6B450]219[/COLOR] [COLOR bnk0_gold]tag[/COLOR]</label>
+		</control>
+
+		<!-- C: includes (R2) -->
+		<include content="BNK0_Own">
+			<param name="txt" value="param-ok"/>
+		</include>
+		<include file="Includes_BNK0.xml" content="BNK0_FileRel">
+			<param name="txt" value="param-ok"/>
+		</include>
+		<include file="special://home/addons/plugin.video.bnk0spike/resources/skins/Default/1080i/Includes_BNK0b.xml" content="BNK0_FileAbs">
+			<param name="txt" value="param-ok"/>
+		</include>
+		<control type="image" id="225">
+			<include>HiddenObject</include>
+			<texture>bn_white.png</texture>
+		</control>
+		<control type="label" id="226">
+			<left>1380</left><top>230</top><width>500</width><height>50</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor>
+			<label>226 $VAR[BNK0_Var,[,]]</label>
+		</control>
+		<control type="image" id="227">
+			<left>60</left><top>285</top><width>BNK0_Const</width><height>4</height>
+			<texture colordiffuse="FFE6B450">bn_white.png</texture>
+		</control>
+
+		<!-- D: rounded planes. 231 / 232 = diffuse mask (stretched with the control); 233 / 234 = 9-slice border;
+		     235 = 9-slice ring -->
+		<control type="image" id="231">
+			<left>60</left><top>300</top><width>150</width><height>225</height>
+			<texture diffuse="bn_mask.png">bnk0_poster0.png</texture>
+		</control>
+		<control type="image" id="232">
+			<left>240</left><top>300</top><width>500</width><height>100</height>
+			<texture diffuse="bn_mask.png">bnk0_poster1.png</texture>
+		</control>
+		<control type="image" id="236">
+			<left>240</left><top>420</top><width>56</width><height>56</height>
+			<texture diffuse="bn_mask.png">bnk0_poster1.png</texture>
+		</control>
+		<!-- 238: diffuse mask drawn at the slot's own shape (340x510, radius 24 at 2x) -->
+		<control type="image" id="238">
+			<left>320</left><top>415</top><width>73</width><height>110</height>
+			<texture diffuse="bn_mask_poster.png">bnk0_poster2.png</texture>
+		</control>
+		<control type="image" id="233">
+			<left>780</left><top>300</top><width>500</width><height>100</height>
+			<texture border="24" colordiffuse="FF2A3040">bn_mask.png</texture>
+		</control>
+		<control type="image" id="234">
+			<left>1320</left><top>300</top><width>150</width><height>225</height>
+			<texture border="24" colordiffuse="FF2A3040">bn_mask.png</texture>
+		</control>
+		<control type="image" id="235">
+			<left>770</left><top>415</top><width>520</width><height>110</height>
+			<texture border="36" colordiffuse="FFE6B450">bn_ring.png</texture>
+		</control>
+		<control type="image" id="237">
+			<left>1500</left><top>300</top><width>380</width><height>225</height>
+			<texture border="36" colordiffuse="FFE6B450">bn_ring.png</texture>
+		</control>
+		<!-- kav: progress control tinted from the white texture -->
+		<control type="progress" id="520">
+			<left>780</left><top>460</top><width>500</width><height>8</height>
+			<texturebg colordiffuse="FF2A3040">bn_white.png</texturebg>
+			<midtexture colordiffuse="FFE6B450">bn_white.png</midtexture>
+		</control>
+
+		<!-- E: RTL labels, right aligned. 241 plain, 242 with U+200F first, 243 isolates U+2068..U+2069 around the
+		     Latin part, 244 Latin first, 245 wrapped textbox -->
+		<control type="label" id="241">
+			<left>60</left><top>545</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>שלום עולם (2024) 1080p WEB-DL - עונה 2, פרק 5!</label>
+		</control>
+		<control type="label" id="242">
+			<left>60</left><top>595</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>&#x200F;שלום עולם (2024) 1080p WEB-DL - עונה 2, פרק 5!</label>
+		</control>
+		<control type="label" id="243">
+			<left>60</left><top>645</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>שלום עולם (2024) &#x2068;1080p WEB-DL&#x2069; - עונה 2, פרק 5!</label>
+		</control>
+		<control type="label" id="244">
+			<left>980</left><top>545</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>S02E05 - שם הפרק (HDR).</label>
+		</control>
+		<control type="label" id="246">
+			<left>980</left><top>595</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>&#x200F;S02E05 - שם הפרק (HDR).</label>
+		</control>
+		<control type="label" id="247">
+			<left>980</left><top>645</top><width>880</width><height>45</height>
+			<font>font13</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>&#x2068;S02E05&#x2069; - שם הפרק (&#x2068;HDR&#x2069;).</label>
+		</control>
+		<control type="textbox" id="245">
+			<left>60</left><top>695</top><width>1800</width><height>40</height>
+			<font>font12</font><textcolor>FF9AA3B2</textcolor><align>right</align>
+			<label>241/244 plain   242/246 U+200F first   243/247 U+2068..U+2069 around Latin   -   4.2 GB, 1080p, קובץ מתאים.</label>
+		</control>
+
+		<!-- F: rail. fixedlist, focus position 1, focus zoom + 9-slice ring, rounded posters by diffuse mask -->
+		<control type="fixedlist" id="500">
+			<left>60</left><top>745</top><width>1800</width><height>330</height>
+			<orientation>horizontal</orientation>
+			<focusposition>1</focusposition>
+			<scrolltime tween="cubic" easing="out">200</scrolltime>
+			<preloaditems>2</preloaditems>
+			<onup>500</onup><ondown>500</ondown>
+			<itemlayout width="200" height="320">
+				<control type="image">
+					<left>15</left><top>20</top><width>170</width><height>255</height>
+					<texture diffuse="bn_mask_poster.png" fallback="bn_white.png">$INFO[ListItem.Art(poster)]</texture>
+					<fadetime>200</fadetime>
+				</control>
+				<control type="label">
+					<left>10</left><top>280</top><width>180</width><height>36</height>
+					<font>font12</font><textcolor>FF9AA3B2</textcolor><align>right</align>
+					<label>$INFO[ListItem.Label]</label>
+				</control>
+			</itemlayout>
+			<focusedlayout width="200" height="320">
+				<control type="group">
+					<animation effect="zoom" start="100" end="108" center="100,147" time="140" tween="cubic" easing="out" reversible="false">Focus</animation>
+					<animation effect="zoom" start="108" end="100" center="100,147" time="100">Unfocus</animation>
+					<control type="image">
+						<left>15</left><top>20</top><width>170</width><height>255</height>
+						<texture diffuse="bn_mask_poster.png" fallback="bn_white.png">$INFO[ListItem.Art(poster)]</texture>
+						<fadetime>200</fadetime>
+					</control>
+					<control type="image">
+						<left>3</left><top>8</top><width>194</width><height>279</height>
+						<texture border="36" colordiffuse="$INFO[Window.Property(bn.col)]">bn_ring.png</texture>
+						<visible>Control.HasFocus(500)</visible>
+					</control>
+				</control>
+				<control type="label">
+					<left>10</left><top>280</top><width>180</width><height>36</height>
+					<font>font12</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+					<label>$INFO[ListItem.Label]</label>
+				</control>
+			</focusedlayout>
+		</control>
+		<!-- peek line bound to the focused item -->
+		<control type="label" id="530">
+			<left>240</left><top>490</top><width>500</width><height>40</height>
+			<font>font12</font><textcolor>FFFFFFFF</textcolor><align>right</align>
+			<label>$INFO[Container(500).ListItem.Property(peek)]</label>
+		</control>
+	</controls>
+</window>

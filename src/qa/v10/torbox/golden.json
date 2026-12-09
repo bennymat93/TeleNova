@@ -1,0 +1,1094 @@
+{
+ "run": [
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 3
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "cached": true,
+       "files": [
+        {
+         "id": 1,
+         "name": "Show.S01/Show.S01E01.1080p.mkv",
+         "size": 1000000000
+        },
+        {
+         "id": 2,
+         "name": "Show.S01/Show.S01E02.1080p.mkv",
+         "size": 3000000000
+        },
+        {
+         "id": 3,
+         "name": "Show.S01/Show.S01E03.1080p.mkv",
+         "size": 1000000000
+        }
+       ],
+       "have": "",
+       "ids": [
+        "7"
+       ]
+      },
+      "now": 50
+     },
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 90
+     },
+     {
+      "ok": {
+       "url": "https://x.invalid/a/Show.S01E03.1080p.mkv"
+      },
+      "now": 130
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "look"
+    },
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 3,
+     "name": "Show.S01/Show.S01E03.1080p.mkv"
+    },
+    {
+     "do": "done",
+     "id": "9",
+     "url": "https://x.invalid/a/Show.S01E03.1080p.mkv",
+     "name": "Show.S01E03.1080p.mkv",
+     "size": 1000000000,
+     "file": 3,
+     "mine": true,
+     "via": "added"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 9
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "have": "",
+      "ids": [
+       "7"
+      ]
+     }
+    },
+    0,
+    []
+   ],
+   "out": [
+    {
+     "do": "fail",
+     "error": "pack_no_match",
+     "why": "",
+     "id": "",
+     "del": false
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 3
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "have": "",
+      "ids": [
+       "7"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 7
+      },
+      "now": 9
+     },
+     {
+      "err": "tb_limit",
+      "now": 10
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "7",
+     "file": 3,
+     "name": "Show.S01/Show.S01E03.1080p.mkv"
+    },
+    {
+     "do": "fail",
+     "error": "tb_limit",
+     "why": "",
+     "id": "7",
+     "del": false
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "look": {
+      "cached": false
+     }
+    },
+    0,
+    []
+   ],
+   "out": [
+    {
+     "do": "fail",
+     "error": "tb_notcached",
+     "why": "",
+     "id": "",
+     "del": false
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "look": {
+      "cached": true,
+      "files": [],
+      "ids": []
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 10
+     },
+     {
+      "ok": {
+       "ready": false,
+       "state": "metaDL"
+      },
+      "now": 20
+     },
+     {
+      "tick": 1,
+      "now": 170
+     },
+     {
+      "ok": {
+       "ready": true,
+       "files": [
+        {
+         "id": 0,
+         "name": "Film.2024/sample.mkv",
+         "size": 30000000
+        },
+        {
+         "id": 1,
+         "name": "Film.2024/Film.2024.1080p.mkv",
+         "size": 4000000000
+        }
+       ]
+      },
+      "now": 200
+     },
+     {
+      "ok": {
+       "url": "https://x.invalid/1"
+      },
+      "now": 240
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "info",
+     "id": "9"
+    },
+    {
+     "do": "wait",
+     "ms": 150
+    },
+    {
+     "do": "info",
+     "id": "9"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 1,
+     "name": "Film.2024/Film.2024.1080p.mkv"
+    },
+    {
+     "do": "done",
+     "id": "9",
+     "url": "https://x.invalid/1",
+     "name": "Film.2024.1080p.mkv",
+     "size": 4000000000,
+     "file": 1,
+     "mine": true,
+     "via": "added"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 1
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "have": "",
+      "ids": [
+       "7"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 10
+     },
+     {
+      "ok": {
+       "url": "https://x.invalid/noname"
+      },
+      "now": 20
+     },
+     {
+      "ok": {
+       "ready": true,
+       "files": [
+        {
+         "id": 11,
+         "name": "Show.S01/Show.S01E01.1080p.mkv",
+         "size": 1000000000
+        },
+        {
+         "id": 12,
+         "name": "Show.S01/Show.S01E02.1080p.mkv",
+         "size": 3000000000
+        },
+        {
+         "id": 13,
+         "name": "Show.S01/Show.S01E03.1080p.mkv",
+         "size": 1000000000
+        }
+       ]
+      },
+      "now": 30
+     },
+     {
+      "ok": {
+       "url": "https://x.invalid/noname"
+      },
+      "now": 40
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 1,
+     "name": "Show.S01/Show.S01E01.1080p.mkv"
+    },
+    {
+     "do": "info",
+     "id": "9"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 11,
+     "name": "Show.S01/Show.S01E01.1080p.mkv"
+    },
+    {
+     "do": "done",
+     "id": "9",
+     "url": "https://x.invalid/noname",
+     "name": "Show.S01E01.1080p.mkv",
+     "size": 1000000000,
+     "file": 11,
+     "mine": true,
+     "via": "added"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 1
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "have": "",
+      "ids": [
+       "7"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 10
+     },
+     {
+      "err": "tb_gone",
+      "now": 20
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 1,
+     "name": "Show.S01/Show.S01E01.1080p.mkv"
+    },
+    {
+     "do": "info",
+     "id": "9"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 2
+     },
+     "look": {
+      "cached": true,
+      "have": "5",
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "kept": true
+     }
+    },
+    0,
+    [
+     {
+      "err": "tb_gone",
+      "now": 10
+     },
+     {
+      "ok": {
+       "cached": true,
+       "files": [
+        {
+         "id": 1,
+         "name": "Show.S01/Show.S01E01.1080p.mkv",
+         "size": 1000000000
+        },
+        {
+         "id": 2,
+         "name": "Show.S01/Show.S01E02.1080p.mkv",
+         "size": 3000000000
+        },
+        {
+         "id": 3,
+         "name": "Show.S01/Show.S01E03.1080p.mkv",
+         "size": 1000000000
+        }
+       ],
+       "have": "",
+       "ids": [
+        "7"
+       ]
+      },
+      "now": 20
+     },
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 30
+     },
+     {
+      "ok": {
+       "url": "http://plain.invalid/x"
+      },
+      "now": 40
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "link",
+     "id": "5",
+     "file": 2,
+     "name": "Show.S01/Show.S01E02.1080p.mkv"
+    },
+    {
+     "do": "look"
+    },
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 2,
+     "name": "Show.S01/Show.S01E02.1080p.mkv"
+    },
+    {
+     "do": "fail",
+     "error": "tb_dead",
+     "why": "no_link",
+     "id": "9",
+     "del": true
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 2
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "have": "",
+      "ids": [
+       "7"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "err": "tb_dup",
+      "now": 10
+     },
+     {
+      "ok": {
+       "cached": true,
+       "files": [
+        {
+         "id": 1,
+         "name": "Show.S01/Show.S01E01.1080p.mkv",
+         "size": 1000000000
+        },
+        {
+         "id": 2,
+         "name": "Show.S01/Show.S01E02.1080p.mkv",
+         "size": 3000000000
+        },
+        {
+         "id": 3,
+         "name": "Show.S01/Show.S01E03.1080p.mkv",
+         "size": 1000000000
+        }
+       ],
+       "have": "8",
+       "ids": [
+        "7"
+       ]
+      },
+      "now": 20
+     },
+     {
+      "ok": {
+       "url": "https://x.invalid/a/show%20s01e02+1080p.mkv"
+      },
+      "now": 30
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "look"
+    },
+    {
+     "do": "link",
+     "id": "8",
+     "file": 2,
+     "name": "Show.S01/Show.S01E02.1080p.mkv"
+    },
+    {
+     "do": "done",
+     "id": "8",
+     "url": "https://x.invalid/a/show%20s01e02+1080p.mkv",
+     "name": "Show.S01E02.1080p.mkv",
+     "size": 3000000000,
+     "file": 2,
+     "mine": false,
+     "via": "owned"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "hint": {
+      "fileIdx": 0
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "ids": []
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 10
+     },
+     {
+      "abort": 1,
+      "now": 11
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 2,
+     "name": "Show.S01/Show.S01E02.1080p.mkv"
+    },
+    {
+     "do": "fail",
+     "error": "aborted",
+     "why": "",
+     "id": "9",
+     "del": true
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "hint": {
+      "fileIdx": 1
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "ids": []
+     }
+    },
+    0,
+    [
+     {
+      "ok": {},
+      "now": 10
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "fail",
+     "error": "tb_notcached",
+     "why": "add",
+     "id": "",
+     "del": false
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "hint": {
+      "fileName": "a/Show.S01E03.1080p.mkv",
+      "fileIdx": 1
+     },
+     "look": {
+      "cached": true,
+      "have": "5",
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ]
+     }
+    },
+    0,
+    []
+   ],
+   "out": [
+    {
+     "do": "link",
+     "id": "5",
+     "file": 3,
+     "name": "Show.S01/Show.S01E03.1080p.mkv"
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "movie"
+     },
+     "look": {
+      "cached": true,
+      "files": [],
+      "ids": []
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 10
+     },
+     {
+      "ok": {
+       "state": "stalled"
+      },
+      "now": 4010
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "info",
+     "id": "9"
+    },
+    {
+     "do": "fail",
+     "error": "tb_notcached",
+     "why": "stalled",
+     "id": "9",
+     "del": true
+    }
+   ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 3
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "ids": [
+       "7",
+       "*"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 9
+     },
+     {
+      "err": "tb_limit",
+      "now": 10
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 3,
+     "name": "Show.S01/Show.S01E03.1080p.mkv"
+    },
+    {
+     "do": "fail",
+     "error": "tb_limit",
+     "why": "",
+     "id": "9",
+     "del": false
+    }
+   ]
+  }
+ ],
+ "journal": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   "1"
+  ],
+  [
+   "2",
+   "1"
+  ],
+  "7",
+  "",
+  [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  {
+   "1": {
+    "hash": "0000000000000000000000000000000000000001",
+    "st": "ready",
+    "ts": 1000,
+    "until": 1803000,
+    "files": []
+   },
+   "2": {
+    "hash": "0000000000000000000000000000000000000002",
+    "st": "ready",
+    "ts": 2000,
+    "until": 1802000,
+    "files": []
+   },
+   "3": {
+    "hash": "0000000000000000000000000000000000000000",
+    "st": "ready",
+    "ts": 3000,
+    "until": 1805000,
+    "files": []
+   },
+   "4": {
+    "hash": "0000000000000000000000000000000000000001",
+    "st": "ready",
+    "ts": 4000,
+    "until": 1804000,
+    "files": []
+   },
+   "5": {
+    "hash": "0000000000000000000000000000000000000002",
+    "st": "ready",
+    "ts": 5000,
+    "until": 1807000,
+    "files": []
+   },
+   "6": {
+    "hash": "0000000000000000000000000000000000000000",
+    "st": "ready",
+    "ts": 6000,
+    "until": 1806000,
+    "files": []
+   },
+   "7": {
+    "hash": "0000000000000000000000000000000000000001",
+    "st": "ready",
+    "ts": 7000,
+    "until": 1810000,
+    "files": []
+   },
+   "8": {
+    "hash": "0000000000000000000000000000000000000002",
+    "st": "ready",
+    "ts": 8000,
+    "until": 1808000,
+    "files": []
+   },
+   "9": {
+    "hash": "0000000000000000000000000000000000000001",
+    "st": "added",
+    "ts": 9000,
+    "until": 909000,
+    "files": []
+   }
+  }
+ ],
+ "err": [
+  {
+   "in": [
+    "BAD_TOKEN",
+    403
+   ],
+   "out": "tb_auth"
+  },
+  {
+   "in": [
+    "",
+    401
+   ],
+   "out": "tb_auth"
+  },
+  {
+   "in": [
+    "",
+    429
+   ],
+   "out": "tb_rate"
+  },
+  {
+   "in": [
+    "MONTHLY_LIMIT",
+    429
+   ],
+   "out": "tb_limit"
+  },
+  {
+   "in": [
+    "DOWNLOAD_NOT_CACHED",
+    404
+   ],
+   "out": "tb_notcached"
+  },
+  {
+   "in": [
+    "X",
+    500
+   ],
+   "out": "tb_error"
+  }
+ ]
+}

@@ -6,6 +6,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import ui_lang
+from .kodi19 import vtag
 
 # key, (he, en, ru) label, builtin, (he, en, ru) how-to shown in the info panel
 ITEMS = [
@@ -94,7 +95,7 @@ def menu(handle, url):
     for key, label, _, how in ITEMS:
         li = xbmcgui.ListItem(label[c])
         li.setArt({'icon': 'DefaultAddonProgram.png', 'thumb': 'DefaultAddonProgram.png'})
-        li.getVideoInfoTag().setPlot(how[c])
+        vtag(li).setPlot(how[c])
         xbmcplugin.addDirectoryItem(handle, url(a='kodi_go', k=key), li, False)
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 

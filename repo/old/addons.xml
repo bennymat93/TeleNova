@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addons>
+<addon id="script.telenova.oldkodi" name="TeleNova: Kodi 21 needed" version="1.0.0" provider-name="NovaTV">
+  <requires>
+    <import addon="xbmc.python" version="2.25.0"/>
+  </requires>
+  <extension point="xbmc.python.script" library="default.py">
+    <provides>executable</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">TeleNova cannot run on this Kodi version. Install Kodi 21 from kodi.tv.</summary>
+    <summary lang="he_IL">TeleNova לא פועל בגרסת Kodi הזו. יש להתקין Kodi 21 מ-kodi.tv.</summary>
+    <summary lang="ru_RU">TeleNova не работает в этой версии Kodi. Установите Kodi 21 с kodi.tv.</summary>
+    <description lang="en_GB">A notice only: it changes nothing in Kodi.</description>
+    <description lang="he_IL">הודעה בלבד: לא משנה דבר ב-Kodi.</description>
+    <description lang="ru_RU">Только сообщение: ничего не меняет в Kodi.</description>
+    <platform>all</platform>
+    <license>GPL-3.0-or-later</license>
+    <assets><icon>icon.png</icon></assets>
+  </extension>
+</addon>
+</addons>

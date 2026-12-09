@@ -81,7 +81,7 @@ class Cache(object):
                 if prefix:
                     conn.execute('DELETE FROM kv WHERE k LIKE ?', (prefix + '%',))
                 else:
-                    conn.execute('DELETE FROM kv')
+                    conn.execute("DELETE FROM kv WHERE k NOT LIKE 'drv:%'")      # V10 DRIVES: the links of kept rows
                 conn.execute('DELETE FROM kv WHERE exp>0 AND exp<?', (time.time(),))
                 conn.commit()
                 conn.execute('VACUUM')

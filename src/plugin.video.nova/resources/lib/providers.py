@@ -21,6 +21,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import T, ui_lang, load, save, log, ADDON_PATH, gold_item
+from .kodi19 import vtag
 
 # ------------------------------------------------------------------ registry
 # id, add-on, (he, en, ru), category, search template ({q} = url-quoted query) or None = browse only
@@ -418,7 +419,7 @@ def _add_foreign(handle, p, it, note=None):
     if it.get('thumbnail') and 'thumb' not in a:
         a['thumb'] = it['thumbnail']
     li.setArt(a)
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     tag.setTitle(it['label'])
     tag.setPlot(it.get('plot') or '')
     is_dir = it.get('filetype') == 'directory'
@@ -843,7 +844,7 @@ def play_item(it, meta=None):
             a['thumb'] = it['thumbnail']
         if a:
             li.setArt(a)
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         ep = meta.get('mediatype') not in (None, '', 'movie')
         tag.setTitle(meta.get('title') or it.get('label') or '')
         tag.setPlot(it.get('plot') or '')
@@ -858,6 +859,8 @@ def play_item(it, meta=None):
             tag.setUniqueIDs({'tmdb': str(meta['tmdb'])}, 'tmdb')
         li.setContentLookup(False)
         li.setProperty('IsPlayable', 'true')
+        if meta.get('resume'):                   # V10 K2: another link of the same film goes on from the same second
+            li.setProperty('StartOffset', '%.1f' % float(meta['resume']))
         from .player_menus import _pl            # the process's ONE Player
         _pl().play(path, li)
         return True
@@ -879,6 +882,10 @@ def _pick(found, exact_all=False, meta=None):
     for pair in pairs:
         first.setdefault(srcgroups.norm(kind_of(pair)), pair[0])
     opened, pre = [], -1
+    from . import linkrun                           # V10 K2 (flags novatile / midfail, off)
+    novatile = linkrun.on('novatile')
+    if novatile:
+        linkrun.warm([it for p, it in pairs if p[0] == 'telescope'])
     while True:
         entries = srcgroups.view(pairs, kind_of, opened)
         labels = []
@@ -897,7 +904,8 @@ def _pick(found, exact_all=False, meta=None):
         pre = srcgroups.focus_at(srcgroups.view(pairs, kind_of, opened), entries[i][1])
     # the list is no longer waited for (a row was chosen, or the window was closed): a Telegram search that is
     # still testing links stops, and the line is free for the file that starts now
-    telegram_cancel()
+    if i < 0 or not novatile:                       # V10 P7: the failover needs the finished list
+        telegram_cancel()
     if i < 0:
         return False
     p, it = entries[i][2]
@@ -905,6 +913,12 @@ def _pick(found, exact_all=False, meta=None):
     if it.get('blocked'):                           # cannot play on this device: the reason, never a dead click
         why(it['blocked'])
         return False
+    try:
+        rows = [dict(x, src=q[0], src_name=name_of(q)) for q, x in pairs]
+        if linkrun.press(rows, next(n for n, pair in enumerate(pairs) if pair[1] is it), meta):
+            return True
+    except Exception as e:
+        log('link run: %s' % type(e).__name__, xbmc.LOGWARNING)
     if it.get('filetype') == 'directory':
         xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % it['file'])
     elif not (p[0] == 'telescope' and play_item(it, meta)):
@@ -985,7 +999,7 @@ def open_provider(handle, pid, q=''):
         if it.get('thumbnail') and 'thumb' not in a:
             a['thumb'] = it['thumbnail']
         li.setArt(a)
-        li.getVideoInfoTag().setPlot(it.get('plot') or '')
+        vtag(li).setPlot(it.get('plot') or '')
         is_dir = it.get('filetype') == 'directory'
         if not is_dir:
             li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
@@ -999,7 +1013,7 @@ def list_rows(handle, rows):
     for it in rows:
         li = xbmcgui.ListItem(it['label'])
         li.setArt(it.get('art') or {})
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setTitle(it['label'])
         tag.setPlot(it.get('plot') or '')
         li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
@@ -1025,7 +1039,7 @@ def ia_search(handle, q):
     for it in rows:
         li = xbmcgui.ListItem(it['label'])
         li.setArt(it['art'])
-        li.getVideoInfoTag().setPlot(it['plot'])
+        vtag(li).setPlot(it['plot'])
         xbmcplugin.addDirectoryItem(handle, it['file'], li, True)
     if not rows:
         _empty_row(handle)
@@ -1042,7 +1056,7 @@ def ia_item(handle, identifier):
     for f in files:
         li = xbmcgui.ListItem(f['title'])
         li.setArt({'thumb': thumb, 'poster': thumb, 'fanart': thumb})
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         meta = f.get('meta') or {}
         tag.setTitle(f['title'])
         tag.setMediaType('movie')
@@ -1064,7 +1078,7 @@ def ia_play(handle, u, t, identifier=''):
     li = xbmcgui.ListItem(t, path=u)
     thumb = 'https://archive.org/services/img/%s' % identifier if identifier else ''
     li.setArt({'thumb': thumb, 'poster': thumb})
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     tag.setTitle(t)
     tag.setMediaType('movie')
     from .common import no_lookup

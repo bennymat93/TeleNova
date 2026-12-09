@@ -87,7 +87,14 @@
 			<font>font12</font><align>left</align><aligny>center</aligny>
 			<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor>
 			<label>$INFO[VideoPlayer.Title,Now: ]$INFO[VideoPlayer.NextTitle,   ·   Next: ]$INFO[VideoPlayer.NextStartTime, (,)]</label>
-			<visible>!String.StartsWith(System.Language,Hebrew)</visible>
+			<visible>!String.StartsWith(System.Language,Hebrew) + !String.StartsWith(System.Language,Russian)</visible>
+		</control>
+		<control type="label">
+			<left>40</left><top>628</top><width>1500</width><height>40</height>
+			<font>font12</font><align>left</align><aligny>center</aligny>
+			<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor>
+			<label>$INFO[VideoPlayer.Title,Сейчас: ]$INFO[VideoPlayer.NextTitle,   ·   Далее: ]$INFO[VideoPlayer.NextStartTime, (,)]</label>
+			<visible>String.StartsWith(System.Language,Russian)</visible>
 		</control>
 		<!-- programme cards: the one on air first (focused), then the next ones - same direction as every row of the build -->
 		<control type="fixedlist" id="9100">

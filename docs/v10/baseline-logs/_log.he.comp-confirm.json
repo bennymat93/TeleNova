@@ -1,0 +1,98 @@
+{
+ "base": "http://127.0.0.1:8793/",
+ "lang": "he",
+ "when": "2026-12-07T22:13:26.210Z",
+ "seconds": 8,
+ "shots": [
+  {
+   "viewport": "360x800",
+   "tag": "",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "phone",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 800,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.btn.ghost",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "360x800/confirm.png"
+  },
+  {
+   "viewport": "1366x768",
+   "tag": "",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "desktop",
+   "dir": "rtl",
+   "cls": "",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 768,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 120>1"
+   ],
+   "focus": "button.btn.ghost",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1366x768/confirm.png"
+  },
+  {
+   "viewport": "1920x1080-tv",
+   "tag": "tv",
+   "route": "confirm",
+   "hash": "#/searchhist",
+   "lang": "he",
+   "console": [],
+   "pageErrors": [],
+   "failed": [],
+   "stepErrors": [],
+   "shell": "tv",
+   "dir": "rtl",
+   "cls": "tv lite",
+   "theme": "",
+   "title": "היסטוריית חיפושים · BN Stream",
+   "h1": "היסטוריית חיפושים",
+   "overflowX": 0,
+   "docH": 1080,
+   "outside": [],
+   "clipped": [
+    "div#live.sr \"היסטוריית חיפושים\" 210>1"
+   ],
+   "focus": "button.btn.ghost",
+   "states": [
+    "state k-empty: היסטוריית חיפושים"
+   ],
+   "modal": true,
+   "imgsBroken": 0,
+   "file": "1920x1080-tv/confirm.png"
+  }
+ ]
+}

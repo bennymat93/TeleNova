@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GENERATED - do not edit -->
+<colors>
+	<color name="bn_bg">FFF5F3EF</color>
+	<color name="bn_s1">FFFFFFFF</color>
+	<color name="bn_s2">FFEAE8E2</color>
+	<color name="bn_s3">FFDDDBD3</color>
+	<color name="bn_line">FFCDCAC3</color>
+	<color name="bn_line_strong">FF70757E</color>
+	<color name="bn_text">FF131823</color>
+	<color name="bn_text2">FF424854</color>
+	<color name="bn_text3">FF505561</color>
+	<color name="bn_accent">FFEDB345</color>
+	<color name="bn_on_accent">FF1D1406</color>
+	<color name="bn_accent_text">FF7B5100</color>
+	<color name="bn_focus">FF131823</color>
+	<color name="bn_on_focus">FFF5F3EF</color>
+	<color name="bn_ok">FF006E3B</color>
+	<color name="bn_danger">FFB32322</color>
+	<color name="bn_info">FF1A609E</color>
+	<color name="bn_live">FFBE2323</color>
+	<color name="bn_on_live">FFFFFFFF</color>
+</colors>

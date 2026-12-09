@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="repository.telenova" name="TeleNova Repository" version="9.5.0" provider-name="NovaTV">
+<addon id="repository.telenova" name="TeleNova Repository" version="9.7.5" provider-name="NovaTV">
   <extension point="xbmc.addon.repository" name="TeleNova Repository">
-    <dir>
+    <dir minversion="19.0.0">
       <info compressed="false">https://bennymat93.github.io/TeleNova/repo/addons.xml</info>
       <checksum>https://bennymat93.github.io/TeleNova/repo/addons.xml.md5</checksum>
       <datadir zip="true">https://bennymat93.github.io/TeleNova/repo/</datadir>
     </dir>
+    <dir maxversion="18.9.9">
+      <info compressed="false">https://bennymat93.github.io/TeleNova/repo/old/addons.xml</info>
+      <checksum>https://bennymat93.github.io/TeleNova/repo/old/addons.xml.md5</checksum>
+      <datadir zip="true">https://bennymat93.github.io/TeleNova/repo/old/</datadir>
+    </dir>
   </extension>
   <extension point="xbmc.addon.metadata">
     <summary lang="en">TeleNova add-ons and build updates (NovaTV + TeleScope AI)</summary>
+    <description lang="en">The full build needs Kodi 21 or 22, the TeleNova add-on Kodi 20 or newer. Kodi 17 and 18 show only a notice.</description>
+    <description lang="he">הבילד המלא דורש Kodi 21 או 22, והתוסף TeleNova דורש Kodi 20 ומעלה. ב-Kodi 17 ו-18 מופיעה הודעה בלבד.</description>
+    <description lang="ru">Полной сборке нужен Kodi 21 или 22, дополнению TeleNova - Kodi 20 или новее. В Kodi 17 и 18 показывается только сообщение.</description>
     <platform>all</platform>
     <assets><icon>icon.png</icon><fanart>fanart.jpg</fanart></assets>
   </extension>
