@@ -110,8 +110,9 @@ DeX, BLE with a real band, native playback of real streams, PiP, the release bui
   The live site shows V10 after the next web release; until then the app shows the bundled copy (newer than the site).
 - Version aligned to the series: `9.7.8` / 90708 (installs over 8.0.2).
 - Icons: launcher (all densities, round, adaptive foreground / background, monochrome) and TV banner are made from the Kav
-  set `src/design/assets/out/app` (`icon-512`, `adaptive-fg-432`, `adaptive-bg-432`). The TV banner is composed (Kav
-  icon on the Kav background): there is no banner asset in the set.
+  set `src/design/assets/out/app` (`icon-512`, `adaptive-fg-432`, `adaptive-bg-432`). The TV banner is `tv-banner-320.png`
+  (drawable-xhdpi) and `tv-banner-640.png` (drawable-xxxhdpi) of the same set: the Kav mark and the name "BN Stream"
+  (a TV launcher shows a banner without a caption).
 - Run: `build.ps1 -DebugBuild` = JVM tests green (DeviceProfileTest 8 tests) + debug APK `9.7.8-debug`; smoke launch on
   Pixel_7_API35 (one emulator): starts, no crash, V10 home shown, profile phone/touch. PowerShell hung on `emu_check.ps1`
   on this PC; the same steps with plain `adb` worked.

@@ -51,7 +51,7 @@ async function context(browser, flag, tv) {
     if (localStorage.getItem('__g')) return;
     localStorage.setItem('__g', '1');
     localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', tmdb: 'mock-test-key'}));
-    if (f) localStorage.setItem('bn_ui_v10', '1');
+    localStorage.setItem('bn_ui_v10', f ? '1' : '0');
   }, flag);
   await ctx.addInitScript(OBS);
   await mock(ctx, {});

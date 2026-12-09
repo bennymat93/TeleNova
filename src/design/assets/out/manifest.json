@@ -12,6 +12,10 @@
    180,
    180
   ],
+  "app/bn.ico": [
+   256,
+   256
+  ],
   "app/favicon.ico": [
    48,
    48
@@ -72,6 +76,34 @@
    1024,
    1024
   ],
+  "app/mac-1024.png": [
+   1024,
+   1024
+  ],
+  "app/mac-128.png": [
+   128,
+   128
+  ],
+  "app/mac-16.png": [
+   16,
+   16
+  ],
+  "app/mac-256.png": [
+   256,
+   256
+  ],
+  "app/mac-32.png": [
+   32,
+   32
+  ],
+  "app/mac-512.png": [
+   512,
+   512
+  ],
+  "app/mac-64.png": [
+   64,
+   64
+  ],
   "app/maskable-192.png": [
    192,
    192
@@ -79,6 +111,14 @@
   "app/maskable-512.png": [
    512,
    512
+  ],
+  "app/tv-banner-320.png": [
+   320,
+   180
+  ],
+  "app/tv-banner-640.png": [
+   640,
+   360
   ],
   "icons/1080p/ai.png": [
    48,
@@ -496,6 +536,10 @@
    512,
    512
   ],
+  "kodi/splash.jpg": [
+   1920,
+   1080
+  ],
   "ready/1080p/ready-arc.png": [
    48,
    48
@@ -600,6 +644,6 @@
   "2160p": 96,
   "720p": 32
  },
- "src_sha": "95108d1be5f85990300c242e0ac44fcf16ae45c43214dd7599c096d342aa5f04",
- "version": 4
+ "src_sha": "1f76e115909dd59d9bec7dc915a9f977c156fc742567c7535a6d1ab6981262e5",
+ "version": 5
 }

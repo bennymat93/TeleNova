@@ -25,7 +25,7 @@ prepare() {
   for s in 16 32 128 256 512; do
     for k in 1 2; do
       local px=$((s * k)) f="icon_${s}x${s}@${k}x.png"
-      # 8.0.2: the v8 app icon "B Orbit Lens" (mac-app/icon = the designer's AppIcon.iconset), the web icon as a fallback
+      # V10: the Kav icon (mac-app/icon = src/design/assets/out/app/mac-<px>.png, made by assets_export.py), the web icon as a fallback
       local own="icon/icon_${s}x${s}.png"
       [ $k = 2 ] && own="icon/icon_${s}x${s}@2x.png"
       if [ -f "$own" ]; then cp "$own" "$set/$f"

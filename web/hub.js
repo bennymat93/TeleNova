@@ -336,10 +336,10 @@
       ['telegram', 'data/topics/img/topic_control.png', 'hub_tg'], ['movies', 'media/cats/genre_28.png', 'hub_movies'], ['tv', 'media/cats/genre_18.png', 'hub_series'],
       ['live', 'data/topics/img/topic_news_il.png', 'hub_live_tile'], ['radio', 'media/cats/genre_10402.png', 'hub_radio_tile']];
     for (const [key, img, label] of tiles) g.append(TN.card(img, TN.t(label), null, () => TN.go('#/' + key), 'square'));
-    // V9.4: the open metadata index and the System stats screen
+    // V9.4: the open metadata index and the System stats screen (own pictures: they repeated Series and News & knowledge)
     const lab = {he: ['קטלוג פתוח', 'נתוני המערכת'], en: ['Open catalogue', 'System stats'], ru: ['Открытый каталог', 'Статистика']}[TN.lang()] || ['Open catalogue', 'System stats'];
-    g.append(TN.card('media/cats/genre_18.png', lab[0], null, () => TN.go('#/browse'), 'square'));
-    g.append(TN.card('data/topics/img/topic_tech.png', lab[1], null, () => TN.go('#/settings/stats'), 'square'));
+    g.append(TN.card('media/cats/genre_36.png', lab[0], null, () => TN.go('#/browse'), 'square'));
+    g.append(TN.card('data/topics/img/topic_news_fin.png', lab[1], null, () => TN.go('#/settings/stats'), 'square'));
   });
 
   // 6.7.6: the hub's provider names as sources.js knows them (its fixed order and its "show more" rule)

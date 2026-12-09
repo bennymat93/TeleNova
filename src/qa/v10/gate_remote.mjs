@@ -53,7 +53,7 @@ async function open(browser, m, hash, extra) {
     localStorage.setItem('__g', '1');
     localStorage.setItem('bn_cfg', JSON.stringify({lang, tmdb: 'mock-test-key'}));
     localStorage.setItem('bn_sources_addons', JSON.stringify(['https://bench-addon.test/addon']));
-    if (v10) localStorage.setItem('bn_ui_v10', '1');
+    localStorage.setItem('bn_ui_v10', v10 ? '1' : '0');   // M+R: V10 is the default, the old look needs an explicit 0
   }, [m.lang, m.ui === 'v10']);
   await media(ctx); await links(ctx, {raster: !!(extra && extra.raster)});
   if (extra && extra.slow) await ctx.route(/api\.themoviedb\.org/, async (rt) => { await new Promise((r) => setTimeout(r, extra.slow)); await rt.fallback().catch(() => {}); });

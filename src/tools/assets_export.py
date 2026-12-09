@@ -28,7 +28,7 @@ ASSETS = os.path.join(ROOT, 'src', 'design', 'assets')
 SRC = os.path.join(ASSETS, 'src')
 OUT = os.path.join(ASSETS, 'out')
 DESIGN = os.path.join(ROOT, 'src', 'design')
-VERSION = 4  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
+VERSION = 5  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
 
 # the generated values (src/design/out/colors_bn_*.xml, PLAN section 2); used when that folder is absent
 TOKENS = {
@@ -40,6 +40,8 @@ TOKENS = {
               'on-focus': '#F5F3EF', 'ok': '#006E3B'},
 }
 APP_SIZES = (16, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 512, 1024)
+MAC_SIZES = (16, 32, 64, 128, 256, 512, 1024)   # mac-app/icon: icon_<n>x<n>[@2x].png
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)     # Windows shortcut icon (bn.ico)
 SMALL_MAX = 48
 SCALES = (('720p', 32), ('1080p', 48), ('2160p', 96))   # icon size on a 1280 / 1920 / 3840 canvas (48 at 1080)
 MIRROR_RTL = ('back', 'list')   # navigation / reading order; media glyphs keep time direction (21 section 8)
@@ -463,6 +465,58 @@ def plan(tokens):
     jobs.append(('app/favicon.ico', (48, 48), None))
     jobs.append(('kodi/icon.png', (512, 512), lambda: opaque(render(app('app-icon-full.svg'), 512, 512))))
     jobs.append(('kodi/fanart.jpg', (3840, 2160), lambda: render(app('kodi-fanart.svg'), 3840, 2160).convert('RGB')))
+    # v5: the pieces that still carried the old art - Android TV banner, Kodi splash, Windows .ico, macOS icon
+    text, accent, bgc = _rgba(tokens['dark']['text']), _rgba(tokens['dark']['accent']), _rgba(tokens['dark']['bg'])
+
+    def mark(h):
+        """the bare Kav mark (triangle + line), h pixels high, transparent"""
+        big = render(app('app-icon-fg.svg'), h * 4, h * 4)
+        big = big.crop(big.getbbox())
+        return big.resize((max(1, int(round(big.size[0] * h / float(big.size[1])))), h), Image.LANCZOS)
+
+    def word(h, bold=True):
+        """'BN Stream' in Rubik, cap height about h pixels, drawn 4x and reduced"""
+        from PIL import ImageDraw, ImageFont
+        f = os.path.join(DESIGN, 'fonts', 'Rubik-Bold.ttf' if bold else 'Rubik-Medium.ttf')
+        font = ImageFont.truetype(f, int(h * 4 / 0.7)) if os.path.isfile(f) else _font(int(h * 4 / 0.7))
+        box = font.getbbox('BN Stream')
+        im = Image.new('RGBA', (box[2] - box[0] + 8, box[3] - box[1] + 8), (0, 0, 0, 0))
+        ImageDraw.Draw(im).text((4 - box[0], 4 - box[1]), 'BN Stream', font=font, fill=text)
+        return im.resize((max(1, im.size[0] // 4), max(1, im.size[1] // 4)), Image.LANCZOS)
+
+    def banner(w, h):
+        """Android TV launcher banner (16:9, shown without a caption: it must carry the name); 10% safe margin"""
+        im = Image.new('RGBA', (w, h), bgc)
+        m, t = mark(int(h * 0.36)), word(int(h * 0.12))
+        gap = int(h * 0.09)
+        x = (w - m.size[0] - gap - t.size[0]) // 2
+        im.alpha_composite(m, (x, (h - m.size[1]) // 2))
+        im.alpha_composite(t, (x + m.size[0] + gap, (h - t.size[1]) // 2))
+        return im.convert('RGB')
+
+    def splash(w, h):
+        """Kodi start screen: the mark above the name, nothing else (Kodi may crop a few percent at the edges)"""
+        im = Image.new('RGBA', (w, h), bgc)
+        m, t = mark(int(h * 0.24)), word(int(h * 0.036), bold=False)
+        y = (h - m.size[1] - int(h * 0.07) - t.size[1]) // 2
+        im.alpha_composite(m, ((w - m.size[0]) // 2, y))
+        im.alpha_composite(t, ((w - t.size[0]) // 2, y + m.size[1] + int(h * 0.07)))
+        return im.convert('RGB')
+
+    def mac(s):
+        """macOS icon grid: the rounded square takes 824 / 1024 of the canvas, the rest stays clear"""
+        body = int(round(s * 824 / 1024.0))
+        im = Image.new('RGBA', (s, s), (0, 0, 0, 0))
+        im.alpha_composite(render(app('app-icon-small.svg' if body <= SMALL_MAX else 'app-icon.svg'), body, body),
+                           ((s - body) // 2, (s - body) // 2))
+        return im
+    jobs.append(('app/tv-banner-320.png', (320, 180), lambda: banner(320, 180)))
+    jobs.append(('app/tv-banner-640.png', (640, 360), lambda: banner(640, 360)))
+    jobs.append(('kodi/splash.jpg', (1920, 1080), lambda: splash(1920, 1080)))
+    for s in MAC_SIZES:
+        jobs.append(('app/mac-%d.png' % s, (s, s), lambda s=s: mac(s)))
+    jobs.append(('app/bn.ico', (256, 256), lambda: [
+        render(app('app-icon-small.svg' if s <= SMALL_MAX else 'app-icon.svg'), s, s) for s in ICO_SIZES]))
     for kind in ('icons', 'ready'):
         for p in sorted(_svgs(kind)):
             name = os.path.splitext(os.path.basename(p))[0]
@@ -550,7 +604,10 @@ def main(argv=None):
         p = os.path.join(OUT, rel)
         if not os.path.isdir(os.path.dirname(p)):
             os.makedirs(os.path.dirname(p))
-        if rel.endswith('.ico'):
+        if rel.endswith('bn.ico'):
+            ims = build()
+            ims[-1].save(p, format='ICO', sizes=[im.size for im in ims], append_images=ims[:-1])
+        elif rel.endswith('.ico'):
             ims = [render(os.path.join(SRC, 'app', 'app-icon-small.svg'), s, s) for s in (16, 32, 48)]
             ims[2].save(p, format='ICO', sizes=[(16, 16), (32, 32), (48, 48)], append_images=ims[:2])
         elif rel.endswith('.jpg'):

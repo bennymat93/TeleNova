@@ -17,23 +17,33 @@ import xbmcvfs
 
 from .common import ADDON, MEDIA, log
 
+OLD_SPLASH = (20646, 67829)     # bytes: the "BN" gold splash of the add-on (up to 9.7.9) and of the full build
+
+
 def splash():
-    """Kodi prefers special://home/media/splash.jpg over its own"""
+    """Kodi prefers special://home/media/splash.jpg over its own. V10: the Kav splash replaces our own old one
+    (known by its size); a splash somebody else put there is left alone."""
     dst = xbmcvfs.translatePath('special://home/media')
     os.makedirs(dst, exist_ok=True)
     src = os.path.join(MEDIA, 'bn_splash.jpg')
-    if os.path.exists(os.path.join(dst, 'splash.jpg')):
-        return                            # the full build ships its own BN splash (full resolution): keep it
-    for name in ('splash.jpg', 'splash.png'):
-        target = os.path.join(dst, name)
-        if name.endswith('.png'):
+    if not os.path.exists(src):
+        return
+    target = os.path.join(dst, 'splash.jpg')
+    if os.path.exists(target):
+        size = os.path.getsize(target)
+        if size == os.path.getsize(src) or size not in OLD_SPLASH:
+            return                        # already ours and current, or not ours
+    shutil.copyfile(src, target)
+    png = os.path.join(dst, 'splash.png')
+    try:
+        from PIL import Image              # not always available inside Kodi: jpg alone is enough
+        Image.open(src).save(png)
+    except Exception:
+        if os.path.exists(png):            # an old BN splash.png must not win over the new jpg
             try:
-                from PIL import Image                  # not always available inside Kodi: jpg alone is enough
-                Image.open(src).save(target)
-            except Exception:
+                os.remove(png)
+            except OSError:
                 pass
-        elif not os.path.exists(target) or os.path.getsize(target) != os.path.getsize(src):
-            shutil.copyfile(src, target)
 
 
 def _is_our_app():

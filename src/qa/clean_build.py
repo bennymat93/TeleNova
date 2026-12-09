@@ -126,6 +126,14 @@ def main():
     ver = _build_version(src)
     open(os.path.join(root, 'userdata', 'novatv_build.txt'), 'w', encoding=enc, newline='').write('TeleNova %s\n' % ver)
 
+    # 4a. the build's start screen = the add-on's current splash (the stage carried the old one from build to build)
+    sp = os.path.join(src, 'plugin.video.nova', 'resources', 'media', 'bn_splash.jpg')
+    if os.path.isfile(sp):
+        os.makedirs(os.path.join(root, 'media'), exist_ok=True)
+        shutil.copyfile(sp, os.path.join(root, 'media', 'splash.jpg'))
+        _rm(os.path.join(root, 'media', 'splash.png'))
+        print('splash updated')
+
     # 4b. which add-ons the build ships
     open(os.path.join(root, 'userdata', 'novatv_addons.txt'), 'w', encoding=enc, newline='').write(
         '\n'.join(_addon_names(addons)) + '\n')

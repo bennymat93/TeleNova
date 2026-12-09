@@ -47,6 +47,15 @@ foreach ($a in 'plugin.video.nova', 'plugin.video.telescope', 'plugin.program.no
 }
 [IO.File]::WriteAllText((Join-Path $Root 'userdata\novatv_build.txt'), "TeleNova 9.7.9`n", $enc)
 
+# 4a. the build's start screen = the add-on's current splash (the stage carried the old one from build to build)
+$sp = Join-Path $Src 'plugin.video.nova\resources\media\bn_splash.jpg'
+if (Test-Path -LiteralPath $sp) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $Root 'media') | Out-Null
+    Copy-Item -LiteralPath $sp -Destination (Join-Path $Root 'media\splash.jpg') -Force
+    Remove-Item -LiteralPath (Join-Path $Root 'media\splash.png') -Force -ErrorAction SilentlyContinue
+    'splash updated'
+}
+
 # 4b. which add-ons the build ships (a full backup carries only what the viewer installed on top of them)
 [IO.File]::WriteAllText((Join-Path $Root 'userdata\novatv_addons.txt'), ((Get-ChildItem (Join-Path $Root 'addons') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'addon.xml') } | ForEach-Object Name | Sort-Object) -join "`n") + "`n", $enc)
 

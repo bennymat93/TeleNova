@@ -14,7 +14,7 @@ const XT = (u) => { const a = (/action=(\w+)/.exec(u) || [])[1]; return !a ? {us
 async function open(width, height, v10, lang) {
   const page = await (await b.newContext({viewport: {width, height}, serviceWorkers: 'block'})).newPage();
   page.errs = []; page.on('pageerror', (e) => page.errs.push(e.message));
-  await page.addInitScript(([v, l]) => { localStorage.setItem('bn_cfg', JSON.stringify({lang: l})); if (v) localStorage.setItem('bn_ui_v10', '1'); }, [v10, lang]);
+  await page.addInitScript(([v, l]) => { localStorage.setItem('bn_cfg', JSON.stringify({lang: l})); localStorage.setItem('bn_ui_v10', v ? '1' : '0'); }, [v10, lang]);
   const CORS = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'};
   await page.route((u) => u.hostname !== '127.0.0.1', (r) => {
     const u = r.request().url();
