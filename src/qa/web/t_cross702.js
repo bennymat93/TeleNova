@@ -49,12 +49,12 @@ function fakeRd(o) {
     const SRC = src('sources.js');
     // 7.0.2 fix: a pending RD row stays in the chain - its resolve (TNRdv.resolve, the click check) decides it
     ok(/rows: after\.filter\(/.test(SRC) && !/rows: after\.filter\([^\n]*!rdPending\(x\)\)/.test(SRC), 'the failover chain keeps pending RD rows (resolved by TNRdv before play)');
-    ok(/x = Object\.assign\(\{\}, x, \{url: v\.play\}\)/.test(SRC), 'a chain fallback preflights the url with the CURRENT token');
+    ok(/\(v && v\.play\) \|\| Rv\.swapToken\(x\.url, TN\.get\('rd_token', ''\)\)/.test(SRC) && /await finalUrl\(url, signal, x\)/.test(SRC), 'a chain fallback preflights the url with the CURRENT token');
     ok(/const testable = [^\n]*!rdResolveRow\(r\)/.test(SRC), 'the background tester never fetches an RD add-on /resolve url');
     ok(/Rv\.sweep/.test(SRC), 'the verifier\'s own torrents are swept');
     ok(/const known = \(x\) => [^\n]*\(x\.status === 'cached' && !rdPending\(x\)\)/.test(SRC), '"known to play" needs an ok verdict for an RD row');
-    ok(/resolve: async \(x\) => \{\s*\n\s*const Rv = G\.TNRdv;/.test(SRC), 'a chained RD row is resolved by TNRdv (verified RD url), not by preflight on /resolve');
-    ok(/Rv\.resolve\(r[,)]/.test(SRC) && /url = v\.play/.test(SRC), 'a click plays the url TNRdv.resolve returns');
+    ok(/resolve: async \(x, sig\) => \{\s*\n\s*const Rv = G\.TNRdv;/.test(SRC), 'a chained RD row is resolved by TNRdv (verified RD url), not by preflight on /resolve');
+    ok(/await Rv\.resolve\(rdRow\(x\)/.test(SRC) && /return \{url: v\.play, mime/.test(SRC) && /await rdResolve\(r, io\.signal/.test(SRC), 'a click plays the url TNRdv.resolve returns');
     const SC = src('startctl.js');
     ok(/const eligible = \(r\) => r && r\.status !== 'rd'/.test(SC), 'the start controller never auto-starts a status rd row');
     // rdPending: the real function, with a fake TNRdv

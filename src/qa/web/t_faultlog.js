@@ -339,5 +339,18 @@ function browser(o) {
     try { b.pages.faults(); } catch (e) { threw = true; }
     ok(!threw, 'the page itself never throws');
   }
+  {
+    // RD start: a failed or slow Real-Debrid start leaves the time of each stage and its code; a quick one leaves nothing
+    let c = 0;
+    const pf = P.make({now: () => c, wall: () => 5000 + c, load: () => [], save: () => {}}), ls = storage(), ring = ringOn(ls);
+    const run = (how, end) => { pf.begin('link', {title: 'Secret Film', host: 'https://torrentio.strem.fun/realdebrid=ABCDEFGHIJ0123456789ABCDEFGHIJ/x'}); c += 3100; pf.mark('rd_again', 'timeout'); c += 1000; pf.mark('rd', {x: 'notcached'}); c += how; pf.mark('rd2', {x: 'ok'}); pf.mark('src_set', 'sgp1'); if (end === 'playing') pf.mark('playing'); pf.end(end); c += 1000; };
+    run(500, 'playing'); run(9000, 'playing'); run(500, 'error');
+    F.importPerf(ring, pf.last(20).reverse());
+    const l = ring.list().map((e) => e.m);
+    eq(l.length, 2, 'two lines: the slow one and the failed one');
+    eq(l[0], 'RD start slow after 13.1s: rd_again 3.1(timeout), rd 4.1(notcached), rd2 13.1(ok), src_set 13.1(sgp1), playing 13.1', 'every stage with its time and code');
+    ok(/^RD start failed after 4\.6s/.test(l[1]), 'the failed one');
+    ok(!/Secret|ABCDEF|torrentio/.test(l.join()), 'no title, no token, no address');
+  }
   done('t_faultlog');
 })();

@@ -1009,9 +1009,10 @@
       peek: () => (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, max - n)),
       fail(why) { bad(cur, why || 'failed'); },
       warm(k) {
+        // RD start: nor an [RD+] one (o.noWarm): every press added two more torrents to the account and tripled the requests
         // never an RD / torrent row: resolving one adds a magnet at the debrid service (a download)
         const rows = (n >= max ? [] : queue.filter((x) => !tried.has(x)).slice(0, Math.max(0, Math.min(max - n, Number(k) || 1))))
-          .filter((x) => x && x.status !== 'rd' && x.status !== 'torrent' && !x.hash);
+          .filter((x) => x && x.status !== 'rd' && x.status !== 'torrent' && !x.hash && !(o.noWarm && o.noWarm(x)));
         rows.forEach((row) => { if (!warms.has(row)) warms.set(row, Promise.resolve().then(() => (o.resolve ? o.resolve(row, wctl && wctl.signal) : {})).catch(() => ({bad: 'failed'}))); });
         return rows.length;
       },
@@ -1065,7 +1066,7 @@
     opt = opt || {};
     const f = fetchFn || (typeof fetch === 'function' ? fetch : null);
     const url = String((row && row.url) || '');
-    if (!f || !row || row.tg || !/^https?:\/\//i.test(url) || row.rd || row.hash || /^(rd|torrent|external)$/.test(String(row.status || ''))) return 'timeout';
+    if (!f || !row || row.tg || !/^https?:\/\//i.test(url) || /\/resolve\//i.test(url) || row.rd || row.hash || /^(rd|torrent|external)$/.test(String(row.status || ''))) return 'timeout';
     const bytes = Math.max(4096, Math.min(131072, Number(opt.bytes) || 65536));
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     const sig = opt.signal;
@@ -1120,7 +1121,7 @@
       src_dup: '+%s עותקים', src_hidden: '%s קישורים הוסתרו לפי ההגדרות.', src_show_all: 'הצג הכול', src_need_rd: 'קישור טורנט מתנגן דרך Real-Debrid. התחברו כאן:',
       src_filters: 'סינון וסדר', src_minq: 'איכות מינימלית', src_any: 'הכול', src_hidecam: 'הסתר צילומי קולנוע (CAM)', src_al_multi: 'כמה שפות', src_al_none: 'שפה לא ידועה', src_al_file: 'שפת הסאונד - נקראה מהקובץ עצמו', src_al_name: 'שפת הסאונד - לפי שם הקובץ', src_al_guess: 'משוער: שפת המקור של הכותר', src_al_sub: 'כתוביות %s', src_lang: 'שפה מועדפת',
       src_lang_only: 'הצג רק את השפה המועדפת (כשהיא ידועה)', src_tgfirst: 'טלגרם ראשון ברשימה', src_auto: 'נגן אוטומטית את הקישור הטוב ביותר',
-      src_next_try: 'הקישור לא עבד, מנסה את הבא...', src_notmdb: 'בלי מפתח TMDb החיפוש מוגבל (אין מזהה IMDb).',
+      src_rdc_check: 'בודק את הקישור ב-Real-Debrid…', src_rdc_slow: 'Real-Debrid איטי, מנסה שוב…', src_rdc_addon: 'Real-Debrid לא ענה, מנסה דרך התוסף…', src_rdc_nr: 'הקישור הזה לא מוכן ב-Real-Debrid', src_rdc_gone: 'הקישור הזה כבר לא קיים ב-Real-Debrid', src_rdc_noans: 'Real-Debrid לא עונה כרגע', src_rdc_acct: 'Real-Debrid דחה את הבקשה (קוד %s). בדקו את החשבון.', src_rdc_wait: 'להוריד ל-Real-Debrid ולחכות', src_rdc_again: 'לנסות שוב', src_next_try: 'הקישור לא עבד, מנסה את הבא...', src_notmdb: 'בלי מפתח TMDb החיפוש מוגבל (אין מזהה IMDb).',
       src_dur: 'משך %s', src_stop: 'עצור', src_subs: 'הגדרות כתוביות', src_rd_ready: 'הקישור מוכן. מנגן...',
       src_srcs: 'מקורות:', src_all: 'הכול', src_order: 'סדר', src_order_best: 'הטוב ביותר לחיבור שלי ראשון', src_order_src: 'לפי מקור',
       src_bestlist: 'כל המקורות · הטוב ביותר לחיבור הנוכחי ראשון', src_smooth: 'ינוגן חלק', src_net: 'החיבור עכשיו: %s מגה-ביט',
@@ -1156,7 +1157,7 @@
       src_dup: '+%s copies', src_hidden: '%s links are hidden by the settings.', src_show_all: 'Show all', src_need_rd: 'A torrent link plays through Real-Debrid. Sign in here:',
       src_filters: 'Filter and order', src_minq: 'Minimum quality', src_any: 'Any', src_hidecam: 'Hide cinema recordings (CAM)', src_al_multi: 'Several languages', src_al_none: 'Language unknown', src_al_file: 'Sound language - read from the file itself', src_al_name: 'Sound language - by the file name', src_al_guess: 'A guess: the original language of the title', src_al_sub: '%s subtitles', src_lang: 'Preferred language',
       src_lang_only: 'Show only the preferred language (when it is known)', src_tgfirst: 'Telegram first in the list', src_auto: 'Play the best link automatically',
-      src_next_try: 'That link did not work, trying the next one...', src_notmdb: 'Without a TMDb key the search is limited (no IMDb id).',
+      src_rdc_check: 'Checking the link at Real-Debrid…', src_rdc_slow: 'Real-Debrid is slow, trying again…', src_rdc_addon: 'Real-Debrid did not answer, trying through the add-on…', src_rdc_nr: 'This link is not ready at Real-Debrid', src_rdc_gone: 'This link no longer exists at Real-Debrid', src_rdc_noans: 'Real-Debrid is not answering right now', src_rdc_acct: 'Real-Debrid refused the request (code %s). Check the account.', src_rdc_wait: 'Download to Real-Debrid and wait', src_rdc_again: 'Try again', src_next_try: 'That link did not work, trying the next one...', src_notmdb: 'Without a TMDb key the search is limited (no IMDb id).',
       src_dur: 'Length %s', src_stop: 'Stop', src_subs: 'Subtitle settings', src_rd_ready: 'The link is ready. Playing...',
       src_srcs: 'Sources:', src_all: 'All', src_order: 'Order', src_order_best: 'Best for my connection first', src_order_src: 'By source',
       src_bestlist: 'All sources · best for this connection first', src_smooth: 'Plays smoothly', src_net: 'Connection now: %s Mbit',
@@ -1192,7 +1193,7 @@
       src_dup: '+%s копий', src_hidden: 'Скрыто настройками: %s ссылок.', src_show_all: 'Показать все', src_need_rd: 'Торрент-ссылка играет через Real-Debrid. Войдите здесь:',
       src_filters: 'Фильтр и порядок', src_minq: 'Минимальное качество', src_any: 'Любое', src_hidecam: 'Скрыть экранные копии (CAM)', src_al_multi: 'Несколько языков', src_al_none: 'Язык неизвестен', src_al_file: 'Язык звука - прочитан из файла', src_al_name: 'Язык звука - по имени файла', src_al_guess: 'Предположение: язык оригинала', src_al_sub: 'Субтитры: %s', src_lang: 'Предпочитаемый язык',
       src_lang_only: 'Показывать только предпочитаемый язык (когда он известен)', src_tgfirst: 'Telegram первым в списке', src_auto: 'Автоматически включать лучшую ссылку',
-      src_next_try: 'Ссылка не сработала, пробуем следующую...', src_notmdb: 'Без ключа TMDb поиск ограничен (нет IMDb id).',
+      src_rdc_check: 'Проверяем ссылку в Real-Debrid…', src_rdc_slow: 'Real-Debrid отвечает медленно, пробуем ещё раз…', src_rdc_addon: 'Real-Debrid не ответил, пробуем через дополнение…', src_rdc_nr: 'Эта ссылка не готова в Real-Debrid', src_rdc_gone: 'Этой ссылки больше нет в Real-Debrid', src_rdc_noans: 'Real-Debrid сейчас не отвечает', src_rdc_acct: 'Real-Debrid отклонил запрос (код %s). Проверьте аккаунт.', src_rdc_wait: 'Загрузить в Real-Debrid и подождать', src_rdc_again: 'Попробовать снова', src_next_try: 'Ссылка не сработала, пробуем следующую...', src_notmdb: 'Без ключа TMDb поиск ограничен (нет IMDb id).',
       src_dur: 'Длительность %s', src_stop: 'Стоп', src_subs: 'Настройки субтитров', src_rd_ready: 'Ссылка готова. Запускаем...',
       src_srcs: 'Источники:', src_all: 'Все', src_order: 'Порядок', src_order_best: 'Лучшее для моего соединения первым', src_order_src: 'По источникам',
       src_bestlist: 'Все источники · лучшее для этого соединения первым', src_smooth: 'Без остановок', src_net: 'Соединение сейчас: %s Мбит',
@@ -1695,9 +1696,10 @@
   function perfMark(stage, extra) { const P = G.TNPerf; if (P && P.mark) { try { P.mark(stage, extra); } catch (e) { /* no timer */ } } }
   // V10 (debug layer only, a no-op otherwise): a link that failed before the player opened closes its record with the reason
   function perfFail(why) { const P = G.TNPerf; if (P && P.fail) { try { P.fail(why); } catch (e) { /* no timer */ } } }
-  async function probeUrl(url, signal, want) {
+  async function probeUrl(url, signal, want, opt) {
     const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), 12000);
+    const to = setTimeout(() => ctl.abort(), (opt && opt.ms) || 12000);
+    let buf = new Uint8Array(0);
     if (signal) signal.addEventListener('abort', () => ctl.abort(), {once: true});
     const t0 = Date.now();
     try {
@@ -1708,7 +1710,6 @@
       const ph = want == null || want < 0 ? '' : placeholderWhy({url, final: r.url || url, size: total, want});
       if (ph) { try { r.body && r.body.cancel && r.body.cancel(); } catch (e) { /* done */ } return ph === 'account' ? {status: 0, why: ph} : {ok: false, status: 0, why: ph}; }
       const reader = r.body && r.body.getReader ? r.body.getReader() : null;
-      let buf = new Uint8Array(0);
       if (reader) {
         while (buf.length < 131072) {
           const x = await reader.read();
@@ -1722,6 +1723,8 @@
       return {ok: true, mbit: Math.round(buf.length * 8 / sec / 1e5) / 10, sniff: sn, verdict: verdict(sn, canType), at: Date.now()};
     } catch (e) {
       if (signal && signal.aborted) throw e;
+      // RD start: the time ran out while bytes were arriving: a slow line, not a dead link
+      if (buf.length >= 4096) { const sn = sniff(buf); return {ok: true, mbit: Math.round(buf.length * 8 / Math.max(0.05, (Date.now() - t0) / 1000) / 1e5) / 10, sniff: sn, verdict: verdict(sn, canType), at: Date.now()}; }
       // no CORS on that host: the bytes cannot be read here. Is it there at all?
       try {
         await fetch(url, {mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store', headers: {Range: 'bytes=0-1023'}});
@@ -1913,6 +1916,40 @@
     r.el = b;
     return b;
   }
+  // RD start: one Real-Debrid row -> {url, mime} | {bad: 'rd_notcached' | 'rd_gone' | ... | 'rd_temp', why, pack}. rd_temp says
+  // nothing about the link (Real-Debrid or the line did not answer): the row is never marked for it.
+  // An add-on's /resolve address is only the last way, and it is followed ONCE here: given to the player as it is, every
+  // range request of the phone went through the add-on again (slow, and each one may add the torrent at Real-Debrid)
+  const rdRow = (x) => (x.hash && !x.url && x.fi == null && x.fileIdx >= 0 ? Object.assign({}, x, {fi: x.fileIdx}) : x);
+  async function rdResolve(x, signal, o) {
+    const Rv = G.TNRdv, n = o.n || '';
+    const on = (st, why) => { perfMark(st + n, why == null ? undefined : String(why)); if (st === 'rd_again' && o.say) o.say(t('src_rdc_slow')); };
+    const v = await Rv.resolve(rdRow(x), {timeout: 9000, want: o.want, signal, on, recheck: o.recheck, failed: o.failed}).catch(() => null);
+    perfMark('rd' + n, {x: v ? String(v.v || '') + (v.fallback ? '_' + String(v.why || 'temp') : '') : 'none'});
+    if (signal && signal.aborted) return {bad: 'rd_temp', why: 'aborted'};
+    if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v, why: v.why, pack: v.why === 'pack_no_match' || v.why === 'file_mismatch'};
+    if (v && v.play && !v.fallback) { x.rdOk = true; return {url: v.play, mime: (v.file && v.file.mime) || ''}; }
+    const url = x.url ? (v && v.play) || Rv.swapToken(x.url, TN.get('rd_token', '')) : '';
+    if (!url || o.failed) return {bad: 'rd_temp', why: (v && v.why) || 'none'};
+    if (o.say) o.say(t('src_rdc_addon'));
+    const f = await finalUrl(url, signal, x);
+    perfMark('rd_addon' + n, f.url ? 'ok' : f.bad);
+    return f.url ? f : {bad: f.bad, why: (v && v.why) || 'none'};
+  }
+  async function finalUrl(url, signal, x) {
+    const ctl = new AbortController(), off = () => ctl.abort(), to = setTimeout(off, 15000), t0 = Date.now();
+    if (signal) signal.addEventListener('abort', off, {once: true});
+    try {
+      const r = await fetch(url, {headers: {Range: 'bytes=0-1'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
+      const cr = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''), fin = r.url || url;
+      const pf = preflightOutcome(r.status, placeholderWhy({url, final: fin, size: cr ? +cr[1] : 0, want: Number(x.size) || 0}));
+      if (pf.bad) return {bad: pf.bad};
+      return pf.good ? {url: fin} : {bad: 'rd_temp'};
+    } catch (e) {
+      // refused at once = an add-on that lets no page read it: its address as it is, as before. Silence = not now
+      return Date.now() - t0 < 14000 && !(signal && signal.aborted) ? {url} : {bad: 'rd_temp'};
+    } finally { clearTimeout(to); ctl.abort(); if (signal) signal.removeEventListener('abort', off); }
+  }
   const titleOf = (q) => (q.title || '') + (q.type === 'tv' ? ' ' + epCode(q) : '');
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
@@ -1921,10 +1958,16 @@
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
     try { const C = G.TNCompat; if (C && C.unlock) C.unlock(); } catch (e) { /* no engine loaded */ }
     // 7.1.2: an uncached RD row is never taken by an automatic move; a click asks first (default No)
-    if (!rdAuto(r)) {
+    // RD start: an info-hash row with a Real-Debrid account is "not known", not "not ready": a press checks it (a torrent
+    // that is not ready is deleted again) and only then offers the download
+    let agreed = false;
+    const rdTok = !r.tg && (r.hash || r.status === 'cached' || r.status === 'rd') && TN.get('rd_token', '');
+    if (rdTok && !G.TNRdv && TN.load) await Promise.resolve(TN.load('rdv')).catch(() => null);
+    if (rdTok && !ctx.auto && r.hash && !r.url && G.TNRdv) { /* checked below, inside the player */ } else if (!rdAuto(r)) {
       if (ctx.auto) return pick(q);
       const go = TN.confirm ? await TN.confirm({title: t('src_rd_nr_t'), text: t('src_rd_nr'), ok: t('src_rd_nr_ok'), danger: true}) : false;
       if (!go) return;
+      agreed = !!rdTok;
     }
     // 6.7.0: an APP row (official app / site of a service) never reaches the player.
     // 6.7.5: inside the apps it opens the app's own in-app official player (watch.openApp, as before); in a plain
@@ -1961,11 +2004,20 @@
     // comes before the untested next rows of this source - else the 5-link chain never leaves the first group
     const known = (x) => x.verified || x.rdOk || (x.probe && x.probe.ok === true) || (x.status === 'cached' && !rdPending(x));
     const cross = rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
-    const after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
+    let after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
+    // RD start: after a Real-Debrid link the next ones keep its picture quality as far as possible (the list's own order
+    // within the same distance)
+    if (rdTok && Number(r.quality) > 0) {
+      const lv = (x) => { const k = Number(x.quality) || 0; return k ? [480, 720, 1080, 2160].filter((z) => z <= k).length : -1; };
+      const far = (x) => (lv(x) < 0 ? 2 : Math.abs(lv(x) - lv(r)));
+      after = after.map((x, i) => [far(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((a) => a[2]);
+    }
     // 6.7.2: a link that failed is remembered (and counted against its source) before the next one is tried
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      if (why === 'rd_temp') return;                 // RD start: Real-Debrid did not answer: not the link's fault
+      if (x.rdOk && x.hash && !x.url && why === 'failed') why = 'rd_failed';      // it came through Real-Debrid, not from this device's engine
       // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
       // http code for the local stream): that is a P2P failure, never the link's or RD's
       if (G.TNTorrent && G.TNTorrent.isTorrent(x) && !/^(p2p|rd)_/.test(String(why || ''))) why = 'p2p_failed';
@@ -1991,24 +2043,23 @@
         bitrate: Number(x.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(x.size) * 8 / (Number(q.runtime) * 60)) : 0,
         probe: probeOut(x.probe, canType), pre: null, perf};
     };
-    const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow,
+    let rdN = 1;
+    const chain = linkChain({first: r, used: ctx.tries || 0, max: CHAIN_MAX, onBad: failRow, noWarm: (x) => !!(G.TNRdv && G.TNRdv.rdFlagged(x) && G.TNRdv.hashOf(x)),
       // 7.0.2 fix: a pending RD row stays in the chain - its resolve below IS the RD check (a pending verdict is
       // permanent for anything not in the account, since background checks never add)
       // 7.2: a torrent row joins only when this device's engine verified it (torrent.js routeOf)
       rows: after.filter((x) => ((x.url || x.tg) && x.status !== 'external' && x.status !== 'torrent') || (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p')),
-      resolve: async (x) => {
+      resolve: async (x, sig) => {
         const Rv = G.TNRdv;
         // 7.2: a P2P-verified torrent row opens on this device's engine (never through RD: that would start an RD download)
         if (G.TNP2P && G.TNP2P.routeOf(x) === 'p2p') {
           const op = await G.TNP2P.open(x).catch(() => ({why: 'engine_error'}));
           return op && op.url ? Object.assign(srcOf(x), {url: op.url, p2p: true, close: typeof op.close === 'function' ? op.close : null}) : {bad: 'p2p_' + ((op && op.why) || 'engine_error')};
         }
-        if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x)) {               // 7.0.2: verified RD url, never the stale add-on /resolve
-          const v = await Rv.resolve(x, {timeout: 8000, want: q}).catch(() => null);   // 9.4.2: bounded, like a Telegram part; V10 P1: want = which episode
-          if (v && Rv.TTL && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) return {bad: 'rd_' + v.v};
-          if (v && v.play && !v.fallback) return Object.assign(srcOf(x), {url: v.play});
-          // fallback: the add-on url with the CURRENT token (the search-time one may have rotated)
-          if (v && v.play && v.play !== x.url) x = Object.assign({}, x, {url: v.play});
+        if (Rv && Rv.rdFlagged(x) && Rv.hashOf(x) && TN.get('rd_token', '')) {   // 7.0.2: verified RD url, never the stale add-on /resolve
+          const v = await rdResolve(x, sig, {want: q, n: ++rdN});
+          if (v.pack) { x.probe = {ok: false, status: 0, why: 'pack'}; return {bad: 'rd_temp'}; }
+          return v.bad ? {bad: v.bad} : Object.assign(srcOf(x), {url: v.url, mime: v.mime || '', probe: null, pre: startPre(x, v.url)});
         }
         if (x.url && viaAddon(x) && !mem.good(rowKey(x))) {
           const pf = await preflight(x);
@@ -2042,6 +2093,12 @@
         left: () => chain.left(),
         warm: (k) => chain.warm(k),
         online: () => netReach(),
+        // RD start: the link that plays now, from a new address of the same file (player.js tryFresh)
+        canFresh: () => { const c = chain.current() || r; return !!(G.TNRdv && !c.tg && c.rdOk && TN.get('rd_token', '')); },
+        fresh: async (bad) => {
+          const c = chain.current() || r, v = await rdResolve(c, null, {want: q, failed: bad, n: '_f'});
+          return v.bad || v.url === bad ? null : {url: v.url, pre: startPre(c, v.url)};
+        },
         judge: (m) => { const c = chain.current() || r; return playedWhy({duration: m && m.duration, runtime: q.runtime, want: c.size, addon: viaAddon(c)}); },
         played: (m) => {
           const c = chain.current() || r, d = Number(m && m.duration) || 0;
@@ -2076,22 +2133,40 @@
         next: q.type === 'tv' ? () => nextEpisode(q) : null, history: film ? history : null});
     }
     let url = r.url || '', mime = '';
-    // 7.0.2 (design_rd B6): an RD row is played from its verified RD url (the click IS the check); a removed / gone /
-    // not-cached verdict moves on with its reason; temp / unknown keep the add-on url with the current token
+    // 7.0.2 (design_rd B6): an RD row is played from its verified RD url (the click IS the check).
+    // RD start: the player opens at the press and the address is found inside it (player.js o.wait): the viewer sees
+    // what happens, can leave or choose another link, and a link that is not ready is followed by the next ready one
     const Rv = G.TNRdv;
-    if (url && Rv && Rv.rdFlagged(r) && Rv.hashOf(r) && TN.get('rd_token', '')) {
-      // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
-      const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
-      perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
-      if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v]) {
-        // V10 P1: "another episode" is about this request, not the link: shown on the row, not remembered as a bad link
-        if (v.why === 'pack_no_match' || v.why === 'file_mismatch') r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, 'rd_' + v.v);
-        perfFail(v.why === 'pack_no_match' || v.why === 'file_mismatch' ? v.why : 'rd_' + v.v);
-        if (alt && (ctx.tries || 0) < 5) return alt('rd_' + v.v);
-        note(t('src_err') + ': ' + v.v);
-        return;
+    const waitRd = !r.tg && Rv && TN.get('rd_token', '') && (url ? Rv.rdFlagged(r) && Rv.hashOf(r) : r.hash) ? (io) => rdInside(io) : null;
+    async function rdInside(io) {
+      io.say(t('src_rdc_check'));
+      TN.provider('compat').then((c) => { if (c && c.warm && !(TN.isTv && TN.isTv())) c.warm(); }).catch(() => null);   // the engine an MKV needs loads meanwhile
+      if (agreed) return rdWait(io);                 // the viewer asked for the download of a link known not to be ready
+      const v = await rdResolve(r, io.signal, {want: q, recheck: !ctx.auto, say: io.say, n: ''});
+      if (io.signal.aborted) return null;            // the viewer left: the add-on's address is not asked either
+      if (v.bad) {
+        const temp = v.bad === 'rd_temp', account = /^account/.test(v.why || '');
+        if (v.pack) r.probe = {ok: false, status: 0, why: 'pack'}; else failRow(r, v.bad);
+        return {bad: v.bad, text: v.pack ? t('src_why_pack') : account ? t('src_rdc_acct', String(v.why).replace(/\D+/g, '')) : t(temp ? 'src_rdc_noans' : v.bad === 'rd_notcached' ? 'src_rdc_nr' : 'src_rdc_gone'),
+          more: temp ? {label: t('src_rdc_again'), wait: rdInside} : v.bad === 'rd_notcached' ? {label: t('src_rdc_wait'), wait: rdWait} : null};
       }
-      if (v && v.play) { url = v.play; r.rdOk = !v.fallback; } else if (!v && Rv.swapToken) url = Rv.swapToken(url, TN.get('rd_token', ''));
+      perfMark('link_ready');
+      return {url: v.url, mime: v.mime || '', pre: startPre(r, v.url, (why) => fail(why))};
+    }
+    // the viewer waits for Real-Debrid to fetch the file (up to 10 minutes; the player's Back ends it)
+    async function rdWait(io) {
+      io.say(t('src_rdc_check'));
+      const rd = await TN.provider('rd').catch(() => null), h = Rv.hashOf(r);
+      if (!rd || !h) return {bad: '', text: t('src_rdc_gone'), stop: true};
+      try {
+        const f = await rd.resolve(r.hash ? r : {hash: h.ih, fileIdx: h.fi == null ? -1 : h.fi}, {say: (x) => (io.signal.aborted ? false : io.say(x)), signal: io.signal, maxWait: 600000, want: q});
+        perfMark('rd_wait', 'ok'); perfMark('link_ready');
+        return {url: f.url, mime: f.mime, pre: startPre(r, f.url, (why) => fail(why))};
+      } catch (e) {
+        perfMark('rd_wait', String((e && e.code) || 'error'));
+        const own = e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired');
+        return {bad: '', text: own ? e.message : t('src_err') + ': ' + safeMsg(e), stop: true, more: {label: t('src_rdc_again'), wait: rdWait}};
+      }
     }
     // 7.2 (4יב) livecheck fix: the row the viewer pressed, with no Real-Debrid account and torrents enabled on this
     // device, opens on the device's engine (the notice is asked first if needed); before this it always asked for RD
@@ -2109,41 +2184,21 @@
       url = op.url; p2pClose = typeof op.close === 'function' ? op.close : null;
       perfMark('p2p');
     }
-    if (r.hash && !url) {                         // a torrent: through Real-Debrid
-      const rd = await TN.provider('rd').catch(() => null);
-      if (!rd || !rd.hasToken()) return needRd();
-      TN.modal(`<div class="src_box"><p class="msg" id="src_rdm" role="status">…</p><div class="links" id="src_rda"></div></div>`);
-      const say = (s) => { const el = document.getElementById('src_rdm'); if (el) el.textContent = s; return !!el; };
-      const acts = document.getElementById('src_rda');
-      acts.append(TN.button('btn ghost', t('src_back'), () => pick(q)));
-      try {
-        const f = await rd.resolve(r, {say, maxWait: 600000, want: q});   // V10 P1: want = which episode
-        if (!document.getElementById('src_rdm')) return;
-        url = f.url; mime = f.mime;
-        say(t('src_rd_ready'));
-      } catch (e) {
-        if (e && e.code === 'closed') return;
-        perfFail('rd_' + String((e && e.code) || 'error'));
-        if (alt && (ctx.tries || 0) < 5 && e && e.code !== 'needs_helper' && e.code !== 'no_token' && document.getElementById('src_rdm')) { say(t('src_next_try')); return alt(); }
-        say(e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired') ? e.message : t('src_err') + ': ' + safeMsg(e));
-        return;
-      }
-      perfMark('rd');
-    }
+    if (r.hash && !url && !waitRd) return needRd();     // a torrent: only through Real-Debrid (rdInside above)
     // 6.7.5 (A3): nothing is waited for before the player opens. What used to be asked first (does the link answer,
     // is it an add-on's stand-in video, what is inside the file) now runs BESIDE the start and reaches the player as
     // `pre`; a bad answer makes the player move to the next link by itself (links.next), a "no codec" one hands the
     // file to the compatibility engine at once.
-    const pre = startPre(r, url, (why) => fail(why));
-    if (!pre) perfMark('pre', {x: 'skipped'});
+    const pre = waitRd ? null : startPre(r, url, (why) => fail(why));
+    if (waitRd) url = ''; else if (!pre) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
     if (!pl) return r.open && r.open();
     const p = r.probe || {};
-    perfMark('link_ready');
+    if (!waitRd) perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
-      resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
+      wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
-      probe: url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
+      probe: !waitRd && url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
       netBw: Number(TN.get('net_bw', 0)) || liveNet || 0,
       bitrate: Number(r.size) > 0 && Number(q.runtime) > 0 ? Math.round(Number(r.size) * 8 / (Number(q.runtime) * 60)) : 0,

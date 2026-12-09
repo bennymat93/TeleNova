@@ -111,7 +111,7 @@
       try {
         x = x || {};
         const k = KINDS.indexOf(x.k) >= 0 ? x.k : 'report';
-        const m = redact(x.m);
+        const m = redact(x.m, maxOf(k));
         if (!m) return null;
         const t = Number(x.t) || now();
         let r = x.r;
@@ -172,8 +172,11 @@
     let n = 0, top = ring.marks().pw;
     const pw = top;
     for (const r of Array.isArray(recs) ? recs : []) {
-      if (!r || r.out !== 'error' || !(Number(r.at) > pw)) continue;
+      if (!r || !(Number(r.at) > pw)) continue;
+      const rl = rdLine(r);
+      if (r.out !== 'error' && !rl) continue;
       if (Number(r.at) > top) top = Number(r.at);
+      if (rl) { if (ring.add({k: 'player', m: rl, f: 'player.js', r: 'player', t: r.at})) n++; continue; }
       const st = Array.isArray(r.st) ? r.st.filter((s) => s && s.s) : [];
       const last = st.filter((s) => s.s !== 'error').pop(), err = st.find((s) => s.s === 'error');
       let why = '';
@@ -184,6 +187,18 @@
     ring.setMark('pw', top);
     return n;
   }
+  // RD start: a Real-Debrid start (a record with an 'rd...' stage) that failed, was left after 8 s, or took over 8 s ->
+  // one line with the time of every stage and its reason code. Stage names, codes and a host label only
+  function rdLine(r) {
+    const st = Array.isArray(r && r.st) ? r.st.filter((s) => s && s.s) : [];
+    if (!r || !r.out || r.out === 'switched' || !st.some((s) => /^rd/.test(s.s))) return '';
+    const p = st.find((s) => s.s === 'playing') || st.find((s) => s.s === 'first_frame'), ms = r.out === 'playing' && p ? p.t : Number(r.ms) || 0;
+    if (r.out !== 'error' && ms <= 8000) return '';
+    const sec = (n) => (Math.round(n / 100) / 10).toFixed(1);
+    return 'RD start ' + (r.out === 'error' ? 'failed' : r.out === 'playing' ? 'slow' : 'left by the viewer') + ' after ' + sec(ms) + 's: ' +
+      st.filter((s) => s.s !== 'click').sort((a, b) => a.t - b.t).map((s) => word(s.s, 14) + ' ' + sec(s.t) + (s.x && s.x.x != null ? '(' + word(s.x.x, 20) + ')' : '')).join(', ');
+  }
+  const maxOf = (k) => (k === 'player' ? 900 : MSG_MAX);
   // the result of TNSafe.repairStorage() -> a short line with counts only (key names may hold ids), '' when nothing was done
   function repairLine(res) {
     if (!res || typeof res !== 'object') return '';
@@ -239,12 +254,12 @@
     const lines = ['TeleNova fault log (kept on this device only)', 'app ' + word(meta.version, 16) + ' | ' + iso(meta.now || Date.now()) + ' | entries ' + (list || []).length];
     for (const e of (list || []).slice().sort((a, b) => (b.u || b.t) - (a.u || a.t))) {
       lines.push([iso(e.u || e.t), word(e.k, 12), 'x' + (Number(e.n) || 1), 'v' + (word(e.v, 16) || '?'), e.r ? '#/' + word(e.r, 20) : '-',
-        (word(e.f, 40) || '-') + (Number(e.l) ? ':' + Number(e.l) : ''), redact(e.m)].join(' | '));
+        (word(e.f, 40) || '-') + (Number(e.l) ? ':' + Number(e.l) : ''), redact(e.m, maxOf(e.k))].join(' | '));
     }
     return lines.join('\n');
   }
 
-  const core = {FL_KEY, MAX, MAX_BYTES, KINDS, redact, cutUrl, utf8len, makeRing, importSafe, importPerf, onSafe, repairLine, watchRepairs, attach, text};
+  const core = {FL_KEY, MAX, MAX_BYTES, KINDS, redact, cutUrl, utf8len, makeRing, importSafe, importPerf, rdLine, onSafe, repairLine, watchRepairs, attach, text};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   // ------------------------------------------------------------ the page instance

@@ -192,7 +192,7 @@ function fakeRd(o) {
   const many = [];
   for (let i = 0; i < 60; i++) many.push(f.eng.check({url: tio((1000 + i).toString(16).padStart(40, '0'), 0)}));
   await Promise.all(many);
-  ok(f.log.length <= 120, 'at most 120 RD calls in a minute (' + f.log.length + ')');
+  { const c = f.log.filter((l) => !/^DELETE/.test(l)).length; ok(c <= 120, 'at most 120 RD calls in a minute, cleanup apart (' + c + ')'); }   // RD start: a delete is never refused
   // 9.4.2: a click carries the signal on every call after the add (abandon = stop); the delete never does
   {
     f = fakeRd({plan: {[H2]: {final: 'downloading'}}});
@@ -201,7 +201,7 @@ function fakeRd(o) {
     eq(r.v, 'notcached', '9.4.2 uncached click: notcached');
     ok(f.log.filter((l) => /info|selectFiles/.test(l)).every((l) => / \+sig$/.test(l)), '9.4.2 info / selectFiles carry the click signal');
     ok(f.log.some((l) => l === 'DELETE /torrents/delete/T1'), '9.4.2 cleanup delete without a signal');
-    ok(f.clock() - c0 <= 2500, '9.4.2 uncached verdict within ~2 s of RD time (' + (f.clock() - c0) + ' ms)');
+    ok(f.clock() - c0 <= 4500, 'RD start: uncached verdict within ~4 s of RD time (' + (f.clock() - c0) + ' ms)');
     f = fakeRd();
     const c1 = f.clock();
     r = await f.eng.resolve({url: tio(H1, 0)});
@@ -241,6 +241,45 @@ function fakeRd(o) {
     eq(fr.length, 1, '9.4.2 keepFresh renewed one link');
     ok(f.log.slice(n0).every((l) => /unrestrict/.test(l)), '9.4.2 keepFresh only unrestricts');
     ok(await f.eng.warm(), '9.4.2 warm loads the account list');
+  }
+  // ---------------------------------------------------------------- RD start (slow / cancelled starts)
+  {
+    // a ready torrent that Real-Debrid calls "downloading" for 2.5 s first is played, not called "not cached"
+    const mk = (over) => {
+      let c = 0, at = 0; const log = [], T = {};
+      const eng = V.create({now: () => c, sleep: async (ms) => { c += ms; }, load: (k, d) => d, save: () => {}, token: () => TOK2, api: async (p, o) => {
+        log.push((o.method || 'GET') + ' ' + p); c += 100;
+        const x = over && over(p, o, log, c); if (x) { if (x.err) throw x.err; return x; }
+        if (p.indexOf('/torrents?') === 0) return [];
+        if (p === '/torrents/addMagnet') { T.X = 1; return {id: 'X'}; }
+        if (/selectFiles/.test(p)) { at = c; return {}; }
+        if (/delete/.test(p)) { delete T.X; return {}; }
+        if (/unrestrict/.test(p)) return {download: 'https://h' + log.filter((l) => /unrestrict/.test(l)).length + '.download.real-debrid.com/d/a.mkv'};
+        const files = [{id: 1, path: '/a.mkv', bytes: 2e9, selected: at ? 1 : 0}];
+        return !at ? {status: 'waiting_files_selection', files} : c - at < 2500 ? {status: 'downloading', files} : {status: 'downloaded', files, links: ['https://real-debrid.com/d/x']};
+      }});
+      return {eng, log, T, tick: (ms) => { c += ms; }};
+    };
+    let m = mk();
+    r = await m.eng.resolve({url: tio(H1, 0)});
+    ok(r.play && !r.fallback, 'ready after 2.5 s: plays (' + r.v + ')');
+    ok(m.log.length < 16, 'and is not asked too often (' + m.log.length + ' requests)');
+    // the address did not answer: a new one from the same link, nothing added again
+    const r2 = await m.eng.resolve({url: tio(H1, 0)}, {failed: r.play});
+    ok(r2.play && r2.play !== r.play && m.log.filter((l) => /addMagnet/.test(l)).length === 1, 'a fresh address without a new add');
+    // one 503 / 429 / lost answer anywhere is asked again once
+    for (const err of [{status: 503}, {status: 429, rdCode: 34}, {code: 'timeout'}]) for (const at of ['addMagnet', 'info', 'selectFiles', 'unrestrict']) {
+      let once = 0;
+      m = mk((p) => (p.indexOf(at) > 0 && !once++ ? {err} : null));
+      r = await m.eng.resolve({url: tio(H1, 0)});
+      ok(r.play && !r.fallback, 'one ' + (err.status || err.code) + ' at ' + at + ': still plays');
+    }
+    // a pause that a background check earned does not refuse the press
+    m = mk((p, o) => (!o.press && p.indexOf('/torrents?') === 0 ? {err: {status: 429, rdCode: 34}} : null));
+    r = await m.eng.check({url: tio(H1, 0)}, {noAdd: true});
+    eq(r.v, 'rate', 'background: rate');
+    r = await m.eng.resolve({url: tio(H1, 0)});
+    ok(r.play && !r.fallback, 'the press right after it plays');
   }
   console.log('t_rdv OK (' + n + ' checks)');
 })().catch((e) => { console.error('FAIL t_rdv:', e && e.stack || e); process.exit(1); });

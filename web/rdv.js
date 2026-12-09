@@ -20,7 +20,9 @@
   // selectFiles here (that starts a download of an uncached file). ~1 request / PRE_GAP ms, PRE_CAP per minute.
   const PRE_TOP = 3, PRE_GAP = 1000, PRE_CAP = 30;
   // 9.4.2 (RD as fast as Telegram): info polling on a click, the whole click budget, and the link refresh age
-  const POLL = 150, POLL_CAP = 1500, RESOLVE_MS = 8000, SETTLE_MS = 1500, FRESH_AGE = 15 * MIN;
+  // RD start: POLL_CAP 1500 called a ready torrent "not cached" when Real-Debrid took 2-3 s to say "downloaded"; the two
+  // waits (reading the magnet, "downloaded" after the choice) now share READY_MS, with growing steps (fewer requests)
+  const POLL = [150, 200, 300, 400, 500], READY_MS = 3500, CALL_MS = 3000, LIST_MS = 1200, RESOLVE_MS = 9000, SETTLE_MS = 1500, FRESH_AGE = 15 * MIN;
 
   // ---------------------------------------------------------------- identity (B1)
   // the token segment of an RD-flagged add-on url, masked: the key survives a token refresh
@@ -134,7 +136,7 @@
     const load = deps.load || ((k, d) => d), save = deps.save || (() => {});
     const inflight = {};
     let verdicts = null, added = null, saveT = 0;
-    let busyUntil = 0, rateUntil = 0, rateStep = 0, accountOff = false;
+    let busyUntil = 0, rateUntil = 0, rateStep = 0, accountUntil = 0, pressing = 0;
     let index = null, indexAt = 0, indexP = null;
     const bucket = {left: 120, at: 0};
     const stats = {calls: 0, deleted: 0, added: 0, pre: 0};
@@ -157,6 +159,7 @@
     // pace a pre-check request: ~1/s, PRE_CAP a minute. Throws {verdict:'rate'} over the cap, 'temp' on abort
     async function pace(signal) {
       if (signal && signal.aborted) throw {verdict: 'temp', why: 'aborted'};
+      if (pressing) throw {verdict: 'temp', why: 'press'};                    // RD start: the account belongs to the press
       const t = now();
       if (t - preMin.at >= MIN) preMin = {at: t, n: 0};
       if (preMin.n >= PRE_CAP) throw {verdict: 'rate'};
@@ -192,28 +195,45 @@
       flush();
     }
     async function call(path, opts) {
-      if (accountOff) throw {verdict: 'account'};
-      if (now() < rateUntil) throw {verdict: 'rate'};
+      opts = opts || {};
+      // RD start: cleanup is never refused here and its failure changes no state (a refused delete left an uncached
+      // torrent downloading in the account)
+      if (opts.method === 'DELETE') {
+        stats.calls++;
+        try { return await deps.api(path, opts); } catch (e) { const v = codeVerdict(e && e.rdCode, e && e.status); throw {verdict: v === 'temp' && e && e.status === 404 ? 'gone' : v}; }
+      }
+      if (now() < accountUntil) throw {verdict: 'account'};
+      // RD start: the pause after a 429 / 5xx and the request share are for background checks; a press always asks
       const t = now();
       if (t - bucket.at >= MIN) { bucket.at = t; bucket.left = 120; }
-      if (bucket.left <= 0) throw {verdict: 'rate'};
+      if (!opts.press) {
+        if (now() < rateUntil) throw {verdict: 'rate'};
+        if (bucket.left <= 0) throw {verdict: 'rate'};
+      }
       bucket.left--; stats.calls++;
-      try { return await deps.api(path, opts || {}); } catch (e) {
+      try { return await deps.api(path, opts.press ? Object.assign({timeout: CALL_MS}, opts) : opts); } catch (e) {
         const v = codeVerdict(e && e.rdCode, e && e.status);
+        // RD start: a press asks once more, quietly, after a lost answer, a 5xx or a 429
+        if (opts.press && !opts.again && (v === 'rate' || v === 'temp') && !(opts.signal && opts.signal.aborted)) {
+          if (opts.on) opts.on('rd_again', v === 'rate' ? 'rate' : (e && e.status) || (e && e.code) || 'net');
+          await sleep(v === 'rate' ? Math.min(2500, Math.max(1200, (Number(e && e.retryAfter) || 0) * 1000)) : 250);
+          if (!(opts.signal && opts.signal.aborted)) return call(path, Object.assign({}, opts, {again: true}));
+        }
         if (v === 'token' && !(opts && opts.retried) && deps.refresh) {
           await deps.refresh();
           return call(path, Object.assign({}, opts, {retried: true}));
         }
-        if (v === 'token' || v === 'account') { accountOff = true; if (deps.log) deps.log('rdv: account problem, checks stop for this session'); throw {verdict: 'account'}; }
+        if (v === 'token' || v === 'account') { accountUntil = now() + 5 * MIN; if (deps.log) deps.log('rdv: account problem, checks stop for 5 minutes'); throw {verdict: 'account', why: 'account_' + ((e && e.rdCode) || (e && e.status) || 0)}; }
         if (v === 'busy') { busyUntil = now() + 5 * MIN; throw {verdict: 'temp'}; }
         if (v === 'rate' || (v === 'temp' && e && e.status >= 500)) { rateUntil = now() + (rateStep++ ? 120000 : 60000); throw {verdict: 'rate'}; }
         throw {verdict: v === 'ignore' ? 'temp' : v};
       }
     }
-    async function accountIndex(signal) {                                    // one /torrents call per minute
+    async function accountIndex(press) {                                    // one /torrents call per minute
       if (index && now() - indexAt < MIN) return index;
       if (indexP) return indexP;
-      indexP = call('/torrents?limit=500', {signal}).then((list) => {
+      // RD start: no caller's signal - a background check that was cancelled took the list away from the press
+      indexP = call('/torrents?limit=500', {press: !!press}).then((list) => {
         index = {};
         // several entries for one hash: a 'downloaded' one wins over a stale / failed one
         (list || []).forEach((t) => {
@@ -232,6 +252,11 @@
       if (dropping[id]) return dropping[id];
       dropping[id] = (async () => {
         try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
+          if (e && e.verdict === 'gone') { delete A()[id]; delete preLive[id]; flush(); return; }   // it is not there any more
+          if (A()[id] && !A()[id].retry) {                                   // once more in 20 s; then the sweep
+            const tm = setTimeout(() => drop(id), 20000);
+            if (tm && tm.unref) tm.unref();
+          }
           if (A()[id]) { A()[id].retry = 1; flush(); }                       // kept: sweep retries it (no 24 h wait)
           return;
         }
@@ -239,27 +264,37 @@
       })().finally(() => { delete dropping[id]; });
       return dropping[id];
     }
-    async function unrestrict(link, signal) {
-      const j = await call('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(link), signal});
+    async function unrestrict(link, signal, x) {
+      const j = await call('/unrestrict/link', Object.assign({method: 'POST', body: 'link=' + encodeURIComponent(link), signal}, x));
       return j && j.download ? {url: j.download, name: j.filename, size: j.filesize, mime: j.mimeType} : null;
     }
     // the P1 chain for one hash. Returns {v, url?, why}
     async function chain(h, o) {
-      const signal = o.signal;
-      const idx = await accountIndex(signal);
+      const signal = o.signal, X = o.press ? {press: true, on: o.on} : {}, on = o.on || (() => {});
+      const ask = (p, x) => call(p, Object.assign({signal}, X, x));
+      // RD start: a press waits LIST_MS for the account list (it can be long or late), then goes on without it
+      let idx = null;
+      if (o.press) {
+        let tm = 0;
+        idx = await Promise.race([accountIndex(true).catch((e) => { if (e && e.verdict === 'account') throw e; return null; }), new Promise((r) => { tm = setTimeout(() => r(null), LIST_MS); })]);
+        clearTimeout(tm);
+        idx = idx || {};
+        on('rd_list');
+        if (signal && signal.aborted) return {v: 'temp', why: 'aborted'};
+      } else idx = await accountIndex();
       let have = idx[h.ih];
       // 7.0.2 fix: the owner's account state is not a verdict on the link. A torrent WE added that is not ready
       // (a cleanup that failed) is deleted now and the check goes on; the owner's own not-ready / failed entry,
       // or a pack whose wanted file is not selected, says nothing: the add path below (a click) or 'unknown'
       if (have && have.status !== 'downloaded' && A()[have.id]) { await drop(have.id); have = null; }
       if (have && have.status === 'downloaded') {
-        const info = await call('/torrents/info/' + have.id, {signal});
+        const info = await ask('/torrents/info/' + have.id);
         const pk = pickLink(info, h, o);
         if (pk.error) return {v: 'gone', why: pk.error, nostore: 1};
         const link = pk.link;
         if (link) {
           if (A()[have.id]) A()[have.id].t = now();
-          const u = o.wantUrl ? await unrestrict(link, signal) : null;
+          const u = o.wantUrl ? await unrestrict(link, signal, X) : null;
           return {v: 'ok', url: u && u.url, file: u, id: have.id, link};
         }
       }
@@ -267,29 +302,36 @@
       // 7.0.2 integrator: a background check never adds a magnet (selectFiles on an uncached torrent STARTS an RD
       // download). Only a click (resolve) may add; verify() answers from the account list alone, else 'unknown'
       if (o.noAdd) return {v: 'unknown', why: 'noadd'};
-      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      // RD start: the add carries no abort signal: what Real-Debrid accepted is always answered, so it is always cleaned up
+      const add = await call('/torrents/addMagnet', Object.assign({method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih)}, X));
       const id = add && add.id;
       if (!id) return {v: 'temp'};
       A()[id] = {ih: h.ih, t: now()}; stats.added++; flush();
+      on('rd_add');
       let keep = false;
       try {
         const t0 = now();
         // 9.4.2 (fast click): the calls after the add carry the signal (an abandoned click stops at once; drop() in
         // finally never does), and info is polled every POLL ms within POLL_CAP instead of fixed 300 / 400 ms sleeps
-        let info = await call('/torrents/info/' + id, {signal});
-        while (info.status === 'magnet_conversion' && now() - t0 < POLL_CAP) { await sleep(POLL); info = await call('/torrents/info/' + id, {signal}); }
+        if (signal && signal.aborted) return {v: 'temp', why: 'aborted'};
+        let step = 0;
+        const nap = () => sleep(POLL[Math.min(step++, POLL.length - 1)]);
+        let info = await ask('/torrents/info/' + id);
+        while (info.status === 'magnet_conversion' && now() - t0 < READY_MS) { await nap(); info = await ask('/torrents/info/' + id); }
         if (info.status === 'waiting_files_selection') {
           const ids = videoIds(info.files);
           if (!ids.length) return {v: 'gone', why: 'novideo'};
-          await call('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + ids.join(','), signal});
-          info = await call('/torrents/info/' + id, {signal});
+          await ask('/torrents/selectFiles/' + id, {method: 'POST', body: 'files=' + ids.join(',')});
+          on('rd_select');
+          info = await ask('/torrents/info/' + id);
         }
         let queued = false;
-        const t1 = now();
-        // a cached file turns 'downloaded' within a moment of selectFiles; still queued / downloading after POLL_CAP = not cached
-        while ((info.status === 'queued' || info.status === 'downloading' || info.status === 'magnet_conversion') && now() - t1 < POLL_CAP) {
-          queued = info.status === 'queued';
-          await sleep(POLL); info = await call('/torrents/info/' + id, {signal});
+        step = 0;
+        const t1 = Math.max(t0, now() - READY_MS + 2600);                    // at least 2.6 s after the choice (1.5 s before)
+        // a cached file turns 'downloaded' within a moment of selectFiles; still queued / downloading after READY_MS = not cached
+        while ((info.status === 'queued' || info.status === 'downloading' || info.status === 'magnet_conversion') && now() - t1 < READY_MS) {
+          queued = info.status !== 'downloading';
+          await nap(); info = await ask('/torrents/info/' + id);
         }
         const v = statusVerdict(info.status);
         if (v !== 'ok') return {v, why: v === 'notcached' ? info.status : info.status, q: queued};
@@ -298,7 +340,8 @@
         const link = pk.link;
         if (!link) return {v: 'gone', why: 'nofile'};
         keep = true;
-        const u = o.wantUrl ? await unrestrict(link, signal) : null;
+        on('rd_ready');
+        const u = o.wantUrl ? await unrestrict(link, signal, X) : null;
         return {v: 'ok', url: u && u.url, file: u, id, link};
       } finally { if (!keep) await drop(id); }
     }
@@ -306,7 +349,7 @@
     async function chainPre(h, o) {
       const signal = o.signal;
       await pace(signal);
-      const idx = await accountIndex(signal);
+      const idx = await accountIndex();
       const have = idx[h.ih];
       if (have && have.status === 'downloaded' && !A()[have.id]) {           // the owner's own copy: read-only
         await pace(signal);
@@ -317,7 +360,7 @@
       }
       if (now() < busyUntil) return {v: 'temp', why: 'busy'};
       await pace(signal);
-      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih)});   // no signal, as above
       const id = add && add.id;
       if (!id) return {v: 'temp'};
       A()[id] = {ih: h.ih, t: now(), pre: 1}; preLive[id] = 1; stats.added++; stats.pre++; flush();
@@ -369,8 +412,11 @@
       const e0 = get(key);
       if (lc && (lc.hintCheck(o.want, nameOf(row)) || lc.hintCheck(o.want, (h.fi != null && e0 && e0.v === 'ok' && e0.fn) || ''))) return Promise.resolve({v: 'gone', why: 'file_mismatch', key});
       const e = lc && h.fi == null && e0 && e0.v === 'ok' && e0.w !== wtag ? null : e0;
-      if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
-      if (e && e.v === 'ok' && e.url && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
+      // RD start: the viewer pressed it again: an old "not ready" is asked anew (it may be ready by now)
+      const old = !!(o.press && o.recheck && e && e.v === 'notcached' && now() - e.t > 2 * MIN);
+      if (e && !old && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
+      // o.failed = the address of this row that just did not answer: a new one is made from the same link
+      if (e && e.v === 'ok' && e.url && e.url !== o.failed && now() - e.ut < TTL.url) return Promise.resolve(Object.assign({key, cached: true}, e));
       const run = inflight[key];
       // livecheck fix: a pre-check must not take the background verify's no-add answer ('unknown') as its own;
       // it waits for that run, then pre-checks if the account list said nothing
@@ -383,7 +429,7 @@
         try {
           let u = null, stale = false;
           if (e && e.v === 'ok' && e.link && o.wantUrl) {                    // ok verdict, old url: one unrestrict
-            try { u = await unrestrict(e.link, o.signal); } catch (err) {
+            try { u = await unrestrict(e.link, o.signal, o.press ? {press: true, on: o.on} : null); } catch (err) {
               // 7.0.2 fix: the stored link died (the owner deleted that torrent): ask the account again, not 'gone'
               if (!(err && err.verdict === 'gone')) throw err;
               stale = true; index = null;
@@ -391,7 +437,7 @@
           }
           if (e && e.v === 'ok' && e.link && o.wantUrl && !stale) r = {v: 'ok', url: u && u.url, file: u, id: e.id, link: e.link};
           else r = o.pre ? await chainPre(h, o) : await chain(h, o);
-        } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && err.verdict) || 'error'}; }
+        } catch (err) { r = {v: (err && err.verdict) || 'temp', why: (err && (err.why || err.verdict)) || 'error'}; }
         r.key = key;
         if (r.nostore) return r;                                             // V10 P1: about this request, not about the link
         const pf = o.pre ? {pre: 1} : {};
@@ -435,7 +481,10 @@
       const outer = o.signal;
       const kill = () => { if (ac && !ac.signal.aborted) ac.abort(); };
       if (outer) { if (outer.aborted) kill(); else if (outer.addEventListener) outer.addEventListener('abort', kill, {once: true}); }
-      const p = check(row, Object.assign({}, o, {wantUrl: true, signal: ac ? ac.signal : outer}));
+      pressing++;
+      const p = check(row, Object.assign({}, o, {wantUrl: true, press: true, signal: ac ? ac.signal : outer}));
+      const free = () => { pressing--; };
+      p.then(free, free);
       let tm = 0;
       const late = new Promise((ok) => { tm = setTimeout(() => ok(null), o.timeout > 0 ? o.timeout : RESOLVE_MS); });
       let r = await Promise.race([p, late]);
@@ -488,7 +537,7 @@
       if (HIDE[e.v]) return {state: 'rejected', why: e.v === 'placeholder' ? 'placeholder' : e.v};
       return {state: 'pending'};
     }
-    return {verify, pre, cleanup, resolve, check, warm, keepFresh, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => accountOff}};
+    return {verify, pre, cleanup, resolve, check, warm, keepFresh, sweep, verdictOf, state, stats, put, get, _t: {pre: () => Object.keys(preLive), rate: () => rateUntil, busy: () => busyUntil, account: () => now() < accountUntil}};
   }
 
   // 7.1.2: may an AUTOMATIC move (fail-over, auto-play, the player's next link) take this row? Only a row that is
@@ -508,7 +557,7 @@
     if (e && e.v === 'unknown' && e.why === 'pending') return false;
     return true;
   }
-  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, POLL, POLL_CAP, RESOLVE_MS, FRESH_AGE, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, linkMatch, nameOf, create};
+  const pure = {NEVER_KEYS, autoOk, TTL, EAGER, PRE_TOP, PRE_GAP, PRE_CAP, POLL, READY_MS, CALL_MS, LIST_MS, RESOLVE_MS, FRESH_AGE, maskUrl, swapToken, hashOf, rdKey, rdFlagged, codeVerdict, statusVerdict, p2Verdict, videoIds, linkFor, linkMatch, nameOf, create};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
