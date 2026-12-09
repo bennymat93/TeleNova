@@ -1243,15 +1243,17 @@
     await Promise.all(['matcher', 'mysources', 'yt', 'iptv'].map((m) => TN.load(m)));
     const MS = root.TNMySrc, [Y, IL] = await Promise.all([TN.provider('yt'), TN.provider('iptv_lib')]);
     const mine = () => TN.provider('mysrc');
-    // the same source = the same address AND the same account / key; a file = the same rows
+    // the same source = the same address and, at a panel, the same account (Live keeps one list per address: another key replaces, undo gives it back); a file = the same rows
     const toks = () => { const v = TN.get('mysrc_tokens', {}); return v && typeof v === 'object' ? v : {}; }, links = (l) => JSON.stringify((l || []).map((x) => x.url));
     const same = (M, A) => M.list().find((e) => {
       if (e.type !== A.det.type) return false;
       if (A.det.rows) return links(e.rows) === links(A.det.rows);
       if (M.normUrl(e.url) !== M.normUrl(M.stripSecrets(A.det.url))) return false;
       const a = M.tokenOf(A.det), b = toks()[e.id];
-      return a ? !!b && (a.user ? a.user === b.user : a.url === b.url) : true;
+      return a && a.user ? !!b && a.user === b.user : true;
     });
+    const sameKey = (M, A, e) => A.det.rows || JSON.stringify(M.tokenOf(A.det)) === JSON.stringify(toks()[e.id] || null);
+    const setTok = (id, tok) => { const v = Object.assign({}, toks()); if (tok) v[id] = tok; else delete v[id]; TN.put('mysrc_tokens', v); };
     const own = () => (Array.isArray(TN.get('iptv_own', [])) ? TN.get('iptv_own', []) : []);
     E = P.make({
       MS, M: () => root.TNMatcher, fetch: root.fetch.bind(root), https: location.protocol === 'https:', sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Math.floor(Date.now() / 1000), ms: () => Date.now(), dmOk: () => !!str(TN.settings.get('dm_player_id', '')).trim(), rnd: Math.random,
@@ -1268,7 +1270,7 @@
         if (!A.det) throw P.fail('type');
         const M = await mine(), old = same(M, A);
         if (!old && A.det.type === 'stremio' && M.list().filter((x) => x.type === 'stremio').length >= 40) throw P.fail('full');
-        if (old) { A.old = {on: old.on, tok: toks()[old.id] || null}; M.saveEntry(Object.assign(old, {on: true}), null, {token: M.tokenOf(A.det)}); return {id: old.id}; }
+        if (old) { A.old = {on: old.on, tok: toks()[old.id] || null}; M.saveEntry(Object.assign(old, {on: true, check: A.check || old.check}), null, {}); if (!A.det.rows) setTok(old.id, M.tokenOf(A.det)); return {id: old.id}; }
         // another file of the same name: lists from files are told apart by their names
         if (/^file:/.test(A.det.url)) { const n0 = A.det.name; for (let i = 2; M.list().some((x) => x.name === A.det.name) || own().some((x) => x && !x.url && x.name === A.det.name); i++) { A.det.name = n0 + ' (' + i + ')'; A.det.url = 'file:' + A.det.name; } }
         const e = M.makeEntry(A.det, {name: A.det.name, prio: 999, check: A.check || null, local: !!(A.det.rows && A.det.rows.length > 300), content: A.det.type === 'xtream' || (A.det.type === 'list' && R.types.series) ? 'mixed' : undefined});
@@ -1306,11 +1308,11 @@
         const M = await mine(), e = M.list().find((x) => x.id === (R.saved || {}).id);
         if (!e) return null;
         if (!A.old) return M.deleteEntry(e.id);
-        if (A.old.tok) TN.put('mysrc_tokens', Object.assign({}, toks(), {[e.id]: A.old.tok}));      // it was the viewer's before: back to how it was
+        setTok(e.id, A.old.tok);      // it was the viewer's before: back to how it was
         return M.setOn(e.id, A.old.on);
       },
     });
-    E.has = async (A) => (A.fav ? TN.store.isFav(A.fav[0], A.fav[1]) : !A.det ? false : !!(same(await mine(), A) || {}).on);
+    E.has = async (A) => (A.fav ? TN.store.isFav(A.fav[0], A.fav[1]) : !A.det ? false : await mine().then((M) => { const e = same(M, A); return !!e && e.on && !!sameKey(M, A, e); }));
     return E;
   })().catch((e) => { engP = null; throw e; }));
 

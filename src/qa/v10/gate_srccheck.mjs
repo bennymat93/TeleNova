@@ -18,7 +18,7 @@ async function open(width, height, v10, lang) {
   const CORS = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'};
   await page.route((u) => u.hostname !== '127.0.0.1', (r) => {
     const u = r.request().url();
-    if (/tv\.example\/list\.m3u$/.test(u)) return r.fulfill({headers: CORS, contentType: 'audio/x-mpegurl', body: M3U});
+    if (/tv\.example\/list\.m3u(\?|$)/.test(u)) return r.fulfill({headers: CORS, contentType: 'audio/x-mpegurl', body: M3U});
     if (/tv\.example\/\d+\.m3u8/.test(u)) return +/(\d+)\.m3u8/.exec(u)[1] % 4 === 0 ? r.fulfill({status: 404, headers: CORS}) : r.fulfill({headers: CORS, contentType: 'application/vnd.apple.mpegurl', body: '#EXTM3U\n#EXT-X-VERSION:3\n'});
     if (/panel\.example\/get\.php/.test(u)) return r.fulfill({headers: CORS, contentType: 'audio/x-mpegurl', body: '#EXTM3U\n#EXTINF:-1,Panel TV\nhttps://panel.example/live/joe77/fakepw99/1.m3u8\n'});
     if (/panel\.example\/player_api/.test(u)) return r.fulfill({headers: CORS, json: XT(u)});
@@ -90,11 +90,12 @@ try {
         o.file2 = M.list().length === n1 + 1 && M.list().some((x) => x.name === 'my') && M.list().some((x) => x.name === 'my (2)');
         await E.undo(L3); o.fileKept = M.list().some((x) => x.name === 'my') && !M.list().some((x) => x.name === 'my (2)');
         const [L4] = await add({file: {name: 'my.m3u', bytes: enc(m3u)}}); await E.undo(L4); o.mineStays = M.list().some((x) => x.name === 'my' && x.on);
-        const [, s5] = await add('https://tv.example/list.m3u?token=SECRETTOK1'); o.keyed = s5 === 'ok' && !/SECRETTOK1/.test(JSON.stringify(TN.get('iptv_own', [])) + JSON.stringify(TN.get('mysrc', [])) + JSON.stringify(M.list()));
+        const [L5, s5] = await add('https://tv.example/list.m3u?token=SECRETTOK1'); o.keyed = s5 === 'ok' && !/SECRETTOK1/.test(JSON.stringify(TN.get('iptv_own', [])) + JSON.stringify(TN.get('mysrc', [])) + JSON.stringify(M.list()));
         const c = M.list().find((x) => x.type === 'm3u' && /list\.m3u/.test(x.url)).check; o.check = !!c && c.v === 2 && c.per.live.slice(0, 3).join() === '20,15,5';
+        await E.undo(L5); o.keyBack = M.list().some((x) => x.type === 'm3u' && /list\.m3u/.test(x.url) && x.on) && !/SECRETTOK1/.test(JSON.stringify(TN.get('mysrc_tokens', {})));
         return o;
       }, M3U);
-      ok(Object.values(own).every(Boolean) && Object.keys(own).length === 7, 'a second account / file / key is kept beside the first; undo removes only what was added; My sources shows the same check', own);
+      ok(Object.values(own).every(Boolean) && Object.keys(own).length === 8, 'a second account / file / key is kept beside the first; undo removes only what was added; My sources shows the same check', own);
       await ask(p, '@hugehub'); await p.getByRole('heading', {name: 'Huge Hub', exact: true}).waitFor({timeout: 60000}); await shot(p, tag + '-4');
       ok(/פרקים לפחות/.test(await p.locator('.srck table').first().innerText()), 'a sampled channel: episodes are "at least"');
       for (const h2 of ['#/services', '#/mysources']) { await p.evaluate((x) => { location.hash = x; }, h2); const e = h2 === '#/services' ? p.locator('a[href="#/srccheck"]').first() : p.getByRole('button', {name: 'בודק מקורות'}).first(); await e.waitFor({timeout: 10000}); await e.click(); await p.locator('.srck .input').waitFor({timeout: 10000}); ok(true, 'entry from ' + h2); }
