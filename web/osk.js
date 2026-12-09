@@ -3,7 +3,8 @@
 // text box of the site and the apps, with nothing to set up.
 //
 // * A small bar shows over the bottom of the screen while a text box has focus: keyboard / paste / copy / history.
-// * On the television shell (a remote, often no Hebrew or Russian keyboard in the system) our keyboard opens by itself;
+// * On the television shell (a remote, often no Hebrew or Russian keyboard in the system) OK on a text box opens our
+//   keyboard (V10 INPUT: never by passing over the box with the arrows), and Back closes it;
 //   elsewhere the system keyboard stays the default and ours is one press away (a phone without Hebrew / Russian works).
 // * The keyboard: three layouts, the language key cycles he -> en -> ru, shift, numbers, space, delete, enter; the last
 //   language used is remembered.
@@ -41,7 +42,6 @@
   let shift = false;
   let target = null;          // the text box the bar / keyboard work on
   let kbdOpen = false;
-  let userClosed = false;     // the viewer closed our keyboard on this box: do not open it again until another box
 
   // ---------------------------------------------------------------- clipboard history (this device only)
   const HKEY = 'bn_clip_hist';
@@ -58,10 +58,12 @@
     (el.tagName === 'INPUT' && /^(text|search|url|email|tel|password|number|)$/i.test(el.type || '')));
 
   // ---------------------------------------------------------------- writing into the box
+  // V10 INPUT: a key pressed with a remote keeps the focus on the key (the box keeps its caret without the focus)
+  const onKeys = () => !!(wrapEl() && wrapEl().contains(doc.activeElement));
   function insert(text) {
     const el = target;
     if (!el) return;
-    el.focus({preventScroll: true});
+    if (!onKeys()) el.focus({preventScroll: true});
     let s = el.selectionStart, e = el.selectionEnd;
     if (s == null) { s = e = el.value.length; }               // number boxes have no selection
     try { el.setRangeText(text, s, e, 'end'); } catch (er) { el.value = el.value.slice(0, s) + text + el.value.slice(e); }
@@ -70,7 +72,7 @@
   function backspace() {
     const el = target;
     if (!el) return;
-    el.focus({preventScroll: true});
+    if (!onKeys()) el.focus({preventScroll: true});
     let s = el.selectionStart, e = el.selectionEnd;
     if (s == null) { el.value = el.value.slice(0, -1); } else {
       if (s === e && s > 0) s -= 1;
@@ -82,6 +84,7 @@
     const el = target;
     if (!el) return;
     if (el.tagName === 'TEXTAREA') return insert('\n');
+    if (onKeys()) el.focus({preventScroll: true});
     const o = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true};
     const go = el.dispatchEvent(new KeyboardEvent('keydown', o));
     el.dispatchEvent(new KeyboardEvent('keyup', o));
@@ -126,6 +129,7 @@
   const wrapEl = () => bar && bar.parentNode;
   function drawKbd() {
     const L = LAYOUTS[lang];
+    const a = doc.activeElement, r0 = a && kbd.contains(a) ? Array.from(kbd.children).indexOf(a.parentNode) : -1, c0 = r0 < 0 ? 0 : Array.from(a.parentNode.children).indexOf(a), w0 = r0 < 0 ? '' : a.getAttribute('data-w');
     kbd.textContent = '';
     kbd.dir = 'ltr';
     for (const r of L.rows) {
@@ -144,12 +148,39 @@
       btn('osk_k osk_w', '🌐 ' + LAYOUTS[next].name, () => { lang = next; ls.set('bn_osk_lang', lang); shift = false; drawKbd(); }, t('osk_lang')),
       L.shift ? btn('osk_k osk_w' + (shift ? ' on' : ''), '⇧', () => { shift = !shift; drawKbd(); }) : doc.createTextNode(''),
       btn('osk_k osk_space', t('osk_space'), () => insert(' ')),
-      btn('osk_k osk_w', '⌫', backspace),
+      btn('osk_k osk_w osk_del', '⌫', backspace),
       btn('osk_k osk_w osk_go', '⏎', enter),
       btn('osk_k osk_w', '✕', () => closeKbd(true), t('osk_close')));
     kbd.append(last);
+    last.children[0].setAttribute('data-w', 'lang');
+    if (L.shift) last.children[1].setAttribute('data-w', 'shift');
+    if (r0 >= 0) {                                            // the same key again (it was drawn anew)
+      const row = kbd.children[r0], k = (w0 && kbd.querySelector('[data-w="' + w0 + '"]')) || row.children[Math.min(c0, row.children.length - 1)];
+      if (k) k.focus({preventScroll: true});
+    }
   }
-  function openKbd() {
+  const tv = () => !!(TN.shell && TN.shell() === 'tv');
+  // the remote's OK on a text box
+  function openFor(el) {
+    if (!isText(el)) return false;
+    target = el;
+    build();
+    place();
+    wrapEl().hidden = false;
+    openKbd(true);
+    return true;
+  }
+  // inside the player (its own full-screen layer) the keyboard lives in the player
+  function place() { const h = (target && target.closest && target.closest('.pl-root')) || doc.body; if (wrapEl().parentNode !== h) h.append(wrapEl()); }
+  // Back: true when it closed the keyboard or the history list
+  function back() {
+    if (!bar || wrapEl().hidden || (!kbdOpen && list.hidden)) return false;
+    const on = onKeys();
+    list.hidden = true;
+    closeKbd(true);
+    return on || doc.activeElement === target;
+  }
+  function openKbd(keys) {
     build();
     list.hidden = true;
     drawKbd();
@@ -157,15 +188,17 @@
     kbdOpen = true;
     doc.documentElement.classList.add('osk_on');
     const first = kbd.querySelector('.osk_k');
-    if (TN.shell && TN.shell() === 'tv' && first) first.focus();   // the remote starts on the keys
+    if ((tv() || keys === true) && first) first.focus();   // the remote starts on the keys
+    if (tv() && target && target.scrollIntoView) try { target.scrollIntoView({block: 'center'}); } catch (e) { /* stays */ }
   }
   function closeKbd(byViewer) {
     if (!kbd) return;
+    const keys = onKeys();
+    if (target && target.isConnected && (byViewer || keys)) target.focus({preventScroll: true});
     kbd.hidden = true;
     kbdOpen = false;
-    if (byViewer) userClosed = true;
     doc.documentElement.classList.remove('osk_on');
-    if (target && byViewer) target.focus({preventScroll: true});
+    if (target && byViewer && doc.activeElement !== target) target.focus({preventScroll: true});
   }
   async function paste() {
     let text = '';
@@ -193,12 +226,14 @@
     const h = hist();
     if (!h.length) { const n = doc.createElement('p'); n.className = 'hint'; n.textContent = t('osk_empty'); list.append(n); }
     for (const x of h) {
-      const b = btn('osk_h', x.length > 80 ? x.slice(0, 80) + '…' : x, () => { insert(x); remember(x); list.hidden = true; });
+      const b = btn('osk_h', x.length > 80 ? x.slice(0, 80) + '…' : x, () => { insert(x); remember(x); if (tv()) openKbd(); list.hidden = true; });
       b.dir = 'auto';
       list.append(b);
     }
     if (h.length) list.append(btn('osk_b osk_clear', t('osk_clear'), () => { ls.set(HKEY, []); showHist(); }));
     list.hidden = false;
+    const f = tv() ? list.querySelector('button') : null;
+    if (f) f.focus();
   }
 
   // ---------------------------------------------------------------- following the focus
@@ -223,20 +258,52 @@
     if (wrapEl() && wrapEl().contains(el)) { clearTimeout(hideTimer); return; }    // a key of ours
     if (!isText(el)) return;
     clearTimeout(hideTimer);
-    if (el !== target) userClosed = false;
+    typed = false;
     target = el;
     build();
-    if (!wanted()) return;                             // (the target is kept: BN_OSK.open() and the history still work)
+    place();
+    if (!wanted() || tv()) return;                             // (the target is kept: BN_OSK.open() and the history still work)
     wrapEl().hidden = false;
-    // a television has a remote and usually no Hebrew / Russian keyboard: ours opens by itself
-    if (TN.shell && TN.shell() === 'tv' && !kbdOpen && !userClosed) openKbd();
+    setTimeout(clear, 60); setTimeout(clear, 400);
   });
+  // the bar (with the system keyboard under it) never covers the box being typed in
+  function clear() {
+    if (!target || !bar || wrapEl().hidden || tv() || doc.activeElement !== target) return;
+    const over = () => target.getBoundingClientRect().bottom + 6 - wrapEl().getBoundingClientRect().top;
+    if (over() <= 0) return;
+    doc.documentElement.classList.add('osk_room');
+    for (let p = target.parentElement; p && over() > 0; p = p.parentElement) {
+      if (p === doc.body || p === doc.documentElement) continue;
+      if (p.scrollHeight > p.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(p).overflowY)) p.scrollTop += over();
+    }
+    if (over() > 0) root.scrollBy({top: over(), behavior: 'instant'});
+  }
+  root.addEventListener('resize', () => setTimeout(clear, 60));
+  if (root.visualViewport && root.visualViewport.addEventListener) root.visualViewport.addEventListener('resize', () => setTimeout(clear, 60));
+  // V10 INPUT: OK (or a click of a pointer remote) on a text box opens the keyboard on a television. After letters typed
+  // on a real keyboard Enter stays Enter. On the window: before the page's and the player's own handlers
+  let typed = false;
+  root.addEventListener('keydown', (e) => {
+    const a = doc.activeElement;
+    if (!isText(a)) return;
+    if (String(e.key || '').length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      typed = true;
+      // a computer with a touch screen: typing on its real keyboard takes our bar away
+      if (e.isTrusted && !kbdOpen && bar && TN.shell && TN.shell() === 'desktop' && /Windows|CrOS|Linux x86/.test((root.navigator || {}).userAgent || '') && ls.get('bn_osk_show', false) !== true) wrapEl().hidden = true;
+      return;
+    }
+    if (!tv() || !e.isTrusted || e.repeat || typed || a.tagName === 'TEXTAREA' || (e.key !== 'Enter' && e.keyCode !== 13)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    openFor(a);
+  }, true);
+  doc.addEventListener('click', (e) => { if (tv() && e.isTrusted && e.detail > 0 && isText(e.target)) openFor(e.target); });
   doc.addEventListener('focusout', () => {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
       const a = doc.activeElement;
       if (a && (isText(a) || (wrapEl() && wrapEl().contains(a)))) return;
       if (wrapEl()) wrapEl().hidden = true;
+      doc.documentElement.classList.remove('osk_room');
       if (list) list.hidden = true;
       closeKbd(false);
     }, 250);
@@ -251,5 +318,5 @@
 
   // for the tests
   // (TN is frozen: the tests reach the keyboard through its own name)
-  root.BN_OSK = {LAYOUTS, ORDER, remember, hist, isText, isSecret, open: openKbd, close: closeKbd, wanted};
+  root.BN_OSK = {LAYOUTS, ORDER, remember, hist, isText, isSecret, open: openKbd, close: closeKbd, wanted, openFor, back};
 })(typeof self !== 'undefined' ? self : this);

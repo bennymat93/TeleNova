@@ -35,6 +35,18 @@
 			<onleft>{p:onleft}</onleft><onright>{p:onright}</onright><onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
 		</control>
 	</piece>
+	<!-- the on-screen Back (bnwin_base.BACK_BUTTON): touch and mouse have no Back key -->
+	<piece name="back_button" params="left,top,onright,ondown">
+		<control type="button" id="900">
+			<left>{p:left}</left><top>{p:top}</top><width>180</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(back)]</label>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s2}">bn_mask.png</texturenofocus>
+			<onleft>900</onleft><onright>{p:onright}</onright><onup>900</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
 	<!-- the single primary action of a screen: amber plate (rule 3); focus is still paper, never amber -->
 	<piece name="button_primary" params="id,left,top,width,onleft,onright,onup,ondown,height=64">
 		<control type="button" id="{p:id}">

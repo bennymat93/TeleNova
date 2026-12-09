@@ -29,7 +29,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var pick = Pick.browse
     private var saves: [String: Save] = [:]
     private var downloads: [ObjectIdentifier: URL] = [:]
-    private let menuButton = UIButton(type: .system)
+    private let menuButton = WideButton(type: .system)
     private let offlineBar = UIButton(type: .system)
     private let statusShade = UIView()                     // solid strip behind the clock: page content never shows there
     private let tgButton = UIButton(type: .system)          // "confirm the sign-in in the Telegram app"
@@ -795,7 +795,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // Where the button may sit. Its home is the bottom corner, inside the strip under the page's tab bar (beside the
     // home indicator), where the page draws nothing - so it never covers content. It can be dragged anywhere.
-    private let menuSize: CGFloat = 32
+    private let menuSize: CGFloat = 32                    // drawn size; WideButton answers a 44 pt touch
     private func menuBounds() -> (minX: CGFloat, maxX: CGFloat, minY: CGFloat, maxY: CGFloat) {
         let safe = view.safeAreaInsets, size = menuSize
         let minX = safe.left + 8, maxX = max(minX + 1, view.bounds.width - safe.right - size - 8)

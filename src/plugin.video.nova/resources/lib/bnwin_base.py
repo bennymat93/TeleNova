@@ -26,9 +26,11 @@ FAIL_PROP = 'BN.PlayFail'
 ROUTE_PROP = 'BN.Route'
 
 ACTION_BACK = (9, 10, 92, 216, 247, 257, 275, 61467, 61448)     # back, previous menu, nav back, escape ...
+BACK_BUTTON = 900                                               # the on-screen Back of the title page and the ladder
 ACTION_MENU = (11, 117)                                         # info, context menu
 
 STR = {
+    'back': (u'חזרה', u'Back', u'Назад'),
     'brand': (u'BN Stream', u'BN Stream', u'BN Stream'),
     'm_home': (u'בית', u'Home', u'Главная'),
     'm_movies': (u'סרטים', u'Movies', u'Фильмы'),
@@ -258,6 +260,7 @@ class BNWindow(xbmcgui.WindowXML):
     def onInit(self):
         HOME.setProperty(ROUTE_PROP, self.route)
         self.setProperty('bn.dir', 'rtl' if self.rtl else 'ltr')
+        self.setProperty('back', s('back'))
         if not self.ready:
             self.ready = True
             self.fill()
@@ -267,7 +270,8 @@ class BNWindow(xbmcgui.WindowXML):
         return '%s|%s' % (self.route, '&'.join('%s=%s' % kv for kv in sorted(self.args.items())))
 
     def remember(self):
-        mem = {'focus': self.getFocusId()}
+        fid = self.getFocusId()
+        mem = {'focus': self.DEFAULT_FOCUS if fid == BACK_BUTTON else fid}
         for cid in self.RAILS:
             try:
                 mem[cid] = self.getControl(cid).getSelectedPosition()
@@ -310,13 +314,22 @@ class BNWindow(xbmcgui.WindowXML):
         self.close()
 
     def onClick(self, cid):
+        if cid == BACK_BUTTON:                  # touch and mouse have no Back key
+            self.leave()
+            return
         self.remember()
         self.click(cid)
 
     # --- lists fed in the reading direction
-    def set_rail(self, cid, items, select_first=True):
-        """items in logical order (ListItems). Right-to-left: fed reversed, focus at the right end (K0 E)"""
-        feed, first = core.rail_order(items, self.rtl and cid in self.RAILS)
+    def set_rail(self, cid, items, select_first=True, keep=False):
+        """items in logical order (ListItems). Right-to-left: fed reversed, focus at the right end (K0 E).
+        keep = a refill: the viewer's place (1st, 2nd ...) stays"""
+        flip = self.rtl and cid in self.RAILS
+        feed, first = core.rail_order(items, flip)
+        if keep and items:
+            idx = self.picked(cid)[0]
+            if idx > 0:
+                first = core.feed_index(idx, len(items), flip)
         self.data[cid] = list(items)
         try:
             c = self.getControl(cid)

@@ -617,7 +617,7 @@
     const b = document.body.style; b.position = ''; b.top = ''; b.insetInlineStart = ''; b.width = '';
     try { root.scrollTo(0, cur.lockY || 0); } catch (e) { /* no scroll */ }
     // closed by its own button / Esc: take back the history entry it added (the route underneath stays)
-    if (cur.pushed) { try { if (history.state && history.state.tnhelp) history.back(); } catch (e) { /* no history */ } }
+    if (cur.pushed) { try { if (history.state && history.state.tnhelp) { root.TNOwnBack = Date.now(); history.back(); } } catch (e) { /* no history */ } }
     cur.v.root.classList.remove('on');
     const done = () => { if (cur.v.root.parentNode) cur.v.root.parentNode.removeChild(cur.v.root); };
     const reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -191,7 +191,7 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   const hub = rd('hub.js'), player = rd('player.js'), meta = rd('metaindex.js');
   ok(/backdrop: d\.backdrop_path && !V10 \?/.test(app) && /if \(V10\) h\.classList\.add\('vtitle'\)/.test(app), 'title page: no backdrop only with V10');
   ok(/if \(V10 && \/\^\(INPUT\|TEXTAREA\)\$\/\.test\(el\.tagName\)/.test(app), 'D2 / D9: first focus never a text field (V10)');
-  ok(/if \(!\(v10\(\) && \(sh === 'tv' \|\| sh === 'phone'\)\)\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone (V10)');
+  ok(/let touch = sh === 'tv' \|\| sh === 'phone' \|\| sh === 'tablet';/.test(hub) && /if \(!touch\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone / tablet (both looks)');
   ok(/v10\(\) \? `\$\{TN\.t\('results'\)\} “\\u2068\$\{q\}\\u2069”` : `\$\{TN\.t\('results'\)\} “\$\{q\}”`/.test(hub), 'D4: the query is isolated in the title (V10)');
   ok(/goLbl === 'cat_search' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(meta), 'D3: no raw key on the catalogue search button (V10)');
   ok(/if \(v10 && x && !s\.started\) poke\(\);/.test(player) && /\(v10 && !s\.started && !!status\.textContent\)/.test(player), 'D13: a status line before the start keeps the controls up (V10)');

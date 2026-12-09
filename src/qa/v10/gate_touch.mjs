@@ -359,6 +359,25 @@ async function actOne(browser, o) {
     }
     return [!bad.length, {rows: n, bad}];
   });
+  // the owner's case: "my Telegram sources", three buttons under every source (same markup as web/telegram.js)
+  if (o.w <= 390) await step(g, 'Telegram sources: the three buttons of a row stay on one line and inside the screen', async () => {
+    const bad = [];
+    for (const w of [360, o.w]) {
+      await page.setViewportSize({width: w, height: o.h}); await open(page, '#/telegram');
+      for (const T of [['פתיחה בטלגרם', 'פתח באפליקציה', 'להוציא מהחיפוש'], ['Open in Telegram', 'Open in the app', 'Take out of the search'], ['Открыть в Telegram', 'Открыть в приложении', 'Убрать из поиска']]) {
+        const r = await page.evaluate(async (T) => {
+          const x = document.createElement('span'); x.className = 'btnrow'; x.style.cssText = 'display:flex;gap:8px;min-width:0;max-width:100%';
+          T.forEach((t, i) => { const b = document.createElement('button'); b.className = i ? 'btn ghost' : 'btn'; b.textContent = t; x.append(b); });
+          const li = document.createElement('div'); li.style.cssText = 'display:flex;flex-wrap:wrap'; li.append(x); document.querySelector('#view').append(li); x.scrollIntoView({block: 'center'});
+          await new Promise((k) => setTimeout(k, 500));
+          const q = [...x.children].map((b) => b.getBoundingClientRect()), v = x.getBoundingClientRect(), one = q.every((a) => Math.abs(a.top - q[0].top) < 2 && a.height >= 44 && a.height < 60);
+          li.remove(); return {one, inside: v.left >= 0 && v.right <= innerWidth + 1, wide: document.documentElement.scrollWidth - innerWidth, h: q.map((a) => Math.round(a.height))};
+        }, T);
+        if (!r.one || !r.inside || r.wide > 1) bad.push([w, T[0], r]);
+      }
+    }
+    return [!bad.length, bad];
+  });
   await ctx.close();
 }
 

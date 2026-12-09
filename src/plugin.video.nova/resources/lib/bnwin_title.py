@@ -97,7 +97,7 @@ class Title(B.BNWindow):
                 a['poster'] = IMG + 'w342' + it['poster_path']
             items.append(B.item(it.get('title') or it.get('name') or '', art=a,
                                 props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']), 'm': 'movie'}))
-        self.set_rail(MORE, items)
+        self.set_rail(MORE, items, keep=True)
         h = [x for x in load('history.json', []) if isinstance(x, dict) and x.get('key') == 'movie:%s' % self.tid]
         if h:                                         # a verdict already kept on the device (PLAN 2): the remembered link
             self.setProperty('mark', 'bn_rd_dot.png')

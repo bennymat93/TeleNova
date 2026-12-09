@@ -48,11 +48,14 @@
 			<left>400</left><top>290</top><width>1084</width><height>200</height>
 			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>right</align>
 			<label>$INFO[Window.Property(overview)]</label>
+			<autoscroll delay="6000" time="2500" repeat="8000">true</autoscroll>
 		</control>
+		<bn use="back_button" left="96" top="96" onright="301" ondown="301"/>
+		<bn use="ring" left="88" top="88" width="196" height="80" visible="Control.HasFocus(900)"/>
 		<!-- actions: Play is the one amber control; focus is paper -->
-		<bn use="button_primary" id="301" left="1164" top="516" width="320" onleft="302" onright="301" onup="301" ondown="301"/>
-		<bn use="button" id="302" left="824" top="516" width="320" onleft="303" onright="301" onup="302" ondown="302"/>
-		<bn use="button" id="303" left="484" top="516" width="320" onleft="303" onright="302" onup="303" ondown="303"/>
+		<bn use="button_primary" id="301" left="1164" top="516" width="320" onleft="302" onright="301" onup="900" ondown="301"/>
+		<bn use="button" id="302" left="824" top="516" width="320" onleft="303" onright="301" onup="900" ondown="302"/>
+		<bn use="button" id="303" left="484" top="516" width="320" onleft="303" onright="302" onup="900" ondown="303"/>
 		<bn use="ring" left="1156" top="508" width="336" height="80" visible="Control.HasFocus(301)"/>
 		<bn use="ring" left="816" top="508" width="336" height="80" visible="Control.HasFocus(302)"/>
 		<bn use="ring" left="476" top="508" width="336" height="80" visible="Control.HasFocus(303)"/>

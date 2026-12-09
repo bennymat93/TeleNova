@@ -329,12 +329,14 @@
       : kind === 'tv' ? () => TN.go(link({m: 'tv', v: 'seasons', id: String(it.id)})) : () => TN.openTitle('movie', it.id);
     const cell = document.createElement('div');
     cell.className = 'cat-cell';
-    const c = TN.card(poster, name, sub, open);
+    const c = TN.card(poster, name, sub, open, '', '', it.cine ? null : {href: kind === 'tv' ? link({m: 'tv', v: 'seasons', id: String(it.id)}) : '#/title/movie/' + it.id});
     if (it.overview) c.title = it.overview.slice(0, 300);
     // an IMDb id is not a favourite the other devices understand (they keep TMDb ids): no star on key-less rows
     if (it.cine) { cell.append(c); return cell; }
     const favKind = kind === 'movie' ? 'movie' : 'series', label = year ? `${name} (${year})` : name;
     const f = document.createElement('button');
+    f.type = 'button';
+    if (TN.shell && TN.shell() === 'tv') f.tabIndex = -1;      // a remote: one press per poster (the title page has the favourite button)
     const paint = () => { const on = TN.store.isFav(favKind, it.id); f.className = 'cat-fav' + (on ? ' on' : ''); f.textContent = on ? '★' : '☆';
                           f.title = t(on ? 'cat_fav_rm' : 'cat_fav_add'); f.setAttribute('aria-label', f.title); };
     f.onclick = (e) => {
@@ -429,7 +431,7 @@
       const cine = /^tt/.test(r.id);
       const go = m === 'tv' ? () => TN.go(link({m: 'tv', v: cine ? 'cepisodes' : 'episodes', id: r.id, s: r.s}))
         : cine ? () => openCine({id: r.id, imdb: r.id, cine: true, media_type: 'movie', title: r.label}) : () => TN.openTitle('movie', r.id);
-      const c = TN.card(r.thumb || 'icon.png', r.label, m === 'tv' ? `S${String(r.s).padStart(2, '0')}E${String(r.e).padStart(2, '0')}` : '', go);
+      const c = TN.card(r.thumb || 'icon.png', r.label, m === 'tv' ? `S${String(r.s).padStart(2, '0')}E${String(r.e).padStart(2, '0')}` : '', go, '', '', {href: m === 'tv' ? link({m: 'tv', v: cine ? 'cepisodes' : 'episodes', id: r.id, s: r.s}) : cine ? '' : '#/title/movie/' + r.id});
       c.classList.add('cat-rowcard');
       sc.append(c);
     }
@@ -590,6 +592,7 @@
     async function next() {
       if (busy || page >= pages || !ctx.current()) return;
       busy = true;
+      const had = document.activeElement === more ? g.lastElementChild : null;
       more.disabled = true;
       try {
         const r = await fetchPage(def, page + 1);
@@ -607,6 +610,8 @@
         busy = false;
         more.disabled = false;
         more.hidden = page >= pages;
+        // a remote standing on "more": the new titles went in above it, the focus goes to the first of them
+        if (had && had.nextElementSibling && (document.activeElement === more || document.activeElement === document.body)) { const c = had.nextElementSibling, f = c.matches('a,button') ? c : c.querySelector('a,button'); if (f) f.focus(); }
         if (page >= pages && io) io.disconnect();
       }
     }

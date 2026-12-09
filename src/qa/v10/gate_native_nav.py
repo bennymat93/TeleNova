@@ -56,13 +56,14 @@ def shells():
         size = struct.unpack('>II', f.read(24)[16:24])
     check('android', 'TV banner set, 16:9, at least 320x180', app.get(ns + 'banner') and size[0] * 9 == size[1] * 16 and size[0] >= 320, size)
     cc = main.get(ns + 'configChanges') or ''
+    check('android', 'Back asks the page first (TNBack)', 'window.TNBack' in read('android', 'app', 'src', 'main', 'java', 'io', 'github', 'bennymat93', 'telenova', 'MainActivity.java'))
     check('android', 'keyboard / remote plugged in does not restart the page', 'keyboard' in cc.split('|') and 'navigation' in cc.split('|'), cc)
     ios = read('ios-app', 'Sources', 'WebViewController.swift')
     check('ios', 'pointer events on iPad (indirect input)', 'UIApplicationSupportsIndirectInputEvents: true' in read('ios-app', 'project.yml'))
     op = read('ios-app', 'Sources', 'OfficialPlayer.swift')
     check('ios', 'hardware keyboard closes the official player (Escape)', 'keyCommands' in op or 'UIKeyCommand' in op or 'pressesBegan' in op)
     s = re.search(r'menuSize: CGFloat = (\d+)', ios)
-    check('ios', 'app menu button is a 44 pt target', s and int(s.group(1)) >= 44 or 'point(inside' in ios, s and s.group(1) + ' pt')
+    check('ios', 'app menu button is a 44 pt target', s and int(s.group(1)) >= 44 or 'menuButton = WideButton(' in ios and 'point(inside' in op, s and s.group(1) + ' pt')
     w = [int(x) for x in re.findall(r'widthAnchor\.constraint\(equalToConstant: (\d+)\)', op)]
     bars = re.search(r'\? (\d+) : 44', op)
     check('ios', 'official player bar buttons are 44 pt targets', all(x >= 44 for x in w) and not (bars and int(bars.group(1)) < 44),
@@ -119,7 +120,7 @@ def kodi_xml():
             if r in pos and r != a and pos[r] <= pos[a]:
                 bad.append('%s onright goes left' % a)
         check('kodi', '%s: directions, default, reach, sides' % fn, not bad, '; '.join(bad))
-        closers = [c for c in root.iter('control') if c.get('type') == 'button' and re.search(r'back|close', (c.findtext('onclick') or ''), re.I)]
+        closers = [c for c in root.iter('control') if c.get('type') == 'button' and c.get('id') == '900' and int(c.findtext('height') or 0) >= 64]
         if fn in ('bn_title.xml', 'bn_ladder.xml'):
             check('kodi', '%s: a Back / close control for touch and mouse' % fn, closers, 'none; only Back keys leave the window')
 
@@ -168,6 +169,10 @@ def kodi_windows():
         B._FOCUS.clear()
         l = win(L.Ladder, 'bn_ladder', {'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'})
         l.onInit()
+        b = win(L.Ladder, 'bn_ladder', {'m': 'movie', 'id': '603', 'q': 'x'})
+        b.onInit()
+        b.onClick(B.BACK_BUTTON)
+        check('kodi', 'ladder (%s): the Back button closes the window' % lang, b.closed)
         _i, li = l.picked(L.CHIPS)
         check('kodi', 'ladder (%s): Up lands on the chip in use ("All")' % lang, li and li.getProperty('chip') == 'all', li and li.getProperty('chip'))
         i = [c.getProperty('chip') for c in l.ctls[L.CHIPS].items].index('1080')

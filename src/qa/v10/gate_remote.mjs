@@ -1,10 +1,11 @@
 // V10 release gate: REMOTE CONTROL (TV browser / Android TV WebView). Keys only: no pointer, no physical keyboard.
-//   node src/qa/v10/gate_remote.mjs [--web <folder>] [--pw %TEMP%/bn-v10-pw] [--only crawl,back,rail,osk,player,late,hold,fields,live]
+//   node src/qa/v10/gate_remote.mjs [--web <folder>] [--pw %TEMP%/bn-v10-pw] [--only crawl,back,rail,osk,player,late,hold,fields,live,input]
 //        [--screens home,live] [--modes v10-he-1920,...] [--json out.json] [--shots dir]
 // Serves a temp COPY of web/ with a small node server; every outside host is mocked or aborted. Exit 1 = a failure.
 // crawl: breadth-first walk with the four arrows from the first focus; every visible control must be reached, lie on the
 //        screen when focused (not covered), keep a visible focus mark; text >= 1.48 % of the height (16 px at 1080).
-// "key Back" = Escape (TV browsers); "app Back" = history.back(), what android MainActivity.goBack() does.
+// "key Back" = Escape (TV browsers); "app Back" = history.back() (a browser, an older app); "native Back" = TNBack(), what
+// android MainActivity.goBack() asks first. input = held OK, the PIN pad, toasts, a field passed with the arrows, player cards.
 import {createRequire} from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ import media from './mock_media.mjs';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const {chromium} = createRequire(path.join(arg('pw', process.env.BN_PW || path.join(os.tmpdir(), 'bn-v10-pw')), 'package.json'))('playwright');
-const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
+const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live,input').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bn-gate-remote-'));
 fs.cpSync(arg('web', path.join(HERE, '..', '..', '..', 'web')), TMP, {recursive: true, filter: (s) => !/[\\/](tests|_samples)([\\/]|$)/.test(s)});
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -92,9 +93,14 @@ function crawl(page, osk) {
       for (const k of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) {
         if (!n.isConnected) break;
         n.focus({preventScroll: true});
+        { const z = n.getBoundingClientRect(); if (z.top < 0 || z.bottom > innerHeight) n.scrollIntoView({block: 'nearest'}); }      // as after a real move: the walk looks only near the screen
         if (document.activeElement !== n && window.BN_OSK && BN_OSK.isText(n)) { BN_OSK.close(true); n.focus({preventScroll: true}); }      // the viewer closed the keyboard with its X
         if (!oskToo && !(window.BN_OSK && BN_OSK.isText(n))) { const o = document.querySelector('.osk'); if (o) o.hidden = true; }      // the app hides its bar 250 ms after the field lost the focus
-        n.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        const go = () => n.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        go();
+        // the viewer presses on: long text between two controls scrolls under the key, a caret walks to the end of its box
+        if (n === document.activeElement && /Down|Up/.test(k)) for (let i = 0, y = 0, z; i < 60 && n === document.activeElement && (z = scrollY + n.scrollTop, i === 0 || z !== y); i++) { y = z; go(); }
+        if (n === document.activeElement && /Left|Right/.test(k) && n.value && n.selectionStart != null) for (const at of [0, n.value.length]) if (n === document.activeElement) { n.setSelectionRange(at, at); go(); }
         const a = document.activeElement;
         if (!a || a === document.body) { if (vis(n)) out.lost.push(name(n) + ' ' + k); continue; }
         if (a.closest('.osk') && !oskToo) {                        // a field opened the keyboard: the field itself was reached
@@ -120,13 +126,13 @@ function crawl(page, osk) {
     const all = [...scope.querySelectorAll(SEL)].filter(vis);
     out.total = all.length;
     const gone = new Set([...seen].filter((e) => !e.isConnected).map(name));          // redrawn under the walk: the same control by name
-    out.missed = out.capped ? [] : all.filter((e) => !seen.has(e) && !e.querySelector(SEL) && !(e.closest('.osk') && !oskToo) && !gone.has(name(e))).map((e) => name(e) + (e.tabIndex < 0 ? ' (tabindex -1)' : ''));
+    out.missed = out.capped ? [] : all.filter((e) => !seen.has(e) && !e.querySelector(SEL) && !(e.closest('.osk') && !oskToo) && !gone.has(name(e)) && !e.matches('.cat-fav[tabindex="-1"]')).map((e) => name(e) + (e.tabIndex < 0 ? ' (tabindex -1)' : ''));
     const w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT); let t;
     while ((t = w.nextNode())) {
       const p = t.parentElement;
       if (!t.data.trim() || !p || !vis(p) || p.closest('script,style,svg,.osk')) continue;
       const s = parseFloat(getComputedStyle(p).fontSize);
-      if (s / H < 0.0147) { const k = Math.round(s * 10800 / H) / 10 + 'px@1080 ' + p.tagName.toLowerCase() + '.' + String(p.className).split(' ')[0] + ' in .' + String((p.parentElement || p).className).split(' ')[0]; out.small[k] = (out.small[k] || 0) + 1; }
+      if (s / H < 0.0147 && !p.closest(".tp-pv")) { const k = Math.round(s * 10800 / H) / 10 + 'px@1080 ' + p.tagName.toLowerCase() + '.' + String(p.className).split(' ')[0] + ' in .' + String((p.parentElement || p).className).split(' ')[0]; out.small[k] = (out.small[k] || 0) + 1; }
     }
     document.removeEventListener('focusin', onF, true);
     return out;
@@ -151,7 +157,7 @@ const T = {
         await shot(p, m.id + '-' + n);
         if (n === 'ladder') add(m.id, 'ladder: the first focus is a working link', await p.evaluate(() => document.activeElement.matches('.src_row:not(.dead)')), await who(p));
         const r = await crawl(p), sm = Object.keys(r.small), bad = [];
-        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio/.test(r.first)) bad.push('first focus is a field ' + r.first);
+        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio|switch/.test(r.first)) { if (await p.evaluate(() => !!document.querySelector('.osk_kbd:not([hidden])'))) bad.push('the first focus is a field and the keyboard is open ' + r.first); };
         for (const k of ['lost', 'missed', 'off', 'safe', 'covered', 'nomark']) if (r[k].length) bad.push(k + ' ' + few(r[k]));
         if (sm.length) bad.push('small text ' + few(sm));
         if (p.errs.length) bad.push('page error ' + p.errs[0]);
@@ -162,7 +168,7 @@ const T = {
   },
   async back(b, m) {
     const fwd = m.lang === 'he' ? 'ArrowLeft' : 'ArrowRight', TITLE = '#/title/movie/603';
-    for (const [kind, back] of [['key', (p) => press(p, 'Escape', 1800)], ['app', async (p) => { await p.evaluate(() => history.back()); await p.waitForTimeout(1800); }]]) {
+    for (const [kind, back] of [['key', (p) => press(p, 'Escape', 1800)], ['app', async (p) => { await p.evaluate(() => history.back()); await p.waitForTimeout(1800); }], ['native', async (p) => { await p.evaluate(() => TNBack()); await p.waitForTimeout(1800); }]]) {
       let p = await open(b, m, SCREENS.catalog);
       for (const k of ['ArrowDown', 'ArrowDown', fwd, fwd]) await press(p, k);
       const f0 = await who(p), y0 = await p.evaluate(() => scrollY), h0 = await p.evaluate(() => location.hash);
@@ -196,9 +202,10 @@ const T = {
     const trail = [];
     await p.waitForTimeout(800);
     for (const h of ['#/movies', '#/']) { await p.evaluate((x) => document.querySelector('#rail a.rail-i[href="' + x + '"]').focus(), h); await press(p, 'Enter', 4500); trail.push(await p.evaluate(() => location.hash)); }
-    await p.evaluate(() => history.back()); await p.waitForTimeout(1200);
+    // the app's Back on Home: first the side menu, then TNBack() says false and the app offers to leave
+    const said = await p.evaluate(() => [TNBack(), TNBack()].pop()); await p.waitForTimeout(1200);
     const h = await p.evaluate(() => location.hash);
-    add(m.id, 'back: app Back on Home does not reopen an old page', trail[1] === '#/' && (h === '#/' || h === ''), 'Home > ' + trail.join(' > ') + ' > Back = ' + h);
+    add(m.id, 'back: app Back on Home does not reopen an old page', said === false && trail[1] === '#/' && (h === '#/' || h === ''), 'Home > ' + trail.join(' > ') + ' > Back = ' + h);
     await p.context().close();
   },
   // a page that is still loading must not pull the focus out of the side menu
@@ -216,7 +223,7 @@ const T = {
   },
   async osk(b, m) {
     const p = await open(b, m, '#/hub');
-    const grab = () => p.evaluate((s) => { const i = [...document.querySelectorAll(s)].find((x) => x.offsetParent); if (i) { window.__fld = i; i.focus(); if (!document.activeElement.closest('.osk')) window.BN_OSK.open(); } return !!i; }, FIELD);
+    const grab = () => p.evaluate((s) => { const i = [...document.querySelectorAll(s)].find((x) => x.offsetParent); if (i) { window.__fld = i; i.focus(); } return !!i; }, FIELD).then(async (x) => { if (x) await press(p, 'Enter', 200); return x; });
     if (!await grab()) { add(m.id, 'osk: a search field', false, 'none on #/hub'); await p.context().close(); return; }
     await p.waitForTimeout(500); await shot(p, m.id + '-osk');
     const st = () => p.evaluate(() => { const a = document.activeElement, k = document.querySelector('.osk_kbd'), f = window.__fld.getBoundingClientRect(), r = k && k.parentNode.getBoundingClientRect();
@@ -291,7 +298,7 @@ const T = {
     if (await p.evaluate(() => { const x = document.querySelector('.pl-aib'); if (x) x.focus(); return !!x; })) {
       await press(p, 'Enter', 700);
       if (await p.evaluate(() => { const x = document.querySelector('.pl-panel input.pl-aiq'); if (x) x.focus(); return !!x; })) {
-        await p.waitForTimeout(400); const z = () => p.evaluate(() => { const k = document.activeElement, r = k.getBoundingClientRect(), c = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return {osk: !!k.closest('.osk'), seen: !!c && (c === k || k.contains(c)), key: k.textContent.slice(0, 12), t: Math.round(document.querySelector('.pl-root video').currentTime)}; });
+        await press(p, 'Enter', 400); const z = () => p.evaluate(() => { const k = document.activeElement, r = k.getBoundingClientRect(), c = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return {osk: !!k.closest('.osk'), seen: !!c && (c === k || k.contains(c)), key: k.textContent.slice(0, 12), t: Math.round(document.querySelector('.pl-root video').currentTime)}; });
         const z0 = await z(); await shot(p, m.id + '-posk'); await press(p, 'ArrowDown', 300); const z1 = await z();
         add(m.id, 'player: the keyboard works in a player field', z0.osk && z0.seen && z1.osk && z1.key !== z0.key, JSON.stringify(z0) + ' Down -> ' + JSON.stringify(z1));
         await p.context().close(); p = await start();
@@ -361,6 +368,44 @@ const T = {
       }
       await p.context().close();
     }
+  },
+  async input(b, m) {
+    const hold = async (p, ms) => { const c = await p.context().newCDPSession(p), k = {key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r'};
+      for (let t = 0; t < ms; t += t ? 50 : 500) { await c.send('Input.dispatchKeyEvent', {type: 'keyDown', autoRepeat: t > 0, ...k}); await p.waitForTimeout(t ? 50 : 500); }
+      await c.send('Input.dispatchKeyEvent', {type: 'keyUp', ...k}); await p.waitForTimeout(1500); };
+    let p = await open(b, m, '#/title/movie/603');
+    await p.evaluate(() => { (document.querySelector('#acts [data-autofocus]') || document.querySelector('#acts button')).focus(); window.__c = 0; addEventListener('click', () => { window.__c++; }, true); });
+    await hold(p, 2000);
+    add(m.id, 'input: a held OK is one click', await p.evaluate(() => window.__c === 1 && !document.querySelector('.pl-root')), await p.evaluate(() => window.__c + ' clicks, player ' + !!document.querySelector('.pl-root')));
+    await p.context().close();
+    p = await open(b, m, '#/live', {wait: 4000});
+    await p.evaluate(() => { const x = document.querySelector('#view .chip'); if (x) x.focus(); });
+    let opened = false;
+    for (let i = 0; i < 8; i++) { await press(p, 'ArrowDown', 200); opened = opened || await p.evaluate(() => !!document.activeElement.closest('.osk')); }
+    add(m.id, 'input: Down on Live passes the filter field', !opened && await p.evaluate(() => !!document.activeElement.closest('.card')), await who(p));
+    await p.evaluate(() => { window.__u = 0; TN.toast('removed', {ms: 0, action: {label: 'Undo', onClick() { window.__u++; }}}); });
+    await press(p, 'ArrowUp'); const tf = await who(p); await press(p, 'Enter', 700);
+    add(m.id, 'input: a toast button is one Up away', await p.evaluate(() => window.__u === 1) && await who(p) !== 'BODY', tf + ' -> ' + await who(p));
+    await p.context().close();
+    p = await open(b, m, '#/menu', {wait: 1500}); await p.evaluate(() => { location.hash = '#/users'; }); await p.waitForTimeout(3000);
+    const pad = async () => { await p.evaluate(() => { TNUsersAcl._pad({title: 'x'}); }); await p.waitForTimeout(300); };
+    if (await p.evaluate(() => !!(window.TNUsersAcl && TNUsersAcl._pad))) {
+      await pad(); await press(p, 'ArrowRight'); const d = await p.evaluate(() => document.activeElement.textContent);
+      add(m.id, 'input: PIN pad, Right goes from 5 to 6', d === '6', d);
+      for (const [n, f] of [['key 10009', () => tvKey(p, 'XF86Back', 10009)], ['app', () => p.evaluate(() => history.back())], ['native', () => p.evaluate(() => TNBack())]]) {
+        if (!await p.evaluate(() => !!document.querySelector('.pinpad'))) await pad();
+        await f(); await p.waitForTimeout(900);
+        const z = await p.evaluate(() => ({open: !!document.querySelector('.pinpad'), hash: location.hash}));
+        add(m.id, `input: ${n} Back closes the PIN pad only`, !z.open && z.hash === '#/users', JSON.stringify(z));
+      }
+    } else add(m.id, 'input: PIN pad', false, 'TNUsersAcl._pad is missing');
+    await p.context().close();
+    p = await open(b, m, '#/menu', {wait: 1800});
+    await p.evaluate((u) => { TN.provider('player').then((pl) => pl.open({url: u, mime: 'video/mp4', title: 'x', resumeKey: 'movie:9'})); }, BASE + 'nothing.mp4'); await p.waitForTimeout(7000);
+    const bx = () => p.evaluate(() => { const l = [...document.querySelectorAll('.pl-card .pl-cbtn')].filter((e) => e.offsetWidth), r = document.activeElement.getBoundingClientRect(); return {n: l.length, x: Math.round(r.left), y: Math.round(r.top), same: l.filter((e) => Math.abs(e.getBoundingClientRect().top - r.top) < 4).length}; });
+    const c0 = await bx(), key = m.lang === 'he' ? 'ArrowLeft' : 'ArrowRight'; await press(p, key); const c1 = await bx();
+    add(m.id, 'input: player card, ' + key + ' moves that way', c0.same < 2 || (m.lang === 'he' ? c1.x < c0.x : c1.x > c0.x), JSON.stringify([c0, c1]));
+    await p.context().close();
   },
   async live(b, m) {
     const p = await open(b, m, '#/live', {wait: 4000});

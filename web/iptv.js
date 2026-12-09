@@ -580,9 +580,14 @@
     // favourite + previous / next channel stay visible; the guide and "other source" open from the round "more" button
     if (TN.tidyActs) TN.tidyActs(acts, (b) => keep.indexOf(b) >= 0);
     function keys(e) {                                     // remote keys: channel up / down
-      if (!me.go || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
-      if (e.key === 'PageUp' || e.key === 'ChannelUp') { e.preventDefault(); me.go(-1); }
-      else if (e.key === 'PageDown' || e.key === 'ChannelDown') { e.preventDefault(); me.go(1); }
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (me.go && (e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427)) { e.preventDefault(); me.go(-1); return; }      // 427 / 428: Samsung
+      if (me.go && (e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428)) { e.preventDefault(); me.go(1); return; }
+      // V10 INPUT: the film player's keys, by their place on the keyboard
+      if (!v || !v.isConnected || e.repeat) return;
+      if (e.code === 'KeyM') { e.preventDefault(); v.muted = !v.muted; }
+      else if (e.code === 'KeyF') { e.preventDefault(); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); } catch (er) { /* refused */ } }
+      else if (e.code === 'KeyK' || e.key === 'MediaPlayPause' || (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,a,summary')))) { e.preventDefault(); if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }
     }
     document.addEventListener('keydown', keys, true);
 
