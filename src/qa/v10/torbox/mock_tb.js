@@ -3,7 +3,7 @@
 //   const m = await require('./mock_tb.js').start();   m.base, m.set({...}), m.log, m.items, m.close()
 //   node mock_tb.js   prints PORT=<n>; POST /_ctl {...} = m.set, GET /_ctl = {log, items}
 // cfg: latency; cached: {hash: [{id, name, size}]}; own: [{id, hash, files}] (already in the account); realIds: the
-// torrent's own file numbers differ from the cache list's (+10); noName: the address names no file; readyAfter: how many
+// torrent's own file numbers differ from the cache list's (+10); real: {hash: files} (the torrent's own list, when another); noName: the address names no file; readyAfter: how many
 // looks until the added torrent is there; fail: {'<part of a path>': [status, error word]}; after: {same part: how many
 // calls pass first}
 const http = require('http');
@@ -50,7 +50,7 @@ function start() {
       const old = Object.values(items).find((t) => t.hash === h);
       if (!old && !cfg.cached[h]) return bad(404, 'DOWNLOAD_NOT_CACHED');
       const id = old ? old.id : ++seq;
-      if (!old) items[id] = {id, hash: h, looks: 0, files: cfg.cached[h].map((f) => Object.assign({}, f, {id: f.id + (cfg.realIds ? 10 : 0)}))};
+      if (!old) items[id] = {id, hash: h, looks: 0, files: ((cfg.real || {})[h] || cfg.cached[h]).map((f) => Object.assign({}, f, {id: f.id + (cfg.realIds ? 10 : 0)}))};
       return ok({hash: h, torrent_id: id, auth_id: 'x'});
     }
     if (p === '/torrents/requestdl') {

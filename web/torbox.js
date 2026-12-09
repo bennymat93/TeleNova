@@ -13,7 +13,7 @@
 // plugin.video.telescope/resources/lib/torbox.py; src/qa/v10/torbox/golden.json runs through both.
 (function (G) {
   const CFG = {pollMs: [150, 250, 400, 700], pollSteadyMs: 1000, readyCutMs: 4000, perMin: 120, windowMs: 60000, prePct: 50, ratePauseMs: 30000,
-    addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, urlMin: 60, lookMin: 60, listMs: 60000, memH: 24, memCap: 300, filesCap: 200, pageCap: 1000, headMs: 250, rdCapMs: 2500};
+    addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, urlMin: 60, lookMin: 60, missMin: 10, listMs: 60000, memH: 24, memCap: 300, filesCap: 200, pageCap: 1000, headMs: 250, rdCapMs: 2500};
   const MIN = 60000;
   // TorBox's error words (and the HTTP status when there is none) -> one code
   const ERR = {NO_AUTH: 'tb_auth', BAD_TOKEN: 'tb_auth', AUTH_ERROR: 'tb_auth', PLAN_RESTRICTED_FEATURE: 'tb_plan', UPGRADE_REQUIRED: 'tb_plan',
@@ -32,9 +32,11 @@
   // does the address TorBox handed out name that file (append_name=true)?
   function names(url, name) {
     const want = squash(base(name));
-    let u = String(url || '').split('#')[0];
-    try { u = decodeURIComponent(u.replace(/\+/g, ' ')); } catch (e) { /* as it is */ }
-    return want.length > 3 && squash(u).indexOf(want) >= 0;
+    // a whole part of the address, never a piece of one ('1.mkv' is inside '11.mkv')
+    return want.length > 3 && String(url || '').split('#')[0].split(/[/?&=]/).some((u) => {
+      try { u = decodeURIComponent(u.replace(/\+/g, ' ')); } catch (e) { /* as it is */ }
+      return squash(u) === want;
+    });
   }
 
   // ---------------------------------------------------------------- the state machine (no I/O), the shape of linkcore rdStart / rdStep
@@ -52,14 +54,16 @@
     const H = {};
     if (st.hint.fileName) H.fileName = base(st.hint.fileName);
     let m = match(files, st.want, H);
-    // the torrent's own index counts only when no name is there: TorBox numbers its files by itself
-    if (!st.hint.fileName && st.hint.fileIdx != null && st.hint.fileIdx >= 0) { const k = match(files, st.want, {fileId: st.hint.fileIdx}); if (!k.error) m = k; }
+    // the torrent's own index counts only when no name is there, and only where the names decide nothing: TorBox numbers
+    // its files by itself (a sample, or a film of another year, could have that number)
+    if (!st.hint.fileName && st.hint.fileIdx != null && st.hint.fileIdx >= 0) { const k = match(files, st.want, {fileId: st.hint.fileIdx}); if (!k.error && (m.error || (m.why === 'largest' && k.size * 10 >= m.size * 3))) m = k; }
     return m;
   }
   function tbLink(st, files, guess, match) {
     const m = tbPick(st, files, match);
     if (m.error) return tbFail(st, m.error, m.why);
     st.file = m.fileId; st.name = m.name; st.size = m.size; st.guess = guess;
+    st.same = files.filter((f) => squash(base(f.name)) === squash(base(m.name))).length > 1;      // 'S01/01.mkv' and 'S02/01.mkv': a name proves nothing
     if (!st.id) { st.ph = 'add'; return [st, {do: 'add'}]; }
     st.ph = 'link';
     return [st, {do: 'link', id: st.id, file: st.file, name: st.name}];
@@ -89,7 +93,7 @@
     if (ev.abort) return tbFail(st, 'aborted', '');
     if (ev.err) {
       // the file number of the cache list is not one of this torrent: its own list decides
-      if (st.ph === 'link' && st.guess && ev.err === 'tb_gone' && st.mine) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
+      if (st.ph === 'link' && st.guess && ev.err === 'tb_gone' && (st.mine || st.again)) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
       // what was known is not true any more (deleted elsewhere, or added elsewhere a moment ago): looked up once more
       if (!st.again && ((st.via === 'owned' && ev.err === 'tb_gone') || (st.ph === 'add' && ev.err === 'tb_dup'))) {
         st.again = true; st.ph = 'look'; st.id = ''; st.mine = false;
@@ -119,7 +123,7 @@
     }
     if (!/^https:\/\//i.test(r.url || '')) return tbFail(st, 'tb_dead', 'no_link');
     // the file number came from the cache list: when the address does not name that file, the torrent's own list decides
-    if (st.guess && !names(r.url, st.name)) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
+    if (st.guess && (st.same || !names(r.url, st.name))) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
     st.ph = 'end';
     return [st, {do: 'done', id: st.id, url: r.url, name: base(st.name), size: st.size, file: st.file, mine: st.mine, via: st.via}];
   }
@@ -176,7 +180,7 @@
   // The cached question goes to both side by side: TorBox has one that changes nothing (checkcached); Real-Debrid has
   // none any more, so there it is what is known without an add (rdKnown: the add-on's [RD+] mark, a verdict, the
   // account). The first account known to have the file is used, and only ONE of them is added to at a time.
-  //   io = {known: 'rd' | 'tb' | '' (which had this hash last), rdKnown: bool, look() -> Promise<look>, rd({cut, max}) ->
+  //   io = {cuts: the caller's Real-Debrid way answers 'not cached' by itself, known: 'rd' | 'tb' | '' (which had this hash last), rdKnown: bool, look() -> Promise<look>, rd({cut, max}) ->
   //         Promise, tb() -> Promise, sleep, aborted()?, won(name)}     -> the winner's answer + {by}
   async function both(io) {
     let look = null, p = null, err = null, cut = false;
@@ -204,7 +208,7 @@
       }
     }
     // the cut was ours and TorBox could not help: Real-Debrid decides by its own rules, as without TorBox
-    if (cut && err && /notcached|timeout|not cached/i.test(String(err.code || err.message))) { stop(); return Object.assign({}, await io.rd({}), {by: 'rd'}); }
+    if (cut && err && !(io.cuts && err.code === 'rd_notcached') && /notcached|timeout|not cached/i.test(String(err.code || err.message))) { stop(); return Object.assign({}, await io.rd({}), {by: 'rd'}); }
     throw err;
   }
   function take(b, now, pre) {
@@ -218,7 +222,7 @@
   // ---------------------------------------------------------------- one account. d = {http(method, path, {json, form}) ->
   // Promise<{status, body}>, key(), load(k, default), save(k, v), now(), sleep(ms), match}
   function create(d) {
-    const bucket = {at: 0, used: 0}, looks = new Map(), flying = new Map(), urls = new Map(), runs = new Map(), dropping = {};
+    const bucket = {at: 0, used: 0}, looks = new Map(), missed = new Map(), flying = new Map(), urls = new Map(), runs = new Map(), dropping = {};
     let pause = 0, list = null, listP = null;
     const fail = (code, why) => Object.assign(new Error(code), {code, why: why || ''});
     async function api(method, path, o) {
@@ -286,7 +290,7 @@
     }
     async function look(hash, o) {
       const id = o && o.fresh ? '' : jFind(J(), hash, d.now());
-      if (id) return {cached: true, have: id, files: J()[id].files || [], ids: [], kept: true};
+      if (id) return {cached: true, have: id, files: J()[id].files || [], ids: [], kept: !!J()[id].own};
       if (o && o.fresh) { looks.delete(hash); list = null; }
       const [, acc] = await Promise.all([check([hash], o), account(o)]);
       const l = looks.get(hash) || {};
@@ -338,7 +342,8 @@
         if (J()[act.id]) {
           drops(jw((j) => {
             const r = j[act.id], l = looks.get(hash), all = files || (!(r.files || []).length && l && l.files) || null;
-            if (all && all.length <= CFG.filesCap) r.files = all;       // the next press on this torrent asks only for the link
+            if (all && all.length <= CFG.filesCap) { r.files = all; r.own = !!files; }       // own = the torrent's own list, not the cache list
+            // the next press on this torrent asks only for the link
             return jMark(j, act.id, pre ? 'ready' : 'in_use', d.now());
           }));
         }
@@ -356,8 +361,11 @@
       Object.keys(m).sort((a, b) => m[b].t - m[a].t).slice(CFG.memCap).forEach((k) => delete m[k]);
       d.save('tb_mem', m);
     }
-    return {api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); urls.clear(); list = null; pause = 0; },
-      cached: (hash) => { const l = looks.get(String(hash || '').toLowerCase()); return l && d.now() - l.at < CFG.lookMin * MIN ? l.cached : null; },
+    // "ready" was said and then it did not work (a limit, an episode that is not there): not called ready for a while
+    function miss(hash, code) { missed.set(hash, d.now() + (code === 'tb_rate' ? CFG.ratePauseMs : CFG.missMin * MIN)); while (missed.size > 300) missed.delete(missed.keys().next().value); }
+    const isMissed = (hash) => (missed.get(hash) || 0) > d.now();
+    return {miss, isMissed, api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); missed.clear(); urls.clear(); list = null; pause = 0; },
+      cached: (hash) => { hash = String(hash || '').toLowerCase(); const l = looks.get(hash); return isMissed(hash) ? false : l && d.now() - l.at < CFG.lookMin * MIN ? l.cached : null; },
       user: () => api('GET', '/user/me')};
   }
   pure.create = create;
@@ -419,7 +427,7 @@
   }
   const named = (e) => { if (e && e.code !== 'closed') { try { e.message = text(e); } catch (x) { /* read only */ } } return e; };
   // a row with an info hash -> an address, through TorBox alone
-  async function resolve(row, o) { try { await lib(); return await E().resolve(row, o); } catch (e) { throw named(e); } }
+  async function resolve(row, o) { try { await lib(); return await E().resolve(row, o); } catch (e) { if (row && row.hash && e && e.code !== 'closed' && !(o && o.pre)) E().miss(String(row.hash).toLowerCase(), e.code); throw named(e); } }
   // through the account that has it. o = {want, signal, rd: (x: {cut, max}) -> Promise<{url, ...}> = the caller's own
   // Real-Debrid way (none = TorBox alone), rdKnown: this row is known to be ready at Real-Debrid}
   async function play(row, o) {
@@ -428,8 +436,9 @@
     if (!o.rd) return resolve(row, o);
     const hash = String(row.hash).toLowerCase(), X = E();
     if (X.ready(row, o.want)) return Object.assign({}, await X.resolve(row, o), {by: 'tb'});
+    if (o.rd && X.isMissed(hash)) return o.rd({});
     const libs = lib().catch(() => null);
-    return both({known: X.known(hash), rdKnown: !!o.rdKnown, look: () => X.look(hash), rd: o.rd, tb: async () => { await libs; return resolve(row, o); },
+    return both({cuts: !!o.cuts, known: X.known(hash), rdKnown: !!o.rdKnown, look: () => X.look(hash), rd: o.rd, tb: async () => { await libs; return resolve(row, o); },
       sleep, aborted: () => !!(o.signal && o.signal.aborted), won: (by) => X.won(hash, by)});
   }
   // the hashes of an open list, asked in one request; the account's list beside it, so that a press needs two requests

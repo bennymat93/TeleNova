@@ -75,6 +75,11 @@ try:
             return exc.code
     ctl({'cached': {H(1): PACK}, 'fail': {'requestdl': [429, 'MONTHLY_LIMIT']}})
     eq([code(lambda: new().resolve(H(1), None, '', W(1))), ctl()['items'], new().journal()], ['tb_limit', [], {}], 'a limit: what was added is gone')
+    ctl({'fail': {'checkcached': [429, 'RATE_LIMIT_EXCEEDED']}})
+    code(lambda: new().resolve(H(1), None, '', W(1)))
+    n429 = len(ctl()['log'])
+    eq([code(lambda: new().resolve(H(1), None, '', W(1))), len(ctl()['log']) - n429], ['tb_rate', 0], '429: the next link (a new object) does not ask either')
+    os.remove(state)
     ctl({})
     eq([code(lambda: new().resolve(H(1), None, '', W(1))), code(lambda: T.TorBox('x' * 5, state).check([H(1)]))], ['tb_notcached', 'tb_auth'], 'plain errors')
 

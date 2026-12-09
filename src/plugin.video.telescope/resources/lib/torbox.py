@@ -80,7 +80,8 @@ def _squash(s):
 def names(url, name):
     """does the address TorBox handed out name that file (append_name=true)?"""
     want = _squash(_base(name))
-    return len(want) > 3 and want in _squash(unquote_plus(str(url or '').split('#')[0]))
+    # a whole part of the address, never a piece of one ('1.mkv' is inside '11.mkv')
+    return len(want) > 3 and any(_squash(unquote_plus(u)) == want for u in re.split(r'[/?&=]', str(url or '').split('#')[0]))
 
 
 # ---------------------------------------------------------------------- the state machine (see web/torbox.js)
@@ -97,7 +98,8 @@ def _pick(st, files):
     idx = hint.get('fileIdx')
     if not hint.get('fileName') and idx is not None and idx >= 0:
         k = linkcore.match_file(files, st['want'], {'fileId': idx})
-        if not k.get('error'):
+        # only where the names decide nothing: TorBox numbers its files by itself
+        if not k.get('error') and (m.get('error') or (m.get('why') == 'largest' and k['size'] * 10 >= m['size'] * 3)):
             m = k
     return m
 
@@ -106,7 +108,8 @@ def _link(st, files, guess):
     m = _pick(st, files)
     if m.get('error'):
         return _fail(st, m['error'], m.get('why'))
-    st.update(file=m['fileId'], name=m['name'], size=m['size'], guess=guess)
+    st.update(file=m['fileId'], name=m['name'], size=m['size'], guess=guess,
+              same=len([1 for f in files if _squash(_base(f['name'])) == _squash(_base(m['name']))]) > 1)
     if not st['id']:
         st['ph'] = 'add'
         return st, {'do': 'add'}
@@ -153,7 +156,7 @@ def tb_step(st, ev):
         return _fail(st, 'aborted')
     err = ev.get('err')
     if err:
-        if st['ph'] == 'link' and st['guess'] and err == 'tb_gone' and st['mine']:
+        if st['ph'] == 'link' and st['guess'] and err == 'tb_gone' and (st['mine'] or st['again']):
             st['guess'] = False
             return _info(st)
         if not st['again'] and ((st['via'] == 'owned' and err == 'tb_gone') or (st['ph'] == 'add' and err == 'tb_dup')):
@@ -187,7 +190,7 @@ def tb_step(st, ev):
     url = r.get('url') or ''
     if not re.match(r'https://', url, re.I):
         return _fail(st, 'tb_dead', 'no_link')
-    if st['guess'] and not names(url, st['name']):
+    if st['guess'] and (st['same'] or not names(url, st['name'])):
         st['guess'] = False
         return _info(st)
     st['ph'] = 'end'
@@ -287,6 +290,11 @@ class TorBox(object):
         self.key, self.state, self.log = (key or '').strip(), state, log or (lambda m: None)
         self._http, self._data = http, None
         self._looks, self._bucket, self._pause, self._stop = {}, [0, 0], 0, False
+        try:                                        # each link of a press has its own object: a 429 holds for all
+            p = int(self._read().get('pause') or 0)
+            self._pause = p if p <= _now() + CFG['ratePauseMs'] else 0
+        except (TypeError, ValueError):
+            pass
 
     # ------------------------------------------------------------------ the small state file
     def _read(self):
@@ -349,6 +357,7 @@ class TorBox(object):
         code = tb_error(b.get('error'), r.status_code)
         if code == 'tb_rate':
             self._pause = now + CFG['ratePauseMs']
+            self._write(lambda d: d.update(pause=self._pause))
         raise TBError(code, str(b.get('error') or ''))
 
     def user(self):
@@ -392,7 +401,7 @@ class TorBox(object):
             j = self.journal()
             tid = j_find(j, h, _now())
             if tid:
-                return {'cached': True, 'have': tid, 'files': j[tid].get('files') or [], 'ids': [], 'kept': True}
+                return {'cached': True, 'have': tid, 'files': j[tid].get('files') or [], 'ids': [], 'kept': bool(j[tid].get('own'))}
         else:
             self._looks.pop(h, None)
         _, acc = _par(lambda: self.check([h]), self.account)
@@ -463,7 +472,8 @@ class TorBox(object):
                     return []
                 fl = box['files'] or (None if r.get('files') else (self._looks.get(h) or {}).get('files'))
                 if fl and len(fl) <= CFG['filesCap']:
-                    r['files'] = fl                 # the next press on this torrent asks only for the link
+                    r['files'], r['own'] = fl, bool(box['files'])     # own = the torrent's own list, not the cache list
+                    # the next press on this torrent asks only for the link
                 return j_mark(d['journal'], act['id'], 'ready' if pre else 'in_use', _now())
             old = self._write(done)
             if old:                                 # not waited for: the press has its address

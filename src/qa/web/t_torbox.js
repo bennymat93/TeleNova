@@ -85,6 +85,20 @@ eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, la
   mock.set({cached: {[H(1)]: PACK}, noName: true, readyAfter: 2}); X = make(st = {});
   eq((await X.resolve({hash: H(1)}, {want: E(2)})).name, 'Show.S01E02.1080p.mkv', 'an address without a name: checked through the list');
 
+  // review: the cache list's file numbers are a guess until the torrent's own list or a full file name confirms them
+  const played = (p) => p.then((f) => { const m = /\/dl\/(\d+)\/(\d+)/.exec(f.url); return +m[2]; }, (e) => e.code);
+  eq([T.names('https://x.invalid/a/11.mkv', 'a/1.mkv'), T.names('https://x.invalid/a?t=1&n=1.mkv', 'a/1.mkv')], [false, true], 'a name inside another name is not that file');
+  const two2 = [{id: 1, name: 'Show/S01/E01.mkv', size: GB}, {id: 2, name: 'Show/S02/E01.mkv', size: GB}], nums = (l, ids) => l.map((f, i) => Object.assign({}, f, {id: ids[i]}));
+  mock.set({cached: {[H(1)]: two2}, real: {[H(1)]: nums(two2, [2, 1])}}); X = make(st = {});
+  eq(await played(X.resolve({hash: H(1)}, {want: {type: 'tv', season: 2, episode: 1}})), 1, 'the same file name in two seasons: the own list of the torrent decides');
+  mock.set({cached: {[H(1)]: PACK}, real: {[H(1)]: nums(PACK, [1, 3, 2])}}); X = make(st = {});
+  eq([await played(X.resolve({hash: H(1)}, {want: E(1)})), await played(X.resolve({hash: H(1)}, {want: E(2)}))], [1, 3], 'the second episode of a kept torrent is checked too');
+  mock.set({cached: {[H(1)]: PACK}, own: [{id: 70, hash: H(1), files: nums(PACK, [11, 12, 13])}]}); X = make(st = {});
+  eq(await played(X.resolve({hash: H(1)}, {want: E(2)})), 12, 'an owned torrent with other file numbers plays');
+  const films = [{id: 0, name: 'Film.One.2001.mkv', size: 3 * GB}, {id: 1, name: 'Film.Two.2004.mkv', size: 3 * GB}];
+  mock.set({cached: {[H(1)]: FILM, [H(2)]: films}}); X = make(st = {});
+  eq([await played(X.resolve({hash: H(1), fileIdx: 0}, {want: M})), await played(X.resolve({hash: H(2), fileIdx: 0}, {want: {type: 'movie', year: 2004}}))], [1, 1], 'a file index of the add-on never beats the film (a sample, another year)');
+
   mock.set({cached: {[H(1)]: PACK}}); X = make(st = {});
   eq([await code(X.resolve({hash: H(9)}, {want: M})), await code(X.resolve({hash: H(1)}, {want: E(8)})), mock.items], ['tb_notcached', 'pack_no_match', []], 'not cached / not in the pack: nothing was added');
   mock.set({cached: {[H(1)]: PACK}, fail: {requestdl: [429, 'DAILY_BANDWIDTH_LIMIT_EXCEEDED']}}); X = make(st = {});
@@ -104,7 +118,7 @@ eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, la
   // ---------------------------------------------------------------- two accounts
   const run = async (o) => {
     const log = [];
-    const io = {known: o.known || '', rdKnown: !!o.rdKnown, look: async () => { log.push('look'); await new Promise((r) => setTimeout(r, o.lookMs || 0)); if (o.lookBad) throw new Error('x'); return {cached: !!o.tbHas}; },
+    const io = {cuts: !!o.cuts, known: o.known || '', rdKnown: !!o.rdKnown, look: async () => { log.push('look'); await new Promise((r) => setTimeout(r, o.lookMs || 0)); if (o.lookBad) throw new Error('x'); return {cached: !!o.tbHas}; },
       rd: async (x) => { log.push('rd' + (x.cut ? ':cut' : '')); if (o.rdErr && !(o.rdWait && !x.cut)) throw Object.assign(new Error('e'), {code: o.rdErr}); return {url: 'r'}; },
       tb: async () => { log.push('tb'); if (o.tbErr) throw Object.assign(new Error('e'), {code: o.tbErr}); return {url: 't'}; }, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), won: (w) => log.push('won:' + w)};
     log.push(await T.both(io).then((r) => r.by, (e) => e.code));
@@ -115,6 +129,7 @@ eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, la
   eq(await run({rdKnown: true, tbHas: true}), 'rd:cut won:rd rd', 'known at Real-Debrid: nothing is asked of TorBox');
   eq(await run({rdKnown: true, tbHas: true, rdErr: 'rd_notcached'}), 'rd:cut look tb won:tb tb', 'Real-Debrid lost it: TorBox');
   eq(await run({rdKnown: true, rdErr: 'timeout', rdWait: true}), 'rd:cut look rd rd', 'neither has it: Real-Debrid waits as without TorBox');
+  eq(await run({rdKnown: true, rdErr: 'rd_notcached', cuts: true}), 'rd:cut look rd_notcached', 'there is another link: Real-Debrid is not added to twice');
   eq(await run({rdKnown: true, rdErr: 'rd_rate'}), 'rd:cut look rd_rate', 'a rate limit is not asked again');
   eq(await run({known: 'tb', tbHas: true, tbErr: 'tb_limit'}), 'tb rd won:rd rd', 'TorBox had it last and is at its limit');
   eq(await run({tbHas: true, lookMs: 330}), 'look rd:cut won:rd rd', 'a slow TorBox does not hold the press');
