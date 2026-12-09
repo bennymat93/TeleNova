@@ -143,6 +143,7 @@ const T = {
     check('touch laptop starts with the desktop layout', await shell(p) === 'desktop');
     await p.touchscreen.tap(700, 4); await p.waitForTimeout(200);
     check('touch laptop: a tap switches to touch input', await input(p) === 'touch', await input(p));
+    await p.waitForTimeout(800);                       // a hand needs that long; the page ignores the mouse moves a browser makes up after a tap
     await p.mouse.move(300, 300); await p.mouse.move(700, 420, {steps: 10}); await p.waitForTimeout(100);
     check('touch laptop: moving the mouse after a tap switches back to mouse input (hover, row arrows)', await input(p) === 'pointer', await input(p));
     await goto(p, ui === 'v10' ? '#/hub' : '#/', 1000);
@@ -346,7 +347,7 @@ const T = {
     await p.evaluate(() => { const S = TN.store, now = Date.now(), R = {}; [['movie:1003', 'Echo Valley', 2400, 6900], ['tv:1005:2:4', 'A Long Way Home', 1500, 3100], ['movie:1009', 'Salt and Iron', 900, 5400]].forEach((x, i) => { S.addHistory({key: x[0], label: x[1]}); R[x[0]] = {t: x[2], d: x[3], at: now + i}; }); localStorage.setItem('bn_player_resume', JSON.stringify(R)); });
     await goto(p, '#/menu', 600);
     const notLink = {}, noTab = {};
-    for (const [h, sel] of [['#/', '#view .row .card'], ['#/movies', '#view .row .card'], ['#/catalog/m=movie&v=list&path=%2Fmovie%2Fpopular', '#view .card'], ['#/search/matrix', '#view .card'], ['#/title/movie/603', '#view .row .card'], ['#/history', '#view .card, #view .hrow'], ['#/menu', '#view .tile'], ['rail', '#rail a, #rail button']]) {
+    for (const [h, sel] of [['#/', '#view .row .card:not(.logo)'], ['#/movies', '#view .row .card'], ['#/catalog/m=movie&v=list&path=%2Fmovie%2Fpopular', '#view .card'], ['#/search/matrix', '#view .card'], ['#/title/movie/603', '#view .row .card'], ['#/history', '#view .card, #view .hrow'], ['#/menu', '#view .tile'], ['rail', '#rail a, #rail button']]) {
       if (h !== 'rail') await goto(p, h, 1500);
       const el = p.locator(sel).filter({visible: true}).nth(1);
       if (!await el.count()) { noTab[h] = 'nothing found for ' + sel; continue; }
@@ -431,7 +432,7 @@ const T = {
     check('resizing between layouts keeps the typed text and the focus', await p.evaluate(() => document.activeElement.value) === 'keep me', [await p.evaluate(() => document.activeElement.value || ''), await active(p)]);
     // text selection
     await goto(p, '#/title/movie/603', 1500);
-    const pb = await p.evaluate(() => { const e = [...document.querySelectorAll('#view *')].filter((x) => x.offsetWidth && !x.children.length && /synopsis/.test(x.textContent)).pop(); if (!e) return null; e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height, c: e.className}; });
+    const pb = await p.evaluate(() => { const e = [...document.querySelectorAll('#view *')].filter((x) => x.offsetWidth && !x.children.length && /synopsis|תקציר לדוגמה/.test(x.textContent)).pop(); if (!e) return null; e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height, c: e.className}; });
     if (pb) { await p.mouse.move(pb.x + 4, pb.y + 8); await p.mouse.down(); await p.mouse.move(pb.x + Math.min(250, pb.w - 5), pb.y + 10, {steps: 5}); await p.mouse.up(); }
     check('the plot text can be selected with the mouse', pb && await p.evaluate(() => getSelection().toString().length > 5), pb);
     check('no script errors', !p.errs.length, p.errs.slice(0, 4));

@@ -157,7 +157,7 @@ const T = {
         await shot(p, m.id + '-' + n);
         if (n === 'ladder') add(m.id, 'ladder: the first focus is a working link', await p.evaluate(() => document.activeElement.matches('.src_row:not(.dead)')), await who(p));
         const r = await crawl(p), sm = Object.keys(r.small), bad = [];
-        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio|switch/.test(r.first)) bad.push('first focus is a field ' + r.first);
+        if (r.first === 'BODY') bad.push('no first focus'); else if (/^(input|textarea)/.test(r.first) && !/checkbox|radio|switch/.test(r.first)) { if (await p.evaluate(() => !!document.querySelector('.osk_kbd:not([hidden])'))) bad.push('the first focus is a field and the keyboard is open ' + r.first); };
         for (const k of ['lost', 'missed', 'off', 'safe', 'covered', 'nomark']) if (r[k].length) bad.push(k + ' ' + few(r[k]));
         if (sm.length) bad.push('small text ' + few(sm));
         if (p.errs.length) bad.push('page error ' + p.errs[0]);

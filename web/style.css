@@ -1409,7 +1409,7 @@ html[data-input="pointer"] .rowh .rownav{display:inline-flex}
 .rowh .rownav button[disabled]{opacity:.35;cursor:default}
 html[data-input="pointer"] :is(.ais-mbtn,.ais-voice,.hub_src:not([disabled]),.rownav button:not([disabled]),.rowh .more,.me,.rail-brand,.ucard-main,.ucard-more,.tnh-crumbs button,.backbtn,.chip:not(.on):not([aria-pressed="true"])):hover{background-color:var(--s3);color:var(--text)}
 html[data-input="pointer"] .cat-fav:hover{background-color:rgba(0,0,0,.85)}
-html[data-input="pointer"] :is(.ais-mbtn,.ais-voice,.hub_src:not([disabled]),.rownav button:not([disabled]),.rowh .more,.me,.rail-brand,.ucard-main,.ucard-more,.tnh-crumbs button,.backbtn,.chip,.cat-fav):active{opacity:.7}
+html[data-input="pointer"] :is(.ais-mbtn,.ais-voice,.hub_src:not([disabled]),.rownav button:not([disabled]),.rowh .more,.me,.rail-brand,.ucard-main,.ucard-more,.tnh-crumbs button,.backbtn,.chip,.cat-fav,.tile,.rail-i,.tnh-tree button):active{opacity:.7}
 html[data-ui="v10"][data-input="pointer"] .src_row:hover{background:var(--s3)}html[data-ui="v10"][data-input="pointer"] .src_row:active{opacity:.8}
 html.osk_room #view{padding-bottom:220px}
 html[data-shell="tv"] .subs-set h4{font-size:1.125rem}

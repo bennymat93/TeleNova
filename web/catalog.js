@@ -431,7 +431,7 @@
       const cine = /^tt/.test(r.id);
       const go = m === 'tv' ? () => TN.go(link({m: 'tv', v: cine ? 'cepisodes' : 'episodes', id: r.id, s: r.s}))
         : cine ? () => openCine({id: r.id, imdb: r.id, cine: true, media_type: 'movie', title: r.label}) : () => TN.openTitle('movie', r.id);
-      const c = TN.card(r.thumb || 'icon.png', r.label, m === 'tv' ? `S${String(r.s).padStart(2, '0')}E${String(r.e).padStart(2, '0')}` : '', go);
+      const c = TN.card(r.thumb || 'icon.png', r.label, m === 'tv' ? `S${String(r.s).padStart(2, '0')}E${String(r.e).padStart(2, '0')}` : '', go, '', '', {href: m === 'tv' ? link({m: 'tv', v: cine ? 'cepisodes' : 'episodes', id: r.id, s: r.s}) : cine ? '' : '#/title/movie/' + r.id});
       c.classList.add('cat-rowcard');
       sc.append(c);
     }
