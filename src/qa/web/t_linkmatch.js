@@ -32,8 +32,15 @@ const rdSrc = fs.readFileSync(path.join(WEB, 'rd.js'), 'utf8');
 ok(/resolve\(\{magnet: url\}, \{say, want: \{type: 'movie'\}\}\)/.test(rdSrc), 'a pasted magnet asks for the main file');
 ok(/await rdFetch\('\/torrents\/delete\/' \+ id, \{method: 'DELETE'\}\)\.catch/.test(rdSrc), 'a pack without the episode is deleted from the account before the error');
 const soSrc = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
-eq((soSrc.match(/Rv\.resolve\([rx], \{timeout: \d000, want: q\}\)/g) || []).length, 2, 'sources.js hands the request to both TNRdv.resolve calls');
-ok(/rd\.resolve\(r, \{say, maxWait: 600000, want: q, cut: [^}]+\}\)/.test(soSrc), 'sources.js hands the request to rd.resolve');
+// RD start (9.7.2): a press and the fail-over chain go through one rdResolve(x, signal, {want}) that hands o.want to
+// TNRdv.resolve; the look-ahead check still calls TNRdv.resolve itself. No TNRdv.resolve / rd.resolve call may lose
+// the request (the count of calls with "want" = the count of all calls)
+eq((soSrc.match(/Rv\.resolve\(/g) || []).length, 2, 'sources.js calls TNRdv.resolve in two places');
+eq((soSrc.match(/Rv\.resolve\((?:r|rdRow\(x\)), \{timeout: \d000, want: (?:q|o\.want)[,}]/g) || []).length, 2, 'sources.js hands the request to both TNRdv.resolve calls');
+eq((soSrc.match(/await rdResolve\(/g) || []).length, (soSrc.match(/await rdResolve\(\w+, [\w.]+, \{want: q,/g) || []).length, 'every rdResolve call hands the request on');
+ok((soSrc.match(/await rdResolve\(/g) || []).length >= 2, 'the press and the chain both use rdResolve');
+ok(/rd\.resolve\(r, \{say, maxWait: (?:x\.max \|\| )?600000, want: q, cut: [^}]+\}\)/.test(soSrc), 'sources.js hands the request to rd.resolve');
+eq((soSrc.match(/\brd\.resolve\(/g) || []).length, (soSrc.match(/\brd\.resolve\([^\n]*?\bwant: q\b/g) || []).length, 'every rd.resolve call hands the request on');
 
 // ---------------------------------------------------------------- rdv.js pure parts
 const selAll = PACK.map((f) => Object.assign({}, f, {selected: f.id <= 6 ? 1 : 0}));

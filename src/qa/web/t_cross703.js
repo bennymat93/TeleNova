@@ -40,7 +40,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const rows = S.mysrcToRows([{title: 'Film 2010 1080p', url: 'https://nas.local/a.mp4', source: 'Mine'}, {title: 'Film 1990', url: 'https://nas.local/b.mkv'}], {title: 'Film', year: 2010});
     eq(rows.length, 2, 'both direct links become rows (an off-year one too)');
     ok(rows.every((r) => r.status === 'direct'), 'mysrc rows are status direct');
-    ok(/const testable = \(r\) => !!\(r\.tg \|\| \(r\.url && \(r\.status === 'cached' \|\| r\.status === 'direct'\)/.test(SRC), 'direct rows are background-tested like every other row');
+    ok(/const testable = \(r\) => !!\(r\.tg \|\| (?:r\.drive \|\| )?\(r\.url && \(r\.status === 'cached' \|\| r\.status === 'direct'\)/.test(SRC), 'direct rows are background-tested like every other row');
     ok(rows.every((r) => S.tierOf(r) === 'pending'), 'an untested mysrc row is "Checking", never "Verified"');
     ok(S.judge(rows[1], {title: 'Film', year: 2010}).includes('year'), 'the off-year row keeps its reason (hidden with a reason, not dropped)');
     ok(/mysrc: 'src_mysrc'/.test(SRC), 'the mysrc group has its own label');

@@ -24,6 +24,9 @@ const ALLOW = {
   'app.js': [
     [/themoviedb\.org\/\$\{type\}|imdb\.com\/title\//, 'information pages about a title (TMDb / IMDb), not a player'],
     [/releases\/latest/, 'the download of the Kodi build'],
+    // V10 INPUT (audit item "Open in a new tab is lost"): the right-click menu of a card that is a link (card()
+    // opts.href = a page of this app, #/title/...) offers the browser's own "new tab" again; mouse only
+    [/core_new_tab/, 'the right-click menu of a card link: the app\'s own page in a new tab (not a player)'],
   ],
   'gdrive.js': [
     [/authUrl\(/, 'the Google sign-in window / redirect'],

@@ -53,7 +53,10 @@ function fakeRd(o) {
     ok(/const testable = [^\n]*!rdResolveRow\(r\)/.test(SRC), 'the background tester never fetches an RD add-on /resolve url');
     ok(/Rv\.sweep/.test(SRC), 'the verifier\'s own torrents are swept');
     ok(/const known = \(x\) => [^\n]*\(x\.status === 'cached' && !rdPending\(x\)\)/.test(SRC), '"known to play" needs an ok verdict for an RD row');
-    ok(/resolve: async \(x, sig\) => \{\s*\n\s*const Rv = G\.TNRdv;/.test(SRC), 'a chained RD row is resolved by TNRdv (verified RD url), not by preflight on /resolve');
+    // V10 (P5 / TORBOX / RD start): the chain's resolve got a third argument (ahead) and the RD branch calls the one
+    // shared rdResolve (TNRdv.resolve inside); the rule is the same - the RD check comes before the add-on preflight
+    ok(/resolve: async \(x, sig(?:, ahead)?\) => \{[^\n]*\n\s*const Rv = G\.TNRdv;/.test(SRC) &&
+      /if \(Rv && Rv\.rdFlagged\(x\) && Rv\.hashOf\(x\) && TN\.get\('rd_token', ''\)\) \{[^\n]*\n\s*const v = await rdResolve\(x, sig, [\s\S]{0,900}?\n\s*if \(x\.url && viaAddon\(x\) && !mem\.good\(rowKey\(x\)\)\) \{\s*const pf = await preflight\(x\);/.test(SRC),'a chained RD row is resolved by TNRdv (verified RD url), not by preflight on /resolve');
     ok(/await Rv\.resolve\(rdRow\(x\)/.test(SRC) && /return \{url: v\.play, mime/.test(SRC) && /await rdResolve\(r, io\.signal/.test(SRC), 'a click plays the url TNRdv.resolve returns');
     const SC = src('startctl.js');
     ok(/const eligible = \(r\) => r && r\.status !== 'rd'/.test(SC), 'the start controller never auto-starts a status rd row');

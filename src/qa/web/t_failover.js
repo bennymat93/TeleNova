@@ -125,7 +125,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   // ------------------------------------------------------------ 4. the wiring
   const pj = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), sj = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
   ok(/links: \{\s*next: \(why, opt\) => \(race \? chain\.next\(why, opt\)\.then\([^\n]*: chain\.next\(why, opt\)\),/.test(sj) && /judge: \(m\) =>/.test(sj) && /played: \(m\) =>/.test(sj) && /more: \(\) =>/.test(sj), 'sources.js hands o.links (next / judge / played / more) to player.open');
-  ok(/const failRow = \(x, why\) => \{[\s\S]{0,1500}?\n      mem\.put\(k, false, why\); links\.put\(k, \{ok: false, status: 0\}\);/.test(sj), 'a failed link goes to the link memory and to the link-test cache');
+  ok(/const failRow = \(x, why\) => \{[\s\S]{0,3000}?\n      mem\.put\(k, false, why\); links\.put\(k, \{ok: false, status: 0\}\);/.test(sj), 'a failed link goes to the link memory and to the link-test cache');
   ok(/linkChain\(\{first: r, used: ctx\.tries \|\| 0, max: CHAIN_MAX, onBad: failRow,/.test(sj), 'the chain starts at the row that plays and counts the earlier tries');
   ok(/x\.status !== 'external' && x\.status !== 'torrent'/.test(sj), 'only links the player can start by itself are in the chain');
   ok(/let up = netUp\(\);/.test(pj) && /if \(!up\) \{ text = t\('pl_err_net'\); sub = ''; errCard\(kind, text, sub, at\); return; \}\s*(?:if \(\(k\.kind === 'dead'[^\n]*canFresh\(\)[^\n]*\s*)?if \(canSwitch\(\)\) \{/.test(pj) && /await switchLink\('failed', keep\)/.test(pj), 'player.js: a failed link moves on inside the player (not while offline)');

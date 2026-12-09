@@ -118,6 +118,8 @@ function inst(debug) {
 {
   const pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), so = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
   ok(/G\.TNPerf\.debugOn && G\.TNPerf\.debugOn\(\)\) \{\s+const lv = /.test(pl), 'player.js: the live hooks exist only when the layer is on');
-  ok((so.match(/perfFail\(/g) || []).length === 4 && /P\.debugOn && P\.debugOn\(\)\) \{ meta\.src = src; meta\.ph = /.test(so) && !/P\.begin\(kind, \{[^}]*url:/.test(so), 'sources.js: source type + path hash at begin only with the layer on (never the address), three failure exits');
+  // V10 (TorBox, cloud drives) added failure exits of their own: the three first ones are named, more are allowed
+  ok((so.match(/perfFail\(/g) || []).length >= 4 && /perfFail\(v\.why === 'pack_no_match' \|\| v\.why === 'file_mismatch' \? v\.why : 'rd_' \+ v\.v\);/.test(so) && /failRow\(r, why\); perfFail\(why\);/.test(so) &&
+    /perfFail\('rd_' \+ String\(\(e && e\.code\) \|\| 'error'\)\);/.test(so) && /P\.debugOn && P\.debugOn\(\)\) \{ meta\.src = src; meta\.ph = /.test(so) && !/P\.begin\(kind, \{[^}]*url:/.test(so), 'sources.js: source type + path hash at begin only with the layer on (never the address), three failure exits');
 }
 console.log('t_perf_debug: %d checks ok', n);

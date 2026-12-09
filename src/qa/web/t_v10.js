@@ -194,7 +194,8 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   ok(/let touch = sh === 'tv' \|\| sh === 'phone' \|\| sh === 'tablet';/.test(hub) && /if \(!touch\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone / tablet (both looks)');
   ok(/v10\(\) \? `\$\{TN\.t\('results'\)\} “\\u2068\$\{q\}\\u2069”` : `\$\{TN\.t\('results'\)\} “\$\{q\}”`/.test(hub), 'D4: the query is isolated in the title (V10)');
   ok(/goLbl === 'cat_search' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(meta), 'D3: no raw key on the catalogue search button (V10)');
-  ok(/if \(v10 && x && !s\.started\) poke\(\);/.test(player) && /\(v10 && !s\.started && !!status\.textContent\)/.test(player), 'D13: a status line before the start keeps the controls up (V10)');
+  // (RD start, 9.7.2, made this the rule of both interfaces: the "v10 &&" guard is gone, the V10 behaviour is the same)
+  ok(/if \((?:v10 && )?x && !s\.started\) poke\(\);/.test(player) && /\((?:v10 && )?!s\.started && !!status\.textContent\)/.test(player), 'D13: a status line before the start keeps the controls up (V10)');
   // D12: no inline grid style on dialogs - the existing .detail.one class
   for (const f of ['epg.js', 'radio.js', 'telegram.js', 'tgsearch.js']) ok(rd(f).indexOf('style="grid-template-columns:1fr"') < 0, 'D12: ' + f + ' uses .detail.one');
   ok(/\.detail\.one\{grid-template-columns:1fr\}/.test(rd('style.css')), 'D12: .detail.one exists');
