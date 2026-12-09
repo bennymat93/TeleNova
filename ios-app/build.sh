@@ -34,7 +34,7 @@ prepare() {
   local icons="build/Assets.xcassets/AppIcon.appiconset" color="build/Assets.xcassets/LaunchBG.colorset"
   mkdir -p "$icons" "$color"
   # 1024 px, no alpha channel (through JPEG and back), from the web icon
-  # 8.0.2: the v8 app icon "B Orbit Lens" (ios-app/icon/AppIcon-1024.png), the web icon only as a fallback
+  # V10: the Kav app icon (copy of src/design/assets/out/app/ios-1024.png, ios-app/icon/AppIcon-1024.png), the web icon only as a fallback
   local src="$WEB/icon-512.png"
   [ -f icon/AppIcon-1024.png ] && src="icon/AppIcon-1024.png"
   sips -s format jpeg -s formatOptions 100 -z 1024 1024 "$src" --out build/icon.jpg >/dev/null
