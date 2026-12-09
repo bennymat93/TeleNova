@@ -771,3 +771,4 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 - U6 preview already switches V10 on in its namespace (shim unchanged); the shared_requests of U6-preview.md 1-2 were done in 9.7.7.
 - Tests: run_web_tests WEB TESTS OK; Kodi unit list (HANDOFF) + t_linkrun, t_menutext, t_v8kodi, t_bnwin_routes, t_bnwin_windows, agentC, t_profiles, ast 3.8, undef all green. Not verified: real browser with the default switched (only mocks/static), Kodi.
 - iOS (v10, 09/12): ios-app VERSION 9.7.9 (bundled web with V10 UI default), Kav icon in ios-app/icon; built via workflow ios-app on v10 (artifact only, not released).
+- 09/12 Android: V10 UI (bundled web), version 9.7.8 / 90708, Kav icons + TV banner, debug APK + unit tests green, phone emulator smoke OK; signed release is owner-only. See docs/ANDROID_APP.md.
