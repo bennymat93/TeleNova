@@ -108,7 +108,7 @@
     <setting label="Sources: view, enable or disable every source searched by NovaTV" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=sources,return)"/>
     <setting label="Install all stable sources" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=prov_install_all)"/>
     <!-- 6.7.6: not a secret. The web app plays Dailymotion through the official embed of this player; Kodi plays through the Dailymotion add-on and only carries the value between devices (sync) -->
-    <setting id="dm_player_id" label="Dailymotion Player ID (for the web app; from Dailymotion Studio - Players. Kodi does not need it)" type="text" default=""/>
+    <setting id="dm_player_id" label="Dailymotion Player ID (optional, web app only; business customers of Dailymotion. Kodi does not need it)" type="text" default=""/>
   </category>
   <category label="Live TV">
     <setting id="free_epg" label="TV guide for the free channels" type="bool" default="true"/>
