@@ -1,0 +1,7395 @@
+{
+"dav": "https://dav.example.net/remote.php/dav/files/me",
+"err": [
+[
+"gdrive",
+403,
+"{\"reason\":\"downloadQuotaExceeded\"}",
+"quota"
+],
+[
+"gdrive",
+400,
+"API key not valid",
+"key"
+],
+[
+"gdrive",
+404,
+"",
+"noaccess"
+],
+[
+"gdrive",
+403,
+"insufficientFilePermissions",
+"private"
+],
+[
+"pcloud",
+200,
+"{\"result\": 7005}",
+"quota"
+],
+[
+"pcloud",
+200,
+"{\"result\": 7001}",
+"gone"
+],
+[
+"pcloud",
+200,
+"{\"result\": 2258, \"error\": \"Password needed\"}",
+"password"
+],
+[
+"pixeldrain",
+403,
+"hotlink_detected",
+"hotlink"
+],
+[
+"pixeldrain",
+403,
+"file_rate_limited_captcha_required",
+"captcha"
+],
+[
+"dropbox",
+404,
+"",
+"gone"
+],
+[
+"dropbox",
+429,
+"",
+"quota"
+],
+[
+"dropbox",
+200,
+"<html>",
+"not_video"
+],
+[
+"dropbox",
+403,
+"",
+"private"
+],
+[
+"dav",
+401,
+"",
+"password"
+],
+[
+"nextcloud",
+401,
+"",
+"password"
+],
+[
+"yandex",
+509,
+"",
+"quota"
+],
+[
+"yandex",
+403,
+"limit exceeded",
+"quota"
+],
+[
+"yandex",
+401,
+"",
+"signin"
+],
+[
+"yandex",
+410,
+"",
+"gone"
+],
+[
+"yandex",
+502,
+"",
+"network"
+]
+],
+"hosts": [
+"cloud.example.org"
+],
+"key": [
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+124607242211435
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+124607242211435
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+124607242211435
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+124607242211435
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+124607242211435
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+124607242211435
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+82114891484786
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+208855688490358
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+145450275965963
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+143249899173508
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+6011288202638
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+266874046543094
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+135571873186144
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+135571873186144
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+266874046543094
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+266874046543094
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+81719757260555
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+81719757260555
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+81719757260555
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+81719757260555
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+81719757260555
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+91963809698875
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+91963809698875
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+81719757260555
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+81719757260555
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+91963809698875
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+123730830101201
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+123730830101201
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+123730830101201
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+123730830101201
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+97271983408868
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+97271983408868
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+101595039380937
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+89950730686021
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+61179117506104
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+68114603252256
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+68114603252256
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+68114603252256
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+267363385039367
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+267363385039367
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+267363385039367
+],
+[
+"https://gofile.io/d/AbCdEf",
+3165218822996
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+159889129091933
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+159889129091933
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+159889129091933
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+80846042897876
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+56951598338053
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+45841240291866
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+124010657974026
+],
+[
+"https://team.box.com/v/shared-name",
+96401592102804
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+109861049431631
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+231894489172173
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+251250122999684
+],
+[
+"https://turbobit.net/abcdef12345.html",
+122572549233674
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+214053038352537
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+214053038352537
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+252582116384224
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+38640866137441
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+111036658144903
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+266874046543094
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+266874046543094
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+266874046543094
+]
+],
+"level": [
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"web",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "key",
+"need": "key"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "embed",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/i/AbCdEf_12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://disk.yandex.com/d/AbCdEf12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://1fichier.com/?abcdefgh1234567890",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"web",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "signin"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"web",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"kodi",
+{},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "rd",
+"need": ""
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "rd"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"web",
+{},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "browser",
+"need": "page"
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/a.mp4",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"web",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"web",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"web",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"web",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"kodi",
+{},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"kodi",
+{
+"gkey": "x"
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"kodi",
+{
+"rd": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+"kodi",
+{
+"ms": 1
+},
+{
+"mode": "direct",
+"need": ""
+}
+]
+],
+"parse": [
+[
+"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"http://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://drive.google.com/file/u/1/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://drive.google.com/a/example.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345&resourcekey=0-abcDEF_12",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"rkey": "0-abcDEF_12",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-abcDEF_12"
+}
+],
+[
+"https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345&export=download",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view"
+}
+],
+[
+"https://docs.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/preview?resourcekey=0-x",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "file",
+"rkey": "0-x",
+"url": "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?resourcekey=0-x"
+}
+],
+[
+"https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "folder",
+"rkey": "0-abc",
+"url": "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?resourcekey=0-abc"
+}
+],
+[
+"https://drive.google.com/drive/u/0/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "folder",
+"url": "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+}
+],
+[
+"https://drive.google.com/drive/mobile/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "folder",
+"url": "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+}
+],
+[
+"https://drive.google.com/folderview?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+{
+"drive": "gdrive",
+"id": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"kind": "folder",
+"url": "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+}
+],
+[
+"https://drive.google.com/file/d/short/view",
+null
+],
+[
+"https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345%27%20or%201",
+null
+],
+[
+"https://drive.google.com/",
+null
+],
+[
+"https://1drv.ms/v/s!AbCdEf123",
+{
+"drive": "onedrive",
+"id": "1drv.ms/v/s!AbCdEf123",
+"kind": "page",
+"url": "https://1drv.ms/v/s!AbCdEf123"
+}
+],
+[
+"https://1drv.ms/f/s!AbCdEf123",
+{
+"drive": "onedrive",
+"id": "1drv.ms/f/s!AbCdEf123",
+"kind": "folder",
+"url": "https://1drv.ms/f/s!AbCdEf123"
+}
+],
+[
+"https://onedrive.live.com/?id=ABC&resid=1",
+{
+"drive": "onedrive",
+"id": "onedrive.live.com/?id=ABC&resid=1",
+"kind": "page",
+"url": "https://onedrive.live.com/?id=ABC&resid=1"
+}
+],
+[
+"https://onedrive.live.com/",
+null
+],
+[
+"https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+{
+"drive": "sharepoint",
+"id": "contoso.sharepoint.com/:v:/s/team/AbC?e=x1",
+"kind": "page",
+"url": "https://contoso.sharepoint.com/:v:/s/team/AbC?e=x1"
+}
+],
+[
+"https://contoso.sharepoint.com/:f:/s/team/AbC",
+{
+"drive": "sharepoint",
+"id": "contoso.sharepoint.com/:f:/s/team/AbC",
+"kind": "folder",
+"url": "https://contoso.sharepoint.com/:f:/s/team/AbC"
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv?dl=0",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "file",
+"name": "My Film (2020).mkv",
+"url": "https://www.dropbox.com/s/abcdef123456/My%20Film%20(2020).mkv"
+}
+],
+[
+"https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345&dl=0",
+{
+"drive": "dropbox",
+"id": "abcdef1234567890",
+"kind": "file",
+"name": "Show.S01E02.mp4",
+"rkey": "abcde12345",
+"url": "https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.mp4?rlkey=abcde12345"
+}
+],
+[
+"https://dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345",
+{
+"drive": "dropbox",
+"id": "abcdef1234567890",
+"kind": "folder",
+"rkey": "abcde12345",
+"url": "https://www.dropbox.com/scl/fo/abcdef1234567890/h?rlkey=abcde12345"
+}
+],
+[
+"https://www.dropbox.com/sh/abcdef123456/XyZ",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "folder",
+"url": "https://www.dropbox.com/sh/abcdef123456/XyZ"
+}
+],
+[
+"https://dl.dropboxusercontent.com/s/abcdef123456/a.mp4",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "file",
+"name": "a.mp4",
+"url": "https://www.dropbox.com/s/abcdef123456/a.mp4"
+}
+],
+[
+"https://www.dropbox.com/home/x",
+null
+],
+[
+"https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kind": "file",
+"url": "https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+}
+],
+[
+"https://mega.nz/embed/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kind": "file",
+"url": "https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"kind": "file",
+"url": "https://mega.nz/file/AbCdEfGh"
+}
+],
+[
+"https://mega.nz/file/AbCdEfGh#short",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"kind": "file",
+"url": "https://mega.nz/file/AbCdEfGh"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"key": "ffffffffffffffffffffff",
+"kind": "folder",
+"url": "https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs",
+{
+"drive": "mega",
+"id": "AbCdEfGh/ZyXwVuTs",
+"key": "ffffffffffffffffffffff",
+"kind": "file",
+"url": "https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs"
+}
+],
+[
+"https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs",
+{
+"drive": "mega",
+"id": "AbCdEfGh/ZyXwVuTs",
+"key": "ffffffffffffffffffffff",
+"kind": "folder",
+"url": "https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/folder/ZyXwVuTs"
+}
+],
+[
+"https://mega.nz/#!AbCdEfGh!kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+"kind": "file",
+"url": "https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+}
+],
+[
+"https://mega.co.nz/#F!AbCdEfGh!ffffffffffffffffffffff",
+{
+"drive": "mega",
+"id": "AbCdEfGh",
+"key": "ffffffffffffffffffffff",
+"kind": "folder",
+"url": "https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff"
+}
+],
+[
+"https://mega.nz/#F!AbCdEfGh!ffffffffffffffffffffff!ZyXwVuTs",
+{
+"drive": "mega",
+"id": "AbCdEfGh/ZyXwVuTs",
+"key": "ffffffffffffffffffffff",
+"kind": "file",
+"url": "https://mega.nz/folder/AbCdEfGh#ffffffffffffffffffffff/file/ZyXwVuTs"
+}
+],
+[
+"https://mega.nz/pro",
+null
+],
+[
+"https://u.pcloud.link/publink/show?code=XZabcdefghij123",
+{
+"drive": "pcloud",
+"id": "XZabcdefghij123",
+"kind": "file",
+"region": "us",
+"url": "https://u.pcloud.link/publink/show?code=XZabcdefghij123"
+}
+],
+[
+"https://e.pcloud.link/publink/show?code=XZabcdefghij123",
+{
+"drive": "pcloud",
+"id": "XZabcdefghij123",
+"kind": "file",
+"region": "eu",
+"url": "https://e.pcloud.link/publink/show?code=XZabcdefghij123"
+}
+],
+[
+"https://e1.pcloud.link/publink/show?code=XZabcdefghij123",
+{
+"drive": "pcloud",
+"id": "XZabcdefghij123",
+"kind": "file",
+"region": "eu",
+"url": "https://e.pcloud.link/publink/show?code=XZabcdefghij123"
+}
+],
+[
+"https://my.pcloud.com/#page=publink&code=XZabcdefghij123",
+{
+"drive": "pcloud",
+"id": "XZabcdefghij123",
+"kind": "file",
+"region": "us",
+"url": "https://u.pcloud.link/publink/show?code=XZabcdefghij123"
+}
+],
+[
+"https://u.pcloud.link/publink/show?code=x",
+null
+],
+[
+"https://disk.yandex.ru/i/AbCdEf_12345",
+{
+"drive": "yandex",
+"id": "AbCdEf_12345",
+"kind": "file",
+"url": "https://disk.yandex.com/i/AbCdEf_12345"
+}
+],
+[
+"https://disk.yandex.com.tr/d/AbCdEf_12345",
+{
+"drive": "yandex",
+"id": "AbCdEf_12345",
+"kind": "folder",
+"url": "https://disk.yandex.com/d/AbCdEf_12345"
+}
+],
+[
+"https://disk.yandex.ru/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv",
+{
+"drive": "yandex",
+"id": "AbCdEf_12345/Сезон 1/a b.mkv",
+"kind": "folder",
+"path": "/Сезон 1/a b.mkv",
+"url": "https://disk.yandex.com/d/AbCdEf_12345/%D0%A1%D0%B5%D0%B7%D0%BE%D0%BD%201/a%20b.mkv"
+}
+],
+[
+"https://yadi.sk/d/AbCdEf12345",
+{
+"drive": "yandex",
+"id": "AbCdEf12345",
+"kind": "folder",
+"url": "https://disk.yandex.com/d/AbCdEf12345"
+}
+],
+[
+"https://disk.yandex.ru/d/AbCdEf_12345/../x",
+null
+],
+[
+"https://disk.yandex.ru/d/AbCdEf_12345/%2e%2e/x",
+null
+],
+[
+"https://disk.yandex.ru/client/disk",
+null
+],
+[
+"https://cloud.mail.ru/public/AbCd/EfGhIjKl1",
+{
+"drive": "mailru",
+"id": "AbCd/EfGhIjKl1",
+"kind": "page",
+"url": "https://cloud.mail.ru/public/AbCd/EfGhIjKl1"
+}
+],
+[
+"https://www.mediafire.com/file/abcdefgh12345/My+Film.mkv/file",
+{
+"drive": "mediafire",
+"id": "abcdefgh12345",
+"kind": "file",
+"name": "My Film.mkv",
+"url": "https://www.mediafire.com/file/abcdefgh12345"
+}
+],
+[
+"https://www.mediafire.com/folder/abcdefgh12345/Name",
+{
+"drive": "mediafire",
+"id": "abcdefgh12345",
+"kind": "folder",
+"url": "https://www.mediafire.com/folder/abcdefgh12345"
+}
+],
+[
+"https://www.mediafire.com/?abcdefgh12345",
+{
+"drive": "mediafire",
+"id": "abcdefgh12345",
+"kind": "file",
+"url": "https://www.mediafire.com/file/abcdefgh12345"
+}
+],
+[
+"https://pixeldrain.com/u/AbCdEf12",
+{
+"drive": "pixeldrain",
+"id": "AbCdEf12",
+"kind": "file",
+"url": "https://pixeldrain.com/u/AbCdEf12"
+}
+],
+[
+"https://pixeldrain.com/l/AbCdEf12",
+{
+"drive": "pixeldrain",
+"id": "AbCdEf12",
+"kind": "folder",
+"url": "https://pixeldrain.com/l/AbCdEf12"
+}
+],
+[
+"https://pixeldrain.com/api/file/AbCdEf12?download",
+{
+"drive": "pixeldrain",
+"id": "AbCdEf12",
+"kind": "file",
+"url": "https://pixeldrain.com/u/AbCdEf12"
+}
+],
+[
+"https://gofile.io/d/AbCdEf",
+{
+"drive": "gofile",
+"id": "AbCdEf",
+"kind": "page",
+"url": "https://gofile.io/d/AbCdEf"
+}
+],
+[
+"https://www.terabox.com/s/1AbCdEfGhIjK",
+{
+"drive": "terabox",
+"id": "AbCdEfGhIjK",
+"kind": "page",
+"url": "https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK"
+}
+],
+[
+"https://1024terabox.com/s/1AbCdEfGhIjK",
+{
+"drive": "terabox",
+"id": "AbCdEfGhIjK",
+"kind": "page",
+"url": "https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK"
+}
+],
+[
+"https://www.terabox.app/sharing/link?surl=AbCdEfGhIjK",
+{
+"drive": "terabox",
+"id": "AbCdEfGhIjK",
+"kind": "page",
+"url": "https://www.terabox.com/sharing/link?surl=AbCdEfGhIjK"
+}
+],
+[
+"https://terabytez.org/abcdef123456",
+null
+],
+[
+"https://1fichier.com/?abcdefgh1234567890&af=1",
+{
+"drive": "fichier",
+"id": "abcdefgh1234567890",
+"kind": "file",
+"url": "https://1fichier.com/?abcdefgh1234567890"
+}
+],
+[
+"https://1fichier.com/dir/AbCdEfGh",
+{
+"drive": "fichier",
+"id": "AbCdEfGh",
+"kind": "folder",
+"url": "https://1fichier.com/dir/AbCdEfGh"
+}
+],
+[
+"https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn#My_Film.mp4",
+{
+"drive": "icloud",
+"id": "0AbCdEfGhIjKlMn",
+"kind": "file",
+"name": "My_Film.mp4",
+"url": "https://www.icloud.com/iclouddrive/0AbCdEfGhIjKlMn"
+}
+],
+[
+"https://app.box.com/s/abcdefgh12345678",
+{
+"drive": "box",
+"id": "abcdefgh12345678",
+"kind": "page",
+"url": "https://app.box.com/s/abcdefgh12345678"
+}
+],
+[
+"https://team.box.com/v/shared-name",
+{
+"drive": "box",
+"id": "shared-name",
+"kind": "page",
+"url": "https://team.box.com/v/shared-name"
+}
+],
+[
+"https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef",
+{
+"drive": "koofr",
+"id": "01234567-89ab-cdef-0123-456789abcdef",
+"kind": "page",
+"url": "https://app.koofr.net/links/01234567-89ab-cdef-0123-456789abcdef"
+}
+],
+[
+"https://www.jottacloud.com/s/123abcdef456",
+{
+"drive": "jotta",
+"id": "123abcdef456",
+"kind": "page",
+"url": "https://www.jottacloud.com/s/123abcdef456"
+}
+],
+[
+"https://rapidgator.net/file/abcdef/Film.2020.mkv.html",
+{
+"drive": "rdhost",
+"id": "rapidgator.net/file/abcdef/Film.2020.mkv.html",
+"kind": "file",
+"name": "Film.2020.mkv",
+"url": "https://rapidgator.net/file/abcdef/Film.2020.mkv.html"
+}
+],
+[
+"https://turbobit.net/abcdef12345.html",
+{
+"drive": "rdhost",
+"id": "turbobit.net/abcdef12345.html",
+"kind": "file",
+"url": "https://turbobit.net/abcdef12345.html"
+}
+],
+[
+"https://cloud.example.org/s/AbCdEf123456",
+{
+"drive": "nextcloud",
+"id": "cloud.example.org/AbCdEf123456",
+"kind": "file",
+"path": "/",
+"url": "https://cloud.example.org/s/AbCdEf123456"
+}
+],
+[
+"https://cloud.example.org/index.php/s/AbCdEf123456/download",
+{
+"drive": "nextcloud",
+"id": "cloud.example.org/AbCdEf123456",
+"kind": "file",
+"path": "/",
+"url": "https://cloud.example.org/s/AbCdEf123456"
+}
+],
+[
+"https://cloud.example.org/nextcloud/s/AbCdEf123456",
+{
+"drive": "nextcloud",
+"id": "cloud.example.org/nextcloud/AbCdEf123456",
+"kind": "file",
+"path": "/",
+"url": "https://cloud.example.org/nextcloud/s/AbCdEf123456"
+}
+],
+[
+"https://other.example.org/s/AbCdEf123456",
+null
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/",
+{
+"drive": "dav",
+"id": "/Films/",
+"kind": "folder",
+"name": "Films",
+"url": "https://dav.example.net/remote.php/dav/files/me/Films/"
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv",
+{
+"drive": "dav",
+"id": "/Films/a%20b.mkv",
+"kind": "file",
+"name": "a b.mkv",
+"url": "https://dav.example.net/remote.php/dav/files/me/Films/a%20b.mkv"
+}
+],
+[
+"https://dav.example.net/remote.php/dav/files/me/%2e%2e/you/",
+null
+],
+[
+"https://dav.example.net/remote.php/dav/files/meother/x.mkv",
+null
+],
+[
+"https://drive.google.com.evil.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+null
+],
+[
+"https://evildropbox.com/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://dropbox.com@evil.com/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://user:pw@www.dropbox.com/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://www.dropbox.com:8443/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://www.dropbox.com:443/s/abcdef123456/a.mp4",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "file",
+"name": "a.mp4",
+"url": "https://www.dropbox.com/s/abcdef123456/a.mp4"
+}
+],
+[
+"https://127.0.0.1/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://2130706433/s/abcdef",
+null
+],
+[
+"https://[::1]/s/abcdef",
+null
+],
+[
+"https://0x7f.1/s/abcdef",
+null
+],
+[
+"https://box.local/s/abcdef",
+null
+],
+[
+"https://localhost/s/abcdef",
+null
+],
+[
+"javascript:alert(1)",
+null
+],
+[
+"ftp://www.dropbox.com/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://www.dropbox.com/s/abc def123456/a.mp4",
+null
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%00a.mp4",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "file",
+"name": "a.mp4",
+"url": "https://www.dropbox.com/s/abcdef123456/%00a.mp4"
+}
+],
+[
+"https://www.dropbox.com/s/abcdef123456/%ff.mp4",
+{
+"drive": "dropbox",
+"id": "abcdef123456",
+"kind": "file",
+"url": "https://www.dropbox.com/s/abcdef123456/%ff.mp4"
+}
+],
+[
+"https://www.dropbox.com\\@evil.com/s/abcdef123456/a.mp4",
+null
+],
+[
+"https://bit.ly/abc123",
+null
+],
+[
+"https://t.me/channel/5",
+null
+],
+[
+"https://example.com/film.mp4",
+null
+]
+],
+"se": [
+[
+"Show.S01E02.mkv",
+[
+1,
+2
+]
+],
+[
+"Show 1x03",
+[
+1,
+3
+]
+],
+[
+"04.mkv",
+[
+null,
+4
+]
+],
+[
+"05 - Title.mkv",
+[
+null,
+5
+]
+],
+[
+"פרק 6.mkv",
+[
+null,
+6
+]
+],
+[
+"עונה 2 פרק 7.mp4",
+[
+2,
+7
+]
+],
+[
+"Сезон 3 Серия 8",
+[
+3,
+8
+]
+],
+[
+"Episode 9",
+[
+null,
+9
+]
+],
+[
+"Film 2020.mkv",
+[
+null,
+null
+]
+],
+[
+"Season 2",
+[
+2,
+null
+]
+],
+[
+"S03",
+[
+3,
+null
+]
+],
+[
+"1917.mkv",
+[
+null,
+null
+]
+],
+[
+"s01 e10 x",
+[
+1,
+10
+]
+],
+[
+"12 mkv",
+[
+null,
+12
+]
+]
+],
+"short": [
+[
+"https://www.dropbox.com\\@evil.com/s/abcdef123456/a.mp4",
+false
+],
+[
+"https://bit.ly/abc123",
+true
+],
+[
+"https://t.me/channel/5",
+false
+],
+[
+"https://example.com/film.mp4",
+false
+]
+],
+"sort": [
+"04.mkv",
+"05 - Title.mkv",
+"12 mkv",
+"1917.mkv",
+"Episode 9",
+"Film 2020.mkv",
+"s01 e10 x",
+"S03",
+"Season 2",
+"Show 1x03",
+"Show.S01E02.mkv",
+"Сезон 3 Серия 8",
+"עונה 2 פרק 7.mp4",
+"פרק 6.mkv"
+],
+"texts": [
+{
+"text": "The Matrix 1999 1080p BluRay\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"want": [
+{
+"caption": "The Matrix 1999 1080p BluRay\nhttps://disk.yandex.ru/i/AbCdEf_12341",
+"file": "The Matrix 1999 1080p BluRay",
+"msg_id": 97271916300000,
+"size": 0
+}
+]
+},
+{
+"text": "Show Name S02\nEpisode 1: https://disk.yandex.ru/i/AbCdEf_12341\nEpisode 2: https://disk.yandex.ru/i/AbCdEf_12342\nEpisode 3: https://disk.yandex.ru/i/AbCdEf_12343",
+"want": [
+{
+"caption": "Episode 1\nShow Name S02",
+"file": "Show Name S02 Episode 1",
+"msg_id": 97271916300000,
+"size": 0
+},
+{
+"caption": "Episode 2\nShow Name S02",
+"file": "Show Name S02 Episode 2",
+"msg_id": 97271933077217,
+"size": 0
+},
+{
+"caption": "Episode 3\nShow Name S02",
+"file": "Show Name S02 Episode 3",
+"msg_id": 97271949854434,
+"size": 0
+}
+]
+},
+{
+"text": "המטריקס (1999) 720p תרגום מובנה 1.4GB\nלהורדה: https://disk.yandex.ru/i/AbCdEf_12341.",
+"want": [
+{
+"caption": "המטריקס (1999) 720p תרגום מובנה 1.4GB\nלהורדה: https://disk.yandex.ru/i/AbCdEf_12341.",
+"file": "המטריקס (1999) 720p תרגום מובנה 1.4GB להורדה",
+"msg_id": 97271916300000,
+"size": 1503238553
+}
+]
+},
+{
+"text": "שם הסדרה עונה 1\nפרק 1 - https://pixeldrain.com/u/AbCdEf11\nפרק 2 - https://pixeldrain.com/u/AbCdEf12",
+"want": [
+{
+"caption": "פרק 1\nשם הסדרה עונה 1",
+"file": "שם הסדרה עונה 1 פרק 1",
+"msg_id": 267363368262150,
+"size": 0
+},
+{
+"caption": "פרק 2\nשם הסדרה עונה 1",
+"file": "שם הסדרה עונה 1 פרק 2",
+"msg_id": 267363385039367,
+"size": 0
+}
+]
+},
+{
+"text": "Матрица 1999 2,5 гб\nhttps://disk.yandex.ru/i/AbCdEf_12341 скачать",
+"want": [
+{
+"caption": "Матрица 1999 2,5 гб\nhttps://disk.yandex.ru/i/AbCdEf_12341 скачать",
+"file": "Матрица 1999 2,5 гб скачать",
+"msg_id": 97271916300000,
+"size": 2684354560
+}
+]
+},
+{
+"entities": [
+{
+"length": 8,
+"offset": 22,
+"url": "https://pixeldrain.com/u/AbCdEf13"
+}
+],
+"text": "🎬 Film Title 2020 🔥\nDownload",
+"want": [
+{
+"caption": "🎬 Film Title 2020 🔥\nDownload",
+"file": "Film Title 2020 Download",
+"msg_id": 267363401816584,
+"size": 0
+}
+]
+},
+{
+"entities": [
+{
+"length": 4,
+"offset": 5,
+"url": "https://pixeldrain.com/u/AbCdEf11"
+},
+{
+"length": 4,
+"offset": 10,
+"url": "https://pixeldrain.com/u/AbCdEf12"
+},
+{
+"length": 5,
+"offset": 15,
+"url": "https://pixeldrain.com/u/AbCdEf13"
+}
+],
+"text": "🎬🎬 480p 720p 1080p Film Title 2020",
+"want": [
+{
+"caption": "480p\n🎬🎬 480p 720p 1080p Film Title 2020",
+"file": "Film Title 2020 480p",
+"msg_id": 267363368262150,
+"size": 0
+},
+{
+"caption": "720p\n🎬🎬 480p 720p 1080p Film Title 2020",
+"file": "Film Title 2020 720p",
+"msg_id": 267363385039367,
+"size": 0
+},
+{
+"caption": "1080p\n🎬🎬 480p 720p 1080p Film Title 2020",
+"file": "Film Title 2020 1080p",
+"msg_id": 267363401816584,
+"size": 0
+}
+]
+},
+{
+"buttons": [
+{
+"text": "1080p 2.1GB",
+"url": "https://pixeldrain.com/u/AbCdEf14"
+},
+{
+"text": "720p 900 MB",
+"url": "https://pixeldrain.com/u/AbCdEf15"
+},
+{
+"text": "Join",
+"url": "https://t.me/x"
+}
+],
+"text": "Great Film 2021",
+"want": [
+{
+"caption": "1080p 2.1GB\nGreat Film 2021",
+"file": "Great Film 2021 1080p 2.1GB",
+"msg_id": 267363418593801,
+"size": 2254857830
+},
+{
+"caption": "720p 900 MB\nGreat Film 2021",
+"file": "Great Film 2021 720p 900 MB",
+"msg_id": 267363435371018,
+"size": 943718400
+}
+]
+},
+{
+"text": "same twice https://disk.yandex.ru/i/AbCdEf_12341 https://disk.yandex.ru/i/AbCdEf_12341",
+"want": [
+{
+"caption": "same twice https://disk.yandex.ru/i/AbCdEf_12341 https://disk.yandex.ru/i/AbCdEf_12341",
+"file": "same twice",
+"msg_id": 97271916300000,
+"size": 0
+}
+]
+},
+{
+"text": "(see https://disk.yandex.ru/i/AbCdEf_12341) and [https://disk.yandex.ru/i/AbCdEf_12342], ‏https://disk.yandex.ru/i/AbCdEf_12343‏!",
+"want": [
+{
+"caption": "see and [ !\n",
+"file": "see and [ !",
+"msg_id": 97271916300000,
+"size": 0
+},
+{
+"caption": "see and [ !\n",
+"file": "see and [ !",
+"msg_id": 97271933077217,
+"size": 0
+},
+{
+"caption": "see and [ !\n",
+"file": "see and [ !",
+"msg_id": 97271949854434,
+"size": 0
+}
+]
+},
+{
+"text": "mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk Some Film 2019",
+"want": [
+{
+"caption": "mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk Some Film 2019",
+"file": "Some Film 2019",
+"msg_id": 81719757260555,
+"size": 0
+}
+]
+},
+{
+"text": "book https://www.dropbox.com/s/abcdef123456/book.pdf?dl=0",
+"want": []
+},
+{
+"text": "https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.1080p.mkv?rlkey=abcde12345&dl=0",
+"want": [
+{
+"caption": "https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.1080p.mkv?rlkey=abcde12345&dl=0",
+"file": "Show.S01E02.1080p.mkv",
+"msg_id": 135571873186144,
+"size": 0
+}
+]
+},
+{
+"text": "Show Name Season 1 complete\nhttps://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"want": [
+{
+"caption": "Show Name Season 1 complete\nhttps://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+"file": "Show Name Season 1 complete",
+"msg_id": 124607242211435,
+"size": 0
+}
+]
+},
+{
+"text": "Film https://bit.ly/abc https://example.com/a.mp4 mail@box.com/s/abcdefgh1",
+"want": []
+},
+{
+"text": "",
+"want": []
+},
+{
+"text": "no links here / at all",
+"want": []
+},
+{
+"text": "Film 0 https://pixeldrain.com/u/Ab000000\nFilm 1 https://pixeldrain.com/u/Ab000001\nFilm 2 https://pixeldrain.com/u/Ab000002\nFilm 3 https://pixeldrain.com/u/Ab000003\nFilm 4 https://pixeldrain.com/u/Ab000004\nFilm 5 https://pixeldrain.com/u/Ab000005\nFilm 6 https://pixeldrain.com/u/Ab000006\nFilm 7 https://pixeldrain.com/u/Ab000007\nFilm 8 https://pixeldrain.com/u/Ab000008\nFilm 9 https://pixeldrain.com/u/Ab000009\nFilm 10 https://pixeldrain.com/u/Ab000010\nFilm 11 https://pixeldrain.com/u/Ab000011\nFilm 12 https://pixeldrain.com/u/Ab000012\nFilm 13 https://pixeldrain.com/u/Ab000013\nFilm 14 https://pixeldrain.com/u/Ab000014\nFilm 15 https://pixeldrain.com/u/Ab000015\nFilm 16 https://pixeldrain.com/u/Ab000016\nFilm 17 https://pixeldrain.com/u/Ab000017\nFilm 18 https://pixeldrain.com/u/Ab000018\nFilm 19 https://pixeldrain.com/u/Ab000019\nFilm 20 https://pixeldrain.com/u/Ab000020\nFilm 21 https://pixeldrain.com/u/Ab000021\nFilm 22 https://pixeldrain.com/u/Ab000022\nFilm 23 https://pixeldrain.com/u/Ab000023\nFilm 24 https://pixeldrain.com/u/Ab000024",
+"want": [
+{
+"caption": "Film 0\n",
+"file": "Film 0",
+"msg_id": 175893256512458,
+"size": 0
+},
+{
+"caption": "Film 1\n",
+"file": "Film 1",
+"msg_id": 175893273289675,
+"size": 0
+},
+{
+"caption": "Film 2\n",
+"file": "Film 2",
+"msg_id": 175893290066892,
+"size": 0
+},
+{
+"caption": "Film 3\n",
+"file": "Film 3",
+"msg_id": 175893306844109,
+"size": 0
+},
+{
+"caption": "Film 4\n",
+"file": "Film 4",
+"msg_id": 175893323621326,
+"size": 0
+},
+{
+"caption": "Film 5\n",
+"file": "Film 5",
+"msg_id": 175893340398543,
+"size": 0
+},
+{
+"caption": "Film 6\n",
+"file": "Film 6",
+"msg_id": 175893357175760,
+"size": 0
+},
+{
+"caption": "Film 7\n",
+"file": "Film 7",
+"msg_id": 175893373952977,
+"size": 0
+},
+{
+"caption": "Film 8\n",
+"file": "Film 8",
+"msg_id": 175893390730194,
+"size": 0
+},
+{
+"caption": "Film 9\n",
+"file": "Film 9",
+"msg_id": 175893407507411,
+"size": 0
+},
+{
+"caption": "Film 10\n",
+"file": "Film 10",
+"msg_id": 175893776606285,
+"size": 0
+},
+{
+"caption": "Film 11\n",
+"file": "Film 11",
+"msg_id": 175893793383502,
+"size": 0
+},
+{
+"caption": "Film 12\n",
+"file": "Film 12",
+"msg_id": 175893810160719,
+"size": 0
+},
+{
+"caption": "Film 13\n",
+"file": "Film 13",
+"msg_id": 175893826937936,
+"size": 0
+},
+{
+"caption": "Film 14\n",
+"file": "Film 14",
+"msg_id": 175893843715153,
+"size": 0
+},
+{
+"caption": "Film 15\n",
+"file": "Film 15",
+"msg_id": 175893860492370,
+"size": 0
+},
+{
+"caption": "Film 16\n",
+"file": "Film 16",
+"msg_id": 175893877269587,
+"size": 0
+},
+{
+"caption": "Film 17\n",
+"file": "Film 17",
+"msg_id": 175893894046804,
+"size": 0
+},
+{
+"caption": "Film 18\n",
+"file": "Film 18",
+"msg_id": 175893910824021,
+"size": 0
+},
+{
+"caption": "Film 19\n",
+"file": "Film 19",
+"msg_id": 175893927601238,
+"size": 0
+}
+]
+}
+]
+}

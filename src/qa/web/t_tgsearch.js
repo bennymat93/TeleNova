@@ -291,7 +291,7 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   store.player_resume = {'tg:-10011:10': {t: 600, d: 2700}};
   ok(S.stateOf(row).seen === true && S.stateOf(nx.tgRow).resume.t === 600 && S.stateOf(rows[0]).seen === false, 'watched mark and resume point of a row');
   // the history handler: a 'tg:' row is opened again after a reload
-  ok(histHandlers.length === 1 && histHandlers[0]({key: 'movie:5'}) === false, 'history handler leaves other rows alone');
+  ok(histHandlers.length >= 1 && histHandlers.every((h) => h({key: 'movie:5'}) === false), 'history handler leaves other rows alone');
   const hp = played.length;
   ok(histHandlers[0]({key: 'tg:-10011:9', label: 'Fauda.S04E03.1080p.mkv'}) === true, 'history handler takes a tg: row');
   await new Promise((r) => setTimeout(r, 30));

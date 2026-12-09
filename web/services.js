@@ -20,12 +20,16 @@
   // ------------------------------------------------------------ pure (node: src/qa/web/t_services.js)
   const ST_DEFAULT = 'https://stremthru.13377001.xyz';
   // what a pasted text is: {kind: 'magnet' | 'telegram' | 'youtube' | 'dailymotion' | 'archive' | 'media' | 'web' | '', url, id?}
+  const TNdav = () => { try { return String(self.TN.settings.get('dav_url', '') || ''); } catch (e) { return ''; } };
   function classify(text) {
     const s = String(text || '').trim();
     if (/^magnet:\?/i.test(s)) return {kind: 'magnet', url: s.split(/\s/)[0]};
     if (/^tg:\/\/resolve\?\S+/i.test(s)) return {kind: 'telegram', url: s.split(/\s/)[0]};
     const tg = s.match(/(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/[A-Za-z0-9_+\-/?=&%.]+/i);
     if (tg) return {kind: 'telegram', url: /^https?:/i.test(tg[0]) ? tg[0].replace(/^http:/i, 'https:') : 'https://' + tg[0]};
+    const D = typeof self !== 'undefined' && self.TNDrives, du = D && s.match(/https?:\/\/[^\s"'<>]+|^[a-z0-9.-]+\.[a-z]{2,}\/[^\s"'<>]+/i);      // V10 DRIVES
+    const dl = du && D.parse(/^https?:/i.test(du[0]) ? du[0] : 'https://' + du[0], [], TNdav());
+    if (dl) return {kind: 'drive', url: dl.url};
     const yt = s.match(/(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\/[^\s"'<>]+/i);
     if (yt) return {kind: 'youtube', url: /^https?:/i.test(yt[0]) ? yt[0].replace(/^http:/i, 'https:') : 'https://' + yt[0]};
     const dm = s.match(/(?:https?:\/\/)?(?:www\.)?(?:dailymotion\.com\/(?:embed\/)?video|dai\.ly)\/([a-zA-Z0-9]{5,12})/i);
@@ -133,13 +137,13 @@
          sv_helper: 'עוזר (Worker)', sv_helper_hint: 'כתובת https של Cloudflare Worker משלכם (התיקייה worker באתר הפרויקט). מאפשר Ktuvit, YouTube בלי מפתח, StremThru וחלק מ-Real-Debrid. ריק = בלי עוזר.',
          sv_helper_ok: 'העוזר ענה', sv_helper_bad: 'בכתובת הזאת אין עוזר של TeleNova',
          sv_iptv: 'IPTV (M3U + מדריך)', sv_iptv_hint: 'רשימות הערוצים והמדריך מנוהלים בעמוד הטלוויזיה החיה.',
-         sv_gd: 'Google Drive', sv_gd_hint: 'גיבויים, סנכרון וסרטונים אישיים.',
+         sv_gd: 'Google Drive', sv_gd_hint: 'גיבויים, סנכרון וסרטונים אישיים.', sv_drives: 'כונני ענן', sv_drives_hint: 'קישורים וחשבונות של Google Drive, Dropbox, MEGA, Yandex Disk, WebDAV ועוד.',
          sv_trakt: 'Trakt', sv_trakt_hint: 'כמו ב-Kodi: החשבון נפתח באתר Trakt. באתר הזה מה שנצפה נשמר בהיסטוריה ומסתנכרן דרך טלגרם.', sv_trakt_act: 'הפעלת מכשיר (trakt.tv/activate)',
          sv_sync_row: 'סנכרון אוטומטי, משתמשים, גיבוי וייצוא', sv_sync_hint: 'הסנכרון פועל לבד כשטלגרם מחובר. גיבוי לקובץ, שחזור, ייצוא וייבוא הגדרות - בעמוד הגיבוי.',
          sv_pair: 'חיבור גרסת הדפדפן מ-Kodi', sv_pair_hint: 'ב-Kodi: שירותים וחיבורים > חיבור גרסת הדפדפן. סורקים את הקוד בטלפון והאתר נפתח עם פרטי ה-API של החשבון, מוכן להתחברות.',
          sv_update: 'עדכון האפליקציה', sv_repair: 'תיקון: ניקוי מטמון', sv_reset: 'איפוס הגדרות הדפדפן',
          sv_reset_q: 'ללחוץ שוב כדי לאפס את הגדרות הדפדפן הזה (הרשימות והחיבורים נשארים)', sv_done: 'בוצע', sv_upd_none: 'זו כבר הגרסה האחרונה',
-         sv_upd_got: 'נמצאה גרסה חדשה, טוען מחדש...', sv_paste: 'הדבקת קישור', sv_paste_hint: 'קישור t.me, YouTube, archive.org, קישור וידאו ישיר או magnet',
+         sv_upd_got: 'נמצאה גרסה חדשה, טוען מחדש...', sv_paste: 'הדבקת קישור', sv_paste_hint: 'קישור t.me, YouTube, archive.org, כונן ענן, קישור וידאו ישיר או magnet',
          sv_paste_btn: 'הדבקה מהלוח', sv_paste_go: 'פתיחה', sv_paste_no: 'הלוח לא זמין כאן; הדביקו בתיבה', sv_paste_unknown: 'לא זוהה קישור שאפשר לפתוח',
          sv_magnet_need: 'magnet נפתח דרך Real-Debrid: התחברו ל-Real-Debrid למעלה', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
          dv_intro: 'איך האתר מסודר במכשיר הזה.', dv_auto: 'אוטומטי', dv_tv: 'טלוויזיה (שלט / מקלדת)', dv_phone: 'טלפון', dv_desktop: 'מחשב',
@@ -176,13 +180,13 @@
          sv_helper: 'Helper (Worker)', sv_helper_hint: 'The https address of your own Cloudflare Worker (the worker folder of the project). It enables Ktuvit, YouTube without a key, StremThru and part of Real-Debrid. Empty = no helper.',
          sv_helper_ok: 'The helper answered', sv_helper_bad: 'There is no TeleNova helper at this address',
          sv_iptv: 'IPTV (M3U + guide)', sv_iptv_hint: 'Channel lists and the guide are managed on the Live TV page.',
-         sv_gd: 'Google Drive', sv_gd_hint: 'Backups, sync and your own videos.',
+         sv_gd: 'Google Drive', sv_gd_hint: 'Backups, sync and your own videos.', sv_drives: 'Cloud drives', sv_drives_hint: 'Links and accounts of Google Drive, Dropbox, MEGA, Yandex Disk, WebDAV and more.',
          sv_trakt: 'Trakt', sv_trakt_hint: 'As in Kodi: the account opens on the Trakt site. On this site what you watched is kept in the history and syncs through Telegram.', sv_trakt_act: 'Activate a device (trakt.tv/activate)',
          sv_sync_row: 'Automatic sync, users, backup and export', sv_sync_hint: 'The sync runs by itself while Telegram is connected. Backup to a file, restore, export and import of settings are on the Backup page.',
          sv_pair: 'Connect the web version from Kodi', sv_pair_hint: 'In Kodi: Services and accounts > Connect web version. Scan the code with a phone and the site opens with the account\'s API details, ready to sign in.',
          sv_update: 'Update the app', sv_repair: 'Repair: clear the cache', sv_reset: 'Reset this browser\'s settings',
          sv_reset_q: 'Press again to reset this browser\'s settings (your lists and connections stay)', sv_done: 'Done', sv_upd_none: 'This is already the latest version',
-         sv_upd_got: 'A new version was found, reloading...', sv_paste: 'Paste a link', sv_paste_hint: 'A t.me, YouTube or archive.org link, a direct video link or a magnet',
+         sv_upd_got: 'A new version was found, reloading...', sv_paste: 'Paste a link', sv_paste_hint: 'A t.me, YouTube, archive.org or cloud drive link, a direct video link or a magnet',
          sv_paste_btn: 'Paste from the clipboard', sv_paste_go: 'Open', sv_paste_no: 'The clipboard is not available here; paste into the box', sv_paste_unknown: 'No link that can be opened was found',
          sv_magnet_need: 'A magnet opens through Real-Debrid: sign in to Real-Debrid above', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
          dv_intro: 'How the site is laid out on this device.', dv_auto: 'Automatic', dv_tv: 'TV (remote / keyboard)', dv_phone: 'Phone', dv_desktop: 'Computer',
@@ -219,13 +223,13 @@
          sv_helper: 'Помощник (Worker)', sv_helper_hint: 'Адрес https вашего Cloudflare Worker (папка worker проекта). Нужен для Ktuvit, YouTube без ключа, StremThru и части Real-Debrid. Пусто = без помощника.',
          sv_helper_ok: 'Помощник ответил', sv_helper_bad: 'По этому адресу нет помощника TeleNova',
          sv_iptv: 'IPTV (M3U + программа)', sv_iptv_hint: 'Списки каналов и программа настраиваются на странице прямого эфира.',
-         sv_gd: 'Google Drive', sv_gd_hint: 'Копии, синхронизация и ваши видео.',
+         sv_gd: 'Google Drive', sv_gd_hint: 'Копии, синхронизация и ваши видео.', sv_drives: 'Облачные диски', sv_drives_hint: 'Ссылки и аккаунты Google Drive, Dropbox, MEGA, Yandex Disk, WebDAV и других.',
          sv_trakt: 'Trakt', sv_trakt_hint: 'Как в Kodi: аккаунт открывается на сайте Trakt. На этом сайте просмотренное хранится в истории и синхронизируется через Telegram.', sv_trakt_act: 'Активировать устройство (trakt.tv/activate)',
          sv_sync_row: 'Автосинхронизация, пользователи, копии и экспорт', sv_sync_hint: 'Синхронизация идёт сама, пока подключён Telegram. Копия в файл, восстановление, экспорт и импорт настроек - на странице резервной копии.',
          sv_pair: 'Подключить веб-версию из Kodi', sv_pair_hint: 'В Kodi: «Сервисы и аккаунты» > «Подключить веб-версию». Отсканируйте код телефоном, и сайт откроется с данными API аккаунта, готовый ко входу.',
          sv_update: 'Обновить приложение', sv_repair: 'Исправить: очистить кэш', sv_reset: 'Сбросить настройки браузера',
          sv_reset_q: 'Нажмите ещё раз, чтобы сбросить настройки этого браузера (списки и подключения останутся)', sv_done: 'Готово', sv_upd_none: 'Это уже последняя версия',
-         sv_upd_got: 'Найдена новая версия, перезагрузка...', sv_paste: 'Вставить ссылку', sv_paste_hint: 'Ссылка t.me, YouTube или archive.org, прямая ссылка на видео или magnet',
+         sv_upd_got: 'Найдена новая версия, перезагрузка...', sv_paste: 'Вставить ссылку', sv_paste_hint: 'Ссылка t.me, YouTube, archive.org или облачного диска, прямая ссылка на видео или magnet',
          sv_paste_btn: 'Вставить из буфера', sv_paste_go: 'Открыть', sv_paste_no: 'Буфер здесь недоступен; вставьте в поле', sv_paste_unknown: 'Не найдено ссылки, которую можно открыть',
          sv_magnet_need: 'Magnet открывается через Real-Debrid: войдите в Real-Debrid выше', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
          dv_intro: 'Как сайт выглядит на этом устройстве.', dv_auto: 'Автоматически', dv_tv: 'Телевизор (пульт / клавиатура)', dv_phone: 'Телефон', dv_desktop: 'Компьютер',
@@ -532,8 +536,10 @@
 
   // ------------------------------------------------------------ pasted links
   async function openPasted(text, say) {
+    const D = await TN.provider('drives').catch(() => null);
     const c = classify(text);
     if (c.kind === 'telegram') return TN.go(TN.link('telegram', {link: c.url}));
+    if (c.kind === 'drive') return D.play(c.url);
     if (c.kind === 'youtube') {
       const Y = await TN.provider('yt').catch(() => null);
       if (Y && Y.openLink && Y.openLink(c.url)) return;
@@ -799,6 +805,9 @@
     const gd = add(list, row(t('sv_gd'), t('sv_gd_hint')));
     gd.setState((sval('gdrive_web_client') || (typeof TNGdrive === 'object' && TNGdrive.DEFAULT_WEB_CLIENT)) ? 'on' : 'off', (sval('gdrive_web_client') || (typeof TNGdrive === 'object' && TNGdrive.DEFAULT_WEB_CLIENT)) ? t('sv_set') : t('sv_unset'));
     gd.acts.append(linkBtn('btn ghost', t('sv_open'), '#/gdrive'));
+    const drw = row(t('sv_drives'), t('sv_drives_hint'));      // V10 DRIVES
+    drw.acts.append(linkBtn('btn ghost', t('sv_open'), '#/drives'));
+    add(list, drw);
     const tr = row(t('sv_trakt'), t('sv_trakt_hint'));           // a link, as in Kodi: not counted as a service of this browser
     tr.setState('off', 'trakt.tv');
     tr.acts.append(linkBtn('btn ghost', t('sv_trakt_act'), PAGES.trakt), linkBtn('btn ghost', t('sv_site'), PAGES.trakt_site));

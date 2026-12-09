@@ -2726,6 +2726,9 @@ class Finder(object):
         for c in cands:
             name, size = cls._release_name(c), int(c.get('size') or 0)
             hit = None
+            if c.get('backend') == 'drive':      # V10 DRIVES: never a "mirror" of a Telegram file
+                groups.append([c])
+                continue
             if name and size > 0:
                 for gi in index.get(name, []):
                     g = groups[gi][0]

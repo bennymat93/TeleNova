@@ -3039,6 +3039,7 @@ const MODULES = {
   services: {pages: ['services', 'device'], kinds: []}, library: {pages: ['library'], kinds: []}, backup: {pages: ['backup'], kinds: []},            // WP-9
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
+  drives: {pages: ['drives'], kinds: ['service']},                              // V10 DRIVES: cloud drive links (#/drives)
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
   embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)

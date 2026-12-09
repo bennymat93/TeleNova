@@ -219,9 +219,10 @@
     // a YouTube playlist (embedplay.js: 'list:<playlist id>[:<first video>]') has its own page address
     const lm = em.kind === 'youtube' ? /^list:([A-Za-z0-9_-]{10,64})(?::([A-Za-z0-9_-]{11}))?$/.exec(String(em.id)) : null;
     if (lm) return lm[2] ? 'https://www.youtube.com/watch?v=' + lm[2] + '&list=' + lm[1] : 'https://www.youtube.com/playlist?list=' + lm[1];
-    return em.kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + id : em.kind === 'dailymotion' ? 'https://www.dailymotion.com/video/' + id : '';
+    return em.kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + id : em.kind === 'dailymotion' ? 'https://www.dailymotion.com/video/' + id :
+      em.kind === 'gdrive' ? 'https://drive.google.com/file/d/' + String(em.id).split('/')[0] + '/view' : em.kind === 'mega' ? 'https://mega.nz/file/' + em.id : '';
   }
-  const EMBED_NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion'};
+  const EMBED_NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion', gdrive: 'Google Drive', mega: 'MEGA'};
   // captions of an embedded video as WebVTT text. cues = [{start, end, text}] (seconds)
   function cuesToVtt(cues) {
     const ts = (x) => { x = Math.max(0, Number(x) || 0); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s = x % 60;

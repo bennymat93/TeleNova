@@ -292,7 +292,7 @@ def redact(text):
 
 # ------------------------------------------------------------------ links inside a Telegram message
 _URL = re.compile(u'https?://[^\\s<>"' + INVIS + u']+|(?<![\\w@/.-])(?:[a-z0-9-]+\\.)+[a-z]{2,}/[^\\s<>"' + INVIS + u']+', re.I)
-_GENERIC = re.compile(u'(?<!\\w)(?:download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire'
+_GENERIC = re.compile(u'(?<!\\w)(?:\\d+\\s*(?:gb|gib|mb|mib|гб|мб|גיגה|מגה)|download|watch|links?|here|click|open|files?|play|stream|online|drive|google|mega|dropbox|yandex|disk|pcloud|mediafire'
                       u'|onedrive|pixeldrain|gofile|terabox|box|server|mirror|quality|full|hd|uhd|fhd|sd|part|gb|mb|web|dl|webrip|bluray|x264|x265|hevc'
                       u'|season|episode|ep|s\\d+e?\\d*|e\\d+|\\d+p?|4k|הורדה|להורדה|לצפייה|צפייה|קישור|לינק|כאן|לחצו|לחץ|עונה|פרק|איכות'
                       u'|скачать|смотреть|ссылка|сезон|серия|гб|мб)(?!\\w)', re.I)
@@ -369,6 +369,9 @@ def cands_of(text, entities=(), buttons=(), msg=None, hosts=(), dav=''):
     msg, out, text = msg or {}, [], u'%s' % (text or '')
     lines = [x for x in text.split('\n') if tidy(x)]
     head, many = next((tidy(x) for x in lines if wordy(tidy(x))), ''), len(got) > 1
+    if many:                     # "480p 720p 1080p Film": each link keeps its own label only
+        tags = set(g['part'] for g in got if len(g['part']) > 2 and not wordy(g['part']) and re.search(r'[^\W\d_]', g['part']))
+        head = ' '.join(x for x in head.split(' ') if x not in tags) or head
     about = '\n'.join(x for x in lines if not _URL.search(x) and not _EPISODE.search(x)) if many else text
     for g in got:
         link, part = g['link'], g['part']

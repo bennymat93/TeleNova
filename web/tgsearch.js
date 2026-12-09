@@ -44,6 +44,7 @@
   async function libs() {
     if (!M) { await TN.load('matcher'); M = self.TNMatcher; }
     if (!E) { await TN.load('epmatch'); E = self.TNEpmatch; }
+    if (!self.TNDrives) await TN.load('drives').catch(() => null);      // V10 DRIVES
   }
   async function client() { const TG = await TN.tg(); return {TG, c: await TG.client(), Api: self.GramJS.Api}; }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -103,6 +104,20 @@
       date: msg.date || 0, doc_id: String(doc.id), is_video_attr: !!va && !(va.roundMessage),
     };
   }
+  // V10 DRIVES: the links to cloud drives a message holds (text, hidden links, URL buttons), as rows. Nothing is pressed or fetched
+  function driveCands(msg, chat, extra) {
+    const D = self.TNDrives;
+    if (!D || !msg) return [];
+    const chatId = markedId(msg.peerId) || entityId(chat), ch = chat || peers.get(chatId) || null, btns = extra || [];
+    if (!extra) for (const row of (msg.replyMarkup && msg.replyMarkup.rows) || []) for (const b of row.buttons || []) if (b.url && !/UrlAuth|WebView/.test(b.className || '')) btns.push({text: b.text || '', url: b.url});
+    const ents = extra ? [] : (msg.entities || []).filter((e) => e && e.url), text = msg.message || '';
+    if (!btns.length && !ents.length && !text.includes('/')) return [];
+    try {
+      if (candOff({chat_id: chatId, chat_username: (ch && ch.username) || null})) return [];
+      return D.candsOf(text, ents, btns, {chat_id: chatId, msg_id: msg.id, date: msg.date || 0, chat_kind: chatKind(ch), chat_username: (ch && ch.username) || null,
+        chat_title: ch ? ch.title || [ch.firstName, ch.lastName].filter(Boolean).join(' ') : ''}, [], TN.settings.get('dav_url', ''));
+    } catch (e) { return []; }
+  }
   const message = (chatId, msgId) => msgs.get(chatId + ':' + msgId) || null;
   const peer = (chatId) => peers.get(String(chatId)) || null;
   const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv)$/i;
@@ -156,7 +171,7 @@
       offsetRate: cur.rate || 0, offsetPeer: cur.peer || new Api.InputPeerEmpty(), offsetId: cur.id || 0, limit: Math.max(1, Math.min(50, limit || 50))}));
     rememberEntities(r.chats); rememberEntities(r.users);
     const ms = r.messages || [], cands = [];
-    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); }
+    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); cands.push(...driveCands(m)); }
     let next = null;
     if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
@@ -183,7 +198,7 @@
     const r = await c.getMessages(ent, {search: q || undefined, limit, filter: filter ? new Api[filter]() : undefined});
     const out = [];
     rememberEntities([ent]);
-    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); }
+    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); out.push(...driveCands(m, ent)); }
     return out;
   }
   // chat_videos (tgclient.py): videos, and when few, documents that are videos; newest first; next = offset for more
@@ -201,8 +216,22 @@
     };
     await take('InputMessagesFilterVideo', () => true);
     if (out.length < limit / 2) await take('InputMessagesFilterDocument', (cd) => cd.mime.startsWith('video/') || /\.(mkv|mp4|avi|m4v|webm|ts)$/i.test(cd.file));
-    out.sort((a, b) => b.msg_id - a.msg_id);
-    return {chat: ent, items: out, next: out.length >= Math.floor(limit / 2) ? last : 0};
+    let next = out.length >= Math.floor(limit / 2) ? last : 0;
+    // V10 DRIVES: messages that hold drive links instead of files, for the stretch this page covers. The address filter
+    // finds written and hidden links; links in buttons come from the newest plain messages
+    await libs().catch(() => null);
+    if (self.TNDrives) {
+      const links = new Map();
+      for (const [filter, most] of [['InputMessagesFilterUrl', next ? limit * 4 : limit], [null, 100]]) {
+        let r = [];
+        try { r = [...await c.getMessages(ent, {limit: most, offsetId, search: q || undefined, minId: Math.max(0, next - 1), filter: filter ? new Api[filter]() : undefined}) || []]; } catch (e) { /* the files are shown */ }
+        for (const m of r) for (const cd of driveCands(m, ent)) if (!links.has(cd.doc_id)) links.set(cd.doc_id, cd);
+        if (filter && r.length >= most) { next = Math.min(...r.map((m) => m.id)); out = out.filter((cd) => cd.msg_id >= next); }      // more links than fit: the page ends where they end
+      }
+      out = out.concat([...links.values()].filter((cd) => (cd.from_msg || 0) >= next));
+    }
+    out.sort((a, b) => (b.from_msg || b.msg_id) - (a.from_msg || a.msg_id));
+    return {chat: ent, items: out, next};
   }
   async function pool(tasks, n) {              // run async thunks n at a time (the engine's _search_sem)
     const res = [];
@@ -588,6 +617,13 @@
       }
       return true;
     };
+    const addDrives = (rows) => {                 // V10 DRIVES: an answer that is a drive link. It is read, no button is pressed for it
+      for (const cd of rows) {
+        if (T.files.has(cd.doc_id) || (cd.drive.kind !== 'folder' && rank(cd.file) === null)) continue;
+        cd.via_bot = res.bot.username || res.bot.title || ''; cd.chat_kind = 'bot';
+        T.files.set(cd.doc_id, cd); res.files.push(cd); T.content = true;
+      }
+    };
     const link = (url, label, text, hasFile, base) => {
       const what = tme(url);
       if (!what) return;
@@ -606,6 +642,7 @@
       const text = m.message || '';
       const hasFile = addFile(m, chat);
       T.joins = []; T.content = false;
+      addDrives(driveCands(m, chat));
       const base = text ? rank(text.slice(0, 300)) : 0;
       const callbacks = [];
       for (const b of buttonsOf(m)) {
@@ -675,7 +712,7 @@
         if (kind === 'click') {
           const ans = await Promise.race([c.invoke(new Api.messages.GetBotCallbackAnswer({peer: payload.chat, msgId: payload.m.id, data: payload.data})), sleep(sec(8)).then(() => null)]);
           if (ans && ans.message) { res.notes.push(String(ans.message).slice(0, 200)); if (JOIN.test(ans.message)) res.needs_join = true; }
-          if (ans && ans.url) link(ans.url, label, '', false, Math.max(prio, 0.5));
+          if (ans && ans.url) { link(ans.url, label, '', false, Math.max(prio, 0.5)); addDrives(driveCands(payload.m, payload.chat, [{text: label, url: ans.url}])); }
         } else if (kind === 'start') await startBot(payload[0], payload[1]);
         else if (kind === 'msg') {
           const chat = await resolve(payload[0]);
@@ -1224,7 +1261,8 @@
           if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
           s.askedIds.add(id); bad = 0;
           // only files that fit are kept in the playback memory (500 messages)
-          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
+          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent))
+            .concat(...ms.map((m) => driveCands(m, ent).filter((cd) => coverFits(s, cd))));
           rec(id, fit.length);
           if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
         } catch (e) {
@@ -1262,6 +1300,7 @@
     }
     return out;
   }
+  const fitted = (cd, target) => (cd.drive && self.TNDrives ? self.TNDrives.fit(withParsed(cd), target) : withParsed(cd));
   function withParsed(cd) { if (!cd.parsed) { cd.parsed = M.parse(cd.file, cd.caption, cd.chat_title); cd.ext = cd.parsed.ext; } return cd; }
   // target: {kind:'movie'|'episode', aliases[], year, season, episode, runtime, total_seasons}
   // 6.7.1: onPartial(rows) streams the ranked rows while the queries / bots still answer (at most every 400 ms); a
@@ -1271,7 +1310,7 @@
     await libs();
     const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
     const queries = M.planQueries(target, S);
-    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(withParsed(cd), target, strict)[0] !== 'reject', refresh);
+    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(fitted(cd, target), target, strict)[0] !== 'reject', refresh);
     cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
     if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
     else if (target.year) cov.full = (w) => w + ' ' + target.year;
@@ -1338,7 +1377,7 @@
       const k = cd.chat_id + ':' + cd.msg_id;
       if (seenRows.has(k)) continue;
       seenRows.add(k);
-      withParsed(cd);
+      fitted(cd, target);
       const [verdict, score, reasons] = M.evaluate(cd, target, strict);
       if (verdict === 'reject') continue;
       cd.verdict = verdict; cd.reasons = reasons;
@@ -1351,7 +1390,7 @@
   }
   function slim(cd) {                          // what is kept / handed on: no Message objects
     const p = cd.parsed || {};
-    return {backend: cd.backend, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
+    return {backend: cd.backend, drive: cd.drive, from_msg: cd.from_msg, is_video_attr: cd.drive ? true : undefined, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
       file: cd.file, size: cd.size, mime: cd.mime, duration: cd.duration, caption: (cd.caption || '').slice(0, 400), date: cd.date,
       doc_id: cd.doc_id, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
       quality: p.quality || 0, langs: p.langs || [], source: p.source || '', season: p.season, episode: p.episode, year: p.year};
@@ -1457,10 +1496,10 @@
   // ------------------------------------------------------------ playing, tracked
   function sizeText(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
   function rowSub(r) {
-    return [r.quality ? r.quality + 'p' : '', r.size ? sizeText(r.size) : '', r.duration ? Math.round(r.duration / 60) + '′' : '', r.chat_title,
+    return [r.drive && self.TNDrives ? self.TNDrives.NAMES[r.drive.drive] : '', r.quality ? r.quality + 'p' : '', r.size ? sizeText(r.size) : '', r.duration ? Math.round(r.duration / 60) + '′' : '', r.chat_title,
       r.via_bot ? '🤖 ' + r.via_bot : '', (r.also || []).length ? '+' + r.also.length : ''].filter(Boolean).join(' · ');
   }
-  const histKey = (r) => 'tg:' + r.chat_id + ':' + r.msg_id;
+  const histKey = (r) => r.drive ? 'drv:' + r.msg_id : 'tg:' + r.chat_id + ':' + r.msg_id;
   // what is needed to open a file again after the page was reloaded (this browser; no file id, no access hash)
   const RECENT = 'tg_recent';
   function noteRecent(r) {
@@ -1472,7 +1511,7 @@
   }
   // the build's own address of the same file (plugin.video.telescope playtg): the history row also plays on a Kodi device
   function kodiPlay(r) {
-    if (!/^-?\d+$/.test(String(r.chat_id)) || !r.msg_id) return '';
+    if (r.drive || !/^-?\d+$/.test(String(r.chat_id)) || !r.msg_id) return '';
     return 'plugin://plugin.video.telescope/?' + new URLSearchParams({mode: 'playtg', chat: String(r.chat_id), msg: String(r.msg_id), name: String(r.file || '')});
   }
   const tgLink = (r) => (r.chat_username ? 'https://t.me/' + encodeURIComponent(r.chat_username) + '/' + r.msg_id
@@ -1518,6 +1557,7 @@
   const noEngine = (r) => { const m = /\.(wmv|asf|rm|rmvb)$/i.exec(String((r && r.file) || '').trim()); return m ? m[1].toLowerCase() : ''; };
   // ctx: {req: a sources request of a TMDb title (the play is then booked under the title's own key by sources.play),
   //       rows: the list on the screen ("another link" = the row after this one), back: () => reopen that list}
+  const driveRow = (r) => ({drive: r.drive, key: histKey(r), status: 'direct', from: [self.TNDrives && self.TNDrives.NAMES[r.drive.drive], r.chat_title].filter(Boolean).join(' · '), open: () => play(r)});
   async function play(r, title, ctx) {
     ctx = ctx || {};
     { const ne = noEngine(r); if (ne) return noPlayer(r, TN.t('tgs_noformat', ne.toUpperCase())); }
@@ -1525,10 +1565,11 @@
     if (ctx.req && ctx.req.id) {                           // opened from a title: the sources service books it
       const src = await TN.provider('sources').catch(() => null);
       if (src && typeof src.play === 'function') {
-        const rows = (ctx.rows || [r]).map((x) => ({label: x.file, quality: x.quality, size: x.size, tg: x, status: 'tg'}));
+        const rows = (ctx.rows || [r]).map((x) => Object.assign({label: x.file, quality: x.quality, size: x.size}, x.drive ? driveRow(x) : {tg: x, status: 'tg'}));
         return src.play(rows[(ctx.rows || [r]).indexOf(r)] || rows[0], ctx.req, {rows});
       }
     }
+    if (r.drive) { const D = await TN.provider('drives').catch(() => null); return D ? D.play(r.drive, {name: r.file, back: ctx.back}) : noPlayer(r); }
     const pl = await TN.provider('player').catch(() => null);
     if (!pl || !pl.open) return noPlayer(r);
     const key = (ctx.req && ctx.req.resumeKey) || histKey(r);
@@ -1613,8 +1654,8 @@
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {
       if (!(await loggedIn())) return [];
-      const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
-        open: () => play(r, req.title, {req, rows})}));
+      const toRows = (rows) => rows.map((r) => Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
+        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known
       const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
         onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
