@@ -937,6 +937,7 @@
       get(key, route) { const e = key && load()[kOf(key, route)]; return live(e, now()) ? e : null; },
       bad(key, route) { const e = this.get(key, route); return e && !e.ok ? e.why || 'failed' : ''; },
       good(key, route) { const e = this.get(key, route); return !!(e && e.ok); },
+      drop(key) { const a = load(); if (key && a[key]) { delete a[key]; try { store.put(K, a); } catch (e) { /* not kept */ } } },      // the viewer took "not working" back
       put(key, ok, why, route) {
         if (!key) return;
         const w = String(why || 'failed').replace(/^p2p_/, '');
@@ -1571,7 +1572,7 @@
     let seq = 0;
     const start = (g, label, fn) => {
       const id = g + '#' + (seq++);
-      out.total++; out.pending++;
+      out.total++; out.pending++; (out.live = out.live || []).push(label);
       const dl = deadlineOf(g);
       let finished = false;
       const put = (rows) => {
@@ -1599,7 +1600,7 @@
         finished = true;
         clearTimeout(softT);
         const si = out.slow.indexOf(label); if (si >= 0) out.slow.splice(si, 1);
-        out.done++; out.pending--;
+        out.done++; out.pending--; out.live.splice(out.live.indexOf(label), 1);
         tell();
       })();
       runs.push(p);
@@ -1676,6 +1677,7 @@
     if (one) all = rankRows(all, {LC: G.TNLink, device: rankDevice(env), ready: (r) => readyOf(r, out.req || {}), bad: (r) => mem.bad(rowKey(r)), lang: f.lang, net: netBps, runtime: runtimeSec});
     else all.forEach((r) => { r.rk = null; });
     const d = dedup(all);
+    if (G.TNLinkList) { const n = d[0].length; d[0] = G.TNLinkList.mergeSame(d[0], tags); d[1] += n - d[0].length; }      // V10 LINKS: the same file under another name
     const by = {};
     for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
     // 7.0.3: the group cap is counted (reason 'cap'), never silent; "show hidden" lifts it
@@ -1683,8 +1685,9 @@
     for (const g of Object.keys(by)) by[g].slice(cap).forEach((r) => gone.push({r, w: 'cap'}));
     const hc = hiddenCount(gone);
     Object.assign(why, hc.why); hidden = hc.n;
-    if (one) { const keep = new Set([].concat(...Object.keys(by).map((g) => by[g].slice(0, cap)))), rows = d[0].filter((r) => keep.has(r)); return {groups: rows.length ? [{name: '_best', rows}] : [], hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], one}; }
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
+    const bad = gone.map((x) => { if (!(x.r.why || []).length) x.r.why = [x.w]; return x.r; });      // V10 LINKS: the folded group at the bottom
+    if (one) { const keep = new Set([].concat(...Object.keys(by).map((g) => by[g].slice(0, cap)))), rows = d[0].filter((r) => keep.has(r)); return {groups: rows.length ? [{name: '_best', rows}] : [], hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], bad, one}; }
+    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], bad};
   }
   // the owner's own sources (web/mysources.js 'mysrc' search): only rows with a direct url become links; nothing is
   // bundled, nothing suggested. A missing module or a failing source gives no rows.
@@ -2082,7 +2085,9 @@
     };
   }
   const v10ui = () => G.TNV10 && typeof G.TNV10.ladderRow === 'function' && document.documentElement.getAttribute('data-ui') === 'v10' ? G.TNV10 : null;
+  let listUi = null;                              // V10 LINKS: the open list's drawing (linklist.js)
   function rowHtml(r) {
+    if (listUi) return listUi.html(r);
     const P = rowParts(r), V = v10ui();
     if (V) { try { return V.ladderRow(P, r, readyOf(r, r.rq || {})); } catch (e) { /* the 9.4.9 row below */ } }
     return P.name + P.st + `<span class="src_meta">${PARTS.map((k) => P[k]).filter(Boolean).join('')}</span>`;
@@ -2379,7 +2384,7 @@
       const nx = after.find((x) => !chain.tried().has(x));
       raceEnd(nx);
       if (!nx) return pick(q);
-      return play(nx, q, {auto: true, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, tried: [...new Set([...tried, ...chain.tried()])], at});
+      return play(nx, q, {auto: true, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, signal: ctx.signal, tried: [...new Set([...tried, ...chain.tried()])], at});
     } : null;
     const next = alt ? () => alt() : null;
     const key = keyOf(q);
@@ -2505,7 +2510,8 @@
     }
     if (!kept && !waitRd && !tb && url && isRd) {
       // 9.4.2: resolve() owns the 6 s budget: past it the RD check is aborted and cleaned up BEFORE the add-on url is used
-      const v = await Rv.resolve(r, {timeout: 6000, want: q}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
+      const v = await Rv.resolve(r, {timeout: 6000, want: q, signal: ctx.signal}).catch(() => null);   // V10 P1: want = which episode (linkcore.matchFile)
+      if (ctx.signal && ctx.signal.aborted) return raceEnd();      // V10 LINKS: "cancel" on the pressed row
       perfMark('rd', {x: v ? String(v.v || '') + (v.fallback ? '_fallback' : '') : 'none'});   // V10 P0: the RD part of an [RD+] row has its own stage, as a hash row has
       if (v && ({removed: 1, gone: 1, notcached: 1, placeholder: 1})[v.v] && !(tb = await tbTry(r, q))) {
         // V10 P1: "another episode" is about this request, not the link: shown on the row, not remembered as a bad link
@@ -2593,6 +2599,7 @@
     // file to the compatibility engine at once.
     // V10 P5: an address resolved ahead was read then (prepare): its test is handed over instead of a second read
     const pp = kept && r.prep && r.prep.url === url && r.prep.probe && Date.now() - r.prep.probe.at < PROBE_FRESH_MS ? r.prep.probe : null;
+    if (ctx.signal && ctx.signal.aborted) return raceEnd();
     const pre = waitRd || pp ? null : startPre(r, url, (why) => fail(why));
     if (!pre && !waitRd) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
@@ -2677,6 +2684,7 @@
   }
   let current = null, liveNet = 0;
   let openMemo = null;                            // 6.7.6: {q, set} - the groups opened for that title (pick() openG)
+  const triedKeys = new Set(); let triedOf = '';   // V10 LINKS: the rows pressed for this title
   let picked = null;                              // 6.7.3: {q, k} - the row chosen last (marked in the list of the same title)
   const links = linkCache({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
   // 7.0.2 fix: never an RD-flagged add-on /resolve url in the background (fetching it adds the magnet and can START
@@ -2706,10 +2714,33 @@
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
     let lad = null, ladRows = [], bestRowsNow = [];      // V10 U3: the chips count and filter every row, also the ones behind "show more"
-    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); lad = V.ladder(box, {rows: () => ladRows, redraw: () => { if (last) draw(last); }}) || null; } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
+    listUi = null;
+    if (G.TNLinkList) lad = listUi = G.TNLinkList.ui(box, listHost());
+    { const V = v10ui(); if (V && V.source) V.source({ready: readyOf, readyTitle}); if (!lad && V && V.ladder) { try { lad = V.ladder(box, {rows: () => ladRows, redraw: () => { if (last) draw(last); }}) || null; } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);
+    const LL = listUi;
+    // V10 LINKS: what linklist.js asks about a row, and what its "more" does
+    function listHost() {
+      const again = () => { if (last) draw(last); };
+      return {
+        ready: (r) => readyOf(r, r.rq || {}), parts: rowParts, word: langWord, group: groupLabel, tgRef: (r) => tgRef(r.tg), redraw: again,
+        why: (w) => t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')),
+        tried: (r) => triedKeys.has(rowKey(r)), picked: (r) => !!picked && !picked.no && picked.q === pickId() && picked.k === rowKey(r),
+        canTest: testable, test: (r) => { probes.delete(rowKey(r)); r.probe = null; tester.add([r], () => rowKey(r) + '#' + Date.now()); },
+        play: (r, el) => press(r, el), marked: (r) => !!mem.bad(rowKey(r)),
+        mark: (r, bad) => { const k = rowKey(r); if (bad) mem.put(k, false, 'failed'); else mem.drop(k); again(); },
+        only: (g) => { TN.settings.set('sources_hidden', g ? Object.keys(last.groups).filter((x) => x !== g && last.groups[x].length) : []); again(); },
+      };
+    }
+    function press(r, el) {
+      if (!LL || !el) return play(r, q, ctx);
+      const ac = new AbortController(), was = last;
+      triedKeys.add(rowKey(r));
+      LL.busy(el, () => { ac.abort(); if (picked) picked.no = true; pick(q, {noAuto: true, seed: was && was.done >= was.total ? was : null}); });
+      return play(r, q, Object.assign({}, ctx, {signal: ac.signal})).finally(() => LL.busy(el, null));
+    }
     const kOf = (el) => (el && el.getAttribute ? el.getAttribute('data-k') : '') || '';
     const byK = (k) => { const all = box.querySelectorAll('[data-k]'); for (let i = 0; i < all.length; i++) if (all[i].getAttribute('data-k') === k) return all[i]; return null; };
     function snapView() {
@@ -2722,7 +2753,9 @@
       // the filters panel (under the list) is on the screen: a change made in it must not throw the view to the top
       { const sb = $('src_setbox'), r = sb && sb.firstChild ? sb.getBoundingClientRect() : null; s.inSet = !!(r && r.height > 0 && r.bottom > vt && r.top < vb); }
       els.forEach((el, i) => s.tops.set(el._k, [boxes[i].top, boxes[i].height]));
-      if (scroller.scrollTop > 0) {
+      // (at the very top the row with the focus, or under a finger a moment ago, holds the view too)
+      const aim = ptr && Date.now() - ptr.t < 3000 && boxes.some((b) => b.top <= ptr.y && b.bottom > ptr.y);
+      if (scroller.scrollTop > 0 || (LL && touched && ((fo && (fo._k || fo._row)) || aim))) {
         const below = $('src_more');                // (a button under the list does not hold the view: the rows above it do)
         // (6.7.6: a group's "show more" does not hold it either - the rows above it stay and the new ones join below;
         // "show less" does: the button stays under the finger while the rows above it leave)
@@ -2836,7 +2869,7 @@
       sheet.querySelectorAll('.src_row.picked').forEach((x) => { x.classList.remove('picked'); x.removeAttribute('aria-current'); });
       el.classList.add('picked'); el.setAttribute('aria-current', 'true');
       picked = {q: pickId(), k: el._k};
-      return play(r, q, ctx);
+      return press(r, el);
     };
     // keys on the list: Up / Down row by row, Home / End / PageUp / PageDown; at the ends the page's own focus
     // moving takes over (the header above, the buttons below)
@@ -2847,7 +2880,9 @@
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       const els = Array.from(sheet.querySelectorAll('.src_row,.src_mb')).filter((el) => !el.hidden);       // (6.7.6: the groups' buttons are stops too)
       if (!els.length) return;
-      const i = els.indexOf(a);
+      if (a && a.closest && a.closest('.lk_d')) return;                    // inside a row's details: the page's own focus moving
+      if (a && a._d && e.key === 'ArrowDown') { const b = a._d.querySelector('button'); if (b) { e.preventDefault(); b.focus(); return; } }
+      const i = els.indexOf((a && a._row) || a);                          // (from "more" the keys go on from its row)
       let j = -1;
       if (i >= 0) {
         const rh = a.offsetHeight + 12, room = scroller.clientHeight - (head ? head.offsetHeight : 0);
@@ -2867,9 +2902,10 @@
     // the "did not answer" line, the settings or a dead link). It leaves a row only when that row died.
     const firstLive = () => {
       const root = document.documentElement, a = document.activeElement;
-      if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
+      if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (!LL && root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
       if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead')))) return;
-      const to = sheet.querySelector('.src_row:not(.dead)');
+      if (LL && a === LL.play) return;
+      const to = LL && !LL.play.disabled ? LL.play : sheet.querySelector('.src_row:not(.dead)');      // V10 LINKS: the card's Play is the first stop
       if (to) { try { to.focus({preventScroll: true}); } catch (e) { to.focus(); } }
     };
     // 6.5.1: automatic play never takes a viewer who is already using the list (see startAuto)
@@ -3126,12 +3162,13 @@
 
     // keyed rows: one element per link, kept between draws; the order once drawn is frozen (new rows join below)
     const sections = new Map(), frozen = {}, firstSeen = new Map();
-    let layoutSig = '', firstPaint = 0, fillT = 0, lastGroups = null;
+    let layoutSig = '', firstPaint = 0, fillT = 0, lastGroups = null, lastBad = null, badWhy = '';
     // 6.7.6: the sources the viewer opened ("show N more"): kept for the life of the sheet, so rows that arrive while
     // the search runs never close a group; mbHold = a "show less" press holds its button in place (see snapView)
     // (kept per title at module level: back from the player re-enters pick() and the opened groups stay open)
     if (!openMemo || openMemo.q !== pickId()) openMemo = {q: pickId(), set: new Set()};
     const openG = openMemo.set;
+    if (!triedOf || triedOf !== pickId()) { triedOf = pickId(); triedKeys.clear(); }
     embedLoaded = () => { try { if (alive() && last) draw(last); } catch (e) { /* the sheet is gone */ } };
     let mbHold = false, openBad = false;
     const topN = (name) => (name === '_best' ? 8 : GROUP_TOP);      // V10 P10: the merged list shows its best 8
@@ -3143,7 +3180,7 @@
       // opened with the button in focus (a remote / the keyboard): the button is now under all the rows that joined,
       // maybe far off the screen - the focus goes to the first row that joined, so "down" walks the new rows
       if (!was) {
-        const sec = sections.get(name), first = sec && sec.box.children[topN(name)];
+        const sec = sections.get(name), first = sec && sec.box.querySelectorAll('.src_row')[name === '_bad' ? 0 : topN(name)];
         if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } }
       }
     };
@@ -3163,11 +3200,11 @@
     // 6.7.3: a long list is built in pieces (the first rows at once, the rest a moment later) so a weak device paints
     // the top of the list without waiting for 150 rows
     const CHUNK = document.documentElement.classList.contains('lite') || document.documentElement.classList.contains('tv') ? 16 : 32;
-    const drawRows = (groups) => {
-      lastGroups = groups;
+    const drawRows = (groups, badRows) => {
+      lastGroups = groups; lastBad = badRows = badRows || [];
       let budget = CHUNK, more = false;
       // "show hidden" and "all of YouTube" keep the layout: the rows on the screen stay, the extra ones join below
-      const sig = JSON.stringify(Object.assign({}, filters(), {ytAll: 0}));
+      const sig = JSON.stringify(Object.assign({}, filters(), {ytAll: 0})) + (LL ? LL.sig() : '');
       if (sig !== layoutSig) {                    // the viewer changed the filter / order: a fresh layout
         if (layoutSig) freshTop = true;             // (not the first paint) the new list is shown from its top: view()
         layoutSig = sig;
@@ -3185,13 +3222,23 @@
       ladRows = [].concat(...groups.map((g) => g.rows));
       const fl = lad && lad.on() ? lad.name() + ':' : '';
       if (lad) ladRows.forEach((r) => { r.rq = q; });
+      // V10 LINKS: after the first touch nothing on the screen leaves its place (a link that died stays, marked)
+      const plain = groups;
+      if (LL) {
+        groups = groups.map((g) => Object.assign({}, g, {rows: LL.sort(g.rows)}));
+        badRows.forEach((r) => { r.rq = q; });
+        if (touched) { const seen = {}; sections.forEach((s, n) => { if (n !== '_bad') seen[n] = Array.from(s.box.querySelectorAll('.src_row'), (x) => x._k); }); const h = G.TNLinkList.hold(groups, badRows, seen, rowKey, sourceOrder); groups = h.groups; badRows = h.bad; }
+      }
       const part = fl ? groups.map((g) => Object.assign({}, g, {rows: g.rows.filter(lad.keep)})).filter((g) => g.rows.length) : groups;
       const lists = cutGroups(part, openG, topN((groups[0] || {}).name)).map((g) => { const fk = fl + g.name, [rows, keys] = frozenOrder(frozen[fk], g.rows); frozen[fk] = keys; return Object.assign({}, g, {rows}); });
+      if (LL) badRows = badRows.filter((r) => LL.keep(r));
       shown = [].concat(...lists.map((g) => g.rows));
       // (the links a failed start falls over to: every good link, the ones behind "show more" too - in the list's order)
       { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(part[i].rows.filter((r) => !vis.has(r))))); }
       if (fl) { const got = new Set(ctx.rows); ctx.rows = ctx.rows.concat(ladRows.filter((r) => !got.has(r))); }
-      bestRowsNow = fl ? [].concat(...cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => g.rows)) : shown;
+      bestRowsNow = LL ? [].concat(...cutGroups(plain.map((g) => Object.assign({}, g, {rows: g.rows.filter(lad.keep)})), openG, topN((plain[0] || {}).name)).map((g) => g.rows)) : fl ? [].concat(...cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => g.rows)) : shown;
+      if (LL && !bestRowsNow.length) bestRowsNow = [].concat(...plain.map((g) => g.rows));
+      if (LL && badRows.length) { const open = openG.has('_bad') !== !filters().onlyGood; lists.push({name: '_bad', rows: open ? badRows : [], total: badRows.length, more: badRows.length, open}); }      // ("only good links" off = open)
       const now = Date.now();
       if (shown.length && !firstPaint) firstPaint = now;
       shown.forEach((r) => {
@@ -3219,16 +3266,16 @@
         if (at !== sec.h) sheet.insertBefore(sec.h, at);
         if (sec.h.nextSibling !== sec.box) sheet.insertBefore(sec.box, sec.h.nextSibling);
         if (sec.box.nextSibling !== sec.more) sheet.insertBefore(sec.more, sec.box.nextSibling);
-        const glabel = groupLabel(g.name), head = glabel + ' (' + g.total + ')';
-        if (sec.h.textContent !== head) sec.h.textContent = head;
+        const bad = g.name === '_bad', glabel = bad ? t('ll_bad') : groupLabel(g.name), head = glabel + ' (' + g.total + ')' + (bad ? '\n' + badWhy : '');
+        if (sec.h._t !== head) { sec.h._t = head; sec.h.textContent = head.split('\n')[0]; if (bad && badWhy) { const s = document.createElement('small'); s.textContent = badWhy; sec.h.append(s); } }
         // the group's own button: "show N more from <source>" / "show less" - the same element for the life of the
         // group (the focus stays on it), in the tab and arrow order right after the group's rows
-        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel.split(' · ')[0]) : '';
+        const mtext = g.open ? t('src_grp_less') : bad ? t('ll_bad_b', g.more) : g.more ? t('src_grp_more', g.more, glabel.split(' · ')[0]) : '';
         if (sec.more.textContent !== mtext) sec.more.textContent = mtext;
         if (sec.more.hidden !== !mtext) sec.more.hidden = !mtext;
         if (mtext) sec.more.setAttribute('aria-expanded', g.open ? 'true' : 'false');
         const keep = new Set(g.rows.map(rowKey));
-        for (const [k, el] of sec.els) if (!keep.has(k)) { el.remove(); sec.els.delete(k); }
+        for (const [k, el] of sec.els) if (!keep.has(k)) { (el._w || el).remove(); sec.els.delete(k); }
         let prev = null;
         for (const r of g.rows) {
           const k = rowKey(r);
@@ -3236,21 +3283,21 @@
           if (!el) {
             if (budget <= 0) { more = true; continue; }
             budget--;
-            el = rowEl(r, q, ctx); el._h = el.innerHTML; sec.els.set(k, el);
+            el = rowEl(r, q, ctx); el._h = LL ? rowHtml(r) : el.innerHTML; sec.els.set(k, el); if (LL) LL.wrap(el);
             if (picked && picked.k === k && picked.q === pickId()) { el.classList.add('picked'); el.setAttribute('aria-current', 'true'); }
           } else {
-            r.el = el;
+            r.el = el; el._r = r;
             patch(r);
           }
           el.onclick = (e) => tap(r, el, e);
-          const spot = prev ? prev.nextSibling : sec.box.firstChild;
-          if (spot !== el) sec.box.insertBefore(el, spot);
-          prev = el;
+          const node = el._w || el, spot = prev ? prev.nextSibling : sec.box.firstChild;
+          if (spot !== node) sec.box.insertBefore(node, spot);
+          prev = node;
         }
         prevEnd = sec.more;
       }
       if (wantPicked) { focusPicked(); if (!more) wantPicked = false; }
-      if (more && !fillT) fillT = setTimeout(() => { fillT = 0; if (alive() && lastGroups) view(() => drawRows(lastGroups)); }, 30);
+      if (more && !fillT) fillT = setTimeout(() => { fillT = 0; if (alive() && lastGroups) view(() => drawRows(lastGroups, lastBad)); }, 30);
     };
     let bestNow = null;
     const draw = (out) => view(() => drawNow(out));
@@ -3301,9 +3348,17 @@
         r.testing = testingKeys.has(k);
       }
       const ar = arrange(out, showAll);
+      if (LL) {
+        // with "only good links" off the weak rows are in the groups: they go to the bottom group too (unless all are weak)
+        const weak = (r) => (r.why || []).length > 0;
+        if (ar.groups.some((g) => g.rows.some((r) => !weak(r)))) { ar.groups.forEach((g) => { ar.bad = ar.bad.concat(g.rows.filter(weak)); g.rows = g.rows.filter((r) => !weak(r)); }); ar.groups = ar.groups.filter((g) => g.rows.length); }
+        const n = {};
+        ar.bad.forEach((r) => { n[r.why[0]] = (n[r.why[0]] || 0) + 1; });
+        badWhy = Object.keys(n).sort((a, b) => n[b] - n[a]).map((w) => t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')) + ' ' + n[w]).join(' · ');
+      }
       // "show hidden" was pressed: a source whose hidden links would wait behind "show more" opens with it
       if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(topN(g.name)).some((r) => (r.why || []).length)) openG.add(g.name); }); }
-      drawRows(ar.groups);
+      drawRows(ar.groups, ar.bad);
       const done = out.done >= out.total;
       if (!ladRows.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
       else if (!ladRows.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
@@ -3349,34 +3404,42 @@
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
       const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
-      bestNow = best || null;
+      // V10 LINKS: after the first touch the card keeps its link while that link still works
+      const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
+      bestNow = held || best || null;
+      if (LL) {
+        LL.best(bestNow, (e) => { if (!bestNow || (e && e.detail > 0 && tapTooSoon(LL.card._mv, Date.now()) && touched)) return null; const b = bestNow; picked = {q: pickId(), k: rowKey(b)}; return press(b, b.el && b.el.isConnected ? b.el : null); }, rp ? clock(rp.t) : '');
+        LL.draw(ladRows, ar.kinds, ar.off);
+        LL.search(out.live || [], ladRows.length, done);
+      }
       const canTest = shown.some(testable), busy = testing();
       const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].concat(out.cached ? 1 : []).join();
       if (top._sig !== tsig) {
         top._sig = tsig;
         top.innerHTML = '';
-        if (best) { const b = TN.button('btn src_play', t('src_best'), () => { if (bestNow) play(bestNow, q, ctx); }); b.setAttribute('data-k', 'best'); top.append(b); }
+        if (best && !LL) { const b = TN.button('btn src_play', t('src_best'), () => { if (bestNow) play(bestNow, q, ctx); }); b.setAttribute('data-k', 'best'); top.append(b); }
         if (canTest) {
           const lt = busy ? t('src_stop') : t('src_test');
           top.append(ib('test', busy ? 'stop' : 'check', lt, lt, () => { if (testing()) stopTests(); else runTest(); draw(last); }));
         }
         if (out.cached) top.append(ib('again', 'refresh', t('src_again'), t('src_again'), () => pick(req, {noAuto: true, fresh: true})));      // V10 P9: a kept list
       }
-      if (TN.progress && $('src_pg')) {
+      if (TN.progress && $('src_pg') && !LL) {
         if (!done && out.total > 0) { if (!searchPg) searchPg = TN.progress.open({title: t('src_find'), host: $('src_pg')}); searchPg.set(out.done, out.total); }
         else if (done && searchPg) { searchPg.done(true); searchPg = null; }
       }
       const prog = $('src_prog'), moreBox = $('src_more');
-      let msg = !done ? (ladRows.length ? '' : t('src_loading', out.done, out.total)) : (ladRows.length ? '' : t('src_none'));
-      if (net > 0 && shown.length) msg += (msg ? ' · ' : '') + t('src_net', Math.round(net / 1e5) / 10);
+      let msg = LL && !done ? '' : !done ? (ladRows.length ? '' : t('src_loading', out.done, out.total)) : (ladRows.length ? '' : t('src_none'));
+      if (net > 0 && shown.length && !LL) msg += (msg ? ' · ' : '') + t('src_net', Math.round(net / 1e5) / 10);
       if (done && !shown.length && !q.imdb && !TN.hasTmdbKey()) msg += ' ' + t('src_notmdb');
-      const still = !done && shown.length ? out.total - out.done : 0;
+      const still = !done && shown.length && !LL ? out.total - out.done : 0;
       // 6.7.2: "show hidden (N)" with the reasons counted
       const rs = ar.hidden ? Object.keys(ar.why || {}).sort((a, b) => ar.why[b] - ar.why[a]).map((w) => t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')) + ' ' + ar.why[w]) : [];
       const less = !ar.hidden && showAll && (filters().onlyGood || ar.cant > 0);
       const ytAll = false, ytBtn = false;          // 6.7.6: YouTube folds like every source (its own "show more")
       // the expanders: in the info line, and once more under a long list (where the extra rows join)
       const expanders = (host, sfx) => {
+        if (LL) return;                              // the hidden ones are the last group of the list
         const hid = (label, on) => { const b = TN.button('btn ghost', label, () => { showAll = on; openBad = on; draw(last); }); b.setAttribute('data-k', 'hid' + sfx); return b; };
         if (ar.hidden) {
           const p = document.createElement('span');
@@ -3403,7 +3466,8 @@
         }
         expanders(prog, '');
       }
-      const msig = shown.length > 8 ? JSON.stringify([ar.hidden, rs, less, ytBtn, ytAll, ar.ytMore]) : '';
+      if (LL && moreBox) { const s = net > 0 && shown.length ? t('src_net', Math.round(net / 1e5) / 10) : ''; if (moreBox.textContent !== s) moreBox.textContent = s; }
+      const msig = LL ? moreBox._sig : shown.length > 8 ? JSON.stringify([ar.hidden, rs, less, ytBtn, ytAll, ar.ytMore]) : '';
       if (moreBox && moreBox._sig !== msig) {
         moreBox._sig = msig;
         moreBox.textContent = '';
@@ -3440,9 +3504,9 @@
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
     const resumeBlocked = () => !alive() || !!$('src_setbox').firstChild;
     try {
-      const out = await find(req, {signal: ctl.signal, onRows: draw, fresh: !!(opts && opts.fresh)});
+      const out = opts && opts.seed ? opts.seed : await find(req, {signal: ctl.signal, onRows: draw, fresh: !!(opts && opts.fresh)});
       draw(out);
-      const first = sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
+      const first = (LL && !LL.play.disabled && LL.play) || sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');
       // 6.7.3: back from the player: the row that was chosen has the focus again, in the middle of the screen
       // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)

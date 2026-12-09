@@ -9,7 +9,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'player.css', 'progress.js', 've
                'channels_il.json', 'icon.png', 'icon-180.png', 'icon-192.png', 'manifest.webmanifest'];
 // every module file of the plan (web_plan.md section 3). Precached when it exists; a file a package has not written
 // yet is skipped without failing the install.
-const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'tgforms.js', 'telegram.js', 'tgplay.js', 'catalog.js', 'sources.js',
+const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'tgforms.js', 'telegram.js', 'tgplay.js', 'catalog.js', 'sources.js', 'linklist.js',
                  'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'm3ulib.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'topics.js', 'hub.js',
                  'services.js', 'library.js', 'backup.js', 'result.js', 'aio.js', 'srcedit.js', 'aisubs.js', 'gdrive.js', 'help.js', 'status.js', 'helper.js', 'watch.js', 'icon-512.png',
                  'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json', 'data/changelog.json', 'metaindex.js', 'stats.js', // 9.4.0
