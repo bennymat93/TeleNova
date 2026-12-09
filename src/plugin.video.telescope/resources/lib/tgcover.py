@@ -204,7 +204,7 @@ class Cover(object):
             side.start()
             if self.read:
                 try:
-                    self._forms()
+                    self._forms(time.time() + 8)        # (the sweep does not wait longer; the rest follows after it)
                     self._sweep(src)
                     self._forms()
                 finally:
@@ -220,10 +220,10 @@ class Cover(object):
         self._flush()
         self.state = 'done'
 
-    def _forms(self):
+    def _forms(self, until=0):
         if self.forms and not self.stop and not self.rescan:
             try:
-                self.forms(self)
+                self.forms(self, until)
             except Exception as exc:
                 self.log('forms: %r' % exc)
 

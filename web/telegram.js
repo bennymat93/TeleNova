@@ -950,7 +950,7 @@
       list.append(row);
     };
     sw('telegram_quiet', true, 'tgm_set_quiet', 'tgm_set_quiet_hint');
-    sw('tg_forms', false, 'tgm_set_forms', 'tgm_set_forms_hint');
+    sw('tg_forms', true, 'tgm_set_forms', 'tgm_set_forms_hint');
     sw('tgsearch_bots', true, 'tgm_set_bots', 'tgm_set_bots_hint');
     sw('tgsearch_bots_archive', true, 'tgm_pool_set', 'tgm_pool_set_hint');
     sw('tgsearch_bots_auto', false, 'tgm_set_auto', 'tgm_set_auto_hint');
@@ -1001,7 +1001,7 @@
       TN.view().append(list);
       R.S.play(info.row, '', {rows: [info.row]});
     } else {
-      note('msg', t('tgm_link_novideo'));
+      note('msg', info.why || t('tgm_link_novideo'));
       if (info.text) { const q = el('p', 'hint', info.text.slice(0, 400)); q.dir = 'auto'; TN.view().append(q); }
     }
     const acts = el('div', 'tgm-acts');

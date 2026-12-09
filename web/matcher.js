@@ -343,8 +343,10 @@
   // "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits) -> the episode or null. Numbers that are
   // something else: a range, date, score or sound ("1-10", "5/3/23", "8.5", "5.1"), "2 05", "10 bit", "2 seasons", "18+"
   const NOTEP = /(^|[^0-9])[0-9]{1,3}(?:[ _.]*[–,\/:-][ _.]*|[.])[0-9]{1,2}(?![0-9])|(^|[^0-9])[0-9]{1,3}[ _]+[0-9]{1,2}(?![0-9]|[.][0-9])|(^|[^0-9])[0-9]{1,3}(?:[ ._-]*[%+]|[ ._-]*(?:bits?|fps|[gmk]i?b|ch|min|mins|minutes?|hours?|seasons?|vol|volumes?|parts?|years?|st|nd|rd|th|movies?|films?|imdb|עונות|סרטים|סרטונים|דקות|דק|שנים|שעות|חלקים|פרקים|ג"ב|מ"ב|гб|мб|лет|мин|минут|сезон|сезона|сезонов|фильма|фильмов|серий|частей)(?![a-z֐-׿Ѐ-ӿ]))/gi;
-  function bareEpisode(texts, aliases, sure) {
+  function bareEpisode(texts, aliases, sure, want) {
+    const num = new RegExp('(?:^|[^0-9])0{0,2}' + want + '(?![0-9])');
     for (const text0 of texts) {
+      if (!num.test(text0 || '')) continue;                   // the wanted number is not there at all: the usual case, no work
       const text = String(text0 || '').replace(NOTEP, ' zz '), ct = tokens(text);
       for (const a of aliases) {
         const at = tokens(a);
@@ -406,7 +408,7 @@
       // a bare number can be a sequel ("Show 2 2009"): the length decides; unknown or with a year it is a close match only
       const fit = !!(runtime && duration) && Math.abs(duration - runtime) <= Math.max(360, 0.35 * runtime);
       if (isNone(ep) && (fit || (!(runtime && duration) && !p.year))) {
-        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases, fit);
+        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases, fit, eReq);
         if (!isNone(ep)) { reasons.push('episode by number'); if (!fit || p.year) verdict = 'maybe'; }
       }
       if (isNone(ep)) return ['reject', 0, ['no episode marker']];

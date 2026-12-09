@@ -1996,7 +1996,7 @@
       '.src_bd.q4{background:#7c4dff;color:#fff}.src_bd.q3{background:#1e88e5;color:#fff}.src_bd.q2{background:#2e7d32;color:#fff}.src_bd.q1{background:#6d6d6d;color:#fff}' +
       '.src_bd.warn{background:#b3261e;color:#fff}.src_bd.good{background:#2e7d32;color:#fff}.src_bd.lang{border:1px solid var(--muted);background:transparent}' +
       '.src_st{font-size:12px;border-radius:999px;padding:1px 9px;background:var(--panel2);white-space:nowrap;align-self:start}' +
-      '.src_st.cached,.src_st.tg{background:var(--accent);color:#000}.src_err{color:var(--muted);font-size:13px}' +
+      '.src_st.cached,.src_st.tg{background:var(--accent);color:#000}.src_err{color:var(--muted);font-size:13px}.tgf_lead{padding:8px 0;border-top:1px solid var(--line,#8884)}.tgf_lead b{display:block;overflow-wrap:anywhere}.tgf_lead p{margin:2px 0 6px}' +
       '.src_set input[type=url],.src_set select{flex:1 1 220px;min-width:0;min-height:44px;background:var(--panel);color:var(--text);border:1px solid var(--muted);border-radius:10px;padding:9px 14px;font:inherit}' +
       '.src_set label.sw{display:flex;gap:10px;align-items:center;margin:8px 0;min-height:36px}.src_set label.sw input{width:22px;height:22px;flex:none}' +
       '.src_set label.sel{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.src_set label.sel select{flex:0 1 200px}' +
@@ -2609,7 +2609,7 @@
     const SKEL = '<div class="src_skel" aria-hidden="true"></div>'.repeat(5);
     // 6.7.3: the title and the action row stay at the top of the sheet while the list scrolls (.src_head)
     TN.modal(`<div class="src_box"><div class="src_head" id="src_head"><h3 id="src_h"><span class="src_ht" dir="auto">${esc(req.title || t('src_title'))}</span><span class="src_hc"></span></h3><div class="src_top" id="src_top"></div></div><div id="src_resume"></div>` +
-      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_errs"></div>` +
+      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_leads"></div><div id="src_errs"></div>` +
       `<div class="links"><button class="btn ghost" id="src_set">${TN.icon ? TN.icon('settings') : ''}<span>${esc(t('src_settings'))}</span></button>` +
       (req.id ? `<button class="btn ghost" id="src_det">${esc(t('src_details'))}</button>` : '') + '</div><div id="src_setbox"></div></div>');
     const $ = (id) => document.getElementById(id);
@@ -3310,6 +3310,7 @@
         moreBox.textContent = '';
         if (msig) expanders(moreBox, '2');
       }
+      leads();
       const eb = $('src_errs');
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);
@@ -3329,6 +3330,13 @@
       // (pre-resolve needs rdv.js and linkcore, which load after the first rows: asked again at the next draw)
       if (done && bestNow && !prepTop && G.TNRdv && G.TNRdv.prepOn && G.TNRdv.prepOn()) { prepTop = true; prep(bestNow); }
     };
+    // V10 FORMS: what the Telegram search found but cannot play without the viewer (tgforms.js leadBox)
+    async function leads() {
+      const host = $('src_leads'), S = G.TNForms && await TN.provider('tgsearch').catch(() => null), list = S && S.leads ? S.leads(q) : [];
+      const F = list.length && await TN.provider('tgforms').catch(() => null);
+      if (F && F.leadBox && host && host.isConnected) F.leadBox(host, list, {row: (s) => parseStream(s, ''), play: (r) => play(r, q, ctx)});
+    }
+    if (TN.on) { const off = TN.on('tgleads', () => { if (alive()) leads(); }); ctl.signal.addEventListener('abort', off); }
     // 6.1.4: a link starts playing: everything this sheet still does in the background stops (see play())
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
     const resumeBlocked = () => !alive() || !!$('src_setbox').firstChild;

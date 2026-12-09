@@ -7,7 +7,7 @@
 // A joined file = {name, size, mime, segs: [{chat, id, off, len}]}: one seekable stream, whatever it was cut into.
 // Limits: no captcha, ad gate, shortener, paywall or password is got round; no channel is joined; no contact is shared;
 // pay / confirm buttons are never pressed; nothing is written to anyone but a bot ("/start <code>").
-// Switch: setting tg_forms (off until switched on). Nothing here runs for an ordinary video file.
+// Switch: setting tg_forms (on unless switched off). Nothing here runs for an ordinary video file.
 (function (root) {
   // the data of the forms: src/shared/tgforms.json (a new form is added there), written here by src/tools/tgforms_build.py
   const D = /*DATA*/{"caption_part":"(?:^|[ |,:-])(?:part|pt|cd|חלק|часть)[ .:#]{0,2}([0-9]{1,2})(?: ?(?:of|/|מתוך|из) ?([0-9]{1,2}))?[ .!)\\]]*$","command":"(?:^|[ :])(/[a-z0-9_]*[0-9][a-z0-9_]{1,40})(?![a-z0-9_/])","cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|home|corp|home\\.arpa|localhost)|.*[%０-９．。｡].*|0[0-9]+\\..*|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
@@ -780,7 +780,7 @@
       else if (c.kind === 'telegraph') { const p = await io.page(c); if (p) look({chat: m.chat, id: 0, text: p.text || '', ents: (p.links || []).map((l) => ({t: 'text_url', s: l.s || '', u: l.u}))}, depth + 1, []); }
       else if (c.kind === 'inline' || c.kind === 'bot') {
         // one post starts two bots at most, never with a code that signs in, pays or counts an invitation
-        if (o.bots === 'off' || !c.bot || walks >= 2 || (c.code && io.codeOk && !io.codeOk(c.code)) || !(await io.botOk(c.bot, o.bots))) { bad('bot'); return; }
+        if (o.bots === 'off' || !c.bot || walks >= 2 || (c.code && io.codeOk && !io.codeOk(c.code)) || !(await io.botOk(c.bot, o.bots))) { bad('bot'); if (c.kind === 'bot' && !res.ask && (!io.codeOk || io.codeOk(c.code))) res.ask = {bot: c.bot, code: c.code}; return; }
         if (c.kind === 'inline') { for (const x of await io.inline(c.bot, c.q)) look(x, depth + 1, []); return; }
         walks++; res.walks = walks;
         const above = titleLine(m.text) ? [{id: -1, text: m.text}] : [];
@@ -820,17 +820,17 @@
   TN.i18n.add({
     he: {tgf_compressed: 'הארכיון דחוס. אי אפשר לנגן ממנו ישר, צריך להוריד ולחלץ.', tgf_password: 'הארכיון נעול בסיסמה.', tgf_incomplete: 'חסרים חלקים של הקובץ.', tgf_join: 'צריך להצטרף לערוץ כדי לקבל את הקובץ. ההחלטה שלכם.',
       tgf_contact: 'הבוט מבקש את מספר הטלפון שלכם. לא שלחנו אותו.', tgf_captcha: 'הבוט מבקש אימות אנושי. פתחו אותו בטלגרם.', tgf_gate: 'הקישור עובר דרך דף חיצוני. לא פותחים אותו אוטומטית.', tgf_paid: 'תוכן בתשלום.', tgf_private: 'הפוסט בערוץ פרטי שאינכם חברים בו.',
-      tgf_gone: 'הפוסט המקורי נמחק.', tgf_silent: 'הבוט לא ענה.', tgf_flood: 'טלגרם מבקש להמתין קצת.', tgf_empty: 'לא נמצא סרטון בהודעה.', tgf_bot: 'הקובץ נמצא אצל בוט שעוד לא פתחתם.', tgf_limit: 'הבדיקה נעצרה לפני הסוף. פתחו את הפוסט.', tgf_error: 'הבדיקה לא הצליחה. נסו שוב.'},
+      tgf_gone: 'הפוסט המקורי נמחק.', tgf_silent: 'הבוט לא ענה.', tgf_flood: 'טלגרם מבקש להמתין קצת.', tgf_empty: 'לא נמצא סרטון בהודעה.', tgf_bot: 'הקובץ נמצא אצל בוט שעוד לא פתחתם.', tgf_leads: 'עוד קבצים בטלגרם שצריכים פעולה (%s)', tgf_open: 'פתיחת הפוסט', tgf_dojoin: 'לערוץ ולהצטרפות', tgf_dobot: 'פתיחת הבוט', tgf_drive: 'פתיחה מהדרייב', tgf_torrent: 'ניגון הטורנט', tgf_m3u: 'פתיחת הרשימה', tgf_direct: 'ניגון הקישור', tgf_ext: 'הקובץ בקישור חיצוני.', tgf_nolink: 'הקישור לא נפתח כאן. אפשר להעתיק את הכתובת.', tgf_copy: 'העתקת הכתובת', tgf_copied: 'הכתובת הועתקה.', tgf_limit: 'הבדיקה נעצרה לפני הסוף. פתחו את הפוסט.', tgf_error: 'הבדיקה לא הצליחה. נסו שוב.'},
     en: {tgf_compressed: 'The archive is compressed. It cannot be played directly; download and unpack it.', tgf_password: 'The archive is locked with a password.', tgf_incomplete: 'Some parts of the file are missing.', tgf_join: 'The file needs you to join a channel. You decide.',
       tgf_contact: 'The bot asks for your phone number. It was not sent.', tgf_captcha: 'The bot asks for a human check. Open it in Telegram.', tgf_gate: 'The link goes through an outside page. It is not opened automatically.', tgf_paid: 'Paid content.', tgf_private: 'The post is in a private channel you are not in.',
-      tgf_gone: 'The original post was deleted.', tgf_silent: 'The bot did not answer.', tgf_flood: 'Telegram asks to wait a little.', tgf_empty: 'No video was found in the message.', tgf_bot: 'The file is held by a bot you have not opened yet.', tgf_limit: 'The check stopped before the end. Open the post.', tgf_error: 'The check failed. Try again.'},
+      tgf_gone: 'The original post was deleted.', tgf_silent: 'The bot did not answer.', tgf_flood: 'Telegram asks to wait a little.', tgf_empty: 'No video was found in the message.', tgf_bot: 'The file is held by a bot you have not opened yet.', tgf_leads: 'More files in Telegram that need you (%s)', tgf_open: 'Open the post', tgf_dojoin: 'See the channel and join', tgf_dobot: 'Open the bot', tgf_drive: 'Open from the drive', tgf_torrent: 'Play the torrent', tgf_m3u: 'Open the list', tgf_direct: 'Play the link', tgf_ext: 'The file is behind an outside link.', tgf_nolink: 'The link does not open here. You can copy its address.', tgf_copy: 'Copy the address', tgf_copied: 'The address was copied.', tgf_limit: 'The check stopped before the end. Open the post.', tgf_error: 'The check failed. Try again.'},
     ru: {tgf_compressed: 'Архив сжат. Его нельзя смотреть сразу: скачайте и распакуйте.', tgf_password: 'Архив закрыт паролем.', tgf_incomplete: 'Не хватает частей файла.', tgf_join: 'Чтобы получить файл, нужно вступить в канал. Решать вам.',
       tgf_contact: 'Бот просит ваш номер телефона. Номер не отправлен.', tgf_captcha: 'Бот просит проверку на человека. Откройте его в Telegram.', tgf_gate: 'Ссылка ведет через внешнюю страницу. Автоматически не открываем.', tgf_paid: 'Платный контент.', tgf_private: 'Пост в закрытом канале, где вас нет.',
-      tgf_gone: 'Исходный пост удален.', tgf_silent: 'Бот не ответил.', tgf_flood: 'Telegram просит немного подождать.', tgf_empty: 'В сообщении нет видео.', tgf_bot: 'Файл хранится у бота, которого вы еще не открывали.', tgf_limit: 'Проверка остановилась раньше времени. Откройте пост.', tgf_error: 'Проверка не удалась. Попробуйте еще раз.'},
+      tgf_gone: 'Исходный пост удален.', tgf_silent: 'Бот не ответил.', tgf_flood: 'Telegram просит немного подождать.', tgf_empty: 'В сообщении нет видео.', tgf_bot: 'Файл хранится у бота, которого вы еще не открывали.', tgf_leads: 'Еще файлы в Telegram, где нужны вы (%s)', tgf_open: 'Открыть пост', tgf_dojoin: 'Канал и вступление', tgf_dobot: 'Открыть бота', tgf_drive: 'Открыть с диска', tgf_torrent: 'Смотреть торрент', tgf_m3u: 'Открыть список', tgf_direct: 'Смотреть по ссылке', tgf_ext: 'Файл по внешней ссылке.', tgf_nolink: 'Ссылка здесь не открывается. Адрес можно скопировать.', tgf_copy: 'Копировать адрес', tgf_copied: 'Адрес скопирован.', tgf_limit: 'Проверка остановилась раньше времени. Откройте пост.', tgf_error: 'Проверка не удалась. Попробуйте еще раз.'},
   });
   const TEXT = {once: 'gone', app: 'gate', page: 'gate', story: 'empty', unknown: 'empty', novideo: 'empty', broken: 'incomplete', unsupported: 'compressed'};
   const whyText = (w) => (w ? TN.t('tgf_' + (TEXT[w] || w)) : '');
-  const on = () => TN.settings.get('tg_forms', false) === true;
+  const on = () => TN.settings.get('tg_forms', true) !== false;
   const PRE = 'tgf:', kept = new Map(), joins = new Map(), memo = new Map(), busy = new Map();
   let T = null;
   const cap = (map, n) => { while (map.size > n) map.delete(map.keys().next().value); };
@@ -1010,9 +1010,7 @@
     if (k && busy.has(k)) return busy.get(k);
     const run = (async () => {
       const r = await extract(m, o.io || io, Object.assign({}, o, {fits: o.fits ? (f) => { try { return !!o.fits(f); } catch (e) { return false; } } : null}));
-      // a cloud drive link goes to the drives module (branch v10-drives) when this build has it
-      for (const c of r.others) if (c.kind === 'drive') { const D = await Promise.resolve(TN.provider('drives')).catch(() => null); if (D && typeof D.fromLink === 'function') c.drive = await Promise.resolve(D.fromLink(c.url, {title: c.title})).catch(() => null); }
-      const v = {rows: r.files.filter((f) => f.ok).map(rowOf), others: r.others, why: r.why, text: whyText(r.why), join: r.join, steps: r.steps, seconds: r.seconds, walks: r.walks || 0};
+      const v = {rows: r.files.filter((f) => f.ok).map(rowOf), others: r.others, why: r.why, text: whyText(r.why), join: r.join, ask: r.ask || null, steps: r.steps, seconds: r.seconds, walks: r.walks || 0};
       if (!r.files.length && !r.others.length) note(m, r.why);
       if (k && r.why !== 'flood' && r.why !== 'error') { memo.set(k, {at: Date.now(), v}); cap(memo, 300); }
       return v;
@@ -1039,5 +1037,53 @@
     return s ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', b.slice(s[0], s[1]))), (x) => x.toString(16).padStart(2, '0')).join('') : '';
   }
   async function playlist(m) { await api(); return m.file && m.file.size < 4e6 ? m3uList(utf8(await bytes(m, 0, m.file.size))) : []; }
-  TN.registerProvider('tgforms', {kinds: ['service'], on, find, warm, source, isJoin, keptMessage: (chat, id) => kept.get(chat + ':' + id) || null, fromTg, plain, whyText, torrentHash, playlist, report: () => TN.get('tg_forms_unknown', {}) || {}, io, core});
+  // ---- what needs the viewer, under the list of links. host keeps what was drawn (rows only join, so the focus stays).
+  // Nothing is asked, joined, started or fetched before a press. o: {row(stream) -> a link row, play(row)} of sources.js
+  function leadBox(host, list, o) {
+    if (!host || !list.length) return;
+    let d = host.firstChild;
+    if (!d) {
+      d = document.createElement('details'); d.className = 'src_errbox'; d.setAttribute('data-nofirst', '');
+      d.appendChild(document.createElement('summary')).setAttribute('data-k', 'leads'); d._n = 0; host.append(d);
+    }
+    d.firstChild.textContent = TN.t('tgf_leads', list.length);
+    for (; d._n < list.length; d._n++) d.append(leadRow(list[d._n], d._n, o));
+  }
+  function leadRow(x, i, o) {
+    const row = document.createElement('div'), line = (tag, text) => { const e = row.appendChild(document.createElement(tag)); e.dir = 'auto'; e.textContent = text; return e; };
+    row.className = 'tgf_lead';
+    line('b', String(x.title || x.from || '').slice(0, 160));
+    const ext = x.others.length && !/^(?:compressed|password|incomplete)$/.test(x.why), say = line('p', [x.from, ext ? TN.t('tgf_ext') : whyText(x.why)].filter(Boolean).join(' · '));
+    say.className = 'src_err'; say.setAttribute('role', 'status');
+    const acts = row.appendChild(document.createElement('div')); acts.className = 'links';
+    const button = (key, what, n) => { const b = TN.button('btn ghost', TN.t(key), async () => { if (b.disabled) return; b.disabled = true; try { await what(); } catch (e) { say.textContent = whyText('error'); } b.disabled = false; }); b.setAttribute('data-k', 'lead' + i + key + (n || 0)); acts.append(b); };
+    const tg = (url) => { if (TN.closeModal) TN.closeModal(); TN.go(TN.link('telegram', {link: url})); };
+    // an address no provider here takes: nothing leaves the app by itself (R3), the address can be copied
+    const out = (url) => { say.textContent = TN.t('tgf_nolink'); if (row._out) return; row._out = true; button('tgf_copy', async () => { await navigator.clipboard.writeText(url); say.textContent = TN.t('tgf_copied'); }); };
+    const stream = (url, name) => { const r = o.row({url, title: name || x.title || '', name: ''}); if (r && (r.url || r.hash)) return o.play(r); out(url); };
+    const message = async (c) => { await api(); return (await io.get(c.chat || x.chat, [c.id || x.msg]))[0]; };
+    const open = {
+      magnet: (c) => stream(c.url, c.title),
+      direct: (c) => stream(c.url, c.name || c.title),
+      async torrent(c) { if (c.url) return out(c.url); const h = await torrentHash(await message(c)); if (!h) throw fail('broken'); return stream('magnet:?xt=urn:btih:' + h, c.name || c.title); },
+      async m3u(c) {
+        if (c.url) return stream(c.url, c.title);
+        const l = await playlist(await message(c));
+        if (!l.length) throw fail('broken');
+        l.slice(0, 30).forEach((e, n) => { const b = TN.button('btn ghost', e.name || hostOf(e.url), () => stream(e.url, e.name)); b.dir = 'auto'; b.setAttribute('data-k', 'lead' + i + 'list' + n); acts.append(b); });
+      },
+      async drive(c) {
+        const D = await Promise.resolve(TN.provider('drives')).catch(() => null);
+        if (D && typeof D.fromLink === 'function') { const r = await D.fromLink(c.url, {title: c.title || x.title}); if (r) return r.open && !r.drive ? r.open() : o.play(r); }
+        const l = D && D.linkOf && D.play && D.linkOf(c.url);
+        return l ? D.play(l, {name: c.title || x.title}) : out(c.url);
+      },
+    };
+    x.others.slice(0, 4).forEach((c, n) => { if (open[c.kind]) button('tgf_' + c.kind.replace('magnet', 'torrent'), () => open[c.kind](c), n); });
+    if (x.bot) button('tgf_dobot', () => tg('https://t.me/' + x.bot.bot + '?start=' + x.bot.code));
+    x.join.slice(0, 2).forEach((u, n) => button('tgf_dojoin', () => tg(u), n));
+    button('tgf_open', () => tg('https://t.me/' + (x.user || 'c/' + String(x.chat).replace(/^-100/, '')) + '/' + x.msg));
+    return row;
+  }
+  TN.registerProvider('tgforms', {leadBox, kinds: ['service'], on, find, warm, source, isJoin, keptMessage: (chat, id) => kept.get(chat + ':' + id) || null, fromTg, plain, whyText, torrentHash, playlist, report: () => TN.get('tg_forms_unknown', {}) || {}, io, core});
 })(typeof self !== 'undefined' ? self : globalThis);

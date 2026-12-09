@@ -88,9 +88,11 @@ _NOTEP = re.compile(
     r'''|(^|[^0-9])[0-9]{1,3}(?:[ ._-]*[%+]|[ ._-]*(?:bits?|fps|[gmk]i?b|ch|min|mins|minutes?|hours?|seasons?|vol|volumes?|parts?|years?|st|nd|rd|th|movies?|films?|imdb|עונות|סרטים|סרטונים|דקות|דק|שנים|שעות|חלקים|פרקים|ג"ב|מ"ב|гб|мб|лет|мин|минут|сезон|сезона|сезонов|фильма|фильмов|серий|частей)(?![a-z֐-׿Ѐ-ӿ]))''', re.I)
 
 
-def bare_episode(texts, aliases, sure=False):
+def bare_episode(texts, aliases, sure, want):
     """V10 FORMS: "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits)"""
     for text in texts:
+        if not re.search('(?:^|[^0-9])0{0,2}%d(?![0-9])' % want, text or ''):
+            continue                              # the wanted number is not there at all: the usual case, no work
         text = _NOTEP.sub(' zz ', text or '')
         ct = _tokens(text)
         for a in aliases:
@@ -191,7 +193,7 @@ def evaluate(cand, target, strict=True):
         fit = bool(runtime and duration) and abs(duration - runtime) <= max(360, 0.35 * runtime)
         if ep is None and (fit or (not (runtime and duration) and not p.get('year'))):
             name = p.get('name') or ''
-            ep = bare_episode(['' if code_name(name) else name, (cand.get('caption') or '').split('\n')[0]], aliases, fit)
+            ep = bare_episode(['' if code_name(name) else name, (cand.get('caption') or '').split('\n')[0]], aliases, fit, int(target['episode']))
             if ep is not None:
                 reasons.append('episode by number')
                 if not fit or p.get('year'):

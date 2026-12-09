@@ -1254,7 +1254,7 @@ class Finder(object):
         def names_it(text):
             return matcher.contains_alias(text, names) or matcher.best_title_score([text], names)[0] >= 0.9
 
-        def run(cov):
+        def run(cov, until=0):
             todo = []
             for k, raw in list(self.tg.leads.items()):
                 if k in done or self.is_off(None, k[0]):
@@ -1267,7 +1267,7 @@ class Finder(object):
                 if cs:
                     todo.append((cs[0]['cost'], k, m))
             for _cost, k, m in sorted(todo, key=lambda x: x[0]):
-                if len(done) >= self.LEADS or not cov._ready():
+                if len(done) >= self.LEADS or (until and time.time() > until) or not cov._ready():
                     return
                 done.add(k)
                 io = tgforms.Forms(self.tg)

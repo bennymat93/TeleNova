@@ -457,7 +457,7 @@
   function theJob() {
     if (job) return job;
     job = makeJob({
-      ready: async () => { const TG = await TN.tg(), S = await TN.provider('tgsearch'), c = await TG.client(), P = TN.settings.get('tg_forms', false) === true ? await TN.provider('tgforms').catch(() => null) : null; return {F: P && P.core, plain: P && P.fromTg, c, Api: G.GramJS.Api, S, big0: G.GramJS.helpers.returnBigInt(0), line: (fn) => TG.line(fn, {cls: 'sync'})}; },
+      ready: async () => { const TG = await TN.tg(), S = await TN.provider('tgsearch'), c = await TG.client(), P = TN.settings.get('tg_forms', true) !== false ? await TN.provider('tgforms').catch(() => null) : null; return {F: P && P.core, plain: P && P.fromTg, c, Api: G.GramJS.Api, S, big0: G.GramJS.helpers.returnBigInt(0), line: (fn) => TG.line(fn, {cls: 'sync'})}; },
       load: () => { const s = TN.get('archscan', null); return s && s.v === 1 && s.forms && Array.isArray(s.done) ? s : null; },
       save: (st) => { try { TN.put('archscan', st); } catch (e) { /* storage full: goes on in memory */ } },
       now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), hidden: () => !!document.hidden, gap: 380, onChange: () => draw(),

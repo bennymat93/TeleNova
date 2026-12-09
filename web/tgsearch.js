@@ -109,20 +109,20 @@
   const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv|m2ts|mts|vob|3gp|ogv|ogm|divx|xvid|rm|rmvb|asf|f4v|m2v|mk3d)$/i;
   const isVideoCand = (cd) => !!cd && (String(cd.mime || '').toLowerCase().startsWith('video/') || VIDEO_EXT.test(cd.file || '') || !!cd.is_video_attr);
 
-  // ------------------------------------------------------------ V10 FORMS (tgforms.js, setting tg_forms, off by default)
+  // ------------------------------------------------------------ V10 FORMS (tgforms.js, setting tg_forms, on by default)
   // What a search meets that is no plain video: a post whose file is behind a link, a button, a comment or in the
   // message below it, an archive, a slice of a cut film. Kept here (nothing is asked) until the sweep follows those that
   // name the wanted title: reading only, one at a time, where the account has access. No channel is joined; a bot is
   // started only when it is a film bot this account opened before (botMay).
-  const leads = new Map(), LEADS = {keep: 400, each: 12, gap: 500};
-  const formsOn = () => TN.settings.get('tg_forms', false) === true;
+  const leads = new Map(), LEADS = {keep: 400, each: 12, gap: 500, first: 8000};
+  const formsOn = () => TN.settings.get('tg_forms', true) !== false;
   function leadNote(m, cd) {
     if (!m || m.className !== 'Message' || m.out || isVideoCand(cd) || !formsOn() || !(cd || (m.message && (m.replyMarkup || m.entities || (m.media && m.media.photo) || /t\.me\/|telegra\.ph/i.test(m.message))))) return;
     const k = markedId(m.peerId) + ':' + m.id;
     leads.delete(k); leads.set(k, m);
     while (leads.size > LEADS.keep) leads.delete(leads.keys().next().value);
   }
-  async function formsRun(s) {
+  async function formsRun(s, until) {           // until: the sweep of the chats does not wait longer (the rest follows after it)
     if (!formsOn() || !leads.size) return;
     const F = await TN.provider('tgforms').catch(() => null);
     if (!F) return;
@@ -141,16 +141,23 @@
     const fits = (f) => s.fits(withParsed({backend: 'tg', chat_id: f.chat, msg_id: f.id, file: f.name, caption: [f.title, f.caption].filter(Boolean).join('\n'), chat_title: '', mime: f.mime, size: f.size,
       duration: f.sequence ? f.sequence.reduce((a, x) => a + (x.dur || 0), 0) : (!f.segs && f.m && f.m.file && f.m.file.dur) || 0, is_video_attr: true}));
     for (const x of list) {
-      if (s.lead.size >= LEADS.each || !(await coverReady(s))) return;
+      if (s.lead.size >= LEADS.each || (until && Date.now() > until) || !(await coverReady(s))) return;
       s.lead.add(x.k);
       const r = await F.find(x.m, {key: s.key, want, fits, rank: t ? buttonRank(t) : (l) => (M.containsAlias(l, names) ? 0.9 : M.bestTitleScore([l], names)[0]), bots: bots.enabled() && (s.leadBots || 0) < 4 ? 'known' : 'off', steps: 6}).catch((e) => ({rows: [], why: floodOf(e) ? 'flood' : 'error'}));
       s.leadBots = (s.leadBots || 0) + (r.walks || 0);
       if (r.why === 'flood') coverGate = Math.max(coverGate, Date.now() + (r.seconds || 30) * 1000);
       if (r.rows.length) await coverAdd(s, r.rows);
-      else if ((r.join || []).length || (r.others || []).length || /^(?:bot|gate|compressed|password|incomplete)$/.test(r.why)) s.need.push({chat: markedId(x.m.peerId), msg: x.m.id, why: r.why, text: r.text, join: r.join || [], others: r.others || []});
+      else if ((r.join || []).length || (r.others || []).length || /^(?:bot|gate|compressed|password|incomplete|limit|captcha|contact|private)$/.test(r.why)) {
+        const p = F.fromTg(x.m), e = peer(p.chat);
+        s.need.push({chat: p.chat, msg: p.id, user: (e && e.username) || '', from: (e && e.title) || '', title: F.core.titleLine(p.text) || (p.file && p.file.name) || '', why: r.why, join: r.join || [], bot: r.ask || null, others: r.others || []});
+        if (cover === s && TN.emit) try { TN.emit('tgleads', leadKey(s.target && s.target.req)); } catch (er) { /* drawing */ }
+      }
       await sleep(COVER.gap ? LEADS.gap : 0);
     }
   }
+  const leadKey = (q) => (q ? [q.id || q.title, q.season || '', q.episode || ''].join('|') : '');
+  // what needs the viewer (tgforms.js leadBox draws it): of the last search, or only when that search was for this title
+  const leadList = (q) => (cover && cover.need && (!q || leadKey(q) === leadKey(cover.target && cover.target.req)) ? cover.need : []);
   // may this bot be written to for a link that leads to it? press: the viewer pressed the link himself
   async function botMay(c, e, press) {
     if (guarded(e) || isOff(e.username, e.id) || pace.wait() > 0) return false;
@@ -1143,7 +1150,7 @@
       c.skipped ? TN.t('tgs_cov_skip', c.skipped) + ' (' + Object.keys(c.why).map((w) => TN.t('tgs_cov_' + w, c.why[w])).join(', ') + ')' : '',
       c.bots_left ? TN.t('tgs_cov_wait_bots', c.bots_left) : '', c.bots_silent ? TN.t('tgs_cov_bots', c.bots_silent) : ''].filter(Boolean).join(' · ');
   }
-  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written]});
+  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written], lead: [...(s.lead || [])], need: s.need || []});
   const coverKeep = (s) => cachePut('c' + s.key, coverData(s));
   function coverStart(s, base) {
     s.read = TN.settings.get('tgsearch_cover', true) !== false;
@@ -1192,6 +1199,7 @@
       s.at = old.at;
       for (const x of old.asked) s.askedIds.add(x);
       for (const x of old.written) s.written.add(x);
+      if (old.need) { s.lead = new Set(old.lead); s.need = old.need; }
       for (const x of old.skip) if (x[1] === 'no_access') s.skip.set(x[0], x[1]);
     }
     const {c} = await client();
@@ -1229,7 +1237,7 @@
       s.rescan = false; s.dropped.clear();
       try { await load(); } catch (e) { s.stop = 'list_failed'; return; }
       s.readDone = !s.read;
-      await formsRun(s).catch(() => {});
+      await formsRun(s, Date.now() + LEADS.first).catch(() => {});
       await Promise.all([s.read ? coverRead(s, c, list).finally(() => { s.readDone = true; }) : null, coverBots(s, todo, count)]);
       if (!s.stop && !s.rescan) await formsRun(s).catch(() => {});
       count();
@@ -1299,10 +1307,11 @@
           // a chat with more hits than one page holds: once more with the exact wording
           if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
           s.askedIds.add(id); bad = 0;
-          for (const m of ms) leadNote(m, toCand(m, ent, true));
+          const seen1 = ms.map((m) => toCand(m, ent, true));
+          if (formsOn()) ms.forEach((m, i) => leadNote(m, seen1[i]));
           // only files that fit are kept in the playback memory (500 messages)
-          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
-          if (formsOn()) fit.push(...halves(s.target, ms.map((m) => toCand(m, ent, true)).filter((cd) => cd && isVideoCand(cd))).filter((cd) => cd.sequence && coverFits(s, cd)));
+          const fit = ms.filter((m, i) => seen1[i] && coverFits(s, seen1[i])).map((m) => toCand(m, ent));
+          if (formsOn()) fit.push(...halves(s.target, seen1.filter((cd) => cd && isVideoCand(cd))).filter((cd) => cd.sequence && coverFits(s, cd)));
           rec(id, fit.length);
           if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
         } catch (e) {
@@ -1698,14 +1707,14 @@
       const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
         open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
+      const rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
         onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
       return toRows(rows);
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    botMay, codeOk, known, leads: () => (cover && cover.need) || [], _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
+    botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });
