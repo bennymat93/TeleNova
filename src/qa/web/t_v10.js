@@ -105,6 +105,7 @@ eq(V.peekParts(null, '', null), [], 'peek: nothing to say');
 ok(!/v10\.(js|css)/.test(idx) && !/data-ui/.test(idx), 'index.html does not name v10.js / v10.css / data-ui');
 ok(/function uiInit\(\) \{\s*var d = root\.document;\s*if \(!uiWanted\(\)\) return false;/.test(theme), 'theme.js: nothing is written when the flag is off');
 ok(/var UIKEY = 'bn_ui_v10'/.test(theme) && /\[\?&\]ui=/.test(theme), 'the flag: localStorage bn_ui_v10 or ?ui=');
+ok(theme.indexOf("getItem(UIKEY) !== '0'") > 0, 'M+R: V10 is on unless bn_ui_v10 = 0 (old interface fallback)');
 ok(/const V10 = self\.TNV10 && HTML\.getAttribute\('data-ui'\) === 'v10' \? self\.TNV10 : null;/.test(app), 'app.js asks for both the attribute and the file');
 {
   const body = css.replace(/\/\*[\s\S]*?\*\//g, '');

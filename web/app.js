@@ -2227,7 +2227,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.7.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.7.9.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2850,12 +2850,12 @@ function pageSettings(arg) {
     l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
-    // V10 U2: the new interface, off by default. Kept in this browser only (bn_ui_v10; theme.js reads it at the start,
+    // V10 U2: the new interface, on by default (M+R; 'off' = the old interface, stored as 0). Kept in this browser only (bn_ui_v10; theme.js reads it at the start,
     // before anything is drawn); the page reloads because the shell is built once.
     {
       const VT = (self.TNV10 && self.TNV10.T) || V10_SET, vt = VT[cfg.lang] || VT.en, isOn = !!V10;
       const sw = seg([['off', vt.off], ['on', vt.on]], isOn ? 'on' : 'off', (v) => {
-        try { if (v === 'on') localStorage.setItem('bn_ui_v10', '1'); else localStorage.removeItem('bn_ui_v10'); } catch (e) { return; }
+        try { localStorage.setItem('bn_ui_v10', v === 'on' ? '1' : '0'); } catch (e) { return; }
         if ((v === 'on') !== isOn) setTimeout(() => { try { history.replaceState(null, '', location.pathname + '#/settings/app'); } catch (e) { /* a ?ui= in the address stays */ } try { location.reload(); } catch (e) { /* stays until the next start */ } }, 150);
       }, vt.set_ui);
       l.append(setRow(vt.set_ui, vt.set_ui_txt, sw));
@@ -2879,9 +2879,9 @@ function pageSettings(arg) {
 
 // V10 U2: the texts of the "new interface" switch while v10.js is not loaded (flag off); v10.js carries the same ones
 const V10_SET = {
-  he: {set_ui: 'הממשק החדש (V10, בבדיקה)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
-  en: {set_ui: 'The new interface (V10, in testing)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
-  ru: {set_ui: 'Новый интерфейс (V10, тестируется)', set_ui_txt: 'Меню из шести пунктов, новая главная и вид «Кав». Вернуться можно в любой момент. Хранится только на этом устройстве.', on: 'Вкл', off: 'Выкл'},
+  he: {set_ui: 'הממשק החדש (V10)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
+  en: {set_ui: 'The new interface (V10)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
+  ru: {set_ui: 'Новый интерфейс (V10)', set_ui_txt: 'Меню из шести пунктов, новая главная и вид «Кав». Вернуться можно в любой момент. Хранится только на этом устройстве.', on: 'Вкл', off: 'Выкл'},
 };
 
 // ---------------------------------------------------------------- search box: a combobox with history and suggestions (the build's searchhist.py)

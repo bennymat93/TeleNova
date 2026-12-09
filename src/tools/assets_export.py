@@ -7,7 +7,7 @@ Sources (the only files to edit):
   src/app/app-icon-small.svg  16-48 px: no track, heavier strokes
   src/app/app-icon-full.svg   full bleed (PWA maskable, iOS - the system rounds it -, Kodi icon.png)
   src/app/app-icon-fg.svg     Android adaptive foreground (66/108 safe zone); the background layer is the bg token
-  src/app/kodi-fanart.svg     Kodi fanart 1920x1080
+  src/app/kodi-fanart.svg     Kodi fanart 3840x2160
   src/icons/*.svg             one icon set, 24 grid, stroke 2, currentColor (web sprite + Kodi PNGs)
   src/ready/*.svg             readiness shapes dot / arc / square / slash (PLAN 2 rule 4: state is never colour-only)
 Outputs (out/, committed): app/*.png + favicon.ico, kodi/icon.png + fanart.jpg, icons/<720p|1080p|2160p>/*.png and
@@ -28,7 +28,7 @@ ASSETS = os.path.join(ROOT, 'src', 'design', 'assets')
 SRC = os.path.join(ASSETS, 'src')
 OUT = os.path.join(ASSETS, 'out')
 DESIGN = os.path.join(ROOT, 'src', 'design')
-VERSION = 3  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
+VERSION = 4  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
 
 # the generated values (src/design/out/colors_bn_*.xml, PLAN section 2); used when that folder is absent
 TOKENS = {
@@ -462,7 +462,7 @@ def plan(tokens):
                  lambda: Image.new('RGB', (432, 432), _rgba(tokens['dark']['bg'])[:3])))
     jobs.append(('app/favicon.ico', (48, 48), None))
     jobs.append(('kodi/icon.png', (512, 512), lambda: opaque(render(app('app-icon-full.svg'), 512, 512))))
-    jobs.append(('kodi/fanart.jpg', (1920, 1080), lambda: render(app('kodi-fanart.svg'), 1920, 1080).convert('RGB')))
+    jobs.append(('kodi/fanart.jpg', (3840, 2160), lambda: render(app('kodi-fanart.svg'), 3840, 2160).convert('RGB')))
     for kind in ('icons', 'ready'):
         for p in sorted(_svgs(kind)):
             name = os.path.splitext(os.path.basename(p))[0]

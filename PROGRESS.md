@@ -763,3 +763,10 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 - Live 9.7.8 (gh-pages 92162ec0); v10 contains it (e714fec9). Next: M+R (V10 UI release), Android, iOS, V10.0 release, Python twin of Clean-Build, remaining app icons.
 - Owner only: TorBox Worker redeploy and key, recycle bin, live tests (Kodi, drives, sync, iPhone MKV), APK signing key.
 - Unverified: everything on real Kodi / devices; forms, TorBox, drives in a real browser; RD bench has no browser first frame; new icon in installed PWA / Kodi.
+
+### 09/12 (STEP M+R, branch v10) - V10 interface default, Kav fanart, decisions
+- Web: the V10 interface is now the DEFAULT. `web/theme.js uiWanted()`: on unless `localStorage bn_ui_v10 = "0"` or `?ui=old` (no storage = off, as in test mocks). Settings > App switch writes "1" / "0" (old interface = fallback, per device); label no longer says "in testing". `t_theme.js` boots with `bn_ui_v10 = 0`; `t_v10.js` +1 check. NOT released (release step does gh-pages).
+- Kodi fanart: `assets_export.py` VERSION 4 renders the Kav fanart at 3840x2160 (was 1920x1080); copied to fanart.jpg of nova, telescope, novawizard, repository, uisounds (t_v8kodi 3840x2160 holds). Untracked `plugin.video.nova/resources/media/fanart.jpg` swapped too (1920x1080 Kav, local only, packaged from the main checkout).
+- DECIDED (owner questions): Kodi `ui_v10` (K1 BN windows) stays OFF by default. Reason: K1-kodi-windows.md section 5 - nothing was ever seen in a real Kodi (XML acceptance, focus, Hebrew), so "ready" is not established; turning it on blind would risk the main Kodi screens. Flip after the owner's live gate (`deploy_local.py` + `ui_v10` on + `kodi_shots.py --bn --via-addon`).
+- U6 preview already switches V10 on in its namespace (shim unchanged); the shared_requests of U6-preview.md 1-2 were done in 9.7.7.
+- Tests: run_web_tests WEB TESTS OK; Kodi unit list (HANDOFF) + t_linkrun, t_menutext, t_v8kodi, t_bnwin_routes, t_bnwin_windows, agentC, t_profiles, ast 3.8, undef all green. Not verified: real browser with the default switched (only mocks/static), Kodi.
