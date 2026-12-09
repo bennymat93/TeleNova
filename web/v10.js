@@ -262,6 +262,8 @@
     };
     Array.from(root.querySelectorAll('.row')).forEach(lineOf);
     let line = el('div');
+    // the star of the line comes from another font: the browser looks for it once, at a quiet moment
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { try { const g = document.createElement('canvas').getContext('2d'); g.font = '500 20px ' + getComputedStyle(root).fontFamily; g.measureText('★'); } catch (e) { /* the first line looks for it */ } });
     // the same card again (mouseover fires on every child) costs nothing; nothing is measured: the line is drawn just
     // after the rail by CSS (v10.css .vpeek), so a focus move never forces a layout (gate G-d)
     let last = null, raf = 0;

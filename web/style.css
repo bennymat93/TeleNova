@@ -1249,7 +1249,7 @@ html[data-shell="phone"] .modal:not([hidden]) .sheet{animation-name:v8Up}
 @keyframes v8Sheet{from{opacity:0;transform:scale(.96)}}
 @keyframes v8Up{from{transform:translateY(24px);opacity:0}}
 @keyframes v8Pop{from{opacity:0;transform:scale(.95)}}
-html[data-shell="tv"] #view>*,html.lite #view>*{animation-duration:150ms;animation-name:v8Fade}
+html[data-shell="tv"] #view>*,html.lite #view>*{animation-duration:150ms;animation-name:v8Fade;animation-fill-mode:backwards;isolation:isolate}
 html[data-shell="tv"] .modal .sheet,html.lite .modal .sheet{animation:v8Fade 150ms linear both}
 @keyframes v8Fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){#view>*,.modal .sheet,.popmenu{animation:v8Fade 120ms linear both!important}.gem-arc{animation:none}}
@@ -1414,8 +1414,9 @@ html[data-ui="v10"][data-input="pointer"] .src_row:hover{background:var(--s3)}ht
 html.osk_room #view{padding-bottom:220px}
 html[data-shell="tv"] .subs-set h4{font-size:1.125rem}
 html[data-shell="tv"] #view .row{content-visibility:auto;contain-intrinsic-height:auto 20rem}
-/* V10 U5, a held arrow on a slow television. Every badge and cut-off title was sorted into a layer of its own on every
-   picture, most of all while a card grew (64 ms a step, now 4): a card is one unit, and in light mode it grows at once */
+/* V10 U5, a held arrow on a slow television. The page's fade-in never ended for the browser (fill-mode both, above:
+   now backwards), so every badge and cut-off title over it was sorted into a layer of its own on every picture, most of
+   all while a card grew (64 ms a step, now 4): a card is one unit, and in light mode it grows at once */
 .card{isolation:isolate}
 html.lite[data-shell="tv"] .card,html.lite[data-shell="tv"] .card .img{transition:none}
 html.lite[data-shell="tv"] #view .row:not(.open)>.card:nth-child(n+11){content-visibility:hidden}
