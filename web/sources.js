@@ -2511,7 +2511,8 @@
     if (r.drive && !url) {                        // V10 DRIVES: the drive is asked now (an address of a drive does not last)
       const D = await TN.provider('drives').catch(() => null);
       if (!D) return note(t('src_no_noplay'));
-      TN.modal(`<div class="src_box"><p class="msg" id="src_drv" role="status">…</p></div>`);
+      TN.modal(`<div class="src_box"><p class="msg" id="src_drv" role="status">…</p><div class="links" id="src_drva"></div></div>`);
+      { const a = document.getElementById('src_drva'); if (a) a.append(TN.button('btn ghost', t('src_back'), () => pick(q))); }
       try { drv = await D.open(r.drive, q.type === 'tv' ? {season: q.season, episode: q.episode} : null); } catch (e) {
         perfFail(String((e && e.code) || 'drive'));
         if (!document.getElementById('src_drv')) return raceEnd();

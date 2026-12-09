@@ -653,6 +653,13 @@
   if (TN.addHistoryHandler) {
     TN.addHistoryHandler((h) => { const r = /^drv:\d+$/.test(str(h && h.key)) && (TN.get(RECENT, {}) || {})[h.key]; if (!r) return false; play(again(r.u, r.f), {name: r.n}); return true; });
   }
+  // the sheet is closed and its history entry is really gone: a Back still on its way would close the player that opens now
+  const shut = () => new Promise((ok) => {
+    const done = () => { window.removeEventListener('popstate', done); setTimeout(ok, 0); }, wait = !!(history.state && history.state.sheet);
+    if (wait) { window.addEventListener('popstate', done); setTimeout(done, 600); }
+    TN.closeModal();
+    if (!wait) ok();
+  });
   // o = {name, rows: the folder's files in order, at, back}
   async function play(x, o) {
     o = o || {};
@@ -663,7 +670,7 @@
     let got;
     try { got = await open(l); } catch (e) { if (document.getElementById('drv_wait')) say(l, o.name, e); return; }
     if (!document.getElementById('drv_wait')) return;           // the viewer went back meanwhile
-    if (TN.closeModal) TN.closeModal();
+    await shut();
     if (got.folder) return TN.go(TN.link('drives', {u: got.folder.url}));
     const pl = await TN.provider('player'), name = o.name || got.name || l.name || NAMES[l.drive], key = note(l, name), nx = o.rows && o.rows[o.at + 1], se = seOf(name);
     return pl.open({url: got.url || '', embed: got.embed, mime: got.mime || '', size: got.size || 0, title: name, sub: NAMES[l.drive], release: got.name || name, resumeKey: key,

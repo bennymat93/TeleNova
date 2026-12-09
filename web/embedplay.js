@@ -619,9 +619,10 @@
   function driveFrame(kind, id, hostEl, opts) {
     const b = base(kind, id, hostEl, opts), eng = b.eng, none = () => {};
     b.frame.setAttribute('referrerpolicy', 'no-referrer');
-    b.frame.setAttribute('tabindex', '0');           // a remote or a keyboard steps into the drive's own buttons
-    b.frame.addEventListener('load', () => { if (b.st.dead || eng.basic) return; eng.basic = true; eng.direct(true, 'basic'); b.set.ready(); b.emit('basic', {}); try { b.frame.focus(); } catch (e) { /* no focus */ } });
-    eng.play = eng.pause = eng.seek = eng.setVolume = eng.mute = none;
+    let at = 0;                                      // Back keeps working: only OK / Play of a remote or a keyboard steps into the drive's own buttons
+    b.frame.addEventListener('load', () => { if (b.st.dead || eng.basic) return; eng.basic = true; eng.direct(true, 'basic'); b.set.ready(); b.emit('basic', {}); at = Date.now(); });
+    eng.play = () => { if (at && Date.now() - at > 800) try { b.frame.focus(); } catch (e) { /* no focus */ } };
+    eng.pause = eng.seek = eng.setVolume = eng.mute = none;
     eng.setRate = eng.setQuality = () => false;
     eng.captions = () => Promise.resolve([]);
     eng.cc = {list: () => Promise.resolve([]), set: none, off: none};
