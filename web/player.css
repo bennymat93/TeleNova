@@ -186,7 +186,10 @@ html.tv .pl-root:not(.pl-idle) video::-webkit-media-text-track-container,html[da
 /* 8.0.1 (4ב5/4ב6): the phone AI/subtitle sheet sizes to its content (no empty area above, nothing cut);
    the embedded YouTube frame keeps the video's aspect, centred, no strip in RTL */
 @media (max-width:600px){.pl-panel{height:auto;max-height:min(80%,calc(100% - 48px));bottom:0}.pl-pbody{flex:0 1 auto;min-height:0}}
-.pl-embed{display:flex;align-items:center;justify-content:center;direction:ltr;overflow:hidden}
+.pl-embed{display:flex;align-items:center;justify-content:center;direction:ltr;overflow:hidden}.pl-embed[style*="zoom"]{clip-path:inset(0 1px 1px 0)}
+/* 9.7.1: YouTube: upright screen = a 16:9 box between our bars; a phone on its side waiting for the first tap = only the way back over it */
+@media (orientation:portrait){.pl-root.pl-embed-wide .pl-embed{top:50%;height:auto;aspect-ratio:16/9;transform:translateY(-50%)}}
+@media (orientation:landscape) and (pointer:coarse){html:not([data-shell="tv"]) .pl-root.pl-embed-wait .pl-titles,html:not([data-shell="tv"]) .pl-root.pl-embed-wait .pl-bottom>:not(.pl-status){visibility:hidden}html:not([data-shell="tv"]) .pl-root.pl-embed-wait .pl-top,html:not([data-shell="tv"]) .pl-root.pl-embed-wait .pl-bottom{background:none;pointer-events:none}html:not([data-shell="tv"]) .pl-root.pl-embed-wait .pl-top .pl-btn{pointer-events:auto}}
 
 /* V9.0.x sleep watch (web/sleep.js): the status chip is a cell of the top bar, after the titles - it never lies on the
    title (the title gives way with an ellipsis), in RTL and LTR alike (flex order follows dir). Phone width: the icon
