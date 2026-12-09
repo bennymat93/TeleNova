@@ -358,6 +358,8 @@ def link_kind(url):
     h = m.group(1).lower().rstrip('.') if m else ''
     if '.' not in h or PRIVATE.match(h) or re.search(r'(?:^|\.)(?:t\.me|telegram\.(?:me|dog|org))$', h):
         return None
+    if re.match(r'^https?://[^/?#]*[\\\s]', url, re.I):
+        return None                               # a browser and this code would see two different hosts
     path = re.sub('^https?://[^/?#]+', '', url, flags=re.I).split('#')[0]
     name = path.split('?')[0]
     for l in LINKS:
@@ -384,9 +386,10 @@ REWRITE = [(rx(r['rx']), re.sub(r'\$([0-9])', r'\\g<\1>', r['to'])) for r in D['
 
 
 def _tidy(u):
-    u = re.sub(u'[.,;:!?*_~|\u2026\u05f3]+$', '', u)
-    while u[-1:] in (')', ']', '}') and len(re.findall(r'[(\[{]', u)) < len(re.findall(r'[)\]}]', u)):
-        u = u[:-1]
+    u = re.sub(u'[.,;:!?*_~|\u2026\u05f3]+$', '', u[:4096])
+    n = len(re.findall(r'[)\]}]', u)) - len(re.findall(r'[(\[{]', u))
+    while n > 0 and u[-1:] in (')', ']', '}'):
+        u, n = u[:-1], n - 1
     return re.sub('^hxxp', 'http', u, flags=re.I)
 
 
@@ -436,7 +439,7 @@ def links_of(m):
     out, seen = [], set()
 
     def add(url, label, via):
-        url = _tidy(url or '')
+        url = _tidy(url or '') if len(out) < 200 else ''
         if url and url not in seen:
             seen.add(url)
             out.append({'url': url, 'label': (label or '').strip(), 'via': via})
@@ -680,7 +683,7 @@ async def extract(start, io, o=None):
     -> {'files': [{name, size, mime, chat, id, segs | sequence, ok}], 'others', 'why', 'join', 'steps'}"""
     o = dict({'bots': 'known', 'steps': 14, 'depth': 4, 'secs': 20}, **(o or {}))
     fits, rank, want, t0 = o.get('fits') or (lambda f: True), o.get('rank'), o.get('want') or {}, io.now()
-    seen, taken, queue, hit = set(), set(), [], []
+    seen, taken, queue, hit, ranks = set(), set(), [], [], {}
     res = {'files': [], 'others': [], 'why': '', 'join': [], 'steps': []}
 
     def key(c):
@@ -746,6 +749,8 @@ async def extract(start, io, o=None):
 
     async def volumes(parts, name, title, m, style):
         async def rd(v, off, n):
+            if io.now() - t0 > 2 * o['secs']:
+                raise Fail('limit')
             return await io.read(parts[v], off, n)
         r = await probe([p['file']['size'] for p in parts], rd, VIDEO)
         x = {'title': title or '', 'caption': m.get('text') or '', 'chat': m.get('chat'), 'm': parts[0]}
@@ -841,13 +846,15 @@ async def extract(start, io, o=None):
         await volumes([m], m['file'].get('name') or '', title_near(m, near), m, '')
 
     async def step_bot(c, depth, m):
-        if o['bots'] == 'off' or not c.get('bot') or not await io.bot_ok(c['bot'], o['bots'] == 'press'):
+        # one post starts two bots at most, never with a code that signs in, pays or counts an invitation
+        if o['bots'] == 'off' or not c.get('bot') or res.get('walks', 0) >= 2 or (c.get('code') and not getattr(io, 'code_ok', lambda x: True)(c['code'])) or not await io.bot_ok(c['bot'], o['bots'] == 'press'):
             bad('bot')
             return
         if c['kind'] == 'inline':
             for x in await io.inline(c['bot'], c['q']):
                 look(x, depth + 1, [])
             return
+        res['walks'] = res.get('walks', 0) + 1
         above = [{'id': -1, 'text': m['text']}] if title_line(m.get('text')) else []
 
         def good(x):
@@ -911,7 +918,11 @@ async def extract(start, io, o=None):
     look(start, 0, o.get('near'))
 
     def rank_of(c):
-        return rank(c['label']) if c.get('label') and rank else 0
+        if not c.get('label') or not rank:
+            return 0
+        if c['label'] not in ranks:
+            ranks[c['label']] = rank(c['label'])
+        return ranks[c['label']]
     while queue and not hit and len(res['steps']) < o['steps'] and io.now() - t0 < o['secs']:
         queue.sort(key=lambda q: (q[0]['cost'], -(rank_of(q[0]) or 0)))
         q, t, flood = queue.pop(0), io.now(), False
@@ -925,7 +936,7 @@ async def extract(start, io, o=None):
             if flood:
                 res['why'], res['seconds'] = 'flood', int(getattr(exc, 'seconds', None) or 30)
             else:
-                bad('private' if re.search('private|forbidden|invalid|banned', x, re.I) else 'error')
+                bad('limit' if getattr(exc, 'why', '') == 'limit' else 'private' if re.search('private|forbidden|invalid|banned', x, re.I) else 'error')
         res['steps'].append((q[0]['kind'], round(io.now() - t, 2)))
         if flood:
             break
@@ -997,19 +1008,48 @@ class Forms(object):
     now = staticmethod(time.time)
     sleep = staticmethod(asyncio.sleep)
 
-    @staticmethod
-    def ref(chat):
-        return int(chat) if re.match('^-?[0-9]+$', str(chat)) else chat
+    NAMES = {'hour': 20, 'day': 60}
+
+    async def ref(self, chat):
+        """a chat id, or a public name -> something Telethon needs no look-up for. Telegram allows few look-ups of new names
+        (contacts.resolveUsername, a long wait after some 200 a day): each is asked once, 20 an hour and 60 a day at
+        most, and a wait it asks for stops only these"""
+        if re.match('^-?[0-9]+$', str(chat)):
+            return int(chat)
+        k, st = str(chat).lstrip('@').lower(), self.tg.__dict__.setdefault('form_names', {'known': {}, 'log': [], 'gate': 0})
+        if k in st['known']:
+            if st['known'][k] is None:
+                raise Fail('gone')
+            return st['known'][k]
+        try:
+            e = self.client.session.get_input_entity(k)               # met before: kept in the session
+        except (ValueError, AttributeError):
+            now = time.time()
+            st['log'] = [x for x in st['log'] if now - x < 86400]
+            if st['gate'] > now or len(st['log']) >= self.NAMES['day'] or sum(1 for x in st['log'] if now - x < 3600) >= self.NAMES['hour']:
+                raise Fail('limit')
+            st['log'].append(now)
+            try:
+                e = await self.client.get_entity(k)
+            except Exception as exc:
+                if getattr(exc, 'seconds', None):
+                    st['gate'] = now + exc.seconds
+                    raise Fail('limit')
+                if isinstance(exc, ValueError) or re.search('username', type(exc).__name__, re.I):
+                    st['known'][k] = None
+                raise
+        st['known'][k] = e
+        return e
 
     async def get(self, chat, ids):
-        out = []
+        out, peer = [], await self.ref(chat)
         for i in range(0, len(ids), 100):
-            out += [from_tg(m) for m in await self.client.get_messages(self.ref(chat), ids=ids[i:i + 100]) or [] if m]
+            out += [from_tg(m) for m in await self.client.get_messages(peer, ids=ids[i:i + 100]) or [] if m]
         return out
 
     async def comments(self, chat, i, one):
         kw = {'limit': 3, 'offset_id': one + 1} if one else {'limit': 40}
-        rows = await self.client.get_messages(self.ref(chat), reply_to=i, **kw) or []
+        rows = await self.client.get_messages(await self.ref(chat), reply_to=i, **kw) or []
         return sorted((from_tg(m) for m in rows if m and (not one or m.id == one)), key=lambda m: m['id'])
 
     async def page(self, c):
@@ -1032,7 +1072,7 @@ class Forms(object):
     async def bot_ok(self, name, press):
         """the rules of the bot pool (tgbots.py): a film bot that was opened before, or a press of the viewer"""
         from . import tgbots
-        e = await self.client.get_entity(self.ref(name))
+        e = await self.client.get_entity(await self.ref(name))
         off, pace = getattr(self.tg, 'bot_off', None), tgbots.pace_of(self.tg)
         if not getattr(e, 'bot', False) or tgbots.guarded(e) or (off and off(getattr(e, 'username', None), e.id)) or pace.wait() != 0:
             return False
@@ -1048,7 +1088,7 @@ class Forms(object):
         pace = tgbots.pace_of(self.tg)
         if pace.wait() != 0:
             raise Fail('flood')
-        e = await self.client.get_entity(self.ref(bot))
+        e = await self.client.get_entity(await self.ref(bot))
         await self.tg.hush(e)
         pace.sent()
         try:
@@ -1058,7 +1098,7 @@ class Forms(object):
             raise
 
     async def since(self, bot, i):
-        rows = [m for m in await self.client.get_messages(self.ref(bot), min_id=i, limit=40) or [] if m and m.id > i]
+        rows = [m for m in await self.client.get_messages(await self.ref(bot), min_id=i, limit=40) or [] if m and m.id > i]
         for m in rows:
             if getattr(m, 'file', None) is not None:
                 self.tg._remember(m)              # (a bot may delete its message after a minute)
@@ -1067,12 +1107,17 @@ class Forms(object):
     async def press(self, bot, m, b):
         from telethon.tl.functions.messages import GetBotCallbackAnswerRequest
         try:
-            a = await asyncio.wait_for(self.client(GetBotCallbackAnswerRequest(peer=self.ref(bot), msg_id=m['id'], data=b['d'])), 6)
+            a = await asyncio.wait_for(self.client(GetBotCallbackAnswerRequest(peer=await self.ref(bot), msg_id=m['id'], data=b['d'])), 6)
             return {'text': getattr(a, 'message', None) or '', 'url': getattr(a, 'url', None) or ''}
         except Exception as exc:
             if getattr(exc, 'seconds', None):
                 raise
             return None
+
+    @staticmethod
+    def code_ok(code):
+        from . import tgbots
+        return tgbots.code_ok(code)
 
     @staticmethod
     def press_ok(label):

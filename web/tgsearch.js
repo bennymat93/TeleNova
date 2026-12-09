@@ -103,6 +103,7 @@
       date: msg.date || 0, doc_id: String(doc.id), is_video_attr: !!va && !(va.roundMessage),
     };
   }
+  const known = (name) => [...peers.values()].find((e) => e && String(e.username || '').toLowerCase() === name) || null;      // a public name met before
   const message = (chatId, msgId) => msgs.get(chatId + ':' + msgId) || null;
   const peer = (chatId) => peers.get(String(chatId)) || null;
   const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv|m2ts|mts|vob|3gp|ogv|ogm|divx|xvid|rm|rmvb|asf|f4v|m2v|mk3d)$/i;
@@ -142,8 +143,9 @@
     for (const x of list) {
       if (s.lead.size >= LEADS.each || !(await coverReady(s))) return;
       s.lead.add(x.k);
-      const r = await F.find(x.m, {key: s.key, want, fits, rank: t ? buttonRank(t) : (l) => (M.containsAlias(l, names) ? 0.9 : M.bestTitleScore([l], names)[0]), bots: bots.enabled() ? 'known' : 'off', steps: 6}).catch((e) => ({rows: [], why: floodOf(e) ? 'flood' : 'error'}));
-      if (r.why === 'flood') coverGate = Math.max(coverGate, Date.now() + 30000);
+      const r = await F.find(x.m, {key: s.key, want, fits, rank: t ? buttonRank(t) : (l) => (M.containsAlias(l, names) ? 0.9 : M.bestTitleScore([l], names)[0]), bots: bots.enabled() && (s.leadBots || 0) < 4 ? 'known' : 'off', steps: 6}).catch((e) => ({rows: [], why: floodOf(e) ? 'flood' : 'error'}));
+      s.leadBots = (s.leadBots || 0) + (r.walks || 0);
+      if (r.why === 'flood') coverGate = Math.max(coverGate, Date.now() + (r.seconds || 30) * 1000);
       if (r.rows.length) await coverAdd(s, r.rows);
       else if ((r.join || []).length || (r.others || []).length || /^(?:bot|gate|compressed|password|incomplete)$/.test(r.why)) s.need.push({chat: markedId(x.m.peerId), msg: x.m.id, why: r.why, text: r.text, join: r.join || [], others: r.others || []});
       await sleep(COVER.gap ? LEADS.gap : 0);
@@ -545,6 +547,7 @@
       return Math.max(0, p.gate - now, hour.length >= PACE.hour ? hour[hour.length - PACE.hour] + 36e5 - now : 0);
     },
   };
+  const codeOk = (code) => !pays(code, '') && !REFC.test(String(code).replace(/_/g, ' '));      // may this start code be sent by itself?
   const isLimit = (e) => /^(flood_wait_|PEER_FLOOD|guarded|not_in_pool|no_check)/.test(String(e || ''));      // nothing was asked: not counted
   const botKey = (b) => String(b === undefined || b === null ? '' : b).trim().replace(/^@/, '').toLowerCase();
   // tgbots.ref: what was typed for a bot ('@name', 'name', a t.me link, a numeric id) -> the name / id to look up
@@ -1702,7 +1705,7 @@
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    botMay, leads: () => (cover && cover.need) || [], _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
+    botMay, codeOk, known, leads: () => (cover && cover.need) || [], _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

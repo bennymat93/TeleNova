@@ -1240,7 +1240,7 @@ class Finder(object):
         are followed one at a time, reading only, where the account has access. No channel is joined; a bot is written
         to only when it is a film bot this account opened before (tgforms.Forms.bot_ok)."""
         from . import tgforms
-        done = set()
+        done, walks = set(), [0]
         want = None if not target else {'season': target['season'], 'episode': target['episode']} if target['kind'] == 'episode' else {'movie': True}
 
         def good(f):
@@ -1271,9 +1271,14 @@ class Finder(object):
                     return
                 done.add(k)
                 io = tgforms.Forms(self.tg)
-                r = self.tg.run(tgforms.extract(m, io, {
-                    'fits': good, 'want': want, 'steps': 6, 'bots': 'known' if self.s.get('bot_request', True) else 'off',
-                    'rank': self._button_rank(target) if target else lambda t: 0.9 if names_it(t) else 0}), 45)
+                try:
+                    r = self.tg.run(tgforms.extract(m, io, {
+                        'fits': good, 'want': want, 'steps': 6, 'bots': 'known' if self.s.get('bot_request', True) and walks[0] < 4 else 'off',
+                        'rank': self._button_rank(target) if target else lambda t: 0.9 if names_it(t) else 0}), 45)
+                except Exception as exc:         # (one post that takes too long does not stop the others)
+                    self.log('forms: %r' % exc)
+                    continue
+                walks[0] += r.get('walks', 0)
                 cov._mem.extend(c for c in (io.cand(f) for f in r['files'] if f['ok']) if c)
                 cov._flush()
                 if r['why'] == 'flood':

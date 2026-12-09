@@ -267,6 +267,11 @@ def _bare(label, query):
     return rest
 
 
+def code_ok(code):
+    """may this start code be sent by itself?"""
+    return not pays(code) and not _REF.search(code.replace('_', ' '))
+
+
 def pays(label, query=''):
     text = _bare(label, query)
     return bool(_PAY_W.search(text) or _PAY.search(text))

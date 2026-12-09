@@ -10,7 +10,7 @@
 // Switch: setting tg_forms (off until switched on). Nothing here runs for an ordinary video file.
 (function (root) {
   // the data of the forms: src/shared/tgforms.json (a new form is added there), written here by src/tools/tgforms_build.py
-  const D = /*DATA*/{"caption_part":"(?:^|[ |,:-])(?:part|pt|cd|חלק|часть)[ .:#]{0,2}([0-9]{1,2})(?: ?(?:of|/|מתוך|из) ?([0-9]{1,2}))?[ .!)\\]]*$","command":"(?:^|[ :])(/[a-z0-9_]*[0-9][a-z0-9_]{1,40})(?![a-z0-9_/])","cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|localhost)|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
+  const D = /*DATA*/{"caption_part":"(?:^|[ |,:-])(?:part|pt|cd|חלק|часть)[ .:#]{0,2}([0-9]{1,2})(?: ?(?:of|/|מתוך|из) ?([0-9]{1,2}))?[ .!)\\]]*$","command":"(?:^|[ :])(/[a-z0-9_]*[0-9][a-z0-9_]{1,40})(?![a-z0-9_/])","cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|home|corp|home\\.arpa|localhost)|.*[%０-９．。｡].*|0[0-9]+\\..*|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
   const rx = (x, f) => new RegExp(x, f || 'i'), VIDEO = D.video;
   const ARCH = {zip: 'zip', rar: 'rar', '7z': '7z'};
   const MIME = {mkv: 'video/x-matroska', mk3d: 'video/x-matroska', webm: 'video/webm', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo', divx: 'video/x-msvideo',
@@ -215,6 +215,7 @@
     if (!/^https?:\/\//i.test(url)) { if (/^[a-z]+:/i.test(url)) return null; url = 'https://' + url; }
     const h = hostOf(url);
     if (!h || !h.includes('.') || PRIVATE.test(h) || /(?:^|\.)(?:t\.me|telegram\.(?:me|dog|org))$/.test(h)) return null;
+    if (/^https?:\/\/[^\/?#]*[\\\s]/i.test(url)) return null;                 // a browser and this code would see two different hosts
     const path = url.replace(/^https?:\/\/[^\/?#]+/i, '').split('#')[0], file = path.split('?')[0];
     for (const l of LINKS) {
       if ((l.host && !l.host.test(h)) || (l.path && !l.path.test(path))) continue;
@@ -228,7 +229,7 @@
   const URLS = /(?:https?:\/\/|hxxps?:\/\/|tg:\/\/|magnet:\?)[^\s<>"'`״]+|(?:^|[^a-zA-Z0-9_\/@.-])((?:[a-z][a-z0-9_]{3,31}\.)?(?:t\.me|telegram\.(?:me|dog)|telegra\.ph|graph\.org)\/[^\s<>"'`]+)/gi;
   const RANGE = /((?:https?:\/\/)?t\.me\/)(c\/[0-9]+|[a-z][a-z0-9_]+)\/([0-9]+)\s*(?:-|–|—|to|עד|до)\s*(?:https?:\/\/)?t\.me\/(c\/[0-9]+|[a-z][a-z0-9_]+)\/([0-9]+)/gi;
   const count = (s, rx) => (s.match(rx) || []).length;
-  const tidy = (u) => { u = u.replace(/[.,;:!?*_~|…׳]+$/, ''); while (/[)\]}]$/.test(u) && count(u, /[(\[{]/g) < count(u, /[)\]}]/g)) u = u.slice(0, -1); return u.replace(/^hxxp/i, 'http'); };
+  const tidy = (u) => { u = u.slice(0, 4096).replace(/[.,;:!?*_~|…׳]+$/, ''); let n = count(u, /[)\]}]/g) - count(u, /[(\[{]/g), z = u.length; while (n > 0 && /[)\]}]/.test(u[z - 1] || '')) { z--; n--; } return u.slice(0, z).replace(/^hxxp/i, 'http'); };
   function b64(s) {
     s = s.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
     if (s.length % 4 === 1) return '';
@@ -258,7 +259,7 @@
   // all links of a message with the words that stand on them: buttons, entities, text, preview
   function linksOf(m) {
     const out = [], seen = new Set();
-    const add = (url, label, via) => { url = tidy(String(url || '')); if (url && !seen.has(url)) { seen.add(url); out.push({url, label: String(label || '').trim(), via}); } };
+    const add = (url, label, via) => { url = out.length < 200 && tidy(String(url || '')); if (url && !seen.has(url)) { seen.add(url); out.push({url, label: String(label || '').trim(), via}); } };
     for (const b of m.btns || []) { if (b.k === 'url') add(b.u, b.t, 'button'); else if (b.k === 'copy') for (const u of urlsIn(b.u)) add(u, b.t, 'copy'); }
     for (const e of m.ents || []) { if (e.t === 'text_url' && e.u) add(e.u, e.s, 'entity'); else if (e.t === 'code' || e.t === 'pre') for (const u of urlsIn(e.s)) add(u, '', 'code'); }
     for (const u of urlsIn(m.text)) add(u, '', 'text');
@@ -408,7 +409,7 @@
       c = cur(tail, e - 16); const d = c.le(4); c = cur(await V.read(g(d, c.le(8)), 56), 20);
       disk = c.le(4); c.le(8); total = c.le(8); size = c.le(8); off = c.le(8);
     }
-    if (size > 16e6) throw fail('broken');
+    if (size > 4e6) throw fail('broken');
     const out = [];
     c = cur(await V.read(g(disk, off), size));
     for (let i = 0; i < total; i++) {
@@ -459,6 +460,7 @@
           } else if (f & 0x8000) data = c.le(4);
         }
         const at = pos + head;
+        if (at + data > vols[v]) throw fail('incomplete');
         if (type === (five ? 2 : 0x74) && !dir) {
           const k = files.get(name) || {name, size, why, list: [], open: false, ok: true};
           if (before !== k.open) k.ok = false;
@@ -471,10 +473,10 @@
   }
   async function sevenList(V) {
     const s = cur(await V.read(0, 32), 12), no = s.le(8), ns = s.le(8);
-    if (ns > 16e6) throw fail('broken');
+    if (ns > 4e6) throw fail('broken');
     let b = await V.read(32 + no, ns);
     const bits = (c, n) => { const r = []; let x = 0; for (let i = 0; i < n; i++) { if (!(i & 7)) x = c.le(1); r.push(!!(x & (0x80 >> (i & 7)))); } return r; };
-    const digests = (c, n) => { const d = c.le(1) ? Array(n).fill(true) : bits(c, n); for (const x of d) if (x) c.le(4); return d; };
+    const digests = (c, n) => { if (n > 200000) throw fail('broken'); const d = c.le(1) ? Array(n).fill(true) : bits(c, n); for (const x of d) if (x) c.le(4); return d; };
     const streams = (c) => {
       const r = {pos: 0, pack: [], folders: []};
       for (let t = c.num(); t; t = c.num()) {
@@ -486,6 +488,7 @@
             const f = {coders: [], outs: 0, ins: 0, sizes: [], crc: false, subs: null}, nc = c.num();
             for (let j = 0; j < nc; j++) { const fl = c.le(1), id = Array.from(c.raw(fl & 15), (x) => x.toString(16).padStart(2, '0')).join(''); let a = 1, o = 1; if (fl & 16) { a = c.num(); o = c.num(); } f.coders.push({id, props: fl & 32 ? c.raw(c.num()) : null}); f.ins += a; f.outs += o; }
             for (let j = 0; j < f.outs - 1; j++) { c.num(); c.num(); }
+            if (!nc || nc > 32 || f.outs < 1 || f.outs > 64 || f.ins > 64) throw fail('broken');
             f.packs = f.ins - f.outs + 1; if (f.packs > 1) for (let j = 0; j < f.packs; j++) c.num();
             r.folders.push(f);
           }
@@ -493,6 +496,7 @@
         } else if (t === 8) {
           const cnt = r.folders.map(() => 1); let k = c.num();
           if (k === 13) { for (let i = 0; i < cnt.length; i++) cnt[i] = c.num(); k = c.num(); }
+          if (cnt.reduce((a, x) => a + x, 0) > 200000 || r.folders.some((f) => !f.sizes.length)) throw fail('broken');
           r.folders.forEach((f, i) => { f.subs = []; let left = f.sizes[f.sizes.length - 1]; for (let j = 0; j < cnt[i] - 1; j++) { const z = k === 9 ? c.num() : 0; f.subs.push(z); left -= z; } if (cnt[i]) f.subs.push(left); });
           if (k === 9) k = c.num();
           for (; k; k = c.num()) { if (k !== 10) throw fail('broken'); digests(c, r.folders.reduce((a, f, i) => a + (cnt[i] === 1 && f.crc ? 0 : cnt[i]), 0)); }
@@ -504,9 +508,11 @@
     for (let turn = 0; turn < 4; turn++) {
       const c = cur(b), t = c.num();
       if (t === 0x17) {
-        const r = streams(c), f = r.folders[0], w = why(f);
+        const r = streams(c), f = r.folders[0];
+        if (!f || !r.pack.length || !f.sizes.length || r.pack[0] > 4e6) throw fail('broken');
+        const w = why(f);
         if (w === 'password') throw fail('password');
-        if (w && (f.coders.length > 1 || f.coders[0].id !== '030101' || f.sizes[0] > 16e6)) throw fail('unsupported');
+        if (w && (f.coders.length > 1 || f.coders[0].id !== '030101' || !f.coders[0].props || f.coders[0].props.length < 5 || f.coders[0].props[0] > 224 || f.sizes[0] > 4e6)) throw fail('unsupported');
         const src = await V.read(32 + r.pos, r.pack[0]);
         b = w ? lzma(src, f.coders[0].props, f.sizes[0]) : src;
         continue;
@@ -532,7 +538,10 @@
   }
   // -> {entries: [{name, ext, size, segs: [[volume, offset, length]]}], why, sequence}
   // why = compressed | password | incomplete | broken | unsupported | novideo | unknown
-  async function probe(vols, rd, name) {
+  async function probe(vols, read, name) {
+    // a list of files is small: an archive that makes us read on and on is left alone
+    let reads = 80 + 4 * vols.length, room = 24e6;
+    const rd = (v, off, len) => { if (--reads < 0 || (room -= len) < 0) throw fail('limit'); return read(v, off, len); };
     const V = volumes(vols, rd);
     try {
       const kind = sniff(await rd(0, 0, Math.min(4096, vols[0])));
@@ -673,7 +682,7 @@
   async function extract(start, io, o) {
     o = Object.assign({bots: 'known', steps: 14, depth: 4, ms: 20000}, o);
     const fits = o.fits || (() => true), t0 = io.now(), seen = new Set(), taken = new Set(), queue = [], res = {files: [], others: [], why: '', join: [], steps: []};
-    let order = 0, hit = false;
+    let order = 0, hit = false, walks = 0;
     const key = (c) => [c.kind, c.chat || c.bot || c.url || '', c.id || c.code || c.q || '', c.to || c.comment || ''].join('|');
     const push = (c, depth, m, near) => { const k = key(c); if (seen.has(k) || depth > o.depth) return; seen.add(k); queue.push({c, depth, m, near, n: order++}); };
     const file = (f) => { const k = f.segs ? f.segs.map((s) => s.chat + ':' + s.id + ':' + s.off).join() : f.chat + ':' + f.id + (f.sequence ? ':s' : ''); if (taken.has(k)) return; taken.add(k); f.ok = !!fits(f); if (f.ok) hit = true; res.files.push(f); };
@@ -697,7 +706,7 @@
       }
     };
     const volumesOf = async (parts, name, title, m, style) => {
-      const r = await probe(parts.map((p) => p.file.size), (v, off, len) => io.read(parts[v], off, len), name);
+      const r = await probe(parts.map((p) => p.file.size), (v, off, len) => { if (io.now() - t0 > 2 * o.ms) throw fail('limit'); return io.read(parts[v], off, len); }, name);
       if (r.sequence) {
         // "1 of 3": the pieces of a film, or three episodes. One film only when a film is wanted (cd1 / cd2 always)
         if (style !== 'cd' && !(o.want && o.want.movie)) { for (const p of parts) file(base(p, naming(p, {near: []}))); return; }
@@ -770,8 +779,10 @@
       else if (c.kind === 'comments') { const l = await io.comments(c.chat, c.id, 0); for (const x of l) if (x.file || linksOf(x).length) look(x, depth + 1, [Object.assign({}, m, {id: 0})].concat(l)); }
       else if (c.kind === 'telegraph') { const p = await io.page(c); if (p) look({chat: m.chat, id: 0, text: p.text || '', ents: (p.links || []).map((l) => ({t: 'text_url', s: l.s || '', u: l.u}))}, depth + 1, []); }
       else if (c.kind === 'inline' || c.kind === 'bot') {
-        if (o.bots === 'off' || !c.bot || !(await io.botOk(c.bot, o.bots))) { bad('bot'); return; }
+        // one post starts two bots at most, never with a code that signs in, pays or counts an invitation
+        if (o.bots === 'off' || !c.bot || walks >= 2 || (c.code && io.codeOk && !io.codeOk(c.code)) || !(await io.botOk(c.bot, o.bots))) { bad('bot'); return; }
         if (c.kind === 'inline') { for (const x of await io.inline(c.bot, c.q)) look(x, depth + 1, []); return; }
+        walks++; res.walks = walks;
         const above = titleLine(m.text) ? [{id: -1, text: m.text}] : [];
         const good = (x) => fileKind(x.file) === 'file' && !!fits(base(x, naming(x, {near: above})));
         const r = await botWalk(c.bot, c.code, io, {want: o.want, rank: o.rank, good, botMs: Math.min(o.botMs || 14000, Math.max(3000, o.ms - (io.now() - t0))), clicks: o.clicks});
@@ -781,7 +792,7 @@
       }
     };
     look(start, 0, o.near);
-    const rankOf = (c) => (c.label && o.rank ? o.rank(c.label) : 0);
+    const ranks = new Map(), rankOf = (c) => { if (!c.label || !o.rank) return 0; if (!ranks.has(c.label)) ranks.set(c.label, o.rank(c.label)); return ranks.get(c.label); };
     while (queue.length && !hit && res.steps.length < o.steps && io.now() - t0 < o.ms) {
       // the link that names the wanted title goes first among equals; one that names another episode is left out
       queue.sort((a, b) => a.c.cost - b.c.cost || (rankOf(b.c) || 0) - (rankOf(a.c) || 0) || a.n - b.n);
@@ -789,8 +800,8 @@
       if (rankOf(q.c) === null) continue;
       try { await step(q); } catch (e) {
         const x = String((e && (e.errorMessage || e.message)) || e), w = /FLOOD|A wait of/i.test(x) || (e && (e.seconds || e.why === 'flood')) ? 'flood' : /PRIVATE|FORBIDDEN|INVALID|BANNED/i.test(x) ? 'private' : 'error';
-        if (w === 'flood') res.why = '';
-        bad(w); if (w === 'flood') { res.steps.push([q.c.kind, io.now() - t]); break; }
+        if (w === 'flood') { res.why = ''; res.seconds = Number(e && e.seconds) || 30; }
+        bad(e && e.why === 'limit' ? 'limit' : w); if (w === 'flood') { res.steps.push([q.c.kind, io.now() - t]); break; }
       }
       res.steps.push([q.c.kind, io.now() - t]);
     }
@@ -809,15 +820,15 @@
   TN.i18n.add({
     he: {tgf_compressed: 'הארכיון דחוס. אי אפשר לנגן ממנו ישר, צריך להוריד ולחלץ.', tgf_password: 'הארכיון נעול בסיסמה.', tgf_incomplete: 'חסרים חלקים של הקובץ.', tgf_join: 'צריך להצטרף לערוץ כדי לקבל את הקובץ. ההחלטה שלכם.',
       tgf_contact: 'הבוט מבקש את מספר הטלפון שלכם. לא שלחנו אותו.', tgf_captcha: 'הבוט מבקש אימות אנושי. פתחו אותו בטלגרם.', tgf_gate: 'הקישור עובר דרך דף חיצוני. לא פותחים אותו אוטומטית.', tgf_paid: 'תוכן בתשלום.', tgf_private: 'הפוסט בערוץ פרטי שאינכם חברים בו.',
-      tgf_gone: 'הפוסט המקורי נמחק.', tgf_silent: 'הבוט לא ענה.', tgf_flood: 'טלגרם מבקש להמתין קצת.', tgf_empty: 'לא נמצא סרטון בהודעה.', tgf_bot: 'הקובץ נמצא אצל בוט שעוד לא פתחתם.', tgf_error: 'הבדיקה לא הצליחה. נסו שוב.'},
+      tgf_gone: 'הפוסט המקורי נמחק.', tgf_silent: 'הבוט לא ענה.', tgf_flood: 'טלגרם מבקש להמתין קצת.', tgf_empty: 'לא נמצא סרטון בהודעה.', tgf_bot: 'הקובץ נמצא אצל בוט שעוד לא פתחתם.', tgf_limit: 'הבדיקה נעצרה לפני הסוף. פתחו את הפוסט.', tgf_error: 'הבדיקה לא הצליחה. נסו שוב.'},
     en: {tgf_compressed: 'The archive is compressed. It cannot be played directly; download and unpack it.', tgf_password: 'The archive is locked with a password.', tgf_incomplete: 'Some parts of the file are missing.', tgf_join: 'The file needs you to join a channel. You decide.',
       tgf_contact: 'The bot asks for your phone number. It was not sent.', tgf_captcha: 'The bot asks for a human check. Open it in Telegram.', tgf_gate: 'The link goes through an outside page. It is not opened automatically.', tgf_paid: 'Paid content.', tgf_private: 'The post is in a private channel you are not in.',
-      tgf_gone: 'The original post was deleted.', tgf_silent: 'The bot did not answer.', tgf_flood: 'Telegram asks to wait a little.', tgf_empty: 'No video was found in the message.', tgf_bot: 'The file is held by a bot you have not opened yet.', tgf_error: 'The check failed. Try again.'},
+      tgf_gone: 'The original post was deleted.', tgf_silent: 'The bot did not answer.', tgf_flood: 'Telegram asks to wait a little.', tgf_empty: 'No video was found in the message.', tgf_bot: 'The file is held by a bot you have not opened yet.', tgf_limit: 'The check stopped before the end. Open the post.', tgf_error: 'The check failed. Try again.'},
     ru: {tgf_compressed: 'Архив сжат. Его нельзя смотреть сразу: скачайте и распакуйте.', tgf_password: 'Архив закрыт паролем.', tgf_incomplete: 'Не хватает частей файла.', tgf_join: 'Чтобы получить файл, нужно вступить в канал. Решать вам.',
       tgf_contact: 'Бот просит ваш номер телефона. Номер не отправлен.', tgf_captcha: 'Бот просит проверку на человека. Откройте его в Telegram.', tgf_gate: 'Ссылка ведет через внешнюю страницу. Автоматически не открываем.', tgf_paid: 'Платный контент.', tgf_private: 'Пост в закрытом канале, где вас нет.',
-      tgf_gone: 'Исходный пост удален.', tgf_silent: 'Бот не ответил.', tgf_flood: 'Telegram просит немного подождать.', tgf_empty: 'В сообщении нет видео.', tgf_bot: 'Файл хранится у бота, которого вы еще не открывали.', tgf_error: 'Проверка не удалась. Попробуйте еще раз.'},
+      tgf_gone: 'Исходный пост удален.', tgf_silent: 'Бот не ответил.', tgf_flood: 'Telegram просит немного подождать.', tgf_empty: 'В сообщении нет видео.', tgf_bot: 'Файл хранится у бота, которого вы еще не открывали.', tgf_limit: 'Проверка остановилась раньше времени. Откройте пост.', tgf_error: 'Проверка не удалась. Попробуйте еще раз.'},
   });
-  const TEXT = {once: 'gone', app: 'gate', page: 'gate', story: 'empty', unknown: 'empty', novideo: 'empty', broken: 'incomplete', unsupported: 'compressed', limit: 'empty'};
+  const TEXT = {once: 'gone', app: 'gate', page: 'gate', story: 'empty', unknown: 'empty', novideo: 'empty', broken: 'incomplete', unsupported: 'compressed'};
   const whyText = (w) => (w ? TN.t('tgf_' + (TEXT[w] || w)) : '');
   const on = () => TN.settings.get('tg_forms', false) === true;
   const PRE = 'tgf:', kept = new Map(), joins = new Map(), memo = new Map(), busy = new Map();
@@ -861,6 +872,20 @@
   async function api() { T = T || await TN.provider('tgsearch'); const TG = await TN.tg(); return {c: await TG.client(), Api: root.GramJS.Api}; }
   const keep = (m) => { if (m && m.raw && m.file) { const k = m.chat + ':' + m.id; kept.delete(k); kept.set(k, m.raw); cap(kept, 200); } return m; };
   const isFlood = (e) => /FLOOD|A wait of/i.test(String((e && (e.errorMessage || e.message)) || '')) || !!(e && e.seconds);
+  // a public name -> its chat. Telegram allows few look-ups of new names (contacts.resolveUsername, a long wait after
+  // some 200 a day): each is asked once, 20 an hour and 60 a day at most, and a wait it asks for stops only these
+  const names = new Map(), NAMES = {hour: 20, day: 60};
+  async function who(ref) {
+    if (typeof ref !== 'string' || /^-?[0-9]+$/.test(ref)) return T.resolve(ref);
+    const k = ref.replace(/^@/, '').toLowerCase(), near = names.get(k) || (T.known && T.known(k));
+    if (near) return near;
+    const p = TN.get('tg_forms_names', null) || {}, now = Date.now(), log = (Array.isArray(p.log) ? p.log : []).filter((x) => x <= now && now - x < 864e5);
+    if (p.gate > now || log.length >= NAMES.day || log.filter((x) => now - x < 36e5).length >= NAMES.hour) throw fail('limit');
+    log.push(now); TN.put('tg_forms_names', {log, gate: 0});
+    const run = T.resolve(k); names.set(k, run); cap(names, 300);      // (a name that does not exist is not asked again either)
+    run.catch((e) => { if (isFlood(e)) { names.delete(k); TN.put('tg_forms_names', {log, gate: now + (Number(e.seconds) || 3600) * 1000}); } });
+    try { return await run; } catch (e) { throw isFlood(e) ? fail('limit') : e; }
+  }
   const srcs = new Map();                            // the files being examined: one open per file
   async function bytes(m, off, len) {                // 64 KB steps
     const k = m.chat + ':' + m.id, P = await TN.provider('tgplay');
@@ -872,13 +897,13 @@
   const io = {
     now: () => Date.now(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), read: bytes,
     async get(chat, ids) {
-      const {c} = await api(), ent = await T.resolve(chat), out = [];
+      const {c} = await api(), ent = await who(chat), out = [];
       T.rememberEntities([ent]);
       for (let i = 0; i < ids.length; i += 100) for (const m of (await c.getMessages(ent, {ids: ids.slice(i, i + 100)})) || []) if (m) out.push(fromTg(m, T.entityId(ent)));
       return out;
     },
     async comments(chat, id, one) {
-      const {c} = await api(), l = (await c.getMessages(await T.resolve(chat), one ? {replyTo: id, limit: 3, offsetId: one + 1} : {replyTo: id, limit: 40})) || [];
+      const {c} = await api(), l = (await c.getMessages(await who(chat), one ? {replyTo: id, limit: 3, offsetId: one + 1} : {replyTo: id, limit: 40})) || [];
       return [...l].filter((m) => m && (!one || m.id === one)).map((m) => { if (m.chat) T.rememberEntities([m.chat]); return fromTg(m); }).sort((a, b) => a.id - b.id);
     },
     async page(cand) {
@@ -888,25 +913,26 @@
       try { const r = await fetch('https://api.telegra.ph/getPage/' + encodeURIComponent(decodeURIComponent(cand.path)) + '?return_content=true', {credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop.signal}), j = await r.json(); return j && j.ok ? nodesOf(j.result) : null; } finally { clearTimeout(t); }
     },
     async botOk(name, mode) {
-      const {c} = await api(), e = await T.resolve(name);
+      const {c} = await api(), e = await who(name);
       if (!e || !e.bot || e.deleted || !T.botMay) return false;
       return T.botMay(c, e, mode === 'press');       // the rules of the bot pool: a film bot that was opened before, or a press of the viewer
     },
-    async send(bot, text) { const {c} = await api(), e = await T.resolve(bot); if (!e || !e.bot) throw fail('bot');
+    async send(bot, text) { const {c} = await api(), e = await who(bot); if (!e || !e.bot) throw fail('bot');
       if (T.pace.wait() > 0) throw fail('flood');     // the hourly / daily limit, or a wait Telegram asked for
       if (T.hush) await T.hush(e);
       T.pace.sent();
       try { return (await c.sendMessage(e, {message: text})).id; } catch (x) { T.pace.error(x); throw x; }
     },
+    codeOk: (code) => !T.codeOk || T.codeOk(code),
     pressOk: (label) => T.pressOk(label, ''),
-    async since(bot, id) { const {c} = await api(), e = await T.resolve(bot); return [...((await c.getMessages(e, {minId: id, limit: 40})) || [])].filter((m) => m && m.id > id).map((m) => { const x = keep(fromTg(m)); for (const b of x.btns || []) b.b = b.b || e.username; return x; }); },
+    async since(bot, id) { const {c} = await api(), e = await who(bot); return [...((await c.getMessages(e, {minId: id, limit: 40})) || [])].filter((m) => m && m.id > id).map((m) => { const x = keep(fromTg(m)); for (const b of x.btns || []) b.b = b.b || e.username; return x; }); },
     async press(bot, m, b) {
-      const {c, Api} = await api(), peer = await T.resolve(bot); let t;
+      const {c, Api} = await api(), peer = await who(bot); let t;
       const a = await Promise.race([c.invoke(new Api.messages.GetBotCallbackAnswer({peer, msgId: m.id, data: b.data})).catch((e) => { if (isFlood(e)) throw e; return null; }), new Promise((ok) => { t = setTimeout(() => ok(null), 6000); })]).finally(() => clearTimeout(t));
       return a ? {text: a.message || '', url: a.url || ''} : null;
     },
     async inline(bot, q) {
-      const {c, Api} = await api(), e = await T.resolve(bot), r = await c.invoke(new Api.messages.GetInlineBotResults({bot: e, peer: new Api.InputPeerSelf(), query: q, offset: ''}));
+      const {c, Api} = await api(), e = await who(bot), r = await c.invoke(new Api.messages.GetInlineBotResults({bot: e, peer: new Api.InputPeerSelf(), query: q, offset: ''}));
       return (r.results || []).filter((x) => x.document).slice(0, 20).map((x) => keep(fromTg({className: 'Message', id: 1900000000 + hashOf(String(x.document.id)) % 90000000, peerId: {userId: e.id}, message: [x.title, x.description].filter(Boolean).join('\n'), media: {className: 'MessageMediaDocument', document: x.document}})));
     },
   };
@@ -986,7 +1012,7 @@
       const r = await extract(m, o.io || io, Object.assign({}, o, {fits: o.fits ? (f) => { try { return !!o.fits(f); } catch (e) { return false; } } : null}));
       // a cloud drive link goes to the drives module (branch v10-drives) when this build has it
       for (const c of r.others) if (c.kind === 'drive') { const D = await Promise.resolve(TN.provider('drives')).catch(() => null); if (D && typeof D.fromLink === 'function') c.drive = await Promise.resolve(D.fromLink(c.url, {title: c.title})).catch(() => null); }
-      const v = {rows: r.files.filter((f) => f.ok).map(rowOf), others: r.others, why: r.why, text: whyText(r.why), join: r.join, steps: r.steps};
+      const v = {rows: r.files.filter((f) => f.ok).map(rowOf), others: r.others, why: r.why, text: whyText(r.why), join: r.join, steps: r.steps, seconds: r.seconds, walks: r.walks || 0};
       if (!r.files.length && !r.others.length) note(m, r.why);
       if (k && r.why !== 'flood' && r.why !== 'error') { memo.set(k, {at: Date.now(), v}); cap(memo, 300); }
       return v;

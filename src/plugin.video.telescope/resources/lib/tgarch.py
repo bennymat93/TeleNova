@@ -124,7 +124,7 @@ async def _zip_list(V, vols):
         disk = c.le(4)
         c.le(8)
         total, size, off = c.le(8), c.le(8), c.le(8)
-    if size > 16e6:
+    if size > 4e6:
         raise Fail('broken')
     out, c = [], _Cur(await V.read(g(disk, off), size))
     for _ in range(total):
@@ -234,6 +234,8 @@ async def _rar_list(vols, rd):
                 elif f & 0x8000:
                     data = c.le(4)
             at = pos + head
+            if at + data > vsize:
+                raise Fail('incomplete')
             if typ == (2 if five else 0x74) and not isdir:
                 k = files.setdefault(name, {'name': name, 'size': size, 'why': why, 'list': [], 'open': False, 'ok': True})
                 if before != k['open']:
@@ -380,7 +382,7 @@ def _why(f):
 async def _seven_list(V):
     s = _Cur(await V.read(0, 32), 12)
     no, ns = s.le(8), s.le(8)
-    if ns > 16e6:
+    if ns > 4e6:
         raise Fail('broken')
     b = await V.read(32 + no, ns)
     for _turn in range(4):
@@ -388,13 +390,13 @@ async def _seven_list(V):
         t = c.num()
         if t == 0x17:
             r = _streams(c)
-            if not r['folders'] or not r['pack'] or not r['folders'][0]['sizes'] or r['pack'][0] > 16e6:
+            if not r['folders'] or not r['pack'] or not r['folders'][0]['sizes'] or r['pack'][0] > 4e6:
                 raise Fail('broken')
             f = r['folders'][0]
             w = _why(f)
             if w == 'password':
                 raise Fail('password')
-            if w and (len(f['coders']) > 1 or f['coders'][0]['id'] != '030101' or f['sizes'][0] > 16e6):
+            if w and (len(f['coders']) > 1 or f['coders'][0]['id'] != '030101' or f['sizes'][0] > 4e6):
                 raise Fail('unsupported')
             src = await V.read(32 + r['pos'], r['pack'][0])
             b = _lzma(src, f['coders'][0]['props'], f['sizes'][0]) if w else src
@@ -435,10 +437,18 @@ async def _seven_list(V):
     raise Fail('broken')
 
 
-async def probe(vols, rd, video):
+async def probe(vols, read, video):
     """vols: [size]; rd(volume, offset, length) -> bytes; video: the extensions that count
     -> {'entries': [{name, ext, size, segs: [(volume, offset, length)]}], 'why', 'sequence'}
     why = compressed | password | incomplete | broken | unsupported | novideo | unknown"""
+    left = [80 + 4 * len(vols), 24000000]          # a list of files is small: an archive that makes us read on and on is left alone
+
+    async def rd(v, off, n):
+        left[0] -= 1
+        left[1] -= n
+        if min(left) < 0:
+            raise Fail('limit')
+        return await read(v, off, n)
     V = _Vols(vols, rd)
 
     def ext(n):

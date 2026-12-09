@@ -57,6 +57,12 @@ class Client(object):
                 yield m
         return gen()
 
+    looked = []
+
+    async def get_entity(self, name):              # contacts.resolveUsername: few are allowed a day
+        self.looked.append(name)
+        return {'zstore': -22}[name]
+
     async def get_messages(self, ent, ids=None, **k):
         rows = ROWS[{'zstore': -22}.get(ent, ent)]
         return next((m for m in rows if m.id == ids), None) if isinstance(ids, int) else [next((m for m in rows if m.id == i), None) for i in ids]
@@ -111,6 +117,22 @@ if j:
     ok(got == data(a, CH * 200, 1000) + data(b, 0, CH - 1000), 'a chunk across the cut holds both slices')
     ok(len(tg.run(tg.read_chunk(-7, j['msg_id'], 1000), 20)) == 1077 and tg.run(tg.file_info(-7, j['msg_id']), 5)['size'] == j['size'], 'the end of the file')
 ok(not Client.sent, 'nothing was written')
+ok(len(Client.looked) == 1, 'one look-up for one name: %s' % Client.looked)
+import importlib  # noqa: E402
+tgforms = importlib.import_module(type(tg).__module__.rsplit('.', 1)[0] + '.tgforms')
+F = tgforms.Forms(tg)
+
+
+async def many():
+    why = ''
+    for i in range(40):
+        try:
+            await F.ref('name%d' % i)
+        except Exception as exc:
+            why = getattr(exc, 'why', 'x')
+    return why
+ok(tg.run(many(), 9) == 'limit' and len(Client.looked) == 20, 'new names are asked for 20 an hour: %d' % len(Client.looked))
+ok(not F.code_ok('login_abc') and not F.code_ok('ref_77') and F.code_ok('file_88'), 'a start code that signs in or invites is not sent')
 print('forms in the Kodi search: %d checks, %d failures' % (T.count[0], len(T.bad)))
 sys.stdout.flush()
 os._exit(1 if T.bad else 0)

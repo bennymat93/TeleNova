@@ -20,7 +20,7 @@ const calls = [];
 const client = {
   async invoke(r) { calls.push(r.className); return r.className === 'SearchGlobal' ? {className: 'messages.Messages', messages: [], chats: [], users: []} : {}; },
   async getDialogs() { return [{entity: A}]; }, async getInputEntity(x) { return x; },
-  async getEntity(x) { const e = [A, B].find((y) => y.username === String(x).replace('@', '') || '-100' + y.id === String(x)); if (e) return e; throw new Error('USERNAME_INVALID'); },
+  async getEntity(x) { if (!/^-?\d+$/.test(String(x))) calls.push('LOOK'); const e = [A, B].find((y) => y.username === String(x).replace('@', '') || '-100' + y.id === String(x)); if (e) return e; throw new Error('USERNAME_INVALID'); },
   async sendMessage() { calls.push('SEND'); return {id: 1}; },
   async getMessages(e, o) { const l = msgs[e.id] || []; return o.ids ? [].concat(o.ids).map((i) => l.find((m) => m.id === i)).filter(Boolean) : o.search ? l : []; },
 };
@@ -51,6 +51,11 @@ const run = async (on) => {
   ok(join && join.size === 1400000077 && join.peer === 'tgf:join' && join.msg, 'the slices are one file');
   ok((S.leads() || []).some((x) => x.join.length), 'the invite link is kept for the viewer');
   ok(!calls.includes('SEND') && !calls.some((c) => /Join|Import/.test(c)), 'nothing was written or joined: ' + [...new Set(calls)]);
+  ok(calls.filter((c) => c === 'LOOK').length === 1, 'one look-up for one name: ' + calls.filter((c) => c === 'LOOK').length);
+  let last = ''; for (let i = 0; i < 40; i++) await F.io.get('name' + i, [1]).catch((e) => { last = e.why || ''; });
+  await F.io.get('zstore', [77]);
+  ok(last === 'limit' && calls.filter((c) => c === 'LOOK').length === 20, 'new names are asked for 20 an hour: ' + calls.filter((c) => c === 'LOOK').length);
+  ok(!F.io.codeOk('login_abc') && !F.io.codeOk('ref_77') && F.io.codeOk('file_88'), 'a start code that signs in or invites is not sent');
   if (join) {
     const s = await F.source({peer: join.peer, msg: join.msg}, open), size = 524288, i = Math.floor(1e9 / size), b = await s.readPart(i, size), at = 1e9 - i * size;
     ok(b.length === size && b[at - 1] === (9 * 31 + 1e9 - 1) % 251 && b[at] === 1 && b[at + 5000] === (310 + 5000) % 251, 'a part across the cut holds both slices');
