@@ -33,6 +33,8 @@
     ['telegram_quiet', TELE, 'tg_quiet', 'b', 't'],
     ['tgsearch_bots', TELE, 'bot_request', 'b', 't'],
     ['tgsearch_bots_auto', TELE, 'bot_auto', 'b', ''],
+    ['tgsearch_bots_archive', TELE, 'bot_archive', 'b', ''],   // V10 POOL: archived bots are asked by themselves
+    ['tg_sources_off', TELE, 'bots_off', 's', ''],             // V10 POOL: bots / channels / groups switched off by hand
     ['tgsearch_bot_autojoin', TELE, 'bot_autojoin', 'b', ''],
     ['subs_server_url', NOVA, 'sub_server_remote', 's', ''],
     // 6.6.4: no Drive client twin. Kodi's gd_client_id is a Desktop client (loopback redirect) that a browser can never
@@ -228,10 +230,10 @@
       out.epg = epg;
       return out;
     },
-    // the projection -> {own, epg} for this browser (file-made lists of this browser kept first, 8 lists at most)
+    // the projection -> {own, epg} for this browser (file-made lists of this browser kept first, 60 lists at most)
     toWeb(p, curOwn) {
       const rows = (Array.isArray(curOwn) ? curOwn : []).filter((x) => isDict(x) && !httpUrl(x.url) && x.rows);
-      return {own: rows.concat(p.m3u.map((e) => ({name: e.name, url: e.url}))).slice(0, 8), epg: p.epg.slice(0, 20)};
+      return {own: rows.concat(p.m3u.map((e) => ({name: e.name, url: e.url}))).slice(0, 60), epg: p.epg.slice(0, 20)};
     },
   };
 

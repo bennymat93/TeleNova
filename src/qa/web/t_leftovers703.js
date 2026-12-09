@@ -93,6 +93,14 @@ const src = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
   eq(nb.row.url, 'b', 'next continues with b (warmed)');
   eq(resolved.filter((u) => u === 'b').length, 1, 'b resolved once (warm reused)');
   ch.stopWarm();
+  // ---- V10 P6 (flag race): the second link is opened ahead; its byte check travels with it
+  for (const [said, want] of [[null, 'b|P'], [{pre: null, probe: 1}, 'b|null'], [{bad: 'failed'}, 'c|cold']]) {
+    const c6 = S.linkChain({first: {url: 'a'}, rows: [{url: 'b'}, {url: 'c'}], resolve: (x) => ({url: x.url, pre: 'cold'}),
+      ahead: async (x) => (x.url === 'b' ? {url: 'b', pre: 'P', settle: () => said} : {cold: true})});
+    c6.warm(2);
+    const g = await c6.next('failed');
+    eq(g.url + '|' + g.pre, want, 'race: the second link, its check ' + JSON.stringify(said));
+  }
   // ---- the AI badge after a failure
   eq(P.aiLookOf({engOn: false, legacy: {phase: 'failed'}}), 'err', 'legacy failed = err (even while the start awaits)');
   eq(P.aiLookOf({engOn: false, legacy: {phase: 'listening', err: {code: 'x'}}}), 'err', 'legacy phase with err = err');

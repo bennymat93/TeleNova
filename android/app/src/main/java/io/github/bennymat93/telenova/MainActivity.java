@@ -718,7 +718,25 @@ public class MainActivity extends Activity {
                     r -> { if (!"1".equals(r) && web != null) chrome.onHideCustomView(); });
             return;
         }
-        if (web.canGoBack()) { web.goBack(); return; }
+        // the page decides first: it knows its dialogs, keyboard and player (app.js TNBack). "true" = it used the key,
+        // "false" = Home with nothing open. No answer (another page, an old one, a busy one) = the history, as before.
+        final boolean[] done = {false};
+        final Runnable old = () -> {
+            if (done[0] || web == null) return;
+            done[0] = true;
+            if (web.canGoBack()) web.goBack(); else askExit();
+        };
+        ui.postDelayed(old, 1200);
+        web.evaluateJavascript("(function(){try{return window.TNBack?!!TNBack():-1}catch(e){return -1}})()", r -> {
+            if (done[0]) return;
+            ui.removeCallbacks(old);
+            if ("true".equals(r)) done[0] = true;
+            else if ("false".equals(r)) { done[0] = true; askExit(); }
+            else old.run();
+        });
+    }
+
+    private void askExit() {
         long now = SystemClock.elapsedRealtime();
         if (now - lastBack < 2500) { finish(); return; }
         lastBack = now;

@@ -88,7 +88,9 @@ def show(url, title='TeleNova', launch=True, note=''):
             self.addControl(xbmcgui.ControlLabel(40, 610, 1200, 50, '[COLOR deepskyblue]%s[/COLOR]' % url, alignment=2))
 
         def onAction(self, action):
-            self.close()
+            # Back keys, OK and a click / tap; a moving mouse (107) or a volume key does not close the code
+            if action.getId() in (7, 100, 9, 10, 92, 216, 247, 257, 275, 61467, 61448):
+                self.close()
 
         def onClick(self, control):
             self.close()

@@ -203,7 +203,7 @@ const REQ = {type: 'movie', title: 'Film', year: '2020'};
   {
     const src = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
     ok(/const openG = openMemo\.set;/.test(src) && (src.match(/openG\.(clear|delete)\(/g) || []).length === 1, 'the opened groups are dropped only by "show less" (never by a redraw)');
-    ok(/cutGroups\(groups, openG, GROUP_TOP\)/.test(src), 'every draw cuts the groups with the viewer\'s opened set');
+    ok(/cutGroups\(groups, openG, topN\(/.test(src) && /'_best' \? 8 : GROUP_TOP/.test(src), 'every draw cuts the groups with the viewer\'s opened set');
     ok(/querySelectorAll\('\.src_row,\.src_mb'\)/.test(src), 'Up / Down stop on a group\'s button too');
     ok(/setAttribute\('data-k', 'more:' \+ gname\)/.test(src) && /aria-expanded/.test(src), 'the button is keyed (the focus survives a redraw) and says its state');
     ok(!/ib\('order'/.test(src) && !/id="src_ft"/.test(src), 'no "order" button and no "Telegram first" switch: the order is fixed');

@@ -9,6 +9,7 @@ import xbmcplugin
 
 from . import catindex, catnames
 from .common import ui_lang
+from .kodi19 import vtag
 
 L = {
     'title': (u'קטלוג פתוח', 'Open catalogue', u'Открытый каталог'),
@@ -100,7 +101,7 @@ def _row(handle, url, rec):
     li = xbmcgui.ListItem(label)
     if img:
         li.setArt({'poster': img, 'thumb': img, 'icon': img})
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     if rec['year']:
         tag.setYear(rec['year'])
     ids = rec['ids']

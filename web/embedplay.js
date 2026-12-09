@@ -39,7 +39,15 @@
 //   allows no outside script), so once the frame has loaded the engine is "basic": Dailymotion's own buttons, still
 //   inside our player. Should the frame announce itself with the old SDK messages ('apiready'), they are used.
 //   Ads, logo, autoplay and the end screen of that player are set by the owner in Dailymotion Studio, not here.
-//   A frame that never loads is an error with its own text. NOT VERIFIED on a device with a real Player ID.
+//   A frame that never loads is an error with its own text.
+//   No key-less way (checked 2026-12-08). Dailymotion's migration guide: "The default Player embed is no longer
+//   supported". Live, from our origin: geo.dailymotion.com/player.html?video= / ?playlist= and the old /embed/video/
+//   answer 403 (38 of 40 requests; the rare 200 is their phase-out, not something to build on or to retry for).
+//   Players are created only in Dailymotion Edge (business), so an ordinary account has no way to get an id.
+//   With a valid id, headless Chrome and Edge played 4 videos and a playlist in this sandboxed frame, with sound and
+//   autoplay allowed by the browser; the frame sent no SDK messages to the page (= "basic"). An unknown id is a 404
+//   inside the frame. Never put somebody else's id here (the documentation's samples included): it is their player,
+//   their ads and their statistics.
 // Captions: YouTube gives a page no caption text (the Data API's captions.download needs the video owner's OAuth
 //   login; reading the player's timedtext addresses would be scraping) -> captions() is [] and cc.* switches
 //   YouTube's OWN captions (with its own auto-translation) on and off. Dailymotion's public Data API lists subtitle
@@ -67,7 +75,7 @@
       emb_nocaps_yt: 'YouTube לא מוסר לאפליקציה את הטקסט של הכתוביות, ולכן אי אפשר להציג אותן בעיצוב שלנו או לתרגם אותן ישירות. אפשר להפעיל את הכתוביות של YouTube עצמו (כולל תרגום אוטומטי), או תרגום AI דרך שרת התרגום.',
       emb_nocaps: 'לסרטון הזה אין כתוביות, ואת הקול של נגן חיצוני אי אפשר לשמוע כדי לתרגם אותו.',
       emb_basic: 'הסרטון מתנגן עם הכפתורים של Dailymotion עצמו (הכפתורים והכתוביות שלנו לא מגיעים לנגן שלו). אם המסגרת ריקה או מופיעה בה שגיאה, בדקו את ה-Player ID של Dailymotion בהגדרות, או שבעל הסרטון לא מאפשר הטמעה.',
-      emb_need_pid: 'נדרש Player ID של Dailymotion (הגדרות)', emb_dm_noanswer: 'הנגן של Dailymotion לא ענה. בדקו את החיבור ואת ה-Player ID בהגדרות ונסו שוב.',
+      emb_need_pid: 'Dailymotion לא מאפשר לנגן כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', emb_dm_noanswer: 'הנגן של Dailymotion לא ענה. בדקו את החיבור ואת ה-Player ID בהגדרות ונסו שוב.',
       emb_cc_own: 'הכתוביות של %s', emb_cc_off: 'כיבוי הכתוביות של %s', emb_play: 'נגן', emb_pause: 'השהה', emb_mute: 'השתק', emb_unmute: 'קול',
       emb_speed: 'מהירות', emb_next: 'הסרטון הבא'},
     en: {emb_no_embed: 'The owner of this video does not allow it to be shown inside other apps, so it cannot play here.',
@@ -77,7 +85,7 @@
       emb_nocaps_yt: 'YouTube does not give an app the text of its captions, so they cannot be shown in our style or translated directly. You can turn on YouTube\'s own captions (with its automatic translation), or AI translation through the translation server.',
       emb_nocaps: 'This video has no subtitles, and the sound of an outside player cannot be heard in order to translate it.',
       emb_basic: 'This video plays with Dailymotion\'s own buttons (our buttons and subtitles do not reach its player). If the frame is empty or shows an error, check the Dailymotion Player ID in Settings, or the owner of the video does not allow embedding.',
-      emb_need_pid: 'Needs a Dailymotion Player ID (Settings)', emb_dm_noanswer: 'The Dailymotion player did not answer. Check the connection and the Player ID in Settings, then try again.',
+      emb_need_pid: 'Dailymotion does not allow playing here without a Player ID, which only its business customers can get. Choose another source.', emb_dm_noanswer: 'The Dailymotion player did not answer. Check the connection and the Player ID in Settings, then try again.',
       emb_cc_own: '%s\'s own captions', emb_cc_off: 'Turn %s\'s captions off', emb_play: 'Play', emb_pause: 'Pause', emb_mute: 'Mute', emb_unmute: 'Sound',
       emb_speed: 'Speed', emb_next: 'Next video'},
     ru: {emb_no_embed: 'Владелец этого видео не разрешает показывать его в других приложениях, поэтому здесь оно не воспроизводится.',
@@ -87,7 +95,7 @@
       emb_nocaps_yt: 'YouTube не передаёт приложению текст субтитров, поэтому их нельзя показать в нашем оформлении или перевести напрямую. Можно включить собственные субтитры YouTube (с его автопереводом) или перевод ИИ через сервер перевода.',
       emb_nocaps: 'У этого видео нет субтитров, а звук внешнего плеера нельзя услышать, чтобы перевести его.',
       emb_basic: 'Видео идёт с кнопками самого Dailymotion (наши кнопки и субтитры до его плеера не доходят). Если рамка пустая или в ней ошибка, проверьте Player ID Dailymotion в настройках, либо владелец видео не разрешает встраивание.',
-      emb_need_pid: 'Нужен Player ID Dailymotion (Настройки)', emb_dm_noanswer: 'Плеер Dailymotion не ответил. Проверьте соединение и Player ID в настройках и попробуйте ещё раз.',
+      emb_need_pid: 'Dailymotion не разрешает воспроизведение здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', emb_dm_noanswer: 'Плеер Dailymotion не ответил. Проверьте соединение и Player ID в настройках и попробуйте ещё раз.',
       emb_cc_own: 'Субтитры %s', emb_cc_off: 'Выключить субтитры %s', emb_play: 'Пуск', emb_pause: 'Пауза', emb_mute: 'Без звука', emb_unmute: 'Звук',
       emb_speed: 'Скорость', emb_next: 'Следующее видео'},
   };
@@ -553,7 +561,7 @@
         case 'rebuffer': if (truthy(d.rebuffering)) b.set.buffering(); else if (st.buffering) b.set.playing(); break;
         case 'video_end': case 'end': b.set.ended(); break;
         case 'ad_start': b.freeze(); st.ad = true; b.emit('ad', true); break;
-        case 'ad_end': st.ad = false; st.at = mono(); b.emit('ad', false); break;
+        case 'ad_end': st.ad = false; b.setT(st.t); b.emit('ad', false); break;
         case 'volumechange': { const v = num(d.volume); if (v >= 0) st.vol = Math.min(1, v); st.muted = truthy(d.muted); b.emit('volume', {volume: st.vol, muted: st.muted}); break; }
         case 'qualitiesavailable': st.quals = listOf(d.qualities); b.emit('qualities', st.quals.slice()); break;
         case 'qualitychange': st.qual = String(d.quality || ''); break;

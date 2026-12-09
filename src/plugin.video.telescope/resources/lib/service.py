@@ -101,7 +101,9 @@ def _load_settings():
         'chiko_boost': gi('chiko_boost', 15),
         'stremio_servers': [x.strip() for x in g('stremio_servers', '').replace('\n', ',').split(',') if x.strip()],
         # 3.3.3: bots that hand out files on request + testing every listed link
-        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', True),
+        'bot_request': gb('bot_request', True), 'bot_auto': gb('bot_auto', False), 'bot_archive': gb('bot_archive', True),
+        'bots_off': [x.strip().lstrip('@').lower() for x in g('bots_off', '').replace(' ', ',').split(',') if x.strip()],
+        'save_off': lambda v: common.ADDON.setSetting('bots_off', v),
         'bots': [x.strip().lstrip('@') for x in g('bots', '').replace(' ', ',').split(',') if x.strip()],
         'bot_max': gi('bot_max', 3), 'bot_timeout': gi('bot_timeout', 14), 'bot_autojoin': gb('bot_autojoin', False),
         'cover_search': gb('cover_search', True),    # every source of the account is asked, in the background (tgcover.py)
@@ -110,7 +112,9 @@ def _load_settings():
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time
         'rd_journal_file': os.path.join(common.PROFILE, 'rd_journal.json'),  # V10 P2: the torrents this device added
         'link_v10_journal': g('link_v10_journal', ''), 'link_v10_rdcore': g('link_v10_rdcore', ''),
-        'link_v10_preresolve': g('link_v10_preresolve', ''),
+        'link_v10_preresolve': g('link_v10_preresolve', ''), 'link_v10_p2p': g('link_v10_p2p', ''),
+        'ui_lang': common.ui_language(),
+        'link_v10_rank_v10': g('link_v10_rank_v10', ''),
         # 3.3.4: Real-Debrid
         'rd_enabled': gb('rd_enabled', True), 'rd_token': g('rd_token').strip(), 'rd_refresh': g('rd_refresh').strip(),
         'rd_client_id': g('rd_client_id').strip(), 'rd_client_secret': g('rd_client_secret').strip(),
@@ -245,6 +249,8 @@ class Service(xbmc.Monitor):
                             lambda: self.rd.token, common.log)
         self.rd.st = self.st
         self.osub = OpenSubs(lambda: self.s.get('os_key') if self.s.get('os_enabled') else '', common.log)
+        if self.finder:
+            self.finder.cover_stop()             # the sweep of the old settings (it would go on writing to bots)
         self.finder = Finder(self.tg, meta, ai, self.app.store if self.app else None, self.cache, self.s,
                              common.log, bridge=self.bridge, servers=servers, rd=self.rd)
         self.finder.osub = self.osub
@@ -789,6 +795,7 @@ class Service(xbmc.Monitor):
             if self.finder:
                 st['telemedia_bridge'] = self.finder.bridge_ok()
                 st['cover'] = self.finder.cover_status()
+                st['pool'] = self.finder.pool_status()
                 st['stremio_servers'] = len(self.finder.servers.bases) if self.finder.servers else 0
             st['stream'] = {'speed': int(self.app.store.speed()), 'cached_mb': self.app.store.size // 1048576,
                             'hits': self.app.store.stats['hits'], 'miss': self.app.store.stats['miss'],
@@ -828,6 +835,8 @@ class Service(xbmc.Monitor):
                 return {'url': rd.resolve(p['cand'], p.get('want'))}
             if method == 'rd_cancel':            # V10 P2: the plugin gave up on the press - stop and delete what it added
                 return rd.cancel()
+            if method == 'rd_second':            # V10 P6: the next link, while the pressed one gives no byte
+                return rd.second(p.get('cand') or {}, p.get('want'))
             if method == 'rd_forget':            # 6.7.5: Kodi could not play the resolved link - not served again
                 return rd.forget(p.get('cand') or {})
             raise RuntimeError('unknown method %s' % method)
@@ -897,7 +906,7 @@ class Service(xbmc.Monitor):
             return self.ai.smart_search(p['text'])
 
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',
-                      'bot_list', 'bot_mark', 'bot_ask', 'similar', 'discover'):
+                      'bot_list', 'bot_mark', 'bot_ask', 'bot_wake', 'pool_list', 'similar', 'discover'):
             if not self.finder:
                 self._build()
             if method == 'find_start':
@@ -917,12 +926,16 @@ class Service(xbmc.Monitor):
             if method == 'bot_mark':             # 3.3.3
                 return self.finder.bot_mark(p.get('bot'), p.get('on'), p.get('title') or '', p.get('username') or '',
                                             p.get('id'))
-            if method in ('bot_list', 'bot_ask', 'similar', 'discover'):
+            if method == 'bot_wake':
+                return self.finder.bot_wake(p['bot'])
+            if method in ('bot_list', 'bot_ask', 'similar', 'discover', 'pool_list'):
                 tg = self._need_tg()
                 if self.finder.tg is not tg:
                     self._build()
+                if method == 'pool_list':
+                    return self.finder.pool_list()
                 if method == 'bot_list':
-                    if p.get('refresh'):
+                    if p.get('refresh') and self.s.get('bot_auto'):
                         self.finder.auto_bots(refresh=True)
                     return self.finder.bot_list()
                 if method == 'bot_ask':

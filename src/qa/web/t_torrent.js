@@ -198,9 +198,50 @@ const H = 'c12fe1c06bba254a9dc9f519b335aa7c1367a88a';
     ok(/Rv\.autoOk\(x, undefined, route\)/.test(SRC) && /if \(x && x\.hash && !x\.url\) return route === 'p2p';/.test(SRC), 'rdAuto passes the P2P route; without rdv.js an unverified torrent never moves on by itself');
     ok(/isTorrent\(x\) && !\/\^\(p2p\|rd\)_\/\.test\(String\(why \|\| ''\)\)\) why = 'p2p_failed'/.test(SRC), 'a plain failure of a torrent row stays on the P2P route');
     const pAt = SRC.indexOf('async function play(r, q, ctx)');
-    ok(SRC.indexOf('G.TNP2P.open(r)', pAt) > 0 && SRC.indexOf('G.TNP2P.open(r)', pAt) < SRC.indexOf('return needRd()', pAt), 'a pressed torrent row opens on the engine before RD is asked for');
+    ok(SRC.indexOf('G.TNP2P.open(r, ', pAt) > 0 && SRC.indexOf('G.TNP2P.open(r, ', pAt) < SRC.indexOf('return needRd()', pAt), 'a pressed torrent row opens on the engine before RD is asked for');
     ok(/p2p: !!p2pClose, close: p2pClose/.test(SRC), 'the first P2P stream hands its close to the player');
     ok(/nx\.p2p && typeof nx\.close === 'function'/.test(PL), 'a P2P link the player moved to is closed when the player is left');
+  }
+  // V10 P8: flag p2p (the adapter's v10), limits, an engine that cannot play
+  {
+    const mk = (o) => {
+      const log = [], fetch = async (u, x) => {
+        const b = x && x.body ? JSON.parse(x.body) : {};
+        log.push(b.action || u);
+        if (x && x.signal && x.signal.aborted) throw new Error('aborted');
+        if (/settings/.test(u)) return {ok: true, json: async () => (b.action === 'get' ? {CacheSize: 64 * 1048576, UploadRateLimit: 5, Other: 7} : (log.push(b.sets), {}))};
+        if (b.action === 'add') { if (o.slow) return {ok: true, json: async () => ({hash: H})}; await new Promise((r) => setTimeout(r, 520)); }
+        return {ok: true, json: async () => ({hash: H, active_peers: o.peers, file_stats: [{path: 'F.mkv', length: 9e8}]})};
+      };
+      return {log, eng: T.torrServer({url: 'http://localhost:8090', fetch, v10: o.v10})};
+    };
+    const dev = {on: true, noticeAt: 1}, row = () => ({hash: H, status: 'torrent'});
+    let m = mk({v10: true, peers: 9}), r = row();
+    await T.checkTop([r], m.eng, dev, {});
+    eq([r.p2p.state, m.log.indexOf('drop')], ['verified', -1], 'p2p on: a verified row keeps its swarm');
+    m.eng.release([r]);
+    ok(m.log.indexOf('drop') > 0, 'the list closed: the swarm is left');
+    m = mk({v10: true, peers: 9, slow: true}); r = row();
+    await T.checkTop([r], m.eng, dev, {});
+    eq(r.p2p.state, 'verified', 'p2p on: an engine that answers before the metadata is asked again');
+    m.eng.open(r); m.eng.release();
+    eq(m.log.indexOf('drop'), -1, 'the opened row is not dropped when its list closes');
+    m = mk({v10: true, peers: 1});
+    eq((await T.pressCheck(m.eng, row(), null)).state, 'verified', 'one peer is enough for the viewer\'s own press'); m.eng.release();
+    m = mk({v10: true, peers: 0});
+    eq([(await T.pressCheck(m.eng, row(), null)).why, m.log.indexOf('drop') > 0], ['no_peers', true], 'no peers: said, and the swarm left');
+    m = mk({v10: false, peers: 9}); r = row();
+    await T.checkTop([r], m.eng, dev, {});
+    ok(m.log.indexOf('drop') > 0, 'p2p off: dropped after the check, as before');
+    m = mk({}); await m.eng.setLimits({torrent_up_kbps: 5, torrent_cache_mb: 64});
+    eq(m.log, ['get'], 'limits already right: nothing is set');
+    await m.eng.setLimits({torrent_up_kbps: 9, torrent_cache_mb: 64});
+    eq(m.log[m.log.length - 1], {CacheSize: 64 * 1048576, UploadRateLimit: 9, Other: 7}, 'a changed limit keeps the server\'s other settings');
+    r = row();
+    await T.checkTop([r], {name: 'webtorrent', noPlay: true, check: () => { throw new Error('asked'); }}, dev, {});
+    eq([r.p2p.state, r.p2p.why, T.split([r]).shown.length], ['pending', 'engine_missing', 1], 'WebTorrent row: shown, never checked, never verified');
+    const C = require('../../../web/startctl.js'), run = (v10) => { let now = 0; const c = C.make({now: () => now}); c.begin({primary: {idx: 0, kind: 'p2p', picked: true, v10}, candidates: [{idx: 1, kind: 'file', status: 'direct'}]}); const a = []; for (; now <= 15500; now += 250) a.push(...c.step().filter((x) => /promote|stuck/.test(x.a)).map((x) => x.a + (x.why || ''))); return a; };
+    eq([run(false), run(true)], [['stuck'], ['promotep2p_no_peers']], 'no piece in 15 s: the next link with the flag, the note without');
   }
   console.log('t_torrent OK (' + n + ' checks)');
 })().catch((e) => { console.error(e); process.exit(1); });

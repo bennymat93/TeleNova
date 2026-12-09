@@ -76,7 +76,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     eq(D.items_of(rspec, {own: [{url: 'https://r/1', name: 'R1'}]}).map((x) => x[0]), ['https://r/1'], 'own radio keys by url');
     const TR = src('transfer.js'), MS = src('mysources.js');
     ok(/\/\^mysrc_tokens\$\//.test(TR), 'transfer: My sources tokens never travel');
-    ok(/LOCAL_ONLY_RX = \/\^tn_\(errlog\|boot\)\$\//.test(TR), 'transfer: error log / boot record stay local');
+    ok(/LOCAL_ONLY_RX = .*tn_\(errlog\|boot\).*bn_archscan/.test(TR), 'transfer: error log / boot record / archive scan stay local');
     ok(/TOKENS = 'mysrc_tokens'/.test(MS) && !/tokens?:\s*getTokens\(\)\s*[,}]/.test(MS.replace(/tokens: \(\) => Object\.keys\(getTokens\(\)\)/, '')), 'tokens are stored apart from the list; only names are exposed');
     ok(/migrate/.test(MS), 'My sources has a migration step');
     // users lock: the settings tab sits inside the settings page that the users lock already guards
@@ -127,7 +127,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     }
     eq(bad, [], 'every TN.net call uses a priority the scheduler knows');
     const MS = src('mysources.js');
-    ok(/runCheck\(due, null, null, 'bg'\)/.test(MS), 'the idle My sources re-check runs at bg');
+    ok(/runCheck\(s, null, null, 'bg'\)/.test(MS), 'the idle My sources re-check runs at bg');
     ok(/TN\.every\(idleTick, 60000/.test(MS), 'the idle re-check uses the shared timer (stops while playing)');
     // a bg job waits while playing; a play request is never queued behind it
     let clock = 0;

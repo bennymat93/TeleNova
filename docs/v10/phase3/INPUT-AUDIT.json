@@ -1,0 +1,825 @@
+{
+ "missing": [],
+ "audits": [
+  {
+   "area": "remote-web",
+   "gate": "FAIL. The remote gate does not pass for V10: 4 blockers, 11 majors and 6 minors (21 findings).\n\nScript: C:\\My Projects\\novaTV Addon\\src\\qa\\v10\\gate_remote.mjs (new, uncommitted). It exits 1 on any failure, prints a summary table, and works on a temp copy of web/.\n\nLast run was on the checkout as it is now, v10 Hebrew at 960x540 (selected screens and groups): 46 checks, 20 failed.\n\nFull run: `node src/qa/v10/gate_remote.mjs`, probably 25-40 minutes for all four modes. Split it with --only and --modes.\n\nRun the 'hold' group on an idle PC. This PC was shared with other agents, so its timings are noisy.\n\nTwo script caveats:\n- 'crawl help' and 'crawl devcheck' report unreachable controls that real Down presses did reach, so treat those two as false alarms until the walker is refined.\n- In two long runs a Chromium page crashed (\"Page crashed\"); the script reports this as a failure. The cause was not investigated.",
+   "works": [
+    "V10 Home, title page, series page, search results, search history, My sources, Library, Radio, Backup, More, Device and Settings > Data / Sources / Sleep / App: every visible control was reached with the arrows at 1920 Hebrew, with a visible focus mark and none covered or off screen. On the other screens the crawl also found no focused item off screen or without a mark.",
+    "No loss of focus to the page body was seen from an arrow press in the crawls.",
+    "Key Back (Escape) closes the link list, a menu and a confirmation, and returns the focus to the button that opened them. It also returns from a title to the same card and scroll position (tested on the first 20 items).",
+    "App Back (history.back, what the Android app uses) closes the link list and player menus correctly and restores the list position.",
+    "Key Back on Home moves the focus to the side menu.",
+    "Player by remote: plays with the focus inside, Left/Right seek 10 s, OK pauses, MediaPlay / MediaPause / MediaPlayPause work. The subtitles, audio and settings menus open with OK, every row in them is reachable, and Back closes only the menu and returns to its button.",
+    "Player error card takes the focus on 'try again'. Leaving the player returns the focus to the page.",
+    "Live TV: OK opens a channel with the focus inside, ChannelUp changes the channel and keeps the focus, Back returns to the same channel card.",
+    "The on-screen keyboard opens by itself with the focus on its keys, every key is reachable, and the search field stays visible above it at 960, 1280 and 1920.",
+    "V10 first focus is never a text field on any screen tested. The old interface's search hub still starts in the field."
+   ],
+   "findings": [
+    {
+     "severity": "blocker",
+     "input": "remote: OK on the on-screen keyboard",
+     "screen": "Every text field (search, accounts, passwords)",
+     "where": "web/osk.js insert() and backspace() (el.focus); osk.js enter() is not involved",
+     "steps": "TV shell, #/hub, focus the search field, the keyboard opens. Down, OK on a letter, OK again.",
+     "wrong": "After one letter the focus jumps from the key to the text field. The second OK submits the form, so the app searches for that single letter (#/search/q). A word cannot be typed normally. Same at 960, 1280 and 1920, Hebrew and English.",
+     "fix": "In the TV shell (or whenever the focus is inside .osk) write to the field without el.focus(). Use setRangeText and the input event only, and keep the caret position yourself. Apply the same to backspace."
+    },
+    {
+     "severity": "blocker",
+     "input": "remote: arrows",
+     "screen": "Accounts and services (#/services); also Google Drive",
+     "where": "web/app.js:843 shown(), used by move() near :3650",
+     "steps": "#/services, press Down repeatedly (14 and 45 presses tried).",
+     "wrong": "The focus sticks on the first collapsed line ('save / update the all-in-one connection'). Telegram login, Real-Debrid 'connect with code', backup and 'all services' can never be reached. move() picks a button inside the closed <details>, its focus() fails, and nothing happens. On #/gdrive the focus also stuck with the same failed focus() on a button inside the closed section.",
+     "fix": "shown() must return false for anything inside details:not([open]) except its summary (or use checkVisibility). As a safety net, when focus() on the chosen target fails, drop it and try the next candidate."
+    },
+    {
+     "severity": "blocker",
+     "input": "remote: Back",
+     "screen": "On-screen keyboard, any screen",
+     "where": "web/app.js keydown Back handler and popstate handler (:3572); web/osk.js has no Back layer",
+     "steps": "#/menu > #/hub, focus the search field so the keyboard opens, press Back (Escape, and separately history.back).",
+     "wrong": "Back leaves the whole page (returns to More) instead of closing the keyboard. Typed text is lost.",
+     "fix": "Make the keyboard the top Back layer. While BN_OSK is open, Back calls closeKbd(true). For app Back push a history state when it opens, as the sheet does."
+    },
+    {
+     "severity": "blocker",
+     "input": "remote: Up / Down",
+     "screen": "Settings > Playback, Services (lists and number boxes)",
+     "where": "web/app.js:3729-3730 (SELECT and range/number inputs return to the browser); web/player.js panelMove has the same exception for SELECT",
+     "steps": "Settings > Playback, focus on 'channel list at start', press Down. In Services do the same on the AI provider list and on the p2p upload number.",
+     "wrong": "Focus does not leave the field and the setting changes silently: tn to il, AI provider auto to gemini, 150 to 149. On Playback 4 controls are unreachable (2 subtitle lists, radio country, auto-skip switch), and 29 in Services with its sections open. Measured in desktop Chromium; an Android WebView may open the list instead.",
+     "fix": "In the TV shell arrows always move the focus. OK opens an own option list (TN.menu) for a select, and number boxes use the keyboard or plus / minus buttons."
+    },
+    {
+     "severity": "major",
+     "input": "remote: Back in the Android app",
+     "screen": "Any page with a '...' menu or a confirmation",
+     "where": "web/app.js:3572 popstate calls closePop(false) but menus and confirmations push no history state; android MainActivity.goBack() uses web.goBack()",
+     "steps": "Home > a title, open a menu or TN.confirm, then history.back() (what the app does on Back).",
+     "wrong": "The menu closes and the app also leaves the page to Home.",
+     "fix": "Push a history state for menus and confirmations like the sheet does. Better: have MainActivity.goBack() first ask the page (one JS function 'handle Back', returns true / false) and use that single layer order everywhere."
+    },
+    {
+     "severity": "major",
+     "input": "remote: Back in the Android app",
+     "screen": "Home",
+     "where": "android MainActivity.goBack() (canGoBack / goBack) with web/app.js onHash, which adds an entry for every menu choice",
+     "steps": "Home > Movies > Home through the side menu, then history.back().",
+     "wrong": "Back on Home reopens Movies instead of offering to exit. After a long session the viewer must press Back through every page visited.",
+     "fix": "The page-side 'handle Back' function returns false on Home so the app shows its exit prompt. Alternatively treat top-level menu choices as a replace, not a new entry."
+    },
+    {
+     "severity": "major",
+     "input": "remote: OK on Play",
+     "screen": "Link list",
+     "where": "web/app.js focusSheet() (:853-864) runs 60 ms after opening; web/sources.js around the final first.focus() (:3141 in the tested copy) skips when the focus is already in the sheet",
+     "steps": "#/title/movie/603 (mock add-on with 3 links), OK on Play, look at the focus for the next 6 s.",
+     "wrong": "The focus lands on 'sources that did not answer: 3', on the settings button, or on a dead link ('no answer'). A second OK then opens an error list or a dead link, not a working one.",
+     "fix": "Until the viewer presses a key, keep moving the focus to the best live row (.src_row:not(.dead)) as results arrive. Mark that row data-autofocus and never auto-focus the error summary."
+    },
+    {
+     "severity": "major",
+     "input": "remote: arrows while a page loads",
+     "screen": "Side menu, with Movies loading slowly",
+     "where": "web/app.js:3466 afterRender(): checks only whether the focus is inside #view",
+     "steps": "TMDb answers after 2.5 s. Choose Movies in the side menu, move to Live TV in the menu, wait.",
+     "wrong": "After about 4 s the focus is pulled out of the menu into the Movies search line, so the next OK acts on the wrong thing. The move inside the menu was made by script; a key press during the last 4 s cancels the jump only once the wait has started.",
+     "fix": "In afterRender do nothing when the current focus is a visible element the viewer chose after the navigation (the rail, a dialog). Record the time of the last key press and respect it."
+    },
+    {
+     "severity": "major",
+     "input": "remote",
+     "screen": "Telegram (no login), System data (#/stats), Users",
+     "where": "web/app.js:3466 afterRender + tryUntil: ends after the first successful focus",
+     "steps": "Open More, go to #/telegram, #/stats or #/users, wait 7 s.",
+     "wrong": "No focus anywhere (document.body), so nothing is marked on screen. The focus is set at about 0.1 s and the module then redraws and removes the focused button. The next arrow press does recover.",
+     "fix": "In the TV shell keep a guard: when the focused element is removed or the focus falls to body while a page is open, refocus by data-key, else firstTarget()."
+    },
+    {
+     "severity": "major",
+     "input": "remote: arrows",
+     "screen": "Settings > General, theme choice",
+     "where": "web/theme.js fill(): tabIndex -1 on unselected cards (about :447) and the early return for data-shell=tv in their keydown (about :456); app.js move() skips tabIndex < 0",
+     "steps": "#/settings, try to reach the theme cards.",
+     "wrong": "8 theme cards in V10 (7 in the old interface) can never be focused, so the theme cannot be changed with a remote.",
+     "fix": "In the TV shell give every card tabIndex 0, so the normal focus walk handles the grid."
+    },
+    {
+     "severity": "major",
+     "input": "remote: Down",
+     "screen": "Player > AI translation menu",
+     "where": "web/player.js panelMove() rowOf (:3550): the quality chips and API-key line are not one row for the walker",
+     "steps": "Open the player, AI button, OK, press Down 30 times.",
+     "wrong": "The focus stays on the quality chip 'fast'. The key fields, the 'add' button and the 'full management' link below are unreachable.",
+     "fix": "Find the row by position (or add the chips and key-line containers to rowOf), and when a step leads to the same element go on to the next row."
+    },
+    {
+     "severity": "major",
+     "input": "remote: text entry",
+     "screen": "Player fields (API key)",
+     "where": "web/osk.js (keyboard outside .pl-root) with web/player.js onKey and focus handling",
+     "steps": "Player > AI menu, focus the API-key field by script (arrows do not reach it), press Down.",
+     "wrong": "No on-screen keyboard is visible and the focus falls back to the player itself, so nothing can be typed.",
+     "fix": "Move the .osk element into the open player root while a player field is active, and let player.onKey ignore keys whose focus is inside .osk."
+    },
+    {
+     "severity": "major",
+     "input": "remote / view",
+     "screen": "Player controls at 960x540, the likely WebView size on a 1080p Android TV streamer",
+     "where": "web/player.css:26-27 (.pl-row grid, .pl-zs min-width 0) and :69 TV sizes; the compact rule at :64 stops at 900 px",
+     "steps": "V10 Hebrew, 960x540, open the player, press Down.",
+     "wrong": "The settings (gear) button is drawn on top of the 'back 10 s' button, so both icons are unreadable.",
+     "fix": "Size the TV player controls in rem (they scale with the screen) instead of fixed px, or apply the compact layout to the TV shell up to about 1100 px."
+    },
+    {
+     "severity": "major",
+     "input": "remote: OK on the language / Shift key",
+     "screen": "On-screen keyboard",
+     "where": "web/osk.js drawKbd() (kbd.textContent = '')",
+     "steps": "Open the keyboard, focus the language key, OK.",
+     "wrong": "The keyboard is rebuilt and the focus falls to document.body. For Shift this follows from the same code (it calls drawKbd too); the script's Shift step began with the focus already lost, so it was not separately proven.",
+     "fix": "After drawKbd() in the TV shell refocus the key at the same row and column."
+    },
+    {
+     "severity": "major",
+     "input": "remote: holding an arrow, CPU x6",
+     "screen": "Home, Movies, catalogue, Settings",
+     "where": "web/app.js move() (measures every focusable on the page for each press); web/fitrow.js fit(); focus style recalculation",
+     "steps": "gate_remote.mjs --only hold: 30 repeats, 80 ms apart, CPU slowed 6x.",
+     "wrong": "Key to paint p95 in V10 (limit 200 ms), three runs: Home 758-2500 ms down and 891-1233 ms sideways, Movies 250-1223, catalogue 352-926, Settings 260-379. The old interface also fails on Home down, catalogue and Settings. The PC was busy and rendering was in software. In a profile script time was similar in both (0.46 s and 0.40 s for 15 presses), so confirm on an idle PC or a real streamer.",
+     "fix": "Cache the focusable list and rectangles per group until the DOM changes, take neighbours inside a row without a page-wide query, drop repeats that arrive before the previous paint, and keep fitrow from running on focus changes."
+    },
+    {
+     "severity": "minor",
+     "input": "remote: Left / Right",
+     "screen": "Movies and Series rows; catalogue grid",
+     "where": "web/catalog.js:338 (.cat-fav button next to each card); web/app.js move() 'row' branch",
+     "steps": "#/movies, first poster row, press Left 4 times. Then do the same in a catalogue grid.",
+     "wrong": "In rows every poster needs two presses, because the star button is a stop between cards. In the catalogue grid the same stars (80) are not reachable at all.",
+     "fix": "In the TV shell give .cat-fav tabindex -1 in both places. Favourites stay on the title page, or add long-press OK on the card."
+    },
+    {
+     "severity": "minor",
+     "input": "remote: arrows",
+     "screen": "Users; Settings > Accounts",
+     "where": "web/users_ui.js (.ucard-more drawn over .ucard-main); web/app.js move() for the .secret field and its show / hide button",
+     "steps": "#/users, focus the user card and try all four arrows. In Accounts look for the 'show / hide' button beside a key field.",
+     "wrong": "The user's 'actions' button cannot be reached, so whatever it holds is closed to a remote. In Accounts one show / hide button is also unreachable.",
+     "fix": "Overlapping or nested controls need an explicit neighbour: make a card plus its action button a small group, with Left / Right switching between them."
+    },
+    {
+     "severity": "minor",
+     "input": "view from 3 m",
+     "screen": "Link list, player buttons, theme cards, subtitle settings, Sleep",
+     "where": "web/sources.js:1782 and :1831 (15 px badges), web/player.css:69 (.pl-lbl .55em), web/theme.js card styles",
+     "steps": "1920x1080, read the computed font sizes.",
+     "wrong": "Text below 16 px on a 1080 screen: link badges and group titles 15, player button labels 13.2, theme cards 11-15, Sleep note 14, subtitle heading 15.2. Link badges carry the quality and language the viewer chooses by.",
+     "fix": "In the TV shell use rem sizes with a floor of about 1.25rem (20 px at 1080) for link badges and player labels, and 1.1rem elsewhere."
+    },
+    {
+     "severity": "minor",
+     "input": "remote / overscan",
+     "screen": "On-screen keyboard bar; poster rows",
+     "where": "web/style.css:700-708 (.osk padding 6px 8px; .osk_k fixed 56px) and :271-272 (row scroll-padding 2rem)",
+     "steps": "Open the keyboard and measure. In #/movies go to the end of a row.",
+     "wrong": "The keyboard's lower buttons end 6 px from the screen edge, and at 960x540 the keyboard fills 65 % of the screen. The last focused poster sits 32 px from the edge at 1920 (1.7 %), while the app's own margin is 96 px.",
+     "fix": "Keyboard in the TV shell: rem sizes and 3.375rem bottom padding. Rows: scroll-padding equal to the gutter on the outer side."
+    },
+    {
+     "severity": "minor",
+     "input": "remote",
+     "screen": "Movies and title page with slow data",
+     "where": "web/app.js:3466 afterRender waits for the page's data; firstTarget() order",
+     "steps": "TMDb delayed 6 s, open #/movies or a title and watch the focus.",
+     "wrong": "No focus for about 10 s on Movies and 4-4.5 s on a title. On Movies it then lands on the 'search type' or 'search' button, not on content.",
+     "fix": "While loading keep the focus on the current side-menu item, then move it to the first tile or poster. Mark that tile data-autofocus on Movies and Series."
+    },
+    {
+     "severity": "minor",
+     "input": "remote: channel keys",
+     "screen": "Live TV",
+     "where": "web/iptv.js keys() in the channel sheet; no handler in the list",
+     "steps": "Channel open, send a key with only keyCode 428 (Samsung). In the list press PageDown.",
+     "wrong": "The key-code-only channel key does nothing, while the main player knows 427 / 428. In the list PageDown scrolled the page and left the focus off screen at 1920 (not at 960).",
+     "fix": "Use the same key table as player.js in iptv.js keys(). In the TV shell make PageUp / PageDown move the focus by one screen."
+    }
+   ],
+   "notChecked": "- A real streamer, TV or Android WebView. Everything ran in headless Chromium with a TV user agent; media and channel keys were sent as page events.\n- 960x540 as the streamer's page size is an assumption (1080p at density 2, no initial scale set in MainActivity).\n- The Android app itself: its Back behaviour was read in the code and imitated with history.back(). The native player was not tested.\n- Telegram screens after login, real links and Real-Debrid playback.\n- Changing the source from inside the player, and choosing between real subtitle or audio tracks: the test file is one audio track with no alternative links.\n- Removing a favourite or one search-history entry: the script found no remove button there. Clearing the history was only cancelled, not confirmed.\n- Back from far down a multi-page catalogue: the mock repeats the same titles on every page, so the jump to the wrong card seen there is not counted as a finding.\n- Number keys and colour keys: no colour-key handling turned up in the key code I searched; number keys (0-9 jump in the player) were not pressed.\n- YouTube and embedded players.\n- The old interface's on-screen keyboard and live TV screens: its keyboard check found no field and that run ended in a page crash.\n- Late-data, live and player checks in V10 English covered 1280 only; the English run did not reach live and player because of a page crash.\n- Other agents were editing web/ during the audit. Most results come from a copy taken at the start. The keyboard, closed-section, theme, list-field, link-list focus, side-menu and player findings were confirmed again on the current files."
+  },
+  {
+   "area": "touch-web",
+   "gate": "FAIL. `node src/qa/v10/gate_touch.mjs` exits 1. The last full run passed 132 of 226 checks in 22 minutes, with other gates running on the PC at the same time. Many failed checks share one cause: 4 blockers, 5 major and 9 minor findings. Four failures in that run look like machine load, not app bugs: one page-load timeout (telegram, 1024x768), one empty control scan in the 1024x768 English player, and double tap and hold on the old interface at 360x800. The last three behaved normally in other runs; the telegram page opened in both earlier scans. Rerun on a quiet PC before a release. The script is uncommitted at C:\\My Projects\\novaTV Addon\\src\\qa\\v10\\gate_touch.mjs. It copies web/ to a temp folder, runs its own node server and uses mocks only. Options: --only scan,act,player,safe,webkit, --quick, --screens, --shots, --json, -v.",
+   "works": [
+    "V10, all 45 screens and dialogs in Hebrew at 360x800, 390x844, 768x1024, 1024x768 and 844x390, plus 14 main screens in English at 3 sizes and on the old interface at 2 sizes: they opened with no page error (one telegram timeout in the last run, under load)",
+    "Inputs are at least 16 px in every scanned screen (Chromium) and on 8 form screens in WebKit with iPhone 13 settings, so focusing a field does not trigger the iOS zoom",
+    "No control needs hover: the scan found no invisible interactive elements",
+    "Poster rows: a sideways swipe moves the row and not the page. A vertical scroll that starts on a row moves the page and opens nothing (Hebrew, English, old interface)",
+    "One-line rows (data-fit=scroll) really swipe with a finger in Hebrew and English on the 9 screens tested",
+    "Long press on an item that has a right-click menu (the only such items found are on the favourites page): the menu opens, stays after release, does not navigate, and an outside tap only closes it",
+    "No focus ring is left after tapping a chip, settings segment, title button or tab",
+    "Link sheet on phones: one tap gives one click, pull-down closes it, the list scrolls, scrolling back up does not close it. The close button and system Back close only the sheet, at all sizes",
+    "Text fields stay visible and tappable in a window shortened to simulate the system keyboard, and the app's own letter keyboard does not open on top of it. Same for the top search field",
+    "Rotation keeps the page, the scroll place, the open link sheet and the playing video",
+    "Player: double tap seeks forward and back, and a double tap in the middle pauses or plays. Hold gives 2x and release restores it. Dragging the seek bar works, full screen works, Back closes first the panel and then the player",
+    "Player controls stay inside the emulated notch and home-bar insets, portrait and landscape",
+    "WebKit with iPhone 13 settings: a tap gives one click in under 100 ms, with no page errors"
+   ],
+   "findings": [
+    {
+     "severity": "blocker",
+     "input": "touch",
+     "screen": "Player, all sizes, V10 and old interface",
+     "where": "web/player.js:719 on(root,'mousemove',poke), with the tap click handler around lines 851-862; web/player.css:7",
+     "steps": "Play a film, wait 3 s until the controls hide, then tap once where the pause button was (390x844: x=195, y=750).",
+     "wrong": "The film pauses although no control was visible. The browser sends a compatibility mousemove before the click. That mousemove shows the controls, so the click lands on the button that just appeared. The trace shows pointerdown on pl-tap (idle), mousemove, then mousedown and click on the button. The same thing can hit seek, mute, subtitles or full screen.",
+     "fix": "Ignore the touch-generated mousemove: use pointermove and call poke only when e.pointerType === 'mouse'. Also record whether the controls were hidden at pointerdown, and swallow the click if they were."
+    },
+    {
+     "severity": "blocker",
+     "input": "touch",
+     "screen": "Player, all sizes, V10 and old interface",
+     "where": "web/player.js:719 and 860-862 (was = hidden() is read at click time)",
+     "steps": "Play a film, wait until the controls hide, tap the middle of the picture once.",
+     "wrong": "The controls appear for about 0.3 s and disappear again. Sampled every 120 ms, idle was: false, false, true, true, true, true. The viewer cannot bring the controls up with a tap on the picture. Same mousemove cause as the finding above, but it needs its own change.",
+     "fix": "Take `was` at pointerdown, before the mousemove, and use that value in the click handler."
+    },
+    {
+     "severity": "blocker",
+     "input": "touch",
+     "screen": "Settings (all sections) on a 768x1024 tablet and an 844x390 landscape phone",
+     "where": "web/style.css:1262 (the two-column grid for 600-1023 px with a coarse pointer). The column layout of the tabs, style.css:914, starts only at 1024 px.",
+     "steps": "Open #/settings at 768x1024 or 844x390.",
+     "wrong": "The section tabs (General, Playback, Accounts...) are not on the screen. The tab bar stretches to the full page height (5003 px / 2908 px) and centres the tabs, so the first tab is at y=2620 (tablet) or y=1572 (landscape phone). The column at the top is empty, and the other sections look unreachable.",
+     "fix": "In the 600-1023 px range, either drop the grid and keep the tabs as one scrolling line on top, or add align-items:start with flex-direction:column and position:sticky, as in the 1024 px rule. Then exclude that bar from fitrow.js."
+    },
+    {
+     "severity": "blocker",
+     "input": "touch",
+     "screen": "Link sheet (and any long sheet) with display size above 100 %",
+     "where": "web/style.css:1171-1175 and 461-470 (heights in dvh) with web/app.js:1550 (HTML.style.zoom)",
+     "steps": "More > display size, press + once (110 %) or twice (120 %). Open a title, tap Play, with a long link list.",
+     "wrong": "dvh is multiplied by the CSS zoom, so the sheet is taller than the window. The close button, the grab handle and the title are above the top edge: close button at y=-69 with 110 % on 360x800, y=-157 with 120 % on 390x844, y=-41 on 768x1024 and y=-28 on 1024x768. Only system Back closes the sheet, and an iPhone has no Back button.",
+     "fix": "Publish the zoom as a CSS variable in applyZoom() (--zoom) and use calc(92dvh / var(--zoom,1)) for every full-height layer (.sheet, .sz-player, .pl-host, .pl-root.pl-fill)."
+    },
+    {
+     "severity": "major",
+     "input": "touch",
+     "screen": "All pages and the link sheet, landscape phone with a notch",
+     "where": "web/style.css: .rail, .top, body/#view gutter, .modal. No safe-area-inset-left/right outside the player; index.html:10 sets viewport-fit=cover.",
+     "steps": "844x390 with insets left 47, right 47, bottom 21 (an iPhone in landscape). Open Home, Movies, Settings, a title or the link sheet.",
+     "wrong": "In Hebrew the side menu (x 781-836 of 844) is inside the right inset and the profile button, headings and cards start at x=16 inside the left one. In the sheet the close button (x 26-62) and the row edges are also inside the inset.",
+     "fix": "Add env(safe-area-inset-left/right) to the body padding, the rail (width and padding), the top bar and the .modal padding."
+    },
+    {
+     "severity": "major",
+     "input": "touch",
+     "screen": "Backup, phones 360x800 and 390x844",
+     "where": "#/backup: .panel.settings is a grid whose children grow to 431 px inside a 328 px panel (min-width:auto). Likely trigger: the .links button row, which [data-fit] in web/style.css:1353 forces to one line.",
+     "steps": "Open #/backup in Hebrew at 360x800.",
+     "wrong": "The page is 463 px wide in a 360 px window (+72 px at 390). It opens cut off, with the header, text and buttons partly off screen, and has to be dragged sideways.",
+     "fix": "Use grid-template-columns:minmax(0,1fr) on .panel.settings, or min-width:0 on its children, so the button row can shrink or scroll by itself."
+    },
+    {
+     "severity": "major",
+     "input": "touch",
+     "screen": "Top search (tablet, landscape phone), Search, Movies, Radio, Telegram",
+     "where": "web/searchui.js:142-160 (.ais-mbtn, .ais-voice)",
+     "steps": "Open any page at 768x1024, or #/hub, #/radio or #/telegram on a phone, and try the search-type and microphone buttons.",
+     "wrong": "The microphone is 29x24 px and the search-type button is 66x37 px, or 30x37 px on a phone. They sit next to each other and next to the search field, so the wrong one is easily hit.",
+     "fix": "Give both min-width:44px and min-height:44px under @media (pointer:coarse), with a gap of 6-8 px."
+    },
+    {
+     "severity": "major",
+     "input": "touch",
+     "screen": "Movies / Series catalogue, all touch sizes",
+     "where": "web/catalog.js:305 (.cat-fav, 34x34)",
+     "steps": "Open #/movies or a catalogue list and tap the star in the corner of a poster.",
+     "wrong": "The star is 34x34 px on top of a poster that is itself a link. A near miss opens the title instead of marking a favourite.",
+     "fix": "Use a 44x44 button with the same 34 px visible circle (padding, or a ::before hit area) on coarse pointers."
+    },
+    {
+     "severity": "major",
+     "input": "touch",
+     "screen": "Settings (General, Playback and others), Library",
+     "where": "input.switch rows: .ctl, .hr-row (web/app.js setRow) and web/library.js:144-168",
+     "steps": "Open #/settings, #/settings/playback or #/library and tap a switch, or the text beside it.",
+     "wrong": "Only the 44x24 px switch answers. The row text is not a label, so tapping it does nothing.",
+     "fix": "Wrap the row in a <label> or link it with for/id. Otherwise give the switch a 44 px high hit area."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Search page on tablets and landscape phone (V10), and on the old interface (seen at 360x800)",
+     "where": "web/hub.js:324 (focus is skipped only for the V10 tv and phone shells); web/osk.js focusin; web/style.css:700-704",
+     "steps": "Open #/hub at 844x390 or 768x1024 without touching anything.",
+     "wrong": "The field takes the focus by itself. The app's keyboard bar opens at the bottom and covers the last side-menu entries (the bottom tabs on the old interface at 360x800). On a device this can also raise the system keyboard. The bar's buttons are 34 px high.",
+     "fix": "Focus the field only for a real keyboard/mouse device (pointer:fine and no touch). Make .osk_b 44 px high on coarse pointers."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Link sheet on tablets and landscape phone",
+     "where": "web/app.js:921-926 (the swipe works only when shellName === 'phone')",
+     "steps": "844x390, 768x1024 or 1024x768: open a title, tap Play, pull the sheet down from its top edge by up to 240 px.",
+     "wrong": "Nothing happens. A phone turned sideways gets the tablet layout, so the gesture that works in portrait stops working.",
+     "fix": "Allow the swipe for any touch start (touch input instead of the shell name), and use a shorter distance on low windows."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Link sheet on tablets and landscape phone",
+     "where": "web/sources.js:1804 (44 px rule, overridden by the later rule at 1825); web/style.css:752 (.close 36 px; the phone-only fix is at 1275); web/style.css:282 and 749 (chip 40 px beats 1160)",
+     "steps": "Open the link sheet at 768x1024, 1024x768 or 844x390.",
+     "wrong": "Check links is 36 px high, the filter chips 40 px, the 'sources that did not answer' line 36 px, and the close button is drawn 36x36 (its measured tap area is about 43 px).",
+     "fix": "Move the coarse-pointer rules after the base rules in the sources.js style text. Extend style.css:1275 to all coarse pointers, and raise 282 and 749 to 44 px."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Player menus and controls",
+     "where": "web/player.css:59 and 177 (.pl-chip 40 px), 172-173 (.pl-aikey-in field, .pl-aikey-more), 16 (.pl-seek), .pl-vol",
+     "steps": "In the player open Subtitles, AI translation and Playback settings, at any size.",
+     "wrong": "Chips are 40 px high, the AI key fields 40 px and the 'full management' link only 17 px. The seek bar answers over 41 px. The volume slider shown at 1024x768 is 28 px high.",
+     "fix": "min-height:44px for .pl-chip, the key field and the link. Make the seek hit area at least 44 px. Hide the volume slider on touch or make it 44 px high."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Top bar, phone, Hebrew",
+     "where": "web/style.css:161, html[dir=rtl][data-shell=phone] .top, overrides the safe-area padding of line 162",
+     "steps": "390x844 with a 47 px top inset, Home in Hebrew and then in English.",
+     "wrong": "In Hebrew padding-top is 0 and the buttons start at y=25, under the notch or status bar. In English it is 47 px and correct. It shows only where the page is drawn under the status bar (edge-to-edge app window).",
+     "fix": "In line 161 set only padding-left and padding-right, or add the dir=rtl selector to the @supports rule."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Link sheet, phone with a top inset",
+     "where": "web/style.css:1175 (max-height:100dvh overrides the 90dvh of lines 468-469)",
+     "steps": "390x844 with a 47 px top inset, V10: open the link list.",
+     "wrong": "The sheet reaches the top edge, so the close button (y 10-54) and the title are under the notch, and no dimmed area is left to tap outside.",
+     "fix": "Use max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - 12px)) for phone sheets other than sz-player."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Search results on tablets and landscape phone",
+     "where": "web/hub.js:461-463 (.hub_src is 36 px until data-input becomes touch, or on the phone shell)",
+     "steps": "Open #/search/matrix directly at 768x1024, 1024x768 or 844x390.",
+     "wrong": "The source buttons are 36 px high until the first touch, then the rule makes them 44 px, so the page can move under the finger.",
+     "fix": "Use @media (pointer:coarse) instead of html[data-input=touch]."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Page headers, Help, Users, Library, Services / AIO",
+     "where": "web/help.js:274 (.tnh-q 35x35) and 306 (.tnh-crumbs button, 25 px high); web/style.css:1076 (.ucard-more 36x36); web/library.js:145 (a.lb_dim 36 px); details>summary in #/aio and #/services (24 px)",
+     "steps": "Open #/browse, #/help, #/users, #/library or #/aio on a tablet. Help, library and aio also fail on phones.",
+     "wrong": "These small buttons and links are 24-36 px high, under the 44 px minimum.",
+     "fix": "Add them to the 44 px list in web/style.css:1158-1163, with enough specificity to win over the styles injected by the modules."
+    },
+    {
+     "severity": "minor",
+     "input": "touch",
+     "screen": "Settings segments, and the old Home",
+     "where": "web/style.css:848 (.seg button 40 px beats 1160-1161); web/style.css:1047 (.cw-all)",
+     "steps": "Open #/settings on a phone or tablet. On the old interface open Home with watch history.",
+     "wrong": "The language, colour and similar segment buttons are 40 px high. On the old Home the 'All' link of Continue watching is 25x18 px.",
+     "fix": "Raise line 848 to 44 px. Give .cw-all an inline-flex box of at least 44x44."
+    }
+   ],
+   "notChecked": "No real phone or tablet was used: Chromium touch emulation, plus Playwright WebKit with iPhone 13 settings for taps, input fonts and page errors. Not checked:\n- The real iPhone system full-screen player, the iOS edge-swipe back gesture, the iOS link preview on long press (the WebKit test page had no items with menus), and whether the mousemove player bug also happens on a real iPhone.\n- The real system keyboard. It was simulated by a shorter window, so whether the app's keyboard bar sits behind the real keyboard is unknown.\n- Screens behind a login: Telegram lists and chats, Real-Debrid, Drive.\n- Real live channels and the separate IPTV player window. Only the main player in live mode was driven.\n- Player engines other than the plain <video>: embedded YouTube, compat.js, and the native Android and iOS apps.\n- H.264 video: the test clip is an audio file.\n- Exact distance between neighbouring targets (only size and covering are measured), pinch zoom, and Russian.\n- Other agents were editing web/ during the runs. Every run tested the copy taken at its start, the last one at 17:54. Line numbers come from reads during the audit and may have moved."
+  },
+  {
+   "area": "desktop-web",
+   "works": [
+    "Start at 1366x768 (he), 1920x1080 (en) and 3840x2160 (he): desktop layout, mouse input, no sideways page scroll (V10 and old interface).",
+    "Window resized 1366 -> 900 -> 500 -> 1366: tablet / phone / desktop layout live, nothing wider than the window. Typed text and focus survive the switch.",
+    "Manual override (automatic / TV / phone / computer) is in Settings and applies at once, in both directions.",
+    "Tab walk over 19 V10 pages in Hebrew and 7 in English, up to 45 stops per page, plus 7 old pages. Every stop changes visibly on focus, is on screen and is not covered. The Telegram and Telegram login pages are included, without login.",
+    "Arrow keys: no jump over more than one screen, and the focus never ends outside the window. Arrow-key remotes on a PC move the focus.",
+    "Movies rows: arrows scroll both ways in RTL and LTR, the plain wheel scrolls the page, a sideways wheel scrolls the row, and 12 arrow presses keep the focused card in view.",
+    "Ctrl+click and middle click open a tab and leave the page in place wherever the item is a real link.",
+    "Search: '/' focuses the field, every typed character stays, the caret moves, Enter searches. Late answers do not steal the focus or the text.",
+    "Sheets and confirmations trap Tab, Escape closes them and the focus returns. A click outside a confirmation means no.",
+    "Enter opens a title, Escape does not leave a page, and browser Back returns to the same title and scroll place. Plot text can be selected.",
+    "Player at three sizes: Space, Left / Right seek, Up / Down volume, m, f, click, double click, seek bar with time bubble, s and a menus.",
+    "Player menus and window: typing in a menu text field runs no shortcuts (stand-in field), Escape closes the menu first and then the player with focus returned, the cursor hides after 3 s in full screen, and resizing keeps the buttons inside.",
+    "Link list: opens with Enter, arrows walk the rows, nothing sticks out, Escape returns to Play (he and en)."
+   ],
+   "findings": [
+    {
+     "severity": "blocker",
+     "input": "all devices",
+     "screen": "Any page drawn by an on-demand module (seen on Movies), V10 and old",
+     "where": "web/app.js rerouteSoon (line 2954), called from registerPage and route; one shared rerouteTimer",
+     "steps": "Open the app cold on #/movies repeatedly. Once in a 14-open probe, and in several gate runs, the skeleton stayed; in the probe it was still there after 33 s with no request pending and no error. Deterministic in the gate group 'late': another module registers its page just after catalog.js loads.",
+     "wrong": "The second registration clears the timer that should draw the visible page, and its own key is not the current page, so nothing is drawn. The viewer sees an endless skeleton until leaving the page. The 45 s error boundary does not cover this path.",
+     "fix": "Keep one timer per page key, or ignore calls whose key is not the page on screen before clearTimeout."
+    },
+    {
+     "severity": "blocker",
+     "input": "mouse + keyboard",
+     "screen": "Every anchored pop-up menu in V10 on a 4K window; any interface with the zoom setting above 100%",
+     "where": "web/app.js menu() lines 988-1016, together with applyZoom (about line 1545)",
+     "steps": "V10, 3840x2160, #/favs with 4 titles, right click the title at x=1896 y=590.",
+     "wrong": "The menu is drawn at x 3792-4232, y 1180, at twice the mouse position and mostly outside the 3840 px window. Right click is one of the offered ways to remove a favourite. With zoom 150% at 1366 the menu is also shifted, in both interfaces (click at 44,303, menu at 66,454).",
+     "fix": "Divide clientX/Y, getBoundingClientRect values and innerWidth/Height by the current html zoom before writing style.left/top."
+    },
+    {
+     "severity": "major",
+     "input": "keyboard after mouse",
+     "screen": "Player, V10 and old, all sizes",
+     "where": "web/player.js onKey (line 3586), ctl at line 3592, and keyAction (line 115)",
+     "steps": "While playing, click Mute with the mouse, then press Space. Click Mute again, then press Right.",
+     "wrong": "Space un-mutes instead of pausing, and Right moves the focus to Subtitles instead of seeking. This lasts until the controls hide (3 s), and from the code for as long as the film is paused.",
+     "fix": "After a click from a real mouse pointer on a control, return the focus to the player root, or treat a control as ctl only when data-input is 'key' or on the TV shell."
+    },
+    {
+     "severity": "major",
+     "input": "mouse",
+     "screen": "Home, Movies rows, catalogue grid, search results, History",
+     "where": "web/app.js card() line 581 (opts.href not passed); web/catalog.js line 332 TN.card(poster, name, sub, open); web/hub.js line 100; web/app.js line 1998 (.hrow)",
+     "steps": "Ctrl+click, middle click or right click a title in a Movies row, in #/catalog, in #/search/matrix or in #/history.",
+     "wrong": "These items are buttons, not links, so no new tab is possible. Only some lists, such as recommendations on a title page and favourites, are real links.",
+     "fix": "Pass href '#/title/<type>/<id>' to TN.card in catalog.js and hub.js, and draw title rows of History as links. Let modified clicks through."
+    },
+    {
+     "severity": "major",
+     "input": "mouse on a touch laptop",
+     "screen": "All",
+     "where": "web/app.js line 324, pointermove listener (only leaves the 'key' mode)",
+     "steps": "On a touch laptop tap the screen once, then move the mouse about 400 px.",
+     "wrong": "data-input stays 'touch' until a mouse click, so hover marks and the row arrows are missing.",
+     "fix": "Switch to 'pointer' on a mouse pointermove from any mode, ignoring the mouse events that a tap emulates."
+    },
+    {
+     "severity": "major",
+     "input": "keyboard (the same code serves the remote)",
+     "screen": "Link list, V10 and old",
+     "where": "web/app.js focusSheet (line 853, 60 ms timer); web/sources.js final focus rule at line 3034 and restoreView at line 2408",
+     "steps": "Title page, Enter on Play, wait for the mock list of 3 links. Same in he and en.",
+     "wrong": "The focus lands on 'Sources that did not answer', under the links. The sheet timer picks that line before the rows exist, and the later rule moves the focus only from the close button. Enter then opens a diagnostic line instead of a link.",
+     "fix": "Skip summary elements as the first focus of this sheet, and move the focus to the first row when the viewer has not pressed anything yet."
+    },
+    {
+     "severity": "major",
+     "input": "mouse",
+     "screen": "Live TV channel screen, V10 and old",
+     "where": "web/style.css line 477 (.sheet.sz-player .close); web/iptv.js open() (h3 in .detail)",
+     "steps": "#/live, Hebrew, open the first channel while its stream fails, so the picture box is not shown.",
+     "wrong": "The round Back button covers the start of the channel name (24 x 29 px overlap). The screenshot shows 'Kan 11' partly hidden.",
+     "fix": "Give the detail block a top or inline-start padding as large as the Back button when the picture box is hidden."
+    },
+    {
+     "severity": "major",
+     "input": "plain mouse wheel",
+     "screen": "Search results source strip, Live TV and Radio chips",
+     "where": "web/style.css lines 1355-1356 ([data-fit=\"scroll\"], scroll bar hidden); web/fitrow.js",
+     "steps": "1366x768: #/search/matrix (303 px hidden) and #/live (54 px hidden; 171 px in the old interface).",
+     "wrong": "There are no arrows and no scroll bar, and the plain wheel does nothing, so an ordinary mouse cannot see the end of the strip. Some source chips are disabled, so Tab does not reach them either.",
+     "fix": "With pointer input, show a thin scroll bar or the .rownav arrows, or turn the vertical wheel into sideways scroll while the strip can still move."
+    },
+    {
+     "severity": "major",
+     "input": "game pad on a PC",
+     "screen": "All",
+     "where": "web/*.js: no getGamepads call anywhere",
+     "steps": "Simulated Xbox pad connected, D-pad down three times.",
+     "wrong": "Nothing moves and the app never reads the pad. A pad in a desktop browser sends no key events by itself.",
+     "fix": "Poll navigator.getGamepads after gamepadconnected and map D-pad / stick, A and B to the arrow, Enter and Back handlers, with key repeat."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "Link list, V10 only",
+     "where": "web/v10.css lines 150-151 (.src_row background) beat web/sources.js line 1801 (.src_row:hover)",
+     "steps": "V10, title page, Play, move the mouse over a link.",
+     "wrong": "The row under the mouse does not change. The old interface highlights it.",
+     "fix": "Add html[data-ui=\"v10\"][data-input=\"pointer\"] .src_row:hover{background:var(--s3)} with a pressed state."
+    },
+    {
+     "severity": "minor",
+     "input": "keyboard",
+     "screen": "Radio country chips, V10, 1024 px, Hebrew",
+     "where": "web/style.css lines 1166-1167 (scroll snap and scroll-padding on .chips) with line 1355",
+     "steps": "V10 at 1024 px, #/radio, focus the first country chip and press Tab nine times, up to Turkey.",
+     "wrong": "The focused chip stays 45 px outside the strip, so more than half of it is cut off.",
+     "fix": "Set scroll-snap-type:none on [data-fit=\"scroll\"], or scroll the focused item fully into view in fitrow.js on focusin."
+    },
+    {
+     "severity": "minor",
+     "input": "keyboard-only PC",
+     "screen": "Home, first key press",
+     "where": "web/app.js, keydown listener that stores 'tv_offer' (line 3768)",
+     "steps": "Open the app on a 1366 desktop and press ArrowDown before touching the mouse.",
+     "wrong": "The app says 'It seems you are using a remote. Switch to the TV display?'.",
+     "fix": "Do not offer it on Windows, Mac or ChromeOS user agents, or when matchMedia('(any-pointer: fine)') matches."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "All",
+     "where": "web/app.js line 324 (movement threshold above 3 px per event); no wheel listener for data-input",
+     "steps": "Press Tab, then move the mouse 120 px in 2 px steps. Press Tab again, then turn the wheel.",
+     "wrong": "The app stays in keyboard mode, so hover marks and row arrows do not return on slow movement or on the wheel.",
+     "fix": "Add up the movement over about 300 ms instead of judging each event, and switch to 'pointer' on wheel."
+    },
+    {
+     "severity": "minor",
+     "input": "touch laptop keyboard",
+     "screen": "Every text field",
+     "where": "web/osk.js wanted() (about line 209)",
+     "steps": "Touch-capable desktop: focus the search field and type abc on the real keyboard.",
+     "wrong": "The on-screen key bar stays along the bottom of the page for as long as the field has the focus.",
+     "fix": "On the desktop shell, hide the bar after a trusted physical key press, and show it only when the field was opened by touch."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "Header, Movies, Search, Users, Help, Radio, Telegram",
+     "where": "web/searchui.js line 142 (.ais-mbtn, .ais-voice); web/catalog.js line 304 (.cat-fav); web/hub.js line 464 (.hub_src); web/style.css line 254 (.rownav button), .rowh .more, .me, .rail-brand; .ucard-main and .ucard-more; .tnh-crumbs. Old interface also .chip.",
+     "steps": "Move the mouse over each control, then hold the button down.",
+     "wrong": "No visible change under the mouse on these 18 V10 control kinds, and no pressed state on 20, including the Back button.",
+     "fix": "Add one shared hover and :active rule under html[data-input=\"pointer\"] for these classes."
+    },
+    {
+     "severity": "minor",
+     "input": "keyboard",
+     "screen": "Live TV channel, V10 and old",
+     "where": "web/iptv.js keys() in open() (about line 463)",
+     "steps": "Open a channel, give its video a playable test file, press f and m.",
+     "wrong": "Nothing happens. The film player answers both keys; the channel screen handles only the channel and page keys.",
+     "fix": "Handle f, m, Space and the volume keys by physical key code in keys(), outside text fields."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "Favourites right-click menu",
+     "where": "web/app.js attachMenu (line 1017) and favCard menu (about line 1937)",
+     "steps": "#/favs, right click a title.",
+     "wrong": "The browser menu is replaced by a menu with only 'Remove from favourites', so 'Open in a new tab' is lost although the card is a link.",
+     "fix": "Add 'Open in a new tab' to the menu when the element has an href."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "Movies in a window under 600 px (V10 and old)",
+     "where": "web/style.css line 257 (.rownav only for the desktop and tablet shells)",
+     "steps": "560 px wide desktop window, #/movies, move the mouse.",
+     "wrong": "The row arrows are missing, so a plain mouse cannot scroll the rows.",
+     "fix": "Show .rownav for any non-TV shell when data-input is 'pointer'."
+    },
+    {
+     "severity": "minor",
+     "input": "mouse",
+     "screen": "All sideways rows",
+     "where": "web/app.js row() lines 712-728",
+     "steps": "#/movies at the start of a row, he and en.",
+     "wrong": "The 'previous' arrow looks active although there is nothing before the first title.",
+     "fix": "Set disabled on the arrows from scrollLeft in a passive scroll listener."
+    },
+    {
+     "severity": "minor",
+     "input": "keyboard, Hebrew layout",
+     "screen": "All",
+     "where": "web/app.js main keydown handler, e.key === '/'",
+     "steps": "Send a key event with key '.' and code 'Slash', which is that physical key on a Hebrew layout.",
+     "wrong": "The search shortcut does nothing. The player already reads letters by physical key.",
+     "fix": "Also accept e.code === 'Slash' without Shift."
+    }
+   ],
+   "gate": "FAIL. The script is C:\\My Projects\\novaTV Addon\\src\\qa\\v10\\gate_desktop.mjs (new, uncommitted). It exits 1 on failure, prints a summary table and runs on a temp copy of web/ with its own node server.\n\nLast full runs:\n- V10 interface: 141 ok, 31 failed, 452 s.\n- Old interface: 88 ok, 22 failed, 330 s.\n\nSeveral failed lines share one cause; they come down to the 20 findings. After those runs I changed the script and re-ran only the affected groups:\n- The browser's touch capability is now fixed per test, because headless Chromium appeared to take it from this PC. After that, 'player buttons change under the mouse' passed in V10; its earlier failures were a test artefact. It was not re-run on the old interface.\n- Added a touch-laptop check on the player (passes) and the endless-skeleton check (fails in both interfaces).\n\nNo full run was made with the final script. Run it as: node src/qa/v10/gate_desktop.mjs [--ui v10,old] [--only group] [--shots dir]. Allow about 14 minutes for both interfaces. The 'a sideways row exists' line can also fail now and then because of the endless-skeleton bug. Other agents were editing web/ during the audit, so line numbers may shift.",
+   "notChecked": "Not checked:\n- Real hardware: a physical touch laptop, game pad, PC remote or 4K monitor. All were simulated in headless Chromium.\n- Browsers other than Chromium (Firefox, Safari, real Edge).\n- Escape in true full screen, which the browser itself handles.\n- Real video and real live streams. The player used a silent audio file, and channel streams were blocked.\n- Telegram screens behind login, and Real-Debrid playback.\n- The real AI language filter field in the player; a stand-in text field was used.\n- Russian, the theme packs, browser zoom (Ctrl and +), and Windows display scaling.\n- A television user agent with a mouse.\n- Drag and drop, and the volume slider by mouse.\n- Picture-in-picture and the next-episode card."
+  },
+  {
+   "area": "native",
+   "gate": "FAIL. Script: C:\\My Projects\\novaTV Addon\\src\\qa\\v10\\gate_native_nav.py (uncommitted, exit 1 on failure, summary table).\nRun without a device: python src/qa/v10/gate_native_nav.py. Last result: android 6 ok / 0 fail, ios 1 / 3, kodi 17 / 10.\nRun with a running emulator: add --serial emulator-5590 --apk <app-debug.apk> --media <video file>. TV emulator results: v10/he 12 ok / 6 fail, v10/en 12 / 6, old/en 12 / 6, native player ok. A Live-page keyboard check was added after those three runs and ran on v10/he only, where it fails.\nTwo causes should block V10 on a streamer: the keyboard that opens while moving down the Live page, and Back not reaching the page's dialogs.",
+   "works": [
+    "An emulator was available without downloads. The app was built offline from a copy of web/ and android/ (debug id; Gradle unit tests passed in that build) and driven on the existing Android TV AVD (Android 16, WebView 150) and Medium_Tablet AVD, both started read-only.",
+    "Android manifest: touchscreen, leanback and camera are not required; LAUNCHER and LEANBACK_LAUNCHER are both declared; the TV banner is 16:9; plugging in a keyboard or remote does not restart the page. The TV system lists the app as a leanback activity.",
+    "TV class: the app opens in the TV shell with the right direction (v10 Hebrew RTL, v10 English LTR, old interface English). A short D-pad walk (down, down, left, right, up) on Home, Live, Movies, Search, Settings, Telegram without login, and Users always had a focused element, fully on the screen, that moved.",
+    "Play/pause, play, pause, stop, fast-forward, rewind, next, previous and channel up/down keys reach the page. In the player, play/pause and fast-forward act correctly.",
+    "Player settings menu: the D-pad moves inside it, Back closes the menu, and a second Back closes the player.",
+    "Native Media3 player, opened through the app's bridge: an MKV plays, and D-pad and media keys still reach the page.",
+    "The native app menu opens with the Menu key, works by D-pad, and gives the focus back when closed. The Files screen and its buttons are reachable by D-pad.",
+    "Official-player overlay (tested with example.com, no service): D-pad Up reaches the close button, and Back closes the overlay.",
+    "Tablet in v10 Hebrew: touch tap, swipe scroll, mouse click, mouse wheel, and Tab / Escape / Space / F11 keys all reach the page. Back closes the channel sheet only. The system keyboard shrinks the page, so a field at the bottom stays visible.",
+    "K1 Kodi windows, all 12 XML files by code: buttons have all four directions, lists have up and down, targets exist, every control is reachable from the default one, left and right match the screen in RTL and LTR. Actions 9, 10 and 92 close a window (fake Kodi modules).",
+    "Existing unit tests pass: t_bnwin_windows, t_bnwin_core, t_bnwin_build, t_bnwin_routes, t_listfocus."
+   ],
+   "findings": [
+    {
+     "severity": "blocker",
+     "input": "remote (Android TV)",
+     "screen": "Live TV",
+     "where": "web/osk.js, focusin handler (about lines 224-232: openKbd() when TN.shell() is 'tv')",
+     "steps": "TV app, v10, Hebrew. Open #/live: the focus is on the Favourites chip. Press Down.",
+     "wrong": "The focus passes the 'filter by name' field, the full on-screen keyboard opens by itself and takes the focus. It covers the channel list, and five more Downs only walk through the keyboard. The viewer must find the X key to reach the channels, and Back leaves the page instead (see the Back finding).",
+     "fix": "On TV, open the keyboard only when OK is pressed on the field, not when the field gets focus. Let Up/Down pass over the field like any other control. Check every other page that has a field in the middle."
+    },
+    {
+     "severity": "blocker",
+     "input": "remote Back (Android app); same code path for Back on phones and tablets",
+     "screen": "Confirmations, PIN pad, on-screen keyboard; by code also the search suggestions and the search-mode menu",
+     "where": "android/app/src/main/java/io/github/bennymat93/telenova/MainActivity.java, goBack() (about line 713) calls web.goBack() and never gives the page a key. The page closes these layers on a key press only: web/app.js 3715-3720, web/users_ui.js 149, web/searchui.js 237. web/osk.js has no Back handling at all.",
+     "steps": "1) Settings: open a confirmation, press Back. 2) Users: Set PIN, press Back. 3) Search: focus the field so the keyboard opens, press Back. 4) Home right after start: open a confirmation, press Back.",
+     "wrong": "1) The confirmation closes but the page also goes back to Movies. 2) The page behind goes back and the PIN pad stays on top of every page, with the focus behind it. 3) The viewer is thrown out of Search. 4) The confirmation stays open; by code a second Back within 2.5 s exits the app. Seen in v10 Hebrew, v10 English and the old interface.",
+     "fix": "In goBack(), after the full-screen and official-player cases, first ask the page with evaluateJavascript (for example window.TNBack(), or a cancelable 'GoBack' keydown) and use web.goBack() only if nothing handled it. Add one page function that closes the top layer in order: PIN pad / text box, pop, keyboard, search menu, suggestions."
+    },
+    {
+     "severity": "major",
+     "input": "remote (Android TV)",
+     "screen": "Player controls",
+     "where": "web/player.css lines 26-27 and 68-70: the three-part .pl-row grid with the html.tv button sizes",
+     "steps": "TV app at 1080p, which is 960x540 CSS pixels. Play anything and press Up.",
+     "wrong": "The Settings button is drawn over 'back 10 seconds' (70 px of 72) and over the edge of Play (12 px). The two icons and their focus marks are mixed. Same in both interfaces and both languages.",
+     "fix": "Add a TV rule for widths up to about 1100 px: smaller side buttons (about 72 px) or the centre group on its own row. Test the TV shell at 960x540 and not only at 1920x1080."
+    },
+    {
+     "severity": "major",
+     "input": "remote (Android TV)",
+     "screen": "Return from the Files screen; also seen after the official-player overlay",
+     "where": "MainActivity.java: web.requestFocus() at about lines 174-177 (official player) and 232 (return to the app); web/app.js has no focus restore when the window gets focus again",
+     "steps": "Users page: go Down twice to 'New user'. Open Files from the app menu, then press Back.",
+     "wrong": "The focus lands on the hidden 'Skip to content' link at the top and the viewer's place is lost. The plain app menu does not have this problem.",
+     "fix": "Remember the last focused element in the page and focus it again on window focus or visibilitychange when the active element is BODY or .skip. Make .skip not focusable in the TV shell."
+    },
+    {
+     "severity": "major",
+     "input": "remote (Kodi)",
+     "screen": "K1 link list, while links are still arriving",
+     "where": "src/plugin.video.nova/resources/lib/bnwin_ladder.py, render(): 'keep' holds the row number, not the link",
+     "steps": "Open the link list and stand on row 2 while the search runs. A better link arrives above it.",
+     "wrong": "The row under the focus becomes another link, so OK can play something the viewer did not choose (fake Kodi run: focus on t/2 became t/1).",
+     "fix": "Remember the 'file' of the selected row and select the row with the same file after the list is filled. Read the selection again just before selectItem."
+    },
+    {
+     "severity": "major",
+     "input": "remote (Kodi)",
+     "screen": "K1 link list, quality chips",
+     "where": "bnwin_ladder.py, render(): set_rail(CHIPS, chips, select_first=False)",
+     "steps": "Hebrew: in the link list press Up to the chips. Either language: move to 1080p and press OK.",
+     "wrong": "In Hebrew the focus lands on the last chip (720p, at the far left) instead of 'All'. After a press the focus jumps to another chip: 720p in Hebrew, 'All' in English. Each new batch of links also resets the chip position. Seen with fake Kodi modules that stand on item 0 after a refill.",
+     "fix": "After set_rail(CHIPS, ...), select the chip equal to self.chip with core.feed_index(index, len(chips), self.rtl). While the chips have the focus, keep the chip the viewer stands on."
+    },
+    {
+     "severity": "major",
+     "input": "touch and mouse (Kodi)",
+     "screen": "K1 title page and link list; Telegram QR login",
+     "where": "src/plugin.video.nova/resources/skins/Default/_tpl/bn_title.xml and bn_ladder.xml; src/plugin.video.telescope/resources/lib/router.py, class QRWindow (about line 1138)",
+     "steps": "By code: open a title, the link list or the Telegram QR login with touch or mouse only and look for a way out.",
+     "wrong": "There is no Back or close control; only Back keys leave these windows. The QR window has no button at all and stays up to 180 seconds.",
+     "fix": "Add a focusable Back button (at least 64 px) at the inline start of the title and link-list windows and call leave() from it. Add a Close ControlButton with focus to QRWindow."
+    },
+    {
+     "severity": "major",
+     "input": "mouse / air mouse (Kodi)",
+     "screen": "'Open in a browser / scan the code' window",
+     "where": "src/plugin.video.nova/resources/lib/weblink.py, Win.onAction (about line 89): self.close() on every action",
+     "steps": "By code: open any item that shows the web link QR, then move the mouse or an air-mouse remote.",
+     "wrong": "Every action closes the window, and Kodi sends mouse movement as action 107, so the code can vanish before it is scanned. Volume keys that arrive as actions would close it too.",
+     "fix": "Close only on the Back ids, on select (7) and on mouse click (100), as webpair.py does with its id list."
+    },
+    {
+     "severity": "minor",
+     "input": "remote (Kodi)",
+     "screen": "K1 Home rails",
+     "where": "src/plugin.video.nova/resources/lib/bnwin_home.py, fill_rails(): set_rail(cid, items, select_first=True). bnwin_title.py fill_more() and fill_series() use the same default.",
+     "steps": "Open Home and move along a rail before its posters arrive.",
+     "wrong": "When the data arrives the selection jumps back to the first item (fake Kodi run: item 1 became 0).",
+     "fix": "Read the logical position before the refill and select the same one afterwards, limited to the new length. Use select_first only when the viewer has not moved."
+    },
+    {
+     "severity": "minor",
+     "input": "remote context / menu key and long press (Kodi)",
+     "screen": "K1 Home, 'More like this' and the link list",
+     "where": "bnwin_base.py, BNWindow.menu() is empty; only bnwin_title.py overrides it, and only for episodes",
+     "steps": "By code: press the context key on a poster, a resume row or a link row.",
+     "wrong": "Nothing happens.",
+     "fix": "Add a short menu: poster = links, favourite; resume row = remove, links; link row = play, full file name. Reuse the existing routes."
+    },
+    {
+     "severity": "minor",
+     "input": "remote (Kodi)",
+     "screen": "K1 title page, synopsis",
+     "where": "_tpl/bn_title.xml, the overview textbox (height 200, no autoscroll and no pagecontrol)",
+     "steps": "By code: open a title with a long synopsis.",
+     "wrong": "The rest of the text cannot be reached by remote, touch or mouse.",
+     "fix": "Add <autoscroll delay=\"6000\" time=\"2500\" repeat=\"8000\">true</autoscroll>, or open the full text in a text viewer on the Info key."
+    },
+    {
+     "severity": "minor",
+     "input": "touch (iPhone / iPad)",
+     "screen": "App menu button and official-player bar",
+     "where": "ios-app/Sources/WebViewController.swift menuSize = 32; ios-app/Sources/OfficialPlayer.swift button widths of 40 (about lines 93 and 101) and a 36 pt bar in landscape (line 164)",
+     "steps": "By code: measure the buttons against Apple's 44 pt minimum.",
+     "wrong": "The targets are 32 pt and 40 x 36 pt, below the app's own touchMin of 44.",
+     "fix": "Keep the drawn size and enlarge the touch area to 44 pt by overriding point(inside:with:). Make the buttons 44 wide and keep the bar at 44 in landscape."
+    },
+    {
+     "severity": "minor",
+     "input": "hardware keyboard (iPad)",
+     "screen": "Official player and app menu",
+     "where": "ios-app/Sources/OfficialPlayer.swift and WebViewController.swift: no UIKeyCommand. The Mac app handles Escape (mac-app/Sources/OfficialPlayer.swift line 145).",
+     "steps": "By code: open the official player on an iPad with a keyboard and press Escape.",
+     "wrong": "No key closes the player, and there are no Back or Reload shortcuts as on the Mac.",
+     "fix": "Add keyCommands: Escape and Cmd+W to close the player, Cmd+[ for Back and Cmd+R for Reload in the main controller."
+    }
+   ],
+   "notChecked": "Kodi itself was not started: the installed Kodi holds the owner's logins and no isolated profile exists. Kodi results come from the XML, the Python code and fake Kodi modules, so moving onto an empty resume list (Home, one history item) and real touch or mouse behaviour need a look in Kodi. t_live_keys.py could not run because it needs a live Kodi.\niOS and Mac were checked by code only; no build or device here.\nNo physical streamer, phone, car unit, Chromebook, game pad or rotary knob was tested. The phone AVD was not started (it asks for 8 GB RAM). Tablet checks were run by hand and are not in the script.\nOn Android: real links, live playback by remote, the full link list and a signed-in Telegram were not opened (no keys or logins). The page's player did not hand the test MKV (http://10.0.2.2) to the native engine and showed 'cannot decode'; the cause was not found and may be the test address. The same file played when the bridge was called directly. Back on the search suggestions and search-mode menu was read in code, not pressed. The old interface was driven in English only.\nWith software graphics on a fully loaded PC the app hit 'not responding' three times, the thread waiting on the emulator's graphics; it did not happen with the PC's graphics card. Check on a weak real streamer.\nBoth emulators ran read-only, so their changes (including an unrelated app, com.benny.aihub, disabled during one TV session to free the CPU) are discarded."
+  }
+ ],
+ "critic": {
+  "works": [
+   "Blockers that reproduce in web (headless Chromium, copy of the current working tree). On-screen keyboard: the second OK submits a one-letter search, and Back (key and history.back) leaves the page. #/services: the focus stays on the first collapsed line for 14 Downs. Settings > Playback: Down on the list changes tn to il. Live TV: Down from the Favourites chip opens the keyboard.",
+   "Blockers that reproduce in web, continued. Settings tabs are off screen on touch (y=2620 at 768x1024, y=1572 at 844x390). At 120 % display size the close button of a long sheet is at y=-157 (390x844; a synthetic long sheet, not the real link list). The 4K right-click menu is drawn at twice the mouse position (click 1896,697, menu at 3792,1394).",
+   "The endless skeleton reproduces through `gate_desktop.mjs --only late`: 0 cards, 6 skeletons. My own simpler attempt (a second page registered directly after catalog.js) did not trigger it. The random cold-start case was not repeated.",
+   "Android Back blocker, page half only (history.back, the call MainActivity.goBack() makes): a confirmation on Settings closes but the page also returns to Movies. The PIN pad stays open while the page behind it goes back. Same in V10 Hebrew, V10 English and the old interface. The exit-prompt step on Home was read in code only.",
+   "Covered for the first time, with stand-in links: the V10 source strip inside the player at 1280 and 960. Up opens it, every row is reachable, a redraw keeps the focus on the same row, OK chooses that row, and Back closes only the strip.",
+   "Next-episode countdown: the card takes the focus on 'Play now', and any arrow stops the countdown (as coded). Number key 5 jumps to the middle of the film.",
+   "Telegram 'Archive my sources' with a fake account at 1280 and 960: all 16 controls were reached with the arrows, with a visible focus mark and none off screen.",
+   "Russian: 12 screens at 960x540, 360x800 and 1366x768 have no sideways page overflow. The only clipped labels are three long buttons in #/services at 360 px.",
+   "Holding Down on About, Status, System data, Help, film page, series page and Topics at 960x540 left no text below the screen. A YouTube embed opens with the focus kept on the player, not in the frame (the frame was a mock). The context-menu key on a favourite opens its menu with the focus inside."
+  ],
+  "findings": [
+   {
+    "severity": "major",
+    "input": "remote: OK held a little too long",
+    "screen": "Posters, Play button and link list, V10 and old",
+    "where": "web/app.js main keydown handler (about line 3737): repeated Enter events (e.repeat) are not blocked; focusSheet() (:853) moves the focus under the held key",
+    "steps": "TV shell, #/movies, focus a poster, hold OK for about 2 s (repeat every 50 ms after 500 ms). Then #/title/movie/603, hold OK on Play for about 1.5 s.",
+    "wrong": "One long press passes through several screens. In V10 a poster press opened the title, then the link list, then started a link, and ended on the player's error card. On Play it made two clicks: Play and the first link row, still marked 'checking'. In the old interface it made 20 clicks, the recorded ones after the first all on 'sources that did not answer'. The viewer plays a link they never chose. Measured with Chromium key repeat, not on a streamer.",
+    "fix": "In a capture keydown listener, when e.repeat is true and the key is Enter or Space, call preventDefault() unless the focus is on an on-screen keyboard key that should repeat (backspace). Accept OK again only after keyup. This also leaves long-press OK free for a context menu."
+   },
+   {
+    "severity": "major",
+    "input": "remote: Left / Right, Hebrew",
+    "screen": "PIN pad (user lock, set PIN)",
+    "where": "web/users_ui.js pad() onKey (about lines 150-165) flips Left/Right when dir is rtl, but web/style.css:1088 .pinkeys is direction:ltr",
+    "steps": "Hebrew, #/users, open Set PIN, focus on 5, press Right. Repeat in English.",
+    "wrong": "In Hebrew Right goes from 5 to 4, the key on the left. In English it goes to 6. The whole digit grid moves in mirror image, so entering a PIN by remote is confusing and gives wrong digits.",
+    "fix": "Do not flip inside the digit grid (i < 12), which is always left to right. Keep the flip only for the Cancel / extra buttons row."
+   },
+   {
+    "severity": "major",
+    "input": "remote: Left / Right, Hebrew",
+    "screen": "Player cards: seen on the end card; the error and next-episode cards use the same code",
+    "where": "web/player.js chromeMove(), first line: moveIn(list, Right or Down ? 1 : -1) without looking at the direction of the card",
+    "steps": "Hebrew TV, play with a next episode, let it end, press one arrow to stop the countdown. The focus is on 'Next episode' (x=675), with 'Watch again' to its left (x=550) and 'Close' further left (x=463). Press Left, then Right.",
+    "wrong": "Left does nothing and Right moves to 'Watch again', which is on the left. In English the error card moves correctly.",
+    "fix": "For Left / Right use the computed direction of .pl-cbtns, as panelMove does with rtlRow. Keep Up / Down as previous / next."
+   },
+   {
+    "severity": "major",
+    "input": "remote: arrows",
+    "screen": "Every toast with a button (Undo after removing a favourite or a search entry, app update 'Reload')",
+    "where": "web/app.js toast() (:1049) and move() (.toasts is in GROUP_SEL, but nothing led the walker to it)",
+    "steps": "TV shell. Show an action toast that stays open (TN.toast with ms:0). On #/movies press Down 40 times. On #/menu and on a title page press Down 14 times, then Left, Down, Right, Right, Down.",
+    "wrong": "The toast button was never reached on any of the three pages. Undo normally lasts only 8 s, so it is effectively unavailable by remote. The app-update toast (ms:0) has no other button and stays on screen.",
+    "fix": "In the TV shell give action toasts an explicit way in, such as Down from the last control or a fixed key shown in the toast. For the update prompt use TN.confirm or a line in Settings > App instead."
+   },
+   {
+    "severity": "major",
+    "input": "remote: Back on Samsung / LG TV browsers",
+    "screen": "PIN pad",
+    "where": "web/users_ui.js pad() onKey: closes only on Escape, GoBack and BrowserBack; it lacks key codes 10009 and 461, which web/app.js isBackKey() knows",
+    "steps": "More > Users, open the PIN pad, send a key event with key 'XF86Back' and keyCode 10009.",
+    "wrong": "The pad stays open, the page behind it returns to More, and the focus moves to a button behind the pad. Hebrew and English. LG 461 follows from the same code and was not pressed. This is separate from the Android Back blocker: fixing MainActivity would not fix it.",
+    "fix": "Use one shared isBackKey() (names plus 10009 and 461) in the pad. Check searchui.js as well."
+   },
+   {
+    "severity": "minor",
+    "input": "remote: Down",
+    "screen": "Device check (#/devcheck), 960x540",
+    "where": "web/app.js move() step 3: #rail is a candidate for a vertical move out of the content; the devcheck results contain no focusable rows",
+    "steps": "Hebrew TV at 960x540, open #/devcheck, wait 12 s, press Down until nothing changes.",
+    "wrong": "After the last button the focus jumps sideways into the side menu ('More', then 'Users') while the page is at 1285 of 1943 px. The remaining 658 px of results can never be read. The next OK would open Users.",
+    "fix": "Skip #rail (and #tabs) for Up / Down from the content. When no target remains below and the page can still scroll, scroll it by about 60 % of the height in the TV shell."
+   },
+   {
+    "severity": "minor",
+    "input": "air mouse / Magic Remote on a TV",
+    "screen": "Poster rows, V10 and old",
+    "where": "web/style.css:257 (.rownav only for the desktop and tablet shells)",
+    "steps": "TV user agent, #/movies, move the mouse (data-input becomes 'pointer'), turn the wheel over the page.",
+    "wrong": "No row arrows appear and the wheel scrolls only the page, so a pointer remote cannot see beyond the first posters of a row without switching to the arrow keys.",
+    "fix": "Show .rownav whenever data-input is 'pointer', in every shell. The same change fixes the desktop finding for narrow windows."
+   },
+   {
+    "severity": "minor",
+    "input": "touch",
+    "screen": "Player, V10: both tap blockers of the touch audit",
+    "where": "web/player.js:721-723 (touchAt, an uncommitted change in the working tree, active only when v10 is on)",
+    "steps": "390x844 touch, wait for the controls to hide, tap the picture, then tap where the pause button was. Also gate_touch.mjs --only player --quick.",
+    "wrong": "does not reproduce: in V10 a tap on the picture now shows the controls and they stay, and a tap on a hidden button only shows the controls. All 50 V10 player checks passed at 5 sizes. Both blockers still reproduce in the old interface at 360x800.",
+    "fix": "Keep and commit the change. If the old interface still ships, remove the `if (v10)` condition."
+   }
+  ],
+  "gate": "FAIL. Counting the 10 audit blockers, 8 still reproduce at page level. The 2 touch-player blockers no longer reproduce in V10, thanks to an uncommitted change in web/player.js, but remain in the old interface.\n\nBoth Android blockers were re-run only in the browser (arrow keys and history.back), not on the emulator.\n\nI add 5 new major and 2 new minor findings. Fix held OK first: one long press can start a link the viewer never chose. Next are the mirrored Left / Right in Hebrew on the PIN pad and the player cards.\n\nNo existing repository file was edited and no script was added to the repository.",
+  "notChecked": "- Android emulator: not started. The PC was at 100 % CPU with about 3 GB of RAM free, so the native blockers were not repeated on a device. How a real streamer repeats a held OK key is also unconfirmed.\n- Any real TV, phone, iPhone, game pad or air mouse.\n- Kodi, iOS and Mac: nothing was re-run.\n- The random cold-start skeleton: only the deterministic gate case was run.\n- The AI-provider list, the p2p number box and the #/gdrive closed section: only the Playback list and #/services were repeated.\n- Radio playback and its bar by remote: the mock returned no stations.\n- The YouTube player beyond its loading state: the frame was a mock.\n- A confirmation opened over the player: forced by script it loses the focus to the player, but I found no place in player.js that opens one, so it is not counted.\n- Telegram lists and chats other than the archive page, Real-Debrid and Drive after login.\n- Firefox and WebKit, theme packs, real browser zoom and Windows display scaling.\n- Other agents were editing web/ during the runs, so line numbers may move."
+ }
+}
