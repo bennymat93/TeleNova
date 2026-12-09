@@ -21,6 +21,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import T, ui_lang, load, save, log, ADDON_PATH, gold_item
+from .kodi19 import vtag
 
 # ------------------------------------------------------------------ registry
 # id, add-on, (he, en, ru), category, search template ({q} = url-quoted query) or None = browse only
@@ -418,7 +419,7 @@ def _add_foreign(handle, p, it, note=None):
     if it.get('thumbnail') and 'thumb' not in a:
         a['thumb'] = it['thumbnail']
     li.setArt(a)
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     tag.setTitle(it['label'])
     tag.setPlot(it.get('plot') or '')
     is_dir = it.get('filetype') == 'directory'
@@ -843,7 +844,7 @@ def play_item(it, meta=None):
             a['thumb'] = it['thumbnail']
         if a:
             li.setArt(a)
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         ep = meta.get('mediatype') not in (None, '', 'movie')
         tag.setTitle(meta.get('title') or it.get('label') or '')
         tag.setPlot(it.get('plot') or '')
@@ -985,7 +986,7 @@ def open_provider(handle, pid, q=''):
         if it.get('thumbnail') and 'thumb' not in a:
             a['thumb'] = it['thumbnail']
         li.setArt(a)
-        li.getVideoInfoTag().setPlot(it.get('plot') or '')
+        vtag(li).setPlot(it.get('plot') or '')
         is_dir = it.get('filetype') == 'directory'
         if not is_dir:
             li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
@@ -999,7 +1000,7 @@ def list_rows(handle, rows):
     for it in rows:
         li = xbmcgui.ListItem(it['label'])
         li.setArt(it.get('art') or {})
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         tag.setTitle(it['label'])
         tag.setPlot(it.get('plot') or '')
         li.setProperty('IsPlayable', 'false' if it.get('blocked') else 'true')
@@ -1025,7 +1026,7 @@ def ia_search(handle, q):
     for it in rows:
         li = xbmcgui.ListItem(it['label'])
         li.setArt(it['art'])
-        li.getVideoInfoTag().setPlot(it['plot'])
+        vtag(li).setPlot(it['plot'])
         xbmcplugin.addDirectoryItem(handle, it['file'], li, True)
     if not rows:
         _empty_row(handle)
@@ -1042,7 +1043,7 @@ def ia_item(handle, identifier):
     for f in files:
         li = xbmcgui.ListItem(f['title'])
         li.setArt({'thumb': thumb, 'poster': thumb, 'fanart': thumb})
-        tag = li.getVideoInfoTag()
+        tag = vtag(li)
         meta = f.get('meta') or {}
         tag.setTitle(f['title'])
         tag.setMediaType('movie')
@@ -1064,7 +1065,7 @@ def ia_play(handle, u, t, identifier=''):
     li = xbmcgui.ListItem(t, path=u)
     thumb = 'https://archive.org/services/img/%s' % identifier if identifier else ''
     li.setArt({'thumb': thumb, 'poster': thumb})
-    tag = li.getVideoInfoTag()
+    tag = vtag(li)
     tag.setTitle(t)
     tag.setMediaType('movie')
     from .common import no_lookup

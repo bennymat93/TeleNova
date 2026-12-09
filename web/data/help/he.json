@@ -365,7 +365,7 @@
         "לסדרה – כתבו גם עונה ופרק (S02E05)."
       ],
       "limits": [
-        "Dailymotion מוסתר עד שמוזן Player ID במסך החשבונות."
+        "סרטוני Dailymotion לא מתנגנים כאן בלי Player ID, שזמין רק ללקוחות העסקיים של Dailymotion. בחשבון רגיל אין אפשרות ליצור אותו."
       ],
       "trouble": [
         [
@@ -1468,7 +1468,7 @@
         ],
         [
           "Dailymotion",
-          "Player ID מהסטודיו שלכם."
+          "לא חובה: רק למי שכבר יש Player ID מהמוצר העסקי Dailymotion Edge."
         ]
       ],
       "tips": [

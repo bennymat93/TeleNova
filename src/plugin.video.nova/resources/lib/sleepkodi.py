@@ -15,6 +15,7 @@ import xbmcgui
 from resources.lib import sleepsync
 from resources.lib import sleepwatch as SW
 from resources.lib.common import ADDON, load, log, monitor, ui_lang, update
+from resources.lib.kodi19 import uid, vtag
 
 FILE = 'sleep.json'
 WIN = xbmcgui.Window(10000)
@@ -86,7 +87,7 @@ def content_of(player):
     from urllib.parse import urlencode
     try:
         tag = player.getVideoInfoTag()
-        tmdb_id = tag.getUniqueID('tmdb') or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
+        tmdb_id = uid(tag) or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
         show, se, ep = tag.getTVShowTitle(), tag.getSeason(), tag.getEpisode()
         dur = player.getTotalTime()
     except (RuntimeError, AttributeError):
@@ -523,7 +524,7 @@ def folder_rows(handle, url):
                                              SW.fmt_pos((r.get('action') or {}).get('pos')), SW.fmt_pos(res))
         li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s' % (r.get('night', ''), lab))
         li.setArt({'thumb': ct.get('thumb') or ''})
-        li.getVideoInfoTag().setPlot('%s\n%s: %s%%' % (lab, 'conf', int(100 * (r.get('conf') or 0))))
+        vtag(li).setPlot('%s\n%s: %s%%' % (lab, 'conf', int(100 * (r.get('conf') or 0))))
         rid = r['id']
         li.addContextMenuItems([(L(k), 'RunPlugin(%s)' % url(a='sleep_do', id=rid, do=k))
                                 for k in ('from_stop', 'from_start', 'fb_asleep', 'fb_awake', 'unmark', 'delete')])

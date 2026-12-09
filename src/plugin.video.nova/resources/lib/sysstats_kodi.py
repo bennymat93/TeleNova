@@ -66,10 +66,10 @@ def fmt(n):
 def channels_from_m3u(text):
     """[(group, name)] of the merged playlist TeleNova serves to the PVR"""
     out = []
-    for line in (text or '').splitlines():
+    for line in (text or '').split('\n'):
         if line.startswith('#EXTINF'):
-            g = re.search(r'group-title="([^"]*)"', line)
-            out.append(((g.group(1) if g else '') or '', line.rsplit(',', 1)[-1].strip()))
+            g = re.search(r'group-title="([^";]*)[^"]*"(?:,(.*))?', line)       # the name may hold commas
+            out.append((g.group(1) if g else '', ((g and g.group(2)) or line.rsplit(',', 1)[-1]).strip()))
     return out
 
 

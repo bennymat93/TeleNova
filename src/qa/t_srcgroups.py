@@ -209,7 +209,7 @@ for lang in ('en_gb', 'he_il', 'ru_ru'):
         check(bool(text) and text.count('%') == (2 if sid == '30990' else 1) and len(re.findall('msgctxt "#%s"' % sid, po)) == 1,
               'telescope string %s in %s' % (sid, lang))
 play = router.split('\ndef play(p):')[1].split('\nclass _StartWatch')[0]
-check('srcgroups.view(sources, recommend.kind, opened)' in play and 'preselect=pre' in play and 'srcgroups.focus_at(' in play,
+check('srcgroups.view(sources, by, opened, top)' in play and 'else (recommend.kind, srcgroups.TOP)' in play and 'preselect=pre' in play and 'srcgroups.focus_at(' in play,
       'telescope picker: grouped view, the selection kept when a group opens / closes')
 check("_x=srcgroups.dump(opened)" in play and play.count('srcgroups.ordered(') == 2,
       'telescope picker: "show hidden" keeps the open groups; the next-link chain walks the grouped order')

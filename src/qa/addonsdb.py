@@ -26,6 +26,9 @@ if fix:
     for a in missing_rows:
         c.execute("insert into installed (addonID, enabled, installDate) values (?, 1, datetime('now'))", (a,))
         print('  added row', a)
+    c.execute("delete from update_rules where addonID='resource.language.he_il'")    # V10: Hebrew texts update again
+    # an empty origin = Kodi never looks for updates of the repository add-on itself
+    c.execute("update installed set origin='repository.telenova' where addonID='repository.telenova'")
     c.commit()
     c.execute('vacuum')
     print('fixed; integrity:', c.execute('pragma integrity_check').fetchone()[0])

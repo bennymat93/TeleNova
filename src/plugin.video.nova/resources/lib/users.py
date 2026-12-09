@@ -460,9 +460,10 @@ def menu(handle, url):
         doc = acl.ensure(root, store_users(root))
     admin = acl.admin_of(doc) if acl else None
     from .common import gold_item
+    from .kodi19 import vtag
     if acl and cur == admin and not acl.owner_locked(doc):
         li = gold_item(s('set_owner'))
-        li.getVideoInfoTag().setPlot(s('banner'))
+        vtag(li).setPlot(s('banner'))
         li.setArt({'icon': 'DefaultUser.png'})
         xbmcplugin.addDirectoryItem(handle, url(a='user_do', id='owner'), li, False)
     for u in store_live(root):
@@ -473,11 +474,11 @@ def menu(handle, url):
         if acl and acl.pin_of(doc, u['id']):
             tags += u'  [COLOR grey]\U0001F512 %s[/COLOR]' % s('locked')
         li = xbmcgui.ListItem(u'%s%s%s' % (display(u), tags, u'   [COLOR limegreen]\u25cf %s[/COLOR]' % s('active') if on else ''))
-        li.getVideoInfoTag().setPlot(s('about'))
+        vtag(li).setPlot(s('about'))
         li.setArt({'icon': 'DefaultUser.png'})
         xbmcplugin.addDirectoryItem(handle, url(a='user_do', id=u['id']), li, False)
     li = gold_item('+ %s' % s('new'))
-    li.getVideoInfoTag().setPlot(s('about'))
+    vtag(li).setPlot(s('about'))
     li.setArt({'icon': 'DefaultAddSource.png'})
     xbmcplugin.addDirectoryItem(handle, url(a='user_do', id='new'), li, False)
     if acl and acl.owner_locked(doc):

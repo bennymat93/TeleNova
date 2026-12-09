@@ -319,11 +319,46 @@ let inputMode = 'pointer', sawPointer = false;
 function setInput(m) { if (inputMode !== m) { inputMode = m; HTML.setAttribute('data-input', m); } }
 // remote "Back": Tizen 10009, webOS 461, Android TV browsers send BrowserBack / GoBack
 const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
-document.addEventListener('keydown', (e) => { if (DIR[e.key] || e.key === 'Tab' || isBackKey(e)) setInput('key'); }, true);
-document.addEventListener('pointerdown', (e) => { sawPointer = true; setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
+let appBack = false;                                   // TNBack() runs (the app's Back on a phone is not "keyboard navigation")
+document.addEventListener('keydown', (e) => { if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key'); }, true);
+let touchT = 0, moved = 0, movedAt = 0;
+document.addEventListener('pointerdown', (e) => { sawPointer = true; if (e.pointerType === 'touch') touchT = Date.now(); setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
+document.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') touchT = Date.now(); }, true);
+// V10 INPUT: slow mouse movement adds up over 300 ms, and the mouse ends the touch mode too (a touch laptop); the moves
+// a browser makes up after a tap do not count
 document.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse' && inputMode === 'key' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 3) { sawPointer = true; setInput('pointer'); }
+  if (e.pointerType !== 'mouse' || inputMode === 'pointer' || Date.now() - touchT < 800) return;
+  const now = Date.now();
+  if (now - movedAt > 300) moved = 0;
+  movedAt = now;
+  moved += Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0);
+  if (moved > 3) { moved = 0; sawPointer = true; setInput('pointer'); }
 }, true);
+document.addEventListener('wheel', () => { if (inputMode === 'key') { sawPointer = true; setInput('pointer'); } }, {capture: true, passive: true});
+// V10 INPUT: one press of OK = one click. A held key repeats: it went through the title, the link list and into a film
+// nobody chose. (On the window, before player.js.) Deleting on our keyboard and typing a space may repeat.
+{
+  let okAt = 0;
+  const isOk = (e) => e.key === 'Enter' || e.key === ' ' || e.keyCode === 13;
+  const typingIn = (el) => !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color)$/.test(el.type)));
+  window.addEventListener('keydown', (e) => {
+    if (!e.isTrusted || !isOk(e)) return;
+    const now = Date.now(), held = e.repeat || (okAt && now - okAt < 700), a = document.activeElement;
+    okAt = now;
+    if (!held || (typingIn(a) && (e.key === ' ' || a.tagName !== 'INPUT')) || (a && a.classList && a.classList.contains('osk_del'))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('keyup', (e) => { if (isOk(e)) okAt = 0; }, true);
+  window.addEventListener('blur', () => { okAt = 0; });
+}
+
+// V10 INPUT: the whole line of a switch answers a press, not only the 24 px switch
+document.addEventListener('click', (e) => {
+  const r = e.target.closest && !e.defaultPrevented ? e.target.closest('.setrow,.hr-row,.lb_row') : null;
+  if (!r || e.target.closest('a,button,input,select,textarea,label,summary')) return;
+  const sw = r.querySelectorAll('input.switch');
+  if (sw.length === 1 && !sw[0].disabled && !(window.getSelection && String(window.getSelection()))) sw[0].click();
+});
 
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; emit('install', null); });
@@ -594,7 +629,8 @@ function card(img, title, sub, onClick, kind, badge, opts) {
   }
   if (opts.sharp) b.querySelector('.img')._sharp = true;
   paint(b.querySelector('.img'), img);
-  if (onClick) b.onclick = onClick;
+  // a link with its own action: a plain press runs the action, Ctrl / middle click is the browser's (a new tab)
+  if (onClick) b.onclick = !opts.href ? onClick : (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); onClick(e); };
   if (opts.menu) attachMenu(b, opts.menu);
   if (opts.hero) b._hero = opts.hero;
   return b;
@@ -725,6 +761,11 @@ function row(title, opts) {
   const nav = h.querySelectorAll('.rownav button');
   nav[0].onclick = () => step(false);
   nav[1].onclick = () => step(true);
+  // an arrow with nothing behind it is off
+  const ends = () => { const x = Math.abs(sc.scrollLeft), max = sc.scrollWidth - sc.clientWidth; nav[0].disabled = x < 4; nav[1].disabled = max > 0 && x > max - 4; };
+  nav[0].disabled = true;
+  let endT = 0;
+  sc.addEventListener('scroll', () => { if (!endT) endT = setTimeout(() => { endT = 0; ends(); }, 120); }, {passive: true});
   (opts.into || view).append(h, sc);
   if (typeof opts.load === 'function') {
     const n = 8, shape = opts.shape && opts.shape !== 'poster' ? ' ' + opts.shape : '';
@@ -840,7 +881,15 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([typ
 const modalEl = $('#modal'), sheetBox = modalEl.querySelector('.sheet'), sheetEl = $('#sheet'), closeBtn = modalEl.querySelector('.close');
 let sheetOpen = false, sheetOpener = null, sheetSeq = 0, sheetPopPending = false, pendingNav = '', focusTimer = null;
 let hIdx = 0;                                          // the index of the current history entry (router, below)
-const shown = (el) => !!(el && el.isConnected && (el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.closest('[hidden]'));
+// V10 INPUT: what a closed <details> holds has a size in new browsers but takes no focus (only its summary does)
+function inClosed(el) {
+  for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
+    const s = Array.from(d.children).find((c) => c.tagName === 'SUMMARY');
+    if (!s || !s.contains(el)) return true;
+  }
+  return false;
+}
+const shown = (el) => !!(el && el.isConnected && (el.offsetWidth || el.offsetHeight || el.getClientRects().length) && !el.closest('[hidden]') && !inClosed(el) && (!el.checkVisibility || el.checkVisibility({visibilityProperty: true})));
 function focusEl(el, quiet) {
   if (!el || !el.focus) return false;
   try { el.focus({preventScroll: true}); } catch (e) { try { el.focus(); } catch (e2) { return false; } }
@@ -858,7 +907,7 @@ function focusSheet() {
     if (!sheetOpen) return;
     const a = document.activeElement;
     if (a && a !== closeBtn && sheetEl.contains(a)) return;
-    const target = sheetEl.querySelector('[data-autofocus]') || Array.from(sheetEl.querySelectorAll(FOCUSABLE)).find(shown);
+    const target = sheetEl.querySelector('[data-autofocus]') || Array.from(sheetEl.querySelectorAll(FOCUSABLE)).find((x) => !x.closest('[data-nofirst]') && shown(x));
     if (target) focusEl(target, true);
   }, 60);
 }
@@ -921,8 +970,8 @@ window.addEventListener('blur', () => {
 // swipe the bottom sheet down (phone) to close it
 {
   let y0 = null;
-  sheetBox.addEventListener('touchstart', (e) => { y0 = shellName === 'phone' && sheetEl.scrollTop <= 0 && !sheetBox.classList.contains('sz-player') && e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
-  sheetBox.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 110) closeModal(); y0 = null; }, {passive: true});
+  sheetBox.addEventListener('touchstart', (e) => { y0 = sheetEl.scrollTop <= 0 && !sheetBox.classList.contains('sz-player') && e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
+  sheetBox.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > Math.min(110, window.innerHeight * 0.2)) closeModal(); y0 = null; }, {passive: true});
 }
 // playerHost(opts): the whole-window stage for a player module. Returns the <div class="pl-host"> inside the sheet
 // (already open, size 'player'); the module puts its <video> and its overlay layers (.pl-top, .pl-center, .pl-bottom,
@@ -1005,18 +1054,56 @@ function menu(anchor, items, pos) {
   const at = !!anchor && (shellName === 'desktop' || shellName === 'tablet');
   openPop(box, at);
   if (at) {
-    const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    // V10 INPUT: under a page zoom (a 4K window, the display size setting) a style px is not a pointer px: the ratio is measured
+    box.style.left = '0px'; box.style.top = '0px';
+    const b0 = box.getBoundingClientRect(), full = popEl.getBoundingClientRect();
+    box.style.left = '100px';
+    const k = (box.getBoundingClientRect().left - b0.left) / 100 || 1;
+    const r = anchor.getBoundingClientRect(), w = b0.width, h = b0.height, vw = full.width || window.innerWidth, vh = full.height || window.innerHeight;
     const given = pos && (pos.x || pos.y);
     let x = given ? pos.x : (cfg.lang === 'he' ? r.right - w : r.left), y = given ? pos.y : r.bottom + 6;
     if (!given && y + h > vh - 8) y = r.top - h - 6;
-    box.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px';
-    box.style.top = Math.max(8, Math.min(y, vh - h - 8)) + 'px';
+    box.style.left = Math.max(8, Math.min(x, vw - w - 8)) / k + 'px';
+    box.style.top = Math.max(8, Math.min(y, vh - h - 8)) / k + 'px';
   }
   focusEl(box.firstChild, true);
 }
+// V10 INPUT: the options of a <select> as our own list (a remote: OK opens it, the arrows only move)
+function pickOption(sel) {
+  const box = document.createElement('div');
+  box.className = 'popmenu';
+  box.setAttribute('role', 'listbox');
+  box.setAttribute('aria-label', sel.getAttribute('aria-label') || sel.title || (sel.labels && sel.labels[0] && sel.labels[0].textContent) || '');
+  let on = null;
+  Array.from(sel.options).forEach((o, i) => {
+    if (o.disabled || o.hidden) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(i === sel.selectedIndex));
+    b.innerHTML = (i === sel.selectedIndex ? icon('check') : '') + '<span dir="auto">' + esc(o.textContent) + '</span>';
+    b.onclick = () => {
+      closePop();
+      if (sel.selectedIndex === i) return;
+      sel.selectedIndex = i;
+      sel.dispatchEvent(new Event('input', {bubbles: true}));
+      sel.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    if (i === sel.selectedIndex) on = b;
+    box.append(b);
+  });
+  if (!box.firstChild) return;
+  openPop(box, false);
+  focusEl(on || box.firstChild);
+}
 function attachMenu(el, items) {
   el._menu = items;
-  el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(el, items, {x: e.clientX, y: e.clientY}); });
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const list = [].concat(typeof items === 'function' ? items() : items || []);
+    if (inputMode === 'pointer' && el.href) list.unshift({label: N('core_new_tab'), icon: 'next', onClick: () => window.open(el.href, '_blank', 'noopener')});
+    menu(el, list, {x: e.clientX, y: e.clientY});
+  });
   let timer = null, fired = false;
   const cancel = () => clearTimeout(timer);
   el.addEventListener('touchstart', () => { fired = false; cancel(); timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); } }, 600); }, {passive: true});
@@ -1046,6 +1133,16 @@ function confirmBox(o) {
 }
 // toast(text, {kind: 'ok' | 'error', action: {label, onClick}, ms}) -> close(). One line, at most three at a time,
 // 4 s (8 s with an action). Things that need a decision are not toasts (TN.state / TN.confirm).
+let toastKey = null;
+function toastMove(dir) {                              // true = the key was used for the toast's button
+  const k = toastKey;
+  if (!k) return false;
+  if (!k.b.isConnected) { toastKey = null; return false; }
+  if (document.activeElement === k.b) { toastKey = null; const f = k.from; k.close(); if (f && shown(f)) focusEl(f); else guardSoon(); return true; }
+  if (dir !== 'up' || k.from || sheetOpen || popOpen) return false;
+  k.from = document.activeElement;
+  return focusEl(k.b, true);
+}
 function toast(text, o) {
   o = o || {};
   const box = $('#toasts');
@@ -1057,13 +1154,20 @@ function toast(text, o) {
   let timer = null;
   const close = () => { clearTimeout(timer); el.remove(); };
   if (o.action && o.action.label) {
-    const b = button('', o.action.label, () => { close(); try { if (o.action.onClick) o.action.onClick(); } catch (e) {} });
+    const b = button('', o.action.label, () => {
+      const k = toastKey && toastKey.b === b ? toastKey.from : null;
+      close();
+      if (isTvShell()) { if (k && shown(k)) focusEl(k); else guardSoon(); }
+      try { if (o.action.onClick) o.action.onClick(); } catch (e) {} });
     b.type = 'button';
     el.append(b);
+    // V10 INPUT: a remote could never reach it: the first Up after the line appears goes to its button (marked with an
+    // arrow), the next arrow or Back returns to the place before
+    if (isTvShell()) { el.classList.add('tvact'); toastKey = {b, close, from: null}; }
   }
   while (box.children.length >= 3) box.firstChild.remove();
   box.append(el);
-  const ms = o.ms === 0 ? 0 : Number(o.ms) || (o.action ? 8000 : 4000);
+  const ms = o.ms === 0 ? 0 : Number(o.ms) || (o.action ? (isTvShell() ? 15000 : 8000) : 4000);
   if (ms) timer = setTimeout(close, ms);
   return close;
 }
@@ -1293,6 +1397,11 @@ function liveAi(o) {
 // of a channel: the next one is tried when one fails; when all failed the viewer gets a message with "try again" and
 // "copy the address" (for VLC / Kodi) instead of a black box.
 function openChannel(c) {
+  // IPTV shapes hls.js cannot read (raw MPEG-TS, DASH, an Xtream address, http): the Live TV player has their engines
+  if (!c.key && !c.kodi_only && (/^http:/i.test(c.url || '') || /\.(ts|mpd)([?#]|$)|\/[^/?]+\/[^/?]+\/\d+$/i.test(c.url || ''))) {
+    provider('iptv').then((I) => { if (I && I.openUrl) I.openUrl(c.name, c.url, c.logo); });
+    return undefined;
+  }
   const name = chName(c), favId = c.key ? 'il:' + c.key : c.url;
   const fav = {kind: 'web_channel', id: favId, label: name, extra: httpsOnly(c.logo), img: c.logo || ''};
   if (c.kodi_only || !httpsOnly(c.url)) return kodiOnly(name, X(c.why === 'youtube' ? 'kodi_yt' : 'kodi_idan'), store.isFav('web_channel', favId) ? fav : null);
@@ -1548,6 +1657,7 @@ function applyZoom() {
   // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
   if (V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
   HTML.style.zoom = Math.abs(z - 1) < 0.001 ? '' : String(Math.round(z * 1000) / 1000);
+  HTML.style.setProperty('--uiz', String(Math.round(z * 1000) / 1000));      // the zoom scales vh too: v10.css divides by it
 }
 function zoomControl() {
   const box = document.createElement('div');
@@ -1993,8 +2103,9 @@ function drawHistory(root) {
   all.forEach((h) => {
     const tg = SC.histTarget(h), pic = SC.picOf(h) || (tg.type === 'ia' ? iaImg(tg.id) : tg.type === 'title' ? store.art(tg.media === 'movie' ? 'movie' : 'series', tg.id) : '');
     const c = prog[h.key];
-    const b = document.createElement('button');
-    b.type = 'button';
+    const link = tg.type === 'title' && tg.media && tg.id;                // a title is a link (a new tab works)
+    const b = document.createElement(link ? 'a' : 'button');
+    if (link) b.href = '#/title/' + (tg.media === 'movie' ? 'movie' : 'tv') + '/' + encodeURIComponent(String(tg.id)); else b.type = 'button';
     b.className = 'hrow' + (tg.type === 'kodi' ? ' dim' : '');
     b.setAttribute('data-key', 'h:' + h.key);
     b.innerHTML = `<span class="himg">${c ? `<span class="prog"><i style="width:${Math.round(c.frac * 100)}%"></i></span>` : ''}</span><span class="htxt"><b dir="auto">${esc(h.label || h.key)}</b>` +
@@ -2002,7 +2113,7 @@ function drawHistory(root) {
     paint(b.firstChild, pic);
     { const sm = sleepBadge(slMarks, h.key), hb = sm && b.querySelector('.htxt b'); if (hb) hb.prepend(sm); }       // V9.0.x: fell asleep on this one
     if (!pic && tg.type === 'title') lazyPoster(b.firstChild, tg.media, tg.id);
-    b.onclick = () => openHistory(h, tg);
+    b.onclick = (e) => { if (link) { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); } openHistory(h, tg); };
     box.append(b);
   });
   root.append(box);
@@ -2922,6 +3033,7 @@ const MODULES = {
   sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source']},     // WP-5
   srt: {pages: [], kinds: []}, subs: {pages: [], kinds: ['subs']},             // WP-6
   compat: {pages: [], kinds: ['service']},                                      // 5.1: MKV / HEVC / AC3 / DTS through vendor/avplayer
+  m3ulib: {pages: [], kinds: []},                                               // playlist / guide reader (window.TNM3u), before its users: NEEDS
   iptv: {pages: ['live'], kinds: ['search']}, epg: {pages: [], kinds: ['service']}, radio: {pages: ['radio'], kinds: ['search']},   // WP-7
   yt: {pages: ['youtube'], kinds: ['search', 'source']}, topics: {pages: ['topics'], kinds: []}, hub: {pages: ['hub', 'search'], kinds: ['search']},   // WP-8
   services: {pages: ['services', 'device'], kinds: []}, library: {pages: ['library'], kinds: []}, backup: {pages: ['backup'], kinds: []},            // WP-9
@@ -2942,6 +3054,7 @@ const MODULES = {
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
+  archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
 };
 const MODULE_OF = {};
@@ -2952,6 +3065,7 @@ const PAGES = {}, PROVIDERS = new Map(), HOOKS = {title: [], history: []}, LISTE
 const modState = {};                                   // name -> promise of its load (dropped when the load failed: it may be tried again)
 let routeSeq = 0, rerouteTimer = null;
 function rerouteSoon(key) {                            // a page arrived late: draw it, if it is the one on the screen
+  if ((location.hash.split('/')[1] || '') !== key) return;      // V10 INPUT: another page's module must not cancel the draw of this one
   clearTimeout(rerouteTimer);
   rerouteTimer = setTimeout(() => { if ((location.hash.split('/')[1] || '') === key) route(true); }, 0);
 }
@@ -2968,10 +3082,11 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
+const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
-    const p = loadScript(name + '.js');
+    const p = NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }
@@ -3452,9 +3567,15 @@ function tryUntil(fn, ms) {
   document.addEventListener('wheel', cancel, {capture: true, passive: true});
   document.addEventListener('touchmove', cancel, {capture: true, passive: true});
 }
-function firstTarget() {
+let navFocus = null, guardEl = null, lastSpot = null;  // what had the focus when the page changed; a stand-in of ours; the last place
+function firstTarget(strict) {
   const auto = view.querySelector('[data-autofocus]');
   if (auto && shown(auto)) return auto;
+  if (isTvShell()) {                                   // content before a search line above it
+    const f = view.querySelector('form.ais-form,form.cat-form'), c = f && Array.from(view.querySelectorAll('.card:not(.skel),a.tile')).find(shown);
+    if (c && (f.compareDocumentPosition(c) & 4)) return c;
+    if (f && !c && strict && view.querySelector('.card.skel')) return null;
+  }
   for (const el of view.querySelectorAll(FOCUSABLE)) {
     if (el.tabIndex < 0 || el.closest('.pagehead') || el.closest('.skel') || el.classList.contains('more') || el.closest('.vtabs')) continue;
     // V10 U3 (defects D2 / D9): the first focus of a page is never a text field - on a TV it opened the keyboard by itself
@@ -3480,10 +3601,12 @@ function afterRender() {
     }, 5000);
   } else if (inputMode === 'key' || isTvShell()) {
     tryUntil((last) => {
-      if (!last && view.querySelector('.skelgrid')) return false;
       const a = document.activeElement;
-      if (a && a !== document.body && view.contains(a)) return true;       // the page already put the focus somewhere
-      const el = firstTarget();
+      // the viewer is somewhere else by now (the side menu, a dialog): the page that arrives does not pull the focus away
+      if (a && a !== document.body && a !== navFocus && a !== guardEl && a !== view && !a.classList.contains('skip') && !view.contains(a) && shown(a)) return true;
+      if (!last && view.querySelector('.skelgrid')) return false;
+      if (a && a !== document.body && a !== guardEl && a !== view && view.contains(a)) return true;       // the page already put the focus somewhere
+      const el = firstTarget(!last);
       if (!el) {
         if (!last) return false;
         // AUDIT S1#2: an empty page never leaves the focus on <body> - the page heading takes it
@@ -3494,7 +3617,7 @@ function afterRender() {
       }
       focusEl(el);
       return true;
-    }, 4000);
+    }, isTvShell() ? 15000 : 4000);
   } else if (info.nav) { try { view.focus({preventScroll: true}); } catch (e) {} }
 }
 // 7.1: a phone camera opened '#xfer=<sid>.<k>' (the receiver's QR): transfer.js takes the fragment out and opens the sender
@@ -3507,7 +3630,7 @@ function takeXfer() {
 }
 function route(keep) {
   if (takePair() || takeSetup() || takeXfer()) return route();
-  if (keep !== true) { closeModal(); closePop(); closeSearchLayer(); }
+  if (keep !== true) { closeModal(); closePop(); closeSearchLayer(); navFocus = document.activeElement; guardEl = null; }
   const here = hereNow(), p = here.key, a = here.arg;
   markNav(p, a);
   if (p !== 'search') qEl.value = '';
@@ -3553,6 +3676,7 @@ function route(keep) {
 }
 function onHash() {
   const st = history.state;
+  if (undoing || (location.hash === lastHash && st && st.i === hIdx)) return;      // V10 INPUT: a Back that only closed a layer (popstate below)
   saveEntry();
   let restore = null;
   if (st && typeof st.i === 'number') {       // Back / Forward to an entry of this visit
@@ -3569,16 +3693,55 @@ function onHash() {
   route();
 }
 window.addEventListener('hashchange', onHash);
+// ---- V10 INPUT: one Back order for the key, the history (browser button, gesture) and the Android app:
+// the PIN pad (TNLayers), a menu / confirmation, our keyboard, the player / help / sheet (each has a history entry),
+// the search-type menu, the suggestions, then the page. The layers without a history entry are closed here; a history
+// Back that closed one of them is taken back (go(1)), so the page and the sheet under it stay.
+const extraLayers = window.TNLayers = [];             // functions that close their layer; the newest is last
+const OVER = '.pl-root,.tnh';
+function closeLayer() {
+  if (oskEl() && BN_OSK.back()) return true;
+  if (extraLayers.length) { extraLayers[extraLayers.length - 1](); return true; }
+  if (popOpen) { closePop(false); return true; }
+  if (window.BN_OSK && BN_OSK.back && BN_OSK.back()) return true;
+  if (sheetOpen || document.querySelector(OVER)) return false;
+  const m = Array.from(document.querySelectorAll('.ais-mbtn[aria-expanded="true"]')).find(shown);
+  if (m) { m.click(); focusEl(m, true); return true; }
+  if (HTML.classList.contains('searching') || !sug.hidden) { closeSearchLayer(); return true; }
+  return false;
+}
+let undoing = 0;
 window.addEventListener('popstate', (e) => {
   const st = e.state;
+  const known = !!st && typeof st.i === 'number';             // an entry already visited; a new #address has no state yet: never a Back
+  if (undoing && !known) { clearTimeout(undoing); undoing = 0; }
+  if (undoing) { clearTimeout(undoing); undoing = 0; e.stopImmediatePropagation(); return; }      // back where we were
+  const own = sheetPopPending || Date.now() - (window.TNOwnBack || 0) < 400;       // the app's own history.back()
+  if (!own && known && st.i <= hIdx && closeLayer()) {
+    e.stopImmediatePropagation();
+    undoing = setTimeout(() => { undoing = 0; }, 1500);
+    try { history.go(1); } catch (er) { /* the layer is closed either way */ }
+    return;
+  }
   sheetPopPending = false;
-  closePop(false);
+  if (!own) closePop(false);
   if (sheetOpen && !(st && st.sheet)) closeModal(true);       // Back (gesture, button, remote) closed the sheet
   if (pendingNav && !(st && st.sheet)) { const h = pendingNav; pendingNav = ''; setTimeout(() => { location.hash = h; }, 0); }
 });
+// the Android app's Back (MainActivity.goBack): the same path as a remote's Back key. false = Home with nothing open:
+// the app offers to leave
+window.TNBack = () => {
+  appBack = true;
+  try {
+    const e = new KeyboardEvent('keydown', {key: 'GoBack', bubbles: true, cancelable: true});
+    (document.activeElement || document.body).dispatchEvent(e);
+    return e.defaultPrevented;
+  } finally { appBack = false; }
+};
 // "Back": inside the app's own history when there is one, else up to the page's parent
 function goBack() {
   const here = hereNow();
+  window.TNOwnBack = Date.now();
   if (hIdx > 0) history.back(); else if (here.key) go(backHash(here.key, here.arg));
 }
 // the back links (page head, phone title bar): when the previous entry IS the link's target, go back in the history,
@@ -3588,7 +3751,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest ? e.target.closest('a.backbtn,a.hback') : null;
   if (!a) return;
   const prev = hSaved[hIdx - 1];
-  if (hIdx > 0 && prev && prev.hash === a.getAttribute('href')) { e.preventDefault(); history.back(); }
+  if (hIdx > 0 && prev && prev.hash === a.getAttribute('href')) { e.preventDefault(); window.TNOwnBack = Date.now(); history.back(); }
 });
 
 // ---------------------------------------------------------------- the view decorator
@@ -3612,7 +3775,7 @@ function decorate(node) {
   }
 }
 if ('MutationObserver' in window) {
-  const mo = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) decorate(n); });
+  const mo = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) decorate(n); guardSoon(); });
   mo.observe(view, {childList: true, subtree: true});
   mo.observe(sheetEl, {childList: true, subtree: true});
 }
@@ -3627,26 +3790,79 @@ if ('MutationObserver' in window) {
 const GROUP_SEL = '.row,.grid,.chips,.hlist,.menu,.tglist,.actions,.links,.seg,.rail,.tabs,.top,.pagehead,.sug,.popmenu,.dialog,.toasts,.radiobar,.setlist,.ulist,.banner,.pl-controls,.pl-row,.pl-panel,.pl_bar,.pl_menu,form';
 const grpLast = new WeakMap();
 let lastContent = null;
+// V10 INPUT: on a television something always has the focus. When the focused item is redrawn away (or the app comes
+// back from another screen) the same item by its key, its place in the page, or the first item takes it; while a page
+// still loads its Back link stands in.
+var guardT = 0;                                        // (var: a toast may ask before this line has run)
+function guardSoon() { if (isTvShell() && !guardT) guardT = setTimeout(() => { guardT = 0; guard(); }, 250); }
+function guard() {
+  const a = document.activeElement;
+  if (!isTvShell() || document.hidden || extraLayers.length || document.querySelector(OVER)) return;
+  if (a && a !== document.body && a !== HTML && !a.classList.contains('skip') && a !== view) return;
+  const root = popOpen ? popEl : sheetOpen ? sheetEl : view;
+  const s = lastSpot && lastSpot.root === root && (root !== view || lastSpot.seq === routeSeq) ? lastSpot : null;
+  if (s) {
+    if (shown(s.el) && focusEl(s.el, true)) return;
+    const same = s.key && Array.from(root.querySelectorAll('[data-key]')).find((x) => x.getAttribute('data-key') === s.key && shown(x));
+    if (same && focusEl(same)) return;
+    const list = Array.from(root.querySelectorAll(FOCUSABLE)), ok = (x) => x && x.tabIndex >= 0 && !x.closest('.skel') && shown(x);
+    for (let d = 0, i = Math.min(s.idx, list.length - 1); d < list.length; d++) { const x = ok(list[i - d]) ? list[i - d] : ok(list[i + d]) ? list[i + d] : null; if (x && focusEl(x)) return; }
+  }
+  if (root !== view) { if (root === sheetEl) focusSheet(); return; }
+  const first = view.querySelector('.skelgrid') ? null : firstTarget(true);
+  if (first && focusEl(first)) return;
+  const b = view.querySelector('.pagehead .backbtn');
+  guardEl = shown(b) ? b : $('#rail [aria-current="page"]') || $('#rail .rail-i');
+  if (guardEl) focusEl(guardEl, true);
+}
+window.addEventListener('focus', guardSoon);
+document.addEventListener('visibilitychange', guardSoon);
 document.addEventListener('focusin', (e) => {
   const el = e.target;
   if (!el || !el.closest) return;
+  if (isTvShell()) {
+    const r = popEl.contains(el) ? popEl : sheetEl.contains(el) ? sheetEl : view.contains(el) ? view : null;
+    if (el.classList.contains('skip')) guardSoon();
+    else if (r && el !== view && el !== guardEl) lastSpot = {el, root: r, seq: routeSeq, key: el.getAttribute('data-key') || '', idx: Array.prototype.indexOf.call(r.querySelectorAll(FOCUSABLE), el)};
+  }
   const g = el.closest(GROUP_SEL);
   if (g) grpLast.set(g, el);
   if (view.contains(el)) lastContent = el;
   HTML.classList.toggle('rail-open', isTvShell() && !!el.closest('#rail'));
 });
-const scopeEl = () => (popOpen ? popEl : sheetOpen ? modalEl : document.body);
+const oskEl = () => { const a = document.activeElement; return a && a.closest ? a.closest('.osk') : null; };
+const scopeEl = () => (popOpen ? popEl : oskEl() || (sheetOpen ? modalEl : document.body));
 function move(dir) {
   const scope = scopeEl(), cur = document.activeElement, rtl = cfg.lang === 'he';
-  const all = Array.from(scope.querySelectorAll(FOCUSABLE)).filter((el) => el.tabIndex >= 0 && !el.classList.contains('skip') && shown(el));
-  if (!all.length) return false;
-  if (!cur || cur === document.body || !scope.contains(cur) || all.indexOf(cur) < 0) return focusEl((scope === document.body ? firstTarget() : null) || all[0]);
+  if (scope === document.body && toastMove(dir)) return true;
+  const can = (el) => el.tabIndex >= 0 && !el.classList.contains('skip') && shown(el);
+  const raw = (box) => Array.from(box.querySelectorAll(FOCUSABLE));
+  if (!cur || cur === document.body || !scope.contains(cur) || !cur.matches(FOCUSABLE) || !can(cur)) {
+    const first = (scope === document.body ? firstTarget() : null) || raw(scope).find(can);
+    return first ? focusEl(first) : false;
+  }
+  // the focus is on a block of text that holds controls (a help article): Down reads on, and stops at each control on the screen
+  if (!cur.matches('a,button,input,select,textarea,summary') && (dir === 'down' || dir === 'up')) {
+    const inner = raw(cur).filter(can), H = window.innerHeight;
+    if (inner.length) {
+      const box = document.scrollingElement || HTML, y = box.scrollTop, r = cur.getBoundingClientRect();
+      const on = dir === 'down' ? inner.find((el) => { const q = el.getBoundingClientRect(); return q.top >= 0 && q.bottom <= H; }) : null;
+      if (on && focusEl(on)) return true;
+      if (dir === 'down' ? r.bottom > H : r.top < 0) { box.scrollTop = y + (dir === 'down' ? 0.6 : -0.6) * H; if (box.scrollTop !== y) return true; }
+    }
+  }
   const groupOf = (el) => { const g = el.closest(GROUP_SEL); return g && scope.contains(g) && g !== scope ? g : null; };
   const g = groupOf(cur), cr = cur.getBoundingClientRect();
   const horiz = dir === 'left' || dir === 'right';
-  // 1. inside the current group
+  // a control drawn over another one (the actions button on a user card, show / hide in a key field): Left / Right switch
+  if (horiz) {
+    const pair = cur.closest('.ucard,.secret'), mid = (r) => (r.left + r.right) / 2;
+    const to = pair && scope.contains(pair) ? raw(pair).find((el) => el !== cur && can(el) && (dir === 'left' ? mid(el.getBoundingClientRect()) < mid(cr) - 4 : mid(el.getBoundingClientRect()) > mid(cr) + 4)) : null;
+    if (to && focusEl(to)) return true;
+  }
+  // 1. inside the current group (only its own items are measured)
   if (g) {
-    const items = all.filter((el) => groupOf(el) === g), i = items.indexOf(cur);
+    const items = raw(g).filter((el) => groupOf(el) === g && can(el)), i = items.indexOf(cur);
     let target = null;
     if (g.classList.contains('row')) {
       if (horiz) { const j = i + ((dir === 'left') === rtl ? 1 : -1); if (j >= 0 && j < items.length) target = items[j]; else if ((dir === 'left') === rtl) return true; }   // the end of a row: no wrap, nothing happens
@@ -3658,29 +3874,31 @@ function move(dir) {
       if (j >= 0) target = items[j];
     } else {
       const lo = Math.max(0, i - 80), part = items.slice(lo, i + 81);
-      const k = SC.pickDir(cr, part.map((el) => (el === cur ? null : el.getBoundingClientRect())), dir);
-      if (k >= 0) target = part[k];
+      const rs = part.map((el) => (el === cur ? null : el.getBoundingClientRect()));
+      for (let k = SC.pickDir(cr, rs, dir); k >= 0; k = SC.pickDir(cr, rs, dir)) { if (focusEl(part[k])) return true; rs[k] = null; }
     }
-    if (target) return focusEl(target);
+    if (target && focusEl(target)) return true;
     // the rail is a column and the tab bar a line: at their ends nothing happens (the focus does not jump into the page)
     if ((g.id === 'rail' && !horiz) || (g.id === 'tabs' && horiz)) return true;
   }
   // 2. leaving the rail towards the content: back to the item that had the focus there
-  if (g && g.id === 'rail' && horiz && (dir === 'right') !== rtl && lastContent && lastContent.isConnected && shown(lastContent) && scope === document.body) return focusEl(lastContent);
-  // 3. another group (one rectangle each), or a control that belongs to no group
-  const buckets = new Map(), cands = [], rects = [], vh = window.innerHeight;
-  for (const el of all) {
-    if (el === cur) continue;
+  if (g && g.id === 'rail' && horiz && (dir === 'right') !== rtl && shown(lastContent) && scope === document.body && focusEl(lastContent)) return true;
+  // 3. another group (one rectangle each), or a control that belongs to no group. Up / Down never leave the content for
+  // the side menu or the tab bar. Whether an item can take the focus is asked only for what was picked.
+  const bars = !horiz && view.contains(cur), buckets = new Map(), cands = [], rects = [], vh = window.innerHeight;
+  for (const el of raw(scope)) {
+    if (el.contains(cur) || el.tabIndex < 0 || el.classList.contains('skip')) continue;
     const gg = groupOf(el);
-    if (gg && gg === g) continue;
-    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { buckets.set(gg, []); cands.push(gg); rects.push(gg.getBoundingClientRect()); } buckets.get(gg).push(el); continue; }
+    if (gg && (gg === g || (bars && (gg.id === 'rail' || gg.id === 'tabs')) || (isTvShell() && gg.classList.contains('toasts')))) continue;
+    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = gg.getBoundingClientRect(); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
     const r = el.getBoundingClientRect();           // loose (or of a group around the current one): only near the screen
-    if (r.bottom > -vh && r.top < 2 * vh) { cands.push(el); rects.push(r); }
+    if ((r.width || r.height) && r.bottom > -vh && r.top < 2 * vh) { cands.push(el); rects.push(r); }
   }
   // 7.1: Up from the centred Transfer box: the tile of the last row whose centre is nearest its centre
-  if (dir === 'up' && cur.getAttribute && cur.getAttribute('data-nav-up') === 'overlap') {
+  const overlap = dir === 'up' && cur.getAttribute('data-nav-up') === 'overlap';
+  if (overlap) {
     const above = cur.parentElement && cur.parentElement.previousElementSibling;
-    const tiles = above && above.classList.contains('menu') ? Array.from(above.children).filter((el) => all.indexOf(el) >= 0) : [];
+    const tiles = above && above.classList.contains('menu') ? Array.from(above.children).filter((el) => el.matches(FOCUSABLE) && can(el)) : [];
     if (tiles.length) {
       const rs = tiles.map((el) => el.getBoundingClientRect()), lastTop = Math.max.apply(null, rs.map((r) => r.top)), mid = (cr.left + cr.right) / 2;
       let best = -1, bd = Infinity;
@@ -3688,19 +3906,30 @@ function move(dir) {
       if (best >= 0) return focusEl(tiles[best]);
     }
   }
-  const k = SC.pickDir(cr, rects, dir);
-  if (k < 0) return false;
-  const pick = cands[k], items = buckets.get(pick);
-  if (!items) return focusEl(pick);
-  let target = dir === 'up' && cur.getAttribute && cur.getAttribute('data-nav-up') === 'overlap' ? null : grpLast.get(pick);   // 7.1: the centred Transfer box
-  if (!target || items.indexOf(target) < 0) target = null;
-  if (!target && (pick.id === 'rail' || pick.id === 'tabs')) { const c = pick.querySelector('[aria-current="page"]'); if (c && items.indexOf(c) >= 0) target = c; }
-  if (!target) {
-    const part = dir === 'up' ? items.slice(-80) : items.slice(0, 80);
-    const j = SC.pickOverlap(cr, part.map((el) => el.getBoundingClientRect()), dir);
-    target = part[j >= 0 ? j : 0];
+  for (let k = SC.pickDir(cr, rects, dir); k >= 0; k = SC.pickDir(cr, rects, dir)) {
+    const pick = cands[k];
+    rects[k] = null;                                 // when nothing there takes the focus: the next one
+    if (!buckets.has(pick)) { if (shown(pick) && focusEl(pick)) return true; continue; }
+    const items = buckets.get(pick).filter(shown);
+    if (!items.length) continue;
+    let target = overlap ? null : grpLast.get(pick);
+    if (!target || items.indexOf(target) < 0) target = null;
+    if (!target && (pick.id === 'rail' || pick.id === 'tabs')) { const c = pick.querySelector('[aria-current="page"]'); if (c && items.indexOf(c) >= 0) target = c; }
+    if (!target) {
+      const part = dir === 'up' ? items.slice(-80) : items.slice(0, 80);
+      const j = SC.pickOverlap(cr, part.map((el) => el.getBoundingClientRect()), dir);
+      target = part[j >= 0 ? j : 0];
+    }
+    if (focusEl(target)) return true;
   }
-  return focusEl(target);
+  if (scope !== document.body && scope !== modalEl) return isTvShell();
+  // nothing more to focus, but text below / above: the page scrolls (results, long texts)
+  if (isTvShell() && !horiz) {
+    const box = scope === modalEl ? sheetEl : document.scrollingElement || HTML, y = box.scrollTop;
+    box.scrollTop = y + (dir === 'down' ? 0.6 : -0.6) * box.clientHeight;
+    return box.scrollTop !== y;
+  }
+  return false;
 }
 function trapTab(e) {
   const scope = scopeEl();
@@ -3716,6 +3945,15 @@ function focusRail() {
   const el = rail.querySelector('[aria-current="page"]') || rail.querySelector('.rail-i');
   return el && shown(el) ? focusEl(el) : false;
 }
+let moving = false, padOn = false;
+const sideways = (d) => d === 'left' || d === 'right';
+// with a remote the caret moves inside the text, and past its first / last character the focus leaves the field
+function caretCan(el, d) {
+  const s = el.selectionStart, n = el.value.length;
+  if (!n || s == null) return !!n && sideways(d) && el.type !== 'number';
+  const fwd = d === 'down' || (d !== 'up' && (d === 'right') !== (getComputedStyle(el).direction === 'rtl'));
+  return fwd ? el.selectionEnd < n : s > 0;
+}
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;
   const el = document.activeElement, tag = el && el.tagName;
@@ -3723,12 +3961,24 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { if (sheetOpen || popOpen) trapTab(e); return; }
   // 6.5.1: Enter (a remote's OK key) flips a switch / checkbox like Space does
   if (e.key === 'Enter' && tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') && !el.disabled && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); el.click(); return; }
+  const remote = isTvShell() || padOn;
+  if (e.key === 'Enter' && remote && tag === 'SELECT' && !el.disabled && !el.multiple) { e.preventDefault(); pickOption(el); return; }
   if (DIR[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     const dir = DIR[e.key];
-    // the browser's own behaviour: lists, text areas, sliders, date / number fields, radio groups, a frame
-    if (tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'IFRAME' || (el && el.isContentEditable)) return;
-    if (tag === 'INPUT' && /^(range|number|date|time|datetime-local|month|week|radio|color)$/.test(el.type)) return;
-    if (editable && (dir === 'left' || dir === 'right') && el.value) return;      // the caret can still move
+    // a held arrow: one step per picture, no queue of steps on a slow device
+    if (e.repeat && e.isTrusted) { if (moving) { e.preventDefault(); return; } moving = true; requestAnimationFrame(() => setTimeout(() => { moving = false; }, 0)); }
+    // the browser's own behaviour: lists, text areas, sliders, date / number fields, radio groups, a frame.
+    // V10 INPUT: with a remote the arrows only move (a setting changed without a word); a slider keeps Left / Right
+    if (tag === 'IFRAME' || (el && el.isContentEditable)) return;
+    if (remote) {
+      if (tag === 'TEXTAREA' && caretCan(el, dir)) return;
+      if (tag === 'INPUT' && sideways(dir) && /^(range|date|time|datetime-local|month|week)$/.test(el.type)) return;
+      if (editable && tag === 'INPUT' && sideways(dir) && caretCan(el, dir)) return;
+    } else {
+      if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' && /^(range|number|date|time|datetime-local|month|week|radio|color)$/.test(el.type)) return;
+      if (editable && sideways(dir) && el.value) return;      // the caret can still move
+    }
     if (tag === 'VIDEO' || tag === 'AUDIO') {       // Left / Right seek 10 s; Up / Down always leave the player (a remote has no Tab)
       if (dir === 'left' || dir === 'right') {
         if (isFinite(el.duration) && el.duration > 0) { el.currentTime = Math.max(0, Math.min(el.duration, el.currentTime + (dir === 'right' ? 10 : -10))); e.preventDefault(); }
@@ -3742,9 +3992,9 @@ document.addEventListener('keydown', (e) => {
   // field). Order: the menu / confirmation, the sheet, the search layer, then (TV) the rail, then one page back.
   const tvBack = isBackKey(e) || (isTvShell() && (e.key === 'Escape' || (e.key === 'Backspace' && !editable && tag !== 'SELECT')));
   if (e.key === 'Escape' || tvBack) {
-    if (popOpen) { e.preventDefault(); closePop(false); return; }
+    if (el && el.closest('.toasts') && toastMove('')) { e.preventDefault(); return; }
+    if (closeLayer()) { e.preventDefault(); return; }
     if (sheetOpen) { e.preventDefault(); closeModal(); return; }
-    if (HTML.classList.contains('searching') || !sug.hidden) { e.preventDefault(); closeSearchLayer(); return; }
     if (!tvBack) return;                             // Escape on a desktop never leaves a page
     const here = hereNow();
     if (isTvShell() && el && view.contains(el) && RAIL_ITEMS.some((it) => it && it[0] === here.key) && focusRail()) { e.preventDefault(); return; }
@@ -3753,7 +4003,13 @@ document.addEventListener('keydown', (e) => {
     goBack();
     return;
   }
-  if (e.key === '/' && !editable && !sheetOpen && !popOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {     // desktop habit: "/" = search
+  if ((e.key === 'PageDown' || e.key === 'PageUp') && isTvShell() && !editable) {    // the channel / page keys: the focus goes with the page
+    e.preventDefault();
+    const at = () => document.activeElement.getBoundingClientRect().top + (window.scrollY || 0), y0 = at();
+    for (let n = 0; n < 12 && move(e.key === 'PageDown' ? 'down' : 'up') && Math.abs(at() - y0) < window.innerHeight * 0.7; n++) { /* one more step */ }
+    return;
+  }
+  if ((e.key === '/' || (e.code === 'Slash' && !e.shiftKey)) && !editable && !sheetOpen && !popOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {     // desktop habit: "/" = search
     e.preventDefault();
     if (shellName === 'phone') HTML.classList.add('searching');
     if (shown(qEl)) qEl.focus(); else go('#/hub');
@@ -3762,12 +4018,45 @@ document.addEventListener('keydown', (e) => {
 // a set whose first input is a D-pad key and that never showed a pointer is probably a television the user agent did
 // not give away: TV mode is offered once (never forced)
 document.addEventListener('keydown', (e) => {
-  if (!DIR[e.key] || sawPointer || isTvShell() || get('tv_offer', 0) || ['tv', 'phone', 'desktop'].includes(cfg.device) || window.innerWidth < 900) return;
+  if (!DIR[e.key] || padOn || /Windows|Macintosh|CrOS/.test(navigator.userAgent || '') || sawPointer || isTvShell() || get('tv_offer', 0) || ['tv', 'phone', 'desktop'].includes(cfg.device) || window.innerWidth < 900) return;
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
   put('tv_offer', 1);
   toast(N('tv_offer'), {ms: 15000, action: {label: N('set_dev_tv'), onClick: () => setCfg('device', 'tv')}});
 }, true);
+
+// ---------------------------------------------------------------- V10 INPUT: a game pad in a computer's browser
+// (a browser sends no keys for it; the apps and TV browsers do). D-pad / left stick = arrows, A = OK, B = Back.
+{
+  const KEYS = {12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'GoBack'}, down = {};
+  let on = false;
+  const send = (key, repeat) => {
+    const a = document.activeElement || document.body;
+    const free = a.dispatchEvent(new KeyboardEvent('keydown', {key, code: key, repeat, bubbles: true, cancelable: true}));
+    if (key !== 'Enter' || !free || a === document.body || !a.click) return;
+    if (window.BN_OSK && BN_OSK.isText(a)) BN_OSK.openFor(a); else a.click();
+  };
+  const tick = () => {
+    if (!on) return;
+    let any = false;
+    const now = Date.now();
+    for (const p of Array.from(navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (!p || !p.connected) continue;
+      any = true;
+      const x = p.axes[0] || 0, y = p.axes[1] || 0;
+      for (const b of Object.keys(KEYS)) {
+        const hit = !!(p.buttons[b] && p.buttons[b].pressed) || (b === '12' && y < -0.6) || (b === '13' && y > 0.6) || (b === '14' && x < -0.6) || (b === '15' && x > 0.6);
+        const k = p.index + ':' + b;
+        if (!hit) { delete down[k]; continue; }
+        if (!down[k]) { down[k] = now + 450; padOn = true; send(KEYS[b], false); } else if (now > down[k] && Number(b) > 1) { down[k] = now + 110; send(KEYS[b], true); }
+      }
+    }
+    if (!any) { on = false; padOn = false; return; }
+    setTimeout(tick, document.hidden ? 500 : 16);
+  };
+  window.addEventListener('gamepadconnected', () => { if (!on && !window.BNNative && !isTvShell()) { on = true; tick(); } });
+  document.addEventListener('pointerdown', () => { padOn = false; }, true);
+}
 
 // ---------------------------------------------------------------- window: size, connection, keyboard, scrolling
 let resizeTimer = null;

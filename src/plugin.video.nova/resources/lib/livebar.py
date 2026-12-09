@@ -112,6 +112,7 @@ def epg(handle):
                 ui_lang(), 'No guide for this channel'))
             li.setArt({'thumb': logo, 'icon': logo})
             xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
+        from .kodi19 import vtag
         ok = images_ok([c['thumb'] for c in found])
         for c in found:
             c['thumb'] = c['thumb'] if ok.get(c['thumb']) else ''
@@ -119,7 +120,7 @@ def epg(handle):
             li.setArt({'thumb': c['thumb'] or logo, 'icon': c['thumb'] or logo})
             li.setProperty('progress', str(c['progress']))
             li.setProperty('now', '1' if c['now'] else '')
-            li.getVideoInfoTag().setPlot(c['plot'])
+            vtag(li).setPlot(c['plot'])
             xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 

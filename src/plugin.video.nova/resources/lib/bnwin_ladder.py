@@ -98,8 +98,15 @@ class Ladder(B.BNWindow):
         for c, k in core.chip_counts(self.rows):
             name = B.s('c_all') if c == 'all' else (B.s('c_dub') if c == 'dub' else QLABEL[c])
             chips.append(B.item(u'%s (%d)' % (name, k), props={'chip': c, 'sel': '1' if c == self.chip else ''}))
+        view = [c for c, _k in core.chip_counts(self.rows)]
+        if self.getFocusId() == CHIPS:                      # the viewer walks on the chips: stay on that one
+            _i, li = self.picked(CHIPS)
+            at = li.getProperty('chip') if li else self.chip
+        else:
+            at = self.chip
         self.set_rail(CHIPS, chips, select_first=False)
-        self.chip_view = [c for c, _k in core.chip_counts(self.rows)]
+        self.chip_view = view
+        self.select(CHIPS, core.feed_index(view.index(at) if at in view else 0, len(view), self.rtl))
         items = []
         for r in rows:
             tex, word = core.READY[r['state']]
@@ -111,17 +118,19 @@ class Ladder(B.BNWindow):
                 'source': B.T(r['src_name']), 'best': '1' if r['best'] else '', 'reason': B.T(r['reason']),
                 'file': r['file']}))
         self.view = rows
-        keep = -1
+        pos, li = self.picked(ROWS)
+        was = li.getProperty('file') if li else ''
+        # the same link stays under the focus when better ones arrive; on the untouched first row the best one stays
+        keep = next((i for i, r in enumerate(rows) if r['file'] == was), pos) if was and pos > 0 else 0
+        self.set_rail(ROWS, items, select_first=False)
+        if keep > 0 and items:
+            self.select(ROWS, min(keep, len(items) - 1))
+
+    def select(self, cid, pos):
         try:
-            keep = self.getControl(ROWS).getSelectedPosition()
+            self.getControl(cid).selectItem(pos)
         except (RuntimeError, TypeError):
             pass
-        self.set_rail(ROWS, items, select_first=False)
-        if keep > 0:
-            try:
-                self.getControl(ROWS).selectItem(min(keep, len(items) - 1))
-            except (RuntimeError, TypeError):
-                pass
 
     # --- presses
     def click(self, cid):
@@ -136,6 +145,19 @@ class Ladder(B.BNWindow):
             rows = getattr(self, 'view', [])
             if 0 <= i < len(rows):
                 self.start(rows[i])
+
+    def menu(self, cid):
+        """the menu key on a row: the whole file name and the reason (the columns cut them)"""
+        if cid != ROWS:
+            return
+        i, _li = self.picked(ROWS)
+        rows = getattr(self, 'view', [])
+        if 0 <= i < len(rows):
+            import xbmcgui
+            r = rows[i]
+            facts = [B.s(core.READY[r['state']][1]), QLABEL[r['quality']], core.size_text(r['size']), r['src_name'], r['reason']]
+            text = u'%s\n\n%s' % (r['label'], u' · '.join(x for x in facts if x))
+            xbmcgui.Dialog().textviewer(self.args.get('q') or B.s('links'), text)
 
     def start(self, r):
         """the tail of providers._pick, unchanged in behaviour; then the window listens (K0 G)"""

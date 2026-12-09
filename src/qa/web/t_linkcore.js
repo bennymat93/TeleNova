@@ -69,7 +69,7 @@ Object.keys(sets).forEach((name) => {
     const m = LC.matchFile(sets[name], {season: s, episode: e}, null);
     if (m.error) continue;
     const P = LC.parseName(m.name);
-    const named = (P.eps.indexOf(e) >= 0 && (P.s === s || P.s == null)) || (P.abs === e && s === 1);
+    const named = (P.eps.indexOf(e) >= 0 && (P.s === s || P.s == null)) || (P.abs === e && (P.dirS == null ? s === 1 : P.dirS === s));
     ok(named || m.why === 'single', 'set ' + name + ' S' + s + 'E' + e + ': the chosen file names the episode (' + m.name + ', ' + m.why + ')');
   }
 });

@@ -348,6 +348,18 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     ok(r && r.reason === 'need_pid' && r.text === E.text('emb_need_pid') && /Player ID/.test(r.text), 'no Player ID: create() says "needs a Dailymotion Player ID"');
     eq(w.host.children.length, 0, 'no Player ID: no frame at all');
     for (const l of ['he', 'en', 'ru']) ok(/Player ID/.test(E.TEXTS[l].emb_need_pid) && /Player ID/.test(E.TEXTS[l].emb_dm_noanswer) && /Player ID/.test(E.TEXTS[l].emb_basic), l + ': the Dailymotion texts name the Player ID');
+    // an ordinary account cannot create a player: no text may ask for it, and no sample id (somebody's real player) is shown
+    {
+      const rd = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', f), 'utf8');
+      const hints = rd('web/services.js').match(/sv_dm_hint: '(?:[^'\\]|\\.)*'/g) || [];
+      eq(hints.length, 3, 'the Dailymotion hint in three languages');
+      ok(hints.every((h) => /Dailymotion Edge/.test(h) && !/Studio/.test(h)) && !/x8lr5/.test(rd('web/services.js') + rd('web/hub.js') + rd('web/embedplay.js')), 'the hint says who can get a Player ID; no sample id');
+      for (const l of ['he', 'en', 'ru']) {
+        const h = rd('web/data/help/' + l + '.json');
+        ok(/Dailymotion Edge/.test(h), l + ': the help says it too');
+        eq(JSON.parse(h), JSON.parse(rd('src/plugin.video.nova/resources/help/web/' + l + '.json')), l + ': the add-on copy of the help is the same');
+      }
+    }
     // the setting: this browser's, else the account's synced one; a broken value is no id
     const cfgS = {};
     let synced = {};

@@ -190,7 +190,11 @@
         if (r0 && r0.kind === 'p2p' && L) {
           if (L.fbAt < 0) status('pl_st_p2p', [Number(r0.peers) || 0]);
           if (!r0.picked && L.fbAt < 0 && t >= LAST_SWITCH && t < LAST_SWITCH + (o.tick || 250) && cur === r0 && queue.some((x) => eligible(x) && x.kind !== 'p2p')) promote('p2p_slow', false);
-          if (cur === r0 && L.fbAt < 0 && t >= p2pDeadlines().firstBytes && !missed) { missed = true; push({a: 'miss', stage: 'p2p'}); card = 'stuck'; push({a: card}); }
+          // V10 P8 (r0.v10): no piece by the deadline = a dead swarm: the next link, when there is one
+          if (cur === r0 && L.fbAt < 0 && t - L.at >= p2pDeadlines().firstBytes && !missed) {
+            missed = true; push({a: 'miss', stage: 'p2p'});
+            if (!(r0.v10 && promote('p2p_no_peers', false, true))) { card = 'stuck'; push({a: card}); }
+          }
           if (cur === r0) { const r = out; out = []; return r; }
         }
         // Telegram: a FLOOD wait longer than 3 s -> the next non-Telegram row at once (F13)

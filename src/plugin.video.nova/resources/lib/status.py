@@ -11,6 +11,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import T, ui_lang, load, save, log
+from .kodi19 import vtag
 
 S = {
     'title': ('מצב המערכת', 'System status', 'Состояние системы'),
@@ -192,7 +193,7 @@ def listing(handle):
         xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
         for name, ok, detail in data[sec]:
             li = xbmcgui.ListItem(('%s  %s - %s' if sec == 'content' else '%s  %s   [COLOR grey]%s[/COLOR]') % (_mark(ok), name, detail))
-            li.getVideoInfoTag().setPlot(detail or '')
+            vtag(li).setPlot(detail or '')
             xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
     xbmcplugin.addSortMethod(handle, xbmcplugin.SORT_METHOD_UNSORTED)     # 4.2.8: the header said "sort by date"
     xbmcplugin.endOfDirectory(handle, cacheToDisc=False)

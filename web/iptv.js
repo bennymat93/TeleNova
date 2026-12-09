@@ -17,7 +17,8 @@
 // Provider 'iptv' (search) finds channels by name; open(channel) is the sheet for the other modules.
 (function (TN) {
   TN.i18n.add({
-    he: {iptv_l_tn: 'ערוצי ישראל', iptv_l_il: 'ישראל (iptv-org)', iptv_l_he: 'עברית', iptv_l_ru: 'רוסית', iptv_l_en: 'אנגלית', iptv_l_movies: 'סרטים', iptv_l_kids: 'ילדים', iptv_l_docs: 'תעודה', iptv_l_news: 'חדשות', iptv_l_music: 'מוזיקה',
+    he: {iptv_why_http2: 'הערוץ משדר ב-http בלבד. הוא מתנגן באפליקציית Android או ב-Kodi.', iptv_why_ts: 'זה שידור MPEG-TS גולמי, והדפדפן הזה לא מצליח לנגן אותו. הוא מתנגן ב-Kodi.', iptv_why_dash: 'זה שידור DASH, והנגן המובנה לא הצליח לנגן אותו. נסו ב-Kodi.', iptv_why_drm: 'הערוץ מוצפן (DRM). הוא מתנגן רק ב-Kodi.', iptv_why_proto: 'כתובת מסוג %s מתנגנת רק ב-Kodi.', iptv_why_ticket: 'שירות השידור של קשת לא נתן כרגע אישור צפייה. נסו שוב בעוד דקה, או צפו באתר הרשמי.', iptv_src_kept: 'נשמרו %s ערוצים מתוך %s (אין מקום בדפדפן הזה).', iptv_src_full: 'אפשר לשמור עד %s רשימות. מחקו אחת ונסו שוב.', iptv_src_cut: 'הרשימה גדולה מאוד: נקראו %s הערוצים הראשונים.', iptv_src_big: 'הקובץ גדול מדי (עד %s MB).', iptv_src_ms: 'מנוהל ב"מקורות שלי"', iptv_src_portal: 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.', grp_VOD: 'סרטים וסדרות',
+         iptv_l_tn: 'ערוצי ישראל', iptv_l_il: 'ישראל (iptv-org)', iptv_l_he: 'עברית', iptv_l_ru: 'רוסית', iptv_l_en: 'אנגלית', iptv_l_movies: 'סרטים', iptv_l_kids: 'ילדים', iptv_l_docs: 'תעודה', iptv_l_news: 'חדשות', iptv_l_music: 'מוזיקה',
          iptv_countries: 'לפי מדינה', iptv_world: 'העולם לפי מדינה', iptv_all: 'הכול', iptv_check: 'בדיקת ערוצים',
          iptv_checking: 'בודק %s מתוך %s…', iptv_checked: '%s ערוצים לא עונים סומנו', iptv_dead: 'לא עונה',
          iptv_http: '%s ערוצים משדרים בכתובת http. דף מאובטח מנגן אותם רק דרך עותק https או שרת העזר; הם מסומנים ומופיעים בסוף.',
@@ -44,7 +45,8 @@
          iptv_src_note: 'הרשימות והכתובות נשמרות בדפדפן הזה בלבד.', iptv_load_fail: 'הרשימה לא נטענה. בדקו את החיבור ונסו שוב.',
          grp_Israel: 'ישראל', grp_News: 'חדשות', grp_Movies: 'סרטים', grp_Series: 'סדרות', grp_Kids: 'ילדים', grp_Sport: 'ספורט',
          grp_Documentary: 'תעודה', grp_Music: 'מוזיקה', grp_Russian: 'רוסית', grp_Other: 'אחר', grp_Mine: 'הרשימה שלי'},
-    en: {iptv_l_tn: 'Israeli channels', iptv_l_il: 'Israel (iptv-org)', iptv_l_he: 'Hebrew', iptv_l_ru: 'Russian', iptv_l_en: 'English', iptv_l_movies: 'Movies', iptv_l_kids: 'Kids', iptv_l_docs: 'Documentary', iptv_l_news: 'News', iptv_l_music: 'Music',
+    en: {iptv_why_http2: 'This channel broadcasts over http only. Use the Android app or Kodi.', iptv_why_ts: 'This is a raw MPEG-TS broadcast and this browser cannot play it. It plays in Kodi.', iptv_why_dash: 'This is a DASH broadcast and the built-in player could not play it. Try Kodi.', iptv_why_drm: 'This channel is encrypted (DRM). It plays only in Kodi.', iptv_why_proto: 'A %s address plays only in Kodi.', iptv_why_ticket: 'Keshet\'s service gave no viewing ticket right now. Try again in a minute, or watch on the official site.', iptv_src_kept: '%s of %s channels were kept (no room in this browser).', iptv_src_full: 'Up to %s lists can be kept. Delete one and try again.', iptv_src_cut: 'The list is very large: its first %s channels were read.', iptv_src_big: 'The file is too large (up to %s MB).', iptv_src_ms: 'Managed in My sources', iptv_src_portal: 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.', grp_VOD: 'Films and series',
+         iptv_l_tn: 'Israeli channels', iptv_l_il: 'Israel (iptv-org)', iptv_l_he: 'Hebrew', iptv_l_ru: 'Russian', iptv_l_en: 'English', iptv_l_movies: 'Movies', iptv_l_kids: 'Kids', iptv_l_docs: 'Documentary', iptv_l_news: 'News', iptv_l_music: 'Music',
          iptv_countries: 'By country', iptv_world: 'The world by country', iptv_all: 'All', iptv_check: 'Check streams',
          iptv_checking: 'Checking %s of %s…', iptv_checked: '%s streams that do not answer were marked', iptv_dead: 'No answer',
          iptv_http: '%s channels broadcast over http. A secure page plays them only through an https copy or the helper server; they are marked and listed last.',
@@ -71,7 +73,8 @@
          iptv_src_note: 'Playlists and addresses are kept in this browser only.', iptv_load_fail: 'The list could not be loaded. Check the connection and try again.',
          grp_Israel: 'Israel', grp_News: 'News', grp_Movies: 'Movies', grp_Series: 'Series', grp_Kids: 'Kids', grp_Sport: 'Sport',
          grp_Documentary: 'Documentary', grp_Music: 'Music', grp_Russian: 'Russian', grp_Other: 'Other', grp_Mine: 'My playlist'},
-    ru: {iptv_l_tn: 'Каналы Израиля', iptv_l_il: 'Израиль (iptv-org)', iptv_l_he: 'Иврит', iptv_l_ru: 'Русский', iptv_l_en: 'Английский', iptv_l_movies: 'Кино', iptv_l_kids: 'Детям', iptv_l_docs: 'Документальные', iptv_l_news: 'Новости', iptv_l_music: 'Музыка',
+    ru: {iptv_why_http2: 'Канал вещает только по http. Используйте приложение Android или Kodi.', iptv_why_ts: 'Это поток MPEG-TS, этот браузер не может его воспроизвести. В Kodi он работает.', iptv_why_dash: 'Это поток DASH, встроенный плеер не смог его воспроизвести. Попробуйте Kodi.', iptv_why_drm: 'Канал зашифрован (DRM). Он работает только в Kodi.', iptv_why_proto: 'Адрес %s работает только в Kodi.', iptv_why_ticket: 'Сервис Keshet сейчас не выдал разрешение на просмотр. Попробуйте через минуту или смотрите на официальном сайте.', iptv_src_kept: 'Сохранено каналов: %s из %s (в браузере нет места).', iptv_src_full: 'Можно хранить до %s списков. Удалите один и попробуйте снова.', iptv_src_cut: 'Список очень большой: прочитаны первые каналы, всего %s.', iptv_src_big: 'Файл слишком большой (до %s МБ).', iptv_src_ms: 'Управляется в «Моих источниках»', iptv_src_portal: 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.', grp_VOD: 'Фильмы и сериалы',
+         iptv_l_tn: 'Каналы Израиля', iptv_l_il: 'Израиль (iptv-org)', iptv_l_he: 'Иврит', iptv_l_ru: 'Русский', iptv_l_en: 'Английский', iptv_l_movies: 'Кино', iptv_l_kids: 'Детям', iptv_l_docs: 'Документальные', iptv_l_news: 'Новости', iptv_l_music: 'Музыка',
          iptv_countries: 'По странам', iptv_world: 'Мир по странам', iptv_all: 'Все', iptv_check: 'Проверить каналы',
          iptv_checking: 'Проверка %s из %s…', iptv_checked: 'Отмечено неотвечающих каналов: %s', iptv_dead: 'Не отвечает',
          iptv_http: 'Каналов с http-потоком: %s. Защищённая страница играет их только через https-копию или вспомогательный сервер; они отмечены и стоят в конце.',
@@ -99,7 +102,9 @@
          grp_Israel: 'Израиль', grp_News: 'Новости', grp_Movies: 'Фильмы', grp_Series: 'Сериалы', grp_Kids: 'Детям', grp_Sport: 'Спорт',
          grp_Documentary: 'Документальные', grp_Music: 'Музыка', grp_Russian: 'Русские', grp_Other: 'Другое', grp_Mine: 'Мой плейлист'},
   });
-  const t = TN.t, esc = TN.esc;
+  const t = TN.t, esc = TN.esc, M3 = self.TNM3u;
+  // may this page ask an http address itself? (an http page, or the Android app: its web view allows it)
+  const httpOk = () => { try { return location.protocol === 'http:' || /Android.*TeleNovaApp\//.test(navigator.userAgent); } catch (e) { return false; } };
 
   // the build's nine free lists (iptv.py FREE)
   const LISTS = {il: 'countries/il', he: 'languages/heb', ru: 'languages/rus', en: 'languages/eng', movies: 'categories/movies',
@@ -153,25 +158,9 @@
   const displayName = (n) => String(n || '').replace(/\s*\((?:\d{3,4}[pi]|SD|HD|FHD|UHD|4K)\)|\s*\[[^\]]*\]/gi, '').trim() || n;
   const normKey = (n) => String(n || '').toLowerCase().replace(/\b(hd|fhd|uhd|4k|sd|hevc|h265|\+1)\b/g, '').replace(/[\W_]+/gu, '');
 
-  // m3u -> [{name, logo, group, attrs, url}]
-  function parseM3u(text) {
-    const rows = [];
-    let cur = null;
-    for (const raw of String(text || '').split(/\r?\n/)) {
-      const line = raw.trim();
-      if (line.startsWith('#EXTINF')) {
-        const attrs = {};
-        line.replace(/([\w-]+)="([^"]*)"/g, (m, k, v) => { attrs[k] = v; return m; });
-        const cut = line.lastIndexOf('",');
-        const name = line.slice(cut > 0 ? cut + 2 : line.indexOf(',') + 1).trim();
-        cur = {name, attrs, logo: attrs['tvg-logo'] || '', group: (attrs['group-title'] || '').split(';')[0].replace(/^Undefined$/, '')};
-      } else if (cur && line && !line.startsWith('#')) {
-        rows.push(Object.assign(cur, {url: line.split('|')[0]}));
-        cur = null;
-      }
-    }
-    return rows;
-  }
+  // m3u -> [{name, logo, group, attrs, url, opts}]  (m3ulib.js, the one playlist reader)
+  const listRow = (c) => Object.assign(c, {logo: c.attrs['tvg-logo'] || '', group: String(c.group || '').split(';')[0].replace(/^Undefined$/, '')});
+  const parseM3u = (text, base) => M3.parse(text, base).items.map(listRow);
   // rows -> channels: one per name, every stream kept (https in 'urls', http in 'http'): the failover list.
   // free: a free public list - restream servers and paid Israeli channels are dropped, as the build does;
   // a viewer's own playlist (free = false) is theirs and stays exactly as it is, in its own order
@@ -181,23 +170,35 @@
     let http = 0, dropped = 0;
     for (const r of rows) {
       const secure = /^https:\/\//i.test(r.url), plain = /^http:\/\//i.test(r.url);
-      if (!secure && !plain) continue;
-      const cls = free ? classify(r.name, r.group, r.attrs, src) : 'Mine';
+      if (!secure && !plain && (free || !M3.STREAM.test(r.url))) continue;
+      const cls = free ? classify(r.name, r.group, r.attrs, src) : M3.isVod(r) ? 'VOD' : 'Mine';
       if (free && (isRestream(r.url) || (isPaidIl(r.name) && cls === 'Israel'))) { dropped++; continue; }
-      const name = displayName(r.name), k = free ? (normKey(name) || r.url) : r.url;
+      const name = displayName(r.name), k = free ? (normKey(name) || r.url) : r.url + '\n' + name;
       let c = by.get(k);
       if (!c) {
         c = {name, logo: TN.httpsOnly(r.logo) || '', group: r.group, cls, cc: country(r.attrs), url: '', urls: [], http: []};
         by.set(k, c);
       } else if (!c.logo && r.logo) c.logo = TN.httpsOnly(r.logo);
-      if (r.attrs && /^(true|1|yes)$/i.test(r.attrs.radio || '')) c.radio = true;   // 7.1: a station, not a TV channel
+      const a = r.attrs || {};
+      if (/^(true|1|yes)$/i.test(a.radio || '')) c.radio = true;   // 7.1: a station, not a TV channel
+      if (a['tvg-id'] && !c.tid) c.tid = a['tvg-id'];              // the guide: by the list's own id, then its guide name
+      if (a['tvg-name'] && !c.tname) c.tname = a['tvg-name'];
+      if (a['tvg-shift'] && !c.shift) c.shift = a['tvg-shift'];
+      if (a.drm || (r.opts || []).some((o) => /license_key|drm_legacy/i.test(o))) c.drm = true;
+      if (!secure && !plain) { c.proto = r.url.split(':')[0].toLowerCase(); continue; }
       const into = secure ? c.urls : c.http;
       if (!into.includes(r.url)) into.push(r.url);
     }
     const all = [...by.values()];
-    for (const c of all) { c.url = c.urls[0] || ''; if (!c.urls.length) http++; }
+    for (const c of all) { c.url = c.urls[0] || ''; if (!c.urls.length && !c.proto) http++; }
+    if (!free) {                                             // own list: rows of the same channel help each other out
+      const same = new Map();
+      for (const c of all) if (c.cls === 'Mine') { const k = normKey(c.name); if (k) same.set(k, (same.get(k) || []).concat([c])); }
+      for (const l of same.values()) if (l.length > 1 && l.length < 12) for (const c of l) c.more = l.filter((x) => x !== c).flatMap((x) => x.urls.concat(x.http)).slice(0, 6);
+      return {items: all, http, dropped};
+    }
     // order: Israel first, then A-Z (a viewer's own list keeps its order); channels with only http streams last
-    const out = free ? all.sort((a, b) => GROUPS.indexOf(a.cls) - GROUPS.indexOf(b.cls) || a.name.localeCompare(b.name)) : all;
+    const out = all.sort((a, b) => GROUPS.indexOf(a.cls) - GROUPS.indexOf(b.cls) || a.name.localeCompare(b.name));
     return {items: out.filter((c) => c.urls.length).concat(out.filter((c) => !c.urls.length)), http, dropped};
   }
 
@@ -229,7 +230,44 @@
 
   // ---- lists
   const OWN = 'iptv_own', OFF = 'iptv_off';
+  const CAP = 60;                                           // lists kept (an address is tiny; a file's rows live in IndexedDB)
   const ownLists = () => { const o = TN.get(OWN, []); return Array.isArray(o) ? o.filter((x) => x && typeof x === 'object' && x.name) : []; };
+  // My sources keeps an Xtream login / a list's access key apart (mysrc_tokens, this browser only). The address is put
+  // together here, in memory, when the list is read; it is never written anywhere
+  const bare = (u) => String(u || '').replace(/^([a-z]+:\/\/)[^@/?#]*@/i, '$1').replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
+  function mysrc() {
+    const l = TN.get('mysrc', []), k = TN.get('mysrc_tokens', {});
+    return (Array.isArray(l) ? l : []).filter((x) => x && x.on !== false && k && k[x.id]).map((x) => ({type: x.type, name: x.name, url: x.url, tok: k[x.id]}));
+  }
+  function xtreamLists() {
+    const have = ownLists().map((o) => bare(o.url));
+    return mysrc().filter((x) => x.type === 'xtream').map((x) => ({name: x.name || 'Xtream', x: M3.xtream(x.url, x.tok.user, x.tok.pass)})).filter((o) => {
+      if (!o.x) return false;
+      const u = new URL(o.x.m3u);
+      return !have.some((h) => h.startsWith(u.origin.toLowerCase() + '/') && h.includes('username=' + u.searchParams.get('username').toLowerCase() + '&'));
+    });
+  }
+  // the stored lists first (their place is their address: #/live/own:<n>), then My sources' Xtream accounts
+  const allOwn = () => ownLists().concat(xtreamLists());
+  const keyed = (u) => { const m = mysrc().find((x) => x.type === 'm3u' && x.tok.url && bare(x.url) === bare(u)); return m ? m.tok.url : u; };
+  // a file's whole list: IndexedDB by the list's name; the first 3000 rows also stay in the stored entry
+  const ROWS = 3000;
+  function bigDb() {
+    return new Promise((res) => {
+      try { const q = indexedDB.open('tn_iptv', 1); q.onupgradeneeded = () => q.result.createObjectStore('rows'); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); }
+    });
+  }
+  function bigDo(mode, fn) {
+    return bigDb().then((db) => (db ? new Promise((res) => {
+      try { const tx = db.transaction('rows', mode), q = fn(tx.objectStore('rows')); tx.oncomplete = () => { db.close(); res(q.result === undefined ? true : q.result); }; tx.onabort = tx.onerror = () => { db.close(); res(null); }; } catch (e) { res(null); }
+    }) : null));
+  }
+  const keepBig = (name, rows) => (rows.length > ROWS ? bigDo('readwrite', (st) => st.put(compactRows(rows), name)) : bigDo('readwrite', (st) => st.delete(name)).then(() => true));
+  async function fileRows(o) {
+    const big = o.rows.length >= ROWS ? await bigDo('readonly', (st) => st.get(o.name)) : null;
+    return (Array.isArray(big) ? big : o.rows).map((x) => (Array.isArray(x) ? {name: x[0], url: x[1], logo: x[2] || '', group: x[3] || '', attrs: x[4] || {}}
+      : {name: x.name, url: String(x.url || '').split('|')[0], logo: x.logo || '', group: x.group || '', attrs: x.attrs || {}}));
+  }
   const offLists = () => { const o = TN.get(OFF, []); return Array.isArray(o) ? o : []; };
   const cache = {};
   let helperLoaded = null;
@@ -239,20 +277,37 @@
     if (!helperLoaded) helperLoaded = TN.loadScript('helper.js').then(() => self.TNHelper || null).catch(() => null);
     return helperLoaded;
   }
-  // a text file from another site: directly, else through the helper; err.code 'cors' when neither works
-  async function fetchText(url) {
+  // a text file from another site (a list, a guide): directly, else through the helper; err.code 'cors' when neither
+  // works, 'media' when the address is the broadcast itself. -> {text, base} (base = the address after redirects)
+  async function fetchList(url) {
+    const part = {};                                       // a huge list: its first part is better than none
     let r = null;
+    url = M3.hlsForm(url);
     try { r = await fetch(url, {credentials: 'omit'}); } catch (e) { r = null; }
-    if (r && r.ok) return r.text();
+    if (r && r.ok) return {text: await M3.readText(r, 0, part), base: r.url || url, cut: !!part.cut};
     if (r && !r.ok && r.status !== 0) throw new Error('HTTP ' + r.status);
     const base = TN.settings.helper ? TN.settings.helper() : '';
-    if (!base) { const e = new Error(t('iptv_src_cors')); e.code = 'cors'; throw e; }
+    if (!base || !canHelp(url)) { const e = new Error(t('iptv_src_cors')); e.code = 'cors'; throw e; }
     const h = await fetch(base + '/p', {headers: {'X-TN-Target': url}, credentials: 'omit', cache: 'no-store'});
     if (!h.ok) { const e = new Error(h.status === 403 ? t('iptv_why_refused') : 'helper ' + h.status); e.code = 'helper'; throw e; }
-    return h.text();
+    return {text: await M3.readText(h, 0, part), base: url, cut: !!part.cut};
+  }
+  const fetchText = (url, o) => fetchList(url).then((x) => { if (o && x.cut) o.cut = true; return x.text; });
+  // the helper takes https on its usual port only (worker/index.js allowed)
+  const canHelp = (u) => /^https:\/\/[^/:?#@]+(:443)?([/?#]|$)/i.test(u);
+  // one address -> {rows, guides}: a channel list, or ONE channel when the address is itself a stream
+  const ONE = /\.(ts|mpd|mp4|webm|mkv|mp3|aac|m4a|ogg)([?#]|$)/i;
+  async function readList(url, name) {
+    const one = {rows: [{name: name || url, url, logo: '', group: '', attrs: {}, opts: []}], guides: []};
+    if (ONE.test(url) || M3.STREAM.test(url)) return one;
+    let x;
+    try { x = await fetchList(url); } catch (e) { if (e.code === 'media') return one; throw e; }
+    if (M3.isHls(x.text) || /<MPD[\s>]/.test(x.text.slice(0, 2000))) return one;
+    const p = M3.parse(x.text, x.base);
+    return {rows: p.items.map(listRow), guides: M3.guides(p.head, x.base), cut: x.cut};
   }
   async function load(list) {
-    if (cache[list]) return cache[list];
+    if (cache[list] && !list.startsWith('own:')) return cache[list];
     if (list === 'tn') {
       const r = await fetch('channels_il.json');
       const items = (r.ok ? await r.json() : []).map(tnChannel);
@@ -264,10 +319,12 @@
       return data;
     }
     if (list.startsWith('own:')) {
-      const o = ownLists()[parseInt(list.slice(4), 10)];
+      const o = allOwn()[parseInt(list.slice(4), 10)];
       if (!o) return {items: [], http: 0};
-      const rows = Array.isArray(o.rows) ? o.rows.map((x) => ({name: x[0], url: x[1], logo: x[2] || '', group: x[3] || '', attrs: {}})) : parseM3u(await fetchText(o.url));
-      return (cache[list] = merge(rows, list, false));
+      const sig = [o.name, o.x ? o.x.m3u : keyed(o.url), (o.rows || []).length].join(' ');      // another list in this place: read again
+      if (cache[list] && cache[list].sig === sig) return cache[list];
+      const got = Array.isArray(o.rows) ? {rows: await fileRows(o), guides: []} : await readList(o.x ? o.x.m3u : keyed(o.url), o.name);
+      return (cache[list] = Object.assign(merge(got.rows, list, false), {sig, guides: got.guides.concat(o.x ? [o.x.xml] : [])}));
     }
     const path = list.startsWith('c:') ? 'countries/' + list.slice(2).toLowerCase() : LISTS[list];
     if (!path) return {items: [], http: 0};
@@ -365,18 +422,52 @@
     } catch (e) { return ''; } finally { clearTimeout(timer); }
   }
 
+  // a granted ticket is used again while it is valid, requests while zapping are spaced out, and after the service
+  // refused to talk twice in a row (its bot check) it is left alone for half a minute, unless the viewer presses Try again.
+  // Our own 8 s timeout is a slow line, not a refusal
+  const tickets = new Map();
+  let makoNext = 0, makoRest = 0, makoNo = 0;
+  const makoFresh = () => { makoRest = 0; makoNo = 0; };
+  async function makoGet(feed, fetchFn) {
+    const had = tickets.get(feed.link);
+    if (had && had.until > Date.now()) return had.url;
+    if (Date.now() < makoRest) return '';
+    const wait = Math.max(0, makoNext - Date.now());
+    makoNext = Date.now() + wait + 600;
+    if (wait) await new Promise((ok) => setTimeout(ok, wait));
+    const u = await makoResolve(feed, (a, o) => (fetchFn || fetch)(a, o).then((r) => { makoNo = 0; return r; }, (e) => {
+      if (!e || e.name !== 'AbortError') { if (++makoNo >= 2) { makoRest = Date.now() + 30000; makoNo = 0; } }
+      throw e;
+    }));
+    const exp = (/[~?&]exp=(\d{10})/.exec(u) || [])[1];
+    if (u) tickets.set(feed.link, {url: u, until: exp ? exp * 1000 - 30000 : Date.now() + 120000});
+    return u;
+  }
+
   // ---- the sources of one channel, in the order they are tried (livefail.candidates)
-  //   {kind: 'hls' | 'file' | 'yt', url, via: 'direct' | 'ticket' | 'upgrade' | 'helper', from}   from = the address as listed
+  //   {kind: 'hls' | 'ts' | 'dash' | 'file' | 'yt', url, via: 'direct' | 'ticket' | 'upgrade' | 'helper', from}   from = the address as listed
   const FILE = /\.(mp4|webm|m4v|mov|mp3|aac|m4a|ogg)(\?|#|$)/i;
-  function candidates(c, hasHelper) {
+  // an Xtream channel: /live/U/P/ID.ts or /U/P/ID - the panel gives the same channel as HLS under /live/U/P/ID.m3u8
+  const TSFILE = /\.ts([?#]|$)/i;
+  const XT = /^(https?:\/\/[^/]+)\/(?:live\/)?([^/?#]+)\/([^/?#]+)\/(\d+)(?:\.ts)?$/i;
+  // without '.ts' the address itself may also be a playlist (host/hls/name/11): tried before the raw broadcast
+  function forms(u) {
+    const x = XT.exec(u);
+    if (x) return [{kind: 'hls', url: x[1] + '/live/' + x[2] + '/' + x[3] + '/' + x[4] + '.m3u8'}].concat(TSFILE.test(u) ? [] : [{kind: 'hls', url: u}], [{kind: 'ts', url: u}]);
+    return [{kind: FILE.test(u) ? 'file' : TSFILE.test(u) ? 'ts' : /\.mpd([?#]|$)/i.test(u) ? 'dash' : 'hls', url: u}];
+  }
+  function candidates(c, hasHelper, plainOk) {
+    if (c.drm) return [];
     const out = [], p = probes(), now = Date.now();
     const dead = (u) => !!(p[u] && now - p[u][1] < DAY && !p[u][0]);
-    const https = streamsOf(c);
-    for (const u of https.filter((x) => !dead(x)).concat(https.filter(dead))) out.push({kind: FILE.test(u) ? 'file' : 'hls', url: u, via: 'direct', from: u});
+    const add = (u, via, real) => forms(real || u).forEach((f) => out.push({kind: f.kind, url: f.url, via, from: u}));
+    const https = streamsOf(c), http = (c.http || []).concat((c.more || []).filter((u) => /^http:/i.test(u)));
+    for (const u of https.filter((x) => !dead(x)).concat(https.filter(dead))) add(u, 'direct');
     for (const f of c.mako || []) out.push({kind: 'hls', url: '', via: 'ticket', mako: f, from: 'mako:' + f.link});
     if (c.yt) out.push({kind: 'yt', url: c.yt, via: 'direct', from: 'yt:' + c.yt});
-    for (const u of c.http || []) out.push({kind: FILE.test(u) ? 'file' : 'hls', url: u.replace(/^http:/i, 'https:'), via: 'upgrade', from: u});
-    if (hasHelper) for (const u of c.http || []) if (!FILE.test(u)) out.push({kind: 'hls', url: u, via: 'helper', from: u});
+    if (plainOk) for (const u of http) add(u, 'plain');
+    for (const u of c.more || []) if (/^https:/i.test(u)) add(u, 'direct');
+    for (const u of http) add(u, 'upgrade', u.replace(/^http:/i, 'https:'));
     return out;
   }
   const ytEmbed = (ref) => (/^UC[0-9A-Za-z_-]{22}$/.test(ref) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + ref + '&autoplay=1&playsinline=1' : '');
@@ -398,6 +489,32 @@
   let playing = null;                 // the open channel sheet: {stop()}
   function stopPlaying() { const p = playing; playing = null; if (p) p.stop(); }
 
+  // ---- engines loaded on demand for what neither the browser nor hls.js reads -> {stop()} or null
+  const TS_SRC = 'https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js', TS_SRI = 'sha256-uD3MuhUlrmV2Ozc6haZRPwtTM1kpKpAIOyWymXenX5A=';
+  async function playTs(video, url, onFail, onData) {        // onData: it really is MPEG-TS
+    try {
+      if (!self.mpegts) await TN.loadScript(TS_SRC, TS_SRI);
+      const X = self.mpegts;
+      if (!X || !X.getFeatureList().mseLivePlayback) return null;
+      const p = X.createPlayer({type: 'mpegts', isLive: true, url, cors: true}, {enableWorker: false, lazyLoad: false, autoCleanupSourceBuffer: true, liveBufferLatencyChasing: false});
+      p.on(X.Events.ERROR, () => onFail());
+      if (X.Events.MEDIA_INFO) p.on(X.Events.MEDIA_INFO, () => onData());
+      p.attachMediaElement(video);
+      p.load();
+      const q = p.play();
+      if (q && q.catch) q.catch(() => {});
+      return {stop() { p.destroy(); }};
+    } catch (e) { return null; }
+  }
+  async function playDash(video, url) {                     // the built-in engine (compat.js), as player.js does for DASH
+    try {
+      const cp = await TN.provider('compat');
+      if (!cp || !cp.supported()) return null;
+      const h = await cp.attach(video, url, {at: 0, live: true, langs: [TN.lang()]});
+      return h ? {stop() { h.detach(); }} : null;
+    } catch (e) { return null; }
+  }
+
   // ---- the channel sheet. ctx: {list: [channels], index} for previous / next channel
   async function open(c, ctx) {
     stopPlaying();
@@ -412,7 +529,7 @@
       <div class="actions" id="acts"></div><div class="actions iptv-more" id="iptv_more"></div></div></div>`);
     const $ = (x) => document.getElementById(x);
     const box = $('iptv_box'), st = $('iptv_st'), acts = $('acts'), more = $('iptv_more');
-    let v = $('iptv_v'), hls = null, timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
+    let v = $('iptv_v'), hls = null, alt = null, kinds = new Set(), timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
     let tick = null, obs = null;                           // (set below; a sheet may be closed before it finished opening)
     let ai = null;                                          // V7.0: AI subtitles on live (TN.liveAi, app.js), one per video
     // 6.7.5: start timing (perf.js): every stage of a live start, from the press to the picture
@@ -422,7 +539,8 @@
     const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, Object.assign({id: perfId}, x && typeof x === 'object' ? x : x == null ? {} : {x})); };
     const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
     pmark('open');
-    const me = {stop() { pend('closed'); alive = false; if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
+    const dropAlt = () => { const a = alt; alt = null; if (a) { try { a.stop(); } catch (e) { /* gone */ } } };     // the MPEG-TS / DASH engine
+    const me = {stop() { pend('closed'); alive = false; if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); dropAlt(); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
       try { if (obs) obs.disconnect(); } catch (e) {} document.removeEventListener('keydown', keys, true);
       try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {} }};
     playing = me;
@@ -433,7 +551,7 @@
 
     const H = await helper();
     if (!alive) return;
-    const cands = candidates(c, !!H);
+    const cands = candidates(c, !!H, httpOk());
     pmark('link_ready', {n: cands.length});
     // 6.7.5: the stream starts now; the guide line and the buttons are drawn while it loads (the start used to wait
     // for the guide module and its file). A start that fails at once waits with its message until the buttons exist.
@@ -462,9 +580,14 @@
     // favourite + previous / next channel stay visible; the guide and "other source" open from the round "more" button
     if (TN.tidyActs) TN.tidyActs(acts, (b) => keep.indexOf(b) >= 0);
     function keys(e) {                                     // remote keys: channel up / down
-      if (!me.go || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
-      if (e.key === 'PageUp' || e.key === 'ChannelUp') { e.preventDefault(); me.go(-1); }
-      else if (e.key === 'PageDown' || e.key === 'ChannelDown') { e.preventDefault(); me.go(1); }
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (me.go && (e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427)) { e.preventDefault(); me.go(-1); return; }      // 427 / 428: Samsung
+      if (me.go && (e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428)) { e.preventDefault(); me.go(1); return; }
+      // V10 INPUT: the film player's keys, by their place on the keyboard
+      if (!v || !v.isConnected || e.repeat) return;
+      if (e.code === 'KeyM') { e.preventDefault(); v.muted = !v.muted; }
+      else if (e.code === 'KeyF') { e.preventDefault(); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); } catch (er) { /* refused */ } }
+      else if (e.code === 'KeyK' || e.key === 'MediaPlayPause' || (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,a,summary')))) { e.preventDefault(); if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }
     }
     document.addEventListener('keydown', keys, true);
 
@@ -489,40 +612,53 @@
       if (!alive) return;
       clearTimeout(timer);
       const cd = cands[at];
-      if (cd.via === 'direct' && cd.kind !== 'yt') mark(cd.url, true);
+      cd.played = Date.now();
+      if (cd.via === 'direct' && cd.kind !== 'yt') mark(cd.from, true);
       say(cands.length > 1 ? t('iptv_playing', at + 1, cands.length) : '');
     }
     function failed(manual) {
       if (!alive) return;
       clearTimeout(timer);
       const cd = cands[at];
-      if (cd && cd.via === 'direct' && cd.kind !== 'yt' && !manual) mark(cd.url, false);
-      if (cd && cd.via === 'ticket') cd.url = '';          // a ticket lives a few minutes: a new one on the next try
+      if (cd && cd.via === 'ticket') { cd.url = ''; tickets.delete(cd.mako.link); }     // a ticket lives a few minutes: a new one on the next try
+      // a broadcast that was on the screen and broke off: the same source once more before the next one
+      if (cd && !manual && cd.played && (!cd.again || Date.now() - cd.again > 60000)) { cd.again = Date.now(); return start(at); }
+      // 'raw MPEG-TS, use Kodi' is said only of an address listed as one, or when TS data really came
+      if (cd && cd.kind !== 'yt') kinds.add(cd.kind === 'ts' && !cd.ts && !TSFILE.test(cd.url) ? 'hls' : cd.kind);
+      if (cd && cd.via === 'direct' && cd.kind !== 'yt' && !manual && !(cands[at + 1] && cands[at + 1].from === cd.from)) mark(cd.from, false);
       start(at + 1 < cands.length ? at + 1 : manual ? 0 : -1);
     }
     function allFailed() {
       if (!built) { failedEarly = true; return; }           // the buttons are not there yet: said right after they are
       pmark('error', 'all_failed'); pend('error');
+      dropAlt();
       try { if (hls) hls.destroy(); } catch (e) {}
       hls = null;
       box.hidden = true;
       const why = [];
-      if (c.kodi_only || !cands.length) why.push(t('iptv_why_idan'));
+      if (c.drm) why.push(t('iptv_why_drm'));
+      else if (c.proto) why.push(t('iptv_why_proto', c.proto));
+      else if (c.kodi_only || !cands.length) why.push(t('iptv_why_idan'));
       else {
         why.push(t('iptv_fail', name) + (tried > 1 ? ' ' + t('iptv_fail_n', tried) : ''));
         if (refused) why.push(t('iptv_why_refused'));
-        if ((c.http || []).length && !streamsOf(c).length) why.push(t('iptv_why_http'));
+        const onlyHttp = (c.http || []).length && !streamsOf(c).length;
+        if (onlyHttp && !httpOk()) why.push(t('iptv_why_http2'));
+        else if (kinds.has('ts')) why.push(t('iptv_why_ts'));
+        else if (kinds.has('dash')) why.push(t('iptv_why_dash'));
+        else if ((c.mako || []).length) why.push(t('iptv_why_ticket'));
         else why.push(t('iptv_why_cors'));
-        if (!H) why.push(t('iptv_why_helper'));
+        if (!H && !onlyHttp && !kinds.has('ts') && !kinds.has('dash')) why.push(t('iptv_why_helper'));
       }
       st.className = 'msg iptv-status';
       say(why.join(' '));
       if (nextBtn) nextBtn.remove();
-      if (cands.length) acts.insertBefore(TN.button('btn', t('iptv_retry'), () => open(c, ctx)), acts.moreActs || null);
+      if (cands.length) acts.insertBefore(TN.button('btn', t('iptv_retry'), () => { makoFresh(); open(c, ctx); }), acts.moreActs || null);
       for (const x of cands) if (x.via === 'ticket') x.url = '';               // a ticket lives a few minutes: a new one next time
       ways((cands.find((x) => /^https?:/i.test(x.from)) || {}).from || '');
     }
     function freshVideo() {
+      dropAlt();
       try { if (hls) hls.destroy(); } catch (e) {}
       hls = null;
       box.innerHTML = '<video id="iptv_v" controls autoplay playsinline></video>';
@@ -543,7 +679,7 @@
       ways(/^https?:/i.test(cd.from) ? cd.from : '');
       if (cd.via === 'ticket' && !cd.url) {                // Keshet: ask for the ticket, then play like any stream
         box.hidden = false;
-        makoResolve(cd.mako).then((u) => {
+        makoGet(cd.mako).then((u) => {
           if (!alive || at !== i) return;
           pmark('ticket', u ? 'ok' : 'none');
           if (!u) return failed();
@@ -556,6 +692,7 @@
       if (cd.kind === 'yt') {
         const src = ytEmbed(cd.url);
         if (!src) return failed();
+        dropAlt();
         try { if (hls) hls.destroy(); } catch (e) {}
         hls = null;
         if (ai) { try { ai.stop(); } catch (e) {} ai = null; }    // embedded YouTube live: its sound/captions are not reachable here
@@ -569,9 +706,9 @@
       }
       // 6.5.1: hls.js is fetched when it is first needed (it no longer loads with the page): once per sheet, then this
       // source starts again; when the load failed the start goes on as before without the library
-      if (!self.Hls && !hlsAsked && cd.kind !== 'file' && TN.ensureHls) {
-        const probe = document.createElement('video');
-        if (cd.via === 'helper' || !probe.canPlayType('application/vnd.apple.mpegurl')) {
+      if (!self.Hls && !hlsAsked && cd.kind === 'hls' && TN.ensureHls) {
+        // the browser's own HLS goes first only where there is no MediaSource (iPhone): Chrome claims it too, and fails
+        if (self.MediaSource || self.ManagedMediaSource || !document.createElement('video').canPlayType('application/vnd.apple.mpegurl')) {
           hlsAsked = true;
           TN.ensureHls().then(() => { pmark('module', 'loaded'); if (!alive || at !== i) return; tried--; start(i); });
           return;
@@ -587,25 +724,39 @@
       else mine.addEventListener('timeupdate', () => { if (mine.currentTime > 0) shown1(); });
       mine.addEventListener('playing', () => { if (v === mine) ok(); }, {once: true});
       mine.addEventListener('loadeddata', () => { if (v === mine) ok(); }, {once: true});
-      mine.addEventListener('error', () => { if (v === mine && !hls) failed(); });
+      mine.addEventListener('error', () => { if (v === mine && !hls && !alt) failed(); });
+      clearTimeout(timer);
       timer = setTimeout(() => { if (v === mine && mine.readyState < 2) failed(); }, 20000);
-      const native = cd.kind === 'file' || !!mine.canPlayType('application/vnd.apple.mpegurl');
-      if (cd.via === 'helper' || (!native && Hls && Hls.isSupported())) {
-        if (!(Hls && Hls.isSupported())) return failed();
-        const viaHelper = (useHelper) => {
+      const own = !!mine.canPlayType('application/vnd.apple.mpegurl');
+      const native = () => { try { if (hls) hls.destroy(); } catch (e) {} hls = null; if (!alive || v !== mine) return; pmark('engine_pick', {x: 'video_hls', host: cd.url}); mine.src = cd.url; const q = mine.play && mine.play(); if (q && q.catch) q.catch(() => {}); };
+      if (cd.kind === 'ts' || cd.kind === 'dash') {
+        pmark('engine_pick', {x: cd.kind, host: cd.url});
+        (cd.kind === 'ts' ? playTs : playDash)(mine, cd.url, () => { if (v === mine) failed(); }, () => { cd.ts = true; }).then((h) => {
+          if (!h) { if (v === mine) failed(); return; }
+          if (!alive || v !== mine) { try { h.stop(); } catch (e) { /* gone */ } return; }
+          alt = h;
+        });
+      } else if (cd.kind === 'hls' && Hls && Hls.isSupported()) {
+        const run = (useHelper) => {
           try { if (hls) hls.destroy(); } catch (e) {}
-          hls = new Hls(TN.hlsCfg(Object.assign({}, TN.liveAiCfg ? TN.liveAiCfg() : {}, useHelper && H ? helperHls(Hls, H.url()) : {})));      // 5.1: tuned for weak connections (app.js)
+          hls = new Hls(TN.hlsCfg(Object.assign({}, TN.liveAiCfg ? TN.liveAiCfg() : {}, useHelper ? helperHls(Hls, H.url()) : {})));      // 5.1: tuned for weak connections (app.js)
           TN.hlsWatch(hls);
-          let retried = false;
           hls.on(Hls.Events.ERROR, (ev, d) => {
             if (!d || !d.fatal || v !== mine) return;
             const code = d.response && d.response.code;
             if (useHelper && code === 403) refused = true;
-            // a stream the browser may not read (no CORS) looks like a network error with no answer: ask the helper once
-            if (!useHelper && !retried && H && d.type === Hls.ErrorTypes.NETWORK_ERROR && !code && (cd.via === 'direct' || cd.via === 'ticket')) {
-              retried = true;
-              say(t('iptv_try_helper', i + 1, cands.length));
-              return viaHelper(true);
+            if (cd.played) return failed();
+            if (/manifestParsing/i.test(d.details || '') && !useHelper) {        // the answer is no playlist: perhaps the raw broadcast
+              const nx = cands[i + 1];
+              if (nx && nx.kind === 'ts' && nx.url === cd.url) return failed();      // it is the next one anyway
+              cd.kind = 'ts';
+              return start(i);
+            }
+            // a stream the browser may not read (no CORS) looks like a network error with no answer: the helper once,
+            // then the browser's own HLS where it has one (it needs no CORS)
+            if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || useHelper)) {
+              if (!useHelper && H && canHelp(cd.url)) { say(t('iptv_try_helper', i + 1, cands.length)); return run(true); }
+              if (own) { say(t('iptv_try', i + 1, cands.length)); return native(); }
             }
             failed();
           });
@@ -613,8 +764,8 @@
           hls.loadSource(cd.url);
           hls.attachMedia(mine);
         };
-        pmark('engine_pick', {x: cd.via === 'helper' ? 'hls_helper' : 'hls', host: cd.url});
-        viaHelper(cd.via === 'helper');
+        pmark('engine_pick', {x: 'hls', host: cd.url});
+        run(false);
       } else { pmark('engine_pick', {x: cd.kind === 'file' ? 'video' : 'video_hls', host: cd.url}); mine.src = cd.url; }
       pmark('src_set');
       const pl = mine.play && mine.play();
@@ -630,12 +781,13 @@
   function badge(c, dead) {
     if (c.kodi_only) return t('iptv_b_site');
     if (dead) return t('iptv_dead');
+    if (c.proto || c.drm) return 'Kodi';
     if (!streamsOf(c).length) return (c.mako || []).length ? 'LIVE' : c.yt ? t('iptv_b_yt') : t('iptv_b_http');
     return 'LIVE';
   }
   function chCard(c, epg, ctx) {
     const dead = isDead(c);
-    const el = TN.card(c.logo || 'icon.png', shown(c), t('grp_' + c.cls) || c.group, () => open(c, ctx),
+    const el = TN.card(c.logo || 'icon.png', shown(c), (c.cls === 'Mine' && c.group) || t('grp_' + c.cls) || c.group, () => open(c, ctx),
                        'wide logo' + (c.kodi_only || dead ? ' dim' : ''), badge(c, dead));
     if (epg) { const b = epg.bar(c); if (b.childNodes.length) el.append(b); }
     return el;
@@ -667,15 +819,7 @@
   }
 
   // ---- Live TV > Sources (the build's iptv.edit_sources): free lists on / off, own M3U lists, guide addresses
-  // an Xtream Codes account -> {m3u, xml}, the way every Xtream panel serves them ('' when something is missing)
-  function xtreamUrls(server, user, pass) {
-    let base = String(server || '').trim().replace(/\/+$/, '');
-    if (!base || !String(user || '').trim() || !String(pass || '')) return null;
-    if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
-    const q = new URLSearchParams({username: String(user).trim(), password: String(pass)}).toString();
-    return {m3u: base + '/get.php?' + q + '&type=m3u_plus&output=ts', xml: base + '/xmltv.php?' + q};
-  }
-  function compactRows(rows) { return rows.slice(0, 3000).map((r) => [r.name, r.url, TN.httpsOnly(r.logo) || '', r.group || '']); }
+  const compactRows = (rows) => rows.map((x) => { const a = Object.assign(M3.rowAttrs(x.attrs), (x.opts || []).some((o) => /license_key/i.test(o)) ? {drm: '1'} : {}); return [x.name, x.url, TN.httpsOnly(x.logo) || '', x.group || ''].concat(Object.keys(a).length ? [a] : []); });
   async function pageSources(ctx) {
     style();
     const view = TN.view();
@@ -718,40 +862,56 @@
         const a = document.createElement('a');
         a.href = '#/live/own:' + i; a.dir = 'auto'; a.textContent = o.name + (o.rows ? ' (' + o.rows.length + ')' : '');
         row.append(a, TN.button('btn ghost', t('iptv_src_del'), () => {
+          if (o.rows) bigDo('readwrite', (st) => st.delete(o.name));
           TN.put(OWN, ownLists().filter((x, j) => j !== i));
           Object.keys(cache).filter((k) => k.startsWith('own:')).forEach((k) => delete cache[k]);
           draw();
         }));
         list2.append(row);
       });
-      if (!own.length) list2.innerHTML = `<p class="hint">${esc(t('iptv_src_none'))}</p>`;
+      xtreamLists().forEach((o, i) => {                     // accounts added in My sources: shown here, changed there
+        const row = document.createElement('div');
+        row.className = 'hrow';
+        const a = document.createElement('a'), b = document.createElement('a');
+        a.href = '#/live/own:' + (own.length + i); a.dir = 'auto'; a.textContent = o.name;
+        b.className = 'btn ghost'; b.href = '#/mysources'; b.textContent = t('iptv_src_ms');
+        row.append(a, b);
+        list2.append(row);
+      });
+      if (!own.length && !list2.childNodes.length) list2.innerHTML = `<p class="hint">${esc(t('iptv_src_none'))}</p>`;
       const f = document.createElement('form');
       f.innerHTML = `<input type="text" name="n" dir="auto" maxlength="40" placeholder="${esc(t('iptv_src_name'))}" aria-label="${esc(t('iptv_src_name'))}">` +
         `<input type="url" name="u" dir="ltr" placeholder="${esc(t('iptv_src_url'))}" aria-label="${esc(t('iptv_src_url'))}">` +
         `<button class="btn" type="submit">${esc(t('iptv_src_add'))}</button>` +
-        `<label class="btn ghost">${esc(t('iptv_src_file'))}<input type="file" name="f" accept=".m3u,.m3u8,audio/x-mpegurl,text/plain" hidden></label>` +
+        `<label class="btn ghost">${esc(t('iptv_src_file'))}<input type="file" name="f" accept=".m3u,.m3u8,.gz,.txt,audio/x-mpegurl,text/plain,application/gzip" hidden></label>` +
         '<span class="hint" role="status"></span>';
       const say = (x) => { f.lastChild.textContent = x; };
-      const save = (name, rows, url) => {
+      const save = async (name, rows, url, cut) => {
         if (!rows.length) return say(t('iptv_src_empty'));
-        const entry = url ? {name, url} : {name, rows: compactRows(rows)};
-        let lists = ownLists().concat([entry]).slice(-8);
+        const entry = url ? {name, url} : {name, rows: compactRows(rows.slice(0, ROWS))};
+        const before = ownLists().filter((x) => (url ? x.url !== url : !(x.rows && x.name === name)));      // the same list again = a newer copy
+        if (before.length >= CAP) return say(t('iptv_src_full', CAP));
+        let lists = before.concat([entry]), kept = rows.length;
+        if (entry.rows && !(await keepBig(name, rows))) kept = entry.rows.length;
         try { TN.put(OWN, lists); } catch (e) {}
         if (ownLists().length !== lists.length && entry.rows) {            // too large for this browser's storage: keep fewer
           entry.rows = entry.rows.slice(0, 600);
-          lists = lists.slice(0, -1).concat([entry]);
+          kept = 600;
+          lists = before.concat([entry]);
           TN.put(OWN, lists);
         }
+        Object.keys(cache).filter((k) => k.startsWith('own:')).forEach((k) => delete cache[k]);
         draw();
         const s2 = box.querySelector('form span[role=status]');
-        if (s2) s2.textContent = t('iptv_src_ok', rows.length);
+        if (s2) s2.textContent = cut && kept >= rows.length ? t('iptv_src_cut', rows.length) : kept < rows.length ? t('iptv_src_kept', kept, rows.length) : t('iptv_src_ok', rows.length);
       };
       f.onsubmit = async (e) => {
         e.preventDefault();
         const name = f.n.value.trim(), url = f.u.value.trim();
-        if (!name || !/^https:\/\/\S+$/i.test(url)) return say(t('iptv_src_bad'));
+        if (M3.isPortal(url)) return say(t('iptv_src_portal'));
+        if (!name || !(/^https:\/\/\S+$/i.test(url) || (httpOk() && /^http:\/\/\S+$/i.test(url)))) return say(t('iptv_src_bad'));
         say('…');
-        try { save(name, parseM3u(await fetchText(url)), url); } catch (er) { say(er.code === 'cors' ? er.message : t('iptv_src_fail', er.message)); }
+        try { const x = await readList(url, name); await save(name, x.rows, url, x.cut); } catch (er) { say(er.code === 'cors' ? er.message : t('iptv_src_fail', er.message)); }
       };
       // 5.6: Xtream Codes (server + user name + password) -> the panel's own M3U and XMLTV addresses
       const xf = document.createElement('form');
@@ -761,13 +921,14 @@
         `<button class="btn" type="submit">${esc(t('iptv_src_add'))}</button><span class="hint" role="status"></span>`;
       xf.onsubmit = async (e) => {
         e.preventDefault();
-        const x = xtreamUrls(xf.s.value, xf.u.value, xf.p.value);
+        const x = M3.xtream(xf.s.value, xf.u.value, xf.p.value);
         const sayX = (m) => { xf.lastChild.textContent = m; };
         if (!x) return sayX(t('iptv_src_bad'));
-        if (!/^https:/i.test(x.m3u)) return sayX(t('iptv_x_http'));           // a browser may not read http from an https page
+        if (!/^https:/i.test(x.m3u) && !httpOk()) return sayX(t('iptv_x_http'));           // a browser may not read http from an https page
         sayX('…');
         try {
-          save('Xtream ' + new URL(x.m3u).hostname, parseM3u(await fetchText(x.m3u)), x.m3u);
+          const l = await readList(x.m3u, 'Xtream');
+          await save('Xtream ' + new URL(x.m3u).hostname, l.rows, x.m3u, l.cut);
           if (epg && epg.addSource) { try { await epg.addSource(x.xml); } catch (er) { /* the channels are there; the guide can be added by hand */ } }
           sayX(t('iptv_x_ok'));
         } catch (er) { sayX(er.code === 'cors' ? er.message : t('iptv_src_fail', er.message)); }
@@ -776,7 +937,9 @@
       f.f.onchange = async () => {
         const file = f.f.files && f.f.files[0];
         if (!file) return;
-        try { save(f.n.value.trim() || file.name.replace(/\.[^.]+$/, ''), parseM3u(await file.text()), ''); } catch (er) { say(t('iptv_src_fail', er.message)); }
+        const part = {};
+        try { const text = await M3.readText(file, 0, part); await save(f.n.value.trim() || file.name.replace(/(\.m3u8?)?(\.gz)?$/i, ''), parseM3u(text), '', part.cut); }
+        catch (er) { say(er.code === 'big' ? t('iptv_src_big', M3.LIMIT / 1048576) : t('iptv_src_fail', er.message)); }
       };
       p2.append(list2, f);
       // guide addresses
@@ -809,10 +972,7 @@
           const file = g.f.files && g.f.files[0];
           if (!file) return;
           try {
-            let text;
-            const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-            if (head[0] === 0x1f && head[1] === 0x8b && typeof DecompressionStream === 'function') text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
-            else text = await file.text();
+            const text = await M3.readText(file);
             const r = epg.addText(text);
             g.lastChild.textContent = t('epg_own_ok', r.channels, r.programmes);
           } catch (er) { g.lastChild.textContent = t('epg_own_fail', er.message); }
@@ -835,14 +995,14 @@
   async function render(arg, ctx) {
     const [first = '', second = ''] = String(arg || '').split('/');
     const start = TN.settings.get('live', 'tn');
-    const known = (k) => k === 'tn' || !!LISTS[k] || SPECIAL.includes(k) || k.startsWith('c:') || (k.startsWith('own:') && !!ownLists()[parseInt(k.slice(4), 10)]);
+    const known = (k) => k === 'tn' || !!LISTS[k] || SPECIAL.includes(k) || k.startsWith('c:') || (k.startsWith('own:') && !!allOwn()[parseInt(k.slice(4), 10)]);
     const list = known(first) ? first : (start === 'tn' || LISTS[start] ? start : 'tn');
     const grp = second.startsWith('g:') ? second.slice(2) : '';
     TN.page('live');
     style();
     const names = {}, off = offLists();
     ['tn'].concat(Object.keys(LISTS).filter((k) => !off.includes(k) || k === list)).forEach((k) => { names[k] = t('iptv_l_' + k); });
-    ownLists().forEach((o, i) => { names['own:' + i] = o.name; });
+    allOwn().forEach((o, i) => { names['own:' + i] = o.name; });
     TN.chips([['favs', '★ ' + t('iptv_favs')], ['guide', t('iptv_guide')]].concat(Object.entries(names))
                .concat([['countries', t('iptv_countries')], ['sources', '⚙ ' + t('iptv_sources')]]),
              list.startsWith('c:') ? 'countries' : list, (k) => TN.go('#/live/' + k));
@@ -890,12 +1050,17 @@
       return;
     }
     if (list === 'tn') items = items.filter((c) => !c.kodi_only).concat(items.filter((c) => c.kodi_only));
-    const present = GROUPS.filter((g) => items.some((c) => c.cls === g));
+    // an own list is filtered by its own groups (addressed by place: a group name may hold any sign)
+    const mine = list.startsWith('own:') ? [...new Set(items.map((c) => (c.cls === 'VOD' ? t('grp_VOD') : c.group)))].filter(Boolean) : null;
+    if (mine && mine.length > 1) TN.chips([['', t('iptv_all')]].concat(mine.map((g, i) => ['~' + i, g])), grp, (g) => TN.go('#/live/' + list + (g ? '/g:' + g : '')));
+    const present = mine ? [] : GROUPS.filter((g) => items.some((c) => c.cls === g));
     if (present.length > 1) {
       TN.chips([['', t('iptv_all')]].concat(present.map((g) => [g, t('grp_' + g)])), grp,
                (g) => TN.go('#/live/' + list + (g ? '/g:' + g : '')));
     }
-    if (grp) items = items.filter((c) => c.cls === grp);
+    const grpName = mine ? mine[parseInt(grp.slice(1), 10)] || '' : grp ? t('grp_' + grp) : '';
+    if (mine && grpName) items = items.filter((c) => (c.cls === 'VOD' ? t('grp_VOD') : c.group) === grpName);
+    else if (grp && !mine) items = items.filter((c) => c.cls === grp);
     const tools = document.createElement('div');
     tools.className = 'links';
     const filter = document.createElement('input');
@@ -912,13 +1077,13 @@
     tools.append(status);
     view.append(tools);
     const title = list === 'favs' ? t('iptv_favs') : list.startsWith('c:') ? ((countries || []).find((c) => c.code === list.slice(2)) || {}).name || list.slice(2) : names[list] || list;
-    const g = TN.section(title + (grp ? ' · ' + t('grp_' + grp) : ''), items.length);
+    const g = TN.section(title + (grpName ? ' · ' + grpName : ''), items.length);
     // 6.5.1: a long list (a country, an own playlist: hundreds to 3000 rows) is no longer rebuilt card by card in the
     // live page on every typed letter. The search text of each channel is made once; typing waits 180 ms; the cards
     // are built off the page in slices of 120 (the first one at once, so a short list draws exactly as before), and a
     // newer pass cancels an older one.
     const hay = new Map(items.map((c) => [c, [c.name, c.name_he].concat(c.names || []).filter(Boolean).join('\n').toLowerCase()]));
-    let run = 0;
+    let run = 0, near = null;
     function draw() {
       const me = ++run, q = filter.value.trim().toLowerCase();
       const hit = items.filter((c) => !q || hay.get(c).includes(q));
@@ -932,13 +1097,20 @@
         const frag = document.createDocumentFragment();
         for (let i = from; i < Math.min(from + STEP, order.length); i++) frag.append(chCard(order[i], epg, {list: order, index: i}));
         g.append(frag);
-        if (from + STEP < order.length) setTimeout(() => part(from + STEP), 0);
+        if (from + STEP >= order.length) return;
+        // the next slice only when the viewer comes near the end: 100,000 cards at once choke a TV box
+        const last = g.lastElementChild;
+        if (typeof IntersectionObserver !== 'function' || !last) { setTimeout(() => part(from + STEP), 0); return; }
+        if (near) near.disconnect();
+        near = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) { near.disconnect(); part(from + STEP); } }, {rootMargin: '1500px'});
+        near.observe(last);
       };
       part(0);
     }
     let ft = 0;
     filter.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(draw, 180); });
     draw();
+    if (epg && epg.loadMore && data.guides && data.guides.length) epg.loadMore(data.guides).then((n) => { if (n && ctx.current() && g.isConnected) draw(); }).catch(() => {});
     if (data.http) view.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('iptv_http', data.http))}</p>`);
     if (list === 'tn' && items.some((c) => c.kodi_only)) view.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('iptv_why_idan'))}</p>`);
   }
@@ -973,7 +1145,7 @@
     async search(q, opts = {}) {
       const n = String(q || '').trim().toLowerCase();
       if (n.length < 2) return [];
-      const ids = ['tn', 'il'].concat(ownLists().map((o, i) => 'own:' + i));
+      const ids = ['tn', 'il'].concat(allOwn().map((o, i) => 'own:' + i));
       const lists = await Promise.all(ids.map((l) => load(l).catch(() => ({items: []}))));
       // 7.1: the viewer's own playlists are also My sources - their stations (radio="true") and the links its check
       // found broken are shown there (radio / hidden with the reason), not here as TV channels
@@ -998,11 +1170,13 @@
       }
       return out;
     },
-    open, load, favChannels, close: stopPlaying,
+    open, load, favChannels, close: stopPlaying, fetchText, keepBig,
+    // one address (My sources, a favourite) in this player, with its engines for MPEG-TS / DASH / http
+    openUrl(name, url, logo) { const c = merge([{name: name || url, url: String(url || ''), logo: logo || '', group: '', attrs: {}}], '', false).items[0]; return c ? open(c) : null; },
     // by the build's channel key ('kan11') - for favourites / history / the home row of another module
     async openKey(key) { const d = await load('tn'); const c = d.items.find((x) => x.key === key); if (c) open(c, {list: d.items, index: d.items.indexOf(c)}); return !!c; },
   });
   // tests
-  TN.registerProvider('iptv_lib', {kinds: [], ownSkip, parseM3u, merge, classify, displayName, probe, checkAll, isDead, isRestream, isPaidIl, norm,
-                                   tnChannel, addExtras, candidates, ytEmbed, helperHls, makoAsk, makoStream, makoResolve, LISTS});
+  TN.registerProvider('iptv_lib', {kinds: [], makoFresh, ownSkip, parseM3u, merge, classify, displayName, probe, checkAll, isDead, isRestream, isPaidIl, norm,
+                                   tnChannel, addExtras, candidates, ytEmbed, helperHls, makoAsk, makoStream, makoResolve, makoGet, readList, allOwn, fileRows, LISTS});
 })(self.TN);

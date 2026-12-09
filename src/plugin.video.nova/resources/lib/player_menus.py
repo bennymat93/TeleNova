@@ -18,6 +18,7 @@ import xbmcgui
 
 from . import playerctl, substore, subfix, syncmath
 from .common import ADDON, PROFILE, log, ui_lang
+from .kodi19 import uid
 
 WIN = xbmcgui.Window(10000)
 GOLD = 'FFE8BE5A'
@@ -274,7 +275,7 @@ def video_info():
     title = tag.getTVShowTitle() or tag.getTitle() or xbmc.getInfoLabel('Player.Title')
     s, e = tag.getSeason(), tag.getEpisode()
     imdb = tag.getIMDBNumber() or xbmc.getInfoLabel('VideoPlayer.UniqueID(imdb)')
-    tmdb_id = tag.getUniqueID('tmdb')
+    tmdb_id = uid(tag)
     release = WIN.getProperty('subs.player_filename') or xbmc.getInfoLabel('Player.Filename')
     return {'title': title, 'season': s if s > 0 else 0, 'episode': e if e > 0 else 0, 'imdb': imdb, 'tmdb': tmdb_id,
             'release': release, 'base': substore.video_base(title, s, e, _pl().getPlayingFile())}
@@ -577,7 +578,7 @@ def next_episode():
     if not p:
         return
     tag = p.getVideoInfoTag()
-    tmdb_id, s, e = tag.getUniqueID('tmdb'), tag.getSeason(), tag.getEpisode()
+    tmdb_id, s, e = uid(tag), tag.getSeason(), tag.getEpisode()
     if not (tmdb_id and s > 0 and e > 0):
         _note('אין פרק הבא')
         return

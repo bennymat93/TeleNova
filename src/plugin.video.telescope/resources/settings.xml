@@ -60,11 +60,13 @@
     </category>
     <category label="32100">
         <setting id="bot_request" type="bool" label="32101" default="true"/>
-        <setting id="bot_auto" type="bool" label="32102" default="true" enable="eq(-1,true)"/>
+        <setting id="bot_auto" type="bool" label="32102" default="false" enable="eq(-1,true)"/>
         <setting id="bots" type="text" label="32103" default="" enable="eq(-2,true)"/>
         <setting id="bot_max" type="slider" label="32104" default="3" range="1,1,6" option="int" enable="eq(-3,true)"/>
         <setting id="bot_timeout" type="slider" label="32105" default="14" range="6,1,40" option="int" enable="eq(-4,true)"/>
         <setting id="bot_autojoin" type="bool" label="32106" default="false" enable="eq(-5,true)"/>
+        <setting id="bot_archive" type="bool" label="32139" default="true" enable="eq(-6,true)"/>
+        <setting id="bots_off" type="text" default="" visible="false"/>
         <setting id="tg_quiet" type="bool" label="32121" default="true"/>
     </category>
     <category label="32030">
