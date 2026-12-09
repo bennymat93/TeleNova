@@ -103,6 +103,33 @@
 			<textcolor>FFF3F0E7</textcolor>
 			<align>right</align>
 			<label>$INFO[Window.Property(overview)]</label>
+			<autoscroll delay="6000" time="2500" repeat="8000">true</autoscroll>
+		</control>
+		<control type="button" id="900">
+			<left>96</left>
+			<top>96</top>
+			<width>180</width>
+			<height>64</height>
+			<font>bn_body</font>
+			<textcolor>FFF3F0E7</textcolor>
+			<focusedcolor>FF0B0F19</focusedcolor>
+			<align>center</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(back)]</label>
+			<texturefocus border="12" colordiffuse="FFF8F0DA">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
+			<onleft>900</onleft>
+			<onright>301</onright>
+			<onup>900</onup>
+			<ondown>301</ondown>
+		</control>
+		<control type="image">
+			<left>88</left>
+			<top>88</top>
+			<width>196</width>
+			<height>80</height>
+			<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+			<visible>Control.HasFocus(900)</visible>
 		</control>
 		<control type="button" id="301">
 			<left>1164</left>
@@ -118,7 +145,7 @@
 			<texturenofocus border="12" colordiffuse="FFEDB345">bn_mask.png</texturenofocus>
 			<onleft>302</onleft>
 			<onright>301</onright>
-			<onup>301</onup>
+			<onup>900</onup>
 			<ondown>301</ondown>
 		</control>
 		<control type="button" id="302">
@@ -135,7 +162,7 @@
 			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
 			<onleft>303</onleft>
 			<onright>301</onright>
-			<onup>302</onup>
+			<onup>900</onup>
 			<ondown>302</ondown>
 		</control>
 		<control type="button" id="303">
@@ -152,7 +179,7 @@
 			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
 			<onleft>303</onleft>
 			<onright>302</onright>
-			<onup>303</onup>
+			<onup>900</onup>
 			<ondown>303</ondown>
 		</control>
 		<control type="image">

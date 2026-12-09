@@ -13,6 +13,14 @@ import SafariServices
 //    the page passes); frames (players, DRM licence servers, CDNs) are not limited.
 //  * The Safari button reopens the current address in SFSafariViewController - still inside the app - for a service
 //    whose DRM does not play in a WKWebView. It has Safari's own cookies, so a separate sign-in there.
+// a small button with a touch target of at least 44 x 44 pt
+final class WideButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dx = min(0, (bounds.width - 44) / 2), dy = min(0, (bounds.height - 44) / 2)
+        return bounds.insetBy(dx: dx, dy: dy).contains(point)
+    }
+}
+
 final class OfficialPlayerController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     let startURL: URL
     let service: String
@@ -91,7 +99,7 @@ final class OfficialPlayerController: UIViewController, WKNavigationDelegate, WK
             b.tintColor = .white
             b.accessibilityLabel = label
             b.addTarget(self, action: sel, for: .touchUpInside)
-            b.widthAnchor.constraint(equalToConstant: 40).isActive = true
+            b.widthAnchor.constraint(equalToConstant: 44).isActive = true
             return b
         }
         let close = button("xmark", "סגירה", #selector(closeTapped))
@@ -99,7 +107,7 @@ final class OfficialPlayerController: UIViewController, WKNavigationDelegate, WK
         backButton.tintColor = .white
         backButton.accessibilityLabel = "אחורה"
         backButton.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
-        backButton.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        backButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
         let guide = UIButton(type: .system)
         guide.setImage(UIImage(systemName: "list.bullet.rectangle"), for: .normal)
         guide.setTitle(" ערוצים", for: .normal)
@@ -161,10 +169,22 @@ final class OfficialPlayerController: UIViewController, WKNavigationDelegate, WK
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         coordinator.animate(alongsideTransition: { _ in
-            self.barHeight.constant = size.width > size.height ? 36 : 44      // slimmer in landscape
             self.setNeedsStatusBarAppearanceUpdate()
         })
     }
+
+    // hardware keyboard: Escape / Cmd+W close, Cmd+[ goes back, Cmd+R reloads
+    override var canBecomeFirstResponder: Bool { true }
+    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); becomeFirstResponder() }
+    override var keyCommands: [UIKeyCommand]? {
+        let keys = [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeTapped)),
+                    UIKeyCommand(input: "w", modifierFlags: .command, action: #selector(closeTapped)),
+                    UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(backTapped)),
+                    UIKeyCommand(input: "r", modifierFlags: .command, action: #selector(reloadTapped))]
+        if #available(iOS 15.0, *) { keys.forEach { $0.wantsPriorityOverSystemBehavior = true } }
+        return keys
+    }
+    @objc private func reloadTapped() { web.reload() }
 
     private func updateBack() { backButton.isEnabled = web.canGoBack; backButton.alpha = web.canGoBack ? 1 : 0.35 }
 

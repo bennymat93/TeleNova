@@ -627,17 +627,32 @@ def _chat_label(c, state=''):
     return label
 
 
-def _bot_ctx(ref, title='', username='', bot_id=None):
+def _bot_ctx(ref, title='', username='', bot_id=None, rest=False):
     q = dict(bot=ref, title=title, username=username or '', id=bot_id)
-    return [(L(30111), 'Container.Update(%s)' % url(mode='bot_ask', bot=ref)),
+    wake = [(L(32145), 'RunPlugin(%s)' % url(mode='bot_wake', bot=username or bot_id or ref))] if rest else []
+    return wake + [(L(30111), 'Container.Update(%s)' % url(mode='bot_ask', bot=ref)),
             (L(30114), 'RunPlugin(%s)' % url(mode='bot_mark', on=1, **q)),
             (L(30115), 'RunPlugin(%s)' % url(mode='bot_mark', on=0, **q)),
             (L(30116), 'RunPlugin(%s)' % url(mode='bot_mark', **q))]
 
 
+POOL = {'archive': (32140, 'lime'), 'rest': (32141, 'orange'), 'unused': (32142, 'gray'), 'guard': (32143, 'gray'), 'unsure': (32155, 'gray'), 'main': (32146, 'FF4FC3F7'),
+        'mainbot': (32147, 'gray'), 'off': (32148, 'gray'), 'on': (30130, 'lime'), 'auto': (30131, 'FF4FC3F7')}
+
+
+def _pool_text(state, last=0, got=0, new=False):
+    """V10 POOL: 'added by itself', in the search or why not, last asked and the last result"""
+    sid, col = POOL.get(state or 'mainbot', POOL['mainbot'])
+    text = ('[COLOR gold]%s[/COLOR]  ' % L(32144) if new else '') + '[COLOR %s]%s[/COLOR]' % (col, L(sid))
+    if last:
+        import time
+        text += '  [COLOR gray]%s[/COLOR]' % Lf(32151, time.strftime('%d/%m %H:%M', time.localtime(last)), got or 0)
+    return text
+
+
 def dialogs(_):
     try:
-        chats = rpc.call('dialogs')
+        chats = rpc.call('pool_list', timeout=200)
     except rpc.RPCError as exc:
         return _rpc_fail(exc)
     for c in chats:
@@ -645,9 +660,13 @@ def dialogs(_):
         q = {'mode': 'chat', 'chat': c['id']}
         if c.get('kind') == 'bot':
             q['bot'] = c.get('username') or c['id']
-            ctx += _bot_ctx(c.get('username') or c['id'], c.get('title'), c.get('username'), c['id'])
+            ctx += _bot_ctx(c.get('username') or c['id'], c.get('title'), c.get('username'), c['id'], c.get('pool') == 'rest')
+        else:
+            off = c.get('pool') == 'off'
+            ctx.append((L(32150 if off else 32149), 'RunPlugin(%s)' % url(mode='bot_mark', bot=c['id'], id=c['id'], username=c.get('username') or '',
+                                                                          pool=1, **({} if off else {'on': 0}))))
         ctx.append((L(30044), 'RunPlugin(%s)' % url(mode='leave', chat=c['id'])))
-        add_dir(_chat_label(c), q, context=ctx)
+        add_dir(_chat_label(c, _pool_text(c.get('pool'), c.get('last'), c.get('got'), c.get('new'))), q, context=ctx)
     end(cache=False)
 
 
@@ -678,16 +697,15 @@ def bots(p):
         rows = rpc.call('bot_list', refresh=bool(p.get('refresh')), timeout=150)
     except rpc.RPCError as exc:
         return _rpc_fail(exc)
-    states = {'on': '[COLOR lime]%s[/COLOR]' % L(30130), 'auto': '[COLOR FF4FC3F7]%s[/COLOR]' % L(30131),
-              'off': '[COLOR gray]%s[/COLOR]' % L(30132)}
+    import time
     for b in rows:
         ref = b.get('username') or b.get('id')
         st = b.get('stats') or {}
-        state = states.get(b.get('state') or '', '')
+        state = _pool_text(b.get('state'), st.get('last'), st.get('got'), b.get('state') == 'archive' and time.time() - (b.get('since') or 0) < 14 * 86400)
         if st.get('asked'):
             state += '  [COLOR gray]%s[/COLOR]' % Lf(30146, st.get('asked', 0), st.get('files', 0))
         row = dict(b, kind='bot')
-        ctx = _bot_ctx(ref, b.get('title'), b.get('username'), b.get('id'))
+        ctx = _bot_ctx(ref, b.get('title'), b.get('username'), b.get('id'), b.get('state') == 'rest')
         if b.get('id'):
             add_dir(_chat_label(row, state), {'mode': 'chat', 'chat': b['id'], 'bot': ref}, context=ctx)
         else:
@@ -704,7 +722,15 @@ def bot_mark(p):
     try:
         rpc.call('bot_mark', bot=p.get('bot'), on=on, title=p.get('title') or '', username=p.get('username') or '',
                  id=int(p['id']) if (p.get('id') or '').lstrip('-').isdigit() else None)
-        common.notify(L(30130 if on else (30132 if on is False else 30131)))
+        common.notify(L((32148 if on is False else 32150) if p.get('pool') else 30130 if on else (30132 if on is False else 30131)))
+        xbmc.executebuiltin('Container.Refresh')
+    except rpc.RPCError as exc:
+        common.notify(str(exc)[:150])
+
+
+def bot_wake(p):
+    try:
+        rpc.call('bot_wake', bot=p.get('bot'))
         xbmc.executebuiltin('Container.Refresh')
     except rpc.RPCError as exc:
         common.notify(str(exc)[:150])
@@ -1163,8 +1189,17 @@ class QRWindow(xbmcgui.WindowDialog):
         except Exception as exc:
             common.log('login QR: %s' % type(exc).__name__)
         self.addControl(xbmcgui.ControlImage(390, 100, 500, 500, self.img))
-        self.addControl(xbmcgui.ControlLabel(140, 620, 1000, 60, L(30061), alignment=2))
+        self.addControl(xbmcgui.ControlLabel(140, 605, 1000, 50, L(30061), alignment=2))
         self.closed = False
+        # touch and mouse have no Back key
+        self.btn = xbmcgui.ControlButton(540, 660, 200, 48, xbmc.getLocalizedString(15067) or 'Close', alignment=6)
+        self.addControl(self.btn)
+        self.setFocus(self.btn)
+
+    def onControl(self, control):
+        if control == self.btn:
+            self.closed = True
+            self.close()
 
     def close(self):
         super(QRWindow, self).close()
@@ -1473,6 +1508,11 @@ def status(_):
             s['speed'] / 1048576.0, s['cached_mb'], s['hits'], s['miss']))
     if _cover_text(st.get('cover')):
         lines.append(_cover_text(st.get('cover')))
+    pool = st.get('pool') or {}
+    if pool:
+        lines.append(Lf(32152, pool.get('archived', 0), pool.get('rest', 0), pool.get('off', 0)))
+        if pool.get('day'):
+            lines.append(L(32153))
     xbmcgui.Dialog().textviewer(common.ADDON_NAME, '\n'.join(lines))
 
 
@@ -1481,7 +1521,8 @@ def _cover_text(c):
     if not c or not c.get('total'):
         return ''
     why = c.get('why') or {}
-    return Lf(32138, c.get('asked', 0), c['total'], c.get('skipped', 0), why.get('no_access', 0), why.get('error', 0))
+    text = Lf(32138, c.get('asked', 0), c['total'], c.get('skipped', 0), why.get('no_access', 0), why.get('error', 0))
+    return text + ('\n' + Lf(32154, c['bots_left']) if c.get('bots_left') else '')
 
 
 def ai_test(_):
@@ -1524,8 +1565,21 @@ def _ui_lang():
         return 'en'
 
 
+def _merged_on():
+    from . import rankv10
+    return rankv10.on(common.setting('link_v10_rank_v10', ''))
+
+
+def _one_kind(s):
+    return 'all'
+
+
 def _rec_badge(s):
     try:
+        if s.get('rk') and _merged_on():         # V10 P10: why the row stands here (the number is of the old order)
+            from . import linkcore
+            lang = _ui_lang()[:2]
+            return DOT.join('[B]%s[/B]' % x for x in linkcore.why_text(s['rk'], 'he' if lang == 'iw' else lang))
         from . import recommend
         return recommend.badge(s, _ui_lang())
     except Exception:
@@ -1700,8 +1754,11 @@ def play(p):
         return _resolve_fail()
     from . import recommend, srcgroups
     everything = sources
+    # V10 P10 (flag rank_v10): the service ranked every source together - one list, not one per source
+    merged = _merged_on() and any(s.get('rk') for s in everything)
+    by, top = (_one_kind, 8) if merged else (recommend.kind, srcgroups.TOP)
     # 6.7.6: Telegram, Real-Debrid, then the other sources - and the chain of "next links" walks in that order
-    sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
+    sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), by)
     _warm(next((s for s in sources if s.get('backend') in (None, 'tg') and not s.get('url')), None))
     # auto-play is decided by the best-ranked row (before the regrouping), as before 6.7.6
     ranked = recommend.only(everything, _hidden_kinds())
@@ -1711,7 +1768,7 @@ def play(p):
         opened = srcgroups.parse(p.get('_x'))        # the groups the viewer opened ("show N more from ...")
         pre = -1
         while True:
-            sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), recommend.kind)
+            sources = srcgroups.ordered(recommend.only(everything, _hidden_kinds()), by)
             kinds = recommend.kinds(everything)
             items = []
             if len(kinds) > 1:          # 6.1.3: the first row filters the list by source
@@ -1720,7 +1777,7 @@ def play(p):
                 items.append(li)
             base = len(items)
             # 6.7.6: the 3 best links of each source; the rest of a source behind its own clear row
-            entries = srcgroups.view(sources, recommend.kind, opened)
+            entries = srcgroups.view(sources, by, opened, top)
             for what, kind, val in entries:
                 if what == 'row':
                     li = common.make_listitem(_source_label(val), _source_line2(val))
@@ -1752,12 +1809,13 @@ def play(p):
             what, kind, val = entries[choice - base]
             if what != 'row':               # "show N more from ..." / "show fewer": the same list, the group toggled
                 opened = srcgroups.toggle(opened, kind)
-                at = srcgroups.focus_at(srcgroups.view(sources, recommend.kind, opened), kind)
+                at = srcgroups.focus_at(srcgroups.view(sources, by, opened, top), kind, top)
                 pre = base + at if at >= 0 else -1
                 continue
             choice = next(i for i, s in enumerate(sources) if s is val)
             break
-    want = {'season': target.get('season'), 'episode': target.get('episode')}
+    from . import linkcore
+    want = linkcore.want_from(target, p.get('type') == 'movie')
 
     def item(path):
         li = common.make_listitem(title, path=path)
@@ -2121,11 +2179,14 @@ def _torrent_open(s, want=None, dialog=None, detect=None, vpn=None):
     except Exception:
         pass
     try:                            # the torrent_* settings: keep/delete the ones played before, upload cap, cache
-        torengine.cleanup(eng, cfg.get('torrent_keep') or 'delete', current=(s.get('torrent') or {}).get('hash'))
+        torrent.V10 = common.setting('link_v10_p2p', '') if torrent.V10 is None else torrent.V10
+        torengine.cleanup(eng, cfg.get('torrent_keep') or 'delete', current=(s.get('torrent') or {}).get('hash'), later=torrent.v10())
         getattr(eng, 'apply', lambda c: False)(cfg)
     except Exception:
         pass
     try:
+        if torrent.v10():
+            s = torengine.press_check(eng, s, want)
         return eng.open(s, want)
     except torengine.EngineError as e:
         raise rpc.RPCError(p2p_text(str(e)))
@@ -2163,6 +2224,8 @@ GROUP_COLOR = 'FF4FC3F7'    # 6.7.6: the "show N more" rows - one clear colour, 
 def _group_text(what, kind, n):
     from . import srcgroups
     name = _kind_name(kind) if kind in ('tg', 'rd', 'stremio') else srcgroups.name(kind)
+    if kind == 'all':                        # V10 P10: the merged list
+        name = L(30973)
     if what == 'more':
         return '+  %s' % Lf(30990, n, name)
     return '-  %s' % Lf(30991, name)
@@ -2492,7 +2555,7 @@ MODES = {
     'clear_cache': clear_cache, 'reinstall': reinstall, 'play': play, 'playtg': playtg, 'settings': settings,
     'chiko': chiko, 'chiko_chat': chiko_chat, 'playurl': playurl, 'hub': hub,
     'drive': _drive, 'drivefolder': _drive, 'drive_paste': _drive, 'drive_ms': _drive,
-    'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'pin': pin,
+    'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'bot_wake': bot_wake, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
     'noop': lambda p: None,            # a heading row
     'grp': grp, 'rd_login': rd_login, 'rd_logout': rd_logout, 'rd_status': rd_status, 'playrd': playrd,

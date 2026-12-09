@@ -84,7 +84,7 @@ class Home(B.BNWindow):
                                     props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']),
                                            'm': m, 'q': ('%s %s' % (it.get('title') or it.get('name') or '',
                                                                     (it.get('release_date') or it.get('first_air_date') or '')[:4])).strip()}))
-            self.set_rail(cid, items, select_first=True)
+            self.set_rail(cid, items, keep=True)
 
     def click(self, cid):
         if cid == MENU:
@@ -105,6 +105,17 @@ class Home(B.BNWindow):
             _i, li = self.picked(cid)
             if li and li.getProperty('id'):
                 routes.open_route('title', {'m': li.getProperty('m'), 'id': li.getProperty('id'), 'q': li.getProperty('q')})
+
+
+    def menu(self, cid):
+        """the menu key on a poster: straight to the links of a film, the page of a series"""
+        if cid in RAIL_IDS:
+            _i, li = self.picked(cid)
+            if li and li.getProperty('id') and li.getProperty('m') == 'movie':
+                routes.open_route('ladder', {'m': 'movie', 'id': li.getProperty('id'), 'q': li.getProperty('q')})
+                return
+        if cid in RAIL_IDS + (ROWS, DECK):
+            self.click(cid)
 
 
 def open_window(xml_base, route, args):

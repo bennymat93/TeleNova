@@ -16,6 +16,7 @@
 //   epg.grid(box, channels, {onPlay, hours, name}) -> draws the guide grid (channels down, time across)
 //   epg.sources() / addSource(url) / removeSource(url) / loadOwn() -> the viewer's own XMLTV guides
 (function (TN) {
+  const M3 = self.TNM3u;
   TN.i18n.add({
     he: {epg_now: 'עכשיו', epg_next: 'אחר כך', epg_guide: 'לוח שידורים', epg_none: 'אין לוח שידורים לערוץ הזה',
          epg_old: 'לוח השידורים לא עודכן מ-%s', epg_src: 'מקור: epgshare01, מתעדכן כל 6 שעות',
@@ -57,19 +58,25 @@
     }
     return loading;
   }
-  TN.on('clearcache', () => { data = null; loading = null; ownDone = null; });
+  TN.on('clearcache', () => { data = null; loading = null; ownDone = null; more.clear(); });
 
   function keyOf(c) {
     if (!data || !c) return '';
     if (typeof c === 'object' && c.key && data.ch[c.key]) return c.key;
-    const names = typeof c === 'string' ? [c] : [c.name, c.name_he].concat(c.names || []).concat(c.guide ? [c.guide] : []);
+    const id = typeof c === 'object' && c.tid && data.index['id:' + String(c.tid).toLowerCase()];      // the playlist's tvg-id
+    if (id && data.ch[id]) return id;
+    const names = typeof c === 'string' ? [c] : [c.tname, c.name, c.name_he].concat(c.names || []).concat(c.guide ? [c.guide] : []);
     for (const n of names) {
       const k = n && data.index[norm(n)];
       if (k) return k;
     }
     return '';
   }
-  const prog = (p) => ({start: p[0] * 1000, stop: p[1] * 1000, title: p[2] || '', desc: p[3] || ''});
+  // the programmes of guide key k for channel c (tvg-shift: hours the playlist moves the guide by)
+  const progs = (k, c) => {
+    const sh = (parseFloat(c && c.shift) || 0) * HOUR;
+    return data.ch[k].p.map((p) => ({start: p[0] * 1000 + sh, stop: p[1] * 1000 + sh, title: p[2] || '', desc: p[3] || ''}));
+  };
   // a channel of the build's own table with no guide: "<channel> - live broadcast" every six hours (livefail.own_guide)
   function ownRows(c, at, hours) {
     if (!c || typeof c !== 'object' || !c.key || !(c.name || c.name_he)) return [];
@@ -83,12 +90,12 @@
   function day(c, at = Date.now()) {
     const k = keyOf(c);
     if (!k) return ownRows(c, at);
-    return data.ch[k].p.map(prog).filter((p) => p.stop > at);
+    return progs(k, c).filter((p) => p.stop > at);
   }
   // every programme that touches [from, to) - the grid
   function span(c, from, to) {
     const k = keyOf(c);
-    const list = k ? data.ch[k].p.map(prog) : ownRows(c, from, (to - from) / HOUR + 6);
+    const list = k ? progs(k, c) : ownRows(c, from, (to - from) / HOUR + 6);
     return list.filter((p) => p.stop > from && p.start < to);
   }
   function nowNext(c, at = Date.now()) {
@@ -203,34 +210,37 @@
   const OWN = 'epg_own', MAX_BYTES = 40 * 1024 * 1024;
   const sources = () => { const s = TN.get(OWN, []); return Array.isArray(s) ? s.filter((u) => typeof u === 'string') : []; };
   function xmlTime(s) {
-    const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\s*([+-])?(\d\d)?(\d\d)?/.exec(String(s || ''));
+    const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*(?:([+-])(\d\d):?(\d\d)?)?/.exec(String(s || ''));
     if (!m) return 0;
-    const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6] || 0);
     const off = m[7] ? (m[7] === '-' ? -1 : 1) * ((+m[8] || 0) * 60 + (+m[9] || 0)) : 0;
     return Math.round(t / 1000) - off * 60;
   }
   const unesc = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d)).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    .replace(/&apos;/g, "'").replace(/&#(x[0-9a-f]+|\d+);/gi, (m, d) => { const n = /^x/i.test(d) ? parseInt(d.slice(1), 16) : +d; return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   // XMLTV text -> the same shape as the shipped file: {index, ch}; programmes from 2 h ago to 26 h ahead
   function parseXmltv(xml, now) {
     now = Math.round((now || Date.now()) / 1000);
     const ch = {}, index = {}, idKey = {};
-    const reCh = /<channel\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/channel>/g;
+    const attr = (tag, k) => { const a = new RegExp('(?:^|\\s)' + k + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')').exec(tag); return a ? a[1] || a[2] || '' : ''; };
+    const reCh = /<channel(\s[^>]*)>([\s\S]*?)<\/channel>/g;
     let m;
     while ((m = reCh.exec(xml))) {
-      const id = unesc(m[1]), names = [];
-      m[2].replace(/<display-name[^>]*>([^<]+)<\/display-name>/g, (a, n) => { names.push(unesc(n)); return a; });
+      const raw = attr(m[1], 'id'), id = unesc(raw), names = [];
+      if (!id) continue;
+      m[2].replace(/<display-name[^>]*>([\s\S]*?)<\/display-name>/g, (a, n) => { const x = unesc(n); if (x) names.push(x); return a; });
       const key = 'x:' + id;
-      idKey[m[1]] = key;
-      ch[key] = {n: names[0] || id, p: []};
+      idKey[raw] = key;
+      if (!ch[key]) ch[key] = {n: names[0] || id, p: []};
+      index['id:' + id.toLowerCase()] = key;
       for (const n of names.concat([id])) { const k = norm(n); if (k && !index[k]) index[k] = key; }
     }
     const reP = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/g;
     while ((m = reP.exec(xml))) {
-      const cid = (/channel="([^"]+)"/.exec(m[1]) || [])[1], key = idKey[cid];
+      const key = idKey[attr(m[1], 'channel')];
       if (!key) continue;
-      const start = xmlTime((/start="([^"]+)"/.exec(m[1]) || [])[1]), stop = xmlTime((/stop="([^"]+)"/.exec(m[1]) || [])[1]);
-      if (!start || stop < now - 7200 || start > now + 26 * 3600) continue;
+      const start = xmlTime(attr(m[1], 'start')), stop = xmlTime(attr(m[1], 'stop'));
+      if (!start || (stop || start + 43200) < now - 7200 || start > now + 26 * 3600) continue;
       const title = unesc((/<title[^>]*>([\s\S]*?)<\/title>/.exec(m[2]) || [])[1]);
       let desc = unesc((/<desc[^>]*>([\s\S]*?)<\/desc>/.exec(m[2]) || [])[1]);
       if (desc.length > 140) desc = desc.slice(0, 139).trim() + '…';
@@ -240,6 +250,7 @@
     for (const k of Object.keys(ch)) {
       if (!ch[k].p.length) { delete ch[k]; continue; }
       ch[k].p.sort((a, b) => a[0] - b[0]);
+      ch[k].p.forEach((p, i, all) => { if (!p[1]) p[1] = all[i + 1] ? all[i + 1][0] : p[0] + 3600; });      // no stop: until the next one starts
       progs += ch[k].p.length;
     }
     for (const k of Object.keys(index)) if (!ch[index[k]]) delete index[k];
@@ -252,19 +263,21 @@
     for (const k of Object.keys(g.index)) if (!data.index[k]) data.index[k] = g.index[k];
   }
   async function readBody(r) {
-    const len = Number(r.headers.get('content-length') || 0);
-    if (len > MAX_BYTES) { const e = new Error(TN.t('epg_own_big', Math.round(len / 1048576))); e.code = 'big'; throw e; }
-    const buf = new Uint8Array(await r.arrayBuffer());
-    if (buf.length > MAX_BYTES) { const e = new Error(TN.t('epg_own_big', Math.round(buf.length / 1048576))); e.code = 'big'; throw e; }
-    if (buf[0] === 0x1f && buf[1] === 0x8b) {
-      if (typeof DecompressionStream !== 'function') throw new Error('gzip');
-      const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
-      return await new Response(st).text();
+    try { return await M3.readText(r, MAX_BYTES); } catch (e) {
+      if (e.code === 'big') e.message = TN.t('epg_own_big', Math.round(Number(r.headers.get('content-length') || MAX_BYTES) / 1048576));
+      throw e;
     }
-    return new TextDecoder('utf-8').decode(buf);
+  }
+  // guides that came with a playlist (url-tvg, an Xtream account): read once a visit, the address is never stored
+  const more = new Map();
+  function loadMore(urls) {
+    return ready().then(() => Promise.all((urls || []).map((u) => {
+      if (!more.has(u)) more.set(u, fetchGuide(u).then((g) => { mergeGuide(g); return g.channels; }, () => { more.delete(u); return 0; }));
+      return more.get(u);
+    }))).then((n) => n.reduce((a, b) => a + b, 0));
   }
   async function fetchGuide(url) {
-    if (!/^https:\/\//i.test(url)) throw new Error('https');
+    if (!/^https:\/\//i.test(url) && !(/^http:\/\//i.test(url) && typeof location !== 'undefined' && location.protocol === 'http:')) throw new Error('https');
     let r = null;
     try { r = await fetch(url, {credentials: 'omit'}); } catch (e) { r = null; }
     if (!r || !r.ok) {
@@ -294,7 +307,7 @@
     if (!/^https:\/\/[^\s]+$/i.test(url)) return false;
     const s = sources().filter((u) => u !== url);
     s.push(url);
-    TN.put(OWN, s.slice(-6));
+    TN.put(OWN, s.slice(-20));
     ownDone = null;
     return true;
   }
@@ -324,6 +337,6 @@ html.tv .epgg-p:focus,html.tv .epgg-ch:focus{outline:4px solid var(--accent);out
   }
 
   TN.registerProvider('epg', {kinds: ['service'], label: 'TV guide', ready, keyOf, nowNext, day, span, bar, sheet, grid, norm,
-                              sources, addSource, removeSource, addText, loadOwn, ownState: () => ownState, parseXmltv, xmlTime,
+                              sources, addSource, removeSource, addText, loadOwn, loadMore, ownState: () => ownState, parseXmltv, xmlTime,
                               _set(d) { data = d; }});      // _set: tests only
 })(self.TN);

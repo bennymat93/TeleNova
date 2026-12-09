@@ -374,11 +374,44 @@ KTUVIT18 = [(KTUVIT_ANCHOR, '''    try:   %s: the viewer's own account
 ''' % MARK18 + KTUVIT_ANCHOR)]
 
 
+MARK19 = '# BN guard v19'
+# V10: Kodi 22 runs Python 3.14 (some Linux systems 3.13): pkgutil.find_loader, the cgi module and ast.Num are gone
+PY314 = [
+    (('parse_torrent_title', '__init__.py'), [
+        ('import pkgutil\nimport sys\n', 'import re   %s\n' % MARK19),
+        ('faster_regex = pkgutil.find_loader("regex")\nif faster_regex is not None and sys.version_info[0] < 3:\n'
+         '    re = faster_regex.load_module("regex")\nelse:\n    re = pkgutil.find_loader("re").load_module("re")\n', '')]),
+    (('auto_translate', 'httpx', '_models.py'), [
+        ('import cgi\n', ''),
+        ('        _, params = cgi.parse_header(content_type)\n',
+         '        _msg = email.message.Message()   %s\n        _msg["content-type"] = content_type\n'
+         '        params = dict(_msg.get_params()[1:])\n' % MARK19)]),
+    (('auto_translate', 'googletrans', 'gtoken.py'), [
+        ('isinstance(node.value, ast.Num)', 'isinstance(node.value, ast.Constant)'),
+        ('keys[name] = node.value.n\n', 'keys[name] = node.value.value   %s\n' % MARK19),
+        ('-node.value.operand.n\n', '-node.value.operand.value\n'),
+        ('visit_return and isinstance(node, ast.Num)', 'visit_return and isinstance(node, ast.Constant)'),
+        ('n = node.n\n', 'n = node.value\n')]),
+]
+
+
+def py314(mods):
+    """each file on its own; one that is missing or has another shape (a newer All_Subs) is left alone"""
+    n = 0
+    for rel, edits in PY314:
+        try:
+            n |= _patch(os.path.join(mods, *rel), MARK19, edits)
+        except (OSError, RuntimeError):
+            pass
+    return n
+
+
 def apply(addon_dir):
     """All_Subs: 1 when a file was changed, 0 when the guards were already there; raises if it changed shape"""
     path = os.path.join(addon_dir, 'autosub.py')
     mods = os.path.join(addon_dir, 'resources', 'modules')
-    n = _patch(path, MARK, EDITS) | _patch(path, MARK5, EDITS5) | _patch(path, MARK6, AUTOSUB6) | _patch(path, MARK7, AUTOSUB7) | _patch(path, MARK10, AUTOSUB10) | _patch(path, MARK11, AUTOSUB11) | \
+    new = py314(mods)
+    n = new | _patch(path, MARK, EDITS) | _patch(path, MARK5, EDITS5) | _patch(path, MARK6, AUTOSUB6) | _patch(path, MARK7, AUTOSUB7) | _patch(path, MARK10, AUTOSUB10) | _patch(path, MARK11, AUTOSUB11) | \
         _patch(os.path.join(mods, 'general.py'), MARK5, GENERAL5) | _patch(os.path.join(mods, 'engine.py'), MARK5, ENGINE5) | \
         _patch(os.path.join(mods, 'engine.py'), MARK8, ENGINE8)
     # general.py first: _BN_PLAYER must exist there before the others import it (replace-all runs after the anchor edit,

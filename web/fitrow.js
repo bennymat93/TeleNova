@@ -3,7 +3,7 @@
 // smaller text and padding in three steps; when even the last step is too wide the line scrolls sideways. A long list
 // (over MAX) inside a dialog or a facet list keeps its lines: one endless line would hide most of it.
 (function (root) {
-  const GROUPS = '.chips,.seg,.actions,.links,.hub_srcs,.osk_bar,.fl_acts,.dc_acts,.pageacts,.btnrow,.mi-facets,.vrow,.uacts,.pinacts', SKIP = '.pl-root,.pl-host,.st-win';
+  const GROUPS = '.chips,.seg,.actions,.links,.hub_srcs,.osk_bar,.fl_acts,.dc_acts,.pageacts,.btnrow,.mi-facets,.vrow,.uacts,.pinacts', SKIP = '.pl-root,.pl-host,.st-win,.vlchips';
   const STEPS = [[0.93, 10, 6], [0.86, 7, 5], [0.8, 5, 4]], MAX = 8, MIN_PX = 11;
   const seen = typeof WeakMap === 'function' ? new WeakMap() : null;
   const kidsOf = (g) => Array.prototype.filter.call(g.children, (c) => c.offsetWidth > 0);
@@ -47,11 +47,38 @@
   function all() { for (const g of Array.from(document.querySelectorAll(GROUPS))) { try { fit(g); } catch (e) { /* the group stays as it was */ } } }
   root.TNFitRow = {fit, all, oneLine};
   if (typeof document === 'undefined' || !seen || typeof MutationObserver !== 'function') return;
-  let timer = 0;
-  const soon = () => { if (!timer) timer = setTimeout(() => { timer = 0; requestAnimationFrame(all); }, 40); };
+  // V10 INPUT: only the groups in and around what changed are measured (a focus move that redraws one line used to
+  // measure every group of the page)
+  let timer = 0, dirty = new Set(), every = false;
+  function run() {
+    const list = dirty, whole = every || list.size > 60;
+    dirty = new Set(); every = false;
+    if (whole) return all();
+    const gs = new Set();
+    list.forEach((n) => { if (!n.isConnected) return; const up = n.closest(GROUPS); if (up) gs.add(up); for (const g of Array.from(n.querySelectorAll(GROUPS))) gs.add(g); });
+    gs.forEach((g) => { try { fit(g); } catch (e) { /* the group stays as it was */ } });
+  }
+  const soon = (recs) => {
+    if (Array.isArray(recs)) recs.forEach((m) => { const n = m.type === 'attributes' ? m.target.parentElement || m.target : m.target; if (n === document.body) every = true; else dirty.add(n); }); else every = true;
+    if (!timer) timer = setTimeout(() => { timer = 0; requestAnimationFrame(run); }, 40);
+  };
   const start = () => {
     new MutationObserver(soon).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
-    addEventListener('resize', soon);
+    addEventListener('resize', () => soon());
+    // a strip that scrolls sideways: the plain mouse wheel moves it while there is more, and the focused item is seen whole
+    addEventListener('wheel', (e) => {
+      const g = !e.deltaX && !e.ctrlKey && !e.shiftKey && e.target.closest ? e.target.closest('[data-fit="scroll"]') : null;
+      if (!g) return;
+      const x = g.scrollLeft, d = (getComputedStyle(g).direction === 'rtl' ? -1 : 1) * (e.deltaMode ? e.deltaY * 30 : e.deltaY);
+      g.scrollLeft = x + d;
+      if (Math.abs(g.scrollLeft - x) >= 1) e.preventDefault();
+    }, {passive: false});
+    addEventListener('focusin', (e) => {
+      const g = e.target.closest ? e.target.closest('[data-fit="scroll"]') : null;
+      if (!g || g === e.target) return;
+      const a = e.target.getBoundingClientRect(), b = g.getBoundingClientRect();
+      if (a.left < b.left + 4) g.scrollLeft -= b.left + 4 - a.left; else if (a.right > b.right - 4) g.scrollLeft += a.right - b.right + 4;
+    });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const g of Array.from(document.querySelectorAll(GROUPS))) seen.delete(g); soon(); });
     soon();
   };

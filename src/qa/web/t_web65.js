@@ -86,7 +86,7 @@ ok('Active user: %s'.replace('%s', () => 'Dan$&') === 'Active user: Dan$&', 'a r
     ok(w('desktop', {root: {BNNative: {}}}) === true, 'osk: the app shells keep the bar');
     ok(w('desktop', {ls: {bn_osk_show: true}}) === true && w('desktop', {ls: {bn_osk_show: false}}) === false, 'osk: the setting turns it on');
   }
-  ok(/if \(!wanted\(\)\) return;[^\n]*\n\s*wrapEl\(\)\.hidden = false;/.test(rd('osk.js')), 'osk.js: focusin does not consult wanted()');
+  ok(/if \(!wanted\(\) \|\| tv\(\)\) return;[^\n]*\n\s*wrapEl\(\)\.hidden = false;/.test(rd('osk.js')), 'osk.js: focusin does not consult wanted()');
   ok(/put\('osk_show', sw\.checked\)/.test(rd('app.js')), 'app.js: the keyboard-bar switch is missing');
 }
 

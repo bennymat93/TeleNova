@@ -432,7 +432,7 @@
     var grid = el(doc, 'div', 'tp-grid'); grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-labelledby', h.id);
     if (uiOn()) {               // V10: Kav first; picking it hides the pack on this device (the synced pack is not changed)
       var isKav = kav(), kb = el(doc, 'button', 'tp-card'); kb.type = 'button'; kb.setAttribute('role', 'radio'); kb.setAttribute('data-theme-id', 'kav');
-      kb.setAttribute('aria-checked', String(isKav)); kb.tabIndex = isKav ? 0 : -1;
+      kb.setAttribute('aria-checked', String(isKav)); kb.tabIndex = isKav || doc.documentElement.getAttribute('data-shell') === 'tv' ? 0 : -1;
       var kp = el(doc, 'div', 'tp-pv'); kp.setAttribute('data-tp-preview', 'kav'); kp.setAttribute('aria-hidden', 'true');
       kp.appendChild(el(doc, 'div', 'tp-pv-title', 'BN Stream')); kp.appendChild(el(doc, 'i', 'tp-pv-kav')); kb.appendChild(kp);
       var kn = el(doc, 'span', 'tp-name', txt(KAV.name)); if (isKav) kn.appendChild(el(doc, 'span', 'tp-on', txt(UI.on)));
@@ -444,7 +444,7 @@
     }
     THEMES.forEach(function (t) {
       var b = el(doc, 'button', 'tp-card'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('data-theme-id', t.id);
-      b.setAttribute('aria-checked', String(t.id === cur)); b.tabIndex = t.id === cur ? 0 : -1;
+      b.setAttribute('aria-checked', String(t.id === cur)); b.tabIndex = t.id === cur || doc.documentElement.getAttribute('data-shell') === 'tv' ? 0 : -1;
       preview(t.id, b);
       var n = el(doc, 'span', 'tp-name', txt(t.name)); if (t.id === cur) n.appendChild(el(doc, 'span', 'tp-on', txt(UI.on)));
       b.appendChild(n); b.appendChild(el(doc, 'span', 'tp-desc', txt(t.desc)));

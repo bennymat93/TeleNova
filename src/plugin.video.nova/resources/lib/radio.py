@@ -6,6 +6,7 @@ import xbmcgui
 import xbmcplugin
 
 from .common import T, load, save, log
+from .kodi19 import mtag
 
 # radio-browser is run by volunteers on several mirrors; "all" is round-robin DNS and sometimes lands on a
 # broken one (HTTP 502). Try each mirror, and fall back to the last good answer.
@@ -153,7 +154,7 @@ def menu(handle, url, folder, end):
         name = readable(r.get('name')) or r['url']
         li = xbmcgui.ListItem(name)
         li.setArt({'icon': 'DefaultAudio.png', 'thumb': 'DefaultAudio.png'})
-        li.getMusicInfoTag().setTitle(name)
+        mtag(li).setTitle(name)
         li.setProperty('IsPlayable', 'true')
         xbmcplugin.addDirectoryItem(handle, r['url'].strip(), li, False)
     folder(T('israel'), url(a='radio_list', by='country', v='IL'), 'DefaultMusicGenres.png')
@@ -207,7 +208,7 @@ def listing(handle, url, end, by, v=''):        # v='' is dropped from the URL b
         li = xbmcgui.ListItem(name)
         pic = poster(' '.join(name.split())) or s.get('favicon') or 'DefaultAudio.png'
         li.setArt({'thumb': pic, 'icon': pic, 'poster': pic})
-        tag = li.getMusicInfoTag()
+        tag = mtag(li)
         tag.setTitle(name)
         tag.setGenres([g.strip() for g in (s.get('tags') or '').split(',') if g.strip() and not NOISE.search(g)][:3])
         tag.setComment('%s · %s kbps' % (s.get('country') or '', s.get('bitrate') or '?'))

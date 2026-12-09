@@ -17,7 +17,7 @@
 		<control type="label">
 			<left>96</left>
 			<top>54</top>
-			<width>1100</width>
+			<width>1060</width>
 			<height>64</height>
 			<font>bn_headline</font>
 			<textcolor>FFF3F0E7</textcolor>
@@ -26,7 +26,7 @@
 			<label>$INFO[Window.Property(head)]  $INFO[Window.Property(sub)]</label>
 		</control>
 		<control type="image">
-			<left>1252</left>
+			<left>1172</left>
 			<top>70</top>
 			<width>32</width>
 			<height>32</height>
@@ -35,15 +35,41 @@
 			<visible>!String.IsEmpty(Window.Property(busy))</visible>
 		</control>
 		<control type="label">
-			<left>1296</left>
+			<left>1216</left>
 			<top>54</top>
-			<width>528</width>
+			<width>408</width>
 			<height>64</height>
 			<font>bn_label</font>
 			<textcolor>FFC0C4CD</textcolor>
 			<align>left</align>
 			<aligny>center</aligny>
 			<label>$INFO[Window.Property(status)]</label>
+		</control>
+		<control type="button" id="900">
+			<left>1644</left>
+			<top>54</top>
+			<width>180</width>
+			<height>64</height>
+			<font>bn_body</font>
+			<textcolor>FFF3F0E7</textcolor>
+			<focusedcolor>FF0B0F19</focusedcolor>
+			<align>center</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(back)]</label>
+			<texturefocus border="12" colordiffuse="FFF8F0DA">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
+			<onright>900</onright>
+			<onleft>900</onleft>
+			<onup>900</onup>
+			<ondown>300</ondown>
+		</control>
+		<control type="image">
+			<left>1636</left>
+			<top>46</top>
+			<width>196</width>
+			<height>80</height>
+			<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+			<visible>Control.HasFocus(900)</visible>
 		</control>
 		<control type="list" id="300">
 			<left>96</left>
@@ -52,7 +78,7 @@
 			<height>64</height>
 			<orientation>horizontal</orientation>
 			<scrolltime tween="cubic" easing="out">200</scrolltime>
-			<onup>300</onup>
+			<onup>900</onup>
 			<ondown>400</ondown>
 			<itemlayout width="220" height="64">
 				<control type="image">

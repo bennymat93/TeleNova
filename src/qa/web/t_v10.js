@@ -33,11 +33,20 @@ ok(Object.keys(need).length >= 35, 'the old-page list was read (' + Object.keys(
 for (const k of Object.keys(need)) ok(k in reach, 'page "' + k + '" (' + need[k] + ') has a place in V10');
 // the named rows of the 7b table
 const inMore = (k) => V.GROUPS.some((g) => V.MORE[g].some((it) => it[0] === k)) || V.MORE_ACTS.indexOf(k) >= 0;
-for (const k of ['radio', 'history', 'favs', 'browse', 'youtube', 'topics', 'telegram', 'srcedit', 'users', 'services', 'backup', 'settings', 'transfer', 'devcheck', 'faults', 'stats', 'info', 'sleep', 'update'])
+for (const k of ['mysources', 'radio', 'history', 'favs', 'browse', 'youtube', 'topics', 'telegram', 'srcedit', 'users', 'services', 'backup', 'settings', 'transfer', 'devcheck', 'faults', 'stats', 'info', 'sleep', 'update'])
   ok(inMore(k), '7b: "' + k + '" is on the More page');
 eq([reach.hub, reach.movies, reach.tv, reach.live, reach[''], reach.menu], ['nav', 'nav', 'nav', 'nav', 'nav', 'nav'], '7b: Search, Movies, Series, Live are menu entries');
-eq([reach.aio, reach.mysources, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:settings', 'via:backup', 'via:settings', 'via:favs'], '7b: pages behind another page');
+eq([reach.aio, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:backup', 'via:settings', 'via:favs'], '7b: pages behind another page');
 for (const k of Object.keys(V.VIA)) ok(V.VIA[k] in reach, 'the way in to "' + k + '" exists: ' + V.VIA[k]);
+// review: the VIA table is hand-written, so each page in it must really be linked by the app's code (a comment is no link)
+const code = fs.readdirSync(path.join(ROOT, 'web')).filter((f) => /\.js$/.test(f) && f !== 'v10.js').map((f) => rd(f).replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')).join('\n') + idx;
+// ('library': an old address, no page of 9.4.9 links to it either)
+for (const k of Object.keys(V.VIA).filter((x) => x !== 'library')) ok(new RegExp("#/" + k + "(?![a-z_])|go\\('" + k + "'|\\['" + k + "', '").test(code), 'some page links to "' + k + '"');
+{
+  const pl = rd('player.js'), sw1 = pl.slice(pl.indexOf('async function switchLink('));
+  ok(/s\.jumpCtl = null; s\.jumpRow = null; c\.abort\(\)/.test(sw1.slice(0, 500)) && /const busy = !!s\.jumpCtl && x\.row === s\.jumpRow/.test(pl), 'review: a failover takes the "checking" mark off the strip');
+  ok(/if \(r\.tg\) return out\('ready', 'tested'\);\s+const until = \(p\.at \|\| 0\) \+ TESTED_MS;/.test(rd('sources.js')), 'review: a tested web address is "ready" for a limited time');
+}
 
 // ---- Back and the lit entry
 eq([V.backHash('radio', '', SC), V.backHash('favs', '', SC), V.backHash('history', '', SC), V.backHash('telegram', '', SC), V.backHash('devcheck', '', SC)],
@@ -165,10 +174,10 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   eq(keys, PARTS.concat(['name', 'st']), 'rowParts builds the parts in the 9.4.9 order');
   ok(/return P\.name \+ P\.st \+ `<span class="src_meta">\$\{PARTS\.map\(\(k\) => P\[k\]\)\.filter\(Boolean\)\.join\(''\)\}<\/span>`;/.test(sources), 'flag off: the old row join');
   ok(/const v10ui = \(\) => G\.TNV10 && typeof G\.TNV10\.ladderRow === 'function' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(sources), 'sources.js asks V10 only with the flag on');
-  ok(/b\._r = r;/.test(sources) && /V\.ladder\(box\)/.test(sources) && /V\.stage\(r\.el, 'resolve'\)/.test(sources), 'sources.js hooks: row facts, chips, press stage');
+  ok(/b\._r = r;/.test(sources) && /V\.ladder\(box, \{rows: /.test(sources) && /V\.stage\(r\.el, 'resolve', r\)/.test(sources), 'sources.js hooks: row facts, chips, press stage');
   // press feedback: the label is set inside the press, before anything is awaited; no layout read
-  const pl = sources.slice(sources.indexOf('async function play(r, q, ctx)'), sources.indexOf('const perf = perfBegin(r, q);'));
-  const sti = pl.indexOf("V.stage(r.el, 'resolve')"), ci = pl.indexOf('const cant = unplayable(');
+  const pl = sources.slice(sources.indexOf('async function playRow(r, q, ctx)'), sources.indexOf('const perf = perfBegin(r, q);'));
+  const sti = pl.indexOf("V.stage(r.el, 'resolve', r)"), ci = pl.indexOf('const cant = unplayable(');
   ok(sti > 0 && ci > 0 && pl.slice(ci, sti).indexOf('await ') < 0, 'press stage: set right after the last check, nothing awaited before it');
   ok(/if \(!r\.url && !r\.tg && !r\.yt && !r\.dm && V\.painted\) await V\.painted\(\);/.test(sources), 'press stage: a row that needs the network first lets the label paint (one frame)');
   const st = src.slice(src.indexOf('function stage('), src.indexOf('const api = '));
@@ -182,7 +191,7 @@ ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom cont
   const hub = rd('hub.js'), player = rd('player.js'), meta = rd('metaindex.js');
   ok(/backdrop: d\.backdrop_path && !V10 \?/.test(app) && /if \(V10\) h\.classList\.add\('vtitle'\)/.test(app), 'title page: no backdrop only with V10');
   ok(/if \(V10 && \/\^\(INPUT\|TEXTAREA\)\$\/\.test\(el\.tagName\)/.test(app), 'D2 / D9: first focus never a text field (V10)');
-  ok(/if \(!\(v10\(\) && \(sh === 'tv' \|\| sh === 'phone'\)\)\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone (V10)');
+  ok(/let touch = sh === 'tv' \|\| sh === 'phone' \|\| sh === 'tablet';/.test(hub) && /if \(!touch\) f\.firstChild\.focus\(\);/.test(hub), 'D2 / D9: the hub field is not focused on a TV / phone / tablet (both looks)');
   ok(/v10\(\) \? `\$\{TN\.t\('results'\)\} “\\u2068\$\{q\}\\u2069”` : `\$\{TN\.t\('results'\)\} “\$\{q\}”`/.test(hub), 'D4: the query is isolated in the title (V10)');
   ok(/goLbl === 'cat_search' && document\.documentElement\.getAttribute\('data-ui'\) === 'v10'/.test(meta), 'D3: no raw key on the catalogue search button (V10)');
   ok(/if \(v10 && x && !s\.started\) poke\(\);/.test(player) && /\(v10 && !s\.started && !!status\.textContent\)/.test(player), 'D13: a status line before the start keeps the controls up (V10)');

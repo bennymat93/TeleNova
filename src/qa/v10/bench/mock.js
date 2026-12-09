@@ -43,7 +43,7 @@ const DEFAULTS = () => ({
   rd: {mode: 'cached', latency: 60, convPolls: 1, deadAfterMs: 4000, limit: 250, owned: false, token: '', seeders: 12,
     files: [{path: '/Bench.Film.2024.1080p.mkv', bytes: 2400 * MB}]},
   addon: {latency: 150, resolve: 'media', resolveMs: 120},
-  ts: {latency: 15, metaMs: 700, peers: 14, seeds: 9, pieceMs: 900, dead: false,
+  ts: {latency: 15, metaMs: 700, peers: 14, seeds: 9, pieceMs: 900, dead: false, cold: false,
     files: [{path: 'Bench.Film.2024.1080p.mkv', length: 2400 * MB}]},
   tg: {partMs: 110, firstMs: 0, flood: 0},
   media: {firstByteMs: 25, status: 200, file: 'clip.mp4'},
@@ -69,7 +69,7 @@ function start(o) {
   const left = () => Object.keys(torrents).filter((id) => !torrents[id].owned).map((id) => ({id, hash: torrents[id].hash}));
   const set = (c) => {
     const d = DEFAULTS();
-    cfg = d;
+    cfg = d; held = {};
     for (const k of Object.keys(c || {})) cfg[k] = c[k] && typeof c[k] === 'object' && !Array.isArray(c[k]) ? Object.assign(d[k] || {}, c[k]) : c[k];
     reset();
     return cfg;
@@ -219,6 +219,8 @@ function start(o) {
   const tsInfo = (hash) => ({hash, title: 'bench', stat: 3, stat_string: 'Torrent working', torrent_size: cfg.ts.files.reduce((a, f) => a + f.length, 0),
     active_peers: cfg.ts.peers, total_peers: cfg.ts.peers, connected_seeders: cfg.ts.seeds, file_stats: cfg.ts.files.map((f, i) => ({id: i + 1, path: f.path, length: f.length}))});
   async function hang(req, res, ms) { await Promise.race([wait(ms), new Promise((r) => req.on('close', r))]); if (!res.destroyed) { res.writeHead(504); res.end(); } }
+  // V10 P8, cfg.ts.cold: a stream of a torrent the server does not hold (never added, or dropped) joins the swarm first
+  let held = {};
   async function ts(req, res, p, q) {
     hit('ts');
     await wait(cfg.ts.latency);
@@ -227,14 +229,17 @@ function start(o) {
       let b = {};
       try { b = JSON.parse(await body(req)); } catch (e) { /* empty */ }
       const hash = b.hash || (/btih:([a-f0-9]{40})/i.exec(b.link || '') || [])[1] || String(b.link || '');
-      if (b.action === 'add') { if (cfg.ts.dead) return hang(req, res, 60000); await wait(cfg.ts.metaMs); return json(res, 200, tsInfo(hash)); }
+      if (b.action === 'add') { if (cfg.ts.dead) return hang(req, res, 60000); await wait(cfg.ts.metaMs); held[hash] = 1; return json(res, 200, tsInfo(hash)); }
+      if (b.action === 'drop' || b.action === 'rem') delete held[hash];
       if (b.action === 'get') return json(res, 200, tsInfo(hash));
       return json(res, 200, {});
     }
     if (p === '/settings') return json(res, 200, {});
-    if (p === '/stream' && q.has('stat')) { if (cfg.ts.dead) return hang(req, res, 60000); await wait(cfg.ts.metaMs); return json(res, 200, tsInfo(q.get('link'))); }
+    if (p === '/stream' && q.has('stat')) { if (cfg.ts.dead) return hang(req, res, 60000); await wait(cfg.ts.metaMs); held[(/btih:([a-f0-9]{40})/i.exec(q.get('link')) || [0, q.get('link')])[1]] = 1; return json(res, 200, tsInfo(q.get('link'))); }
     if (/^\/stream(\/|$)/.test(p)) {
       if (cfg.ts.dead || cfg.ts.seeds === 0) return hang(req, res, 60000);      // no piece ever arrives
+      const h = q.get('link');
+      if (cfg.ts.cold && !held[h]) { await wait(cfg.ts.metaMs); held[h] = 1; }
       return sendFile(req, res, clip(), cfg.ts.pieceMs);
     }
     res.writeHead(404); res.end();
