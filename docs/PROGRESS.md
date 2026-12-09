@@ -136,6 +136,8 @@ Open: a test with a real TorBox key (owner); the Kodi list does not yet put TorB
 
 ## Next
 
+9.7.9 (09/12, released): System status screen now shows the catalogue count as a floor (**20,000+**) instead of TMDb's hard cap (20,001) presented as an exact figure - movies and series were both showing a fake 20,001. Pure `catTotal()` helper in web/status.js + test in t_content.js; run_web_tests.py WEB TESTS OK. Other counts (channels, favourites, history, users) were already real. Web-only; reaches the apps on refresh. Also: Python twin of Clean-Build.ps1 (`src/qa/clean_build.py`) because PowerShell hangs on this PC. NOT seen live with a real TMDb key (owner).
+
 9.4.9 (07/12, released): sleep-guard V9.0.x leftovers on web + Kodi (stable content id, chip layout, marks on cards, next episode held while drowsy, Sleep settings tab, direct play from the mark, volume duck, monotonic clocks, sleepwatch on sleepcore), marks sync as a separate opt-in (off by default - owner decision whether consent alone is enough), System stats windows match their numbers (0c), clean titles + sheet X + WebKit scroll fallback (0e), Device check (#/devcheck) and local fault log (#/faults). Unit-tested + adversarial review (13 findings fixed); NOT seen in a real browser / live Kodi / iPhone. Open: native BLE in the apps, live check of 9.4.9, help topics for the two new screens, start-up weight (measured, unchanged), Android / iOS / Mac builds.
 
 9.4.5 (07/12, released; 9.4.3 skipped): open catalogue moved INTO this repo - `catalog/v1/` (frozen order, changed files only, hashes, nested search), workflow `catalog.yml`, clients point to /TeleNova/catalog/v1/. 305,680 titles, 36,902 files, 47.2MB raw / ~16.3MB gz. HANDOFF 0א done.
