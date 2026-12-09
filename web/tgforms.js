@@ -9,7 +9,9 @@
 // pay / confirm buttons are never pressed; nothing is written to anyone but a bot ("/start <code>").
 // Switch: setting tg_forms (off until switched on). Nothing here runs for an ordinary video file.
 (function (root) {
-  const VIDEO = 'mkv mp4 avi m4v mov webm ts m2ts mts wmv flv mpg mpeg 3gp vob ogv ogm divx rm rmvb asf f4v m2v mk3d hevc'.split(' ');
+  // the data of the forms: src/shared/tgforms.json (a new form is added there), written here by src/tools/tgforms_build.py
+  const D = /*DATA*/{"cost":{"app":9,"archive":2,"bot":5,"comments":3,"direct":6,"drive":7,"file":0,"gate":9,"inline":4,"join":9,"m3u":6,"magnet":6,"next":2,"once":9,"page":9,"paid":9,"parts":1,"post":2,"quality":0,"quoted":0,"range":2,"sniff":2,"story":9,"telegraph":3,"torrent":6},"hidden":"[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\\([0-9]{1,2}\\)|_?[0-9])?$","hosts":{"private":"^(?:localhost|.*\\.(?:local|internal|lan|localhost)|127\\..*|10\\..*|0\\..*|169\\.254\\..*|192\\.168\\..*|172\\.(?:1[6-9]|2[0-9]|3[01])\\..*|100\\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|\\[.*|[0-9]+|0x.*)$"},"links":[{"host":"(?:^|\\.)(?:telegra\\.ph|graph\\.org|te\\.legra\\.ph)$","kind":"telegraph"},{"host":"(?:^|\\.)(?:drive\\.google\\.com|docs\\.google\\.com|drive\\.usercontent\\.google\\.com|mega\\.nz|mega\\.co\\.nz|dropbox\\.com|1drv\\.ms|onedrive\\.live\\.com|pcloud\\.(?:com|link)|mediafire\\.com|disk\\.yandex\\.(?:ru|com)|yadi\\.sk|terabox\\.com|1024tera\\.com|pixeldrain\\.com|gofile\\.io|icloud\\.com|box\\.com)$","kind":"drive"},{"host":"(?:^|\\.)(?:bit\\.ly|tinyurl\\.com|adf\\.ly|ouo\\.(?:io|press)|shorte\\.st|linkvertise\\.com|link-to\\.net|gplinks\\.(?:co|in)|shrinkme\\.io|exe\\.io|droplink\\.co|mdisk\\.me|cutt\\.ly|rebrand\\.ly|t\\.co|is\\.gd|lnk\\.to|shareus\\.io|tnlink\\.in|urlshortx\\.com|publicearn\\.com|adrinolinks\\.in|lksfy\\.com|fc\\.lc|za\\.gl|bc\\.vc)$","kind":"gate"},{"kind":"torrent","path":"^[^?]*\\.torrent(?:[?]|$)"},{"kind":"m3u","path":"^[^?]*\\.m3u8?(?:[?]|$)"},{"kind":"direct","path":"^[^?]*\\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts|mts|wmv|flv|mpg|mpeg|3gp|vob|ogv|ogm|divx|rm|rmvb|asf|f4v|m2v|mk3d|hevc)(?:[?]|$)"},{"check":true,"kind":"direct","path":"^/(?:dl|download|stream|file)/[a-z0-9_-]*[0-9]"},{"check":true,"kind":"direct","path":"^/(?!watch/)[^?]*[0-9][^?]*\\?(?:.*&)?hash=[a-z0-9_-]{5,}"}],"parts":[{"is":"rar","n":2,"rx":"^(.+)\\.part0*([0-9]{1,3})\\.(rar|exe)$","style":"rar"},{"add":2,"is":"rar","n":2,"rx":"^(.+)\\.r([0-9]{2})$","style":"rar"},{"is":"zip","n":2,"rx":"^(.+)\\.z([0-9]{2})$","style":"zip"},{"ext":4,"n":2,"rx":"^(.*?)[ ._\\-\\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"of","total":3},{"n":2,"rx":"^(.+)\\.([01][0-9]{2})$","style":"raw"},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:cd|disc|disk)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"cd","video":true},{"ext":3,"n":2,"rx":"^(.+?)[ ._\\-\\[(]+(?:part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\\])]*(?:\\.([a-z0-9]{2,4}))?$","style":"part","video":true}],"rewrite":[{"rx":"(^|[^a-z0-9_])@([a-z][a-z0-9_]{3,31})[ ,:]{1,3}(?:post|message|msg|הודעה|פוסט|пост|сообщение)[ :#]{1,3}([0-9]{1,9})(?![0-9])","to":"$1 https://t.me/$2/$3 "}],"video":["mkv","mp4","avi","m4v","mov","webm","ts","m2ts","mts","wmv","flv","mpg","mpeg","3gp","vob","ogv","ogm","divx","rm","rmvb","asf","f4v","m2v","mk3d","hevc"],"words":{"episode":"^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$","gate":"verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен","generic":"^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$|^[0-9a-f]{12,}(?: [0-9a-f]+)*$|^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} ","get":"download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть","human":"captcha|robot|human|solve|אנושי|רובוט|капч|робот","join":"join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ","never":"premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб","next":"^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$","notitle":"^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$","page":"page|עמוד|страниц","password":"(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\\-]? *([^\\s]{2,40})"}}/*END*/;
+  const rx = (x, f) => new RegExp(x, f || 'i'), VIDEO = D.video;
   const ARCH = {zip: 'zip', rar: 'rar', '7z': '7z'};
   const MIME = {mkv: 'video/x-matroska', mk3d: 'video/x-matroska', webm: 'video/webm', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo', divx: 'video/x-msvideo',
     ts: 'video/mp2t', m2ts: 'video/mp2t', mts: 'video/mp2t', flv: 'video/x-flv', wmv: 'video/x-ms-wmv', asf: 'video/x-ms-wmv', mpg: 'video/mpeg', mpeg: 'video/mpeg', vob: 'video/mpeg', ogv: 'video/ogg', '3gp': 'video/3gpp'};
@@ -21,25 +23,21 @@
 
   // ---------------------------------------------------------------- names
   // a real video name with rubbish behind it: 'x.mkv.txt', 'x.mp4_', 'x.mkv (1)'
+  const HIDDEN = rx(D.hidden), PARTS = D.parts.map((p) => Object.assign({re: rx(p.rx)}, p));
   function hiddenExt(name) {
-    const m = /[._ ](mkv|mp4|avi|m4v|webm|m2ts|wmv|mov|mpg|flv)(?:[._ -]?(?:txt|bin|dat|pdf|jpg|file|tmp|rename|renamed|x)|[_~ -]+| *\([0-9]{1,2}\)|_?[0-9])?$/i.exec(String(name || '').trim());
+    const m = HIDDEN.exec(String(name || '').trim());
     return m ? m[1].toLowerCase() : '';
   }
   // a file that is one part of a bigger one -> {base, n, total, style, ext}
   function splitOf(name) {
     const s = String(name || '').trim();
-    let m = /^(.+)\.part0*([0-9]{1,3})\.(rar|exe)$/i.exec(s);
-    if (m) return {base: m[1], n: +m[2], total: 0, style: 'rar', ext: 'rar'};
-    m = /^(.+)\.r([0-9]{2})$/i.exec(s);
-    if (m) return {base: m[1], n: +m[2] + 2, total: 0, style: 'rar', ext: 'rar'};
-    m = /^(.+)\.z([0-9]{2})$/i.exec(s);
-    if (m) return {base: m[1], n: +m[2], total: 0, style: 'zip', ext: 'zip'};
-    m = /^(.*?)[ ._\-\[(]*(?:part|pt|חלק|часть)?[ ._-]*([0-9]{1,2})[ ._-]*(?:of|מתוך|из)[ ._-]*([0-9]{1,2})[\])]*(\.[a-z0-9]{2,4})?$/i.exec(s);
-    if (m && m[1] && +m[3] > 1 && +m[2] >= 1 && +m[2] <= +m[3]) return {base: m[1], n: +m[2], total: +m[3], style: 'of', ext: (m[4] || '').slice(1).toLowerCase() || extOf(m[1])};
-    m = /^(.+)\.([0-9]{3})$/.exec(s);
-    if (m && +m[2] < 200) return {base: m[1], n: +m[2], total: 0, style: 'raw', ext: extOf(m[1])};
-    m = /^(.+?)[ ._\-\[(]+(cd|disc|disk|part|pt|חלק|часть)[ ._-]*([0-9]{1,2})[\])]*(\.[a-z0-9]{2,4})?$/i.exec(s);
-    if (m && +m[3] >= 1 && (!m[4] || isVideoExt(m[4].slice(1).toLowerCase()))) return {base: m[1], n: +m[3], total: 0, style: /^(?:cd|dis[ck])$/i.test(m[2]) ? 'cd' : 'part', ext: (m[4] || '').slice(1).toLowerCase()};
+    for (const p of PARTS) {
+      const m = p.re.exec(s);
+      if (!m || !m[1]) continue;
+      const n = +m[p.n] + (p.add || 0), total = p.total ? +m[p.total] : 0, e = (p.ext && m[p.ext] || '').toLowerCase();
+      if ((p.total && (total < 2 || n < 1 || n > total)) || (p.video && (n < 1 || (e && !isVideoExt(e))))) continue;
+      return {base: m[1], n, total, style: p.style, ext: p.is || e || (p.video ? '' : extOf(m[1]))};
+    }
     return null;
   }
   const splitKey = (p) => p.style + '|' + p.base.toLowerCase().replace(/[ ._-]+/g, ' ').trim() + '|' + p.ext;
@@ -73,23 +71,24 @@
   const LETTER = 'a-zA-Z֐-׿Ѐ-ӿ぀-ヿ一-鿿가-힯';
   const HASLETTER = new RegExp('[' + LETTER + ']'), TWO = new RegExp('[' + LETTER + ']{2}');
   const flat = (n) => stemOf(n).replace(/[ ._()\[\]-]+/g, ' ').trim();
+  const W = D.words, GENERIC = rx(W.generic), EPISODE = rx(W.episode), NOTITLE = rx(W.notitle), PASSWORD = rx(W.password);
   function isGeneric(name) {
     const s = flat(name);
     if (s.length < 2 || !HASLETTER.test(s)) return true;
-    return /^(?:(?:video|vid|file|document|doc|mov|img|movie|film|clip|output|untitled|unknown|telegram|stream|index|download|וידאו|סרטון|קובץ|видео|файл) *)+(?:[0-9]+ *)*$/i.test(s) || /^[0-9a-f]{12,}(?: [0-9a-f]+)*$/i.test(s) || /^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} /i.test(s);
+    return GENERIC.test(s);
   }
   // "S01E05.mkv", "Episode 5", "05.mkv": says which episode but not of what
   function onlyEpisode(name) {
     const s = flat(name), two = (x) => (x.length < 2 ? '0' + x : x);
     if (/^[0-9]{1,3}$/.test(s)) return 'E' + two(s);
-    const m = /^(?:s([0-9]{1,2}) ?)?(?:e|ep|episode|פרק|серия) ?([0-9]{1,3})(?: (?:2160|1080|720|480)p)?$/i.exec(s);
+    const m = EPISODE.exec(s);
     return m ? (m[1] ? 'S' + two(m[1]) : '') + 'E' + two(m[2]) : '';
   }
   // the first line that can be a title (no address, no @credit, some letters)
   function titleLine(text) {
     for (let l of String(text || '').split('\n').slice(0, 12)) {
       l = l.replace(/(?:https?:\/\/|tg:\/\/|t\.me\/|www\.|magnet:)[^ ]+/gi, ' ').replace(/[@#][a-zA-Z0-9_֐-׿]+/g, ' ').replace(/[\u{1f000}-\u{1faff}☀-➿️‍-‏‪-‮*|<>"]+/gu, ' ').replace(/[ \t\r]+/g, ' ').replace(/^[ :.\-]+|[ :.\-]+$/g, '');
-      if (l.length >= 2 && l.length <= 160 && TWO.test(l) && !/^(?:join|download|watch|link|password|pass|part|size|הצטרפו|להורדה|לצפייה|קישור|סיסמה|скачать|смотреть|пароль)(?![a-z֐-׿Ѐ-ӿ])[^0-9]{0,25}$/i.test(l)) return l;
+      if (l.length >= 2 && l.length <= 160 && TWO.test(l) && !NOTITLE.test(l)) return l;
     }
     return '';
   }
@@ -123,10 +122,7 @@
   }
 
   // ---------------------------------------------------------------- links
-  const DRIVE = /(?:^|\.)(?:drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com|mega\.nz|mega\.co\.nz|dropbox\.com|1drv\.ms|onedrive\.live\.com|pcloud\.(?:com|link)|mediafire\.com|disk\.yandex\.(?:ru|com)|yadi\.sk|terabox\.com|1024tera\.com|pixeldrain\.com|gofile\.io|icloud\.com|box\.com)$/;
-  const GATE = /(?:^|\.)(?:bit\.ly|tinyurl\.com|adf\.ly|ouo\.(?:io|press)|shorte\.st|linkvertise\.com|link-to\.net|gplinks\.(?:co|in)|shrinkme\.io|exe\.io|droplink\.co|mdisk\.me|cutt\.ly|rebrand\.ly|t\.co|is\.gd|lnk\.to|shareus\.io|tnlink\.in|urlshortx\.com|publicearn\.com|adrinolinks\.in|lksfy\.com|fc\.lc|za\.gl|bc\.vc)$/;
-  const TELEGRAPH = /(?:^|\.)(?:telegra\.ph|graph\.org|te\.legra\.ph)$/;
-  const PRIVATE = /^(?:localhost|.*\.(?:local|internal|lan|localhost)|127\..*|10\..*|0\..*|169\.254\..*|192\.168\..*|172\.(?:1[6-9]|2[0-9]|3[01])\..*|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\..*|\[.*|[0-9]+|0x.*)$/;
+  const PRIVATE = rx(D.hosts.private), LINKS = D.links.map((l) => ({kind: l.kind, check: l.check, host: l.host && rx(l.host), path: l.path && rx(l.path)}));
   const hostOf = (u) => { const m = /^https?:\/\/(?:[^\/?#]*@)?(\[[^\]]*\]|[^\/?#:]+)/i.exec(u); return m ? m[1].toLowerCase().replace(/\.+$/, '') : ''; };
   const query = (s) => { const o = {}; for (const x of String(s || '').split('&')) { const i = x.indexOf('='); if (i < 0) { if (x) o[x] = ''; } else o[x.slice(0, i)] = x.slice(i + 1); } return o; };
   const RESERVED = /^(?:s|c|share|addstickers|addemoji|addtheme|proxy|socks|iv|addlist|boost|login|setlanguage|joinchat|confirmphone|invoice|giftcode|nft|m|www|a|k|z|web)$/i;
@@ -177,15 +173,14 @@
     if (!/^https?:\/\//i.test(url)) { if (/^[a-z]+:/i.test(url)) return null; url = 'https://' + url; }
     const h = hostOf(url);
     if (!h || !h.includes('.') || PRIVATE.test(h) || /(?:^|\.)(?:t\.me|telegram\.(?:me|dog|org))$/.test(h)) return null;
-    const path = url.replace(/^https?:\/\/[^\/?#]+/i, '').split('#')[0], file = path.split('?')[0], e = extOf(file);
-    if (TELEGRAPH.test(h)) return {kind: 'telegraph', url, path: file.replace(/^\/+/, '')};
-    if (DRIVE.test(h)) return {kind: 'drive', url, host: h};
-    if (GATE.test(h)) return {kind: 'gate', url, host: h};
-    if (e === 'torrent') return {kind: 'torrent', url};
-    if (e === 'm3u' || e === 'm3u8') return {kind: 'm3u', url};
-    if (isVideoExt(e)) return {kind: 'direct', url, name: file.split('/').pop()};
-    // file-to-link bots: /dl/<id>..., /stream/<id>..., /<id>?hash=... (a /watch/ address is a page)
-    if (/^\/(?:dl|download|stream|file)\/[a-z0-9_-]*[0-9]/i.test(path) || /^\/(?!watch\/)[^?]*[0-9][^?]*\?(?:.*&)?hash=[a-z0-9_-]{5,}/i.test(path)) return {kind: 'direct', url, name: '', check: true};
+    const path = url.replace(/^https?:\/\/[^\/?#]+/i, '').split('#')[0], file = path.split('?')[0];
+    for (const l of LINKS) {
+      if ((l.host && !l.host.test(h)) || (l.path && !l.path.test(path))) continue;
+      const o = {kind: l.kind, url};
+      if (l.kind === 'telegraph') o.path = file.replace(/^\/+/, ''); else if (l.kind === 'direct') o.name = l.check ? '' : file.split('/').pop(); else if (l.kind === 'drive' || l.kind === 'gate') o.host = h;
+      if (l.check) o.check = true;
+      return o;
+    }
     return {kind: 'page', url, host: h};
   }
   const URLS = /(?:https?:\/\/|hxxps?:\/\/|tg:\/\/|magnet:\?)[^\s<>"'`״]+|(?:^|[^a-zA-Z0-9_\/@.-])((?:[a-z][a-z0-9_]{3,31}\.)?(?:t\.me|telegram\.(?:me|dog)|telegra\.ph|graph\.org)\/[^\s<>"'`]+)/gi;
@@ -198,10 +193,12 @@
     try { const t = atob(s + '==='.slice(0, (4 - s.length % 4) % 4)); return /^[\x20-\x7e\r\n\t]{8,}$/.test(t) ? t : ''; } catch (e) { return ''; }
   }
   // every address in a text: plain, defanged, percent-coded, base64 (twice at most), bare info hash -> [url]
+  const REWRITE = D.rewrite.map((r) => [rx(r.rx, 'gi'), r.to]);
   function urlsIn(text, level) {
     const out = []; level = level || 0;
     const put = (u) => { if (u && !out.includes(u)) out.push(u); };
     text = String(text || '').replace(/\[\.\]|\(\.\)|\[dot\]/gi, '.');
+    for (const [re, to] of REWRITE) text = text.replace(re, to);
     // "t.me/x/120 - t.me/x/145" is a range, not two posts
     text = text.replace(RANGE, (a, p, c1, x, c2, y) => (c1.toLowerCase() === c2.toLowerCase() && +y > +x ? p + c1 + '/' + x + '-' + y : a));
     for (const m of text.matchAll(URLS)) put(tidy(m[1] || m[0]));
@@ -228,7 +225,7 @@
   }
 
   // ---------------------------------------------------------------- a message -> candidates
-  const COST = {file: 0, quality: 0, quoted: 0, parts: 1, sniff: 2, archive: 2, post: 2, range: 2, next: 2, comments: 3, telegraph: 3, inline: 4, bot: 5, torrent: 6, magnet: 6, m3u: 6, direct: 6, drive: 7, join: 9, gate: 9, app: 9, story: 9, page: 9, paid: 9, once: 9};
+  const COST = D.cost;
   function fileKind(f) {
     if (!f) return '';
     const e = extOf(f.name), mime = String(f.mime || '').toLowerCase(), p = splitOf(f.name);
@@ -243,7 +240,7 @@
   }
   // the ordinary case: a named video file. One look, no request; the extractor has nothing to add to it
   const plain = (m) => !!m && !!m.file && !m.paid && !m.ttl && fileKind(m.file) === 'file' && !isGeneric(m.file.name) && !onlyEpisode(m.file.name);
-  const secret = (text) => { const m = /(?:password|pass|pw|סיסמה|סיסמא|пароль) *[:=\-]? *([^\s]{2,40})/i.exec(text || ''); return m ? m[1] : ''; };
+  const secret = (text) => { const m = PASSWORD.exec(text || ''); return m ? m[1] : ''; };
   function classify(m, ctx) {
     const out = [], c = (kind, o) => out.push(Object.assign({kind, cost: COST[kind]}, o));
     if (!m || m.gone) return out;
@@ -550,10 +547,7 @@
   }
 
   // ---------------------------------------------------------------- bot menus
-  const NEVER = /premium|(?:^|[^a-z])(?:vip|pay|buy|stars|plans?|accept|remove|clear|block|login|log in|token|admin|report|share|yes)(?![a-z])|payment|purchas|donat|⭐|💎|💳|💰|subscri|upgrade|confirm|agree|verif|delete|contact|phone|sign ?in|sign ?up|wallet|referr?al|invite|join|unlock|תשלום|לשלם|תרומה|קנה|קנייה|רכישה|מנוי|פרימיום|אישור|אשר|מסכים|אמת|מחק|הסר|חסום|טלפון|איש קשר|התחבר|ארנק|הזמן חבר|שתף|הצטרפ|הצטרף|דווח|оплат|купить|премиум|донат|подпис|подтверд|соглас|принять|удалить|очистить|телефон|контакт|войти|кошел|приглас|поделит|вступ|жалоб/iu;
-  const NEXTP = /^[^a-z֐-׿Ѐ-ӿ]*(?:next(?: page)?|more|הבא|עוד|далее|ещё)[^a-z֐-׿Ѐ-ӿ]*$|^ *(?:➡️?|»|›|>>|>|⏩|▶️?) *$/iu;
-  const GET = /download|get|send file|watch|הורד|קבל|שלח|צפה|צפייה|скачать|получить|отправить|смотреть/iu;
-  const JOINS = /join|subscribe|הצטרף|הצטרפו|להצטרף|подпис|вступ/iu, BOTCHECK = /captcha|robot|human|solve|אנושי|רובוט|капч|робот/iu, ADGATE = /verif|token|shortener|unlock|ad link|אימות|טוקן|верифик|токен/iu;
+  const NEVER = rx(W.never), NEXTP = rx(W.next), GET = rx(W.get), JOINS = rx(W.join), BOTCHECK = rx(W.human), ADGATE = rx(W.gate), PAGED = rx(W.page);
   const BARE = /^[^a-z0-9֐-׿Ѐ-ӿ]*([0-9]{1,3})[^a-z0-9֐-׿Ѐ-ӿ]*$/i;
   function numbers(label) {
     const s = String(label || ''), r = {s: null, e: null, q: 0};
@@ -606,8 +600,8 @@
         const joins = links.filter((l) => l.kind === 'join').map((l) => l.url);
         if (joins.length && JOINS.test(words)) { res.why = 'join'; res.join = [...new Set(joins)]; return res; }
         if (ADGATE.test(words) && links.some((l) => l.kind === 'gate' || l.kind === 'page')) { res.why = 'gate'; return res; }
-        const paged = /page|עמוד|страниц/i.test(m.text || ''), cbs = (m.btns || []).filter((b) => b.k === 'cb');
-        for (const b of cbs) { const s = paged && BARE.test(b.t || '') ? null : buttonScore(b.t, o.want, o.rank); if (s !== null) acts.push({m, b, s, k: m.id + sig + b.d}); }
+        const paged = PAGED.test(m.text || ''), cbs = (m.btns || []).filter((b) => b.k === 'cb');
+        for (const b of cbs) { const s = (paged && BARE.test(b.t || '')) || (io.pressOk && !io.pressOk(b.t)) ? null : buttonScore(b.t, o.want, o.rank); if (s !== null) acts.push({m, b, s, k: m.id + sig + b.d}); }
         // a bot that answers with links only (posts, other bots): the walker follows them
         if (!cbs.length && links.some((l) => ['post', 'range', 'bot', 'telegraph', 'direct', 'magnet', 'drive'].includes(l.kind))) return res;
       }
