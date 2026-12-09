@@ -36,7 +36,10 @@
     return false;
   }
   const size = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.round((n || 0) / 1024) + ' KB');
-  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size};
+  // TMDb caps /discover total_results at 20,001, so the true catalogue is larger: show a floor with '+', never the cap as an exact figure (the Kodi add-on's status.py does the same).
+  const CAT_CAP = 20000;
+  const catTotal = (v) => { v = Math.max(0, Math.floor(Number(v) || 0)); return v >= CAT_CAP ? {cap: true, n: Math.floor(v / 10000) * 10000} : {cap: false, n: v}; };
+  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size, catTotal};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -322,7 +325,7 @@
     for (const [key, path] of [['st_movies', '/discover/movie'], ['st_series', '/discover/tv']]) {
       const set = line(list, t(key));
       if (!TN.hasTmdbKey()) { set(t('st_need_key'), null, setup()); continue; }
-      jobs.push(run(set, async () => { const d = await TN.tmdb(path); return {ok: d.total_results > 0, text: num(d.total_results)}; }));
+      jobs.push(run(set, async () => { const d = await TN.tmdb(path); const c = catTotal(d.total_results); return {ok: c.n > 0, text: c.cap ? num(c.n) + '+' : num(c.n)}; }));
     }
     jobs.push(run(line(list, t('st_channels')), async () => { const c = await TN.channels('tn'); return {ok: c.length > 0, text: num(c.length)}; }));
     line(list, t('st_favs'))(num((TN.store.favs() || []).length), null);
