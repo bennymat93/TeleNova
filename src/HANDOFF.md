@@ -1,6 +1,14 @@
 # TeleNova – Handoff
 
 ## IN PROGRESS (08/12 00:05) – BN Stream V10.0 (ענף `v10`) – להמשיך מכאן
+**09/12 09:45 – SHIFT STATE (גובר על מה שמתחת):**
+- **חי באתר (gh-pages):** Web 9.7.0–9.7.4. 9.7.1 YouTube באייפון, 9.7.2 התחלת RD מהירה, 9.7.3 רשימת קישורים ברורה (`web/linklist.js`), 9.7.4 MKV באייפון למנגן המובנה + שרת מת → הקישור הבא (~14 ש').
+- **מוזג ל-v10 ונדחף (4ffc678a):** Dailymotion, INPUT, SRCCHECK, K2, TorBox (מחרוזות 32190–32192), טפסי ארכיון `tg_forms` (32193, פעיל), SYNC (כבוי), U5, כוננים (32170–32176), LINKS, תיקון RD ל-Kodi (`realdebrid.py`: ניסיון שקט אחד, Torrentio x2, `NOT_CACHED_S` 3.5) + rdcore (`uncachedCutMs` 3500).
+- **החלטות (אחרי 10 דק' בלי תשובה, ב-PROGRESS):** סדר קישורים לפי מקור, טלגרם ראשון (`rank_v10` כבוי); הסמל החדש אושר.
+- **הבא בתור:** (1) שחרור תוסף Kodi (bump + בנייה מלאה + בדיקות יחידה כולל `t_linkrun.py`, `t_menutext.py`) עם K2/TorBox/כוננים/טפסים/RD; (2) Web מ-v10: טפסים, TorBox, כוננים (רשימת leads בטפסים צריכה port); (3) V10: החלפת סמל, U6 preview, T (`t_noexternal app.js:1104`, undef_web), M+R, Android, iOS, שחרור V10.0.
+- **פתוח/לא מאומת:** `hash_row`/`hash_not_cached` עם rdcore (הבנץ' קרס, להריץ `--flags match,rdcore --only hash_row,hash_not_cached` עם נעילת דפדפן); MKV H.264 באייפון אמיתי; 4 בדיקות v10 שנכשלו לפני כן (t_v712, t_ai_matrix, t_failover, t_cross702) + `t_v10` 1/539.
+- **בעלים בלבד:** פריסה מחדש של ה-Worker (`worker/index.js`) ל-TorBox, מפתח TorBox, ריקון סל המחזור (~6GB, לא אושר), בדיקות חיות Kodi/כוננים/סנכרון, סריקת ארכיון חוזרת.
+- **מחשב:** משימה "BN Remote keep-alive" (`%LOCALAPPDATA%\TailscaleUser\keep_remote.pyw`) שומרת RDP דרך Tailscale חי ומונעת שינה – **לעולם לא לסגור אותה / pythonw / tailscaled בניקוי זיכרון.** המחשב נתקע מחוסר זיכרון כשרצים הרבה דפדפני בדיקה – לא יותר מ-2 במקביל.
 **08/12 10:40 – נקודת שחזור והאצה (גובר על מה שמתחת):** תג `pre-speedup-checkpoint` (4ee5a5d1). בוצעו: שלבים 0–2, K0, P0, U1, P1. רצים: workflow `bn-v10-phase3-4` (`wf_5bcd87e9-800`, ב-checkout הראשי: U2, P2 ואחריהם שאר P/U) + workflow `bn-v10-parallel-tracks` (`wf_c157765b-014`, כל מסלול ב-worktree וענף משלו: Kodi K1, Android, תוספות+גרפיקה, ואז iOS). מיזוג המסלולים ל-`v10`: אחד-אחד, רק על ידי הסשן הראשי, בדיקות מהירות אחרי כל מיזוג. קבצים משותפים (tokens, linkspec, web/, גרסאות, PROGRESS, HANDOFF) בבעלות הסשן הראשי. פירוט מלא: `PROGRESS.md` סעיף "Speed-up checkpoint". דף מצב חי: `python src/tools/v10_status.py <journal...> --loop` -> `docs/v10/status.html`. חוב לבעלים: פרסום web בלבד של U2 מיד כשהוא עובר שער (דגל כבוי, `?ui=v10`).
 - **ענף:** כל עבודת V10 על `v10` (נחתך מ-`gh-pages` אחרי 9.4.9). `gh-pages` = האתר החי, לא נוגעים בו עד השחרור הסופי. **9.4.9 חי ואומת** (`repo/addons.xml`).
 - **הבריף:** הודעת הבעלים "BN Stream V10.0 — master plan" (אנגלית, שלבים 0–9): ממשק חדש זהה ב-Web וב-Kodi, ניגון מיידי מכל קישור (טורנט / Real-Debrid מהירים כמו טלגרם), אמינות במכשירים חלשים. סדר עדיפויות: שום דבר לא שבור → לחיצה מנגנת מיד → Web=Kodi → עיצוב מקורי.
