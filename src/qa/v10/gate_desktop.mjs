@@ -430,10 +430,12 @@ const T = {
     await goto(p, '#/hub'); await p.evaluate(() => { const i = [...document.querySelectorAll('#view input,#q')].find((x) => x.offsetWidth && /text|search/.test(x.type)); i.focus(); i.select(); }); await p.keyboard.type('keep me');
     for (const w of [800, 1366]) { await p.setViewportSize({width: w, height: 768}); await p.waitForTimeout(400); }
     check('resizing between layouts keeps the typed text and the focus', await p.evaluate(() => document.activeElement.value) === 'keep me', [await p.evaluate(() => document.activeElement.value || ''), await active(p)]);
+    await p.keyboard.type('x'); await goto(p, '#/movies');
+    check('a new page opens while the search list is open (not taken for a Back)', await p.evaluate(() => !document.querySelector('#view .hub_srcs,#view form.hub_form') && /movies/.test(location.hash) && !!document.querySelector('#view .row,#view .tile')), p.url());
     // text selection
-    await goto(p, '#/title/movie/603', 1500);
-    const pb = await p.evaluate(() => { const e = [...document.querySelectorAll('#view *')].filter((x) => x.offsetWidth && !x.children.length && /synopsis|תקציר לדוגמה/.test(x.textContent)).pop(); if (!e) return null; e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height, c: e.className}; });
-    if (pb) { await p.mouse.move(pb.x + 4, pb.y + 8); await p.mouse.down(); await p.mouse.move(pb.x + Math.min(250, pb.w - 5), pb.y + 10, {steps: 5}); await p.mouse.up(); }
+    await goto(p, '#/title/movie/1004', 2500);
+    const pb = await p.evaluate(() => { const e = [...document.querySelectorAll('#view .plotfull,#view .syn-t,#view .plot')].filter((x) => x.offsetWidth && x.textContent.length > 5 && !x.querySelector('p')).pop(); if (!e) return null; e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return {x: r.left, y: r.top, w: r.width, h: r.height, c: e.className}; });
+    if (pb) { await p.mouse.move(pb.x + pb.w - 4, pb.y + 10); await p.mouse.down(); await p.mouse.move(pb.x + pb.w - 180, pb.y + 12, {steps: 5}); await p.mouse.up(); }
     check('the plot text can be selected with the mouse', pb && await p.evaluate(() => getSelection().toString().length > 5), pb);
     check('no script errors', !p.errs.length, p.errs.slice(0, 4));
     await p.context().close();

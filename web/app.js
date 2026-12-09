@@ -3713,9 +3713,11 @@ function closeLayer() {
 let undoing = 0;
 window.addEventListener('popstate', (e) => {
   const st = e.state;
+  const known = !!st && typeof st.i === 'number';             // an entry already visited; a new #address has no state yet: never a Back
+  if (undoing && !known) { clearTimeout(undoing); undoing = 0; }
   if (undoing) { clearTimeout(undoing); undoing = 0; e.stopImmediatePropagation(); return; }      // back where we were
   const own = sheetPopPending || Date.now() - (window.TNOwnBack || 0) < 400;       // the app's own history.back()
-  if (!own && !(st && typeof st.i === 'number' && st.i > hIdx) && closeLayer()) {
+  if (!own && known && st.i <= hIdx && closeLayer()) {
     e.stopImmediatePropagation();
     undoing = setTimeout(() => { undoing = 0; }, 1500);
     try { history.go(1); } catch (er) { /* the layer is closed either way */ }
