@@ -1298,6 +1298,8 @@ msgstr ""
 
 msgctxt "#32176"
 msgid "WebDAV password"
+msgstr ""
+
 msgctxt "#32193"
 msgid "Also find files behind links, in archives and in parts"
 msgstr ""

@@ -313,7 +313,10 @@ def build(src, out):
         if not os.path.isfile(os.path.join(out, SHIM_NAME)):
             raise SystemExit('preview_build: %s exists and is not a preview build; refusing to replace it' % out)
         shutil.rmtree(out)
-    shutil.copytree(src, out)
+    # top-level names that start with '_' or '.' are local only (web/_samples: 45 MB of test videos, kept out of git
+    # by .git/info/exclude) and are never part of a published copy
+    local = lambda d, names: [n for n in names if os.path.abspath(d) == src and n[:1] in ('_', '.')]
+    shutil.copytree(src, out, ignore=local)
     report = {'src': src, 'out': out, 'changed': [], 'added': [SHIM_NAME], 'notes': []}
     with open(os.path.join(out, SHIM_NAME), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(SHIM)

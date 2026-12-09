@@ -28,7 +28,7 @@ ASSETS = os.path.join(ROOT, 'src', 'design', 'assets')
 SRC = os.path.join(ASSETS, 'src')
 OUT = os.path.join(ASSETS, 'out')
 DESIGN = os.path.join(ROOT, 'src', 'design')
-VERSION = 2  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
+VERSION = 3  # raise when the renderer changes its pixels: manifest src_sha then asks for a re-export
 
 # the generated values (src/design/out/colors_bn_*.xml, PLAN section 2); used when that folder is absent
 TOKENS = {
@@ -202,7 +202,9 @@ def render(path, w, h, color=(255, 255, 255, 255), background=None):
     from PIL import Image, ImageDraw
     root = ET.parse(path).getroot()
     vb = [float(v) for v in re.split(r'[\s,]+', root.get('viewBox').strip())]
-    ss = min(16, max(2, int(math.ceil(768.0 / max(w, h)))))
+    # 16 samples a side up to 256 px, 8 at 512, 4 at 1024, 2 above 2048: a slanted edge gets at least 17 levels
+    # up to 1024 px (2 samples a side gave 5 and visible steps on the play mark at 512 / 1024)
+    ss = min(16, max(2, int(math.ceil(4096.0 / max(w, h)))))
     W, H = w * ss, h * ss
     bg = background or (color[0], color[1], color[2], 0)   # transparent in the ink colour: no dark fringe
     im = Image.new('RGBA', (W, H), bg)
@@ -552,7 +554,7 @@ def main(argv=None):
             ims = [render(os.path.join(SRC, 'app', 'app-icon-small.svg'), s, s) for s in (16, 32, 48)]
             ims[2].save(p, format='ICO', sizes=[(16, 16), (32, 32), (48, 48)], append_images=ims[:2])
         elif rel.endswith('.jpg'):
-            build().save(p, quality=90, optimize=True)
+            build().save(p, quality=95, subsampling=0, optimize=True)
         else:
             build().save(p, optimize=True)
         n += 1
