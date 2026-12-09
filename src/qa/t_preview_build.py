@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, 'src', 'tools'))
 import preview_build as pb  # noqa: E402
 
 WEB = os.path.join(ROOT, 'web')
-OUT = os.path.join(ROOT, '.preview_out', 'unit', 'web-v10')
+OUT = os.environ.get('TN_PV_UNIT_OUT') or os.path.join(ROOT, '.preview_out', 'unit', 'web-v10')
 EXPECTED_CHANGED = {'index.html', 'gdrive_cb.html', 'sw.js'}
 
 NODE_SHIM_TEST = r"""
@@ -98,8 +98,10 @@ class PreviewBuild(unittest.TestCase):
     def test_only_expected_files_differ(self):
         added = set(self.built) - set(self.before)
         self.assertEqual(added, {pb.SHIM_NAME})
-        self.assertEqual(set(self.before) - set(self.built), set())
-        changed = {k for k in self.before if self.before[k] != self.built[k]}
+        # local-only folders (web/_samples: test videos kept out of git) never reach a published copy
+        self.assertEqual({k for k in set(self.before) - set(self.built) if k[:1] not in ('_', '.')}, set())
+        self.assertEqual({k for k in self.built if k[:1] in ('_', '.')}, set())
+        changed = {k for k in self.before if k in self.built and self.before[k] != self.built[k]}
         nested_html = {k for k in changed if k.endswith('.html') and '/' in k}
         self.assertEqual(changed - nested_html, EXPECTED_CHANGED)
         self.assertEqual(set(self.report['changed']), changed | ({'manifest.webmanifest'} if 'manifest.webmanifest' in changed else set()))

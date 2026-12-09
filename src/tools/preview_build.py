@@ -105,6 +105,12 @@ SHIM = r"""// preview_ns.js - written by src/tools/preview_build.py (V10 step U6
     var f = facade(raw);
     try { Object.defineProperty(G, name, {configurable: true, enumerable: true, get: function () { return f; }}); } catch (e) { /* see the isolation test */ }
   });
+  // the preview shows the V10 interface: switch it on once, in the preview's own namespace (the viewer can turn it off
+  // in Settings; bn_pv_seed stops this from switching it on again)
+  try {
+    var ls = G.localStorage;
+    if (ls && G.document && G.document.documentElement && ls.getItem('bn_pv_seed') === null) { ls.setItem('bn_pv_seed', '1'); if (ls.getItem('bn_ui_v10') === null) ls.setItem('bn_ui_v10', '1'); }
+  } catch (e) { /* blocked storage */ }
 
   // --- IndexedDB ---
   var F = G.IDBFactory && G.IDBFactory.prototype;
@@ -307,7 +313,10 @@ def build(src, out):
         if not os.path.isfile(os.path.join(out, SHIM_NAME)):
             raise SystemExit('preview_build: %s exists and is not a preview build; refusing to replace it' % out)
         shutil.rmtree(out)
-    shutil.copytree(src, out)
+    # top-level names that start with '_' or '.' are local only (web/_samples: 45 MB of test videos, kept out of git
+    # by .git/info/exclude) and are never part of a published copy
+    local = lambda d, names: [n for n in names if os.path.abspath(d) == src and n[:1] in ('_', '.')]
+    shutil.copytree(src, out, ignore=local)
     report = {'src': src, 'out': out, 'changed': [], 'added': [SHIM_NAME], 'notes': []}
     with open(os.path.join(out, SHIM_NAME), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(SHIM)

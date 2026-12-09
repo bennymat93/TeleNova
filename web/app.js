@@ -2227,7 +2227,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-9.7.6.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-9.7.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3175,7 +3175,7 @@ function pageSearchHist() {
 }
 // about / version / update app / clear cache (replaces Kodi settings + System update, plan rows 1, 46, 48)
 async function clearCaches() {
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try { for (const k of await caches.keys()) if (k.indexOf('pv:') !== 0) await caches.delete(k); } catch (e) {}
   emit('clearcache', null);
 }
 let swAsked = false, swHold = false;

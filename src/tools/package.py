@@ -17,6 +17,10 @@ SRC = os.path.join(ROOT, 'src')
 SITE = 'https://bennymat93.github.io/TeleNova/'
 ADDONS = ['plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova']
 PART = 95 * 1024 * 1024
+# files outside git that every packaged add-on must carry (a clean worktree does not have them)
+NEEDS = {'plugin.video.nova': ('resources/build.nvp', 'resources/gdrive_client.json', 'resources/media/fanart.jpg',
+                               'resources/media/cats', 'resources/media/flags', 'resources/media/radio',
+                               'resources/media/channels')}
 SKIP_DIRS = {'__pycache__'}
 SKIP_EXT = ('.pyc', '.pyo', '.bak')
 FIXED = (2026, 1, 1, 0, 0, 0)          # fixed timestamps: the same input gives the same zip
@@ -115,6 +119,22 @@ def main():
         text, ver = addon_xml(aid)
         version = version or ver
         folder = os.path.join(ROOT, 'repo', aid)
+        # 9.7.6 was packaged from a clean worktree: the add-on zip lost resources/media, build.nvp and
+        # gdrive_client.json (files that are not in git), 343 files instead of 856. Refuse a zip that shrank.
+        had = 0
+        for old in os.listdir(folder):
+            if old.endswith('.zip'):
+                try:
+                    with zipfile.ZipFile(os.path.join(folder, old)) as z:
+                        had = max(had, len(z.namelist()))
+                except (OSError, zipfile.BadZipFile):
+                    pass
+        need = [r for r in NEEDS.get(aid, ()) if not os.path.exists(os.path.join(SRC, aid, r))]
+        now = sum(1 for _ in files_of(os.path.join(SRC, aid)))
+        if need or (now < had * 0.8 and '--allow-shrink' not in sys.argv):
+            raise SystemExit('%s is incomplete in %s: missing %s; %d files, the published zip has %d. Package from the '
+                             'main checkout (it holds the files that are not in git). Nothing was changed for this '
+                             'add-on.' % (aid, SRC, ', '.join(need) or 'nothing by name', now, had))
         for old in os.listdir(folder):
             if old.endswith('.zip'):
                 os.remove(os.path.join(folder, old))

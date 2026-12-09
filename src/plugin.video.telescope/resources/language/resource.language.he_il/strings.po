@@ -1299,6 +1299,7 @@ msgstr "שם משתמש WebDAV"
 msgctxt "#32176"
 msgid "WebDAV password"
 msgstr "סיסמת WebDAV"
+
 msgctxt "#32193"
 msgid "Also find files behind links, in archives and in parts"
 msgstr "לחפש גם קבצים מאחורי קישורים, בארכיונים ובחלקים"
