@@ -129,6 +129,7 @@ TEXTS = [
     {'text': u'https://www.dropbox.com/scl/fi/abcdef1234567890/Show.S01E02.1080p.mkv?rlkey=abcde12345&dl=0'},
     {'text': u'Show Name Season 1 complete\nhttps://drive.google.com/drive/folders/' + G},
     {'text': u'Film https://bit.ly/abc https://example.com/a.mp4 mail@box.com/s/abcdefgh1'},
+    {'text': u'The Matrix 1999\n1080p ' + PD % 1 + u'\n720p 480p', 'entities': [{'offset': 56, 'length': 4, 'url': PD % 2}, {'offset': 61, 'length': 4, 'url': PD % 3}]},
     {'text': u''}, {'text': u'no links here / at all'},
     {'text': u'\n'.join('Film %d %s' % (i, 'https://pixeldrain.com/u/Ab%06d' % i) for i in range(25))},
 ]

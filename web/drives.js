@@ -287,11 +287,12 @@
     if (!got.length) return out;
     const lines = text.split('\n').filter((x) => tidy(x));
     let head = lines.map(tidy).find(wordy) || '';
+    const labels = new Set(got.map((g) => g.part).filter((x) => x && !wordy(x)));       // a line that is only another link's label
     if (many) {                  // "480p 720p 1080p Film": each link keeps its own label only
       const tags = new Set(got.map((g) => g.part).filter((x) => x.length > 2 && !wordy(x) && /\p{L}/u.test(x)));
       head = head.split(' ').filter((x) => !tags.has(x)).join(' ') || head;
     }
-    const about = many ? lines.filter((x) => !hasUrl(x) && !EPISODE.test(x)).join('\n') : text;
+    const about = many ? lines.filter((x) => !hasUrl(x) && !EPISODE.test(x) && !tidy(x).split(' ').every((w) => labels.has(w))).join('\n') : text;
     for (const {link, part} of got) {
       const name = head160(link.name || (wordy(part) || !head ? part : head.includes(part) ? head : head + ' ' + part) || NAMES[link.drive]);
       if (OTHER.test(name) && !VIDEO.test(name)) continue;

@@ -7259,6 +7259,41 @@ false
 "want": []
 },
 {
+"entities": [
+{
+"length": 4,
+"offset": 56,
+"url": "https://pixeldrain.com/u/AbCdEf12"
+},
+{
+"length": 4,
+"offset": 61,
+"url": "https://pixeldrain.com/u/AbCdEf13"
+}
+],
+"text": "The Matrix 1999\n1080p https://pixeldrain.com/u/AbCdEf11\n720p 480p",
+"want": [
+{
+"caption": "1080p\nThe Matrix 1999",
+"file": "The Matrix 1999 1080p",
+"msg_id": 267363368262150,
+"size": 0
+},
+{
+"caption": "720p\nThe Matrix 1999",
+"file": "The Matrix 1999 720p",
+"msg_id": 267363385039367,
+"size": 0
+},
+{
+"caption": "480p\nThe Matrix 1999",
+"file": "The Matrix 1999 480p",
+"msg_id": 267363401816584,
+"size": 0
+}
+]
+},
+{
 "text": "",
 "want": []
 },

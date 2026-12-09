@@ -372,7 +372,9 @@ def cands_of(text, entities=(), buttons=(), msg=None, hosts=(), dav=''):
     if many:                     # "480p 720p 1080p Film": each link keeps its own label only
         tags = set(g['part'] for g in got if len(g['part']) > 2 and not wordy(g['part']) and re.search(r'[^\W\d_]', g['part']))
         head = ' '.join(x for x in head.split(' ') if x not in tags) or head
-    about = '\n'.join(x for x in lines if not _URL.search(x) and not _EPISODE.search(x)) if many else text
+    labels = set(g['part'] for g in got if g['part'] and not wordy(g['part']))       # a line that is only another link's label
+    about = '\n'.join(x for x in lines if not _URL.search(x) and not _EPISODE.search(x) and
+                      not all(w in labels for w in tidy(x).split(' '))) if many else text
     for g in got:
         link, part = g['link'], g['part']
         name = link.get('name') or (part if wordy(part) or not head else head if part in head else head + ' ' + part)
