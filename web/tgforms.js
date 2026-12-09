@@ -1053,8 +1053,8 @@
     const row = document.createElement('div'), line = (tag, text) => { const e = row.appendChild(document.createElement(tag)); e.dir = 'auto'; e.textContent = text; return e; };
     row.className = 'tgf_lead';
     line('b', String(x.title || x.from || '').slice(0, 160));
-    const ext = x.others.length && !/^(?:compressed|password|incomplete)$/.test(x.why), say = line('p', [x.from, ext ? TN.t('tgf_ext') : whyText(x.why)].filter(Boolean).join(' · '));
-    say.className = 'src_err'; say.setAttribute('role', 'status');
+    const ext = x.others.length && !/^(?:compressed|password|incomplete)$/.test(x.why), say = line('p', [ext ? TN.t('tgf_ext') : whyText(x.why), x.from].filter(Boolean).join(' · '));
+    say.className = 'src_err'; say.removeAttribute('dir'); say.setAttribute('role', 'status');
     const acts = row.appendChild(document.createElement('div')); acts.className = 'links';
     const button = (key, what, n) => { const b = TN.button('btn ghost', TN.t(key), async () => { if (b.disabled) return; b.disabled = true; try { await what(); } catch (e) { say.textContent = whyText('error'); } b.disabled = false; }); b.setAttribute('data-k', 'lead' + i + key + (n || 0)); acts.append(b); };
     const tg = (url) => { if (TN.closeModal) TN.closeModal(); TN.go(TN.link('telegram', {link: url})); };
