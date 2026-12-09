@@ -324,6 +324,21 @@
     h7.close();
     ok(closedKeys.includes('k1'), 'F: the stream is released when the player closes');
     await sleep(300);
+    // V10 FORMS: a film in two files (200 s each here): the kept place is in the second, the first leads to the second
+    const seqAsked = [], open0 = providers.tgplay.open, two = {chat_id: -1001, msg_id: 2, sequence: [{chat: -1001, id: 2, dur: 200}, {chat: -1001, id: 3, dur: 200}]};
+    providers.tgplay.open = (ref, o) => { seqAsked.push(ref.msg); return open0(ref, o); };
+    const s1 = await P.open({tg: two, title: 'Two parts', resumeKey: 'seq:1'});
+    ok(await until(() => !s1.video.paused && s1.video.currentTime > 0.1) && seqAsked.join() === '2', 'F: a film in parts starts with part 1');
+    s1.video.currentTime = 199.6;
+    ok(await until(() => seqAsked.join() === '2,3' && !s1.video.paused && s1.video.currentTime > 0.1 && s1.video.currentTime < 20), 'F: part 2 follows by itself');
+    s1.video.currentTime = 90; await until(() => s1.video.currentTime > 90.5);
+    s1.close(); await sleep(300);
+    const kp = P.resumeOf('seq:1');
+    ok(kp && kp.t > 280 && kp.t < 300, 'F: the kept place counts the whole film: ' + JSON.stringify(kp));
+    seqAsked.length = 0;
+    const s2 = await P.open({tg: two, title: 'Two parts', resumeKey: 'seq:1', resume: true});
+    ok(await until(() => seqAsked.join() === '3' && s2.video.currentTime > 80 && s2.video.currentTime < 110), 'F: going on opens part 2 at its place: ' + seqAsked + ' ' + s2.video.currentTime);
+    s2.close(); await sleep(300); providers.tgplay.open = open0;
     // 6.5.1: a Telegram file this browser cannot play goes straight to the engine (no <video> attempt), part 0 sniffed once
     let probes = 0, warms = 0, attachFail = false;
     const attached = [];

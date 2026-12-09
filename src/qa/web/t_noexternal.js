@@ -24,11 +24,15 @@ const ALLOW = {
   'app.js': [
     [/themoviedb\.org\/\$\{type\}|imdb\.com\/title\//, 'information pages about a title (TMDb / IMDb), not a player'],
     [/releases\/latest/, 'the download of the Kodi build'],
+    // V10 INPUT (audit item "Open in a new tab is lost"): the right-click menu of a card that is a link (card()
+    // opts.href = a page of this app, #/title/...) offers the browser's own "new tab" again; mouse only
+    [/core_new_tab/, 'the right-click menu of a card link: the app\'s own page in a new tab (not a player)'],
   ],
   'gdrive.js': [
     [/authUrl\(/, 'the Google sign-in window / redirect'],
     [/gd_console/, 'the setup page of the viewer\'s own Google key'],
   ],
+  'drives.js': [[/window\.open\(consent/, 'the Google sign-in window (read only), shown only when an OAuth client for it is set']],
   'gdrive_cb.js': [['*', 'the return page of the Google sign-in (no playback)']],
   // V9.4: attribution links the data licences require (TMDB notice, CC BY-SA / ODbL credits) - information pages, not players
   'metaindex.js': [[/mi_from/, 'the credit link of a synopsis (Wikipedia / TVmaze / AniList / Internet Archive licence page)']],

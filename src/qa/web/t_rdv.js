@@ -54,7 +54,8 @@ function fakeRd(o) {
   const api = async (path, opts) => {
     log.push((opts.method || 'GET') + ' ' + path + (opts.signal ? ' +sig' : ''));
     clock += o.lat || 50;
-    if (o.fail && o.fail(path, log)) throw o.fail(path, log);
+    const fe = o.fail && o.fail(path, log);
+    if (fe) throw fe;
     if (path.indexOf('/torrents?') === 0) return Object.keys(torrents).map((id) => ({id, hash: torrents[id].hash, status: torrents[id].status}));
     if (path === '/torrents/addMagnet') {
       const ih = /btih%3A([a-f0-9]{40})/.exec(opts.body)[1];
@@ -80,7 +81,7 @@ function fakeRd(o) {
   };
   const eng = V.create({api, now: () => clock, sleep: async (ms) => { clock += ms; }, load: (k, d) => store[k] || d, save: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); },
     refresh: async () => { log.push('REFRESH'); }, token: () => TOK2});
-  return {eng, log, torrents, store, clock: () => clock, tick: (ms) => { clock += ms; }};
+  return {eng, api, log, torrents, store, clock: () => clock, tick: (ms) => { clock += ms; }};
 }
 
 (async () => {
@@ -192,7 +193,8 @@ function fakeRd(o) {
   const many = [];
   for (let i = 0; i < 60; i++) many.push(f.eng.check({url: tio((1000 + i).toString(16).padStart(40, '0'), 0)}));
   await Promise.all(many);
-  { const c = f.log.filter((l) => !/^DELETE/.test(l)).length; ok(c <= 120, 'at most 120 RD calls in a minute, cleanup apart (' + c + ')'); }   // RD start: a delete is never refused
+  ok(f.log.filter((l) => !/^DELETE/.test(l)).length <= 120, 'at most 120 RD calls in a minute, cleanup aside (' + f.log.length + ')');
+  eq(Object.keys(f.torrents).length, 0, 'over the budget: what was added is still deleted');
   // 9.4.2: a click carries the signal on every call after the add (abandon = stop); the delete never does
   {
     f = fakeRd({plan: {[H2]: {final: 'downloading'}}});
@@ -241,6 +243,57 @@ function fakeRd(o) {
     eq(fr.length, 1, '9.4.2 keepFresh renewed one link');
     ok(f.log.slice(n0).every((l) => /unrestrict/.test(l)), '9.4.2 keepFresh only unrestricts');
     ok(await f.eng.warm(), '9.4.2 warm loads the account list');
+  }
+  // ---------------------------------------------------------------- review fixes
+  const LC = require('../../../web/linkcore.js');
+  const G = (id, path, b) => ({id, path, bytes: b});
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const core of [false, true]) {
+    const tag = core ? ' (rdcore)' : '';
+    const mk = (o) => {                                                     // fakeRd with linkcore, real time for slow adds
+      const base = fakeRd(o), raw = o.store || base.store;
+      const api = async (p, x) => {
+        if (p === '/torrents/addMagnet' && o.slowAdd) { const r = await base.api(p, x); await new Promise((r2, no) => { const tm = setTimeout(r2, o.slowAdd); if (x.signal) x.signal.addEventListener('abort', () => { clearTimeout(tm); no({name: 'AbortError'}); }); }); if (o.loseAdd) throw {code: 'timeout'}; return r; }
+        if (o.gate) await wait(o.gate);
+        return base.api(p, x);
+      };
+      const dep = {api, now: base.clock, sleep: async (ms) => { base.tick(ms); }, load: (k, d) => raw[k] || d, save: (k, v) => { raw[k] = JSON.parse(JSON.stringify(v)); }, link: () => LC, core: () => (core ? LC : null), journal: () => LC.SPEC.journal, token: () => TOK};
+      return Object.assign(base, {raw, eng: V.create(dep), again: () => V.create(dep)});
+    };
+    const pack = {url: 'https://x.test/resolve/' + H1 + '/pack'};
+    const films = {[H1]: {final: 'downloaded', files: [G(1, '/Film 1 (2001).mkv', 5e9), G(2, '/Film 2 (2003).mkv', 9e9)]}};
+    let a = mk({plan: films});
+    for (const y of [2001, 2003, 2001]) { const r = await a.eng.resolve(pack, {want: {type: 'movie', year: y}}); ok(new RegExp('_' + (y === 2001 ? 1 : 2) + '/').test(r.play || ''), 'review: the ' + y + ' film of a collection' + tag + ' ' + r.play + ' ' + r.why); }
+    a = mk({account: {OWN: {hash: H1, status: 'downloaded', files: films[H1].files.map((f) => Object.assign({selected: f.id === 2 ? 1 : 0}, f)), links: ['https://real-debrid.com/d/OWN_2']}}, plan: films});
+    ok(/T1_1\//.test((await a.eng.resolve(pack, {want: {type: 'movie', year: 2001}})).play || ''), 'review: the account holds only the other film: not that one' + tag);
+    const eps = {[H1]: {final: 'downloaded', files: [G(1, '/S.S01E01.mkv', 9e8), G(2, '/S.S01E02.mkv', 8e8)]}};
+    a = mk({plan: eps, gate: 5});
+    const two = await Promise.all([1, 2].map((e) => a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: e}})));
+    ok(/_1\//.test(two[0].play) && /_2\//.test(two[1].play), 'review: a press for E02 does not join the run of E01' + tag);
+    a = mk({plan: eps, slowAdd: 40});
+    const ac = new AbortController(), pr = a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: 1}, signal: ac.signal});
+    await wait(15); ac.abort(); await pr; await wait(60);
+    eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added || {})], [[], []], 'review: aborted while the add is on the wire: nothing stays' + tag);
+    a = mk({plan: eps, slowAdd: 5, loseAdd: true, account: {OWN: {hash: H2, status: 'waiting_files_selection'}}});
+    await a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: 1}});
+    eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added)], [core ? ['OWN', 'T1'] : ['OWN', 'T1', 'T2'], ['p:' + H1]], 'review: the answer of the add was lost: its hash is remembered (RD start: the press asked once more)' + tag);
+    a.tick(11 * 60e3);
+    await a.again().sweep(); await wait(1);
+    eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added)], [['OWN'], []], 'review: and the sweep of the next page deletes it' + tag);
+    // two tabs, one store
+    a = mk({plan: {}});
+    const B = a.again(), uA = {url: tio(H1, 0)}, uB = {url: tio(H2, 0)};
+    await B.sweep();                                                        // tab B read its ledger
+    await a.eng.resolve(uA, {}); await B.resolve(uB, {}); await wait(1);
+    eq(Object.keys(a.raw.rdv_added).sort(), ['T1', 'T2'], 'review: two tabs keep one ledger' + tag);
+    await B.sweep({ahead: 5 * 3600e3}); await wait(1);
+    eq([Object.keys(a.torrents).length, Object.keys(a.raw.rdv_added).length], [0, 0], 'review: any tab sweeps both' + tag);
+    // a 429 after the file was chosen: the delete still goes out
+    let hit = 0;
+    a = mk({plan: {[H2]: {final: 'downloading'}}, fail: (p, log) => (/info/.test(p) && log.some((l) => /selectFiles/.test(l)) && !hit++ ? {status: 429} : null)});
+    a.eng._t.rate();
+    const r9 = await a.eng.resolve({url: tio(H2, 0)}, {});
+    eq([r9.v, Object.keys(a.torrents).length], ['notcached', 0], 'review: one 429 after the choice: asked once more (RD start), the verdict stands, what was added is deleted' + tag);
   }
   // ---------------------------------------------------------------- RD start (slow / cancelled starts)
   {

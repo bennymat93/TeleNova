@@ -439,18 +439,21 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
     const ar = P.SRC.arrange(out, false);
     eq([ar.groups.length, ar.hidden], [0, 1], 'only unplayable rows: none is shown');
   }
-  // ---- V10 POOL: files found after the list is complete join it, once, until the sheet is closed
-  {
+  // ---- V10 POOL: files found after the list is complete join it (also a kept list), once, until the sheet is closed
+  for (const kept of [false, true]) {
     const P = page({}), tg = (i) => ({label: 'Film.2020.' + i + '.mp4', quality: 1080, size: 1e9 + i, tg: {chat_id: 5, msg_id: i}}), ctl = new AbortController(), req = {type: 'movie', id: 7, title: 'Film', year: '2020'};
     let late = null, calls = 0, draws = 0;
+    P.store.link_v10_findcache = kept;
     P.providers.tgsearch = {kinds: ['source'], label: 'TG', sources: async (q, o) => { calls++; late = o.onLate; return [tg(1)]; }};
+    if (kept) await P.SRC.find(req, {});
     const out = await P.SRC.find(req, {signal: ctl.signal, onRows: () => { draws++; }}), first = out.groups.tgsearch[0];
     for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
-    eq(calls, 1, 'Telegram is asked once per search');
+    eq([!!out.cached, calls], [kept, kept ? 2 : 1], 'a kept list asks Telegram again in the background');
     draws = 0; late([tg(1), tg(2)]); late([tg(1), tg(2)]); late(null);
     eq([plain(out.groups.tgsearch.map((r) => r.tg.msg_id)), out.groups.tgsearch[0] === first, draws], [[1, 2], true, 1], 'a late file joins the open list once, the rows there stay');
     ctl.abort(); late([tg(3)]);
     eq([out.groups.tgsearch.length, draws], [2, 1], 'closed: nothing more is drawn');
+    if (kept) eq((await P.SRC.find(req, {})).groups.tgsearch.length, 2, 'and it is in the kept list');
   }
   // ---- R3: nothing in these files opens a tab, another site or another app to play
   {

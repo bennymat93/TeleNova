@@ -125,7 +125,7 @@ def main():
                      't_player', 't_failover', 't_player_dom', 't_twins', 't_ai', 't_gemini', 't_web65', 't_sw', 't_progress', 't_watch', 't_i18n_watch',
                      # 6.7.5: start timing, file-type sniffing, engine choice, Telegram first part, RD polling, the app
                      # shells' player bridge, the YouTube / Dailymotion embeds, and "nothing plays outside the app" (R3)
-                     't_perf', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_tg_aipressure', 't_ai_onehold', 't_ai_matrix', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
+                     't_perf', 't_perf_debug', 't_sniff', 't_engine_pick', 't_tg_first', 't_tg_aiflood', 't_tg_aipressure', 't_ai_onehold', 't_ai_matrix', 't_rd_poll', 't_nativeplay', 't_embed', 't_noexternal',
                      # 6.7.6: results grouped by source in a fixed order, three links per source, Dailymotion last
                      't_groups', 't_hubgroups',
                      # 7.0: AI subtitle engine, sound reader, track resolver + pre-roll gate, translation library, key rotation, end-to-end
@@ -135,7 +135,7 @@ def main():
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
                      't_rdv', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
-                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_srcstat', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
+                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_drives', 't_srcstat', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
                      't_v711',
                      # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark
@@ -157,12 +157,36 @@ def main():
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
                      't_devcheck', 't_faultlog', 't_archscan',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
-                     't_sleepsync', 't_audio_lang', 't_changelog'):
+                     't_sleepsync'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
+        # V10 P0: the link benchmark's mock (orphans count, HLS / own source / archive rows) + the two new timing marks
+        run('t_v10_bench.js (Node)', [node, os.path.join(HERE, 't_v10_bench.js')], quiet=True)
         # V9.0 (4יד): the Kodi twin of web/sleepcore.js replays the same traces + vectors
         run('sleep detector twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepcore.py')], quiet=True)
         run('sleep marks sync, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_sleepsync.py')], quiet=True)
+        # V10 U1: the design tokens (web/tokens.css is generated, inert until data-ui="v10") and their generator
+        run('t_tokens.js (Node)', [node, os.path.join(HERE, 't_tokens.js')], quiet=True)
+        run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
+        # V10 U2: the new shell behind the flag ui_v10 (6-entry menu, PLAN 7b "nothing is lost", Home deck / chips)
+        run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
+        # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
+        run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
+        run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)
+        run('link core twin (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkcore.py')], quiet=True)
+        run('link core wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_linkmatch.py')], quiet=True)
+        # V10 P10: the merged list (flag rank_v10), web and Kodi
+        run('t_rankv10.js (Node)', [node, os.path.join(HERE, 't_rankv10.js')], quiet=True)
+        run('merged list, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rankv10.py')], quiet=True)
+        # V10 P2: the Real-Debrid journal (web rd.js / rdv.js sweep, Kodi realdebrid.py + rd_cancel)
+        run('t_rd_journal.js (Node)', [node, os.path.join(HERE, 't_rd_journal.js')], quiet=True)
+        run('RD journal, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rd_journal.py')], quiet=True)
+        # V10 P3: the Real-Debrid state machine behind the flag rdcore (rd.js, rdv.js, realdebrid.py), budget, 429 pause
+        run('t_rdcore.js (Node)', [node, os.path.join(HERE, 't_rdcore.js')], quiet=True)
+        run('RD state machine wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rdcore.py')], quiet=True)
+        # V10 TORBOX: TorBox, the choice between two accounts, the faster torrent engines
         run('t_linklist.js (Node)', [node, os.path.join(HERE, 't_linklist.js')], quiet=True)
+        run('t_torbox.js (Node)', [node, os.path.join(HERE, 't_torbox.js')], quiet=True)
+        run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

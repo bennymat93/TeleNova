@@ -10,6 +10,8 @@
 // A link pasted into the search box (t.me, YouTube, Dailymotion, archive.org) opens directly.
 (function (TN) {
   if (!TN) return;
+  // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
+  const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
     he: {hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
@@ -389,7 +391,9 @@
     // 6.5.1: an empty search (a cleared address, a bad link) is not a blank "Results" page: the search screen, in this
     // history entry (so Back does not come back here)
     if (!q) { setTimeout(() => { if (ctx.current()) TN.go('#/hub', {replace: true}); }, 0); return; }
-    TN.page('', `${TN.t('results')} “${q}”`);
+    // V10 U3 (defect D4): the query is isolated (U+2068 ... U+2069), so a Latin query inside a Hebrew title keeps its
+    // start and the ellipsis cuts the end
+    TN.page('', v10() ? `${TN.t('results')} “\u2068${q}\u2069”` : `${TN.t('results')} “${q}”`);
     const direct = linkTarget(q);                 // a link typed into the search box opens, it is not searched for
     if (direct) { box(q); return go(q); }
     const view = TN.view();

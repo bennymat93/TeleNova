@@ -55,16 +55,6 @@
   // when the torrent first asks for it ('waiting_files_selection' - also when that comes only after the magnet was
   // converted), true = chosen, the info is asked again at once}. -> the info once its status is 'downloaded';
   // throws {code}: the bad status itself, 'closed' (onWait said stop), 'timeout'
-  // RD start: a failure that says nothing about the link - no answer, a time limit, a server error, "too many requests".
-  // Not the viewer's own cancel
-  const tempErr = (e) => !!e && e.name !== 'AbortError' && (e.status >= 500 || e.status === 429 || (e.status == null && e.rdCode == null && !/^(closed|no_token|needs_helper|rd_expired)$/.test(String(e.code || ''))));
-  // a status question is asked again (up to 5 times in a row): one lost answer does not end a download the viewer waits for
-  async function patient(fn, sleep) {
-    for (let i = 1; ; i++) {
-      try { return await fn(); } catch (e) { if (i >= 5 || !tempErr(e)) throw e; }
-      await sleep(1000 * i);
-    }
-  }
   async function waitReady(o) {
     const t0 = o.now();
     let info = o.first || null, chosen = false;
@@ -80,6 +70,19 @@
       if (o.now() - t0 > o.max) throw Object.assign(new Error('timeout'), {code: 'timeout'});
       await o.sleep(pollDelay(i));
       info = null;
+    }
+  }
+  // a failure that says nothing about the link: no answer (network, time limit) or a server error. Not an abort
+  const tempErr = (e) => !!e && e.name !== 'AbortError' && (e.status >= 500 || (e.status == null && e.rdCode == null && !/^(closed|no_token|needs_helper|rd_expired)$/.test(String(e.code || ''))));
+  // a question asked again (up to `tries` times in a row) while it fails that way: one lost status answer must not end a
+  // download the viewer waits for. o = {tries, ms, sleep, stop()}
+  async function patient(fn, o) {
+    for (let i = 1; ; i++) {
+      try { return await fn(); } catch (e) {
+        if (!tempErr(e) || o.tries < 2 || (o.stop && o.stop())) throw e;
+        if (i >= o.tries) { e.lostAnswer = true; throw e; }
+      }
+      await o.sleep(o.ms);
     }
   }
   // 7.0.3 (My sources hook 3d): search the owner's OWN Real-Debrid account - /torrents?limit=100 and /downloads -
@@ -101,7 +104,105 @@
     }
     return out;
   }
-  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, matchPick, waitReady, matchOwn, tempErr, patient};
+  // V10 P2 (linkspec flag `journal`): the torrents THIS device added to Real-Debrid, so that none is left behind.
+  // d = {load() -> {}, save(obj), now(), del(id) -> Promise (RD DELETE), info(id) -> Promise<torrent info>, cfg: linkspec
+  // .journal}. A row {hash, st, ts, until, owner}; st: added (a press is working on it) | in_use (it plays) | ready (kept
+  // after use, at most readyCap) | borrowed (found in the account, not ours: never deleted) | kept_by_user (never deleted).
+  // Only ids in this journal are ever deleted: the owner's own torrents and another device's are never touched.
+  const J_CFG = {addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, borrowedMin: 10};
+  const LOST = {waiting_files_selection: 1, magnet_conversion: 1};
+  const J_KEEP = {kept_by_user: 1, borrowed: 1};
+  function makeJournal(d) {
+    const c = Object.assign({}, J_CFG, d.cfg || {}), M = 60000;
+    const all = () => { const j = d.load(); return j && typeof j === 'object' ? j : {}; };
+    const write = (fn) => { const j = all(); fn(j); d.save(j); return j; };
+    const gone = (e) => !!e && (e.status === 404 || e.rdCode === 7 || /unknown_ressource/.test(String(e.code || '')));
+    const dropping = {};
+    // delete one id of the journal (no abort signal: a cleanup always finishes); 404 = already gone = done. A delete
+    // that failed stays in the journal with until 0, so the next sweep tries again. -> Promise<true when it is gone>
+    function drop(id) {
+      id = String(id);
+      if (!dropping[id]) {
+        dropping[id] = Promise.resolve().then(() => d.del(id)).then(() => true, (e) => gone(e)).then((ok) => {
+          write((j) => { if (ok) delete j[id]; else if (j[id] && !J_KEEP[j[id].st]) j[id].until = 0; });
+          return ok;
+        });
+        dropping[id].then(() => { delete dropping[id]; });
+      }
+      return dropping[id];
+    }
+    // written right after RD's answer to addMagnet, before anything else is awaited
+    function add(id, hash, owner) {
+      const t = d.now();
+      write((j) => { j[String(id)] = {hash: String(hash || '').toLowerCase(), st: 'added', ts: t, until: t + c.addedMin * M, owner: owner || 'press'}; delete j['p:' + String(hash || '').toLowerCase()]; });
+    }
+    // addMagnet (fn) with a row 'p:<hash>' while no answer came: a torrent Real-Debrid accepted although the answer was
+    // lost (time limit, closed tab) is found by its hash in the sweep
+    async function adding(hash, fn) {
+      const k = 'p:' + String(hash || '').toLowerCase(), t = d.now();
+      if (k.length < 42) return fn();
+      write((j) => { j[k] = {hash: k.slice(2), st: 'pend', ts: t, until: t + M, owner: 'press'}; });
+      try { return await fn(); } catch (e) { if (!tempErr(e) && !(e && e.name === 'AbortError')) write((j) => { delete j[k]; }); throw e; }
+    }
+    // entries of that hash nobody chose a file of, and that are not in the journal, are ours. -> how many were deleted
+    async function lost(k) {
+      let list = [], n = 0;
+      try { list = d.list ? await d.list() : []; } catch (e) { return 0; }   // asked again at the next sweep
+      for (const x of list || []) {
+        if (!x || String(x.hash || '').toLowerCase() !== k.slice(2) || !LOST[x.status] || all()[x.id] || (d.known && d.known(x.id))) continue;
+        try { await d.del(x.id); n++; } catch (e) { if (!gone(e)) return n; }
+      }
+      write((j) => { delete j[k]; });
+      return n;
+    }
+    // the press got its address: this torrent plays; the one that played before is kept as ready (readyMin), and the
+    // oldest ready ones beyond readyCap are deleted
+    function use(id) {
+      id = String(id);
+      const t = d.now(), extra = [];
+      write((j) => {
+        Object.keys(j).forEach((k) => { if (k !== id && j[k].st === 'in_use') { j[k].st = 'ready'; j[k].until = Math.min(j[k].until, t + c.readyMin * M); } });
+        if (j[id]) { j[id].st = 'in_use'; j[id].ts = t; j[id].until = t + c.inUseMin * M; }
+        Object.keys(j).filter((k) => j[k].st === 'ready').sort((a, b) => j[b].ts - j[a].ts).slice(c.readyCap).forEach((k) => extra.push(k));
+      });
+      return Promise.all(extra.map(drop));
+    }
+    function borrow(id, hash) {
+      const t = d.now();
+      write((j) => { if (!j[String(id)]) j[String(id)] = {hash: String(hash || '').toLowerCase(), st: 'borrowed', ts: t, until: t + c.borrowedMin * M, owner: 'account'}; });
+    }
+    // lost a race / the address did not play / the viewer left: delete it now (never a borrowed or kept one)
+    function release(id) {
+      const r = all()[String(id)];
+      return r && !J_KEEP[r.st] ? drop(id) : Promise.resolve(false);
+    }
+    // every id past its time. Each one is read again first: one that is no longer there, or is now another torrent,
+    // is only forgotten. A borrowed id past its time is forgotten too, never deleted. o.ahead (ms): as if that much
+    // later (tests, the bench). -> how many were deleted
+    async function sweep(o) {
+      const t = d.now() + ((o && o.ahead) || 0), j = all();
+      let n = 0;
+      for (const id of Object.keys(j).filter((k) => j[k].st !== 'kept_by_user' && j[k].until <= t)) {
+        const row = j[id];
+        const forget = () => write((x) => { delete x[id]; });
+        if (row.st === 'pend') { n += await lost(id); continue; }
+        if (row.st === 'borrowed') { forget(); continue; }
+        let info = null;
+        if (d.info) { try { info = await d.info(id); } catch (e) { if (gone(e)) { forget(); continue; } } }
+        if (info && row.hash && info.hash && String(info.hash).toLowerCase() !== row.hash) { forget(); continue; }
+        if (await drop(id)) n++;
+      }
+      return n;
+    }
+    // V10 P3: a torrent of this hash that this device still keeps (it plays, or it is kept as ready) -> its id, or ''
+    function find(hash) {
+      hash = String(hash || '').toLowerCase();
+      const j = all(), t = d.now();
+      return (hash && Object.keys(j).filter((k) => j[k].hash === hash && (j[k].st === 'in_use' || j[k].st === 'ready') && j[k].until > t).sort((a, b) => j[b].ts - j[a].ts)[0]) || '';
+    }
+    return {adding, add, use, borrow, release, sweep, drop, find, cfg: c, ids: () => Object.keys(all()).filter((k) => k.slice(0, 2) !== 'p:'), get: (id) => all()[String(id)] || null};
+  }
+  const pure = {VIDEO_RE, isVideo, POLL_MS, POLL_STEADY_MS, pollDelay, pickFile, matchPick, waitReady, matchOwn, makeJournal, J_CFG, tempErr, patient};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -125,7 +226,7 @@
       rd_keymode: 'לשאול את Torrentio עם המפתח שלי (מסמן אילו קישורים מוכנים, כמו ב-Kodi)',
       rd_keymode_note: 'גילוי נאות: Torrentio מקבל את המפתח רק בתוך נתיב הכתובת (לא בפרמטרים). כשהעוזר מוגדר, הבקשה עוברת דרכו; אחרת היא יוצאת ישר מהדפדפן ל-torrentio.strem.fun ב-https. כבוי: Torrentio נשאל בלי מפתח, והקישור שנבחר נבדק מול Real-Debrid עצמו.',
       rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_pack_no_match: 'הפרק הזה לא נמצא בחבילה', rd_file_mismatch: 'הקישור מוביל לפרק אחר', rd_open_site: 'פתח את האתר',
-      rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
+      rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_ready: 'להכין את הקישור הראשון מראש', rd_ready_note: 'הסרט מתחיל מיד. עד 6 פריטים נשמרים בחשבון Real-Debrid לחצי שעה. כבוי: שום דבר לא מתווסף לחשבון לפני לחיצה.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
     en: {rd_token: 'Real-Debrid API token', rd_save: 'Save', rd_clear: 'Sign out and remove', rd_saved: 'Signed in. The details stay in this browser only.',
       rd_none: 'Not signed in. Sign in with a code, or paste a token from real-debrid.com/apitoken', rd_bad: 'That does not look like a token', rd_user: 'Signed in: %s · premium until %s',
       rd_nohelper: 'This browser cannot reach Real-Debrid directly. Set the helper (Worker) on the Services page, or use the Torrentio key mode.',
@@ -138,7 +239,7 @@
       rd_keymode: 'Ask Torrentio with my key (marks which links are ready, as in Kodi)',
       rd_keymode_note: 'Plainly: Torrentio accepts the key only inside the address path (not in parameters). With the helper set, the request goes through it; otherwise it leaves the browser straight to torrentio.strem.fun over https. Off: Torrentio is asked without a key and the chosen link is checked with Real-Debrid itself.',
       rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_pack_no_match: 'This episode is not in the pack', rd_file_mismatch: 'The link leads to another episode', rd_open_site: 'Open the site',
-      rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_copy: 'Copy code', rd_copied: 'Copied'},
+      rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_ready: 'Prepare the first link ahead', rd_ready_note: 'The film starts at once. Up to 6 items stay in the Real-Debrid account for half an hour. Off: nothing is added to the account before a press.', rd_copy: 'Copy code', rd_copied: 'Copied'},
     ru: {rd_token: 'API-токен Real-Debrid', rd_save: 'Сохранить', rd_clear: 'Выйти и удалить', rd_saved: 'Вход выполнен. Данные хранятся только в этом браузере.',
       rd_none: 'Вход не выполнен. Войдите по коду или вставьте токен с real-debrid.com/apitoken', rd_bad: 'Это не похоже на токен', rd_user: 'Вход: %s · премиум до %s',
       rd_nohelper: 'Браузер не может обратиться к Real-Debrid напрямую. Укажите помощник (Worker) на странице сервисов или включите режим ключа Torrentio.',
@@ -151,7 +252,7 @@
       rd_keymode: 'Спрашивать Torrentio с моим ключом (отмечает готовые ссылки, как в Kodi)',
       rd_keymode_note: 'Честно: Torrentio принимает ключ только внутри пути адреса (не в параметрах). Если помощник задан, запрос идёт через него; иначе прямо из браузера на torrentio.strem.fun по https. Выключено: Torrentio спрашивается без ключа, а выбранная ссылка проверяется в самом Real-Debrid.',
       rd_expired: 'Вход в Real-Debrid истёк. Войдите снова.', rd_notprem: 'Аккаунт не премиум', rd_pack_no_match: 'Этой серии нет в раздаче', rd_file_mismatch: 'Ссылка ведёт на другую серию', rd_open_site: 'Открыть сайт',
-      rd_adding: 'Добавляем в Real-Debrid...', rd_notcached: 'Файл ещё не готов в Real-Debrid (%s%). Подождите или выберите другую ссылку.', rd_copy: 'Скопировать код', rd_copied: 'Скопировано'},
+      rd_adding: 'Добавляем в Real-Debrid...', rd_notcached: 'Файл ещё не готов в Real-Debrid (%s%). Подождите или выберите другую ссылку.', rd_ready: 'Готовить первую ссылку заранее', rd_ready_note: 'Фильм начинается сразу. До 6 элементов хранятся в аккаунте Real-Debrid полчаса. Выключено: до нажатия в аккаунт ничего не добавляется.', rd_copy: 'Скопировать код', rd_copied: 'Скопировано'},
   });
   const t = TN.t, esc = TN.esc;
   const valid = (s) => /^[A-Za-z0-9]{20,80}$/.test(String(s || ''));
@@ -176,6 +277,56 @@
   // overrides the flag. null = the old picker (flag off, or the two files did not load)
   const linkLib = () => Promise.resolve(G.TNLink || !TN.loadScript || TN.get('link_v10_match', null) === false ? null : Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')))
     .then(() => null, () => null).then(() => { try { return G.TNLink && G.TNLink.flag('match', TN.get('link_v10_match', null)) ? G.TNLink : null; } catch (e) { return null; } });
+  // V10 P2: the journal when the linkspec flag `journal` is on (device key link_v10_journal true / false overrides it)
+  let JR = null;
+  const jOn = () => { try { const v = TN.get('link_v10_journal', null); return G.TNLink ? G.TNLink.flag('journal', v) : v === true || v === 'true'; } catch (e) { return false; } };
+  function jrn() {
+    if (!jOn()) return null;
+    if (!JR) {
+      JR = makeJournal({load: () => TN.get('rd_journal', {}), save: (v) => TN.put('rd_journal', v), now: () => Date.now(), cfg: (G.TNLinkSpec && G.TNLinkSpec.journal) || {},
+        del: (id) => rdFetch('/torrents/delete/' + encodeURIComponent(id), {method: 'DELETE'}),
+        list: () => rdFetch('/torrents?limit=500', {prio: 'bg'}), known: (id) => !!(TN.get('rdv_added', {}) || {})[id],
+        info: (id) => rdFetch('/torrents/info/' + encodeURIComponent(id))});
+    }
+    return JR;
+  }
+  // V10 P3 (linkspec flag `rdcore`; the device key link_v10_rdcore true / false overrides it): the state machine of
+  // linkcore resolves, every request goes through the device's budget, and a 429 stops Real-Debrid for a while.
+  // It needs linkcore (the flag `match`); without it the 9.4.9 resolver runs
+  const coreOn = () => { try { return !!(G.TNLink && G.TNLink.rdDrive && G.TNLink.flag('match', TN.get('link_v10_match', null)) && G.TNLink.flag('rdcore', TN.get('link_v10_rdcore', null))); } catch (e) { return false; } };
+  const rdCfg = () => (G.TNLinkSpec && G.TNLinkSpec.rd) || {};
+  // the budget (linkcore.bucketTake) and the pause after a 429, shared by the tabs of this browser (BroadcastChannel)
+  const bucket = {at: 0, used: 0};
+  let pauseUntil = 0, pauseStep = 0, bc = null;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      bc = new BroadcastChannel('tn_rd_budget');
+      bc.onmessage = (m) => { const x = (m && m.data) || {}; if (x.used && Date.now() - bucket.at < (rdCfg().windowMs || 60000)) bucket.used += 1; if (x.pause > pauseUntil) pauseUntil = Math.min(x.pause, Date.now() + (rdCfg().ratePauseMaxMs || 120000)); };
+    }
+  } catch (e) { bc = null; }
+  const tell = (x) => { try { if (bc) bc.postMessage(x); } catch (e) { /* alone */ } };
+  // before a request: throws rd_rate (local: nothing was sent) while Real-Debrid is paused or this minute's budget is used up
+  // (a delete is counted but never refused: cleanup always goes out)
+  function budget(prio, del) {
+    if (!coreOn()) return;
+    const now = Date.now();
+    if (del) G.TNLink.bucketTake(bucket, now, 'press');
+    else if (now < pauseUntil || !G.TNLink.bucketTake(bucket, now, prio)) throw Object.assign(fail('rd_rate', 'too_many_requests'), {rdCode: 34, status: 429, local: true});
+    tell({used: 1});
+  }
+  // Real-Debrid answered 429 / code 34: no request for ratePauseMs (doubled when the request after a pause is refused again)
+  function paused() {
+    if (!coreOn()) return;
+    const c = rdCfg(), now = Date.now(), base = c.ratePauseMs || 30000;
+    if (now < pauseUntil) return;                  // a delete or a parallel request during the pause
+    pauseStep = pauseUntil && now - pauseUntil < base ? pauseStep + 1 : 0;
+    pauseUntil = now + Math.min(base * Math.pow(2, pauseStep), c.ratePauseMaxMs || 120000);
+    tell({pause: pauseUntil});
+  }
+  const jHas = () => { try { return Object.keys(TN.get('rd_journal', {}) || {}).length > 0; } catch (e) { return false; } };
+  // the sweep: soon after start, every sweepEveryMin, and when the page is hidden - only when the journal holds something
+  function sweep(o) { const J = hasToken() && jHas() ? jrn() : null; return J ? J.sweep(o).catch(() => 0) : Promise.resolve(0); }
+  function release(handle) { const J = handle && handle.id && jrn(); return J ? J.release(handle.id).catch(() => false) : Promise.resolve(false); }
   const clean = (e) => String((e && (e.code || e.message)) || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const form = (o) => new URLSearchParams(o).toString();
@@ -228,13 +379,16 @@
     opts = opts || {};
     if (!hasToken()) throw fail('no_token', t('rd_none'));
     await fresh();
+    budget(opts.prio, opts.method === 'DELETE');                             // V10 P3: the device's request budget and the pause after a 429
     const headers = Object.assign({Authorization: 'Bearer ' + token()}, opts.body ? {'Content-Type': 'application/x-www-form-urlencoded'} : {});
     const r = await call(RD + path, {method: opts.method || 'GET', headers, body: opts.body, signal: opts.signal, timeout: opts.timeout});
+    if (r.status === 429) paused();
     if (r.status === 204) return {};
     const j = await bodyOf(r, opts.timeout);
     if (r.status === 401 && auth()) { TN.put('rd_auth', Object.assign(auth(), {exp: 1})); }
     // 7.0.2: keep RD's error_code and the HTTP status (TNRdv maps them: 35 removed, 21 too many downloads, 8 bad token...)
-    if (!r.ok) throw Object.assign(fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status)), {rdCode: j.error_code, status: r.status, retryAfter: Number(r.headers && r.headers.get && r.headers.get('retry-after')) || 0});
+    if (!r.ok && j.error_code === 34 && r.status !== 429) paused();
+    if (!r.ok) throw Object.assign(fail(String(j.error || 'http_' + r.status), String(j.error || 'HTTP ' + r.status)), {rdCode: j.error_code, status: r.status, retryAfter: Number(r.headers && r.headers.get ? r.headers.get('retry-after') : 0) || 0});
     return j;
   }
   const user = () => rdFetch('/user');
@@ -299,6 +453,10 @@
     });
     return rows.filter((x) => x.url || x.hash);
   }
+  // the viewer waits for a download (no o.cut: no other link): a lost status answer is asked again, and when the network
+  // stays away the download is left running (the sweep removes it after addedMin); with another link to move to: as before
+  const wait = (o) => ({tries: o.cut ? 1 : 5, ms: POLL_STEADY_MS, sleep, stop: () => !!(o.signal && o.signal.aborted)});
+  const stay = (e, o) => !!(e && e.lostAnswer) && !(o.signal && o.signal.aborted);
   // one torrent (info hash or magnet) -> a direct link. say(text) shows the progress; returns {url, name, mime, size}
   // V10 P1: o.want = the request (which episode); with the flag `match` on, a pack without that episode fails with
   // pack_no_match (the torrent just added is deleted) instead of playing its biggest file
@@ -310,9 +468,15 @@
     if (!mag) throw fail('bad_magnet', 'magnet');
     say(t('rd_adding'));
     const LC = await linkLib();
+    const J = jrn();                               // V10 P2: null = flag off (9.4.9 behaviour)
+    if (LC && coreOn()) return resolveCore(LC, J, row, o, say, hash, mag);   // V10 P3: the state machine
+    let jid = '', played = false, leave = false;
     try {
-      const add = await rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: o.signal});
+      // the add carries no signal once the journal is on: what Real-Debrid accepted always gets into the journal, then the press ends
+      const addIt = (signal) => rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal});
+      const add = J ? await J.adding(hash, () => addIt()) : await addIt(o.signal);
       const id = encodeURIComponent(add.id);
+      if (J && add.id) { jid = String(add.id); J.add(jid, hash, o.owner); }
       let info = await rdFetch('/torrents/info/' + id, {signal: o.signal});
       // the file is chosen inside the wait, when the torrent asks for it: a magnet Real-Debrid has not seen answers
       // 'magnet_conversion' with no files first. (After a file was chosen the answer is stale: it is asked again; a
@@ -321,7 +485,7 @@
         let best = null;
         if (LC) {
           try { best = matchPick(LC, i.files, row, o.want); } catch (e) {
-            await rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {});
+            if (!J) await rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {});
             throw e && e.code ? fail(e.code, e.code === 'file_mismatch' ? t('rd_file_mismatch') : t('rd_pack_no_match')) : e;
           }
         } else best = pickFile(i.files, row);
@@ -331,20 +495,66 @@
       };
       try {
         info = await waitReady({first: info, max: o.maxWait || 360000, now: () => Date.now(), sleep, select,
-          info: () => patient(() => rdFetch('/torrents/info/' + id, {signal: o.signal}), sleep),
+          info: () => patient(() => rdFetch('/torrents/info/' + id, {signal: o.signal}), wait(o)),
           onWait: (i) => say(t('rd_notcached', i.progress || 0))});
       } catch (e) {
         if (e && e.bad) { markDead(hash); throw fail(e.code); }
-        if (e && e.code === 'closed') { rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {}); throw fail('closed'); }
+        if (e && e.code === 'closed') { if (!J) rdFetch('/torrents/delete/' + id, {method: 'DELETE'}).catch(() => {}); throw fail('closed'); }
         throw e;
       }
       if (!info.links || !info.links.length) { markDead(hash); throw fail('no_link'); }
       const un = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: info.links[0]}), signal: o.signal});
       if (!/^https:\/\//i.test(un.download || '')) throw fail('no_link');
-      return {url: un.download, name: un.filename || '', mime: un.mimeType || '', size: Number(un.filesize) || 0};
+      // V10 P2: the viewer left while it was resolved (the signal, or the progress text has no place any more)
+      if (J && ((o.signal && o.signal.aborted) || say('') === false)) throw fail('closed');
+      if (J && jid) { played = true; J.use(jid).catch(() => null); }
+      return {url: un.download, name: un.filename || '', mime: un.mimeType || '', size: Number(un.filesize) || 0, handle: jid ? {kind: 'rd', id: jid} : null};
     } catch (e) {
+      leave = stay(e, o);
       if (e && (e.code === 'permission_denied' || e.code === 'bad_token')) throw fail(e.code, t('rd_notprem'));
       throw e;
+    } finally {
+      if (J && jid && !played && !leave) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
+    }
+  }
+  // V10 P3 (flag `rdcore`): the same press through the state machine of linkcore (rdDrive). What changes for the viewer:
+  //  - a torrent this device still keeps for that hash is used again (2 requests instead of 6)
+  //  - o.cut (the press has another link to move to): 'not cached' is answered 1.5 s after the file was chosen (4 s for
+  //    a magnet that never opens) and the next link starts; without o.cut the viewer waits for the download as before
+  //  - the waits between two looks are 150 150 200 300 500 ms (were 300 600 1200)
+  //  - a 429 fails at once with rd_rate and Real-Debrid is not asked again for 30 s (the caller moves to the next link)
+  // Errors carry a code of the one error list (rd_notcached, rd_dead, rd_removed, rd_rate, pack_no_match, ...)
+  async function resolveCore(LC, J, row, o, say, hash, mag) {
+    let jid = '', played = false, leave = false, last = null;
+    const sig = o.signal, tid = (a) => encodeURIComponent(a.id);
+    const have = J && hash ? J.find(hash) : '';
+    try {
+      const act = await LC.rdDrive({now: () => Date.now(), sleep, aborted: () => !!(sig && sig.aborted),
+        call: (a) => (last = null, a.do === 'add' ? (J ? J.adding(hash, () => rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag})})) : rdFetch('/torrents/addMagnet', {method: 'POST', body: form({magnet: mag}), signal: sig}))
+          : a.do === 'info' ? patient(() => rdFetch('/torrents/info/' + tid(a), {signal: sig}), wait(o))
+            : a.do === 'select' ? rdFetch('/torrents/selectFiles/' + tid(a), {method: 'POST', body: 'files=' + a.files, signal: sig})
+              : rdFetch('/unrestrict/link', {method: 'POST', body: form({link: a.link}), signal: sig})).catch((e) => { last = e; throw e; }),
+        onAdd: (id) => { jid = id; if (J) J.add(id, hash, o.owner); },           // the journal, before anything else is asked
+        onWait: (a) => say(t('rd_notcached', a.progress || 0)),
+        // not an answer of Real-Debrid (needs_helper, no_token, rd_expired, the network): thrown on as it is
+        fatal: (e) => !e || (e.rdCode == null && e.status == null)},
+      {hash, have: have ? {id: have} : null, want: o.want || {}, hint: {fileId: row.fileIdx >= 0 ? row.fileIdx + 1 : null, fileName: row.file || ''},
+        cut: !!o.cut, maxWaitMs: o.maxWait || 360000});
+      if (act.do === 'fail') {
+        if (act.dead) markDead(hash);
+        if (!J && act.del && jid) rdFetch('/torrents/delete/' + encodeURIComponent(jid), {method: 'DELETE'}).catch(() => {});
+        if (act.error === 'aborted') throw fail('closed');
+        if (act.error === 'pack_no_match' || act.error === 'file_mismatch') throw fail(act.error, act.error === 'file_mismatch' ? t('rd_file_mismatch') : t('rd_pack_no_match'));
+        if (last && (last.code === 'permission_denied' || last.code === 'bad_token')) throw fail(last.code, t('rd_notprem'));
+        throw Object.assign(fail(act.error, (last && last.message) || act.why || act.error), {why: act.why, rdCode: last && last.rdCode, status: last && last.status});
+      }
+      if (!/^https:\/\//i.test(act.url)) throw fail('no_link');
+      if (J && ((sig && sig.aborted) || say('') === false)) throw fail('closed');   // the viewer left while it was resolved
+      const mine = J && act.id && J.get(act.id) ? String(act.id) : '';
+      if (mine) { played = true; J.use(mine).catch(() => null); }
+      return {url: act.url, name: act.file.name || '', mime: act.file.mime || '', size: act.file.size || 0, handle: mine ? {kind: 'rd', id: mine} : null};
+    } catch (e) { leave = stay(e, o) || stay(last, o); throw e; } finally {
+      if (J && jid && !played && !leave) J.release(jid).catch(() => null);   // every exit that does not play deletes what it added
     }
   }
   // a pasted magnet: resolve and play
@@ -370,6 +580,7 @@
     document.head.append(s);
   }
   let pollRun = 0;
+  const prepFlag = () => { try { return coreOn() && jOn() && G.TNLink.flag('preresolve', TN.get('link_v10_preresolve', null)); } catch (e) { return false; } };   // V10 P5 (decision D3)
   function settingsPanel(el) {
     if (!el) return;
     style();
@@ -381,7 +592,8 @@
       `<p class="hint">${esc(t('rd_or'))}</p><form class="links" id="rd_f"><input class="rd_in" id="rd_in" type="password" autocomplete="off" spellcheck="false" dir="ltr" ` +
       `placeholder="${esc(on ? '••••••••' : t('rd_token'))}" aria-label="${esc(t('rd_token'))}"><button class="btn ghost" type="submit">${esc(t('rd_save'))}</button></form>` +
       `<label class="rd_sw"><input type="checkbox" id="rd_tio"${torrentioOn() ? ' checked' : ''}><span>${esc(t('rd_tio_on'))}<br><small class="hint">${esc(t('rd_tio_on_note'))}</small></span></label>` +
-      `<label class="rd_sw"><input type="checkbox" id="rd_km"${keyMode() ? ' checked' : ''}><span>${esc(t('rd_keymode'))}<br><small class="hint">${esc(t('rd_keymode_note'))}</small></span></label>`;
+      `<label class="rd_sw"><input type="checkbox" id="rd_km"${keyMode() ? ' checked' : ''}><span>${esc(t('rd_keymode'))}<br><small class="hint">${esc(t('rd_keymode_note'))}</small></span></label>` +
+      (prepFlag() ? `<label class="rd_sw"><input type="checkbox" id="rd_rdy"${TN.get('rd_ready', true) !== false ? ' checked' : ''}><span>${esc(t('rd_ready'))}<br><small class="hint">${esc(t('rd_ready_note'))}</small></span></label>` : '');
     const st = el.querySelector('#rd_st'), box = el.querySelector('#rd_devbox');
     el.querySelector('#rd_f').onsubmit = (e) => {
       e.preventDefault();
@@ -398,6 +610,7 @@
         if (s2) s2.textContent = refused ? t('rd_token_bad') : t('rd_saved') + ' ' + t('rd_unchecked', clean(e));
       });
     };
+    { const rb = el.querySelector('#rd_rdy'); if (rb) rb.onchange = (e) => TN.put('rd_ready', !!e.target.checked); }
     el.querySelector('#rd_km').onchange = (e) => TN.put('rd_torrentio', !!e.target.checked);
     // 7.2 (4יב): this device's torrent playback settings sit under Real-Debrid (p2p.js draws them; per device)
     const p2pBox = document.createElement('div'); p2pBox.id = 'rd_p2p'; p2pBox.className = 'rd_p2p'; el.appendChild(p2pBox);
@@ -469,5 +682,18 @@
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode(), torrentio: torrentioOn()});
 
   TN.registerProvider('rd', {kinds: ['source', 'search'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
-    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn});
+    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn,
+    release, sweep, journal: jrn, coreOn,
+    // V10 DRIVES: a link of a file host Real-Debrid supports, with the viewer's own account
+    link: async (url, signal) => { const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: url}), signal}); if (!/^https:\/\//i.test(u.download || '')) throw fail('rd_link', t('rd_none')); return {url: u.download, name: String(u.filename || ''), size: Number(u.filesize) || 0, mime: String(u.mimeType || '')}; },
+    budget: () => ({left: (rdCfg().bucketPerMin || 0) - (Date.now() - bucket.at < (rdCfg().windowMs || 60000) ? bucket.used : 0), pausedUntil: pauseUntil})});
+  // V10 P2: the sweep of the journal (nothing is asked while the journal is empty or the flag is off)
+  try {
+    // V10 P5: a torrent kept ready by rdv.js (rdv_added, rdy) past its time goes too, also when no link list is opened
+    const late = () => { const a = TN.get('rdv_added', {}) || {}; return hasToken() && Object.keys(a).some((k) => a[k] && a[k].rdy && a[k].rdy <= Date.now()); };
+    const tick = () => { sweep().catch(() => 0); try { if (late() && TN.load) Promise.resolve(TN.load('rdv')).then(() => G.TNRdv && G.TNRdv.sweep()).catch(() => 0); } catch (e) { /* the next tick */ } };
+    const t1 = setTimeout(tick, 8000), t2 = setInterval(tick, (((G.TNLinkSpec && G.TNLinkSpec.journal) || {}).sweepEveryMin || 10) * 60000);
+    [t1, t2].forEach((x) => { if (x && x.unref) x.unref(); });
+    if (G.addEventListener) G.addEventListener('pagehide', tick);
+  } catch (e) { /* no timers here */ }
 })(typeof self !== 'undefined' ? self : globalThis);

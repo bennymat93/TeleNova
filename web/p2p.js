@@ -14,6 +14,7 @@
   const t = (k, ...a) => TN.t(k, ...a);
   const WT_URL = 'https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js';   // pinned (UMD build, global WebTorrent)
   const set = (k) => { try { const v = TN.get(k, T.DEFAULTS[k]); return v == null ? T.DEFAULTS[k] : v; } catch (e) { return T.DEFAULTS[k]; } };
+  const v10 = () => { try { const o = TN.get('link_v10_p2p', null); return G.TNLink ? G.TNLink.flag('p2p', o) : o === true; } catch (e) { return false; } };   // V10 P8
   const https = () => G.location && G.location.protocol === 'https:';
   let activity = 0;                                // swarm contacts this session (checks + plays)
   let vpnSeen = null;                              // null = not known (no provider chosen: owner decision)
@@ -49,7 +50,7 @@
     if (!url) return null;
     // the cache key holds every input of the adapter (keep-after, https), and an unusable url is never handed out
     const keep = set('torrent_keep') === 'keep', key = url + '|' + keep + '|' + https();
-    if (!srvCache || srvCache.key !== key) srvCache = {key, eng: T.torrServer({url, https: https(), fetch: (u, o) => fetch(u, o), keepAfter: keep})};
+    if (!srvCache || srvCache.key !== key) srvCache = {key, eng: T.torrServer({url, https: https(), fetch: (u, o) => fetch(u, o), keepAfter: keep, v10})};
     return srvCache.eng.usable ? srvCache.eng : null;
   }
   function loadWt() {
@@ -64,7 +65,7 @@
     const cli = () => loadWt().then((W) => { if (!client) client = new W({maxConns: 30, uploadLimit: Math.max(0, set('torrent_up_kbps') | 0) * 1024 || -1}); return client; });
     const mag = (row) => 'magnet:?xt=urn:btih:' + row.hash + (row.trackers || []).map((x) => '&tr=' + encodeURIComponent(x)).join('');
     wtCache = {
-      name: 'webtorrent', usable: true,
+      name: 'webtorrent', usable: true, noPlay: true,      // V10 (D2 default): open() below can never play: its rows stay, unchecked and unverified
       detect: () => Promise.resolve(true),
       check(row, signal) {
         return cli().then((c) => new Promise((res) => {
@@ -130,20 +131,31 @@
     const dev = device();
     T.pending(rows, dev);
     if (T.gate(dev)) return Promise.resolve(rows);
-    if (dev.engine && dev.engine.setLimits) { try { dev.engine.setLimits({torrent_up_kbps: set('torrent_up_kbps'), torrent_cache_mb: set('torrent_cache_mb')}); } catch (e) { /* engine without limits */ } }
+    // (before the check: a changed setting restarts the server's torrents)
+    const lim = dev.engine && dev.engine.setLimits ? Promise.resolve().then(() => dev.engine.setLimits({torrent_up_kbps: set('torrent_up_kbps'), torrent_cache_mb: set('torrent_cache_mb')})).catch(() => null) : null;
+    const sig = o && o.signal;
+    // V10 P8: the list closed: the swarms kept for its rows are left (a moment later: a press closes it too)
+    if (sig && dev.engine.release) { const bye = () => setTimeout(() => dev.engine.release(rows), 4000); if (sig.aborted) bye(); else sig.addEventListener('abort', bye, {once: true}); }
     // V10 P1: linkcore (the episode match of torrent.js) is loaded before the check; without it the old rule runs
     const lib = G.TNLink || !TN.loadScript ? Promise.resolve() : Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).then(() => null, () => null);
-    return lib.then(() => T.checkTop(rows, dev.engine, dev, {q: o && o.q, signal: o && o.signal, onRow: o && o.onRow}));
+    return lib.then(() => lim).then(() => T.checkTop(rows, dev.engine, dev, {q: o && o.q, signal: sig, onRow: o && o.onRow, metaMs: v10() ? T.META_V10 + 100 : 0}));
   }
   // open(row) -> {url, close} | {why}. A click on a torrent row with the device enabled shows the notice first.
-  async function open(row) {
+  // o (V10 P8): {q: the request}: a row not checked yet is checked first (flag p2p)
+  async function open(row, o) {
     let dev = device();
     if (dev.on && !dev.noticeAt) { await askNotice(); dev = device(); }
     const why = T.gate(dev);
     if (why) return {why};
     activity++;
     closeAll();                                                // one stream at a time: the previous one leaves the swarm
-    const op = await dev.engine.open(row);
+    let x = row;
+    if (v10() && dev.engine.settle && !(row.p2p && row.p2p.state === 'verified')) {
+      const c = await T.pressCheck(dev.engine, row, o && o.q);
+      if (c.state !== 'verified') return {why: c.why};
+      x = Object.assign({}, row, {p2p: c});
+    }
+    const op = await dev.engine.open(x);
     if (!op || !op.url) return {why: (op && op.why) || 'engine_error'};
     if (typeof op.close === 'function') {
       const c0 = op.close;
@@ -157,7 +169,7 @@
   // by the next open and when the page goes away
   const openSessions = new Set();
   function closeAll() { Array.from(openSessions).forEach((op) => op.close()); }
-  if (typeof addEventListener === 'function') addEventListener('pagehide', closeAll);
+  if (typeof addEventListener === 'function') addEventListener('pagehide', () => { closeAll(); if (srvCache && srvCache.eng.release) srvCache.eng.release(); });
   const gateNow = () => T.gate(device());
   // AI subtitles read the local stream only where the browser can read the audio (not MKV: audiofetch 'mkv')
   const aiReadable = (row) => !/\.mkv$/i.test(String((row && ((row.p2p && row.p2p.file) || row.file || row.label)) || ''));
@@ -191,5 +203,5 @@
     q('p2p_vpn').onchange = (e) => TN.put('torrent_vpn_required', !!e.target.checked);
   }
 
-  G.TNP2P = {kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, activity: () => activity, WT_URL};
+  G.TNP2P = {v10, kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, activity: () => activity, WT_URL};
 })(typeof self !== 'undefined' ? self : globalThis);

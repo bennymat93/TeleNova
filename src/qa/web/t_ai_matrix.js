@@ -229,7 +229,8 @@ const ROWS = [
     ok(!r2.url && r2.ext && SRC.unplayable(r2, {}) === 'external', 'Stremio externalUrl-only: not opened in the player, the row says "external"');
     ok(!r3.url && r3.hash && r3.status === 'torrent', 'Stremio infoHash-only: a torrent row (Real-Debrid / P2P resolve it to a link first), never a 0% player');
     const fs = require('fs'), pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8'), sj = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
-    ok(/pl\.open\(\{url, tg: r\.tg, mime, subs: r\.subs, headers: r\.headers/.test(sj) && /headers: o\.headers \|\| null, preferText:/.test(pl), 'sources.js -> player.open -> aiCtx: subtitles, headers and text-first reach the engine');
+    // (V10 drives: a cloud-drive row may add its own "embed:" between tg and mime; subs and headers ride along as before)
+    ok(/pl\.open\(\{url, tg: r\.tg, (?:embed: [^\n,]*, )?mime, subs: r\.subs, headers: r\.headers/.test(sj) && /headers: o\.headers \|\| null, preferText:/.test(pl), 'sources.js -> player.open -> aiCtx: subtitles, headers and text-first reach the engine');
     ok(/x\.lang && normL\(x\.lang\) === want\)\) return 'given'/.test(pl), 'a target-language add-on subtitle keeps the AI dormant (wantSubHere)');
   }
   console.log('\n type                                   | path            | 1st cue | pct  | sync  | result');

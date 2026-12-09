@@ -219,9 +219,10 @@
     // a YouTube playlist (embedplay.js: 'list:<playlist id>[:<first video>]') has its own page address
     const lm = em.kind === 'youtube' ? /^list:([A-Za-z0-9_-]{10,64})(?::([A-Za-z0-9_-]{11}))?$/.exec(String(em.id)) : null;
     if (lm) return lm[2] ? 'https://www.youtube.com/watch?v=' + lm[2] + '&list=' + lm[1] : 'https://www.youtube.com/playlist?list=' + lm[1];
-    return em.kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + id : em.kind === 'dailymotion' ? 'https://www.dailymotion.com/video/' + id : '';
+    return em.kind === 'youtube' ? 'https://www.youtube.com/watch?v=' + id : em.kind === 'dailymotion' ? 'https://www.dailymotion.com/video/' + id :
+      em.kind === 'gdrive' ? 'https://drive.google.com/file/d/' + String(em.id).split('/')[0] + '/view' : em.kind === 'mega' ? 'https://mega.nz/file/' + em.id : '';
   }
-  const EMBED_NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion'};
+  const EMBED_NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion', gdrive: 'Google Drive', mega: 'MEGA'};
   // captions of an embedded video as WebVTT text. cues = [{start, end, text}] (seconds)
   function cuesToVtt(cues) {
     const ts = (x) => { x = Math.max(0, Number(x) || 0); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, s = x % 60;
@@ -450,8 +451,17 @@
   const UA = navigator.userAgent || '';
   const isIphone = /iPhone|iPod/.test(UA);
 
-  function saveResume(key, pos, dur) {
+  // V10 FORMS: a film that was cut into several videos (o.tg.sequence = [{chat, id, dur}]), played in order. The place
+  // is kept as one film -> {list, i: the part that plays, before: seconds in front of it, total}
+  function seqOf(o) {
+    const list = o && o.tg && o.tg.sequence;
+    if (!list || list.length < 2) return null;
+    const i = o.tg.part || 0, sum = (n) => list.slice(0, n).reduce((a, x) => a + (x.dur || 0), 0);
+    return {list, i, before: sum(i), total: sum(list.length), known: list.every((x) => x.dur > 0)};
+  }
+  function saveResume(key, pos, dur, o) {
     if (!key || !(pos >= 0)) return;
+    { const q = seqOf(o || (session && session.key === key && session.o)); if (q) { pos += q.before; dur = q.total; if (!q.known) return; } }
     TN.put(RES, nextResume(TN.get(RES, {}) || {}, key, pos, dur, Date.now()));
   }
   const resumeOf = (key) => resumePoint(TN.get(RES, {}) || {}, key);
@@ -528,7 +538,7 @@
     session = null;
     netPlay('closed');
     const mine = ourState(s);
-    try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration); } catch (e) { /* no position */ }
+    try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration, s.o); } catch (e) { /* no position */ }
     (s.cleanup || []).slice().reverse().forEach((f) => { try { f(); } catch (e) { /* the rest still runs */ } });
     try { if (s.hls) s.hls.destroy(); } catch (e) { /* gone */ }
     try { s.v.pause(); s.v.removeAttribute('src'); s.v.load(); } catch (e) { /* gone */ }
@@ -651,7 +661,7 @@
     const nextB = btn('pl-next', 'next', t('pl_next'), () => goNext(), t('pl_l_next')); nextB.hidden = true;
     const muteB = btn('pl-mute', 'vol', t('pl_mute'), () => setMuted(!v.muted), t('pl_l_mute'));
     const vol = el('input', 'pl-vol'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.setAttribute('aria-label', t('pl_volume'));
-    const otherB = btn('pl-other', 'list', t('pl_other'), () => { const b = o.back; leave(() => b()); }, t('pl_l_links')); otherB.hidden = !o.back;
+    const otherB = btn('pl-other', 'list', t('pl_other'), () => { if (stripOn() && !s.failed) { togglePanel('links'); return; } const b = o.back; leave(() => b()); }, t('pl_l_links')); otherB.hidden = !o.back;
     const subsB = btn('pl-subs', 'subs', t('pl_subs'), () => togglePanel('subs'), t('pl_l_subs'));
     // V7.0: one compact AI button: a tap opens the AI panel itself; a thin ring shows the progress, the colour the state
     const aiB = btn('pl-aib', 'ai', t('pl_ai_title'), () => togglePanel('ai'), t('pl_ai_btn'));
@@ -686,6 +696,7 @@
     root.focus({preventScroll: true});
 
     // RD start: a status line while nothing plays yet keeps the controls on the screen (it sat in the hidden bar: only a spinner was seen)
+    const v10 = doc.documentElement.getAttribute('data-ui') === 'v10';
     const say = (x) => { status.textContent = x || ''; if (x && !s.started) poke(); };
     // 6.7.3: what the AI subtitles are doing, always in sight: a chip (a dot while the controls are hidden)
     const aiChip = el('div', 'pl-aichip'), aiTxt = el('span', 'pl-aitxt');
@@ -1027,7 +1038,7 @@
       if (why === 'login') return [{label: t('pl_tg_login'), pri: true, act: () => leave(() => TN.go('tglogin'))}];
       return out;
     }
-    const tgRef = () => { const x = o.tg || {}; return x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
+    const tgRef = () => { const x = o.tg || {}, q = seqOf(o); if (q) return {peer: q.i ? q.list[q.i].chat : x.chat_username || q.list[0].chat, msg: q.list[q.i].id}; return x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
 
     // ---------- errors
     const CODEC_NAME = {hevc: 'HEVC (H.265)', av1: 'AV1', mpeg4: 'MPEG-4 (XviD / DivX)', mpeg2: 'MPEG-2', h264: 'H.264', vp9: 'VP9', ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', truehd: 'TrueHD',
@@ -1214,13 +1225,16 @@
           if (!alive()) return;
           say('');
         }
-        if (info.cant && !sub) sub = t('pl_cant_here');
+        // (a type that is known by name and that no engine plays keeps its own sentence - "This file type (WMV / ASF)
+        // cannot play in the browser": it says more than "this device cannot play this file")
+        const cantHere = !!info.cant && noEngine !== 'unsupported';
+        if (cantHere) { text = t('pl_cant_here'); sub = ''; }
         if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
         if ((k.kind === 'dead' || k.kind === 'network' || s.engFail === 'net') && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
         if (canSwitch()) {
           const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
           s.afterSwitch = () => errCard(kind, text, sub, at);
-          if (await switchLink('failed', keep, info.cant || noEngine || k.kind === 'codec' ? {text: info.cant ? t('pl_cant_here') : text} : undefined)) return;
+          if (await switchLink('failed', keep, info.cant || noEngine || k.kind === 'codec' ? {text: cantHere ? t('pl_cant_here') : text} : undefined)) return;
           if (!alive()) return;
         }
         // a Real-Debrid / cached link that failed before anything played: the next link by itself (router.play, 3 tries);
@@ -1301,15 +1315,16 @@
       try { left = r && r.stop ? 0 : Number(o.links && o.links.left ? o.links.left() : 0) || 0; } catch (e) { left = 0; }
       if (left > 0 && canSwitch()) {
         s.afterSwitch = card0;
-        if (!(await switchLink('', at0, {text: r && r.text}))) card0();
-      } else card0();
+        if (!(await switchLink((r && r.bad) || '', at0, {text: r && r.text}))) card0();
+      } else if (!(r && r.stop) && !(r && r.more) && o.autoAlt && o.alt) { const a = o.alt; s.failed = true; say(t('pl_next_try')); leave(() => a()); } else card0();
     }
     // ---------- 6.7.4: the next link without leaving the player (o.links, see sources.js linkChain)
     let swCtl = null;
     const netUp = () => { try { return G.navigator.onLine !== false; } catch (e) { return true; } };
     const canSwitch = () => !!(o.links && typeof o.links.next === 'function' && !s.linksDone && !s.linksOff && !s.live);
     // the position this player was asked to start at: an earlier move, or the resume point
-    const wantAt = () => (s.swAt > 0 ? s.swAt : (rp && s.resumed ? rp.t : 0));
+    const toPart = (i) => switchLink('part', 0, {nx: {tg: Object.assign({}, o.tg, {part: i, at: 0}), size: o.size, bitrate: o.bitrate}});      // V10 FORMS
+    const wantAt = () => (seqOf(o) ? o.tg.at || 0 : s.swAt > 0 ? s.swAt : (rp && s.resumed ? rp.t : 0));
     // the viewer said stop: no more moves by itself in this player; the card of the failure with every way out
     function cancelSwitch() {
       const c = swCtl;
@@ -1324,9 +1339,14 @@
     //    false: no link is left - the caller shows its card
     // 7.1 (start within 5 s): sw.fast = a promotion by the start controller (startctl.js) - no switch card, and the AI
     // engine (when on) restarts on the new link while the pre-roll stays up with its cap (F9)
+    // V10 U4: sw.nx = a link the viewer chose in the source strip, already resolved (stripGo): nothing is asked here
     async function switchLink(why, at, sw) {
-      if (!canSwitch() || s.switching) return false;
-      const fast = !!(sw && sw.fast);
+      const own = (sw && sw.nx) || null;
+      if ((!own && !canSwitch()) || s.switching) return false;
+      if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; s.jumpRow = null; c.abort(); }
+      if (own) { s.linksDone = false; s.linksOff = false; hideCard(); }
+      const fast = !!(sw && sw.fast), sq = seqOf(o);
+      if (sq && why !== 'part' && at > 0) at += sq.before;      // (the place in the whole film)
       const ctl = new AbortController();
       swCtl = ctl; s.switching = true; s.failed = true;
       const keepPre = fast && s.pre && s.pre.active();
@@ -1342,22 +1362,23 @@
       big.hidden = true; bigTxt.hidden = true; spin.hidden = false;
       const tell = (x) => { if (!alive() || swCtl !== ctl) return; say(x); const p = s.cardKind === 'switch' ? card.querySelector('p') : null; if (p) p.textContent = x; };
       const why0 = sw && sw.text ? sw.text + ' · ' : '';       // RD start: why the pressed link was left stays on the card
-      if (!fast) showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
+      if (!fast && !own) showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
       if (why0) tell(why0 + t('pl_next_go'));
       // 7.1 (cross-check): every move, not only a fast one - the engine read the dead link (its src), so it starts again
       // on the new one; before this a slow failover left it listening to the link that had failed
       const engWas = !!s.engOn;
       if (engWas) engStop();
-      let nx = null;
-      try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(why0 + t('pl_switch', n, of))}); } catch (e) { nx = null; }
+      let nx = own;
+      if (!own) try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(why0 + t('pl_switch', n, of))}); } catch (e) { nx = null; }
       if (!alive() || swCtl !== ctl) return true;
       swCtl = null; s.switching = false;
       if (s.cardKind === 'switch') hideCard();
       if (!nx || !(nx.url || nx.tg || nx.embed)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
       // 7.1 (fix): the row is resolved now; a Telegram / embed row opens slowly and must not count as "no link yet"
       if (fast) stSig('resolved', {kind: nx.embed ? 'embed' : nx.tg ? 'tg' : 'file'});
-      const label = t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
-      flash(label); say(label);
+      const label = why === 'part' ? '' : own ? V10T('sp_go') : t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
+      if (label) flash(label);
+      say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
       s.failed = false; s.freshDone = false; s.engFail = ''; s.prog = 0; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
@@ -1377,7 +1398,7 @@
     }
     // what plays is not the film (far too short for it): the next link before a second of it is shown
     function phCheck() {
-      if (!canSwitch() || s.switching || s.failed || typeof o.links.judge !== 'function') return false;
+      if (seqOf(o) || !canSwitch() || s.switching || s.failed || typeof o.links.judge !== 'function') return false;
       const d = v.duration;
       if (!(d > 0) || !isFinite(d)) return false;
       let why = '';
@@ -1650,6 +1671,7 @@
         if (p && p.sniff) { s.sniff = p.sniff; s.verdict = p.verdict || null; }
         if (p) s.probe = p;
         if (r.state === 'good' || (p && p.ok === true)) { s.alive = {ok: true, at: Date.now()}; s.prog = (s.prog || 0) + 1; }
+        if (p && p.ok === true && o.links && o.links.race) stSig('bytes', {n: 131072});      // V10 P6: the host answered: no "no first byte" move
         if (r.state === 'bad') { preBad(r.why || (p && p.why) || 'failed'); return; }
         if (s.verdict && s.verdict.play === 'no') engineNow();
       }, show);
@@ -1743,6 +1765,12 @@
     }
     async function openTg() {
       say(t('pl_loading')); spin.hidden = false;
+      const sq = seqOf(o);
+      if (sq && o.tg.part === undefined) {            // the part the kept place is in
+        const w = s.swAt > 0 ? s.swAt : at0; let i = 0, rest = w;
+        while (sq.known && i < sq.list.length - 1 && rest >= sq.list[i].dur) rest -= sq.list[i++].dur;
+        o.tg = Object.assign({}, o.tg, {part: i, at: sq.known ? rest : 0});
+      }
       const tgp = await TN.provider('tgplay').catch(() => null);
       if (!alive()) return;
       if (!tgp) { fail('open'); return; }
@@ -1772,7 +1800,7 @@
         say('');
         // 6.5.1: a file this browser cannot play (MKV / HEVC / AC3 on iOS ...) goes straight to the engine: no wait for
         // a WebKit error, part 0 is read once (probe reads through the stream's cache)
-        const at = s.swAt > 0 ? s.swAt : at0;       // 6.7.4: a link the player moved to starts where the last one stopped
+        const at = sq ? o.tg.at || 0 : s.swAt > 0 ? s.swAt : at0;       // 6.7.4: a link the player moved to starts where the last one stopped
         const gen0 = ++s.linkGen;
         // 6.7.5 (A5): the MP4 family starts in the <video> at once; its first part is looked at alongside, and only a
         // "the browser cannot" (HEVC without support, AC3 only ...) hands it to the engine - nothing is loaded for a yes
@@ -2088,7 +2116,10 @@
     let perfOpen = true, ffGen = -1;
     const myPerf = perfId;
     function perfDone(how) { if (!perfOpen) return; perfOpen = false; perfEnd(how, myPerf); dbgDraw(); }
-    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); if (s.started) perfDone('playing'); };
+    const firstFrame = () => { if (!alive() || ffGen === s.linkGen) return; ffGen = s.linkGen; perfMark('first_frame'); stSig('frame'); raceOver(); if (s.started) perfDone('playing'); };
+    // V10 P6 (flag `race`): a picture, or the player is left: the second link of the press is dropped (sources.js raceEnd)
+    function raceOver() { try { if (o.links && typeof o.links.settle === 'function') o.links.settle(); } catch (e) { /* nothing held */ } }
+    s.cleanup.push(raceOver);
     // ---------- 7.1 "start within 5 s": the start controller (web/startctl.js, self.TNStart). Optional: without it the
     // 6.7.5 start runs as before. Consumed: TNStart.make/begin/signal/step/hlsStartLevel; o.links.left() when the
     // chain has it (else more()); o.links.scout(n, {mode, bytes, signal}) -> Promise<'ok'|'bad'|'timeout'> when present.
@@ -2118,7 +2149,7 @@
       try { bw = Number(TN.get('net_bw', 0)) || 0; bwT = Number(TN.get('net_bw_t', 0)) || 0; } catch (e) { bw = 0; }
       try { const c = navigator.connection; if (c) { rtt = Number(c.rtt) || 0; dl = Number(c.downlink) || 0; } } catch (e) { /* unknown */ }
       const t0 = G.performance && performance.now ? () => performance.now() : () => Date.now();
-      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat()});
+      const ctl = C.make({now: t0, net: {bw, bwAge: bwT ? Date.now() - bwT : null, rtt}, downlink: dl, plat: stPlat(), race: !!o.links.race});
       let left = 0;
       try { left = typeof o.links.left === 'function' ? Number(o.links.left()) || 0 : (typeof o.links.more === 'function' && o.links.more() ? C.CHAIN_MAX - 1 : 0); } catch (e) { left = 0; }
       const kind = o.embed ? 'embed' : o.tg ? 'tg' : isHlsUrl(o.url, o.mime) ? 'hls' : 'file';
@@ -2129,9 +2160,9 @@
       if (Array.isArray(peek)) left = Math.min(left || peek.length, peek.length);
       for (let i = 1; i <= Math.min(left, C.CHAIN_MAX - 1); i++) {
         const p = peek && peek[i - 1] ? peek[i - 1] : null;
-        cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : ''});
+        cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : '', v10: !!(p && p.kind === 'p2p')});
       }
-      ctl.begin({kind: s.kind || 'movie', primary: {idx: 0, kind, bitrate: Number(o.bitrate) || 0, steady: canFresh() || !!s.freshDone}, candidates: cands});
+      ctl.begin({kind: s.kind || 'movie', primary: Object.assign({idx: 0, kind, bitrate: Number(o.bitrate) || 0, steady: canFresh() || !!s.freshDone}, o.p2pInfo ? {kind: 'p2p', v10: true, picked: !!o.p2pInfo.picked, peers: o.p2pInfo.peers} : null), candidates: cands});
       s.stc = ctl;
       const iv = setInterval(stTick, 250);
       s.stIv = iv;
@@ -2224,7 +2255,12 @@
       perfMark('metadata'); stSig('metadata');
       if (phCheck()) return;                          // 6.7.4: a stand-in video: no resume, no subtitles, the next link
       say(s.embed && s.tapHint ? s.tapHint : ''); draw();   // (what an embed asks of the viewer stays on screen)
-      if (rp && !s.resumed && total() && rp.t < total() * DONE) {
+      const sq = seqOf(o);
+      if (sq) {                                       // V10 FORMS: the kept place is one of the whole film; openTg chose the part
+        if (o.tg.at > 0 && Math.abs((v.currentTime || 0) - o.tg.at) > 2) try { v.currentTime = o.tg.at; } catch (e) { /* not seekable */ }
+        if (rp && !s.resumed && at0 > 0) showCard({kind: 'resume', text: t('pl_resume', clock(rp.t)), ms: 8000, buttons: [{label: t('pl_continue'), pri: true}, {label: t('pl_start'), act: () => { if (seqOf(o).i) toPart(0); else seekTo(0, true); }}]});
+        s.resumed = true;
+      } else if (rp && !s.resumed && total() && rp.t < total() * DONE) {
         s.resumed = true;
         try { if (Math.abs((v.currentTime || 0) - rp.t) > 2) v.currentTime = rp.t; } catch (e) { /* not seekable */ }
         showCard({kind: 'resume', text: t('pl_resume', clock(rp.t)), ms: 8000, buttons: [{label: t('pl_continue'), pri: true}, {label: t('pl_start'), act: () => { seekTo(0, true); }}]});
@@ -2300,6 +2336,7 @@
       if (d && !s.live && now - lastSave > 5000 && s.started) { lastSave = now; saveResume(s.key, v.currentTime, d); }
       if (now - lastMs > 4000) { lastMs = now; mediaPos(); }
       softCheck();
+      nextAhead(d);
       if (d && s.nextReq && !s.nextOff && !s.nextShown && d - v.currentTime <= 30 && d > 120 && card.hidden) {
         s.nextShown = true;
         showCard({kind: 'next', text: t('pl_next'), ms: 12000, buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; }}]});
@@ -2354,6 +2391,8 @@
     on(v, 'ended', () => {
       if (!alive() || s.switching) return;
       drawPlay(); wake(false);
+      const sq = seqOf(o);
+      if (sq && sq.i < sq.list.length - 1) { toPart(sq.i + 1); return; }
       if (total()) saveResume(s.key, total(), total());
       const autoNext = TN.settings.get('player_autonext', true) !== false;
       // V9.0.x: no countdown into the next episode while the sleep watch says drowsy or beyond (sleep.js holdNext):
@@ -2424,11 +2463,19 @@
 
     // ---------- next episode
     if (o.next) Promise.resolve().then(o.next).then((n) => { if (alive() && n) { s.nextReq = n; nextB.hidden = false; mediaMeta(); } }).catch(() => {});
+    // V10 P9 (flag nextready): the next episode is searched and its best link prepared ahead (sources.js ahead)
+    function nextAhead(d) {
+      if (s.aheadOn || !o.ahead || !s.nextReq || s.nextOff || s.live || !(d > 120) || d - v.currentTime > Math.max(120, Math.min(d * 0.4, 1500))) return;
+      s.aheadOn = true;
+      let stop = null;
+      try { stop = o.ahead(s.nextReq); } catch (e) { stop = null; }
+      if (typeof stop === 'function') s.cleanup.push(stop);
+    }
     async function goNext() {
       const n = s.nextReq;
       if (!n) return;
       const src = await TN.provider('sources').catch(() => null);
-      leave(() => { if (src) src.open(n); });
+      leave(() => { if (src) (src.openNext || src.open)(n); });
     }
 
     // ---------- subtitles (through subs.js)
@@ -2555,6 +2602,20 @@
       s.subsInit = false;
       if (s.panelKind === 'subs' || s.panelKind === 'ai') redraw();
     }
+    // V10 P9 (flag subsearly): the subtitle search starts at the press, beside the link; initSubs uses its answer. Not
+    // when the video brings its own file, or when the viewer's subtitle server would be asked (it needs the address)
+    function subsEarly() {
+      let on = false;
+      try { const ov = TN.get('link_v10_subsearly', null); on = G.TNLink ? G.TNLink.flag('subsearly', ov) : ov === true; } catch (e) { on = false; }
+      if (!on || s.live || o.embed || s.extra.length || !hasId() || (o.meta || {}).embeddedHe) return;
+      subsSvc().then((sv) => {
+        if (!sv || !alive() || s.found || s.early || !sv.autoOn || !sv.autoOn() || (sv._internal && sv._internal.srvUrl && sv._internal.srvUrl())) return;
+        const errors = {};
+        perfMark('subs_early');
+        s.early = {errors, p: Promise.resolve(sv.find(subQuery(), {errors})).catch(() => null)};
+      }).catch(() => null);
+    }
+    subsEarly();
     async function initSubs() {
       if (s.subsInit) return;
       s.subsInit = true;
@@ -2614,8 +2675,10 @@
         const seq = s.aiSeq, pseq = s.pickSeq, mine = () => alive() && seq === s.aiSeq && pseq === s.pickSeq;
         s.subsBusy = t('pl_subs_searching'); say(s.subsBusy);
         if (!s.found) {
-          const errors = {};
-          s.found = await sv.find(subQuery(), {errors});
+          const e0 = s.early, early = e0 ? await e0.p : null;
+          const errors = early ? e0.errors : {};
+          s.early = null;
+          if (!s.found) s.found = early || await sv.find(subQuery(), {errors});
           s.subsErr = Object.keys(errors).map((k) => errors[k]).filter(Boolean).join(' · ');
           if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }
@@ -3515,6 +3578,46 @@
       fill();
       body.append(tabs, q, list);
     }};
+    // ---------- V10 U4: the source strip (flag ui_v10; 21 section 9 I6): what plays now, up to three other links (those
+    // with a readiness verdict first) and "all links". The film keeps playing while a choice is checked; a dead one
+    // stays in its row with the word "not available". A mark is drawn only from links.verdict - none without a verdict
+    const V10T = (k) => G.TNV10.text(TN.lang(), k);
+    function stripOn() { return !!(v10 && G.TNV10 && G.TNV10.stripPick && !s.live && o.links && typeof o.links.board === 'function' && typeof o.links.jump === 'function'); }
+    const stripSig = () => (s.strip || []).map((x) => { const r = o.links.verdict(x.row); return r.state + r.why; }).join('|');
+    async function stripGo(x) {
+      if (x.now) { closePanel(); return; }
+      if (s.switching) return;
+      if (s.jumpCtl) s.jumpCtl.abort();
+      const ctl = new AbortController();
+      s.jumpCtl = ctl; s.jumpRow = x.row;
+      redraw();
+      let nx = null;
+      try { nx = await o.links.jump(x.row, {signal: ctl.signal}); } catch (e) { nx = {bad: 'failed'}; }
+      if (!alive() || s.jumpCtl !== ctl) return;
+      s.jumpCtl = null; s.jumpRow = null;
+      if (!nx || nx.bad) { x.bad = true; if (s.panelKind === 'links') redraw(); return; }
+      const at = keepAt({started: s.started, pos: s.pos(), want: wantAt(), zero: s.zeroAsk});
+      closePanel();
+      s.afterSwitch = null;
+      switchLink('', at, {nx});
+    }
+    s.cleanup.push(() => { clearInterval(s.stripT); if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; c.abort(); } });
+    PANELS.links = {title: () => V10T('sp_title'), draw(body) {
+      const V = G.TNV10;
+      if (!s.strip) s.strip = V.stripPick(o.links.board());
+      s.strip.forEach((x) => {
+        const b = prow('', x.now, () => stripGo(x), 'pl-src');
+        const busy = !!s.jumpCtl && x.row === s.jumpRow, st = busy ? {state: 'preparing'} : x.bad ? {state: 'dead'} : o.links.verdict(x.row);
+        b.firstChild.dir = root.dir;
+        b.firstChild.innerHTML = V.stripRow(x, st, TN.lang());
+        if (busy) b.setAttribute('aria-busy', 'true');
+        body.append(b);
+      });
+      if (o.back) body.append(prow(V10T('sp_all'), null, () => { const b = o.back; leave(() => b()); }, 'pl-act pl-srcall'));
+      clearInterval(s.stripT);
+      let was = stripSig();
+      s.stripT = setInterval(() => { if (!alive() || s.panelKind !== 'links') { clearInterval(s.stripT); return; } const now = stripSig(); if (now !== was) { was = now; redraw(); } }, 1000);
+    }};
     function redraw() {
       const P = PANELS[s.panelKind];
       if (!P || panel.hidden) return;
@@ -3530,7 +3633,8 @@
       const P = PANELS[kind];
       if (!P) return;
       hideCard();
-      s.panelKind = kind;
+      s.panelKind = kind; s.strip = null;
+      panel.classList.toggle('pl-strip', kind === 'links');
       panel.innerHTML = '';
       const head = el('div', 'pl-phead'), h = el('h3', '', P.title());
       const x = btn('pl-pclose', 'back', t('pl_close'), () => closePanel());
@@ -3548,7 +3652,8 @@
       if (panel.hidden) return;
       const kind = s.panelKind;
       panel.hidden = true; panel.innerHTML = ''; s.panelKind = '';
-      const back = {subs: subsB, subset: subsB, audio: audioB, gear: gearB, ai: aiB, ailang: aiB}[kind];
+      if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; s.jumpRow = null; c.abort(); }      // V10 U4: closing the strip cancels a choice still being checked
+      const back = {links: otherB, subs: subsB, subset: subsB, audio: audioB, gear: gearB, ai: aiB, ailang: aiB}[kind];
       if (back && !hidden()) back.focus({preventScroll: true}); else root.focus({preventScroll: true});
       poke();
     }
@@ -3671,7 +3776,8 @@
         case 'subEarlier': nudgeSub(-0.1); break;
         case 'subLater': nudgeSub(0.1); break;
         case 'jumpEnd': seekTo(total() - 5, true); break;
-        case 'show': poke(); if (wasHidden || a === root || a === doc.body) (seekRow.hidden ? playB : seek).focus({preventScroll: true}); break;
+        case 'show': if (tv && wasHidden && (e.key === 'ArrowUp' || e.key === 'Up' || e.keyCode === 38) && !s.failed && card.hidden && stripOn()) { openPanel('links'); break; }      // V10 U4: Up = the source strip
+          poke(); if (wasHidden || a === root || a === doc.body) (seekRow.hidden ? playB : seek).focus({preventScroll: true}); break;
         default: if (/^jump\d$/.test(act) && total()) seekTo(total() * Number(act.slice(4)) / 10, true);
       }
       poke();

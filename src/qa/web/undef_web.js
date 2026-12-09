@@ -17,7 +17,10 @@ const GL = new Set(('window self document navigator location console setTimeout 
   'DecompressionStream CompressionStream ReadableStream BroadcastChannel MessageChannel clients skipWaiting registration addEventListener removeEventListener ' +
   'dispatchEvent createImageBitmap OffscreenCanvas Path2D MediaMetadata SubtleCrypto Uint8ClampedArray AggregateError EvalError scrollTo focus blur print stop').split(' '));
 const ALLOW = {'app.js': ['bn_'], 'player.js': ['ico', 'm3uText', 'sizeText'], 'sources.js': ['RD'], 'tg.js': ['PHONE_CODE_', 'PHONE_NUMBER_', 'API_ID_'],
-  'tgplay.js': ['USERNAME_'], 'aisearch.js': ['status']};  // aisearch: /status(?:es)?/ in the X link regex      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
+  'tgplay.js': ['USERNAME_'], 'aisearch.js': ['status'],
+  // V10 (checked by hand 2026-12-09): both are text inside a regular expression - /^MessageMedia(?:Photo|...)$/ in
+  // archscan.js and /[mda]vo(?![a-z])/ in matcher.js
+  'archscan.js': ['MessageMedia'], 'matcher.js': ['vo']};  // aisearch: /status(?:es)?/ in the X link regex      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
 let bad = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8')

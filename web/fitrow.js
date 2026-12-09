@@ -3,7 +3,7 @@
 // smaller text and padding in three steps; when even the last step is too wide the line scrolls sideways. A long list
 // (over MAX) inside a dialog or a facet list keeps its lines: one endless line would hide most of it.
 (function (root) {
-  const GROUPS = '.chips,.seg,.actions,.links,.hub_srcs,.osk_bar,.fl_acts,.dc_acts,.pageacts,.btnrow,.mi-facets,.vrow,.uacts,.pinacts', SKIP = '.pl-root,.pl-host,.st-win';
+  const GROUPS = '.chips,.seg,.actions,.links,.hub_srcs,.osk_bar,.fl_acts,.dc_acts,.pageacts,.btnrow,.mi-facets,.vrow,.uacts,.pinacts', SKIP = '.pl-root,.pl-host,.st-win,.vlchips';
   const STEPS = [[0.93, 10, 6], [0.86, 7, 5], [0.8, 5, 4]], MAX = 8, MIN_PX = 11;
   const seen = typeof WeakMap === 'function' ? new WeakMap() : null;
   const kidsOf = (g) => Array.prototype.filter.call(g.children, (c) => c.offsetWidth > 0);

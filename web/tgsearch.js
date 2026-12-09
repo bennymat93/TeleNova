@@ -44,6 +44,7 @@
   async function libs() {
     if (!M) { await TN.load('matcher'); M = self.TNMatcher; }
     if (!E) { await TN.load('epmatch'); E = self.TNEpmatch; }
+    if (!self.TNDrives) await TN.load('drives').catch(() => null);      // V10 DRIVES
   }
   async function client() { const TG = await TN.tg(); return {TG, c: await TG.client(), Api: self.GramJS.Api}; }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -103,10 +104,82 @@
       date: msg.date || 0, doc_id: String(doc.id), is_video_attr: !!va && !(va.roundMessage),
     };
   }
+  // V10 DRIVES: the links to cloud drives a message holds (text, hidden links, URL buttons), as rows. Nothing is pressed or fetched
+  function driveCands(msg, chat, extra) {
+    const D = self.TNDrives;
+    if (!D || !msg) return [];
+    const chatId = markedId(msg.peerId) || entityId(chat), ch = chat || peers.get(chatId) || null, btns = extra || [];
+    if (!extra) for (const row of (msg.replyMarkup && msg.replyMarkup.rows) || []) for (const b of row.buttons || []) if (b.url && !/UrlAuth|WebView/.test(b.className || '')) btns.push({text: b.text || '', url: b.url});
+    const ents = extra ? [] : (msg.entities || []).filter((e) => e && e.url), text = msg.message || '';
+    if (!btns.length && !ents.length && !text.includes('/')) return [];
+    try {
+      if (candOff({chat_id: chatId, chat_username: (ch && ch.username) || null})) return [];
+      return D.candsOf(text, ents, btns, {chat_id: chatId, msg_id: msg.id, date: msg.date || 0, chat_kind: chatKind(ch), chat_username: (ch && ch.username) || null,
+        chat_title: ch ? ch.title || [ch.firstName, ch.lastName].filter(Boolean).join(' ') : ''}, [], TN.settings.get('dav_url', ''));
+    } catch (e) { return []; }
+  }
+  const known = (name) => [...peers.values()].find((e) => e && String(e.username || '').toLowerCase() === name) || null;      // a public name met before
   const message = (chatId, msgId) => msgs.get(chatId + ':' + msgId) || null;
   const peer = (chatId) => peers.get(String(chatId)) || null;
-  const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv)$/i;
+  const VIDEO_EXT = /\.(mkv|mp4|avi|m4v|webm|ts|mov|wmv|mpg|mpeg|flv|m2ts|mts|vob|3gp|ogv|ogm|divx|xvid|rm|rmvb|asf|f4v|m2v|mk3d)$/i;
   const isVideoCand = (cd) => !!cd && (String(cd.mime || '').toLowerCase().startsWith('video/') || VIDEO_EXT.test(cd.file || '') || !!cd.is_video_attr);
+
+  // ------------------------------------------------------------ V10 FORMS (tgforms.js, setting tg_forms, on by default)
+  // What a search meets that is no plain video: a post whose file is behind a link, a button, a comment or in the
+  // message below it, an archive, a slice of a cut film. Kept here (nothing is asked) until the sweep follows those that
+  // name the wanted title: reading only, one at a time, where the account has access. No channel is joined; a bot is
+  // started only when it is a film bot this account opened before (botMay).
+  const leads = new Map(), LEADS = {keep: 400, each: 12, gap: 500, first: 8000};
+  const formsOn = () => TN.settings.get('tg_forms', true) !== false;
+  function leadNote(m, cd) {
+    if (!m || m.className !== 'Message' || m.out || isVideoCand(cd) || !formsOn() || !(cd || (m.message && (m.replyMarkup || m.entities || (m.media && m.media.photo) || /t\.me\/|telegra\.ph/i.test(m.message))))) return;
+    const k = markedId(m.peerId) + ':' + m.id;
+    leads.delete(k); leads.set(k, m);
+    while (leads.size > LEADS.keep) leads.delete(leads.keys().next().value);
+  }
+  async function formsRun(s, until) {           // until: the sweep of the chats does not wait longer (the rest follows after it)
+    if (!formsOn() || !leads.size) return;
+    const F = await TN.provider('tgforms').catch(() => null);
+    if (!F) return;
+    const names = s.names.filter(Boolean), list = [];
+    s.lead = s.lead || new Set(); s.need = s.need || [];
+    for (const [k, m] of leads) {
+      const p = F.fromTg(m);
+      if (s.lead.has(k) || isOff(null, p.chat)) continue;
+      const own = (p.file && p.file.name) || '', text = [own.replace(/[._]+/g, ' '), p.text].concat((p.btns || []).map((b) => b.t)).join('\n');
+      if (!text.split('\n').some((l) => M.containsAlias(l, names) || M.bestTitleScore([l], names)[0] >= 0.9)) continue;
+      const cs = F.core.classify(p).filter((c) => c.kind !== 'next' || p.photo);
+      if (cs.length) list.push({k, m, cost: cs[0].cost});
+    }
+    list.sort((a, b) => a.cost - b.cost);
+    const t = s.target, want = !t ? null : t.kind === 'episode' ? {season: t.season, episode: t.episode} : {movie: true};
+    const fits = (f) => s.fits(withParsed({backend: 'tg', chat_id: f.chat, msg_id: f.id, file: f.name, caption: [f.title, f.caption].filter(Boolean).join('\n'), chat_title: '', mime: f.mime, size: f.size,
+      duration: f.sequence ? f.sequence.reduce((a, x) => a + (x.dur || 0), 0) : (!f.segs && f.m && f.m.file && f.m.file.dur) || 0, is_video_attr: true}));
+    for (const x of list) {
+      if (s.lead.size >= LEADS.each || (until && Date.now() > until) || !(await coverReady(s))) return;
+      s.lead.add(x.k);
+      const r = await F.find(x.m, {key: s.key, want, fits, rank: t ? buttonRank(t) : (l) => (M.containsAlias(l, names) ? 0.9 : M.bestTitleScore([l], names)[0]), bots: bots.enabled() && (s.leadBots || 0) < 4 ? 'known' : 'off', steps: 6}).catch((e) => ({rows: [], why: floodOf(e) ? 'flood' : 'error'}));
+      s.leadBots = (s.leadBots || 0) + (r.walks || 0);
+      if (r.why === 'flood') coverGate = Math.max(coverGate, Date.now() + (r.seconds || 30) * 1000);
+      if (r.rows.length) await coverAdd(s, r.rows);
+      else if ((r.join || []).length || (r.others || []).length || /^(?:bot|gate|compressed|password|incomplete|limit|captcha|contact|private)$/.test(r.why)) {
+        const p = F.fromTg(x.m), e = peer(p.chat);
+        s.need.push({chat: p.chat, msg: p.id, user: (e && e.username) || '', from: (e && e.title) || '', title: F.core.titleLine(p.text) || (p.file && p.file.name) || '', why: r.why, join: r.join || [], bot: r.ask || null, others: r.others || []});
+        if (cover === s && TN.emit) try { TN.emit('tgleads', leadKey(s.target && s.target.req)); } catch (er) { /* drawing */ }
+      }
+      await sleep(COVER.gap ? LEADS.gap : 0);
+    }
+  }
+  const leadKey = (q) => (q ? [q.id || q.title, q.season || '', q.episode || ''].join('|') : '');
+  // what needs the viewer (tgforms.js leadBox draws it): of the last search, or only when that search was for this title
+  const leadList = (q) => (cover && cover.need && (!q || leadKey(q) === leadKey(cover.target && cover.target.req)) ? cover.need : []);
+  // may this bot be written to for a link that leads to it? press: the viewer pressed the link himself
+  async function botMay(c, e, press) {
+    if (guarded(e) || isOff(e.username, e.id) || pace.wait() > 0) return false;
+    const last = [...((await c.getMessages(e, {limit: 50})) || [])];
+    if (serviceChat(last)) return false;
+    return press ? !last.length || pace.started(String(e.id)) || filmChat(e, [], last) : last.some((m) => m && m.out) && filmChat(e, [], last);
+  }
 
   function bigId(ref) {                          // a marked id string -> the number GramJS expects
     try { return self.GramJS.helpers && self.GramJS.helpers.returnBigInt ? self.GramJS.helpers.returnBigInt(ref) : ref; } catch (e) { return ref; }
@@ -156,7 +229,7 @@
       offsetRate: cur.rate || 0, offsetPeer: cur.peer || new Api.InputPeerEmpty(), offsetId: cur.id || 0, limit: Math.max(1, Math.min(50, limit || 50))}));
     rememberEntities(r.chats); rememberEntities(r.users);
     const ms = r.messages || [], cands = [];
-    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); }
+    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); leadNote(m, cd); cands.push(...driveCands(m)); }
     let next = null;
     if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
@@ -183,7 +256,7 @@
     const r = await c.getMessages(ent, {search: q || undefined, limit, filter: filter ? new Api[filter]() : undefined});
     const out = [];
     rememberEntities([ent]);
-    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); }
+    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); leadNote(m, cd); out.push(...driveCands(m, ent)); }
     return out;
   }
   // chat_videos (tgclient.py): videos, and when few, documents that are videos; newest first; next = offset for more
@@ -201,8 +274,22 @@
     };
     await take('InputMessagesFilterVideo', () => true);
     if (out.length < limit / 2) await take('InputMessagesFilterDocument', (cd) => cd.mime.startsWith('video/') || /\.(mkv|mp4|avi|m4v|webm|ts)$/i.test(cd.file));
-    out.sort((a, b) => b.msg_id - a.msg_id);
-    return {chat: ent, items: out, next: out.length >= Math.floor(limit / 2) ? last : 0};
+    let next = out.length >= Math.floor(limit / 2) ? last : 0;
+    // V10 DRIVES: messages that hold drive links instead of files, for the stretch this page covers. The address filter
+    // finds written and hidden links; links in buttons come from the newest plain messages
+    await libs().catch(() => null);
+    if (self.TNDrives) {
+      const links = new Map();
+      for (const [filter, most] of [['InputMessagesFilterUrl', next ? limit * 4 : limit], [null, 100]]) {
+        let r = [];
+        try { r = [...await c.getMessages(ent, {limit: most, offsetId, search: q || undefined, minId: Math.max(0, next - 1), filter: filter ? new Api[filter]() : undefined}) || []]; } catch (e) { /* the files are shown */ }
+        for (const m of r) for (const cd of driveCands(m, ent)) if (!links.has(cd.doc_id)) links.set(cd.doc_id, cd);
+        if (filter && r.length >= most) { next = Math.min(...r.map((m) => m.id)); out = out.filter((cd) => cd.msg_id >= next); }      // more links than fit: the page ends where they end
+      }
+      out = out.concat([...links.values()].filter((cd) => (cd.from_msg || 0) >= next));
+    }
+    out.sort((a, b) => (b.from_msg || b.msg_id) - (a.from_msg || a.msg_id));
+    return {chat: ent, items: out, next};
   }
   async function pool(tasks, n) {              // run async thunks n at a time (the engine's _search_sem)
     const res = [];
@@ -360,7 +447,9 @@
     const got = await c.getMessages(chat, {ids: w[2]});
     const m = (got || [])[0] || null;
     const cd = m ? toCand(m, chat) : null;
-    return {kind: 'msg', chat, row: cd && isVideoCand(cd) ? slim(withParsed(cd)) : null, text: (m && m.message) || '', msg: w[2]};
+    let row = cd && isVideoCand(cd) ? slim(withParsed(cd)) : null, why = '';
+    if (!row && m && formsOn()) { const F = await TN.provider('tgforms').catch(() => null), r = F && await F.find(m, {chat: entityId(chat)}).catch(() => null); if (r) { row = r.rows.length ? slim(withParsed(r.rows[0])) : null; why = r.text; } }
+    return {kind: 'msg', chat, row, why, text: (m && m.message) || '', msg: w[2]};
   }
 
   // ------------------------------------------------------------ request bots (tgbots.py)
@@ -494,6 +583,7 @@
       return Math.max(0, p.gate - now, hour.length >= PACE.hour ? hour[hour.length - PACE.hour] + 36e5 - now : 0);
     },
   };
+  const codeOk = (code) => !pays(code, '') && !REFC.test(String(code).replace(/_/g, ' '));      // may this start code be sent by itself?
   const isLimit = (e) => /^(flood_wait_|PEER_FLOOD|guarded|not_in_pool|no_check)/.test(String(e || ''));      // nothing was asked: not counted
   const botKey = (b) => String(b === undefined || b === null ? '' : b).trim().replace(/^@/, '').toLowerCase();
   // tgbots.ref: what was typed for a bot ('@name', 'name', a t.me link, a numeric id) -> the name / id to look up
@@ -588,6 +678,13 @@
       }
       return true;
     };
+    const addDrives = (rows) => {                 // V10 DRIVES: an answer that is a drive link. It is read, no button is pressed for it
+      for (const cd of rows) {
+        if (T.files.has(cd.doc_id) || (cd.drive.kind !== 'folder' && rank(cd.file) === null)) continue;
+        cd.via_bot = res.bot.username || res.bot.title || ''; cd.chat_kind = 'bot';
+        T.files.set(cd.doc_id, cd); res.files.push(cd); T.content = true;
+      }
+    };
     const link = (url, label, text, hasFile, base) => {
       const what = tme(url);
       if (!what) return;
@@ -606,6 +703,7 @@
       const text = m.message || '';
       const hasFile = addFile(m, chat);
       T.joins = []; T.content = false;
+      addDrives(driveCands(m, chat));
       const base = text ? rank(text.slice(0, 300)) : 0;
       const callbacks = [];
       for (const b of buttonsOf(m)) {
@@ -675,7 +773,7 @@
         if (kind === 'click') {
           const ans = await Promise.race([c.invoke(new Api.messages.GetBotCallbackAnswer({peer: payload.chat, msgId: payload.m.id, data: payload.data})), sleep(sec(8)).then(() => null)]);
           if (ans && ans.message) { res.notes.push(String(ans.message).slice(0, 200)); if (JOIN.test(ans.message)) res.needs_join = true; }
-          if (ans && ans.url) link(ans.url, label, '', false, Math.max(prio, 0.5));
+          if (ans && ans.url) { link(ans.url, label, '', false, Math.max(prio, 0.5)); addDrives(driveCands(payload.m, payload.chat, [{text: label, url: ans.url}])); }
         } else if (kind === 'start') await startBot(payload[0], payload[1]);
         else if (kind === 'msg') {
           const chat = await resolve(payload[0]);
@@ -1089,7 +1187,7 @@
       c.skipped ? TN.t('tgs_cov_skip', c.skipped) + ' (' + Object.keys(c.why).map((w) => TN.t('tgs_cov_' + w, c.why[w])).join(', ') + ')' : '',
       c.bots_left ? TN.t('tgs_cov_wait_bots', c.bots_left) : '', c.bots_silent ? TN.t('tgs_cov_bots', c.bots_silent) : ''].filter(Boolean).join(' · ');
   }
-  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written]});
+  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written], lead: [...(s.lead || [])], need: s.need || []});
   const coverKeep = (s) => cachePut('c' + s.key, coverData(s));
   function coverStart(s, base) {
     s.read = TN.settings.get('tgsearch_cover', true) !== false;
@@ -1118,7 +1216,10 @@
   const coverTell = (s, rows) => { if (cover === s && s.onLate) try { s.onLate(rows, coverage()); } catch (e) { /* drawing */ } if (cover === s && TN.emit) try { TN.emit('tgcover', {status: coverage(), target: s.target, rows}); } catch (e) { /* drawing */ } };
   const coverRows = (s) => s.base.concat(s.found).map((cd) => Object.assign({}, cd, {also: cd.also && cd.also.slice(), mirrors: cd.mirrors && cd.mirrors.slice()}));
   const coverFits = (s, cd) => { try { return isVideoCand(cd) && s.fits(cd); } catch (e) { return false; } };
+  // V10 FORMS: the halves of a film are one row (tgforms.js mergeParts); half a film alone does not fit its length
+  const halves = (t, cands) => (formsOn() && self.TNForms && t ? self.TNForms.mergeParts(cands, t.runtime, t.kind === 'movie') : cands);
   async function coverAdd(s, cands) {
+    cands = halves(s.target, cands);
     const known = new Set(s.base.concat(s.found).map(rowKey));
     const fresh = cands.filter((cd) => !known.has(rowKey(cd)) && coverFits(s, cd));
     if (!fresh.length || s.stop === 'cleared') return 0;
@@ -1135,6 +1236,7 @@
       s.at = old.at;
       for (const x of old.asked) s.askedIds.add(x);
       for (const x of old.written) s.written.add(x);
+      if (old.need) { s.lead = new Set(old.lead); s.need = old.need; }
       for (const x of old.skip) if (x[1] === 'no_access') s.skip.set(x[0], x[1]);
     }
     const {c} = await client();
@@ -1172,7 +1274,9 @@
       s.rescan = false; s.dropped.clear();
       try { await load(); } catch (e) { s.stop = 'list_failed'; return; }
       s.readDone = !s.read;
+      await formsRun(s, Date.now() + LEADS.first).catch(() => {});
       await Promise.all([s.read ? coverRead(s, c, list).finally(() => { s.readDone = true; }) : null, coverBots(s, todo, count)]);
+      if (!s.stop && !s.rescan) await formsRun(s).catch(() => {});
       count();
     } while (s.rescan && !s.stop);
     poolSave();
@@ -1240,8 +1344,12 @@
           // a chat with more hits than one page holds: once more with the exact wording
           if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
           s.askedIds.add(id); bad = 0;
+          const seen1 = ms.map((m) => toCand(m, ent, true));
+          if (formsOn()) ms.forEach((m, i) => leadNote(m, seen1[i]));
           // only files that fit are kept in the playback memory (500 messages)
-          const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
+          const fit = ms.filter((m, i) => seen1[i] && coverFits(s, seen1[i])).map((m) => toCand(m, ent));
+          if (formsOn()) fit.push(...halves(s.target, seen1.filter((cd) => cd && isVideoCand(cd))).filter((cd) => cd.sequence && coverFits(s, cd)));
+          fit.push(...ms.map((m) => driveCands(m, ent).filter((cd) => coverFits(s, cd))).flat());
           rec(id, fit.length);
           if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
         } catch (e) {
@@ -1279,6 +1387,7 @@
     }
     return out;
   }
+  const fitted = (cd, target) => (cd.drive && self.TNDrives ? self.TNDrives.fit(withParsed(cd), target) : withParsed(cd));
   function withParsed(cd) { if (!cd.parsed) { cd.parsed = M.parse(cd.file, cd.caption, cd.chat_title); cd.ext = cd.parsed.ext; } return cd; }
   // target: {kind:'movie'|'episode', aliases[], year, season, episode, runtime, total_seasons}
   // 6.7.1: onPartial(rows) streams the ranked rows while the queries / bots still answer (at most every 400 ms); a
@@ -1286,9 +1395,10 @@
   // while the full search runs again
   async function find(target, {signal, refresh, strict = true, onProgress, onPartial, onLate} = {}) {
     await libs();
-    const key = 'f:' + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
+    if (formsOn()) await TN.provider('tgforms').catch(() => null);
+    const key = (formsOn() ? 'fp:' : 'f:') + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
     const queries = M.planQueries(target, S);
-    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(withParsed(cd), target, strict)[0] !== 'reject', refresh);
+    const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(fitted(cd, target), target, strict)[0] !== 'reject', refresh);
     cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
     if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
     else if (target.year) cov.full = (w) => w + ' ' + target.year;
@@ -1349,13 +1459,14 @@
   }
   function rank(cands, target, strict) {
     const seenRows = new Set(), rows = [];
+    if (formsOn()) cands = halves(target, [...new Map(cands.filter(Boolean).map((x) => [x.chat_id + ':' + x.msg_id + (x.sequence ? 's' : ''), x])).values()]);
     const pref = langPref();
     for (const cd of cands) {
       if (!cd || candOff(cd)) continue;
       const k = cd.chat_id + ':' + cd.msg_id;
       if (seenRows.has(k)) continue;
       seenRows.add(k);
-      withParsed(cd);
+      fitted(cd, target);
       const [verdict, score, reasons] = M.evaluate(cd, target, strict);
       if (verdict === 'reject') continue;
       cd.verdict = verdict; cd.reasons = reasons;
@@ -1366,11 +1477,12 @@
     const [deduped] = M.unionDedup(rows);
     return M.orderGroups(deduped, S.max_results, S.rd_max).map(slim);
   }
+  const isJoin = (cd) => String(cd.chat_id).startsWith('tgf:');      // a film read out of archive volumes / slices (tgforms.js)
   function slim(cd) {                          // what is kept / handed on: no Message objects
     const p = cd.parsed || {};
-    return {backend: cd.backend, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
+    return {backend: cd.backend, drive: cd.drive, from_msg: cd.from_msg, is_video_attr: cd.drive ? true : undefined, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
       file: cd.file, size: cd.size, mime: cd.mime, duration: cd.duration, caption: (cd.caption || '').slice(0, 400), date: cd.date,
-      doc_id: cd.doc_id, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
+      doc_id: cd.doc_id, sequence: cd.sequence, form: cd.form, peer: isJoin(cd) ? cd.peer : undefined, msg: isJoin(cd) ? cd.msg : undefined, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
       quality: p.quality || 0, langs: p.langs || [], source: p.source || '', season: p.season, episode: p.episode, year: p.year};
   }
   // free text (sources.py find_free): every video file the search gives; S/E in the text must match exactly.
@@ -1474,10 +1586,10 @@
   // ------------------------------------------------------------ playing, tracked
   function sizeText(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB'; }
   function rowSub(r) {
-    return [r.quality ? r.quality + 'p' : '', r.size ? sizeText(r.size) : '', r.duration ? Math.round(r.duration / 60) + '′' : '', r.chat_title,
+    return [r.drive && self.TNDrives ? self.TNDrives.NAMES[r.drive.drive] : '', r.quality ? r.quality + 'p' : '', r.size ? sizeText(r.size) : '', r.duration ? Math.round(r.duration / 60) + '′' : '', r.chat_title,
       r.via_bot ? '🤖 ' + r.via_bot : '', (r.also || []).length ? '+' + r.also.length : ''].filter(Boolean).join(' · ');
   }
-  const histKey = (r) => 'tg:' + r.chat_id + ':' + r.msg_id;
+  const histKey = (r) => r.drive ? 'drv:' + r.msg_id : 'tg:' + r.chat_id + ':' + r.msg_id;
   // what is needed to open a file again after the page was reloaded (this browser; no file id, no access hash)
   const RECENT = 'tg_recent';
   function noteRecent(r) {
@@ -1489,7 +1601,7 @@
   }
   // the build's own address of the same file (plugin.video.telescope playtg): the history row also plays on a Kodi device
   function kodiPlay(r) {
-    if (!/^-?\d+$/.test(String(r.chat_id)) || !r.msg_id) return '';
+    if (r.drive || !/^-?\d+$/.test(String(r.chat_id)) || !r.msg_id) return '';
     return 'plugin://plugin.video.telescope/?' + new URLSearchParams({mode: 'playtg', chat: String(r.chat_id), msg: String(r.msg_id), name: String(r.file || '')});
   }
   const tgLink = (r) => (r.chat_username ? 'https://t.me/' + encodeURIComponent(r.chat_username) + '/' + r.msg_id
@@ -1528,13 +1640,14 @@
   }
   // 6.7.5: everything plays inside the app - a file that cannot start says so; no link to another app or site
   function noPlayer(r, text) {
-    TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><p class="msg" role="status">${TN.esc(text || TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p></div></div>`);
+    TN.modal(`<div class="detail one"><div><p class="msg" role="status">${TN.esc(text || TN.t('tgs_noplayer'))}</p><p dir="auto">${TN.esc(r.file || '')}</p></div></div>`);
   }
   // 6.7.5: a file type no engine of a browser plays (Windows Media, RealMedia), by its name: '' or the extension.
   // Such a row is marked in the list and a click on it says why (never a player that opens and fails)
   const noEngine = (r) => { const m = /\.(wmv|asf|rm|rmvb)$/i.exec(String((r && r.file) || '').trim()); return m ? m[1].toLowerCase() : ''; };
   // ctx: {req: a sources request of a TMDb title (the play is then booked under the title's own key by sources.play),
   //       rows: the list on the screen ("another link" = the row after this one), back: () => reopen that list}
+  const driveRow = (r) => ({drive: r.drive, key: histKey(r), status: 'direct', from: [self.TNDrives && self.TNDrives.NAMES[r.drive.drive], r.chat_title].filter(Boolean).join(' · '), open: () => play(r)});
   async function play(r, title, ctx) {
     ctx = ctx || {};
     { const ne = noEngine(r); if (ne) return noPlayer(r, TN.t('tgs_noformat', ne.toUpperCase())); }
@@ -1542,10 +1655,11 @@
     if (ctx.req && ctx.req.id) {                           // opened from a title: the sources service books it
       const src = await TN.provider('sources').catch(() => null);
       if (src && typeof src.play === 'function') {
-        const rows = (ctx.rows || [r]).map((x) => ({label: x.file, quality: x.quality, size: x.size, tg: x, status: 'tg'}));
+        const rows = (ctx.rows || [r]).map((x) => Object.assign({label: x.file, quality: x.quality, size: x.size}, x.drive ? driveRow(x) : {tg: x, status: 'tg'}));
         return src.play(rows[(ctx.rows || [r]).indexOf(r)] || rows[0], ctx.req, {rows});
       }
     }
+    if (r.drive) { const D = await TN.provider('drives').catch(() => null); return D ? D.play(r.drive, {name: r.file, back: ctx.back}) : noPlayer(r); }
     const pl = await TN.provider('player').catch(() => null);
     if (!pl || !pl.open) return noPlayer(r);
     const key = (ctx.req && ctx.req.resumeKey) || histKey(r);
@@ -1556,7 +1670,7 @@
     noteRecent(r);
     const ep = d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
     return pl.open({
-      tg: Object.assign({}, r, {peer: r.chat_username || r.chat_id, msg: r.msg_id}),
+      tg: Object.assign({}, r, {peer: isJoin(r) ? r.chat_id : r.chat_username || r.chat_id, msg: r.msg_id}),
       title: label, mime: r.mime || '', size: r.size || 0, resumeKey: key,
       sub: [d.episode !== null ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
       meta: Object.assign({type: d.episode !== null ? 'tv' : 'movie', title: d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
@@ -1575,19 +1689,20 @@
   }
   // a history row 'tg:<chat>:<msg>' (this browser's, or the same file noted by another browser of the account)
   async function openHistory(entry) {
-    const m = /^tg:(-?\d+|@?[A-Za-z][\w]{3,31}):(\d+)$/.exec(String((entry && entry.key) || ''));
+    const m = /^tg:(-?\d+|@?[A-Za-z][\w]{3,31}|tgf:join):(\d+)$/.exec(String((entry && entry.key) || ''));
     if (!m) return false;
     const info = (TN.get(RECENT, {}) || {})[entry.key] || {};
     const r = {backend: 'tg', chat_id: m[1], msg_id: parseInt(m[2], 10), file: info.f || entry.label || '', chat_title: info.c || '', chat_username: info.u || null,
       size: info.s || 0, duration: info.d || 0};
     try {
       await libs();
+      if (isJoin(r)) { await play(r, entry.label || r.file); return true; }
       const ent = await resolve(r.chat_id, r.chat_username);
       r.chat_username = ent.username || r.chat_username;
       r.chat_title = r.chat_title || ent.title || '';
     } catch (e) {
       const code = errCode(e);
-      TN.modal(`<div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${TN.esc(r.file)}</h3><p class="msg">${TN.esc(/TG_NO_LOGIN/.test(code) ? TN.t('tgs_login') : TN.t('tgs_gone'))}</p>` +
+      TN.modal(`<div class="detail one"><div><h3 dir="auto">${TN.esc(r.file)}</h3><p class="msg">${TN.esc(/TG_NO_LOGIN/.test(code) ? TN.t('tgs_login') : TN.t('tgs_gone'))}</p>` +
         `<div class="actions">${/TG_NO_LOGIN/.test(code) ? `<a class="btn" href="#/tglogin">${TN.esc(TN.t('tgs_label'))}</a>` : ''}` +
         '</div></div></div>');
       return true;
@@ -1630,17 +1745,17 @@
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {
       if (!(await loggedIn())) return [];
-      const toRows = (rows) => rows.map((r) => ({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size, tg: r,
-        open: () => play(r, req.title, {req, rows})}));
+      const toRows = (rows) => rows.map((r) => Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
+        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(await targetFor(req), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
+      const rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
         onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
       return toRows(rows);
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
+    botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });

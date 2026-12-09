@@ -28,11 +28,6 @@ except ImportError:                     # t_mysources.py loads this file alone
     import srcscan
     import srcstat
 
-try:
-    from . import m3ulib                # the playlist / guide reader shared with iptv.py
-except ImportError:                     # t_mysources.py loads this file alone
-    import m3ulib
-
 TYPES = ('stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
          'list', 'jellyfin', 'emby', 'plex', 'drive')
 KINDS = ('movie', 'series', 'live', 'radio', 'other')

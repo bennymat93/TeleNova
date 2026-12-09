@@ -55,7 +55,7 @@ const client = {
 };
 const provs = {}, store = {}, cfg = {}, events = [];
 const TN = {
-  i18n: {add(d) { for (const l of ['he', 'en', 'ru']) for (const k of ['tgs_cov', 'tgs_cov_run', 'tgs_cov_wait', 'tgs_cov_skip', 'tgs_cov_no_access', 'tgs_cov_error', 'tgs_cov_bots']) ok(d[l][k], 'text ' + l + ' ' + k); }},
+  i18n: {add(d) { if (d.he.drv_title) return; for (const l of ['he', 'en', 'ru']) for (const k of ['tgs_cov', 'tgs_cov_run', 'tgs_cov_wait', 'tgs_cov_skip', 'tgs_cov_no_access', 'tgs_cov_error', 'tgs_cov_bots']) ok(d[l][k], 'text ' + l + ' ' + k); }},
   t: (k, ...a) => k + (a.length ? ':' + a.join('/') : ''), lang: () => 'he', esc: String, registerPage() {}, registerProvider: (k, v) => { provs[k] = v; }, on() {}, emit: (k, v) => events.push([k, v]),
   load: async (name) => { vm.runInContext(fs.readFileSync(path.join(WEB, name + '.js'), 'utf8'), ctx); },
   provider: async (k) => provs[k] || null, tg: async () => ({client: async () => client, connected: () => true, hasSession: () => true}),

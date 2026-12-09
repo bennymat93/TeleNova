@@ -8,7 +8,9 @@
 //   home(a, c, K) Home: resume deck, "how much time do you have?" chips, the rows of 9.4.9 with a peek line, no hero
 //   more(K)       the More page
 //   boot(K)       once, after app.js started: Live <-> Radio tabs
-// Plain logic (owner, backHash, deckSplit, timePick, peekText, reach) has no DOM: src/qa/web/t_v10.js runs it in node.
+//   ladderRow / ladder / stage   U3: the link list as a ladder, its filter chips, the press feedback (asked by sources.js)
+// Plain logic (owner, backHash, deckSplit, timePick, peekText, reach, ladderFacts, ladderCount, ladderRow) has no DOM:
+// src/qa/web/t_v10.js runs it in node.
 // Syntax: ES2017 at most (old TV browsers), like app.js.
 (function (root) {
   // ---------------------------------------------------------------- tables
@@ -16,7 +18,7 @@
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['srcedit', 'library']],
+    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library']],
     system: [['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
@@ -25,27 +27,27 @@
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
   const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
-  const VIA = {srccheck: 'mysources', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', mysources: 'settings', gdrive: 'backup', aio: 'services',
+  const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
                tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   const T = {
     he: {live_short: 'חי', favs: 'הרשימה שלי', favs_s: 'המועדפים שלך', browse: 'קטלוג פתוח', browse_s: 'כל הכותרים, גם בלי מפתח', devcheck: 'בדיקת מכשיר',
          devcheck_s: 'בדיקה עצמית מהירה', faults: 'יומן תקלות', faults_s: 'נשמר רק במכשיר הזה', stats: 'נתוני מערכת', stats_s: 'מספרים וקרדיטים',
-         searchhist_s: 'מה שחיפשתם', deck: 'ממשיכים מאיפה שעצרת', more_cont: 'עוד בהמשך צפייה', tab_live: 'ערוצים', tab_radio: 'רדיו', tabs: 'שידור חי',
+         users: 'משתמשים', mysources: 'מקורות שלי', mysources_s: 'המקורות שהוספתם', searchhist_s: 'מה שחיפשתם', deck: 'ממשיכים מאיפה שעצרת', more_cont: 'עוד בהמשך צפייה', tab_live: 'ערוצים', tab_radio: 'רדיו', tabs: 'שידור חי',
          time: 'כמה זמן יש לך?', t30: 'עד חצי שעה', t90: 'שעה וחצי', teve: 'ערב שלם', tkids: 'עם הילדים', tsup: 'הפתע אותי',
          s_t30: 'עד חצי שעה: מה שנשאר לסיים, או פרק מסדרה', s_t90: 'שעה וחצי: סרט אחד', s_teve: 'ערב שלם: המדורגים ביותר', s_tkids: 'עם הילדים', s_tsup: 'הפתעה',
          time_none: 'אין כרגע מה להציע כאן. אחרי שתצפו במשהו או תחברו מפתח TMDb יופיעו כאן הצעות.', zoom_reset: 'איפוס',
          set_ui: 'הממשק החדש (V10, בבדיקה)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
     en: {live_short: 'Live', favs: 'My list', favs_s: 'Your favourites', browse: 'Open catalogue', browse_s: 'Every title, even without a key', devcheck: 'Device check',
          devcheck_s: 'A quick self-test', faults: 'Fault log', faults_s: 'Kept on this device only', stats: 'System stats', stats_s: 'Numbers and credits',
-         searchhist_s: 'What you searched', deck: 'Pick up where you stopped', more_cont: 'More to continue', tab_live: 'Channels', tab_radio: 'Radio', tabs: 'Live',
+         users: 'Users', mysources: 'My sources', mysources_s: 'The sources you added', searchhist_s: 'What you searched', deck: 'Pick up where you stopped', more_cont: 'More to continue', tab_live: 'Channels', tab_radio: 'Radio', tabs: 'Live',
          time: 'How much time do you have?', t30: 'Under half an hour', t90: 'An hour and a half', teve: 'The whole evening', tkids: 'With the kids', tsup: 'Surprise me',
          s_t30: 'Under half an hour: what is left to finish, or one episode', s_t90: 'An hour and a half: one film', s_teve: 'The whole evening: the best rated', s_tkids: 'With the kids', s_tsup: 'A surprise',
          time_none: 'Nothing to suggest here yet. Watch something or add a TMDb key and suggestions appear here.', zoom_reset: 'Reset',
          set_ui: 'The new interface (V10, in testing)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
     ru: {live_short: 'Эфир', favs: 'Мой список', favs_s: 'Ваше избранное', browse: 'Открытый каталог', browse_s: 'Все названия, даже без ключа', devcheck: 'Проверка устройства',
          devcheck_s: 'Быстрая самопроверка', faults: 'Журнал сбоев', faults_s: 'Хранится только на этом устройстве', stats: 'Статистика системы', stats_s: 'Цифры и авторы',
-         searchhist_s: 'Что вы искали', deck: 'Продолжить с того же места', more_cont: 'Ещё к продолжению', tab_live: 'Каналы', tab_radio: 'Радио', tabs: 'Эфир',
+         users: 'Профили', mysources: 'Мои источники', mysources_s: 'Добавленные вами', searchhist_s: 'Что вы искали', deck: 'Продолжить с того же места', more_cont: 'Ещё к продолжению', tab_live: 'Каналы', tab_radio: 'Радио', tabs: 'Эфир',
          time: 'Сколько у вас времени?', t30: 'До получаса', t90: 'Полтора часа', teve: 'Весь вечер', tkids: 'С детьми', tsup: 'Удивите меня',
          s_t30: 'До получаса: досмотреть начатое или одна серия', s_t90: 'Полтора часа: один фильм', s_teve: 'Весь вечер: с лучшим рейтингом', s_tkids: 'С детьми', s_tsup: 'Сюрприз',
          time_none: 'Пока нечего предложить. Посмотрите что-нибудь или добавьте ключ TMDb - и здесь появятся подсказки.', zoom_reset: 'Сброс',
@@ -169,6 +171,7 @@
     { const sm = K.sleepBadge(K.sleepMarks(), f.h.key); if (sm) h1.prepend(sm); }
     const sub = el('span', 'vsub');
     sub.innerHTML = K.bdis([f.se, f.left]);
+    sub.append(keyMark(f.h.key));
     const acts = el('div', 'vrow');
     const play = K.labelButton('btn vpri', 'play', K.N('home_resume'), () => K.openHistory(f.h, f.tg));
     play.setAttribute('data-autofocus', '');
@@ -190,6 +193,7 @@
         { const sm = K.sleepBadge(K.sleepMarks(), x.h.key); if (sm) t.prepend(sm); }
         const s = el('span', 'vsub');
         s.innerHTML = K.bdis([x.se, x.left]);
+        s.append(keyMark(x.h.key));
         b.append(t, s, kav(c.frac || 0.02));
         b.title = x.title;
         b.addEventListener('click', () => K.openHistory(x.h, x.tg));
@@ -203,6 +207,7 @@
       d.rest.forEach((c) => {
         const card = K.continueCard(c), raw = String(c.entry.label || ''), x = contFacts(c, K);
         if (raw && x.title !== raw) for (const n of Array.from(card.querySelectorAll('*'))) if (!n.children.length && n.textContent === raw) n.textContent = x.title;
+        { const s = card.querySelector('.s'); if (s) s.append(keyMark(c.entry.key)); }
         sc.append(card);
       });
     }
@@ -247,12 +252,20 @@
   // one text line under the rail of the focused card (a hero costs a picture and long tasks; a line costs nothing).
   // It is placed over room every rail reserves (v10.css .v10home .row margin), so nothing moves when it appears.
   function peek(root, K) {
-    const line = el('div', 'vpeek');
-    line.setAttribute('aria-hidden', 'true');
-    line.hidden = true;
-    root.append(line);
-    // the same card again (mouseover fires on every child) costs nothing; nothing is measured: the line is moved to
-    // just after the rail and drawn there by CSS (v10.css .vpeek), so a focus move never forces a layout (gate G-d)
+    // V10 U5: every rail has its own line from the start. One line that moved from rail to rail made the browser work out
+    // the style of everything below it again (about 600 elements, 150-300 ms a step on a slow television)
+    const lines = new WeakMap(), lineOf = (sc) => {
+      let x = lines.get(sc);
+      if (!x) { x = el('div', 'vpeek'); x.setAttribute('aria-hidden', 'true'); x.hidden = true; lines.set(sc, x); }
+      if (x.previousSibling !== sc) sc.parentNode.insertBefore(x, sc.nextSibling);
+      return x;
+    };
+    Array.from(root.querySelectorAll('.row')).forEach(lineOf);
+    let line = el('div');
+    // the star of the line comes from another font: the browser looks for it once, at a quiet moment
+    (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(() => { try { const g = document.createElement('canvas').getContext('2d'); g.font = '500 20px ' + getComputedStyle(root).fontFamily; g.measureText('★'); } catch (e) { /* the first line looks for it */ } });
+    // the same card again (mouseover fires on every child) costs nothing; nothing is measured: the line is drawn just
+    // after the rail by CSS (v10.css .vpeek), so a focus move never forces a layout (gate G-d)
     let last = null, raf = 0;
     const place = () => {
       raf = 0;
@@ -261,8 +274,9 @@
       const t = c.querySelector('.t'), s = c.querySelector('.s');
       const parts = peekParts(c._hero, t ? t.textContent : c.title, s ? s.textContent : '');
       if (!parts.length) { line.hidden = true; return; }
+      const own = lineOf(sc);
+      if (own !== line) { line.hidden = true; line = own; }
       line.innerHTML = K.bdis(parts);
-      if (line.previousSibling !== sc) sc.parentNode.insertBefore(line, sc.nextSibling);
       line.hidden = false;
     };
     const show = (e) => {
@@ -314,6 +328,7 @@
     for (const g of GROUPS) {
       const h = el('h2', 'menuh', K.N('grp_' + g)), box = el('div', 'menu vmore');
       MORE[g].forEach((m) => box.append(tile(m[0], m[1], K)));
+      if (g === GROUPS[0]) box.firstChild.setAttribute('data-autofocus', '');      // not the zoom buttons above: a second OK would shrink the interface
       K.view.append(h, box);
       if (g === 'system') {
         // "update everything" was the last tile of Home's menu in 9.4.9; Sleep watch + Transfer keep their own row
@@ -353,9 +368,234 @@
       if ('MutationObserver' in root) { mo = new MutationObserver(() => put(key)); mo.observe(K.view, {childList: true}); }
     });
   }
-  function boot(K) { try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } }
+  // ICONS BEGIN - generated by src/tools/assets_export.py, do not edit
+  const ICONS = {
+    home: '<path d="M3 11 L12 3.5 L21 11"/><path d="M5.5 9.5 V20 H18.5 V9.5"/><path d="M10 20 V14 H14 V20"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"/>',
+    movies: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7.5" y1="4" x2="7.5" y2="20"/><line x1="16.5" y1="4" x2="16.5" y2="20"/><line x1="3" y1="12" x2="7.5" y2="12"/><line x1="16.5" y1="12" x2="21" y2="12"/>',
+    tv: '<rect x="3" y="8" width="18" height="12" rx="2"/><line x1="6" y1="4.5" x2="18" y2="4.5"/>',
+    live: '<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.5 8.5 A5 5 0 0 0 8.5 15.5"/><path d="M15.5 8.5 A5 5 0 0 1 15.5 15.5"/><path d="M5.5 5.5 A9.2 9.2 0 0 0 5.5 18.5"/><path d="M18.5 5.5 A9.2 9.2 0 0 1 18.5 18.5"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20.5 A8 8 0 0 1 20 20.5"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.6 A2.7 2.7 0 1 1 13.2 12 L12 13 V14.2"/><circle cx="12" cy="17.2" r="1.3" fill="currentColor" stroke="none"/>',
+    settings: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.5" fill="currentColor"/><circle cx="15" cy="17" r="2.5" fill="currentColor"/>',
+    download: '<line x1="12" y1="3.5" x2="12" y2="15"/><polyline points="7,10 12,15 17,10"/><line x1="4.5" y1="20" x2="19.5" y2="20"/>',
+    info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor" stroke="none"/>',
+    play: '<polygon points="7,4.5 19,12 7,19.5" fill="currentColor"/>',
+    pause: '<rect x="6" y="4.5" width="3.5" height="15" rx="1" fill="currentColor"/><rect x="14.5" y="4.5" width="3.5" height="15" rx="1" fill="currentColor"/>',
+    close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
+    check: '<polyline points="4,12.5 9.5,18 20,6"/>',
+    warn: '<polygon points="12,3.5 21.5,20 2.5,20"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="17" r="1.3" fill="currentColor" stroke="none"/>',
+    trash: '<line x1="4" y1="7" x2="20" y2="7"/><path d="M6.5 7 L7.5 20 H16.5 L17.5 7"/><path d="M9.5 7 V4 H14.5 V7"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    refresh: '<path d="M20 12 A8 8 0 1 1 17.66 6.34"/><polyline points="18,2.5 18,6.5 14,6.5"/>',
+    sparkles: '<polygon points="12,3 14.2,9.8 21,12 14.2,14.2 12,21 9.8,14.2 3,12 9.8,9.8"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3 A13.5 13.5 0 0 1 12 21"/><path d="M12 3 A13.5 13.5 0 0 0 12 21"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11 V8 A4 4 0 0 1 16 8 V11"/>',
+    device: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+  };
+  // ICONS END
+  // U5: one icon set for the web and Kodi: the new shapes go into the page's own symbols, so every icon(...) shows them
+  function icons() { for (const k of Object.keys(ICONS)) { const s = document.getElementById('i-' + k); if (s) s.innerHTML = ICONS[k]; } }
+  function boot(K) { KIT = K; try { icons(); } catch (e) { /* the old shapes stay */ } try { liveTabs(K); } catch (e) { /* the pages work without the tabs */ } K.on('ready', onReady); }
 
-  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot};
+  // ---------------------------------------------------------------- U4: readiness marks (shape + word) and the source strip
+  // The only source is sources.js ready / readyTitle (PROGRESS "READINESS CONTRACT"): state '' = no mark. A verdict with
+  // an end time (until) takes its mark off the page at that time. Home and the title page show only "ready" / "cached"
+  // and never load or ask anything for it: no 'ready' event in this session = nothing is known = no mark.
+  const U4T = {
+    he: {rd_ready: 'מוכן לניגון', rd_cached: 'ב-Real-Debrid', rd_preparing: 'בבדיקה…', rd_dead: 'לא זמין', sp_title: 'החלפת מקור', sp_now: 'מתנגן עכשיו', sp_all: 'כל הקישורים', sp_go: 'עוברים למקור שבחרת…'},
+    en: {rd_ready: 'Ready to play', rd_cached: 'In Real-Debrid', rd_preparing: 'Checking…', rd_dead: 'Not available', sp_title: 'Switch source', sp_now: 'Playing now', sp_all: 'All links', sp_go: 'Switching to your source…'},
+    ru: {rd_ready: 'Готово к запуску', rd_cached: 'В Real-Debrid', rd_preparing: 'Проверяем…', rd_dead: 'Недоступно', sp_title: 'Сменить источник', sp_now: 'Сейчас играет', sp_all: 'Все ссылки', sp_go: 'Переходим к выбранному источнику…'},
+  };
+  Object.keys(U4T).forEach((l) => Object.assign(T[l], U4T[l]));
+  const MARKS = ['ready', 'cached', 'preparing', 'dead'];
+  let expT = 0, expAt = 0;
+  function expire() {
+    expAt = 0;
+    const now = Date.now();
+    let next = 0;
+    document.querySelectorAll('.vmark[data-until]').forEach((m) => { const u = Number(m.getAttribute('data-until')); if (u <= now) m.remove(); else if (!next || u < next) next = u; });
+    if (next) expireAt(next);
+  }
+  function expireAt(u) {
+    if (typeof document === 'undefined' || (expAt && expAt <= u)) return;
+    clearTimeout(expT); expAt = u;
+    expT = setTimeout(expire, Math.max(50, Math.min(u - Date.now() + 20, 2e9)));
+  }
+  // quiet = the shape alone (the word is already beside it), named for a screen reader
+  function markHtml(v, lg, quiet) {
+    const st = v && v.state;
+    if (MARKS.indexOf(st) < 0 || (v.until && v.until <= Date.now())) return '';
+    if (v.until) expireAt(v.until);
+    const w = v.why === 'tb_ok' ? 'TorBox' : text(lg, 'rd_' + st);
+    return '<span class="vmark" data-s="' + st + '"' + (v.until ? ' data-until="' + Number(v.until) + '"' : '') + (quiet ? ' role="img" aria-label="' + w + '"' : '') + '><i></i>' + (quiet ? '' : w) + '</span>';
+  }
+  let SRC = null;                                  // the sources module, once it said something about a title
+  function titleReady(key) {
+    if (!SRC || !key) return '';
+    const v = SRC.readyTitle(key);
+    return v && (v.state === 'ready' || v.state === 'cached') ? markHtml(v, lang()) : '';
+  }
+  function keyMark(key) { const s = el('span', 'vrdy'); s.setAttribute('data-vr', String(key || '')); s.innerHTML = titleReady(key); return s; }
+  function onReady() {
+    const draw = () => document.querySelectorAll('[data-vr]').forEach((s) => { const h = titleReady(s.getAttribute('data-vr')); if (s.innerHTML !== h) s.innerHTML = h; });
+    if (SRC) { draw(); return; }
+    Promise.resolve(root.TN && root.TN.provider ? root.TN.provider('sources') : null).then((S) => { if (S && S.readyTitle) { SRC = S; draw(); } }).catch(() => null);
+  }
+  function source(S) { SRC = SRC || S; }           // (the link list hands over the verdict functions when it opens)
+  function titleMark(acts, first) { const k = first.getAttribute('data-rk'); if (k) acts.parentNode.insertBefore(keyMark(k), acts); }
+  // the strip: what plays now + up to n others; known to start first, then being checked, then unknown (list order kept)
+  function stripPick(list, n) {
+    list = Array.isArray(list) ? list : [];
+    const rank = (x) => { const i = ['ready', 'cached', 'preparing', ''].indexOf((x.ready && x.ready.state) || ''); return i < 0 ? 9 : i; };
+    const rest = list.map((x, i) => ({x, i})).filter((y) => !y.x.now && rank(y.x) < 9).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).slice(0, n || 3).map((y) => y.x);
+    return list.filter((x) => x.now).slice(0, 1).concat(rest);
+  }
+  // x.q / size / lang / from: the badges of the link list, already escaped by sources.js
+  function stripRow(x, v, lg) {
+    const nm = String(x.name || '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    return '<span class="vs-a">' + (x.now ? '<span class="vs-now">' + text(lg, 'sp_now') + '</span>' : markHtml(v, lg)) + J([x.q, x.size, x.lang, x.from]) + '</span><span class="vs-n" dir="auto">' + nm + '</span>';
+  }
+
+  // ---------------------------------------------------------------- U3: the ladder (the link list of sources.js)
+  // sources.js asks for three things when the flag is on: ladderRow(parts, row) - the same parts as the 9.4.9 row, put
+  // into fixed columns (state, source, quality, size, audio / subtitles; the file name and every other mark on the
+  // caption line below); ladder(box) - the filter chips with counts over the list; stage(row, kind) - the press
+  // feedback rule (21 section 9 I7): a press that waits for the network turns the pressed control into a stage label
+  // at once ("finding the link" -> "starting playback" when the player opens), so no press looks dead.
+  let KIT = null;
+  const lang = () => (KIT && KIT.cfg && KIT.cfg.lang) || (document.documentElement.getAttribute('lang') || 'he').slice(0, 2);
+  const U3T = {
+    he: {lf: 'סינון קישורים', lf_all: 'הכול', lf_ready: 'נבדק ועובד', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'עברית', lf_subs: 'עם כתוביות',
+         st_resolve: 'מאתר את הקישור…', st_buffer: 'מתחיל ניגון…', lf_none: 'אין קישורים בסינון הזה. "הכול" מציג את כולם.'},
+    en: {lf: 'Filter links', lf_all: 'All', lf_ready: 'Tested, works', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'Hebrew', lf_subs: 'With subtitles',
+         st_resolve: 'Finding the link…', st_buffer: 'Starting playback…', lf_none: 'No link in this filter. "All" shows every link.'},
+    ru: {lf: 'Фильтр ссылок', lf_all: 'Все', lf_ready: 'Проверено, работает', lf_q4: '4K', lf_q3: '1080p', lf_heb: 'Иврит', lf_subs: 'С субтитрами',
+         st_resolve: 'Ищем ссылку…', st_buffer: 'Запускаем…', lf_none: 'В этом фильтре ссылок нет. «Все» показывает все ссылки.'},
+  };
+  Object.keys(U3T).forEach((l) => Object.assign(T[l], U3T[l]));
+  const LAD_F = ['all', 'ready', 'q4', 'q3', 'heb', 'subs'];
+  // the facts a chip filters on - only what the row already carries (no request, no guess): "ready" = positive
+  // evidence of sources.js tierOf (the test answered, a kept good start, a Real-Debrid ok verdict)
+  // rd = the readiness verdict of the row (sources.js), when the caller has it
+  function ladderFacts(r, rd) {
+    r = r && typeof r === 'object' ? r : {};
+    const p = r.probe || null, sn = p && p.sniff, q = Number(r.quality) || 0;
+    const langs = String(r.lang || '').toLowerCase().split(',').map((s) => s.trim());
+    const dead = !!(r.dead || (p && p.ok === false));
+    return {all: true, dead, ready: !dead && !!((p && p.ok === true) || r.verified || (rd && (rd.state === 'ready' || rd.state === 'cached'))),
+            q4: q >= 2160, q3: q >= 1080 && q < 2160, heb: langs.indexOf('he') >= 0 || !!(r.alang && r.alang.codes && r.alang.codes.indexOf('he') >= 0),
+            subs: langs.some((l) => /_sub$/.test(l)) || !!((Array.isArray(r.subs) && r.subs.length) || (sn && sn.subs))};
+  }
+  const rowFacts = (r) => ladderFacts(r, SRC && SRC.ready && r ? SRC.ready(r, r.rq || {}) : null);
+  function ladderCount(rows) {
+    const n = {};
+    LAD_F.forEach((f) => { n[f] = 0; });
+    (Array.isArray(rows) ? rows : []).forEach((r) => { const x = rowFacts(r); LAD_F.forEach((f) => { if (x[f]) n[f]++; }); });
+    return n;
+  }
+  const J = (a) => a.filter(Boolean).join('');
+  // U4: v = the row's readiness verdict. Its mark leads the state column; the shape alone where the list's own words
+  // (test answered / verified / dead) already say it
+  function ladderRow(P, r, v) {
+    P = P || {};
+    return '<span class="vl-st">' + J([v && v.state ? markHtml(v, lang(), !!(P.probe || P.tier)) : '', P.probe, P.tier, P.testing, P.p2pok, P.p2ppend]) + '</span>' +
+      '<span class="vl-src">' + J([P.st, P.from]) + '</span>' +
+      '<span class="vl-q">' + J([P.q, P.codec, P.hdr, P.src]) + '</span>' +
+      '<span class="vl-sz">' + J([P.size, P.dur]) + '</span>' +
+      '<span class="vl-a">' + J([P.audio, P.lang, P.hesub]) + '</span>' +
+      '<span class="vl-f">' + J([P.name, P.rec, P.seeds, P.dup, P.smooth, P.slow, P.engine, P.app, P.why]) + '</span>';
+  }
+  // o = {rows() -> every row of the list, also the ones behind "show more", redraw() -> the list is drawn again}. Returns
+  // {on() -> a filter is chosen, name(), keep(row)}: sources.js draws only the rows of the filter, before it cuts the groups
+  function ladder(box, o) {
+    const list = box && box.querySelector('#src_list');
+    if (!list || box.querySelector('.vlchips')) return;
+    const L = (k) => text(lang(), k);
+    const bar = el('div', 'chips vlchips'), none = el('p', 'hint vlnone', L('lf_none'));
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', L('lf'));
+    bar.hidden = true; none.hidden = true;
+    let cur = 'all', raf = 0, mo = null;
+    const keep = (r) => cur === 'all' || !!rowFacts(r)[cur];
+    const chips = {};
+    const apply = () => {
+      raf = 0;
+      if (!bar.isConnected) { if (mo) mo.disconnect(); return; }
+      const rows = Array.prototype.slice.call(list.querySelectorAll('.src_row'));
+      const n = ladderCount(o && o.rows ? o.rows() : rows.map((x) => x._r));
+      const a = document.activeElement;
+      let lost = false;
+      rows.forEach((x) => {
+        const k = keep(x._r);
+        if (x.hidden !== !k) { x.hidden = !k; if (!k && x === a) lost = true; }
+      });
+      LAD_F.forEach((f) => {
+        const b = chips[f], s = L('lf_' + f) + ' ' + n[f];
+        if (b._s !== s) { b._s = s; b.innerHTML = KIT ? KIT.esc(L('lf_' + f)) + '&nbsp;<bdi>' + n[f] + '</bdi>' : s; }      // (nbsp: a chip is a flex box, a plain space would collapse)
+        const on = f === cur;
+        if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+      });
+      bar.hidden = n.all < 2;
+      none.hidden = !(n.all && cur !== 'all' && !n[cur]);
+      if (lost) { try { chips[cur].focus({preventScroll: true}); } catch (e) { chips[cur].focus(); } }
+    };
+    const later = () => { if (!raf) raf = (window.requestAnimationFrame || setTimeout)(apply); };
+    LAD_F.forEach((f) => {
+      const b = el('button', 'chip');
+      b.type = 'button';
+      b.setAttribute('data-k', 'vf:' + f);
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => { cur = cur === f ? 'all' : f; if (o && o.redraw) o.redraw(); apply(); };
+      chips[f] = b;
+      bar.append(b);
+    });
+    list.parentNode.insertBefore(bar, list);
+    list.parentNode.insertBefore(none, list);
+    if ('MutationObserver' in window) { mo = new MutationObserver(later); mo.observe(list, {childList: true, subtree: true}); }
+    apply();
+    return {on: () => cur !== 'all', name: () => cur, keep};
+  }
+  // resolves after the next frame was painted (at most 80 ms later: a hidden tab has no frames) - a press that is about
+  // to wait for the network lets its stage label appear first
+  const painted = () => new Promise((res) => {
+    let done = false;
+    const f = () => { if (!done) { done = true; res(); } };
+    if (window.requestAnimationFrame) window.requestAnimationFrame(() => setTimeout(f, 0));
+    setTimeout(f, 80);
+  });
+  let staged = [], stageT = 0, stageMo = null, stageOf = null;
+  function stageClear() {
+    staged.forEach((x) => x.removeAttribute('data-vstage'));
+    staged = []; stageOf = null;
+    clearTimeout(stageT);
+    if (stageMo) { stageMo.disconnect(); stageMo = null; }
+  }
+  // the press of `owner` (the row object) ended: without a player on the screen nothing runs, so nothing says it does
+  function stageEnd(owner) { if (stageOf && stageOf === owner && !document.querySelector('.pl-root')) stageClear(); }
+  function stage(row, kind, owner) {
+    stageClear();
+    stageOf = owner || null;
+    const L = (k) => text(lang(), k), a = document.activeElement;
+    staged = [row];
+    // the pressed control is the row itself, or a button of the sheet that started it ("play the best one")
+    if (a && a !== row && a.tagName === 'BUTTON' && a.closest && a.closest('.src_top')) staged.push(a);
+    staged = staged.filter((x) => x && x.setAttribute);
+    const put = (k) => staged.forEach((x) => x.setAttribute('data-vstage', L(k)));
+    put(kind === 'buffer' ? 'st_buffer' : 'st_resolve');
+    // the player opening = the link answered: "starting playback"; the player closing ends the label (so does 60 s)
+    let opened = !!document.querySelector('.pl-root');
+    const look = () => {
+      const pl = document.querySelector('.pl-root');
+      if (pl && !opened) { opened = true; put('st_buffer'); } else if (!pl && opened) stageClear();
+    };
+    if ('MutationObserver' in window) { stageMo = new MutationObserver(look); stageMo.observe(document.body, {childList: true}); }
+    stageT = setTimeout(stageClear, 60000);
+  }
+
+  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
+               LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, stageEnd, painted,
+               MARKS, markHtml, stripPick, stripRow, titleMark, source};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TNV10 = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

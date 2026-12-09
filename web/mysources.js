@@ -16,7 +16,8 @@
 
   // ------------------------------------------------------------------ constants
   const TYPES = ['stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
-    'list', 'jellyfin', 'emby', 'plex'];
+    'list', 'jellyfin', 'emby', 'plex', 'drive'];
+  const Dr = () => root.TNDrives || (typeof require === 'function' ? require('./drives.js') : null);      // V10 DRIVES
   const KINDS = ['movie', 'series', 'live', 'radio', 'other'];
   const CONTENTS = ['movie', 'series', 'live', 'radio', 'mixed'];
   // facade types write to an existing store (so the existing search + Kodi keep working); the rest live in mysrc only
@@ -81,6 +82,9 @@
       const id = m[1].replace(/^s\//, '');
       return {type: 'tg', url: 'https://t.me/' + id, name: /^\+|^joinchat/.test(id) ? '' : id, invite: /^\+|^joinchat/i.test(id), why: 'tg_link'};
     }
+    const dl = Dr() && Dr().parse(/^https?:\/\//i.test(s) ? s : 'https://' + s);
+    if (dl && dl.drive !== 'rdhost' && !Dr().FEED.test(dl.name || '') && /^https?:\/\/[^/]+\/(uc|download)\?/i.test(s)) return {type: 'drive', url: s, name: Dr().NAMES[dl.drive], why: 'drive', hint: true};      // a download address: it may be a channel list, the content decides
+    if (dl && dl.drive !== 'rdhost' && !Dr().FEED.test(dl.name || '')) return {type: 'drive', url: dl.url, name: dl.name || Dr().NAMES[dl.drive], why: 'drive'};
     if (/^stremio:\/\//i.test(s) || /\/manifest\.json(\?.*)?$/i.test(s)) {
       const base = addonBase(s);
       if (base) return {type: 'stremio', url: base, why: 'manifest'};
@@ -329,6 +333,10 @@
     const t = src.type, base = fullUrl(src, ctx.token);
     if (t === 'tg') return ctx.tgCount ? ctx.tgCount(src, ctx) : {items: [], total: 0, unsupported: 'tg_line'};
     if (t === 'radio' || t === 'direct') return {items: [{name: src.name || base, url: base, kind: t === 'radio' ? 'radio' : kindOfName(src.name, base), group: ''}], total: 1};
+    if (t === 'drive') {                          // V10 DRIVES: the folder and its sub-folders, in episode order
+      const rows = (await ctx.driveList(base, ctx.signal)).filter((x) => !x.folder);
+      return {items: rows.map((x) => ({name: [x.dir.replace(/\//g, ' '), x.name].filter(Boolean).join(' '), url: x.link.url, kind: kindOfName(x.name, ''), group: x.dir})), total: rows.length, more: rows.length >= 1000};
+    }
     if (t === 'xmltv') {
       const x = parseXmltv(await ctx.fetchText(base, ctx));
       return {items: [], total: x.channels.length, xmltv: x, kindsExact: {other: x.channels.length}};
@@ -826,7 +834,9 @@
     await ready();
     const Sp = await TN.provider('sources').catch(() => null);
     const matcher = await TN.provider('matcher').catch(() => null);
-    const probe = makeProbe(root.fetch ? root.fetch.bind(root) : null, {placeholderWhy: Sp && Sp.placeholderWhy});
+    const drives = src.type === 'drive' ? await TN.provider('drives') : null;
+    // (a drive itself just listed its files: no file is touched for a check)
+    const probe = drives ? async () => ({status: 206}) : makeProbe(root.fetch ? root.fetch.bind(root) : null, {placeholderWhy: Sp && Sp.placeholderWhy});
     const tok = getTokens()[src.id] || src._token || null;
     // debrid rows through the existing RD verifier (noAdd: never starts a download) when the owner has RD
     const rdVerify = root.TNRdv ? async (rows, sig) => {
@@ -835,7 +845,7 @@
       const m = new Map(); rr.forEach((x) => m.set(x.url, root.TNRdv.state(x))); return m;
     } : null;
     const cl = document.documentElement && document.documentElement.classList;
-    return {fetchText, probe, signal, onStep, token: tok, matcher, rdVerify, bg, playing, weak: !!(cl && cl.contains('lite')), gapMs: bg ? 600 : 120, perHost: bg ? 1 : 3, conc: bg ? 2 : 6, keysOf: await keysFor(src.id)};
+    return {driveList: drives ? (u, sig) => drives.list(u, true, sig) : null, fetchText, probe, signal, onStep, token: tok, matcher, rdVerify, bg, playing, weak: !!(cl && cl.contains('lite')), gapMs: bg ? 600 : 120, perHost: bg ? 1 : 3, conc: bg ? 2 : 6, keysOf: await keysFor(src.id)};
   }
   const runCheck = async (src, signal, onStep, prio) => {
     const ctx = await makeCtx(src, signal, onStep, prio === 'bg');
@@ -1328,6 +1338,7 @@
   const idleTick = () => (root.requestIdleCallback ? root.requestIdleCallback(bgTick) : bgTick());
   if (TN && typeof TN.every === 'function') { try { TN.every(idleTick, 60000, {bg: true}); } catch (e) { /* no clock */ } } else if (root.requestIdleCallback) setInterval(idleTick, 60000);
 
+  if (TN && TN.load) Promise.resolve().then(() => TN.load('drives')).catch(() => null);      // V10 DRIVES: what a pasted address is
   // ---- the search provider: enabled 'self' sources by content (+ Stremio catalogs that declare search)
   const CACHE = new Map();
   async function search(q, o) {
@@ -1394,6 +1405,7 @@
   async function openRow(x) {
     if (PAGE_RX.test(str(x.url))) { const V = await TN.provider('services'); return V && V.openPasted(x.url, (m) => TN.toast && TN.toast(m)); }
     if (x.msrc) x = Object.assign({}, x, {url: playUrl(x)});   // 9.4.8: the key joins the link only now, never stored
+    { const dl = x.kind !== 'radio' && x.kind !== 'live' && Dr() && Dr().parse(x.url), D = dl && !Dr().FEED.test(dl.name || '') ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null; if (D) { const l = D.parse(x.url); return D.play(l.drive === 'yandex' ? Object.assign(l, {kind: 'file'}) : l, {name: x.title}); } }      // V10 DRIVES
     if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});
     if (x.kind !== 'live') {
       const S = await Promise.resolve(TN.provider ? TN.provider('sources') : null).catch(() => null);

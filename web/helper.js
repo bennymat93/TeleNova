@@ -15,7 +15,7 @@
 // Tokens go only in headers; the target URL travels in the X-TN-Target header, never in a query. Nothing is logged.
 (function (G) {
   // hosts known to have no browser CORS: go straight through the helper (or fail fast with needs_helper)
-  const NO_CORS = ['api.real-debrid.com', 'stremthru.13377001.xyz', 'stremthru.elfhosted.com', 'www.ktuvit.me',
+  const NO_CORS = ['api.real-debrid.com', 'api.torbox.app', 'stremthru.13377001.xyz', 'stremthru.elfhosted.com', 'www.ktuvit.me',
     'epgshare01.online', 'www.youtube.com', 'youtubei.googleapis.com'];
   const directFailed = new Set();   // hosts whose direct fetch failed in this session
   const directOk = new Set();       // hosts that answered a direct fetch in this session
