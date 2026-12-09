@@ -500,6 +500,15 @@ class TG(object):
             'doc_id': getattr(doc, 'id', None), 'is_video_attr': msg.video is not None,
         }
 
+    def _drv(self, msg):
+        """V10 DRIVES: the links to cloud drives a message holds, as rows (drivenet.py); never raises"""
+        d = getattr(self, 'drives', None)
+        try:
+            return d.of_message(msg) if d is not None else []
+        except Exception as exc:
+            self.log('drive links: %s' % type(exc).__name__)
+            return []
+
     # ------------------------------------------------------------------ search / browse
     async def search(self, query, limit=100, chats=None, kinds=None):
         """One unfiltered request per query (the way Telemedia searches): Telegram answers faster and is far
@@ -513,6 +522,7 @@ class TG(object):
                         # 4.3: the first page of the search over all chats is asked for by hand, so that the
                         # place it stopped at is known and search_more() can go on from there
                         for msg in await self._global_first(query, lim):
+                            out.extend(self._drv(msg))
                             if msg.file is None:
                                 continue
                             c = self._to_cand(msg)
@@ -520,6 +530,7 @@ class TG(object):
                                 out.append(c)
                         return
                     async for msg in self.client.iter_messages(entity, search=query, limit=lim):
+                        out.extend(self._drv(msg))
                         if msg.file is None:
                             continue
                         c = self._to_cand(msg)
@@ -681,6 +692,7 @@ class TG(object):
             res['pages'] += 1
             res['messages'] += len(new)
             for msg in new:
+                res['items'].extend(self._drv(msg))
                 if msg.file is None:
                     continue
                 c = self._to_cand(msg)
@@ -705,12 +717,14 @@ class TG(object):
             n = 0
             async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
                 n += 1
+                out.extend(self._drv(msg))
                 c = self._to_cand(msg, keep=False) if msg.file is not None else None
                 if c:
                     out.append(c)
             return out, n
         async with self._search_sem:
             async for msg in self.client.iter_messages(self.ref(chat), search=query, limit=limit):
+                out.extend(self._drv(msg))
                 if msg.file is None:
                     continue
                 c = self._to_cand(msg)
@@ -805,8 +819,25 @@ class TG(object):
                     if not any(x['msg_id'] == c['msg_id'] for x in out):
                         out.append(c)
                 last = min(last or msg.id, msg.id)
-        out.sort(key=lambda c: c['msg_id'], reverse=True)
-        return {'items': out, 'next': last if len(out) >= limit // 2 else 0}
+        nxt = last if len(out) >= limit // 2 else 0
+        if getattr(self, 'drives', None) is not None:
+            # V10 DRIVES: messages that hold drive links instead of files, for the stretch this page covers. The
+            # address filter finds written and hidden links; links in buttons come from the newest plain messages
+            links, seen = [], set()
+            for flt, most in ((types.InputMessagesFilterUrl(), limit * 4 if nxt else limit), (None, 100)):
+                n = low = 0
+                async for msg in self.client.iter_messages(chat_id, limit=most, offset_id=offset_id, search=query or None,
+                                                           min_id=max(0, nxt - 1), filter=flt):
+                    n, low = n + 1, msg.id
+                    for c in self._drv(msg):
+                        if c['doc_id'] not in seen:
+                            seen.add(c['doc_id'])
+                            links.append(c)
+                if flt is not None and n >= most:          # more links than fit: the page ends where they end
+                    out, nxt = [c for c in out if c['msg_id'] >= low], low
+            out += [c for c in links if (c.get('from_msg') or 0) >= nxt]
+        out.sort(key=lambda c: c.get('from_msg') or c['msg_id'], reverse=True)
+        return {'items': out, 'next': nxt}
 
     async def join(self, link, quiet=None):
         """quiet: mute the joined chat and put it into the archive (default: the engine's quiet mode)"""

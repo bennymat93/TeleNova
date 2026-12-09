@@ -17,9 +17,13 @@ try:                                    # py3 only add-on; the urllib import is 
     from urllib.parse import unquote, urljoin, urlparse
 except ImportError:                     # pragma: no cover
     unquote = urljoin = urlparse = None
+try:
+    from . import drives
+except ImportError:                     # the unit tests load this file alone
+    import drives
 
 TYPES = ('stremio', 'm3u', 'xtream', 'xmltv', 'tg', 'radio', 'direct', 'dir', 'rss', 'json_catalog', 'json_list',
-         'list', 'jellyfin', 'emby', 'plex')
+         'list', 'jellyfin', 'emby', 'plex', 'drive')
 KINDS = ('movie', 'series', 'live', 'radio', 'other')
 CONTENTS = ('movie', 'series', 'live', 'radio', 'mixed')
 FACADE = {'stremio': 'stremio_servers', 'm3u': 'iptv.json', 'xtream': 'iptv.json', 'xmltv': 'epg', 'tg': 'pinned_chats',
@@ -108,6 +112,9 @@ def detect_input(raw):
         cid = re.sub(r'^s/', '', m.group(1))
         inv = bool(re.match(r'^\+|^joinchat', cid, re.I))
         return {'type': 'tg', 'url': 'https://t.me/' + cid, 'name': '' if inv else cid, 'invite': inv, 'why': 'tg_link'}
+    d = drives.parse(s if re.match(r'^https?://', s, re.I) else 'https://' + s)      # V10 DRIVES: a cloud drive link
+    if d and d['drive'] != 'rdhost':
+        return {'type': 'drive', 'url': d['url'], 'name': d.get('name') or drives.NAMES[d['drive']], 'why': 'drive'}
     if re.match(r'^stremio://', s, re.I) or re.search(r'/manifest\.json(\?.*)?$', s, re.I):
         base = addon_base(s)
         if base:
@@ -564,6 +571,11 @@ def gather(src, fetch_text, token=None):
         return {'items': [{'name': src.get('name') or base, 'url': base, 'kind': 'radio' if t == 'radio' else kind_of_name(src.get('name'), base), 'group': ''}], 'total': 1}
     if t == 'tg':
         return {'items': [], 'total': 0, 'unsupported': 'tg_line'}
+    if t == 'drive':                    # V10 DRIVES: the engine lists the folder (sub-folders too), in episode order
+        items = [{'name': ' '.join(x for x in ((r.get('dir') or '').replace('/', ' '), _s(r.get('name'))) if x), 'url': r['url'],
+                  'kind': kind_of_name(r.get('name'), ''), 'group': r.get('dir') or ''}
+                 for r in json.loads(fetch_text('drive:' + base)) if not r.get('folder')]
+        return {'items': items, 'total': len(items)}
     if t in ('jellyfin', 'emby', 'plex'):
         if not (token or {}).get('token'):
             return {'items': [], 'total': 0, 'unsupported': 'need_token'}
@@ -627,6 +639,9 @@ def deep_check(src, fetch_text, probe=None, token=None, existing=None, clock=Non
         check['valid'] = g['xmltv']
         check.update(dict((k, v) for k, v in score_of({'valid': 10 if g['xmltv'] else 0, 'broken': 0 if g['xmltv'] else 10, 'total_est': g['xmltv']}).items() if k in ('score', 'conf', 'why')))
         return check
+    if src.get('type') == 'drive':      # the drive itself just listed them; no file is touched for a check
+        def probe(_u):
+            return {'status': 206}
     r = check_items(items, probe or make_probe(), total=check['total_est'], clock=clock, stop=stop, on_step=on_step)
     for k in ('n', 'valid', 'broken', 'unknown', 'sampled', 'byKind', 'partial'):
         check[k] = r[k]
@@ -944,7 +959,7 @@ def search_rows(lst, q, indexes, content=''):
         hits = match_index(idx, q, want) if _s(q).strip() else list(idx or [])[:300]    # '' = browse the source
         for x in hits:
             u = _s(x.get('u'))
-            if x.get('b') or not re.match(r'(?i)^https?://', u):
+            if x.get('b') or not re.match(r'(?i)^https?://|plugin://plugin\.video\.telescope/\?mode=drive&id=[0-9a-f]{12}$', u):
                 continue
             out.append({'label': _s(x.get('n')) or u, 'file': u, 'filetype': 'file', 'plot': name, 'source': name,
                         'kind': x.get('k') or 'other', 'mysrc': src.get('id')})
@@ -1085,6 +1100,9 @@ def _existing_stores():
 
 
 def _fetch_text(url, headers=None):
+    if url.startswith('drive:'):        # V10 DRIVES
+        from resources.lib import cloudsync
+        return json.dumps(cloudsync.engine('drive_list', ref=url[6:], deep=True))
     import urllib.request
     h = {'User-Agent': 'Mozilla/5.0'}
     h.update(headers or {})

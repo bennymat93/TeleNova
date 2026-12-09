@@ -125,12 +125,30 @@ class TelemediaBridge(object):
                 cand = None
             if cand:
                 out.append(cand)
+            out.extend(self._drive_rows(m))
         return out
+
+    drives = None                # V10 DRIVES: drivenet.Drives, set by the service
+
+    def _drive_rows(self, m):
+        if self.drives is None:
+            return []
+        try:
+            c = m.get('content') or {}
+            ft = (c.get('text') if c.get('@type') == 'messageText' else c.get('caption')) or {}
+            ents = [{'offset': e.get('offset'), 'length': e.get('length'), 'url': (e.get('type') or {}).get('url')} for e in ft.get('entities') or []]
+            btns = [{'text': b.get('text'), 'url': b['type']['url']} for row in (m.get('reply_markup') or {}).get('rows') or [] for b in row
+                    if (b.get('type') or {}).get('@type') == 'inlineKeyboardButtonTypeUrl']
+            return self.drives.rows(ft.get('text') or '', ents, btns, {'chat_id': m.get('chat_id'), 'msg_id': m.get('id'), 'date': m.get('date') or 0,
+                                                                       'chat_title': self.chat_title(m.get('chat_id'))})
+        except Exception as exc:
+            self.log('telemedia drive links: %s' % type(exc).__name__)
+            return []
 
     # ------------------------------------------------------------------ search
     def search(self, query, limit=100, chats=None):
         out = []
-        for flt in ('searchMessagesFilterVideo', 'searchMessagesFilterDocument'):
+        for flt in ('searchMessagesFilterVideo', 'searchMessagesFilterDocument') + (('searchMessagesFilterUrl',) if self.drives else ()):
             req = {'@type': 'searchMessages', 'query': query, 'limit': min(100, limit), 'offset': '',
                    'offset_date': 0, 'offset_chat_id': 0, 'offset_message_id': 0,
                    'filter': {'@type': flt}, 'min_date': 0, 'max_date': 0}
@@ -144,7 +162,7 @@ class TelemediaBridge(object):
 
     def chat_messages(self, chat_id, query='', from_message_id=0, limit=50):
         out = []
-        for flt in ('searchMessagesFilterVideo', 'searchMessagesFilterDocument'):
+        for flt in ('searchMessagesFilterVideo', 'searchMessagesFilterDocument') + (('searchMessagesFilterUrl',) if self.drives else ()):
             req = {'@type': 'searchChatMessages', 'chat_id': int(chat_id), 'query': query or '',
                    'from_message_id': int(from_message_id or 0), 'offset': 0, 'limit': min(100, limit),
                    'filter': {'@type': flt}, 'message_thread_id': 0}

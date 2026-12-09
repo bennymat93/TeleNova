@@ -1191,3 +1191,31 @@ msgstr "מטמון טורנטים MB"
 msgctxt "#32138"
 msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
 msgstr "מקורות טלגרם שנשאלו: %d מתוך %d, דולגו %d (אין גישה %d, שגיאה %d)"
+
+msgctxt "#32140"
+msgid "Cloud drives"
+msgstr "כונני ענן"
+
+msgctxt "#32141"
+msgid "Your own Google API key (Drive API on)"
+msgstr "מפתח Google API משלכם (Drive API מופעל)"
+
+msgctxt "#32142"
+msgid "Pixeldrain API key"
+msgstr "מפתח Pixeldrain"
+
+msgctxt "#32143"
+msgid "Nextcloud / ownCloud servers you trust (names, comma)"
+msgstr "שרתי Nextcloud / ownCloud שאתם סומכים עליהם (שמות, פסיק)"
+
+msgctxt "#32144"
+msgid "WebDAV address (https://...)"
+msgstr "כתובת WebDAV (https://...)"
+
+msgctxt "#32145"
+msgid "WebDAV user name"
+msgstr "שם משתמש WebDAV"
+
+msgctxt "#32146"
+msgid "WebDAV password"
+msgstr "סיסמת WebDAV"

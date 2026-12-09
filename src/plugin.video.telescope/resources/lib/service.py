@@ -2,6 +2,7 @@
 """Background service: owns the Telegram session, the streaming proxy and the search jobs."""
 import contextlib
 import os
+import re
 import secrets
 import threading
 import time
@@ -127,6 +128,10 @@ def _load_settings():
         'torrserver_url': g('torrserver_url').strip(), 'torrent_vpn_required': gb('torrent_vpn_required', False),
         'torrent_up_kbps': gi('torrent_up_kbps', 150), 'torrent_keep': g('torrent_keep', 'delete').strip() or 'delete',
         'torrent_cache_mb': gi('torrent_cache_mb', 2048), 'torrent_notice_ok': g('torrent_notice_ok').strip(),
+        # V10 DRIVES: the viewer's own keys / servers (drivenet.py)
+        'gdrive_key': g('gdrive_key').strip(), 'pixeldrain_key': g('pixeldrain_key').strip(), 'ms_client': g('ms_client').strip(),
+        'drive_hosts': [x for x in g('drive_hosts').replace(',', ' ').lower().split() if x],
+        'dav_url': g('dav_url').strip(), 'dav_user': g('dav_user').strip(), 'dav_pass': g('dav_pass'),
     }
 
 
@@ -145,8 +150,41 @@ class Service(xbmc.Monitor):
         self.finder = None
         self.meta = None
         self.ai = None
+        self._drives_init()
         self._started = threading.Event()   # 3.3: set when start() finished (the HTTP server answers before that)
         self._init_tg_state()
+
+    def _drives_init(self):
+        from .drivenet import Drives, MsAuth
+        path = os.path.join(common.PROFILE, 'drive_ms.json')
+        self.ms = MsAuth(lambda: self.s.get('ms_client'), lambda: common.read_json(path, {}), lambda v: common.write_json(path, v))
+
+        def have():
+            rd = getattr(self, 'rd', None)
+            return {'gkey': self.s.get('gdrive_key'), 'pdkey': self.s.get('pixeldrain_key'), 'hosts': self.s.get('drive_hosts') or [],
+                    'dav_url': self.s.get('dav_url'), 'dav_user': self.s.get('dav_user'), 'dav_pass': self.s.get('dav_pass'),
+                    'rd': rd if rd and rd.enabled else None, 'ms': self.ms.ready()}
+        self.drives = Drives(have, self.cache, log=common.log)
+
+    def _drive_rpc(self, method, p):
+        """V10 DRIVES: works without a Telegram login"""
+        from . import drivenet
+        if method == 'drive_ms':
+            return self.ms.poll(p['code']) if p.get('code') else self.ms.start()
+        if method == 'drive_list':
+            link = self.drives.link(p.get('ref'))
+            if not link:
+                raise drivenet.DriveError('unknown')
+            return [{'name': x['name'], 'size': x['size'], 'folder': x['folder'], 'dir': x['dir'],
+                     'url': drivenet.address(self.drives.keep(x['link'], True), dict(x['link'], kind='folder' if x['folder'] else 'file'))}
+                    for x in self.drives.list(link, deep=bool(p.get('deep')))]
+        got = self.drives.open(p.get('ref'), p.get('want') or {})
+        if got.get('head'):
+            from urllib.parse import quote
+            got['url'] = 'http://127.0.0.1:%d/drive/%s/%s' % (self.app.server.server_address[1], self.drives.ticket(got),
+                                                              quote(re.sub(r'[\\/]', '_', got['name'] or 'video')[-100:]))
+        got.pop('head', None)
+        return got
 
     def _init_tg_state(self):
         """6.5.1: what makes connect / restart / status end in a definite state (also called by the unit tests)"""
@@ -248,6 +286,11 @@ class Service(xbmc.Monitor):
         self.finder = Finder(self.tg, meta, ai, self.app.store if self.app else None, self.cache, self.s,
                              common.log, bridge=self.bridge, servers=servers, rd=self.rd)
         self.finder.osub = self.osub
+        self.finder.drives = self.bridge.drives = self.drives
+        if self.tg:
+            self.tg.drives = self.drives
+        if self.app:
+            self.app.drives = self.drives
 
     def _rd_store(self, key, value):
         """Real-Debrid writes its login into the settings; that write must not restart Telegram or the finder."""
@@ -898,6 +941,8 @@ class Service(xbmc.Monitor):
                 raise RuntimeError('no AI key (Gemini or Claude)')
             return self.ai.smart_search(p['text'])
 
+        if method in ('drive_open', 'drive_list', 'drive_ms'):
+            return self._drive_rpc(method, p)
         if method in ('find_start', 'find_status', 'find_cancel', 'chiko_chats', 'chiko_browse',
                       'bot_list', 'bot_mark', 'bot_ask', 'similar', 'discover'):
             if not self.finder:

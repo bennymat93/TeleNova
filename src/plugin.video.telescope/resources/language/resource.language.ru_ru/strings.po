@@ -1191,3 +1191,31 @@ msgstr "Кэш торрентов МБ"
 msgctxt "#32138"
 msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
 msgstr "Опрошено источников Telegram: %d из %d, пропущено %d (нет доступа %d, ошибка %d)"
+
+msgctxt "#32140"
+msgid "Cloud drives"
+msgstr "Облачные диски"
+
+msgctxt "#32141"
+msgid "Your own Google API key (Drive API on)"
+msgstr "Свой ключ Google API (Drive API включён)"
+
+msgctxt "#32142"
+msgid "Pixeldrain API key"
+msgstr "Ключ Pixeldrain"
+
+msgctxt "#32143"
+msgid "Nextcloud / ownCloud servers you trust (names, comma)"
+msgstr "Серверы Nextcloud / ownCloud, которым вы доверяете (через запятую)"
+
+msgctxt "#32144"
+msgid "WebDAV address (https://...)"
+msgstr "Адрес WebDAV (https://...)"
+
+msgctxt "#32145"
+msgid "WebDAV user name"
+msgstr "Имя пользователя WebDAV"
+
+msgctxt "#32146"
+msgid "WebDAV password"
+msgstr "Пароль WebDAV"
