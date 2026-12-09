@@ -27,7 +27,7 @@ ADDON = os.path.normpath(os.path.join(HERE, '..', '..'))
 SKIN = os.path.join(ADDON, 'resources', 'skins', 'Default')
 TPL, OUT, MEDIA = os.path.join(SKIN, '_tpl'), os.path.join(SKIN, '1080i'), os.path.join(SKIN, 'media')
 DESIGN = os.path.normpath(os.path.join(ADDON, '..', 'design', 'out'))
-WINDOWS = ('bn_home', 'bn_title', 'bn_ladder')
+WINDOWS = ('bn_home', 'bn_title', 'bn_ladder', 'bn_search', 'bn_strip', 'bn_prompt')
 # step -> (BN font, the skin's own font for _sf files: names every Kodi skin of the Estuary family has)
 FONTS = {'label': ('bn_label', 'font12'), 'body': ('bn_body', 'font13'), 'title': ('bn_title', 'font14'),
          'headline': ('bn_headline', 'font45'), 'display': ('bn_display', 'font60')}

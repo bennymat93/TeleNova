@@ -213,4 +213,21 @@
 		<bn use="row_text" focused="{p:focused}" list="400" left="768" top="0" width="232" height="76" info="$INFO[ListItem.Property(source)]" font="label" color="text2"/>
 		<bn use="row_text" focused="{p:focused}" list="400" left="16" top="0" width="744" height="76" info="$INFO[ListItem.Label]"/>
 	</piece>
+	<!-- K2: a link of the player strip: quality + readiness, size / audio, source; kav = the one that plays -->
+	<piece name="strip_card" params="focused">
+		<control type="group">
+			<left>8</left><top>0</top><width>416</width><height>212</height>
+			<bn use="row_plate" focused="{p:focused}" list="400" width="416" height="212"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="80" top="8" width="316" height="52" info="$INFO[ListItem.Property(quality)]" font="title"/>
+			<bn use="ready_mark" left="20" top="18"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="60" width="376" height="44" info="$INFO[ListItem.Property(facts)]" font="label" color="text2"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="104" width="376" height="44" info="$INFO[ListItem.Property(source)]" font="label"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="20" top="148" width="376" height="44" info="$INFO[ListItem.Label]" font="label" color="text2"/>
+			<control type="image">
+				<left>20</left><top>202</top><width>376</width><height>{t:kav}</height>
+				<texture colordiffuse="{c:accent}">bn_white.png</texture>
+				<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+			</control>
+		</control>
+	</piece>
 </pieces>

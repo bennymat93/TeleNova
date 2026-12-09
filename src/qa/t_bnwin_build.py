@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """V10 K1: the generated BN window XML and the window modules.
-  * bnwin_build.py --check: the 12 files of 1080i/ equal a fresh build and keep the K0 rules (hex colours only, no
+  * bnwin_build.py --check: the 24 files of 1080i/ equal a fresh build and keep the K0 rules (hex colours only, no
     include / $VAR / constant of ours, fonts bn_* or the skin's, every texture in media/);
   * every XML well-formed; every control id the Python modules name exists in all four variants of its window;
   * the _ltr variant is the mirror (a control at left L, width W sits at 1920 - L - W);
@@ -31,7 +31,7 @@ def check(name, got, want):
 
 check('generator --check', bnwin_build.main(['--check']), 0)
 files = sorted(glob.glob(os.path.join(OUT, '*.xml')))
-check('12 window files', len(files), 12)
+check('24 window files', len(files), 24)
 trees = {}
 for f in files:
     try:
@@ -42,7 +42,9 @@ for f in files:
 # ids named by the modules exist in every variant
 MODS = {'bn_home': ('bnwin_home', ('MENU', 'DECK', 'ROWS', 'RAILS_GROUP', 'RAIL_IDS')),
         'bn_title': ('bnwin_title', ('PLAY', 'LINKS', 'FAV', 'SEASONS', 'EPISODES', 'MORE')),
-        'bn_ladder': ('bnwin_ladder', ('CHIPS', 'ROWS'))}
+        'bn_ladder': ('bnwin_ladder', ('CHIPS', 'ROWS')),
+        'bn_search': ('bnwin_search', ('TEXT', 'ALL', 'WAYS', 'RECENT', 'RAIL_IDS')),
+        'bn_strip': ('bnwin_strip', ('CARDS', 'LINKS')), 'bn_prompt': ('bnwin_prompt', ('BUTTONS',))}
 for base, (mod, names) in MODS.items():
     tree = ast.parse(open(os.path.join(LIB, mod + '.py'), encoding='utf-8').read())
     ids = set()

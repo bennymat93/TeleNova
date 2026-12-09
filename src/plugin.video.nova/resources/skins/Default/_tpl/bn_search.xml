@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K2 BN search (bnwin_search.py): the text, recent searches as chips, movies and series rails -->
+<window>
+	<defaultcontrol always="false">110</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_mid}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:s1}"/>
+		<bn use="back_button" left="96" top="40" onright="130" ondown="300"/>
+		<bn use="ring" left="88" top="32" width="196" height="80" visible="Control.HasFocus(900)"/>
+		<bn use="button" id="130" left="300" top="40" width="260" onleft="900" onright="120" onup="130" ondown="300"/>
+		<bn use="ring" left="292" top="32" width="276" height="80" visible="Control.HasFocus(130)"/>
+		<bn use="button" id="120" left="584" top="40" width="280" onleft="130" onright="110" onup="120" ondown="300"/>
+		<bn use="ring" left="576" top="32" width="296" height="80" visible="Control.HasFocus(120)"/>
+		<bn use="button" id="110" left="888" top="40" width="936" onleft="120" onright="110" onup="110" ondown="300"/>
+		<bn use="ring" left="880" top="32" width="952" height="80" visible="Control.HasFocus(110)"/>
+		<bn use="chips" id="300" left="96" top="124" width="1728" onup="110" ondown="610" item="288" plate="272" kav="232"/>
+		<control type="label">
+			<left>96</left><top>480</top><width>1728</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:text2}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(status)]</label>
+		</control>
+		<control type="label">
+			<left>1424</left><top>196</top><width>400</width><height>44</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(rail610)]</label>
+			<visible>!String.IsEmpty(Window.Property(hits)) + Integer.IsGreater(Container(610).NumItems,0)</visible>
+		</control>
+		<control type="label">
+			<left>96</left><top>196</top><width>1300</width><height>44</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Container(610).ListItem.Property(peek)]</label><visible>Control.HasFocus(610)</visible>
+		</control>
+		<control type="label">
+			<left>1424</left><top>630</top><width>400</width><height>44</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(rail620)]</label>
+			<visible>!String.IsEmpty(Window.Property(hits)) + Integer.IsGreater(Container(620).NumItems,0)</visible>
+		</control>
+		<control type="label">
+			<left>96</left><top>630</top><width>1300</width><height>44</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Container(620).ListItem.Property(peek)]</label><visible>Control.HasFocus(620)</visible>
+		</control>
+		<bn use="rail_poster" id="610" left="96" top="240" width="1728" onup="300" ondown="620"/>
+		<bn use="rail_poster" id="620" left="96" top="674" width="1728" onup="610" ondown="620"/>
+	</controls>
+</window>

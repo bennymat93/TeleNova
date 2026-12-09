@@ -6,7 +6,8 @@ with counts, the kav under the recommended row. The links come from the 9.4.9 en
 providers.telegram_sources (TeleScope, matched by TMDb id) and providers.run_search + exact for the other sources;
 a press plays the row the way providers._pick does (telegram_cancel, why / folder / play_item / PlayMedia).
 A row whose start stops before AV start stays in the list, marked failed with its reason (K0 G4). Starting the
-next row by itself, the probe-first rule and mid-film failover are K2 (they need the pipeline steps).
+next row by itself, the probe-first rule and mid-film failover are linkrun.py (K2, flags novatile / midfail; without
+them the window asks before it tries the next row).
 Controls (bn_ladder*.xml): 300 chips, 400 rows, labels by window property: head, sub, status."""
 import time
 
@@ -163,8 +164,11 @@ class Ladder(B.BNWindow):
         """the tail of providers._pick, unchanged in behaviour; then the window listens (K0 G)"""
         import xbmc
         from . import providers
+        from . import linkrun
         it = r['item']
-        providers.telegram_cancel()
+        auto = linkrun.on('novatile')
+        if not auto:
+            providers.telegram_cancel()
         if it.get('blocked'):
             providers.why(it['blocked'])
             return
@@ -175,13 +179,25 @@ class Ladder(B.BNWindow):
         meta = {'tmdb': a.get('id'), 'mediatype': self.m, 'title': a.get('q') or '', 'show': a.get('q') or '',
                 'season': self.s, 'episode': self.e}
         self.setProperty('status', B.s('starting'))
-        if not (r['src'] == 'telescope' and providers.play_item(it, meta)):
-            xbmc.executebuiltin('PlayMedia(%s)' % it['file'])
+        view = list(self.view)
+        rows = [dict(x['item'], src=x['src'], src_name=x['src_name']) for x in view]
+        at = next((i for i, x in enumerate(view) if x is r), 0)
 
         def failed(_what):
             core.mark_failed(self.rows, r['file'], B.s('no_start'))
+            nxt = next((x for x in view[at + 1:] if x['state'] != 'failed' and x['item'].get('filetype') != 'directory'), None)
             self.render()
-        B.run_bg(B.watch_start, r['file'], 90.0, failed, None)
+            if not auto and nxt and not self.closing:
+                from . import bnwin_prompt
+                if bnwin_prompt.ask(self.args.get('q') or '', B.s('failed_ask'), [B.s('try_next'), B.s('to_list')]) == 0:
+                    self.start(nxt)
+
+        def run():
+            # K2: a Real-Debrid address is resolved here (seconds), so never in the window's own thread
+            if not linkrun.press(rows, at, meta) and not (r['src'] == 'telescope' and providers.play_item(it, meta)):
+                xbmc.executebuiltin('PlayMedia(%s)' % it['file'])
+            B.watch_start(r['file'], 90.0, failed, None)
+        B.run_bg(run)
 
 
 def open_window(xml_base, route, args):
