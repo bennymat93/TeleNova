@@ -293,3 +293,14 @@ html[data-ui="v10"]:not([data-shell="phone"]) .sug{max-height:calc(70vh / var(--
 html[data-ui="v10"]:not([data-shell="phone"]) .popmenu{max-height:calc(80vh / var(--uiz,1))}
 html[data-ui="v10"]:not([data-shell="phone"]) .osk_hist{max-height:calc(40vh / var(--uiz,1))}
 html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100vh / var(--uiz,1) - 15rem);min-height:calc(40vh / var(--uiz,1))}
+
+/* ---------------------------------------------------------------- U5: seen on the comparison pictures */
+html[data-ui="v10"][data-shell="tv"] .card:focus .img,html[data-ui="v10"][data-shell="tv"] .card:focus-visible .img{transform:none}
+html[data-ui="v10"][data-shell="phone"]:not([data-theme-pack]) .tabs{background:var(--s1)!important}
+html[data-ui="v10"][dir="rtl"] .vtxt h1,html[data-ui="v10"][dir="rtl"] .vmini b{text-align:right}
+html[data-ui="v10"][lang="ru"][data-shell="tv"] .vresume{grid-template-columns:minmax(0,.6fr) minmax(0,1.2fr)}
+html[data-ui="v10"] .src_row{outline-offset:-4px!important}
+html[data-ui="v10"] .themepick{padding:var(--sp-4)}
+html[data-ui="v10"] .src_rec{color:var(--text);border-color:var(--line)}
+html[data-ui="v10"] .src_rec.best{border-color:currentColor}
+@media (min-width:1000px){html[data-ui="v10"][data-shell="tv"] .src_row{grid-template-columns:11em minmax(0,9em) 8em 5em minmax(0,1fr)}}
