@@ -1191,3 +1191,15 @@ msgstr "Кэш торрентов МБ"
 msgctxt "#32138"
 msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
 msgstr "Опрошено источников Telegram: %d из %d, пропущено %d (нет доступа %d, ошибка %d)"
+
+msgctxt "#32190"
+msgid "Use TorBox"
+msgstr "Использовать TorBox"
+
+msgctxt "#32191"
+msgid "TorBox API key"
+msgstr "API-ключ TorBox"
+
+msgctxt "#32192"
+msgid "Faster torrent start (adds public trackers)"
+msgstr "Быстрый старт торрента (добавляет публичные трекеры)"

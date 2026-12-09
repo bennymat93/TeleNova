@@ -180,6 +180,9 @@ def main():
         # V10 P3: the Real-Debrid state machine behind the flag rdcore (rd.js, rdv.js, realdebrid.py), budget, 429 pause
         run('t_rdcore.js (Node)', [node, os.path.join(HERE, 't_rdcore.js')], quiet=True)
         run('RD state machine wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rdcore.py')], quiet=True)
+        # V10 TORBOX: TorBox, the choice between two accounts, the faster torrent engines
+        run('t_torbox.js (Node)', [node, os.path.join(HERE, 't_torbox.js')], quiet=True)
+        run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()
     finally:

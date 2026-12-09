@@ -1191,3 +1191,15 @@ msgstr ""
 msgctxt "#32138"
 msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
 msgstr ""
+
+msgctxt "#32190"
+msgid "Use TorBox"
+msgstr ""
+
+msgctxt "#32191"
+msgid "TorBox API key"
+msgstr ""
+
+msgctxt "#32192"
+msgid "Faster torrent start (adds public trackers)"
+msgstr ""

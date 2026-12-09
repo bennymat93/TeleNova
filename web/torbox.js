@@ -1,0 +1,480 @@
+'use strict';
+// web/torbox.js - TorBox as a second debrid account, and the choice between it and Real-Debrid (V10 TORBOX).
+// Official API: https://api.torbox.app/openapi.json (read 2026-12-08). What this module keeps to:
+//  - the viewer types his own API key (password field). It is kept, synced and masked as the Real-Debrid token is
+//  - the API answers no browser origin (its CORS check says "Disallowed CORS origin"), so every request goes through the
+//    viewer's OWN helper Worker, never anywhere else and never as a browser address: requestdl takes the key as a
+//    parameter (that is TorBox's API), and here that address travels only in the X-TN-Target header
+//  - a torrent is added with add_only_if_cached: nothing here ever starts a download at TorBox
+//  - only torrents this device added (tb_journal) are deleted. Before an add the account's list is read (at most
+//    listMs old): a torrent that was already there is used and left alone
+// Switch: tb_enabled (off until the viewer saves a key or turns it on). Off = no request, nothing else changes.
+// The state machine (tbStart / tbStep / tbRun / tbDrive) and the journal rules have a Python twin in
+// plugin.video.telescope/resources/lib/torbox.py; src/qa/v10/torbox/golden.json runs through both.
+(function (G) {
+  const CFG = {pollMs: [150, 250, 400, 700], pollSteadyMs: 1000, readyCutMs: 4000, perMin: 120, windowMs: 60000, prePct: 50, ratePauseMs: 30000,
+    addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, urlMin: 60, lookMin: 60, listMs: 60000, memH: 24, memCap: 300, filesCap: 200, headMs: 250, rdCapMs: 2500};
+  const MIN = 60000;
+  // TorBox's error words (and the HTTP status when there is none) -> one code
+  const ERR = {NO_AUTH: 'tb_auth', BAD_TOKEN: 'tb_auth', AUTH_ERROR: 'tb_auth', PLAN_RESTRICTED_FEATURE: 'tb_plan', UPGRADE_REQUIRED: 'tb_plan',
+    MONTHLY_LIMIT: 'tb_limit', COOLDOWN_LIMIT: 'tb_limit', ACTIVE_LIMIT: 'tb_limit', DAILY_BANDWIDTH_LIMIT_EXCEEDED: 'tb_limit', DOWNLOAD_LIMIT_REACHED: 'tb_limit',
+    RATE_LIMIT_EXCEEDED: 'tb_rate', DOWNLOAD_NOT_CACHED: 'tb_notcached', ITEM_NOT_FOUND: 'tb_gone', DUPLICATE_ITEM: 'tb_dup',
+    ITEM_NOT_ALLOWED: 'tb_removed', DOWNLOAD_TOO_LARGE: 'tb_removed', BOZO_TORRENT: 'tb_dead', INVALID_HASH: 'tb_dead'};
+  function tbError(word, status) {
+    const w = String(word || '').toUpperCase();
+    if (Object.prototype.hasOwnProperty.call(ERR, w)) return ERR[w];
+    return status === 401 ? 'tb_auth' : status === 429 ? 'tb_rate' : 'tb_error';
+  }
+  const slim = (files) => (Array.isArray(files) ? files : []).filter((f) => f && f.id != null)
+    .map((f) => ({id: Number(f.id), name: String(f.name || f.short_name || ''), size: Number(f.size) || 0}));
+  const base = (p) => String(p || '').replace(/\\/g, '/').split('/').pop();
+  const squash = (s) => String(s).toLowerCase().replace(/[^a-z0-9\u0080-￿]+/g, '');
+  // does the address TorBox handed out name that file (append_name=true)?
+  function names(url, name) {
+    const want = squash(base(name));
+    let u = String(url || '').split('#')[0];
+    try { u = decodeURIComponent(u.replace(/\+/g, ' ')); } catch (e) { /* as it is */ }
+    return want.length > 3 && squash(u).indexOf(want) >= 0;
+  }
+
+  // ---------------------------------------------------------------- the state machine (no I/O), the shape of linkcore rdStart / rdStep
+  //   inp    {look (what is known already, see below) | null, want, hint: {fileName, fileIdx}}
+  //   look   {cached: true | false, files: [{id, name, size}], have: an id of the account | '', ids: every id of the
+  //           account before the add, kept: from this device's journal (its file numbers are TorBox's own)}
+  //   action {do: 'look'} (is it cached + the account's list, side by side) | {do: 'add'} | {do: 'info', id} | {do: 'wait', ms} |
+  //          {do: 'link', id, file, name} | {do: 'done', id, url, name, size, file, mine, via} | {do: 'fail', error, why, id, del}
+  //   event  {ok: the answer, now} | {err: code, now} | {tick: 1, now} | {abort: 1, now}
+  // match(files, want, hint) is linkcore.matchFile, handed in so that this file needs no other at load time.
+  function tbFail(st, error, why) { st.ph = 'end'; return [st, {do: 'fail', error, why: why || '', id: st.id, del: st.mine}]; }
+  function tbPick(st, files, match) {
+    const H = {};
+    if (st.hint.fileName) H.fileName = base(st.hint.fileName);
+    let m = match(files, st.want, H);
+    // the torrent's own index counts only when no name is there: TorBox numbers its files by itself
+    if (!st.hint.fileName && st.hint.fileIdx != null && st.hint.fileIdx >= 0) { const k = match(files, st.want, {fileId: st.hint.fileIdx}); if (!k.error) m = k; }
+    return m;
+  }
+  function tbLink(st, files, guess, match) {
+    const m = tbPick(st, files, match);
+    if (m.error) return tbFail(st, m.error, m.why);
+    st.file = m.fileId; st.name = m.name; st.size = m.size; st.guess = guess;
+    if (!st.id) { st.ph = 'add'; return [st, {do: 'add'}]; }
+    st.ph = 'link';
+    return [st, {do: 'link', id: st.id, file: st.file, name: st.name}];
+  }
+  function tbGo(st, look, match) {
+    st.look = look || {};
+    const files = st.look.files || [];
+    st.id = String(st.look.have || ''); st.mine = false; st.via = st.id ? 'owned' : 'added'; st.file = null;
+    if (st.id) {                                                 // in the account: nothing is added
+      if (files.length) return tbLink(st, files, !st.look.kept, match);
+      st.ph = 'info';
+      return [st, {do: 'info', id: st.id}];
+    }
+    if (!st.look.cached) return tbFail(st, 'tb_notcached', '');
+    if (files.length) return tbLink(st, files, true, match);     // a pack without the wanted episode fails here: nothing was added
+    st.ph = 'add';
+    return [st, {do: 'add'}];
+  }
+  function tbStart(inp, now, match) {
+    inp = inp || {};
+    const st = {ph: 'look', id: '', mine: false, via: 'added', t0: now, n: 0, again: false, guess: false, file: null, name: '', size: 0, look: null, want: inp.want || {}, hint: inp.hint || {}};
+    return inp.look ? tbGo(st, inp.look, match) : [st, {do: 'look'}];
+  }
+  function tbStep(st, ev, match) {
+    ev = ev || {};
+    if (st.ph === 'end') return [st, {do: 'fail', error: 'tb_error', why: 'ended', id: st.id, del: false}];
+    if (ev.abort) return tbFail(st, 'aborted', '');
+    if (ev.err) {
+      // the file number of the cache list is not one of this torrent: its own list decides
+      if (st.ph === 'link' && st.guess && ev.err === 'tb_gone' && st.mine) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
+      // what was known is not true any more (deleted elsewhere, or added elsewhere a moment ago): looked up once more
+      if (!st.again && ((st.via === 'owned' && ev.err === 'tb_gone') || (st.ph === 'add' && ev.err === 'tb_dup'))) {
+        st.again = true; st.ph = 'look'; st.id = ''; st.mine = false;
+        return [st, {do: 'look'}];
+      }
+      return tbFail(st, ev.err, '');
+    }
+    const r = ev.ok || {};
+    if (st.ph === 'look') return tbGo(st, r, match);
+    if (st.ph === 'add') {
+      if (r.id == null || r.id === '') return tbFail(st, 'tb_notcached', 'add');
+      st.id = String(r.id); st.t0 = ev.now; st.n = 0;
+      st.mine = !(st.look.ids || []).some((x) => String(x) === st.id);
+      if (st.file != null) { st.ph = 'link'; return [st, {do: 'link', id: st.id, file: st.file, name: st.name}]; }
+      st.ph = 'info';
+      return [st, {do: 'info', id: st.id}];
+    }
+    if (st.ph === 'wait') { st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
+    if (st.ph === 'info') {
+      const files = slim(r.files);
+      if (r.ready && files.length) return tbLink(st, files, false, match);
+      const spent = ev.now - st.t0;
+      if (spent >= CFG.readyCutMs) return tbFail(st, 'tb_notcached', String(r.state || ''));
+      const ms = Math.min(st.n < CFG.pollMs.length ? CFG.pollMs[st.n] : CFG.pollSteadyMs, CFG.readyCutMs - spent);
+      st.n++; st.ph = 'wait';
+      return [st, {do: 'wait', ms}];
+    }
+    if (!/^https:\/\//i.test(r.url || '')) return tbFail(st, 'tb_dead', 'no_link');
+    // the file number came from the cache list: when the address does not name that file, the torrent's own list decides
+    if (st.guess && !names(r.url, st.name)) { st.guess = false; st.ph = 'info'; return [st, {do: 'info', id: st.id}]; }
+    st.ph = 'end';
+    return [st, {do: 'done', id: st.id, url: r.url, name: base(st.name), size: st.size, file: st.file, mine: st.mine, via: st.via}];
+  }
+  function tbRun(inp, t0, events, match) {
+    let r = tbStart(inp, t0, match);
+    const out = [r[1]];
+    (events || []).forEach((ev) => { r = tbStep(r[0], ev, match); out.push(r[1]); });
+    return out;
+  }
+  // io = {call(action) -> Promise<answer> (throws {code: tb_*}; anything else is thrown on), sleep, now, aborted()?,
+  // onAdd(id, mine)?, onFiles(files)?} -> the last action (done | fail)
+  async function tbDrive(io, inp, match) {
+    let r = tbStart(inp, io.now(), match);
+    for (;;) {
+      const st = r[0], act = r[1];
+      if (act.do === 'done' || act.do === 'fail') return act;
+      let ev;
+      if (io.aborted && io.aborted()) ev = {abort: 1};
+      else if (act.do === 'wait') { await io.sleep(act.ms); ev = {tick: 1}; }
+      else {
+        try {
+          const d = (await io.call(act)) || {};
+          // an add that was answered is written down before anything else
+          if (act.do === 'add' && d.id != null && d.id !== '' && io.onAdd) io.onAdd(String(d.id), !(st.look.ids || []).some((x) => String(x) === String(d.id)));
+          if (act.do === 'info' && d.ready && io.onFiles) io.onFiles(slim(d.files));
+          ev = {ok: d};
+        } catch (e) {
+          if (io.aborted && io.aborted()) ev = {abort: 1};
+          else if (!e || !/^tb_/.test(String(e.code))) throw e;
+          else ev = {err: e.code};
+        }
+      }
+      ev.now = io.now();
+      r = tbStep(st, ev, match);
+    }
+  }
+
+  // ---------------------------------------------------------------- the journal: the torrents THIS device added (pure, changes j)
+  // row {hash, st: added | in_use | ready, ts, until, files}
+  function jAdd(j, id, hash, now) { j[id] = {hash, st: 'added', ts: now, until: now + CFG.addedMin * MIN, files: []}; }
+  // the press got its address (in_use) / it was prepared ahead (ready) -> the ids that have to be deleted now
+  function jMark(j, id, st, now) {
+    if (st === 'in_use') Object.keys(j).forEach((k) => { if (k !== id && j[k].st === 'in_use') { j[k].st = 'ready'; j[k].until = Math.min(j[k].until, now + CFG.readyMin * MIN); } });
+    // a torrent that plays stays 'in use' when it is prepared once more (the next episode of the same pack)
+    if (j[id] && !(st === 'ready' && j[id].st === 'in_use')) { j[id].st = st; j[id].ts = now; j[id].until = now + (st === 'in_use' ? CFG.inUseMin : CFG.readyMin) * MIN; }
+    return Object.keys(j).filter((k) => j[k].st === 'ready').sort((a, b) => j[b].ts - j[a].ts || (a < b ? -1 : 1)).slice(CFG.readyCap);
+  }
+  const jDue = (j, now) => Object.keys(j).filter((k) => j[k].until <= now).sort();
+  function jFind(j, hash, now) {
+    return Object.keys(j).filter((k) => j[k].hash === hash && j[k].st !== 'added' && j[k].until > now).sort((a, b) => j[b].ts - j[a].ts)[0] || '';
+  }
+
+  // ---------------------------------------------------------------- both accounts
+  // The cached question goes to both side by side: TorBox has one that changes nothing (checkcached); Real-Debrid has
+  // none any more, so there it is what is known without an add (rdKnown: the add-on's [RD+] mark, a verdict, the
+  // account). The first account known to have the file is used, and only ONE of them is added to at a time.
+  //   io = {known: 'rd' | 'tb' | '' (which had this hash last), rdKnown: bool, look() -> Promise<look>, rd({cut, max}) ->
+  //         Promise, tb() -> Promise, sleep, aborted()?, won(name)}     -> the winner's answer + {by}
+  async function both(io) {
+    let look = null, p = null, err = null, cut = false;
+    const asked = () => p || (p = Promise.resolve().then(io.look).then((l) => (look = l || {}), () => (look = {})));
+    const has = () => !!(look && (look.cached || look.have));
+    let first = io.known || (io.rdKnown ? 'rd' : '');
+    if (!first) {
+      await Promise.race([asked(), io.sleep(CFG.headMs)]);       // no answer by then: Real-Debrid starts, TorBox is still asked
+      first = has() ? 'tb' : 'rd';
+    }
+    const stop = () => { if (io.aborted && io.aborted()) throw Object.assign(new Error('closed'), {code: 'closed'}); };
+    for (const who of first === 'tb' ? ['tb', 'rd'] : ['rd', 'tb']) {
+      stop();
+      if (err && who === 'tb') { await asked(); if (!has()) break; }
+      try {
+        // Real-Debrid waits for a whole download when it has nothing: not while TorBox may have the file
+        let r;
+        if (who === 'tb') r = await io.tb();
+        else { cut = !err && (!look || has()); r = await io.rd(cut ? {cut: true, max: CFG.rdCapMs} : {}); }
+        io.won(who);
+        return Object.assign({}, r, {by: who});
+      } catch (e) {
+        if (e && (e.code === 'closed' || e.code === 'aborted')) throw e;
+        err = err && who === 'tb' ? err : e;
+      }
+    }
+    // the cut was ours and TorBox could not help: Real-Debrid decides by its own rules, as without TorBox
+    if (cut && err && /notcached|timeout|not cached/i.test(String(err.code || err.message))) { stop(); return Object.assign({}, await io.rd({}), {by: 'rd'}); }
+    throw err;
+  }
+  function take(b, now, pre) {
+    if (!(now - b.at < CFG.windowMs)) { b.at = now; b.used = 0; }
+    if (b.used >= (pre ? CFG.perMin * CFG.prePct / 100 : CFG.perMin)) return false;
+    b.used++;
+    return true;
+  }
+  const pure = {CFG, tbError, slim, names, tbStart, tbStep, tbRun, tbDrive, jAdd, jMark, jDue, jFind, both, take};
+
+  // ---------------------------------------------------------------- one account. d = {http(method, path, {json, form}) ->
+  // Promise<{status, body}>, key(), load(k, default), save(k, v), now(), sleep(ms), match}
+  function create(d) {
+    const bucket = {at: 0, used: 0}, looks = new Map(), flying = new Map(), urls = new Map(), runs = new Map(), dropping = {};
+    let pause = 0, list = null, listP = null;
+    const fail = (code, why) => Object.assign(new Error(code), {code, why: why || ''});
+    async function api(method, path, o) {
+      o = o || {};
+      if (!d.key()) throw fail('tb_auth');
+      // a delete is counted and never refused
+      if (!o.del && d.now() < pause) throw fail('tb_rate');
+      if (!take(bucket, d.now(), o.pre) && !o.del) throw fail('tb_rate');
+      const r = await d.http(method, '/v1/api' + path, o), b = r.body || {};
+      if (r.status >= 200 && r.status < 300 && b.success === true) return b.data;
+      const code = tbError(b.error, r.status);
+      if (code === 'tb_rate') pause = d.now() + CFG.ratePauseMs;
+      throw fail(code, String(b.error || ''));
+    }
+    const J = () => { const j = d.load('tb_journal', {}); return j && typeof j === 'object' ? j : {}; };
+    const jw = (fn) => { const j = J(), out = fn(j); d.save('tb_journal', j); return out; };
+    function drop(id) {
+      id = String(id);
+      if (!J()[id]) return Promise.resolve(false);                 // only what this device added
+      if (!dropping[id]) {
+        list = null;
+        urls.forEach((u, k) => { if (u.f.handle.id === id) urls.delete(k); });
+        dropping[id] = api('POST', '/torrents/controltorrent', {json: {torrent_id: Number(id), operation: 'delete'}, del: true}).then(() => true, (e) => e.code === 'tb_gone')
+          .then((ok) => { list = null; jw((j) => { if (ok) delete j[id]; else if (j[id]) j[id].until = 0; }); delete dropping[id]; return ok; });
+      }
+      return dropping[id];
+    }
+    const drops = (ids) => Promise.all(ids.map(drop));
+    async function sweep(ahead) { let n = 0; for (const id of jDue(J(), d.now() + (ahead || 0))) if (await drop(id)) n++; return n; }
+    // the account's torrents (no files): at most listMs old
+    function account(o) {
+      if (list && d.now() - list.at < CFG.listMs) return Promise.resolve(list);
+      if (!listP) {
+        listP = api('GET', '/torrents/mylist?bypass_cache=true&files=false', {pre: !!(o && o.pre)}).catch((e) => { if (e.code === 'tb_gone') return []; throw e; }).then((a) => {
+          const by = {}, ids = [];
+          (Array.isArray(a) ? a : []).forEach((x) => {
+            if (!x || x.id == null) return;
+            ids.push(String(x.id));
+            if (x.download_present) [x.hash].concat(x.alternative_hashes || []).forEach((h) => { if (h) by[String(h).toLowerCase()] = String(x.id); });
+          });
+          return (list = {at: d.now(), by, ids});
+        }).finally(() => { listP = null; });
+      }
+      return listP;
+    }
+    // are these hashes cached? One request per 100, kept lookMin (TorBox keeps its answer an hour too)
+    async function check(hashes, o) {
+      const now = d.now(), all = Array.from(new Set((hashes || []).map((h) => String(h || '').toLowerCase()).filter((h) => /^[a-f0-9]{40}$/.test(h))));
+      const need = all.filter((h) => !flying.has(h) && !(looks.has(h) && now - looks.get(h).at < CFG.lookMin * MIN));
+      for (let i = 0; i < need.length; i += 100) {
+        const part = need.slice(i, i + 100);
+        const p = api('POST', '/torrents/checkcached?format=object&list_files=true', {json: {hashes: part}, pre: !!(o && o.pre)}).then((got) => {
+          const by = {};
+          Object.keys(got || {}).forEach((k) => { const v = got[k]; if (v) by[String(v.hash || k).toLowerCase()] = v; });
+          part.forEach((h) => looks.set(h, {at: d.now(), cached: !!by[h], files: by[h] ? slim(by[h].files) : []}));
+          while (looks.size > 2000) looks.delete(looks.keys().next().value);
+        }).finally(() => part.forEach((h) => flying.delete(h)));
+        part.forEach((h) => flying.set(h, p));
+      }
+      await Promise.all(Array.from(new Set(all.map((h) => flying.get(h)).filter(Boolean))));
+      const out = {};
+      all.forEach((h) => { if (looks.has(h)) out[h] = looks.get(h).cached; });
+      return out;
+    }
+    async function look(hash, o) {
+      const id = o && o.fresh ? '' : jFind(J(), hash, d.now());
+      if (id) return {cached: true, have: id, files: J()[id].files || [], ids: [], kept: true};
+      if (o && o.fresh) { looks.delete(hash); list = null; }
+      const [, acc] = await Promise.all([check([hash], o), account(o)]);
+      const l = looks.get(hash) || {};
+      return {cached: !!l.cached, files: l.files || [], have: acc.by[hash] || '', ids: acc.ids.slice()};
+    }
+    const keyOf = (row, want) => [String(row.hash || '').toLowerCase(), base(row.file), row.fileIdx >= 0 ? row.fileIdx : '', JSON.stringify(want || {})].join('|');
+    function ready(row, want) { const u = urls.get(keyOf(row, want)); return u && d.now() - u.at < CFG.urlMin * MIN ? u.f : null; }
+    // -> {url, name, size, handle: {kind: 'tb', id}}. o = {want, signal, pre: resolved ahead of a press}
+    function resolve(row, o) {
+      o = o || {};
+      const key = keyOf(row, o.want), hash = String(row.hash || '').toLowerCase();
+      if (!/^[a-f0-9]{40}$/.test(hash)) return Promise.reject(fail('tb_dead', 'hash'));
+      const used = (f) => {
+        if (o.signal && o.signal.aborted) throw fail('closed');
+        if (!o.pre && J()[f.handle.id]) drops(jw((j) => jMark(j, f.handle.id, 'in_use', d.now())));
+        return f;
+      };
+      const kept = ready(row, o.want);
+      if (kept) return Promise.resolve(kept).then(used);
+      // the press joins the run that prepares the same row; when that one fails the press asks by itself
+      const run = runs.get(key);
+      if (run) return run.then(used, (e) => { if (o.pre) throw e; if (o.signal && o.signal.aborted) throw fail('closed'); return go(row, o, hash, key); });
+      const p = go(row, o, hash, key);
+      if (o.pre) { const end = () => { runs.delete(key); }; runs.set(key, p); p.then(end, end); }
+      return p;
+    }
+    async function go(row, o, hash, key) {
+      let mine = '', ok = false, looked = false, files = null;
+      // an abort never cuts a request in two: an add that was sent is always answered, so it is always written down
+      const gone = () => !!(o.signal && o.signal.aborted), pre = !!o.pre;
+      try {
+        const act = await tbDrive({now: d.now, sleep: d.sleep, aborted: gone,
+          call: async (a) => {
+            if (a.do === 'look') { const fresh = looked; looked = true; return look(hash, {pre, fresh}); }
+            if (a.do === 'add') {
+              const x = await api('POST', '/torrents/createtorrent', {form: {magnet: 'magnet:?xt=urn:btih:' + hash, add_only_if_cached: 'true', allow_zip: 'false', as_queued: 'false'}, pre});
+              return {id: x && x.torrent_id};
+            }
+            if (a.do === 'info') { const x = (await api('GET', '/torrents/mylist?bypass_cache=true&id=' + encodeURIComponent(a.id), {pre})) || {}; return {ready: !!x.download_present, state: x.download_state, files: x.files}; }
+            return {url: String((await api('GET', '/torrents/requestdl?' + new URLSearchParams({token: d.key(), torrent_id: a.id, file_id: String(a.file), append_name: 'true'}), {pre})) || '')};
+          },
+          onAdd: (id, m) => { if (m) { mine = id; jw((j) => jAdd(j, id, hash, d.now())); } if (list) { list.ids.push(id); list.by[hash] = id; } },
+          onFiles: (f) => { files = f; }},
+        {want: o.want, hint: {fileName: row.file || '', fileIdx: row.fileIdx >= 0 ? row.fileIdx : null}}, d.match);
+        if (act.do === 'fail') throw fail(act.error === 'aborted' ? 'closed' : act.error, act.why);
+        if (gone()) throw fail('closed');
+        ok = true;
+        const f = {url: act.url, name: act.name, size: act.size, mime: '', handle: {kind: 'tb', id: act.id}};
+        if (J()[act.id]) {
+          drops(jw((j) => {
+            const r = j[act.id], l = looks.get(hash), all = files || (!(r.files || []).length && l && l.files) || null;
+            if (all && all.length <= CFG.filesCap) r.files = all;       // the next press on this torrent asks only for the link
+            return jMark(j, act.id, pre ? 'ready' : 'in_use', d.now());
+          }));
+        }
+        urls.set(key, {at: d.now(), f});
+        while (urls.size > 60) urls.delete(urls.keys().next().value);
+        return f;
+      } finally { if (mine && !ok) drop(mine); }                   // every end that does not play deletes what it added
+    }
+    // the address did not play: not handed out again; what this device added for it goes
+    function forget(row, want) { const k = keyOf(row, want), u = urls.get(k); urls.delete(k); return u ? drop(u.f.handle.id) : Promise.resolve(false); }
+    const mem = () => d.load('tb_mem', {}) || {};
+    const known = (hash) => { const m = mem()[hash]; return m && d.now() - m.t < CFG.memH * 3600000 ? m.by : ''; };
+    function won(hash, by) {
+      const m = mem(); m[hash] = {by, t: d.now()};
+      Object.keys(m).sort((a, b) => m[b].t - m[a].t).slice(CFG.memCap).forEach((k) => delete m[k]);
+      d.save('tb_mem', m);
+    }
+    return {api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); urls.clear(); list = null; pause = 0; },
+      cached: (hash) => { const l = looks.get(String(hash || '').toLowerCase()); return l && d.now() - l.at < CFG.lookMin * MIN ? l.cached : null; },
+      user: () => api('GET', '/user/me')};
+  }
+  pure.create = create;
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
+
+  // ================================================================ the page
+  const TN = G.TN;
+  if (!TN) return;
+  const API = 'https://api.torbox.app';
+  // dev-only, as rd.js: a local mock through localStorage 'tn_dev_tb'; inert on any non-local origin
+  const DEV = (() => { try { const h = G.location && G.location.hostname, v = (h === '127.0.0.1' || h === 'localhost') && G.localStorage.getItem('tn_dev_tb'); return v && /^http:\/\/127\.0\.0\.1:\d+$/.test(v) ? v : ''; } catch (e) { return ''; } })();
+  TN.i18n.add({
+    he: {tb_key: 'מפתח API של TorBox', tb_save: 'שמירה', tb_clear: 'ניתוק ומחיקה', tb_on: 'להשתמש ב-TorBox', tb_none: 'לא מחובר. הדביקו את המפתח מהגדרות החשבון באתר torbox.app.', tb_saved: 'המפתח נשמר.',
+      tb_bad: 'זה לא נראה כמו מפתח', tb_checking: 'בודק את המפתח…', tb_user: 'מחובר: %s · מנוי עד %s', tb_note: 'רק קבצים שכבר מוכנים ב-TorBox מתנגנים; שום הורדה לא מתחילה מכאן. אם גם Real-Debrid מחובר, נבחר מי שהקובץ מוכן אצלו.',
+      tb_e_helper: 'TorBox לא עונה לדפדפן ישירות. צריך להגדיר את העוזר (Worker) במסך השירותים.', tb_e_old: 'העוזר (Worker) עוד לא מכיר את TorBox. עדכנו אותו לגרסה החדשה.', tb_e_auth: 'TorBox דחה את המפתח. העתיקו אותו שוב מהאתר.',
+      tb_e_plan: 'המנוי ב-TorBox לא כולל את זה', tb_e_limit: 'הגעתם למגבלה של חשבון TorBox', tb_e_rate: 'יותר מדי בקשות ל-TorBox. נסו שוב בעוד חצי דקה.', tb_e_notcached: 'הקובץ לא מוכן ב-TorBox', tb_e_gone: 'הקובץ כבר לא נמצא ב-TorBox',
+      tb_e_removed: 'TorBox לא מאפשר את הקובץ הזה', tb_e_dead: 'הקישור לא תקין', tb_e_pack: 'הפרק הזה לא נמצא בחבילה', tb_e_error: 'TorBox לא ענה כראוי'},
+    en: {tb_key: 'TorBox API key', tb_save: 'Save', tb_clear: 'Sign out and remove', tb_on: 'Use TorBox', tb_none: 'Not signed in. Paste the key from your account settings at torbox.app.', tb_saved: 'The key is saved.',
+      tb_bad: 'That does not look like a key', tb_checking: 'Checking the key…', tb_user: 'Signed in: %s · plan until %s', tb_note: 'Only files TorBox already has ready are played; no download is started from here. With Real-Debrid connected too, the one that has the file ready is used.',
+      tb_e_helper: 'TorBox does not answer a browser directly. Set the helper (Worker) on the Services page.', tb_e_old: 'The helper (Worker) does not know TorBox yet. Update it to the new version.', tb_e_auth: 'TorBox refused the key. Copy it again from the site.',
+      tb_e_plan: 'Your TorBox plan does not include this', tb_e_limit: 'Your TorBox account reached its limit', tb_e_rate: 'Too many requests to TorBox. Try again in half a minute.', tb_e_notcached: 'TorBox does not have the file ready', tb_e_gone: 'The file is no longer at TorBox',
+      tb_e_removed: 'TorBox does not allow this file', tb_e_dead: 'The link is not valid', tb_e_pack: 'This episode is not in the pack', tb_e_error: 'TorBox did not answer properly'},
+    ru: {tb_key: 'API-ключ TorBox', tb_save: 'Сохранить', tb_clear: 'Выйти и удалить', tb_on: 'Использовать TorBox', tb_none: 'Вход не выполнен. Вставьте ключ из настроек аккаунта на torbox.app.', tb_saved: 'Ключ сохранён.',
+      tb_bad: 'Это не похоже на ключ', tb_checking: 'Проверяю ключ…', tb_user: 'Вход: %s · подписка до %s', tb_note: 'Играют только файлы, уже готовые в TorBox; загрузки отсюда не запускаются. Если подключён и Real-Debrid, берётся тот, у кого файл готов.',
+      tb_e_helper: 'TorBox не отвечает браузеру напрямую. Укажите помощник (Worker) на странице сервисов.', tb_e_old: 'Помощник (Worker) ещё не знает TorBox. Обновите его.', tb_e_auth: 'TorBox отклонил ключ. Скопируйте его с сайта ещё раз.',
+      tb_e_plan: 'Ваш тариф TorBox этого не включает', tb_e_limit: 'Достигнут лимит аккаунта TorBox', tb_e_rate: 'Слишком много запросов к TorBox. Повторите через полминуты.', tb_e_notcached: 'Файл не готов в TorBox', tb_e_gone: 'Файла больше нет в TorBox',
+      tb_e_removed: 'TorBox не разрешает этот файл', tb_e_dead: 'Ссылка недействительна', tb_e_pack: 'Этой серии нет в раздаче', tb_e_error: 'TorBox ответил некорректно'},
+  });
+  const t = TN.t, esc = TN.esc;
+  const valid = (s) => /^[A-Za-z0-9._-]{20,1000}$/.test(String(s || ''));
+  const key = () => { const v = TN.get('tb_token', ''); return valid(v) ? String(v) : ''; };
+  const on = () => { const v = TN.get('tb_enabled', false); return (v === true || v === 'true') && !!key(); };
+  const E_TEXT = {needs_helper: 'helper', helper_refused: 'old', tb_auth: 'auth', tb_plan: 'plan', tb_limit: 'limit', tb_rate: 'rate', tb_notcached: 'notcached', tb_gone: 'gone', tb_removed: 'removed', tb_dead: 'dead', pack_no_match: 'pack', file_mismatch: 'pack'};
+  const text = (e) => t(['tb_e', E_TEXT[e && e.code] || 'error'].join('_'));
+  async function http(method, path, o) {
+    const headers = {Authorization: 'Bearer ' + key()};
+    let body, r;
+    if (o.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(o.json); }
+    if (o.form) { body = new FormData(); Object.keys(o.form).forEach((k) => body.append(k, o.form[k])); }
+    try {
+      if (DEV) r = await fetch(DEV + path, {method, headers, body});
+      else {
+        if (!G.TNHelper) await TN.loadScript('helper.js');
+        r = await G.TNHelper.fetch(API + path, {method, headers, body, via: 'helper', timeout: 8000});
+      }
+    } catch (e) { throw Object.assign(new Error('torbox'), {code: e && /^(needs_helper|helper_refused)$/.test(e.code) ? e.code : 'tb_error'}); }   // never the address: it can hold the key
+    return {status: r.status, body: await r.json().catch(() => ({}))};
+  }
+  let eng = null, libP = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const lib = () => libP || (libP = (G.TNLink ? Promise.resolve() : Promise.resolve(TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js'))).catch((e) => { libP = null; throw e; }));
+  const E = () => eng || (eng = create({http, key, load: (k, v) => TN.get(k, v), save: (k, v) => TN.put(k, v), now: () => Date.now(), sleep, match: (f, w, h) => G.TNLink.matchFile(f, w, h)}));
+  function setToken(v) {
+    if (v && !valid(v)) return false;
+    if (eng) eng.reset();
+    TN.drop('tb_mem');
+    TN.put('tb_token', String(v || '')); TN.put('tb_enabled', !!v);         // '' is stored, not dropped: the sign-out reaches the other devices
+    return true;
+  }
+  const named = (e) => { if (e && e.code !== 'closed') { try { e.message = text(e); } catch (x) { /* read only */ } } return e; };
+  // a row with an info hash -> an address, through TorBox alone
+  async function resolve(row, o) { try { await lib(); return await E().resolve(row, o); } catch (e) { throw named(e); } }
+  // through the account that has it. o = {want, signal, rd: (x: {cut, max}) -> Promise<{url, ...}> = the caller's own
+  // Real-Debrid way (none = TorBox alone), rdKnown: this row is known to be ready at Real-Debrid}
+  async function play(row, o) {
+    o = o || {};
+    if (!on() || !row || !row.hash) { if (o.rd) return o.rd({}); throw named(Object.assign(new Error(''), {code: 'tb_auth'})); }
+    if (!o.rd) return resolve(row, o);
+    const hash = String(row.hash).toLowerCase(), X = E();
+    if (X.ready(row, o.want)) return Object.assign({}, await X.resolve(row, o), {by: 'tb'});
+    const libs = lib().catch(() => null);
+    return both({known: X.known(hash), rdKnown: !!o.rdKnown, look: () => X.look(hash), rd: o.rd, tb: async () => { await libs; return resolve(row, o); },
+      sleep, aborted: () => !!(o.signal && o.signal.aborted), won: (by) => X.won(hash, by)});
+  }
+  // the hashes of an open list, asked in one request; the account's list beside it, so that a press needs two requests
+  async function warm(rows) {
+    if (!on()) return {};
+    const X = E(), hs = (rows || []).map((r) => (typeof r === 'string' ? r : r && r.hash)).filter(Boolean);
+    if (!hs.length) return {};
+    X.account({pre: true}).catch(() => null);
+    return X.check(hs, {pre: true}).catch(() => ({}));
+  }
+  async function prepare(row, o) { if (!on() || !row || !row.hash || E().cached(row.hash) !== true) return null; return resolve(row, Object.assign({}, o, {pre: true})).catch(() => null); }
+
+  let said = '';
+  function settingsPanel(el) {
+    if (!el) return;
+    const has = !!key();
+    el.innerHTML = `<p class="hint" id="tb_st" role="status">${esc(has ? t('tb_saved') : t('tb_none'))}</p>` +
+      `<form class="links" id="tb_f"><input id="tb_in" type="password" autocomplete="off" spellcheck="false" dir="ltr" style="flex:1 1 220px;min-width:0;min-height:44px;background:var(--panel);color:var(--text);border:1px solid var(--muted);border-radius:10px;padding:9px 14px;font:inherit" ` +
+      `placeholder="${esc(has ? '••••••••' : t('tb_key'))}" aria-label="${esc(t('tb_key'))}"><button class="btn" type="submit">${esc(t('tb_save'))}</button>` +
+      (has ? `<button class="btn ghost" type="button" id="tb_x">${esc(t('tb_clear'))}</button>` : '') + '</form>' +
+      (has ? `<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="tb_sw" style="width:22px;height:22px"${on() ? ' checked' : ''}><span>${esc(t('tb_on'))}</span></label>` : '') +
+      `<p class="hint">${esc(t('tb_note'))}</p>`;
+    const st = el.querySelector('#tb_st'), changed = () => TN.emit('settings', 'torbox');
+    el.querySelector('#tb_f').onsubmit = (e) => {
+      e.preventDefault();
+      const inp = el.querySelector('#tb_in'), v = inp.value.trim();
+      if (!valid(v)) { st.textContent = t('tb_bad'); return; }
+      inp.value = '';
+      const old = [TN.get('tb_token', ''), TN.get('tb_enabled', false)];
+      setToken(v);
+      st.textContent = t('tb_checking');
+      E().user().then(() => { settingsPanel(el); changed(); }, (x) => {
+        if (x.code === 'tb_auth') { TN.put('tb_token', old[0]); TN.put('tb_enabled', old[1]); }      // refused: what was there before stays
+        said = text(x); settingsPanel(el); changed();
+      });
+    };
+    const x = el.querySelector('#tb_x'), sw = el.querySelector('#tb_sw');
+    // what this device added goes first, while the key is still here
+    if (x) x.onclick = () => { x.disabled = true; E().sweep(1e12).catch(() => 0).then(() => { setToken(''); settingsPanel(el); changed(); const i = el.querySelector('#tb_in'); if (i) i.focus(); }); };
+    if (sw) sw.onchange = () => { TN.put('tb_enabled', !!sw.checked); changed(); };
+    if (said) { st.textContent = said; said = ''; }
+    else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
+  }
+  const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w),
+    sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text};
+  G.TNTorBox = api;
+  TN.registerProvider('torbox', api);
+  // the cleanup: nothing is asked while the journal holds nothing that is past its time
+  const tick = () => { if (key() && jDue(TN.get('tb_journal', {}) || {}, Date.now()).length) E().sweep().catch(() => 0); };
+  setTimeout(tick, 8000); setInterval(tick, 600000);
+})(typeof self !== 'undefined' ? self : globalThis);

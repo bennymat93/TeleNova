@@ -1191,3 +1191,15 @@ msgstr "מטמון טורנטים MB"
 msgctxt "#32138"
 msgid "Telegram sources asked: %d of %d, skipped %d (no access %d, error %d)"
 msgstr "מקורות טלגרם שנשאלו: %d מתוך %d, דולגו %d (אין גישה %d, שגיאה %d)"
+
+msgctxt "#32190"
+msgid "Use TorBox"
+msgstr "להשתמש ב-TorBox"
+
+msgctxt "#32191"
+msgid "TorBox API key"
+msgstr "מפתח API של TorBox"
+
+msgctxt "#32192"
+msgid "Faster torrent start (adds public trackers)"
+msgstr "התחלת טורנט מהירה (מוסיף טראקרים ציבוריים)"

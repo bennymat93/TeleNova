@@ -7,7 +7,7 @@ globalThis.fetch = async (u, init) => { seen = {u, init};
   if (u.includes('redir')) return new Response(null, {status: 302, headers: {location: 'https://evil.example/x'}});
   return new Response('{"x":1}', {status: 200, headers: {'content-type': 'application/json', 'set-cookie': 'a=1; Path=/'}}); };
 const req = (t, o = {}) => new Request('https://w.dev/p', {method: o.m || 'GET', headers: Object.assign({origin: O}, t ? {'x-tn-target': t} : {}, o.h || {}), body: o.b});
-for (const t of ['https://api.real-debrid.com/rest/1.0/user', 'https://stremthru.13377001.xyz/v0/store/user',
+for (const t of ['https://api.real-debrid.com/rest/1.0/user', 'https://api.torbox.app/v1/api/torrents/mylist', 'https://stremthru.13377001.xyz/v0/store/user',
   'https://www.ktuvit.me/Services/x', 'https://epgshare01.online/epgshare01/epg_ripper_IL1.xml.gz',
   'https://www.youtube.com/youtubei/v1/search']) {
   const r = await handle(req(t, {h: {authorization: 'Bearer T'}}), env);
@@ -19,7 +19,7 @@ for (const t of ['https://api.real-debrid.com/rest/1.0/user', 'https://stremthru
 }
 ok((await handle(req('https://www.ktuvit.me/x'), env)).headers.get('x-tn-set-cookie') === 'a=1', 'set-cookie exposed');
 for (const t of ['https://evil.example/', 'http://api.real-debrid.com/x', 'https://www.youtube.com/watch?v=1',
-  'https://api.real-debrid.com.evil.com/', 'https://u:p@api.real-debrid.com/', 'https://api.real-debrid.com:8443/', '']) {
+  'https://api.real-debrid.com.evil.com/', 'https://api.torbox.app/v1/api/usenet/mylist', 'https://u:p@api.real-debrid.com/', 'https://api.real-debrid.com:8443/', '']) {
   const r = await handle(req(t), env);
   ok(r.status === 403 && r.headers.get('access-control-allow-origin') === O, 'rejected ' + (t || '(none)'));
 }
