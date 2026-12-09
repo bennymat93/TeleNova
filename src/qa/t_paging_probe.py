@@ -127,6 +127,7 @@ def make_tg(script):
     tg = tgclient.TG.__new__(tgclient.TG)
     tg.log = lambda m: None
     tg._docs = collections.OrderedDict()
+    tg.leads_on, tg.leads = False, collections.OrderedDict()
     tg.client = Client(script)
     return tg
 
