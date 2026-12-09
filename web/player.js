@@ -187,7 +187,7 @@
     if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) return true;                    // a relative address: this site
     if (origin && u.indexOf(String(origin).replace(/\/+$/, '') + '/') === 0) return true;
     if (probe && probe.ok === true) return true;
-    if (probe && probe.ok === null) return false;
+    if (probe && probe.ok === null && !/^https:\/\/[^/]*\bdownload\.real-debrid\.com\//i.test(u)) return false;   // RD start: those hosts are readable: a lost request, not a rule
     return undefined;
   }
   // containers the app's own (native) player takes before the browser is asked
@@ -289,7 +289,7 @@
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
       pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
-      pl_st_find: 'מחפש קישור…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
+      pl_st_find: 'מחפש קישור…', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
@@ -317,7 +317,7 @@
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
       pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
-      pl_st_find: 'Finding a link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
+      pl_st_find: 'Finding a link…', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
@@ -345,7 +345,7 @@
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
       pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
-      pl_st_find: 'Ищем ссылку…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
+      pl_st_find: 'Ищем ссылку…', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
@@ -695,10 +695,9 @@
     try { if (reuse) history.replaceState({tnPlayer: id}, ''); else history.pushState({tnPlayer: id}, ''); } catch (e) { /* no history API */ }
     root.focus({preventScroll: true});
 
-    // V10 U3 (defect D13): a status line while nothing plays yet ("switching to the built-in engine...") brings the
-    // controls back - it sat in the hidden bar, and an unplayable file showed only a spinner
+    // RD start: a status line while nothing plays yet keeps the controls on the screen (it sat in the hidden bar: only a spinner was seen)
     const v10 = doc.documentElement.getAttribute('data-ui') === 'v10';
-    const say = (x) => { status.textContent = x || ''; if (v10 && x && !s.started) poke(); };
+    const say = (x) => { status.textContent = x || ''; if (x && !s.started) poke(); };
     // 6.7.3: what the AI subtitles are doing, always in sight: a chip (a dot while the controls are hidden)
     const aiChip = el('div', 'pl-aichip'), aiTxt = el('span', 'pl-aitxt');
     aiChip.hidden = true; aiChip.setAttribute('role', 'status'); aiTxt.dir = 'auto';
@@ -718,7 +717,7 @@
 
     // ---------- showing and hiding the controls
     let idleT = 0;
-    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging || (v10 && !s.started && !!status.textContent);
+    const busy = () => v.paused || !panel.hidden || !card.hidden || s.failed || s.dragging || (!s.started && !!status.textContent);
     function poke() {
       root.classList.remove('pl-idle');
       clearTimeout(idleT);
@@ -1067,7 +1066,11 @@
           const sn = src.sniff(p.head);
           return {ok: true, sniff: sn, verdict: src.verdict(sn, (m) => !!v.canPlayType(m))};
         }
-        if (linkKind(s.url) === 'http' && src.probeUrl && !isHlsUrl(s.url, o.mime)) return await src.probeUrl(s.url);
+        if (s.prePend && s.prePend.url === s.url) {     // RD start: the check beside the start still reads the same bytes: its answer, not a second read
+          const r = await Promise.race([s.prePend.p, new Promise((ok) => setTimeout(ok, 8000))]);
+          if (r && r.probe) return r.probe;
+        }
+        if (linkKind(s.url) === 'http' && src.probeUrl && !isHlsUrl(s.url, o.mime)) return await src.probeUrl(s.url, null, undefined, canFresh() || s.freshDone ? {ms: 6000} : null);
       } catch (e) { /* unknown */ }
       return null;
     }
@@ -1107,15 +1110,19 @@
         const sn = s.sniff;
         let ext = '';
         try { ext = sn && sn.container && typeof cp.extOf === 'function' ? cp.extOf(sn.container) || '' : ''; } catch (e) { ext = ''; }
-        const aopt = {at: at > 0 ? at : 0, live: s.live, langs: [TN.lang()], perf: o.perf, cors};
+        const aopt = {at: at > 0 ? at : 0, live: s.live, langs: [TN.lang()], perf: o.perf, cors, bitrate: Number(o.bitrate) || 0, onBytes: () => { s.engAt = Date.now(); }};
         if (ext) aopt.ext = ext;
         let rate0 = 1;                                    // the speed the viewer chose goes over to the engine with the position
         try { rate0 = Number(v.playbackRate) || 1; } catch (e) { rate0 = 1; }
         const pr = cp.attach(v, new URL(url, location.href).href, aopt);
+        s.engFail = '';
+        pr.catch((e) => { const m = String((e && (e.code || e.message)) || ''); perfMark('engine_fail', m.slice(0, 20)); if (/^http$|timeout|stall|network|fetch/i.test(m)) s.engFail = 'net'; });
         pr.catch((e) => { if (/nocors/i.test(String((e && (e.code || e.message)) || '')) && s.url === url) s.noCors = true; });
         let dl = 0;
-        const h = await Promise.race([pr, new Promise((res) => { dl = setTimeout(() => res(null), 40000); })]);   // 6.5.1: >= attach's own 25 s load + 12 s play
-        clearTimeout(dl);
+        const h = await Promise.race([pr, new Promise((res) => {
+          const t0 = Date.now();                          // 6.5.1: >= attach's own 25 s load + 12 s play; RD start: longer while bytes arrive
+          dl = setInterval(() => { const n = Date.now(); if (n - t0 >= 40000 && n - Math.max(t0, s.engAt || 0) >= 13000) res(null); }, 1000);
+        })]).finally(() => clearInterval(dl));
         if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } say(''); closePg(true); return false; }
         if (pg && here()) pg.step(2);
         closePg(false);
@@ -1147,6 +1154,7 @@
       const at = pos0 > 0 ? pos0 : keepAt({started: s.started, pos: 0, want: wantAt(), zero: s.zeroAsk});
       try { v.pause(); } catch (e) { /* nothing plays */ }
       let text = info.text || t('pl_fail'), sub = '';
+      if (kind === 'media' && info.code === 2 && !info.hls && netUp() && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
       // 6.5.1: a Telegram stream whose part reads failed (or that got nothing at all) is a connection problem, not a
       // file the browser cannot play: the Telegram card with Retry (a new stream), no link test, no built-in engine
       if (kind === 'media' && s.tgh && s.tgp && s.tgp.status) {
@@ -1216,6 +1224,7 @@
           say('');
         }
         if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
+        if ((k.kind === 'dead' || k.kind === 'network' || s.engFail === 'net') && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
         if (canSwitch()) {
           const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
           s.afterSwitch = () => errCard(kind, text, sub, at);
@@ -1230,11 +1239,12 @@
       }
       errCard(kind, text, sub, at);
     }
-    function errCard(kind, text, sub, at) {
+    function errCard(kind, text, sub, at, more) {
       if (!alive()) return;
       s.failed = true; spin.hidden = true;
       perfDone('error');
       const buttons = [];
+      if (more && more.wait) buttons.push({label: more.label, act: () => { s.failed = false; s.linksDone = false; s.linksOff = false; hideCard(); o.wait = more.wait; waitLink(); }});
       const viaEngine = kind === 'media' && s.compatTried && !s.noCors && bytesOk(s.url, s.probe, ORIGIN) !== false;
       if (kind === 'media' || kind === 'tg' || kind === 'embed') buttons.push({label: t('pl_retry'), pri: !o.alt, act: () => {
         s.failed = false; hideCard();
@@ -1250,6 +1260,53 @@
       elsewhereButtons().forEach((b) => buttons.push(b));
       buttons.push({label: t('pl_close'), act: () => leave()});
       showCard({kind: 'error', text, sub, buttons});
+    }
+    // ---------- RD start: the same Real-Debrid link once more, from a new address (o.links.fresh), before it is given up:
+    // the download host did not answer, or the address died. Once per link, quietly. -> true = handled
+    const canFresh = () => !!(o.links && typeof o.links.fresh === 'function' && !s.freshDone && !s.live && !s.switching && o.links.canFresh());
+    async function tryFresh(at) {
+      if (!canFresh()) return false;
+      s.freshDone = true;
+      const gen = ++s.linkGen;
+      s.wdGen = (s.wdGen || 0) + 1;
+      dropCompat();
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
+      hideCard(); spin.hidden = false; say(t('pl_st_again'));
+      let nx = null;
+      try { nx = await o.links.fresh(s.url); } catch (e) { nx = null; }
+      if (!alive() || s.linkGen !== gen) return true;
+      perfMark('rd_fresh', nx && nx.url ? 'ok' : 'none');
+      if (!nx || !nx.url) { spin.hidden = true; say(''); return false; }
+      s.failed = false; s.compatTried = false; s.noCors = false; s.alive = null; s.probe = null; s.engFail = '';
+      if (at > 0) s.swAt = at;
+      o.url = nx.url; o.pre = nx.pre || null;
+      startLink(o.url, o.mime || '', at);
+      return true;
+    }
+    // V10 P4: o.wait({signal, say}) -> Promise<{url, mime?, probe?, pre?} | {bad, text?, stop?, more?}>. The player is on the
+    // screen from the press; the address is found inside it. Leaving the player ends the search (the signal).
+    // more = {label, wait}: one more button on the card when no link is left (wait for the download, try again)
+    async function waitLink() {
+      const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
+      s.cleanup.push(() => ctl.abort());
+      spin.hidden = false;
+      let r = null;
+      try { r = await o.wait({signal: ctl.signal, say: (x) => { if (!here()) return false; if (x) say(x); return true; }}); } catch (e) { r = null; }
+      if (!here()) return;
+      if (r && r.url) {
+        say(t('pl_loading'));
+        o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;
+        if (r.probe) setProbe(r.probe);
+        startLink(o.url, o.mime, at0);
+        return;
+      }
+      const card0 = () => { if (alive()) { perfMark('error', 'link'); errCard('open', (r && r.text) || t('pl_fail'), '', at0, r && r.more); } };
+      let left = 0;
+      try { left = r && r.stop ? 0 : Number(o.links && o.links.left ? o.links.left() : 0) || 0; } catch (e) { left = 0; }
+      if (left > 0 && canSwitch()) {
+        s.afterSwitch = card0;
+        if (!(await switchLink((r && r.bad) || '', at0, {text: r && r.text}))) card0();
+      } else if (!(r && r.stop) && !(r && r.more) && o.autoAlt && o.alt) { const a = o.alt; s.failed = true; say(t('pl_next_try')); leave(() => a()); } else card0();
     }
     // ---------- 6.7.4: the next link without leaving the player (o.links, see sources.js linkChain)
     let swCtl = null;
@@ -1294,13 +1351,15 @@
       try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* nothing loaded */ }
       big.hidden = true; bigTxt.hidden = true; spin.hidden = false;
       const tell = (x) => { if (!alive() || swCtl !== ctl) return; say(x); const p = s.cardKind === 'switch' ? card.querySelector('p') : null; if (p) p.textContent = x; };
+      const why0 = sw && sw.text ? sw.text + ' · ' : '';       // RD start: why the pressed link was left stays on the card
       if (!fast && !own) showCard({kind: 'switch', text: t('pl_next_try'), buttons: [{label: t('pl_cancel'), pri: true, act: cancelSwitch}]});
+      if (why0) tell(why0 + t('pl_next_go'));
       // 7.1 (cross-check): every move, not only a fast one - the engine read the dead link (its src), so it starts again
       // on the new one; before this a slow failover left it listening to the link that had failed
       const engWas = !!s.engOn;
       if (engWas) engStop();
       let nx = own;
-      if (!own) try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(t('pl_switch', n, of))}); } catch (e) { nx = null; }
+      if (!own) try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(why0 + t('pl_switch', n, of))}); } catch (e) { nx = null; }
       if (!alive() || swCtl !== ctl) return true;
       swCtl = null; s.switching = false;
       if (s.cardKind === 'switch') hideCard();
@@ -1312,7 +1371,7 @@
       say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
-      s.failed = false; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
+      s.failed = false; s.freshDone = false; s.engFail = ''; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
       setProbe(nx.probe);
       s.swAt = at > 0 ? at : 0;
       if (s.swAt > 0) s.zeroAsk = false;
@@ -1421,7 +1480,7 @@
       let host = '';
       try { host = new URL(url, location.href).host; } catch (e) { host = ''; }
       stSig('src_set', {host});
-      const srcAt = () => { perfMark('src_set'); if (at > 0) { try { v.currentTime = at; } catch (e) { /* at loadedmetadata */ } } firstFrameOf(); };
+      const srcAt = () => { perfMark('src_set', host.split('.')[0]); if (at > 0) { try { v.currentTime = at; } catch (e) { /* at loadedmetadata */ } } firstFrameOf(); };
       if (isHlsUrl(url, mime) && iosHls) { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }
       else if (isHlsUrl(url, mime)) {
         ensureHls().then((Hls) => {
@@ -1581,46 +1640,24 @@
         fail('media', {code: 4});
       }
     }
-    // V10 P4 (flag `playerfirst`): o.wait({signal, say}) -> Promise<{url, mime?, probe?, pre?} | {bad, text?}>. The player is
-    // on the screen from the press; the address is found inside it. Leaving the player ends the search (the signal)
-    async function waitLink() {
-      const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
-      s.cleanup.push(() => ctl.abort());
-      spin.hidden = false;
-      let r = null;
-      try { r = await o.wait({signal: ctl.signal, say: (x) => { if (!here()) return false; if (x) say(x); return true; }}); } catch (e) { r = null; }
-      if (!here()) return;
-      if (r && r.url) {
-        say(t('pl_loading'));
-        o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;
-        if (r.probe) setProbe(r.probe);
-        startLink(o.url, o.mime, at0);
-        return;
-      }
-      const card0 = () => { if (alive()) errCard('open', (r && r.text) || t('pl_fail'), '', at0); };
-      let left = 0;
-      try { left = r && r.stop ? 0 : Number(o.links && o.links.left ? o.links.left() : 0) || 0; } catch (e) { left = 0; }
-      if (left > 0 && canSwitch()) {
-        s.afterSwitch = card0;
-        if (!(await switchLink((r && r.bad) || '', at0))) card0();
-      } else if (!(r && r.stop) && o.autoAlt && o.alt) { const a = o.alt; s.failed = true; say(t('pl_next_try')); leave(() => a()); } else card0();
-    }
     // o.pre: the check that still runs while the link starts. The picture stays covered until it answers (800 ms at
     // most), so a stand-in video is not shown for a moment before the player moves on.
     function watchPre(pre, url, gen) {
       if (!pre || typeof pre.then !== 'function') return;
       root.classList.add('pl-prewait');
+      s.prePend = {url, p: pre};
       let tm = 0;
       const show = () => { clearTimeout(tm); root.classList.remove('pl-prewait'); };
       tm = setTimeout(show, 800);
       s.cleanup.push(show);
       pre.then((r) => {
         show();
+        if (s.prePend && s.prePend.p === pre) s.prePend = null;
         if (!alive() || s.linkGen !== gen || s.url !== url || !r) return;
         const p = r.probe;
         if (p && p.sniff) { s.sniff = p.sniff; s.verdict = p.verdict || null; }
         if (p) s.probe = p;
-        if (r.state === 'good' || (p && p.ok === true)) s.alive = {ok: true, at: Date.now()};
+        if (r.state === 'good' || (p && p.ok === true)) { s.alive = {ok: true, at: Date.now()}; s.prog = (s.prog || 0) + 1; }
         if (p && p.ok === true && o.links && o.links.race) stSig('bytes', {n: 131072});      // V10 P6: the host answered: no "no first byte" move
         if (r.state === 'bad') { preBad(r.why || (p && p.why) || 'failed'); return; }
         if (s.verdict && s.verdict.play === 'no') engineNow();
@@ -1648,8 +1685,9 @@
     function watch() {
       const gen = s.wdGen, tg = !!s.tgh;
       let mark = -1, since = Date.now(), retried = false;
+      const quiet = tg ? 40000 : canFresh() ? 10000 : 20000;   // RD start: 10 s without one byte -> the same link from a new address
       const st = {mark: null, since: 0, nudged: false, retried: false};
-      const sig = () => { let b = 0; try { for (let i = 0; i < v.buffered.length; i++) b = Math.max(b, v.buffered.end(i)); } catch (e) { /* none */ } return v.currentTime + '|' + b + '|' + (s.tgRead || 0); };
+      const sig = () => { let b = 0; try { for (let i = 0; i < v.buffered.length; i++) b = Math.max(b, v.buffered.end(i)); } catch (e) { /* none */ } return v.currentTime + '|' + b + '|' + (s.tgRead || 0) + '|' + (s.prog || 0); };
       const wd = setInterval(() => {
         if (!alive() || s.wdGen !== gen) { clearInterval(wd); return; }
         // 6.1.5: also idle during blocked autoplay (paused / big play button) and a compat attach; a network reload keeps counting
@@ -1658,7 +1696,7 @@
         if (!s.started) {
           const k = sig();
           if (k !== mark) { mark = k; since = now; return; }
-          if (now - since >= (tg ? 40000 : 20000)) { clearInterval(wd); fail('media', {code: 2}); }
+          if (now - since >= quiet) { clearInterval(wd); fail('media', {code: 2}); }
           return;
         }
         if (!st.since) { st.since = since; st.mark = mark; }
@@ -2111,7 +2149,7 @@
         const p = peek && peek[i - 1] ? peek[i - 1] : null;
         cands.push({idx: i, kind: p && p.kind ? p.kind : 'file', status: p && p.status ? p.status : '', v10: !!(p && p.kind === 'p2p')});
       }
-      ctl.begin({kind: s.kind || 'movie', primary: Object.assign({idx: 0, kind, bitrate: Number(o.bitrate) || 0}, o.p2pInfo ? {kind: 'p2p', v10: true, picked: !!o.p2pInfo.picked, peers: o.p2pInfo.peers} : null), candidates: cands});
+      ctl.begin({kind: s.kind || 'movie', primary: Object.assign({idx: 0, kind, bitrate: Number(o.bitrate) || 0, steady: canFresh() || !!s.freshDone}, o.p2pInfo ? {kind: 'p2p', v10: true, picked: !!o.p2pInfo.picked, peers: o.p2pInfo.peers} : null), candidates: cands});
       s.stc = ctl;
       const iv = setInterval(stTick, 250);
       s.stIv = iv;
@@ -2221,6 +2259,8 @@
       initSubs();
     });
     on(v, 'durationchange', () => { if (alive() && !phCheck()) draw(); }); on(v, 'progress', draw);
+    // RD start: 'progress' is fired only while bytes arrive, also before the metadata (a big file, its index at the end)
+    on(v, 'progress', () => { if (!s.started) s.prog = (s.prog || 0) + 1; });
     // V8 (4יג): Skip intro / Skip recap / Next episode at the credits (web/skipintro.js, self.TNSkip); optional
     try {
       const sk = () => G.TNSkip ? Promise.resolve(G.TNSkip) : TN.loadScript ? TN.loadScript('skipintro.js').then(() => G.TNSkip) : Promise.resolve(null);

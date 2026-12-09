@@ -203,7 +203,7 @@ function fakeRd(o) {
     eq(r.v, 'notcached', '9.4.2 uncached click: notcached');
     ok(f.log.filter((l) => /info|selectFiles/.test(l)).every((l) => / \+sig$/.test(l)), '9.4.2 info / selectFiles carry the click signal');
     ok(f.log.some((l) => l === 'DELETE /torrents/delete/T1'), '9.4.2 cleanup delete without a signal');
-    ok(f.clock() - c0 <= 2500, '9.4.2 uncached verdict within ~2 s of RD time (' + (f.clock() - c0) + ' ms)');
+    ok(f.clock() - c0 <= 4500, 'RD start: uncached verdict within ~4 s of RD time (' + (f.clock() - c0) + ' ms)');
     f = fakeRd();
     const c1 = f.clock();
     r = await f.eng.resolve({url: tio(H1, 0)});
@@ -276,7 +276,7 @@ function fakeRd(o) {
     eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added || {})], [[], []], 'review: aborted while the add is on the wire: nothing stays' + tag);
     a = mk({plan: eps, slowAdd: 5, loseAdd: true, account: {OWN: {hash: H2, status: 'waiting_files_selection'}}});
     await a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: 1}});
-    eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added)], [['OWN', 'T1'], ['p:' + H1]], 'review: the answer of the add was lost: its hash is remembered' + tag);
+    eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added)], [core ? ['OWN', 'T1'] : ['OWN', 'T1', 'T2'], ['p:' + H1]], 'review: the answer of the add was lost: its hash is remembered (RD start: the press asked once more)' + tag);
     a.tick(11 * 60e3);
     await a.again().sweep(); await wait(1);
     eq([Object.keys(a.torrents), Object.keys(a.raw.rdv_added)], [['OWN'], []], 'review: and the sweep of the next page deletes it' + tag);
@@ -293,7 +293,46 @@ function fakeRd(o) {
     a = mk({plan: {[H2]: {final: 'downloading'}}, fail: (p, log) => (/info/.test(p) && log.some((l) => /selectFiles/.test(l)) && !hit++ ? {status: 429} : null)});
     a.eng._t.rate();
     const r9 = await a.eng.resolve({url: tio(H2, 0)}, {});
-    eq([r9.v, Object.keys(a.torrents).length], ['rate', 0], 'review: refused with 429: what was added is deleted at once' + tag);
+    eq([r9.v, Object.keys(a.torrents).length], ['notcached', 0], 'review: one 429 after the choice: asked once more (RD start), the verdict stands, what was added is deleted' + tag);
+  }
+  // ---------------------------------------------------------------- RD start (slow / cancelled starts)
+  {
+    // a ready torrent that Real-Debrid calls "downloading" for 2.5 s first is played, not called "not cached"
+    const mk = (over) => {
+      let c = 0, at = 0; const log = [], T = {};
+      const eng = V.create({now: () => c, sleep: async (ms) => { c += ms; }, load: (k, d) => d, save: () => {}, token: () => TOK2, api: async (p, o) => {
+        log.push((o.method || 'GET') + ' ' + p); c += 100;
+        const x = over && over(p, o, log, c); if (x) { if (x.err) throw x.err; return x; }
+        if (p.indexOf('/torrents?') === 0) return [];
+        if (p === '/torrents/addMagnet') { T.X = 1; return {id: 'X'}; }
+        if (/selectFiles/.test(p)) { at = c; return {}; }
+        if (/delete/.test(p)) { delete T.X; return {}; }
+        if (/unrestrict/.test(p)) return {download: 'https://h' + log.filter((l) => /unrestrict/.test(l)).length + '.download.real-debrid.com/d/a.mkv'};
+        const files = [{id: 1, path: '/a.mkv', bytes: 2e9, selected: at ? 1 : 0}];
+        return !at ? {status: 'waiting_files_selection', files} : c - at < 2500 ? {status: 'downloading', files} : {status: 'downloaded', files, links: ['https://real-debrid.com/d/x']};
+      }});
+      return {eng, log, T, tick: (ms) => { c += ms; }};
+    };
+    let m = mk();
+    r = await m.eng.resolve({url: tio(H1, 0)});
+    ok(r.play && !r.fallback, 'ready after 2.5 s: plays (' + r.v + ')');
+    ok(m.log.length < 16, 'and is not asked too often (' + m.log.length + ' requests)');
+    // the address did not answer: a new one from the same link, nothing added again
+    const r2 = await m.eng.resolve({url: tio(H1, 0)}, {failed: r.play});
+    ok(r2.play && r2.play !== r.play && m.log.filter((l) => /addMagnet/.test(l)).length === 1, 'a fresh address without a new add');
+    // one 503 / 429 / lost answer anywhere is asked again once
+    for (const err of [{status: 503}, {status: 429, rdCode: 34}, {code: 'timeout'}]) for (const at of ['addMagnet', 'info', 'selectFiles', 'unrestrict']) {
+      let once = 0;
+      m = mk((p) => (p.indexOf(at) > 0 && !once++ ? {err} : null));
+      r = await m.eng.resolve({url: tio(H1, 0)});
+      ok(r.play && !r.fallback, 'one ' + (err.status || err.code) + ' at ' + at + ': still plays');
+    }
+    // a pause that a background check earned does not refuse the press
+    m = mk((p, o) => (!o.press && p.indexOf('/torrents?') === 0 ? {err: {status: 429, rdCode: 34}} : null));
+    r = await m.eng.check({url: tio(H1, 0)}, {noAdd: true});
+    eq(r.v, 'rate', 'background: rate');
+    r = await m.eng.resolve({url: tio(H1, 0)});
+    ok(r.play && !r.fallback, 'the press right after it plays');
   }
   console.log('t_rdv OK (' + n + ' checks)');
 })().catch((e) => { console.error('FAIL t_rdv:', e && e.stack || e); process.exit(1); });

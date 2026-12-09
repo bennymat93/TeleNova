@@ -132,7 +132,7 @@ for jon in ('true', 'false'):
     rd, h = make('uncached', link_v10_journal=jon)
     t0 = time.time()
     msg = fails(rd)
-    check('not cached' in msg and time.time() - t0 < 2.3 and h.t == {}, 'not cached: told within 2.3 s, deleted (journal %s)' % jon)
+    check('not cached' in msg and time.time() - t0 < 4.3 and h.t == {}, 'not cached: told within 4.3 s (RD start: 3.5 s after the choice), deleted (journal %s)' % jon)
 rd, h = make('infringing')
 check(RD.RealDebrid.dead_for(fails(rd)) == RD.RealDebrid.DEAD_REFUSED, "RD's own refusal is kept (remembered 30 days)")
 
