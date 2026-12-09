@@ -44,7 +44,7 @@ async function context(browser, flag, tv) {
     localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', tmdb: 'mock-test-key'}));
     localStorage.setItem('bn_sources_addons', JSON.stringify(['https://bench-addon.test/addon']));
     localStorage.setItem('bn_rd_token', JSON.stringify('TEST-GATE'));
-    if (f) localStorage.setItem('bn_ui_v10', '1');
+    localStorage.setItem('bn_ui_v10', f ? '1' : '0');
   }, flag);
   await ctx.addInitScript(OBS);
   await mock(ctx, {});

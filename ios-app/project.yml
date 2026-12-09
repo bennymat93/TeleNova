@@ -101,3 +101,16 @@ targets:
           - UIApplicationShortcutItemType: scan
             UIApplicationShortcutItemTitle: "סריקת קוד צימוד"
             UIApplicationShortcutItemIconSymbolName: qrcode.viewfinder
+  # V10: unit tests of the pure device-profile rules (no host app): ./build.sh test
+  TeleNovaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/DeviceProfileTests.swift
+      - path: Sources/DeviceProfile.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.bennymat93.telenova.tests
+        GENERATE_INFOPLIST_FILE: YES
+    scheme:
+      testTargets: [TeleNovaTests]

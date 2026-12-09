@@ -85,7 +85,7 @@ function fakeDom() {
   return doc;
 }
 function boot(stored) {
-  const mem = Object.assign({}, stored), helpCalls = [];
+  const mem = Object.assign({bn_ui_v10: '0'}, stored), helpCalls = [];
   const win = {document: fakeDom(), localStorage: {getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; }},
     addEventListener() {}, dispatchEvent() {}, CustomEvent: function () {}, matchMedia: () => ({matches: false}), setTimeout: (f) => f(),
     TNHelp: {button: (id, o) => { helpCalls.push(id); const b = win.document.createElement('button'); b.className = 'help-q'; return b; }}};

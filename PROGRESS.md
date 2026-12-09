@@ -1,7 +1,7 @@
 # BN Stream V10.0 - progress (branch `v10`)
 
 This file is the V10 state. `docs/PROGRESS.md` is the older programme log (9.x) and stays as it is.
-Released and live: 9.4.9. Nothing of V10 is released or pushed.
+Released and live: web + Kodi 9.7.8 (V10 interface still behind `ui_v10`; preview at /TeleNova/web-v10/).
 
 ## Current phase
 
@@ -758,3 +758,27 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 - Preview: `preview_build.py` skips top-level local folders (`web/_samples`, 45 MB of test videos, had been published under `web-v10/_samples`; removed from the tree, still in history). Preview rebuilt at 9.7.8.
 - Checked and clean: secrets scan of this run's diffs, service-worker precache list and every loaded file exist, link-core flags all off except `match` / `journal` (as in 9.7.4), he / en / ru key parity in the web modules, live site and preview load in one headless browser without page errors.
 - Tests: run_web_tests WEB TESTS OK; HANDOFF unit list, agentC, t_profiles, ast 3.8, undef, assets --check, t_preview_build green. Not run on a real Kodi or device. PowerShell still hangs here: Clean-Build ran as a Python twin of the same steps.
+
+### 09/12 (STEP 5) - shift state
+- Live 9.7.8 (gh-pages 92162ec0); v10 contains it (e714fec9). Next: M+R (V10 UI release), Android, iOS, V10.0 release, Python twin of Clean-Build, remaining app icons.
+- Owner only: TorBox Worker redeploy and key, recycle bin, live tests (Kodi, drives, sync, iPhone MKV), APK signing key.
+- Unverified: everything on real Kodi / devices; forms, TorBox, drives in a real browser; RD bench has no browser first frame; new icon in installed PWA / Kodi.
+
+### 09/12 (STEP M+R, branch v10) - V10 interface default, Kav fanart, decisions
+- Web: the V10 interface is now the DEFAULT. `web/theme.js uiWanted()`: on unless `localStorage bn_ui_v10 = "0"` or `?ui=old` (no storage = off, as in test mocks). Settings > App switch writes "1" / "0" (old interface = fallback, per device); label no longer says "in testing". `t_theme.js` boots with `bn_ui_v10 = 0`; `t_v10.js` +1 check. NOT released (release step does gh-pages).
+- Kodi fanart: `assets_export.py` VERSION 4 renders the Kav fanart at 3840x2160 (was 1920x1080); copied to fanart.jpg of nova, telescope, novawizard, repository, uisounds (t_v8kodi 3840x2160 holds). Untracked `plugin.video.nova/resources/media/fanart.jpg` swapped too (1920x1080 Kav, local only, packaged from the main checkout).
+- DECIDED (owner questions): Kodi `ui_v10` (K1 BN windows) stays OFF by default. Reason: K1-kodi-windows.md section 5 - nothing was ever seen in a real Kodi (XML acceptance, focus, Hebrew), so "ready" is not established; turning it on blind would risk the main Kodi screens. Flip after the owner's live gate (`deploy_local.py` + `ui_v10` on + `kodi_shots.py --bn --via-addon`).
+- U6 preview already switches V10 on in its namespace (shim unchanged); the shared_requests of U6-preview.md 1-2 were done in 9.7.7.
+- Tests: run_web_tests WEB TESTS OK; Kodi unit list (HANDOFF) + t_linkrun, t_menutext, t_v8kodi, t_bnwin_routes, t_bnwin_windows, agentC, t_profiles, ast 3.8, undef all green. Not verified: real browser with the default switched (only mocks/static), Kodi.
+- iOS (v10, 09/12): ios-app VERSION 9.7.9 (bundled web with V10 UI default), Kav icon in ios-app/icon; built via workflow ios-app on v10 (artifact only, not released).
+- 09/12 Android: V10 UI (bundled web), version 9.7.8 / 90708, Kav icons + TV banner, debug APK + unit tests green, phone emulator smoke OK; signed release is owner-only. See docs/ANDROID_APP.md.
+
+### 09/12 (STEP QA, branch v10) - adversarial QA of M+R, Android, iOS; graphics completed
+- Verified: `bn_ui_v10` default in a real headless browser (no key = V10, "0" = old, `?ui=old` = old, `?ui=v10` beats "0"); 135 screenshots (all 52 routes at 360x800 and 1920x1080 TV, the 11 V10 routes also at 1366x768) with no page error, no sideways scroll, no clipped text; he / en / ru phone tab bars fit. Not a bug: iOS self-test `bn-web-9.7.8` = the web was 9.7.8 when that IPA was built (web is 9.7.9 since a85ee8b0).
+- REAL BUG (live since V3.0): Kodi's add-on browser showed the OLD art for every add-on that is not installed yet - `repo/<id>/icon.png` / `fanart.jpg` were never refreshed (gold "BN" square, TeleScope art), and TeleScope's declared `resources/icon.png` did not exist in the repository at all. `package.py` now copies what each `addon.xml` names (`sync_assets`, also `--assets-only`); repo/ on v10 refreshed. Goes live with the next release.
+- Graphics that still carried the old art, now Kav (all made by `assets_export.py` VERSION 5, 151 files): Kodi start screen (`bn_splash.jpg` 1920x1080, was the gold "BN" 1280x720; `clean_build.py` / `Clean-Build.ps1` put it in the build as `media/splash.jpg`, `branding.splash()` replaces our old splash on updating devices by its known size and leaves a foreign one alone), Windows shortcut icon `bn.ico` (16-256), macOS icon set (`mac-app/icon`, was "B Orbit Lens"), Android TV banner (now carries the name "BN Stream" - a TV launcher shows the banner without a caption; 320x180 + 640x360).
+- Web fixes: the hub's "Open catalogue" and "System stats" tiles had the pictures of Series and News & knowledge (own pictures now); voice-typing button is a drawn microphone, not an emoji; on a TV the hub search field was 17 px next to 28 px fields, the sleep page had fixed 12 / 14 / 18 px text (em now).
+- QA tools: gates that took "no key" for the old interface now write `bn_ui_v10 = 0` (gate_desktop, gate_remote, gate_srccheck, u2 / u3 / u4). New `t_branding.py` (splash rules + repo art = add-on art), in the HANDOFF list.
+- Tests: run_web_tests WEB TESTS OK; the 72 HANDOFF unit tests + t_linkrun, t_menutext, t_bnwin_*, t_check_v10, t_branding, agentC, t_profiles, ast 3.8, undef, assets --check green.
+- OPEN / not verified: `gate_remote` and `gate_touch` could not finish here (browser pages crash, PC short of memory with another session running); `u4_gates` 154 / 157 - at 960x540 TV two player-strip buttons are 33 / 36 px (rem scale 8 px; passes at 1920); theme-pack names in Settings are 16-18 px on a TV; nothing ran in Kodi, on a TV, phone or Mac; the new banner / splash / .ico were looked at as files only. Android app version stays 9.7.8 while the bundled web is 9.7.9 (the V10.0 release passes its own version). `manifest.webmanifest` background #0a0b18 differs a hair from the Kav #0b0f19 (left).
+- The media files outside git (`resources/media/bn_splash.jpg`, `bn.ico`, `fanart.jpg`) are swapped in the MAIN checkout only - one more reason to package there.

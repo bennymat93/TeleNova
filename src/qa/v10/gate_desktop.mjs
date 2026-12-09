@@ -61,7 +61,7 @@ async function open(o, hash = '#/') {
     localStorage.setItem('__g', '1');
     localStorage.setItem('bn_cfg', JSON.stringify({lang, tmdb: 'mock-test-key'}));
     localStorage.setItem('bn_sources_addons', JSON.stringify(['https://bench-addon.test/addon']));
-    if (ui === 'v10') localStorage.setItem('bn_ui_v10', '1');
+    localStorage.setItem('bn_ui_v10', ui === 'v10' ? '1' : '0');   // M+R: V10 is the default, the old look needs an explicit 0
   }, [o.ui, o.lang || 'he']);
   // (headless Chromium reports the touch points of this PC, which change with a remote desktop session)
   await ctx.addInitScript((n) => { Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {get: () => n, configurable: true}); }, o.touch ? 10 : 0);

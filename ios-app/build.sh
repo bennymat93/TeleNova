@@ -5,6 +5,7 @@
 #   ./build.sh prepare      copy web/ into build/web, make the icon, write TeleNova.xcodeproj
 #   ./build.sh ipa          unsigned device build -> build/TeleNova-Web-<version>.ipa
 #   ./build.sh sim <udid>   simulator build -> build/sim/TeleNova.app (installed and started by the workflow)
+#   ./build.sh test [udid]  V10: unit tests of the device profile (Tests/DeviceProfileTests.swift) on a simulator
 #
 # The web files are copied from ../web at build time and never edited here.
 # Version: ios-app/VERSION (file name ios/TeleNova-Web-<version>.ipa, release tag ios-<version>-b<build>).
@@ -33,7 +34,7 @@ prepare() {
   local icons="build/Assets.xcassets/AppIcon.appiconset" color="build/Assets.xcassets/LaunchBG.colorset"
   mkdir -p "$icons" "$color"
   # 1024 px, no alpha channel (through JPEG and back), from the web icon
-  # 8.0.2: the v8 app icon "B Orbit Lens" (ios-app/icon/AppIcon-1024.png), the web icon only as a fallback
+  # V10: the Kav app icon (copy of src/design/assets/out/app/ios-1024.png, ios-app/icon/AppIcon-1024.png), the web icon only as a fallback
   local src="$WEB/icon-512.png"
   [ -f icon/AppIcon-1024.png ] && src="icon/AppIcon-1024.png"
   sips -s format jpeg -s formatOptions 100 -z 1024 1024 "$src" --out build/icon.jpg >/dev/null
@@ -83,10 +84,19 @@ sim() {
   echo "simulator app: build/sim/TeleNova.app"
 }
 
+unittest() {
+  [ -d TeleNova.xcodeproj ] || prepare
+  local dest="platform=iOS Simulator,name=iPhone 15"
+  [ -n "${1:-}" ] && dest="id=$1"
+  xcodebuild -project TeleNova.xcodeproj -scheme TeleNovaTests -sdk iphonesimulator -destination "$dest"     -derivedDataPath build/ddtest "${NOSIGN[@]}" test > build/xcodebuild-test.log 2>&1     || { show_errors build/xcodebuild-test.log; exit 1; }
+  grep -E "Executed [0-9]+ tests" build/xcodebuild-test.log | tail -1
+}
+
 case "${1:-}" in
   prepare) prepare ;;
   ipa) ipa ;;
   sim) sim "${2:-}" ;;
+  test) unittest "${2:-}" ;;
   version) echo "$TN_VERSION" ;;
-  *) echo "usage: $0 prepare | ipa | sim [udid] | version" >&2; exit 2 ;;
+  *) echo "usage: $0 prepare | ipa | sim [udid] | test [udid] | version" >&2; exit 2 ;;
 esac

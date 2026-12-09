@@ -280,7 +280,7 @@
     if (html && html.getAttribute('data-theme-pack') !== (kav() ? null : id)) { apply(id); refreshPickers(); } return id; }
   function seeded() { return !!readKey(SEED); }
   // ---------------------------------------------------------------- V10 (step U2): the new interface behind a flag
-  // Flag: localStorage 'bn_ui_v10' = "1" (this device only, never synced), or ?ui=v10 / ?ui=old in the address for one
+  // Flag (V10 is the default since M+R): localStorage 'bn_ui_v10' = "0" keeps the old interface on this device (never synced), or ?ui=v10 / ?ui=old in the address for one
   // visit. On: <html data-ui="v10">, v10.css + v10.js are written into the document here (nothing is fetched when off).
   // Look (owner decision D1 not answered): the 8 packs keep working. "Kav" (web/tokens.css) is only the DEFAULT: it
   // shows while no pack was ever chosen (the seeded Nova) or after the viewer picked Kav in the picker
@@ -293,7 +293,8 @@
     var q = ''; try { q = String(root.location.search || ''); } catch (e) {}
     var m = /[?&]ui=([a-z0-9]+)/.exec(q);
     if (m) return m[1] === 'v10';
-    var s = store(); try { return !!s && s.getItem(UIKEY) === '1'; } catch (e) { return false; }
+    // M+R: V10 is the default. Only an explicit choice of the old interface ("0", set by the settings switch) or ?ui=old turns it off.
+    var s = store(); try { return !!s && s.getItem(UIKEY) !== '0'; } catch (e) { return false; }
   }
   function uiOn() { var d = root.document; return !!(d && d.documentElement && d.documentElement.getAttribute('data-ui') === 'v10'); }
   function kav() {

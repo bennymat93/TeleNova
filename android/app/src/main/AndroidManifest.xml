@@ -9,9 +9,33 @@
     <!-- back to the live site by itself after a start without a connection -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- V10: the sleep watch's heart-rate band (window.TNNativeHR, HeartRate.java). Asked for only when the viewer
+         presses "Connect"; heart-rate values stay in the page. Location only on Android 11 and older (BLE scan rule). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- one APK for phones, tablets, Android TV / TV boxes and Android car units -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+    <!-- V10: the device profiler (DeviceSignals.java) looks for these system packages only: head-unit vendor
+         services and the Google TV launcher. Nothing else installed on the device is visible to the app. -->
+    <queries>
+        <package android:name="com.syu.canbus" />
+        <package android:name="com.syu.radio" />
+        <package android:name="com.syu.ms" />
+        <package android:name="com.android.launcher66" />
+        <package android:name="android.microntek.service" />
+        <package android:name="com.microntek.radio" />
+        <package android:name="com.microntek.controlsettings" />
+        <package android:name="com.ts.MainUI" />
+        <package android:name="com.google.android.apps.tv.launcherx" />
+    </queries>
     <supports-screens android:anyDensity="true" android:smallScreens="true" android:normalScreens="true"
         android:largeScreens="true" android:xlargeScreens="true" />
 

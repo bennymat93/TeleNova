@@ -22,9 +22,9 @@ key (owner's, given from outside, see "Build"). Research behind every rule: `and
   3. `%USERPROFILE%\.telenova-keys\keystore.properties` (the owner's PC, as before).
   Without one the release build stops (an APK signed with another key cannot update the installed 8.0.2).
 - `TN_BUILD_DIR` moves the Gradle output (one folder per git worktree); default `%USERPROFILE%\.telenova-build`.
-- Version: `build.ps1` rules are unchanged (series in `android/VERSION`, `apk/version.json` guard). NOTE: `android/VERSION`
-  still says `6.7` while 8.0.2 is published: the V10 release must pass `-Version 10.x.y` (or the main session raises
-  the series) - versionCode must stay above 80002.
+- Version: `build.ps1` rules are unchanged (series in `android/VERSION`, `apk/version.json` guard). `android/VERSION` is now `9.7`
+  and `app/build.gradle` says `9.7.8` / versionCode 90708 (= the Kodi / web series, above the published 8.0.2 = 80002);
+  the V10.0 release passes `-Version 10.0.0` (versionCode 100000).
 
 ## Device profiler
 
@@ -104,3 +104,16 @@ Verified on this PC: JVM unit tests (8 tests, 63 fixtures + HR parsing), debug b
 API 35), Google TV (1080p, API 36) and tablet (API 35, with a rotation) - class, insets and the profile in the page.
 Not verified: a real TV / Fire TV / car unit / AAOS (no Automotive image on this PC), foldable posture changes,
 DeX, BLE with a real band, native playback of real streams, PiP, the release build (owner's key).
+
+## 09/12 step: V10 UI, version and Kav icons
+- V10 UI: the app bundles `web/` (V10 is the web default since M+R; `bn_ui_v10=0` = old UI), so the bundled copy is V10.
+  The live site shows V10 after the next web release; until then the app shows the bundled copy (newer than the site).
+- Version aligned to the series: `9.7.8` / 90708 (installs over 8.0.2).
+- Icons: launcher (all densities, round, adaptive foreground / background, monochrome) and TV banner are made from the Kav
+  set `src/design/assets/out/app` (`icon-512`, `adaptive-fg-432`, `adaptive-bg-432`). The TV banner is `tv-banner-320.png`
+  (drawable-xhdpi) and `tv-banner-640.png` (drawable-xxxhdpi) of the same set: the Kav mark and the name "BN Stream"
+  (a TV launcher shows a banner without a caption).
+- Run: `build.ps1 -DebugBuild` = JVM tests green (DeviceProfileTest 8 tests) + debug APK `9.7.8-debug`; smoke launch on
+  Pixel_7_API35 (one emulator): starts, no crash, V10 home shown, profile phone/touch. PowerShell hung on `emu_check.ps1`
+  on this PC; the same steps with plain `adb` worked.
+- Not verified: tablet / TV emulators (not launched), real devices, signed release (key is owner-only).

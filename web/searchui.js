@@ -212,7 +212,16 @@
     // voice typing: the browser's own speech recognition, outside the app shells only
     const SR = G.SpeechRecognition || G.webkitSpeechRecognition;
     if (SR && !inApp()) {
-      voice = btn('ais-voice', '🎙', () => listen(), {'aria-label': t('ais_voice'), title: t('ais_voice')});
+      voice = btn('ais-voice', null, () => listen(), {'aria-label': t('ais_voice'), title: t('ais_voice')});
+      // V10 QA: a drawn microphone in the line style of the other icons (the emoji was tiny and coloured by the system)
+      try {
+        const NS = 'http://www.w3.org/2000/svg', sv = doc().createElementNS(NS, 'svg');
+        sv.setAttribute('class', 'ico'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true');
+        ['M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z', 'M6 11.5a6 6 0 0 0 12 0', 'M12 17.5V21'].forEach((d) => {
+          const pa = doc().createElementNS(NS, 'path'); pa.setAttribute('d', d); sv.appendChild(pa);
+        });
+        voice.appendChild(sv);
+      } catch (e) { voice.textContent = '🎙'; }
       input.parentNode.insertBefore(voice, input.nextSibling);
     }
     function listen() {

@@ -378,7 +378,7 @@ html[data-shell="phone"] .setrow .ctl .input{width:auto;flex:1;min-width:0}
 .seg button{min-height:calc(var(--ctl) - 6px);padding:0 14px;border:0;border-radius:calc(var(--r-s) - 2px);background:none;color:var(--text);cursor:pointer;white-space:nowrap;font-size:var(--fs-2)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
 .secret{display:flex;align-items:center;max-width:100%}.secret .input{flex:1;min-width:0}.secret .iconbtn{margin-inline-start:4px}
-.hubform{display:flex;margin-top:var(--sp-5);max-width:720px}.hubform input{flex:1;min-width:0;font-size:17px}.hubform>*+*{margin-inline-start:10px}
+.hubform{display:flex;margin-top:var(--sp-5);max-width:720px}.hubform input{flex:1;min-width:0;font-size:17px}html[data-shell="tv"] .hubform input{font-size:inherit}.hubform>*+*{margin-inline-start:10px}
 /* ---- users, Telegram sync panel (4.2 classes) */
 .ulist{display:grid;max-width:760px;padding:0 var(--sp-4)}
 .urow{display:flex;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}.urow:last-child{border-bottom:0}

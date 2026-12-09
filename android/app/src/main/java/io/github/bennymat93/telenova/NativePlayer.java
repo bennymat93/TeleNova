@@ -9,6 +9,7 @@ import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
+import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
@@ -52,20 +53,44 @@ final class NativePlayer {
     private int seq;
     private boolean readySent, frameSent;
     private long t0;
+    private boolean live;
+    private int liveRetries;
     int w, h;
 
-    NativePlayer(MainActivity a, FrameLayout root, WebView web, int webBg) {
-        this.a = a; this.root = root; this.web = web; this.webBg = webBg;
+    /** V10: the activity hears when the native picture opens / closes / plays (screen on, immersive, PiP). */
+    interface Host { void nativeState(boolean open, boolean playing); }
+    private final Host host;
+
+    NativePlayer(MainActivity a, FrameLayout root, WebView web, int webBg, Host host) {
+        this.a = a; this.root = root; this.web = web; this.webBg = webBg; this.host = host;
     }
 
     boolean active() { return p != null; }
+    boolean playing() { return p != null && p.isPlaying(); }
 
-    static JSONObject caps() throws Exception {
+    private static final String[][] VIDEO = {{"h264", "video/avc"}, {"hevc", "video/hevc"}, {"vp8", "video/x-vnd.on2.vp8"},
+            {"vp9", "video/x-vnd.on2.vp9"}, {"av1", "video/av01"}, {"mpeg4", "video/mp4v-es"}, {"mpeg2", "video/mpeg2"}};
+    private static final String[][] AUDIO_HW = {{"ac3", "audio/ac3"}, {"eac3", "audio/eac3"}, {"dts", "audio/vnd.dts"}, {"truehd", "audio/true-hd"}};
+    private static java.util.Set<String> decoders;
+
+    /** V10: the video codecs of THIS device (MediaCodecList) instead of a fixed list, plus the surround codecs it can
+     *  decode; pip = the device policy (DeviceProfile.pipAllowed). Shape unchanged (web/nativeplay.js caps v1). */
+    static JSONObject caps(boolean pip) throws Exception {
+        if (decoders == null) {
+            java.util.Set<String> d = new java.util.HashSet<>();
+            try {
+                for (android.media.MediaCodecInfo i : new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).getCodecInfos())
+                    if (!i.isEncoder()) for (String t : i.getSupportedTypes()) d.add(t.toLowerCase(java.util.Locale.ROOT));
+            } catch (Throwable t) { /* unknown: every video codec is offered, as before */ }
+            decoders = d;
+        }
+        JSONArray video = new JSONArray(), audio = new JSONArray(new String[]{"aac", "mp3", "opus", "vorbis", "flac", "pcm"});
+        for (String[] v : VIDEO) if (decoders.isEmpty() || decoders.contains(v[1])) video.put(v[0]);
+        for (String[] v : AUDIO_HW) if (decoders.contains(v[1])) audio.put(v[0]);
         return new JSONObject().put("v", 1).put("engine", "media3")
-                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls"}))
-                .put("video", new JSONArray(new String[]{"h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "mpeg2"}))
-                .put("audio", new JSONArray(new String[]{"aac", "mp3", "opus", "vorbis", "flac", "pcm"}))
-                .put("tg", false).put("pip", true);
+                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash"}))
+                .put("video", video).put("audio", audio)
+                .put("tg", false).put("pip", pip);
     }
 
     /** {url, at, live, mime, headers, title} -> {id} | {error} */
@@ -85,7 +110,20 @@ final class NativePlayer {
                 .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
                 .setDefaultRequestProperties(hd);
         if (ua != null) http.setUserAgent(ua);
-        p = new ExoPlayer.Builder(a).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http)).build();
+        // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
+        // "becoming noisy" (headphones / Bluetooth gone: pause)
+        p = new ExoPlayer.Builder(a).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http))
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+                .setHandleAudioBecomingNoisy(true).build();
+        // the viewer's languages first (contract field langs, default ['he']): audio track and embedded subtitles
+        JSONArray langs = o.optJSONArray("langs");
+        if (langs != null && langs.length() > 0) {
+            String[] l = new String[Math.min(4, langs.length())];
+            for (int i = 0; i < l.length; i++) l[i] = langs.optString(i, "");
+            p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguages(l).setPreferredTextLanguages(l).build());
+        }
+        live = o.optBoolean("live");
+        liveRetries = 0;
         sv = new SurfaceView(a);
         root.addView(sv, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
         root.setBackgroundColor(Color.BLACK);
@@ -102,7 +140,7 @@ final class NativePlayer {
                 else if (s == Player.STATE_READY) { sendReady(me); ev(me, "state", "state", p.getPlayWhenReady() ? "playing" : "paused"); }
                 else if (s == Player.STATE_ENDED) ev(me, "ended", null, null);
             }
-            @Override public void onIsPlayingChanged(boolean on) { if (me == id) tick(); }
+            @Override public void onIsPlayingChanged(boolean on) { if (me == id) { tick(); host.nativeState(true, on); } }
             @Override public void onVideoSizeChanged(VideoSize vs) { if (me == id && vs.width > 0) { w = vs.width; h = vs.height; fit(); } }
             @Override public void onRenderedFirstFrame() {
                 if (me != id || frameSent) return;
@@ -122,6 +160,12 @@ final class NativePlayer {
             }
             @Override public void onPlayerError(PlaybackException e) {
                 if (me != id) return;
+                // a live stream that fell behind its window: back to the live edge (at most 3 times), no error shown
+                if (live && e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && liveRetries++ < 3 && p != null) {
+                    p.seekToDefaultPosition();
+                    p.prepare();
+                    return;
+                }
                 try {
                     JSONObject d = new JSONObject().put("id", me).put("ev", "error").put("code", e.getErrorCodeName()).put("detail", String.valueOf(e.getMessage()));
                     dispatch(d);
@@ -135,10 +179,11 @@ final class NativePlayer {
         p.setMediaItem(mb.build());
         double at = o.optDouble("at", 0);
         if (at > 0 && !o.optBoolean("live")) p.seekTo((long) (at * 1000));
-        p.setPlayWhenReady(true);
+        p.setPlayWhenReady(!o.optBoolean("paused"));            // V7.0 field: the pre-roll holds the start
         t0 = System.currentTimeMillis();
         p.prepare();
         tick();
+        host.nativeState(true, false);
         return new JSONObject().put("id", me);
     }
 
@@ -163,11 +208,13 @@ final class NativePlayer {
     void close() {
         ui.removeCallbacks(ticker);
         id = 0;                                        // nothing the released player still says reaches the page
+        boolean was = p != null;
         if (p != null) { p.release(); p = null; }
         if (sv != null) { root.removeView(sv); sv = null; }
         web.setBackgroundColor(webBg);
         root.setBackgroundColor(webBg);
         w = h = 0;
+        if (was) host.nativeState(false, false);
     }
 
     // ------------------------------------------------------------------ inside
@@ -175,16 +222,19 @@ final class NativePlayer {
         try { return v instanceof Number ? ((Number) v).doubleValue() : Double.parseDouble(String.valueOf(v)); } catch (Exception e) { return d; }
     }
 
-    /** the picture keeps its shape in the middle of the screen */
+    /** the picture keeps its shape in the middle of the PAGE's area (V10: inside the same bar / cut-out margins as the
+     *  page, so the picture and the page's controls line up; the root's size while the page has none yet) */
     private void fit() {
         if (sv == null || w <= 0 || h <= 0) return;
-        int W = root.getWidth(), H = root.getHeight();
+        int X = web.getLeft(), Y = web.getTop(), W = web.getWidth(), H = web.getHeight();
+        if (W <= 0 || H <= 0) { X = 0; Y = 0; W = root.getWidth(); H = root.getHeight(); }
         if (W <= 0 || H <= 0) return;
         float r = (float) w / h;
         int vw = W, vh = Math.round(W / r);
         if (vh > H) { vh = H; vw = Math.round(H * r); }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sv.getLayoutParams();
-        lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.CENTER;
+        lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        lp.leftMargin = X + (W - vw) / 2; lp.topMargin = Y + (H - vh) / 2;
         sv.setLayoutParams(lp);
     }
 

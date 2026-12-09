@@ -27,7 +27,7 @@ const browser = await chromium.launch({executablePath: ['C:/Program Files (x86)/
 async function one(w, h, lang, flag) {
   const tv = w === 1920 || w === 960, g = w + ' ' + lang + (flag ? '' : ' old');
   const ctx = await browser.newContext({viewport: {width: w, height: h}, userAgent: tv ? TV_UA : undefined, hasTouch: w < 500, colorScheme: 'dark', serviceWorkers: 'block'});
-  await ctx.addInitScript(([l, f]) => { localStorage.setItem('bn_cfg', JSON.stringify({lang: l})); if (f) localStorage.setItem('bn_ui_v10', '1'); }, [lang, flag]);
+  await ctx.addInitScript(([l, f]) => { localStorage.setItem('bn_cfg', JSON.stringify({lang: l})); localStorage.setItem('bn_ui_v10', f ? '1' : '0'); }, [lang, flag]);
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => rt.abort());
   const page = await ctx.newPage(), errs = [];
   page.on('pageerror', (e) => errs.push(e.message));

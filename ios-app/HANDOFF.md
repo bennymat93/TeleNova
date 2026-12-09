@@ -5,6 +5,13 @@ feels native, same functions as the browser version, file management (import / e
 He also asked that this file is kept current so another account can continue smoothly.
 
 ## STATE (update this block first)
+- **V10 iOS (2026-12-09, branch v10):** VERSION 9.7.9 (= bundled web, V10 UI on by default in web/), Kav app icon (`icon/AppIcon-1024.png` = `src/design/assets/out/app/ios-1024.png`). The workflow commits the IPA only on gh-pages; on v10 it builds + self-tests and uploads artifacts. Run: `gh workflow run ios-app --ref v10`. OPEN: native VLCKit player; signing is the owner's.
+- **V10 step I (2026-12-08, branch worktree-wf_c157765b-014-4, not built yet):** device profile for the page
+  (`DeviceProfile.swift` pure + `DeviceSignalsReader.swift`; `TeleNovaNative.device`, event `tn-device`,
+  `deviceNow()`), iPhone turns to landscape in element full screen for a landscape video (iOS 16+), QR only with a
+  camera, `TeleNovaTests` target + `./build.sh test`, `Tests/check.py` for Windows. Full description, CarPlay limits
+  and what is not verified: `docs/IOS_APP.md`. OPEN: native player (VLCKit) for MKV / AC3 - not started; first
+  workflow run must show `device` in `selftest-live.json`.
 - **macOS minutes (owner, 2026-11-24):** ios-app and mac-app stay ENABLED and work as usual; be frugal (no needless
   re-runs, one at a time). Only if the owner says his other app (noctua) needs the macOS runners: disable both
   (`timeout 40 gh api -X PUT repos/bennymat93/TeleNova/actions/workflows/<f>.yml/disable`) until he says otherwise.

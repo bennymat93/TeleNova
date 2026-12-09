@@ -1512,14 +1512,15 @@
     ['Amazfit / Zepp (heart-rate sharing)', 'dev_live', 'nv'], ['Xiaomi Smart Band / Huawei (HR broadcast on some models)', 'dev_live', 'nv'],
     ['Whoop (HR broadcast)', 'dev_live', 'nv'], ['Fitbit / Oura / others without broadcast', 'dev_delayed', '']
   ];
+  // V10 QA: sizes in em - the fixed 12 / 14 / 18 px stayed that small on a TV, where the page text is far larger
   const css = '.tnsl .sec{margin:18px 0;padding:14px 16px;border:1px solid var(--line,#444);border-radius:var(--r,14px);background:var(--s1,transparent)}' +
-    '.tnsl h2{font-size:18px;margin:0 0 8px}.tnsl .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}.tnsl label{display:flex;gap:8px;align-items:center}' +
+    '.tnsl h2{font-size:1.125em;margin:0 0 8px}.tnsl .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}.tnsl label{display:flex;gap:8px;align-items:center}' +
     '.tnsl input[type=number],.tnsl input[type=text],.tnsl select{min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--line,#555);background:var(--s2,#222);color:inherit;font:inherit}' +
-    '.tnsl input[type=number]{width:90px}.tnsl .bdg{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;border:1px solid currentColor;margin-inline-start:6px}' +
-    '.tnsl .ok{color:#4caf50}.tnsl .no{color:#e57373}.tnsl .mid{color:#ffb300}.tnsl .muted{opacity:.75;font-size:14px}.tnsl table{border-collapse:collapse;width:100%;font-size:14px}' +
+    '.tnsl input[type=number]{width:90px}.tnsl .bdg{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75em;border:1px solid currentColor;margin-inline-start:6px}' +
+    '.tnsl .ok{color:#4caf50}.tnsl .no{color:#e57373}.tnsl .mid{color:#ffb300}.tnsl .muted{opacity:.75;font-size:.875em}.tnsl table{border-collapse:collapse;width:100%;font-size:.875em}' +
     '.tnsl th,.tnsl td{border-bottom:1px solid var(--line,#444);padding:6px;text-align:start;vertical-align:top}.tnsl .tw{overflow-x:auto}' +
     '.tnsl .card{display:flex;gap:12px;padding:12px;border:1px solid var(--line,#444);border-radius:12px;margin:10px 0}.tnsl .card img{width:72px;height:108px;object-fit:cover;border-radius:8px}' +
-    '.tnsl button{min-height:40px}.tnsl .row .btn{width:auto;min-width:0;max-width:100%;white-space:normal;padding-inline:14px}.tnsl .big{font-size:28px;font-weight:700}';
+    '.tnsl button{min-height:40px}.tnsl .row .btn{width:auto;min-width:0;max-width:100%;white-space:normal;padding-inline:14px}.tnsl .big{font-size:1.75em;font-weight:700}';
   function el(tag, attrs, html) {
     const e = root.document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach((k) => { if (k === 'class') e.className = attrs[k]; else if (k === 'on') Object.keys(attrs.on).forEach((n) => e.addEventListener(n, attrs.on[n])); else e.setAttribute(k, attrs[k]); });

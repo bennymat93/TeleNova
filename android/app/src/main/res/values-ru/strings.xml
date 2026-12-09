@@ -61,4 +61,5 @@
     <string name="upd_loading">Загрузка новой версии...</string>
     <string name="upd_failed">Не удалось скачать обновление. Попробуйте позже.</string>
     <string name="upd_allow">Чтобы установить обновление, разрешите BN Stream устанавливать приложения на следующем экране и вернитесь.</string>
+    <string name="hr_pick">Выберите пульсометр</string>
 </resources>

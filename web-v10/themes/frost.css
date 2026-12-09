@@ -1,6 +1,0 @@
-/* Frost Light - bright, airy, crisp hairlines (tokens only; a dark "dusk" variant shares the rules). */
-html[data-theme-pack="frost"] .card,html[data-theme-pack="frost"] .tile{border-radius:var(--r-card);box-shadow:var(--e2)}
-html[data-theme-pack="frost"] .top,html[data-theme-pack="frost"] .tabs,html[data-theme-pack="frost"] .rail{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(180%);backdrop-filter:blur(var(--blur)) saturate(180%);border-color:var(--line)}
-html[data-theme-pack="frost"] .chip{border-radius:999px}
-html[data-theme-pack="frost"] .btn:not(.ghost){background-image:none;background-color:var(--accent);color:var(--on-accent)}
-html[data-theme-pack="frost"] .btn.primary,html[data-theme-pack="frost"] .btn-primary{background:var(--accent);color:var(--on-accent);box-shadow:var(--glow-accent)}
