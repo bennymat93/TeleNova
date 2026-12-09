@@ -378,6 +378,54 @@ del sent[:]
 E.Torrest('http://127.0.0.1:61235', lambda m, u, b=None, timeout=5: sent.append((m, u, b)) or {'upload_rate_limit': 0}).apply({'torrent_up_kbps': 160})
 check(any(u.endswith('/settings/set') and b['upload_rate_limit'] == 20000 for _, u, b in sent), 'Torrest: upload cap sent')
 
+# V10 P8 (flag p2p)
+import time as _time  # noqa: E402
+
+
+class V10E(E.TorrServer):
+    def __init__(self, peers, files=True):
+        self.log, self.peers = [], peers
+        E.TorrServer.__init__(self, 'http://h:8090', self.ask)
+
+    def ask(self, method, url, body=None, timeout=5):
+        self.log.append((body or {}).get('action') or 'stat')
+        if body:
+            return {}
+        _time.sleep(0.55)
+        return {'file_stats': [{'path': 'F.mkv', 'length': 900 * 1024 * 1024}], 'active_peers': self.peers}
+
+
+def v10row(n):
+    return {'backend': 'torrent', 'torrent': {'hash': ('%x' % n) * 40, 'idx': None, 'trackers': []}, 'file': '', 'size': 0}
+
+
+E._MEM.clear()
+T.V10 = True
+e10, rows10 = V10E(9), [v10row(n) for n in (1, 2, 3, 4)]
+t0 = _time.time()
+E.check_rows(rows10, e10, {'torrent_p2p': True, 'torrent_notice_ok': '1'})
+check(_time.time() - t0 < 1.5 and [T.state(r) for r in rows10] == ['verified'] * 3 + ['pending'], 'p2p on: three swarms side by side')
+check('rem' not in e10.log and len(E._KEPT) == 3, 'p2p on: verified swarms kept')
+for tm in E._KEPT.values():
+    tm.cancel()
+E._KEPT.clear()
+check(T.verified(E.press_check(V10E(9), v10row(5))) and E.is_played('5' * 40), 'press on an unchecked row: checked, opened')
+e10 = V10E(0)
+try:
+    E.press_check(e10, v10row(6))
+    check(False, 'press without peers')
+except E.EngineError as exc:
+    check(str(exc) == 'no_peers' and 'rem' in e10.log and not E.is_played('6' * 40), 'press without peers: the reason, the torrent left')
+E.mark_played('7' * 40)
+E.cleanup(e10, 'delete', later=True)
+check(not E.is_played('7' * 40), 'cleanup later: the marks are written at once')
+T.V10 = False
+e10, row10 = V10E(9), v10row(8)
+E.check_rows([row10], e10, {'torrent_p2p': True, 'torrent_notice_ok': '1'})
+check('rem' in e10.log and not E._KEPT, 'p2p off: removed after the check, as before')
+T.V10 = None
+E._MEM.clear()
+
 # ---------------------------------------------------------------- nova: mysources, autosync, aiaudio
 NOVA = os.path.normpath(os.path.join(HERE, '..', 'plugin.video.nova'))
 sys.path.insert(0, NOVA)
@@ -388,13 +436,12 @@ import json  # noqa: E402
 pages = {'/manifest.json': {'name': 'Mine', 'resources': ['catalog', 'stream'], 'catalogs': [{'type': 'movie', 'id': 'top'}]},
          '/catalog/movie/top.json': {'metas': [{'id': 'tt1', 'name': 'Film'}]},
          '/stream/movie/tt1.json': {'streams': [{'url': 'https://cdn.example/a.mkv'}, {'infoHash': H, 'title': 'B'}]}}
-g = MS.gather({'type': 'stremio', 'url': 'https://my.addon/manifest.json'},
-              lambda u, h=None: json.dumps(next(v for k, v in pages.items() if u.endswith(k))))
-check(len(g['items']) == 2 and g['items'][1]['url'].startswith('magnet:?xt=urn:btih:' + H) and g['items'][1].get('torrent'),
-      'nova mysources keeps the infoHash stream (magnet, marked)')
 probed = []
-res = MS.check_items(g['items'], lambda u: probed.append(u) or {'status': 206}, budget_s=5, conc=2)
-check(res.get('torrent') == 1 and not any(p.startswith('magnet:') for p in probed) and res['broken'] == 0,
+res = MS.deep_check({'type': 'stremio', 'url': 'https://my.addon/manifest.json'},
+                    lambda u, h=None: json.dumps(next((v for k, v in pages.items() if u.endswith(k) or k.startswith('/stream') and '/stream/movie/' in u), {})),
+                    probe=lambda u: probed.append(u) or {'status': 206}, gap=0)
+check(res.get('why') == {'torrent': res['links'] // 2} and res['links'] >= 40, 'nova mysources keeps the infoHash stream (magnet, marked)')
+check(probed and not any(p.startswith('magnet:') for p in probed) and res['broken'] == 0,
       'health check: torrent rows counted apart, never probed, never broken')
 AS = importlib.import_module('resources.lib.autosync')
 s = AS.syncable({'torrent_p2p': 'true', 'torrent_notice_ok': '1', 'torrserver_url': 'http://x', 'rd_torrentio_on': 'true'})

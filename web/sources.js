@@ -216,6 +216,27 @@
     return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || audioTier(a) - audioTier(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
       audioFirst(a) - audioFirst(b) || srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
+  // V10 P10 (flag rank_v10): one list over every source, ordered by linkcore.rank (the Kodi twin: rankv10.py). o =
+  // {LC, device, ready(r) -> the readiness verdict, bad(r) -> link memory, lang, net (bits / s), runtime (s)}. r.rk = why
+  const RK_CODEC = {'H.264': 'h264', HEVC: 'hevc', AV1: 'av1', VP9: 'vp9'}, RK_SRC = {REMUX: 'remux', BluRay: 'bluray', HDTV: 'hdtv', CAM: 'cam'};
+  function rankCand(r, i, o) {
+    const p = r.probe || {}, sn = p.sniff || {}, v = p.verdict || {}, tg = tags(r.label), name = String(r.full || r.label || '');
+    const st = o.ready(r) || {}, torrent = !!(r.hash && !r.url && r.status === 'torrent'), ls = String(r.lang || '').split(',');
+    const ok = v.play === 'no' ? v.web !== false && !!(o.device && o.device.engine) : true;
+    const avail = r.dead || st.state === 'dead' ? 'dead' : r.kind === 'app' || r.status === 'external' || r.status === 'dm' ? 'away' : st.state === 'ready' ? (st.why === 'kept' ? 'kept' : 'ready') :
+      st.state === 'cached' ? 'cached' : torrent ? (r.p2p && r.p2p.state === 'verified' ? 'swarm' : 'uncached') : r.tg ? 'held' : r.status === 'cached' || r.rdOk ? 'hint' : r.status === 'rd' ? 'uncached' : 'unknown';
+    const need = needMbit(r, o.runtime || 0), bad = o.bad ? o.bad(r) : '';
+    return {key: String(i), src: torrent ? 'torrent' : r.tg ? 'tg' : r.status, avail, res: r.quality || null, size: Number(r.size) || 0, seeders: r.seeds > 0 ? r.seeds : null,
+      quality: tg.src === 'WEB' ? (/web-?rip/i.test(name) ? 'webrip' : 'webdl') : RK_SRC[tg.src] || '', codec: sn.video || RK_CODEC[tg.codec] || '',
+      container: sn.container || (/\.(mkv|mp4|webm|avi|ts)$/i.exec(name) || [])[1] || '', audio: (sn.audio && sn.audio.length === 1 ? sn.audio[0] : sn.audio ? '' : tg.audio.toLowerCase()),
+      langs: r.alang && r.alang.how !== 'guess' ? r.alang.codes : [], subs: ls.filter((l) => /_sub$/.test(l)).map((l) => l.slice(0, 2)).concat(sn.he && sn.subs ? 'he' : []),
+      tongue: ['first', '', 'other'][audioTier(r)], slow: p.mbit > 0 && p.mbit < need, noplay: !ok, sick: !!r.sick,
+      memory: bad ? (bad === 'placeholder' ? 'placeholder' : 'bad') : r.verified ? 'good' : '', repack: /\brepack\b/i.test(name), proper: /\bproper\b/i.test(name), upscaled: /upscale/i.test(name)};
+  }
+  function rankRows(rows, o) {
+    return o.LC.rank(rows.map((r, i) => rankCand(r, i, o)), o.device, {res: 1080, subLangs: [o.lang], runtimeS: o.runtime || null}, {bps: o.net || 0})
+      .map((x) => { const r = rows[+x.key]; r.rk = x.drop ? [x.drop] : x.reasons; return r; });
+  }
   // 6.1.3: the source of a row for the filter: the group (tgsearch, rd, addons, ia, yt, dm, ...)
   const kindOf = (r) => r.group || 'other';
   function onlyKinds(rows, hidden) {
@@ -1123,7 +1144,7 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1153,7 +1174,7 @@
       src_onlygood: 'הצג רק קישורים טובים (המוסתרים זמינים בלחיצה)', src_hidden_n: 'הצג מוסתרים (%s)', src_hidden_less: 'רק קישורים טובים', src_hidden_why: 'הוסתרו: %s',
       src_yt_more: 'הצג את כל YouTube (%s)', src_yt_less: 'YouTube: רק המובילים', src_ph_next: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט. מנסה את הבא...', src_ph_none: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט, ואין קישור טוב נוסף.',
       src_why_trailer: 'טריילר', src_why_sample: 'דוגמית', src_why_junk: 'תוכן נלווה', src_why_cam: 'צילום קולנוע', src_why_seeds: 'מעט מפיצים', src_why_year: 'שנה אחרת', src_why_episode: 'פרק אחר', src_why_pack: 'חבילת עונה',
-      src_p2p_st: 'טורנט · במכשיר הזה', src_p2p_ok: 'טורנט נבדק · %s מקורות', pl_st_p2p: 'טורנט: מתחבר לעמיתים (%s) - פתיחה איטית יותר',
+      src_again: 'חפש שוב', src_p2p_st: 'טורנט · במכשיר הזה', src_p2p_ok: 'טורנט נבדק · %s מקורות', pl_st_p2p: 'טורנט: מתחבר לעמיתים (%s) - פתיחה איטית יותר',
       src_why_p2p_p2p_off: 'טורנט כבוי במכשיר', src_why_p2p_p2p_notice: 'יש לאשר את הודעת הטורנט', src_why_p2p_vpn_needed: 'נדרש VPN',
       src_why_p2p_engine_missing: 'אין מנוע טורנט במכשיר', src_why_p2p_failed: 'הטורנט לא התנגן', src_why_p2p_checking: 'בודק טורנט...', src_why_p2p_p2p_unchecked: 'טורנט לא נבדק',
       src_why_p2p_no_metadata: 'טורנט: אין מידע', src_why_p2p_no_peers: 'טורנט: אין עמיתים', src_why_p2p_seeds: 'טורנט: מעט מקורות',
@@ -1162,7 +1183,7 @@
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
-      src_why_needdm: 'נדרש מזהה נגן Dailymotion (הגדרות)', src_no_needdm: 'כדי לנגן מ-Dailymotion צריך להגדיר מזהה נגן (Player ID) במסך השירותים שבהגדרות. בחרו קישור אחר בינתיים.',
+      src_why_needdm: 'Dailymotion לא מאפשר ניגון כאן בלי Player ID עסקי', src_no_needdm: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו קישור אחר.',
       src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
       src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_rd_nr_t: 'הקובץ לא מוכן ב-Real-Debrid', src_rd_nr: 'הקובץ הזה עוד לא מוכן ב-Real-Debrid. להתחיל להוריד אותו?', src_rd_nr_ok: 'כן, להוריד', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
@@ -1189,7 +1210,7 @@
       src_onlygood: 'Show only good links (the hidden ones are one click away)', src_hidden_n: 'Show hidden (%s)', src_hidden_less: 'Only good links', src_hidden_why: 'Hidden: %s',
       src_yt_more: 'Show all of YouTube (%s)', src_yt_less: 'YouTube: top ones only', src_ph_next: 'The link led to a stand-in video of the add-on, not the film. Trying the next one...', src_ph_none: 'The link led to a stand-in video of the add-on, not the film, and there is no other good link.',
       src_why_trailer: 'trailer', src_why_sample: 'sample', src_why_junk: 'extras', src_why_cam: 'cinema recording', src_why_seeds: 'few seeders', src_why_year: 'other year', src_why_episode: 'other episode', src_why_pack: 'season pack',
-      src_p2p_st: 'Torrent · this device', src_p2p_ok: 'torrent checked · %s seeds', pl_st_p2p: 'Torrent: connecting to peers (%s) - slower start',
+      src_again: 'Search again', src_p2p_st: 'Torrent · this device', src_p2p_ok: 'torrent checked · %s seeds', pl_st_p2p: 'Torrent: connecting to peers (%s) - slower start',
       src_why_p2p_p2p_off: 'torrents off on this device', src_why_p2p_p2p_notice: 'accept the torrent notice first', src_why_p2p_vpn_needed: 'VPN required',
       src_why_p2p_engine_missing: 'no torrent engine here', src_why_p2p_failed: 'torrent did not play', src_why_p2p_checking: 'checking torrent...', src_why_p2p_p2p_unchecked: 'torrent not checked',
       src_why_p2p_no_metadata: 'torrent: no metadata', src_why_p2p_no_peers: 'torrent: no peers', src_why_p2p_seeds: 'torrent: too few seeds',
@@ -1198,7 +1219,7 @@
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
-      src_why_needdm: 'needs a Dailymotion Player ID (Settings)', src_no_needdm: 'Dailymotion plays only after a Player ID is set on the services screen in Settings. Choose another link for now.',
+      src_why_needdm: 'Dailymotion does not allow playing here without a business Player ID', src_no_needdm: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another link.',
       src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
       src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_rd_nr_t: 'Not ready on Real-Debrid', src_rd_nr: 'This file is not ready on Real-Debrid. Start downloading it?', src_rd_nr_ok: 'Yes, download', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
@@ -1225,7 +1246,7 @@
       src_onlygood: 'Показывать только хорошие ссылки (скрытые — одним нажатием)', src_hidden_n: 'Показать скрытые (%s)', src_hidden_less: 'Только хорошие ссылки', src_hidden_why: 'Скрыто: %s',
       src_yt_more: 'Показать весь YouTube (%s)', src_yt_less: 'YouTube: только лучшие', src_ph_next: 'Ссылка привела к видео-заглушке дополнения, а не к фильму. Пробуем следующую...', src_ph_none: 'Ссылка привела к видео-заглушке дополнения, а не к фильму, и другой хорошей ссылки нет.',
       src_why_trailer: 'трейлер', src_why_sample: 'отрывок', src_why_junk: 'доп. материалы', src_why_cam: 'запись из кинозала', src_why_seeds: 'мало сидов', src_why_year: 'другой год', src_why_episode: 'другая серия', src_why_pack: 'сезон целиком',
-      src_p2p_st: 'Торрент · это устройство', src_p2p_ok: 'торрент проверен · %s сидов', pl_st_p2p: 'Торрент: подключение к пирам (%s) - запуск медленнее',
+      src_again: 'Искать снова', src_p2p_st: 'Торрент · это устройство', src_p2p_ok: 'торрент проверен · %s сидов', pl_st_p2p: 'Торрент: подключение к пирам (%s) - запуск медленнее',
       src_why_p2p_p2p_off: 'торренты выключены на устройстве', src_why_p2p_p2p_notice: 'сначала примите уведомление', src_why_p2p_vpn_needed: 'нужен VPN',
       src_why_p2p_engine_missing: 'нет торрент-движка', src_why_p2p_failed: 'торрент не запустился', src_why_p2p_checking: 'проверка торрента...', src_why_p2p_p2p_unchecked: 'торрент не проверен',
       src_why_p2p_no_metadata: 'торрент: нет метаданных', src_why_p2p_no_peers: 'торрент: нет пиров', src_why_p2p_seeds: 'торрент: мало сидов',
@@ -1234,7 +1255,7 @@
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
-      src_why_needdm: 'нужен ID плеера Dailymotion (Настройки)', src_no_needdm: 'Dailymotion воспроизводится только после указания Player ID на экране сервисов в настройках. Пока выберите другую ссылку.',
+      src_why_needdm: 'Dailymotion не разрешает воспроизведение здесь без бизнес-Player ID', src_no_needdm: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другую ссылку.',
       src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
       src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_rd_nr_t: 'Не готово в Real-Debrid', src_rd_nr: 'Этот файл ещё не готов в Real-Debrid. Начать его загрузку?', src_rd_nr_ok: 'Да, загрузить', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
@@ -1292,9 +1313,11 @@
     const q = Object.assign({type: 'movie'}, req);
     q.type = q.type === 'tv' || q.season != null ? 'tv' : 'movie';
     if (q.type === 'tv') { q.season = Number(q.season || 1); q.episode = Number(q.episode || 1); }
+    const fast = lflag('findcache');             // V10 P9: a slow TMDb / Cinemeta does not hold the sources that need no id
     if (q.id && TN.hasTmdbKey() && (!q.imdb || !q.title || !q.year)) {
       try {
-        const d = await TN.tmdb(`/${q.type}/${q.id}`, {append_to_response: 'external_ids'});
+        const ask = TN.tmdb(`/${q.type}/${q.id}`, {append_to_response: 'external_ids'});
+        const d = await (fast ? withTimeout(Promise.resolve(ask), 4000) : ask);
         q.imdb = q.imdb || (d.external_ids || {}).imdb_id || d.imdb_id || '';
         q.title = q.title || d.title || d.name || '';
         q.original = q.original || d.original_title || d.original_name || '';
@@ -1309,7 +1332,7 @@
     }
     // the original language (only a hint for the sound of a link that says nothing): asked beside the search
     if (q.id && !q.olang && TN.hasTmdbKey()) Promise.resolve().then(() => TN.tmdb(`/${q.type}/${q.id}`)).then((d) => { q.olang = (d && d.original_language) || ''; }).catch(() => {});
-    if (!q.imdb && q.title && typeof fetch === 'function') q.imdb = (await cinemetaImdb(q).catch(() => '')) || '';
+    if (!q.imdb && q.title && typeof fetch === 'function') q.imdb = (await (fast ? cinemetaFast(q) : cinemetaImdb(q)).catch(() => '')) || '';
     if (q.type === 'tv') {
       const a = asianOf(q.show);
       q.asian = q.asian || a.asian; q.anime = q.anime || a.anime;
@@ -1320,9 +1343,13 @@
     return q;
   }
   // no IMDb id from TMDb: Cinemeta's search by the English title, then the original one; exact name (and year) only
-  async function cinemetaImdb(q) {
+  async function cinemetaFast(q) {                 // both names at once, 3 s each; the order still decides
+    const got = await Promise.all([...new Set([q.title, q.original])].filter(Boolean).map((n) => withTimeout(cinemetaImdb(q, [n]), 3000).catch(() => '')));
+    return got.find(Boolean) || '';
+  }
+  async function cinemetaImdb(q, names) {
     const kind = q.type === 'tv' ? 'series' : 'movie';
-    for (const name of [q.title, q.original]) {
+    for (const name of names || [q.title, q.original]) {
       if (!name) continue;
       const r = await fetch(`https://v3-cinemeta.strem.io/catalog/${kind}/top/search=${encodeURIComponent(name)}.json`, {credentials: 'omit', referrerPolicy: 'no-referrer'});
       if (!r.ok) continue;
@@ -1421,7 +1448,113 @@
   // 6.7.1: every source starts at once (the title-only ones before the request is completed); each one has a soft
   // deadline (shown as "still searching", the list does not wait) and a hard one (given up; the rows it already sent
   // through onPartial stay). out.pending = sources still searching, out.slow = past their soft deadline.
+  // V10 P9 (flag findcache): a finished search is kept 30 minutes in this page (Back from the player, the next episode);
+  // any settings / sources change, another set of sources or "search again" (o.fresh) asks anew
+  const FOUND_MS = 1800000, FOUND_MAX = 12, found = new Map(), running = new Map();
+  const lflag = (n) => { try { const ov = TN.get('link_v10_' + n, null); return G.TNLink ? !!G.TNLink.flag(n, ov) : ov === true; } catch (e) { return false; } };
+  let foundHook = false;
+  function foundKey(req) {
+    if (!foundHook && TN.on) { foundHook = true; ['settings', 'sources', 'providers'].forEach((ev) => { try { TN.on(ev, (k) => { if (ev !== 'settings' || !/^(pl|player|vol|subs|ai|theme|ui)/.test(String((k && k.key) || k || ''))) found.clear(); }); } catch (e) { /* no events */ } }); }
+    const tv = req.type === 'tv' || req.season != null, id = req.id || req.imdb || req.title;
+    let tg = '';
+    try { tg = G.TG && typeof G.TG.state === 'function' ? String(G.TG.state()) : ''; } catch (e) { tg = ''; }
+    return id ? JSON.stringify([tv ? 'tv' : 'movie', id, tv ? Number(req.season || 1) : 0, tv ? Number(req.episode || 1) : 0, req.id ? '' : req.year || '',
+      addons(), TN.get('rd_token', '') ? 1 : 0, TN.hasTmdbKey() ? 1 : 0, TN.lang ? TN.lang() : '', tg]) : '';
+  }
   async function find(req, o) {
+    o = o || {};
+    const key = lflag('findcache') || lflag('nextready') ? foundKey(req) : '';
+    if (!key) return findNow(req, o);
+    const tell = (x) => { if (o.onRows) try { o.onRows(x); } catch (e) { /* drawing is not the search's problem */ } };
+    const hit = o.fresh ? null : found.get(key);
+    if (hit && Date.now() - hit.at < (hit.out.errors.length ? 300000 : FOUND_MS)) {
+      Object.keys(hit.out.groups).forEach((g) => hit.out.groups[g].forEach((r) => { r.testing = false; r.el = null; }));
+      const out = Object.assign({}, hit.out, {cached: true, errors: hit.out.errors.slice(), slow: []});
+      out.parts = Object.assign({}, hit.out.parts);
+      tell(out);
+      follow(out, o, (x) => { hit.out.groups = x.groups; hit.out.parts = x.parts; tell(x); }).catch(() => null);
+      return out;
+    }
+    // a search made ahead for the next episode is joined, not repeated
+    const run = o.fresh ? null : running.get(key);
+    if (run && !o.ahead) {
+      run.joined = true;
+      const sub = (x) => { if (!(o.signal && o.signal.aborted)) tell(x); };
+      run.subs.add(sub);
+      if (run.last) sub(run.last);
+      const gone = new Promise((res) => { if (o.signal) { if (o.signal.aborted) res(null); else o.signal.addEventListener('abort', () => res(null), {once: true}); } });
+      const out = await Promise.race([run.p, gone]);
+      run.subs.delete(sub);
+      if (out) follow(out, o, tell).catch(() => null);
+      return out || run.last || {req, groups: {}, errors: [], total: 0, done: 0, pending: 0, slow: [], parts: {}};
+    }
+    const me = {subs: new Set(), last: null, joined: false, p: null};
+    me.p = findNow(req, Object.assign({}, o, {onRows: (x) => { me.last = x; tell(x); me.subs.forEach((f) => f(x)); }}));
+    if (o.ahead) { running.set(key, me); o.ahead(me); }
+    try {
+      const out = await me.p;
+      // an answer with rows is kept; 5 minutes only when a source failed
+      if (!(o.signal && o.signal.aborted) && Object.keys(out.groups).some((g) => out.groups[g].length)) {
+        const k = foundKey(req);                   // (Telegram may have connected meanwhile)
+        found.delete(k); found.set(k, {at: Date.now(), out});
+        if (found.size > FOUND_MAX) found.delete(found.keys().next().value);
+      }
+      return out;
+    } finally { if (running.get(key) === me) running.delete(key); }
+  }
+  // V10 P9 (flag nextready): the next episode while this one plays: its search, then the best link made ready - the one
+  // like the link that plays (source, quality, sound) when it is among the first. -> stop(), called when the player closes
+  const aheadRow = (rows, like) => {
+    const ok = rows.filter((r) => playable(r) && !r.yt && !r.dm && !r.dead && !(r.probe && r.probe.ok === false) && rdAuto(r));
+    return (like && ok.slice(0, 8).find((r) => r.from === like.from && r.quality === like.quality && audioTier(r) === audioTier(like))) || ok[0] || null;
+  };
+  const nextRows = new Map();                      // keyOf -> {r, q, rows} of the prepared next episode
+  function ahead(n, like) {
+    const ctl = new AbortController();
+    let run = null;
+    (async () => {
+      try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { /* unknown */ }
+      if (TN.get('rd_token', '') && TN.load) await Promise.resolve(TN.load('rdv')).catch(() => null);
+      const out = await find(n, {signal: ctl.signal, ahead: (x) => { run = x; }});
+      if (ctl.signal.aborted || (run && run.joined)) return;
+      const rows = [].concat(...arrange(out, false).groups.map((g) => g.rows)), r = aheadRow(rows, like);
+      if (!r || r.tg) return;                      // a Telegram file needs no address, and a test would share the film's line
+      if (!(G.TNRdv && G.TNRdv.rdFlagged(r) && G.TNRdv.hashOf(r))) { if (!r.probe && r.url) { const p = await testRow(r, ctl.signal).catch(() => null); if (p && p.ok != null) r.probe = p; } } else await prepare(r, out.req, ctl.signal);
+      if (ctl.signal.aborted || readyOf(r, out.req).state !== 'ready') return;
+      noteReady(out.req, r);
+      nextRows.clear(); nextRows.set(keyOf(out.req), {r, q: out.req, rows});
+    })().catch(() => null);
+    // (a moment later: the "next" press closes the player too, and its list joins the search)
+    return () => setTimeout(() => { if (!(run && run.joined)) ctl.abort(); }, 1500);
+  }
+  // the "next episode" press: the prepared link plays at once, else the list opens as before
+  function openNext(n) {
+    const k = keyOf(n), x = nextRows.get(k);
+    nextRows.delete(k);
+    if (x && lflag('nextready') && readyOf(x.r, x.q).state === 'ready') return play(x.r, Object.assign({}, n, x.q), {rows: x.rows});
+    return pick(n);
+  }
+  // V10 POOL: files the background sweep (every Telegram source, late bots) finds after the list is complete join the open
+  // list. Rows already there stay the same objects (their tests, the focus)
+  const lateKey = (r) => (r.tg ? 'tg:' + r.tg.chat_id + ':' + r.tg.msg_id : rowKey(r));
+  function addLate(out, id, g, label, rows) {
+    const have = new Set((out.groups[g] || []).map(lateKey));
+    const add = (rows || []).map((r) => norm(r, g, label)).filter((r) => !have.has(lateKey(r)));
+    if (!add.length) return false;
+    out.parts[id] = {g, rows: ((out.parts[id] && out.parts[id].rows) || []).concat(add)};
+    out.groups = Object.assign({}, out.groups, {[g]: (out.groups[g] || []).concat(add)});
+    return true;
+  }
+  // a list that was kept or searched ahead: Telegram is asked again in the background (its own answer is kept too), so
+  // what was archived since is searched, and what it finds joins the list
+  async function follow(out, o, tell) {
+    if (!o.onRows || (o.signal && o.signal.aborted)) return;
+    const p = (await TN.providers('source').catch(() => [])).find((x) => x.name === 'tgsearch' && x.sources);
+    if (!p) return;
+    const late = (rows) => { if (rows && !(o.signal && o.signal.aborted) && addLate(out, 'tgsearch#late', 'tgsearch', p.label || p.name, rows)) tell(out); };
+    late(await p.sources(out.req, {signal: o.signal, onLate: late}));
+  }
+  async function findNow(req, o) {
     const signal = o && o.signal, onRows = o && o.onRows;
     const out = {req: Object.assign({type: req.type === 'tv' || req.season != null ? 'tv' : 'movie'}, req), groups: {}, errors: [], total: 0, done: 0, pending: 0, slow: [], parts: {}};
     const tell = () => { if (onRows) try { onRows(out); } catch (e) { /* drawing is not the search's problem */ } };
@@ -1442,10 +1575,14 @@
         out.parts[id] = {g, rows: (rows || []).map((r) => norm(r, g, label))};
         regroup(); tell();
       };
+      const late = (rows) => {
+        if (!rows || (signal && signal.aborted)) return;
+        if (!finished) put(rows); else if (addLate(out, id, g, label, rows)) tell();
+      };
       const softT = setTimeout(() => { if (!finished) { out.slow.push(label); tell(); } }, dl.soft);
       const p = (async () => {
         try {
-          const rows = (await withTimeout(Promise.resolve().then(() => fn(put)), dl.hard, signal)) || [];
+          const rows = (await withTimeout(Promise.resolve().then(() => fn(put, late)), dl.hard, signal)) || [];
           put(rows);
           // 6.5.1: Telegram MKV / AVI rows listed: the playback engine script loads now, not after the first failure
           if (g === 'tgsearch' && rows.some((r) => /\.(mkv|avi|ts)\b/i.test(String((r && (r.name || r.label || r.title)) || '')))) {
@@ -1475,7 +1612,7 @@
     if (q.id && !q.alts) { q.alts = altCached(q.type, q.id); if (!q.alts) { q.alts = []; altTitles(q.type, q.id).catch(() => []); } }
     q.forms = searchForms(q);
     out.req = q;
-    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial) => p.sources(q, {signal, onPartial}));
+    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate}));
     addons().forEach((b) => start('addons', addonName(b), () => addonRows(b, q, signal)));
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
     if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));
@@ -1530,6 +1667,10 @@
       kept.forEach((r) => { r.alang = audioOf(r, out.req && out.req.olang); });
       all = all.concat(bestRows(kept, f.lang));
     }
+    // V10 P10: ranked together before the same release is folded, so the copy that plays best stays
+    const one = rankOn();
+    if (one) all = rankRows(all, {LC: G.TNLink, device: rankDevice(env), ready: (r) => readyOf(r, out.req || {}), bad: (r) => mem.bad(rowKey(r)), lang: f.lang, net: netBps, runtime: runtimeSec});
+    else all.forEach((r) => { r.rk = null; });
     const d = dedup(all);
     const by = {};
     for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
@@ -1538,6 +1679,7 @@
     for (const g of Object.keys(by)) by[g].slice(cap).forEach((r) => gone.push({r, w: 'cap'}));
     const hc = hiddenCount(gone);
     Object.assign(why, hc.why); hidden = hc.n;
+    if (one) { const keep = new Set([].concat(...Object.keys(by).map((g) => by[g].slice(0, cap)))), rows = d[0].filter((r) => keep.has(r)); return {groups: rows.length ? [{name: '_best', rows}] : [], hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], one}; }
     return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off]};
   }
   // the owner's own sources (web/mysources.js 'mysrc' search): only rows with a direct url become links; nothing is
@@ -1671,6 +1813,24 @@
       return ok(S.get('dm_player_id', '')) || (typeof S.synced === 'function' && ok((S.synced() || {}).dm_player_id));
     } catch (e) { return false; }
   };
+  // V10 P10: what this device plays, asked once a session (canPlayType; 4K smoothness from mediaCapabilities, which
+  // answers later). soft = only the built-in engine. A file's own read header still decides about that file
+  const rankOn = () => !!(G.TNLink && G.TNLink.rank && lflag('rank_v10'));
+  let rankDev = null;
+  function rankDevice(env) {
+    if (rankDev) return rankDev;
+    const soft = env.engine ? 'soft' : false, vid = (...c) => (c.some((x) => canType('video/mp4; codecs="' + x + '"')) ? true : soft);
+    const root = document.documentElement, caps = env.caps || [];
+    rankDev = {engine: !!env.engine, weak: root.classList.contains('lite'), video: {h264: true, hevc: vid('hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0'), av1: vid('av01.0.05M.08'), vp9: vid('vp09.00.10.08')},
+      audio: {}, containers: {mp4: true, webm: true, mkv: caps.includes('mkv') || canType('video/x-matroska') ? true : soft, avi: caps.includes('avi') ? true : soft, ts: caps.includes('ts') ? true : soft}};
+    ['ac3', 'eac3', 'dts', 'truehd'].forEach((a) => { rankDev.audio[a] = env.engine || audioPlayable(a, canType); });
+    try {
+      const d = rankDev, vc = d.video.hevc === true ? 'hvc1.1.6.L150.B0' : d.video.av1 === true ? 'av01.0.12M.08' : '';
+      if (vc && navigator.mediaCapabilities) navigator.mediaCapabilities.decodingInfo({type: 'file', video: {contentType: 'video/mp4; codecs="' + vc + '"', width: 3840, height: 2160, bitrate: 18000000, framerate: 24}})
+        .then((x) => { d.uhd = !!(x.supported && x.smooth); }).catch(() => null);
+    } catch (e) { /* not known */ }
+    return rankDev;
+  }
   function devEnv() {
     return Object.assign({}, devEnv0(), {dmReady: dmReady()});
   }
@@ -1853,10 +2013,10 @@
       '@media (max-width:480px){.src_ib span{display:none}.src_ib{padding:4px 9px}}' +
       'html.tv .src_ib span{display:inline}html.tv .src_ib,html.tv .src_lnk{font-size:17px;min-height:48px}html.tv .src_top .src_play{min-height:52px;font-size:19px}' +
       '.src_kinds{gap:6px;align-items:center;flex-wrap:wrap}.src_kinds .btn{min-height:38px;padding:6px 12px;font-size:14px}' +
-      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st{font-size:15px}' +
+      'html.tv .src_row{padding:14px;font-size:19px}html.tv .src_row:focus{outline:4px solid var(--accent)}html.tv .src_bd,html.tv .src_st,html.tv .src_rec{font-size:max(1.05rem,12px)}html.tv .src_g,html.tv .src_res,html.tv .src_meta,html.tv .src_info{font-size:max(1.05rem,12px)}' +
       // 6.5.1: placeholder rows while the sources answer, the failures folded into one line, sprite icons
       '.src_skel{height:64px;border-radius:10px;margin:6px 0;pointer-events:none;background:var(--panel);animation:sk 1.4s ease-in-out infinite}html.lite .src_skel{animation:none}' +
-      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}' +
+      '.src_errbox{margin-top:8px}.src_errbox>summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:36px;display:flex;align-items:center}@media (pointer:coarse){.src_ib,.src_errbox>summary,.src_kinds .btn,.src_top .src_play{min-height:44px}}' +
       'html.tv .src_errbox>summary{font-size:17px;min-height:48px}.src_seed{display:inline-flex;align-items:center;gap:3px}' +
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
@@ -1889,14 +2049,15 @@
     const v = p && p.verdict, sn = p && p.sniff;
     const rc = r.rec || recOf(r, '', netBps);
     return {
-      rec: `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
+      // V10 P10: in the merged list the reasons of the row's place stand where the number of the old order was
+      rec: r.rk && G.TNLink ? G.TNLink.whyText(r.rk, TN.lang()).map((x) => `<span class="src_bd" dir="auto">${esc(x)}</span>`).join('') : `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
       q: q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
       codec: bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), hdr: bd(tg.hdr),
       audio: bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), src: bd(tg.src, tg.cam ? 'warn' : ''),
       lang: audioBadge(r),
       size: bd(sizeText(r.size)), dur: r.dur ? `<span>${esc(t('src_dur', r.dur))}</span>` : '', seeds: r.seeds ? `<span class="src_seed" dir="ltr" title="${esc(t('src_seeds'))}">${TN.icon ? TN.icon('user') : ''}${esc(r.seeds)}</span>` : '',
       dup: r.also && r.also.length ? `<span>${esc(t('src_dup', r.also.length))}</span>` : '',
-      smooth: rc.safe ? bd(t('src_smooth'), 'good') : '',
+      smooth: rc.safe && (!r.rk || r.rk.includes('playable_now')) ? bd(t('src_smooth'), 'good') : '',
       // 7.0.3: a measured slow host says so; the visibility tier (verified / checking) of a shown row
       slow: rc.slow ? bd(t('src_slow'), 'warn') : '',
       // 7.1.2: a clear verified mark (checked); "checking" only for a row that is really still pending
@@ -1940,6 +2101,7 @@
   // {state, why, until}. state: 'ready' starts at once (why: kept = a Real-Debrid address in hand | tested = its test
   // answered) | 'cached' Real-Debrid confirmed it, the address is fetched at the press (why: rd_ok) | 'preparing' it is
   // being resolved now | 'dead' (why: the reason) | '' nothing is known = NO mark. An add-on's "cached" label alone is ''
+  const TESTED_MS = 600000;
   function readyOf(r, q) {
     const out = (state, why, until) => ({state, why: why || '', until: until || 0});
     if (!r) return out('');
@@ -1954,7 +2116,11 @@
       if (Rv.preparing && Rv.preparing(r)) return out('preparing');
       return st.state === 'verified' ? out('cached', 'rd_ok') : out('');
     }
-    return (r.tg || r.url) && p && p.ok === true ? out('ready', 'tested') : out('');
+    // a test is an answer about then: a web address may have ended since (a Telegram file stays)
+    if (!p || p.ok !== true) return out('');
+    if (r.tg) return out('ready', 'tested');
+    const until = (p.at || 0) + TESTED_MS;
+    return r.url && until > Date.now() ? out('ready', 'tested', until) : out('');
   }
   // the same for a title (a Home / history card, "resume", the next episode): the row last made ready or played for it
   // in this session; state '' when there is none. key = keyOf(request) or the request
@@ -1989,6 +2155,9 @@
   const raceOn = () => { try { return !!(G.TNLink && G.TNLink.flag('race', TN.get('link_v10_race', null))); } catch (e) { return false; } };
   // row -> playing. ctx = {rows: the list on the screen (for "next link" when this one fails), tries}
   async function play(r, q, ctx) {
+    try { return await playRow(r, q, ctx); } finally { const V = v10ui(); if (V && V.stageEnd) V.stageEnd(r); }   // V10: no "finding the link" on a press that ended without a player
+  }
+  async function playRow(r, q, ctx) {
     ctx = ctx || {};
     q = q || {};
     // 6.7.5: the compatibility engine's sound is unlocked inside the tap itself (iPhone), before anything is awaited
@@ -2017,7 +2186,7 @@
     // V10 U3 (press feedback): from here the press waits for the network - the pressed row says so at once
     // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
     // Telegram file or an embed opens the player at once, which is its feedback)
-    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve'); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
+    { const V = v10ui(); if (V && V.stage) { try { V.stage(r.el, 'resolve', r); if (!r.url && !r.tg && !r.yt && !r.dm && V.painted) await V.painted(); } catch (e) { /* no label */ } } }
     // V10 P5: the row is being resolved ahead - that run becomes this press's run before the sheet's work is stopped
     if (G.TNRdv && G.TNRdv.adopt) G.TNRdv.adopt(r);
     // 6.1.4: the links sheet stays under the player - its speed reading and link tests stop now, so they do not
@@ -2102,6 +2271,7 @@
     // 6.7.4: also in the link-test cache, so the list shows it as a dead link for the next 20 minutes
     const failRow = (x, why) => {
       const k = rowKey(x);
+      if (why === 'p2p_slow' && G.TNP2P && G.TNP2P.v10()) return;      // V10 P8: a torrent left for a faster link is not a bad one
       if (race && why === 'first_byte') return;     // V10 P6: slow now, not dead: nothing is remembered against it
       // livecheck fix: a torrent row (no url) fails only on this device's engine (the player reports 'failed' / an
       // http code for the local stream): that is a P2P failure, never the link's or RD's
@@ -2203,7 +2373,7 @@
           return y.url && !rdResolveRow(y) && (await scoutRow(y, {signal: sig})) === 'bad' ? {bad: 'failed'} : null;
         }),
         more: () => chain.n() < CHAIN_MAX && after.some((x) => !chain.tried().has(x)),
-        peek: () => chain.peek().map((x) => ({kind: x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
+        peek: () => chain.peek().map((x) => ({kind: G.TNP2P && G.TNP2P.v10() && G.TNP2P.routeOf(x) === 'p2p' ? 'p2p' : x.tg ? 'tg' : /\.m3u8(\?|$)/i.test(String(x.url || '')) ? 'hls' : 'file', status: x.status || ''})),
         // 7.0.2: the quiet check the start controller asks for (idx 1 = the first row peek() gives)
         scout: (idx, so) => {
           const x = chain.peek()[(Number(idx) || 1) - 1], c = race ? seconds.find((y) => y.x === x && !y.over) : null;
@@ -2292,7 +2462,14 @@
     let p2pClose = null;
     if (r.hash && !url && G.TNTorrent && G.TNTorrent.isTorrent(r) && !TN.get('rd_token', '') && TN.get('torrent_p2p', false) === true) {
       await TN.load('p2p').catch(() => null);
-      const op = G.TNP2P ? await G.TNP2P.open(r).catch(() => ({why: 'engine_error'})) : {why: 'engine_missing'};
+      // V10 P8 (flag p2p): a row not checked yet is checked now (up to 8 s): the sheet says so and Back leaves it
+      const wait = !!(G.TNP2P && G.TNP2P.v10() && !(r.p2p && r.p2p.state === 'verified'));
+      if (wait) {
+        TN.modal(`<div class="src_box"><p class="msg" id="src_p2m" role="status">${esc(t('src_why_p2p_checking'))}</p><div class="links" id="src_p2a"></div></div>`);
+        const a = document.getElementById('src_p2a'); if (a) a.append(TN.button('btn ghost', t('src_back'), () => pick(q)));
+      }
+      const op = G.TNP2P ? await G.TNP2P.open(r, {q}).catch(() => ({why: 'engine_error'})) : {why: 'engine_missing'};
+      if (wait && !document.getElementById('src_p2m') && !document.querySelector('.p2p_notice')) { if (op && op.close) op.close(); return raceEnd(); }
       if (!op || !op.url) {
         const why = 'p2p_' + ((op && op.why) || 'engine_error');
         failRow(r, why); perfFail(why);
@@ -2341,7 +2518,8 @@
     const p = r.probe || {};
     if (waitRd) url = ''; else perfMark('link_ready');
     return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
-      wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose,
+      wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose, p2pInfo: p2pClose && G.TNP2P.v10() ? {picked: !ctx.auto, peers: (r.p2p && r.p2p.peers) || 0} : null,
+      ahead: q.type === 'tv' && lflag('nextready') ? (n) => ahead(n, chain.current() || r) : null,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
       probe: pp ? probeOut(pp, canType) : !waitRd && url === (r.url || '') ? probeOut(r.probe, canType) : null, pre, perf,
       // 6.1.6: the line speed (bits/s) and the file's bitrate (bits/s, size over runtime) so the player sizes its buffer
@@ -2436,6 +2614,8 @@
       (req.id ? `<button class="btn ghost" id="src_det">${esc(t('src_details'))}</button>` : '') + '</div><div id="src_setbox"></div></div>');
     const $ = (id) => document.getElementById(id);
     const sheet = $('src_list'), top = $('src_top');
+    // V10 P9: the link core (its flags) is loaded with the first list, also without a Real-Debrid account
+    if (!G.TNLink && TN.loadScript) Promise.resolve().then(() => TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).catch(() => null);
     let q = req, last = null, showAll = false, shown = [], autoDone = !!(opts && opts.noAuto), net = 0;
     const ctx = {rows: shown, onPlay: () => quiet()};           // one object: the rows' click handlers see the newest list
     $('src_set').onclick = () => { const b = $('src_setbox'); if (b.firstChild) b.innerHTML = ''; else settingsPanel(b, () => last && draw(last)); };
@@ -2443,7 +2623,8 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
-    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); V.ladder(box); } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
+    let lad = null, ladRows = [], bestRowsNow = [];      // V10 U3: the chips count and filter every row, also the ones behind "show more"
+    { const V = v10ui(); if (V && V.ladder) { try { if (V.source) V.source({ready: readyOf, readyTitle}); lad = V.ladder(box, {rows: () => ladRows, redraw: () => { if (last) draw(last); }}) || null; } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
     const sheetEl = document.getElementById('sheet');
     const scroller = sheetEl && sheetEl.contains(box) ? sheetEl : (box.parentNode || box);
     const pickId = () => keyOf(q) || titleOf(q);
@@ -2600,6 +2781,15 @@
     box.addEventListener('keydown', onKey);
     if ($('src_det')) $('src_det').onclick = () => TN.openTitle(req.type === 'tv' ? 'tv' : 'movie', req.id);
     const alive = () => current === ctl && document.body.contains(sheet);
+    // V10 INPUT: until the viewer presses something, the focus stands on a link that is not dead (a second OK used to open
+    // the "did not answer" line, the settings or a dead link). It leaves a row only when that row died.
+    const firstLive = () => {
+      const root = document.documentElement, a = document.activeElement;
+      if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
+      if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead')))) return;
+      const to = sheet.querySelector('.src_row:not(.dead)');
+      if (to) { try { to.focus({preventScroll: true}); } catch (e) { to.focus(); } }
+    };
     // 6.5.1: automatic play never takes a viewer who is already using the list (see startAuto)
     let touched = false, autoTimer = 0;
     const stopAuto = () => { if (autoTimer) { clearInterval(autoTimer); autoTimer = 0; } const a = $('src_auto'); if (a) { a.innerHTML = ''; a.className = ''; } };
@@ -2846,6 +3036,7 @@
     const openG = openMemo.set;
     embedLoaded = () => { try { if (alive() && last) draw(last); } catch (e) { /* the sheet is gone */ } };
     let mbHold = false, openBad = false;
+    const topN = (name) => (name === '_best' ? 8 : GROUP_TOP);      // V10 P10: the merged list shows its best 8
     const toggleGroup = (name) => {
       const was = openG.has(name);
       if (was) openG.delete(name); else openG.add(name);
@@ -2854,7 +3045,7 @@
       // opened with the button in focus (a remote / the keyboard): the button is now under all the rows that joined,
       // maybe far off the screen - the focus goes to the first row that joined, so "down" walks the new rows
       if (!was) {
-        const sec = sections.get(name), first = sec && sec.box.children[GROUP_TOP];
+        const sec = sections.get(name), first = sec && sec.box.children[topN(name)];
         if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } }
       }
     };
@@ -2889,12 +3080,20 @@
       // 6.7.6: the best three of each source; the rest of a source behind its own button (cutGroups)
       // (back from the player: the group that holds the chosen row opens, so that row is drawn and gets the focus)
       if (wantPicked && picked && picked.q === pickId()) {
-        groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= GROUP_TOP) openG.add(g.name); });
+        groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= topN(g.name)) openG.add(g.name); });
       }
-      const lists = cutGroups(groups, openG, GROUP_TOP).map((g) => { const [rows, keys] = frozenOrder(frozen[g.name], g.rows); frozen[g.name] = keys; return Object.assign({}, g, {rows}); });
+      // V10 P10: until the viewer touches the list, a better link that arrives later takes its place; then it is frozen
+      if (!touched) delete frozen._best;
+      ladRows = [].concat(...groups.map((g) => g.rows));
+      const fl = lad && lad.on() ? lad.name() + ':' : '';
+      if (lad) ladRows.forEach((r) => { r.rq = q; });
+      const part = fl ? groups.map((g) => Object.assign({}, g, {rows: g.rows.filter(lad.keep)})).filter((g) => g.rows.length) : groups;
+      const lists = cutGroups(part, openG, topN((groups[0] || {}).name)).map((g) => { const fk = fl + g.name, [rows, keys] = frozenOrder(frozen[fk], g.rows); frozen[fk] = keys; return Object.assign({}, g, {rows}); });
       shown = [].concat(...lists.map((g) => g.rows));
       // (the links a failed start falls over to: every good link, the ones behind "show more" too - in the list's order)
-      { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(groups[i].rows.filter((r) => !vis.has(r))))); }
+      { const vis = new Set(shown); ctx.rows = [].concat(...lists.map((g, i) => g.rows.concat(part[i].rows.filter((r) => !vis.has(r))))); }
+      if (fl) { const got = new Set(ctx.rows); ctx.rows = ctx.rows.concat(ladRows.filter((r) => !got.has(r))); }
+      bestRowsNow = fl ? [].concat(...cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => g.rows)) : shown;
       const now = Date.now();
       if (shown.length && !firstPaint) firstPaint = now;
       shown.forEach((r) => {
@@ -2926,7 +3125,7 @@
         if (sec.h.textContent !== head) sec.h.textContent = head;
         // the group's own button: "show N more from <source>" / "show less" - the same element for the life of the
         // group (the focus stays on it), in the tab and arrow order right after the group's rows
-        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel) : '';
+        const mtext = g.open ? t('src_grp_less') : g.more ? t('src_grp_more', g.more, glabel.split(' · ')[0]) : '';
         if (sec.more.textContent !== mtext) sec.more.textContent = mtext;
         if (sec.more.hidden !== !mtext) sec.more.hidden = !mtext;
         if (mtext) sec.more.setAttribute('aria-expanded', g.open ? 'true' : 'false');
@@ -3005,11 +3204,11 @@
       }
       const ar = arrange(out, showAll);
       // "show hidden" was pressed: a source whose hidden links would wait behind "show more" opens with it
-      if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(GROUP_TOP).some((r) => (r.why || []).length)) openG.add(g.name); }); }
+      if (openBad) { openBad = false; ar.groups.forEach((g) => { if (g.rows.slice(topN(g.name)).some((r) => (r.why || []).length)) openG.add(g.name); }); }
       drawRows(ar.groups);
       const done = out.done >= out.total;
-      if (!shown.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
-      else if (!shown.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
+      if (!ladRows.length && !done) { if (!sheet.querySelector('.src_skel')) sheet.insertAdjacentHTML('beforeend', SKEL); }      // still searching: the placeholders stay
+      else if (!ladRows.length) sheet.querySelectorAll('.src_skel').forEach((x) => x.remove());
       // 6.7.3: the chips, the action row and the info line are rebuilt only when what they show changed: a button is
       // not swapped under a finger between press and release, and the focus on it is not lost
       const kb = $('src_kinds'), ksig = JSON.stringify([ar.kinds, ar.off]);
@@ -3050,10 +3249,10 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = shown.find((r) => usable(r) && r.probe && r.probe.ok === true) || shown.find((r) => usable(r) && r.verified) || shown.find(usable) || shown.find(alive1);
+      const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
       bestNow = best || null;
       const canTest = shown.some(testable), busy = testing();
-      const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].join();
+      const tsig = [best ? 1 : 0, canTest ? (busy ? 2 : 1) : 0].concat(out.cached ? 1 : []).join();
       if (top._sig !== tsig) {
         top._sig = tsig;
         top.innerHTML = '';
@@ -3062,13 +3261,14 @@
           const lt = busy ? t('src_stop') : t('src_test');
           top.append(ib('test', busy ? 'stop' : 'check', lt, lt, () => { if (testing()) stopTests(); else runTest(); draw(last); }));
         }
+        if (out.cached) top.append(ib('again', 'refresh', t('src_again'), t('src_again'), () => pick(req, {noAuto: true, fresh: true})));      // V10 P9: a kept list
       }
       if (TN.progress && $('src_pg')) {
         if (!done && out.total > 0) { if (!searchPg) searchPg = TN.progress.open({title: t('src_find'), host: $('src_pg')}); searchPg.set(out.done, out.total); }
         else if (done && searchPg) { searchPg.done(true); searchPg = null; }
       }
       const prog = $('src_prog'), moreBox = $('src_more');
-      let msg = !done ? (shown.length ? '' : t('src_loading', out.done, out.total)) : (shown.length ? '' : t('src_none'));
+      let msg = !done ? (ladRows.length ? '' : t('src_loading', out.done, out.total)) : (ladRows.length ? '' : t('src_none'));
       if (net > 0 && shown.length) msg += (msg ? ' · ' : '') + t('src_net', Math.round(net / 1e5) / 10);
       if (done && !shown.length && !q.imdb && !TN.hasTmdbKey()) msg += ' ' + t('src_notmdb');
       const still = !done && shown.length ? out.total - out.done : 0;
@@ -3114,7 +3314,7 @@
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);
         eb.setAttribute('data-n', String(out.errors.length));
-        eb.innerHTML = out.errors.length ? `<details class="src_errbox"${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
+        eb.innerHTML = out.errors.length ? `<details class="src_errbox" data-nofirst${open ? ' open' : ''}><summary data-k="errs">${esc(t('src_errs_n', out.errors.length))}</summary>` +
           out.errors.map((e) => `<p class="src_err" dir="auto">${esc(e.from)}: ${esc(t('src_err'))} (${esc(e.msg)})</p>`).join('') + '</details>' : '';
       }
       // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
@@ -3124,6 +3324,7 @@
         const go = early || (done && !testing() ? best : null);
         if (go) { autoDone = true; startAuto(go); }
       }
+      firstLive();
       if (bestNow) preconnect(bestNow);
       // (pre-resolve needs rdv.js and linkcore, which load after the first rows: asked again at the next draw)
       if (done && bestNow && !prepTop && G.TNRdv && G.TNRdv.prepOn && G.TNRdv.prepOn()) { prepTop = true; prep(bestNow); }
@@ -3132,9 +3333,9 @@
     function quiet() { stopAuto(); if (tester) tester.stop(); autoDone = true; netDone = true; if (current === ctl) current = null; try { ctl.abort(); } catch (e) { /* stopped */ } }
     const resumeBlocked = () => !alive() || !!$('src_setbox').firstChild;
     try {
-      const out = await find(req, {signal: ctl.signal, onRows: draw});
+      const out = await find(req, {signal: ctl.signal, onRows: draw, fresh: !!(opts && opts.fresh)});
       draw(out);
-      const first = sheet.querySelector('.src_row');
+      const first = sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');
       // 6.7.3: back from the player: the row that was chosen has the focus again, in the middle of the screen
       // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)
@@ -3251,6 +3452,6 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     ready: readyOf, readyTitle, prepare,
-    open: pick, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
+    open: pick, openNext, pick, find, play, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -235,6 +235,11 @@ def set_video_info(li, info):
         legacy.pop('tmdb', None)
         legacy.pop('votes', None)
         li.setInfo('video', legacy)
+        if info.get('tmdb'):                     # TeleNova reads it back while the video plays
+            ids = {'tmdb': str(info['tmdb'])}
+            if info.get('imdbnumber'):
+                ids['imdb'] = str(info['imdbnumber'])
+            li.setUniqueIDs(ids, 'tmdb')
 
 
 def set_art(li, poster=None, fanart=None, thumb=None):

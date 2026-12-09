@@ -33,6 +33,8 @@ def edit(path, fn):
 GUI = {
     # remote-control port open to the whole network (phone hotspot, hotel Wi-Fi, car) without a password
     'services.esallinterfaces': 'false',
+    # V10: official add-ons and Python modules are updated from Kodi's own repository only, not from any repository
+    'addons.updatemode': '0',
     'services.devicename': 'TeleNova',
     # the keymap gives OK another job in live TV, so a channel change that waits for OK never happened
     'pvrplayback.confirmchannelswitch': 'false',
@@ -226,5 +228,15 @@ if gone:
     edit(os.path.join(fonts, 'fontcache.xml'),
          lambda s: re.sub(r'\s*<font>\s*<filename>(?:NarkisTamLight|NTAMLI)\.ttf</filename>\s*<familyname>[^<]*</familyname>\s*</font>', '', s))
     done.append('%d subtitle fonts without Hebrew removed' % gone)
+
+# ------------------------------------------------------------------ 7. V10: files that clash with the viewer's own
+# gen.xml is the file of the Keymap Editor add-on: our "Back stops the video" rule gets a name of its own
+gen, own = os.path.join(U, 'keymaps', 'gen.xml'), os.path.join(U, 'keymaps', 'bn_back.xml')
+if os.path.exists(gen):
+    os.replace(gen, own)
+    done.append('keymap gen.xml -> bn_back.xml')
+if edit(os.path.join(root, 'addons', 'service.subtitles.localsubtitle', 'resources', 'settings.xml'),
+        lambda s: s.replace('|<Kodi Subtitles Font>"', '|&lt;Kodi Subtitles Font&gt;"')):
+    done.append('local subtitles: valid settings.xml')
 
 print('build config:', '; '.join(done) if done else 'nothing to change')

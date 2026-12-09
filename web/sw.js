@@ -10,7 +10,7 @@ const SHELL = ['./', 'index.html', 'style.css', 'player.css', 'progress.js', 've
 // every module file of the plan (web_plan.md section 3). Precached when it exists; a file a package has not written
 // yet is skipped without failing the install.
 const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'telegram.js', 'tgplay.js', 'catalog.js', 'sources.js',
-                 'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'topics.js', 'hub.js',
+                 'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'm3ulib.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'topics.js', 'hub.js',
                  'services.js', 'library.js', 'backup.js', 'result.js', 'aio.js', 'srcedit.js', 'aisubs.js', 'gdrive.js', 'help.js', 'status.js', 'helper.js', 'watch.js', 'icon-512.png',
                  'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json', 'data/changelog.json', 'metaindex.js', 'stats.js', // 9.4.0
                  // 6.7.5: start timing, the native-player shim and the YouTube / Dailymotion embed host (here, not in
@@ -40,9 +40,9 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'teleg
                  // 7.2 (4יב): torrent rows (pure core) and the engine adapters of this device
                  'torrent.js', 'p2p.js',
                  // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources
-                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js',
+                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js', 'srcstat.js', 'srcscan.js',
                  // 9.4.9: Device check and the local fault log (both on demand; cached so they open offline too)
-                 'devcheck.js', 'faultlog.js'];
+                 'devcheck.js', 'faultlog.js', 'archscan.js'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.

@@ -387,7 +387,8 @@ def _item(handle, label, target, folder=False, plot='', ic='DefaultFolder.png', 
     li = xbmcgui.ListItem(label)
     li.setArt({'icon': ic, 'thumb': ic})
     if plot:
-        li.getVideoInfoTag().setPlot(plot)
+        from .kodi19 import vtag
+        vtag(li).setPlot(plot)
     if playable:
         li.setProperty('IsPlayable', 'true')
     if ctx:

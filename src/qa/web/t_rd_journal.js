@@ -156,6 +156,30 @@ function account(o) {
     eq(await a.rd.sweep(), 0, 'flag off: the sweep does nothing');
   }
 
+  {   // review: one lost status answer does not end a wait; a verdict or an abort does
+    const o = {tries: 5, ms: 1, sleep: async () => null};
+    let k = 0;
+    eq(await R.patient(async () => { if (k++ < 4) throw k % 2 ? new Error('timeout') : {status: 503}; return 'ok'; }, o), 'ok', '4 lost answers in a row are asked again');
+    for (const [e, calls, lost] of [[{status: 404, rdCode: 7}, 1, undefined], [{name: 'AbortError'}, 1, undefined], [{code: 'network'}, 5, true]]) {
+      k = 0;
+      await R.patient(async () => { k++; throw e; }, o).then(() => ok(false, 'must throw'), (x) => eq([k, x.lostAnswer], [calls, lost], 'patient: ' + JSON.stringify(e)));
+    }
+    k = 0; await R.patient(async () => { k++; throw {code: 'network'}; }, Object.assign({}, o, {tries: 1})).catch((e) => eq([k, e.lostAnswer], [1, undefined], 'another link is there: no second question, the torrent is released'));
+    ok(/patient\(\(\) => rdFetch\('\/torrents\/info\/' \+ id/.test(fs.readFileSync(path.join(WEB, 'rd.js'), 'utf8')) && /patient\(\(\) => rdFetch\('\/torrents\/info\/' \+ tid\(a\)/.test(fs.readFileSync(path.join(WEB, 'rd.js'), 'utf8')), 'both resolvers wait patiently');
+    // an add without an answer: remembered by its hash; the sweep deletes only an entry nobody chose a file of
+    const H = 'e'.repeat(40);
+    let clock = 1e12, store = {}, dels = [];
+    const J = R.makeJournal({load: () => store, save: (v) => { store = JSON.parse(JSON.stringify(v)); }, now: () => clock, del: async (id) => { dels.push(id); },
+      list: async () => [{id: 'A', hash: H, status: 'downloaded'}, {id: 'B', hash: H, status: 'waiting_files_selection'}, {id: 'C', hash: 'd'.repeat(40), status: 'waiting_files_selection'}]});
+    await J.adding(H, async () => { throw new Error('timeout'); }).catch(() => null);
+    eq([Object.keys(store), J.ids()], [['p:' + H], []], 'a lost add leaves its hash');
+    eq([await J.sweep(), dels], [0, []], 'not before a minute');
+    clock += 61000;
+    eq([await J.sweep(), dels, Object.keys(store)], [1, ['B'], []], 'the sweep deletes the lost torrent only');
+    await J.adding(H, async () => { throw {status: 403, rdCode: 35}; }).catch(() => null);
+    eq(Object.keys(store), [], 'an answered refusal leaves nothing');
+  }
+
   // ---------------------------------------------------------------- web/rdv.js: the sweep under the flag, and o.failed
   const V = require(path.join(WEB, 'rdv.js'));
   ok(V.NEVER_KEYS.indexOf('rd_journal') >= 0, 'rd_journal is never synced (rdv NEVER_KEYS)');

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """python src/qa/t_mysources.py - V7.1 My sources (Kodi nova) pure core with mocks only, no Kodi, no network.
-Shares the detection cases and score vectors with web (src/qa/web/mysources/*.json) and, when Node is present,
+Shares the detection cases and the counting-model vectors with web (src/qa/web/mysources/*.json) and, when Node is present,
 compares migration ids / sanitize output with web/mysources.js byte for byte."""
 import io
 import json
@@ -37,11 +37,27 @@ assert M.strip_secrets('https://u:p@h.test/a?token=SECRET&x=1') == 'https://h.te
 assert 'SECRET' not in M.redact('https://u:p@h.test/get.php?username=FAKE&password=SECRET')
 ok('detection (shared cases) + secrets stripped')
 
-# score vectors
-for p, want, conf in json.load(open(os.path.join(FIX, 'score_vectors.json'), encoding='utf-8')):
-    s = M.score_of(p)
-    assert s['score'] == want and s['conf'] == conf, (p, s['score'], s['conf'])
-ok('score vectors (shared)')
+# the counting model: the same answers as web/srcstat.js (vectors written by t_srcstat.js --write)
+V = json.load(open(os.path.join(FIX, 'srcstat_vectors.json'), encoding='utf-8'))
+S, X = M.srcstat, M.srcscan
+for a, want, est in V['cells']:
+    c = S.cell(*a)
+    assert c == want and S.valid(c) and S.estimate(c) == est, (a, c, S.estimate(c))
+many = [{'i': i, 'kind': 'live' if i < 900 else 'movie' if i < 990 else 'series', 'group': 'g%d' % (i % 7)} for i in range(1000)]
+for (size, num, seed), want in V['pick']:
+    assert [x['i'] for x in S.pick(many[-size:], num, seed)] == want, (size, num, seed)
+for a, want in V['names']:
+    assert S.title_key(a) == want, (a, S.title_key(a), want)
+for a, want in V['grade']:
+    assert S.grade(a, True) == (want and (want['state'], want['why'])), (a, S.grade(a, True))
+for a, want in V['verdict']:
+    assert S.verdict(a) == want, a
+for st, sc, views in V['stats']:
+    assert not sc or S.score(st) == sc, (st, S.score(st), sc)
+    for lang, want in zip(('he', 'en', 'ru'), views):
+        assert S.view(st, lang) == want, (lang, S.view(st, lang), want)
+assert S.overall([{'on': True, 'name': 's%d' % i, 'check': x[0]} for i, x in enumerate(V['stats'])]) == V['overall']
+ok('counting model, score, words and totals = web (shared vectors)')
 
 # parse
 rows = M.parse_m3u('#EXTM3U\n#EXTINF:-1 group-title="News",Ch 1\nhttps://a.test/1.m3u8\n#EXTINF:-1 tvg-type="movie",Film\nhttps://a.test/movie/1.mkv\n'
@@ -51,25 +67,31 @@ its, subs = M.parse_dir('<a href="../">..</a><a href="Movie.2020.1080p.mkv">Movi
 assert len(its) == 1 and subs == ['https://d.test/m/sub/']
 ok('parsers')
 
-# check: 100 sampled of 250 -> 12 valid, opaque unknown, <= 6 at once
+# a list: 100 of 250 tested, timeouts asked twice, <= 6 at once, exact totals
 items = [{'name': 'Ch %d' % i, 'url': 'https://a.test/%d' % i, 'kind': 'live' if i % 2 else 'movie', 'group': 'G%d' % (i % 5)} for i in range(250)]
 lock = threading.Lock()
-calls = [0]
+seen, busy = {}, [0, 0]
 
 
 def probe(url):
     with lock:
-        calls[0] += 1
-        k = calls[0]
+        seen[url] = seen.get(url, 0) + 1
+        busy[0] += 1
+        busy[1] = max(busy)
+        i = int(url.split('/')[-1])
     time.sleep(0.001)
-    return {'status': 206} if k <= 12 else {'status': 404} if k <= 95 else {'opaque': True}
+    with lock:
+        busy[0] -= 1
+    return {'status': 404} if i % 5 == 0 else {'timeout': True} if i % 5 == 1 and seen[url] == 1 else {'status': 206}
 
 
-r = M.check_items(items, probe)
-assert r['n'] == 100 and calls[0] == 100 and r['valid'] == 12 and r['broken'] == 83 and r['unknown'] == 5, r
-assert 1 < r['maxActive'] <= 6, r['maxActive']
-assert r['byKind']['movie']['total'] + r['byKind']['live']['total'] == 250
-ok('100 -> 12 valid, three states, <= 6 at once')
+src = {'id': 'l', 'type': 'list', 'url': 'file:x', 'rows': items}
+c = M.deep_check(src, None, probe=probe, gap=0, per=6)
+p = c['per']
+assert p['movie'][0] == 125 and p['live'][0] == 125 and len(seen) == 100 and c['n'] == 100 and 1 < busy[1] <= 6, (p, len(seen), busy)
+assert c['broken'] == len([1 for u in seen if int(u.split('/')[-1]) % 5 == 0]) == len(c['bad']) and max(seen.values()) == 2, c
+assert all(S.valid(x) for x in S.cells_of(c).values())
+ok('list: exact totals, 100 tested, one retry, <= 6 at once')
 clock = [0.0]
 
 
@@ -79,42 +101,75 @@ def slow(url):
     return {'status': 200}
 
 
-r2 = M.check_items(items, slow, clock=lambda: clock[0])
-assert r2['partial'] and 0 < r2['valid'] < 100, r2['valid']
-ok('90 s budget -> partial')
-assert M.verdict_of({'timeout': True}) == 'broken' and M.verdict_of({'error': True}) == 'unknown' and M.verdict_of({'status': 200, 'placeholder': 'x'}) == 'broken'
-ok('verdicts')
+c = M.deep_check(src, None, probe=slow, clock=lambda: clock[0], gap=0)
+assert c['partial'] == 'time' and 0 < c['valid'] < 100 and c['score'] <= 84, c
+ok('time budget -> partial')
 
-# stremio deep check with a fake fetch
-F = {
-    'https://addon.test/manifest.json': {'name': 'My Addon', 'types': ['movie'], 'resources': ['catalog', 'stream'], 'catalogs': [{'type': 'movie', 'id': 'top', 'extra': [{'name': 'search'}]}]},
-    'https://addon.test/catalog/movie/top.json': {'metas': [{'id': 'tt0000001', 'type': 'movie', 'name': 'A'}, {'id': 'tt0000002', 'type': 'movie', 'name': 'B'}]},
-    'https://addon.test/stream/movie/tt0000001.json': {'streams': [{'url': 'https://s.test/1.mkv', 'title': 'A 1080p'}, {'url': 'https://s.test/2.mkv', 'title': 'A 480p'}]},
-    'https://addon.test/stream/movie/tt0000002.json': {'streams': [{'url': 'https://s.test/dead.mkv', 'title': 'B 720p'}]},
-}
+# a Stremio add-on: the fixed 40 titles; a debrid link or a magnet is never fetched; 429 is obeyed
+H40 = '0123456789abcdef0123456789abcdef01234567'
+asked, probed = [], []
 
 
-def fetch_text(u, headers=None):
-    if u not in F:
-        raise IOError('404')
-    return json.dumps(F[u])
+def addon(streams, man=None, fail=None):
+    def f(u, headers=None):
+        asked.append(u)
+        if u.endswith('/manifest.json'):
+            return json.dumps(dict({'name': 'My Addon', 'types': ['movie', 'series'], 'resources': ['stream'], 'catalogs': []}, **(man or {})))
+        if fail:
+            fail(len(asked))
+        return json.dumps({'streams': streams(u)})
+    return f
 
 
 src = M.make_entry(M.detect_input('https://addon.test/manifest.json'))
-c = M.deep_check(src, fetch_text, probe=lambda u: {'status': 404} if 'dead' in u else {'status': 206})
-assert c['valid'] == 2 and c['broken'] == 1 and c['meta']['search'] and 0 < c['score'] <= 100, c
-assert M.deep_check(M.make_entry({'type': 'm3u', 'url': 'https://gone.test/x.m3u'}), fetch_text)['err'] == 'fetch'
-assert M.deep_check(M.make_entry({'type': 'jellyfin', 'url': 'https://jf.test'}), fetch_text)['err'] == 'need_token'
-assert M.rule_classify(src, c)['content'] == 'movie'
-ok('stremio deep check, errors never raise, rules classify')
+c = M.deep_check(src, addon(lambda u: [{'name': '[RD+] x', 'title': 'A 1080p', 'url': 'https://addon.test/resolve/realdebrid/K/%s/a' % H40}, {'title': 'B', 'infoHash': H40}]),
+                 probe=lambda u: probed.append(u) or {'status': 206}, gap=0)
+cov = S.coverage(c['map'])
+assert len([u for u in asked if '/stream/' in u]) == 40 and not probed and not [u for u in asked if 'resolve' in u]
+assert (cov['ready'], cov['works'], c['valid'], c['score'] <= 84) == (40, 0, 0, True) and S.level(c['score']) < 3, c
+tele = os.path.join(ROOT, 'src', 'plugin.video.telescope', 'resources', 'lib')
+c = M.deep_check(src, addon(lambda u: [{'title': 'Toy.Story.1995.1080p.Hebrew.Dubbed.mkv', 'url': 'https://cdn.test/a.mkv'}] if '/movie/' in u else []),
+                 probe=lambda u: {'status': 206}, gap=0, matcher=M._Matcher(tele))
+assert S.coverage(c['map'])['per']['movie']['works'] == 20 and c['lang']['he'] == 20 and 0 < c['wrong'][0] < c['wrong'][1], c
+assert 'weak for series' in S.view(c, 'en')['verdict'] and M.rule_classify(src, c)['content'] == 'movie'
 
-# counts + totals
-A = {'id': 'a', 'on': True, 'check': {'byKind': {'movie': {'valid': 3, 'total': 10}, 'series': {'valid': 1, 'total': 2}, 'other': {'valid': 0, 'total': 1}}}}
-B = {'id': 'b', 'on': True, 'check': {'byKind': {'live': {'valid': 40, 'total': 50}}}}
-C = {'id': 'c', 'on': False, 'check': {'byKind': {'live': {'valid': 999, 'total': 999}}}}
-T = M.totals([A, B, C, {'id': 'd', 'on': True, 'check': None}])
-assert T['per']['movie'] == {'valid': 3, 'total': 10} and T['all'] == {'valid': 44, 'total': 63} and T['unchecked'] == 1
-ok('per-type counts + totals + grand total')
+
+class Busy(IOError):
+    code = 429
+    headers = {'Retry-After': '9'}
+
+
+def busy_once(k):
+    if k == 5:
+        raise Busy()
+
+
+naps = []
+asked[:] = []
+c = M.deep_check(src, addon(lambda u: [], fail=busy_once), probe=probe, gap=0, clock=lambda: sum(naps), sleep=lambda x: naps.append(x))
+assert c['partial'] == '' and S.coverage(c['map'])['answered'] == 40 and sum(naps) >= 9 and c['score'] == 0, (c, sum(naps))
+ok('add-on: 40 fixed titles, ready kept apart, languages, wrong titles, 429 obeyed')
+assert M.deep_check(M.make_entry({'type': 'm3u', 'url': 'https://gone.test/x.m3u'}), addon(None, fail=lambda k: {}[1]))['err'] == 'fetch'
+assert M.deep_check(M.make_entry({'type': 'jellyfin', 'url': 'https://jf.test'}), None)['err'] == 'need_token'
+
+
+def jelly(u, headers=None):
+    assert headers == {'X-Emby-Token': 'TOK'}
+    t = u.split('Types=')[1].split('&')[0]
+    return json.dumps({'TotalRecordCount': {'Movie': 900, 'Episode': 5000, 'Series': 70}.get(t, 0), 'Items': [{'Id': 'i%d' % i, 'Name': 'N', 'Height': 1080, 'DateCreated': '2026-01-01T00:00:00Z'} for i in range(40 if t in ('Movie', 'Episode') else 0)]})
+
+
+c = M.deep_check({'id': 'j', 'type': 'jellyfin', 'url': 'https://jf.test'}, jelly, token={'token': 'TOK'}, probe=lambda u: {'status': 206 if u.endswith('|X-Emby-Token=TOK') else 401}, gap=0)
+assert c['per'] == {'movie': [900, 40, 0, 0], 'series': [5000, 40, 0, 0]} and c['uniq'] == {'series': 70, 'episode': 5000} and 'TOK' not in json.dumps(c), c
+c = M.deep_check({'id': 'g', 'type': 'xmltv', 'url': 'https://g.test/x'}, lambda u: '<tv><channel id="a"/><channel id="b"/><programme stop="20991204000000 +0200" channel="a"/></tv>')
+assert c['mode'] == 'guide' and c['guide'] == [1, 2], c
+ok('errors never raise; media server totals; guide')
+for x in (c, {'at': 1, 'score': 84, 'byKind': {}}, None):       # the Kodi card and details: any check opens
+    assert M._summary({'check': x}) and M.details({'id': 'q', 'check': x}, [])
+assert M._totals([{'id': 'q', 'on': True, 'check': x[0]} for x in V['stats']])
+g = {'v': 2, 'at': 5, 'err': '', 'score': 80}
+assert X.keep(g, {'v': 2, 'at': 9, 'err': 'fetch', 'score': None})['score'] == 80 and X.keep(g, {'v': 2, 'at': 9, 'err': '', 'score': 60})['was']['score'] == 80
+ok('Kodi card text; a failed check keeps the good one')
 
 # registry
 e1 = M.make_entry({'type': 'm3u', 'url': 'https://l.test/a.m3u'}, eid='e1')

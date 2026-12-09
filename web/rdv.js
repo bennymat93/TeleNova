@@ -115,6 +115,10 @@
     const sel = (info.files || []).filter((f) => f.selected);
     const links = info.links || [];
     if (!links.length) return {link: ''};
+    if (fi == null && LC.isFilm(want)) {                                     // a film of a collection: chosen among ALL files, by its year
+      const a = LC.matchFile(info.files, want, {});
+      if (a.why === 'movie_year') { const at = sel.indexOf(info.files[a.index]); return a.error ? {error: a.error} : {link: at >= 0 ? links[at] || '' : '', fn: a.name}; }
+    }
     const m = LC.matchFile(sel, want, {fileId: fi == null ? null : fi + 1});
     if (m.error) return {error: m.error};
     return {link: links[m.index] || '', fn: m.name};
@@ -138,14 +142,14 @@
     let index = null, indexAt = 0, indexP = null;
     const bucket = {left: 120, at: 0};
     const stats = {calls: 0, deleted: 0, added: 0, pre: 0};
-    // V10 P1: linkcore when the flag `match` is on (deps.link), and the request names an episode (a click passes o.want)
-    const linkLib = (o) => { const lc = o && o.want && deps.link ? deps.link() : null; return lc && lc.isEpisode(o.want) ? lc : null; };
+    // V10 P1: linkcore when the flag `match` is on (deps.link), and the request names an episode or a film with its year (a click passes o.want)
+    const linkLib = (o) => { const lc = o && o.want && deps.link ? deps.link() : null; return lc && (lc.isEpisode(o.want) || lc.isFilm(o.want)) ? lc : null; };
     const coreLib = () => { try { return deps.core ? deps.core() : null; } catch (e) { return null; } };   // V10 P3: linkcore when the flag `rdcore` is on
     let fnBy = {}, fnN = 0;                                                  // RD link -> the name of its file (this session)
     const noteFn = (link, fn) => { if (link && fn) { if (fnN++ > 500) { fnBy = {}; fnN = 0; } fnBy[link] = fn; } return link; };
     function pickLink(info, h, o) {
       const lc = linkLib(o);
-      const r = lc ? linkMatch(lc, info, h.fi, o.want) : {link: linkFor(info, h.fi)};
+      const r = lc && !(h.fi != null && lc.isFilm(o.want)) ? linkMatch(lc, info, h.fi, o.want) : {link: linkFor(info, h.fi)};
       if (!r.error && r.link && deps.link && deps.link()) {
         const sel = (info.files || []).filter((f) => f.selected), at = (info.links || []).indexOf(r.link);
         noteFn(r.link, r.fn || (sel[at] && sel[at].path) || '');
@@ -169,7 +173,20 @@
     }
 
     const V = () => verdicts || (verdicts = load('rd_verdicts', {}) || {});
-    const A = () => added || (added = load('rdv_added', {}) || {});
+    // the ledger is shared by the tabs of this browser: each write reads the store again and changes only the ids this tab
+    // added, touched or removed since (seen = each id as last read), and takes over what the other tabs wrote
+    let seen = {};
+    const A = () => { if (!added) { added = {}; syncA(); } return added; };
+    function syncA() {
+      const disk = JSON.parse(JSON.stringify(load('rdv_added', {}) || {}));
+      let ch = false;
+      Object.keys(added).forEach((id) => { if (JSON.stringify(added[id]) !== seen[id]) { disk[id] = added[id]; ch = true; } });
+      Object.keys(seen).forEach((id) => { if (!added[id] && disk[id]) { delete disk[id]; ch = true; } });
+      Object.keys(added).forEach((id) => { if (!disk[id]) delete added[id]; });
+      seen = {};
+      Object.keys(disk).forEach((id) => { seen[id] = JSON.stringify(disk[id]); if (JSON.stringify(added[id]) !== seen[id]) added[id] = disk[id]; });
+      if (ch) save('rdv_added', JSON.parse(JSON.stringify(added)));
+    }
     function flush() {                                                       // debounced: memory reads stay cheap (N6)
       if (saveT) return;
       saveT = 1;
@@ -177,7 +194,7 @@
         saveT = 0;
         const v = V(), ks = Object.keys(v);
         if (ks.length > 600) ks.sort((a, b) => v[a].t - v[b].t).slice(0, ks.length - 600).forEach((k) => delete v[k]);
-        save('rd_verdicts', v); save('rdv_added', A());
+        save('rd_verdicts', v); A(); syncA();
       });
     }
     function get(key) {
@@ -192,7 +209,30 @@
       V()[key] = Object.assign({v, t: now()}, extra || {});
       flush();
     }
+    // an add carries no abort signal: what Real-Debrid accepted is always answered, so it is always in the ledger. While no
+    // answer came a row 'p:<hash>' stands for it (time limit, closed tab): the sweep finds it in the account by its hash
+    async function addMagnet(ih, prio) {
+      const k = 'p:' + ih;
+      A()[k] = {ih, t: now(), retry: 1}; syncA();
+      let lost = false;
+      try { return await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + ih), prio}); } catch (e) { lost = !!(e && e.net); throw e; } finally { if (!lost) { delete A()[k]; flush(); } }
+    }
+    async function sweepLost(k) {                                            // only entries nobody chose a file of, in no ledger of this device
+      const list = await call('/torrents?limit=500', {prio: 'bg'}), j = load('rd_journal', {}) || {};
+      let n = 0;
+      for (const x of list || []) {
+        if (!x || String(x.hash || '').toLowerCase() !== k.slice(2) || !/^(waiting_files_selection|magnet_conversion)$/.test(x.status) || A()[x.id] || j[x.id]) continue;
+        await call('/torrents/delete/' + x.id, {method: 'DELETE'}); n++; stats.deleted++;
+      }
+      delete A()[k]; flush();
+      return n;
+    }
     async function call(path, opts) {
+      const del = !!(opts && opts.method === 'DELETE');                      // cleanup is never refused here, and its failure changes no state
+      if (del) {
+        stats.calls++; bucket.left--;
+        try { return await deps.api(path, opts); } catch (e) { const v = codeVerdict(e && e.rdCode, e && e.status); throw {verdict: v === 'temp' && e && e.status === 404 ? 'gone' : v}; }
+      }
       if (accountOff) throw {verdict: 'account'};
       if (now() < rateUntil) throw {verdict: 'rate'};
       const t = now(), core = coreLib();
@@ -214,7 +254,7 @@
         if (v === 'token' || v === 'account') { accountOff = true; if (deps.log) deps.log('rdv: account problem, checks stop for this session'); throw {verdict: 'account'}; }
         if (v === 'busy') { busyUntil = now() + 5 * MIN; throw {verdict: 'temp'}; }
         if (v === 'rate' || (v === 'temp' && e && e.status >= 500)) { rateUntil = now() + (rateStep++ ? 120000 : 60000); throw {verdict: 'rate'}; }
-        throw {verdict: v === 'ignore' ? 'temp' : v};
+        throw {verdict: v === 'ignore' ? 'temp' : v, net: !!e && e.status == null && e.rdCode == null && !/^(no_token|needs_helper|rd_expired)$/.test(String(e.code || ''))};
       }
     }
     async function accountIndex(signal, prio) {                              // one /torrents call per minute
@@ -233,6 +273,7 @@
       }).finally(() => { indexP = null; });
       return indexP;
     }
+    const again = {};
     const dropping = {};                                                     // livecheck fix: one DELETE per id at a time
     function drop(id) {                                                      // no abort signal: cleanup always finishes
       if (!id || !A()[id]) return Promise.resolve();
@@ -240,6 +281,11 @@
       if (A()[id].rdy) Object.keys(V()).forEach((k) => { if (V()[k].id === id) delete V()[k]; });   // V10 P5: its address may die with it - no "ready" without the torrent
       dropping[id] = (async () => {
         try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
+          if (e && e.verdict === 'rate' && A()[id] && !again[id]) {          // refused in a pause: once more right after it
+            again[id] = 1;
+            const tm = setTimeout(() => { drop(id).then(() => { delete again[id]; }); }, Math.max(1000, rateUntil - now()) + 1000);
+            if (tm && tm.unref) tm.unref();
+          }
           if (A()[id]) { A()[id].retry = 1; flush(); }                       // kept: sweep retries it (no 24 h wait)
           return;
         }
@@ -274,7 +320,7 @@
         const act = await LK.rdDrive({now, sleep, aborted: () => !!(signal && signal.aborted),
           call: async (a) => {
             if (o.pre) await pace(signal);
-            return a.do === 'add' ? C('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal: o.pr ? null : signal})   // V10 P5: an add that was sent is always answered, so it is always in the ledger
+            return a.do === 'add' ? addMagnet(h.ih, prio)
               : a.do === 'info' ? C('/torrents/info/' + a.id)
                 : a.do === 'select' ? C('/torrents/selectFiles/' + a.id, {method: 'POST', body: 'files=' + a.files})
                   : C('/unrestrict/link', {method: 'POST', body: 'link=' + encodeURIComponent(a.link)});
@@ -333,12 +379,13 @@
       // 7.0.2 integrator: a background check never adds a magnet (selectFiles on an uncached torrent STARTS an RD
       // download). Only a click (resolve) may add; verify() answers from the account list alone, else 'unknown'
       if (o.noAdd) return {v: 'unknown', why: 'noadd'};
-      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      const add = await addMagnet(h.ih);
       const id = add && add.id;
       if (!id) return {v: 'temp'};
       A()[id] = {ih: h.ih, t: now()}; stats.added++; flush();
       let keep = false;
       try {
+        if (signal && signal.aborted) return {v: 'temp', why: 'aborted'};
         const t0 = now();
         // 9.4.2 (fast click): the calls after the add carry the signal (an abandoned click stops at once; drop() in
         // finally never does), and info is polled every POLL ms within POLL_CAP instead of fixed 300 / 400 ms sleeps
@@ -383,7 +430,7 @@
       }
       if (now() < busyUntil) return {v: 'temp', why: 'busy'};
       await pace(signal);
-      const add = await call('/torrents/addMagnet', {method: 'POST', body: 'magnet=' + encodeURIComponent('magnet:?xt=urn:btih:' + h.ih), signal});
+      const add = await addMagnet(h.ih);
       const id = add && add.id;
       if (!id) return {v: 'temp'};
       A()[id] = {ih: h.ih, t: now(), pre: 1}; preLive[id] = 1; stats.added++; stats.pre++; flush();
@@ -514,6 +561,8 @@
         const own = () => check(row, Object.assign({}, o, {after: true}));
         return run.p.catch(() => null).then((x) => (o.signal && o.signal.aborted ? {v: 'temp', why: 'aborted', key} : x && x.v === 'ok' && x.url && run.w === wtag ? x : own()));
       }
+      // a press for another episode / film of the same pack: after that run, not with its file
+      if (run && !run.pr && o.wantUrl && h.fi == null && run.w !== wtag) return run.p.catch(() => null).then(() => (o.signal && o.signal.aborted ? {v: 'temp', why: 'aborted', key} : check(row, o)));
       if (run && run.pr) return run.p;                                       // the background check, or a second prepare
       if (run && (!o.wantUrl || run.wantUrl) && (o.noAdd || o.pre || !run.noAdd)) return run.p;
       const p = (async () => {
@@ -598,12 +647,14 @@
     // last use instead of 24 h, and each id is read again before the delete - one that is gone (or is now another
     // torrent) is only forgotten. o.ahead (ms): as if that much later (tests, the bench)
     async function sweep(o) {
+      A(); syncA();
       const a = A(), jc = deps.journal ? deps.journal() : null, t = now() + ((o && o.ahead) || 0);
       const age = jc ? (jc.inUseMin || 240) * MIN : 24 * H;
       const ids = Object.keys(a).filter((id) => t - a[id].t > age || (a[id].retry && t - a[id].t > MIN) || (a[id].rdy && t >= a[id].rdy));
       let n = 0;
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
+        if (id.slice(0, 2) === 'p:') { try { n += await sweepLost(id); } catch (e) { /* asked again at the next sweep */ } continue; }
         if (jc) {
           let info = null;
           try { info = await call('/torrents/info/' + id); } catch (e) { if (e && e.verdict === 'gone') { delete A()[id]; flush(); continue; } }

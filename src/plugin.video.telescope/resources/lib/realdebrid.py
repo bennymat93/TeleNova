@@ -763,7 +763,8 @@ class RealDebrid(object):
         if not key:
             return ''
         want = want or {}
-        return '%s|%s|%s' % (key, want.get('season'), want.get('episode'))
+        film = '|%s' % want.get('year') if linkcore.is_film(want) else ''     # two films of one collection
+        return '%s|%s|%s%s' % (key, want.get('season'), want.get('episode'), film)
 
     def _resolved_get(self, key):
         hit = self.__dict__.setdefault('_resolved', {}).get(key) if key else None
@@ -855,7 +856,45 @@ class RealDebrid(object):
         """written right after RD's answer to addMagnet, before anything else is asked"""
         t = time.time()
         row = {'hash': str(h or '').lower(), 'key': key or '', 'st': 'added', 'ts': t, 'until': t + self._j_cfg('addedMin', 15) * 60}
-        self._j_write(lambda j: j.__setitem__(str(tid), row))
+
+        def fn(j):
+            j[str(tid)] = row
+            j.pop('p:' + row['hash'], None)
+        self._j_write(fn)
+
+    def _add(self, magnet, h, **kw):
+        """addMagnet with a journal row 'p:<hash>' while no answer came: a torrent Real-Debrid accepted although the
+        answer was lost (the 5 s limit, a crash) is found by its hash in the sweep"""
+        jon, pid = self._j_on(), 'p:' + str(h or '').lower()
+        if jon:
+            t = time.time()
+            self._j_write(lambda j: j.__setitem__(pid, {'hash': pid[2:], 'st': 'pend', 'ts': t, 'until': t + 60}))
+        try:
+            return self.api('POST', '/torrents/addMagnet', {'magnet': magnet}, **kw)
+        except RDError as exc:
+            if jon and not str(exc).startswith('network'):      # an answer: nothing was added
+                self._j_write(lambda j: j.pop(pid, None))
+            raise
+
+    def _j_lost(self, pid):
+        """the row of an add without an answer: entries of that hash that nobody chose a file of, and that are not in
+        the journal, are ours -> how many were deleted"""
+        n = 0
+        try:
+            items = self.api('GET', '/torrents?limit=500') or []
+        except Exception:
+            return 0                                             # asked again at the next sweep
+        for t in items:
+            tid = str(t.get('id') or '')
+            if str(t.get('hash') or '').lower() == pid[2:] and t.get('status') in ('waiting_files_selection', 'magnet_conversion') \
+                    and tid and tid not in self._j_load():
+                try:
+                    self.api('DELETE', '/torrents/delete/%s' % tid)
+                    n += 1
+                except Exception:
+                    return n
+        self._j_write(lambda j: j.pop(pid, None))
+        return n
 
     def _j_use(self, tid):
         """the press got its address: it plays; the one that played before is kept as ready (readyMin), the oldest
@@ -916,6 +955,9 @@ class RealDebrid(object):
         for tid, row in list(self._j_load().items()):
             if row.get('st') == 'kept_by_user' or (row.get('until') or 0) > t:
                 continue
+            if row.get('st') == 'pend':
+                n += self._j_lost(tid)
+                continue
             if row.get('st') == 'borrowed':
                 self._j_write(lambda j: j.pop(tid, None))
                 continue
@@ -934,7 +976,7 @@ class RealDebrid(object):
         return n
 
     def journal_ids(self):
-        return list(self._j_load()) if self._j_on() else []
+        return [k for k in self._j_load() if not k.startswith('p:')] if self._j_on() else []
 
     def cancel(self):
         """V10 P2 (rd_cancel): the plugin gave up on the press (its timeout, or another row was picked). A resolve
@@ -1061,7 +1103,7 @@ class RealDebrid(object):
         def call(a):
             io['last'] = None                             # only the request that ended the run explains it
             if a['do'] == 'add':
-                return self.api('POST', '/torrents/addMagnet', {'magnet': magnet}, prio=prio)
+                return self._add(magnet, ref['hash'], prio=prio)
             if a['do'] == 'info':
                 return self.api('GET', '/torrents/info/%s' % a['id'], prio=prio)
             if a['do'] == 'select':
@@ -1150,7 +1192,7 @@ class RealDebrid(object):
             links = info.get('links') or []
             if self._match_on() and any(VIDEO.search(f[1] or '') for f in files):
                 # a torrent of the account opened without an episode plays its main file, as before
-                chosen = self._match(files, want if linkcore.is_episode(want) else {'type': 'movie'})
+                chosen = self._match(files, want if linkcore.is_episode(want) or linkcore.is_film(want) else {'type': 'movie'})
             else:
                 chosen = self._pick(files, want)
             if not chosen or not links:
@@ -1162,7 +1204,7 @@ class RealDebrid(object):
             if self._core_on():
                 return self._resolve_core(cand, want, magnet)
             started, jon = time.time(), self._j_on()      # V10 P2: the journal and rd_cancel
-            tid = self.api('POST', '/torrents/addMagnet', {'magnet': magnet}).get('id')
+            tid = self._add(magnet, ref['hash']).get('id')
             if not tid:
                 raise RDError('add failed')
             if jon:
