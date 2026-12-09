@@ -550,6 +550,7 @@ Running: wf_b514f82a-a33 (script bn-full-speed) DRIVES, FORMS, TORBOX, SYNC in t
 speed, screenshots), K2 (v10-k2); plus one agent on v10-srccheck-fix. Browser runs share a lock (Temp/bn-browser.lock).
 FORMS left the workflow: the owner's archive report arrived (scratchpad archive-report.txt, never commit it raw), a separate agent
 continues in wf_85b85ed4-add-2 with it; afterwards it needs an independent check like the others.
+SRCCHECK merged (66b388d8); web 9.7.0 pushed (branch web-970: source checker + INPUT + Dailymotion texts). Not tried with real Telegram.
 Then: merge one at a time, publish web, add-on release, U6, T, M, R.
 
 ### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished
