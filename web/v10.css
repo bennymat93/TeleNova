@@ -304,3 +304,5 @@ html[data-ui="v10"] .themepick{padding:var(--sp-4)}
 html[data-ui="v10"] .src_rec{color:var(--text);border-color:var(--line)}
 html[data-ui="v10"] .src_rec.best{border-color:currentColor}
 @media (min-width:1000px){html[data-ui="v10"][data-shell="tv"] .src_row{grid-template-columns:11em minmax(0,9em) 8em 5em minmax(0,1fr)}}
+html[data-ui="v10"][data-shell="tv"] .themepick .tp-name{font-size:1.1rem}
+html[data-ui="v10"][data-shell="tv"] .themepick .tp-desc,html[data-ui="v10"][data-shell="tv"] .themepick .tp-on,html[data-ui="v10"][data-shell="tv"] .themepick .tp-modes span{font-size:1rem}
