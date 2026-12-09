@@ -551,6 +551,12 @@ speed, screenshots), K2 (v10-k2); plus one agent on v10-srccheck-fix. Browser ru
 FORMS left the workflow: the owner's archive report arrived (scratchpad archive-report.txt, never commit it raw), a separate agent
 continues in wf_85b85ed4-add-2 with it; afterwards it needs an independent check like the others.
 SRCCHECK merged (66b388d8); web 9.7.0 pushed (branch web-970: source checker + INPUT + Dailymotion texts). Not tried with real Telegram.
+Web 9.7.1 LIVE (YouTube frame on iPhone). Merged and tested together: K2, TORBOX, FORMS (tg_forms ON by default). Telescope string
+ids: TorBox 32190-32192, forms 32193. After a nova settings.xml merge run src/tools/settings_lang.py.
+Next web release = FORMS + TORBOX + DRIVES (drives is in its check), port from v10 with hunks since 053ac49b.
+Open: helper Worker must be redeployed from worker/index.js (owner) for TorBox on the web; drives provider needs fromLink(url, {title});
+Kodi list does not show Telegram leads yet; t_noexternal: window.open at web/app.js:1104 (allow or remove); t_linkrun.py + t_menutext.py
+belong in the HANDOFF unit list; live Kodi gate for ui_v10 / novatile / midfail (K1-kodi-windows.md section 5).
 Then: merge one at a time, publish web, add-on release, U6, T, M, R.
 
 ### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished

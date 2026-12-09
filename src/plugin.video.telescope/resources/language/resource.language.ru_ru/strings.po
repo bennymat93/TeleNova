@@ -1272,6 +1272,6 @@ msgctxt "#32155"
 msgid "Not recognised as a film bot: not written to by itself"
 msgstr "Не распознан как бот с фильмами: сам поиск ему не пишет"
 
-msgctxt "#32190"
+msgctxt "#32193"
 msgid "Also find files behind links, in archives and in parts"
 msgstr "Искать и файлы за ссылками, в архивах и по частям"
