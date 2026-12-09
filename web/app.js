@@ -3052,6 +3052,7 @@ const MODULES = {
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  srccheck: {pages: ['srccheck'], kinds: []},                                  // V10: source checker (#/srccheck)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
@@ -4158,6 +4159,8 @@ setTimeout(() => {
   const step = () => { const n = names.shift(); if (n) idle(() => loadModule(n).then(step, step)); };
   step();
 }, 7000);
+// V10 source checker: a join request that waits for an admin is finished by that module once it is loaded
+setTimeout(() => { const p = get('srccheck_pending', []); if (Array.isArray(p) && p.length) loadModule('srccheck').catch(() => {}); }, 15000);
 // a browser that was connected: the sync starts again by itself, after the page is on the screen
 if (get('tg_session', '') && get('tg_api', null)) setTimeout(() => loadTg().then((TG) => TG.resume()).catch((e) => { if (self.TNSafe) TNSafe.report(e, 'tg.resume'); }), 1500);   // 7.0.3 R
 // 6.5.1: a sign-in that waited for its code / QR confirmation when the app was closed (tg.js keeps it 10 minutes

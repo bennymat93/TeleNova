@@ -135,6 +135,16 @@ const sentTo = (name) => A.sent.filter((x) => x[0] === name).length;
   let st = await states(d1);
   ok(st.filmsbot === 'archive' && st.mainbot === '' && st.letterbox === 'unused' && st.my_helper === 'unsure' && st.kinocity === 'unsure' && st.Wa11et === 'unsure' && st['W\u0430llet_films'] === 'guard' && st.MyWalletBot === 'guard' && st.some_bank_bot === 'guard' && st.bigstore === 'guard', 'states on the screen: ' + JSON.stringify(st));
 
+  // ---- poolWhy (source checker): the real answer to "does a search ask this chat", read anew
+  {
+    const why = (id) => d1.S.poolWhy(id), e = channel(7001, 'Pool channel', 0), id = d1.S.entityId(e), dl = A.dialogs[A.dialogs.length - 1];
+    ok(await why('999999') === 'none' && await why(id) === 'archive', 'poolWhy: unknown chat, not archived');
+    dl.folderId = 1; ok(await why(id) === '', 'poolWhy: archived a moment ago = in the pool');
+    d1.S.bots.mark(id, false, {id}); ok(await why(id) === 'off', 'poolWhy: switched off'); d1.S.bots.mark(id, null, {id});
+    const n0 = A.dialogs.length; bot(7002, 'mywalletbot', 1, true); bot(7003, 'newmoviebot', 1, false); bot(7004, 'goodmoviebot', 1, true);
+    ok(await why('7002') === 'guard' && await why('7003') === 'unused' && await why('7004') === '', 'poolWhy: a wallet bot, an unused bot, a film bot');
+    A.dialogs.splice(n0 - 1);
+  }
   // ---- un-archived after the list was read: the check right before writing keeps it out; back in = asked again
   A.dialogs.find((d) => d.entity === films).folderId = 0;
   await d1.run();

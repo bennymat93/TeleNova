@@ -1844,10 +1844,10 @@
     function tapAside(want, text) {
       const is = root.classList.contains('pl-embed-tap');
       if (want) {
-        if (!is) { root.classList.add('pl-embed-tap'); spin.hidden = true; poke(); }
+        if (!is) { root.classList.add('pl-embed-tap'); root.classList.toggle('pl-embed-wait', !s.started); spin.hidden = true; poke(); }
         if (text) { s.tapHint = text; say(text); }
       } else if (is) {
-        root.classList.remove('pl-embed-tap');
+        root.classList.remove('pl-embed-tap'); root.classList.remove('pl-embed-wait');
         if (s.tapHint && status.textContent === s.tapHint) say('');
         s.tapHint = '';
       }
@@ -1877,6 +1877,18 @@
         cuesEl.hidden = false;
       }
     }
+    // 9.7.1: Safari draws a frame's page wrongly inside a zoomed page (a white strip beside the video): the box undoes the
+    // display size. YouTube on an upright screen: a 16:9 box in the middle, so that its own title and buttons are never
+    // under ours; a video of up to 3 minutes may be an upright one (Shorts) and keeps the whole screen
+    function embedFit() {
+      let z = 1;
+      try { z = parseFloat(doc.documentElement.style.zoom) || 1; } catch (e) { z = 1; }
+      embedBox.style.zoom = z === 1 ? '' : String(1 / z);
+      const d = Number(v.duration);
+      root.classList.toggle('pl-embed-wide', (o.embed || {}).kind === 'youtube' && !(s.embed && d > 0 && d <= 185));
+    }
+    on(v, 'durationchange', () => { if (s.embed) embedFit(); });
+    on(G, 'resize', () => { if (s.embed) embedFit(); });
     function dropEmbed() {
       const h = s.embed;
       if (h) {
@@ -1888,7 +1900,7 @@
       // also when no engine was attached yet (the embed failed while it loaded): the box and its marks never stay
       // over the next link
       embedBox.hidden = true; embedBox.innerHTML = '';
-      root.classList.remove('pl-embedded'); root.classList.remove('pl-embed-basic');
+      root.classList.remove('pl-embedded'); root.classList.remove('pl-embed-basic'); root.classList.remove('pl-embed-wide');
       tapAside(false);
       // the captions of the embedded video end with it: not offered for (or attached to) another upload
       if (Array.isArray(s.extra) && s.extra.some((x) => x && x.embedCc)) {
@@ -1947,6 +1959,7 @@
         if (!E || typeof E.create !== 'function' || !s.url) throw new Error('embed');
         embedBox.innerHTML = ''; embedBox.hidden = false;
         root.classList.add('pl-embedded');
+        embedFit();
         const making = Promise.resolve(E.create(em.kind, em.id, embedBox, {start: at, muted: false, lang: TN.lang()}));
         const eng = await Promise.race([making, new Promise((res, rej) => { tm = setTimeout(() => {
           making.then((late) => { try { late.destroy(); } catch (e2) { /* gone */ } }, () => {});

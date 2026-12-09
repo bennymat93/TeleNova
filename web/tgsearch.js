@@ -896,6 +896,23 @@
       return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, autojoin: false}));
     } catch (e) { const f = floodOf(e); return no(f ? 'flood_wait_' + f : 'no_check'); }
   }
+  // does a title search really ask this chat? Read anew from Telegram: '' = yes, else why not ('none' not in the chat list,
+  // 'archive' not archived, 'off', 'system', 'guard', 'unused', 'unsure' = not seen to be a film bot, 'bots' = asking bots is off)
+  async function poolWhy(chatId) {
+    const {c} = await client(), ds = await allDialogs(c, true), arch = poolSee(ds), id = String(chatId);
+    const d = ds.find((x) => x && x.entity && entityId(x.entity) === id), e = d && d.entity;
+    if (!e || !['channel', 'group', 'bot'].includes(chatKind(e)) || e.deleted || e.left) return 'none';
+    if (e.bot && isSystemBot(e.username)) return 'system';
+    if (isOff(e.username, id)) return 'off';
+    if (!inArchive(d)) return 'archive';
+    if (!e.bot) return '';
+    if (!bots.enabled() || !bots.archiveOn()) return 'bots';
+    const b = arch.find((x) => x.id === id);
+    if (!b || b.guard) return 'guard';
+    return (await botUsed(c, b)) ? '' : (poolGet().used[id] || [])[1] === 2 ? 'unsure' : 'unused';
+  }
+  // a chat the app itself left: the chats joined during this visit are asked without being in the list
+  const forget = (id) => { joinedNow.delete(String(id)); };
   const settingBots = () => { const s = (TN.settings.synced() || {}).bots; return (Array.isArray(s) ? s : String(s || '').split(/[\s,]+/)).map(botKey).filter(Boolean); };
   let autoBots = null;
   const bots = {
@@ -1664,7 +1681,7 @@
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolSrc: () => poolGet().src, POOL_TTL,
+    coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe,
     planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
   });
