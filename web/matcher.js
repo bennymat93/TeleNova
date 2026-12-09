@@ -201,9 +201,22 @@
     return tags;
   }
   const or = (a, b) => (a ? a : b);            // Python `a or b` (0 / null / '' fall through)
+  // V10 FORMS: a name that says nothing of the content: a phone's / Telegram's own ("video_2023-01-05.mp4", "IMG_2031")
+  // or a code ("s4e7k2m9x", hex). Its digits are no year and no episode: the caption is read instead
+  const CAMERA = /^(?:video|vid|img|mov|pxl|document|screenrecording|וידאו|סרטון|видео)[ _-]*[0-9][0-9 _:.@()-]*$/i;
+  const CODE_OK = /^[a-z]*s[0-9]{2}e[0-9]{2}|[xh]26[45]|[0-9]{3}p/i;
+  function codeName(name) {
+    const s = String(name || '').trim().replace(/^[{}\[\]()]+|[{}\[\]()]+$/g, '');
+    if (CAMERA.test(s)) return true;
+    if (/^[0-9a-f-]{16,}$/i.test(s) && /[0-9]/.test(s) && /[a-f]/i.test(s)) return true;
+    return /^[a-z0-9]{7,}$/i.test(s) && (s.match(/[0-9]+/g) || []).length >= 3 && !/[a-z]{5}/i.test(s) && !CODE_OK.test(s);
+  }
+  // "uploaded: 05.03.2023" in a caption is not the year of the film
+  const DATES = /(^|[^0-9])(?:[0-9]{1,2}([.\/-])[0-9]{1,2}\2(?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}([.\/-])[0-9]{1,2}\3[0-9]{1,2})(?![0-9])/g;
   function parse(filename, caption, chatTitle) {
-    const [name, ext] = splitName(filename || '');
+    const [realName, ext] = splitName(filename || '');
     caption = caption || '';
+    const name = codeName(realName) && /[\p{L}]{2}/u.test(clean(caption)) ? '' : realName;
     let firstLine = '';
     for (let line of caption.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/)) {
       line = stripChars(clean(line), ' -|:*_');
@@ -218,7 +231,7 @@
       seasonOnly = or(findSeasonOnly(name), findSeasonOnly(caption));
       if (epOnly !== null) { e = epOnly; s = seasonOnly; }
     }
-    const year = or(findYear(name), findYear(caption));
+    const year = or(findYear(name), findYear(caption.replace(DATES, '$1 ')));
     if (e !== null) {
       const more = findEpisodeEnd(name, s, e);
       if (more !== null && (eEnd === null || more > eEnd)) eEnd = more;
@@ -235,7 +248,7 @@
     const source = or(findSource(name), findSource(caption));
     const codec = CODEC.find(([, r]) => r.test(tech));
     return {
-      ext, name, title: titles[0] || '', titles, year: year === undefined ? null : year,
+      ext, name: realName, title: titles[0] || '', titles, year: year === undefined ? null : year,
       season: s, episode: e, episode_end: eEnd, season_hint: seasonOnly === undefined ? null : seasonOnly,
       season_pack: !!(e === null && (seasonOnly !== null || PACK.test(full))),
       quality: findQuality(tech), source, codec: codec ? codec[0] : '', hdr: HDR.test(tech),
@@ -326,6 +339,21 @@
     const nt = ' ' + tokens(text).join(' ') + ' ';
     return aliases.some((a) => { const na = tokens(a).join(' '); return Array.from(na).length >= 4 && nt.includes(' ' + na + ' '); });
   }
+  // "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits, no picture height) -> the episode or null
+  function bareEpisode(texts, aliases) {
+    for (const text of texts) {
+      const ct = tokens(text);
+      for (const a of aliases) {
+        const at = tokens(a);
+        if (at.join(' ').length < 4) continue;
+        for (let i = 0; i + at.length <= ct.length; i++) {
+          if (!at.every((x, j) => ct[i + j] === x)) continue;
+          for (const n of [ct[i + at.length], i === 1 ? ct[0] : '']) if (/^[0-9]{1,3}$/.test(n || '') && +n > 0 && !/^(?:240|360|480|576|720)$/.test(n)) return +n;
+        }
+      }
+    }
+    return null;
+  }
   function isVideoFile(c) {
     const ext = (c.ext || '').toLowerCase(), mime = (c.mime || '').toLowerCase();
     return mime.startsWith('video/') || VIDEO_EXT.has(ext) || !!c.is_video_attr;
@@ -370,7 +398,11 @@
     } else {
       const sReq = parseInt(target.season, 10), eReq = parseInt(target.episode, 10);
       if (p.season_pack && isNone(p.episode)) return ['reject', 0, ['season pack']];
-      const ep = p.episode;
+      let ep = p.episode;
+      if (isNone(ep) && !(runtime && duration > 2 * runtime)) {
+        ep = bareEpisode([codeName(p.name) ? '' : p.name, (cand.caption || '').split('\n')[0]], aliases);
+        if (!isNone(ep)) reasons.push('episode by number');
+      }
       if (isNone(ep)) return ['reject', 0, ['no episode marker']];
       const epEnd = p.episode_end;
       if (epEnd) {

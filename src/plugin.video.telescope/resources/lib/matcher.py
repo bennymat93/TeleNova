@@ -12,7 +12,7 @@ mode) or 'reject'.
 import re
 from difflib import SequenceMatcher
 
-from .parser import normalize, VIDEO_EXT
+from .parser import normalize, code_name, VIDEO_EXT
 
 _ROMAN = {'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'x': '10'}
 _STOPWORDS = {'the', 'a', 'an', 'of', 'and', 'le', 'la', 'il', 'der', 'die', 'das'}
@@ -79,6 +79,23 @@ def contains_alias(text, aliases):
         if len(na) >= 4 and (' ' + na + ' ') in nt:
             return True
     return False
+
+
+def bare_episode(texts, aliases):
+    """V10 FORMS: "Show 05 HebSub", "05_Show": the number right beside the title (1-3 digits, no picture height)"""
+    for text in texts:
+        ct = _tokens(text)
+        for a in aliases:
+            at = _tokens(a)
+            if len(' '.join(at)) < 4:
+                continue
+            for i in range(len(ct) - len(at) + 1):
+                if ct[i:i + len(at)] != at:
+                    continue
+                for n in (ct[i + len(at)] if i + len(at) < len(ct) else '', ct[0] if i == 1 else ''):
+                    if re.match('^[0-9]{1,3}$', n) and int(n) > 0 and n not in ('240', '360', '480', '576', '720'):
+                        return int(n)
+    return None
 
 
 def is_video_file(cand):
@@ -160,6 +177,11 @@ def evaluate(cand, target, strict=True):
         if p.get('season_pack') and p.get('episode') is None:
             return 'reject', 0, ['season pack']
         ep = p.get('episode')
+        if ep is None and not (runtime and duration > 2 * runtime):
+            name = p.get('name') or ''
+            ep = bare_episode(['' if code_name(name) else name, (cand.get('caption') or '').split('\n')[0]], aliases)
+            if ep is not None:
+                reasons.append('episode by number')
         if ep is None:
             return 'reject', 0, ['no episode marker']
         ep_end = p.get('episode_end')
