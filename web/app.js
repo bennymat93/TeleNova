@@ -3027,7 +3027,7 @@ $('#search').addEventListener('pointerdown', mountAis, {once: true});
 const MODULES = {
   tglogin: {pages: ['tglogin'], kinds: []},                                     // WP-1
   matcher: {pages: [], kinds: []}, epmatch: {pages: [], kinds: []},             // WP-2 (libraries)
-  tgsearch: {pages: [], kinds: ['search', 'source']}, telegram: {pages: ['telegram'], kinds: []},
+  tgforms: {pages: [], kinds: []}, tgsearch: {pages: [], kinds: ['search', 'source']}, telegram: {pages: ['telegram'], kinds: []},
   tgplay: {pages: [], kinds: ['service']},                                      // WP-3
   catalog: {pages: ['movies', 'tv', 'catalog'], kinds: []},                     // WP-4
   sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source']},     // WP-5

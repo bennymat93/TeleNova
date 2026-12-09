@@ -39,6 +39,7 @@
       tgm_bot_note: 'הבוט אמר: %s', tgm_bot_on: 'לשאול תמיד', tgm_bot_off: 'לא לשאול', tgm_bot_forget: 'לשכוח בחירה', tgm_bot_state_on: 'נשאל בכל חיפוש',
       tgm_bot_state_auto: 'אוטומטי', tgm_bot_state_off: 'לא נשאל', tgm_bot_state_none: 'לא נבחר', tgm_bot_stats: 'נשאל %s פעמים, הביא קבצים %s פעמים',
       tgm_bot_add: 'הוספת בוט לפי שם', tgm_bot_add_ph: '@שם_הבוט', tgm_bots_none: 'אין בוטים בחשבון. אפשר למצוא בוטים ב"גילוי ערוצים".',
+      tgm_set_forms: 'קבצים מאחורי קישורים', tgm_set_forms_hint: 'החיפוש עוקב גם אחרי פוסטים עם קישור, תגובות וארכיונים, ומחבר סרט שמחולק לחלקים. לא מצטרפים לערוצים.',
       tgm_pool_pool: 'בחיפוש, מהארכיון', tgm_pool_rest: 'נח: לא הביא קבצים', tgm_pool_unused: 'בארכיון, אבל עוד לא כתבתם לו', tgm_pool_unsure: 'לא זוהה כבוט סרטים, לכן לא כותבים לו לבד. אפשר לסמן "לשאול תמיד"', tgm_pool_guard: 'מוגן: לא כותבים לו לבד', tgm_pool_new: 'נוסף לבד', tgm_pool_wake: 'להעיר', tgm_pool_main: 'נקרא בחיפוש, לא בארכיון', tgm_pool_mainbot: 'לא בארכיון: לא כותבים לו לבד', tgm_pool_off: 'כבוי', tgm_pool_sw_off: 'להוציא מהחיפוש', tgm_pool_sw_on: 'להחזיר לחיפוש', tgm_pool_last: 'נשאל %s, קבצים: %s', tgm_pool_never: 'עוד לא נשאל', tgm_pool_err: 'אין גישה או שגיאה', tgm_pool_sum: '%s מקורות בארכיון נמצאים בחיפוש. כל ערוץ, קבוצה או בוט שתעבירו לארכיון נכנס לבד; מה שיוצא מהארכיון, בוט לא נשאל יותר.', tgm_pool_set: 'לשאול לבד בוטים מהארכיון', tgm_pool_set_hint: 'בוט שהשתמשתם בו פעם אחת והעברתם לארכיון נשאל בכל חיפוש, אחד אחד ובקצב איטי. אף פעם לא לוחצים על תשלום, שיתוף מספר או אישור.', tgm_pool_day: 'טלגרם הגביל כתיבה לבוטים. ממשיכים מחר.', 
       tgm_bots_hint: 'בוט בקשות שולח קובץ רק כשכותבים לו את שם הסרט. בוט שסומן "לשאול תמיד" נשאל אוטומטית בכל חיפוש מקורות.',
       tgm_bot_start: 'הפעלת הבוט עם הקוד מהקישור', tgm_bot_videos: 'הקבצים שבצ\'אט עם הבוט',
@@ -71,6 +72,7 @@
       tgm_bot_note: 'The bot said: %s', tgm_bot_on: 'Always ask', tgm_bot_off: 'Never ask', tgm_bot_forget: 'Forget the choice', tgm_bot_state_on: 'Asked by every search',
       tgm_bot_state_auto: 'Automatic', tgm_bot_state_off: 'Never asked', tgm_bot_state_none: 'Not chosen', tgm_bot_stats: 'Asked %s times, brought files %s times',
       tgm_bot_add: 'Add a bot by name', tgm_bot_add_ph: '@bot_name', tgm_bots_none: 'No bots in the account. Bots can be found in "Discover channels".',
+      tgm_set_forms: 'Files behind links', tgm_set_forms_hint: 'The search also follows posts with a link, comments and archives, and joins a film that was cut into parts. No channel is joined.',
       tgm_pool_pool: 'In the search, from the archive', tgm_pool_rest: 'Resting: brought no files', tgm_pool_unused: 'Archived, but you never wrote to it', tgm_pool_unsure: 'Not recognised as a film bot, so not written to by itself. "Always ask" adds it', tgm_pool_guard: 'Protected: never written to by itself', tgm_pool_new: 'Added by itself', tgm_pool_wake: 'Wake up', tgm_pool_main: 'Searched, not in the archive', tgm_pool_mainbot: 'Not archived: not written to by itself', tgm_pool_off: 'Off', tgm_pool_sw_off: 'Take out of the search', tgm_pool_sw_on: 'Back into the search', tgm_pool_last: 'Asked %s, files: %s', tgm_pool_never: 'Not asked yet', tgm_pool_err: 'no access or an error', tgm_pool_sum: '%s archived sources are in the search. Every channel, group or bot you archive comes in by itself; a bot taken out of the archive is no longer asked.', tgm_pool_set: 'Ask archived bots by themselves', tgm_pool_set_hint: 'A bot you used once and archived is asked by every search, one at a time and slowly. Pay, share-contact and confirm buttons are never pressed.', tgm_pool_day: 'Telegram limited writing to bots. It goes on tomorrow.', 
       tgm_bots_hint: 'A request bot sends a file only when the title is written to it. A bot marked "Always ask" is asked automatically by every source search.',
       tgm_bot_start: 'Start the bot with the code of the link', tgm_bot_videos: 'Files in the chat with the bot',
@@ -103,6 +105,7 @@
       tgm_bot_note: 'Бот ответил: %s', tgm_bot_on: 'Спрашивать всегда', tgm_bot_off: 'Не спрашивать', tgm_bot_forget: 'Забыть выбор', tgm_bot_state_on: 'Спрашивается при каждом поиске',
       tgm_bot_state_auto: 'Автоматически', tgm_bot_state_off: 'Не спрашивается', tgm_bot_state_none: 'Не выбран', tgm_bot_stats: 'Запросов: %s, с файлами: %s',
       tgm_bot_add: 'Добавить бота по имени', tgm_bot_add_ph: '@имя_бота', tgm_bots_none: 'В аккаунте нет ботов. Ботов можно найти в «Поиске каналов».',
+      tgm_set_forms: 'Файлы за ссылками', tgm_set_forms_hint: 'Поиск проходит по ссылкам в постах, комментариям и архивам и соединяет фильм из частей. В каналы не вступает.',
       tgm_pool_pool: 'В поиске, из архива', tgm_pool_rest: 'Отдыхает: не присылал файлов', tgm_pool_unused: 'В архиве, но вы ему не писали', tgm_pool_unsure: 'Не распознан как бот с фильмами, сам поиск ему не пишет. «Спрашивать всегда» добавит его', tgm_pool_guard: 'Защищён: сам поиск ему не пишет', tgm_pool_new: 'Добавлен автоматически', tgm_pool_wake: 'Разбудить', tgm_pool_main: 'Есть в поиске, не в архиве', tgm_pool_mainbot: 'Не в архиве: сам поиск ему не пишет', tgm_pool_off: 'Выключен', tgm_pool_sw_off: 'Убрать из поиска', tgm_pool_sw_on: 'Вернуть в поиск', tgm_pool_last: 'Опрошен %s, файлов: %s', tgm_pool_never: 'Ещё не опрошен', tgm_pool_err: 'нет доступа или ошибка', tgm_pool_sum: 'Источников из архива в поиске: %s. Любой канал, группа или бот, перенесённый в архив, попадает сюда сам; бота вне архива поиск больше не спрашивает.', tgm_pool_set: 'Спрашивать ботов из архива автоматически', tgm_pool_set_hint: 'Бот, которым вы пользовались хотя бы раз и который лежит в архиве, опрашивается при каждом поиске: по одному и не спеша. Кнопки оплаты, отправки номера и подтверждения не нажимаются.', tgm_pool_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', 
       tgm_bots_hint: 'Бот-запросник присылает файл, только когда ему пишут название. Бот с отметкой «Спрашивать всегда» опрашивается при каждом поиске источников.',
       tgm_bot_start: 'Запустить бота с кодом из ссылки', tgm_bot_videos: 'Файлы в чате с ботом',
@@ -947,6 +950,7 @@
       list.append(row);
     };
     sw('telegram_quiet', true, 'tgm_set_quiet', 'tgm_set_quiet_hint');
+    sw('tg_forms', true, 'tgm_set_forms', 'tgm_set_forms_hint');
     sw('tgsearch_bots', true, 'tgm_set_bots', 'tgm_set_bots_hint');
     sw('tgsearch_bots_archive', true, 'tgm_pool_set', 'tgm_pool_set_hint');
     sw('tgsearch_bots_auto', false, 'tgm_set_auto', 'tgm_set_auto_hint');
@@ -997,7 +1001,7 @@
       TN.view().append(list);
       R.S.play(info.row, '', {rows: [info.row]});
     } else {
-      note('msg', t('tgm_link_novideo'));
+      note('msg', info.why || t('tgm_link_novideo'));
       if (info.text) { const q = el('p', 'hint', info.text.slice(0, 400)); q.dir = 'auto'; TN.view().append(q); }
     }
     const acts = el('div', 'tgm-acts');

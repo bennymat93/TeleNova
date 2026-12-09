@@ -107,6 +107,7 @@ def _load_settings():
         'bots': [x.strip().lstrip('@') for x in g('bots', '').replace(' ', ',').split(',') if x.strip()],
         'bot_max': gi('bot_max', 3), 'bot_timeout': gi('bot_timeout', 14), 'bot_autojoin': gb('bot_autojoin', False),
         'cover_search': gb('cover_search', True),    # every source of the account is asked, in the background (tgcover.py)
+        'tg_forms': gb('tg_forms', True),          # V10 FORMS: files behind links, in archives, films in parts (tgforms.py)
         'tg_quiet': gb('tg_quiet', True),           # 4.1.2: chats the engine writes to are muted, their answers marked read
         'probe_all': gb('probe_all', True), 'bots_file': os.path.join(common.PROFILE, 'bots.json'),
         'rd_dead_file': os.path.join(common.PROFILE, 'rd_dead.json'),      # 4.0.5: links refused / gone at play time

@@ -1272,3 +1272,6 @@ msgctxt "#32155"
 msgid "Not recognised as a film bot: not written to by itself"
 msgstr "לא זוהה כבוט סרטים: לא כותבים לו לבד"
 
+msgctxt "#32190"
+msgid "Also find files behind links, in archives and in parts"
+msgstr "לחפש גם קבצים מאחורי קישורים, בארכיונים ובחלקים"

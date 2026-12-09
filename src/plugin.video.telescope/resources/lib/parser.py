@@ -438,9 +438,28 @@ def audio_bonus(codes):
     return 6 if 'multi' in codes else (-9 if codes else 0)
 
 
+# V10 FORMS (twin: web/matcher.js codeName): a name that says nothing of the content: a phone's / Telegram's own
+# ("video_2023-01-05.mp4", "IMG_2031") or a code ("s4e7k2m9x", hex). Its digits are no year and no episode
+_CAMERA = re.compile(u'^(?:video|vid|img|mov|pxl|document|screenrecording|וידאו|סרטון|видео)[ _-]*[0-9][0-9 _:.@()-]*$', re.I)
+_CODE_OK = re.compile(r'^[a-z]*s[0-9]{2}e[0-9]{2}|^[a-z]*s[0-9]e[0-9]{2}(?![0-9a-z]*[0-9][a-z]+[0-9])|[xh]26[45]|[0-9]{3}p', re.I)
+# "uploaded: 05.03.2023" in a caption is not the year of the film
+_DATES = re.compile(r'(^|[^0-9])(?:[0-9]{1,2}([./-])[0-9]{1,2}\2(?:19|20)[0-9]{2}|(?:19|20)[0-9]{2}([./-])[0-9]{1,2}\3[0-9]{1,2})(?![0-9])')
+
+
+def code_name(name):
+    s = re.sub(r'^[{}\[\]()]+|[{}\[\]()]+$', '', (name or '').strip())
+    if _CAMERA.match(s):
+        return True
+    if re.match(r'^[0-9a-f-]{16,}$', s, re.I) and re.search('[0-9]', s) and re.search('[a-f]', s, re.I):
+        return True
+    return bool(re.match(r'^[a-z0-9]{7,}$', s, re.I) and len(re.findall('[0-9]+', s)) >= 3
+                and not re.search('[a-z]{5}', s, re.I) and not _CODE_OK.search(s))
+
+
 def parse(filename, caption='', chat_title=''):
-    name, ext = split_name(filename or '')
+    real_name, ext = split_name(filename or '')
     caption = caption or ''
+    name = '' if code_name(real_name) and re.search(r'[^\W\d_]{2}', _clean(caption)) else real_name
     first_line = ''
     for line in caption.splitlines():
         line = _clean(line).strip(' -|:*_')
@@ -460,7 +479,7 @@ def parse(filename, caption='', chat_title=''):
         if ep_only is not None:
             e = ep_only
             s = season_only  # may be None -> resolved by matcher with chat title
-    year = find_year(name) or find_year(caption)
+    year = find_year(name) or find_year(_DATES.sub(r'\1 ', caption))
     # 4.2.7: S01E01E02E03 / E01-E05 ranges the main patterns cut short
     if e is not None:
         more = find_episode_end(name, s, e)
@@ -480,7 +499,7 @@ def parse(filename, caption='', chat_title=''):
     tech = u' '.join([name, caption])
     res = {
         'ext': ext,
-        'name': name,
+        'name': real_name,
         'title': titles[0] if titles else '',
         'titles': titles,
         'year': year,

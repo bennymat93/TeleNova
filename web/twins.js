@@ -32,6 +32,7 @@
     ['stremthru_on', TELE, 'st_enabled', 'b', 't'],
     ['telegram_quiet', TELE, 'tg_quiet', 'b', 't'],
     ['tgsearch_bots', TELE, 'bot_request', 'b', 't'],
+    ['tg_forms', TELE, 'tg_forms', 'b', ''],                  // V10 FORMS
     ['tgsearch_bots_auto', TELE, 'bot_auto', 'b', ''],
     ['tgsearch_bots_archive', TELE, 'bot_archive', 'b', ''],   // V10 POOL: archived bots are asked by themselves
     ['tg_sources_off', TELE, 'bots_off', 's', ''],             // V10 POOL: bots / channels / groups switched off by hand

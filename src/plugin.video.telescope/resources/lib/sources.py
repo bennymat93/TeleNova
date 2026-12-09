@@ -1219,6 +1219,8 @@ class Finder(object):
                                   off=lambda d: self.is_off(d.get('username'), d['id']), record=record, read=read,
                                   bot_gap=self.s.get('cover_bot_gap'))
                 c.ended = save_found
+                if self.s.get('tg_forms'):
+                    c.forms = self._forms_run(key, names, fits, target)
                 self._cov['now'] = c
             if old is not None and old.key == key:
                 c.total, c.asked, c.skip = old.total, set(old.asked), dict(old.skip)      # shown until the list is read
@@ -1231,13 +1233,73 @@ class Finder(object):
         except Exception as exc:
             self.log('coverage: %r' % exc)
 
+    LEADS = 12               # messages followed for one search
+
+    def _forms_run(self, key, names, fits, target):
+        """V10 FORMS: posts the search met whose file is behind a link, a comment, an archive ... and that name the title
+        are followed one at a time, reading only, where the account has access. No channel is joined; a bot is written
+        to only when it is a film bot this account opened before (tgforms.Forms.bot_ok)."""
+        from . import tgforms
+        done, walks = set(), [0]
+        want = None if not target else {'season': target['season'], 'episode': target['episode']} if target['kind'] == 'episode' else {'movie': True}
+
+        def good(f):
+            c = {'chat_id': f['chat'], 'msg_id': f['id'], 'file': f['name'], 'size': f['size'], 'mime': f['mime'], 'chat_title': '', 'is_video_attr': True,
+                 'caption': '\n'.join(x for x in (f.get('title'), f.get('caption')) if x),
+                 'duration': sum(x['dur'] for x in f['sequence']) if f.get('sequence') else 0 if f.get('segs') else f['m']['file'].get('dur') or 0}
+            c['parsed'] = parse(c['file'], c['caption'], '')
+            c['ext'] = c['parsed']['ext']
+            return fits(c)
+
+        def names_it(text):
+            return matcher.contains_alias(text, names) or matcher.best_title_score([text], names)[0] >= 0.9
+
+        def run(cov, until=0):
+            todo = []
+            for k, raw in list(self.tg.leads.items()):
+                if k in done or self.is_off(None, k[0]):
+                    continue
+                m = tgforms.from_tg(raw)
+                text = [re.sub('[._]+', ' ', (m['file'] or {}).get('name') or '')] + m['text'].split('\n') + [b['t'] for b in m['btns']]
+                if not any(x.strip() and names_it(x) for x in text):
+                    continue
+                cs = [c for c in tgforms.classify(m) if c['kind'] != 'next' or m['photo']]
+                if cs:
+                    todo.append((cs[0]['cost'], k, m))
+            for _cost, k, m in sorted(todo, key=lambda x: x[0]):
+                if len(done) >= self.LEADS or (until and time.time() > until) or not cov._ready():
+                    return
+                done.add(k)
+                io = tgforms.Forms(self.tg)
+                try:
+                    r = self.tg.run(tgforms.extract(m, io, {
+                        'fits': good, 'want': want, 'steps': 6, 'bots': 'known' if self.s.get('bot_request', True) and walks[0] < 4 else 'off',
+                        'rank': self._button_rank(target) if target else lambda t: 0.9 if names_it(t) else 0}), 45)
+                except Exception as exc:         # (one post that takes too long does not stop the others)
+                    self.log('forms: %r' % exc)
+                    continue
+                walks[0] += r.get('walks', 0)
+                cov._mem.extend(c for c in (io.cand(f) for f in r['files'] if f['ok']) if c)
+                cov._flush()
+                if r['why'] == 'flood':
+                    cov._flood(r.get('seconds') or 30)
+                time.sleep(cov.gap)
+        return run
+
+    def _split(self, cands, target):
+        """V10 FORMS: the halves of a film are one row, played in order"""
+        if not self.s.get('tg_forms') or not target:
+            return cands
+        from . import tgforms
+        return tgforms.merge_parts(cands, target.get('runtime'), target['kind'] == 'movie')
+
     def _cover_rows(self, cands, have, fits, target):
         """files of the sweep -> new public rows: matched, filtered and link-tested like the rows of the search"""
         from . import hints
         known = set((r.get('chat_id'), r.get('msg_id')) for r in have)
         same = set((r.get('file'), r.get('size')) for r in have)
         out = []
-        for c in cands:
+        for c in self._split(cands, target):
             if (c['chat_id'], c['msg_id']) in known or (c['file'], c['size']) in same or self.is_off(c.get('chat_username'), c['chat_id']):
                 continue
             known.add((c['chat_id'], c['msg_id']))
@@ -1352,12 +1414,14 @@ class Finder(object):
         if req.get('type') == 'free':            # 3.3.3: free-text file search runs as a job too (progress, link tests)
             return self.find_free(req, job)
         logged_in = bool(self.tg and getattr(self.tg, 'me', None))
+        if self.tg is not None:
+            self.tg.leads_on = bool(self.s.get('tg_forms'))
         rd_on = bool(self.rd and self.rd.enabled)
         # 3.3.5: the key says which sources were available - a list made while Telegram was not connected (Real-
         # Debrid only) used to be served for half an hour after the login
         cache_key = 'src:%s:%s:%s:%s:%s' % (req.get('type'), req.get('tmdb') or req.get('imdb') or req.get('title'),
                                              req.get('season'), req.get('episode'),
-                                             ('t' if logged_in else '') + ('r' if rd_on else ''))
+                                             ('t' if logged_in else '') + ('r' if rd_on else '') + ('f' if self.s.get('tg_forms') else ''))
         # 3.3: a reduced ("fast" hub) search stores its shorter list under its own key - it used to replace the
         # full result for 30 minutes. It may still read a full result that is already there.
         # 5.0: a list made on a good line is not served on a weak one (and the other way round). No measurement
@@ -1509,6 +1573,7 @@ class Finder(object):
         if folded:
             self.log('%d repeated upload(s) of the same file folded into their first copy' % folded)
 
+        cands = self._split(cands, t)
         accepted, maybe = [], []
         for c in cands:
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
@@ -2630,7 +2695,7 @@ class Finder(object):
             'container': c.get('container'), 'season': p.get('season'), 'episode': p.get('episode'),
             'ai': c.get('ai'), 'why': c.get('why'), 'notgood': c.get('notgood') or [], 'mirrors': c.get('mirrors', [])[:5],
             'url': c.get('url'), 'backend': c.get('backend', 'tg'), 'chiko': c.get('chiko', False),
-            'loose': c.get('loose', False),
+            'loose': c.get('loose', False), 'sequence': c.get('sequence'),
             # 3.3.3
             'chat_kind': c.get('chat_kind') or '', 'via_bot': c.get('via_bot') or '', 'date': c.get('date') or 0,
             'match': match, 'media': c.get('media'), 'he_sub_inside': bool(c.get('he_sub_inside')),
