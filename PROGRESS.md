@@ -545,6 +545,11 @@ Workflow bn-forms-debrid: `web-archscan` (from gh-pages, publish at once; the ow
 sends the anonymous report, because this PC has no Telegram login), v10-forms(-fix), v10-torbox(-fix). Forms found in the
 report that v10-forms lacks are added after it. Kodi compat: verifier items fixed on v10-kodicompat-fix, then merge.
 
+### 09/12 - FULL SPEED again (owner: "maximum pace"); the slowdown entry below is over
+Running: wf_b514f82a-a33 (script bn-full-speed) DRIVES, FORMS, TORBOX, SYNC in their old worktrees, U5 (v10-u5: held-arrow
+speed, screenshots), K2 (v10-k2); plus one agent on v10-srccheck-fix. Browser runs share a lock (Temp/bn-browser.lock).
+Then: merge one at a time, publish web, add-on release, U6, T, M, R.
+
 ### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished
 Only wf_41574aff-350 (V10 main track, shared folder) goes on. Start nothing else, also on the hourly automatic message,
 while that session is busy or its work is not finished (ListAgents; when unsure, stay slow). Then continue one or two at a
