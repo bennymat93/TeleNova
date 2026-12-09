@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V10 K2 player strip (bnwin_strip.py): the links of this film over the playing video; the kav marks the one playing -->
+<window type="dialog">
+	<defaultcontrol always="false">400</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_mid}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="700" width="1920" height="380" color="{c:s1@F0}"/>
+		<control type="label">
+			<left>1224</left><top>724</top><width>600</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(head)]</label>
+		</control>
+		<control type="label">
+			<left>600</left><top>724</top><width>608</width><height>64</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(status)]</label>
+		</control>
+		<bn use="back_button" left="96" top="724" onright="120" ondown="400"/>
+		<bn use="ring" left="88" top="716" width="196" height="80" visible="Control.HasFocus(900)"/>
+		<control type="group">
+			<left>300</left><top>716</top><width>288</width><height>80</height>
+			<visible>!String.IsEmpty(Window.Property(links))</visible>
+			<bn use="button" id="120" left="8" top="8" width="272" onleft="900" onright="120" onup="120" ondown="400"/>
+			<bn use="ring" left="0" top="0" width="288" height="80" visible="Control.HasFocus(120)"/>
+		</control>
+		<control type="list" id="400">
+			<left>96</left><top>812</top><width>1728</width><height>220</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onup>900</onup><ondown>400</ondown>
+			<itemlayout width="432" height="220"><bn use="strip_card" focused="false"/></itemlayout>
+			<focusedlayout width="432" height="220"><bn use="strip_card" focused="true"/></focusedlayout>
+		</control>
+	</controls>
+</window>

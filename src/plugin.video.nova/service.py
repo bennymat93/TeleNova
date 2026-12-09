@@ -1743,6 +1743,14 @@ def main():
         except Exception as e:
             log('slow watch: %s' % e, xbmc.LOGWARNING)
     threading.Thread(target=slow_job, daemon=True).start()
+
+    def run_job():              # V10 K2: next link at the start and in mid-film (linkrun.py; flags novatile / midfail, off)
+        try:
+            from resources.lib import linkrun
+            linkrun.follow(monitor(), log)
+        except Exception as e:
+            log('link run: %s' % type(e).__name__, xbmc.LOGWARNING)
+    threading.Thread(target=run_job, daemon=True).start()
     try:        # YouTube's local server port inside a range Windows reserved -> no YouTube playback
         from resources.lib import ytport
         ytport.check(fix=True)

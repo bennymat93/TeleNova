@@ -859,6 +859,8 @@ def play_item(it, meta=None):
             tag.setUniqueIDs({'tmdb': str(meta['tmdb'])}, 'tmdb')
         li.setContentLookup(False)
         li.setProperty('IsPlayable', 'true')
+        if meta.get('resume'):                   # V10 K2: another link of the same film goes on from the same second
+            li.setProperty('StartOffset', '%.1f' % float(meta['resume']))
         from .player_menus import _pl            # the process's ONE Player
         _pl().play(path, li)
         return True
@@ -880,6 +882,10 @@ def _pick(found, exact_all=False, meta=None):
     for pair in pairs:
         first.setdefault(srcgroups.norm(kind_of(pair)), pair[0])
     opened, pre = [], -1
+    from . import linkrun                           # V10 K2 (flags novatile / midfail, off)
+    novatile = linkrun.on('novatile')
+    if novatile:
+        linkrun.warm([it for p, it in pairs if p[0] == 'telescope'])
     while True:
         entries = srcgroups.view(pairs, kind_of, opened)
         labels = []
@@ -898,7 +904,8 @@ def _pick(found, exact_all=False, meta=None):
         pre = srcgroups.focus_at(srcgroups.view(pairs, kind_of, opened), entries[i][1])
     # the list is no longer waited for (a row was chosen, or the window was closed): a Telegram search that is
     # still testing links stops, and the line is free for the file that starts now
-    telegram_cancel()
+    if i < 0 or not novatile:                       # V10 P7: the failover needs the finished list
+        telegram_cancel()
     if i < 0:
         return False
     p, it = entries[i][2]
@@ -906,6 +913,12 @@ def _pick(found, exact_all=False, meta=None):
     if it.get('blocked'):                           # cannot play on this device: the reason, never a dead click
         why(it['blocked'])
         return False
+    try:
+        rows = [dict(x, src=q[0], src_name=name_of(q)) for q, x in pairs]
+        if linkrun.press(rows, next(n for n, pair in enumerate(pairs) if pair[1] is it), meta):
+            return True
+    except Exception as e:
+        log('link run: %s' % type(e).__name__, xbmc.LOGWARNING)
     if it.get('filetype') == 'directory':
         xbmc.executebuiltin('ActivateWindow(Videos,%s,return)' % it['file'])
     elif not (p[0] == 'telescope' and play_item(it, meta)):
