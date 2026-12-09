@@ -35,6 +35,16 @@ eq(A.FORMS.filter((k) => !seen.has(k)), [], 'every form has a case');
 eq(A.FORMS.filter((k) => !A.EN[k]), [], 'every form has a name');
 eq(A.classify(Object.assign(F.CASES[18][1](), {out: true}), {kind: 'bot', S}).hits, {}, 'what the viewer wrote to a bot is not counted');
 
+// V10 FORMS switched on: what is followed then counts as supported, the rest does not
+require(path.join(WEB, 'tgforms.js'));
+{
+  const K = globalThis.TNForms, plain = (m) => ({text: m.message || '', btns: ((m.replyMarkup && m.replyMarkup.rows) || []).flatMap((r) => r.buttons.map((b) => ({k: b.className === 'KeyboardButtonUrl' ? 'url' : 'x', t: '', u: b.url}))),
+    ents: (m.entities || []).filter((e) => e.url).map((e) => ({t: 'text_url', s: '', u: e.url}))});
+  const want = {comments: 1, telegraph: 1, deeplink: 0.5, post: 1, invite: 0, web: 0, magnet: 0, archive: 0.5, archparts: 0.5, split: 1}, got = {};
+  for (const c of F.CASES) { const h = A.classify(c[1](), {kind: 'channel', S, F: K, plain}).hits; for (const k of Object.keys(want)) if (k in h) got[k] = Math.max(got[k] || 0, h[k]); }
+  for (const k of Object.keys(want)) eq(got[k], want[k], 'with tg_forms: ' + k);
+}
+
 // 2. masking
 eq(A.maskUrl('https://zz.drive.google.com/a/Film.mkv?id=5'), 'https://drive.google.com/w/w.mkv?w=9', 'a known host loses its sub-domain');
 eq(A.maskUrl('https://evil-t.me/x'), 'https://host/w', 'a look-alike host is not t.me');

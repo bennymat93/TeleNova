@@ -1255,7 +1255,8 @@
     const netUp = () => { try { return G.navigator.onLine !== false; } catch (e) { return true; } };
     const canSwitch = () => !!(o.links && typeof o.links.next === 'function' && !s.linksDone && !s.linksOff && !s.live);
     // the position this player was asked to start at: an earlier move, or the resume point
-    const wantAt = () => (s.swAt > 0 ? s.swAt : (rp && s.resumed ? rp.t : 0));
+    const toPart = (i) => switchLink('part', 0, {nx: {tg: Object.assign({}, o.tg, {part: i, at: 0}), size: o.size, bitrate: o.bitrate}});      // V10 FORMS
+    const wantAt = () => (seqOf(o) ? o.tg.at || 0 : s.swAt > 0 ? s.swAt : (rp && s.resumed ? rp.t : 0));
     // the viewer said stop: no more moves by itself in this player; the card of the failure with every way out
     function cancelSwitch() {
       const c = swCtl;
@@ -1276,7 +1277,8 @@
       if ((!own && !canSwitch()) || s.switching) return false;
       if (s.jumpCtl) { const c = s.jumpCtl; s.jumpCtl = null; s.jumpRow = null; c.abort(); }
       if (own) { s.linksDone = false; s.linksOff = false; hideCard(); }
-      const fast = !!(sw && sw.fast);
+      const fast = !!(sw && sw.fast), sq = seqOf(o);
+      if (sq && why !== 'part' && at > 0) at += sq.before;      // (the place in the whole film)
       const ctl = new AbortController();
       swCtl = ctl; s.switching = true; s.failed = true;
       const keepPre = fast && s.pre && s.pre.active();
@@ -1304,8 +1306,9 @@
       if (!nx || !(nx.url || nx.tg || nx.embed)) { s.linksDone = true; say(''); spin.hidden = true; return false; }
       // 7.1 (fix): the row is resolved now; a Telegram / embed row opens slowly and must not count as "no link yet"
       if (fast) stSig('resolved', {kind: nx.embed ? 'embed' : nx.tg ? 'tg' : 'file'});
-      const label = own ? (G.TNV10 ? V10T('sp_go') : '') : t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
-      flash(label); say(label);
+      const label = why === 'part' ? '' : own ? V10T('sp_go') : t('pl_switch', nx.n || 2, nx.of || nx.n || 2);
+      if (label) flash(label);
+      say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
       s.failed = false; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
@@ -2187,7 +2190,12 @@
       perfMark('metadata'); stSig('metadata');
       if (phCheck()) return;                          // 6.7.4: a stand-in video: no resume, no subtitles, the next link
       say(s.embed && s.tapHint ? s.tapHint : ''); draw();   // (what an embed asks of the viewer stays on screen)
-      if (rp && !s.resumed && total() && rp.t < total() * DONE) {
+      const sq = seqOf(o);
+      if (sq) {                                       // V10 FORMS: the kept place is one of the whole film; openTg chose the part
+        if (o.tg.at > 0 && Math.abs((v.currentTime || 0) - o.tg.at) > 2) try { v.currentTime = o.tg.at; } catch (e) { /* not seekable */ }
+        if (rp && !s.resumed && at0 > 0) showCard({kind: 'resume', text: t('pl_resume', clock(rp.t)), ms: 8000, buttons: [{label: t('pl_continue'), pri: true}, {label: t('pl_start'), act: () => { if (seqOf(o).i) toPart(0); else seekTo(0, true); }}]});
+        s.resumed = true;
+      } else if (rp && !s.resumed && total() && rp.t < total() * DONE) {
         s.resumed = true;
         try { if (Math.abs((v.currentTime || 0) - rp.t) > 2) v.currentTime = rp.t; } catch (e) { /* not seekable */ }
         showCard({kind: 'resume', text: t('pl_resume', clock(rp.t)), ms: 8000, buttons: [{label: t('pl_continue'), pri: true}, {label: t('pl_start'), act: () => { seekTo(0, true); }}]});
@@ -2317,7 +2325,7 @@
       if (!alive() || s.switching) return;
       drawPlay(); wake(false);
       const sq = seqOf(o);
-      if (sq && sq.i < sq.list.length - 1) { switchLink('part', 0, {nx: Object.assign({}, {tg: Object.assign({}, o.tg, {part: sq.i + 1, at: 0}), size: o.size, bitrate: o.bitrate})}); return; }
+      if (sq && sq.i < sq.list.length - 1) { toPart(sq.i + 1); return; }
       if (total()) saveResume(s.key, total(), total());
       const autoNext = TN.settings.get('player_autonext', true) !== false;
       // V9.0.x: no countdown into the next episode while the sleep watch says drowsy or beyond (sleep.js holdNext):

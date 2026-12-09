@@ -1152,7 +1152,10 @@
   const coverTell = (s, rows) => { if (cover === s && s.onLate) try { s.onLate(rows, coverage()); } catch (e) { /* drawing */ } if (cover === s && TN.emit) try { TN.emit('tgcover', {status: coverage(), target: s.target, rows}); } catch (e) { /* drawing */ } };
   const coverRows = (s) => s.base.concat(s.found).map((cd) => Object.assign({}, cd, {also: cd.also && cd.also.slice(), mirrors: cd.mirrors && cd.mirrors.slice()}));
   const coverFits = (s, cd) => { try { return isVideoCand(cd) && s.fits(cd); } catch (e) { return false; } };
+  // V10 FORMS: the halves of a film are one row (tgforms.js mergeParts); half a film alone does not fit its length
+  const halves = (t, cands) => (formsOn() && self.TNForms && t ? self.TNForms.mergeParts(cands, t.runtime, t.kind === 'movie') : cands);
   async function coverAdd(s, cands) {
+    cands = halves(s.target, cands);
     const known = new Set(s.base.concat(s.found).map(rowKey));
     const fresh = cands.filter((cd) => !known.has(rowKey(cd)) && coverFits(s, cd));
     if (!fresh.length || s.stop === 'cleared') return 0;
@@ -1279,6 +1282,7 @@
           for (const m of ms) leadNote(m, toCand(m, ent, true));
           // only files that fit are kept in the playback memory (500 messages)
           const fit = ms.filter((m) => { const cd = toCand(m, ent, true); return cd && coverFits(s, cd); }).map((m) => toCand(m, ent));
+          if (formsOn()) fit.push(...halves(s.target, ms.map((m) => toCand(m, ent, true)).filter((cd) => cd && isVideoCand(cd))).filter((cd) => cd.sequence && coverFits(s, cd)));
           rec(id, fit.length);
           if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
         } catch (e) {
@@ -1386,8 +1390,8 @@
     return out;
   }
   function rank(cands, target, strict) {
-    const seenRows = new Set(), rows = [], F = formsOn() && self.TNForms;
-    if (F) cands = F.mergeParts(cands.filter((x, i) => x && cands.findIndex((y) => y && y.chat_id === x.chat_id && y.msg_id === x.msg_id) === i), target.runtime, target.kind === 'movie');
+    const seenRows = new Set(), rows = [];
+    if (formsOn()) cands = halves(target, [...new Map(cands.filter(Boolean).map((x) => [x.chat_id + ':' + x.msg_id + (x.sequence ? 's' : ''), x])).values()]);
     const pref = langPref();
     for (const cd of cands) {
       if (!cd || candOff(cd)) continue;
