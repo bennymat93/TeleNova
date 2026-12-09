@@ -4,6 +4,102 @@
      codec badges over a thin progress bar; "מידע" opens the info panel (poster, plot, technical details).
      Remote: Left/Right along the row (explicit onleft/onright chain), OK, Up closes. Play/pause = id 201 (VideoOSD default). -->
 <includes>
+	<!-- V10 K2: the player texts in the interface language -->
+	<variable name="BN_L_Sync">
+		<value condition="String.StartsWith(System.Language,Hebrew)">סנכרון</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Синхр.</value>
+		<value>Sync</value>
+	</variable>
+	<variable name="BN_L_Subs">
+		<value condition="String.StartsWith(System.Language,Hebrew)">כתוביות</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Субтитры</value>
+		<value>Subtitles</value>
+	</variable>
+	<variable name="BN_L_Prev">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הקודם</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Назад</value>
+		<value>Previous</value>
+	</variable>
+	<variable name="BN_L_Rew">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הרצה אחורה</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Перемотка назад</value>
+		<value>Rewind</value>
+	</variable>
+	<variable name="BN_L_PlayPause">
+		<value condition="String.StartsWith(System.Language,Hebrew)">השהה / נגן</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Пауза / пуск</value>
+		<value>Pause / play</value>
+	</variable>
+	<variable name="BN_L_Stop">
+		<value condition="String.StartsWith(System.Language,Hebrew)">עצור</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Стоп</value>
+		<value>Stop</value>
+	</variable>
+	<variable name="BN_L_Fwd">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הרצה קדימה</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Перемотка вперёд</value>
+		<value>Fast forward</value>
+	</variable>
+	<variable name="BN_L_Next">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הבא</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Далее</value>
+		<value>Next</value>
+	</variable>
+	<variable name="BN_L_NextEp">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הפרק הבא</value>
+		<value condition="String.StartsWith(System.Language,Russian)">След. серия</value>
+		<value>Next episode</value>
+	</variable>
+	<variable name="BN_L_Audio">
+		<value condition="String.StartsWith(System.Language,Hebrew)">שמע</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Звук</value>
+		<value>Audio</value>
+	</variable>
+	<variable name="BN_L_Info">
+		<value condition="String.StartsWith(System.Language,Hebrew)">מידע</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Инфо</value>
+		<value>Info</value>
+	</variable>
+	<variable name="BN_L_Settings">
+		<value condition="String.StartsWith(System.Language,Hebrew)">הגדרות</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Настройки</value>
+		<value>Settings</value>
+	</variable>
+	<variable name="BN_L_Ep">
+		<value condition="String.StartsWith(System.Language,Hebrew)">פרק</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Серия</value>
+		<value>Episode</value>
+	</variable>
+	<variable name="BN_L_Chapter">
+		<value condition="String.StartsWith(System.Language,Hebrew)">קטע</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Глава</value>
+		<value>Chapter</value>
+	</variable>
+	<variable name="BN_L_Ends">
+		<value condition="String.StartsWith(System.Language,Hebrew)">שעת סיום</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Конец в</value>
+		<value>Ends at</value>
+	</variable>
+	<variable name="BN_L_Video">
+		<value condition="String.StartsWith(System.Language,Hebrew)">וידאו</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Видео</value>
+		<value>Video</value>
+	</variable>
+	<variable name="BN_L_Channels">
+		<value condition="String.StartsWith(System.Language,Hebrew)">ערוצים</value>
+		<value condition="String.StartsWith(System.Language,Russian)">каналов</value>
+		<value>channels</value>
+	</variable>
+	<variable name="BN_L_SubDelay">
+		<value condition="String.StartsWith(System.Language,Hebrew)">היסט כתוביות</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Сдвиг субтитров</value>
+		<value>Subtitle delay</value>
+	</variable>
+	<variable name="BN_L_AudioDelay">
+		<value condition="String.StartsWith(System.Language,Hebrew)">היסט שמע</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Сдвиг звука</value>
+		<value>Audio delay</value>
+	</variable>
 	<include name="videosd_bn">
 		<control type="group">
 			<!-- ============ top ============ -->
@@ -32,7 +128,7 @@
 			<control type="label">
 				<left>400</left><top>36</top><width>1000</width><height>44</height>
 				<font>font27</font><align>left</align><aligny>center</aligny><shadowcolor>black</shadowcolor>
-				<label>פרק: $INFO[VideoPlayer.Season,S,]$INFO[VideoPlayer.Episode,E, - ]$INFO[VideoPlayer.Title]</label>
+				<label>$VAR[BN_L_Ep]: $INFO[VideoPlayer.Season,S,]$INFO[VideoPlayer.Episode,E, - ]$INFO[VideoPlayer.Title]</label>
 				<visible>!String.IsEmpty(VideoPlayer.TVShowTitle)</visible>
 			</control>
 			<control type="label">
@@ -44,7 +140,7 @@
 			<control type="label">
 				<left>400</left><top>80</top><width>1000</width><height>40</height>
 				<font>font27</font><align>left</align><aligny>center</aligny><textcolor>B3FFFFFF</textcolor><shadowcolor>80000000</shadowcolor>
-				<label>קטע: $INFO[Player.ChapterName,, - ]$INFO[Player.Chapter]/$INFO[Player.ChapterCount]</label>
+				<label>$VAR[BN_L_Chapter]: $INFO[Player.ChapterName,, - ]$INFO[Player.Chapter]/$INFO[Player.ChapterCount]</label>
 				<visible>Integer.IsGreater(Player.ChapterCount,1)</visible>
 			</control>
 			<control type="label">
@@ -55,7 +151,7 @@
 			<control type="label">
 				<right>50</right><top>94</top><width>400</width><height>40</height>
 				<font>font27</font><align>right</align><aligny>center</aligny>
-				<label>שעת סיום: $INFO[Player.FinishTime]</label><shadowcolor>black</shadowcolor>
+				<label>$VAR[BN_L_Ends]: $INFO[Player.FinishTime]</label><shadowcolor>black</shadowcolor>
 			</control>
 
 			<!-- ============ info panel (מידע) ============ -->
@@ -96,7 +192,7 @@
 				<control type="textbox">
 					<left>310</left><right>30</right><top>290</top><height>140</height>
 					<font>font27</font><align>right</align><textcolor>B3FFFFFF</textcolor>
-					<label>וידאו: $INFO[VideoPlayer.VideoCodec] · $INFO[VideoPlayer.VideoResolution]p · $INFO[Player.Process(videofps)] fps$INFO[VideoPlayer.HdrType, · ,]$INFO[Player.Process(videodecoder), · מפענח ,][CR]שמע: $INFO[VideoPlayer.AudioCodec] · $INFO[VideoPlayer.AudioChannels] ערוצים$INFO[VideoPlayer.AudioLanguage, · ,][CR]כתוביות: $INFO[VideoPlayer.SubtitlesLanguage] · היסט כתוביות $INFO[Player.SubtitleDelay] · היסט שמע $INFO[Player.AudioDelay]</label>
+					<label>$VAR[BN_L_Video]: $INFO[VideoPlayer.VideoCodec] · $INFO[VideoPlayer.VideoResolution]p · $INFO[Player.Process(videofps)] fps$INFO[VideoPlayer.HdrType, · ,]$INFO[Player.Process(videodecoder), · ,][CR]$VAR[BN_L_Audio]: $INFO[VideoPlayer.AudioCodec] · $INFO[VideoPlayer.AudioChannels] $VAR[BN_L_Channels]$INFO[VideoPlayer.AudioLanguage, · ,][CR]$VAR[BN_L_Subs]: $INFO[VideoPlayer.SubtitlesLanguage] · $VAR[BN_L_SubDelay] $INFO[Player.SubtitleDelay] · $VAR[BN_L_AudioDelay] $INFO[Player.AudioDelay]</label>
 				</control>
 			</control>
 
@@ -162,10 +258,10 @@
 				<onclick>RunPlugin(plugin://plugin.video.nova/?a=ai_panel)</onclick>
 				<onleft>709</onleft><onright>701</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
-			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="סנכרון"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
-			<include content="BNText"><param name="id" value="702"/><param name="x" value="610"/><param name="w" value="160"/><param name="label" value="כתוביות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="601"/></include>
-			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="הקודם"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="702"/><param name="right" value="602"/></include>
-			<include content="BNIconBtn"><param name="id" value="602"/><param name="x" value="864"/><param name="icon" value="rewind"/><param name="label" value="הרצה אחורה"/><param name="action" value="PlayerControl(Rewind)"/><param name="left" value="601"/><param name="right" value="201"/></include>
+			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="$VAR[BN_L_Sync]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
+			<include content="BNText"><param name="id" value="702"/><param name="x" value="610"/><param name="w" value="160"/><param name="label" value="$VAR[BN_L_Subs]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="601"/></include>
+			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="$VAR[BN_L_Prev]"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="702"/><param name="right" value="602"/></include>
+			<include content="BNIconBtn"><param name="id" value="602"/><param name="x" value="864"/><param name="icon" value="rewind"/><param name="label" value="$VAR[BN_L_Rew]"/><param name="action" value="PlayerControl(Rewind)"/><param name="left" value="601"/><param name="right" value="201"/></include>
 			<control type="image">
 				<left>928</left><bottom>18</bottom><width>96</width><height>96</height>
 				<texture colordiffuse="80000000">icons/circle-shadow.png</texture>
@@ -177,29 +273,29 @@
 			</control>
 			<control type="togglebutton" id="201">
 				<left>938</left><bottom>30</bottom><width>76</width><height>76</height>
-				<label>השהה / נגן</label><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
+				<label>$VAR[BN_L_PlayPause]</label><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
 				<texturefocus>bn/pause_fo.png</texturefocus><texturenofocus>bn/pause_nf.png</texturenofocus>
 				<alttexturefocus>bn/play_fo.png</alttexturefocus><alttexturenofocus>bn/play_nf.png</alttexturenofocus>
 				<usealttexture>Player.Paused</usealttexture>
 				<onclick>PlayerControl(Play)</onclick>
 				<onleft>602</onleft><onright>604</onright><onup condition="!String.IsEmpty(Window(Home).Property(BN.SkipKind))">708</onup><onup condition="String.IsEmpty(Window(Home).Property(BN.SkipKind))">Dialog.Close(videoosd)</onup>
 			</control>
-			<include content="BNIconBtn"><param name="id" value="604"/><param name="x" value="1024"/><param name="icon" value="stop"/><param name="label" value="עצור"/><param name="action" value="PlayerControl(Stop)"/><param name="left" value="201"/><param name="right" value="605"/></include>
-			<include content="BNIconBtn"><param name="id" value="605"/><param name="x" value="1098"/><param name="icon" value="forward"/><param name="label" value="הרצה קדימה"/><param name="action" value="PlayerControl(Forward)"/><param name="left" value="604"/><param name="right" value="606"/></include>
-			<include content="BNIconBtn"><param name="id" value="606"/><param name="x" value="1172"/><param name="icon" value="next"/><param name="label" value="הבא"/><param name="action" value="PlayerControl(Next)"/><param name="left" value="605"/><param name="right" value="703"/></include>
-			<include content="BNText"><param name="id" value="703"/><param name="x" value="1256"/><param name="w" value="190"/><param name="label" value="הפרק הבא"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=next_episode)"/><param name="left" value="606"/><param name="right" value="704"/></include>
-			<include content="BNText"><param name="id" value="704"/><param name="x" value="1456"/><param name="w" value="120"/><param name="label" value="שמע"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=audio_menu)"/><param name="left" value="703"/><param name="right" value="705"/></include>
+			<include content="BNIconBtn"><param name="id" value="604"/><param name="x" value="1024"/><param name="icon" value="stop"/><param name="label" value="$VAR[BN_L_Stop]"/><param name="action" value="PlayerControl(Stop)"/><param name="left" value="201"/><param name="right" value="605"/></include>
+			<include content="BNIconBtn"><param name="id" value="605"/><param name="x" value="1098"/><param name="icon" value="forward"/><param name="label" value="$VAR[BN_L_Fwd]"/><param name="action" value="PlayerControl(Forward)"/><param name="left" value="604"/><param name="right" value="606"/></include>
+			<include content="BNIconBtn"><param name="id" value="606"/><param name="x" value="1172"/><param name="icon" value="next"/><param name="label" value="$VAR[BN_L_Next]"/><param name="action" value="PlayerControl(Next)"/><param name="left" value="605"/><param name="right" value="703"/></include>
+			<include content="BNText"><param name="id" value="703"/><param name="x" value="1256"/><param name="w" value="190"/><param name="label" value="$VAR[BN_L_NextEp]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=next_episode)"/><param name="left" value="606"/><param name="right" value="704"/></include>
+			<include content="BNText"><param name="id" value="704"/><param name="x" value="1456"/><param name="w" value="120"/><param name="label" value="$VAR[BN_L_Audio]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=audio_menu)"/><param name="left" value="703"/><param name="right" value="705"/></include>
 			<control type="button" id="705">
 				<left>1586</left><bottom>40</bottom><width>120</width><height>56</height>
-				<label>מידע</label><font>font27</font><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
+				<label>$VAR[BN_L_Info]</label><font>font27</font><textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor>
 				<texturefocus colordiffuse="33E8BE5A" border="20">bn/panel.png</texturefocus><texturenofocus />
 				<animation effect="zoom" start="100" end="106" time="160" tween="cubic" easing="out" center="auto" reversible="true" condition="Control.HasFocus(705) + !Skin.HasSetting(bn_reduce_motion)">Conditional</animation>
 				<onclick condition="String.IsEqual(Window(Home).Property(BN.OSDInfo),1)">ClearProperty(BN.OSDInfo,home)</onclick>
 				<onclick condition="!String.IsEqual(Window(Home).Property(BN.OSDInfo),1)">SetProperty(BN.OSDInfo,1,home)</onclick>
 				<onleft>704</onleft><onright>706</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
-			<include content="BNLabel"><param name="id" value="705"/><param name="x" value="1586"/><param name="w" value="120"/><param name="label" value="מידע"/></include>
-			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="הגדרות"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="709"/></include>
+			<include content="BNLabel"><param name="id" value="705"/><param name="x" value="1586"/><param name="w" value="120"/><param name="label" value="$VAR[BN_L_Info]"/></include>
+			<include content="BNIconBtn"><param name="id" value="706"/><param name="x" value="1726"/><param name="icon" value="settings"/><param name="label" value="$VAR[BN_L_Settings]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=settings_menu)"/><param name="left" value="705"/><param name="right" value="709"/></include>
 			<!-- v8: help (?) - opens the help text of the player (bnhelp.py, topic "player") -->
 			<include content="BNText"><param name="id" value="709"/><param name="x" value="1806"/><param name="w" value="64"/><param name="label" value="?"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=player)"/><param name="left" value="706"/><param name="right" value="707"/></include>
 			<!-- 4יג: Skip intro / recap / credits / Next episode (service.py sets BN.SkipKind + BN.SkipLabel while inside a segment) -->

@@ -16,7 +16,8 @@
       <e mod="ctrl">RunPlugin(plugin://plugin.video.nova/?a=settings_menu)</e>
       <n>RunPlugin(plugin://plugin.video.nova/?a=next_episode)</n>
       <a>AspectRatio</a>
-      <p mod="shift">TakeScreenshot</p>
+      <p mod="shift">RunPlugin(plugin://plugin.video.nova/?a=screenshot)</p>
+      <l mod="ctrl">RunPlugin(plugin://plugin.video.nova/?a=bn&amp;w=strip)</l>
     </keyboard>
     <remote>
       <subtitle>RunPlugin(plugin://plugin.video.nova/?a=subs_menu)</subtitle>
