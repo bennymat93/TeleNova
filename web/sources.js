@@ -1994,7 +1994,7 @@
       'html[data-shell="phone"] .src_ib{min-width:44px;min-height:44px;justify-content:center}html[data-shell="phone"] .src_lnk,html[data-shell="phone"] .src_kinds .btn,html[data-shell="phone"] .src_info .btn,html[data-shell="phone"] .src_errbox>summary{min-height:44px}' +
       '.src_more{margin:6px 0}' +
       '.src_rec{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid currentColor;white-space:nowrap}' +
-      '.src_rec.top{color:#3ddc84;background:rgba(61,220,132,.12)}.src_rec.good{color:#b6e36b;background:rgba(182,227,107,.10)}.src_rec.fair{color:#ffc857;background:rgba(255,200,87,.10)}.src_rec.low{color:var(--muted)}' +
+      '.src_rec.best{color:#3ddc84;background:rgba(61,220,132,.12)}.src_rec.good{color:#b6e36b;background:rgba(182,227,107,.10)}.src_rec.fair{color:#ffc857;background:rgba(255,200,87,.10)}.src_rec.low{color:var(--muted)}' +
       '.src_row b{overflow-wrap:anywhere;font-weight:500}.src_meta{grid-column:1/-1;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}' +
       '.src_bd{font-size:12px;border-radius:6px;padding:1px 7px;background:var(--panel2);white-space:nowrap;color:var(--text)}' +
       '.src_bd.q4{background:#7c4dff;color:#fff}.src_bd.q3{background:#1e88e5;color:#fff}.src_bd.q2{background:#2e7d32;color:#fff}.src_bd.q1{background:#6d6d6d;color:#fff}' +
@@ -2054,7 +2054,7 @@
     const rc = r.rec || recOf(r, '', netBps);
     return {
       // V10 P10: in the merged list the reasons of the row's place stand where the number of the old order was
-      rec: r.rk && G.TNLink ? G.TNLink.whyText(r.rk, TN.lang()).map((x) => `<span class="src_bd" dir="auto">${esc(x)}</span>`).join('') : `<span class="src_rec ${rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
+      rec: r.rk && G.TNLink ? G.TNLink.whyText(r.rk, TN.lang()).map((x) => `<span class="src_bd" dir="auto">${esc(x)}</span>`).join('') : `<span class="src_rec ${rc.tier === 'top' ? 'best' : rc.tier}" title="${esc(t('src_rec'))}"><b dir="ltr">${rc.pct}%</b> ${esc(t(REC_TEXT[rc.tier] || 'src_rec_low'))}</span>`,
       q: q ? bd(q >= 2160 ? '4K' : q + 'p', q >= 2160 ? 'q4' : q >= 1080 ? 'q3' : q >= 720 ? 'q2' : 'q1') : '',
       codec: bd(sn && sn.video ? sn.video.toUpperCase() : tg.codec, v && v.play === 'no' && v.why === 'video' ? 'warn' : ''), hdr: bd(tg.hdr),
       audio: bd(sn && sn.audio.length ? sn.audio.join('+').toUpperCase() : tg.audio, v && v.play === 'no' && v.why === 'audio' ? 'warn' : ''), src: bd(tg.src, tg.cam ? 'warn' : ''),

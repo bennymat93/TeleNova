@@ -1,6 +1,7 @@
 // Synthetic TMDB for the V10 screenshot walker (--mock src/qa/v10/mock_tmdb.mjs). No real key, no real network:
 // api.themoviedb.org answers generated JSON, image.tmdb.org answers generated SVG posters, every other non-local host is
 // aborted (deterministic, offline-like). Titles are invented placeholders, not catalogue data.
+import zlib from 'node:zlib';
 const TITLES = ['Northern Lights', 'The Last Orchard', 'Paper Moons', 'Echo Valley', 'Midnight Express', 'A Long Way Home', 'Glass Harbour', 'Seventh Summer',
   'The Quiet Machine', 'Salt and Iron', 'Blue Hour', 'City of Sparrows', 'Winter Garden', 'The Cartographer', 'Red Desert', 'Lighthouse Keepers',
   'Parallel Streets', 'Ocean Floor', 'Golden Age', 'Open Road'];
@@ -31,13 +32,27 @@ function detail(kind, id, l) {
   return o;
 }
 const svg = (w, h, n, label) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${(n * 47) % 360},45%,30%)"/><stop offset="1" stop-color="hsl(${(n * 47 + 70) % 360},50%,14%)"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><text x="${w / 2}" y="${h / 2}" fill="#fff" fill-opacity=".55" font-family="sans-serif" font-size="${Math.round(w / 9)}" text-anchor="middle">${label}</text></svg>`;
-export default async function mock(ctx) {
+// {raster: true}: a real bitmap, as TMDB sends (an SVG poster with text is drawn again on every paint of the page)
+const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
+const pngs = new Map();
+function png(w, h, n) {
+  const key = w + 'x' + h + ':' + n;
+  if (pngs.has(key)) return pngs.get(key);
+  const raw = Buffer.alloc((w * 3 + 1) * h), u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = (n * 47 + x * 90 / w) & 255; raw[o + 1] = (n * 83 + y * 90 / h) & 255; raw[o + 2] = 90 + ((x >> 4) ^ (y >> 4)) % 40; }
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([u32(d.length), b, u32(crc(b))]); };
+  const out = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', Buffer.concat([u32(w), u32(h), Buffer.from([8, 2, 0, 0, 0])])), chunk('IDAT', zlib.deflateSync(raw, {level: 1})), chunk('IEND', Buffer.alloc(0))]);
+  pngs.set(key, out);
+  return out;
+}
+export default async function mock(ctx, r) {
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, async (rt) => {
     const u = new URL(rt.request().url());
     if (u.hostname === 'image.tmdb.org') {
       const m = /\/t\/p\/(\w+)\/([pbc])(\d+)\.jpg/.exec(u.pathname) || [];
       const w = /^w(\d+)$/.exec(m[1] || '') ? Number(/^w(\d+)$/.exec(m[1])[1]) : 500, n = Number(m[3] || 0), kind = m[2] || 'p';
       const h = kind === 'p' ? Math.round(w * 1.5) : kind === 'b' ? Math.round(w * 0.5625) : Math.round(w * 1.5);
+      if (r && r.raster) return rt.fulfill({status: 200, contentType: 'image/png', body: png(w, h, n)});
       return rt.fulfill({status: 200, contentType: 'image/svg+xml', body: svg(w, h, n, kind === 'c' ? 'cast' : 'poster ' + n)});
     }
     if (u.hostname === 'api.themoviedb.org') {

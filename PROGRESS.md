@@ -558,6 +558,7 @@ Open: helper Worker must be redeployed from worker/index.js (owner) for TorBox o
 Kodi list does not show Telegram leads yet; t_noexternal: window.open at web/app.js:1104 (allow or remove); t_linkrun.py + t_menutext.py
 belong in the HANDOFF unit list; live Kodi gate for ui_v10 / novatile / midfail (K1-kodi-windows.md section 5).
 Then: merge one at a time, publish web, add-on release, U6, T, M, R.
+U5 (v10-u5, ce4e768d): compare.html at docs/v10/phase5 (before / after, light, en / ru, TV 720, link list grouped vs rank_v10 for the owner). Held arrow, cpu x6, gate_remote hold, p95 key->paint before -> after: V10 1920 Home Down 920 -> 150, sideways 796 -> 79; 1280 Home Down 361 -> 169-234 (3 runs, 2 of 3 over 200: still OPEN, borderline); old look Home 212-374 -> 146; catalogue 231-326 -> 52-180.
 
 ### 08/12 22:00 - SLOWED DOWN by the owner: another session (IO test interface) is more urgent until it is fully finished
 Only wf_41574aff-350 (V10 main track, shared folder) goes on. Start nothing else, also on the hourly automatic message,

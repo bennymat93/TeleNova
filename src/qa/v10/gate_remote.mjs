@@ -55,7 +55,7 @@ async function open(browser, m, hash, extra) {
     localStorage.setItem('bn_sources_addons', JSON.stringify(['https://bench-addon.test/addon']));
     if (v10) localStorage.setItem('bn_ui_v10', '1');
   }, [m.lang, m.ui === 'v10']);
-  await media(ctx); await links(ctx, {});
+  await media(ctx); await links(ctx, {raster: !!(extra && extra.raster)});
   if (extra && extra.slow) await ctx.route(/api\.themoviedb\.org/, async (rt) => { await new Promise((r) => setTimeout(r, extra.slow)); await rt.fallback().catch(() => {}); });
   const page = await ctx.newPage();
   page.errs = []; page.on('pageerror', (e) => page.errs.push(String(e.message).slice(0, 120)));
@@ -335,11 +335,11 @@ const T = {
       await p.context().close();
     }
   },
-  // an arrow held for 2.4 s (a repeat each 80 ms), CPU x6
+  // an arrow held for 2.4 s (a repeat each 80 ms), CPU x6; bitmap posters, as TMDB sends
   async hold(b, m) {
     const fwd = m.lang === 'he' ? 'ArrowLeft' : 'ArrowRight';
     for (const [n, k] of [['home', 'ArrowDown'], ['home', fwd], ['movies', 'ArrowDown'], ['catalog', 'ArrowDown'], ['live', 'ArrowDown'], ['settings', 'ArrowDown']]) {
-      const p = await open(b, m, SCREENS[n], {wait: 4000}), c = await p.context().newCDPSession(p);
+      const p = await open(b, m, SCREENS[n], {wait: 4000, raster: true}), c = await p.context().newCDPSession(p);
       await press(p, 'ArrowDown', 500);
       await c.send('Emulation.setCPUThrottlingRate', {rate: 6}); await p.waitForTimeout(1000);
       const r = p.evaluate(() => new Promise((ok) => { const gaps = [], lat = []; let last = performance.now(); const end = last + 3400;
