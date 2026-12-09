@@ -52,7 +52,7 @@ const srv = http.createServer((req, res) => (async () => {
   if (p.startsWith('/web/')) { const f = path.join(WEB, p.slice(5)); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } return file(req, res, f); }
   if (p.startsWith('/resolve/')) { hit('resolve'); await wait(cfg.resolveMs || 1500); res.writeHead(302, Object.assign({Location: BASE + '/dl/A1/' + p.split('/')[4] + '/0/' + (cfg.file || 'fast.mp4')}, CORS)); return res.end(); }
   if (p.startsWith('/dl/')) {
-    if (/mkv$/.test(p) && !req.headers.origin) { res.writeHead(415); return res.end(); }        // an iPhone's own player does not take MKV
+    if (/mkv$/.test(p) && /video|audio/.test(req.headers['sec-fetch-dest'] || '')) { hit('native_mkv'); res.writeHead(415); return res.end(); }   // an iPhone's own player does not take MKV (engine reads pass)
     hit('media');
     const s = p.split('/'), h = s[3], un = +s[4];
     if ((cfg.deadHost || []).includes(h) || (cfg.deadOnce && un === 1)) return;             // the download host accepts and never answers
@@ -65,7 +65,7 @@ const CASES = {
   good: {}, api_1s_each: {ms: 1000}, hung_info_once: {hang: 'info'}, hung_add_once: {hang: 'add'}, e503_once: {e503: 'select'}, rate_429_1s: {limit429: 1000},
   settles_in_2_5s: {settle: 2500}, converts_in_2s: {conv: 2000}, not_cached_next: {uncached: [H(0xa1)]}, not_cached_all: {uncached: [H(0xa1), H(0xa2), H(0xa3)]},
   api_down: {hang: 'list', hangN: 99, resolveMs: 4000, all: 1}, slow_first_byte_6s: {first: 6000}, slow_line_mp4_end: {bps: 250000, file: 'end.mp4'}, slow_line: {bps: 120000},
-  dead_host_once: {deadOnce: 1}, dead_host: {deadHost: [H(0xa1)]}, mkv: {file: 'clip.mkv'}, mkv_slow: {file: 'clip.mkv', bps: 60000}, hash_row: {hash: 1}, hash_not_cached: {hash: 1, uncached: [H(0xa1)]},
+  dead_host_once: {deadOnce: 1}, dead_host: {deadHost: [H(0xa1)]}, mkv: {file: 'clip.mkv'}, mkv_slow: {file: 'clip.mkv', bps: 60000}, mkv_vp9: {file: 'vp9.mkv'}, mkv_vp9_slow: {file: 'vp9.mkv', bps: 400000}, hash_row: {hash: 1}, hash_not_cached: {hash: 1, uncached: [H(0xa1)]},
 };
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -88,6 +88,8 @@ const CASES = {
         if (!r) return route.abort().catch(() => {});
         return route.fulfill({status: r.status, headers: Object.assign({'content-type': 'application/json'}, CORS), body: r.body ? JSON.stringify(r.body) : ''}).catch(() => {});
       }
+      // the built-in engine (libmedia) is loaded from jsDelivr on a real phone too: a public, read-only library
+      if (/^https:\/\/cdn\.jsdelivr\.net\/gh\/zhaohappy\/libmedia@/.test(u)) { hit('lib'); return route.continue().catch(() => {}); }
       if (/real-debrid/.test(u)) { await wait(150); hit('direct'); }
       return route.abort().catch(() => {});
     });
@@ -95,6 +97,7 @@ const CASES = {
       const can = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (m) { return /matroska/.test(m) ? '' : can.call(this, m); }; }, TOK);
     const page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
+    if (arg('v', '')) { page.on('console', (m) => { if (/error|warn/.test(m.type())) errs.push('console ' + m.text().slice(0, 200)); }); page.on('response', (r) => { if (r.status() >= 400 && !/\/dl\//.test(r.url())) errs.push(r.status() + ' ' + r.url().slice(0, 140)); }); page.on('requestfailed', (r) => { if (!/workers|real-debrid|\/dl\//.test(r.url())) errs.push('failed ' + r.url().slice(0, 140)); }); }
     await page.goto(BASE + '/web/index.html');
     await page.waitForFunction(() => window.TN && TN.provider, null, {timeout: 20000});
     t0 = Date.now();
@@ -130,7 +133,7 @@ const CASES = {
       return {res, at, shown, seen, log: window.TNFaults ? TNFaults.list().filter((e) => e.k === 'player').map((e) => e.m) : []};
     }, [BASE, TOK, [H(0xa1), H(0xa2), H(0xa3)], !!cfg.hash, LIMIT]);
     console.log(id.padEnd(20), out.res.padEnd(13), String(out.at.toFixed(1) + ' s').padEnd(8), 'player at ' + out.shown.toFixed(1), '| RD', n.rd || 0, 'adds', n.rd_add || 0, 'resolve', n.resolve || 0, 'left', Object.keys(tor).length, errs.length ? 'JS ERRORS ' + errs.join('; ').slice(0, 200) : '');
-    if (arg('v', '')) console.log(out.seen.map((x) => '     ' + x.join('  ')).join('\n'), '\n     LOG', out.log.join('\n     LOG '));
+    if (arg('v', '')) console.log(out.seen.map((x) => '     ' + x.join('  ')).join('\n'), '\n     LOG', out.log.join('\n     LOG '), errs.length ? '\n     ERR ' + [...new Set(errs)].slice(0, 12).join('\n     ERR ') : '');
     await ctx.close();
   }
   await b.close(); srv.closeAllConnections(); srv.close(); process.exit(0);

@@ -289,7 +289,7 @@
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
       pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
-      pl_st_find: 'מחפש קישור…', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
+      pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
@@ -317,7 +317,7 @@
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
       pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
-      pl_st_find: 'Finding a link…', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
+      pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
@@ -345,7 +345,7 @@
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
       pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
-      pl_st_find: 'Ищем ссылку…', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
+      pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
@@ -1154,7 +1154,7 @@
       const at = pos0 > 0 ? pos0 : keepAt({started: s.started, pos: 0, want: wantAt(), zero: s.zeroAsk});
       try { v.pause(); } catch (e) { /* nothing plays */ }
       let text = info.text || t('pl_fail'), sub = '';
-      if (kind === 'media' && info.code === 2 && !info.hls && netUp() && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
+      if (kind === 'media' && info.code === 2 && !info.hls && netUp() && canFresh() && !(mkvLike(s.url, s.mime) && !s.compatTried)) { if (await tryFresh(at)) return; if (!alive()) return; }
       // 6.5.1: a Telegram stream whose part reads failed (or that got nothing at all) is a connection problem, not a
       // file the browser cannot play: the Telegram card with Retry (a new stream), no link test, no built-in engine
       if (kind === 'media' && s.tgh && s.tgp && s.tgp.status) {
@@ -1186,7 +1186,9 @@
         // not asked again (s.alive): the link test runs here only when one of the two is missing
         let probe = null;
         const engineWas = !!s.compat;                   // (an error of the engine itself is a failure like any other)
-        if (s.sniff && s.alive && s.alive.ok && Date.now() - s.alive.at < 60000) probe = {ok: true, sniff: s.sniff, verdict: s.verdict, at: s.alive.at};
+        // RD start: the second address of the same file did not send one byte either: the host is dead, the next link now
+        if (s.freshDone && !s.started && !s.prog && info.code !== 4) probe = {ok: false, status: 0, why: 'dead', at: Date.now()};
+        else if (s.sniff && s.alive && s.alive.ok && Date.now() - s.alive.at < 60000) probe = {ok: true, sniff: s.sniff, verdict: s.verdict, at: s.alive.at};
         // a host that was there a moment ago but lets the page read nothing (no CORS): a second test would say the same
         else if (s.probe && s.probe.ok === null && s.probe.at > 0 && Date.now() - s.probe.at < 60000) probe = s.probe;
         else {
@@ -1223,12 +1225,13 @@
           if (!alive()) return;
           say('');
         }
+        if (info.cant) { text = t('pl_cant_here'); sub = ''; }
         if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
         if ((k.kind === 'dead' || k.kind === 'network' || s.engFail === 'net') && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
         if (canSwitch()) {
           const keep = keepAt({started: s.started, pos: pos0, want: wantAt(), zero: s.zeroAsk});
           s.afterSwitch = () => errCard(kind, text, sub, at);
-          if (await switchLink('failed', keep)) return;
+          if (await switchLink('failed', keep, info.cant || noEngine || k.kind === 'codec' ? {text: info.cant ? t('pl_cant_here') : text} : undefined)) return;
           if (!alive()) return;
         }
         // a Real-Debrid / cached link that failed before anything played: the next link by itself (router.play, 3 tries);
@@ -1263,7 +1266,7 @@
     }
     // ---------- RD start: the same Real-Debrid link once more, from a new address (o.links.fresh), before it is given up:
     // the download host did not answer, or the address died. Once per link, quietly. -> true = handled
-    const canFresh = () => !!(o.links && typeof o.links.fresh === 'function' && !s.freshDone && !s.live && !s.switching && o.links.canFresh());
+    const canFresh = () => !!(o.links && typeof o.links.fresh === 'function' && !s.freshDone && !(s.verdict && s.verdict.play === 'no' && s.compatTried) && !s.live && !s.switching && o.links.canFresh());
     async function tryFresh(at) {
       if (!canFresh()) return false;
       s.freshDone = true;
@@ -1277,7 +1280,7 @@
       if (!alive() || s.linkGen !== gen) return true;
       perfMark('rd_fresh', nx && nx.url ? 'ok' : 'none');
       if (!nx || !nx.url) { spin.hidden = true; say(''); return false; }
-      s.failed = false; s.compatTried = false; s.noCors = false; s.alive = null; s.probe = null; s.engFail = '';
+      s.failed = false; s.compatTried = false; s.noCors = false; s.alive = null; s.probe = null; s.engFail = ''; s.prog = 0;
       if (at > 0) s.swAt = at;
       o.url = nx.url; o.pre = nx.pre || null;
       startLink(o.url, o.mime || '', at);
@@ -1286,6 +1289,8 @@
     // V10 P4: o.wait({signal, say}) -> Promise<{url, mime?, probe?, pre?} | {bad, text?, stop?, more?}>. The player is on the
     // screen from the press; the address is found inside it. Leaving the player ends the search (the signal).
     // more = {label, wait}: one more button on the card when no link is left (wait for the download, try again)
+    const IOS_DEV = (() => { try { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); } catch (e) { return false; } })();
+    const mkvLike = (u, m) => /matroska|x-msvideo/i.test(String(m || '')) || /\.(mkv|avi|wmv)(?:[?#]|$)/i.test(String(u || '').split('?')[0]);
     async function waitLink() {
       const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
       s.cleanup.push(() => ctl.abort());
@@ -1297,6 +1302,8 @@
         say(t('pl_loading'));
         o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;
         if (r.probe) setProbe(r.probe);
+        // RD start: an MKV / AVI the browser's own player cannot open (every iPhone) goes to the built-in engine at once:
+        // the <video> failed it with a network-like error, which was read as a dead host (fresh address, next link)
         startLink(o.url, o.mime, at0);
         return;
       }
@@ -1371,7 +1378,7 @@
       say(label);
       // the stream of the failed Telegram file is closed; the new source takes every per-link mark from the start
       if (s.tgh && s.tgp) { const old = s.tgh; s.tgh = null; try { s.tgp.close(old.key); } catch (e) { /* gone */ } }
-      s.failed = false; s.freshDone = false; s.engFail = ''; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
+      s.failed = false; s.freshDone = false; s.engFail = ''; s.prog = 0; s.started = false; s.tgRetryNew = false; s.playT0 = 0; s.goodNoted = false; s.afterSwitch = null;
       setProbe(nx.probe);
       s.swAt = at > 0 ? at : 0;
       if (s.swAt > 0) s.zeroAsk = false;
@@ -1590,6 +1597,9 @@
     async function startLink(url, mime, at) {
       if (!alive()) return;
       const gen = ++s.linkGen, pre = o.pre;
+      // RD start: an MKV / AVI on an iPhone goes to the built-in engine at once: its own player refuses it with an error
+      // that reads like a dead host (a fresh address, the next link, and every MKV link of the list failed the same way)
+      if (!s.verdict && IOS_DEV && mkvLike(url, mime) && !v.canPlayType('video/x-matroska')) s.verdict = {play: 'no', why: 'container'};
       const vd = s.verdict, no = !!(vd && vd.play === 'no');
       const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
       // the usual case costs nothing: a file the browser plays (or nothing known yet) starts in the <video> at once
@@ -1614,13 +1624,13 @@
         const nat = bridge ? await nativeSvc() : null;
         if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
         const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
-        perfMark('engine_pick', order[0]);
+        perfMark('engine_pick', order[0] === 'none' ? 'none_' + (cp ? (cp.supported() ? 'cors' : 'unsup') : 'nolib') : order[0]);
         took = await runOrder(order, at, cp, nat);
       } finally { if (s.picking === gen) s.picking = 0; }
       if (took) return;
       if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
       s.compatTried = true;                           // nothing here plays it: the message, the next link
-      fail('media', {code: 4});
+      fail('media', {code: 4, cant: true});
     }
     // the browser started a file that the check now says it cannot play: the engine takes it from the same place
     async function engineNow() {
@@ -1685,7 +1695,7 @@
     function watch() {
       const gen = s.wdGen, tg = !!s.tgh;
       let mark = -1, since = Date.now(), retried = false;
-      const quiet = tg ? 40000 : canFresh() ? 10000 : 20000;   // RD start: 10 s without one byte -> the same link from a new address
+      const quiet = tg ? 40000 : canFresh() || (s.freshDone && !s.prog) ? 10000 : 20000;   // RD start: 10 s without one byte -> the same link from a new address
       const st = {mark: null, since: 0, nudged: false, retried: false};
       const sig = () => { let b = 0; try { for (let i = 0; i < v.buffered.length; i++) b = Math.max(b, v.buffered.end(i)); } catch (e) { /* none */ } return v.currentTime + '|' + b + '|' + (s.tgRead || 0) + '|' + (s.prog || 0); };
       const wd = setInterval(() => {
