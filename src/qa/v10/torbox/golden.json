@@ -885,6 +885,72 @@
      "del": true
     }
    ]
+  },
+  {
+   "in": [
+    {
+     "want": {
+      "type": "tv",
+      "season": 1,
+      "episode": 3
+     },
+     "look": {
+      "cached": true,
+      "files": [
+       {
+        "id": 1,
+        "name": "Show.S01/Show.S01E01.1080p.mkv",
+        "size": 1000000000
+       },
+       {
+        "id": 2,
+        "name": "Show.S01/Show.S01E02.1080p.mkv",
+        "size": 3000000000
+       },
+       {
+        "id": 3,
+        "name": "Show.S01/Show.S01E03.1080p.mkv",
+        "size": 1000000000
+       }
+      ],
+      "ids": [
+       "7",
+       "*"
+      ]
+     }
+    },
+    0,
+    [
+     {
+      "ok": {
+       "id": 9
+      },
+      "now": 9
+     },
+     {
+      "err": "tb_limit",
+      "now": 10
+     }
+    ]
+   ],
+   "out": [
+    {
+     "do": "add"
+    },
+    {
+     "do": "link",
+     "id": "9",
+     "file": 3,
+     "name": "Show.S01/Show.S01E03.1080p.mkv"
+    },
+    {
+     "do": "fail",
+     "error": "tb_limit",
+     "why": "",
+     "id": "9",
+     "del": false
+    }
+   ]
   }
  ],
  "journal": [

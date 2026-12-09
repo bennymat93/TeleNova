@@ -13,7 +13,7 @@
 // plugin.video.telescope/resources/lib/torbox.py; src/qa/v10/torbox/golden.json runs through both.
 (function (G) {
   const CFG = {pollMs: [150, 250, 400, 700], pollSteadyMs: 1000, readyCutMs: 4000, perMin: 120, windowMs: 60000, prePct: 50, ratePauseMs: 30000,
-    addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, urlMin: 60, lookMin: 60, listMs: 60000, memH: 24, memCap: 300, filesCap: 200, headMs: 250, rdCapMs: 2500};
+    addedMin: 15, inUseMin: 240, readyMin: 30, readyCap: 6, urlMin: 60, lookMin: 60, listMs: 60000, memH: 24, memCap: 300, filesCap: 200, pageCap: 1000, headMs: 250, rdCapMs: 2500};
   const MIN = 60000;
   // TorBox's error words (and the HTTP status when there is none) -> one code
   const ERR = {NO_AUTH: 'tb_auth', BAD_TOKEN: 'tb_auth', AUTH_ERROR: 'tb_auth', PLAN_RESTRICTED_FEATURE: 'tb_plan', UPGRADE_REQUIRED: 'tb_plan',
@@ -45,6 +45,8 @@
   //          {do: 'link', id, file, name} | {do: 'done', id, url, name, size, file, mine, via} | {do: 'fail', error, why, id, del}
   //   event  {ok: the answer, now} | {err: code, now} | {tick: 1, now} | {abort: 1, now}
   // match(files, want, hint) is linkcore.matchFile, handed in so that this file needs no other at load time.
+  // ours = not in the account before the add. '*' = the list was cut (more than one page): then nothing is called ours
+  const isMine = (st, id) => !(st.look.ids || []).some((x) => x === '*' || String(x) === String(id));
   function tbFail(st, error, why) { st.ph = 'end'; return [st, {do: 'fail', error, why: why || '', id: st.id, del: st.mine}]; }
   function tbPick(st, files, match) {
     const H = {};
@@ -100,7 +102,7 @@
     if (st.ph === 'add') {
       if (r.id == null || r.id === '') return tbFail(st, 'tb_notcached', 'add');
       st.id = String(r.id); st.t0 = ev.now; st.n = 0;
-      st.mine = !(st.look.ids || []).some((x) => String(x) === st.id);
+      st.mine = isMine(st, st.id);
       if (st.file != null) { st.ph = 'link'; return [st, {do: 'link', id: st.id, file: st.file, name: st.name}]; }
       st.ph = 'info';
       return [st, {do: 'info', id: st.id}];
@@ -141,7 +143,7 @@
         try {
           const d = (await io.call(act)) || {};
           // an add that was answered is written down before anything else
-          if (act.do === 'add' && d.id != null && d.id !== '' && io.onAdd) io.onAdd(String(d.id), !(st.look.ids || []).some((x) => String(x) === String(d.id)));
+          if (act.do === 'add' && d.id != null && d.id !== '' && io.onAdd) io.onAdd(String(d.id), isMine(st, d.id));
           if (act.do === 'info' && d.ready && io.onFiles) io.onFiles(slim(d.files));
           ev = {ok: d};
         } catch (e) {
@@ -257,6 +259,7 @@
             ids.push(String(x.id));
             if (x.download_present) [x.hash].concat(x.alternative_hashes || []).forEach((h) => { if (h) by[String(h).toLowerCase()] = String(x.id); });
           });
+          if (ids.length >= CFG.pageCap) ids.push('*');
           return (list = {at: d.now(), by, ids});
         }).finally(() => { listP = null; });
       }

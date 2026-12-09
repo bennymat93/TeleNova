@@ -25,7 +25,7 @@ from . import linkcore
 API = 'https://api.torbox.app/v1/api'
 CFG = {'pollMs': [150, 250, 400, 700], 'pollSteadyMs': 1000, 'readyCutMs': 4000, 'perMin': 120, 'windowMs': 60000,
        'ratePauseMs': 30000, 'addedMin': 15, 'inUseMin': 240, 'readyMin': 30, 'readyCap': 6, 'lookMin': 60,
-       'memH': 24, 'memCap': 300, 'filesCap': 200, 'headMs': 250, 'timeoutS': 6}
+       'memH': 24, 'memCap': 300, 'filesCap': 200, 'pageCap': 1000, 'headMs': 250, 'timeoutS': 6}
 MIN = 60000
 ERR = {'NO_AUTH': 'tb_auth', 'BAD_TOKEN': 'tb_auth', 'AUTH_ERROR': 'tb_auth', 'PLAN_RESTRICTED_FEATURE': 'tb_plan',
        'UPGRADE_REQUIRED': 'tb_plan', 'MONTHLY_LIMIT': 'tb_limit', 'COOLDOWN_LIMIT': 'tb_limit', 'ACTIVE_LIMIT': 'tb_limit',
@@ -141,7 +141,9 @@ def tb_start(inp, now):
 
 
 def _mine(st, tid):
-    return str(tid) not in [str(x) for x in (st['look'] or {}).get('ids') or []]
+    """ours = not in the account before the add. '*' = the list was cut (more than one page): nothing is called ours"""
+    ids = [str(x) for x in (st['look'] or {}).get('ids') or []]
+    return '*' not in ids and str(tid) not in ids
 
 
 def tb_step(st, ev):
@@ -381,6 +383,8 @@ class TorBox(object):
                     for h in [t.get('hash')] + list(t.get('alternative_hashes') or []):
                         if h:
                             by[str(h).lower()] = str(t['id'])
+        if len(ids) >= CFG['pageCap']:
+            ids.append('*')
         return {'by': by, 'ids': ids}
 
     def look(self, h, fresh=False):

@@ -31,6 +31,7 @@ const CASES = [
   [{want: M, hint: {fileIdx: 1}, look: {cached: true, files: PACK, ids: []}}, 0, [{ok: {}, now: 10}]],
   [{want: M, hint: {fileName: 'a/Show.S01E03.1080p.mkv', fileIdx: 1}, look: {cached: true, have: '5', files: PACK}}, 0, []],
   [{want: M, look: {cached: true, files: [], ids: []}}, 0, [{ok: {id: 9}, now: 10}, {ok: {state: 'stalled'}, now: 4010}]],
+  [{want: E(3), look: {cached: true, files: PACK, ids: ['7', '*']}}, 0, [{ok: {id: 9}, now: 9}, {err: 'tb_limit', now: 10}]],
 ];
 const jr = () => {
   const j = {}, out = [];
@@ -45,8 +46,8 @@ if (process.argv.includes('--write')) fs.writeFileSync(GOLD, JSON.stringify(gold
 eq(gold, JSON.parse(fs.readFileSync(GOLD, 'utf8')), 'the shared vectors');
 const last = (i) => gold.run[i].out[gold.run[i].out.length - 1];
 eq([last(0).file, last(0).mine, last(1).error, gold.run[1].out.length, last(2).del, last(3).error], [3, true, 'pack_no_match', 1, false, 'tb_notcached'], 'the wanted episode; a pack without it adds nothing; an id that was there before is not ours');
-eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, last(9).error, last(9).del, last(11).file, last(12).error],
-  [1, {do: 'done', id: '9', url: 'https://x.invalid/noname', name: 'Show.S01E01.1080p.mkv', size: GB, file: 11, mine: true, via: 'added'}, 'info', 'tb_dead', 'owned', 'aborted', true, 3, 'tb_notcached'], 'the other ends');
+eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, last(9).error, last(9).del, last(11).file, last(12).error, last(13).del],
+  [1, {do: 'done', id: '9', url: 'https://x.invalid/noname', name: 'Show.S01E01.1080p.mkv', size: GB, file: 11, mine: true, via: 'added'}, 'info', 'tb_dead', 'owned', 'aborted', true, 3, 'tb_notcached', false], 'the other ends; a cut account list: nothing is deleted');
 
 (async () => {
   const mock = await require(path.join(ROOT, 'src', 'qa', 'v10', 'torbox', 'mock_tb.js')).start();
@@ -59,10 +60,11 @@ eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, la
       const r = await fetch(mock.base + p, {method: m, headers, body});
       return {status: r.status, body: await r.json()};
     }});
-  const code = (p) => p.then((x) => x.url, (e) => e.code), settle = () => new Promise((r) => setTimeout(r, 40));
+  const code = (p) => p.then((x) => x.url, (e) => e.code), settle = async () => { for (let i = 0; i < 100 && Object.keys(st.tb_journal || {}).length; i++) await new Promise((r) => setTimeout(r, 20)); };
+  let st = {};
   const taken = () => { const l = mock.log.slice().sort(); mock.log.length = 0; return l; };
 
-  let st = {}, X = make(st);
+  let X = make(st);
   mock.set({cached: {[H(1)]: PACK}});
   eq((await X.resolve({hash: H(1)}, {want: E(3)})).name, 'Show.S01E03.1080p.mkv', 'a cold press');
   eq(taken(), ['checkcached', 'createtorrent', 'mylist', 'requestdl'], '4 requests, two of them side by side; no download started');

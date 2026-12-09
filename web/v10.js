@@ -390,7 +390,7 @@
     const st = v && v.state;
     if (MARKS.indexOf(st) < 0 || (v.until && v.until <= Date.now())) return '';
     if (v.until) expireAt(v.until);
-    const w = text(lg, 'rd_' + st);
+    const w = v.why === 'tb_ok' ? 'TorBox' : text(lg, 'rd_' + st);
     return '<span class="vmark" data-s="' + st + '"' + (v.until ? ' data-until="' + Number(v.until) + '"' : '') + (quiet ? ' role="img" aria-label="' + w + '"' : '') + '><i></i>' + (quiet ? '' : w) + '</span>';
   }
   let SRC = null;                                  // the sources module, once it said something about a title
