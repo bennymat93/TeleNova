@@ -112,7 +112,7 @@
       ll_bad: 'Not ready or not playable here', ll_bad_b: 'Show these links (%s)', ll_more: 'More actions: %s', ll_less: 'Close actions', ll_playing: 'Playing now', ll_last: 'Played last', ll_tried: 'Tried, did not work',
       ll_open: 'Opening…', ll_cancel: 'Cancel', ll_test: 'Test this link', ll_copy: 'Copy file name', ll_tg: 'Open the message', ll_save: 'Save to device', ll_mark: 'Mark as not working', ll_unmark: 'Undo "not working"', ll_only: 'Only this source', ll_copies: 'The same file from another place:', ll_many: 'Choose several sources', ll_nomsg: 'This message cannot be opened'},
     ru: {ll_best: 'Лучше всего для этого устройства', ll_play: 'Смотреть', ll_resume: 'Продолжить с %s', ll_look: 'Ищем лучшую ссылку…',
-      ll_s_now: 'Начнётся сразу', ll_s_soon: 'Должно начаться сразу', ll_s_check: 'Проверяется', ll_s_prep: 'Нужна подготовка', ll_s_p2p: 'Торрент, медленный старт', ll_s_slow: 'Медленно, возможны паузы', ll_s_doubt: 'Может не открыться', ll_s_app: 'В другом приложении',
+      ll_s_now: 'Начнётся сразу', ll_s_soon: 'Видимо, сразу', ll_s_check: 'Проверяется', ll_s_prep: 'Нужна подготовка', ll_s_p2p: 'Торрент, медленный старт', ll_s_slow: 'Медленно, возможны паузы', ll_s_doubt: 'Может не открыться', ll_s_app: 'В другом приложении',
       ll_sub: 'Субтитры на иврите', ll_sub_q: 'Есть иврит', ll_src_n: 'Источников: %s', ll_guess: 'Вероятно, %s', ll_lang_no: 'Язык неизвестен',
       ll_f: 'Фильтр и порядок ссылок', ll_ready: 'Готово сейчас', ll_q: 'Качество', ll_lang: 'Язык', ll_from: 'Источник', ll_any: 'Все', ll_clear: 'Сбросить',
       ll_sort: 'Порядок', ll_o_rec: 'Сначала рекомендуемые', ll_o_quality: 'Сначала лучшее качество', ll_o_small: 'Сначала маленькие', ll_o_big: 'Сначала большие',
@@ -148,7 +148,7 @@
     R + '{display:grid;flex:1 1 0;width:auto;min-width:0;min-height:64px;margin:0;grid-template-columns:4rem minmax(0,1fr) auto;grid-gap:1px 10px;gap:1px 10px;align-items:center;padding:8px 10px;background:transparent;box-shadow:none;border-radius:12px;line-height:1.35}' +
     R + '>span{display:block;margin:0;min-width:0}' + R + '>span>*{margin:0}' +
     R + ' .lk_q{grid-column:1;grid-row:1 / 4;font-size:1.1875rem;font-weight:700;text-align:center;line-height:1.15}' + R + ' .lk_q small{display:block;font-size:.75rem;font-weight:500;color:var(--text2,var(--muted))}' + R + ' .lk_q.no{color:var(--text2,var(--muted));font-weight:400}' +
-    R + ' .lk_s{grid-column:2;grid-row:1;font-size:.9375rem;font-weight:600;display:flex;align-items:center}' + R + ' .lk_s .ico{flex:none;width:1.05em;height:1.05em;margin-inline-end:6px}' + R + ' .lk_s.soon{font-weight:500}' +
+    R + ' .lk_s{grid-column:2;grid-row:1;font-size:.9375rem;font-weight:600;display:flex;align-items:center}' + R + ' .lk_s>span{flex:1 1 auto;min-width:0}' + R + ' .lk_s .ico{flex:none;width:1.05em;height:1.05em;margin-inline-end:6px}' + R + ' .lk_s.soon{font-weight:500}' +
     R + ' .lk_z{grid-column:3;grid-row:1;font-size:.9375rem;font-weight:500;white-space:nowrap}' +
     R + ' .lk_a{grid-column:2 / 4;grid-row:2;font-size:.875rem;color:var(--text)}.lk_a em{font-style:normal;font-weight:600}' +
     R + ' .lk_n{grid-column:2 / 4;grid-row:3;font-size:.8125rem;color:var(--text2,var(--muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
@@ -159,6 +159,7 @@
     '.lk_mo{flex:none;width:48px;min-height:48px;padding:0;border:0;background:transparent;color:var(--text2,var(--text));border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;font:inherit;font-size:.875rem;font-weight:600;touch-action:manipulation}.lk_mo .ico{width:1.4rem;height:1.4rem}' +
     '.lk_w.busy .lk_mo{width:auto;padding:0 14px;color:var(--text);text-decoration:underline}.lk_w.busy ' + '.lk_s{color:var(--accent-text,var(--accent))}html .lkb .src_row.lk[data-vstage]::after{display:none}' +
     '.lk_d{flex:1 0 100%;box-sizing:border-box;padding:4px 14px 12px;border-top:1px solid var(--line,#8884)}.lk_d p{margin:8px 0;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}.lk_d .src_meta{font-size:.8125rem}.lk_ac{display:flex;flex-wrap:wrap}.lk_d .btn{margin:6px 0 0;margin-inline-end:8px;min-height:44px;font-size:.875rem}' +
+    '@media (max-height:500px){.lk_bt{min-height:0}.lk_bt small{display:none}.lk_best{padding:6px 12px;margin:4px 0}.lk_bt b{font-size:1.05rem}.lkb .lk_best .src_play{min-height:44px}}' +
     // a wide sheet: one line of columns, the name under it
     '@media (min-width:900px){' + R + '{grid-template-columns:4.4rem 12.5rem minmax(0,1fr) 5.5rem;min-height:60px}' + R + ' .lk_q{grid-row:1 / 3}' + R + ' .lk_a{grid-column:3;grid-row:1}' + R + ' .lk_z{grid-column:4;text-align:end}' + R + ' .lk_n{grid-column:2 / 5;grid-row:2}}' +
     [[R, 'padding:.8rem 1rem;grid-template-columns:6.6rem 16rem minmax(0,1fr) 7.4rem'], [R + ' .lk_q', 'font-size:2rem'],

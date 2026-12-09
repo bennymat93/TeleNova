@@ -2760,7 +2760,7 @@
         // (6.7.6: a group's "show more" does not hold it either - the rows above it stay and the new ones join below;
         // "show less" does: the button stays under the finger while the rows above it leave)
         const grp = !!(fo && fo.classList && fo.classList.contains('src_mb')) && !mbHold;
-        const fr = fo && !fo._k && s.fk && !grp && !(head && head.contains(fo)) && !(below && below.contains(fo)) ? fo.getBoundingClientRect() : null;
+        const fr = fo && !fo._k && !(LL && aim) && s.fk && !grp && !(head && head.contains(fo)) && !(below && below.contains(fo)) ? fo.getBoundingClientRect() : null;
         if (fr && fr.bottom > vt && fr.top < vb) s.anc = {k: s.fk, top: fr.top};          // a focused button of the sheet (an expander)
         else {
           // the rows on the screen, the holder first: when it leaves the list the next one that stayed holds the view
@@ -2881,6 +2881,7 @@
       const els = Array.from(sheet.querySelectorAll('.src_row,.src_mb')).filter((el) => !el.hidden);       // (6.7.6: the groups' buttons are stops too)
       if (!els.length) return;
       if (a && a.closest && a.closest('.lk_d')) return;                    // inside a row's details: the page's own focus moving
+      if (LL && a === LL.play && e.key === 'ArrowDown') { const f = sheet.querySelector('.src_row'); if (f) { e.preventDefault(); f.focus({preventScroll: true}); f.scrollIntoView({block: 'nearest'}); return; } }      // the card's Play -> the first link (Up reaches the filters)
       if (a && a._d && e.key === 'ArrowDown') { const b = a._d.querySelector('button'); if (b) { e.preventDefault(); b.focus(); return; } }
       const i = els.indexOf((a && a._row) || a);                          // (from "more" the keys go on from its row)
       let j = -1;
@@ -2903,7 +2904,7 @@
     const firstLive = () => {
       const root = document.documentElement, a = document.activeElement;
       if (touched || !alive() || wantPicked || (picked && picked.q === pickId()) || (!LL && root.getAttribute('data-input') !== 'key' && root.getAttribute('data-shell') !== 'tv')) return;
-      if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead')))) return;
+      if (a && a.closest && (a.closest('#src_auto,#src_setbox,#pop,.pl-root') || (a.classList.contains('src_row') && !a.classList.contains('dead') && !(LL && !LL.play.disabled)))) return;
       if (LL && a === LL.play) return;
       const to = LL && !LL.play.disabled ? LL.play : sheet.querySelector('.src_row:not(.dead)');      // V10 LINKS: the card's Play is the first stop
       if (to) { try { to.focus({preventScroll: true}); } catch (e) { to.focus(); } }
