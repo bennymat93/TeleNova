@@ -1,0 +1,1122 @@
+'use strict';
+// The Telegram side of BN Stream Web: login, the account's shared document in "Saved Messages", and the sync loop.
+// Loaded by app.js only when the viewer chooses to connect (or was connected before); everything else in the app
+// works without it. The sign-in screen is tglogin.js (page #/tglogin); other modules get the signed-in client from
+// TG.client() (WP-1 interface, see MODULES.md). The browser signs in as its own device: Kodi's session is never used.
+// The phone-number login is tested with a mocked client (src/qa/web/t_tglogin.js); a real sign-in needs a real account
+// (see README.md, "How to test").
+//
+// Libraries, fetched here on first use:
+//   vendor/gramjs-2.26.21.min.js  GramJS, the MTProto client (window.GramJS) - our own bundle, see src/qa/web/build_gramjs.py
+//   vendor/fflate-0.8.2.umd.js + sealed.js  the build's sealed file format (zlib, zip, PBKDF2 / HMAC through WebCrypto)
+//   qrcode-generator 1.4.4 (CDN)  draws the login QR code on a canvas (only for a QR sign-in)
+// 6.5.1: the lifecycle (connect, resume, the supervisor, the QR loop, timeouts) is tested in src/qa/web/t_tglogin.js.
+// A pending sign-in the viewer asked to keep is also in localStorage under tn_tg_pending (outside the bn_* keys).
+// What is kept in this browser (localStorage, keys bn_*):
+//   tg_api      {id, hash} - typed by the viewer or taken from the build's pairing link (#pair=<id>.<hash>)
+//   tg_session  the GramJS session string - ONLY when the viewer ticked "keep me connected" under the warning
+//   sync_meta   the mark of the document last seen, a hash of the local lists
+//   synced      the few settings a browser may read from the document (TMDb key, metadata language)
+// In sessionStorage (this tab only, gone when the tab closes):
+//   bn_tg_pending  a phone login that waits for its code: {phone, hash, where, session, keep} - the session is NOT signed
+//                  in; kept at most 10 minutes so that Cancel / "another number" / a reload do not ask Telegram for a new
+//                  code (every new request cancels the previous code). Removed on success, expiry and logout.
+//   bn_tg_flood    until when Telegram asked not to request codes (a time, nothing else)
+// Nothing here is ever written to the console, put into an address, or shown: errors show Telegram's error CODE only.
+(function (root) {
+  // 6.5.1: fflate is a copy of ours (web/vendor, the same bytes as the pinned CDN file: the hash is unchanged), so
+  // connecting no longer depends on jsDelivr; the QR drawing library stays on the CDN and is fetched only for a QR.
+  const LIBS = {
+    GramJS: ['vendor/gramjs-2.26.21.min.js', 'sha384-vLpLXTCvkXKJ+0bVYmKOYufkvr49+ItiV6bVYF6xfsSg3iFTAv2CJyTGGDL9Z747'],
+    fflate: ['vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'],
+    Sealed: ['sealed.js', 'sha384-3QiOYAjKOjUimzokSr13TVO6o8T7mwjpx2sVoXcfFSLnX+slMlEH14GsyFCW1hgC'],
+    qrcode: ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'],
+  };
+  // 6.5.1 timeouts (ms): every Telegram step ends in a definite state - connected, or a clear error with a retry
+  const T_CONNECT = 20000, T_RECONNECT = 15000, T_STATE = 8000, T_STATE2 = 12000, T_RESUME = 30000, T_ME = 15000,
+        T_STEP = 30000, T_CYCLE = 90000, T_LIB = 25000, GRACE = 4000, FRESH = 30000;
+  const PERIOD = 45000, DEBOUNCE = 3000, MAX_DOC = 16 * 1024 * 1024;
+  let A = null;                                  // what app.js hands over: SD, WS, store, get, put, drop, X, fmt, esc, button, loadScript, onSynced, onSettings
+  let client = null, me = null, key = '';
+  let state = 'off';                             // off | connecting | login | on | other_tab | offline
+  let info = {sync: '', last: 0, error: '', busy: false, kept: false, note: ''};
+  let memSession = '';                           // a login the viewer did not ask to keep: this tab only
+  let panelEl = null, loginUi = null, cancelLogin = null, releaseLock = null;
+  let timer = null, debounce = null, running = false, again = false, wired = false, loginGen = 0;
+  let listeners = [];                            // TG.on(fn): fn(state) after every change of state or login step
+
+  const G = () => root.GramJS;
+  const BUILTIN_HELPER = 'https://telenova-helper.hmi-analyzer.workers.dev';
+  const creds = () => { const c = A.get('tg_api', null); return c && /^\d{3,12}$/.test(String(c.id)) && /^[0-9a-f]{32}$/.test(String(c.hash)) ? c : null; };
+  const savedSession = () => memSession || String(A.get('tg_session', '') || '');
+  // a phone login that waits for its code, and the time Telegram asked to wait (see the header): this tab's
+  // sessionStorage only. Called when a sign-in succeeds and when the login is wiped; storage that refuses must
+  // never break a sign-in. (Both were called but not defined: every sign-in failed at its last step.)
+  // 5.3: a phone sign-in that waits for its code survives a reload / the app going to the background: the number,
+  // Telegram's code hash and the connection it was asked on are kept for this tab, 10 minutes at most (as the header
+  // says). The code can then be typed without asking Telegram for a new one - every new request cancels the old code.
+  // 6.5.1: when the viewer asked to stay connected, the pending sign-in (phone or QR) is also kept in localStorage
+  // under tn_tg_pending - outside the app's bn_* keys, so the backup and the sync never see it - and so survives the
+  // app being killed while the viewer reads the code in Telegram / SMS. Same 10-minute limit; removed from both.
+  const PEND_S = 'bn_tg_pending', PEND_L = 'tn_tg_pending';
+  const stores = () => [[() => root.sessionStorage, PEND_S], [() => root.localStorage, PEND_L]];
+  const pendOk = (p) => !!(p && typeof p.session === 'string' && p.session && (p.how === 'qr' || (p.phone && p.hash)) && Date.now() - p.t < 600000);
+  function setPending(p) {
+    const rec = JSON.stringify(Object.assign({t: Date.now()}, p));
+    try { root.sessionStorage.setItem(PEND_S, rec); } catch (e) { /* no storage */ }
+    if (p && p.keep) { try { root.localStorage.setItem(PEND_L, rec); } catch (e) { /* no storage */ } }
+  }
+  function getPending() {
+    for (const [S, k] of stores()) {
+      try {
+        const p = JSON.parse(S().getItem(k) || 'null');
+        if (pendOk(p)) return p;
+        if (p) S().removeItem(k);
+      } catch (e) { /* no storage */ }
+    }
+    return null;
+  }
+  function dropPending() { for (const [S, k] of stores()) { try { S().removeItem(k); } catch (e) { /* no storage */ } } }
+  function setFlood(until) {
+    try { if (until) sessionStorage.setItem('bn_tg_flood', String(Number(until) || 0)); else sessionStorage.removeItem('bn_tg_flood'); } catch (e) { /* no storage */ }
+  }
+  function set(s, patch) { state = s; Object.assign(info, patch || {}); draw(); }
+
+  // a promise that settles within ms: else it rejects with Error(code)
+  function withTimeout(p, ms, code) {
+    let t = null;
+    return Promise.race([Promise.resolve(p).finally(() => clearTimeout(t)),
+                         new Promise((res, rej) => { t = setTimeout(() => rej(new Error(code || 'TG_TIMEOUT')), ms); })]);
+  }
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  // 6.5.1: only what a step needs: connecting = GramJS + sealed.js; the sync adds fflate; the QR code adds qrcode
+  async function need(names) {
+    for (const n of names) if (!root[n]) await withTimeout(A.loadScript(LIBS[n][0], LIBS[n][1]), T_LIB, 'offline');
+    for (const n of names) if (!root[n]) throw new Error('offline');
+  }
+  const libsCore = () => need(['GramJS', 'Sealed']);
+  const libsSync = () => need(['fflate']);
+  const libsQr = () => need(['qrcode']);
+  const libs = () => need(['GramJS', 'fflate', 'Sealed', 'qrcode']);
+  // 6.5.1: the iOS / Mac offline copy (http://127.0.0.1): another origin with its own storage and no service worker -
+  // a sign-in there would be lost when the live site is back, so Telegram is not offered there
+  const localCopy = () => { try { return root.location.protocol === 'http:' && root.location.hostname === '127.0.0.1'; } catch (e) { return false; } };
+  // what the viewer may see of an error: a text of ours, or Telegram's error code (PHONE_CODE_INVALID ...) - never anything else
+  // the texts this file adds to the app's (he / en / ru, the same keys in each)
+  const TEXTS = {
+    he: {
+      tge_flood_for: 'טלגרם מבקש להמתין %s לפני ניסיון נוסף. אל תבקשו קוד שוב עד אז - כל בקשה מאריכה את החסימה. כניסה בקוד QR עדיין אפשרית.',
+      tge_flood_day: 'טלגרם חסם בקשות קוד למספר הזה לכמה שעות (יותר מדי בקשות). המתינו ואל תבקשו שוב. כניסה בקוד QR עדיין אפשרית.',
+      tge_no_more_ways: 'טלגרם לא מציע דרך אחרת לשלוח את הקוד. הקוד נמצא באפליקציית טלגרם, בצ\'אט בשם "Telegram".',
+      tge_too_early: 'אפשר לבקש משלוח נוסף בעוד %s.',
+      tge_restart: 'טלגרם איפס את תהליך הכניסה. נסו שוב.',
+      tge_w_sec: '%s שניות', tge_w_sec1: 'שנייה אחת', tge_w_min: '%s דקות', tge_w_hour: 'כ-%s שעות',
+      tgx_relogin: 'החיבור לטלגרם נכשל כמה פעמים ברצף. הכניסה השמורה לא נמחקה - אם זה נמשך, התחברו מחדש.',
+      tgx_local: 'זה העותק הלא-מקוון של האפליקציה. טלגרם עובד רק מול האתר החי - חזרו לרשת ומשכו לרענון.',
+    },
+    en: {
+      tge_flood_for: 'Telegram asks you to wait %s before another attempt. Do not ask for a code again until then - every request makes the block longer. Signing in with the QR code still works.',
+      tge_flood_day: 'Telegram blocked code requests for this number for some hours (too many requests). Wait and do not ask again. Signing in with the QR code still works.',
+      tge_no_more_ways: 'Telegram offers no other way to send the code. The code is in the Telegram app, in the chat named "Telegram".',
+      tge_too_early: 'Another delivery can be asked for in %s.',
+      tge_restart: 'Telegram restarted the sign-in. Try again.',
+      tge_w_sec: '%s seconds', tge_w_sec1: '1 second', tge_w_min: '%s minutes', tge_w_hour: 'about %s hours',
+      tgx_relogin: 'Connecting to Telegram failed several times in a row. The saved sign-in was kept - if this continues, sign in again.',
+      tgx_local: 'This is the offline copy of the app. Telegram works only with the live site - get back online and pull to refresh.',
+    },
+    ru: {
+      tge_flood_for: 'Telegram просит подождать %s перед новой попыткой. Не запрашивайте код до этого - каждый запрос продлевает блокировку. Вход по QR-коду по-прежнему работает.',
+      tge_flood_day: 'Telegram на несколько часов заблокировал запросы кода для этого номера (слишком много запросов). Подождите и не запрашивайте снова. Вход по QR-коду по-прежнему работает.',
+      tge_no_more_ways: 'Telegram не предлагает другого способа отправить код. Код находится в приложении Telegram, в чате «Telegram».',
+      tge_too_early: 'Запросить другую доставку можно через %s.',
+      tge_restart: 'Telegram перезапустил вход. Попробуйте ещё раз.',
+      tge_w_sec: '%s сек.', tge_w_sec1: '1 секунду', tge_w_min: '%s мин.', tge_w_hour: 'около %s ч.',
+      tgx_relogin: 'Подключение к Telegram несколько раз подряд не удалось. Сохранённый вход не удалён - если так продолжится, войдите снова.',
+      tgx_local: 'Это офлайн-копия приложения. Telegram работает только с сайтом онлайн - подключитесь к сети и потяните вниз для обновления.',
+    },
+  };
+  let textsIn = false;
+  function tx(k, a) {
+    const N = root.TN;
+    if (N && N.t) {
+      if (!textsIn && N.i18n && N.i18n.add) { N.i18n.add(TEXTS); textsIn = true; }
+      return a == null ? N.t(k) : N.t(k, a);
+    }
+    return a == null ? k : k + ':' + a;          // (no page around: the tests)
+  }
+  // 45 -> '45 seconds', 90 -> '2 minutes', 7300 -> 'about 2 hours' (tgauth.wait_text)
+  function waitText(seconds) {
+    const s = Math.max(1, Math.floor(Number(seconds) || 0));
+    if (s === 1) return tx('tge_w_sec1');   // 9.4.4: not '1 seconds'
+    if (s < 90) return tx('tge_w_sec', String(s));
+    if (s < 5400) return tx('tge_w_min', String(Math.floor((s + 59) / 60)));
+    return tx('tge_w_hour', String(Math.floor((s + 1800) / 3600)));
+  }
+  function say(e) {
+    const code = e && typeof e.errorMessage === 'string' && /^[A-Z0-9_]{3,60}$/.test(e.errorMessage) ? e.errorMessage : '';
+    if (e && e.seconds && /FLOOD/.test(code)) return tx('tge_flood_for', waitText(e.seconds));
+    if (/^(PHONE_NUMBER_FLOOD|PHONE_PASSWORD_FLOOD)$/.test(code)) return tx('tge_flood_day');
+    if (code === 'SEND_CODE_UNAVAILABLE') return tx('tge_no_more_ways');
+    if (code === 'AUTH_RESTART') return tx('tge_restart');
+    if (/^PHONE_CODE_(INVALID|EMPTY)$/.test(code)) return A.X('e_code');
+    if (code === 'PHONE_CODE_EXPIRED') return A.X('e_code_expired');
+    if (code === 'PASSWORD_HASH_INVALID') return A.X('e_pass');
+    if (/^PHONE_NUMBER_(INVALID|BANNED)$/.test(code)) return A.X('e_phone');
+    if (code === 'PHONE_NUMBER_UNOCCUPIED') return A.X('e_signup');
+    if (/^API_ID_(INVALID|PUBLISHED_FLOOD)$/.test(code)) return A.X('e_api');
+    if (dead(e)) return A.X('e_session');
+    if (code) return A.fmt('e_generic', code);
+    return root.navigator.onLine === false ? A.X('tg_offline') : A.X('e_net');
+  }
+  const dead = (e) => !!(e && typeof e.errorMessage === 'string' && /^(AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED|USER_DEACTIVATED_BAN|AUTH_KEY_DUPLICATED)$/.test(e.errorMessage));
+
+  // ---------------------------------------------------------------- the client
+  // one tab of a browser holds the Telegram connection (two connections on one session disturb each other)
+  function lock() {
+    if (releaseLock) return Promise.resolve(true);
+    if (!root.navigator.locks) { releaseLock = () => {}; return Promise.resolve(true); }
+    return new Promise((got) => {
+      root.navigator.locks.request('bn-tg', {ifAvailable: true}, (l) => {
+        if (!l) { got(false); return undefined; }
+        got(true);
+        return new Promise((free) => { releaseLock = free; });
+      }).catch(() => got(false));
+    });
+  }
+  function unlock() { if (releaseLock) { releaseLock(); releaseLock = null; } }
+
+  // ---------------------------------------------------------------- 7.0.2 (design_harmony 1B): one flood value, one line
+  // floodAll: until when (ms) Telegram asked this account to wait (FLOOD_WAIT_n on any request). Set by the invoke
+  // wrapper below and by TG.noteFlood(seconds) (tgplay's part reads); read by everyone as TG.flood().
+  // 7.0.2 fix: Telegram's flood is per method. floodPlay is fed only by part reads (upload.getFile, TG.noteFlood from
+  // tgplay) and is what TG.flood() gives the stream; a search / sync / sign-in flood only holds the background line.
+  let floodAll = 0, floodPlay = 0;
+  const FLOOD_CAP = 3600;                        // a longer answer is still at most an hour here
+  function noteFlood(sec, notPlay) {
+    const n = Math.min(Math.max(0, Number(sec) || 0), FLOOD_CAP);
+    if (n > 0) {
+      floodAll = Math.max(floodAll, Date.now() + n * 1000);
+      if (!notPlay) floodPlay = Math.max(floodPlay, Date.now() + n * 1000);
+    }
+    return floodAll;
+  }
+  const isPartRead = (req) => /^upload\.Get(Cdn)?File$/i.test(String((req && req.className) || ''));
+  const floodLeft = () => Math.max(0, floodAll - Date.now());
+  function floodOf(e) {
+    const m = e && /FLOOD_(?:PREMIUM_)?WAIT_?(\d+)?/.exec(String(e.errorMessage || e.message || ''));
+    if (!m) return 0;
+    return Number(e.seconds) || Number(m[1]) || 0;
+  }
+  // every request of a client goes through here: a FLOOD that reaches the code sets the shared value
+  function wrapInvoke(cl) {
+    if (!cl || cl.__tnWrapped || typeof cl.invoke !== 'function') return cl;
+    const raw = cl.invoke.bind(cl);
+    // 7.0.3 (harmony 1B): floodSleepThreshold is 0, so GramJS never sleeps inside a call (holding a slot): every FLOOD
+    // reaches here at once and fails fast; only the play class waits it out - tgplay for its part reads, and TG.line
+    // 'play' before it takes its slot
+    cl.invoke = (req, ...rest) => raw(req, ...rest).catch((e) => { const sec = floodOf(e); if (sec) noteFlood(sec, !isPartRead(req)); throw e; });
+    cl.__tnWrapped = true;
+    return cl;
+  }
+  // TG.line(fn, {cls}): who may talk to Telegram now. cls 'play' (a stream's parts; tgplay keeps its own PARALLEL
+  // limit and waits floods out itself) always runs at once. 'probe' | 'search' | 'sync': at most LINE_BG at a time,
+  // 1 while a play request runs, none while a stream waits; during a flood they fail fast with Error code 'FLOOD'
+  // (e.seconds = what is left) instead of sleeping inside a slot.
+  const LINE_BG = 2, PLAY_WAIT_MAX = 10;
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const floodPlayLeft = () => Math.max(0, floodPlay - Date.now());
+  let linePlay = 0, lineBg = 0;
+  const lineQ = [];
+  function linePump() {
+    while (lineQ.length) {
+      const cap = linePlay > 0 ? 1 : LINE_BG;
+      if (lineBg >= cap) return;
+      const j = lineQ.shift();
+      if (floodLeft() > 0) { j.no(floodErr()); continue; }
+      lineBg++;
+      lineRun(j.fn).then(j.ok, j.no).finally(() => { lineBg--; linePump(); });
+    }
+  }
+  const lineRun = (fn) => { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } };
+  function floodErr() { const e = new Error('FLOOD'); e.code = 'FLOOD'; e.seconds = Math.ceil(floodLeft() / 1000); e.errorMessage = 'FLOOD_WAIT_' + e.seconds; return e; }
+  function line(fn, o) {
+    const cls = (o && o.cls) || 'sync';
+    if (cls === 'play') {
+      // 7.0.3: a play request waits a short part-read flood out before it takes its slot (never sleeps holding it)
+      const w = floodPlayLeft();
+      const go = () => { linePlay++; return lineRun(fn).finally(() => { linePlay--; linePump(); }); };
+      if (w > 0 && w <= PLAY_WAIT_MAX * 1000) return sleepMs(w + 50).then(go);
+      return go();
+    }
+    if (floodLeft() > 0) return Promise.reject(floodErr());
+    return new Promise((ok, no) => { lineQ.push({fn, ok, no, cls}); linePump(); });
+  }
+
+  // ---------------------------------------------------------------- 7.0.2 (fix 9): the bn-tg lock is handed over
+  // A visible tab that finds the lock taken asks for it ('want' on BroadcastChannel 'bn-tg'); a hidden holder that
+  // streams nothing and runs no sign-in lets go ('freed'), and the asking tab connects. A holder that streams keeps it.
+  let chan = null;
+  const holderBusy = () => {
+    try { if (state === 'login' || info.busy) return true; const N = root.TN; return !!(N && typeof N.busy === 'function' && N.busy()); } catch (e) { return true; }
+  };
+  const docHidden = () => { try { return !!(root.document && root.document.hidden); } catch (e) { return false; } };
+  function channel() {
+    if (chan || typeof root.BroadcastChannel !== 'function') return chan;
+    try { chan = new root.BroadcastChannel('bn-tg'); } catch (e) { chan = null; return null; }
+    chan.onmessage = (ev) => {
+      const d = ev && ev.data;
+      if (!d || typeof d !== 'object') return;
+      // 7.0.2 fix: only a settled holder hands over ('connecting' would go on and connect without the lock); an
+      // in-flight resume is given up (resumeGen), and the former holder asks again later (retryLater)
+      if (d.t === 'want' && releaseLock && docHidden() && !holderBusy() && (state === 'on' || state === 'offline')) {
+        resumeGen++;
+        stopLoop();
+        close().then(() => { unlock(); set('other_tab'); retryLater(PERIOD); try { chan.postMessage({t: 'freed'}); } catch (e) { /* closed */ } });
+      } else if (d.t === 'freed' && state === 'other_tab' && !docHidden()) {
+        resume();
+      }
+    };
+    return chan;
+  }
+  function askLock() { const c = channel(); if (c && !docHidden()) { try { c.postMessage({t: 'want'}); } catch (e) { /* closed */ } } }
+  // fresh: a new login. session: the not-yet-signed-in session a code was asked on (the code belongs to its key);
+  // without it a fresh login starts on an empty session
+  // 6.5.1: GramJS's connect() resolves false (and its later requests wait forever) when it could not connect, and
+  // also false for "already connected" - so the result is never trusted: client.connected is checked after it, and
+  // the whole call is limited to 20 s. A client that did not connect is destroyed here and TG_CONNECT_FAILED thrown.
+  // stale (optional): () => true when the caller's attempt was given up meanwhile - then nothing is left connected.
+  async function open(fresh, session, stale) {
+    const c = creds();
+    if (!c) throw new Error('no api');
+    await libsCore();
+    if (stale && stale()) throw new Error('TG_OFFLINE');
+    if (client) return client;
+    const cl = new (G().TelegramClient)(new (G().sessions.StringSession)(fresh ? (session || '') : savedSession()), Number(c.id), c.hash,
+                                        {connectionRetries: 5, floodSleepThreshold: 0, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
+    client = cl;
+    wrapInvoke(cl);
+    try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
+    let ok = false;
+    try { await withTimeout(cl.connect(), T_CONNECT, 'TG_CONNECT_FAILED'); ok = !!cl.connected; } catch (e) { ok = false; }
+    if (!ok || (stale && stale())) {
+      if (client === cl) await close(); else { try { await cl.destroy(); } catch (e) { /* gone */ } }
+      throw new Error(ok ? 'TG_OFFLINE' : 'TG_CONNECT_FAILED');
+    }
+    watch(cl);
+    return cl;
+  }
+  async function close(keepKey) {            // keepKey: a code is waiting on this connection's key - only hang up
+    const c = client;
+    client = null; me = null; key = '';
+    if (c) { try { if (keepKey) await withTimeout(c.disconnect(), 5000); else await withTimeout(c.destroy(), 5000); } catch (e) {} }
+  }
+
+  // ---------------------------------------------------------------- 6.5.1: the connection supervisor
+  // lastGood: the last time Telegram answered on this client (TG.touch() from a part read counts too). suspect: the
+  // page came back / the network came back / the transport reported a break - the next use checks first.
+  let lastGood = 0, suspect = false, aliveP = null, rebuildP = null, retryN = 0, resumeFails = 0, broken = 0, hiddenAt = 0;
+  // the transport's own state events (GramJS UpdateConnectionState: 1 connected, -1 disconnected, 0 broken key).
+  // A broken key on two fresh clients in a row means the server forgot the login: only then is it removed.
+  function watch(cl) {
+    try {
+      const N = G().network || {}, U = N.UpdateConnectionState;
+      if (!U || !cl.addEventHandler) return;
+      cl.addEventHandler((u) => {
+        if (!(u instanceof U) || client !== cl) return;
+        if (u.state === -1) suspect = true;
+        else if (u.state === 1) suspect = suspect && Date.now() - lastGood > FRESH;
+        else if (u.state === 0 && !cl.__tnBroken) {
+          cl.__tnBroken = true; broken++;
+          if (broken >= 2) { forget().then(() => set('off', {error: A.X('e_session')})); return; }
+          if (state === 'on') rebuild(cl).catch(() => {});
+        }
+      });
+    } catch (e) { /* no events in this bundle: the health checks still run */ }
+  }
+  // one GetState (8 s, then once more 12 s): true when Telegram answered. An RPC error (FLOOD...) is an answer too;
+  // a login the server no longer knows is thrown on.
+  async function health(c) {
+    c = c || client;
+    if (!c) return false;
+    const ask = (ms) => withTimeout(c.invoke(new (G().Api.updates.GetState)()), ms, 'TG_TIMEOUT');
+    for (const ms of [T_STATE, T_STATE2]) {
+      try { await ask(ms); } catch (e) {
+        if (dead(e)) throw e;
+        if (e && typeof e.errorMessage === 'string' && e.errorMessage) { /* answered */ } else continue;
+      }
+      if (client === c) { lastGood = Date.now(); suspect = false; broken = 0; }
+      return true;
+    }
+    return false;
+  }
+  // a connected, answering client, or an Error TG_OFFLINE / TG_NO_LOGIN. Single-flight: four parallel callers share
+  // one check. GramJS's own reconnect gets GRACE ms first, so two connections never run on one sender.
+  function ensureAlive(force) {
+    if (rebuildP) return rebuildP;             // a rebuild owns the client now: never touch it alongside open()
+    if (!aliveP) aliveP = doAlive(!!force).finally(() => { aliveP = null; });
+    return aliveP;
+  }
+  async function doAlive(force) {
+    if (rebuildP) return rebuildP;
+    const c = client;
+    if (!c || state !== 'on') throw new Error('TG_OFFLINE');
+    try {
+      if (!c.connected) {
+        for (let w = 0; w < GRACE && !c.connected && client === c; w += 250) await sleep(250);
+        if (client !== c) return current();
+        if (!c.connected) {
+          try { await withTimeout(c.connect(), T_RECONNECT, 'TG_CONNECT_FAILED'); } catch (e) { /* tested below */ }
+          if (!c.connected) throw new Error('TG_CONNECT_FAILED');
+          suspect = true;
+        }
+      }
+      if (force || suspect || Date.now() - lastGood > FRESH) { if (!(await health(c))) throw new Error('TG_TIMEOUT'); }
+      return client === c ? c : current();
+    } catch (e) {
+      if (dead(e)) { await forget(); set('off', {error: A.X('e_session')}); throw new Error('TG_NO_LOGIN'); }
+      return rebuild(c);
+    }
+  }
+  const current = () => (state === 'on' && client ? client : Promise.reject(new Error('TG_OFFLINE')));
+  // a new client from the saved session in place of a broken one. stale: the client the caller saw - when it was
+  // already replaced this is a no-op. On failure: state offline, the session kept, a retry in 5 / 15 / 45 s.
+  function rebuild(stale) {
+    if (rebuildP) return rebuildP;
+    if (stale && client !== stale) return Promise.resolve(current());
+    rebuildP = doRebuild().finally(() => { rebuildP = null; });
+    return rebuildP;
+  }
+  async function doRebuild() {
+    if (state !== 'on') throw new Error('TG_OFFLINE');
+    const m = me, k = key;
+    await close();
+    try {
+      await open();
+      if (!(await health(client))) throw new Error('TG_TIMEOUT');
+      me = m; key = k;
+      draw();
+      return client;
+    } catch (e) {
+      await close();
+      if (dead(e)) { await forget(); set('off', {error: A.X('e_session')}); throw new Error('TG_NO_LOGIN'); }
+      stopLoop();
+      set('offline', {error: say(e), busy: false});            // the lock stays: this tab keeps the connection
+      retryLater();
+      throw new Error('TG_OFFLINE');
+    }
+  }
+  // back to the front (or the network is back, or the app says so): a quick check, then a sync round. Never during a
+  // sign-in. native: the app shell asks (MainActivity.onResume / iOS); else only after 20 s or more in the background.
+  async function wake(native) {
+    if (state === 'on' && client) {
+      if (!native && hiddenAt && Date.now() - hiddenAt < 20000) return false;
+      suspect = true;
+      try { await ensureAlive(true); } catch (e) { return false; }
+      round('visible');
+      return true;
+    }
+    if ((state === 'off' || state === 'offline' || state === 'other_tab') && A && creds() && savedSession()) { resume(); return true; }
+    return false;
+  }
+  function wire() {
+    if (wired || !root.document || !root.addEventListener) return;
+    wired = true;
+    root.document.addEventListener('visibilitychange', () => {
+      if (root.document.hidden) { hiddenAt = Date.now(); return; }
+      suspect = true;
+      if (state === 'on') { wake(false).then((woke) => { if (!woke) round('visible'); }); try { linkStart(); } catch (e) { /* the sync round still runs */ } }
+      else wake(false);
+      hiddenAt = 0;
+    });
+    root.addEventListener('online', () => { suspect = true; if (state === 'on') round('online'); else wake(false); });
+    root.addEventListener('pageshow', (e) => { if (e && e.persisted) { suspect = true; wake(true); } });
+  }
+  // ---------------------------------------------------------------- 5.4: automatic Telegram sign-in on a restored device
+  // Telegram signs a new device in when an ALREADY signed-in device accepts its login token (this is what scanning the
+  // QR code does). Here the token travels by itself: every device that is signed in keeps a household secret
+  // (storage key tg_link; it travels inside the full backup and the hand-over). A device that restored one leaves its
+  // login token - sealed with that secret - in the helper's mailbox (/link/<channel>); any device of the household
+  // that is open and signed in finds it within seconds and accepts it. Each device gets its OWN login: a Telegram
+  // session is never copied (two devices on one session lose both). Nobody without the secret can read the mailbox's
+  // content or ask for approval.
+  const LINK_BASE = 'https://telenova-helper.hmi-analyzer.workers.dev';
+  const linkSecret = () => { const v = String(A.get('tg_link', '') || ''); return /^[\w-]{40,64}$/.test(v) ? v : ''; };
+  function ensureLinkSecret() {
+    if (linkSecret()) return linkSecret();
+    const r = new Uint8Array(32);
+    crypto.getRandomValues(r);
+    let s = '';
+    for (const b of r) s += String.fromCharCode(b);
+    const v = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    A.put('tg_link', v);
+    return v;
+  }
+  // 5.4.1: the seal Kodi's engine can make too (its Python has no AES-GCM): a SHA-256 key stream and an HMAC-SHA-256
+  // tag - plugin.video.telescope/resources/lib/linklogin.py, byte for byte the same.
+  async function linkKeys(secret) {
+    const enc = new TextEncoder();
+    const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    const chan = hex(await crypto.subtle.digest('SHA-256', enc.encode('bn-link-channel:' + secret))).slice(0, 32);
+    const encKey = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('bn-link-key:' + secret)));
+    const mac = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('bn-link-mac:' + secret)), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+    return {chan, encKey, mac};
+  }
+  async function linkStream(encKey, nonce, n) {
+    const out = new Uint8Array(Math.ceil(n / 32) * 32);
+    for (let i = 0; i * 32 < n; i++) {
+      const blk = new Uint8Array(encKey.length + nonce.length + 4);
+      blk.set(encKey); blk.set(nonce, encKey.length);
+      new DataView(blk.buffer).setUint32(encKey.length + nonce.length, i);
+      out.set(new Uint8Array(await crypto.subtle.digest('SHA-256', blk)), i * 32);
+    }
+    return out.subarray(0, n);
+  }
+  async function linkTag(mac, nonce, ct) {
+    const m = new Uint8Array(nonce.length + ct.length);
+    m.set(nonce); m.set(ct, nonce.length);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', mac, m)).subarray(0, 16);
+  }
+  async function linkSeal(secret, bytes, fixedNonce) {
+    const {chan, encKey, mac} = await linkKeys(secret);
+    const data = new Uint8Array(bytes);
+    const nonce = fixedNonce ? new Uint8Array(fixedNonce) : crypto.getRandomValues(new Uint8Array(16));
+    const ks = await linkStream(encKey, nonce, data.length);
+    const ct = data.map((b, i) => b ^ ks[i]);
+    const tag = await linkTag(mac, nonce, ct);
+    const out = new Uint8Array(16 + ct.length + 16);
+    out.set(nonce); out.set(ct, 16); out.set(tag, 16 + ct.length);
+    return {chan, body: out};
+  }
+  async function linkOpen(secret, body) {
+    const u = new Uint8Array(body);
+    if (u.length < 33) throw new Error('size');
+    const {encKey, mac} = await linkKeys(secret);
+    const nonce = u.subarray(0, 16), ct = u.subarray(16, u.length - 16), tag = u.subarray(u.length - 16);
+    const want = await linkTag(mac, nonce, ct);
+    let diff = 0;
+    for (let i = 0; i < 16; i++) diff |= want[i] ^ tag[i];
+    if (diff) throw new Error('seal');
+    const ks = await linkStream(encKey, nonce, ct.length);
+    return ct.map((b, i) => b ^ ks[i]);
+  }
+  // 7.1 Transfer & Sync (web/transfer.js): every fresh login token is handed to these hooks (the tool sends it over its
+  // encrypted channel to the sending device), and acceptToken() is what the sending device runs on it. The session
+  // itself never leaves the device; each device gets its own login.
+  const tokenHooks = [];
+  function onLoginToken(fn) {
+    if (typeof fn !== 'function') return () => {};
+    tokenHooks.push(fn);
+    return () => { const i = tokenHooks.indexOf(fn); if (i >= 0) tokenHooks.splice(i, 1); };
+  }
+  async function acceptToken(token) {
+    if (state !== 'on' || !client) return {ok: false, error: 'not_signed_in'};
+    const t = token instanceof Uint8Array ? token : new Uint8Array(token || []);
+    if (!t.length || t.length > 512) return {ok: false, error: 'token'};
+    try {
+      await client.invoke(new (G().Api.auth.AcceptLoginToken)({token: G().Buffer.from(t)}));
+      return {ok: true};
+    } catch (e) { return {ok: false, error: String((e && e.errorMessage) || 'failed')}; }
+  }
+  // the device that wants in: its fresh login token goes to the mailbox (called for every token GramJS makes, ~30 s each)
+  async function linkAsk(token) {
+    const secret = linkSecret();
+    if (!secret) return false;
+    try {
+      const {chan, body} = await linkSeal(secret, new Uint8Array(token));
+      const r = await fetch(LINK_BASE + '/link/' + chan, {method: 'PUT', body, cache: 'no-store'});
+      return r.ok;
+    } catch (e) { return false; }
+  }
+  // the device that is in: looks into the mailbox while it is open and signed in, and accepts what it finds
+  let linkTimer = null, linkBusy = false, linkN = 0;
+  async function linkServe() {
+    if (linkBusy || state !== 'on' || !client) return;
+    const secret = linkSecret();
+    if (!secret) return;
+    linkBusy = true;
+    try {
+      const {chan} = await linkKeys(secret);
+      // 7.0.3 (resilience N1): each mailbox call ends within 10 s (one hang stopped link sign-in for the session)
+      const r = await withTimeout(fetch(LINK_BASE + '/link/' + chan, {cache: 'no-store'}), 10000, 'TG_TIMEOUT');
+      if (r.status === 200) {
+        const token = await linkOpen(secret, await r.arrayBuffer());       // throws for anything not sealed by this household
+        await withTimeout(fetch(LINK_BASE + '/link/' + chan, {method: 'DELETE', cache: 'no-store'}), 10000, 'TG_TIMEOUT').catch(() => {});
+        await withTimeout(client.invoke(new (G().Api.auth.AcceptLoginToken)({token: G().Buffer.from(token)})), 10000, 'TG_TIMEOUT');
+        info.note = A.X('tg_link_ok');
+        draw();
+        if (A.toast) { try { A.toast(A.X('tg_link_ok')); } catch (e) { /* the note is on the page */ } }
+      }
+    } catch (e) { /* an expired token or no connection: the asking device sends a new one */ }
+    finally { linkBusy = false; }
+  }
+  // 6.5.1: the mailbox is not asked every 7 s for as long as the tab lives (about 12,000 requests a day on a TV that
+  // stays open). Every 7 s for the first ~5 minutes after a sign-in / a return to the tab, then every 20 s (a login
+  // token lives about 30 s, so a new device is still answered in time), once a minute while the tab is hidden; the
+  // timer ends by itself when the device signs out (the next sign-in calls linkStart() again).
+  const linkDelay = () => (root.document.hidden ? 60000 : linkN < 40 ? 7000 : 20000);
+  function linkTick() {
+    linkTimer = null;
+    if (state !== 'on' || !client) return;
+    linkN++;
+    linkServe();
+    linkTimer = setTimeout(linkTick, linkDelay());
+  }
+  function linkStart() {
+    ensureLinkSecret();
+    linkN = 0;
+    clearTimeout(linkTimer);
+    linkTick();
+  }
+  // 6.5.1: the session is stored FIRST (an authorization Telegram just accepted is never lost to a failing getMe),
+  // then the account's name is asked, within 15 s
+  async function signedIn(keep) {
+    dropPending(); setFlood(0);
+    const c = client;
+    const s = c.session.save();
+    if (keep) { A.put('tg_session', s); memSession = ''; } else if (!A.get('tg_session', '')) memSession = s;
+    info.kept = !!A.get('tg_session', '');
+    const user = await withTimeout(c.getMe(), T_ME, 'TG_TIMEOUT');
+    if (client !== c) throw new Error('TG_OFFLINE');
+    me = {id: String(user.id), name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || '', username: user.username || ''};
+    key = root.Sealed.cloudKey(me.id);           // the document's password is made of the account's id, as the build makes it
+    retryN = 0; resumeFails = 0; broken = 0; lastGood = Date.now(); suspect = false;
+    set('on', {error: '', note: ''});
+    startLoop();
+    round('login');
+    try { linkStart(); } catch (e) { /* the sign-in itself is done */ }
+  }
+  // a browser that was connected before: connect and start syncing, with nothing on the screen.
+  // 6.5.1: ONE shared attempt for every caller (app start, the panel, getClient, the retry timer), so a caller that
+  // comes while it runs waits for its real outcome instead of hearing "not signed in". It ends within 30 s.
+  let resuming = null, resumeGen = 0;
+  function resume() {
+    // 7.0.3 (resilience B1): resume never rejects - a broken session at boot is reported, never an unhandled rejection
+    if (!resuming) resuming = doResume().catch((e) => { try { if (root.TNSafe && root.TNSafe.report) root.TNSafe.report(e, 'tg.resume'); } catch (x) { /* none */ } }).finally(() => { resuming = null; });
+    return resuming;
+  }
+  async function doResume() {
+    if (state === 'on' || state === 'login' || !A || !creds() || !savedSession() || localCopy()) return;
+    channel();
+    if (!(await lock())) { set('other_tab'); askLock(); retryLater(PERIOD); return; }
+    const g = ++resumeGen;
+    set('connecting', {error: ''});
+    try {
+      const gone = () => g !== resumeGen;
+      const work = (async () => {
+        const c = await open(false, '', gone);
+        if (gone()) { if (client === c) await close(); throw new Error('TG_OFFLINE'); }
+        // our own check, not GramJS's checkAuthorization (that one says "signed out" for ANY error, and the login was
+        // then wiped after a network hiccup): only a dead login (AUTH_KEY_UNREGISTERED ...) removes the session
+        await withTimeout(c.invoke(new (G().Api.updates.GetState)()), 10000, 'TG_TIMEOUT');
+        if (g !== resumeGen || client !== c) throw new Error('TG_OFFLINE');
+        lastGood = Date.now();
+        await signedIn(!!A.get('tg_session', ''));
+      })();
+      // after the outer timeout the attempt is given up (resumeGen++ below); open(.., gone) then destroys the client
+      // it was still connecting (it would hold the saved key without the bn-tg lock); the late end is handled here
+      work.catch(() => {});
+      await withTimeout(work, T_RESUME, 'TG_TIMEOUT');
+    } catch (e) {
+      resumeGen++;
+      if (dead(e)) { await forget(); set('off', {error: A.X('e_session')}); return; }
+      await close();
+      unlock();
+      resumeFails++;
+      set('offline', {error: say(e)});
+      retryLater();
+    }
+  }
+  let retry = null;
+  function retryLater(ms) {
+    clearTimeout(retry);
+    const wait = ms != null ? ms : [5000, 15000, 45000][Math.min(retryN++, 2)];
+    retry = setTimeout(() => { if (state !== 'on' && state !== 'login' && state !== 'connecting' && savedSession()) resume(); }, wait);
+  }
+  async function forget() {
+    clearTimeout(retry); retryN = 0; resumeFails = 0; broken = 0; suspect = false; lastGood = 0;
+    stopLoop();
+    clearTimeout(linkTimer); linkTimer = null;
+    await close();
+    unlock();
+    memSession = '';
+    dropPending(); setFlood(0);
+    A.drop('tg_session'); A.drop('sync_meta'); A.drop('synced');
+    A.onSettings({});
+  }
+  // logs out at Telegram (the session stops existing) and wipes the login from this browser. The API details stay:
+  // they are the app's, not the account's, and the next sign-in needs them (TG.forgetApi() deletes them).
+  async function disconnect() {
+    let reached = true;
+    try { if (client) await client.invoke(new (G().Api.auth.LogOut)()); else reached = false; } catch (e) { reached = false; }
+    await forget();
+    set('off', {error: reached ? '' : A.X('tg_logout_fail'), sync: '', last: 0});
+  }
+
+  // ---------------------------------------------------------------- login
+  // A login runs as a chain of steps; each step that needs the viewer publishes `loginUi` ({step, ...}) and waits for
+  // answer(). The page that draws it (tglogin.js) only reads step() and calls
+  // answer / resend / back / cancel. Steps: wait | qr {url, expires} | phone | code {phone, via, length, next, timeout,
+  // canResend} | password {hint}.
+  // The browser always signs in as a NEW device (its own authorization): the session of Kodi is never used here.
+  const RESEND = {resend: true}, BACK = {back: true};
+  function ask(step, extra) {
+    return new Promise((answer, reject) => { loginUi = Object.assign({step, answer, reject}, extra || {}); draw(); });
+  }
+  // '054-123 4567' -> '+972541234567', as tgauth.normalize_phone; '' when it cannot be a number
+  function normalizePhone(text, cc) {
+    const raw = String(text || '').trim();
+    let d = raw.replace(/\D/g, '');
+    cc = cc || '972';
+    if (raw.startsWith('+')) { /* already international */ } else if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('0')) d = cc + d.slice(1);
+    else if (d.length <= 9) d = cc + d;
+    return d.length >= 8 && d.length <= 15 ? '+' + d : '';
+  }
+  // auth.SentCode -> where the code went (tgauth.sent_info)
+  function sentInfo(sent) {
+    const kind = (o) => {
+      const n = String((o && (o.className || (o.constructor && o.constructor.name))) || '').toLowerCase();
+      if (!n) return '';
+      for (const [k, v] of [['app', 'app'], ['sms', 'sms'], ['flashcall', 'call'], ['missedcall', 'call'], ['call', 'call'], ['email', 'email']]) if (n.includes(k)) return v;
+      return 'other';
+    };
+    const t = sent && sent.type;
+    return {via: kind(t) || 'other', length: Number(t && t.length) || 0, next: kind(sent && sent.nextType),
+            timeout: Number(sent && sent.timeout) || 0, canResend: !!(sent && sent.nextType)};
+  }
+  const isCls = (o, name) => !!(o && (o.className === name || (G().Api.auth[name.replace(/^auth\./, '')] && o instanceof G().Api.auth[name.replace(/^auth\./, '')])));
+
+  async function phoneFlow(apiCreds, password, onError, pend, keep) {
+    const Api = G().Api;
+    const remember = (phone, hash, where) => { try { setPending({how: 'phone', phone, hash, where, keep: !!keep, session: String(client.session.save() || '')}); } catch (e) { /* not kept */ } };
+    for (;;) {
+      let phone, hash, where;
+      if (pend) {                               // the code step of a sign-in that was interrupted
+        phone = pend.phone; hash = pend.hash; where = pend.where || {via: 'other', length: 0, next: '', timeout: 0, canResend: true};
+        pend = null;
+      } else {
+        const raw = await ask('phone', {});
+        phone = normalizePhone(raw);
+        if (!phone) { info.error = A.X('e_phone'); continue; }
+        let sent;
+        try {
+          // 6.5.1: 30 s, then back to the number with "no connection" - never re-sent by itself (a new request cancels the code)
+          sent = await withTimeout(client.invoke(new Api.auth.SendCode({phoneNumber: phone, apiId: apiCreds.apiId, apiHash: apiCreds.apiHash, settings: new Api.CodeSettings({})})), T_STEP, 'TG_TIMEOUT');
+        } catch (e) { if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); continue; }
+        if (isCls(sent, 'auth.SentCodeSuccess')) return;
+        hash = sent.phoneCodeHash; where = sentInfo(sent);
+        remember(phone, hash, where);
+      }
+      for (;;) {
+        const code = await ask('code', Object.assign({phone}, where));
+        if (code === BACK) { dropPending(); break; }
+        if (code === RESEND) {
+          try {
+            const r = await withTimeout(client.invoke(new Api.auth.ResendCode({phoneNumber: phone, phoneCodeHash: hash})), T_STEP, 'TG_TIMEOUT');
+            if (isCls(r, 'auth.SentCodeSuccess')) return;
+            hash = r.phoneCodeHash; where = sentInfo(r); info.error = '';
+            remember(phone, hash, where);
+          } catch (e) { if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); }
+          continue;
+        }
+        try {
+          // 30 s, then the same code step with "no connection" (typing the same code again is safe)
+          const r = await withTimeout(client.invoke(new Api.auth.SignIn({phoneNumber: phone, phoneCodeHash: hash, phoneCode: String(code)})), T_STEP, 'TG_TIMEOUT');
+          if (isCls(r, 'auth.AuthorizationSignUpRequired')) { info.error = A.X('e_signup'); break; }
+          return;
+        } catch (e) {
+          const m = e && e.errorMessage;
+          if (m === 'SESSION_PASSWORD_NEEDED') { await client.signInWithPassword(apiCreds, {password, onError}); return; }
+          if (await onError(e)) throw new Error('AUTH_USER_CANCEL');
+          if (m === 'PHONE_CODE_EXPIRED' || m === 'PHONE_NUMBER_INVALID') { dropPending(); break; }      // back to the number
+        }
+      }
+    }
+  }
+  // 6.5.1: the QR sign-in is our own loop (it was GramJS's signInUserWithQrCode, which threw "Unexpected" when the
+  // confirmation came while the app was in the background and its update was missed - Telegram then said
+  // "confirmed" and the app stayed signed out). Every turn exports the login token again: LoginToken = still waiting
+  // (shown, and sent to the household's mailbox), LoginTokenSuccess = signed in, MigrateTo = the account lives on
+  // another DC. A turn ends early when the update arrives, the page comes back to the front or the network is back.
+  let qrKick = null;
+  async function qrFlow(apiCreds, password, onError, live, keep) {
+    const Api = G().Api;
+    let wakeUp = null;
+    const kick = () => { const w = wakeUp; wakeUp = null; if (w) w(); };
+    const pause = (ms) => new Promise((res) => { const t = setTimeout(() => { wakeUp = null; res(); }, ms); wakeUp = () => { clearTimeout(t); res(); }; });
+    const onUpd = (u) => { if (u && u.className === 'UpdateLoginToken') kick(); };
+    const onVis = () => { if (!root.document.hidden) kick(); };
+    const remember = () => { try { setPending({how: 'qr', keep: !!keep, session: String(client.session.save() || '')}); } catch (e) { /* not kept */ } };
+    const c0 = client;
+    let ev = null;
+    try { ev = G().events && G().events.Raw ? new (G().events.Raw)({}) : undefined; c0.addEventHandler(onUpd, ev); } catch (e) { /* the timer still turns */ }
+    root.document.addEventListener('visibilitychange', onVis);
+    root.addEventListener('online', kick);
+    qrKick = kick;
+    try {
+      for (let fails = 0; ;) {
+        if (!live()) throw new Error('AUTH_USER_CANCEL');
+        let r;
+        try {
+          r = await withTimeout(client.invoke(new Api.auth.ExportLoginToken({apiId: apiCreds.apiId, apiHash: apiCreds.apiHash, exceptIds: []})), T_STEP, 'TG_TIMEOUT');
+        } catch (e) {
+          if (!live()) throw new Error('AUTH_USER_CANCEL');
+          if (e && e.errorMessage === 'SESSION_PASSWORD_NEEDED') { await client.signInWithPassword(apiCreds, {password, onError}); return; }
+          if (await onError(e)) throw new Error('AUTH_USER_CANCEL');
+          if (e && e.errorMessage) throw e;
+          if (++fails >= 4) throw e;                 // no connection for ~2 minutes: the sign-in ends with "no connection"
+          await pause(5000);
+          continue;
+        }
+        fails = 0;
+        if (!live()) throw new Error('AUTH_USER_CANCEL');
+        if (isCls(r, 'auth.LoginTokenSuccess')) return;
+        if (isCls(r, 'auth.LoginTokenMigrateTo')) {
+          await withTimeout(client._switchDC(r.dcId), T_STEP, 'TG_TIMEOUT');
+          remember();
+          let s2;
+          try { s2 = await withTimeout(client.invoke(new Api.auth.ImportLoginToken({token: r.token})), T_STEP, 'TG_TIMEOUT'); }
+          catch (e) {
+            if (e && e.errorMessage === 'SESSION_PASSWORD_NEEDED') { await client.signInWithPassword(apiCreds, {password, onError}); return; }
+            throw e;
+          }
+          if (isCls(s2, 'auth.LoginTokenSuccess')) return;
+          continue;
+        }
+        const code = {token: r.token, expires: Number(r.expires) || 0};
+        loginUi = {step: 'qr', url: 'tg://login?token=' + b64url(code.token), expires: code.expires, auto: !!linkSecret()};
+        info.error = ''; draw();
+        linkAsk(code.token);                     // 5.4: a device of the household that is open approves it by itself
+        for (const fn of tokenHooks.slice()) { try { fn(new Uint8Array(code.token), code.expires); } catch (e) { /* a hook never stops the sign-in */ } }
+        remember();
+        let left = code.expires * 1000 - Date.now();
+        if (!(left > 3000)) left = 25000;        // (a clock far off)
+        await pause(Math.min(left, 30000));
+      }
+    } finally {
+      qrKick = null;
+      try { c0.removeEventHandler(onUpd, ev); } catch (e) { /* gone with the client */ }
+      root.document.removeEventListener('visibilitychange', onVis);
+      root.removeEventListener('online', kick);
+    }
+  }
+  async function login(how, keep, typed) {
+    if (state === 'on') return;
+    if (localCopy()) return set('off', {error: tx('tgx_local')});
+    // an earlier attempt still running (a QR code, a phone login that never got an answer) is closed first:
+    // before, a press here did nothing at all
+    if (state === 'login') { try { if (cancelLogin) await cancelLogin(); } catch (e) { /* already gone */ } }
+    if (!creds()) return set('off', {error: A.X('e_api')});
+    if (!(await lock())) return set('other_tab');
+    let cancelled = false;
+    const gen = ++loginGen;                      // a cancelled login may end much later (GramJS waits out its QR timer): it must not touch a newer one
+    loginUi = {step: 'wait'};
+    set('login', {error: '', note: ''});
+    cancelLogin = async () => {
+      cancelled = true; loginGen++; cancelLogin = null;
+      dropPending();                             // a cancelled sign-in must not come back by itself on the next #/tglogin
+      if (qrKick) qrKick();
+      const ui = loginUi;
+      loginUi = null;
+      if (ui && ui.reject) ui.reject(new Error('cancel'));
+      await close();
+      unlock();
+      set('off', {error: ''});
+    };
+    const onError = async (e) => { if (!cancelled && gen === loginGen) { info.error = say(e); draw(); } return cancelled || gen !== loginGen || dead(e); };   // true = stop asking
+    const password = (hint) => ask('password', {hint: typeof hint === 'string' ? hint : ''});
+    try {
+      if (client) await close();                 // a fresh connection for a fresh login
+      // ... except for a phone sign-in that was interrupted: its code is good only on the connection it was asked on
+      // 6.5.1: a pending sign-in of the same kind continues (phone: its code; QR: the key Telegram may already have
+      // accepted while the app was away); one of the other kind is dropped
+      let pend = getPending();
+      if (pend && (pend.how || 'phone') !== how) { pend = null; dropPending(); }
+      if (pend && how === 'phone' && typed && normalizePhone(typed) && normalizePhone(typed) !== pend.phone) { pend = null; dropPending(); }
+      const opened = (s) => withTimeout(open(true, s), 25000, 'TG_TIMEOUT');
+      try { await opened(pend ? pend.session : ''); }
+      catch (e) { if (!pend) throw e; pend = null; dropPending(); if (client) await close(); await opened(''); }
+      const apiCreds = {apiId: Number(creds().id), apiHash: creds().hash};
+      if (how === 'qr') {
+        if (cancelled || gen !== loginGen) return;
+        await libsQr().catch(() => {});          // (only the drawing: the page shows the link without it)
+        await qrFlow(apiCreds, password, onError, () => !cancelled && gen === loginGen, keep);
+      } else await phoneFlow(apiCreds, password, onError, pend, keep);
+      if (gen !== loginGen) return;
+      loginUi = null; cancelLogin = null;
+      try { await signedIn(keep); } catch (e) {
+        // the sign-in was accepted and its session is already stored: the connection is made again from it
+        if (dead(e)) { await forget(); return set('off', {error: A.X('e_session')}); }
+        await close();
+        set('offline', {error: say(e)});
+        resume();
+      }
+    } catch (e) {
+      if (gen !== loginGen) return;
+      loginUi = null; cancelLogin = null;
+      await close();
+      unlock();
+      set('off', {error: cancelled || (e && e.message === 'AUTH_USER_CANCEL') ? info.error : say(e)});
+    }
+  }
+  const b64url = (buf) => G().Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  function drawQr(canvas, text) {
+    const qr = root.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount(), cell = 6, pad = 4 * cell, ctx = canvas.getContext('2d');
+    canvas.width = canvas.height = n * cell + 2 * pad;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+  }
+  // the pairing link of the build (webpair.py): <site>/web/#pair=<id>.<hash>, or just "<id>.<hash>" / "<id> <hash>"
+  function parsePair(text) {
+    const s = String(text || '').trim();
+    const m = /(?:#pair=|^)(\d{3,12})[.\s:]+([0-9a-f]{32})(?:$|[&\s])/i.exec(s);
+    return m ? {id: m[1], hash: m[2].toLowerCase()} : null;
+  }
+  function setApi(id, hash) {
+    id = String(id || '').trim(); hash = String(hash || '').trim().toLowerCase();
+    if (!/^\d{3,12}$/.test(id) || !/^[0-9a-f]{32}$/.test(hash)) return false;
+    const was = creds();
+    if (was && (was.id !== id || was.hash !== hash) && state !== 'off') return false;      // not under a running login
+    A.put('tg_api', {id, hash});
+    info.error = ''; draw();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- the account's document (tgclient.py cloud_list / cloud_get / cloud_put)
+  async function cloudList() {
+    const msgs = await client.getMessages('me', {search: A.WS.TAG, limit: 30});
+    const out = [];
+    for (const m of msgs) {
+      const doc = m && m.media && m.media.document, note = A.WS.noteOf(m && m.message);
+      if (!doc || !note) continue;               // a file whose caption starts with the tag - nothing else is ever touched
+      out.push({id: m.id, date: Number(m.date) || 0, size: Number(doc.size) || 0, note, msg: m});
+    }
+    return out.sort((a, b) => b.date - a.date);
+  }
+  const host = {
+    loadMeta: () => A.get('sync_meta', {}) || {},
+    saveMeta: (m) => A.put('sync_meta', m),
+    users: () => A.store.users(),
+    userData: (uid) => A.store.data(uid),
+    setUsers: (list) => A.store.setUsers(list, true),
+    putUserData: (uid, d) => A.store.putData(uid, d, true),
+    // 7.1: the owner lock (store.js bn_acl), merged by SyncDoc.merge_acl in every round
+    acl: () => (A.store.acl ? A.store.acl() : null),
+    setAcl: (a, silent) => (A.store.setAcl ? A.store.setAcl(a, silent) : false),
+    takeSettings: (v) => { A.put('synced', v); A.onSettings(v); },
+    // 6.3.0: this browser's clock (the sync learns the server's offset at each upload), its name in the list of
+    // devices, and the owner's passphrase for the keys (bn_sync_pass: this browser only, never synced - twins.LOCAL)
+    clock: () => Date.now() / 1000,
+    deviceName: () => { const ua = (root.navigator && root.navigator.userAgent) || ''; return /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iOS' : /Mac/i.test(ua) ? 'Mac' : /Windows/i.test(ua) ? 'Windows' : 'Browser'; },
+    passphrase: () => { const p = A.get('sync_pass', ''); return typeof p === 'string' ? p : ''; },
+    cloudFind: async () => A.WS.mine(await cloudList()),
+    async cloudGet(item) {
+      if (item.size > MAX_DOC) return null;
+      const buf = await client.downloadMedia(item.msg, {});
+      if (!buf || !buf.length) return null;
+      try { return A.SD.parse(await root.Sealed.unpackDoc(new Uint8Array(buf.buffer, buf.byteOffset, buf.length), key)); } catch (e) { return null; }   // not readable: never written over
+    },
+    async cloudPut(doc) {
+      const blob = await root.Sealed.packDoc(A.SD.canon(doc), key, A.WS.NOTE);
+      const buf = G().Buffer.from(blob.buffer, blob.byteOffset, blob.length);
+      const file = new (G().CustomFile)('TeleNova-setup-' + A.WS.DOC_DEVICE + '.tnsync', buf.length, '', buf);
+      const msg = await client.sendFile('me', {file, caption: A.WS.caption(A.WS.NOTE), forceDocument: true, silent: true, parseMode: false, workers: 1});
+      if (!msg || !msg.id) return '';
+      // the older files of the document go, as after an upload of the build
+      const old = (await cloudList()).filter((x) => x.id !== msg.id && x.note.device === A.WS.DOC_DEVICE).map((x) => x.id);
+      if (old.length) await client.deleteMessages('me', old, {revoke: true});
+      return msg.id + ':' + (Number(msg.date) || Math.floor(Date.now() / 1000));
+    },
+  };
+
+  // ---------------------------------------------------------------- the loop: every 45 s while the page is visible, 3 s after a local
+  // change, and when the page comes back to the front or the network comes back
+  async function round(why) {
+    if (state !== 'on' || !client) return;
+    if (root.document.hidden && why === 'timer') return;
+    if (root.navigator.onLine === false) return;
+    if (running) { again = true; return; }
+    running = true;
+    info.busy = true; draw();
+    try {
+      await libsSync();
+      await ensureAlive(why === 'online');
+      const res = await withTimeout(A.WS.cycle(host), T_CYCLE, 'TG_TIMEOUT');     // (uploads are slow: 90 s)
+      info.sync = res.state; info.last = Date.now(); info.error = '';
+      if (state === 'on') lastGood = Date.now();
+      if (res.users || res.data.length) A.onSynced(res);
+    } catch (e) {
+      if (dead(e)) { await forget(); set('off', {error: A.X('e_session')}); }
+      else if (state === 'on') info.error = say(e);
+    } finally {
+      running = false; info.busy = false;      // 6.5.1: always (a hanging round kept "syncing" forever)
+    }
+    draw();
+    if (again) { again = false; changed(); }
+  }
+  function changed() { clearTimeout(debounce); debounce = setTimeout(() => round('change'), DEBOUNCE); }
+  let storeWired = false;
+  function startLoop() {
+    clearInterval(timer);
+    timer = setInterval(() => round('timer'), PERIOD);
+    wire();
+    if (storeWired) return;
+    storeWired = true;
+    A.store.onChange(() => { if (state === 'on') changed(); });
+  }
+  function stopLoop() { clearInterval(timer); clearTimeout(debounce); timer = null; }
+
+
+  // ---------------------------------------------------------------- the panel in Settings (the login itself is the page #/tglogin)
+  function el(tag, cls, text) { const e = root.document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const loginLink = (cls, text) => { const a = el('a', cls, text); a.href = '#/tglogin'; return a; };
+  function draw() {
+    for (const fn of listeners.slice()) { try { fn(state); } catch (e) {} }
+    const box = panelEl;
+    if (!box || !box.isConnected) return;
+    const hadFocus = box.contains(root.document.activeElement) && root.document.activeElement.tagName === 'INPUT';
+    if (hadFocus) return;                        // not under the viewer's fingers
+    const X = A.X, parts = [];
+    const err = () => { const p = el('p', 'tgerr', info.error || ''); p.setAttribute('role', 'alert'); return p; };
+    if (localCopy()) parts.push(el('p', 'hint', tx('tgx_local')));
+    else if (state === 'offline') {
+      parts.push(el('p', 'hint', X('tg_offline')), err(), A.button('btn', X('tg_connect'), () => resume()));
+      if (resumeFails >= 3 && root.navigator.onLine !== false) parts.push(el('p', 'hint', tx('tgx_relogin')), loginLink('btn ghost', X('tg_connect')));
+    }
+    else if (state === 'other_tab') parts.push(el('p', 'hint', X('tg_other_tab')), A.button('btn ghost', X('tg_connect'), () => { state = 'off'; if (savedSession()) resume(); else draw(); }));
+    else if (state === 'connecting') parts.push(el('p', 'hint', X('tg_wait')));
+    else if (state === 'login') parts.push(el('p', 'hint', X('tg_wait')), err(), loginLink('btn', X('tg_connect')));
+    else if (state === 'on') {
+      const st = el('div', 'tgstate ' + (info.error ? 'err' : 'on'));
+      st.append(el('i'), el('span', '', A.fmt('tg_on', me ? me.name : '')));
+      parts.push(st);
+      const line = info.busy ? X('tg_syncing') : info.sync === 'nodoc' ? X('tg_nodoc') : info.sync === 'unreadable' ? X('tg_unreadable')
+        : info.last ? A.fmt('tg_last', A.fmtTime ? A.fmtTime(info.last) : new Date(info.last).toLocaleTimeString()) : '';
+      parts.push(el('p', 'hint', line));
+      if (!info.kept) parts.push(el('p', 'hint', X('tg_memory')));
+      parts.push(err());
+      const row = el('div', 'links');
+      row.append(A.button('btn', X('tg_sync_now'), () => round('asked')), A.button('btn ghost', X('tg_disconnect'), (e) => {
+        if (e.target.dataset.sure) disconnect(); else { e.target.dataset.sure = '1'; e.target.textContent = X('tg_disconnect_q'); }
+      }));
+      parts.push(row);
+    } else {
+      if (info.note) parts.push(el('p', 'hint', info.note));
+      parts.push(el('p', 'hint', X('tg_api_about')), err(), loginLink('btn', X('tg_connect')));
+    }
+    box.replaceChildren(...parts);
+  }
+
+  // the client for the other modules (search, playback...): connected and signed in, or an Error with message
+  // TG_NO_LOGIN | TG_OTHER_TAB | TG_LOGIN_RUNNING | TG_OFFLINE
+  // 6.5.1: while connecting it waits for the shared attempt; a state still "connecting" then is TG_OFFLINE, never
+  // TG_NO_LOGIN (the login is only "gone" when the session is)
+  async function getClient() {
+    if (!A) throw new Error('TG_NO_LOGIN');
+    if (rebuildP) return rebuildP;             // between close() and open() of a rebuild client is null for a moment
+    if (state === 'on' && client) return ensureAlive(false);
+    if (state === 'login') throw new Error('TG_LOGIN_RUNNING');
+    if (!creds() || !savedSession()) throw new Error('TG_NO_LOGIN');
+    await resume();
+    if (state === 'on' && client) return client;
+    throw new Error(state === 'other_tab' ? 'TG_OTHER_TAB' : !savedSession() ? 'TG_NO_LOGIN' : 'TG_OFFLINE');
+  }
+  const publicStep = () => {
+    if (!loginUi) return state === 'login' ? {step: 'wait'} : null;
+    const out = {};
+    for (const [k, v] of Object.entries(loginUi)) if (typeof v !== 'function') out[k] = v;
+    return out;
+  };
+  function answer(v) {
+    const ui = loginUi;
+    if (!ui || !ui.answer) return false;
+    loginUi = {step: 'wait'}; info.error = '';
+    draw();
+    ui.answer(v);
+    return true;
+  }
+
+  const api = {
+    ready: false,
+    // 6.5.1: the wake-up listeners from the start (they were wired only after a first successful sign-in, so a failed
+    // first connect waited for the 45 s timer)
+    init(app) { A = app; api.ready = true; wire(); },
+    // ---- 6.5.1 connection supervisor (tgplay.js, the app shells)
+    reconnect: (stale) => rebuild(stale),
+    health: async () => { if (state !== 'on' || !client) return false; try { return await health(client); } catch (e) { return false; } },
+    touch() { if (state === 'on') { lastGood = Date.now(); suspect = false; } },
+    wake: (native) => { wake(!!native).catch(() => {}); return true; },
+    localCopy, localText: () => tx('tgx_local'),
+    // the small panel in Settings (state, sync, disconnect; "Connect" leads to #/tglogin)
+    panel(box, paired) {
+      panelEl = box;
+      if (paired) {
+        info.note = A.X('tg_paired');
+        if (state === 'off' && !savedSession()) { root.location.hash = '#/tglogin'; return; }      // straight to the sign-in
+      }
+      if (state === 'off' && creds() && savedSession()) resume(); else draw();
+    },
+    resume, status: () => ({state, sync: info.sync, last: info.last, name: me ? me.name : ''}),
+    syncNow: () => round('asked'),
+    // 6.2.0: a synced setting changed on the page (TN.put / TN.settings.set): the round ~3 s later
+    poke() { if (state === 'on') changed(); },
+    busy: () => !!info.busy,
+    // ---- for the other modules
+    client: getClient,
+    // 7.0.2 (design_harmony 1B): the shared flood value (ms timestamp, 0 = none) and the line arbiter
+    flood: () => (floodPlay > Date.now() ? floodPlay : 0),        // the stream's gate (part reads only)
+    floodAny: () => (floodLeft() > 0 ? floodAll : 0),              // any method (the background line)
+    noteFlood: (sec) => noteFlood(sec),
+    line,
+    _wrapInvoke: wrapInvoke,                    // tests (src/qa/web/t_tgline.js)
+    connected: () => state === 'on' && !!client,
+    me: () => (me ? {id: me.id, name: me.name, username: me.username || ''} : null),
+    on(fn) { listeners.push(fn); return () => { listeners = listeners.filter((f) => f !== fn); }; },
+    // ---- for the login page (tglogin.js)
+    state: () => state,
+    error: () => info.error || '',
+    note: () => info.note || '',
+    step: publicStep,
+    hasApi: () => !!creds(),
+    // 5.2: API details that come with the build. The helper Worker hands them out (GET /tgapp) when its owner stored
+    // them there as secrets - they are never in this repository. -> true when details are in place afterwards.
+    async ensureApi() {
+      if (creds()) return true;
+      for (const base of [A.settings && A.settings.helper && A.settings.helper(), BUILTIN_HELPER]) {
+        if (!base || !/^https:\/\//.test(base) || /\.invalid$/.test(base.split('/')[2] || '')) continue;
+        try {
+          const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+          const r = await fetch(base.replace(/\/+$/, '') + '/tgapp', {signal: ctl.signal, cache: 'no-store'});
+          clearTimeout(tm);
+          if (!r.ok) continue;
+          const j = await r.json();
+          if (j && /^\d{3,12}$/.test(String(j.id)) && /^[0-9a-f]{32}$/.test(String(j.hash))) { A.put('tg_api', {id: String(j.id), hash: String(j.hash), builtin: true}); draw(); return true; }
+        } catch (e) { /* the next address, or none: the page then asks for the details as before */ }
+      }
+      return false;
+    },
+    apiId: () => (creds() ? creds().id : ''),
+    setApi, parsePair,
+    forgetApi() { if (state === 'off' || state === 'offline') { A.drop('tg_api'); info.error = ''; info.note = ''; draw(); return true; } return false; },
+    hasSession: () => !!savedSession(),
+    canAutoLink: () => !!linkSecret() && !!creds(),
+    acceptToken, onLoginToken,
+    isOn: () => state === 'on',
+    _link: {linkSeal, linkOpen, linkKeys},
+    pending: () => { const p = getPending(); return p ? {how: p.how || 'phone', phone: p.phone || '', keep: !!p.keep} : null; },
+    login,
+    answer,
+    resend: () => answer(RESEND),
+    back: () => answer(BACK),
+    cancel: () => (cancelLogin ? cancelLogin() : Promise.resolve()),
+    logout: () => disconnect(),
+    drawQr,
+    loadLibs: () => libs(),
+    normalizePhone, sentInfo,
+  };
+  root.TG = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
