@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, wait as fut_wait, FIRST_COMPL
 
 import requests
 
-from . import matcher, parser
+from . import matcher, parser, drives
 from .parser import parse, normalize, VIDEO_EXT_RX
 
 MAGIC = (
@@ -1150,6 +1150,45 @@ class Finder(object):
         return out[:max(int(self.s.get('max_queries', 6)), 8 if t['kind'] != 'movie' else 0)]
 
     # ------------------------------------------------------------------ every source is asked (tgcover.py)
+    drives = None                # V10 DRIVES: drivenet.Drives, set by the service
+
+    def _drive_watch(self, key, rows, ttl):
+        """the drive rows of a list are checked in the background, one by one; the kept list `key` gets the answer:
+        tested, with the real size, or last with the reason"""
+        rows = [r for r in rows or [] if r.get('backend') == 'drive' and r.get('probe') != 'ok' and not r.get('probe_err')]
+        if not rows or self.drives is None:
+            return
+        gen = self._cov['drive'] = self._cov.get('drive', 0) + 1
+
+        def put(r):
+            lst = self.cache.get(key)
+            if isinstance(lst, list):
+                new = [dict(x, **dict((k, r[k]) for k in ('probe', 'probe_err', 'size', 'notgood') if k in r)) if x.get('url') == r['url'] else x for x in lst]
+                self.cache.set(key, [x for x in new if not x.get('probe_err')] + [x for x in new if x.get('probe_err')], ttl)
+
+        def done(r, info, err):
+            if info:
+                r['probe'], r['size'] = 'ok', info.get('size') or r.get('size') or 0
+            else:
+                r['probe_err'], r['notgood'] = 'drive_' + err, list(r.get('notgood') or []) + ['failed']
+            put(r)
+
+        def busy():
+            recent = getattr(self.tg, '_recent', None)
+            return bool(recent) and time.time() - recent[-1][0] < 4
+
+        def run():
+            try:
+                self.drives.watch(rows, done, gap=float(self.s.get('drive_gap', 1.2)), hold=busy,
+                                  stop=lambda: self._cov.get('drive') != gen or not self.tg_loop_on())
+            except Exception as exc:
+                self.log('drive check: %s' % type(exc).__name__)
+        threading.Thread(target=run, name='telescope-drives', daemon=True).start()
+
+    def tg_loop_on(self):
+        loop = getattr(self.tg, 'loop', None)
+        return loop is None or loop.is_running()
+
     def cover_stop(self):
         c = self._cov.get('now')
         if c is not None:
@@ -1163,6 +1202,7 @@ class Finder(object):
                ttl=1800):
         """Starts (or goes on with) the background sweep over every source of the account for this search. What it
         finds is tested and added to the kept list `key`. fits(c) -> True and c['score'] set. Never raises."""
+        self._drive_watch(key, result, ttl)
         try:
             read = self.s.get('cover_search', True)
             if not self.s.get('bot_request', True):
@@ -1184,6 +1224,8 @@ class Finder(object):
                     rows.extend(new)
                     secs = ((target or {}).get('runtime') or 0) * 60
                     self.cache.set(key, self._merged(recommend.rank(list(rows), getattr(self, '_link_rate', 0), secs), secs), ttl)
+                    if any(r.get('backend') == 'drive' for r in new):
+                        self._drive_watch(key, rows, ttl)
                 return len(new)
             found = {}
 
@@ -1300,7 +1342,7 @@ class Finder(object):
         same = set((r.get('file'), r.get('size')) for r in have)
         out = []
         for c in self._split(cands, target):
-            if (c['chat_id'], c['msg_id']) in known or (c['file'], c['size']) in same or self.is_off(c.get('chat_username'), c['chat_id']):
+            if (c['chat_id'], c['msg_id']) in known or (c['size'] and (c['file'], c['size']) in same) or self.is_off(c.get('chat_username'), c['chat_id'] or c.get('from_chat')):
                 continue
             known.add((c['chat_id'], c['msg_id']))
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
@@ -1339,6 +1381,7 @@ class Finder(object):
         chiko = self.chiko_chats(background=True) if self.s.get('chiko', True) else {}
 
         def fits(c):
+            drives.fit(c, t)
             verdict, c['score'], c['why'] = matcher.evaluate(c, t, strict=strict)
             c['verdict'] = verdict
             if verdict != 'accept' and not (c.get('trusted_id') and not self._conflicts(c['parsed'], t, c)):
@@ -1392,7 +1435,7 @@ class Finder(object):
 
     def _not_off(self, rows):
         """without the files of chats the viewer switched off"""
-        return [c for c in rows if not c.get('chat_id') or not self.is_off(c.get('chat_username'), c['chat_id'])]
+        return [c for c in rows if not (c.get('chat_id') or c.get('from_chat')) or not self.is_off(c.get('chat_username'), c.get('chat_id') or c['from_chat'])]
 
     # ------------------------------------------------------------------ main
     def find(self, req, job):
@@ -1578,6 +1621,7 @@ class Finder(object):
         for c in cands:
             c['parsed'] = parse(c['file'], c['caption'], c.get('chat_title', ''))
             c['ext'] = c['parsed']['ext']
+            drives.fit(c, t)
             verdict, score, why = matcher.evaluate(c, t, strict=strict)
             if c.get('trusted_id') and verdict != 'accept' and not self._conflicts(c['parsed'], t, c):
                 verdict, score, why = 'accept', max(score, 45.0), why + ['matched by IMDb id on server']
@@ -2098,7 +2142,10 @@ class Finder(object):
             c['score'] += 5
         tor = [c for c in cands if c.get('backend') == 'torrent']
         tor_t = self._p2p_start(tor, target)      # 7.2 (4יב): the swarm check (after the gate only) beside the tests
-        cands = [c for c in cands if c.get('backend') not in ('rd', 'torrent')]
+        drv = [c for c in cands if c.get('backend') == 'drive']      # V10 DRIVES: checked later, paced (_drive_watch)
+        for c in drv:
+            c['probe'] = 'untested'
+        cands = [c for c in cands if c.get('backend') not in ('rd', 'torrent', 'drive')]
         head, tail = cands[:n], cands[n:]
         futs = {}
         t0 = time.time()
@@ -2260,6 +2307,7 @@ class Finder(object):
             c['probe'] = 'untested'
         ok += tail
         ok += sorted(rd, key=lambda c: -c['score'])
+        ok += sorted(drv, key=lambda c: -c['score'])
         if tor:
             from . import torrent
             if tor_t is not None:
@@ -2685,6 +2733,8 @@ class Finder(object):
                 break
         if c.get('loose'):
             match = min(match, 70)
+        if c.get('backend') == 'drive' and self.drives is not None:
+            self.drives.keep(c['drive'], True)        # the row's address works after a restart too
         return {
             'chat_id': c['chat_id'], 'msg_id': c['msg_id'], 'file': c['file'], 'size': c['size'],
             'duration': c.get('duration') or 0, 'caption': (c.get('caption') or '')[:400],
@@ -2741,6 +2791,9 @@ class Finder(object):
         for c in cands:
             name, size = cls._release_name(c), int(c.get('size') or 0)
             hit = None
+            if c.get('backend') == 'drive':      # V10 DRIVES: never a "mirror" of a Telegram file
+                groups.append([c])
+                continue
             if name and size > 0:
                 for gi in index.get(name, []):
                     g = groups[gi][0]

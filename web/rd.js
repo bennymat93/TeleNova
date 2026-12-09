@@ -665,6 +665,8 @@
   TN.registerProvider('rd', {kinds: ['source', 'search'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
     deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn,
     release, sweep, journal: jrn, coreOn,
+    // V10 DRIVES: a link of a file host Real-Debrid supports, with the viewer's own account
+    link: async (url, signal) => { const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: url}), signal}); if (!/^https:\/\//i.test(u.download || '')) throw fail('rd_link', t('rd_none')); return {url: u.download, name: String(u.filename || ''), size: Number(u.filesize) || 0, mime: String(u.mimeType || '')}; },
     budget: () => ({left: (rdCfg().bucketPerMin || 0) - (Date.now() - bucket.at < (rdCfg().windowMs || 60000) ? bucket.used : 0), pausedUntil: pauseUntil})});
   // V10 P2: the sweep of the journal (nothing is asked while the journal is empty or the flag is off)
   try {

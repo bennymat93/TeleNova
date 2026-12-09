@@ -167,7 +167,7 @@ def grade(row, links=False, debrid=False):
         return 'open', 'torrent'
     if debrid or DEBRID_URL.search(u):
         return 'open', 'debrid'
-    if not re.match('https?:', u, re.I):
+    if not re.match(r'https?:|plugin://plugin\.video\.telescope/\?mode=drive&', u, re.I):
         return 'open', 'scheme'
     return None
 

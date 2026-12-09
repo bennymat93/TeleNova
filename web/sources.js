@@ -705,6 +705,12 @@
       },
     };
   }
+  // V10 DRIVES: drive rows are checked one by one, seconds apart: in a line of their own, so that neither the other link
+  // tests nor the automatic play (busy) wait for them
+  function rowPool(fn) {
+    const a = workPool(3, fn), b = workPool(1, fn);
+    return {add: (items, k) => { const l = [].concat(items || []); a.add(l.filter((r) => !r.drive), k); b.add(l.filter((r) => r.drive), k); }, busy: a.busy, stop: () => { a.stop(); b.stop(); }};
+  }
   // a bounded pool: fn(item) at most n at a time; add() may be called while it runs; stop() ends it; idle() resolves
   // when nothing is left
   function workPool(n, fn) {
@@ -1149,7 +1155,7 @@
     return '';
   }
   const pure = {rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
-    addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, deadlineOf, TITLE_ONLY,
+    addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
@@ -1533,6 +1539,7 @@
   }
   // the "next episode" press: the prepared link plays at once, else the list opens as before
   function openNext(n) {
+    if (n && typeof n.drvOpen === 'function') return n.drvOpen();      // V10 DRIVES: the next file of an open drive folder
     const k = keyOf(n), x = nextRows.get(k);
     nextRows.delete(k);
     if (x && lflag('nextready') && readyOf(x.r, x.q).state === 'ready') return play(x.r, Object.assign({}, n, x.q), {rows: x.rows});
@@ -1904,6 +1911,7 @@
     } finally { clearTimeout(to); ctl.abort(); }
   }
   async function testRow(r, signal) {
+    if (r.drive) { const D = await TN.provider('drives').catch(() => null); return D ? D.probe(r.drive, signal) : {ok: null}; }
     if (r.tg) {
       const tp = await TN.provider('tgplay').catch(() => null);
       if (!tp || !tp.probe) return {ok: null};
@@ -2124,7 +2132,7 @@
     if (!p || p.ok !== true) return r.hash && !r.url && tbHas(r) ? out('cached', 'tb_ok') : out('');
     if (r.tg) return out('ready', 'tested');
     const until = (p.at || 0) + TESTED_MS;
-    return r.url && until > Date.now() ? out('ready', 'tested', until) : out('');
+    return (r.url || r.drive) && until > Date.now() ? out('ready', 'tested', until) : out('');
   }
   // the same for a title (a Home / history card, "resume", the next episode): the row last made ready or played for it
   // in this session; state '' when there is none. key = keyOf(request) or the request
@@ -2229,7 +2237,7 @@
     // 6.7.5: YouTube / Dailymotion play in their official embedded players INSIDE our player (the embed contract)
     let em = null;
     if (r.yt) em = {kind: 'youtube', id: String(r.yt)}; else em = embedOf(r, embedCan);
-    if (!em && r.open && !r.url && !r.tg && !r.hash) return r.open();
+    if (!em && r.open && !r.url && !r.tg && !r.hash && !r.drive) return r.open();
     // 6.7.1: the rows already tried are never tried again; an alternate copy keeps its parent hit's position
     const tried = new Set(ctx.tried || []); tried.add(r);
     const ok = (x) => !tried.has(x) && playable(x) && !x.yt && !x.dm && !(x.probe && x.probe.ok === false) && rdAuto(x);
@@ -2587,19 +2595,36 @@
       }
       perfMark('rd');
     }
+    let drv = null;
+    if (r.drive && !url) {                        // V10 DRIVES: the drive is asked now (an address of a drive does not last)
+      const D = await TN.provider('drives').catch(() => null);
+      if (!D) return note(t('src_no_noplay'));
+      TN.modal(`<div class="src_box"><p class="msg" id="src_drv" role="status">…</p><div class="links" id="src_drva"></div></div>`);
+      { const a = document.getElementById('src_drva'); if (a) a.append(TN.button('btn ghost', t('src_back'), () => pick(q))); }
+      try { drv = await D.open(r.drive, q.type === 'tv' ? {season: q.season, episode: q.episode} : null); } catch (e) {
+        perfFail(String((e && e.code) || 'drive'));
+        if (!document.getElementById('src_drv')) return raceEnd();
+        if (ctx.auto && alt && (ctx.tries || 0) < 5) return alt();
+        raceEnd();
+        return D.say(r.drive, r.label, e);
+      }
+      if (!document.getElementById('src_drv')) return raceEnd();
+      if (drv.folder) { raceEnd(); TN.closeModal(); return D.play(drv.folder); }
+      url = drv.url || ''; mime = drv.mime || '';
+    }
     // 6.7.5 (A3): nothing is waited for before the player opens. What used to be asked first (does the link answer,
     // is it an add-on's stand-in video, what is inside the file) now runs BESIDE the start and reaches the player as
     // `pre`; a bad answer makes the player move to the next link by itself (links.next), a "no codec" one hands the
     // file to the compatibility engine at once.
     // V10 P5: an address resolved ahead was read then (prepare): its test is handed over instead of a second read
     const pp = kept && r.prep && r.prep.url === url && r.prep.probe && Date.now() - r.prep.probe.at < PROBE_FRESH_MS ? r.prep.probe : null;
-    const pre = waitRd || pp ? null : startPre(r, url, (why) => fail(why));
+    const pre = waitRd || pp || drv ? null : startPre(r, url, (why) => fail(why));
     if (!pre && !waitRd) perfMark('pre', {x: 'skipped'});
     const pl = await TN.provider('player');
     if (!pl) return r.open && r.open();
     const p = r.probe || {};
     if (waitRd) url = ''; else perfMark('link_ready');
-    return pl.open({url, tg: r.tg, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
+    return pl.open({url, tg: r.tg, embed: drv && drv.embed ? drv.embed : undefined, mime, subs: r.subs, headers: r.headers, title: q.title || r.label, sub: q.type === 'tv' ? epCode(q) : (q.year ? String(q.year) : ''),
       wait: waitRd, resumeKey: key, poster: q.poster, size: r.size, p2p: !!p2pClose, close: p2pClose, p2pInfo: p2pClose && G.TNP2P.v10() ? {picked: !ctx.auto, peers: (r.p2p && r.p2p.peers) || 0} : null,
       ahead: q.type === 'tv' && lflag('nextready') ? (n) => ahead(n, chain.current() || r) : null,
       // S2: the test already made (codec facts + when it answered), the check that runs now, the timer id
@@ -2682,7 +2707,7 @@
   // 7.0.2 fix: never an RD-flagged add-on /resolve url in the background (fetching it adds the magnet and can START
   // an RD download): those rows get their verdict from TNRdv (rdvKick, account list only)
   const rdResolveRow = (r) => !!(r && r.url && G.TNRdv && G.TNRdv.rdFlagged(r) && (G.TNRdv.hashOf(r) || /\/resolve\//i.test(String(r.url))));
-  const testable = (r) => !!(r.tg || (r.url && (r.status === 'cached' || r.status === 'direct') && !rdResolveRow(r)));
+  const testable = (r) => !!(r.tg || r.drive || (r.url && (r.status === 'cached' || r.status === 'direct') && !rdResolveRow(r)));
   async function pick(req, opts) {
     if (current) current.abort();
     const ctl = new AbortController();
@@ -3095,7 +3120,7 @@
       if (r.el._h !== html) { r.el.innerHTML = html; r.el._h = html; }
       r.el.classList.toggle('dead', !!(r.probe && r.probe.ok === false));
     };
-    const newTester = () => workPool(3, async (r) => {
+    const newTester = () => rowPool(async (r) => {
       if (!alive()) return;
       const k = rowKey(r);
       testingKeys.add(k); r.testing = true; view(() => patch(r));

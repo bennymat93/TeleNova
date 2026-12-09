@@ -47,6 +47,15 @@
         <setting id="tb_enabled" type="bool" label="32190" default="false"/>
         <setting id="tb_token" type="text" label="32191" default="" option="hidden" enable="eq(-1,true)"/>
     </category>
+    <category label="32170">
+        <setting id="gdrive_key" type="text" label="32171" default="" option="hidden"/>
+        <setting id="pixeldrain_key" type="text" label="32172" default="" option="hidden"/>
+        <setting id="drive_hosts" type="text" label="32173" default=""/>
+        <setting id="dav_url" type="text" label="32174" default=""/>
+        <setting id="dav_user" type="text" label="32175" default=""/>
+        <setting id="dav_pass" type="text" label="32176" default="" option="hidden"/>
+        <setting id="ms_client" type="text" default="" visible="false"/>
+    </category>
     <category label="32130">
         <setting id="torrent_p2p" type="bool" label="32131" default="false"/>
         <setting id="torrent_engine" type="labelenum" label="32132" values="auto|torrest|torrserver|elementum" default="auto" enable="eq(-1,true)"/>

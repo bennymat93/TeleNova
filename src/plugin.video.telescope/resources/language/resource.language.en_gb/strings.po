@@ -1272,6 +1272,32 @@ msgctxt "#32155"
 msgid "Not recognised as a film bot: not written to by itself"
 msgstr ""
 
+msgctxt "#32170"
+msgid "Cloud drives"
+msgstr ""
+
+msgctxt "#32171"
+msgid "Your own Google API key (Drive API on)"
+msgstr ""
+
+msgctxt "#32172"
+msgid "Pixeldrain API key"
+msgstr ""
+
+msgctxt "#32173"
+msgid "Nextcloud / ownCloud servers you trust (names, comma)"
+msgstr ""
+
+msgctxt "#32174"
+msgid "WebDAV address (https://...)"
+msgstr ""
+
+msgctxt "#32175"
+msgid "WebDAV user name"
+msgstr ""
+
+msgctxt "#32176"
+msgid "WebDAV password"
 msgctxt "#32193"
 msgid "Also find files behind links, in archives and in parts"
 msgstr ""

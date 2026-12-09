@@ -1272,6 +1272,33 @@ msgctxt "#32155"
 msgid "Not recognised as a film bot: not written to by itself"
 msgstr "לא זוהה כבוט סרטים: לא כותבים לו לבד"
 
+msgctxt "#32170"
+msgid "Cloud drives"
+msgstr "כונני ענן"
+
+msgctxt "#32171"
+msgid "Your own Google API key (Drive API on)"
+msgstr "מפתח Google API משלכם (Drive API מופעל)"
+
+msgctxt "#32172"
+msgid "Pixeldrain API key"
+msgstr "מפתח Pixeldrain"
+
+msgctxt "#32173"
+msgid "Nextcloud / ownCloud servers you trust (names, comma)"
+msgstr "שרתי Nextcloud / ownCloud שאתם סומכים עליהם (שמות, פסיק)"
+
+msgctxt "#32174"
+msgid "WebDAV address (https://...)"
+msgstr "כתובת WebDAV (https://...)"
+
+msgctxt "#32175"
+msgid "WebDAV user name"
+msgstr "שם משתמש WebDAV"
+
+msgctxt "#32176"
+msgid "WebDAV password"
+msgstr "סיסמת WebDAV"
 msgctxt "#32193"
 msgid "Also find files behind links, in archives and in parts"
 msgstr "לחפש גם קבצים מאחורי קישורים, בארכיונים ובחלקים"

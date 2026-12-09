@@ -488,6 +488,8 @@ def make_handler(app):
                 return self._json(403, {'error': 'forbidden'})
             if self.path.startswith('/ping'):
                 return self._json(200, {'ok': True})
+            if self.path.startswith('/drive/') and getattr(app, 'drives', None):      # V10 DRIVES
+                return app.drives.serve(self, head)
             if not self.path.startswith('/stream/'):
                 return self._json(404, {'error': 'not found'})
             # 3.3: /stream/<chat>/<msg>/<token>/<name> - without the token of rpc.stream_url() nothing is served

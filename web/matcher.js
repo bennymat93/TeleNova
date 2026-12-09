@@ -574,6 +574,7 @@
     for (const c of cands) {
       const name = releaseName(c), size = Math.trunc(+c.size || 0);
       let hit = null;
+      if (c.backend === 'drive') { groups.push([c]); continue; }      // V10 DRIVES: never a "mirror" of a Telegram file
       if (name && size > 0) {
         for (const gi of index.get(name) || []) {
           const g = groups[gi][0], gs = Math.trunc(+g.size || 0), gd = g.duration || 0, d = c.duration || 0;

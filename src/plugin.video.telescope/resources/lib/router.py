@@ -288,6 +288,8 @@ def search_menu(_):
     add_dir(L(30031), {'mode': 'search', 'kind': 'tv'})
     add_dir(L(30032), {'mode': 'ai_search'})
     add_dir(L(30033), {'mode': 'tg_search'})
+    from . import driveui
+    driveui.menu(add_dir)
     end(cache=False, title=L(30000))
 
 
@@ -426,6 +428,8 @@ def _kind_tag(s):
         return 'P2P'
     if s.get('backend') == 'rd':
         return '[COLOR gold]RD[/COLOR]'
+    if s.get('backend') == 'drive':
+        return s.get('src') or 'Drive'
     return {'bot': L(30117), 'channel': L(30118), 'group': L(30119)}.get(s.get('chat_kind') or '', '')
 
 
@@ -443,6 +447,9 @@ def _status_tag(s):
         if s.get('rd_pre') in ('meta', 'ready'):   # 7.1.1: pre-verified (added, looked at, deleted at once)
             return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30998), heavy)
         return '[COLOR gold]%s %s[/COLOR]%s' % (TICK, L(30171), heavy)
+    if str(s.get('probe_err') or '').startswith('drive_'):
+        from . import drives
+        return '[COLOR orange]%s[/COLOR]' % drives.text(s['probe_err'], common.ui_language())
     if s.get('probe') == 'ok':
         col = 'lime' if s.get('smooth', True) else 'orange'
         sp = (s.get('speed') or 0) / 1048576.0
@@ -581,7 +588,10 @@ def show_files(files, group=None):
         name = c.get('file') or c.get('caption', '')[:60]
         q = ({'mode': 'playurl', 'u': c['url'], 'name': c.get('file', '')} if c.get('url') else
              {'mode': 'playtg', 'chat': c['chat_id'], 'msg': c['msg_id'], 'name': c.get('file', '')})
-        add_dir(_file_label(c), q, folder=False, playable=True,
+        is_dir = 'mode=drivefolder' in (c.get('url') or '')      # V10 DRIVES
+        if c.get('backend') == 'drive':
+            q = {'mode': 'drivefolder' if is_dir else 'drive', 'id': c['url'].split('id=')[-1], 'name': c.get('file', '')}
+        add_dir(_file_label(c), q, folder=is_dir, playable=not is_dir,
                 info={'title': name, 'plot': _file_plot(c), 'duration': c.get('duration') or 0,
                       'mediatype': 'video'})
 
@@ -1984,7 +1994,7 @@ class _Race(object):
     def _second(self, row, want):
         try:
             b, url = row.get('backend'), row.get('url')
-            if b == 'torrent':
+            if b in ('torrent', 'drive'):
                 return
             if b == 'rd':
                 cand = {'url': url, 'rd': row.get('rd'), 'file': row.get('file'), 'rd_cached': row.get('rd_cached')}
@@ -2038,7 +2048,10 @@ def _play_chain(rows, at, want, item, watch_cls=None):
 
     def open_row(s):
         box.pop('race', None)
-        if s.get('backend') == 'torrent':       # 7.2 (4יב): Real-Debrid first, then the device's own engine
+        if s.get('backend') == 'drive':         # V10 DRIVES
+            from . import driveui
+            u = driveui.resolve(s.get('url'), want)
+        elif s.get('backend') == 'torrent':       # 7.2 (4יב): Real-Debrid first, then the device's own engine
             u = _torrent_route(s, want)
         elif s.get('backend') != 'rd':
             u = rpc.row_url(s)
@@ -2533,6 +2546,9 @@ def hub(p):
                     path = url(mode='playrd', s={'url': s.get('url'), 'rd': s.get('rd'), 'file': s.get('file')},
                                name=s.get('file') or '', season=target.get('season'), episode=target.get('episode'),
                                job=job)       # 6.7.4: a failed link is followed by the next row of this list
+                elif s.get('backend') == 'drive':       # V10 DRIVES: a folder row plays the wanted episode out of it
+                    path = url(mode='drive', id=s['url'].split('id=')[-1], name=s.get('file') or '',
+                               season=target.get('season'), episode=target.get('episode'))
                 else:
                     path = rpc.row_url(s)
                 label = _plain_label(s, title or s.get('file') or '')
@@ -2575,7 +2591,7 @@ def hub(p):
             seen, rows = set(), []
             for c in files:
                 key = (c['chat_id'], c['msg_id'])
-                if key in seen or (c.get('size') or 0) < 40 * 1024 * 1024:
+                if key in seen or ((c.get('size') or 0) < 40 * 1024 * 1024 and c.get('backend') != 'drive') or 'mode=drivefolder' in (c.get('url') or ''):
                     continue
                 seen.add(key)
                 pr = parse_name(c.get('file') or '', c.get('caption') or '')
@@ -2612,6 +2628,11 @@ def hub(p):
     end('videos', cache=False)
 
 
+def _drive(p):
+    from . import driveui
+    return getattr(driveui, p['mode'])(p)
+
+
 MODES = {
     None: root, 'movies': movies, 'tvshows': tvshows, 'hebrew': hebrew, 'russian': russian, 'kids': kids,
     'genres': genres, 'years': years, 'list': list_, 'seasons': seasons, 'episodes': episodes,
@@ -2620,6 +2641,7 @@ MODES = {
     'account': account, 'login': login, 'logout': logout, 'status': status, 'ai_test': ai_test,
     'clear_cache': clear_cache, 'reinstall': reinstall, 'play': play, 'playtg': playtg, 'settings': settings,
     'chiko': chiko, 'chiko_chat': chiko_chat, 'playurl': playurl, 'hub': hub,
+    'drive': _drive, 'drivefolder': _drive, 'drive_paste': _drive, 'drive_ms': _drive,
     'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'bot_wake': bot_wake, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
     'noop': lambda p: None,            # a heading row
@@ -2644,7 +2666,7 @@ def run(argv=None):
         common.notify('%s: %s' % (type(exc).__name__, common.scrub(exc)[:150]))
         # 3.3: Kodi waits (busy spinner until its timeout) for a directory / a resolved item that never comes
         try:
-            if mode in ('play', 'playtg', 'playurl', 'playrd'):
+            if mode in ('play', 'playtg', 'playurl', 'playrd', 'drive'):
                 _resolve_fail()
             elif HANDLE >= 0:
                 xbmcplugin.endOfDirectory(HANDLE, succeeded=False)

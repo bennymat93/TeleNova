@@ -107,7 +107,13 @@
     let i = 0;
     return String(TEXTS.en[key] || key).replace(/%s/g, () => (i < args.length ? String(args[i++]) : ''));
   }
-  const NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion'};
+  const NAME = {youtube: 'YouTube', dailymotion: 'Dailymotion', gdrive: 'Google Drive', mega: 'MEGA'};
+  // V10 DRIVES: the drives' own embedded players, with their own buttons. gdrive id = <file>[/<resource key>], mega id = <file>#<key>
+  const DRIVE = {gdrive: /^([A-Za-z0-9_-]{10,100})(?:\/([A-Za-z0-9_-]{1,80}))?$/, mega: /^([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{43})$/};
+  function driveSrc(kind, id) {
+    const m = DRIVE[kind].exec(String(id));
+    return kind === 'mega' ? 'https://mega.nz/embed/' + m[1] + '#' + m[2] : 'https://drive.google.com/file/d/' + m[1] + '/preview' + (m[2] ? '?resourcekey=' + m[2] : '');
+  }
 
   // ------------------------------------------------------------ the Dailymotion Player ID (setting 'dm_player_id')
   // what was typed or pasted -> the Player ID, '' when it is not one. The whole embed code / address of a player
@@ -177,7 +183,7 @@
     if (st > 0) out.start = st;
     return out;
   }
-  const valid = (kind, id) => (kind === 'youtube' ? YT_ID.test(String(id || '')) || YT_LIST.test(String(id || '')) : kind === 'dailymotion' ? DM_ID.test(String(id || '')) : false);
+  const valid = (kind, id) => (kind === 'youtube' ? YT_ID.test(String(id || '')) || YT_LIST.test(String(id || '')) : kind === 'dailymotion' ? DM_ID.test(String(id || '')) : DRIVE[kind] ? DRIVE[kind].test(String(id || '')) : false);
   function can(x) {
     if (!x) return null;
     if (typeof x === 'string') return parse(x);
@@ -609,6 +615,21 @@
     return b;
   }
 
+  // ------------------------------------------------------------ Google Drive / MEGA: no script control, always "basic"
+  function driveFrame(kind, id, hostEl, opts) {
+    const b = base(kind, id, hostEl, opts), eng = b.eng, none = () => {};
+    b.frame.setAttribute('referrerpolicy', 'no-referrer');
+    let at = 0;                                      // Back keeps working: only OK / Play of a remote or a keyboard steps into the drive's own buttons
+    b.frame.addEventListener('load', () => { if (b.st.dead || eng.basic) return; eng.basic = true; eng.direct(true, 'basic'); b.set.ready(); b.emit('basic', {}); at = Date.now(); });
+    eng.play = () => { if (at && Date.now() - at > 800) try { b.frame.focus(); } catch (e) { /* no focus */ } };
+    eng.pause = eng.seek = eng.setVolume = eng.mute = none;
+    eng.setRate = eng.setQuality = () => false;
+    eng.captions = () => Promise.resolve([]);
+    eng.cc = {list: () => Promise.resolve([]), set: none, off: none};
+    b.frame.src = eng.src = driveSrc(kind, id);
+    return b;
+  }
+
   // ------------------------------------------------------------ create
   function create(kind, id, hostEl, opts) {
     opts = Object.assign({}, opts || {});
@@ -622,7 +643,7 @@
     const asked = startAsk.get(kind + ':' + id);
     startAsk.delete(kind + ':' + id);
     if (!(+opts.start > 0) && asked > 0) opts.start = asked;   // no resume point: the time the link itself asked for
-    const b = (kind === 'youtube' ? youtube : dailymotion)(String(id), hostEl, opts);
+    const b = DRIVE[kind] ? driveFrame(kind, String(id), hostEl, opts) : (kind === 'youtube' ? youtube : dailymotion)(String(id), hostEl, opts);
     const eng = b.eng;
     hostEl.appendChild(eng.el);
     return new Promise((resolve, reject) => {

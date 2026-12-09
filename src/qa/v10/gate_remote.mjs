@@ -41,7 +41,7 @@ const MAIN = ['home', 'movies', 'title', 'search', 'live', 'settings', 'menu', '
 const SCREENS = {home: '#/', menu: '#/menu', movies: '#/movies', tv: '#/tv', catalog: '#/catalog/m=movie&v=list&path=%2Fmovie%2Fpopular', title: '#/title/movie/603', series: '#/title/tv/1399',
   hub: '#/hub', search: '#/search/matrix', searchhist: '#/searchhist', browse: '#/browse', live: '#/live', livesrc: '#/live/sources', radio: '#/radio', youtube: '#/youtube', topics: '#/topics',
   telegram: '#/telegram', tglogin: '#/tglogin', favs: '#/favs', history: '#/history', library: '#/library', users: '#/users', mysources: '#/mysources', srcedit: '#/srcedit', aio: '#/aio', services: '#/services',
-  device: '#/device', devcheck: '#/devcheck', backup: '#/backup', gdrive: '#/gdrive', settings: '#/settings', playback: '#/settings/playback', accounts: '#/settings/accounts', data: '#/settings/data',
+  device: '#/device', devcheck: '#/devcheck', backup: '#/backup', gdrive: '#/gdrive', drives: '#/drives', settings: '#/settings', playback: '#/settings/playback', accounts: '#/settings/accounts', data: '#/settings/data',
   sources: '#/settings/sources', sleepset: '#/settings/sleep', appset: '#/settings/app', sleep: '#/sleep', stats: '#/stats', help: '#/help', status: '#/status', about: '#/about', ladder: '#/title/movie/603'};
 const rows = [];
 const add = (mode, check, ok, info) => { rows.push({mode, check, ok: !!ok, info: info || ''}); console.log((ok ? 'ok    ' : 'FAIL  ') + mode.padEnd(13) + check + (info ? '  | ' + info : '')); };

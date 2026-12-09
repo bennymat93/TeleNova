@@ -291,7 +291,7 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   store.player_resume = {'tg:-10011:10': {t: 600, d: 2700}};
   ok(S.stateOf(row).seen === true && S.stateOf(nx.tgRow).resume.t === 600 && S.stateOf(rows[0]).seen === false, 'watched mark and resume point of a row');
   // the history handler: a 'tg:' row is opened again after a reload
-  ok(histHandlers.length === 1 && histHandlers[0]({key: 'movie:5'}) === false, 'history handler leaves other rows alone');
+  ok(histHandlers.length >= 1 && histHandlers.every((h) => h({key: 'movie:5'}) === false), 'history handler leaves other rows alone');
   const hp = played.length;
   ok(histHandlers[0]({key: 'tg:-10011:9', label: 'Fauda.S04E03.1080p.mkv'}) === true, 'history handler takes a tg: row');
   await new Promise((r) => setTimeout(r, 30));
@@ -369,6 +369,15 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   ok(gd.length > 0 && gd.every((o) => o.limit >= 3000 && o.archived === undefined && o.folder === undefined),
     'chat lists ask for the main list and the archive together, whole: ' + JSON.stringify(gd.slice(0, 3)));
   ok(gd.length <= 3, 'the chat list is read once and reused by the screens, not once per screen: ' + gd.length);
+  // V10 DRIVES: one text message with a written link, a hidden link and a URL button = three rows; a bot's link answer; a wrong film stays out
+  const pd = (n) => 'https://pixeldrain.com/u/AbCdEf1' + n, text = (id, m) => Object.assign({className: 'Message', id, date: 1700000000, message: '', peerId: {channelId: 11}}, m);
+  HITS.push(text(50, {message: 'The Matrix 1999\n1080p ' + pd(1) + '\n720p', entities: [{className: 'MessageEntityTextUrl', offset: 56, length: 4, url: pd(2)}], replyMarkup: {rows: [{buttons: [url('480p', pd(3)), url('Join', 'https://t.me/x')]}]}}),
+    text(51, {message: 'Shrek 2001 1080p ' + pd(4)}), text(52, {message: 'The Matrix 1999 1080p again ' + pd(1)}));
+  const dr = (await S.find(target, {refresh: true})).filter((r) => r.drive);
+  ok(dr.map((r) => r.drive.id).sort().join() === 'AbCdEf11,AbCdEf12,AbCdEf13' && dr.every((r) => r.chat_id === 0 || r.chat_id === '0'), 'drive links of a message are rows, each once: ' + JSON.stringify(dr.map((r) => [r.file, r.chat_id, r.drive.id])));
+  ok(dr.map((r) => r.quality).sort().join() === '1080,480,720', 'each with its own quality: ' + dr.map((r) => r.quality));
+  const sr = (await S.sources({type: 'movie', title: 'The Matrix', year: 1999, aliases: ['The Matrix']})).filter((r) => r.drive);
+  ok(sr.length === 3 && sr.every((r) => !r.tg && r.status === 'direct' && /^Pixeldrain/i.test(r.from) && r.open), 'in the links list as drive rows: ' + JSON.stringify(sr.map((r) => [r.label, r.from, r.status])));
   console.log(`${n} checks, ${bad} failures`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });

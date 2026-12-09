@@ -430,11 +430,23 @@ class _Talk(object):
             self.res['files'].append(c)
         return True
 
+    def add_drives(self, rows):
+        """V10 DRIVES: an answer that is a drive link. The link is read, no button is pressed for it"""
+        for c in rows:
+            if c['doc_id'] in self.files or (c['drive']['kind'] != 'folder' and self.rank(c['file']) is None):
+                continue
+            c['via_bot'] = (self.res.get('bot') or {}).get('username') or (self.res.get('bot') or {}).get('title') or ''
+            c['chat_kind'] = 'bot'
+            self.files[c['doc_id']] = c
+            self.res['files'].append(c)
+            self._content = True
+
     def handle(self, m):
         self.res['answered'] = True
         text = getattr(m, 'message', '') or ''
         has_file = self.add_file(m)
         self._joins, self._content = [], False
+        self.add_drives(self.tg._drv(m) if hasattr(self.tg, '_drv') else [])
         try:
             self._handle(m, text, has_file)
         finally:
@@ -553,6 +565,9 @@ class _Talk(object):
                         self.res['needs_join'] = True
                 if link:
                     self.link(link, label, '', False, max(prio, 0.5))
+                    if getattr(self.tg, 'drives', None) is not None:
+                        self.add_drives(self.tg.drives.rows(getattr(m, 'message', '') or '', (), [{'text': label, 'url': link}],
+                                                            {'chat_title': (self.res.get('bot') or {}).get('title') or ''}))
             elif kind == 'start':
                 await self.start(payload[0], payload[1])
             elif kind == 'msg':
