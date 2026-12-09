@@ -38,7 +38,8 @@ eq([show(h), h.bad.map(k)], ['rd:adbxc', ['z']], 'better rows join below, a row 
 h = L.hold([{name: 'yt', rows: R('y')}, {name: 'tgsearch', rows: R('t')}], R('r'), {rd: ['r']}, k, S.sourceOrder);
 eq(show(h), 'tgsearch:t rd:r yt:y', 'Telegram first; a group whose only link died stays until the list is opened again');
 // ---- wiring
-const src = fs.readFileSync(W + 'sources.js', 'utf8'), ll = fs.readFileSync(W + 'linklist.js', 'utf8'), app = fs.readFileSync(W + 'app.js', 'utf8'), sw = fs.readFileSync(W + 'sw.js', 'utf8');
+const rd = (f) => fs.readFileSync(W + f, 'utf8').replace(/\r\n/g, '\n');   // checked-out files may have CRLF ends
+const src = rd('sources.js'), ll = rd('linklist.js'), app = rd('app.js'), sw = rd('sw.js');
 ok(/loadScript\('sources\.js'\), loadModule\('linklist'\)/.test(app) && /'linklist\.js'/.test(sw), 'loaded with sources.js, kept offline');
 ok(!/\br\.url\b[^)]*TN\.copy|TN\.copy\([^)]*url/.test(ll), 'no address is copied');
 ok(/PARTS\b/.test(src) && /host\.parts\(r\)/.test(ll), 'every badge of the old row is in the details');
