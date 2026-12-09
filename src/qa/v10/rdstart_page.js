@@ -93,8 +93,8 @@ const CASES = {
       if (/real-debrid/.test(u)) { await wait(150); hit('direct'); }
       return route.abort().catch(() => {});
     });
-    await ctx.addInitScript((tok) => { const put = (k, v) => localStorage.setItem('bn_' + k, JSON.stringify(v)); put('cfg', {lang: 'he', ai_mode: 'off'}); put('ai_mode', 'off'); put('rd_token', tok);
-      const can = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (m) { return /matroska/.test(m) ? '' : can.call(this, m); }; }, TOK);
+    await ctx.addInitScript((tok) => { const put = (k, v) => localStorage.setItem('bn_' + k, JSON.stringify(v)); put('cfg', {lang: 'he', ai_mode: 'off'}); put('ai_mode', 'off'); put('rd_token', tok[0]); (tok[1] || []).forEach((f) => put('link_v10_' + f, true));
+      const can = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (m) { return /matroska/.test(m) ? '' : can.call(this, m); }; }, [TOK, arg('flags', '').split(',').filter(Boolean)]);   // --flags match,rdcore,journal: the v10 switches on
     const page = await ctx.newPage(), errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     if (arg('v', '')) { page.on('console', (m) => { if (/error|warn/.test(m.type())) errs.push('console ' + m.text().slice(0, 200)); }); page.on('response', (r) => { if (r.status() >= 400 && !/\/dl\//.test(r.url())) errs.push(r.status() + ' ' + r.url().slice(0, 140)); }); page.on('requestfailed', (r) => { if (!/workers|real-debrid|\/dl\//.test(r.url())) errs.push('failed ' + r.url().slice(0, 140)); }); }
