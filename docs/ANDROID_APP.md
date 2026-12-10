@@ -117,3 +117,18 @@ DeX, BLE with a real band, native playback of real streams, PiP, the release bui
   Pixel_7_API35 (one emulator): starts, no crash, V10 home shown, profile phone/touch. PowerShell hung on `emu_check.ps1`
   on this PC; the same steps with plain `adb` worked.
 - Not verified: tablet / TV emulators (not launched), real devices, signed release (key is owner-only).
+
+## 10/12 step: universal-device audit (10.0.1)
+Done (see docs/PROGRESS.md for the full line): renderer-gone rebuild + route restore, old-WebView bridge (`TNAndroidJ` +
+`window.__tnTok`, shell.js picks the transport), WebView-too-old dialog (`LinkRouter.MIN_WEBVIEW_MAJOR`), FFmpeg audio
+(`NextRenderersFactory`), picture subtitles, VOD retry, background audio (`PlaybackService`), PiP params, game pad / media
+keys, `TeleNovaNative.cast / voice / pip`, links (`LinkRouter`: magnet, stremio, content files, intent://, Drive state),
+Copy to Downloads, manifest hardware features, lint green. APK: 4 ABIs, ELF 16 KB aligned.
+Still open (in this order): 1) Telegram files in the native player (127.0.0.1 range server fed by `tgRead`, `tg:true`);
+2) `TNShell.saveStream` for big Telegram downloads + save I/O off the UI thread; 3) PackageInstaller-based updater with
+per-class messages (hide on Automotive); 4) HelperRelay streaming of the 41 MB body; 5) androidx.window hinge / posture
+in the profile; 6) web side: `web/device.js` + pickShell rule, `html.pip` CSS, a handler for `tn-open-link`
+(magnet / stremio / subtitle / playlist / config) and `tn-voice-key`, show the cast / PiP / voice buttons when
+`TeleNovaNative.cast/pip/voice` exist, QR via `TeleNovaNative.scanQr`; 7) install `system-images;android-34;android-automotive;x86_64`
+and test, read CarUxRestrictions; 8) OnBackInvokedCallback + dependency bumps (webkit 1.18, Media3 1.11) before target 36;
+9) `assetlinks.json` for App Links (owner step, separate repository `bennymat93.github.io`); 10) signed release (owner key).

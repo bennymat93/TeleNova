@@ -85,4 +85,31 @@ final class Storage {
         if (b < 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f MB", b / 1048576.0);
         return String.format(Locale.US, "%.2f GB", b / 1073741824.0);
     }
+
+    /** Copies a file of the app into the public Downloads folder (MediaStore from Android 10: no permission needed).
+     *  false: this Android version has no such way (the caller falls back to the system "save as" picker). */
+    static boolean copyToDownloads(Context c, File f, String mime) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false;
+        android.net.Uri item = null;
+        try {
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.getName());
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/BN Stream");
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            item = c.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (item == null) return false;
+            try (InputStream in = new java.io.FileInputStream(f); OutputStream out = c.getContentResolver().openOutputStream(item)) {
+                if (out == null) throw new IOException("no stream");
+                copy(in, out);
+            }
+            v.clear();
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            c.getContentResolver().update(item, v, null, null);
+            return true;
+        } catch (Exception e) {
+            if (item != null) { try { c.getContentResolver().delete(item, null, null); } catch (Exception x) { /* gone */ } }
+            return false;
+        }
+    }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">BN Stream</string>
+    <string name="app_name" translatable="false">BN Stream</string>
     <string name="files_title">Files</string>
     <string name="pick_title">Choose a file</string>
     <string name="menu_title">App menu</string>
@@ -63,4 +63,18 @@
     <string name="upd_failed">The update could not be downloaded. Try again later.</string>
     <string name="upd_allow">To install the update, allow BN Stream to install apps on the next screen, then come back.</string>
     <string name="hr_pick">Choose your heart-rate band</string>
+    <string name="renderer_failed">The page keeps failing to load (low memory?). Close other apps and start BN Stream again.</string>
+    <string name="renderer_restarted">The page was restarted (the system freed its memory)</string>
+    <string name="wv_old_title">Update Android System WebView</string>
+    <string name="wv_old_text">This device\'s web engine (Android System WebView %1$s) is too old for BN Stream, so some screens may not work. Update it in the app store, then start BN Stream again.</string>
+    <string name="wv_update">Update</string>
+    <string name="wv_no_store">No app store on this device: update Android System WebView or Chrome from the system settings.</string>
+    <string name="cast_title">Cast / play on</string>
+    <string name="cast_none">No app on this device can play or cast this address</string>
+    <string name="pb_channel">Playback</string>
+    <string name="pb_play">Play</string>
+    <string name="pb_pause">Pause</string>
+    <string name="pb_stop">Stop</string>
+    <string name="f_downloads">Copy to Downloads</string>
+    <string name="f_in_downloads">Copied to Downloads / BN Stream</string>
 </resources>

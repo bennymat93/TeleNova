@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="files"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/files_title">
+        <intent
+            android:action="io.github.bennymat93.telenova.FILES"
+            android:targetPackage="io.github.bennymat93.telenova.debug"
+            android:targetClass="io.github.bennymat93.telenova.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="refresh"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_refresh">
+        <intent
+            android:action="io.github.bennymat93.telenova.REFRESH"
+            android:targetPackage="io.github.bennymat93.telenova.debug"
+            android:targetClass="io.github.bennymat93.telenova.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="menu"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_menu">
+        <intent
+            android:action="io.github.bennymat93.telenova.MENU"
+            android:targetPackage="io.github.bennymat93.telenova.debug"
+            android:targetClass="io.github.bennymat93.telenova.MainActivity" />
+    </shortcut>
+</shortcuts>

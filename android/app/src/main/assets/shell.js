@@ -26,6 +26,11 @@
   }
   function bridge() {
     var B = window.TNAndroid;
+    // old WebView (no WebMessageListener): the app's addJavascriptInterface object TNAndroidJ, behind the same small API
+    if (!B && window.TNAndroidJ && window.__tnTok) {
+      var J = window.TNAndroidJ, tok = window.__tnTok;
+      B = window.TNAndroid = { postMessage: function (m) { J.post(tok, m); }, onmessage: null };
+    }
     if (B && !wired) {
       wired = true;
       B.onmessage = function (ev) {
@@ -52,6 +57,7 @@
     }
     return B;
   }
+  bridge();    // wires the answers now (and creates window.TNAndroid on an old WebView before device.js looks for it)
   function post(o) { var B = bridge(); if (B) { try { B.postMessage(JSON.stringify(o)); } catch (e) {} } }
   function ask(o) {
     return new Promise(function (res) {
@@ -315,6 +321,11 @@
     files: function () { post({t: 'files'}); },
     // 7.0.1: QR code -> its text (Google Play services scanner); only where Play services exist
     scanQr: window.__tnQr ? function () { return askV({t: 'scanqr'}, 120000).then(function (v) { return typeof v === 'string' && v ? v : null; }); } : undefined,
+    // 10.0.1: "cast" = the system chooser of apps that play a video address; voice = the speech recogniser (text or null);
+    // pip = the small window now (true when it was entered). The page shows its cast / voice / PiP buttons when these exist.
+    cast: function (url, title) { return askV({t: 'cast', url: String(url || ''), title: String(title || '')}, 10000).then(function (v) { return v === true; }); },
+    voice: function () { return askV({t: 'voice'}, 60000).then(function (v) { return typeof v === 'string' && v ? v : null; }); },
+    pip: function () { return askV({t: 'pip'}, 5000).then(function (v) { return v === true; }); },
     // 6.7.6: the app's own player (Media3) under the page; contract in web/nativeplay.js, times in seconds
     player: {
       v: 1,
