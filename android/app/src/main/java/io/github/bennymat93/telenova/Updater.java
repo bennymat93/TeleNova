@@ -172,15 +172,35 @@ final class Updater {
         pending = null;
         // 10.0.2: a PackageInstaller session (works on TV boxes and head units that have no handler for the VIEW intent
         // and tells the app how it ended); the system still asks the person. The old intent is the fallback.
-        if (session(a, apk)) return;
+        // The copy into the session (30-45 MB) runs off the UI thread: on a slow box it takes seconds (no ANR).
+        if (installing) return;
+        installing = true;
+        new Thread(() -> {
+            final boolean ok = session(a, apk);
+            UI.post(() -> {
+                installing = false;
+                if (!ok && !a.isFinishing() && !view(a, apk)) Toast.makeText(a, R.string.upd_failed, Toast.LENGTH_LONG).show();
+            });
+        }, "tn-update-install").start();
+    }
+
+    private static volatile boolean installing;
+
+    /** The system's own installer screen for the checked file (the way before 10.0.2, and the fallback). -> false: no such screen */
+    static boolean view(android.content.Context c, File apk) {
         try {
-            Uri u = FileProvider.getUriForFile(a, a.getPackageName() + ".files", apk);
+            Uri u = FileProvider.getUriForFile(c, c.getPackageName() + ".files", apk);
             Intent in = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            a.startActivity(in);
-        } catch (Exception e) {
-            Toast.makeText(a, R.string.upd_failed, Toast.LENGTH_LONG).show();
-        }
+            c.startActivity(in);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** the downloaded and checked update, while it is still in the cache (InstallReceiver's fallback); null when gone */
+    static File cached(android.content.Context c) {
+        File f = new File(new File(c.getCacheDir(), "update"), "BN-Stream-update.apk");
+        return f.isFile() && f.length() > 0 ? f : null;
     }
 
     private static boolean session(Activity a, File apk) {

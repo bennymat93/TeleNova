@@ -205,3 +205,37 @@ All items of "Still open" 1-6 and 8 (partly) are done; items 7 (Automotive image
   `apk/version.json`), a real fold (no foldable AVD: `posture` stays empty), tablet / TV emulators this round, the `tn-voice-key` and
   microphone result (the emulator has no recogniser).
 
+## 10/12 round 2 QA (v10, phone + Google TV emulators, one at a time)
+Driven through the page over the debug WebView socket (bundled web, `mode=bundled`), a local Range server on the PC reached
+through `adb reverse` as the "Telegram" bytes: a fake part source (`readPart`) goes through the REAL path - `player.js openTg ->
+directNative -> nativeplay attach(tg) -> NativePlayer -> TgServer -> TNNPlay.tgRead -> tgplay.bridgeRead -> POST /push`.
+- **Passed, phone (Pixel_7_API35):** device profile in the page (`data-dev=phone`, vars, mic button); Telegram file in the app
+  player (HEVC 10-bit + E-AC3 / AC3 MKV, 28 MB: first frame, seek forward / back, pause, end card); PiP button -> pinned window
+  with the picture; cast button on an http link -> the system chooser (hidden for a Telegram file: another screen cannot read
+  the loopback address); voice button -> the recogniser window; `stremio://` (confirm box, added, "already in the list", bad
+  address refused, hostile text shown as text, cold start with the link); magnet without Real-Debrid -> note + Services page;
+  `tgplay.save` through `TNShell.saveStream`: 28 MB byte-exact (SHA-256), a failing source leaves no file, hostile names are
+  cleaned; a title's details sheet; an external subtitle file over the app's picture (`np-cues`).
+- **Passed, Google TV (Television_1080p):** `data-dev=tv`, `googletv`, TV shell, `html.dpad`, `--safe-*` 48 / 27 px, no PiP
+  button; D-pad focus, OK = pause, Right = seek, Back = controls then close; SEARCH key -> `tn-voice-key` -> recogniser; the
+  stremio box works with the D-pad; magnet -> Services; no crash, no ANR in logcat on both.
+- **Fixed (real bugs):**
+  1. Back in the app with a PAUSED video (Home and back, the voice / share window) the picture stayed black until Play:
+     `NativePlayer` asks for the place again when the surface returns (one millisecond beside it - the same millisecond is no
+     seek for Media3).
+  2. A seek while paused left the page's spinner on for ever (`web/nativeplay.js`: `paused` now also fires `canplay`).
+  3. A sheet left open under the player (`#modal`, z 50 under the player's 60) showed through the transparent page over the
+     app's picture: hidden while `html.nplay` (`shell.js` for today's site, `web/player.css`).
+  4. Updater: the copy into the PackageInstaller session ran on the UI thread (30-45 MB: an ANR on a slow box) - now its
+     own thread; a session the system refuses (FAILURE / BLOCKED / INVALID, or no confirm screen) falls back to the installer
+     screen of before 10.0.2 instead of ending in "failed"; a note says the app closes while it is replaced (`upd_installing`).
+- **Updater dialog, verified with a one-off local build (versionCode 80001, not committed):** offer -> download with progress ->
+  SHA-256 -> "allow installing apps" -> back in the app -> session. The debug id cannot take the released package, so the
+  session was refused and the fallback opened the system's "update this app?" screen; cancelled there - nothing was installed.
+  The session's success path (same id, same key) is still only reviewed, not run.
+- **Not app bugs, seen on the way:** yifysubtitles.ch answers with a Cloudflare bot check today (its subtitles end in "helper
+  refused: host" on every platform); the Google TV image shows HEVC 10-bit green (its decoder; 8-bit H.264 / HEVC are right)
+  and has a wrong clock (TLS fails there, the app stays on its bundled copy); the Assistant key belongs to the system on
+  Google TV (the SEARCH key reaches the app).
+- **Still not verified:** a real Telegram login end to end, the PackageInstaller success path, a real fold, tablet this round.
+  The web fixes (nativeplay.js, player.css) reach users with the next web release; shell.js covers #3 for today's site.

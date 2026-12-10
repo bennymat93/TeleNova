@@ -177,6 +177,27 @@ final class NativePlayer {
         root.setBackgroundColor(Color.BLACK);
         web.setBackgroundColor(Color.TRANSPARENT);
         p.setVideoSurfaceView(sv);
+        // 10.0.2 QA: back in the app with a PAUSED video (Home and back, a call, the voice / share window) the new surface
+        // stayed black until Play. A paused player draws nothing by itself on a surface it gets later: the same position
+        // is asked for again, which decodes and shows that frame (no effect while it plays - frames come anyway).
+        surfaceLost = false;
+        sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {
+                if (!surfaceLost) return;
+                surfaceLost = false;
+                final ExoPlayer me0 = p;
+                ui.postDelayed(() -> {
+                    if (p == null || p != me0 || p.isPlaying() || p.getPlayWhenReady() || live) return;
+                    int st = p.getPlaybackState();
+                    if (st != Player.STATE_READY && st != Player.STATE_BUFFERING) return;
+                    // (the very same millisecond is no seek for the player - it does nothing - so it is one beside it)
+                    long pos = p.getCurrentPosition(), dur = p.getDuration();
+                    p.seekTo(dur > 0 && pos + 1 >= dur ? Math.max(0, pos - 1) : pos + 1);
+                }, 120);
+            }
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int f, int w0, int h0) { }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { surfaceLost = true; }
+        });
         id = ++seq;
         readySent = frameSent = false;
         w = h = 0;
@@ -268,6 +289,7 @@ final class NativePlayer {
 
     void pause() { if (p != null) p.pause(); }
 
+    private boolean surfaceLost;             // the picture's surface went away (the app left the screen) and is not back yet
     private TgServer tgServer;
     private String tgUrl;
 

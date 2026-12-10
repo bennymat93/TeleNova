@@ -63,7 +63,7 @@
   // (header, lists, tab bar) was drawn over the film. html.pip: the small window shows the picture and the subtitles
   // only. The same rules are in web/player.css from the next web release; here they also cover the site of today.
   (function () {
-    var css = 'html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar{visibility:hidden!important}' +
+    var css = 'html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar,html.nplay body>#modal{visibility:hidden!important}' +   // (#modal: a sheet left open under the player - an opaque web player covers it, the transparent one does not)
       'html.nplay ::backdrop{background:transparent!important}' +      // full screen: the black backdrop hid the native picture
       'html.pip .pl-top,html.pip .pl-bottom,html.pip .pl-big,html.pip .pl-bigtxt,html.pip .pl-flash,html.pip .pl-panel,html.pip .pl-aichip,html.pip .pl-skip,html.pip .pl-pre{display:none!important}' +
       'html.pip.nplay .np-cues{font-size:11px!important;bottom:4%!important}';

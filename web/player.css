@@ -103,7 +103,7 @@ html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba
 /* the app's own player (nativeplay.js sets html.nplay): its view is under a transparent page */
 html.nplay,html.nplay body{background:transparent!important}html.nplay .pl-root{background:transparent}html.nplay .pl-video{visibility:hidden}
 /* 10.0.2: the page behind the player is not drawn over the native picture; the small window (html.pip, Android app) shows picture + subtitles only */
-html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar{visibility:hidden!important}
+html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar,html.nplay body>#modal{visibility:hidden!important}
 html.nplay ::backdrop{background:transparent!important}
 html.pip .pl-top,html.pip .pl-bottom,html.pip .pl-big,html.pip .pl-bigtxt,html.pip .pl-flash,html.pip .pl-panel,html.pip .pl-aichip,html.pip .pl-skip,html.pip .pl-pre{display:none!important}
 /* V7.0: AI subtitles - the AI button (thin progress ring, a colour per state), the AI panel, the language window, the
