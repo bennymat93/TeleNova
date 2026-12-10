@@ -143,3 +143,17 @@ QA method: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` an
 `TN.provider('player').then(P => P.open({url, probe: {ok: true, sniff: {container: 'mkv'}, verdict: {play: 'no'}}}))` opens a
 file in the native player; samples in `web/_samples` served over `adb reverse`.
 Not verified: Android Automotive (no image), real devices, renderer-crash path, Drive sign-in end to end, foldable posture.
+
+## Device matrix (10.0.1 final, debug APK)
+
+| Class | Tested on | Result |
+|---|---|---|
+| Phone, Android 15 (API 35) | Pixel_7_API35 emulator | start, home, search, live, radio, settings, MP4 in WebView, HEVC10/AC3/E-AC3/DTS MKV in native player with embedded subs, PiP, full screen, Back, offline start, magnet/stremio/t.me/telenova://gdrive/share intents OK |
+| Tablet | phone AVD resized to 1600x2560 (Medium_Tablet AVD would not install: disk space) | rail layout, native playback, PiP, rotation OK |
+| Google TV (API 36) | Television_1080p_Edited | D-pad focus, native playback, media keys, Back OK; no PiP by design |
+| Android Automotive | manifest + lint only (no image; sdkmanager hangs) | unverified at runtime |
+| Fire TV, Chromebook, foldable posture, Android 7-14, x86, low-RAM | not run | unverified (manifest features, minSdk and ABI splits checked statically) |
+| Real devices, renderer-crash path, Drive sign-in end to end, details page, external subtitles, AI translation, TV launcher banner | not run | unverified |
+
+Final debug APK: `apk/BN-Stream-universal-debug.apk` (not committed). Signed release (owner only, key stays in
+`%USERPROFILE%\.telenova-keys`): `powershell -ExecutionPolicy Bypass -File android\build.ps1 -Version 10.0.1 -Committed`

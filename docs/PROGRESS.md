@@ -167,3 +167,7 @@ Owner's instruction (18/11): work economically - targeted tests, no wide fan-out
 5. Phases 4-5 left: the skin at 16:9 / during playback / RTL and its six invalid XML files.
 6. Owner's decisions: TorBox. OpenSubtitles: the "http 400" was our bug (BUG-028) - test the key again.
 7. Needs the owner's devices: iPad touch repair (4.2.3), car box TMDb route (4.2.4), two physical devices pairing + the 2FA step (4.2.0).
+
+## 10/12 Android universal final
+Final debug APK copied to `apk/BN-Stream-universal-debug.apk` (40,062,480 bytes, not committed). Device matrix and owner
+signed-release command in `docs/ANDROID_APP.md`. Open: web release for QA fixes 1-3 and 7, Automotive/real-device checks.
