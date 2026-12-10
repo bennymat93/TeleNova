@@ -395,7 +395,7 @@
   //   'format'    the file's container has no engine here (by its first bytes when tested, else by its name)
   //   'noplay'    nothing to start at all
   //   'needdm'    a Dailymotion row while no Dailymotion Player ID is set (env.dmReady === false)
-  const HARD_WHY = {external: 1, format: 1, noplay: 1, needdm: 1};
+  const HARD_WHY = {external: 1, format: 1, noplay: 1, needdm: 1, placeholder: 1};
   const NO_WEB_EXT = /\.(wmv|asf|rm|rmvb)$/i;
   function unplayable(r, env) {
     env = env || {};
@@ -805,6 +805,9 @@
   }
   const JUNK = [[/\b(trailer|teaser|promo|first look|tv spot)\b|טריילר|трейлер/i, 'trailer'], [/\bsample\b/i, 'sample'],
     [/\b(featurette|behind the scenes|making of|bloopers?|extras?|bonus|soundtrack|ost|reaction|review|interview|explained|ending explained)\b|מאחורי הקלעים|ביקורת|обзор|реакция/i, 'junk']];
+  // 10.0.3: an add-on's status message dressed as a stream (Comet "Sync debrid account library now", a debrid
+  // "Invalid API key", "no results", "account sync") plays a short slate video, never the title: hidden as a stand-in
+  const STATUS_MSG = /(sync (?:your )?debrid|account library|library sync|account sync|debrid_sync|invalid (?:api )?(?:key|token)|api key (?:is )?(?:invalid|missing|expired)|unauthori[sz]ed|token expired|no (?:streams?|results?) found|configure (?:the )?addon|reconfigure|subscription (?:expired|required)|rate limit(?:ed)?|too many requests)/i;
   const TITLE_GROUPS = {ia: 1, dm: 1, yt: 1, tgsearch: 1};
   const DUR_GROUPS = {ia: 1, dm: 1, yt: 1};
   // why a row is hidden by default ("only good links"); [] = a good row. q = the request (title, original, alts, year,
@@ -821,6 +824,7 @@
       if (w) all = all.replace(new RegExp(w.split(' ').join('[\\s._-]+'), 'gi'), ' ');
     }
     for (const [re, w] of JUNK) if (re.test(all)) { why.push(w); break; }
+    if (STATUS_MSG.test(label + ' ' + String(r.atext || '') + ' ' + String(r.full || '') + ' ' + String(r.desc || '') + ' ' + String(r.note || ''))) why.push('placeholder');
     if (tags(label).cam) why.push('cam');
     const torrent = !!r.hash || r.status === 'rd' || r.status === 'torrent';
     if (torrent && r.seedsKnown && (r.seeds || 0) < 3 && r.status !== 'cached') why.push('seeds');
