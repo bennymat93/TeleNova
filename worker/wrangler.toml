@@ -18,7 +18,7 @@ enabled = false
 # the viewer types on the other device - the Worker never sees the code or the contents.
 [[kv_namespaces]]
 binding = "DROP"
-id = "b700b6fe7c9f4e7b8a75433ec288812b"
+id = "813c28ff59674bcc88f8a4990181e506"
 
 # 7.1 Transfer & Sync (web/transfer.js): the rendezvous of two devices - a 4-digit code table, one object per session,
 # first join wins, frames read once, nothing kept after 15 minutes. The Worker only ever sees sealed bytes.
