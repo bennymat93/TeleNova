@@ -49,7 +49,6 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
-import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -85,7 +84,7 @@ public class MainActivity extends Activity {
     static final String ACTION_REFRESH = "io.github.bennymat93.telenova.REFRESH";
     static final String ACTION_MENU = "io.github.bennymat93.telenova.MENU";
     private static final String SW_UPDATE = "try{navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()})}catch(e){}";
-    private static final int REQ_CHOOSE_DEVICE = 1, REQ_CHOOSE_APP = 2;
+    private static final int REQ_CHOOSE_DEVICE = 1, REQ_CHOOSE_APP = 2, REQ_VOICE = 3, REQ_NOTIF = 4;
 
     private WebView web;
     private FrameLayout rootView;
@@ -121,9 +120,28 @@ public class MainActivity extends Activity {
     private String pendingLink;
     private String startHash = "";            // what follows BASE in the address the app was asked to open
     private int pendingTries;
-    private final Map<String, Save> saves = new HashMap<>();
+    private final Map<String, Save> saves = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
     private final Map<String, HelperRelay.Call> relayCalls = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Where an answer to the page goes: the WebMessage channel (modern WebView) or evaluateJavascript (old WebView). */
+    interface Reply { void postMessage(String s); }
+
+    /** A page-load token: only the page that got it from the app may use the old-WebView bridge (frames cannot read it). */
+    private volatile String bridgeTok = "";
+    private boolean webMsg;                   // WEB_MESSAGE_LISTENER is supported
+
+    private final Reply jsReply = s -> {
+        if (web != null) web.evaluateJavascript("(function(){var B=window.TNAndroid;if(B&&B.onmessage)B.onmessage({data:" + JSONObject.quote(s) + "})})()", null);
+    };
+
+    /** addJavascriptInterface bridge for WebViews that have no WebMessageListener (Android 7-10 boxes, head units, Fire OS). */
+    final class LegacyBridge {
+        @android.webkit.JavascriptInterface public void post(final String tok, final String msg) {
+            if (tok == null || !tok.equals(bridgeTok) || tok.isEmpty()) return;
+            ui.post(() -> { if (web != null && appPage()) onMessage(msg, jsReply); });
+        }
+    }
 
     private static final class Save { File tmp; File dir; String name; OutputStream out; }
 
@@ -145,6 +163,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         createdAt = SystemClock.elapsedRealtime();
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);   // debug builds only: QA drives the page over adb (chrome://inspect)
         prefs = getSharedPreferences("shell", MODE_PRIVATE);
         // V10: the device class from real signals (leanback / automotive / touch / input devices / screen / battery);
         // "Android TV" in the user agent for every TV-type device (also TV boxes without leanback), never for cars
@@ -155,6 +174,7 @@ public class MainActivity extends Activity {
         live = wantLive();
         shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
         deviceJs = readAsset("device.js");
+        watchFold();
         if (HeartRate.available(this)) hr = new HeartRate(this, js -> { if (web != null) web.evaluateJavascript(js, null); });
 
         rootView = new FrameLayout(this);
@@ -178,6 +198,7 @@ public class MainActivity extends Activity {
             }
         });
         nplay = new NativePlayer(this, rootView, web, 0xff0b0d12, this::nativeState);
+        PlaybackService.attach(this);
         rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (nplay != null) nplay.relayout(); });
         rootView.addView(official.box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(rootView);
@@ -198,17 +219,126 @@ public class MainActivity extends Activity {
         setupWeb();
         watchNetwork();
 
-        // a start from Recents / after the system closed the app carries the old intent: its link is not opened again
+        // a start from Recents / after the system closed the app carries the old intent: its link is not opened again;
+        // the page the viewer was on (the route after '#') comes back instead of the home page
         boolean replay = state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
-        startHash = replay ? "" : readIntent(getIntent());
+        startHash = replay ? savedHash(state) : readIntent(getIntent());
         web.loadUrl(BASE + startHash);
         cleanParts();
         web.requestFocus();
         checkSiteVersion();
+        checkWebViewVersion();
         if (!prefs.getBoolean("hint", false)) {
             prefs.edit().putBoolean("hint", true).apply();
             Toast.makeText(this, R.string.hint_menu, Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ------------------------------------------------------------------ background audio (PlaybackService)
+    // two sources: the app's own player (audio only), and the page's radio / music (shell.js {t:'audio'}, window.__tnAudio)
+    private boolean pageAudio;                // an <audio> of the page plays now
+    private String pageAudioTitle = "";
+    private boolean nativeBg() { return nplay != null && nplay.active(); }
+    boolean backgroundPlaying() { return nativeBg() ? nplay.wantsPlay() : pageAudio; }
+    String backgroundTitle() { return nativeBg() ? nplay.title : pageAudioTitle; }
+    void backgroundCmd(String name) {
+        if (nativeBg()) { nplay.cmd(nplay.currentId(), name, null); return; }
+        if (web == null || !("play".equals(name) || "pause".equals(name))) return;
+        web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('" + name + "')}catch(e){}", null);
+    }
+    void stopBackgroundAudio() {
+        if (nplay != null) nplay.close();
+        if (web != null) web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('pause')}catch(e){}", null);
+    }
+
+    /** Android 13+: the notification right, asked once, the first time something plays that goes on behind the screen. */
+    private void askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || prefs.getBoolean("notifAsked", false) || profile == null || !profile.handheldOrDesk()
+                || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED) return;
+        prefs.edit().putBoolean("notifAsked", true).apply();
+        try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF); } catch (Exception e) { /* no dialog */ }
+    }
+
+    // ------------------------------------------------------------------ robustness
+    private String lastHash = "";             // the route of the page now (after '#'), kept over a crash / process death
+    private int rebuilds;
+    private long lastRebuild;
+
+    /** The route to come back to: from the saved state, else the one stored a moment ago. Pairing / setup links are never kept. */
+    private String savedHash(Bundle state) {
+        String h = state != null ? state.getString("hash", "") : prefs.getString("lastHash", "");
+        return okHash(h) ? h : "";
+    }
+
+    static boolean okHash(String h) {
+        return h != null && h.length() > 1 && h.length() < 600 && h.startsWith("#/") && !h.startsWith("#setup=") && !h.startsWith("#pair=")
+                && !h.contains("token") && !h.contains("access_token");
+    }
+
+    private void rememberHash(String url) {
+        if (url == null) return;
+        int i = url.indexOf('#');
+        String h = i < 0 ? "" : url.substring(i);
+        if (okHash(h)) { lastHash = h; prefs.edit().putString("lastHash", h).apply(); }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("hash", lastHash);
+    }
+
+    /** The WebView's renderer died (out of memory on a TV box / head unit, or a crash): a new one is built, same page. */
+    private void rebuildWeb() {
+        if (isFinishing() || isDestroyed()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastRebuild > 60000) rebuilds = 0;
+        lastRebuild = now;
+        if (++rebuilds > 4) { Toast.makeText(this, R.string.renderer_failed, Toast.LENGTH_LONG).show(); return; }   // not a loop
+        if (nplay != null) nplay.shutdown();
+        if (official != null && official.isOpen()) official.close();
+        cancelRelays();
+        abortSaves();
+        if (customView != null) { rootView.removeView(customView); customView = null; customCb = null; officialFs = false; }
+        WebView old = web;
+        if (old != null) { rootView.removeView(old); try { old.destroy(); } catch (Exception e) { /* gone */ } }
+        web = new TnWebView(this);
+        web.setBackgroundColor(0xff0b0d12);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        if (Build.VERSION.SDK_INT >= 35) lp.setMargins(inL, inT, inR, inB);
+        rootView.addView(web, 0, lp);
+        nplay = new NativePlayer(this, rootView, web, 0xff0b0d12, this::nativeState);
+        PlaybackService.attach(this);
+        pageReady = false; playing = false; nativeOpen = false; nativePlaying = false; pageAudio = false;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setupWeb();
+        startHash = lastHash;
+        web.loadUrl(BASE + startHash);
+        web.requestFocus();
+        Toast.makeText(this, R.string.renderer_restarted, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && official != null) official.onTrim();   // a hidden service page frees its memory
+        if (level >= TRIM_MEMORY_COMPLETE && web != null && !nativeOpen && !playing) web.freeMemory();
+    }
+
+    /** An old Android System WebView (Android 7-10 boxes, head units, Fire OS) cannot run the page: say what to do. */
+    private void checkWebViewVersion() {
+        try {
+            android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
+            if (pi == null || !LinkRouter.webViewTooOld(pi.versionName)) return;
+            final String pkg = pi.packageName;
+            new AlertDialog.Builder(this).setTitle(R.string.wv_old_title)
+                    .setMessage(getString(R.string.wv_old_text, pi.versionName == null ? "?" : pi.versionName))
+                    .setPositiveButton(R.string.wv_update, (d, w) -> {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                        catch (Exception e) {
+                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                            catch (Exception x) { Toast.makeText(this, R.string.wv_no_store, Toast.LENGTH_LONG).show(); }
+                        }
+                    }).setNegativeButton(R.string.upd_no, null).show();
+        } catch (Throwable t) { /* no WebView package info: nothing to say */ }
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -241,9 +371,40 @@ public class MainActivity extends Activity {
 
     private final Runnable deviceRefresh = this::refreshDevice;
 
+    // 10.0.2: the fold of a foldable (androidx.window): half-open / flat + the hinge rectangle go into the device profile's
+    // "posture", the page hears it through tn-device (web/device.js: data-posture, --hinge-*)
+    private androidx.window.java.layout.WindowInfoTrackerCallbackAdapter foldTracker;
+    private String foldState = "";
+    private int[] foldRect;
+    private boolean foldVert;
+    private final androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> foldListener = info -> {
+        String st = ""; int[] r = null; boolean vert = false;
+        float d = getResources().getDisplayMetrics().density;
+        for (androidx.window.layout.DisplayFeature f : info.getDisplayFeatures()) {
+            if (!(f instanceof androidx.window.layout.FoldingFeature)) continue;
+            androidx.window.layout.FoldingFeature ff = (androidx.window.layout.FoldingFeature) f;
+            st = ff.getState() == androidx.window.layout.FoldingFeature.State.HALF_OPENED ? "half" : "flat";
+            android.graphics.Rect b = ff.getBounds();
+            r = new int[]{Math.round(b.left / d), Math.round(b.top / d), Math.round(b.right / d), Math.round(b.bottom / d)};
+            vert = ff.getOrientation() == androidx.window.layout.FoldingFeature.Orientation.VERTICAL;
+            break;
+        }
+        if (st.equals(foldState) && java.util.Arrays.equals(r, foldRect) && vert == foldVert) return;
+        foldState = st; foldRect = r; foldVert = vert;
+        ui.removeCallbacks(deviceRefresh);
+        ui.post(deviceRefresh);
+    };
+
+    private void watchFold() {
+        try {
+            foldTracker = new androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(androidx.window.layout.WindowInfoTracker.Companion.getOrCreate(this));
+            foldTracker.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), foldListener);
+        } catch (Throwable t) { foldTracker = null; }              // a device without the library's needs: no posture, nothing else changes
+    }
+
     private void refreshDevice() {
         if (web == null || isFinishing()) return;
-        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL));
+        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL)).withFold(foldState, foldRect, foldVert);
         profile = np;
         String j = np.toJson();
         if (j.equals(deviceJson)) return;
@@ -272,6 +433,25 @@ public class MainActivity extends Activity {
         if (nativePlaying || playing || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else if (!(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (open != was && customView == null && profile.immersivePlayback()) immersive(open);
+        if (open != was) syncUnder();
+        updatePip();
+        PlaybackService.refresh();
+        // the first time RADIO / MUSIC plays (no picture): ask once for the notification right (Android 13+), for the
+        // lock-screen controls. Never over a film: the system dialog covered the first seconds of every first video.
+        if (on && open && nplay != null && nplay.audioOnly()) askNotifications();
+    }
+
+    /**
+     * The app's own picture is a SurfaceView UNDER the page. In the page's full screen the page is drawn by the
+     * full-screen view, and two things then covered the picture (seen on the emulator: sound and subtitles, black
+     * screen): that view's black background, and the WebView left behind it, which paints the page's colour over its
+     * whole area. Both are see-through while the app's player is open - also when it opens or closes during full screen.
+     */
+    private void syncUnder() {
+        boolean full = customView != null;
+        if (full) customView.setBackgroundColor(nativeOpen ? Color.TRANSPARENT : Color.BLACK);
+        if (web != null) web.setAlpha(full && nativeOpen ? 0f : 1f);
+        if (nplay != null) nplay.setFull(full);
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
@@ -287,20 +467,28 @@ public class MainActivity extends Activity {
         boolean inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
         if (official != null) official.onStop(inPip);
         if (inPip) return;   // the small window goes on playing
-        if (nplay != null) nplay.pause();
+        // radio / music of the app's own player goes on behind the screen (foreground service + lock-screen controls)
+        if (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay() && !isChangingConfigurations()) PlaybackService.start(this);
+        else {
+            if (nplay != null) nplay.pause();
+            // the page's radio / music: the same service keeps the process alive and shows the controls
+            if (pageAudio && !nativeBg() && !isChangingConfigurations()) PlaybackService.start(this);
+        }
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
     }
 
     @Override protected void onStart() {
         super.onStart();
+        PlaybackService.stop(this);                          // back in front: the notification is not needed
         if (official != null) official.onStart();
     }
 
     @Override protected void onDestroy() {
         if (official != null) official.close();
-        if (nplay != null) nplay.close();
+        if (nplay != null) nplay.shutdown();
         if (hr != null) hr.stop();
+        if (foldTracker != null) { try { foldTracker.removeWindowLayoutInfoListener(foldListener); } catch (Throwable t) { /* gone */ } foldTracker = null; }
         ui.removeCallbacks(deviceRefresh);
         ui.removeCallbacks(liveTimeout);
         ui.removeCallbacks(backOnlineRetry);
@@ -312,24 +500,47 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** The picture-in-picture window of what plays now: the video's shape (limits Android accepts). */
+    @androidx.annotation.RequiresApi(26)
+    private PictureInPictureParams pipParams() {
+        boolean off = official != null && official.isOpen();     // the service's player: always a small window
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
+        double r = 16.0 / 9;
+        if (off) r = 16.0 / 9;
+        else if (nativeOpen && nplay.w > 0 && nplay.h > 0) r = (double) nplay.w / nplay.h;
+        else if (vidW > 0 && vidH > 0) r = (double) vidW / vidH;
+        r = Math.max(1 / 2.39, Math.min(2.39, r));
+        b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
+        if (Build.VERSION.SDK_INT >= 31) {
+            b.setAutoEnterEnabled(pipWanted()).setSeamlessResizeEnabled(true);   // Home / gesture: no flash, no onUserLeaveHint race
+        }
+        return b.build();
+    }
+
+    private boolean pipWanted() {
+        boolean off = official != null && official.isOpen();
+        // only a picture: audio-only playback has nothing to show in a small window
+        boolean pic = (playing && vidW > 0) || (nativePlaying && !nplay.audioOnly()) || off;
+        return profile != null && profile.pipAllowed() && pic && Build.VERSION.SDK_INT >= 26;
+    }
+
+    /** Keeps the system's picture-in-picture parameters current (Android 12+ enters the small window by itself). */
+    private void updatePip() {
+        if (Build.VERSION.SDK_INT < 26 || isFinishing() || isDestroyed()) return;
+        try { setPictureInPictureParams(pipParams()); } catch (Exception e) { /* PiP off for this app / device */ }
+    }
+
     /** Home while a video plays (phone / tablet): the video goes on in a small window. */
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        boolean off = official != null && official.isOpen();     // the service's player: always a small window
-        // V10: only where the device policy allows it (phone / tablet / foldable / desktop with the PiP feature)
-        if (!profile.pipAllowed() || !(playing || nativePlaying || off) || Build.VERSION.SDK_INT < 26) return;
-        try {
-            PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
-            if (off) b.setAspectRatio(new Rational(16, 9));
-            else if (nativeOpen && nplay.w > 0 && nplay.h > 0) {
-                double r = Math.max(1 / 2.39, Math.min(2.39, (double) nplay.w / nplay.h));
-                b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
-            } else if (vidW > 0 && vidH > 0) {
-                double r = Math.max(1 / 2.39, Math.min(2.39, (double) vidW / vidH));   // the limits Android accepts
-                b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
-            }
-            enterPictureInPictureMode(b.build());
-        } catch (Exception e) { /* PiP turned off for this app / device */ }
+        if (Build.VERSION.SDK_INT >= 31) return;      // auto-enter (updatePip) does it
+        if (!pipWanted()) return;
+        enterPip();
+    }
+
+    private void enterPip() {
+        if (Build.VERSION.SDK_INT < 26 || !pipWanted()) return;
+        try { enterPictureInPictureMode(pipParams()); } catch (Exception e) { /* PiP turned off for this app / device */ }
     }
 
     @Override public void onPictureInPictureModeChanged(boolean pip, Configuration c) {
@@ -398,6 +609,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         s.setTextZoom(100);
         s.setSupportZoom(false);                 // the page has its own display-size control
         s.setBuiltInZoomControls(false);
@@ -412,14 +624,16 @@ public class MainActivity extends Activity {
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return serve(r); }
         });
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        webMsg = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
+        if (!webMsg) web.addJavascriptInterface(new LegacyBridge(), "TNAndroidJ");
+        if (webMsg) {
             WebViewCompat.addWebMessageListener(web, "TNAndroid", Collections.singleton(ORIGIN),
                     (view, message, sourceOrigin, isMainFrame, reply) -> {
                         // the site's own origin AND the app's page (not another page of the same host)
-                        if (isMainFrame && ORIGIN.equals(String.valueOf(sourceOrigin)) && appPage()) onMessage(message.getData(), reply);
+                        if (isMainFrame && ORIGIN.equals(String.valueOf(sourceOrigin)) && appPage()) onMessage(message.getData(), reply::postMessage);
                     });
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (webMsg && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, shellJs, Collections.singleton(ORIGIN));
             docStartScript = true;
             addDeviceScript();
@@ -504,6 +718,16 @@ public class MainActivity extends Activity {
     private final class Client extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(r); }
 
+        /** The renderer is gone (the system took its memory, or it crashed): the app lives on with a fresh WebView. */
+        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+            if (v == web) ui.post(MainActivity.this::rebuildWeb);
+            return true;
+        }
+
+        @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) {
+            if (v == web && url != null && isApp(Uri.parse(url))) rememberHash(url);
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (isApp(u)) return false;
@@ -515,12 +739,13 @@ public class MainActivity extends Activity {
 
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
             pageReady = false;
+            pageAudio = false;                                // a new document: its audio says so itself
             cancelRelays();                                   // requests of the document that is gone
             abortSaves();
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ui.removeCallbacks(liveTimeout);
             if (live && isApp(Uri.parse(url))) ui.postDelayed(liveTimeout, 15000);
-            if (!docStartScript && isApp(Uri.parse(url))) { v.evaluateJavascript(shellJs, null); v.evaluateJavascript(deviceScriptText(), null); }
+            if (!docStartScript && isApp(Uri.parse(url))) { injectShell(v, true); }
         }
 
         @Override public void onPageCommitVisible(WebView v, String url) { ui.removeCallbacks(liveTimeout); }
@@ -528,7 +753,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView v, String url) {
             ui.removeCallbacks(liveTimeout);
             if (!isApp(Uri.parse(url))) return;
-            if (!docStartScript) { v.evaluateJavascript(shellJs, null); v.evaluateJavascript(deviceScriptText(), null); }
+            if (!docStartScript) injectShell(v, false);
             pageReady = true;
             if (BuildConfig.DEBUG) v.evaluateJavascript("(function(){var N=window.TeleNovaNative||{};return [typeof N.device,N.device&&N.device.cls,"
                     + "typeof window.TNNativeHR,typeof N.player,document.documentElement.getAttribute('data-shell')].join(' ')})()",
@@ -554,6 +779,19 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Old WebView: shell.js + device.js are evaluated (twice per page: start and finish; the script ignores a second run). */
+    private void injectShell(WebView v, boolean fresh) {
+                String pre = "";
+        if (!webMsg) {
+            if (fresh || bridgeTok.isEmpty()) bridgeTok = Long.toHexString(new java.security.SecureRandom().nextLong()) + Long.toHexString(SystemClock.elapsedRealtimeNanos());
+            pre = "window.__tnTok='" + bridgeTok + "';";
+        }
+        v.evaluateJavascript(pre + shellJs, null);
+        v.evaluateJavascript(deviceScriptText(), null);
+    }
+
+    private static boolean appPageUrl(String u) { return u != null && isApp(Uri.parse(u)); }
+
     /** The site shows nothing after 15 seconds (a very slow or captive connection): the built-in copy takes over. */
     private final Runnable liveTimeout = this::fallBack;
 
@@ -572,9 +810,8 @@ public class MainActivity extends Activity {
         @Override public void onShowCustomView(View view, CustomViewCallback cb) {
             if (customView != null) { cb.onCustomViewHidden(); return; }
             customView = view; customCb = cb;
-            // the app's own player draws UNDER the page: a black full-screen view would hide its picture
-            view.setBackgroundColor(nativeOpen ? Color.TRANSPARENT : Color.BLACK);
             rootView.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            syncUnder();
             if (profile.immersivePlayback()) immersive(true);         // head units keep their OEM bars
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 28) {               // the picture also under a camera cut-out
@@ -595,6 +832,7 @@ public class MainActivity extends Activity {
             if (customView == null) return;
             rootView.removeView(customView);
             customView = null;
+            syncUnder();
             boolean wasOfficial = officialFs;
             officialFs = false;
             if (customCb != null) customCb.onCustomViewHidden();
@@ -630,6 +868,20 @@ public class MainActivity extends Activity {
             tmp.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
                     Uri u = r.getUrl();
+                    // Google Drive sign-in: the browser does it, the answer comes back by telenova://gdrive (state marked "tnapp-");
+                    // the pop-up window object stays open meanwhile, so the page does not think the pop-up was closed
+                    if ("accounts.google.com".equals(u.getHost()) && String.valueOf(u.getPath()).startsWith("/o/oauth2")) {
+                        Uri.Builder nb = u.buildUpon().clearQuery();
+                        for (String n : u.getQueryParameterNames()) {
+                            for (String val : u.getQueryParameters(n)) nb.appendQueryParameter(n, "state".equals(n) ? LinkRouter.gdPrefix(val) : val);
+                        }
+                        openExternal(nb.build().toString());
+                        gone[0] = true;                      // 'drop' no longer destroys it
+                        if (oauthWin != null && oauthWin != tmp) { try { oauthWin.destroy(); } catch (Exception e) { /* gone */ } }
+                        oauthWin = tmp;
+                        ui.postDelayed(() -> { if (oauthWin == tmp) { oauthWin = null; try { tmp.destroy(); } catch (Exception e) { /* gone */ } } }, 10 * 60 * 1000L);
+                        return true;
+                    }
                     if (isApp(u) && web != null) web.loadUrl(u.toString()); else openExternal(u.toString());
                     ui.post(drop);
                     return true;
@@ -658,9 +910,27 @@ public class MainActivity extends Activity {
 
     private void openExternal(String url) {
         try {
+            if (url.startsWith("intent:")) {                     // an Android intent link (web/watch.js): the app it names, else its fallback address
+                Intent in;
+                try { in = Intent.parseUri(url, Intent.URI_INTENT_SCHEME); }
+                catch (Exception bad) { in = null; }
+                if (in != null) {
+                    in.addCategory(Intent.CATEGORY_BROWSABLE);
+                    in.setComponent(null);
+                    in.setSelector(null);
+                    in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(in); return; }
+                    catch (ActivityNotFoundException e) {
+                        String fb = LinkRouter.intentFallback(url);
+                        if (fb != null) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fb)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
+                        if (in.getPackage() != null) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + in.getPackage())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
+                    }
+                }
+                throw new ActivityNotFoundException();
+            }
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, getString(R.string.no_app, url.startsWith("tg:") ? "Telegram" : url), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.no_app, url.startsWith("tg:") ? "Telegram" : url.startsWith("intent:") ? "?" : url), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -678,6 +948,27 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
             return true;
         }
+        // voice search on a remote / car: the page's own search by voice (TeleNovaNative.voice) - a key the page does not use
+        if ((k == KeyEvent.KEYCODE_SEARCH || k == KeyEvent.KEYCODE_VOICE_ASSIST) && web != null && customView == null) {
+            if (e.getAction() == KeyEvent.ACTION_UP) web.evaluateJavascript("try{window.dispatchEvent(new CustomEvent('tn-voice-key'))}catch(e){}", null);
+            return true;
+        }
+        // media keys (headset, Bluetooth, steering wheel, remote): the app's own player when no page element wants them
+        if (nplay != null && nplay.active() && customView == null && isMediaKey(k)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) mediaKeyToPlayer(k);
+            return true;
+        }
+        // V10: a game pad: Start = menu, X / Y = play / pause, L1 / R1 = seek 10 s, B = Back, A = OK (the page knows Enter / D-pad centre)
+        if (k == KeyEvent.KEYCODE_BUTTON_START) { if (e.getAction() == KeyEvent.ACTION_UP) showMenu(); return true; }
+        if ((k == KeyEvent.KEYCODE_BUTTON_X || k == KeyEvent.KEYCODE_BUTTON_Y) && nplay != null && nplay.active()) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) mediaKeyToPlayer(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            return true;
+        }
+        if ((k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1 || k == KeyEvent.KEYCODE_BUTTON_L2 || k == KeyEvent.KEYCODE_BUTTON_R2)
+                && nplay != null && nplay.active()) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) nplay.seekBy(k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_L2 ? -10 : 10);
+            return true;
+        }
         // V10: a game pad: B = Back, A = OK (the page knows Enter / D-pad centre)
         if (k == KeyEvent.KEYCODE_BUTTON_B) { if (e.getAction() == KeyEvent.ACTION_UP) goBack(); return true; }
         if (k == KeyEvent.KEYCODE_BUTTON_A && web != null && customView == null && !(official != null && official.isOpen()))
@@ -687,6 +978,24 @@ public class MainActivity extends Activity {
         if (e.getAction() == KeyEvent.ACTION_DOWN && navKey(k) && web != null && profile != null && profile.dpadFirst()
                 && !web.hasFocus() && customView == null && !(official != null && official.isOpen())) web.requestFocus();
         return super.dispatchKeyEvent(e);
+    }
+
+    private static boolean isMediaKey(int k) {
+        return k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE
+                || k == KeyEvent.KEYCODE_MEDIA_STOP || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || k == KeyEvent.KEYCODE_MEDIA_REWIND
+                || k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_HEADSETHOOK;
+    }
+
+    private void mediaKeyToPlayer(int k) {
+        int pid = nplay.currentId();
+        switch (k) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY: nplay.cmd(pid, "play", null); break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: nplay.cmd(pid, "pause", null); break;
+            case KeyEvent.KEYCODE_MEDIA_STOP: nplay.cmd(pid, "pause", null); break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_NEXT: nplay.seekBy(10); break;
+            case KeyEvent.KEYCODE_MEDIA_REWIND: case KeyEvent.KEYCODE_MEDIA_PREVIOUS: nplay.seekBy(-10); break;
+            default: nplay.cmd(pid, nplay.wantsPlay() ? "pause" : "play", null); break;   // play / pause, headset hook
+        }
     }
 
     private static boolean navKey(int k) {
@@ -787,6 +1096,16 @@ public class MainActivity extends Activity {
                 String seg = d.getLastPathSegment();
                 return "setup".equals(d.getHost()) && seg != null && seg.matches("[A-Za-z0-9_-]{40,4000}") ? "#setup=" + seg : "";
             }
+            String sch = String.valueOf(d.getScheme());
+            // the Google Drive sign-in answer (from the system browser): handed to the page, which is still waiting for it
+            if (("telenova".equals(sch) && "gdrive".equals(d.getHost()))
+                    || (isApp(d) && d.getPath() != null && d.getPath().endsWith("/gdrive_cb.html") && String.valueOf(d.getEncodedFragment()).contains("state=tnapp-"))) {
+                pendingGd = d.getEncodedFragment();
+                ui.post(this::deliverGdrive);
+                return "";
+            }
+            if ("magnet".equals(sch) || "stremio".equals(sch)) { pendingLink = d.toString(); return ""; }
+            if ("content".equals(sch)) { importShared(d); return ""; }       // a subtitle / playlist / backup / video opened with this app
             if ("telenova".equals(d.getScheme()) || isApp(d)) {
                 String f = d.getEncodedFragment();
                 String tail = f == null || f.isEmpty() ? "" : "#" + f;
@@ -795,12 +1114,70 @@ public class MainActivity extends Activity {
             }
             pendingLink = d.toString();
         } else if (Intent.ACTION_SEND.equals(a)) {
+            Uri st = null;
+            try { st = in.getParcelableExtra(Intent.EXTRA_STREAM); } catch (Exception e) { /* not a Uri */ }
+            if (st != null && "content".equals(st.getScheme())) { importShared(st); return ""; }
             String t = in.getStringExtra(Intent.EXTRA_TEXT);
             Matcher m = Pattern.compile("(https?://\\S+|magnet:\\?\\S+|tg://\\S+)").matcher(t == null ? "" : t);
             if (m.find()) pendingLink = m.group(1);
         }
         return "";
     }
+
+    /** A file another app hands over (open with / share): copied into the app's Files folder (Subtitles, Playlists, Backups ...). */
+    private void importShared(final Uri u) {
+        final android.content.ContentResolver cr = getContentResolver();
+        relays.execute(() -> {
+            File dst = null;
+            try {
+                String name = null;
+                try (android.database.Cursor c = cr.query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) name = c.getString(0);
+                } catch (Exception e) { /* no name column */ }
+                if (name == null) name = u.getLastPathSegment();
+                name = Storage.clean(name);
+                File dir = new File(Storage.root(this), Storage.dirFor(name));
+                dir.mkdirs();
+                dst = Storage.unique(dir, name);
+                try (InputStream in = cr.openInputStream(u); OutputStream out = new FileOutputStream(dst)) {
+                    if (in == null) throw new IOException("no stream");
+                    if (dir.getUsableSpace() < (64L << 20)) throw new IOException("no space");
+                    Storage.copy(in, out);
+                }
+                final File f = dst;
+                ui.post(() -> { if (!isFinishing()) saved(f); });
+            } catch (Exception e) {
+                if (dst != null) dst.delete();
+                ui.post(() -> Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private String pendingGd;
+
+    /** The Google sign-in answer: the state loses the "tnapp-" mark and goes to the page as the message its own pop-up would send. */
+    private void deliverGdrive() {
+        if (pendingGd == null || web == null) return;
+        if (!pageReady || !appPage()) { ui.postDelayed(this::deliverGdrive, 700); if (++gdTries > 20) { pendingGd = null; gdTries = 0; } return; }
+        Map<String, String> m = LinkRouter.params(pendingGd);
+        pendingGd = null; gdTries = 0;
+        String tok = m.get("access_token");
+        if (!LinkRouter.gdTokenOk(tok)) tok = "";
+        String exp = m.get("expires_in");
+        long ex = 0;
+        try { ex = Math.max(0, Math.min(86400, Long.parseLong(exp == null ? "0" : exp))); } catch (NumberFormatException e) { ex = 0; }
+        String err = String.valueOf(m.get("error")).replaceAll("[^a-z_]", "");
+        if (err.length() > 40 || "null".equals(err)) err = "";
+        try {
+            JSONObject msg = new JSONObject().put("type", "tn_gdrive").put("state", LinkRouter.gdStrip(String.valueOf(m.get("state"))))
+                    .put("token", tok).put("expires", ex).put("error", err);
+            web.evaluateJavascript("window.postMessage(" + msg + ", location.origin)", null);
+        } catch (Exception e) { /* no page */ }
+        if (oauthWin != null) { final WebView w = oauthWin; oauthWin = null; ui.postDelayed(() -> { try { w.destroy(); } catch (Exception e) { /* gone */ } }, 1500); }
+    }
+
+    private int gdTries;
+    private WebView oauthWin;                 // the page's pop-up window object, kept open while the sign-in runs in the browser
 
     /** Hands a link to the page once it runs: Telegram and YouTube links open on their pages, others go to "paste a link". */
     private void deliverLink() {
@@ -809,6 +1186,7 @@ public class MainActivity extends Activity {
         String js = "(function(u){try{if(!window.TN||!TN.go||!TN.link)return 0;"
                 + "if(/^(https?:\\/\\/)?(t|telegram)\\.me\\/|^tg:/i.test(u)){TN.go(TN.link('telegram',{link:u}));return 1}"
                 + "if(/youtu\\.?be/i.test(u)){TN.go(TN.link('youtube',{url:u}));return 1}"
+                + "if(window.dispatchEvent(new CustomEvent('tn-open-link',{detail:{url:u,kind:" + JSONObject.quote(LinkRouter.kind(link)) + "},cancelable:true}))===false)return 1;"
                 + "TN.go('#/services');return 2}catch(e){return 0}})(" + JSONObject.quote(link) + ")";
         web.evaluateJavascript(js, r -> {
             if ("0".equals(r)) { if (++pendingTries < 15) ui.postDelayed(this::deliverLink, 700); return; }
@@ -820,6 +1198,35 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, R.string.link_copied, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    // ------------------------------------------------------------------ cast / voice
+    /** "Cast": the system chooser with every app that plays a video address (cast apps, external players, a TV box). */
+    private boolean castTo(String url, String title) {
+        Uri u = Uri.parse(url == null ? "" : url);
+        if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return false;
+        String mime = url.toLowerCase(Locale.ROOT).contains(".m3u8") ? "application/x-mpegURL" : url.toLowerCase(Locale.ROOT).contains(".mpd") ? "application/dash+xml" : "video/*";
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).putExtra("title", title == null ? "" : title);
+        try { startActivity(Intent.createChooser(i, getString(R.string.cast_title)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
+        catch (Exception e) { Toast.makeText(this, R.string.cast_none, Toast.LENGTH_LONG).show(); return false; }
+    }
+
+    private Reply voiceReply;
+    private String voiceKey = "";
+
+    /** Voice search: the system's speech recogniser (no microphone permission of our own); the page gets the text or null. */
+    private void startVoice(String k, Reply reply) {
+        try {
+            if (voiceReply != null) value(voiceReply, voiceKey, "null");
+            voiceReply = reply; voiceKey = k;
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) {
+            voiceReply = null;
+            value(reply, k, "null");
+        }
     }
 
     // ------------------------------------------------------------------ <input type=file>
@@ -850,10 +1257,19 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_CHOOSE_DEVICE || req == REQ_CHOOSE_APP) chosen(res == RESULT_OK && data != null ? data.getData() : null);
+        if (req == REQ_VOICE && voiceReply != null) {
+            String text = null;
+            if (res == RESULT_OK && data != null) {
+                java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty()) text = r.get(0);
+            }
+            value(voiceReply, voiceKey, text == null ? "null" : JSONObject.quote(text));
+            voiceReply = null;
+        }
     }
 
     // ------------------------------------------------------------------ messages from shell.js
-    private void onMessage(String data, JavaScriptReplyProxy reply) {
+    private void onMessage(String data, Reply reply) {
         String k = "";
         try {
             JSONObject o = new JSONObject(data == null ? "{}" : data);
@@ -908,7 +1324,16 @@ public class MainActivity extends Activity {
                     if (o.optInt("w") > 0 && o.optInt("h") > 0) { vidW = o.optInt("w"); vidH = o.optInt("h"); }
                     if (playing || nativePlaying || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    updatePip();
                     return;
+                case "audio":                                   // shell.js: the page's radio / music started or stopped
+                    pageAudio = o.optBoolean("on");
+                    if (pageAudio) { pageAudioTitle = o.optString("title", ""); askNotifications(); }
+                    PlaybackService.refresh();
+                    return;
+                case "pip": enterPip(); value(reply, k, pipWanted() ? "true" : "false"); return;      // TeleNovaNative.pip()
+                case "cast": value(reply, k, castTo(o.optString("url"), o.optString("title")) ? "true" : "false"); return;
+                case "voice": startVoice(k, reply); return;
                 case "files": openFiles(); return;
                 case "menu": showMenu(); return;
                 case "refresh": refresh(); return;
@@ -930,6 +1355,8 @@ public class MainActivity extends Activity {
                 }
                 case "update": {
                     final String uk = k;
+                    // Android Automotive has no "install unknown apps": the car's store updates the app, so nothing is offered there
+                    if ("automotive".equals(profile.cls)) { value(reply, uk, "{\"newer\":false,\"version\":null}"); return; }
                     Updater.check(this, (newer, name) -> {
                         try { value(reply, uk, new JSONObject().put("newer", newer).put("version", name == null ? JSONObject.NULL : name).toString()); }
                         catch (Exception e) { value(reply, uk, "null"); }
@@ -942,45 +1369,31 @@ public class MainActivity extends Activity {
                     if (u.matches("^tg://login\\?token=[A-Za-z0-9_-]+$")) openExternal(u);
                     return;
                 }
-                case "save0": {
-                    if (saves.size() > 4) throw new IOException("busy");
-                    Save s = new Save();
-                    s.name = Storage.clean(o.optString("name", "file"));
-                    s.dir = new File(Storage.root(this), Storage.dirFor(s.name));
-                    s.dir.mkdirs();
-                    long need = o.optLong("size", 0);
-                    if (need > 0 && s.dir.getUsableSpace() < need + (8L << 20)) throw new IOException("no space");
-                    s.tmp = File.createTempFile("save", ".part", s.dir);
-                    s.out = new FileOutputStream(s.tmp);
-                    saves.put(id, s);
-                    break;
-                }
-                case "save1": {
-                    Save s = saves.get(id);
-                    if (s == null) throw new IOException("unknown");
-                    s.out.write(Base64.decode(o.optString("b"), Base64.DEFAULT));
-                    break;
-                }
-                case "save2": {
-                    Save s = saves.remove(id);
-                    if (s == null) throw new IOException("unknown");
-                    s.out.close();
-                    // the full backup is ONE file: a new one replaces the old one; every other file gets a free name
-                    boolean single = Storage.FULL_BACKUP.equals(s.name);
-                    File dst = single ? new File(s.dir, s.name) : Storage.unique(s.dir, s.name);
-                    if (single && dst.exists() && !dst.delete()) { s.tmp.delete(); throw new IOException("replace"); }
-                    if (!s.tmp.renameTo(dst)) { s.tmp.delete(); throw new IOException("rename"); }
-                    saved(dst);
-                    break;
+                case "save0": case "save1": case "save2": {
+                    // 10.0.2: file I/O (a big Telegram file arrives in 384 KB pieces) off the UI thread; one thread keeps the order
+                    final JSONObject so = o; final String st = t, sk = k, sid = id;
+                    saveIo.execute(() -> {
+                        boolean good = true; File done = null;
+                        try { done = saveOp(st, so, sid); } catch (Exception e) { good = false; }
+                        final boolean g = good; final File d = done;
+                        ui.post(() -> {
+                            if (!g) { Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show(); }
+                            if (!sk.isEmpty()) { try { reply.postMessage((g ? "ok:" : "err:") + sk); } catch (Exception x) { /* page gone */ } }
+                            if (g && d != null) saved(d);
+                        });
+                    });
+                    return;
                 }
                 case "saveX": {
-                    Save s = saves.remove(id);
-                    if (s != null) { s.out.close(); s.tmp.delete(); }
+                    final String xid = id;
+                    saveIo.execute(() -> {                         // after the pieces already queued
+                        Save s = saves.remove(xid);
+                        if (s != null) { try { s.out.close(); } catch (IOException e) { /* closing */ } s.tmp.delete(); }
+                    });
                     return;
                 }
                 default: return;
             }
-            if (!k.isEmpty()) reply.postMessage("ok:" + k);
         } catch (Exception e) {
             if (!k.isEmpty()) { try { reply.postMessage("err:" + k); } catch (Exception x) { /* page gone */ } }
             String t = "";
@@ -989,30 +1402,69 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final java.util.concurrent.ExecutorService saveIo = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "tn-save"); t.setDaemon(true); return t; });
+
+    /** One step of a file the page saves (save0 = open, save1 = a piece, save2 = done). Runs on saveIo; -> the finished file or null. */
+    private File saveOp(String t, JSONObject o, String id) throws IOException {
+        switch (t) {
+            case "save0": {
+                if (saves.size() > 4) throw new IOException("busy");
+                Save s = new Save();
+                s.name = Storage.clean(o.optString("name", "file"));
+                s.dir = new File(Storage.root(this), Storage.dirFor(s.name));
+                s.dir.mkdirs();
+                long need = o.optLong("size", 0);
+                if (need > 0 && s.dir.getUsableSpace() < need + (8L << 20)) throw new IOException("no space");
+                s.tmp = File.createTempFile("save", ".part", s.dir);
+                s.out = new java.io.BufferedOutputStream(new FileOutputStream(s.tmp), 256 * 1024);
+                saves.put(id, s);
+                return null;
+            }
+            case "save1": {
+                Save s = saves.get(id);
+                if (s == null) throw new IOException("unknown");
+                s.out.write(Base64.decode(o.optString("b"), Base64.DEFAULT));
+                return null;
+            }
+            default: {                                          // save2
+                Save s = saves.remove(id);
+                if (s == null) throw new IOException("unknown");
+                s.out.close();
+                // the full backup is ONE file: a new one replaces the old one; every other file gets a free name
+                boolean single = Storage.FULL_BACKUP.equals(s.name);
+                File dst = single ? new File(s.dir, s.name) : Storage.unique(s.dir, s.name);
+                if (single && dst.exists() && !dst.delete()) { s.tmp.delete(); throw new IOException("replace"); }
+                if (!s.tmp.renameTo(dst)) { s.tmp.delete(); throw new IOException("rename"); }
+                return dst;
+            }
+        }
+    }
+
     /** The built-in helper (HelperRelay): the request runs off the UI thread; the answer goes back piece by piece. */
-    private void relay(final JSONObject req, final String k, final JavaScriptReplyProxy reply) {
+    private void relay(final JSONObject req, final String k, final Reply reply) {
         if (k.isEmpty() || relayCalls.containsKey(k)) return;
         final HelperRelay.Call call = new HelperRelay.Call();
         relayCalls.put(k, call);
         relays.execute(() -> {
             String meta = "{\"status\":502,\"headers\":{}}";
             try {
-                final HelperRelay.Answer a = HelperRelay.handle(req, call);
-                final int step = 3 * 128 * 1024;                          // a multiple of 3: every piece is whole base64
-                for (int off = 0; off < a.body.length && !call.cancelled; off += step) {
-                    final String piece = "B:" + k + ":" + Base64.encodeToString(a.body, off, Math.min(step, a.body.length - off), Base64.NO_WRAP);
-                    final java.util.concurrent.CountDownLatch sent = new java.util.concurrent.CountDownLatch(1);
-                    ui.post(() -> {                                       // one piece at a time: nothing piles up in memory
-                        try { if (web != null && !call.cancelled) reply.postMessage(piece); } catch (Exception e) { /* the page is gone */ }
-                        sent.countDown();
-                    });
-                    if (!sent.await(30, java.util.concurrent.TimeUnit.SECONDS)) return;
+                // 10.0.2: the body goes to the page piece by piece AS IT IS READ (before: the whole 41 MB was held, then cut)
+                final HelperRelay.Answer a = HelperRelay.handle(req, call, piece -> sendPiece(reply, call, k, piece));
+                final int step = HelperRelay.PIECE;                         // (an answer that was not streamed: errors, small bodies)
+                JSONObject m = new JSONObject().put("status", a.status).put("headers", a.headers);
+                if (a.reset) {                                              // the page drops the pieces it got and takes this (small) error body
+                    m.put("reset", true).put("b", Base64.encodeToString(a.body, Base64.NO_WRAP));
+                } else {
+                    for (int off = 0; off < a.body.length && !call.cancelled; off += step) {
+                        byte[] part = java.util.Arrays.copyOfRange(a.body, off, Math.min(a.body.length, off + step));
+                        if (!sendPiece(reply, call, k, part)) return;
+                    }
                 }
-                meta = new JSONObject().put("status", a.status).put("headers", a.headers).toString();
+                meta = m.toString();
             } catch (InterruptedException e) {
                 return;                                                   // the activity is going away
             } catch (Throwable t) {                                       // OutOfMemoryError included: the page gets 502
-                meta = "{\"status\":502,\"headers\":{}}";
+                meta = "{\"status\":502,\"headers\":{},\"reset\":true}";
             } finally {
                 relayCalls.remove(k);
             }
@@ -1024,13 +1476,25 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** One piece to the page (base64, "B:<k>:..."), waiting until the UI thread has sent it: nothing piles up in memory. */
+    private boolean sendPiece(final Reply reply, final HelperRelay.Call call, String k, byte[] piece) throws InterruptedException {
+        if (call.cancelled) return false;
+        final String msg = "B:" + k + ":" + Base64.encodeToString(piece, Base64.NO_WRAP);
+        final java.util.concurrent.CountDownLatch sent = new java.util.concurrent.CountDownLatch(1);
+        ui.post(() -> {
+            try { if (web != null && !call.cancelled) reply.postMessage(msg); } catch (Exception e) { /* the page is gone */ }
+            sent.countDown();
+        });
+        return sent.await(30, java.util.concurrent.TimeUnit.SECONDS) && !call.cancelled;
+    }
+
     private void cancelRelays() {
         for (HelperRelay.Call c : relayCalls.values()) c.cancel();
         relayCalls.clear();
     }
 
     /** The answer to a BNNative call of the page: V:<k>:<json>. */
-    private void value(JavaScriptReplyProxy reply, String k, String json) {
+    private void value(Reply reply, String k, String json) {
         if (k == null || k.isEmpty()) return;
         try { if (web != null) reply.postMessage("V:" + k + ":" + json); } catch (Exception e) { /* the page is gone */ }
     }

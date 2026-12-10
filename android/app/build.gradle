@@ -28,8 +28,8 @@ android {
         applicationId 'io.github.bennymat93.telenova'
         minSdk 24            // service worker requests can be answered from the APK only from Android 7
         targetSdk 35
-        versionCode 90708
-        versionName '9.7.8'
+        versionCode 100001
+        versionName '10.0.1'
     }
     signingConfigs {
         release {
@@ -59,6 +59,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { checkReleaseBuilds false }
+    packaging { jniLibs { useLegacyPackaging = false } }      // uncompressed, page-aligned .so files (16 KB page devices)
+
 }
 
 // Build output lives outside the repository (%USERPROFILE%\.telenova-build): folders under the project are scanned and
@@ -76,6 +78,14 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.8.0'
     implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
     implementation 'androidx.media3:media3-exoplayer-dash:1.8.0'
+    // 10.0.1: SubtitleView for picture subtitles (PGS / VobSub / DVB)
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    // 10.0.1: FFmpeg software audio decoders (AC3 / E-AC3 / DTS / TrueHD ...) for Media3 1.8.0, native code for arm64-v8a,
+    // armeabi-v7a, x86 and x86_64 (one universal APK). Used by NativePlayer through NextRenderersFactory.
+    implementation 'io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0'
+    // 10.0.2: fold / hinge posture of foldables (WindowInfoTracker; the Java callback adapter) -> the device profile's "posture"
+    implementation 'androidx.window:window:1.4.0'
+    implementation 'androidx.window:window-java:1.4.0'
     // 7.0.1: QR scanning through Google Play services (no camera permission of our own)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
     // V10: JVM unit tests of the pure classes (DeviceProfile, HrParse); org.json because android.jar only has stubs

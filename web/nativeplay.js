@@ -130,7 +130,9 @@
         const s = String(d.state || '');
         if (s === 'buffering') fire('waiting');
         else if (s === 'playing') { if (st.paused) { st.paused = false; fire('play'); } st.ended = false; fire('playing'); }
-        else if (s === 'paused') { if (!st.paused) { st.paused = true; fire('pause'); } }
+        // 10.0.2 QA: 'paused' also ends a seek / a wait made while paused (the picture is there): without 'canplay' the
+        // page's spinner stayed over a paused picture until Play
+        else if (s === 'paused') { if (!st.paused) { st.paused = true; fire('pause'); } fire('canplay'); }
         else if (s === 'seeked') { st.seeking = false; fire('seeked'); }
       } else if (d.ev === 'cues') {
         st.lines = Array.isArray(d.lines) ? d.lines.map((x) => String(x == null ? '' : x)).filter(Boolean).slice(0, 4) : [];

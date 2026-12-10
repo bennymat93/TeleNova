@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File android\build.ps1 -DryRun    (only says which number it would be)
 #   powershell -ExecutionPolicy Bypass -File android\build.ps1 -Version 6.0.0   (one exact version, to align with Kodi / web)
 #   ... -Committed   (bundle web/ from the last commit, not the working tree - use it for releases)
-#   ... -DebugBuild  (V10: JVM unit tests + a debug APK, id io.github.bennymat93.telenova.debug; no key, no gh, no version
+#   ... -DebugBuild  (V10: JVM unit tests + lint + a debug APK, id io.github.bennymat93.telenova.debug; no key, no gh, no version
 #                     change; the APK goes to android\build\out\BN-Stream-debug.apk)
 # Signing key (release only), given from OUTSIDE - this script never reads it, only checks that something is given:
 #   -KeyProps <path to a keystore.properties>, or environment TN_KEYSTORE_FILE (+ TN_KEYSTORE_PASSWORD, TN_KEY_ALIAS,
@@ -23,11 +23,11 @@ if ($DebugBuild) {
     $sdkD = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
     if (-not (Test-Path (Join-Path $sdkD 'platforms'))) { throw "Android SDK not found ($sdkD)" }
     if (-not (Test-Path (Join-Path $here 'local.properties'))) {
-        'sdk.dir=' + ($sdkD -replace '\\', '/') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
+        'sdk.dir=' + (($sdkD -replace '\\', '/') -replace ':', '\:') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
     }
     Push-Location $here
     try {
-        & .\gradlew.bat --console=plain testDebugUnitTest assembleDebug
+        & .\gradlew.bat --console=plain testDebugUnitTest lintDebug assembleDebug
         if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE)" }
     } finally { Pop-Location }
     $dbg = Join-Path $buildRoot 'app\outputs\apk\debug\app-debug.apk'
@@ -72,7 +72,7 @@ $g = [regex]::Replace($g, "versionName '[^']*'", "versionName '$vName'")
 [IO.File]::WriteAllText($gradleFile, $g)
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path (Join-Path $here 'local.properties'))) {
-    'sdk.dir=' + ($sdk -replace '\\', '/') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
+    'sdk.dir=' + (($sdk -replace '\\', '/') -replace ':', '\:') | Set-Content -Encoding ASCII (Join-Path $here 'local.properties')
 }
 if ($KeyProps) { if (-not (Test-Path $KeyProps)) { throw "-KeyProps: no file at $KeyProps" }; $env:TN_KEY_PROPS = (Resolve-Path $KeyProps).Path }
 $keyGiven = $env:TN_KEYSTORE_FILE -or ($env:TN_KEY_PROPS -and (Test-Path $env:TN_KEY_PROPS)) -or (Test-Path (Join-Path $env:USERPROFILE '.telenova-keys\keystore.properties'))

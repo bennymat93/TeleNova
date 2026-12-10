@@ -61,5 +61,21 @@
     <string name="upd_loading">מוריד את הגרסה החדשה...</string>
     <string name="upd_failed">לא ניתן היה להוריד את העדכון. נסו שוב מאוחר יותר.</string>
     <string name="upd_allow">כדי להתקין את העדכון, אשרו ל-BN Stream להתקין אפליקציות במסך הבא, ואז חזרו.</string>
+    <string name="upd_allow_tv">כדי להתקין את העדכון: הגדרות, אבטחה, התקנת אפליקציות לא ידועות, ואשרו ל-BN Stream. ואז חזרו.</string>
+    <string name="upd_installing">אשרו את העדכון במסך שנפתח. BN Stream נסגרת בזמן ההתקנה: פתחו אותה שוב בסיום.</string>
     <string name="hr_pick">בחירת רצועת דופק</string>
+    <string name="renderer_failed">הדף נכשל שוב ושוב (חסר זיכרון?). סגרו אפליקציות אחרות והפעילו את BN Stream מחדש.</string>
+    <string name="renderer_restarted">הדף הופעל מחדש (המערכת שחררה את הזיכרון שלו)</string>
+    <string name="wv_old_title">עדכון Android System WebView</string>
+    <string name="wv_old_text">מנוע הרשת של המכשיר (Android System WebView %1$s) ישן מדי בשביל BN Stream, ולכן חלק מהמסכים עלולים לא לעבוד. עדכנו אותו בחנות האפליקציות והפעילו את BN Stream מחדש.</string>
+    <string name="wv_update">עדכון</string>
+    <string name="wv_no_store">אין חנות אפליקציות במכשיר: עדכנו את Android System WebView או את Chrome מהגדרות המערכת.</string>
+    <string name="cast_title">שידור / ניגון ב...</string>
+    <string name="cast_none">אין במכשיר אפליקציה שמנגנת או משדרת את הכתובת הזאת</string>
+    <string name="pb_channel">ניגון</string>
+    <string name="pb_play">ניגון</string>
+    <string name="pb_pause">השהיה</string>
+    <string name="pb_stop">עצירה</string>
+    <string name="f_downloads">העתקה להורדות</string>
+    <string name="f_in_downloads">הועתק אל Downloads / BN Stream</string>
 </resources>

@@ -7,10 +7,22 @@
   const TV_RE = /\b(TV|Tizen|Web0S|WebOS|AFT[A-Z]{1,6}|BRAVIA|GoogleTV|Android TV|CrKey|HbbTV|NetCast|Viera|AppleTV|VIDAA|NETTV|Roku|Chromecast)\b|Smart-?TV|AndroidTV|Opera TV|TV Bro|TVBro|DTV/i;
   function isTvUA(ua) { return TV_RE.test(String(ua || '')); }
   // device setting ('auto' | 'tv' | 'phone' | 'desktop'), the TV test, the window width -> the layout shell
-  function pickShell(device, isTv, width) {
+  // 10.0.2: `nat` = the Android app's device profile (TeleNovaNative.device: {type, cls, folded}); it decides before the
+  // width rule: a TV is a TV even when the user agent says nothing, a phone stays a phone in landscape (900 px wide), a
+  // tablet / unfolded foldable / car touch screen never gets the desktop shell at 1280 px. A desktop / ChromeOS / unknown
+  // profile still goes by width.
+  function pickShell(device, isTv, width, nat) {
     if (device === 'tv' || device === 'phone' || device === 'desktop') return device;
     if (isTv) return 'tv';
     const w = Number(width) || 0;
+    if (nat && typeof nat === 'object') {
+      const ty = String(nat.type || ''), cls = String(nat.cls || '');
+      if (ty === 'tv') return 'tv';
+      if (ty === 'foldable') return nat.folded ? 'phone' : 'tablet';
+      if (ty === 'phone') return 'phone';
+      if (ty === 'tablet') return 'tablet';
+      if (/^(automotive|car_)/.test(cls) || /^(automotive|car_)/.test(ty)) return w < 600 ? 'phone' : 'tablet';
+    }
     return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop';
   }
   // 6.5.1: a TV card is about 250 CSS px wide (6 columns): w342 is enough until the set really draws more than 2000

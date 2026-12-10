@@ -135,8 +135,8 @@ ok(/if \(r\.state === 'bad'\) \{ preBad\(/.test(pj) && /switchLink\(why, at\)\.t
 ok(/if \(cors === false\) \{ s\.noCors = true; return false; \}/.test(pj) && /if \(bytesOk\(s\.url, probe \|\| s\.probe, ORIGIN\) === false\) noEngine = 'nocors';/.test(pj), 'player.js: a host without CORS never reaches compat.attach');
 ok(/if \(s\.sniff && s\.alive && s\.alive\.ok && Date\.now\(\) - s\.alive\.at < 60000\) probe = /.test(pj) && /probe = await diagnose\(\);/.test(pj), 'player.js: diagnose() only without fresh facts');
 // engine-mode full screen / PiP, the sound unlock, timing
-ok(/else if \(engineOn\(\)\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj) && /pipB\.hidden = true; castB\.hidden = true;/.test(pj) && /case 'pip': if \(canPip && !engineOn\(\)\) pip\(\); break;/.test(pj),
-  'player.js: engine mode: iPhone fills the page instead of the system player; PiP and cast are hidden');
+ok(/else if \(engineOn\(\)\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj) && /pipB\.hidden = !natPip\(\); castB\.hidden = !\(natCast\(\) && linkKind\(s\.url\) === 'http'\);/.test(pj) && /case 'pip': if \(\(canPip && !engineOn\(\)\) \|\| natPip\(\)\) pip\(\); break;/.test(pj),
+  'player.js: engine mode: iPhone fills the page instead of the system player; PiP and cast are hidden unless the app offers its own');
 ok(/big\.addEventListener\('click', \(e\) => \{ e\.stopPropagation\(\); unlock\(\); compatSound\(\);/.test(pj) && /const c = G\.TNCompat; if \(c && typeof c\.unlock === 'function'\) c\.unlock\(\);/.test(pj), 'player.js: the engine\'s sound is unlocked inside the tap');
 for (const st of ['module', 'open', 'engine_pick', 'src_set', 'manifest', 'metadata', 'first_frame', 'playing', 'resume_seek', 'subs_start', 'switch', 'error']) {
   ok(new RegExp("perfMark\\('" + st + "'").test(pj), 'player.js marks the stage "' + st + '"');
@@ -147,5 +147,16 @@ ok(/testBandwidth: !\(lastBw > 0\)/.test(pj), 'player.js: HLS skips the bandwidt
 const css = fs.readFileSync(path.join(WEB, 'player.css'), 'utf8');
 for (const c of ['.pl-embed{', '.pl-root.pl-embedded .pl-video{visibility:hidden}', '.pl-root.pl-embed-tap .pl-tap{pointer-events:none}', '.pl-cues{', '.pl-root.pl-prewait .pl-video{opacity:0}', '.pl-root.pl-fill{', '.pl-dbg{']) {
   ok(css.includes(c), 'player.css has ' + c);
+}
+// 10.0.2: an untested link (no sniff) that is an MKV / AVI by name or type goes to the app's player first - only with the bridge
+{
+  const nat = {containers: ['mkv', 'avi', 'mp4']};
+  eq(P.pickEngine({url: 'http://h/a.mkv?t=1', native: nat, compat: true}), ['nshell', 'video', 'compat'], 'mkv by name, app player first');
+  eq(P.pickEngine({url: 'http://h/a', mime: 'video/x-matroska', native: nat}), ['nshell', 'video'], 'mkv by type');
+  eq(P.pickEngine({url: 'http://h/a.avi', native: nat, compat: true}), ['nshell', 'video', 'compat'], 'avi by name');
+  eq(P.pickEngine({url: 'http://h/a.mkv', compat: true}), ['video', 'compat'], 'no bridge: unchanged');
+  eq(P.pickEngine({url: 'http://h/a.mp4', native: nat, compat: true}), ['video', 'compat'], 'mp4: the browser first');
+  ok(css.includes('html.nplay body>main'), 'player.css hides the page under the native picture');
+  ok(css.includes('html.nplay ::backdrop'), 'player.css: no black backdrop over the native picture in full screen');
 }
 console.log('t_engine_pick OK (' + n + ' checks)');

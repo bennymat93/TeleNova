@@ -3466,7 +3466,8 @@ function applyCfg() {
   HTML.dir = cfg.lang === 'he' ? 'rtl' : 'ltr';
   // device profile (plan row 49): 'auto' goes back to what the browser says; never synced (Kodi 4.2.3 rule)
   const dev = ['tv', 'phone', 'desktop'].includes(cfg.device) ? cfg.device : 'auto';
-  shellName = SC.pickShell(dev, IS_TV, window.innerWidth || HTML.clientWidth);
+  let natDev = null; try { natDev = window.TeleNovaNative && window.TeleNovaNative.device || null; } catch (e) { natDev = null; }
+  shellName = SC.pickShell(dev, IS_TV, window.innerWidth || HTML.clientWidth, natDev);
   HTML.setAttribute('data-shell', shellName);
   if (V10) applyZoom();                            // (the 4K desktop scale needs the shell that was just chosen)
   for (const c of ['phone', 'desktop']) HTML.classList.toggle(c, dev === c);
@@ -4183,3 +4184,12 @@ else if (get('tg_api', null)) {
   } catch (e) { /* no storage */ }
 }
 }   // 7.0.3 R end: background preloads, TG.resume, the pending sign-in jump
+// 10.0.2: a magnet / stremio:// / media link that the Android app received from outside (it fires this event
+// after the page is up): played or added for real instead of landing on the Services page
+window.addEventListener('tn-open-link', (e) => {
+  const d = (e && e.detail) || {};
+  if (!/^(magnet|stremio|media)$/.test(String(d.kind || ''))) return;
+  e.preventDefault();
+  provider('services').then((S) => (S && S.openAppLink ? S.openAppLink(String(d.url || ''), d.kind) : false))
+    .then((ok) => { if (!ok) location.hash = '#/services'; }, () => { location.hash = '#/services'; });
+});

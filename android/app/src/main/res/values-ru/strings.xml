@@ -61,5 +61,21 @@
     <string name="upd_loading">Загрузка новой версии...</string>
     <string name="upd_failed">Не удалось скачать обновление. Попробуйте позже.</string>
     <string name="upd_allow">Чтобы установить обновление, разрешите BN Stream устанавливать приложения на следующем экране и вернитесь.</string>
+    <string name="upd_allow_tv">Чтобы установить обновление: Настройки, Безопасность, Установка неизвестных приложений - разрешите BN Stream. Затем вернитесь.</string>
+    <string name="upd_installing">Подтвердите обновление на открывшемся экране. BN Stream закроется на время установки: затем откройте его снова.</string>
     <string name="hr_pick">Выберите пульсометр</string>
+    <string name="renderer_failed">Страница постоянно не загружается (мало памяти?). Закройте другие приложения и запустите BN Stream снова.</string>
+    <string name="renderer_restarted">Страница перезапущена (система освободила её память)</string>
+    <string name="wv_old_title">Обновите Android System WebView</string>
+    <string name="wv_old_text">Веб-движок устройства (Android System WebView %1$s) слишком старый для BN Stream, поэтому часть экранов может не работать. Обновите его в магазине приложений и запустите BN Stream снова.</string>
+    <string name="wv_update">Обновить</string>
+    <string name="wv_no_store">На устройстве нет магазина приложений: обновите Android System WebView или Chrome в настройках системы.</string>
+    <string name="cast_title">Транслировать / воспроизвести в</string>
+    <string name="cast_none">На устройстве нет приложения, которое воспроизводит или транслирует этот адрес</string>
+    <string name="pb_channel">Воспроизведение</string>
+    <string name="pb_play">Играть</string>
+    <string name="pb_pause">Пауза</string>
+    <string name="pb_stop">Стоп</string>
+    <string name="f_downloads">Копировать в «Загрузки»</string>
+    <string name="f_in_downloads">Скопировано в Downloads / BN Stream</string>
 </resources>

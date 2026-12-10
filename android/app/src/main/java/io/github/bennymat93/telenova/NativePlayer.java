@@ -23,7 +23,10 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.SubtitleView;
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.json.JSONArray;
@@ -49,6 +52,11 @@ final class NativePlayer {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private ExoPlayer p;
     private SurfaceView sv;
+    private SubtitleView subs;               // 16: picture subtitles (PGS / VobSub / DVB) are drawn here; text cues go to the page
+    private float volume = 1f;               // the level "mute" gives back
+    private boolean muted;
+    private int netRetries;
+    private boolean ffmpegOk = true;
     private int id;
     private int seq;
     private boolean readySent, frameSent;
@@ -65,13 +73,23 @@ final class NativePlayer {
         this.a = a; this.root = root; this.web = web; this.webBg = webBg; this.host = host;
     }
 
+    String title = "";
+    int currentId() { return id; }
+
     boolean active() { return p != null; }
+    /** a stream that has no picture (radio, music): it may go on playing behind the screen */
+    boolean audioOnly() {
+        return p != null && p.getPlaybackState() == Player.STATE_READY && !p.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
+    }
+    boolean wantsPlay() { return p != null && p.getPlayWhenReady(); }
     boolean playing() { return p != null && p.isPlaying(); }
 
     private static final String[][] VIDEO = {{"h264", "video/avc"}, {"hevc", "video/hevc"}, {"vp8", "video/x-vnd.on2.vp8"},
             {"vp9", "video/x-vnd.on2.vp9"}, {"av1", "video/av01"}, {"mpeg4", "video/mp4v-es"}, {"mpeg2", "video/mpeg2"}};
     private static final String[][] AUDIO_HW = {{"ac3", "audio/ac3"}, {"eac3", "audio/eac3"}, {"dts", "audio/vnd.dts"}, {"truehd", "audio/true-hd"}};
     private static java.util.Set<String> decoders;
+    /** true: the FFmpeg audio extension (nextlib) is part of this APK (it is, for arm64, armv7, x86, x86_64). */
+    static final boolean FFMPEG_AUDIO = true;
 
     /** V10: the video codecs of THIS device (MediaCodecList) instead of a fixed list, plus the surround codecs it can
      *  decode; pip = the device policy (DeviceProfile.pipAllowed). Shape unchanged (web/nativeplay.js caps v1). */
@@ -86,19 +104,32 @@ final class NativePlayer {
         }
         JSONArray video = new JSONArray(), audio = new JSONArray(new String[]{"aac", "mp3", "opus", "vorbis", "flac", "pcm"});
         for (String[] v : VIDEO) if (decoders.isEmpty() || decoders.contains(v[1])) video.put(v[0]);
-        for (String[] v : AUDIO_HW) if (decoders.contains(v[1])) audio.put(v[0]);
+        // AC3 / E-AC3 / DTS / TrueHD: the device's own decoder, or else the bundled FFmpeg software decoder (FfmpegAudio)
+        for (String[] v : AUDIO_HW) if (FFMPEG_AUDIO || decoders.contains(v[1])) audio.put(v[0]);
         return new JSONObject().put("v", 1).put("engine", "media3")
                 .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash"}))
                 .put("video", video).put("audio", audio)
-                .put("tg", false).put("pip", pip);
+                .put("tg", true).put("pip", pip);
     }
 
     /** {url, at, live, mime, headers, title} -> {id} | {error} */
     JSONObject open(JSONObject o) throws Exception {
+        close();
         String url = o.optString("url");
+        // 10.0.2: a Telegram file of the page (tg: {key, size, mime, name}): the bytes come from the page through the
+        // loopback server (TgServer); the player reads an address like any other
+        JSONObject tg = o.optJSONObject("tg");
+        if (tg != null && tg.optString("key").length() > 0) {
+            long size = tg.optLong("size", 0);
+            if (size <= 0) return new JSONObject().put("error", "source");
+            try {
+                if (tgServer == null) tgServer = new TgServer(this::askPage);
+            } catch (java.io.IOException e) { return new JSONObject().put("error", "source"); }
+            url = tgUrl = tgServer.open(tg.optString("key"), size, tg.optString("mime"), tg.optString("name"));
+        }
         Uri u = Uri.parse(url);
         if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return new JSONObject().put("error", "unsupported");
-        close();
+        title = o.optString("title", "");
         Map<String, String> hd = new HashMap<>();
         JSONObject h0 = o.optJSONObject("headers");
         String ua = null;
@@ -112,7 +143,16 @@ final class NativePlayer {
         if (ua != null) http.setUserAgent(ua);
         // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
         // "becoming noisy" (headphones / Bluetooth gone: pause)
-        p = new ExoPlayer.Builder(a).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http))
+        // Audio the phone cannot decode in hardware (AC3 / E-AC3 / DTS / TrueHD) goes to the FFmpeg software decoder
+        // (extension mode ON = after the device's own decoders); a decoder that fails to start falls back to the next one
+        DefaultRenderersFactory rf;
+        try {
+            rf = new NextRenderersFactory(a).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true);
+        } catch (Throwable t) {                                   // the native library did not load (an unusual ABI): plain player
+            ffmpegOk = false;
+            rf = new DefaultRenderersFactory(a).setEnableDecoderFallback(true);
+        }
+        p = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 .setHandleAudioBecomingNoisy(true).build();
         // the viewer's languages first (contract field langs, default ['he']): audio track and embedded subtitles
@@ -124,11 +164,40 @@ final class NativePlayer {
         }
         live = o.optBoolean("live");
         liveRetries = 0;
+        netRetries = 0;
+        volume = 1f; muted = false;
         sv = new SurfaceView(a);
+        subs = new SubtitleView(a);
+        subs.setApplyEmbeddedStyles(true);
+        subs.setUserDefaultStyle();
+        subs.setUserDefaultTextSize();
         root.addView(sv, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
+        root.addView(subs, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        subs.setFocusable(false);
         root.setBackgroundColor(Color.BLACK);
         web.setBackgroundColor(Color.TRANSPARENT);
         p.setVideoSurfaceView(sv);
+        // 10.0.2 QA: back in the app with a PAUSED video (Home and back, a call, the voice / share window) the new surface
+        // stayed black until Play. A paused player draws nothing by itself on a surface it gets later: the same position
+        // is asked for again, which decodes and shows that frame (no effect while it plays - frames come anyway).
+        surfaceLost = false;
+        sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {
+                if (!surfaceLost) return;
+                surfaceLost = false;
+                final ExoPlayer me0 = p;
+                ui.postDelayed(() -> {
+                    if (p == null || p != me0 || p.isPlaying() || p.getPlayWhenReady() || live) return;
+                    int st = p.getPlaybackState();
+                    if (st != Player.STATE_READY && st != Player.STATE_BUFFERING) return;
+                    // (the very same millisecond is no seek for the player - it does nothing - so it is one beside it)
+                    long pos = p.getCurrentPosition(), dur = p.getDuration();
+                    p.seekTo(dur > 0 && pos + 1 >= dur ? Math.max(0, pos - 1) : pos + 1);
+                }, 120);
+            }
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int f, int w0, int h0) { }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { surfaceLost = true; }
+        });
         id = ++seq;
         readySent = frameSent = false;
         w = h = 0;
@@ -152,7 +221,12 @@ final class NativePlayer {
             @Override public void onCues(CueGroup g) {
                 if (me != id) return;
                 JSONArray l = new JSONArray();
-                for (Cue c : g.cues) if (c.text != null && c.text.length() > 0) l.put(c.text.toString());
+                List<Cue> pics = new java.util.ArrayList<>();
+                for (Cue c : g.cues) {
+                    if (c.bitmap != null) pics.add(c);                     // PGS / VobSub / DVB: drawn by the SubtitleView
+                    else if (c.text != null && c.text.length() > 0) l.put(c.text.toString());
+                }
+                if (subs != null) subs.setCues(pics);
                 send(me, "cues", "lines", l);
             }
             @Override public void onPositionDiscontinuity(Player.PositionInfo o1, Player.PositionInfo o2, int reason) {
@@ -166,6 +240,13 @@ final class NativePlayer {
                     p.prepare();
                     return;
                 }
+                // a video on demand that lost its connection: three quiet retries from where it stopped
+                if (!live && p != null && netRetries++ < 3 && (e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                        || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
+                    final long pos = p.getCurrentPosition();
+                    ui.postDelayed(() -> { if (me == id && p != null) { p.seekTo(pos); p.prepare(); } }, 1500L * netRetries);
+                    return;
+                }
                 try {
                     JSONObject d = new JSONObject().put("id", me).put("ev", "error").put("code", e.getErrorCodeName()).put("detail", String.valueOf(e.getMessage()));
                     dispatch(d);
@@ -174,8 +255,8 @@ final class NativePlayer {
         });
         MediaItem.Builder mb = new MediaItem.Builder().setUri(u);
         String mime = o.optString("mime");
-        if (mime.contains("mpegurl") || url.toLowerCase().contains(".m3u8")) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
-        else if (mime.contains("dash") || url.toLowerCase().contains(".mpd")) mb.setMimeType(MimeTypes.APPLICATION_MPD);
+        if (mime.contains("mpegurl") || url.toLowerCase(java.util.Locale.ROOT).contains(".m3u8")) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
+        else if (mime.contains("dash") || url.toLowerCase(java.util.Locale.ROOT).contains(".mpd")) mb.setMimeType(MimeTypes.APPLICATION_MPD);
         p.setMediaItem(mb.build());
         double at = o.optDouble("at", 0);
         if (at > 0 && !o.optBoolean("live")) p.seekTo((long) (at * 1000));
@@ -194,8 +275,8 @@ final class NativePlayer {
             case "pause": p.pause(); ev(id, "state", "state", "paused"); break;
             case "seek": p.seekTo((long) (num(value, 0) * 1000)); break;
             case "rate": p.setPlaybackParameters(new PlaybackParameters((float) Math.max(0.25, Math.min(4, num(value, 1))))); break;
-            case "volume": p.setVolume((float) Math.max(0, Math.min(1, num(value, 1)))); break;
-            case "mute": p.setVolume(Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)) ? 0f : 1f); break;
+            case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) p.setVolume(volume); break;
+            case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); p.setVolume(muted ? 0f : volume); break;
             case "audio": pick(C.TRACK_TYPE_AUDIO, (int) num(value, -1)); break;
             case "sub": pick(C.TRACK_TYPE_TEXT, (int) num(value, -1)); break;
             case "close": close(); break;
@@ -203,14 +284,36 @@ final class NativePlayer {
         }
     }
 
+    /** seconds forward / back (game pad shoulder buttons, media keys) */
+    void seekBy(int sec) { if (p != null) p.seekTo(Math.max(0, p.getCurrentPosition() + sec * 1000L)); }
+
     void pause() { if (p != null) p.pause(); }
 
+    private boolean surfaceLost;             // the picture's surface went away (the app left the screen) and is not back yet
+    private TgServer tgServer;
+    private String tgUrl;
+
+    /** TgServer asks the page for the bytes of a range; the page POSTs them back to the push address (web/nativeplay.js tgRead). */
+    private void askPage(String key, long start, long end, String pushUrl) {
+        final String js = "(function(){var u=" + JSONObject.quote(pushUrl) + ";var f=function(){try{fetch(u+'?e=1',{method:'POST',body:new Uint8Array(0),credentials:'omit'}).catch(function(){})}catch(e){}};"
+                + "try{var P=window.TNNPlay;if(!P||!P.tgRead){f();return}P.tgRead(" + JSONObject.quote(key) + "," + start + "," + end + ",{push:u}).catch(f)}catch(e){f()}})()";
+        ui.post(() -> { try { web.evaluateJavascript(js, null); } catch (Exception e) { /* page gone */ } });
+    }
+
+    /** the activity is going away: the loopback server stops with it */
+    void shutdown() {
+        close();
+        if (tgServer != null) { tgServer.stop(); tgServer = null; }
+    }
+
     void close() {
+        if (tgServer != null && tgUrl != null) { tgServer.close(tgUrl); tgUrl = null; }
         ui.removeCallbacks(ticker);
         id = 0;                                        // nothing the released player still says reaches the page
         boolean was = p != null;
         if (p != null) { p.release(); p = null; }
         if (sv != null) { root.removeView(sv); sv = null; }
+        if (subs != null) { root.removeView(subs); subs = null; }
         web.setBackgroundColor(webBg);
         root.setBackgroundColor(webBg);
         w = h = 0;
@@ -227,18 +330,23 @@ final class NativePlayer {
     private void fit() {
         if (sv == null || w <= 0 || h <= 0) return;
         int X = web.getLeft(), Y = web.getTop(), W = web.getWidth(), H = web.getHeight();
-        if (W <= 0 || H <= 0) { X = 0; Y = 0; W = root.getWidth(); H = root.getHeight(); }
+        if (full || W <= 0 || H <= 0) { X = 0; Y = 0; W = root.getWidth(); H = root.getHeight(); }
         if (W <= 0 || H <= 0) return;
         float r = (float) w / h;
         int vw = W, vh = Math.round(W / r);
         if (vh > H) { vh = H; vw = Math.round(H * r); }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sv.getLayoutParams();
-        lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
         lp.leftMargin = X + (W - vw) / 2; lp.topMargin = Y + (H - vh) / 2;
         sv.setLayoutParams(lp);
+        if (subs != null) subs.setLayoutParams(new FrameLayout.LayoutParams(lp));   // picture subtitles use the picture's frame
     }
 
     void relayout() { ui.post(this::fit); }
+
+    private boolean full;
+    /** the page's full screen covers the whole window (also the bar / cut-out margins): the picture follows it */
+    void setFull(boolean on) { if (full != on) { full = on; relayout(); } }
 
     /** track ids: group index in the current tracks (stable while one item plays) */
     private void pick(int type, int gi) {

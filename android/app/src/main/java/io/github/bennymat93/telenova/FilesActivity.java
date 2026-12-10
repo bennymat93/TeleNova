@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.text.format.DateFormat;
@@ -87,6 +88,13 @@ public class FilesActivity extends Activity {
         list.setOnItemLongClickListener((p, v, i, id) -> { actions(items.get(i)); return true; });
         col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(col);
+        if (Build.VERSION.SDK_INT >= 35) {                   // edge to edge (target 35): the list stays inside the bars and the cut-out
+            col.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets b = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(pad + b.left, pad + b.top, pad + b.right, pad + b.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        }
         refresh();
         list.requestFocus();
     }
@@ -156,15 +164,16 @@ public class FilesActivity extends Activity {
             }).show();
             return;
         }
-        final String[] names = {getString(R.string.f_open), getString(R.string.f_share), getString(R.string.f_export), getString(R.string.f_move),
-                getString(R.string.f_rename), getString(R.string.f_delete)};
+        final String[] names = {getString(R.string.f_open), getString(R.string.f_share), getString(R.string.f_export), getString(R.string.f_downloads),
+                getString(R.string.f_move), getString(R.string.f_rename), getString(R.string.f_delete)};
         new AlertDialog.Builder(this).setTitle(f.getName()).setItems(names, (d, w) -> {
             switch (w) {
                 case 0: send(f, Intent.ACTION_VIEW); break;
                 case 1: send(f, Intent.ACTION_SEND); break;
                 case 2: export(f); break;
-                case 3: move(f); break;
-                case 4: rename(f); break;
+                case 3: toDownloads(f); break;
+                case 4: move(f); break;
+                case 5: rename(f); break;
                 default:
                     new AlertDialog.Builder(this).setMessage(getString(R.string.f_delete_q, f.getName()))
                             .setPositiveButton(R.string.f_delete, (x, y) -> { f.delete(); refresh(); }).setNegativeButton(R.string.cancel, null).show();
@@ -197,6 +206,16 @@ public class FilesActivity extends Activity {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(mimeOf(f.getName())).putExtra(Intent.EXTRA_TITLE, f.getName()), REQ_EXPORT);
         } catch (ActivityNotFoundException e) { toast(R.string.no_picker); }
+    }
+
+    /** "Copy to Downloads": visible to every app and kept after the app is removed (Android 10+: MediaStore, no permission). */
+    private void toDownloads(final File f) {
+        final AlertDialog busy = busy();
+        new Thread(() -> {
+            boolean good = Storage.copyToDownloads(this, f, mimeOf(f.getName()));
+            final boolean g = good;
+            runOnUiThread(() -> { if (isFinishing() || isDestroyed()) return; busy.dismiss(); if (g) toast(R.string.f_in_downloads); else export(f); });
+        }, "tn-downloads").start();
     }
 
     private void importFiles() {

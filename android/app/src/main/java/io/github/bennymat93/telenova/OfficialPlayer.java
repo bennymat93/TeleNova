@@ -63,7 +63,7 @@ final class OfficialPlayer {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(0xff0b0d12);
-        int barH = (int) (44 * d);
+        int barH = (int) (48 * d);                       // 48 dp: the touch / D-pad target size
         bar.addView(button("✕", label("close"), v -> close()), new LinearLayout.LayoutParams(barH, barH));
         titleView = new TextView(a);
         titleView.setTextColor(Color.WHITE);
@@ -179,6 +179,9 @@ final class OfficialPlayer {
         if (!inPip) ov.onPause();                                          // the service's page stops behind the screen
     }
 
+    /** Low memory (a TV box, a head unit): a hidden overlay is closed; a visible one stays. */
+    void onTrim() { if (ov != null && !isOpen()) destroyWeb(); }
+
     void onStart() { if (ov != null && isOpen()) ov.onResume(); }
 
     void setPip(boolean on) {
@@ -215,6 +218,11 @@ final class OfficialPlayer {
     }
 
     private final class OvClient extends WebViewClient {
+        /** The service's page crashed or the system took its memory: the overlay closes (no crash of the app). */
+        @Override public boolean onRenderProcessGone(WebView w, android.webkit.RenderProcessGoneDetail d) {
+            if (w == ov) new android.os.Handler(android.os.Looper.getMainLooper()).post(OfficialPlayer.this::close);
+            return true;
+        }
         @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
             Uri u = r.getUrl();
             String sc = u.getScheme();

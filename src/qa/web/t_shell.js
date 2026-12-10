@@ -18,6 +18,16 @@ eq(SC.pickShell('auto', false, 800), 'tablet', '800 px is a tablet');
 eq(SC.pickShell('auto', false, 1400), 'desktop', 'wide window is a desktop');
 eq(SC.pickShell('auto', true, 1920), 'tv', 'TV browser');
 eq(SC.pickShell('phone', true, 1920), 'phone', "the viewer's choice wins");
+// 10.0.2: the Android app's profile decides before the width rule
+eq(SC.pickShell('auto', false, 1280, {type: 'tablet', cls: 'tablet'}), 'tablet', 'a 1280 px tablet is a tablet');
+eq(SC.pickShell('auto', false, 900, {type: 'phone', cls: 'phone'}), 'phone', 'a landscape phone is a phone');
+eq(SC.pickShell('auto', false, 1280, {type: 'tv', cls: 'tvbox'}), 'tv', 'a TV box without the TV user agent');
+eq(SC.pickShell('auto', false, 700, {type: 'foldable', cls: 'foldable', folded: true}), 'phone', 'folded');
+eq(SC.pickShell('auto', false, 1000, {type: 'foldable', cls: 'foldable', folded: false}), 'tablet', 'unfolded');
+eq(SC.pickShell('auto', false, 1600, {type: 'desktop', cls: 'desktop'}), 'desktop', 'ChromeOS goes by width');
+eq(SC.pickShell('auto', false, 1280, {type: 'unknown', cls: 'car_headunit'}), 'tablet', 'a car touch screen is a tablet');
+eq(SC.pickShell('auto', false, 800, null), 'tablet', 'no profile: width');
+eq(SC.pickShell('desktop', false, 375, {type: 'phone'}), 'desktop', "the viewer's choice still wins");
 eq([SC.posterSize('phone', 1), SC.posterSize('phone', 3), SC.posterSize('desktop', 1), SC.posterSize('tv', 1)], ['w185', 'w342', 'w342', 'w342'], 'poster sizes');
 // 6.5.1: a TV asks for w500 only when it really draws more than 2000 device pixels across
 eq([SC.posterSize('tv', 1, 3840), SC.posterSize('tv', 2, 1920), SC.posterSize('tv', 1.5, 1280), SC.posterSize('tv', 2, 960), SC.posterSize('tv', 1, 1920), SC.posterSize('desktop', 2)],
