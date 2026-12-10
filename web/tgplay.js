@@ -687,16 +687,24 @@
   // download of a file built in memory, up to 300 MB. Call it from a click (the save dialog needs the gesture):
   // with an open stream ({key}) nothing has to be asked from Telegram before the dialog.
   // -> {saved: true, name} | throws TGPLAY_TOO_BIG (with .size) | TGPLAY_STOPPED | AbortError (the viewer cancelled)
-  const canSaveBig = () => typeof window.showSaveFilePicker === 'function';
+  // 10.0.2: the Android app writes a stream straight into its Files folder (TNShell.saveStream(name, size, mime) ->
+  // {write(Uint8Array), close(), abort()}): any size, nothing held in memory, no save dialog
+  const shellSink = () => { try { const sh = window.TNShell; return sh && typeof sh.saveStream === 'function' ? sh : null; } catch (e) { return null; } };
+  const canSaveBig = () => typeof window.showSaveFilePicker === 'function' || !!shellSink();
   async function save(ref, o) {
     const known = ref && (ref.key || ref.url) && streams.get(String(ref.key || ref.url).replace(/^.*\/tgstream\//, ''));
     let handle = null, src = known || null;
     const nameOf = (s) => String((s && s.name) || 'video').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120) || 'video';
-    if (canSaveBig()) {
+    if (typeof window.showSaveFilePicker === 'function') {
       // the dialog first while the click still counts; the name is known only for an open stream
       handle = await window.showSaveFilePicker({suggestedName: known ? nameOf(known) : 'video.mkv'});
     }
     if (!src) src = await srcOf(ref);
+    if (!handle && shellSink()) {
+      const nm = nameOf(src), w = await shellSink().saveStream(nm, src.size, src.mime || '');
+      try { await eachPart(src, (b) => w.write(b), o); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* closed */ } throw e; }
+      return {saved: true, name: nm};
+    }
     if (handle) {
       const w = await handle.createWritable();
       try { await eachPart(src, (b) => w.write(b), o); await w.close(); } catch (e) { try { await w.abort(); } catch (e2) { /* closed */ } throw e; }

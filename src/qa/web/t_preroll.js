@@ -89,7 +89,7 @@ ok(/s\.failed = true;\s*preCancel\(\);/.test(src) && /swCtl = ctl; s\.switching 
 ok(/if \(alive\(\) && !s\.failed\) playNow\(\);/.test(src), 'the pre-roll end never plays a failed link');
 ok(/aiWanted\(\) && !wantSubHere\(\);/.test(src), 'the app-player hold skips the pre-roll when a target-language subtitle exists');
 ok(/s\.cleanup\.push\(\(\) => \{ offs\.forEach[^\n]*engStop\(\); \}\);/.test(src), 'the engine stops with the session');
-ok(/paused: hold\}/.test(src) && /if \(hold\) play\(\);/.test(src), 'the app player opens paused and passes the gate');
+ok(/paused: hold(, tg: th)?\}/.test(src) && /if \(hold\) play\(\);/.test(src), 'the app player opens paused and passes the gate');
 ok(/t: 'aiToggle'/.test(src) && /case 'aiToggle': aiToggle\(\); break;/.test(src), 'key T toggles the AI (A, G, H keep their jobs)');
 const P = require(path.join(WEB, 'player.js'));
 eq([P.keyAction({key: 't'}, {}), P.keyAction({key: 'a'}, {}), P.keyAction({key: 'g'}, {}), P.keyAction({key: 'h'}, {})], ['aiToggle', 'audioPanel', 'subEarlier', 'subLater'], 'the key map');

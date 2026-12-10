@@ -109,15 +109,26 @@ final class NativePlayer {
         return new JSONObject().put("v", 1).put("engine", "media3")
                 .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash"}))
                 .put("video", video).put("audio", audio)
-                .put("tg", false).put("pip", pip);
+                .put("tg", true).put("pip", pip);
     }
 
     /** {url, at, live, mime, headers, title} -> {id} | {error} */
     JSONObject open(JSONObject o) throws Exception {
+        close();
         String url = o.optString("url");
+        // 10.0.2: a Telegram file of the page (tg: {key, size, mime, name}): the bytes come from the page through the
+        // loopback server (TgServer); the player reads an address like any other
+        JSONObject tg = o.optJSONObject("tg");
+        if (tg != null && tg.optString("key").length() > 0) {
+            long size = tg.optLong("size", 0);
+            if (size <= 0) return new JSONObject().put("error", "source");
+            try {
+                if (tgServer == null) tgServer = new TgServer(this::askPage);
+            } catch (java.io.IOException e) { return new JSONObject().put("error", "source"); }
+            url = tgUrl = tgServer.open(tg.optString("key"), size, tg.optString("mime"), tg.optString("name"));
+        }
         Uri u = Uri.parse(url);
         if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return new JSONObject().put("error", "unsupported");
-        close();
         title = o.optString("title", "");
         Map<String, String> hd = new HashMap<>();
         JSONObject h0 = o.optJSONObject("headers");
@@ -257,7 +268,24 @@ final class NativePlayer {
 
     void pause() { if (p != null) p.pause(); }
 
+    private TgServer tgServer;
+    private String tgUrl;
+
+    /** TgServer asks the page for the bytes of a range; the page POSTs them back to the push address (web/nativeplay.js tgRead). */
+    private void askPage(String key, long start, long end, String pushUrl) {
+        final String js = "(function(){var u=" + JSONObject.quote(pushUrl) + ";var f=function(){try{fetch(u+'?e=1',{method:'POST',body:new Uint8Array(0),credentials:'omit'}).catch(function(){})}catch(e){}};"
+                + "try{var P=window.TNNPlay;if(!P||!P.tgRead){f();return}P.tgRead(" + JSONObject.quote(key) + "," + start + "," + end + ",{push:u}).catch(f)}catch(e){f()}})()";
+        ui.post(() -> { try { web.evaluateJavascript(js, null); } catch (Exception e) { /* page gone */ } });
+    }
+
+    /** the activity is going away: the loopback server stops with it */
+    void shutdown() {
+        close();
+        if (tgServer != null) { tgServer.stop(); tgServer = null; }
+    }
+
     void close() {
+        if (tgServer != null && tgUrl != null) { tgServer.close(tgUrl); tgUrl = null; }
         ui.removeCallbacks(ticker);
         id = 0;                                        // nothing the released player still says reaches the page
         boolean was = p != null;

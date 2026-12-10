@@ -83,6 +83,19 @@ final class DeviceProfile {
     final List<String> reasons = new ArrayList<>();
     String form = "normal";                          // strip | wide | normal | tall
     boolean folded;                                  // a foldable in its narrow (phone) posture
+    /** 10.0.2 (androidx.window FoldingFeature, set by the activity): "" = no fold feature, else flat | half (half-open, tabletop /
+     *  book) ; hinge = the fold's rectangle in dp {l, t, r, b} or null; vertical = the fold runs top to bottom (book posture). */
+    String posture = "";
+    int[] hinge;
+    boolean hingeVertical;
+
+    /** the fold reported by the window manager; state is "flat" | "half" | "" (none), the rectangle in dp. */
+    DeviceProfile withFold(String state, int[] rectDp, boolean vertical) {
+        posture = "flat".equals(state) || "half".equals(state) ? state : "";
+        hinge = posture.isEmpty() || rectDp == null || rectDp.length != 4 ? null : rectDp.clone();
+        hingeVertical = hinge != null && vertical;
+        return this;
+    }
     int carScore;
     Signals s;
 
@@ -298,6 +311,8 @@ final class DeviceProfile {
                 .append(",\"insets\":{\"t\":").append(s.insetT).append(",\"r\":").append(s.insetR).append(",\"b\":").append(s.insetB).append(",\"l\":").append(s.insetL).append('}')
                 .append(",\"policy\":{\"orientation\":").append(q("phone".equals(cls) || ("foldable".equals(cls) && folded) ? "landscape-on-play" : "keep"))
                 .append(",\"pip\":").append(pipAllowed()).append(",\"immersive\":").append(immersivePlayback()).append(",\"dpad\":").append(dpadFirst()).append('}')
+                .append(",\"posture\":{\"state\":").append(q(posture)).append(",\"hinge\":")
+                .append(hinge == null ? "null" : "{\"l\":" + hinge[0] + ",\"t\":" + hinge[1] + ",\"r\":" + hinge[2] + ",\"b\":" + hinge[3] + ",\"vertical\":" + hingeVertical + "}").append('}')
                 .append(",\"reasons\":").append(arr(reasons))
                 .append(",\"build\":{\"manufacturer\":").append(q(s.manufacturer)).append(",\"brand\":").append(q(s.brand)).append(",\"model\":").append(q(s.model))
                 .append(",\"device\":").append(q(s.device)).append(",\"hardware\":").append(q(s.hardware)).append(",\"sdk\":").append(s.sdk).append("}}");

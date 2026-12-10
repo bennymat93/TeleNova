@@ -41,6 +41,7 @@
           if (d.charAt(0) === 'B') { rp.parts.push(unb64(d.slice(j + 1))); return; }
           delete relays[rk];
           var meta; try { meta = JSON.parse(d.slice(j + 1)); } catch (e) { meta = {status: 502, headers: {}}; }
+          if (meta.reset) rp.parts = meta.b ? [unb64(meta.b)] : [];             // an error after streamed pieces: only the error body counts
           rp.done({meta: meta, parts: rp.parts});
           return;
         }
@@ -405,8 +406,40 @@
     }
   };
 
+  // 10.0.2: a file of any size written piece by piece into the app's Files folder (web/tgplay.js save of a big Telegram
+  // file): saveStream(name, size, mime) -> {write(Uint8Array), close(), abort()}. Nothing is held in memory, every piece is
+  // acknowledged by the app (a full disk or a closed page ends the save with an error), the app shows its "saved" note
+  // at close(). The finished file is the same kind as a blob "download" (Storage.dirFor by name).
+  function saveStream(name, size, mime) {
+    var id = 's' + Date.now() + '_' + (++seq), dead = false;
+    return ask({t: 'save0', id: id, name: String(name || 'file'), mime: String(mime || ''), size: Number(size) || 0}).then(function (r) {
+      if (r !== 'ok') throw new Error('save refused');
+      var CH = 384 * 1024;
+      return {
+        name: String(name || 'file'),
+        write: async function (u8) {
+          if (dead) throw new Error('save closed');
+          var buf = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+          for (var off = 0; off < buf.length; off += CH) {
+            var part = buf.subarray(off, Math.min(buf.length, off + CH)), s = '';
+            for (var i = 0; i < part.length; i += 0x8000) s += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
+            if ((await ask({t: 'save1', id: id, b: btoa(s)})) !== 'ok') { dead = true; post({t: 'saveX', id: id}); throw new Error('save failed'); }
+          }
+        },
+        close: async function () {
+          if (dead) throw new Error('save closed');
+          dead = true;
+          if ((await ask({t: 'save2', id: id})) !== 'ok') throw new Error('save failed');
+          return true;
+        },
+        abort: async function () { if (!dead) { dead = true; post({t: 'saveX', id: id}); } }
+      };
+    });
+  }
+
   window.TNShell = {
     android: true,
+    saveStream: saveStream,
     files: function () { post({t: 'files'}); },
     menu: function () { post({t: 'menu'}); },
     refresh: function () { post({t: 'refresh'}); },

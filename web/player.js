@@ -717,7 +717,13 @@
     const canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen || v.webkitEnterFullscreen);
     fullB.hidden = !canFull;
     const canPip = !!((doc.pictureInPictureEnabled && v.requestPictureInPicture) || (v.webkitSupportsPresentationMode && typeof v.webkitSetPresentationMode === 'function'));
-    pipB.hidden = !canPip;
+    // 10.0.2: the Android / iOS app's own small window and "play on another screen" (TeleNovaNative.pip / .cast): shown where
+    // the app offers them (the device profile says no to PiP on a TV / car) - also while the app's own player is the picture
+    const natApp = () => { try { return G.TeleNovaNative || null; } catch (e) { return null; } };
+    const natPip = () => { const n = natApp(), pol = n && n.device && n.device.policy; return !!(n && typeof n.pip === 'function' && !(pol && pol.pip === false)); };
+    const natCast = () => { const n = natApp(); return !!(n && typeof n.cast === 'function'); };
+    pipB.hidden = !(canPip || natPip());
+    if (natCast()) castB.hidden = false;
 
     // ---------- showing and hiding the controls
     let idleT = 0;
@@ -905,6 +911,7 @@
     on(doc, 'fullscreenchange', onFs); on(doc, 'webkitfullscreenchange', onFs);
     function pip() {
       try {
+        if (natPip() && (engineOn() || !canPip)) { const n = natApp(); Promise.resolve(n.pip()).catch(() => false); return; }
         if (doc.pictureInPictureElement) { doc.exitPictureInPicture(); return; }
         if (v.requestPictureInPicture) { const p = v.requestPictureInPicture(); if (p && p.catch) p.catch(() => {}); } else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
       } catch (e) { /* refused */ }
@@ -912,15 +919,19 @@
     // AirPlay (Safari) / Remote Playback (Chromium: Cast): the button shows only when a screen is there
     function cast() {
       try {
+        if (natCast() && linkKind(s.url) === 'http' && !(v.remote && v.remote.prompt) && !v.webkitShowPlaybackTargetPicker) {
+          Promise.resolve(natApp().cast(new URL(s.url, location.href).href, o.title || '')).catch(() => false);
+          return;
+        }
         if (v.webkitShowPlaybackTargetPicker) v.webkitShowPlaybackTargetPicker();
         else if (v.remote && v.remote.prompt) v.remote.prompt().catch(() => {});
       } catch (e) { /* refused */ }
     }
     // 6.7.5: PiP and "another screen" are hidden while an engine plays and come back when the <video> plays again
     let engUi = null;
-    const setCast = (hide) => { if (engUi) engUi.cast = hide; else castB.hidden = hide; };
+    const setCast = (hide) => { hide = hide && !(natCast() && linkKind(s.url) === 'http'); if (engUi) engUi.cast = hide; else castB.hidden = hide; };
     function engineUi(want) {
-      if (want) { if (!engUi) engUi = {pip: pipB.hidden, cast: castB.hidden}; pipB.hidden = true; castB.hidden = true; return; }
+      if (want) { if (!engUi) engUi = {pip: pipB.hidden, cast: castB.hidden}; pipB.hidden = !natPip(); castB.hidden = !(natCast() && linkKind(s.url) === 'http'); return; }
       if (!engUi || engineOn()) return;
       pipB.hidden = engUi.pip; castB.hidden = engUi.cast; engUi = null;
       if (root.classList.contains('pl-fill')) { root.classList.remove('pl-fill'); onFs(); }
@@ -1578,7 +1589,9 @@
         hideCard(); spin.hidden = false;
         // V7.0: the AI pre-roll holds the app's player too: it opens paused, and play() below passes the gate
         const hold = !s.preDone && !s.started && !s.live && !!ENG() && !!AIR() && aiWanted() && !wantSubHere();
-        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()], paused: hold});
+        // 10.0.2: this page's own Telegram stream: the app reads its bytes from the page (TNNPlay.tgRead) instead of an address
+        const th = s.tgh && s.tgh.url === url && nat.caps && nat.caps.tg ? {key: s.tgh.key, size: s.tgh.size, mime: s.tgh.mime || '', name: s.tgh.name || ''} : null;
+        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()], paused: hold, tg: th});
         if (!h || typeof h.detach !== 'function') return false;
         if (!alive() || s.url !== url || s.linkGen !== gen || s.switching) { h.detach(); return true; }
         s.compat = h; s.failed = false; engineUi(true);
@@ -1645,8 +1658,21 @@
       const url = s.url, gen = s.linkGen;
       const cp = await TN.provider('compat').catch(() => null);
       if (!alive() || s.linkGen !== gen || s.url !== url || s.compat || s.compatTried || s.compatBusy || s.failed || s.switching) return;
-      const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime: s.mime, live: s.live, tv, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
+      // 10.0.2: where the app has its own player, a late "the browser cannot" (the link test, the Telegram head) goes there first
+      const nat = G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1 ? await nativeSvc() : null;
+      if (!alive() || s.linkGen !== gen || s.url !== url || s.compat || s.compatTried || s.compatBusy || s.failed || s.switching) return;
+      const tgOwn = !!(s.tgh && s.tgh.url === url);
+      const natOk = !!(nat && nat.caps && (!tgOwn || nat.caps.tg));
+      let order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime: s.mime, live: s.live, tv, native: natOk ? nat.caps : null, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
       const at = s.pos() > 0 ? s.pos() : s.atAsk;
+      if (order[0] === 'nshell') {
+        perfMark('engine_pick', 'nshell');
+        if (await tryNative(nat, at)) return;
+        if (!alive() || s.url !== url || s.compat) return;
+        order.shift();
+        if (order[0] === 'video') order.shift();
+        if (!order.length) order = ['none'];
+      }
       if (order[0] === 'compat') {
         perfMark('engine_pick', 'compat');
         if (typeof cp.warm === 'function') { try { cp.warm(s.sniff || undefined); } catch (e) { /* the attach loads it */ } }
@@ -1752,6 +1778,24 @@
       perfMark('sniff');
       return {sn, vd};
     }
+    // 10.0.2: the app's own player takes a Telegram file the browser cannot play (MKV / HEVC / AC3 ...): nothing is
+    // downloaded first, the app asks this page for the parts it needs (web/nativeplay.js tgRead). Only where the app says tg:true.
+    async function directNative(h, at) {
+      try {
+        if (!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1)) return false;
+        const nat = await nativeSvc();
+        if (!nat || !nat.caps || !nat.caps.tg || !alive()) return false;
+        const x = await tgSniff(h);
+        if (!alive()) return true;
+        if (!x || !x.vd || x.vd.play !== 'no') return false;
+        const order = pickEngine({sn: x.sn, vd: x.vd, url: h.url, mime: h.mime || '', live: false, tv, native: nat.caps, compat: false, cors: true});
+        if (order[0] !== 'nshell') return false;
+        s.url = h.url; s.mime = h.mime || ''; s.failed = false; s.compatTried = false; s.compatUrl = h.url;
+        s.wdGen = (s.wdGen || 0) + 1;
+        perfMark('engine_pick', 'nshell');
+        return await tryNative(nat, at);
+      } catch (e) { return false; }
+    }
     async function directCompat(h, at) {
       try {
         const cp = await TN.provider('compat').catch(() => null);
@@ -1809,7 +1853,7 @@
         // 6.7.5 (A5): the MP4 family starts in the <video> at once; its first part is looked at alongside, and only a
         // "the browser cannot" (HEVC without support, AC3 only ...) hands it to the engine - nothing is loaded for a yes
         const fam = isMp4Family(h.name, h.mime);
-        if (!fam && h.playable !== 'yes' && (await directCompat(h, at))) return;
+        if (!fam && h.playable !== 'yes' && ((await directNative(h, at)) || (await directCompat(h, at)))) return;
         if (!alive() || s.linkGen !== gen0) return;
         perfMark('engine_pick', 'video');
         start(h.url, h.mime, at);
@@ -3770,7 +3814,7 @@
         case 'volDown': setVol(v.volume - 0.05); break;
         case 'mute': setMuted(!v.muted); break;
         case 'fullscreen': if (canFull) fullscreen(); break;
-        case 'pip': if (canPip && !engineOn()) pip(); break;
+        case 'pip': if ((canPip && !engineOn()) || natPip()) pip(); break;
         case 'subsToggle': subsToggle(); break;
         case 'subsPanel': togglePanel('subs'); break;
         case 'audioPanel': togglePanel('audio'); break;

@@ -83,6 +83,9 @@ dependencies {
     // 10.0.1: FFmpeg software audio decoders (AC3 / E-AC3 / DTS / TrueHD ...) for Media3 1.8.0, native code for arm64-v8a,
     // armeabi-v7a, x86 and x86_64 (one universal APK). Used by NativePlayer through NextRenderersFactory.
     implementation 'io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0'
+    // 10.0.2: fold / hinge posture of foldables (WindowInfoTracker; the Java callback adapter) -> the device profile's "posture"
+    implementation 'androidx.window:window:1.4.0'
+    implementation 'androidx.window:window-java:1.4.0'
     // 7.0.1: QR scanning through Google Play services (no camera permission of our own)
     implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
     // V10: JVM unit tests of the pure classes (DeviceProfile, HrParse); org.json because android.jar only has stubs

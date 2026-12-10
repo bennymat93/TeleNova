@@ -135,8 +135,8 @@ ok(/if \(r\.state === 'bad'\) \{ preBad\(/.test(pj) && /switchLink\(why, at\)\.t
 ok(/if \(cors === false\) \{ s\.noCors = true; return false; \}/.test(pj) && /if \(bytesOk\(s\.url, probe \|\| s\.probe, ORIGIN\) === false\) noEngine = 'nocors';/.test(pj), 'player.js: a host without CORS never reaches compat.attach');
 ok(/if \(s\.sniff && s\.alive && s\.alive\.ok && Date\.now\(\) - s\.alive\.at < 60000\) probe = /.test(pj) && /probe = await diagnose\(\);/.test(pj), 'player.js: diagnose() only without fresh facts');
 // engine-mode full screen / PiP, the sound unlock, timing
-ok(/else if \(engineOn\(\)\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj) && /pipB\.hidden = true; castB\.hidden = true;/.test(pj) && /case 'pip': if \(canPip && !engineOn\(\)\) pip\(\); break;/.test(pj),
-  'player.js: engine mode: iPhone fills the page instead of the system player; PiP and cast are hidden');
+ok(/else if \(engineOn\(\)\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj) && /pipB\.hidden = !natPip\(\); castB\.hidden = !\(natCast\(\) && linkKind\(s\.url\) === 'http'\);/.test(pj) && /case 'pip': if \(\(canPip && !engineOn\(\)\) \|\| natPip\(\)\) pip\(\); break;/.test(pj),
+  'player.js: engine mode: iPhone fills the page instead of the system player; PiP and cast are hidden unless the app offers its own');
 ok(/big\.addEventListener\('click', \(e\) => \{ e\.stopPropagation\(\); unlock\(\); compatSound\(\);/.test(pj) && /const c = G\.TNCompat; if \(c && typeof c\.unlock === 'function'\) c\.unlock\(\);/.test(pj), 'player.js: the engine\'s sound is unlocked inside the tap');
 for (const st of ['module', 'open', 'engine_pick', 'src_set', 'manifest', 'metadata', 'first_frame', 'playing', 'resume_seek', 'subs_start', 'switch', 'error']) {
   ok(new RegExp("perfMark\\('" + st + "'").test(pj), 'player.js marks the stage "' + st + '"');

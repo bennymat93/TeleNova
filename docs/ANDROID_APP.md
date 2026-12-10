@@ -157,3 +157,51 @@ Not verified: Android Automotive (no image), real devices, renderer-crash path, 
 
 Final debug APK: `apk/BN-Stream-universal-debug.apk` (not committed). Signed release (owner only, key stays in
 `%USERPROFILE%\.telenova-keys`): `powershell -ExecutionPolicy Bypass -File android\build.ps1 -Version 10.0.1 -Committed`
+
+## 10/12 round 2 (v10, after 10.0.1): the open list built, web side included
+All items of "Still open" 1-6 and 8 (partly) are done; items 7 (Automotive image), 9 and 10 stay owner / environment steps.
+- **Telegram files in the native player** (`TgServer.java`, `NativePlayer.open` with `tg:{key,size,mime,name}`, caps `tg:true`):
+  a loopback HTTP server on 127.0.0.1 (Host check, 128-bit stream tokens and push ids). Media3 opens
+  `http://127.0.0.1:<port>/tg/<token>.<ext>`; for every Range chunk (1 MiB, the next already asked for) the app calls
+  `TNNPlay.tgRead(key, a, b, {push})` in the page, which POSTs the bytes back to `/push/<id>` (`?e=1` = could not read).
+  Web: `player.js directNative()` (Telegram file the browser cannot play, container in the app's caps, `caps.tg`) and
+  `engineNow()` (late verdict, also for plain links) go to the app player first; compat engine stays the fallback.
+  JVM tests: `TgServerTest` (whole file, ranges, suffix, 416, 404, HEAD, page failure, rebinding host, CORS preflight).
+- **Big Telegram downloads**: `TNShell.saveStream(name, size, mime)` -> `{write, close, abort}` (shell.js) over the existing
+  save0/save1/save2 messages; the file I/O now runs on its own thread (`saveIo`, order kept), the app shows its "saved" note
+  at `close()`. `tgplay.js save()` uses it when `window.TNShell.saveStream` exists (`canSaveBig()` true on Android): any
+  size, nothing in memory.
+- **magnet / stremio links**: the app fires the cancelable event `tn-open-link` ({url, kind}); `app.js` hands magnet /
+  stremio / media to `services.openAppLink`: magnet -> Real-Debrid (or the sign-in note), `stremio://` -> a confirm box with the
+  server address, then added to the sources (`sources.setAddons`), media -> plays. Old web copies still land on Services.
+- **Web UI for the app's features**: cast / PiP buttons when `TeleNovaNative.cast / pip` exist (also while the app's own
+  player is the picture; PiP hidden when the device policy says no, e.g. TV / car), a microphone button in the search box and
+  the remote's voice key (`tn-voice-key`) -> `TeleNovaNative.voice()` (`web/device.js`), `html.pip` CSS was already in
+  `player.css`.
+- **`web/device.js`**: `TeleNovaNative.device` / `tn-device` -> `<html data-dev, data-dev-cls, data-dev-form, data-dev-input,
+  data-folded, data-posture>`, `--safe-*`, `--touch-min`, `--ui-scale`, `--hinge-*`, `html.dpad`; `ShellCore.pickShell(...,
+  nat)` takes the profile before the width rule (a 1280 px tablet = tablet shell, landscape phone = phone, TV box without
+  the TV user agent = tv, car touch screen = tablet). Tests: `t_device`, `t_shell`, `t_applink`.
+- **Foldables**: `androidx.window` 1.4.0 (`WindowInfoTrackerCallbackAdapter`) -> profile `posture:{state:'flat'|'half'|'', hinge:{l,t,r,b,vertical}|null}`
+  (dp), pushed to the page as `tn-device`.
+- **HelperRelay streaming**: the response body goes to the page in 384 KB pieces as it is read (`HelperRelay.Sink`, one piece
+  in memory instead of up to 41 MB; the page waits for each piece). An error after streamed pieces ends with
+  `{reset:true, b:<error body>}` and shell.js drops the pieces.
+- **Updater**: `Updater.parse` (pure, `UpdaterTest`), PackageInstaller session + `InstallReceiver` (confirm screen / failure
+  toast), fallback to the VIEW intent; nothing offered on Android Automotive; TV / box images without the "install unknown
+  apps" screen get the general security settings and a line saying where to tap (`upd_allow_tv`).
+- Decisions: PackageInstaller `USER_ACTION_NOT_REQUIRED` on Android 12+ (the system decides; sideloaded apps still get the
+  confirm screen); push chunk 1 MiB; fold posture only reported (the page decides what to do with `--hinge-*`).
+- Still owner / environment: Automotive image test (`sdkmanager` hangs here), `OnBackInvokedCallback` + dependency bumps before
+  targeting 36, `assetlinks.json` (other repository), the signed release (owner key), real TV / car / fold devices.
+- Verified on Pixel_7_API35 (one emulator, shut after; bundled web via `mode=bundled` pref + service worker cleared): JVM tests
+  29 green (DeviceProfile 9, LinkRouter 7, TgServer 9, Updater 4), lint green, debug APK builds; the page shows `data-dev=phone`,
+  phone shell, mic button, `posture` in the profile; a Telegram-style stream (page stub of `TNNPlay.tgRead`, HEVC 10-bit MKV from
+  a local server) opened with `tg:{...}` plays in Media3 through the loopback server (ready, first frame, time advances, seek =
+  new range reads); `stremio://` intent -> confirm box -> server added; magnet intent -> sign-in note; `TNShell.saveStream` wrote a
+  3 MiB file byte-exact into Files/Downloads; the helper relay returned a 591,622-byte gzip intact (pieces) and a 206 MB file as
+  `too_large`; PiP / cast buttons show with the app player and the PiP button enters PiP.
+- Not verified: the real Telegram path (needs the owner's login), PackageInstaller update end to end (needs a newer
+  `apk/version.json`), a real fold (no foldable AVD: `posture` stays empty), tablet / TV emulators this round, the `tn-voice-key` and
+  microphone result (the emulator has no recogniser).
+

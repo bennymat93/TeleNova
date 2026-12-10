@@ -66,12 +66,19 @@ final class HelperRelay {
         }
     }
 
-    /** What the page gets back. */
+    /** What the page gets back. body is empty when the answer was streamed through a Sink; reset = pieces were already
+     *  streamed and this answer replaces them (an error after the first piece: the page drops what it got). */
     static final class Answer {
         int status = 502;
         final JSONObject headers = new JSONObject();
         byte[] body = new byte[0];
+        boolean reset;
     }
+
+    /** 10.0.2: where the body goes piece by piece instead of one buffer of up to 41 MB in memory (the app sends each
+     *  piece to the page and waits for it before the next). -> false when the page is gone. */
+    interface Sink { boolean accept(byte[] piece) throws InterruptedException; }
+    static final int PIECE = 3 * 128 * 1024;
 
     private HelperRelay() {}
 
@@ -105,6 +112,8 @@ final class HelperRelay {
         } catch (Exception e) { return null; }
     }
 
+    private static Answer later(Answer a, boolean streamed) { a.reset = streamed; return a; }
+
     private static Answer json(int status, String body) {
         Answer a = new Answer();
         a.status = status;
@@ -113,8 +122,11 @@ final class HelperRelay {
         return a;
     }
 
-    /** msg: {method, headers (any case), body (base64)}. Runs on a background thread. */
-    static Answer handle(JSONObject msg, Call call) {
+    /** msg: {method, headers (any case), body (base64)}. Runs on a background thread. No sink: the whole body in the answer. */
+    static Answer handle(JSONObject msg, Call call) { return handle(msg, call, null); }
+
+    /** With a sink the body is handed over in pieces of PIECE bytes as it is read. */
+    static Answer handle(JSONObject msg, Call call, Sink sink) {
         HttpURLConnection c = null;
         final long t0 = android.os.SystemClock.elapsedRealtime();
         try {
@@ -187,15 +199,26 @@ final class HelperRelay {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     byte[] buf = new byte[32 * 1024];
                     int n;
+                    long total = 0;
+                    boolean streamed = false;
                     try (InputStream x = in) {
                         while ((n = x.read(buf)) > 0) {
-                            if (out.size() + n > MAX_ANSWER) return json(502, "{\"error\":\"too_large\"}");
-                            if (call.cancelled) return json(499, "{\"error\":\"aborted\"}");
-                            if (android.os.SystemClock.elapsedRealtime() - t0 > MAX_MS) return json(504, "{\"error\":\"timeout\"}");
+                            if (total + n > MAX_ANSWER) return later(json(502, "{\"error\":\"too_large\"}"), streamed);
+                            if (call.cancelled) return later(json(499, "{\"error\":\"aborted\"}"), streamed);
+                            if (android.os.SystemClock.elapsedRealtime() - t0 > MAX_MS) return later(json(504, "{\"error\":\"timeout\"}"), streamed);
+                            total += n;
                             out.write(buf, 0, n);
+                            if (sink != null && out.size() >= PIECE) {            // a full piece goes on at once: memory stays at one piece
+                                streamed = true;
+                                if (!sink.accept(out.toByteArray())) return later(json(499, "{\"error\":\"aborted\"}"), true);
+                                out.reset();
+                            }
                         }
+                    } catch (java.io.IOException e) {
+                        return later(json(call.cancelled ? 499 : 502, call.cancelled ? "{\"error\":\"aborted\"}" : "{\"error\":\"upstream\"}"), streamed);
                     }
-                    a.body = out.toByteArray();
+                    if (sink != null) { if (out.size() > 0 && !sink.accept(out.toByteArray())) return later(json(499, "{\"error\":\"aborted\"}"), true); }
+                    else a.body = out.toByteArray();
                 }
             }
             if (!a.headers.has("cache-control")) a.headers.put("cache-control", "no-store");

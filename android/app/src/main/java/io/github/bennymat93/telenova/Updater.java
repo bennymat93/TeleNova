@@ -3,6 +3,8 @@ package io.github.bennymat93.telenova;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.app.PendingIntent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -41,21 +43,33 @@ final class Updater {
 
     private Updater() {}
 
+    /** What apk/version.json says, judged against the installed versionCode (pure: JVM unit-tested). */
+    static final class Info {
+        boolean newer;
+        String name, file = "TeleNova.apk", sha = "";
+    }
+
+    /** {versionName, versionCode, webVersion, file, sha256}; a file name with a path or a bad hash is never "newer". */
+    static Info parse(String json, long installedCode) {
+        Info i = new Info();
+        try {
+            JSONObject j = new JSONObject(json);
+            i.name = j.optString("versionName", null);
+            i.newer = j.optLong("versionCode", 0) > installedCode;
+            i.file = j.optString("file", i.file);
+            i.sha = j.optString("sha256", "").toLowerCase(Locale.ROOT);
+            if (!i.file.matches("[A-Za-z0-9._-]{1,80}\\.apk") || i.file.contains("..") || !i.sha.matches("[0-9a-f]{64}")) i.newer = false;
+        } catch (Exception e) { i.newer = false; }
+        return i;
+    }
+
     static void check(final Activity a, final Done cb) {
         new Thread(() -> {
-            String name = null;
-            boolean newer = false;
-            String file = "TeleNova.apk", sha = "";
-            try {
-                JSONObject j = new JSONObject(new String(get(BASE + "version.json", 64 * 1024), "UTF-8"));
-                name = j.optString("versionName", null);
-                newer = j.optLong("versionCode", 0) > BuildConfig.VERSION_CODE;
-                file = j.optString("file", file);
-                sha = j.optString("sha256", "").toLowerCase(Locale.ROOT);
-                if (!file.matches("[A-Za-z0-9._-]{1,80}\\.apk") || !sha.matches("[0-9a-f]{64}")) newer = false;
-            } catch (Exception e) { newer = false; }
-            final boolean n = newer;
-            final String v = name, f = file, h = sha;
+            Info info;
+            try { info = parse(new String(get(BASE + "version.json", 64 * 1024), "UTF-8"), BuildConfig.VERSION_CODE); }
+            catch (Exception e) { info = new Info(); }
+            final boolean n = info.newer;
+            final String v = info.name, f = info.file, h = info.sha;
             UI.post(() -> {
                 cb.done(n, v);
                 if (n && !busy && !a.isFinishing()) offer(a, v, f, h);
@@ -147,11 +161,18 @@ final class Updater {
                     .setNegativeButton(R.string.upd_no, (d, w) -> pending = null)
                     .setPositiveButton(R.string.ok, (d, w) -> {
                         try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
-                        catch (Exception e) { pending = null; Toast.makeText(a, R.string.upd_failed, Toast.LENGTH_LONG).show(); }
+                        catch (Exception e) {
+                            // some TV / box images have no such screen: the general security settings, with the way there said
+                            try { a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); Toast.makeText(a, R.string.upd_allow_tv, Toast.LENGTH_LONG).show(); }
+                            catch (Exception e2) { pending = null; Toast.makeText(a, R.string.upd_failed, Toast.LENGTH_LONG).show(); }
+                        }
                     }).show();
             return;
         }
         pending = null;
+        // 10.0.2: a PackageInstaller session (works on TV boxes and head units that have no handler for the VIEW intent
+        // and tells the app how it ended); the system still asks the person. The old intent is the fallback.
+        if (session(a, apk)) return;
         try {
             Uri u = FileProvider.getUriForFile(a, a.getPackageName() + ".files", apk);
             Intent in = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
@@ -160,6 +181,28 @@ final class Updater {
         } catch (Exception e) {
             Toast.makeText(a, R.string.upd_failed, Toast.LENGTH_LONG).show();
         }
+    }
+
+    private static boolean session(Activity a, File apk) {
+        try {
+            PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(a.getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);   // an update of this app by its own installer needs no extra tap where the system allows it
+            int id = pi.createSession(sp);
+            try (PackageInstaller.Session se = pi.openSession(id)) {
+                try (InputStream in = new java.io.FileInputStream(apk); OutputStream o = se.openWrite("BN-Stream.apk", 0, apk.length())) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                    se.fsync(o);
+                }
+                Intent cb = new Intent(a, InstallReceiver.class).setAction(InstallReceiver.ACTION).setPackage(a.getPackageName());
+                int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);   // the system adds EXTRA_STATUS / EXTRA_INTENT
+                se.commit(PendingIntent.getBroadcast(a, id, cb, fl).getIntentSender());
+            } catch (Exception e) { try { pi.abandonSession(id); } catch (Exception x) { /* already gone */ } return false; }
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     /** Back in the app after "allow installing apps": the checked file goes to the installer. */

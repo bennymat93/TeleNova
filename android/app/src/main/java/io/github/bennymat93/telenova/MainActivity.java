@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
     private String pendingLink;
     private String startHash = "";            // what follows BASE in the address the app was asked to open
     private int pendingTries;
-    private final Map<String, Save> saves = new HashMap<>();
+    private final Map<String, Save> saves = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
     private final Map<String, HelperRelay.Call> relayCalls = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -174,6 +174,7 @@ public class MainActivity extends Activity {
         live = wantLive();
         shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
         deviceJs = readAsset("device.js");
+        watchFold();
         if (HeartRate.available(this)) hr = new HeartRate(this, js -> { if (web != null) web.evaluateJavascript(js, null); });
 
         rootView = new FrameLayout(this);
@@ -293,7 +294,7 @@ public class MainActivity extends Activity {
         if (now - lastRebuild > 60000) rebuilds = 0;
         lastRebuild = now;
         if (++rebuilds > 4) { Toast.makeText(this, R.string.renderer_failed, Toast.LENGTH_LONG).show(); return; }   // not a loop
-        if (nplay != null) nplay.close();
+        if (nplay != null) nplay.shutdown();
         if (official != null && official.isOpen()) official.close();
         cancelRelays();
         abortSaves();
@@ -370,9 +371,40 @@ public class MainActivity extends Activity {
 
     private final Runnable deviceRefresh = this::refreshDevice;
 
+    // 10.0.2: the fold of a foldable (androidx.window): half-open / flat + the hinge rectangle go into the device profile's
+    // "posture", the page hears it through tn-device (web/device.js: data-posture, --hinge-*)
+    private androidx.window.java.layout.WindowInfoTrackerCallbackAdapter foldTracker;
+    private String foldState = "";
+    private int[] foldRect;
+    private boolean foldVert;
+    private final androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> foldListener = info -> {
+        String st = ""; int[] r = null; boolean vert = false;
+        float d = getResources().getDisplayMetrics().density;
+        for (androidx.window.layout.DisplayFeature f : info.getDisplayFeatures()) {
+            if (!(f instanceof androidx.window.layout.FoldingFeature)) continue;
+            androidx.window.layout.FoldingFeature ff = (androidx.window.layout.FoldingFeature) f;
+            st = ff.getState() == androidx.window.layout.FoldingFeature.State.HALF_OPENED ? "half" : "flat";
+            android.graphics.Rect b = ff.getBounds();
+            r = new int[]{Math.round(b.left / d), Math.round(b.top / d), Math.round(b.right / d), Math.round(b.bottom / d)};
+            vert = ff.getOrientation() == androidx.window.layout.FoldingFeature.Orientation.VERTICAL;
+            break;
+        }
+        if (st.equals(foldState) && java.util.Arrays.equals(r, foldRect) && vert == foldVert) return;
+        foldState = st; foldRect = r; foldVert = vert;
+        ui.removeCallbacks(deviceRefresh);
+        ui.post(deviceRefresh);
+    };
+
+    private void watchFold() {
+        try {
+            foldTracker = new androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(androidx.window.layout.WindowInfoTracker.Companion.getOrCreate(this));
+            foldTracker.addWindowLayoutInfoListener(this, androidx.core.content.ContextCompat.getMainExecutor(this), foldListener);
+        } catch (Throwable t) { foldTracker = null; }              // a device without the library's needs: no posture, nothing else changes
+    }
+
     private void refreshDevice() {
         if (web == null || isFinishing()) return;
-        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL));
+        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL)).withFold(foldState, foldRect, foldVert);
         profile = np;
         String j = np.toJson();
         if (j.equals(deviceJson)) return;
@@ -454,8 +486,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (official != null) official.close();
-        if (nplay != null) nplay.close();
+        if (nplay != null) nplay.shutdown();
         if (hr != null) hr.stop();
+        if (foldTracker != null) { try { foldTracker.removeWindowLayoutInfoListener(foldListener); } catch (Throwable t) { /* gone */ } foldTracker = null; }
         ui.removeCallbacks(deviceRefresh);
         ui.removeCallbacks(liveTimeout);
         ui.removeCallbacks(backOnlineRetry);
@@ -1322,6 +1355,8 @@ public class MainActivity extends Activity {
                 }
                 case "update": {
                     final String uk = k;
+                    // Android Automotive has no "install unknown apps": the car's store updates the app, so nothing is offered there
+                    if ("automotive".equals(profile.cls)) { value(reply, uk, "{\"newer\":false,\"version\":null}"); return; }
                     Updater.check(this, (newer, name) -> {
                         try { value(reply, uk, new JSONObject().put("newer", newer).put("version", name == null ? JSONObject.NULL : name).toString()); }
                         catch (Exception e) { value(reply, uk, "null"); }
@@ -1334,50 +1369,74 @@ public class MainActivity extends Activity {
                     if (u.matches("^tg://login\\?token=[A-Za-z0-9_-]+$")) openExternal(u);
                     return;
                 }
-                case "save0": {
-                    if (saves.size() > 4) throw new IOException("busy");
-                    Save s = new Save();
-                    s.name = Storage.clean(o.optString("name", "file"));
-                    s.dir = new File(Storage.root(this), Storage.dirFor(s.name));
-                    s.dir.mkdirs();
-                    long need = o.optLong("size", 0);
-                    if (need > 0 && s.dir.getUsableSpace() < need + (8L << 20)) throw new IOException("no space");
-                    s.tmp = File.createTempFile("save", ".part", s.dir);
-                    s.out = new FileOutputStream(s.tmp);
-                    saves.put(id, s);
-                    break;
-                }
-                case "save1": {
-                    Save s = saves.get(id);
-                    if (s == null) throw new IOException("unknown");
-                    s.out.write(Base64.decode(o.optString("b"), Base64.DEFAULT));
-                    break;
-                }
-                case "save2": {
-                    Save s = saves.remove(id);
-                    if (s == null) throw new IOException("unknown");
-                    s.out.close();
-                    // the full backup is ONE file: a new one replaces the old one; every other file gets a free name
-                    boolean single = Storage.FULL_BACKUP.equals(s.name);
-                    File dst = single ? new File(s.dir, s.name) : Storage.unique(s.dir, s.name);
-                    if (single && dst.exists() && !dst.delete()) { s.tmp.delete(); throw new IOException("replace"); }
-                    if (!s.tmp.renameTo(dst)) { s.tmp.delete(); throw new IOException("rename"); }
-                    saved(dst);
-                    break;
+                case "save0": case "save1": case "save2": {
+                    // 10.0.2: file I/O (a big Telegram file arrives in 384 KB pieces) off the UI thread; one thread keeps the order
+                    final JSONObject so = o; final String st = t, sk = k, sid = id;
+                    saveIo.execute(() -> {
+                        boolean good = true; File done = null;
+                        try { done = saveOp(st, so, sid); } catch (Exception e) { good = false; }
+                        final boolean g = good; final File d = done;
+                        ui.post(() -> {
+                            if (!g) { Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show(); }
+                            if (!sk.isEmpty()) { try { reply.postMessage((g ? "ok:" : "err:") + sk); } catch (Exception x) { /* page gone */ } }
+                            if (g && d != null) saved(d);
+                        });
+                    });
+                    return;
                 }
                 case "saveX": {
-                    Save s = saves.remove(id);
-                    if (s != null) { s.out.close(); s.tmp.delete(); }
+                    final String xid = id;
+                    saveIo.execute(() -> {                         // after the pieces already queued
+                        Save s = saves.remove(xid);
+                        if (s != null) { try { s.out.close(); } catch (IOException e) { /* closing */ } s.tmp.delete(); }
+                    });
                     return;
                 }
                 default: return;
             }
-            if (!k.isEmpty()) reply.postMessage("ok:" + k);
         } catch (Exception e) {
             if (!k.isEmpty()) { try { reply.postMessage("err:" + k); } catch (Exception x) { /* page gone */ } }
             String t = "";
             try { t = new JSONObject(data == null ? "{}" : data).optString("t"); } catch (Exception x) { /* not JSON */ }
             if (t.startsWith("save")) Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show();   // only a file that was not saved
+        }
+    }
+
+    private final java.util.concurrent.ExecutorService saveIo = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "tn-save"); t.setDaemon(true); return t; });
+
+    /** One step of a file the page saves (save0 = open, save1 = a piece, save2 = done). Runs on saveIo; -> the finished file or null. */
+    private File saveOp(String t, JSONObject o, String id) throws IOException {
+        switch (t) {
+            case "save0": {
+                if (saves.size() > 4) throw new IOException("busy");
+                Save s = new Save();
+                s.name = Storage.clean(o.optString("name", "file"));
+                s.dir = new File(Storage.root(this), Storage.dirFor(s.name));
+                s.dir.mkdirs();
+                long need = o.optLong("size", 0);
+                if (need > 0 && s.dir.getUsableSpace() < need + (8L << 20)) throw new IOException("no space");
+                s.tmp = File.createTempFile("save", ".part", s.dir);
+                s.out = new java.io.BufferedOutputStream(new FileOutputStream(s.tmp), 256 * 1024);
+                saves.put(id, s);
+                return null;
+            }
+            case "save1": {
+                Save s = saves.get(id);
+                if (s == null) throw new IOException("unknown");
+                s.out.write(Base64.decode(o.optString("b"), Base64.DEFAULT));
+                return null;
+            }
+            default: {                                          // save2
+                Save s = saves.remove(id);
+                if (s == null) throw new IOException("unknown");
+                s.out.close();
+                // the full backup is ONE file: a new one replaces the old one; every other file gets a free name
+                boolean single = Storage.FULL_BACKUP.equals(s.name);
+                File dst = single ? new File(s.dir, s.name) : Storage.unique(s.dir, s.name);
+                if (single && dst.exists() && !dst.delete()) { s.tmp.delete(); throw new IOException("replace"); }
+                if (!s.tmp.renameTo(dst)) { s.tmp.delete(); throw new IOException("rename"); }
+                return dst;
+            }
         }
     }
 
@@ -1389,22 +1448,23 @@ public class MainActivity extends Activity {
         relays.execute(() -> {
             String meta = "{\"status\":502,\"headers\":{}}";
             try {
-                final HelperRelay.Answer a = HelperRelay.handle(req, call);
-                final int step = 3 * 128 * 1024;                          // a multiple of 3: every piece is whole base64
-                for (int off = 0; off < a.body.length && !call.cancelled; off += step) {
-                    final String piece = "B:" + k + ":" + Base64.encodeToString(a.body, off, Math.min(step, a.body.length - off), Base64.NO_WRAP);
-                    final java.util.concurrent.CountDownLatch sent = new java.util.concurrent.CountDownLatch(1);
-                    ui.post(() -> {                                       // one piece at a time: nothing piles up in memory
-                        try { if (web != null && !call.cancelled) reply.postMessage(piece); } catch (Exception e) { /* the page is gone */ }
-                        sent.countDown();
-                    });
-                    if (!sent.await(30, java.util.concurrent.TimeUnit.SECONDS)) return;
+                // 10.0.2: the body goes to the page piece by piece AS IT IS READ (before: the whole 41 MB was held, then cut)
+                final HelperRelay.Answer a = HelperRelay.handle(req, call, piece -> sendPiece(reply, call, k, piece));
+                final int step = HelperRelay.PIECE;                         // (an answer that was not streamed: errors, small bodies)
+                JSONObject m = new JSONObject().put("status", a.status).put("headers", a.headers);
+                if (a.reset) {                                              // the page drops the pieces it got and takes this (small) error body
+                    m.put("reset", true).put("b", Base64.encodeToString(a.body, Base64.NO_WRAP));
+                } else {
+                    for (int off = 0; off < a.body.length && !call.cancelled; off += step) {
+                        byte[] part = java.util.Arrays.copyOfRange(a.body, off, Math.min(a.body.length, off + step));
+                        if (!sendPiece(reply, call, k, part)) return;
+                    }
                 }
-                meta = new JSONObject().put("status", a.status).put("headers", a.headers).toString();
+                meta = m.toString();
             } catch (InterruptedException e) {
                 return;                                                   // the activity is going away
             } catch (Throwable t) {                                       // OutOfMemoryError included: the page gets 502
-                meta = "{\"status\":502,\"headers\":{}}";
+                meta = "{\"status\":502,\"headers\":{},\"reset\":true}";
             } finally {
                 relayCalls.remove(k);
             }
@@ -1414,6 +1474,18 @@ public class MainActivity extends Activity {
                 try { if (web != null) reply.postMessage(last); } catch (Exception e) { /* the page is gone */ }
             });
         });
+    }
+
+    /** One piece to the page (base64, "B:<k>:..."), waiting until the UI thread has sent it: nothing piles up in memory. */
+    private boolean sendPiece(final Reply reply, final HelperRelay.Call call, String k, byte[] piece) throws InterruptedException {
+        if (call.cancelled) return false;
+        final String msg = "B:" + k + ":" + Base64.encodeToString(piece, Base64.NO_WRAP);
+        final java.util.concurrent.CountDownLatch sent = new java.util.concurrent.CountDownLatch(1);
+        ui.post(() -> {
+            try { if (web != null && !call.cancelled) reply.postMessage(msg); } catch (Exception e) { /* the page is gone */ }
+            sent.countDown();
+        });
+        return sent.await(30, java.util.concurrent.TimeUnit.SECONDS) && !call.cancelled;
     }
 
     private void cancelRelays() {

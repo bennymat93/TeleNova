@@ -84,3 +84,10 @@ the width rule (a 1280-wide tablet gets the desktop shell today, seen on the tab
 ## 9. V10: QR scan through the app
 `TeleNovaNative.scanQr()` (only where Play services and a camera exist) is not used by `web/transfer.js` /
 `web/mysources.js`, which test `BarcodeDetector` only (web-device.md section 7).
+
+## 10. Done in round 2 (10/12, v10) - kept for the record
+Items 3 (big Telegram files: `TNShell.saveStream`), 8 (device profile: `web/device.js`, `pickShell` with the profile) and the
+magnet / stremio / media links (`tn-open-link` -> `services.openAppLink`), the cast / PiP / voice buttons and the Telegram
+file in the app's own player (`player.js directNative`, `nativeplay.js` `tg`) are in `web/` now; they are INERT without the
+app's bridge. They reach users with the next web release (version bump + SW cache).
+

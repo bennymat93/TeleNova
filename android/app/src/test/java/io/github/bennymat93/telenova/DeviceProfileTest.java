@@ -257,4 +257,22 @@ public class DeviceProfileTest {
         assertEquals(80, j.getInt("battery"));
         assertEquals(null, HrParse.json(new byte[]{0x01}, -1));      // too short: no sample
     }
+
+    /** 10.0.2: the fold of a foldable goes into the profile (androidx.window result set by the activity) */
+    @Test public void postureOfAFoldable() throws Exception {
+        DeviceProfile.Signals s = parse(FIXTURES[54], cols(FIXTURES[54]));
+        DeviceProfile p = DeviceProfile.classify(s);
+        JSONObject j = new JSONObject(p.toJson());
+        assertEquals("", j.getJSONObject("posture").getString("state"));
+        assertTrue(j.getJSONObject("posture").isNull("hinge"));
+        j = new JSONObject(p.withFold("half", new int[]{400, 0, 412, 800}, true).toJson());
+        assertEquals("half", j.getJSONObject("posture").getString("state"));
+        assertEquals(400, j.getJSONObject("posture").getJSONObject("hinge").getInt("l"));
+        assertTrue(j.getJSONObject("posture").getJSONObject("hinge").getBoolean("vertical"));
+        j = new JSONObject(p.withFold("weird", new int[]{1, 2, 3, 4}, true).toJson());
+        assertEquals("", j.getJSONObject("posture").getString("state"));
+        assertTrue(j.getJSONObject("posture").isNull("hinge"));
+        j = new JSONObject(p.withFold("flat", new int[]{1, 2}, false).toJson());          // a rectangle that is not 4 numbers is dropped
+        assertTrue(j.getJSONObject("posture").isNull("hinge"));
+    }
 }

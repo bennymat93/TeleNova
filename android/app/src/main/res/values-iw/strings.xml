@@ -61,6 +61,7 @@
     <string name="upd_loading">מוריד את הגרסה החדשה...</string>
     <string name="upd_failed">לא ניתן היה להוריד את העדכון. נסו שוב מאוחר יותר.</string>
     <string name="upd_allow">כדי להתקין את העדכון, אשרו ל-BN Stream להתקין אפליקציות במסך הבא, ואז חזרו.</string>
+    <string name="upd_allow_tv">כדי להתקין את העדכון: הגדרות, אבטחה, התקנת אפליקציות לא ידועות, ואשרו ל-BN Stream. ואז חזרו.</string>
     <string name="hr_pick">בחירת רצועת דופק</string>
     <string name="renderer_failed">הדף נכשל שוב ושוב (חסר זיכרון?). סגרו אפליקציות אחרות והפעילו את BN Stream מחדש.</string>
     <string name="renderer_restarted">הדף הופעל מחדש (המערכת שחררה את הזיכרון שלו)</string>

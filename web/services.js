@@ -146,7 +146,7 @@
          sv_reset_q: 'ללחוץ שוב כדי לאפס את הגדרות הדפדפן הזה (הרשימות והחיבורים נשארים)', sv_done: 'בוצע', sv_upd_none: 'זו כבר הגרסה האחרונה',
          sv_upd_got: 'נמצאה גרסה חדשה, טוען מחדש...', sv_paste: 'הדבקת קישור', sv_paste_hint: 'קישור t.me, YouTube, archive.org, כונן ענן, קישור וידאו ישיר או magnet',
          sv_paste_btn: 'הדבקה מהלוח', sv_paste_go: 'פתיחה', sv_paste_no: 'הלוח לא זמין כאן; הדביקו בתיבה', sv_paste_unknown: 'לא זוהה קישור שאפשר לפתוח',
-         sv_magnet_need: 'magnet נפתח דרך Real-Debrid: התחברו ל-Real-Debrid למעלה', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
+         sv_addon_ask: 'להוסיף את שרת ה-Stremio הזה למקורות?', sv_addon_added: 'השרת נוסף למקורות', sv_addon_bad: 'כתובת ה-add-on לא תקינה', sv_addon_have: 'השרת כבר ברשימה', sv_magnet_need: 'magnet נפתח דרך Real-Debrid: התחברו ל-Real-Debrid למעלה', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
          dv_intro: 'איך האתר מסודר במכשיר הזה.', dv_auto: 'אוטומטי', dv_tv: 'טלוויזיה (שלט / מקלדת)', dv_phone: 'טלפון', dv_desktop: 'מחשב',
          dv_tv_hint: 'בטלוויזיה החצים עוברים בין הכפתורים, Enter בוחר ו-Back חוזר.'},
     en: {sv_srccheck: 'Source checker', sv_backup_btn: 'Full backup / restore / move to another device', sv_quick: 'Quick setup', sv_quick_txt: 'The two accounts worth connecting. One press each - and a confirmation.', sv_q_tg_txt: 'Films and series from your own channels and groups. Press, confirm in the Telegram app - done.',
@@ -190,7 +190,7 @@
          sv_reset_q: 'Press again to reset this browser\'s settings (your lists and connections stay)', sv_done: 'Done', sv_upd_none: 'This is already the latest version',
          sv_upd_got: 'A new version was found, reloading...', sv_paste: 'Paste a link', sv_paste_hint: 'A t.me, YouTube, archive.org or cloud drive link, a direct video link or a magnet',
          sv_paste_btn: 'Paste from the clipboard', sv_paste_go: 'Open', sv_paste_no: 'The clipboard is not available here; paste into the box', sv_paste_unknown: 'No link that can be opened was found',
-         sv_magnet_need: 'A magnet opens through Real-Debrid: sign in to Real-Debrid above', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
+         sv_addon_ask: 'Add this Stremio server to your sources?', sv_addon_added: 'Server added to your sources', sv_addon_bad: 'The add-on address is not valid', sv_addon_have: 'This server is already in the list', sv_magnet_need: 'A magnet opens through Real-Debrid: sign in to Real-Debrid above', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
          dv_intro: 'How the site is laid out on this device.', dv_auto: 'Automatic', dv_tv: 'TV (remote / keyboard)', dv_phone: 'Phone', dv_desktop: 'Computer',
          dv_tv_hint: 'On a TV the arrows move between buttons, Enter chooses and Back goes back.'},
     ru: {sv_srccheck: 'Проверка источника', sv_backup_btn: 'Полная копия / восстановление / перенос на другое устройство', sv_quick: 'Быстрая настройка', sv_quick_txt: 'Два аккаунта, которые стоит подключить. Одно нажатие и подтверждение.', sv_q_tg_txt: 'Фильмы и сериалы из ваших каналов и групп. Нажмите, подтвердите в приложении Telegram - готово.',
@@ -234,7 +234,7 @@
          sv_reset_q: 'Нажмите ещё раз, чтобы сбросить настройки этого браузера (списки и подключения останутся)', sv_done: 'Готово', sv_upd_none: 'Это уже последняя версия',
          sv_upd_got: 'Найдена новая версия, перезагрузка...', sv_paste: 'Вставить ссылку', sv_paste_hint: 'Ссылка t.me, YouTube, archive.org или облачного диска, прямая ссылка на видео или magnet',
          sv_paste_btn: 'Вставить из буфера', sv_paste_go: 'Открыть', sv_paste_no: 'Буфер здесь недоступен; вставьте в поле', sv_paste_unknown: 'Не найдено ссылки, которую можно открыть',
-         sv_magnet_need: 'Magnet открывается через Real-Debrid: войдите в Real-Debrid выше', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
+         sv_addon_ask: 'Добавить этот сервер Stremio в источники?', sv_addon_added: 'Сервер добавлен в источники', sv_addon_bad: 'Адрес add-on недопустим', sv_addon_have: 'Этот сервер уже в списке', sv_magnet_need: 'Magnet открывается через Real-Debrid: войдите в Real-Debrid выше', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
          dv_intro: 'Как сайт выглядит на этом устройстве.', dv_auto: 'Автоматически', dv_tv: 'Телевизор (пульт / клавиатура)', dv_phone: 'Телефон', dv_desktop: 'Компьютер',
          dv_tv_hint: 'На телевизоре стрелки переходят между кнопками, Enter выбирает, Back возвращает.'},
   });
@@ -574,6 +574,30 @@
     say(t('sv_paste_unknown'));
   }
 
+  // 10.0.2: a link that reached the app from outside (Android / iOS shell: event 'tn-open-link', app.js) does the real
+  // thing: magnet -> plays through Real-Debrid, stremio:// -> asks, then adds the server to "My sources", a direct
+  // media / Telegram / YouTube link plays. Always ends in a visible answer; -> true when it was handled.
+  async function openAppLink(url, kind) {
+    const say = (m) => { toast(m); };
+    const text = String(url || '').trim();
+    if (!text) return false;
+    if (kind === 'stremio' || /^stremio(?:-[a-z]+)?:/i.test(text)) {
+      const S = await TN.provider('sources').catch(() => null);
+      const base = S && S.addonBase ? S.addonBase(text.replace(/^stremio-[a-z]+:\/\//i, 'stremio://')) : '';
+      if (!base) { say(t('sv_addon_bad')); return true; }
+      if ((S.addons() || []).indexOf(base) >= 0) { say(t('sv_addon_have')); return true; }
+      const okAdd = typeof TN.confirm === 'function' ? await TN.confirm({title: t('sv_addon_ask'), text: base}) : true;
+      if (okAdd) { S.setAddons(S.addons().concat(base)); say(t('sv_addon_added')); }
+      return true;
+    }
+    if (kind === 'magnet') {          // no Real-Debrid yet: say so and open the page where it is set up (a toast alone points at a page that is not open)
+      const rd = await TN.provider('rd').catch(() => null);
+      if (!(rd && rd.hasToken && rd.hasToken())) { say(t('sv_magnet_need')); if (typeof TN.go === 'function') TN.go('#/services'); return true; }
+    }
+    if (kind === 'magnet' || kind === 'media' || kind === 'telegram' || kind === 'youtube') { await openPasted(text, say); return true; }
+    return false;
+  }
+
   async function updateApp(say) {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
     if (reg) await reg.update().catch(() => {});
@@ -889,6 +913,6 @@
 
   TN.registerPage('services', pageServices);
   TN.registerPage('device', pageDevice);
-  TN.registerProvider('services', {kinds: [], label: 'Services', stremthru, stremthruCheck, testers, classify, openPasted, PAGES});
+  TN.registerProvider('services', {kinds: [], label: 'Services', stremthru, stremthruCheck, testers, classify, openPasted, openAppLink, PAGES});
   root.TNServices = core;                           // for tests
 })(typeof self !== 'undefined' ? self : globalThis);
