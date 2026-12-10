@@ -239,3 +239,8 @@ directNative -> nativeplay attach(tg) -> NativePlayer -> TgServer -> TNNPlay.tgR
   Google TV (the SEARCH key reaches the app).
 - **Still not verified:** a real Telegram login end to end, the PackageInstaller success path, a real fold, tablet this round.
   The web fixes (nativeplay.js, player.css) reach users with the next web release; shell.js covers #3 for today's site.
+
+## 10.0.2 release (10/12)
+- Web + Kodi released as 10.0.2 (gh-pages = v10 merged); the app is `versionName 10.0.2` / `versionCode 100002` and bundles web 10.0.2.
+- Debug APK `apk/BN-Stream-universal-debug.apk`: 40,621,463 bytes (38.7 MiB), id `...telenova.debug`; unit tests, lint and `assembleDebug` green. Not committed.
+- Unverified: signed release APK (owner key), real Telegram login, PackageInstaller success path, real fold, tablet re-run, update check on the TV image.
