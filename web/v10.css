@@ -266,6 +266,7 @@ html[data-ui="v10"] .pl-strip .pl-phead{padding-top:8px;padding-bottom:8px;borde
 html[data-ui="v10"] .pl-strip .pl-pbody{flex:0 1 auto;min-height:0}
 html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-phead,html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-pbody{padding-left:5vw;padding-right:5vw}
 html[data-ui="v10"][data-shell="tv"] .pl-strip .pl-pbody{padding-bottom:5vh}
+html[data-ui="v10"] .pl-strip .pl-pclose,html[data-ui="v10"] .pl-strip .pl-srcall{min-height:44px;box-sizing:border-box}html[data-ui="v10"] .pl-strip .pl-pclose{min-width:44px}
 html[data-ui="v10"] .pl-strip .pl-src::before{display:none}
 html[data-ui="v10"] .pl-strip .pl-src[aria-checked="true"]{box-shadow:inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
 html[data-ui="v10"] .pl-strip .pl-src span{flex:none;min-width:0}

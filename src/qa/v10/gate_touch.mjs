@@ -90,9 +90,11 @@ function scan(scope) {
     if (!shown(e) || e.disabled || e.matches('#view,main,.skip,iframe')) continue;
     const cs = getComputedStyle(e);
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !/^(checkbox|radio|range|button|submit|color|file)$/.test(e.type) && parseFloat(cs.fontSize) < 16) font[name(e)] = cs.fontSize;
-    if (cs.opacity === '0' && !/^(checkbox|radio|file)$/.test(e.type || '')) { hover[name(e)] = 1; continue; }
+    // an invisible control laid over its own visible label (chip + native select, checkbox, file) is that label's tap target, not a hover-only control
+    const ovl = e.tagName === 'SELECT' && e.parentElement && e.parentElement.matches('label') && e.offsetWidth >= e.parentElement.offsetWidth * .9 && e.offsetHeight >= e.parentElement.offsetHeight * .9;
+    if (cs.opacity === '0' && !/^(checkbox|radio|file)$/.test(e.type || '') && !ovl) { hover[name(e)] = 1; continue; }
     n++;
-    const lab = /^(checkbox|radio|file)$/.test(e.type || '') && e.closest('label') || e;
+    const lab = (/^(checkbox|radio|file)$/.test(e.type || '') || ovl) && e.closest('label') || e;
     let r = lab.getBoundingClientRect();
     if (r.top < 70 || r.bottom > vh - 80 || r.left < 0 || r.right > vw) { lab.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); r = lab.getBoundingClientRect(); }
     const cx = Math.max(1, Math.min(vw - 1, r.left + r.width / 2)), cy = r.top + r.height / 2;

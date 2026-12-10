@@ -785,3 +785,11 @@ Not verified: real Real-Debrid, inside Kodi, a real TV, phone or 4K monitor.
 
 ## 10.0.0 - BN Stream V10.0 released (10/12)
 v10 merged into gh-pages; one version 10.0.0 for all four add-ons and web. Tests before push: run_web_tests OK, 72 Kodi unit tests, agentC, t_profiles, ast 3.8, undef, t_bump. nova zip 856 files. Not verified: Kodi/TV/phone; Android APK not rebuilt (signing key is owner-only).
+
+## 10/12 - leftovers closed on v10 (not released; goes live with the next version)
+- `src/tools/clean_build.py` = the Python twin of `Clean-Build.ps1` (the old copy in `src/qa/` is a shim). Matches the .ps1 step by step: CRLF and BOM handling of favourites.xml, case-insensitive add-on list, well-formed check, fails if a stage add-on to replace is missing; reads the version from addon.xml. `src/qa/t_clean_build.py` runs it on a scratch stage (26 checks) and compares with the .ps1 when PowerShell finishes - here PowerShell hung for 45 s (known on this PC), so the byte-for-byte comparison is NOT verified, only the expected end state. HANDOFF release recipe uses the Python twin.
+- `gate_remote` finished, one browser at a time: V10 he-1920 125 checks, V10 en-1280 + he-960 + old he-1280 289 checks. All pass except the cpu x6 held-arrow timing: V10 1920 home p95 241 ms in the first run (machine at 75 % memory), 125 ms on the rerun, all 6 V10 holds pass; the OLD interface (opt-out `bn_ui_v10=0`) home Down p95 264-312 ms - the known pre-V10 behaviour, not fixed.
+- `gate_touch` 5 parts all green (scan 15, act 93, player 60, safe 28, webkit 8). The one scan failure was the gate: the invisible native select laid over a link-list filter chip (`.lk_c`) is the chip's real tap target; the gate now treats an opacity-0 select over its own label like a checkbox in a label.
+- `u4_gates` 157 / 157 (was 154): at 960x540 the player-strip close button (38x33) and "all links" row (36 px) now have `min-height:44px` (`web/v10.css`); the gate names the small buttons.
+- `t_content.js`: the `location` stub lacked `reload` (a 4 s timer of "Update now" threw into the test); run_web_tests WEB TESTS OK.
+- Not verified: nothing ran on a real TV / phone / Kodi; web version not bumped (v10 branch only).

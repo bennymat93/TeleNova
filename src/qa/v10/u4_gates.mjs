@@ -71,8 +71,8 @@ async function one(w, h, lang, flag) {
   await shot('strip');
   ok(a.strip && !a.paused, g + ': the strip opens, the film plays on', a);
   ok(JSON.stringify(a.rows) === JSON.stringify([['now', ''], ['tested', 'ready'], ['plain', ''], ['gone', '']]), g + ': marks only with a verdict', a.rows);
-  const box = await page.evaluate(() => ({over: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.pl-strip button')].filter((b) => b.offsetHeight < 44).length, out: [...document.querySelectorAll('.pl-strip button, .pl-strip .vs-a>*')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).length}));
-  ok(box.over <= 0 && !box.small && !box.out, g + ': fits', box);
+  const box = await page.evaluate(() => ({over: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.pl-strip button')].filter((b) => b.offsetHeight < 44).map((b) => b.className + ' ' + b.offsetWidth + 'x' + b.offsetHeight), out: [...document.querySelectorAll('.pl-strip button, .pl-strip .vs-a>*')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).length}));
+  ok(box.over <= 0 && !box.small.length && !box.out, g + ': fits', box);
   const seen = new Set();
   for (const k of ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) { await page.keyboard.press(k); seen.add(await page.evaluate(() => [...document.querySelectorAll('.pl-strip button')].indexOf(document.activeElement))); }
   ok(seen.size === 6 && !seen.has(-1), g + ': every control of the strip reached with arrows', [...seen]);

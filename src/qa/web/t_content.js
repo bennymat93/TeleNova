@@ -119,7 +119,7 @@ function makeTN(opt) {
   };
   const noNet = async () => { throw new TypeError('no network in the tests'); };
   const sandbox = {TN, document: dom.document, console, URL, URLSearchParams, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Promise, Date, Math, JSON,
-    navigator: {onLine: true, clipboard: null, serviceWorker: null, storage: null}, location: {href: 'https://example.github.io/web/#/x', origin: 'https://example.github.io', hash: '#/x', protocol: 'https:'},
+    navigator: {onLine: true, clipboard: null, serviceWorker: null, storage: null}, location: {href: 'https://example.github.io/web/#/x', origin: 'https://example.github.io', hash: '#/x', protocol: 'https:', reload() {}},
     fetch: opt.fetch || noNet, sessionStorage: {getItem: (k) => (opt.session && k in opt.session ? opt.session[k] : null), setItem: (k, v) => { if (opt.session) opt.session[k] = String(v); },
       removeItem: (k) => { if (opt.session) delete opt.session[k]; }}, crypto: {getRandomValues: (a) => a}, performance: {now: () => Date.now()},
     AbortController, TextDecoder, TextEncoder, Blob: typeof Blob === 'function' ? Blob : function () {}, FormData: function () { this.append = () => {}; },
