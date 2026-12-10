@@ -124,6 +124,10 @@ class Reasons(unittest.TestCase):
         self.assertEqual(q(self.rdc('Lost.S01.Complete.720p'), self.ep), ['pack'])
         self.assertEqual(q(self.rdc('Lost.S01.Complete.720p', rd={'hash': 'a', 'idx': 4}), self.ep), [])
         self.assertEqual(q({'backend': 'tg', 'file': 'Lost.S01E09.mkv'}, self.ep), [], 'Telegram rows: matcher.py decides')
+        # 10.0.3: an add-on's status message posing as a stream is hidden, a normal title is not
+        for msg in (u'Sync debrid account library now', u'torbox: Invalid API key', u'No streams found'):
+            self.assertEqual(q(self.rdc('M.1999.mkv', caption=msg), self.mv), ['junk'], msg)
+        self.assertEqual(q(self.rdc('M.1999.mkv', caption=u'M.1999.1080p 40'), self.mv), [])
 
     def test_only_good(self):
         f = sources.Finder.__new__(sources.Finder)

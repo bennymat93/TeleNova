@@ -233,6 +233,11 @@ CHIKO_TAG = re.compile(u"\u05e6['\u05f3\u2019`]?\u05d9\u05e7\u05d5|chiko|chico",
 JUNK = ((re.compile(u'\\b(trailer|teaser|promo|first look|tv spot)\\b|טריילר|трейлер', re.I | re.U), 'trailer'),
         (re.compile(r'\bsample\b', re.I), 'sample'),
         (re.compile(r'\b(featurette|behind the scenes|making of|bloopers?|extras?|bonus|soundtrack|reaction|review|interview)\b', re.I), 'junk'))
+# 10.0.3: an add-on's status message dressed as a stream (Comet "Sync debrid account library now", a debrid "Invalid
+# API key", "no results") plays a short slate video, never the title: hidden like junk (same rule as web/sources.js)
+STATUS_MSG = re.compile(r'(sync (?:your )?debrid|account library|library sync|account sync|debrid_sync|invalid (?:api )?(?:key|token)|'
+                        r'api key (?:is )?(?:invalid|missing|expired)|unauthori[sz]ed|token expired|no (?:streams?|results?) found|'
+                        r'configure (?:the )?addon|reconfigure|subscription (?:expired|required)|rate limit(?:ed)?|too many requests)', re.I)
 SEEDS = re.compile(u'\U0001f464\\s*(\\d+)')
 SE = re.compile(r'\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b', re.I)
 PACK = re.compile(r'\b(s\d{1,2}(?![ ._-]?e\d)|season[ ._-]?\d+|complete)\b', re.I)
@@ -247,6 +252,8 @@ def quality_reasons(c, t, rd_on=True):
         if rx.search(name):
             why.append(w)
             break
+    if not why and STATUS_MSG.search(u'%s %s' % (name, c.get('caption') or '')):
+        why.append('junk')
     if (c.get('backend') or '') not in ('rd', 'torrent'):      # 7.2: torrent rows are judged like RD rows
         return why
     m = SEEDS.search(c.get('caption') or '')
