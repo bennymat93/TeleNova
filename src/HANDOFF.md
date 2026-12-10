@@ -407,7 +407,7 @@ un_web_tests.py לא מריץ את t_transfer.js / t_transfer_kodi.js – להר
 $S = "<תיקייה זמנית>"; $R = "C:\My Projects\novaTV Addon"
 python "$R\src\tools\bump.py" X.Y.Z "news"
 # stage: לחלץ את הבילד הקודם (build\TeleNova-<prev>.zip.part0+part1, לחבר) לתוך $S\stage
-& "$R\src\qa\Clean-Build.ps1" -Root "$S\stage" -Src "$R\src"
+python "$R\src	ools\clean_build.py" --root "$S\stage" --src "$R\src"   # תאום Python של Clean-Build.ps1 (PowerShell נתקע במחשב הזה); t_clean_build.py משווה ביניהם
 python "$R\src\tools\build_config.py" "$S\stage"; python "$R\src\qa\addonsdb.py" "$S\stage" --fix
 python "$R\src\tools\package.py" "$S\stage"
 git add -A; git commit; git push origin gh-pages   # ואז לוודא את repo/addons.xml באתר
@@ -850,7 +850,7 @@ $R = "C:\My Projects\novaTV Addon"
 python -c "import ast,glob; [ast.parse(open(f,encoding='utf-8').read(),f,feature_version=(3,8)) for f in glob.glob(r'C:\My Projects\novaTV Addon\src\**\*.py',recursive=True)]; print('ok')"
 python "$s\undef.py" "$R\src"
 # stage + אריזה
-& "$s\Clean-Build.ps1" -Root "$s\stage" -Src "$R\src"; python "$R\src\tools\build_config.py" "$s\stage"; python "$s\addonsdb.py" "$s\stage" --fix; python "$R\src\tools\package.py" "$s\stage"
+python "$R\src	ools\clean_build.py" --root "$s\stage" --src "$R\src"; python "$R\src\tools\build_config.py" "$s\stage"; python "$s\addonsdb.py" "$s\stage" --fix; python "$R\src\tools\package.py" "$s\stage"
 # בדיקות
 python "$s\crawl.py" 3 2 "plugin://plugin.video.nova/" "plugin://plugin.video.telescope/"
 python "$s\playtest.py"; python "$s\final_checks.py"; python "$s\stress.py"; python "$s\wizard_test.py" $R $s
