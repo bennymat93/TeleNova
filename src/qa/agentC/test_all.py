@@ -15,7 +15,7 @@ from concurrent.futures import Future
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = tempfile.mkdtemp(prefix='agentC_', dir=HERE)
-ADDON_ROOT = r'C:\My Projects\novaTV Addon\src\plugin.video.telescope'
+ADDON_ROOT = os.path.abspath(os.path.join(HERE, '..', '..', 'plugin.video.telescope'))   # was this PC's absolute path: failed on the CI runner
 
 # ---------------------------------------------------------------- Kodi stubs
 SETTINGS = {'debug': 'false'}

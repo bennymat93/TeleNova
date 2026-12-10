@@ -12,6 +12,7 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -45,11 +46,19 @@ def _dir_bytes(root):
     return total
 
 
+def _writable(fn, path, _exc):
+    os.chmod(path, stat.S_IWRITE)   # Remove-Item -Force also removes read-only files
+    fn(path)
+
+
 def _rm(p):
     if os.path.isdir(p) and not os.path.islink(p):
-        shutil.rmtree(p, ignore_errors=True)
-    elif os.path.exists(p):
-        os.remove(p)
+        shutil.rmtree(p, onerror=_writable)   # a failure stops the build ($ErrorActionPreference = 'Stop'), no half-removed add-on
+    elif os.path.lexists(p):
+        try:
+            os.remove(p)
+        except PermissionError:
+            _writable(os.remove, p, None)
 
 
 def _rmtree_by_name(root, name, files_only=False, dirs_only=False):
@@ -156,7 +165,7 @@ def main():
     _rmtree_by_name(addons, '*.pre-telenova33', files_only=True)
 
     after = _dir_bytes(root)
-    print('size: {:.1f} MB -> {:.1f} MB'.format(before / 1048576, after / 1048576))
+    print('size: {:,.1f} MB -> {:,.1f} MB'.format(before / 1048576, after / 1048576))
 
 
 if __name__ == '__main__':

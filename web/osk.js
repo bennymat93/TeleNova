@@ -94,11 +94,19 @@
 
   // ---------------------------------------------------------------- the bar and the keyboard
   let bar = null, kbd = null, list = null;
+  const GLYPH = {'⌨': 'keyboard', '📋': 'paste', '⧉': 'copy', '🕘': 'history'};
   function btn(cls, label, run, title) {
     const b = doc.createElement('button');
     b.type = 'button';
     b.className = cls;
-    b.textContent = label;
+    // the page's own line icon (index.html symbols, the Kav set) instead of a text / emoji glyph, when the page has it
+    const m = /^(\S+) (.+)$/.exec(label), ic = m && GLYPH[m[1]];
+    if (ic && doc.getElementById('i-' + ic) && doc.createElementNS) {
+      const NS = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(NS, 'svg'), use = doc.createElementNS(NS, 'use');
+      svg.setAttribute('class', 'ico'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+      use.setAttribute('href', '#i-' + ic); svg.appendChild(use);
+      b.append(svg, doc.createTextNode(m[2]));
+    } else b.textContent = label;
     if (title) { b.title = title; b.setAttribute('aria-label', title); }
     b.addEventListener('mousedown', (e) => e.preventDefault());    // the text box keeps its focus (and the caret)
     b.addEventListener('click', (e) => { e.preventDefault(); run(b); });

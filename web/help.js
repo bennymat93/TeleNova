@@ -369,10 +369,12 @@
     const label = opts.label || lastTitles[id] || '';
     b.setAttribute('aria-label', label ? t('tnh_btn', label) : t('tnh_title'));
     b.title = b.getAttribute('aria-label');
-    if (document.getElementById('i3d-help')) {
+    // the V10 interface has one icon set (Kav line icons): its own 'help' symbol, not the glossy 3D sprite of the older looks
+    const kav = document.documentElement.getAttribute('data-ui') === 'v10' && document.getElementById('i-help');
+    if (kav || document.getElementById('i3d-help')) {
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
-      const use = document.createElementNS(NS, 'use'); use.setAttribute('href', '#i3d-help'); svg.appendChild(use); b.appendChild(svg);
+      const use = document.createElementNS(NS, 'use'); use.setAttribute('href', kav ? '#i-help' : '#i3d-help'); svg.appendChild(use); b.appendChild(svg);
     } else {
       b.appendChild(el('span', '', '?')).setAttribute('aria-hidden', 'true');
     }

@@ -44,6 +44,9 @@ def make_scratch(base):
         w(os.path.join(root, 'addons', a, 'addon.xml'), '<addon id="%s" version="0"/>' % a)
         w(os.path.join(root, 'addons', a, '__pycache__', 'x.pyc'))
         w(os.path.join(root, 'addons', a, 'old.txt'))
+    for ro in ('skin.estuary', 'plugin.video.nova'):                           # read-only files go too (Remove-Item -Force)
+        w(os.path.join(root, 'addons', ro, 'ro', 'locked.txt'))
+        os.chmod(os.path.join(root, 'addons', ro, 'ro', 'locked.txt'), 0o444)
     w(os.path.join(root, 'addons', 'nodef', 'readme.txt'))                    # no addon.xml: not listed
     w(os.path.join(root, 'addons', 'alpha.keep', 'a.py.pre-telenova'))
     w(os.path.join(root, 'addons', 'alpha.keep', 'b.xml.pre-telenova33'))
