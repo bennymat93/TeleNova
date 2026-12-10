@@ -207,7 +207,11 @@
     if (isDashUrl(x.url, x.mime)) return engine ? ['compat'] : ['video'];
     const caps = x.native && x.native.containers;
     const out = [];
-    if (caps && ct && caps.indexOf(ct) >= 0 && (no || NSHELL_CT.indexOf(ct) >= 0)) out.push('nshell');
+    // 10.0.2: a link nobody tested yet (no sniff) that is an MKV / AVI by its name or type: the app's player first too.
+    // Without this the WebView failed on it and only the built-in (software) engine was tried, never the app's own.
+    const nct = ct || (caps && (/matroska/i.test(String(x.mime || '')) || /\.mkv(?:[?#]|$)/i.test(String(x.url || '').split('?')[0])) ? 'mkv'
+      : caps && (/x-msvideo/i.test(String(x.mime || '')) || /\.avi(?:[?#]|$)/i.test(String(x.url || '').split('?')[0])) ? 'avi' : '');
+    if (caps && nct && caps.indexOf(nct) >= 0 && (no || NSHELL_CT.indexOf(nct) >= 0)) out.push('nshell');
     if (!no || x.tv) out.push('video');                 // smart TVs: their own player first, always
     if (engine) out.push('compat');
     return out.length ? out : ['none'];

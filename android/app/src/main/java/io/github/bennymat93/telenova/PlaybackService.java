@@ -108,7 +108,7 @@ public class PlaybackService extends Service {
         } catch (Exception e) { /* session closed */ }
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title).setContentText(getString(R.string.app_name))
+        b.setSmallIcon(R.drawable.ic_stat_bn).setColor(0xffecb245).setContentTitle(title).setContentText(getString(R.string.app_name))
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)))
                 .setOngoing(on).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true);
         if (on) b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, getString(R.string.pb_pause), act(ACT_PAUSE, 1)).build());

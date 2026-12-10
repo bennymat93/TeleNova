@@ -57,6 +57,25 @@
     }
     return B;
   }
+  // ---- the page under the app's own player and in the small window (10.0.1 QA)
+  // html.nplay: the native picture is UNDER a transparent page, so everything of the page that is not the player
+  // (header, lists, tab bar) was drawn over the film. html.pip: the small window shows the picture and the subtitles
+  // only. The same rules are in web/player.css from the next web release; here they also cover the site of today.
+  (function () {
+    var css = 'html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar{visibility:hidden!important}' +
+      'html.nplay ::backdrop{background:transparent!important}' +      // full screen: the black backdrop hid the native picture
+      'html.pip .pl-top,html.pip .pl-bottom,html.pip .pl-big,html.pip .pl-bigtxt,html.pip .pl-flash,html.pip .pl-panel,html.pip .pl-aichip,html.pip .pl-skip,html.pip .pl-pre{display:none!important}' +
+      'html.pip.nplay .np-cues{font-size:11px!important;bottom:4%!important}';
+    function put() {
+      var h = document.head || document.documentElement;
+      if (!h || document.getElementById('tn-shell-css')) return !!h;
+      var st = document.createElement('style');
+      st.id = 'tn-shell-css'; st.textContent = css; h.appendChild(st);
+      return true;
+    }
+    if (!put()) document.addEventListener('DOMContentLoaded', put);
+    else document.addEventListener('DOMContentLoaded', put);      // a parser that rebuilt <head> after document start
+  })();
   bridge();    // wires the answers now (and creates window.TNAndroid on an old WebView before device.js looks for it)
   function post(o) { var B = bridge(); if (B) { try { B.postMessage(JSON.stringify(o)); } catch (e) {} } }
   function ask(o) {
@@ -126,6 +145,44 @@
   }
   setInterval(mediaState, 3000);
   ['playing', 'pause', 'ended', 'emptied', 'error'].forEach(function (n) { document.addEventListener(n, mediaEvt, true); });
+
+  // ---- radio / music of the page (new Audio(), <audio>): the app keeps it alive behind the screen (10.0.1 QA)
+  // The page's radio is an Audio object that is not in the document, so no event of it reaches `document`: every
+  // audio element is noticed at its first play(). The app hears {t:'audio', on, title}; with it the foreground
+  // service (lock-screen controls, headset keys) covers the radio too, and Android no longer freezes it in the
+  // background. window.__tnAudio('play' | 'pause') is what the notification buttons call.
+  var auds = [], audLast = '', audCur = null;
+  function audTitle() {
+    try { var m = navigator.mediaSession && navigator.mediaSession.metadata; if (m && m.title) return String(m.title).slice(0, 120); } catch (e) { /* none */ }
+    try { var b = document.querySelector('#radiobar .rb-t b'); if (b && b.textContent && b.offsetParent !== null) return String(b.textContent).slice(0, 120); } catch (e) { /* no bar */ }
+    return String(document.title || '').slice(0, 120);
+  }
+  function audState() {
+    var on = false, i = 0;
+    for (; i < auds.length; i++) { var x = auds[i]; if (!x.paused && !x.ended && x.readyState > 2) { on = true; audCur = x; } }
+    var key = on + ':' + (on ? audTitle() : '');
+    if (key !== audLast) { audLast = key; post({t: 'audio', on: on, title: on ? audTitle() : ''}); }
+  }
+  var play0 = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    try {
+      if (this.tagName === 'AUDIO' && auds.indexOf(this) < 0) {
+        auds.push(this);
+        if (auds.length > 12) auds.shift();
+        var el = this;
+        ['playing', 'pause', 'ended', 'emptied', 'error', 'waiting'].forEach(function (n) { el.addEventListener(n, audState); });
+      }
+    } catch (e) { /* the play itself goes on */ }
+    return play0.apply(this, arguments);
+  };
+  setInterval(audState, 4000);                        // a title that changed (next station), an element that was dropped
+  window.__tnAudio = function (cmd) {
+    try {
+      if (!audCur) return false;
+      if (cmd === 'pause') audCur.pause(); else if (cmd === 'play') { var pr = audCur.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      return true;
+    } catch (e) { return false; }
+  };
 
   // ---- Telegram sign-in -----------------------------------------------------------------------------------------
   // web/tg.js (web 5.1.0) calls dropPending() and setFlood() when a sign-in succeeds and when it is wiped, but defines

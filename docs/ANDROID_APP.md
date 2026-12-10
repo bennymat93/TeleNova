@@ -132,3 +132,14 @@ in the profile; 6) web side: `web/device.js` + pickShell rule, `html.pip` CSS, a
 `TeleNovaNative.cast/pip/voice` exist, QR via `TeleNovaNative.scanQr`; 7) install `system-images;android-34;android-automotive;x86_64`
 and test, read CarUxRestrictions; 8) OnBackInvokedCallback + dependency bumps (webkit 1.18, Media3 1.11) before target 36;
 9) `assetlinks.json` for App Links (owner step, separate repository `bennymat93.github.io`); 10) signed release (owner key).
+
+## 10/12 QA pass (emulators: phone, tablet size, Google TV)
+Fixed: page drawn over the native picture (shell.js CSS `html.nplay`), black full screen with the native player
+(`MainActivity.syncUnder`: transparent full-screen view + the WebView behind it at alpha 0, `NativePlayer.setFull`), page
+chrome in the small window (`html.pip`), notification prompt over a film (now only for radio / music, `askNotifications`),
+background service for the PAGE's radio (`shell.js` `{t:'audio'}` + `window.__tnAudio`, `backgroundCmd`), Kav notification
+icon `ic_stat_bn`, `pickEngine` for untested MKV / AVI links (web, next web release). Debug builds: WebView inspection on.
+QA method: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` and DevTools `Runtime.evaluate`;
+`TN.provider('player').then(P => P.open({url, probe: {ok: true, sniff: {container: 'mkv'}, verdict: {play: 'no'}}}))` opens a
+file in the native player; samples in `web/_samples` served over `adb reverse`.
+Not verified: Android Automotive (no image), real devices, renderer-crash path, Drive sign-in end to end, foldable posture.

@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         createdAt = SystemClock.elapsedRealtime();
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);   // debug builds only: QA drives the page over adb (chrome://inspect)
         prefs = getSharedPreferences("shell", MODE_PRIVATE);
         // V10: the device class from real signals (leanback / automotive / touch / input devices / screen / battery);
         // "Android TV" in the user agent for every TV-type device (also TV boxes without leanback), never for cars
@@ -233,10 +234,29 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ background audio (PlaybackService)
-    boolean backgroundPlaying() { return nplay != null && nplay.active() && nplay.wantsPlay(); }
-    String backgroundTitle() { return nplay == null ? "" : nplay.title; }
-    void backgroundCmd(String name) { if (nplay != null && nplay.active()) nplay.cmd(nplay.currentId(), name, null); }
-    void stopBackgroundAudio() { if (nplay != null) nplay.close(); }
+    // two sources: the app's own player (audio only), and the page's radio / music (shell.js {t:'audio'}, window.__tnAudio)
+    private boolean pageAudio;                // an <audio> of the page plays now
+    private String pageAudioTitle = "";
+    private boolean nativeBg() { return nplay != null && nplay.active(); }
+    boolean backgroundPlaying() { return nativeBg() ? nplay.wantsPlay() : pageAudio; }
+    String backgroundTitle() { return nativeBg() ? nplay.title : pageAudioTitle; }
+    void backgroundCmd(String name) {
+        if (nativeBg()) { nplay.cmd(nplay.currentId(), name, null); return; }
+        if (web == null || !("play".equals(name) || "pause".equals(name))) return;
+        web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('" + name + "')}catch(e){}", null);
+    }
+    void stopBackgroundAudio() {
+        if (nplay != null) nplay.close();
+        if (web != null) web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('pause')}catch(e){}", null);
+    }
+
+    /** Android 13+: the notification right, asked once, the first time something plays that goes on behind the screen. */
+    private void askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || prefs.getBoolean("notifAsked", false) || profile == null || !profile.handheldOrDesk()
+                || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED) return;
+        prefs.edit().putBoolean("notifAsked", true).apply();
+        try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF); } catch (Exception e) { /* no dialog */ }
+    }
 
     // ------------------------------------------------------------------ robustness
     private String lastHash = "";             // the route of the page now (after '#'), kept over a crash / process death
@@ -287,7 +307,7 @@ public class MainActivity extends Activity {
         rootView.addView(web, 0, lp);
         nplay = new NativePlayer(this, rootView, web, 0xff0b0d12, this::nativeState);
         PlaybackService.attach(this);
-        pageReady = false; playing = false; nativeOpen = false; nativePlaying = false;
+        pageReady = false; playing = false; nativeOpen = false; nativePlaying = false; pageAudio = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setupWeb();
         startHash = lastHash;
@@ -381,14 +401,25 @@ public class MainActivity extends Activity {
         if (nativePlaying || playing || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else if (!(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (open != was && customView == null && profile.immersivePlayback()) immersive(open);
+        if (open != was) syncUnder();
         updatePip();
         PlaybackService.refresh();
-        // the first time a stream plays: ask once for the notification right (Android 13+), for the lock-screen controls
-        if (on && open && Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notifAsked", false) && profile != null && profile.pipAllowed()
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-            prefs.edit().putBoolean("notifAsked", true).apply();
-            try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF); } catch (Exception e) { /* no dialog */ }
-        }
+        // the first time RADIO / MUSIC plays (no picture): ask once for the notification right (Android 13+), for the
+        // lock-screen controls. Never over a film: the system dialog covered the first seconds of every first video.
+        if (on && open && nplay != null && nplay.audioOnly()) askNotifications();
+    }
+
+    /**
+     * The app's own picture is a SurfaceView UNDER the page. In the page's full screen the page is drawn by the
+     * full-screen view, and two things then covered the picture (seen on the emulator: sound and subtitles, black
+     * screen): that view's black background, and the WebView left behind it, which paints the page's colour over its
+     * whole area. Both are see-through while the app's player is open - also when it opens or closes during full screen.
+     */
+    private void syncUnder() {
+        boolean full = customView != null;
+        if (full) customView.setBackgroundColor(nativeOpen ? Color.TRANSPARENT : Color.BLACK);
+        if (web != null) web.setAlpha(full && nativeOpen ? 0f : 1f);
+        if (nplay != null) nplay.setFull(full);
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
@@ -406,7 +437,11 @@ public class MainActivity extends Activity {
         if (inPip) return;   // the small window goes on playing
         // radio / music of the app's own player goes on behind the screen (foreground service + lock-screen controls)
         if (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay() && !isChangingConfigurations()) PlaybackService.start(this);
-        else if (nplay != null) nplay.pause();
+        else {
+            if (nplay != null) nplay.pause();
+            // the page's radio / music: the same service keeps the process alive and shows the controls
+            if (pageAudio && !nativeBg() && !isChangingConfigurations()) PlaybackService.start(this);
+        }
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
     }
@@ -671,6 +706,7 @@ public class MainActivity extends Activity {
 
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
             pageReady = false;
+            pageAudio = false;                                // a new document: its audio says so itself
             cancelRelays();                                   // requests of the document that is gone
             abortSaves();
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -741,9 +777,8 @@ public class MainActivity extends Activity {
         @Override public void onShowCustomView(View view, CustomViewCallback cb) {
             if (customView != null) { cb.onCustomViewHidden(); return; }
             customView = view; customCb = cb;
-            // the app's own player draws UNDER the page: a black full-screen view would hide its picture
-            view.setBackgroundColor(nativeOpen ? Color.TRANSPARENT : Color.BLACK);
             rootView.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            syncUnder();
             if (profile.immersivePlayback()) immersive(true);         // head units keep their OEM bars
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 28) {               // the picture also under a camera cut-out
@@ -764,6 +799,7 @@ public class MainActivity extends Activity {
             if (customView == null) return;
             rootView.removeView(customView);
             customView = null;
+            syncUnder();
             boolean wasOfficial = officialFs;
             officialFs = false;
             if (customCb != null) customCb.onCustomViewHidden();
@@ -1256,6 +1292,11 @@ public class MainActivity extends Activity {
                     if (playing || nativePlaying || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     updatePip();
+                    return;
+                case "audio":                                   // shell.js: the page's radio / music started or stopped
+                    pageAudio = o.optBoolean("on");
+                    if (pageAudio) { pageAudioTitle = o.optString("title", ""); askNotifications(); }
+                    PlaybackService.refresh();
                     return;
                 case "pip": enterPip(); value(reply, k, pipWanted() ? "true" : "false"); return;      // TeleNovaNative.pip()
                 case "cast": value(reply, k, castTo(o.optString("url"), o.optString("title")) ? "true" : "false"); return;

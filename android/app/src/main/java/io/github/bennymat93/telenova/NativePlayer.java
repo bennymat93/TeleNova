@@ -280,7 +280,7 @@ final class NativePlayer {
     private void fit() {
         if (sv == null || w <= 0 || h <= 0) return;
         int X = web.getLeft(), Y = web.getTop(), W = web.getWidth(), H = web.getHeight();
-        if (W <= 0 || H <= 0) { X = 0; Y = 0; W = root.getWidth(); H = root.getHeight(); }
+        if (full || W <= 0 || H <= 0) { X = 0; Y = 0; W = root.getWidth(); H = root.getHeight(); }
         if (W <= 0 || H <= 0) return;
         float r = (float) w / h;
         int vw = W, vh = Math.round(W / r);
@@ -293,6 +293,10 @@ final class NativePlayer {
     }
 
     void relayout() { ui.post(this::fit); }
+
+    private boolean full;
+    /** the page's full screen covers the whole window (also the bar / cut-out margins): the picture follows it */
+    void setFull(boolean on) { if (full != on) { full = on; relayout(); } }
 
     /** track ids: group index in the current tracks (stable while one item plays) */
     private void pick(int type, int gi) {

@@ -102,6 +102,10 @@ html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba
 .pl-dbg{position:absolute;top:64px;left:12px;max-width:70%;max-height:60%;overflow:hidden;margin:0;padding:8px 10px;background:#000c;color:#9f9;font:12px/1.35 ui-monospace,Consolas,monospace;border-radius:8px;pointer-events:none;white-space:pre-wrap;text-align:left}
 /* the app's own player (nativeplay.js sets html.nplay): its view is under a transparent page */
 html.nplay,html.nplay body{background:transparent!important}html.nplay .pl-root{background:transparent}html.nplay .pl-video{visibility:hidden}
+/* 10.0.2: the page behind the player is not drawn over the native picture; the small window (html.pip, Android app) shows picture + subtitles only */
+html.nplay body>header,html.nplay body>main,html.nplay body>nav,html.nplay body>.radiobar,html.nplay body>.netbar{visibility:hidden!important}
+html.nplay ::backdrop{background:transparent!important}
+html.pip .pl-top,html.pip .pl-bottom,html.pip .pl-big,html.pip .pl-bigtxt,html.pip .pl-flash,html.pip .pl-panel,html.pip .pl-aichip,html.pip .pl-skip,html.pip .pl-pre{display:none!important}
 /* V7.0: AI subtitles - the AI button (thin progress ring, a colour per state), the AI panel, the language window, the
  * centre pre-roll card (countdown ring, %, status, library share), balanced subtitle lines. The player is a dark cinema
  * surface in both themes (like every other player panel); RTL mirrors through logical properties */

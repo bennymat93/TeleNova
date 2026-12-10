@@ -148,4 +148,15 @@ const css = fs.readFileSync(path.join(WEB, 'player.css'), 'utf8');
 for (const c of ['.pl-embed{', '.pl-root.pl-embedded .pl-video{visibility:hidden}', '.pl-root.pl-embed-tap .pl-tap{pointer-events:none}', '.pl-cues{', '.pl-root.pl-prewait .pl-video{opacity:0}', '.pl-root.pl-fill{', '.pl-dbg{']) {
   ok(css.includes(c), 'player.css has ' + c);
 }
+// 10.0.2: an untested link (no sniff) that is an MKV / AVI by name or type goes to the app's player first - only with the bridge
+{
+  const nat = {containers: ['mkv', 'avi', 'mp4']};
+  eq(P.pickEngine({url: 'http://h/a.mkv?t=1', native: nat, compat: true}), ['nshell', 'video', 'compat'], 'mkv by name, app player first');
+  eq(P.pickEngine({url: 'http://h/a', mime: 'video/x-matroska', native: nat}), ['nshell', 'video'], 'mkv by type');
+  eq(P.pickEngine({url: 'http://h/a.avi', native: nat, compat: true}), ['nshell', 'video', 'compat'], 'avi by name');
+  eq(P.pickEngine({url: 'http://h/a.mkv', compat: true}), ['video', 'compat'], 'no bridge: unchanged');
+  eq(P.pickEngine({url: 'http://h/a.mp4', native: nat, compat: true}), ['video', 'compat'], 'mp4: the browser first');
+  ok(css.includes('html.nplay body>main'), 'player.css hides the page under the native picture');
+  ok(css.includes('html.nplay ::backdrop'), 'player.css: no black backdrop over the native picture in full screen');
+}
 console.log('t_engine_pick OK (' + n + ' checks)');

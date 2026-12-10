@@ -198,6 +198,8 @@ final class DeviceProfile {
 
     // ------------------------------------------------------------------ per-class window behaviour (all pure)
     boolean isTv() { return "tv".equals(type); }
+    /** a device a person holds or sits at (system dialogs are fine there): not a TV, not a car unit / box */
+    boolean handheldOrDesk() { return "phone".equals(cls) || "tablet".equals(cls) || "foldable".equals(cls) || "desktop".equals(cls); }
     boolean isCar() { return type.startsWith("car") || "automotive_os".equals(type); }
 
     /** D-pad / remote first: focus must always sit inside the page, a focus ring is drawn by the page. */
