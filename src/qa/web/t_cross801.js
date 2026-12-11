@@ -14,7 +14,7 @@ const pl = rd('player.js'), se = rd('subengine.js'), css = rd('player.css'), cat
 // ---- 1. YouTube embed x AI: the text path is wired, and an embed without text does not loop the guardian
 ok(/textFallback:\s*aiTextCues/.test(pl), 'player: AI ctx passes textFallback (4ב5 text path)');
 ok(/function vttCues\(/.test(pl) && /async function aiTextCues\(/.test(pl), 'player: vttCues + aiTextCues exist');
-ok(/typeof tf !== 'function'/.test(se) && /r\.ctx\.textCues = cues/.test(se), 'subengine: textInstead uses ctx.textFallback');
+ok(/typeof tf !== 'function'/.test(se) && /r\.ctx\.textCues = prepCues\(cues\)/.test(se), 'subengine: textInstead uses ctx.textFallback');
 ok(/code === 'embed' && !r\.ctx\.textFallback/.test(se), 'subengine: embed without text -> guardian stays off');
 ok(es2019(pl) && es2019(se) && es2019(cat), 'ES2019: player / subengine / catalog');
 // AI x resume x skip intro x failover: the AI pre-roll hold still yields to the player state

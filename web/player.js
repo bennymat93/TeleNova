@@ -203,7 +203,8 @@
     if (isHlsUrl(x.url, x.mime)) return ['hls'];
     const sn = x.sn || null, vd = x.vd || null, ct = (sn && sn.container) || '';
     const no = !!(vd && vd.play === 'no');
-    const engine = !!x.compat && x.cors !== false && !(vd && vd.web === false);
+    // B1: x.bad = the built-in engine already failed on this kind of file on this device (engBad): no second wait, the next link
+    const engine = !!x.compat && x.cors !== false && !x.bad && !(vd && vd.web === false);
     if (isDashUrl(x.url, x.mime)) return engine ? ['compat'] : ['video'];
     const caps = x.native && x.native.containers;
     const out = [];
@@ -216,6 +217,33 @@
     if (engine) out.push('compat');
     return out.length ? out : ['none'];
   }
+  // B1 (iPhone, an MKV / HEVC / AC3 file): what the built-in engine could not do on this device is remembered for the
+  // session, per kind of file (container + picture + sound), so the next link of the same kind goes straight on to the
+  // next link instead of waiting for the engine again. A network / host failure is the link's, never remembered.
+  const ENG_BAD = {}, ENG_BAD_MS = 30 * 60 * 1000;
+  function engSig(sn, url) {
+    const k = sn && sn.container ? String(sn.container) : ((/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(String(url || '').split('?')[0]) || [])[1] || '').toLowerCase();
+    if (!k) return '';
+    return [k, (sn && sn.video) || '', ((sn && sn.audio) || []).join('+')].join('|');
+  }
+  // the engine's failure -> 'cors' | 'net' | 'aborted' | 'timeout' | 'decode' | 'start'
+  function engineReason(err) {
+    const m = String((err && (err.code || err.message)) || err || '');
+    if (/nocors/i.test(m)) return 'cors';
+    if (/^http$|network|fetch|stall|load timeout/i.test(m)) return 'net';
+    if (/abort/i.test(m)) return 'aborted';
+    if (/timeout/i.test(m)) return 'timeout';
+    if (/decod|codec|open|-\d+|unsupported|engine/i.test(m)) return 'decode';
+    return 'start';
+  }
+  function engNote(sig, err, now) {
+    const r = engineReason(err);
+    if (!sig || r === 'cors' || r === 'net' || r === 'aborted') return false;
+    ENG_BAD[sig] = now || Date.now();
+    return true;
+  }
+  const engBad = (sig, now) => !!(sig && ENG_BAD[sig] && (now || Date.now()) - ENG_BAD[sig] < ENG_BAD_MS);
+  const engClear = () => { Object.keys(ENG_BAD).forEach((k) => { delete ENG_BAD[k]; }); };
   // the address a viewer knows an embedded video by (the subtitle server and "copy link" use it; nothing is fetched)
   function embedPage(em) {
     const id = encodeURIComponent(String((em && em.id) || ''));
@@ -273,7 +301,7 @@
     if (L === 'failed' || L === 'error' || (a.err && L !== 'on' && L !== 'done')) return 'err';
     return L === 'on' || L === 'done' ? 'on' : 'prep';
   }
-  const pure = {aiLookOf, stallStep, pickEngine, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  const pure = {aiLookOf, stallStep, pickEngine, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -293,7 +321,7 @@
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
       pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
-      pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
+      pl_er_cors: 'האתר של הקובץ לא מאפשר לנגן המובנה לקרוא אותו', pl_er_net: 'הנגן המובנה לא הצליח לקרוא את הקובץ (חיבור או שרת)', pl_er_timeout: 'הנגן המובנה לא הצליח להתחיל בזמן (המכשיר איטי מדי לקובץ הזה?)', pl_er_decode: 'הנגן המובנה לא מצליח לפענח את הקובץ במכשיר הזה', pl_er_start: 'הנגן המובנה לא הצליח להתחיל', pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
       pl_elsewhere: 'פתיחה בנגן אחר', pl_copy: 'העתק קישור', pl_copied: 'הקישור הועתק', pl_copy_manual: 'סמנו והעתיקו את הקישור:',
       pl_vlc: 'פתח ב-VLC', pl_kodi: 'פתח ב-Kodi', pl_m3u: 'קובץ רשימת ניגון (.m3u)', pl_share: 'שיתוף לאפליקציה',
@@ -321,7 +349,7 @@
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
       pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
-      pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
+      pl_er_cors: 'the file host does not let the built-in player read it', pl_er_net: 'the built-in player could not read the file (connection or server)', pl_er_timeout: 'the built-in player did not start in time (this device may be too slow for this file)', pl_er_decode: 'the built-in player cannot decode this file on this device', pl_er_start: 'the built-in player could not start', pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
       pl_elsewhere: 'Open in another player', pl_copy: 'Copy link', pl_copied: 'Link copied', pl_copy_manual: 'Select and copy the link:',
       pl_vlc: 'Open in VLC', pl_kodi: 'Open in Kodi', pl_m3u: 'Playlist file (.m3u)', pl_share: 'Share to an app',
@@ -349,7 +377,7 @@
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
       pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
-      pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
+      pl_er_cors: 'сервер файла не разрешает встроенному плееру читать его', pl_er_net: 'встроенный плеер не смог прочитать файл (соединение или сервер)', pl_er_timeout: 'встроенный плеер не успел запуститься (устройство может быть слишком медленным для этого файла)', pl_er_decode: 'встроенный плеер не может декодировать этот файл на этом устройстве', pl_er_start: 'встроенный плеер не смог запуститься', pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
       pl_elsewhere: 'Открыть в другом плеере', pl_copy: 'Скопировать ссылку', pl_copied: 'Ссылка скопирована', pl_copy_manual: 'Выделите и скопируйте ссылку:',
       pl_vlc: 'Открыть в VLC', pl_kodi: 'Открыть в Kodi', pl_m3u: 'Файл плейлиста (.m3u)', pl_share: 'Поделиться с приложением',
@@ -1072,6 +1100,14 @@
       if (why === 'container') return t('pl_why_container', CODEC_NAME[sn.container] || sn.container || '?');
       return '';
     }
+    // B1: what this device could not do, in words: the file's kind and why the built-in engine did not start it
+    function cantSub() {
+      const sn = s.sniff || {};
+      const bits = [CODEC_NAME[sn.container] || sn.container, CODEC_NAME[sn.video] || sn.video, (sn.audio || []).map((a) => CODEC_NAME[a] || a).join(' + ')].filter(Boolean).join(' · ');
+      const r = s.engErr ? engineReason(s.engErr) : s.noCors ? 'cors' : '';
+      const why = r === 'cors' ? t('pl_er_cors') : r === 'net' ? t('pl_er_net') : r === 'timeout' ? t('pl_er_timeout') : r === 'decode' ? t('pl_er_decode') : r === 'start' ? t('pl_er_start') : '';
+      return [bits, why].filter(Boolean).join(' – ');
+    }
     async function diagnose() {                       // -> the result of the link test for what plays now (or null)
       try {
         const src = await TN.provider('sources').catch(() => null);
@@ -1130,15 +1166,16 @@
         let rate0 = 1;                                    // the speed the viewer chose goes over to the engine with the position
         try { rate0 = Number(v.playbackRate) || 1; } catch (e) { rate0 = 1; }
         const pr = cp.attach(v, new URL(url, location.href).href, aopt);
-        s.engFail = '';
+        s.engFail = ''; s.engErr = '';
         pr.catch((e) => { const m = String((e && (e.code || e.message)) || ''); perfMark('engine_fail', m.slice(0, 20)); if (/^http$|timeout|stall|network|fetch/i.test(m)) s.engFail = 'net'; });
         pr.catch((e) => { if (/nocors/i.test(String((e && (e.code || e.message)) || '')) && s.url === url) s.noCors = true; });
+        pr.catch((e) => { if (s.url === url) s.engErr = String((e && (e.code || e.message)) || ''); });
         let dl = 0;
         const h = await Promise.race([pr, new Promise((res) => {
           const t0 = Date.now();                          // 6.5.1: >= attach's own 25 s load + 12 s play; RD start: longer while bytes arrive
           dl = setInterval(() => { const n = Date.now(); if (n - t0 >= 40000 && n - Math.max(t0, s.engAt || 0) >= 13000) res(null); }, 1000);
         })]).finally(() => clearInterval(dl));
-        if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } say(''); closePg(true); return false; }
+        if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } if (!s.engErr) s.engErr = 'play timeout'; engNote(engSig(s.sniff, url), s.engErr); say(''); closePg(true); return false; }
         if (pg && here()) pg.step(2);
         closePg(false);
         if (!here()) { h.detach(); return true; }
@@ -1154,7 +1191,7 @@
         // 6.1.5: iOS holds the engine's sound until a tap
         if (typeof h.suspended === 'function' && typeof h.resumeAudio === 'function' && h.suspended()) { bigTxt.textContent = t('pl_tap_sound'); big.hidden = false; bigTxt.hidden = false; }
         return true;
-      } catch (e) { if (alive() && !here()) { closePg(false); return true; } say(''); closePg(true); return false; } finally { s.compatBusy = false; }
+      } catch (e) { if (alive() && !here()) { closePg(false); return true; } if (!s.engErr) s.engErr = String((e && (e.code || e.message)) || ''); engNote(engSig(s.sniff, url), s.engErr); say(''); closePg(true); return false; } finally { s.compatBusy = false; }
     }
     // kind: 'media' (the <video> / hls.js gave up: looked into first) | 'tg' | 'login' | 'nosw' | 'open'
     async function fail(kind, info) {
@@ -1221,6 +1258,9 @@
         if ((k.kind === 'codec' || info.code === 4) && k.kind !== 'dead' && k.kind !== 'network') {
           if (bytesOk(s.url, probe || s.probe, ORIGIN) === false) noEngine = 'nocors';
           else if (probe && probe.verdict && probe.verdict.web === false) noEngine = 'unsupported';
+          // QA B1: the engine already failed on exactly this kind of file on this device (known container + codecs): no second
+          // 40 s wait on the next link of the same kind - the message and the next link at once
+          else if (!s.compatTried && s.sniff && s.sniff.container && engBad(engSig(s.sniff, s.url))) { s.compatTried = true; if (!s.engErr) s.engErr = 'engine'; info.cant = true; }
           else if (!s.compatTried && (await tryCompat(at))) return;
           if (!noEngine && s.noCors) noEngine = 'nocors';
         }
@@ -1243,7 +1283,7 @@
         // (a type that is known by name and that no engine plays keeps its own sentence - "This file type (WMV / ASF)
         // cannot play in the browser": it says more than "this device cannot play this file")
         const cantHere = !!info.cant && noEngine !== 'unsupported';
-        if (cantHere) { text = t('pl_cant_here'); sub = ''; }
+        if (cantHere) { text = t('pl_cant_here'); sub = cantSub(); }
         if (!up) { text = t('pl_err_net'); sub = ''; errCard(kind, text, sub, at); return; }
         if ((k.kind === 'dead' || k.kind === 'network' || s.engFail === 'net') && canFresh()) { if (await tryFresh(at)) return; if (!alive()) return; }
         if (canSwitch()) {
@@ -1643,7 +1683,7 @@
         const cp = await TN.provider('compat').catch(() => null);
         const nat = bridge ? await nativeSvc() : null;
         if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
-        const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
+        const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN), bad: engBad(engSig(s.sniff, url))});
         perfMark('engine_pick', order[0] === 'none' ? 'none_' + (cp ? (cp.supported() ? 'cors' : 'unsup') : 'nolib') : order[0]);
         took = await runOrder(order, at, cp, nat);
       } finally { if (s.picking === gen) s.picking = 0; }
@@ -1663,7 +1703,7 @@
       if (!alive() || s.linkGen !== gen || s.url !== url || s.compat || s.compatTried || s.compatBusy || s.failed || s.switching) return;
       const tgOwn = !!(s.tgh && s.tgh.url === url);
       const natOk = !!(nat && nat.caps && (!tgOwn || nat.caps.tg));
-      let order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime: s.mime, live: s.live, tv, native: natOk ? nat.caps : null, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN)});
+      let order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime: s.mime, live: s.live, tv, native: natOk ? nat.caps : null, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN), bad: engBad(engSig(s.sniff, url))});
       const at = s.pos() > 0 ? s.pos() : s.atAsk;
       if (order[0] === 'nshell') {
         perfMark('engine_pick', 'nshell');
@@ -2531,7 +2571,7 @@
     const subQuery = () => {
       const m = o.meta || {};
       return {type: m.type || (m.season != null ? 'tv' : 'movie'), imdb: m.imdb || '', tmdb: m.id || m.tmdb || '', title: m.title || o.title || '', year: m.year || '',
-        season: m.season, episode: m.episode, release: m.release || o.release || '', url: linkKind(s.url) === 'http' ? s.url : '', position: v.currentTime || 0};
+        season: m.season, episode: m.episode, olang: m.olang || '', release: m.release || o.release || '', url: linkKind(s.url) === 'http' ? s.url : '', position: v.currentTime || 0};
     };
     const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
     async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) overlaySync(); } return S; }
@@ -2935,7 +2975,8 @@
           if (!live()) return false;
           // an embedded player has its own clock: the translation runs ahead of that one
           const emb = s.embed;
-          const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, aiTok: tok, clock: emb ? () => emb.time() : null});
+          const run = await sv.live(v, String(src), want, {label: t('pl_ai_now'), key: s.key, aiTok: tok, clock: emb ? () => emb.time() : null,
+            src: cur.srcLang || (cur.lang && cur.lang !== 'en' && cur.lang !== want ? cur.lang : '')});
           const ok = await run.first;
           if (!live()) return false;
           if (!ok) { whyText = sv.aiState(v).err || new Error('AI'); return false; }
@@ -3009,6 +3050,8 @@
     const aiCfgPut = (k, v) => { try { if (TN.settings && TN.settings.set) TN.settings.set(k, v); else TN.put(k, v); } catch (e) { /* storage */ } };
     const aiDst = () => normL(aiCfg('ai_dst_lang', '')) || normL(S && S.prefLang ? S.prefLang() : '') || 'he';
     const aiSrc = () => normL(TN.get('ai_lang_src', '')) || 'auto';
+    // B2: the title's original language from TMDb (Korean, Chinese, Japanese, Thai ...): a hint for the sound reader ('' = unknown)
+    const srcHint = () => { const c = String(((o.meta || {}).olang) || '').toLowerCase(); return /^[a-z]{2,3}$/.test(c) && c !== aiDst() ? c : ''; };
     const aiPreset = () => { const q = String(aiCfg('ai_quality', 'balanced') || 'balanced'); return /^(fast|balanced|best)$/.test(q) ? q : 'balanced'; };
     function aiKeys() {
       const K = G.TNAiKeys;
@@ -3022,7 +3065,9 @@
     function aiWanted() {
       const m = String(aiCfg('ai_mode', '') || '');
       if (m === 'off') return false;
-      if (m === 'auto' || m === 'on' || TN.get('ai_auto', false) === true) return true;
+      // B2: nothing chosen = 'auto', the default of the Kodi setting and of the live-TV path (app.js): AI translation turns on by
+      // itself when no subtitle in the viewer's language comes with the video (wantSubHere) and a key exists (aiKeys)
+      if (m === 'auto' || m === 'on' || m === '' || TN.get('ai_auto', false) === true) return true;
       const sk = seriesKey();
       return !!(sk && (TN.get('subs_ai_series', {}) || {})[sk]);
     }
@@ -3036,7 +3081,7 @@
       // it as {fileUri}); before this the embed path always ended in "only captions can be translated"
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
-        lang: {src: aiSrc(), dst: aiDst()}, titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
+        lang: {src: aiSrc(), dst: aiDst()}, srcHint: srcHint(), titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
         quality: aiPreset(), hold: {maxMs: PRE_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
     }
     // 8.0.1 (4ב5): the text path for the engine when the sound cannot be read (Real-Debrid without CORS, AC-3):

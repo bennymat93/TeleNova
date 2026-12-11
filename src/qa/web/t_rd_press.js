@@ -19,6 +19,22 @@ if (process.argv[2] !== 'child') {
   r = run('comet', 'pack');
   ok(!r.text && /dl\.example\.net/.test(r.url || ''), 'Comet pack: plays, no file_mismatch ' + JSON.stringify(r));
   ok(/L5/.test(r.unr), 'Comet pack: the link of episode 5 is unrestricted, not file 1');
+  // QA 10.0.5: the same press over the other shapes
+  // Torrentio [RD+] season pack, the address carries file index 4 (0-based): episode 5 plays, every video was chosen
+  r = run('tio', 'pack');
+  ok(r.status === 'cached' && r.confirms === 0 && /L5/.test(r.unr) && /dl\.example\.net/.test(r.url || ''), 'Torrentio pack: the index of the address picks episode 5 ' + JSON.stringify(r));
+  // a Comet pack that does not hold the episode: said in words, the torrent added for the check is deleted, nothing loops
+  r = run('comet', 'packmiss');
+  ok(!r.url && r.bad && r.text && r.opened === 1 && r.del === 1 && !r.stuck && !r.reentered, 'Comet pack without the episode: a worded answer, the torrent is deleted ' + JSON.stringify(r));
+  // an info-hash row Real-Debrid still has to download: "not ready" with the offer to wait, the torrent is deleted, no download left behind
+  r = run('hash', 'uncached');
+  ok(!r.url && r.bad === 'rd_notcached' && r.more && r.del === 1 && r.opened === 1, 'hash row not cached: not ready + "download and wait", the torrent is deleted ' + JSON.stringify(r));
+  // TorBox switched on and it does not have the torrent: Real-Debrid plays it, one pass
+  r = run('hash', 'tb');
+  ok(/dl\.example\.net/.test(r.url || '') && r.opened === 1 && !r.stuck && !r.reentered, 'hash row, TorBox on without the torrent: Real-Debrid plays it ' + JSON.stringify(r));
+  // an uncached add-on row (Comet down arrow / Torrentio [RD download]): the viewer is asked first, No = nothing starts
+  r = run('comet', 'dl');
+  ok(r.status === 'rd' && r.confirms === 1 && r.opened === 0 && r.add === 0, 'Comet not-cached row: asked first, No starts nothing ' + JSON.stringify(r));
   console.log('t_rd_press OK (' + n + ' checks)');
   process.exit(0);
 }
@@ -28,14 +44,20 @@ const WEB = path.join(__dirname, '..', '..', '..', 'web');
 const dom = require('./live_fakedom.js').make();
 const out = (s) => fs.writeSync(1, s + String.fromCharCode(10));
 const provs = {}, store = {rd_token: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd'}, texts = {};
-const mode = process.argv[3], kind = process.argv[4] || '';
+const mode = process.argv[3], kind0 = process.argv[4] || '', kind = /^pack/.test(kind0) ? 'pack' : kind0;
+if (kind0 === 'tb') { store.tb_enabled = true; store.tb_token = 'tbtokentbtokentbtokentbtoken1234'; }
+let added = 0, deleted = 0;
 let ctx;
 const rdCalls = [];
 const fetchMock = async (url, o) => {
   url = String(url); rdCalls.push((o && o.method || 'GET') + ' ' + url.replace(/^https:\/\/[^/]+/, '').slice(0, 60));
   const j = (x, s) => ({ok: !s || s < 400, status: s || 200, headers: {get: () => null}, json: async () => x, text: async () => JSON.stringify(x), clone() { return this; }, url});
+  if (/torbox/.test(url)) return /checkcached/.test(url) ? j({success: true, data: {}}) : j({success: false, error: 'X'}, 500);
   if (/\/torrents\?/.test(url)) return j([]);
-  if (/addMagnet/.test(url)) return j({id: 'T1'});
+  if (/addMagnet/.test(url)) { added++; return j({id: 'T1'}); }
+  if (o && o.method === 'DELETE') { deleted++; return {ok: true, status: 204, headers: {get: () => null}, json: async () => ({})}; }
+  if (/torrents.info/.test(url) && kind0 === 'uncached') return j({status: global.sel ? 'downloading' : 'waiting_files_selection', files: [{id: 1, path: '/Film.2020.mkv', bytes: 5e9, selected: global.sel ? 1 : 0}], links: []});
+  if (/torrents.info/.test(url) && kind0 === 'packmiss') return j({status: global.sel ? 'downloaded' : 'waiting_files_selection', files: [1,2,3].map((k) => ({id: k, path: '/Show.S01/Show.S01E0' + k + '.1080p.mkv', bytes: 2e9, selected: global.sel ? 1 : 0})), links: global.sel ? [1,2,3].map((k) => 'https://real-debrid.com/d/L' + k) : []});
   if (/selectFiles/.test(url)) { global.sel = String(o.body); return {ok: true, status: 204, headers: {get: () => null}, json: async () => ({})}; }
   if (/torrents.info/.test(url) && kind === 'pack') return j({status: global.sel ? 'downloaded' : 'waiting_files_selection', files: [1,2,3,4,5,6].map((k) => ({id: k, path: '/Show.S01/Show.S01E0' + k + '.1080p.mkv', bytes: 2e9, selected: global.sel ? 1 : 0})), links: global.sel ? [1,2,3,4,5,6].map((k) => 'https://real-debrid.com/d/L' + k) : []});
   if (/torrents\/info/.test(url)) return j({status: 'downloaded', files: [{id: 1, path: '/Film.2020.mkv', bytes: 5e9, selected: 1}], links: ['https://real-debrid.com/d/L1']});
@@ -72,7 +94,8 @@ for (const f of ['linkspec.js', 'linkcore.js', 'rd.js', 'sources.js']) run(f);
   const S = provs.sources, H = 'c'.repeat(40);
   const row = mode === 'hash'
     ? S.parseStream({name: 'Torrentio\n720p', title: 'Film.2020.720p.WEB.mkv\n👤 9 💾 1.1 GB', infoHash: H, fileIdx: 0, behaviorHints: {filename: 'Film.2020.720p.WEB.mkv'}}, 'Torrentio')
-    : S.parseStream({name: '[RD⚡] Comet 1080p', description: kind === 'pack' ? 'Show.S01.1080p' : 'Film.2020.1080p.mkv', url: 'https://comet.example/cfg/playback/' + H + (kind === 'pack' ? '/0/4/1/5?name=x' : '/0/n/n/n?name=x'), behaviorHints: {filename: kind === 'pack' ? 'Show.S01.1080p' : 'Film.2020.1080p.mkv'}}, 'Comet');
+    : mode === 'tio' ? S.parseStream({name: '[RD+] Torrentio\n1080p', title: 'Show.S01.1080p\nShow.S01E05.1080p.mkv\n👤 9 💾 2 GB', url: 'https://torrentio.strem.fun/resolve/realdebrid/' + store.rd_token + '/' + H + '/null/4/Show.S01E05.1080p.mkv', behaviorHints: {filename: 'Show.S01E05.1080p.mkv'}}, 'Torrentio')
+    : S.parseStream({name: (kind0 === 'dl' ? '[RD⬇]' : '[RD⚡]') + ' Comet 1080p', description: kind === 'pack' ? 'Show.S01.1080p' : 'Film.2020.1080p.mkv', url: 'https://comet.example/cfg/playback/' + H + (kind === 'pack' ? '/0/4/1/5?name=x' : '/0/n/n/n?name=x'), behaviorHints: {filename: kind === 'pack' ? 'Show.S01.1080p' : 'Film.2020.1080p.mkv'}}, 'Comet');
   if (mode === 'hash') { row.status = 'rd'; row.rd = true; }
   row.from = mode === 'hash' ? 'Torrentio' : 'Comet'; row.group = mode === 'hash' ? 'rd' : 'addons';
   let n = 0;
@@ -81,7 +104,8 @@ for (const f of ['linkspec.js', 'linkcore.js', 'rd.js', 'sources.js']) run(f);
   const t0 = setTimeout(() => { res.stuck = true; out(JSON.stringify(res)); process.exit(0); }, 8000);
   await S.play(row, q, {rows: [row], onPlay: () => { n++; if (n >= 50) { res.reentered = n; out(JSON.stringify(res)); process.exit(0); } }});
   res.opened = opened.length; res.confirms = confirms; res.n = n;
-  if (opened[0] && opened[0].wait) { const r = await opened[0].wait({signal: new AbortController().signal, say: () => true}); res.url = r.url || ''; res.text = r.text || ''; res.sel = global.sel || ''; res.unr = global.unr || ''; }
+  if (opened[0] && opened[0].wait) { const r = await opened[0].wait({signal: new AbortController().signal, say: () => true}); res.url = r.url || ''; res.text = r.text || ''; res.bad = r.bad || ''; res.more = !!r.more; res.sel = global.sel || ''; res.unr = global.unr || ''; }
+  res.add = added; res.del = deleted;
   clearTimeout(t0);
   out(JSON.stringify(res)); process.exit(0);
 })().catch((e) => { out(JSON.stringify({threw: String(e && e.stack || e)})); process.exit(1); });

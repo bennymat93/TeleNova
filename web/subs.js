@@ -169,6 +169,10 @@
 
   // ------------------------------------------------------------ OpenSubtitles (viewer's API key)
   const OS = 'https://api.opensubtitles.com/api/v1';
+  // B2: the title's original language (TMDb olang) as OpenSubtitles asks for it: Korean, Japanese, Thai, Chinese (TMDb 'cn' =
+  // Cantonese) - a subtitle in the original language is a text source for the AI when no English one exists
+  const ASIA_OS = {ko: 'ko', ja: 'ja', th: 'th', zh: 'zh-CN,zh-TW', cn: 'zh-TW,zh-CN', vi: 'vi', id: 'id', ms: 'ms', tl: 'tl'};
+  const osLang = (c) => ASIA_OS[String(c || '').toLowerCase().slice(0, 2)] || '';
   const osKey = () => String(getS('subs_os_key', '') || synced().os_key || synced().opensubs_key || '').trim();
   const osHeaders = () => ({'Api-Key': osKey(), 'X-User-Agent': 'TeleNova v' + ((TN && TN.version) || '1'), Accept: 'application/json'});
   const opensubs = {
@@ -178,7 +182,7 @@
       if (!osKey()) return [];
       const imdb = await imdbOf(q);
       if (!imdb) return [];
-      const langs = [...new Set([q.lang || prefLang(), 'he', 'en'])].join(',');
+      const langs = [...new Set([q.lang || prefLang(), 'he', 'en', osLang(q.olang)].filter(Boolean))].join(',');
       const p = new URLSearchParams({languages: langs});
       if (q.episode) { p.set('parent_imdb_id', String(parseInt(imdb.slice(2), 10))); p.set('season_number', q.season || 1); p.set('episode_number', q.episode); }
       else p.set('imdb_id', String(parseInt(imdb.slice(2), 10)));
@@ -386,7 +390,7 @@
       while (next < cues.length) {
         const i = next; next += CHUNK;
         const part = cues.slice(i, i + CHUNK);
-        const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict, whole: true,
+        const tr = await AI().translateLines(part.map((c) => c.text), lang, {signal: opts.signal, strict: !!opts.strict, whole: true, src: opts.src || '',
           context: ctx || undefined, onProvider});
         part.forEach((c, k) => { res[i + k] = String(tr[k] || ''); });
         doneN += part.length;
@@ -628,7 +632,7 @@
     // 6.7.5: opts.clock - seconds of the picture when it is not this <video> (an embedded YouTube / Dailymotion player)
     const clockNow = () => { if (typeof opts.clock === 'function') { try { const x = Number(opts.clock()); if (isFinite(x)) return x; } catch (e) { /* the element's own time */ } } return video.currentTime || 0; };
     core = S._liveCore({cues, done: cached, now: clockNow, add, onError: say, onState,
-      translate: (lines, f) => AI().translateLines(lines, lang, {fast: f.fast, urgent: !!f.first, onError: say, signal: f.signal, onLine: f.onLine,
+      translate: (lines, f) => AI().translateLines(lines, lang, {src: opts.src || (opts.ref && opts.ref.srcLang) || '', fast: f.fast, urgent: !!f.first, onError: say, signal: f.signal, onLine: f.onLine,
         context: ctx || undefined, onProvider})});
     for (const k of Object.keys(cached)) add(Number(k), cached[k]);
     let lastTick = 0;
@@ -680,10 +684,11 @@
     enabled: () => aiReady(),
     // one entry built on the best English candidate other providers found (S.find adds it). live: the player starts it
     // with S.live (real time) instead of waiting for fetchVtt (the whole file).
-    fromEnglish(en, lang) {
-      return {label: t('subs_ai') + ' · ' + en.label, lang, source: 'subs_ai', score: -1, live: true,
+    fromEnglish(en, lang, o) {
+      const src = (o && o.src) || '';
+      return {label: t('subs_ai') + ' · ' + en.label, lang, source: 'subs_ai', score: -1, live: true, srcLang: src,
         srcVtt: memo(() => en.fetchVtt()),
-        fetchVtt: memo(async () => S.translate(await en.fetchVtt(), lang, {onProgress: (p) => subsAi.onProgress && subsAi.onProgress(p)})),
+        fetchVtt: memo(async () => S.translate(await en.fetchVtt(), lang, {src, onProgress: (p) => subsAi.onProgress && subsAi.onProgress(p)})),
       };
     },
     async find() { return []; },
@@ -790,11 +795,14 @@
     const lists = await Promise.all(Object.keys(SOURCES).filter(on).map((n) =>
       SOURCES[n].find(q).catch((e) => { errors[n] = errMsg(e); return []; })));
     let all = [].concat(...lists);
-    const rank = (x) => (x.lang === lang ? 0 : x.lang === 'he' ? 1 : x.lang === 'en' ? 2 : 3);
+    // B2: the title's own language (Korean, Chinese, Japanese, Thai ...) ranks after English and before the rest
+    const own = String(q.olang || '').toLowerCase().slice(0, 2), ownL = own === 'cn' ? 'zh' : own;
+    const rank = (x) => (x.lang === lang ? 0 : x.lang === 'he' ? 1 : x.lang === 'en' ? 2 : ownL && x.lang === ownL ? 2.5 : 3);
     all.sort((a, b) => rank(a) - rank(b) || b.score - a.score);
     if (!all.some((x) => x.lang === lang) && lang !== 'en' && (TN ? TN.providerOn('subs_ai') : true) && subsAi.enabled()) {
-      const en = all.find((x) => x.lang === 'en');
-      if (en) all.push(subsAi.fromEnglish(en, lang));
+      // the AI translates from English when there is one, else from the original language (or any other foreign one)
+      const en = all.find((x) => x.lang === 'en') || (ownL && all.find((x) => x.lang === ownL));
+      if (en) all.push(subsAi.fromEnglish(en, lang, {src: en.lang === 'en' ? '' : en.lang}));
     }
     if (opts && opts.errors) Object.assign(opts.errors, errors);
     return all;
@@ -1050,6 +1058,8 @@
   // lines (subs.js AI translation, subengine.js, aisubs.js) goes through it. Times in are the VIDEO's own times; the
   // viewer's offset (track.__tnOff) and an auto-sync drift (track.__tnRate) are applied here, the base is kept on the
   // cue (__tnBase) so a later nudge never shifts a line twice. app.js exposes it as TN.subsOut (frozen TN).
+  // B2: a right-to-left line that begins with a Latin letter / number is marked (srt.js rtlFix); other text is not touched
+  const rtlText = (x) => { const T = G.TNSrt; const t0 = String(x == null ? '' : x); try { return T && T.rtlFix ? T.rtlFix(t0) : t0; } catch (e) { return t0; } };
   S.out = function (track) {
     const made = new Set();
     const C = () => G.VTTCue || G.TextTrackCue;
@@ -1059,7 +1069,7 @@
         if (!track || !(e > s)) return null;
         const off = Number(track.__tnOff) || 0, rt = Number(track.__tnRate) || 1;
         try {
-          const K = C(), qs = Math.max(0, s * rt + off), q = new K(qs, Math.max(qs + 0.01, e * rt + off), String(text == null ? '' : text));
+          const K = C(), qs = Math.max(0, s * rt + off), q = new K(qs, Math.max(qs + 0.01, e * rt + off), rtlText(text));
           q.__tnBase = [s, e];
           if (meta && meta.id != null) q.__tnId = meta.id;
           track.addCue(q); made.add(q);

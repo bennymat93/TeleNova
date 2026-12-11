@@ -45,6 +45,16 @@
     rev_net: 'Connection back - going on from the last chunk', rev_vis: 'Back in front - going on from the last chunk', dry: 'Subtitles nearly ran out - pausing until there is enough', d_flood: 'Telegram asked to wait', d_queue: 'playback holds the line', d_read: 'slow line', d_error: 'read error: %e', to_text: 'Using text subtitles meanwhile', catchup: 'Translation catching up…'});
   Object.assign(TX.ru, {stuck_read: 'Звук не пришёл 20 с - меняю стратегию и читаю снова', stuck_asr: 'Расшифровка не продвигается - отправляю снова (другая модель / ключ)',
     rev_net: 'Связь вернулась - продолжаю с последнего куска', rev_vis: 'Снова на экране - продолжаю с последнего куска', dry: 'Субтитры почти закончились - пауза, пока не наберётся запас', d_flood: 'Telegram попросил подождать', d_queue: 'воспроизведение занимает канал', d_read: 'медленный канал', d_error: 'ошибка чтения: %e', to_text: 'Пока беру текстовые субтитры', catchup: 'Перевод догоняет…'});
+  // B2: the text tools of srt.js (Asian scripts): a long Chinese / Japanese / Korean cue is cut at its marks before it is
+  // translated, a right-to-left line that starts with a Latin letter or a number gets U+200F, the script of a text names its language
+  const SRT = () => G.TNSrt || (typeof require === 'function' ? (() => { try { return require('./srt.js'); } catch (e) { return null; } })() : null);
+  function prepCues(cues) {
+    const T = SRT();
+    if (!T || !T.splitCues || !Array.isArray(cues)) return cues;
+    try { return T.splitCues(cues.map((c) => ({start: c.start, end: c.end, text: String(c.text || '')}))); } catch (e) { return cues; }
+  }
+  const rtl = (x) => { const T = SRT(); try { return T && T.rtlFix ? T.rtlFix(x) : x; } catch (e) { return x; } };
+  function scriptOfCues(cues) { const T = SRT(); try { return T && T.scriptOf ? T.scriptOf(cues.slice(0, 200).map((c) => ({text: String(c.text || '')}))) : ''; } catch (e) { return ''; } }
   const uiLang = () => { try { return (G.TN && G.TN.lang && G.TN.lang()) || 'he'; } catch (e) { return 'he'; } };
   const tx = (k, o) => String(((TX[uiLang()] || TX.en)[k]) || k).replace(/%(\w)/g, (m, x) => (o && o[x] != null ? o[x] : m));
 
@@ -138,7 +148,7 @@
           const off = Number(track.__tnOff) || 0;
           const old = byId.get(c.id);
           if (old) {                                       // a refined line replaces the draft IN PLACE: no flicker
-            if (old.text !== c.t) old.text = c.t;
+            if (old.text !== rtl(c.t)) old.text = rtl(c.t);
             return;
           }
           // 7.0.2 harmony E: one cue writer (subs.js S.out = TN.subsOut) when the page has it
@@ -146,7 +156,7 @@
           if (O) { const q = O.put(c.s, c.e, c.t, {id: c.id}); if (q) byId.set(c.id, q); return; }
           try {
             const C = D.Cue();
-            const qs = Math.max(0, c.s + off), q = new C(qs, Math.max(qs + 0.01, c.e + off), c.t);
+            const qs = Math.max(0, c.s + off), q = new C(qs, Math.max(qs + 0.01, c.e + off), rtl(c.t));
             q.__tnBase = [c.s, c.e]; q.__tnId = c.id;
             track.addCue(q);
             byId.set(c.id, q);
@@ -175,7 +185,10 @@
       if (A && A.loadPrompts) { try { await A.loadPrompts(); } catch (e) { /* built-in */ } }
       r.kind = ctx.kind || (ctx.textCues ? 'file' : 'file');
       r.live = r.kind === 'live';
+      if (Array.isArray(ctx.textCues)) ctx.textCues = prepCues(ctx.textCues);
       r.text = Array.isArray(ctx.textCues) && ctx.textCues.length > 0;
+      r.hint = String(ctx.srcHint || '').toLowerCase();
+      if (r.text && !r.srcLang) r.srcLang = textLang(r);
       r.p0 = clock(r);
       r.lastP = r.p0;
       r.w = writer(ctx, lang.dst);
@@ -257,9 +270,27 @@
       let cues = null;
       try { cues = await tf(); } catch (e) { cues = null; }
       if (r.stopped || !Array.isArray(cues) || !cues.length) return false;
-      r.ctx.textCues = cues; r.text = true;
+      r.ctx.textCues = prepCues(cues); r.text = true;
+      if (!r.srcLang) r.srcLang = textLang(r);
       log(r, 'source', 'text', '');
       return true;
+    }
+    function widthOfCue(c) { const T = SRT(); return T && T.widthOf ? T.widthOf(c.text || '') : 0; }
+    function splitAsr(cs) {
+      const T = SRT();
+      if (!T || !T.splitCue) return cs;
+      const out = [];
+      for (const c of cs) {
+        const parts = widthOfCue(c) > 84 ? T.splitCue({start: c.s, end: c.e, text: c.text}) : [{start: c.s, end: c.e, text: c.text}];
+        if (parts.length < 2) { out.push(c); continue; }
+        parts.forEach((p) => out.push(Object.assign({}, c, {s: p.start, e: p.end, text: p.text, t: null})));
+      }
+      return out;
+    }
+    // B2: the language of a text source from its script ('' when it is the target language or unknown)
+    function textLang(r) {
+      const sc = scriptOfCues(r.ctx.textCues || []);
+      return sc && sc !== r.lang.dst ? sc : '';
     }
     // the specific reason (audiofetch's code map) in the UI language
     function errOf(code) {
@@ -612,7 +643,7 @@
         // C5: Gemini-only keys -> hear + translate in one call. 9.4.8: also the fast tier (the hold, catching up,
         // preset Fast): one round trip instead of two; Claude refines these lines later in idle time, in place
         const combined = !keys.claude || !r.ready || r.catchup || r.tier === 'fast' || r.ctx.quality === 'fast';
-        const asr = await A.asr(audio, {combined, lang: r.lang.dst, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
+        const asr = await A.asr(audio, {combined, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
           after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
         if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
         let cs = (audio.fileUri && audio.from != null ? clipTimes(asr.cues, audio.from, audio.to) : asr.cues).map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
@@ -629,6 +660,9 @@
             }
           } catch (e) { /* Gemini's times */ }
         }
+        // B2: one very long cue (Chinese / Japanese / Korean speech has no spaces) is cut at its marks; its translation (combined) then
+        // is not valid for the pieces, so they are translated again
+        if (cs.some((c) => widthOfCue(c) > 84)) cs = splitAsr(cs);
         lines = cs.map((c) => ({id: 'a' + Math.round(c.s * 10), s: c.s, e: c.e, src: c.text, t: combined ? c.t : null,
           tags: tagOf(c), sg: c.sg, tg: c.tg, c: c.c}));
         producer = 'gemini';

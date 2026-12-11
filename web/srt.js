@@ -33,6 +33,11 @@
     if (b[0] === 0xfe && b[1] === 0xff) return tryDecode('utf-16be', b.subarray(2)) || '';
     const utf = tryDecode('utf-8', b, true);
     if (utf !== null) return utf;
+    // B2: Chinese / Japanese / Korean / Thai subtitle files are often GBK, Big5, Shift_JIS, EUC-KR, TIS-620. Tried before the
+    // Hebrew / Russian pages (those decode any bytes): a strict decode of real Hebrew / Russian text fails at once, and a hit
+    // must be mostly letters of that script
+    const asian = decodeAsian(b, langHint);
+    if (asian !== null) return asian;
     // legacy code pages: score by how many letters of the expected script come out
     const order = langHint === 'ru' ? ['windows-1251', 'windows-1255', 'windows-1252']
       : langHint === 'en' ? ['windows-1252', 'windows-1255', 'windows-1251'] : ['windows-1255', 'windows-1251', 'windows-1252'];
@@ -51,6 +56,52 @@
     return best !== null ? best : (tryDecode('utf-8', b) || '');
   }
 
+  // ------------------------------------------------------------ B2: Asian scripts
+  const RE_HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g, RE_KANA = /[\u3040-\u30ff\u31f0-\u31ff]/g,
+    RE_HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/g, RE_THAI = /[\u0e00-\u0e7f]/g, RE_HE = /[\u05d0-\u05ea]/g, RE_RU = /[\u0430-\u044f\u0410-\u042f]/g;
+  const cnt = (s, re) => (String(s).match(re) || []).length;
+  const ASIAN_ENC = {zh: ['gb18030', 'big5'], ja: ['shift_jis', 'euc-jp'], ko: ['euc-kr'], th: ['windows-874']};
+  const ASIAN_SCORE = {'gb18030': (s) => cnt(s, RE_HAN), 'big5': (s) => cnt(s, RE_HAN), 'shift_jis': (s) => cnt(s, RE_HAN) + cnt(s, RE_KANA) * 2, 'euc-jp': (s) => cnt(s, RE_HAN) + cnt(s, RE_KANA) * 2,
+    'euc-kr': (s) => cnt(s, RE_HANGUL) * 2 + cnt(s, RE_HAN) * 0.5, 'windows-874': (s) => cnt(s, RE_THAI)};
+  // the bytes as the Asian code page that decodes them cleanly and gives mostly letters of that script; null = not Asian
+  // (without a language hint the strict decode must give a letter for about every second high byte)
+  function decodeAsian(b, langHint) {
+    const hint = String(langHint || '').slice(0, 2).toLowerCase();
+    let hi = 0, heb = 0;
+    for (let i = 0; i < b.length && i < 200000; i++) if (b[i] >= 0x80) { hi++; if (b[i] >= 0xe0 && b[i] <= 0xfa) heb++; }
+    if (hi < 4 || (!ASIAN_ENC[hint] && hi < 40)) return null;      // (a short text with no hint: its bytes read as other scripts just as well)
+    // QA: a windows-1255 Hebrew text whose words all have an even number of letters reads as clean GBK pairs; its high bytes
+    // are all Hebrew letters (0xE0-0xFA), which no Chinese / Japanese / Korean text comes near
+    if (!ASIAN_ENC[hint] && heb >= hi * 0.92) return null;
+    // without a hint: the pages that prove themselves first (Shift_JIS / EUC-JP by their kana, EUC-KR by Hangul with next to
+    // no Hanja); GBK reads the bytes of both EUC pages cleanly as wrong Chinese characters, so it is asked after them
+    const order = ASIAN_ENC[hint] ? ASIAN_ENC[hint].concat(['gb18030', 'big5', 'shift_jis', 'euc-kr'].filter((e) => ASIAN_ENC[hint].indexOf(e) < 0))
+      : ['shift_jis', 'euc-jp', 'euc-kr', 'gb18030', 'big5'];
+    // with a hint: the hinted pages are compared and the one with the most letters wins (Big5 bytes also read as clean GBK,
+    // with few real characters: the first page that decoded used to win and a Traditional Chinese file came out as noise)
+    if (ASIAN_ENC[hint]) {
+      let bt = null, bs = 0;
+      for (const enc of ASIAN_ENC[hint]) {
+        const text = tryDecode(enc, b, true), sc = text === null ? 0 : ASIAN_SCORE[enc](text);
+        if (text !== null && sc >= Math.max(3, hi * 0.125) && sc > bs) { bt = text; bs = sc; }
+      }
+      if (bt !== null) return bt;
+    }
+    for (const enc of order) {
+      if (ASIAN_ENC[hint] && ASIAN_ENC[hint].indexOf(enc) >= 0) continue;
+      const text = tryDecode(enc, b, true);
+      if (text === null) continue;
+      const sc = ASIAN_SCORE[enc](text);
+      if (ASIAN_ENC[hint]) { if (sc >= Math.max(3, hi * 0.125)) return text; continue; }
+      // without a hint the first page that decodes cleanly with a letter for about every second high byte wins (Shift_JIS only
+      // with kana in it: its byte pairs also read as rare Chinese characters)
+      if (sc < Math.max(3, hi * 0.35)) continue;
+      if ((enc === 'shift_jis' || enc === 'euc-jp') && cnt(text, RE_KANA) < hi * 0.1) continue;
+      if (enc === 'euc-kr' && !(cnt(text, RE_HANGUL) >= hi * 0.3 && cnt(text, RE_HAN) <= cnt(text, RE_HANGUL) * 0.1)) continue;
+      return text;
+    }
+    return null;
+  }
   // ------------------------------------------------------------ zip (local headers + central directory sizes)
   async function inflateRaw(data) {
     if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
@@ -177,16 +228,84 @@
     }
     return out;
   }
-  // which script most of the letters are in: 'he' | 'ru' | 'en' | '' (a track labelled Hebrew with English text is not Hebrew)
+  // which script most of the letters are in: 'he' | 'ru' | 'en' | 'zh' | 'ja' | 'ko' | 'th' | '' (a track labelled Hebrew with
+  // English text is not Hebrew). B2: a Chinese / Japanese / Korean / Thai file was labelled with the viewer's language and
+  // then skipped as "already in the target language"; one character carries a word there, so those count 3 each
   function scriptOf(cuesOrText) {
     const s = typeof cuesOrText === 'string' ? cuesOrText : (cuesOrText || []).slice(0, 400).map((c) => c.text).join(' ');
     const txt = s.replace(/<[^>]*>/g, ' ');
-    const he = (txt.match(/[א-ת]/g) || []).length, ru = (txt.match(/[а-яА-Я]/g) || []).length,
-      en = (txt.match(/[a-zA-Z]/g) || []).length;
-    const top = Math.max(he, ru, en);
+    const he = cnt(txt, RE_HE), ru = cnt(txt, RE_RU), en = cnt(txt, /[a-zA-Z]/g);
+    const han = cnt(txt, RE_HAN), kana = cnt(txt, RE_KANA), hang = cnt(txt, RE_HANGUL), thai = cnt(txt, RE_THAI);
+    const cjk = {ja: kana >= 3 && kana * 2 >= hang ? han + kana : 0, ko: hang, zh: kana >= 3 ? 0 : han, th: thai};
+    let ak = '', av = 0;
+    for (const k of Object.keys(cjk)) if (cjk[k] * 3 > av) { ak = k; av = cjk[k] * 3; }
+    const top = Math.max(he, ru, en, av);
     if (top < 8) return '';
-    return he === top ? 'he' : ru === top ? 'ru' : 'en';
+    return av === top ? ak : he === top ? 'he' : ru === top ? 'ru' : 'en';
   }
+  // B2: a right-to-left line that begins with a left-to-right letter (a name, a number) is laid out left-to-right by the
+  // browser's own rule (the first strong letter decides). U+200F in front of such a line fixes the direction and the
+  // place of the punctuation; lines that already start with a Hebrew / Arabic letter stay exactly as they are
+  const RTL_L = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/, STRONG = /[A-Za-zÀ-ʯͰ-֏฀-῿぀-퟿֐-ࣿיִ-﷿ﹰ-ﻼ]/;
+  function rtlFix(text) {
+    const t = String(text == null ? '' : text);
+    if (!RTL_L.test(t)) return t;
+    return t.split('\n').map((l) => {
+      if (!RTL_L.test(l) || l.charCodeAt(0) === 0x200f) return l;
+      const m = STRONG.exec(l.replace(/<[^>]*>|&[a-z]+;/gi, ''));
+      return m && !RTL_L.test(m[0]) ? '\u200f' + l : l;
+    }).join('\n');
+  }
+  // B2: width of a text for splitting: a full-width (Chinese / Japanese / Korean) character counts 2, anything else 1
+  const wide = (c) => { const k = c.charCodeAt(0); return (k >= 0x1100 && k <= 0x11ff) || (k >= 0x2e80 && k <= 0xd7af) || (k >= 0xf900 && k <= 0xfaff) || (k >= 0xff00 && k <= 0xff60) || (k >= 0xfe30 && k <= 0xfe4f); };
+  const widthOf = (t) => { let w = 0; for (const c of String(t || '').replace(/\s+/g, ' ')) w += wide(c) ? 2 : 1; return w; };
+  const CUT_STRONG = /[。！？!?…；;‼⁇-⁉؟.](?=["'」』）)”’]*\s*|["'」』）)”’]*$)/;
+  const CUT_SOFT = /[，、,：:—–]/;
+  // a long cue -> several shorter ones in the same time span (a Chinese / Japanese cue has no spaces to break at: it is cut
+  // after sentence marks, then after commas, else in the middle). The time goes by width. opts {maxW: 84, maxDur: 7, minDur: 0.9}
+  function splitCue(cue, opts) {
+    opts = opts || {};
+    const maxW = opts.maxW || 84, maxDur = opts.maxDur || 7, minDur = opts.minDur || 0.9;
+    const flat = String(cue && cue.text != null ? cue.text : '').replace(/\r/g, '').replace(/\s*\n\s*/g, ' ').trim();
+    const dur = (cue.end - cue.start) || 0;
+    // a cue is cut when it is too wide, or when it stays long on the screen with a good amount of text
+    const limit = dur > maxDur ? Math.min(maxW, Math.max(24, Math.round(maxW * maxDur / dur) + 12)) : maxW;
+    if (!flat || widthOf(flat) <= limit) return [cue];
+    const parts = [];
+    const cut = (str) => {
+      const chars = Array.from(str), w = widthOf(str);
+      if (w <= limit || chars.length < 4) { parts.push(str); return; }
+      let best = -1;
+      for (const re of [CUT_STRONG, CUT_SOFT, /\s/]) {
+        let acc = 0, bd = Infinity;
+        for (let i = 0; i < chars.length - 1; i++) {
+          acc += wide(chars[i]) ? 2 : 1;
+          if (re.test(chars[i]) && acc >= w * 0.2 && acc <= w * 0.8 && Math.abs(acc - w / 2) < bd) { bd = Math.abs(acc - w / 2); best = i + 1; }
+        }
+        if (best > 0) break;
+      }
+      if (best <= 0) { let acc = 0; for (let i = 0; i < chars.length; i++) { acc += wide(chars[i]) ? 2 : 1; if (acc >= w / 2) { best = i + 1; break; } } }
+      cut(chars.slice(0, best).join('').trim()); cut(chars.slice(best).join('').trim());
+    };
+    cut(flat);
+    const pieces = parts.filter(Boolean);
+    // too many pieces for the time: the narrowest neighbours are joined back
+    while (pieces.length > 1 && dur / pieces.length < minDur) {
+      let k = 0, m = Infinity;
+      for (let i = 0; i < pieces.length - 1; i++) { const x = widthOf(pieces[i]) + widthOf(pieces[i + 1]); if (x < m) { m = x; k = i; } }
+      pieces.splice(k, 2, pieces[k] + (wide(Array.from(pieces[k]).pop()) ? '' : ' ') + pieces[k + 1]);
+    }
+    if (pieces.length < 2) return [cue];
+    const total = pieces.reduce((a, x) => a + widthOf(x), 0) || 1;
+    let at = cue.start;
+    return pieces.map((x, i) => {
+      const e = i === pieces.length - 1 ? cue.end : at + dur * widthOf(x) / total;
+      const out = Object.assign({}, cue, {start: at, end: e, text: x});
+      at = e;
+      return out;
+    });
+  }
+  const splitCues = (cues, opts) => [].concat(...(cues || []).map((c) => splitCue(c, opts)));
   function toVtt(cuesOrText) {
     const cues = typeof cuesOrText === 'string' ? parse(cuesOrText) : (cuesOrText || []);
     return 'WEBVTT\n\n' + cues.map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${c.text}`).join('\n\n') + '\n';
@@ -212,7 +331,7 @@
     return hit / Math.max(A.size, B.size);
   }
 
-  const S = {decode, unzip, pickFile, parse, parseAss, repair, scriptOf, toVtt, toSrt, shift, releaseScore, isZip, cleanText, toSec, stamp};
+  const S = {decode, unzip, pickFile, parse, parseAss, repair, scriptOf, rtlFix, splitCue, splitCues, widthOf, toVtt, toSrt, shift, releaseScore, isZip, cleanText, toSec, stamp};
   root.TNSrt = S;
   if (typeof module !== 'undefined' && module.exports) module.exports = S;
   if (root.TN && root.TN.registerProvider) root.TN.registerProvider('srt', Object.assign({kinds: ['service']}, S));

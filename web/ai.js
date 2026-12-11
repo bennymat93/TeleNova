@@ -39,7 +39,12 @@
   let GEMINI_LIVE = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
   let GEMINI_QUALITY = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
-  const AI = {CLAUDE_MODELS, CLAUDE_FAST, CLAUDE_WHOLE, LANG_NAME, PROMPT_VER, TRANSLATOR_RULES};
+  // B2: names of the source languages the models are told about (the title's original language, the detected one)
+  const SRC_NAME = {en: 'English', he: 'Hebrew', ru: 'Russian', ar: 'Arabic', fr: 'French', es: 'Spanish', de: 'German', it: 'Italian', pt: 'Portuguese', tr: 'Turkish',
+    ja: 'Japanese', ko: 'Korean', zh: 'Mandarin Chinese', cn: 'Cantonese Chinese', yue: 'Cantonese Chinese', th: 'Thai', vi: 'Vietnamese', id: 'Indonesian', ms: 'Malay',
+    tl: 'Filipino (Tagalog)', hi: 'Hindi', fa: 'Persian', uk: 'Ukrainian', pl: 'Polish', nl: 'Dutch', el: 'Greek'};
+  const srcName = (c) => SRC_NAME[String(c || '').toLowerCase().slice(0, 3)] || SRC_NAME[String(c || '').toLowerCase().slice(0, 2)] || '';
+  const AI = {srcName, CLAUDE_MODELS, CLAUDE_FAST, CLAUDE_WHOLE, LANG_NAME, PROMPT_VER, TRANSLATOR_RULES};
   const usage = () => G.TNAIUSAGE || null;
   // the model lists and prices from data/ai_models.json (the built-in lists above are the same; a failed load keeps them)
   AI.loadModels = async function (url) {
@@ -465,7 +470,7 @@
     tags.forEach((t, i) => { if (!seen.has(i)) { if (t.startsWith('</')) tail += t; else head += t; } });
     return head + out + tail;
   };
-  AI.userMessage = (lines, lang, context) => 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' +
+  AI.userMessage = (lines, lang, context, src) => 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (srcName(src) ? 'Source language: ' + srcName(src) + '\n' : '') +
     (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + AI.numbered(lines, 0);
   AI.numbered = (lines, base) => lines.map((l, i) => (base + i + 1) + '|' + String(l).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/')).join('\n');
   AI.parseNumbered = function (text, n, base) {
@@ -496,7 +501,7 @@
   async function batch(lines, lang, o, depth) {
     const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
     let partial = null;
-    const res = await AI.text({system: TRANSLATOR_RULES, user: AI.userMessage(lines, lang, ctx), maxTokens: Math.min(8192, 200 + lines.length * (o.perLine || 90)),
+    const res = await AI.text({system: TRANSLATOR_RULES, user: AI.userMessage(lines, lang, ctx, o.src), maxTokens: Math.min(8192, 200 + lines.length * (o.perLine || 90)),
       fast: o.fast, urgent: o.urgent && depth === 0, whole: o.whole, signal: o.signal, splitOnMax: depth < 4, splitOnRefusal: lines.length > 1 && depth < 2,
       onText: depth === 0 && typeof o.onLine === 'function' ? streamLines(lines.length, o.onLine) : undefined})
       .catch((e) => {
@@ -689,14 +694,16 @@
     });
   };
   // W: malformed output -> invalid (missing lines, output = input, not the target language)
-  const SCRIPT = {he: /[֐-׿]/, ar: /[؀-ۿ]/, ru: /[Ѐ-ӿ]/, uk: /[Ѐ-ӿ]/, el: /[Ͱ-Ͽ]/};
+  const SCRIPT = {he: /[֐-׿]/, ar: /[؀-ۿ]/, ru: /[Ѐ-ӿ]/, uk: /[Ѐ-ӿ]/, el: /[Ͱ-Ͽ]/,
+    ja: /[぀-ヿ㐀-鿿]/, ko: /[가-힯ᄀ-ᇿ]/, zh: /[㐀-鿿]/, th: /[฀-๿]/};
   AI.validateLines = function (src, out, lang) {
     const badI = [];
     let same = 0, words = 0;
     const sc = SCRIPT[String(lang || '').slice(0, 2)];
     (src || []).forEach((s, i) => {
       const x = out && out[i];
-      const hasWords = /[A-Za-zÀ-ɏͰ-ۿ֐-׿]{2,}/.test(String(s || ''));
+      // B2: a Chinese / Japanese / Korean / Thai line has no 2-letter words: one character of those scripts is a word
+      const hasWords = /[A-Za-zÀ-ɏͰ-ۿ֐-׿]{2,}/.test(String(s || '')) || /[぀-ヿ㐀-鿿가-힯฀-๿]/.test(String(s || ''));
       if (x == null || !String(x).trim()) { if (String(s || '').trim()) badI.push(i); return; }
       if (!hasWords) return;
       words++;
@@ -737,14 +744,14 @@
   };
   const P = (k) => (PROMPTS && PROMPTS[k]) || '';
   // the user message of a V7 call: tags ([A:f>B:m]) and translation-memory hints go in with each line
-  AI.userMessageTagged = function (lines, lang, context, tags, hints) {
+  AI.userMessageTagged = function (lines, lang, context, tags, hints, src) {
     const body = lines.map((l, i) => {
       const t = tags && tags[i] ? '[' + tags[i] + '] ' : '';
       const h = hints && hints[i] ? ' {TM: ' + String(hints[i]).replace(/[\r\n|]+/g, ' ').slice(0, 160) + '}' : '';
       return (i + 1) + '|' + t + String(l).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/') + h;
     }).join('\n');
     const extra = [tags && tags.some(Boolean) ? P('addressee') : '', hints && hints.some(Boolean) ? P('hints') : ''].filter(Boolean).join('\n\n');
-    return 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (extra ? extra + '\n\n' : '') +
+    return 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (srcName(src) ? 'Source language: ' + srcName(src) + '\n' : '') + (extra ? extra + '\n\n' : '') +
       (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + body;
   };
   AI.translateRole = async function (lines, lang, role, o) {
@@ -752,7 +759,7 @@
     const marked = lines.map(AI.stripTags), plain = marked.map((m) => m.text);
     const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
     const cands = AI.route(role, {producer: o.producer, producerModel: o.producerModel});
-    const user = AI.userMessageTagged(plain, lang, ctx, o.tags, o.hints);
+    const user = AI.userMessageTagged(plain, lang, ctx, o.tags, o.hints, o.src);
     let res = null, got = null;
     if (cands.length) {
       try {
@@ -821,6 +828,8 @@
       throw er;
     }
     const prompt = P('ear').replace('{title}', o.title ? ' titled "' + String(o.title).slice(0, 80) + '"' : '') +
+      // B2: the title's original language (TMDb) helps with a Korean / Chinese / Japanese / Thai soundtrack (Cantonese or Mandarin?)
+      (srcName(o.hint) ? '\nThe title\'s original language is ' + srcName(o.hint) + ': the dialogue is most likely in it (other languages may occur).' : '') +
       (o.combined ? '\n' + P('ear_translate').replace(/\{lang\}/g, LANG_NAME[o.lang] || o.lang || 'Hebrew') : '') +
       (o.prev && o.prev.length ? '\nThe previous lines, for names and terms (do not repeat them):\n' + o.prev.map((x) => '- ' + String(x).slice(0, 140)).join('\n') : '');
     let media;

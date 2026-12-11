@@ -137,6 +137,11 @@
     return size > 0 && runtime > 0 ? size * 8 / runtime / 1e6 * 1.15 : NEED_MBIT(r.quality || 0);
   }
   const HEADROOM = 1.5;
+  // B1 (iPhone / iPad): Safari plays no MKV / AVI / TS: those files run in the built-in software engine (heavy, and it may fail),
+  // so there a file the <video> plays by itself ranks above them (MP4 / H.264 / HEVC-in-MP4 / AAC first)
+  const iosDev = () => { try { const N = G.navigator; return /iPhone|iPad|iPod/.test(N.userAgent) || (/Macintosh/.test(N.userAgent) && N.maxTouchPoints > 1); } catch (e) { return false; } };
+  const engineOnly = (r) => { const v = r.probe && r.probe.verdict; return v ? v.play === 'no' : /\.(mkv|avi|ts|m2ts|wmv|flv)$/i.test(String(r.label || '')); };
+  const iosRank = (r) => (iosDev() && engineOnly(r) ? 1 : 0);
   function recOf(r, langPref, netBps, runtime) {
     const p = r.probe || null;
     if (r.dead || (p && p.ok === false)) return {pct: 0, tier: 'low', flags: ['dead']};
@@ -158,7 +163,7 @@
     if (have) { const k = have / need; speed = k >= 2 ? 25 : k >= 1 ? 12.5 + 12.5 * (k - 1) : Math.max(0, 5 * (k - 0.6) / 0.4); }
     const v = p && p.verdict, tg = tags(r.label || '');
     const hard = /hevc|h265|x265|av1/i.test(tg.codec || '') || /ac3|dts|truehd|eac3/i.test(tg.audio || '') || /\.(mkv|avi|ts)$/i.test(r.label || '');
-    const plays = v ? (v.play === 'no' ? (v.web === false ? 0 : 8) : 20) : hard ? 10 : 16;
+    const plays = v ? (v.play === 'no' ? (v.web === false ? 0 : iosDev() ? 2 : 8) : 20) : hard ? (iosDev() && engineOnly(r) ? 3 : 10) : 16;
     const sn = p && p.sniff;
     const lang = (langPref && String(r.lang || '').split(',').includes(langPref)) || (sn && sn.he) || (r.alang && r.alang.how !== 'guess' && audioFirst(r) < 9) ? 15 : 5;
     const q = r.quality || 0, pic = q >= 2160 ? (p && p.ok === true && !(v && v.play === 'no') ? 10 : 8) : q >= 1080 ? 9 : q >= 720 ? 7 : q >= 480 ? 4 : q ? 2 : 5;
@@ -214,7 +219,7 @@
     // heavy one (4K remux) that would stall; 0 = fits with 1.5x, 1 = fits barely, 2 = does not fit
     const line = netBps > 0 ? netBps * 0.75 / 1e6 : 0;
     const fitOf = (r) => { if (!line || r.status === 'external' || r.status === 'torrent') return r.status === 'external' || r.status === 'torrent' ? 3 : 0; if (!(Number(r.size) > 0)) return 1; const k = line / needMbit(r, runtimeSec); return k >= HEADROOM ? 0 : k >= 1 ? 1 : 2; };
-    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || (a.sick || 0) - (b.sick || 0) || audioTier(a) - audioTier(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
+    return rows.map((r, i) => [r, i]).sort(([a, i], [b, j]) => verRank(a) - verRank(b) || safeOf(a) - safeOf(b) || probeRank(a) - probeRank(b) || iosRank(a) - iosRank(b) || (a.sick || 0) - (b.sick || 0) || audioTier(a) - audioTier(b) || fitOf(a) - fitOf(b) || b.rec.pct - a.rec.pct ||
       audioFirst(a) - audioFirst(b) || srk(a) - srk(b) || q(b) - q(a) || i - j).map((x) => x[0]);
   }
   // V10 P10 (flag rank_v10): one list over every source, ordered by linkcore.rank (the Kodi twin: rankv10.py). o =
@@ -2309,6 +2314,7 @@
       const far = (x) => (lv(x) < 0 ? 2 : Math.abs(lv(x) - lv(r)));
       after = after.map((x, i) => [far(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((a) => a[2]);
     }
+    if (iosDev()) after = after.filter((x) => !engineOnly(x)).concat(after.filter(engineOnly));      // B1: on an iPhone the files Safari plays go first
     // V10 P6 (flag `race`): the next link of the chain is opened beside the pressed one: its address, then its first
     // 128 KB. The pressed link keeps its place as long as it answers; the second one takes over when it fails or gives
     // no byte for 2 s (startctl.js). A picture, or leaving, ends it: requests stop and a torrent added for it is deleted.
@@ -3062,7 +3068,7 @@
     function aiOnHere() {
       try {
         const m = String((TN.settings && TN.settings.get ? TN.settings.get('ai_mode', '') : '') || TN.get('ai_mode', '') || '');
-        if (m !== 'auto' && m !== 'on' && TN.get('ai_auto', false) !== true) return false;
+        if (m !== 'auto' && m !== 'on' && m !== '' && TN.get('ai_auto', false) !== true) return false;      // B2: nothing chosen = auto (as player.js aiWanted)
         const K = G.TNAiKeys;
         if (!K || typeof K.has !== 'function') return false;
         const ps = typeof K.providers === 'function' ? K.providers() : ['gemini', 'claude'];

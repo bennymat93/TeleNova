@@ -448,6 +448,9 @@
         const link = pk.link;
         if (!link) return {v: 'gone', why: 'nofile'};
         keep = true;
+        // QA 10.0.5: the kept torrent is the account's answer for this hash until the list is read again (a second episode
+        // of the same pack pressed within the minute found the old list and added the torrent once more)
+        if (index) index[h.ih] = {id, hash: h.ih, status: 'downloaded'};
         on('rd_ready');
         const u = o.wantUrl ? await unrestrict(link, signal, undefined, X) : null;
         return {v: 'ok', url: u && u.url, file: u, id, link};

@@ -6,7 +6,7 @@
 // PUBLIC API (window.TNAiResolve, and module.exports under Node)
 //   normLang(code) -> 'he' | 'en' | ... ('iw' -> 'he', 'heb' -> 'he', region dropped, '' when unknown)
 //   trackLang(track, scriptOf?) -> the language a track really has: its text when the text says so (scriptOf from
-//       srt.js: 'he' | 'ru' | 'en' | ''), otherwise its label. track = {lang, label, sample?, kind?}
+//       srt.js: 'he' | 'ru' | 'en' | 'zh' | 'ja' | 'ko' | 'th' | ''), otherwise its label. track = {lang, label, sample?, kind?}
 //   readable(track) -> true when the track is text the AI can start from (not a picture: PGS / VobSub / kind 'image')
 //   usable(x, want) -> a subtitle entry that can be the SOURCE of a translation into `want` (replaces the old
 //       player.js usable(): an embedded track counts now, when its text can be read: x.fetchVtt / x.vtt / x.srcVtt)
@@ -50,7 +50,9 @@
       let s = '';
       try { s = scriptOf(String(tr.sample)) || ''; } catch (e) { s = ''; }
       // the script decides he / ru; 'en' only means "latin letters": a latin label (fr, es...) keeps its own name
-      if (s === 'he' || s === 'ru') return s;
+      // (QA B2: Chinese / Japanese / Korean / Thai text decides as well - a track labelled with the viewer's language that
+      // holds Chinese text is a source for the AI, not "already Hebrew")
+      if (s === 'he' || s === 'ru' || s === 'zh' || s === 'ja' || s === 'ko' || s === 'th') return s;
       if (s === 'en') return label && label !== 'he' && label !== 'ru' ? label : 'en';
     }
     return label;

@@ -14,6 +14,7 @@
 
   // ---------------------------------------------------------------- TN mock
   const texts = {}, store = {}, cfg = {}, providers = {}, listeners = {}, hist = [], went = [], opened = [];
+  cfg.ai_mode = 'off';          // B2: nothing chosen now means 'auto'; these scenarios test the player, not the pre-roll (section P sets it itself)
   const emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d));
   const TN = {
     i18n: {add(t) { Object.assign(texts, t.en); }},
@@ -553,6 +554,8 @@
       const HEVC = {container: 'mkv', video: 'hevc', audio: ['ac3'], subs: false, he: false, v: 2};
       const no = (why) => ({play: 'no', why: why || 'video', web: true});
 
+      // (B1: the player remembers a kind of file the engine failed on; every scenario here starts without that memory)
+      P.engClear();
       // M1: a known "the browser cannot" with readable bytes: the engine at once, v.src is never set
       const m1 = await P.open({url: media, mime: 'video/x-matroska', title: 'Known no', probe: {ok: true, sniff: HEVC, verdict: no(), at: Date.now()}});
       ok(await until(() => attached.length === 1, 3000) && !m1.video.getAttribute('src') && warms === 1, 'M1: a known "no": the engine at once, <video> never gets the address');
@@ -592,12 +595,46 @@
       ok(c3 && /stand-in video/.test(c3.textContent), 'M3: pre "bad" and no link left: the card of the stand-in video');
       P.close(); await sleep(250);
 
+      P.engClear();
       // M4: o.pre brings a verdict of "no" while the <video> already loads: the engine takes over
       attached.length = 0;
       const m4 = await P.open({url: media + '#late', mime: 'audio/wav', title: 'Late no', pre: sleep(150).then(() => ({state: 'good', probe: {ok: true, sniff: HEVC, verdict: no('audio'), at: Date.now()}}))});
       ok(m4.video.getAttribute('src'), 'M4: nothing waits for the check: the <video> has the address at once');
       ok(await until(() => attached.length === 1, 3000), 'M4: a "no" from the check that ran alongside reaches the engine');
       P.close(); await sleep(250);
+
+      // MB1 (iPhone "cannot play"): the engine cannot start this kind of file. The next link is taken; a link of the SAME kind is
+      // not given to the engine again (no second wait), and the chain ends on the link the browser plays - no loop
+      {
+        P.engClear();
+        const realAttach = providers.compat.attach;
+        providers.compat.attach = async (vid, url, opts) => { attached.push({url, opts}); throw new Error('open audio decoder failed, -48'); };
+        const hv = () => ({ok: true, sniff: HEVC, verdict: no(), at: Date.now()});
+        attached.length = 0; whys.length = 0;
+        queue = [{url: media + '#b1b', mime: 'video/x-matroska', probe: hv(), n: 2, of: 3}, {url: media, mime: 'audio/wav', n: 3, of: 3}];
+        const b1 = await P.open({url: media + '#b1a', mime: 'video/x-matroska', title: 'Engine fails', probe: hv(), links: mkLinks()});
+        ok(await until(() => rootEl() && !b1.video.paused && b1.video.currentTime > 0.1, 9000), 'MB1: the engine failed on link 1: the chain ends on the link the browser plays');
+        ok(attached.length === 1 && whys.length === 2, 'MB1: link 2 is the same kind of file: no second engine attempt, straight on to link 3 (engine tries ' + attached.length + ', moves ' + whys.length + ')');
+        P.close(); await sleep(250);
+        // the same kind again, this time found out only after the <video> gave up (no verdict at the start): no engine wait either
+        attached.length = 0; whys.length = 0; probeCalls = 0;
+        const oldProbe = providers.sources.probeUrl, oldSn = providers.sources.sniff;
+        providers.sources.sniff = () => HEVC;
+        providers.sources.probeUrl = async () => { probeCalls++; return hv(); };
+        queue = [{url: media, mime: 'audio/wav', n: 2, of: 2}];
+        const b2 = await P.open({url: location.origin + '/web/no-such-file-b1.mkv', title: 'Late verdict', links: mkLinks()});
+        ok(await until(() => whys.length === 1 && rootEl() && !b2.video.paused && b2.video.currentTime > 0.1, 9000) && attached.length === 0, 'MB1: a late "cannot" of a kind the engine already failed on: the next link, no engine wait (engine tries ' + attached.length + ')');
+        P.close(); await sleep(250);
+        // no link left: the card says what the device could not do, and it does not move for ever
+        attached.length = 0;
+        await P.open({url: media + '#b1c', mime: 'video/x-matroska', title: 'No link left', probe: hv()});
+        const cb = await until(cardEl, 5000);
+        ok(cb && /cannot play this file/.test(cb.textContent) && /HEVC/.test(cb.textContent) && attached.length === 0, 'MB1: no link left: the card names the file kind and the reason');
+        P.close(); await sleep(250);
+        providers.sources.probeUrl = oldProbe; if (oldSn) providers.sources.sniff = oldSn; else delete providers.sources.sniff;
+        providers.compat.attach = realAttach;
+        P.engClear();
+      }
 
       // M5: the resume point is asked for at the start (before the metadata), the card still shows
       store.player_resume = {'movie:75': {t: 100, d: 200, at: Date.now()}};
@@ -951,7 +988,7 @@
       self.TNSubEngine = {start(ctx) { starts.push(ctx); return Promise.resolve(); }, stop() { stops++; }, state: () => ({}),
         on(e, fn) { (evs[e] = evs[e] || []).push(fn); return () => { evs[e] = (evs[e] || []).filter((f) => f !== fn); }; }};
       const fire = (e, d) => (evs[e] || []).slice().forEach((f) => f(d));
-      store.ai_mode = 'auto';
+      store.ai_mode = 'auto'; delete cfg.ai_mode;
       const proto = HTMLMediaElement.prototype, realPlay = proto.play;
       let plays = 0;
       proto.play = function () { plays++; return realPlay.call(this); };
