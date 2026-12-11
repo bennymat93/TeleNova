@@ -18,7 +18,7 @@ import media from './mock_media.mjs';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const {chromium} = createRequire(path.join(arg('pw', process.env.BN_PW || path.join(os.tmpdir(), 'bn-v10-pw')), 'package.json'))('playwright');
-const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live,input').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
+const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live,input,activate,imebridge').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bn-gate-remote-'));
 fs.cpSync(arg('web', path.join(HERE, '..', '..', '..', 'web')), TMP, {recursive: true, filter: (s) => !/[\\/](tests|_samples)([\\/]|$)/.test(s)});
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -405,6 +405,55 @@ const T = {
     const bx = () => p.evaluate(() => { const l = [...document.querySelectorAll('.pl-card .pl-cbtn')].filter((e) => e.offsetWidth), r = document.activeElement.getBoundingClientRect(); return {n: l.length, x: Math.round(r.left), y: Math.round(r.top), same: l.filter((e) => Math.abs(e.getBoundingClientRect().top - r.top) < 4).length}; });
     const c0 = await bx(), key = m.lang === 'he' ? 'ArrowLeft' : 'ArrowRight'; await press(p, key); const c1 = await bx();
     add(m.id, 'input: player card, ' + key + ' moves that way', c0.same < 2 || (m.lang === 'he' ? c1.x < c0.x : c1.x > c0.x), JSON.stringify([c0, c1]));
+    await p.context().close();
+  },
+  // OK on every control the arrows can reach: a real key press (trusted), the control must answer with a click (a div with a
+  // tabindex and no key handler is a dead button on a remote); then real arrow presses never lose the focus to the page body
+  async activate(b, m) {
+    const SK = ['home', 'movies', 'title', 'search', 'live', 'radio', 'settings', 'services', 'drives', 'gdrive', 'mysources', 'library', 'help', 'users', 'telegram', 'device', 'backup'];
+    for (const n of SK) {
+      if (SCR && !SCR.split(',').includes(n)) continue;
+      const p = await open(b, m, SCREENS[n], {wait: 2500});
+      const names = await p.evaluate(() => {
+        const out = [];
+        document.querySelectorAll('[tabindex]:not([tabindex="-1"]),[role=button],[role=link],[role=tab],[role=menuitem],[role=switch]').forEach((e, i) => {
+          if (!e.getClientRects().length || e.closest('[hidden],.skip') || e.matches('.tnh-art') || /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(e.tagName)) return;
+          e.setAttribute('data-act', String(i)); out.push(i + ' ' + e.tagName.toLowerCase() + '.' + String(e.className).split(' ')[0] + ' "' + String(e.getAttribute('aria-label') || e.textContent).trim().replace(/\s+/g, ' ').slice(0, 24) + '"');
+        });
+        return out;
+      });
+      const dead = [];
+      for (const nm of names.slice(0, 40)) {
+        const i = nm.split(' ')[0];
+        const hit = await p.evaluate(async (i) => { const e = document.querySelector('[data-act="' + i + '"]'); if (!e) return -1; window.__c = 0; e.addEventListener('click', () => { window.__c++; }, {once: true}); e.focus({preventScroll: true}); return document.activeElement === e ? 1 : 0; }, i);
+        if (hit < 1) continue;
+        await p.keyboard.press('Enter'); await p.waitForTimeout(120);
+        if (!await p.evaluate(() => window.__c > 0)) dead.push(nm);
+        if (!await p.evaluate(() => location.hash).then((h) => h === SCREENS[n])) { await p.goto(BASE + SCREENS[n], {waitUntil: 'load'}); await p.waitForTimeout(1800); await p.evaluate((ns) => {
+          document.querySelectorAll('[tabindex]:not([tabindex="-1"]),[role=button],[role=link],[role=tab],[role=menuitem],[role=switch]').forEach((e, j) => { if (!/^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(e.tagName) && e.getClientRects().length) e.setAttribute('data-act', String(j)); }); }); }
+      }
+      add(m.id, 'activate: OK on ' + n + ' reaches a click on every div control (' + names.length + ')', !dead.length, dead.slice(0, 6).join(' | '));
+      await p.context().close();
+    }
+  },
+  // the Android app (TV): the system keyboard must be kept out while a text box has the focus, or it takes OK before the page
+  // hears it (found on the TV emulator: D-pad centre on a search box gave no keydown at all). A stub of window.TNAndroid records the
+  // 'osk' messages: on at the focus, still on after our keyboard closes (shell.js turns it off then), off when the focus leaves
+  async imebridge(b, m) {
+    const p = await open(b, m, '#/hub', {wait: 2500});
+    await p.evaluate(() => { window.__osk = []; window.TNAndroid = {postMessage: (x) => { try { const o = JSON.parse(x); if (o.t === 'osk') window.__osk.push(o.on); } catch (e) { /* not ours */ } }}; });
+    const last = () => p.evaluate(() => window.__osk.slice(-1)[0]);
+    await p.evaluate(() => { const i = [...document.querySelectorAll('input[type=search],input[type=text],input:not([type])')].find((x) => x.offsetParent); i.focus(); });
+    await p.waitForTimeout(300);
+    add(m.id, 'imebridge: a text box gets the focus -> the app keeps the system keyboard out', (await last()) === true, JSON.stringify(await p.evaluate(() => window.__osk)));
+    await press(p, 'Enter', 500);
+    await press(p, 'Escape', 500);
+    const n0 = await p.evaluate(() => window.__osk.length);
+    await p.waitForTimeout(300);
+    add(m.id, 'imebridge: our keyboard closed, the box still focused -> still no system keyboard', (await last()) === true && await p.evaluate(() => document.activeElement.tagName === 'INPUT'), JSON.stringify(await p.evaluate(() => window.__osk)) + ' ' + n0);
+    await p.evaluate(() => { document.activeElement.blur(); });
+    await p.waitForTimeout(700);
+    add(m.id, 'imebridge: the focus left the text box -> the system keyboard is allowed again', (await last()) === false, JSON.stringify(await p.evaluate(() => window.__osk)));
     await p.context().close();
   },
   async live(b, m) {

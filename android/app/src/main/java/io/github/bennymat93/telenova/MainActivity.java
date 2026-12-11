@@ -152,7 +152,18 @@ public class MainActivity extends Activity {
      */
     static final class TnWebView extends WebView {
         boolean noIme;
+        /** TV / D-pad devices: OK (D-pad centre, Enter) reaches the page even when a text box has the focus. Without this the
+         *  system keyboard (Gboard) took it in the IME stage: no keydown in the page, our own keyboard never opened. */
+        boolean okFirst;
         TnWebView(Context c) { super(c); }
+        @Override public boolean dispatchKeyEventPreIme(KeyEvent e) {
+            int k = e.getKeyCode();
+            if (okFirst && hasFocus() && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                super.dispatchKeyEvent(e);                 // the page; consumed here whatever it answers, so the IME and the activity never get it a second time
+                return true;
+            }
+            return super.dispatchKeyEventPreIme(e);
+        }
         @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo out) {
             return noIme ? null : super.onCreateInputConnection(out);
         }
@@ -180,6 +191,7 @@ public class MainActivity extends Activity {
         rootView = new FrameLayout(this);
         rootView.setBackgroundColor(0xff0b0d12);
         web = new TnWebView(this);
+        ((TnWebView) web).okFirst = profile != null && profile.dpadFirst() && profile.isTv();
         web.setBackgroundColor(0xff0b0d12);
         rootView.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         official = new OfficialPlayer(this, new OfficialPlayer.Host() {
@@ -302,6 +314,7 @@ public class MainActivity extends Activity {
         WebView old = web;
         if (old != null) { rootView.removeView(old); try { old.destroy(); } catch (Exception e) { /* gone */ } }
         web = new TnWebView(this);
+        ((TnWebView) web).okFirst = profile != null && profile.dpadFirst() && profile.isTv();
         web.setBackgroundColor(0xff0b0d12);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= 35) lp.setMargins(inL, inT, inR, inB);
@@ -991,11 +1004,19 @@ public class MainActivity extends Activity {
         switch (k) {
             case KeyEvent.KEYCODE_MEDIA_PLAY: nplay.cmd(pid, "play", null); break;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: nplay.cmd(pid, "pause", null); break;
-            case KeyEvent.KEYCODE_MEDIA_STOP: nplay.cmd(pid, "pause", null); break;
-            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_NEXT: nplay.seekBy(10); break;
-            case KeyEvent.KEYCODE_MEDIA_REWIND: case KeyEvent.KEYCODE_MEDIA_PREVIOUS: nplay.seekBy(-10); break;
+            // Stop / Next / Previous mean what they mean in the page's player (close it / the next episode / back to the start):
+            // the page gets the key; only the pure transport keys are answered here
+            case KeyEvent.KEYCODE_MEDIA_STOP: pageMediaKey("MediaStop"); break;
+            case KeyEvent.KEYCODE_MEDIA_NEXT: pageMediaKey("MediaTrackNext"); break;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: pageMediaKey("MediaTrackPrevious"); break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: nplay.seekBy(10); break;
+            case KeyEvent.KEYCODE_MEDIA_REWIND: nplay.seekBy(-10); break;
             default: nplay.cmd(pid, nplay.wantsPlay() ? "pause" : "play", null); break;   // play / pause, headset hook
         }
+    }
+
+    private void pageMediaKey(String name) {
+        if (web != null) web.evaluateJavascript("(function(){try{(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'" + name + "',bubbles:true,cancelable:true}))}catch(e){}})()", null);
     }
 
     private static boolean navKey(int k) {

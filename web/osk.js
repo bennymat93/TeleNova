@@ -168,6 +168,17 @@
     }
   }
   const tv = () => !!(TN.shell && TN.shell() === 'tv');
+  // V10 REMOTE: in the Android app on a television the system keyboard (Gboard) takes OK on a focused text box BEFORE the page
+  // hears it (no keydown at all: our keyboard never opened, the system one did not either). While a text box has the focus the
+  // app is told to keep the system keyboard out (the 'osk' message sets TnWebView.noIme: no input connection, the key reaches
+  // the page); the viewer types on ours. Typing on a real keyboard still works (key events need no input connection).
+  let imeOff = false;
+  const imeQuiet = (on) => {
+    if (on === imeOff) return;
+    const B = root.TNAndroid;
+    if (!B || typeof B.postMessage !== 'function') return;
+    try { B.postMessage(JSON.stringify({t: 'osk', on})); imeOff = on; } catch (e) { /* no bridge */ }
+  };
   // the remote's OK on a text box
   function openFor(el) {
     if (!isText(el)) return false;
@@ -205,8 +216,11 @@
     if (target && target.isConnected && (byViewer || keys)) target.focus({preventScroll: true});
     kbd.hidden = true;
     kbdOpen = false;
+    const wasOn = doc.documentElement.classList.contains('osk_on');
     doc.documentElement.classList.remove('osk_on');
     if (target && byViewer && doc.activeElement !== target) target.focus({preventScroll: true});
+    // the app turns the system keyboard back on when our keyboard closes (shell.js): with the box still focused it stays out
+    if (imeOff && wasOn) { imeOff = false; setTimeout(() => { if (tv() && isText(doc.activeElement)) imeQuiet(true); }, 0); }
   }
   async function paste() {
     let text = '';
@@ -267,6 +281,7 @@
     if (!isText(el)) return;
     clearTimeout(hideTimer);
     typed = false;
+    if (tv()) imeQuiet(true);
     target = el;
     build();
     place();
@@ -310,6 +325,7 @@
     hideTimer = setTimeout(() => {
       const a = doc.activeElement;
       if (a && (isText(a) || (wrapEl() && wrapEl().contains(a)))) return;
+      imeQuiet(false);
       if (wrapEl()) wrapEl().hidden = true;
       doc.documentElement.classList.remove('osk_room');
       if (list) list.hidden = true;
