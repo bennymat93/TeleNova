@@ -56,12 +56,33 @@ function loadTG(g) {
   eq(loadTG({navigator: {language: 'en-US', languages: ['en-US']}, TN: {lang: () => 'he'}}).TG.normalizePhone('521234568'), '+972521234568', 'Hebrew UI: the default country is Israel');
   eq(loadTG({navigator: {language: 'he', languages: ['he']}}).TG.normalizePhone('0521234568'), '+972521234568', 'no region -> Israel');
   eq(loadTG({navigator: {language: 'ru-RU', languages: ['ru-RU']}}).TG.normalizePhone('9161234567'), '+79161234567', 'ru-RU -> +7');
+  // QA 10.0.5: a digit missing or doubled is said here (Telegram would only say "invalid"); the device's region never spoils an Israeli number
+  eq(TG.checkPhone('052-123-456').why, 'short', 'an Israeli mobile one digit short');
+  eq(TG.checkPhone('05212345689').why, 'long', 'an Israeli mobile one digit too many');
+  eq(TG.checkPhone('+972 52 123 456').why, 'short', '+972 5X one digit short');
+  eq(TG.checkPhone('+1 212 555 012').why, 'short', '+1 one digit short');
+  eq(TG.checkPhone('+7 916 123 45 678').why, 'long', '+7 one digit too many');
+  eq(P('03-1234567'), '+97231234567', 'an Israeli landline keeps its own length');
+  eq(P('+49 1511 2345678'), '+4915112345678', 'other countries: 9-15 digits');
+  for (const lang of ['en-US', 'ru-RU']) {
+    const X = loadTG({navigator: {language: lang, languages: [lang]}}).TG;
+    eq(X.normalizePhone('0521234568'), '+972521234568', lang + ': 05X is Israeli');
+    eq(X.normalizePhone('521234568'), '+972521234568', lang + ': 5X without the 0 is Israeli (no number of that country has 9 digits)');
+    eq(X.normalizePhone('972521234568'), '+972521234568', lang + ': 9725... without the plus');
+    eq(X.normalizePhone('00972521234568'), '+972521234568', lang + ': 00972');
+  }
+  const RU = loadTG({navigator: {language: 'ru-RU', languages: ['ru-RU']}}).TG;
+  eq(RU.normalizePhone('8 916 123-45-67'), '+79161234567', 'ru-RU: the trunk 8');
+  eq(RU.normalizePhone('79161234567'), '+79161234567', 'ru-RU: 7 916 without the plus');
+  eq(RU.checkPhone('916123456').why, 'short', 'ru-RU: a digit missing');
 }
 
 // ---- 2. the phone tab on a TV (fake DOM)
 class Node_ {
   constructor(tag) { this.tagName = String(tag).toUpperCase(); this.children = []; this.attrs = {}; this.listeners = {}; this.className = ''; this.textContent = ''; this.value = ''; this.name = ''; this.type = ''; this.parent = null; this._focus = false; }
   get isConnected() { return true; }
+  get parentNode() { return this.parent || null; }
+  contains(x) { return x === this || this.all().includes(x); }
   append(...c) { for (const x of c) { if (x == null) continue; if (typeof x === 'string') { const t = new Node_('#text'); t.textContent = x; this.children.push(t); } else { x.parent = this; this.children.push(x); } } }
   replaceChildren(...c) { this.children = []; this.append(...c); }
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'inputmode') this.inputmode = String(v); }
@@ -96,7 +117,7 @@ async function tab(opt) {
   const realTG = loadTG().TG;
   const calls = {login: [], answer: []};
   const TG = Object.assign({}, realTG, {
-    state: () => 'off', hasApi: () => true, step: () => null, error: () => '', note: () => '', on: () => () => {}, localCopy: () => false,
+    state: () => opt.state || 'off', hasApi: () => true, step: () => opt.step || null, error: () => '', note: () => '', on: () => () => {}, localCopy: () => false,
     login: (how, keep, num) => { calls.login.push({how, keep, num}); return Promise.resolve(); }, answer: (v) => { calls.answer.push(v); },
     hasSession: () => false, apiId: () => '1', cancel: async () => {},
   });
@@ -159,12 +180,63 @@ async function tab(opt) {
     const i2 = t2.box.querySelector('input:not([type=checkbox])');
     i2.value = '0521234568'; i2.dispatch('compositionend', {});
     await new Promise((r) => setTimeout(r, 5));
-    ok(/tgl_will:\+972 52 123 4568/.test(t2.box.text()), 'preview shows the number as it will be sent: ' + t2.box.text().slice(0, 200));
+    // (the number is wrapped in direction marks: inside a Hebrew sentence it must not be drawn as '4568 123 52 972+')
+    ok(/tgl_will:‪\+972 52 123 4568‬/.test(t2.box.text()), 'preview shows the number as it will be sent, left to right: ' + t2.box.text().slice(0, 200));
     // QR button of the TV hint goes back to the QR tab
     const hint = t2.box.querySelectorAll('button').filter((b) => /tgl_tv_qr_go/.test(b.textContent))[0];
     ok(!!hint, 'TV hint has a button to the QR code');
     t2.press(hint);
     ok(/tgl_qr_start/.test(t2.box.text()), 'the hint button switches to the QR tab');
+    const qrGo = t2.box.querySelectorAll('button').filter((b) => /tgl_qr_start/.test(b.textContent))[0];
+    ok(qrGo && qrGo._focus === true, 'the hint button takes the focus to "show the QR code" (a television moves only with the focus)');
+  }
+  {
+    // "another number" (the number step of a sign-in that runs): the same preview line and the same messages
+    const t = await tab({tv: true, state: 'login', step: {step: 'phone'}});
+    const inp = t.box.querySelector('input:not([type=checkbox])'), will = () => (t.box.querySelector('.tgl-will') || {}).textContent;
+    ok(inp && inp.type === 'tel' && will() === '', 'the number step: a number box with an empty preview line');
+    inp.value = '052 123 4568'; inp.dispatch('input', {});
+    await new Promise((r) => setTimeout(r, 5));
+    ok(/tgl_will:‪\+972 52 123 4568‬/.test(will()), 'the number step: the preview shows the number as it will be sent: ' + will());
+    inp.value = '052 123 456'; t.box.querySelector('form').dispatch('submit', {preventDefault() {}});
+    ok(t.calls.answer.length === 0 && /e_phone_short/.test((t.box.querySelector('.tgerr') || {}).textContent), 'the number step: a digit missing is said, nothing is sent');
+    inp.value = '052 123 4568'; t.box.querySelector('form').dispatch('submit', {preventDefault() {}});
+    ok(t.calls.answer.length === 1 && t.calls.answer[0] === '+972521234568', 'the number step: sent as +972...: ' + JSON.stringify(t.calls.answer));
+  }
+  {
+    // ---- 2b. our keyboard (web/osk.js) on a television: the plus key of a phone box; OK after typed digits sends the form
+    const lst = {win: {cap: [], bub: []}, doc: {}};
+    const body = new Node_('body'), html = new Node_('html');
+    const doc = {documentElement: html, body, activeElement: body, getElementById: () => null, createElement: (t) => new Node_(t), createTextNode: (x) => { const t = new Node_('#text'); t.textContent = x; return t; },
+      addEventListener: (t, f) => { (lst.doc[t] = lst.doc[t] || []).push(f); }};
+    const g = {TN: {i18n: {add() {}}, t: (k) => k, lang: () => 'he', shell: () => 'tv'}, document: doc, navigator: {}, localStorage: {getItem: () => null, setItem() {}}, setTimeout, clearTimeout,
+      addEventListener: (t, f, cap) => { if (t === 'keydown') lst.win[cap ? 'cap' : 'bub'].push(f); }};
+    g.self = g;
+    vm.createContext(g);
+    vm.runInContext(fs.readFileSync(path.join(W, 'osk.js'), 'utf8'), g);
+    const box = (type) => { const i = new Node_('input'); i.type = type; i.closest = () => null; i.scrollIntoView = () => {}; i.setRangeText = () => {}; return i; };
+    const rowsOf = (i) => { g.BN_OSK.openFor(i); const k = body.all().filter((x) => x.className === 'osk_row'); return k.slice(-5).map((r) => r.children.map((c) => c.textContent).join('')); };
+    const tel = box('tel'), txt = box('text');
+    eq(rowsOf(tel)[0], '1234567890+', 'our keyboard on a phone-number box: the digits row ends with a plus');
+    eq(rowsOf(txt)[0], '1234567890', 'our keyboard on any other box: the digits row as it was');
+    g.BN_OSK.close(true);
+    // the remote's OK (Enter with no character) after digits typed with the remote's number keys
+    let sent = 0;
+    tel.form = {requestSubmit() { sent++; }};
+    doc.activeElement = tel;
+    for (const f of lst.doc.focusin || []) f({target: tel});
+    const keyEv = (key) => ({key, keyCode: key === 'Enter' ? 13 : 0, isTrusted: true, repeat: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() { this.stopped = true; }});
+    const fire = (e) => { for (const f of lst.win.cap) { if (!e.stopped) f(e); } for (const f of lst.win.bub) { if (!e.stopped) f(e); } return e; };
+    const open0 = fire(keyEv('Enter'));
+    ok(open0.stopped && sent === 0, 'television: OK on an untouched box opens our keyboard, sends nothing');
+    g.BN_OSK.close(true);
+    doc.activeElement = tel;
+    for (const f of lst.doc.focusin || []) f({target: tel});
+    fire(keyEv('0')); fire(keyEv('5'));
+    const e1 = fire(keyEv('Enter'));
+    ok(sent === 1 && e1.defaultPrevented && !e1.stopped, 'television: OK after digits typed with number keys sends the form once (got ' + sent + ')');
+    const e2 = keyEv('Enter'); for (const f of lst.win.cap) f(e2); e2.preventDefault(); for (const f of lst.win.bub) f(e2);
+    ok(sent === 1, 'a page handler that took the key itself: the form is not sent a second time');
   }
   {
     const t = await tab({tv: false, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120'});

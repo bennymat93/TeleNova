@@ -11,6 +11,7 @@
       tgl_diag_browser: 'דפדפן', tgl_diag_clock: 'שעון', tgl_diag_net: 'אינטרנט', tgl_diag_tg: 'שרתי טלגרם',
       tgl_diag_ok: 'תקין', tgl_diag_bad: 'בעיה', tgl_diag_missing: 'חסר: %s', tgl_diag_off: 'הפרש של %s', tgl_diag_dcs: 'נענים %s מתוך 5',
       tgl_diag_none: 'לא נענה אף שרת', tgl_diag_unknown: 'לא נבדק', tgl_diag_all_ok: 'הכול תקין: אפשר לנסות שוב.',
+      tgl_qr_fail: 'לא ניתן לצייר את קוד ה-QR במכשיר הזה (הרשת חוסמת את הרכיב שמצייר אותו). היכנסו במספר טלפון במקום.',
       tgl_will: 'הקוד יישלח אל: %s', tgl_tv_qr: 'בטלוויזיה הכי קל להיכנס בקוד QR: סורקים אותו עם הטלפון, בלי להקליד.', tgl_tv_qr_go: 'עברו לקוד QR',
       tgl_title: 'כניסה לטלגרם', tgl_tab_qr: 'קוד QR', tgl_tab_phone: 'מספר טלפון', tgl_tab_pair: 'פרטי API',
       tgl_qr_start: 'הצג קוד QR', tgl_phone_go: 'שלחו לי קוד',
@@ -31,6 +32,7 @@
       tgl_diag_browser: 'Browser', tgl_diag_clock: 'Clock', tgl_diag_net: 'Internet', tgl_diag_tg: 'Telegram servers',
       tgl_diag_ok: 'OK', tgl_diag_bad: 'Problem', tgl_diag_missing: 'missing: %s', tgl_diag_off: 'off by %s', tgl_diag_dcs: '%s of 5 answer',
       tgl_diag_none: 'no server answered', tgl_diag_unknown: 'not checked', tgl_diag_all_ok: 'Everything is fine: you can try again.',
+      tgl_qr_fail: 'The QR code cannot be drawn on this device (the network blocks the part that draws it). Sign in with the phone number instead.',
       tgl_will: 'The code will be sent to: %s', tgl_tv_qr: 'On a TV the easiest way is the QR code: scan it with your phone, no typing.', tgl_tv_qr_go: 'Switch to the QR code',
       tgl_title: 'Telegram sign-in', tgl_tab_qr: 'QR code', tgl_tab_phone: 'Phone number', tgl_tab_pair: 'API details',
       tgl_qr_start: 'Show the QR code', tgl_phone_go: 'Send me a code',
@@ -51,6 +53,7 @@
       tgl_diag_browser: 'Браузер', tgl_diag_clock: 'Часы', tgl_diag_net: 'Интернет', tgl_diag_tg: 'Серверы Telegram',
       tgl_diag_ok: 'в порядке', tgl_diag_bad: 'проблема', tgl_diag_missing: 'не хватает: %s', tgl_diag_off: 'расхождение %s', tgl_diag_dcs: 'отвечают %s из 5',
       tgl_diag_none: 'ни один сервер не ответил', tgl_diag_unknown: 'не проверено', tgl_diag_all_ok: 'Всё в порядке: можно повторить.',
+      tgl_qr_fail: 'Не удаётся нарисовать QR-код на этом устройстве (сеть блокирует нужный компонент). Войдите по номеру телефона.',
       tgl_will: 'Код будет отправлен на: %s', tgl_tv_qr: 'На телевизоре проще всего войти по QR-коду: отсканируйте его телефоном, без ввода.', tgl_tv_qr_go: 'Перейти к QR-коду',
       tgl_title: 'Вход в Telegram', tgl_tab_qr: 'QR-код', tgl_tab_phone: 'Номер телефона', tgl_tab_pair: 'Данные API',
       tgl_qr_start: 'Показать QR-код', tgl_phone_go: 'Прислать код',
@@ -79,9 +82,18 @@
       '.tgl-box{display:grid;gap:10px}.tgl-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
       '.tgl-box textarea{width:100%;min-height:64px;background:var(--s2);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-s);padding:10px 12px;font:inherit}' +
       '.tgl-box input[type=text],.tgl-box input[type=password],.tgl-box input[type=tel]{width:100%;box-sizing:border-box}' +
-      '.tgl-code input{font-size:22px;letter-spacing:.3em;text-align:center}';
+      '.tgl-code input{font-size:22px;letter-spacing:.3em;text-align:center}' +
+      // (the focus ring of a television is thick: it must not cut the label above the box)
+      'html.tv .tgl-box label>input,html[data-shell=tv] .tgl-box label>input{margin-top:8px}' +
+      // a television is read from the sofa: the code is as large as the screen allows, so a phone can scan it from there
+      '.tgl-diag{display:grid;gap:8px;justify-items:start;margin-top:10px}' +
+      'html.tv .tgl .qrbox,html[data-shell=tv] .tgl .qrbox{width:max(260px,40vh)}' +
+      // the Android app adds its own "confirm in Telegram on this device" button to the QR step: a television has no Telegram app
+      'html.tv #tn-android-tgqr,html[data-shell=tv] #tn-android-tgqr{display:none!important}';
     doc.head.append(s);
   }
+  // a number inside a Hebrew sentence keeps its order ('+972 52 123 4567', not '4567 123 52 972+')
+  const ltr = (s) => '‪' + s + '‬';
   function el(tag, cls, text) { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function input(label, type, name, attrs) {
     const l = el('label', '', label), i = el('input');
@@ -132,7 +144,7 @@
       if (!force && s === ui.sig) return;
       ui.sig = s;
       const state = TG.state(), parts = [];
-      const err = el('p', 'tgerr', TG.error());
+      const err = el('p', 'tgerr tgl-err', TG.error());
       err.setAttribute('role', 'alert');
       clearInterval(ui.timer);
       // 6.5.1: the iOS / Mac offline copy (http://127.0.0.1) cannot keep a Telegram sign-in: say so, offer nothing
@@ -146,12 +158,19 @@
         if (!TG.hasApi()) ui.tab = 'pair';                // e.g. after a logout, which also drops the API details
         if (TG.note()) parts.push(el('p', 'hint', TG.note()));
         if (ui.pairMsg && ui.tab !== 'pair') parts.push(el('p', 'hint', ui.pairMsg));
-        parts.push(tabs(), ...tabParts(), err);
+        // the message sits right under the tabs: seen at once on a television, also with the keyboard open over the lower half
+        parts.push(tabs(), err, ...tabParts());
       }
       box.replaceChildren(...parts);
       const first = box.querySelector('input:not([type=checkbox]),textarea');
       if (first && state === 'login') first.focus();
     }
+    // brings a message onto the screen (a television scrolls only with the focus)
+    function seen(e) { try { if (e && e.scrollIntoView) e.scrollIntoView({block: 'nearest'}); } catch (er) { /* an old engine */ } }
+    // a message of the page itself (a number that cannot be one), in the page's message line
+    function say(m) { const er = box.querySelector('.tgl-err'); if (er) { er.textContent = m; er.setAttribute('data-own', '1'); seen(er); } }
+    // ... and it goes away once the number is one
+    function unsay() { const er = box.querySelector('.tgl-err[data-own]'); if (er) { er.textContent = ''; er.removeAttribute('data-own'); } }
     function tabs() {
       const row = el('div', 'tgl-tabs');
       row.setAttribute('role', 'tablist');
@@ -176,23 +195,19 @@
       if (!TG.hasApi()) return [el('p', 'msg', t('tgl_need_api')), TN.button('btn', t('tgl_tab_pair'), () => { ui.tab = 'pair'; draw(true); })];
       out.push(el('p', 'hint', t('tgl_newdevice')));
       if (ui.tab === 'qr') {
-        out.push(el('p', 'hint', t('tg_qr_how')), ...keepBox(), TN.button('btn', t('tgl_qr_start'), () => TG.login('qr', ui.keep)), diagBox());
+        out.push(el('p', 'hint', t('tg_qr_how')), ...keepBox(), TN.button('btn tgl-qr-go', t('tgl_qr_start'), () => TG.login('qr', ui.keep)), diagBox());
       } else {
         const f = el('form', 'tgl-box');
         const lab = phoneInput('phone');
-        const pin = lab.querySelector('input'), will = el('p', 'hint tgl-will');
-        will.setAttribute('aria-live', 'polite');
-        // the number as it will be sent, under the box, after every change (a TV keyboard may fire only some events)
-        const show = () => { const c = TG.checkPhone(pin.value); will.textContent = c.phone ? t('tgl_will', TG.formatPhone(c.phone)) : ''; };
-        for (const ev of ['input', 'change', 'keyup', 'compositionend', 'blur', 'paste']) pin.addEventListener(ev, () => setTimeout(show, 0));
-        show();
-        if (isTv()) out.push(el('p', 'hint', t('tgl_tv_qr')), TN.button('btn ghost', t('tgl_tv_qr_go'), () => { ui.tab = 'qr'; draw(true); }));
+        const pin = lab.querySelector('input'), will = willLine(pin);
+        // (the focus goes with the viewer: a television moves only with the focus)
+        if (isTv()) out.push(el('p', 'hint', t('tgl_tv_qr')), TN.button('btn ghost', t('tgl_tv_qr_go'), () => { ui.tab = 'qr'; draw(true); focusOn('.tgl-qr-go'); }));
         f.append(lab, will, ...keepBox(), TN.button('btn', t('tgl_phone_go'), null));
         f.onsubmit = (e) => {
           e.preventDefault();
           const v = pin.value;                            // read now, never an earlier copy
           const c = TG.checkPhone(v);
-          if (!c.phone) { const m = TG.phoneText(c.why || 'empty'); const er = box.querySelector('.tgerr'); if (er) er.textContent = m; else alert(m); pin.focus(); return; }
+          if (!c.phone) { say(TG.phoneText(c.why || 'empty')); pin.focus(); return; }
           ui.phone = v; ui.pending = c.phone;
           TG.login('phone', ui.keep, c.phone);
         };
@@ -200,6 +215,16 @@
       }
       return out;
     }
+    // the number as it will be sent, under the box, after every change (a TV keyboard may fire only some events)
+    function willLine(pin) {
+      const will = el('p', 'hint tgl-will');
+      will.setAttribute('aria-live', 'polite');
+      const show = () => { const c = TG.checkPhone(pin.value); will.textContent = c.phone ? t('tgl_will', ltr(TG.formatPhone(c.phone))) : ''; if (c.phone) unsay(); };
+      for (const ev of ['input', 'change', 'keyup', 'compositionend', 'blur', 'paste']) pin.addEventListener(ev, () => setTimeout(show, 0));
+      show();
+      return will;
+    }
+    function focusOn(sel) { const e = box.querySelector(sel); if (e) e.focus(); }
     function phoneInput(name) {
       const lab = input(t('tg_phone_label'), 'tel', name, {value: ui.phone, autocomplete: 'tel', inputMode: 'tel', placeholder: '05X-XXXXXXX', maxLength: 40});
       const i = lab.querySelector('input');
@@ -225,6 +250,7 @@
         }
         rows.push(el('p', d.reason ? 'tgerr' : 'hint', d.reason ? TG.reasonText(d.reason) : t('tgl_diag_all_ok')));
         out.replaceChildren(...rows);
+        seen(out);
       });
       wrap.append(btn, out);
       return wrap;
@@ -267,14 +293,15 @@
       if (st.step === 'qr') {
         const q = el('div', 'qrbox'), c = el('canvas');
         c.setAttribute('role', 'img'); c.setAttribute('aria-label', t('tgl_tab_qr'));
-        try { TG.drawQr(c, st.url); } catch (e) {}
-        q.append(c);
+        // the drawing library did not load (a network that blocks it): say so instead of an empty white square
+        try { TG.drawQr(c, st.url); q.append(c); } catch (e) { q.className = ''; q.append(el('p', 'msg', t('tgl_qr_fail'))); }
         const row = el('div', 'tgl-row');
-        row.append(TN.button('btn ghost', t('tgl_use_phone'), async () => { await TG.cancel(); ui.tab = 'phone'; draw(true); }), cancelBtn());
+        row.append(TN.button('btn ghost', t('tgl_use_phone'), async () => { await TG.cancel(); ui.tab = 'phone'; draw(true); focusOn('input[type=tel]'); }), cancelBtn());
         // 5.1.2: on the phone that has Telegram there is nothing to scan with - the same address as a link opens the
         // Telegram app, which asks to confirm the sign-in
         const here = el('a', 'btn', t('tgl_qr_here'));
-        if (/^tg:\/\/login\?token=[\w-]+$/.test(String(st.url || ''))) here.href = st.url; else here.hidden = true;
+        // (not on a television: there is no Telegram app there to open, and the remote would land on it first)
+        if (!isTv() && /^tg:\/\/login\?token=[\w-]+$/.test(String(st.url || ''))) here.href = st.url; else here.hidden = true;
         here.rel = 'noopener';
         const hereRow = el('div', 'tgl-row');
         hereRow.append(here);
@@ -285,10 +312,10 @@
       if (st.step === 'phone' || st.step === 'code' || st.step === 'password') {
         const f = el('form', 'tgl-box' + (st.step === 'code' ? ' tgl-code' : ''));
         const out = [];
-        if (st.step === 'phone') f.append(phoneInput('v'));
+        if (st.step === 'phone') { const lab = phoneInput('v'); f.append(lab, willLine(lab.querySelector('input'))); }
         else if (st.step === 'code') {
           const via = st.via === 'sms' ? 'tgl_via_sms' : st.via === 'call' ? 'tgl_via_call' : st.via === 'email' ? 'tgl_via_email' : st.via === 'app' ? 'tgl_via_app' : 'tgl_via_other';
-          out.push(el('p', 'hint', t(via, st.phone || '')));
+          out.push(el('p', 'hint', t(via, st.phone ? ltr(TG.formatPhone(st.phone)) : '')));
           const codeBox = input(t('tgl_code'), 'text', 'v', {inputMode: 'numeric', autocomplete: 'one-time-code'});
           f.append(codeBox);
           // 5.1.2: a code pasted as "12 345" or "Login code: 12345" keeps its digits (maxLength used to cut it); the
@@ -328,7 +355,7 @@
           if (st.step !== 'password') v = v.replace(/\s+/g, '');
           if (st.step === 'phone') {
             const c = TG.checkPhone(f.elements.v.value);
-            if (!c.phone) { const er = box.querySelector('.tgerr'); if (er) er.textContent = TG.phoneText(c.why || 'empty'); f.elements.v.focus(); return; }
+            if (!c.phone) { say(TG.phoneText(c.why || 'empty')); f.elements.v.focus(); return; }
             ui.phone = f.elements.v.value; v = c.phone;
           }
           if (!v) return;

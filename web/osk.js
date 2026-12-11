@@ -54,7 +54,18 @@
     ls.set(HKEY, h.slice(0, 20));
   }
   const isSecret = (el) => !!el && el.tagName === 'INPUT' && (el.type === 'password' || el.autocomplete === 'one-time-code');
-  const isText = (el) => !!el && !el.disabled && !el.readOnly && (el.tagName === 'TEXTAREA' ||
+  // 10.0.6: the Android app on a television. While a box that can be typed in has the focus, WebView keeps the remote's OK
+  // for itself (it opens the system keyboard with it): the page never hears the key, our keyboard never opened, and the system
+  // one - kept without a connection to the box - typed nothing: no way to type a phone number. A read-only box is no text box
+  // for WebView, so OK arrives. The focused box is held read-only (marked, given back before the page's own blur handler);
+  // our keyboard writes into it, and so do the keys of a real keyboard or the remote's digits (keydown below).
+  const RO = 'data-osk-ro';
+  const held = (el) => !!el && !!el.hasAttribute && el.hasAttribute(RO);
+  const hold = (el) => { if (el && !el.readOnly && !held(el) && root.TNAndroid && TN.shell && TN.shell() === 'tv') { el.setAttribute(RO, '1'); el.readOnly = true; } };
+  const release = (el) => { if (held(el)) { el.removeAttribute(RO); el.readOnly = false; } };
+  // (a page that looks at readOnly in its 'input' handler sees the box as it is for the viewer: writable)
+  const writable = (el, fn) => { const h = held(el); if (h) el.readOnly = false; try { fn(); } finally { if (h && held(el)) el.readOnly = true; } };
+  const isText = (el) => !!el && !el.disabled && (!el.readOnly || held(el)) && (el.tagName === 'TEXTAREA' ||
     (el.tagName === 'INPUT' && /^(text|search|url|email|tel|password|number|)$/i.test(el.type || '')));
 
   // ---------------------------------------------------------------- writing into the box
@@ -66,19 +77,23 @@
     if (!onKeys()) el.focus({preventScroll: true});
     let s = el.selectionStart, e = el.selectionEnd;
     if (s == null) { s = e = el.value.length; }               // number boxes have no selection
-    try { el.setRangeText(text, s, e, 'end'); } catch (er) { el.value = el.value.slice(0, s) + text + el.value.slice(e); }
-    el.dispatchEvent(new Event('input', {bubbles: true}));
+    writable(el, () => {
+      try { el.setRangeText(text, s, e, 'end'); } catch (er) { el.value = el.value.slice(0, s) + text + el.value.slice(e); }
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
   }
   function backspace() {
     const el = target;
     if (!el) return;
     if (!onKeys()) el.focus({preventScroll: true});
     let s = el.selectionStart, e = el.selectionEnd;
-    if (s == null) { el.value = el.value.slice(0, -1); } else {
-      if (s === e && s > 0) s -= 1;
-      try { el.setRangeText('', s, e, 'end'); } catch (er) { el.value = el.value.slice(0, s) + el.value.slice(e); }
-    }
-    el.dispatchEvent(new Event('input', {bubbles: true}));
+    writable(el, () => {
+      if (s == null) { el.value = el.value.slice(0, -1); } else {
+        if (s === e && s > 0) s -= 1;
+        try { el.setRangeText('', s, e, 'end'); } catch (er) { el.value = el.value.slice(0, s) + el.value.slice(e); }
+      }
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
   }
   function enter() {
     const el = target;
@@ -140,7 +155,9 @@
     const a = doc.activeElement, r0 = a && kbd.contains(a) ? Array.from(kbd.children).indexOf(a.parentNode) : -1, c0 = r0 < 0 ? 0 : Array.from(a.parentNode.children).indexOf(a), w0 = r0 < 0 ? '' : a.getAttribute('data-w');
     kbd.textContent = '';
     kbd.dir = 'ltr';
-    for (const r of L.rows) {
+    // a phone-number box: the plus of a country code sits at the end of the digits row
+    const rows = target && target.tagName === 'INPUT' && target.type === 'tel' ? [L.rows[0] + '+'].concat(L.rows.slice(1)) : L.rows;
+    for (const r of rows) {
       const row = doc.createElement('div');
       row.className = 'osk_row';
       for (const ch of r) {
@@ -282,6 +299,7 @@
     clearTimeout(hideTimer);
     typed = false;
     if (tv()) imeQuiet(true);
+    hold(el);
     target = el;
     build();
     place();
@@ -309,17 +327,43 @@
   root.addEventListener('keydown', (e) => {
     const a = doc.activeElement;
     if (!isText(a)) return;
+    // a held box (the Android app on a television) takes no key by itself: the letter / digit is written here, Backspace deletes
+    if (held(a) && e.isTrusted && (e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'v') { e.preventDefault(); target = a; paste(); return; }
+    if (held(a) && e.isTrusted && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !kbdOpen) {
+      if (e.key === 'Backspace') { e.preventDefault(); target = a; backspace(); typed = true; return; }
+      if (String(e.key || '').length === 1) { e.preventDefault(); target = a; insert(e.key); typed = true; return; }
+    }
     if (String(e.key || '').length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       typed = true;
       // a computer with a touch screen: typing on its real keyboard takes our bar away
       if (e.isTrusted && !kbdOpen && bar && TN.shell && TN.shell() === 'desktop' && /Windows|CrOS|Linux x86/.test((root.navigator || {}).userAgent || '') && ls.get('bn_osk_show', false) !== true) wrapEl().hidden = true;
       return;
     }
-    if (!tv() || !e.isTrusted || e.repeat || typed || a.tagName === 'TEXTAREA' || (e.key !== 'Enter' && e.keyCode !== 13)) return;
+    if (!tv() || !e.isTrusted || e.repeat || (a.tagName === 'TEXTAREA' && !held(a)) || (e.key !== 'Enter' && e.keyCode !== 13)) return;
+    if (a.tagName === 'TEXTAREA' && typed) { e.preventDefault(); target = a; insert('\n'); return; }      // (a held box: Enter of a real keyboard is a new line)
+    if (typed) { sendKey = a.form ? e : null; return; }
     e.preventDefault(); e.stopImmediatePropagation();
     openFor(a);
   }, true);
+  // ... and that Enter sends the form also when it is the remote's OK: the D-pad centre carries no character, so the browser
+  // never sent the form by itself (digits typed with the remote's number keys, then OK: nothing happened). Asked last, after
+  // the page's own handlers; sent once.
+  let sendKey = null;
+  root.addEventListener('keydown', (e) => {
+    if (e !== sendKey) return;
+    sendKey = null;
+    const a = doc.activeElement, f = a && a.form;
+    if (e.defaultPrevented || !isText(a) || !f) return;
+    e.preventDefault();
+    if (f.requestSubmit) f.requestSubmit(); else f.submit();
+  });
+  // text that came from the system keyboard of a television (its number pad on a phone-number box) counts as typed too: its
+  // action key (Enter) then sends the form. Before, it opened our keyboard over the finished number, with the focus on a key -
+  // one more OK added a digit. Our own keys write with an untrusted event, so they never set it.
+  doc.addEventListener('input', (e) => { if (e.isTrusted && !kbdOpen && isText(e.target)) typed = true; }, true);
   doc.addEventListener('click', (e) => { if (tv() && e.isTrusted && e.detail > 0 && isText(e.target)) openFor(e.target); });
+  // (capture: before the box's own blur handler, which may make it read-only for its own reasons)
+  doc.addEventListener('blur', (e) => release(e.target), true);
   doc.addEventListener('focusout', () => {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {

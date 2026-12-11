@@ -117,11 +117,11 @@
       tge_old: 'הדפדפן במכשיר ישן מדי לטלגרם (חסר: %s). עדכנו את Android System WebView ואת Google Chrome ב-Google Play, או השתמשו בטלפון.',
       tge_blocked: 'החיבור לטלגרם חסום ברשת הזו (האתר עצמו נטען, אבל שרתי טלגרם לא נענים). נסו רשת אחרת, ספק DNS אחר (למשל 1.1.1.1), או נקודה חמה מהטלפון.',
       tge_noconn: 'אין חיבור לאינטרנט (או שהשעון במכשיר לא נכון). בדקו את הרשת ואת התאריך והשעה ונסו שוב.',
-      e_phone_tg: 'טלגרם לא מכיר את המספר הזה. בדקו שהוא מספר אמיתי שרשום בטלגרם (למשל +972 52 123 4567).',
+      e_phone_tg: 'טלגרם לא מכיר את המספר הזה. בדקו שהוא מספר אמיתי שרשום בטלגרם (למשל ‪+972 52 123 4567‬).',
       e_phone_empty: 'לא הוקלד מספר טלפון. הקלידו את המספר שלכם בשדה (המספר האפור בשדה הוא רק דוגמה).',
       e_phone_chars: 'במספר יש תווים שאינם ספרות. הקלידו ספרות בלבד, למשל 052-1234567.',
       e_phone_short: 'המספר קצר מדי. הקלידו את כל הספרות כולל קידומת, למשל 052-1234567.',
-      e_phone_long: 'המספר ארוך מדי. הקלידו עד 15 ספרות, למשל +972 52 123 4567.',
+      e_phone_long: 'המספר ארוך מדי: יש בו ספרות מיותרות. בדקו אותו, למשל 052-1234567 או ‪+972 52 123 4567‬.',
       e_phone_example: 'זה המספר לדוגמה. הקלידו את מספר הטלפון שלכם.',
     },
     en: {
@@ -141,7 +141,7 @@
       e_phone_empty: 'No phone number was typed. Type your number in the box (the grey number in the box is only an example).',
       e_phone_chars: 'The number has characters that are not digits. Type digits only, for example 052-1234567.',
       e_phone_short: 'The number is too short. Type all the digits including the area code, for example 052-1234567.',
-      e_phone_long: 'The number is too long. Type up to 15 digits, for example +972 52 123 4567.',
+      e_phone_long: 'The number is too long: it has extra digits. Check it, for example 052-1234567 or +972 52 123 4567.',
       e_phone_example: 'This is the example number. Type your own phone number.',
     },
     ru: {
@@ -161,7 +161,7 @@
       e_phone_empty: 'Номер телефона не введён. Введите свой номер в поле (серый номер в поле - только пример).',
       e_phone_chars: 'В номере есть символы, не являющиеся цифрами. Вводите только цифры, например 052-1234567.',
       e_phone_short: 'Номер слишком короткий. Введите все цифры с кодом, например 052-1234567.',
-      e_phone_long: 'Номер слишком длинный. Не более 15 цифр, например +972 52 123 4567.',
+      e_phone_long: 'Номер слишком длинный: в нём лишние цифры. Проверьте его, например 052-1234567 или +972 52 123 4567.',
       e_phone_example: 'Это номер для примера. Введите свой номер телефона.',
     },
   };
@@ -809,7 +809,7 @@
     ES: '34', IT: '39', NL: '31', BE: '32', CH: '41', AT: '43', PL: '48', CZ: '420', RO: '40', GR: '30', TR: '90', AU: '61', NZ: '64',
     BR: '55', AR: '54', MX: '52', IN: '91', ZA: '27', AE: '971', EG: '20', SE: '46', NO: '47', DK: '45', FI: '358', PT: '351', LT: '370', LV: '371', EE: '372', MD: '373', GE: '995', AM: '374', AZ: '994'};
   const EXAMPLE = '0521234567';                    // the example the label once showed: never a real number
-  const NO_TRUNK = {'1': 1};                       // the countries whose numbers have no leading 0 to drop
+  const NO_TRUNK = {'1': 1, '7': 1};               // the countries whose numbers have no leading 0 to drop (Russia's trunk digit is 8)
   // the country code a number without one is read in: the browser's region (he-IL, en-US, ru-RU), else Israel (the site's home)
   function defaultCc() {
     try {
@@ -849,14 +849,20 @@
     const plus = chars.charAt(0) === '+';
     let d = chars.replace(/\+/g, '');
     if (!d) return {phone: '', why: 'empty'};
+    const fixedLen = (x) => (/^9725/.test(x) ? 12 : /^[17]/.test(x) ? 11 : 0);      // an Israeli mobile, +1 (US / Canada), +7 (Russia / Kazakhstan)
     if (plus) { /* already international */ } else if (d.startsWith('00')) d = d.slice(2);
+    else if (/^9725\d{8}$/.test(d)) { /* 972521234567: an Israeli mobile with its code, whatever the device's region */ }
     else if (d.startsWith('0') && !NO_TRUNK[cc]) d = cc + d.slice(1);
-    else if (d.startsWith('0')) d = '972' + d.slice(1);        // +1 has no trunk 0: a leading 0 is the Israeli 05X of an en-US device
-    else if (d.startsWith(cc) && d.length >= cc.length + 8) { /* 972521234567: the code is there without the plus */ }
+    else if (d.startsWith('0')) d = '972' + d.slice(1);        // +1 / +7 have no trunk 0: a leading 0 is the Israeli 05X of an en-US / ru-RU device
+    else if (d.startsWith(cc) && d.length >= cc.length + 8) { /* 4915112345678: the code is there without the plus */ }
+    else if (cc === '7' && d.length === 11 && d.charAt(0) === '8') d = '7' + d.slice(1);      // 8 916 ...: the Russian trunk 8
+    else if (/^5\d{8}$/.test(d) && fixedLen(cc + d) && fixedLen(cc + d) !== (cc + d).length) d = '972' + d;      // 52 123 4567 on an en-US / ru-RU device: no number of that country, an Israeli mobile
     else d = cc + d;
     if (/^9720\d/.test(d)) d = '972' + d.slice(4);            // +972 0 52...: the trunk 0 typed after the code
-    if (d.length < 9) return {phone: '', why: 'short'};
-    if (d.length > 15) return {phone: '', why: 'long'};
+    // the countries whose length is fixed: a digit missing or doubled is said here, not as Telegram's "invalid number"
+    const fixed = fixedLen(d);
+    if (d.length < (fixed || 9)) return {phone: '', why: 'short'};
+    if (d.length > (fixed || 15)) return {phone: '', why: 'long'};
     return {phone: '+' + d, why: ''};
   }
   function normalizePhone(text, cc) { return checkPhone(text, cc).phone; }
