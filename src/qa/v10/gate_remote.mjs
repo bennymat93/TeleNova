@@ -1,5 +1,5 @@
 // V10 release gate: REMOTE CONTROL (TV browser / Android TV WebView). Keys only: no pointer, no physical keyboard.
-//   node src/qa/v10/gate_remote.mjs [--web <folder>] [--pw %TEMP%/bn-v10-pw] [--only crawl,back,rail,osk,player,late,hold,fields,live,input]
+//   node src/qa/v10/gate_remote.mjs [--web <folder>] [--pw %TEMP%/bn-v10-pw] [--only crawl,back,rail,osk,player,late,hold,fields,live,input,activate,imebridge,grid]
 //        [--screens home,live] [--modes v10-he-1920,...] [--json out.json] [--shots dir]
 // Serves a temp COPY of web/ with a small node server; every outside host is mocked or aborted. Exit 1 = a failure.
 // crawl: breadth-first walk with the four arrows from the first focus; every visible control must be reached, lie on the
@@ -18,7 +18,7 @@ import media from './mock_media.mjs';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const {chromium} = createRequire(path.join(arg('pw', process.env.BN_PW || path.join(os.tmpdir(), 'bn-v10-pw')), 'package.json'))('playwright');
-const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live,input,activate,imebridge').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
+const ONLY = arg('only', 'crawl,back,rail,osk,player,late,hold,fields,live,input,activate,imebridge,grid').split(','), SCR = arg('screens', ''), SHOTS = arg('shots', '');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bn-gate-remote-'));
 fs.cpSync(arg('web', path.join(HERE, '..', '..', '..', 'web')), TMP, {recursive: true, filter: (s) => !/[\\/](tests|_samples)([\\/]|$)/.test(s)});
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -474,6 +474,31 @@ const T = {
     const y = await who(p); await press(p, 'PageDown', 600);
     add(m.id, 'live: the page / channel key in the list keeps the focus on screen', await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }), y + ' -> ' + await who(p));
     await p.context().close();
+  },
+  // the focused card is drawn larger: its top edge is not its neighbours' - the grid must still count its columns right
+  async grid(b, m) {
+    for (const n of ['catalog', 'search', 'live', 'favs']) {
+      const p = await open(b, m, SCREENS[n], {wait: 4000});
+      const at = () => p.evaluate(() => { const a = document.activeElement, g = a.closest('.grid'); if (!g) return null; const r = a.getBoundingClientRect(); const kids = [...g.children].filter((c) => c.getClientRects().length); let cols = 1; while (cols < kids.length && Math.abs(kids[cols].offsetTop - kids[0].offsetTop) < 4) cols++;
+        return {x: Math.round((r.left + r.right) / 2), y: Math.round(r.top + scrollY), i: kids.findIndex((c) => c.contains(a)), cols, n: kids.length}; });
+      await p.evaluate(() => { const c = document.querySelector('#view .grid .card'); if (c) c.focus(); });
+      const s0 = await at();
+      if (!s0 || s0.cols < 2) { if (n !== 'favs') add(m.id, 'grid: ' + n, false, 'no grid of two columns: ' + JSON.stringify(s0)); await p.context().close(); continue; }
+      const fwd = m.lang === 'he' ? 'ArrowLeft' : 'ArrowRight', bk = m.lang === 'he' ? 'ArrowRight' : 'ArrowLeft';
+      if (s0.n < s0.cols * 2) {                                  // one row only: along it and back
+        await press(p, fwd); const s1 = await at(); await press(p, bk); const s2 = await at();
+        add(m.id, 'grid: ' + n + ', one row: ' + fwd.slice(5) + ' is the next card', !!s1 && !!s2 && s1.i === 1 && s2.i === 0, s0.cols + ' columns, places ' + [s0, s1, s2].map((x) => (x ? x.i : '-')).join(' > '));
+        await p.context().close(); continue;
+      }
+      await press(p, 'ArrowDown'); const s1 = await at();
+      await press(p, 'ArrowUp'); const s2 = await at();
+      await press(p, fwd); const s3 = await at();
+      await press(p, 'ArrowDown'); const s4 = await at();
+      await press(p, bk); const s5 = await at();
+      const ok = s1 && s2 && s3 && s4 && s5 && s1.i === s0.cols && Math.abs(s1.x - s0.x) < 6 && s2.i === 0 && s3.i === 1 && s4.i === s0.cols + 1 && s5.i === s0.cols;
+      add(m.id, 'grid: ' + n + ', first row: Down / Up keep the column, ' + fwd.slice(5) + ' is the next card', ok, s0.cols + ' columns, places ' + [s0, s1, s2, s3, s4, s5].map((x) => (x ? x.i : '-')).join(' > '));
+      await p.context().close();
+    }
   },
 };
 const b = await chromium.launch();
