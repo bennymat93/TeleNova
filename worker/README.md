@@ -6,7 +6,7 @@ innertube (`youtubei/v1`). With this tiny Cloudflare Worker those features turn 
 
 What it does
 - Relays a request to **allowlisted https hosts only**: `api.real-debrid.com`, `stremthru.13377001.xyz`,
-  `stremthru.elfhosted.com`, `www.ktuvit.me`, `epgshare01.online`, `www.youtube.com` and `youtubei.googleapis.com`
+  `stremthru.elfhosted.com`, `www.ktuvit.me`, `epgshare01.online`, `www.youtube.com`, `youtubei.googleapis.com` and `t.me` (public pages, for the source checker)
   (the last two only under `/youtubei/v1/`). Anything else gets `403 {"error":"host"}`.
 - Answers `https://bennymat93.github.io` plus any origins listed (comma separated) in `ALLOW_ORIGINS`, which
   ADDS to the default and never replaces it (for example `http://localhost:8811` for local testing); other origins get

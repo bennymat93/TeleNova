@@ -22,6 +22,7 @@ const ALLOW = {
   'publish.twitter.com': ['/oembed'],
   'vimeo.com': ['/api/oembed.json'],
   'youtubei.googleapis.com': ['/youtubei/v1/'],
+  't.me': null,                                   // V10: the source checker reads the public page of a name (web/srccheck.js); t.me sends no CORS headers
 };
 
 // request headers passed through to the target (everything else is dropped)

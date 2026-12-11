@@ -303,16 +303,17 @@
     if (!s) return {t: ''};
     if (/^magnet:\?/i.test(s)) return {t: 'magnet', url: s.split(/\s/)[0]};
     if (/[\n\r]/.test(s) || /^#EXTM3U|^<\?xml|^<tv[\s>]|^[[{]/i.test(s)) return {t: 'text', text: s};
-    if ((m = /^tg:\/\/resolve\?(\S+)/i.exec(s))) { const q = new URLSearchParams(m[1]); if (/^[A-Za-z]\w{3,31}$/.test(q.get('domain') || '')) return {t: 'tg', name: q.get('domain'), start: q.get('start') || ''}; }
+    if ((m = /^tg:\/\/resolve\?(\S+)/i.exec(s))) { const q = new URLSearchParams(m[1]); if (/^[A-Za-z]\w{2,31}$/.test(q.get('domain') || '')) return {t: 'tg', name: q.get('domain'), start: q.get('start') || ''}; }
     if ((m = /^tg:\/\/join\?invite=([\w-]+)/i.exec(s))) return {t: 'tg', invite: m[1]};
-    if ((m = /^@([A-Za-z]\w{3,31})$/.exec(s))) return {t: 'tg', name: m[1]};
+    if ((m = /^@([A-Za-z]\w{2,31})$/.exec(s))) return {t: 'tg', name: m[1]};
     if ((m = /^(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.(?:me|dog)\/(.+)$/i.exec(s))) {
       const r = m[1].split('#')[0], q = new URLSearchParams(r.split('?')[1] || ''), g = r.split('?')[0].replace(/^s\//, '').split('/').filter(Boolean), a = g[0] || '';
       if (/^\+[\w-]+$/.test(a)) return {t: 'tg', invite: a.slice(1)};
       if (a === 'joinchat' && /^[\w-]+$/.test(g[1] || '')) return {t: 'tg', invite: g[1]};
       if (a === 'c' && /^\d+$/.test(g[1] || '')) return {t: 'tg', id: '-100' + g[1]};
       if (a === 'addlist') return {t: 'bad', why: 'addlist'};
-      return /^[A-Za-z]\w{3,31}$/.test(a) ? {t: 'tg', name: a, start: /^[\w-]{0,64}$/.test(q.get('start') || '') ? q.get('start') || '' : ''} : {t: 'bad', why: 'type'};
+      if (/^(share|addstickers|addemoji|proxy|socks|login|setlanguage|addtheme|invoice|confirmphone|giftcode|contact)$/i.test(a)) return {t: 'bad', why: 'type'};
+      return /^[A-Za-z]\w{2,31}$/.test(a) ? {t: 'tg', name: a, start: /^[\w-]{0,64}$/.test(q.get('start') || '') ? q.get('start') || '' : ''} : {t: 'bad', why: 'type'};
     }
     const web = /^https?:\/\//i.test(s) ? s : !/\s/.test(s) && /^stremio:\/\//i.test(s) ? s : !/\s/.test(s) && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([/:?].*|)$/i.test(s) ? 'https://' + s : '';
     const y = /^https?:\/\/([\w-]+\.)*(youtube\.com|youtu\.be)\//i.test(web) && ytLink ? ytLink(web) : null;
@@ -369,15 +370,16 @@
   const clock = (v) => str(v).split(':').reduce((a, b) => a * 60 + (parseInt(b, 10) || 0), 0);
   const bytesOf = (v) => { const m = /([\d.,]+)\s*(KB|MB|GB|TB|B)\b/i.exec(str(v)); return m ? Math.round(parseFloat(m[1].replace(',', '.')) * {b: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776}[m[2].toLowerCase()]) : 0; };
   function pubParse(html) {
-    const h = str(html), g = (cls) => { const m = new RegExp('<div class="' + cls + '"[^>]*>([\\s\\S]*?)</div>').exec(h); return m ? m[1] : ''; };
-    const tr = g('tgme_page_title') || g('tgme_channel_info_header_title'), extra = plain(g('tgme_page_extra')), act = plain((/tgme_action_button_new[^>]*>([^<]*)</.exec(h) || [])[1]);
+    const h = str(html), all = (cls) => { const r = new RegExp('<div class="' + cls + '[ "][^>]*>([\\s\\S]*?)</div>', 'g'), o = []; let q; while ((q = r.exec(h))) o.push(q[1]); return o; }, g = (cls) => all(cls)[0] || '';
+    const tr = g('tgme_page_title') || g('tgme_channel_info_header_title'), extras = all('tgme_page_extra').map(plain).filter(Boolean), extra = extras.join(' · '), ex = (rx) => extras.find((v) => rx.test(v)) || '', act = plain((/tgme_action_button_new[^>]*>([^<]*)</.exec(h) || [])[1]);
     const out = {title: plain(tr.replace(/<i class="verified-icon">[^<]*<\/i>/g, '')), about: plain(g('tgme_page_description') || g('tgme_channel_info_description')), extra, verified: /verified-icon/.test(tr), action: act, counters: {}, msgs: [], members: 0, kind: ''};
     const cr = /<span class="counter_value">([^<]*)<\/span>\s*<span class="counter_type">([^<]*)<\/span>/g;
     let m;
     while ((m = cr.exec(h))) out.counters[plain(m[2]).toLowerCase().replace(/s$/, '')] = cnum(plain(m[1]));
     if (out.counters.subscriber) { out.counters.subscribers = out.counters.subscriber; delete out.counters.subscriber; }
     if (out.counters.member) { out.counters.members = out.counters.member; delete out.counters.member; }
-    out.members = out.counters.subscribers || out.counters.members || (/\b(subscribers?|members?)\b/i.test(extra) ? cnum(extra) : 0);
+    out.members = out.counters.subscribers || out.counters.members || cnum(ex(/\b(subscribers?|members?)\b/i));
+    out.users = cnum(ex(/\bmonthly users?\b/i));
     out.kind = !out.title ? '' : /start bot/i.test(act) ? 'bot' : /send message/i.test(act) ? 'user' : /join group|\bmembers?\b/i.test(act + ' ' + extra) && !/subscribers?/i.test(extra) ? 'group' : /view in telegram|join channel|subscribers?/i.test(act + ' ' + extra) ? 'channel' : '';
     h.split('tgme_widget_message_wrap').slice(1).forEach((c) => {
       const id = /data-post="[^"/]+\/(\d+)"/.exec(c), tx = /tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(c), dt = [...c.matchAll(/<time[^>]*datetime="([^"]+)"/g)].pop();
@@ -494,7 +496,13 @@
     // a typed name is never an address: the matches are shown and the viewer chooses
     async function tgName(D, x) {
       x.tg = true;
-      const T = await d.tg(), q = norm(D.q), seen = new Set(), out = [];
+      let T;
+      try { T = await d.tg(); } catch (e) {
+        if (tgErr(e).code !== 'login') throw e;
+        if (/^[A-Za-z]\w{2,31}$/.test(D.q)) { try { return await tgPub({name: D.q}, x); } catch (e2) { if (!e2 || e2.sc !== 'gone') throw e2; } }
+        throw fail('login', {byName: true});
+      }
+      const q = norm(D.q), seen = new Set(), out = [];
       const add = (e, mine) => {
         const id = T.S.entityId(e), k = kindOf(e);
         if (!id || k === 'user' || !k || e.deleted || seen.has(id)) return;
@@ -531,7 +539,7 @@
     }
     // the public t.me page (and, for a channel, its preview of the last posts). null = nothing public, x.pubFail = why it could not be read
     async function pubRead(name, x) {
-      if (!/^[A-Za-z]\w{3,31}$/.test(name)) return null;
+      if (!/^[A-Za-z]\w{2,31}$/.test(name)) return null;
       const get = async (u) => P.pubParse(new TextDecoder().decode(await bytes(u, x, {ms: 15000})));
       let p = null;
       try { p = await get('https://t.me/' + name); } catch (e) { if (e && e.sc === 'cancel') throw e; x.pubFail = (e && e.sc) || 'net'; return null; }
@@ -569,7 +577,7 @@
       }
       textSigns(R, p.about, ms.map((m) => m.text).filter(Boolean), p.kind === 'bot');
       x.tallyOpt.atLeast = false;
-      R.notes.push('pub');
+      R.notes.push(p.kind === 'bot' || !ms.length ? 'pubbot' : 'pub');
     }
     // no Telegram login: only what t.me shows to anyone. Nothing is joined, started or sent
     async function tgPub(D, x) {
@@ -578,9 +586,9 @@
       const p = await pubRead(D.name, x);
       if (!p) throw fail(x.pubFail ? 'login' : 'gone', {pubFail: x.pubFail || ''});
       if (p.kind === 'user') throw fail('person');
-      Object.assign(R, {kind: 'tg', sub: p.kind || 'channel', title: p.title, members: p.members, verified: p.verified, ref: {id: '', username: D.name, invite: '', start: D.start || ''}, login: true, preview: 'public'});
+      Object.assign(R, {kind: 'tg', sub: p.kind || 'channel', title: p.title, members: p.kind === 'bot' ? p.users || 0 : p.members, verified: p.verified, ref: {id: '', username: D.name, invite: '', start: D.start || ''}, login: true, preview: 'public'});
       pubFill(x, p, D.name);
-      if (R.sub === 'bot') { R.prof = {users: 0, mentions: 0, channels: 0, desc: !!p.about, cmds: 0, inline: false}; R.notes.push('bot'); x.tallyOpt.atLeast = true; if (!R.about) R.notes.push('nodesc'); }
+      if (R.sub === 'bot') { R.prof = {users: p.users || 0, mentions: 0, channels: 0, desc: !!p.about, cmds: 0, inline: false}; R.notes.push('bot'); x.tallyOpt.atLeast = true; if (!R.about) R.notes.push('nodesc1'); }
       R.notes.push('login');
       return null;
     }
@@ -1335,9 +1343,9 @@
       srck_e_v_member: 'Telegram пока не показывает участие', srck_e_v_mute: 'Telegram показывает, что звук включён', srck_e_v_folder: 'Telegram показывает, что чат не в архиве', srck_e_v_pool: 'Нет в поиске приложения', srck_e_v_system: 'Служебный бот не входит в поиск', srck_e_v_read: 'Сохранено, но чтение через приложение не удалось', srck_e_full: 'Список источников полон', srck_l_he: 'иврит', srck_l_en: 'английский', srck_l_ru: 'русский'},
   });
   TN.i18n.add({
-    he: {srck_sumnt: '%s: %s פריטים. עוד לא נבדקו, ולכן אין מספר זמינים.', srck_p_users: 'פופולריות', srck_p_info: 'פרטי הבוט', srck_nobot: 'לא נבדק: הבוט לא הופעל', srck_nologin: 'לא נבדק: דרושה התחברות לטלגרם', srck_needlogin: 'נקרא רק הדף הציבורי של t.me, בלי התחברות. כדי לבדוק גם קבצים, תיאור מלא ופקודות, התחברו לטלגרם. הבדיקה רק קוראת: היא לא מצטרפת ולא מפעילה בוט.', srck_ment: '%s פוסטים ציבוריים מזכירים את הבוט, ב-%s ערוצים', srck_d_ment: 'אזכורים ברשת', srck_d_cnt: 'לפי מונה הערוץ', srck_c_video: '%s סרטונים', srck_c_file: '%s קבצים', srck_c_music: '%s קטעי שמע', srck_u_nodesc: 'לבוט אין תיאור ציבורי ואין פקודות מוגדרות, ולכן אין ממה לשפוט את התוכן שלו.', srck_u_login: 'בלי התחברות לטלגרם לא נבדקו קבצים, ולכן אין מספר זמינים.', srck_u_pub: 'הוצגו נתוני הדף הציבורי של t.me ו-20 הפוסטים האחרונים בלבד.', srck_u_pubblock: 'הדפדפן לא יכול לקרוא את t.me בלי העוזר.', srck_e_pubfail: 'דף t.me לא נקרא',},
-    en: {srck_sumnt: '%s: %s items. None was tested yet, so there is no available number.', srck_p_users: 'Popularity', srck_p_info: 'Bot details', srck_nobot: 'Not checked: the bot was not started', srck_nologin: 'Not checked: needs a Telegram login', srck_needlogin: 'Only the public t.me page was read, without a login. To check files, the full description and commands as well, sign in to Telegram. The check only reads: it never joins and never starts a bot.', srck_ment: '%s public posts mention the bot, in %s channels', srck_d_ment: 'Mentions', srck_d_cnt: 'By the channel counters', srck_c_video: '%s videos', srck_c_file: '%s files', srck_c_music: '%s audio clips', srck_u_nodesc: 'The bot has no public description and no commands, so there is nothing to judge its content by.', srck_u_login: 'Without a Telegram login no files were tested, so there is no available number.', srck_u_pub: 'Only the public t.me page and its last 20 posts were used.', srck_u_pubblock: 'The browser cannot read t.me without the helper.', srck_e_pubfail: 'The t.me page could not be read',},
-    ru: {srck_sumnt: '%s: элементов %s. Пока не проверены, поэтому числа доступных нет.', srck_p_users: 'Популярность', srck_p_info: 'Данные бота', srck_nobot: 'Не проверено: бот не запускался', srck_nologin: 'Не проверено: нужен вход в Telegram', srck_needlogin: 'Прочитана только публичная страница t.me, без входа. Чтобы проверить файлы, полное описание и команды, войдите в Telegram. Проверка только читает: не вступает и не запускает бота.', srck_ment: 'Публичных постов с упоминанием бота: %s, каналов: %s', srck_d_ment: 'Упоминания', srck_d_cnt: 'По счётчикам канала', srck_c_video: 'видео: %s', srck_c_file: 'файлов: %s', srck_c_music: 'аудио: %s', srck_u_nodesc: 'У бота нет публичного описания и команд, поэтому его содержимое оценить не по чему.', srck_u_login: 'Без входа в Telegram файлы не проверялись, поэтому числа доступных нет.', srck_u_pub: 'Использованы только публичная страница t.me и 20 последних постов.', srck_u_pubblock: 'Браузер не может прочитать t.me без помощника.', srck_e_pubfail: 'Страницу t.me не удалось прочитать',},
+    he: {srck_sumnt: '%s: %s פריטים. עוד לא נבדקו, ולכן אין מספר זמינים.', srck_p_users: 'פופולריות', srck_p_info: 'פרטי הבוט', srck_nobot: 'לא נבדק: הבוט לא הופעל', srck_nologin: 'לא נבדק: דרושה התחברות לטלגרם', srck_needlogin: 'נקרא רק הדף הציבורי של t.me, בלי התחברות. כדי לבדוק גם קבצים, תיאור מלא ופקודות, התחברו לטלגרם. הבדיקה רק קוראת: היא לא מצטרפת ולא מפעילה בוט.', srck_ment: '%s פוסטים ציבוריים מזכירים את הבוט, ב-%s ערוצים', srck_d_ment: 'אזכורים ברשת', srck_d_cnt: 'לפי מונה הערוץ', srck_c_video: '%s סרטונים', srck_c_file: '%s קבצים', srck_c_music: '%s קטעי שמע', srck_u_nodesc: 'לבוט אין תיאור ציבורי ואין פקודות מוגדרות, ולכן אין ממה לשפוט את התוכן שלו.', srck_u_login: 'בלי התחברות לטלגרם לא נבדקו קבצים, ולכן אין מספר זמינים.', srck_u_pub: 'הוצגו נתוני הדף הציבורי של t.me ו-20 הפוסטים האחרונים בלבד.', srck_u_pubblock: 'הדפדפן לא יכול לקרוא את t.me בלי העוזר.', srck_e_pubfail: 'דף t.me לא נקרא', srck_loginbtn: 'התחברות לטלגרם', srck_notrust: 'אין סימן אימות', srck_nopub: 'אין נתון ציבורי', srck_samppub: 'נקראו %s הפריטים האחרונים מתוך %s. המספרים הם הערכה.', srck_u_pubbot: 'הוצגו נתוני הדף הציבורי של t.me בלבד.', srck_u_nodesc1: 'לבוט אין תיאור ציבורי.', srck_u_namelogin: 'חיפוש לפי שם פועל רק אחרי התחברות לטלגרם. בלי התחברות אפשר לבדוק @שם או קישור t.me.',},
+    en: {srck_sumnt: '%s: %s items. None was tested yet, so there is no available number.', srck_p_users: 'Popularity', srck_p_info: 'Bot details', srck_nobot: 'Not checked: the bot was not started', srck_nologin: 'Not checked: needs a Telegram login', srck_needlogin: 'Only the public t.me page was read, without a login. To check files, the full description and commands as well, sign in to Telegram. The check only reads: it never joins and never starts a bot.', srck_ment: '%s public posts mention the bot, in %s channels', srck_d_ment: 'Mentions', srck_d_cnt: 'By the channel counters', srck_c_video: '%s videos', srck_c_file: '%s files', srck_c_music: '%s audio clips', srck_u_nodesc: 'The bot has no public description and no commands, so there is nothing to judge its content by.', srck_u_login: 'Without a Telegram login no files were tested, so there is no available number.', srck_u_pub: 'Only the public t.me page and its last 20 posts were used.', srck_u_pubblock: 'The browser cannot read t.me without the helper.', srck_e_pubfail: 'The t.me page could not be read', srck_loginbtn: 'Sign in to Telegram', srck_notrust: 'No verified badge', srck_nopub: 'No public figure', srck_samppub: 'The last %s items out of %s were read. The numbers are an estimate.', srck_u_pubbot: 'Only the public t.me page was used.', srck_u_nodesc1: 'The bot has no public description.', srck_u_namelogin: 'Searching by name works only after signing in to Telegram. Without a login you can check an @name or a t.me link.',},
+    ru: {srck_sumnt: '%s: элементов %s. Пока не проверены, поэтому числа доступных нет.', srck_p_users: 'Популярность', srck_p_info: 'Данные бота', srck_nobot: 'Не проверено: бот не запускался', srck_nologin: 'Не проверено: нужен вход в Telegram', srck_needlogin: 'Прочитана только публичная страница t.me, без входа. Чтобы проверить файлы, полное описание и команды, войдите в Telegram. Проверка только читает: не вступает и не запускает бота.', srck_ment: 'Публичных постов с упоминанием бота: %s, каналов: %s', srck_d_ment: 'Упоминания', srck_d_cnt: 'По счётчикам канала', srck_c_video: 'видео: %s', srck_c_file: 'файлов: %s', srck_c_music: 'аудио: %s', srck_u_nodesc: 'У бота нет публичного описания и команд, поэтому его содержимое оценить не по чему.', srck_u_login: 'Без входа в Telegram файлы не проверялись, поэтому числа доступных нет.', srck_u_pub: 'Использованы только публичная страница t.me и 20 последних постов.', srck_u_pubblock: 'Браузер не может прочитать t.me без помощника.', srck_e_pubfail: 'Страницу t.me не удалось прочитать', srck_loginbtn: 'Войти в Telegram', srck_notrust: 'Нет значка подтверждения', srck_nopub: 'Нет открытых данных', srck_samppub: 'Прочитаны последние %s из %s. Числа приблизительные.', srck_u_pubbot: 'Использована только публичная страница t.me.', srck_u_nodesc1: 'У бота нет публичного описания.', srck_u_namelogin: 'Поиск по названию работает только после входа в Telegram. Без входа можно проверить @имя или ссылку t.me.',},
   });
   const str = (v) => (v == null ? '' : String(v));
   const t = (k, ...a) => TN.t('srck_' + k, ...a), fmt = (n) => (TN.fmtNum ? TN.fmtNum(n) : String(n));
@@ -1461,14 +1469,15 @@
     const T = R.types || {}, ks = P.TYPES.filter((k) => T[k]), found = ks.reduce((s, k) => s + T[k].found, 0), known = ks.filter((k) => T[k].avail != null), av = known.reduce((s, k) => s + T[k].avail, 0);
     const exact = !R.sampled && ks.every((k) => T[k].sure || T[k].avail === 0), cnt = (n) => (R.atLeast ? t('least', fmt(n)) : R.sampled ? t('about', fmt(n)) : fmt(n)), avt = (x) => (x.avail == null ? (x.tested ? t('few', fmt(x.ok), fmt(x.tested)) : t('notest')) : x.lo === x.hi || x.lo == null ? fmt(x.avail) : '⁦' + fmt(x.lo) + '-' + fmt(x.hi) + '⁩');
     const gap = known.length && known.length < ks.length, sumA = known.length ? (exact ? fmt(av) : t('about', fmt(av))) : t('notest');
-    const why = () => (R.prof && !R.tested ? t('nobot') : R.login && !R.tested ? t('nologin') : t('unknown'));
+    const FILEP = ['works', 'amount', 'quality', 'fresh', 'clean'], noFile = !!(R.prof || R.login) && !R.tested;      // nothing was tested (a bot that was not started, no login): the file parts are one line, not rows of "not checked"
+    const why = (k) => (k === 'trust' && R.kind === 'tg' ? t('notrust') : k === 'users' ? t('nopub') : R.prof && !R.tested && k !== 'info' ? t('nobot') : R.login && !R.tested ? t('nologin') : t('unknown'));
     const top = panel(into, ''), row = el('div', 'srck-top'), n = el('div', 'srck-n', R.score == null ? '?' : String(R.score)), tx = el('div');
     n.append(el('small', '', R.score == null ? t('noscore') : '⁦/ 100⁩'));
     const h = el('h2', '', R.title); h.dir = 'auto';
     tx.append(h, el('p', '', ks.length ? (known.length ? t(gap ? 'sumpart' : 'sum', typeName(R), cnt(found), sumA) : t('sumnt', typeName(R), cnt(found))) : t('sum0', typeName(R))), el('p', 'hint', t(R.conf === 'low' ? 'lowconf' : 'okconf')));
     if (R.about) { const a = el('p', 'hint', R.about); a.dir = 'auto'; tx.append(a); }
     row.append(n, tx); top.append(row); top.setAttribute('aria-label', R.title);
-    if (R.login) { const lp = el('p', 'msg', t('needlogin')); top.append(lp, Object.assign(el('a', 'btn', TN.t('srck_e_login')), {href: '#/tglogin'})); }
+    if (R.login) { const lp = el('p', 'msg', t('needlogin')); top.append(lp, Object.assign(el('a', 'btn', t('loginbtn')), {href: '#/tglogin'})); }
     if (R.partial) { top.append(el('p', 'msg', t('part') + (R.err ? ' ' + errText({code: R.err, seconds: R.errSec}) : ''))); }
     if (!R.stop) {
       const p = panel(into, t('h_types'));
@@ -1482,13 +1491,14 @@
         });
         p.append(tb, el('p', 'hint', t('once')));
         p.append(el('p', '', (R.stat && R.stat.mode === 'addon' ? '' : R.tested ? t('testline', fmt(R.tested), fmt(R.ok)) : t('notested')) + (R.unknown ? ' ' + t('unkline', fmt(R.unknown)) : '')));
-        p.append(el('p', 'hint', R.sampled ? t('samp', fmt(R.read), fmt(R.total)) : R.atLeast ? '' : t('full', fmt(R.read))));
+        p.append(el('p', 'hint', R.sampled ? t(R.preview === 'public' ? 'samppub' : 'samp', fmt(R.read), fmt(R.total)) : R.atLeast ? '' : t('full', fmt(R.read))));
       } else if (!R.stat || R.stat.mode !== 'addon') p.append(el('p', '', R.guide ? t('guide', fmt(R.guide.channels), R.guide.until ? date(R.guide.until) : t('unknown')) : t('w_' + (R.preview ? 'conf' : 'nothing'))));
       if (R.stat && R.stat.mode === 'addon' && root.TNSrcStat) { const v = root.TNSrcStat.view(R.stat, TN.lang ? TN.lang() : 'he'); p.append(el('p', '', t('addon', v.verdict))); ul(p, v.rows.map((x) => x.label + ': ' + x.value).concat(v.foot || [])); }
       const dl = el('dl'), add = (k, v) => { if (v) { const dd = el('dd', '', v); dd.dir = 'auto'; dl.append(el('dt', '', t('d_' + k)), dd); } };
       const split = (o, name) => { const s = Object.keys(o || {}).reduce((a, k) => a + o[k], 0); return Object.keys(o || {}).sort((a, b) => o[b] - o[a]).map((k) => name(k) + ' ' + Math.round(100 * o[k] / s) + '%').join(' · '); };
       const hasF = ks.some((k) => k !== 'live' && k !== 'radio');
-      if (hasF) { add('q', split(R.quality, (k) => k + 'p') || t('unknown')); add('a', split(R.audio, (k) => t('l_' + k)) || t('unknown')); add('s', split(R.subs, (k) => t('l_' + k)) || t('unknown')); }
+      const unk = R.preview === 'public' ? '' : t('unknown');                          // the public page shows no file names: no three rows of "unknown"
+      if (hasF) { add('q', split(R.quality, (k) => k + 'p') || unk); add('a', split(R.audio, (k) => t('l_' + k)) || unk); add('s', split(R.subs, (k) => t('l_' + k)) || unk); }
       add('new', R.newest ? date(R.newest) : hasF ? t('unknown') : '');
       add('rate', R.perWeek != null ? t('rate', fmt(R.perWeek)) : '');
       add('size', R.size ? t('size', sizeText(R.size.min), sizeText(R.size.max), sizeText(R.size.mid)) : '');
@@ -1503,8 +1513,10 @@
         bad.length ? bad.map((k) => t('b_' + k) + ': ' + fmt(R.bad[k])) : ks.length ? [t('b_none')] : [], R.spam ? [t('spam', fmt(R.spam.n), fmt(R.spam.of), R.spam.pct)] : []));
       ul(panel(into, t('h_un')), R.notes.map((k) => t('u_' + k)).concat(R.tested && !R.guide ? [t('u_play')] : [], [t('u_rights')]));
       const sp = panel(into, t('h_score')), tb = el('table');
-      R.parts.forEach((x) => { const r = el('tr'), m = el('meter'), c = el('td', 'm'); m.max = x.max; m.value = x.got || 0; m.setAttribute('aria-label', t('p_' + x.k)); c.append(m); r.append(el('td', '', t('p_' + x.k)), c, el('td', '', x.got == null ? why() : '⁨' + x.got + ' / ' + x.max + '⁩')); tb.append(r); });
+      const hid = R.parts.filter((x) => noFile && x.got == null && FILEP.indexOf(x.k) >= 0);
+      R.parts.filter((x) => hid.indexOf(x) < 0).forEach((x) => { const r = el('tr'), m = el('meter'), c = el('td', 'm'); m.max = x.max; m.value = x.got || 0; m.setAttribute('aria-label', t('p_' + x.k)); c.append(m); r.append(el('td', '', t('p_' + x.k)), c, el('td', '', x.got == null ? why(x.k) : '⁨' + x.got + ' / ' + x.max + '⁩')); tb.append(r); });
       sp.append(tb);
+      if (hid.length) sp.append(el('p', 'hint', hid.map((x) => t('p_' + x.k)).join(', ') + ' – ' + t(R.prof ? 'nobot' : 'nologin')));
     }
     const end = panel(into, t('h_end'));
     end.append(el('p', '', t('v_' + R.verdict))); end.lastChild.style.fontWeight = '700';
@@ -1607,9 +1619,9 @@
         draw(r.R, out, {start}).focus();
       } catch (e) {
         if (ctl !== my || !ctx.current()) return;
-        say(errText(e) + (e && e.pubFail === 'blocked' ? ' ' + t('u_pubblock') : ''));
+        say(errText(e) + (e && e.pubFail === 'blocked' ? ' ' + t('u_pubblock') : '') + (e && e.byName ? ' ' + t('u_namelogin') : ''));
         const b = el('div', 'actions'), c = e && e.sc;
-        if (c === 'login') b.append(Object.assign(el('a', 'btn', TN.t('srck_e_login')), {href: '#/tglogin'}));
+        if (c === 'login') b.append(Object.assign(el('a', 'btn', t('loginbtn')), {href: '#/tglogin'}));
         b.append(TN.button('btn ghost', t('retry'), () => start(what)));
         out.append(b); b.firstChild.focus();
       } finally { if (ctl === my) { ctl = null; history(); } }
