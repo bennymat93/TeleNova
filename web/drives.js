@@ -595,6 +595,24 @@
     drv_dav_url: ['כתובת https', 'https address', 'Адрес https'], drv_user: ['שם משתמש', 'User name', 'Имя пользователя'], drv_pass: ['סיסמה', 'Password', 'Пароль'],
     drv_save: ['שמירה', 'Save', 'Сохранить'], drv_del: ['מחיקה', 'Delete', 'Удалить'], drv_kept: ['שמור במכשיר', 'kept on this device', 'сохранено на устройстве'],
     drv_bad: ['הכתובת לא תקינה (https בלבד)', 'Not a valid address (https only)', 'Неверный адрес (только https)'], drv_badkey: ['זה לא נראה כמו מפתח', 'This does not look like a key', 'Это не похоже на ключ'],
+    drv_how: ['איך? (הסבר וקישורים)', 'How? (steps and links)', 'Как? (шаги и ссылки)'],
+    drv_paste_gives: ['מה זה נותן: מנגן בנגן של האפליקציה קובץ או תיקייה שמישהו שיתף איתכם בענן, בלי להוריד אותם.', 'What it gives: plays, in the app\'s own player, a file or folder someone shared from a cloud drive, with no download.', 'Что это даёт: воспроизводит в плеере приложения файл или папку, которыми поделились в облаке, без скачивания.'],
+    drv_paste_1: ['בכונן עצמו (אתר או אפליקציה) לוחצים על "שיתוף" ובוחרים "כל מי שיש לו את הקישור" (צפייה בלבד מספיקה).', 'In the drive itself (site or app) press "Share" and choose "Anyone with the link" (view only is enough).', 'В самом облаке (сайт или приложение) нажмите «Поделиться» и выберите «Все, у кого есть ссылка» (достаточно просмотра).'],
+    drv_paste_2: ['מעתיקים את הקישור, מדביקים אותו בתיבה שלמעלה ולוחצים "פתיחה".', 'Copy the link, paste it in the box above and press "Open".', 'Скопируйте ссылку, вставьте её в поле выше и нажмите «Открыть».'],
+    drv_paste_3: ['קישור לתיקייה פותח רשימת סרטונים; קישור לקובץ מתנגן מיד. קישור פרטי, מוגן בסיסמה או שהמכסה שלו נגמרה לא יעבוד, והאפליקציה תאמר למה.', 'A folder link opens a list of videos; a file link plays at once. A private, password-protected or over-quota link will not work, and the app says why.', 'Ссылка на папку открывает список видео, на файл - сразу воспроизводит. Закрытая, защищённая паролем или исчерпавшая лимит ссылка не сработает, и приложение скажет почему.'],
+    drv_paste_sites: ['אתרי הכוננים:', 'Drive sites:', 'Сайты облаков:'],
+    drv_gkey_gives: ['מה זה נותן: מאפשר לאפליקציה לעבור על תיקיות וקבצים ציבוריים של Google Drive ולנגן אותם בנגן שלה. חינמי, ורק לקבצים ציבוריים (לא לקבצים הפרטיים שלכם).', 'What it gives: lets the app browse public Google Drive folders and files and play them in its own player. Free, and for public files only (not your private files).', 'Что это даёт: приложение сможет просматривать открытые папки и файлы Google Drive и играть их в своём плеере. Бесплатно и только для открытых файлов (не для ваших личных).'],
+    drv_gkey_1: ['נכנסים ל-Google Cloud Console עם חשבון Google, יוצרים פרויקט (אם אין) ופותחים את הקישור "הפעלת Drive API" ולוחצים Enable.', 'Open Google Cloud Console with a Google account, create a project (if you have none), open the "Enable Drive API" link and press Enable.', 'Откройте Google Cloud Console с аккаунтом Google, создайте проект (если нет), откройте ссылку «Включить Drive API» и нажмите Enable.'],
+    drv_gkey_2: ['פותחים את "יצירת מפתח" ובוחרים Create credentials > API key.', 'Open "Create a key" and choose Create credentials > API key.', 'Откройте «Создать ключ» и выберите Create credentials > API key.'],
+    drv_gkey_3: ['בהגבלות המפתח: API restrictions - רק Google Drive API; Website restrictions - הוסיפו https://bennymat93.github.io/* . כך אי אפשר להשתמש במפתח מאתר אחר.', 'In the key restrictions: API restrictions - Google Drive API only; Website restrictions - add https://bennymat93.github.io/* . Then the key cannot be used from another site.', 'В ограничениях ключа: API restrictions - только Google Drive API; Website restrictions - добавьте https://bennymat93.github.io/* . Так ключ не заработает на другом сайте.'],
+    drv_gkey_4: ['מעתיקים את המפתח, מדביקים בשדה למעלה ולוחצים "שמירה". הוא נשמר רק במכשיר הזה.', 'Copy the key, paste it in the field above and press "Save". It is kept only on this device.', 'Скопируйте ключ, вставьте в поле выше и нажмите «Сохранить». Он хранится только на этом устройстве.'],
+    drv_gkey_l1: ['הפעלת Drive API', 'Enable Drive API', 'Включить Drive API'], drv_gkey_l2: ['יצירת מפתח (Credentials)', 'Create a key (Credentials)', 'Создать ключ (Credentials)'], drv_gkey_l3: ['מדריך של Google למפתחות', 'Google\'s guide to API keys', 'Руководство Google по ключам'],
+    drv_dav_gives: ['מה זה נותן: מנגן קבצים מהשרת הפרטי שלכם (Nextcloud, ownCloud או כל שרת WebDAV) ישר בנגן של האפליקציה, בלי להעביר אותם דרך צד שלישי.', 'What it gives: plays files from your own server (Nextcloud, ownCloud or any WebDAV server) straight in the app\'s player, through no third party.', 'Что это даёт: играет файлы с вашего сервера (Nextcloud, ownCloud или любой WebDAV) прямо в плеере приложения, без посредников.'],
+    drv_dav_1: ['ב-Nextcloud: הגדרות > הגדרות WebDAV בתחתית רשימת הקבצים מציג את הכתובת. התבנית: https://השרת/remote.php/dav/files/שם_המשתמש/', 'In Nextcloud: Files > Settings (bottom left) > WebDAV shows the address. The format: https://server/remote.php/dav/files/USER/', 'В Nextcloud: Файлы > Настройки (внизу) > WebDAV показывает адрес. Формат: https://сервер/remote.php/dav/files/ПОЛЬЗОВАТЕЛЬ/'],
+    drv_dav_2: ['במקום הסיסמה הרגילה יוצרים "סיסמת אפליקציה": הגדרות > אבטחה > Devices & sessions > Create new app password. כך אפשר לבטל אותה בלי לשנות את הסיסמה שלכם.', 'Instead of your normal password make an "app password": Settings > Security > Devices & sessions > Create new app password. You can revoke it without changing your own password.', 'Вместо обычного пароля создайте «пароль приложения»: Настройки > Безопасность > Devices & sessions > Create new app password. Его можно отозвать, не меняя свой пароль.'],
+    drv_dav_3: ['הדפדפן חוסם גישה בין אתרים, לכן השרת חייב לאשר (CORS) את הכתובת https://bennymat93.github.io - בהגדרות השרת או ב-reverse proxy: Access-Control-Allow-Origin, ו-Allow-Headers: Authorization, Depth, Range. בלי זה הדפדפן יציג שגיאת רשת.', 'The browser blocks cross-site access, so the server must allow (CORS) the origin https://bennymat93.github.io - in the server or reverse-proxy settings: Access-Control-Allow-Origin, and Allow-Headers: Authorization, Depth, Range. Without it the browser shows a network error.', 'Браузер блокирует доступ между сайтами, поэтому сервер должен разрешить (CORS) origin https://bennymat93.github.io - в настройках сервера или reverse proxy: Access-Control-Allow-Origin и Allow-Headers: Authorization, Depth, Range. Без этого браузер покажет сетевую ошибку.'],
+    drv_dav_4: ['מדביקים את הכתובת (https בלבד), שם משתמש וסיסמת האפליקציה, ולוחצים "שמירה". אחר כך "הקבצים שלי" פותח את השרת.', 'Paste the address (https only), the user name and the app password, and press "Save". Then "My files" opens your server.', 'Вставьте адрес (только https), имя пользователя и пароль приложения и нажмите «Сохранить». Затем «Мои файлы» откроет сервер.'],
+    drv_dav_l1: ['Nextcloud: גישה דרך WebDAV', 'Nextcloud: access over WebDAV', 'Nextcloud: доступ по WebDAV'], drv_dav_l2: ['Nextcloud: סיסמאות אפליקציה', 'Nextcloud: app passwords', 'Nextcloud: пароли приложений'], drv_dav_l3: ['מהו CORS (MDN)', 'What CORS is (MDN)', 'Что такое CORS (MDN)'],
     drv_browse: ['הקבצים שלי', 'My files', 'Мои файлы'],
     drv_gin: ['כניסה עם Google (קריאה בלבד)', 'Sign in with Google (read only)', 'Войти через Google (только чтение)'], drv_gin_no: ['הכניסה לא הושלמה', 'The sign-in was not completed', 'Вход не завершён'],
   };
@@ -757,6 +775,19 @@
     }
     view.append(box);
   }
+  // a collapsed "how?" block: what it gives, numbered steps, and links that open in a new tab (focusable, so a D-pad reaches them)
+  function how(gives, steps, links, lead) {
+    const d = el('details', 'sv_adv drv_how'), sm = el('summary', '', t('drv_how')), ol = el('ol');
+    steps.forEach((k) => ol.append(el('li', '', t(k))));
+    const ls = el('div', 'links');
+    links.forEach((x) => { const a = el('a', 'btn ghost', x[0]); a.href = x[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; ls.append(a); });
+    d.append(sm, el('p', '', t(gives)));
+    d.append(ol);
+    if (lead) d.append(el('p', 'hint', t(lead)));
+    d.append(ls);
+    return d;
+  }
+  const DRIVE_SITES = [['Google Drive', 'https://drive.google.com'], ['Dropbox', 'https://www.dropbox.com'], ['MEGA', 'https://mega.io'], ['Yandex Disk', 'https://disk.yandex.com'], ['Pixeldrain', 'https://pixeldrain.com']];
   async function pageDrives(arg, ctx) {
     const u = new URLSearchParams(str(arg)).get('u') || '', l = u ? mine(u) : null;
     TN.page('drives', l ? NAMES[l.drive] : t('drv_title'));
@@ -775,7 +806,7 @@
       if (!x) { msg.textContent = why(err(isShort(a) ? 'short' : 'unknown')); return; }
       play(x);
     };
-    view.append(el('p', 'hint', t('drv_hint')), f, msg, el('h2', '', t('drv_acc')));
+    view.append(el('p', 'hint', t('drv_hint')), f, msg, how('drv_paste_gives', ['drv_paste_1', 'drv_paste_2', 'drv_paste_3'], DRIVE_SITES, 'drv_paste_sites'), el('h2', '', t('drv_acc')));
     const kf = el('form', 'links'), ki = field('Google API key', 'password', get('gdrive_key') ? t('drv_kept') : 'Google API key'), ks = el('button', 'btn ghost', t('drv_save'));
     ks.type = 'submit'; kf.append(ki, ks);
     kf.onsubmit = (e) => { e.preventDefault(); const v = ki.value.replace(/\s+/g, ''); if (!/^[A-Za-z0-9_.-]{30,200}$/.test(v)) { msg.textContent = t('drv_badkey'); return; } S.set('gdrive_key', v); TN.route(); };
@@ -796,7 +827,12 @@
       df.append(TN.button('btn', t('drv_browse'), () => TN.go(TN.link('drives', {u: get('dav_url') + '/'}))),
         TN.button('btn ghost', t('drv_del'), () => { ['dav_url', 'dav_user', 'dav_pass'].forEach((k) => S.set(k, '')); TN.route(); }));
     }
-    view.append(el('p', 'hint', t('drv_gkey')), kf, el('p', 'hint', t('drv_dav')), df);
+    view.append(el('p', 'hint', t('drv_gkey')), kf,
+      how('drv_gkey_gives', ['drv_gkey_1', 'drv_gkey_2', 'drv_gkey_3', 'drv_gkey_4'], [[t('drv_gkey_l1'), 'https://console.cloud.google.com/apis/library/drive.googleapis.com'],
+        [t('drv_gkey_l2'), 'https://console.cloud.google.com/apis/credentials'], [t('drv_gkey_l3'), 'https://cloud.google.com/docs/authentication/api-keys']]),
+      el('p', 'hint', t('drv_dav')), df,
+      how('drv_dav_gives', ['drv_dav_1', 'drv_dav_2', 'drv_dav_3', 'drv_dav_4'], [[t('drv_dav_l1'), 'https://docs.nextcloud.com/server/latest/user_manual/en/files/access_webdav.html'],
+        [t('drv_dav_l2'), 'https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html'], [t('drv_dav_l3'), 'https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS']]));
   }
   TN.registerPage('drives', pageDrives);
 })(typeof self !== 'undefined' ? self : globalThis);

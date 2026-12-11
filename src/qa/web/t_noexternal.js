@@ -32,7 +32,8 @@ const ALLOW = {
     [/authUrl\(/, 'the Google sign-in window / redirect'],
     [/gd_console/, 'the setup page of the viewer\'s own Google key'],
   ],
-  'drives.js': [[/window\.open\(consent/, 'the Google sign-in window (read only), shown only when an OAuth client for it is set']],
+  'drives.js': [[/window\.open\(consent/, 'the Google sign-in window (read only), shown only when an OAuth client for it is set'],
+    [/a\.target = '_blank'; a\.rel = 'noopener noreferrer'; ls\.append/, 'the how-to links of the drives page (the sites of the drives and setup docs, not a player)']],
   'gdrive_cb.js': [['*', 'the return page of the Google sign-in (no playback)']],
   // V9.4: attribution links the data licences require (TMDB notice, CC BY-SA / ODbL credits) - information pages, not players
   'metaindex.js': [[/mi_from/, 'the credit link of a synopsis (Wikipedia / TVmaze / AniList / Internet Archive licence page)']],
