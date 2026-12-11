@@ -1427,5 +1427,5 @@ html.dpad:not(.tv) .card:focus .img,html.dpad:not(.tv) .card:focus-visible .img{
 html[data-posture="half"] .pl-root{--hinge-gap:max(var(--hinge-r),0px)}
 
 /* 10.0.4: the how-to blocks on the cloud drives page; the torrent settings labels each hold their own input */
-.drv_how{margin:8px 0 16px}.drv_how ol{padding-inline-start:22px;margin:8px 0}.drv_how li{margin:6px 0;line-height:1.5}.drv_how .links a{text-decoration:none}
+.drv_msg:empty{padding:0;margin:0}.drv_how{margin:8px 0 16px;max-width:46em}.drv_how ol{padding-inline-start:22px;margin:8px 0}.drv_how li{margin:6px 0;line-height:1.5}.drv_how .links a{text-decoration:none}.drv_how li{overflow-wrap:anywhere}.drv_how .drv_ltr{unicode-bidi:isolate}.drv_how .drv_ltr.blk{display:block;margin:4px 0;font-size:.9em;opacity:.9}
 .rd_p2p label:not(.rd_sw){display:grid;grid-gap:6px;gap:6px;font-weight:600;margin:10px 0}.rd_p2p label:not(.rd_sw) input{width:100%;box-sizing:border-box}
