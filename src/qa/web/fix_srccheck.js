@@ -8,7 +8,7 @@
     const mk = (n) => ({[n]: class extends O {}})[n];
     const Api = {messages: {}, channels: {}, contacts: {}, account: {}, folders: {}, users: {}};
     for (const k of ['InputMessagesFilterVideo', 'InputMessagesFilterDocument', 'InputMessagesFilterMusic', 'InputNotifyPeer', 'InputPeerNotifySettings', 'InputFolderPeer', 'InputUserSelf', 'InputDialogPeer', 'InputDocumentFileLocation', 'InputPeerEmpty', 'InputMessagesFilterEmpty']) Api[k] = mk(k);
-    for (const k of ['GetSearchCounters', 'CheckChatInvite', 'ImportChatInvite', 'GetPeerDialogs', 'GetFullChat', 'DeleteHistory', 'DeleteChatUser']) Api.messages[k] = mk(k);
+    for (const k of ['GetSearchCounters', 'CheckChatInvite', 'ImportChatInvite', 'GetPeerDialogs', 'GetFullChat', 'DeleteHistory', 'DeleteChatUser', 'SearchGlobal']) Api.messages[k] = mk(k);
     for (const k of ['GetFullChannel', 'JoinChannel', 'LeaveChannel']) Api.channels[k] = mk(k);
     Api.contacts.Search = mk('Search'); Api.account.UpdateNotifySettings = mk('UpdateNotifySettings'); Api.folders.EditPeerFolders = mk('EditPeerFolders'); Api.users.GetFullUser = mk('GetFullUser');
     const W = {log: [], calls: [], floodOnce: 0, joinError: '', muteFails: 0, ds: new Map(), ents: {}, media: {}, posts: {}, expect: {}};
@@ -50,6 +50,7 @@
       DeleteHistory: (r) => { W.ds.delete(r.peer.id); W.log.push('delete ' + r.peer.id); },
       GetFullChannel: () => ({fullChat: {about: 'Films and shows', participantsCount: 1234}}),
       GetFullUser: () => ({fullUser: {about: 'Send a film name', botInfo: {description: 'Join our channel first to use the bot', commands: [{command: 'start'}, {command: 'help'}]}}}),
+      SearchGlobal: (r) => ({messages: W.global || [{message: 'Best bot ' + r.q, peerId: {channelId: 1}}, {message: 'try ' + r.q + ' now', peerId: {channelId: 2}}, {message: 'unrelated', peerId: {channelId: 3}}]}),
       Search: (r) => { const l = all().filter((e) => (e.title || e.firstName).toLowerCase().includes(r.q.toLowerCase())); return {chats: l.filter((e) => e.title), users: l.filter((e) => !e.title)}; },
       GetPeerDialogs: (r) => { const e = r.peers[0].peer, d = W.ds.get(e.id); return {dialogs: d ? [{topMessage: 1, folderId: d.folder, notifySettings: {muteUntil: d.mute}}] : [], chats: e.bot ? [] : [e], users: []}; },
       UpdateNotifySettings: (r) => { if (W.muteFails) { W.muteFails--; err('FLOOD_WAIT_33'); } W.ds.get(r.peer.peer.id).mute = r.settings.muteUntil; W.log.push('mute ' + r.peer.peer.id); },

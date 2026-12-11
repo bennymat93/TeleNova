@@ -187,6 +187,8 @@
       quality: [10, qn >= 3 ? 10 * qs.filter((k) => +k >= 720).reduce((s, k) => s + q[k], 0) / qn : null],
       fresh: [10, age == null ? null : age < 8 ? 10 : age < 31 ? 8 : age < 180 ? 5 : age < 365 ? 2 : 0],
       clean: [15, R.badOf || R.spam ? Math.max(0, 15 - 15 * junk - (R.total ? 5 * (bad.dup || 0) / R.total : 0) - (R.spam ? R.spam.pct / 4 : 0)) : null],
+      users: [20, !R.prof ? null : R.prof.users ? steps(R.prof.users, [[1, 4], [100, 8], [1000, 12], [10000, 16], [100000, 20]]) : R.prof.mentions ? steps(R.prof.mentions, [[1, 3], [5, 7], [20, 11], [40, 14]]) : null],
+      info: [15, !R.prof ? null : (R.prof.desc ? 6 : 0) + (R.prof.cmds >= 2 ? 5 : R.prof.cmds ? 2 : 0) + (R.prof.inline ? 4 : 0)],
       trust: [10, has('scam') || has('fake') ? 0 : R.lic === 'official' ? 10 : R.lic === 'reup' ? 3 : null],
     };
     if (R.stat) {                                                                     // a kind My sources checks too: its score, its parts
@@ -194,9 +196,10 @@
       R.score = R.stat.score; R.cap = R.stat.cap || '';
       R.conf = R.stat.conf === 'low' && !(R.single && R.tested) ? 'low' : 'ok';
     } else {
-      R.parts = Object.keys(P).map((k) => ({k, max: P[k][0], got: P[k][1] == null ? null : Math.round(P[k][1])}));
+      R.parts = Object.keys(P).filter((k) => R.prof || (k !== 'users' && k !== 'info')).map((k) => ({k, max: P[k][0], got: P[k][1] == null ? null : Math.round(P[k][1])}));
       const known = R.parts.filter((x) => x.got != null), max = known.reduce((s, x) => s + x.max, 0);
-      R.score = max >= 45 ? Math.round(100 * known.reduce((s, x) => s + x.got, 0) / max) : null;   // too little known = no mark
+      R.score = max >= (R.prof || R.login ? 25 : 45) ? Math.round(100 * known.reduce((s, x) => s + x.got, 0) / max) : null;
+      if ((R.prof || R.login) && R.score != null && !R.tested) R.score = Math.min(R.score, 60);                 // a profile alone never proves that anything plays   // too little known = no mark
       R.conf = R.score == null || R.partial || (max < 70 && !R.single) || (R.tested < 10 && R.tested < R.badOf - JUNK) || blind > goodN * 0.3 ? 'low' : 'ok';
     }
     const no = R.stop ? 'abuse' : has('scam') || has('fake') ? 'scam' : has('restricted') ? 'restricted' : has('system') ? 'system' : R.tested >= 3 && !R.ok ? 'dead' : R.single && R.tested && !R.ok ? 'dead'
@@ -350,7 +353,41 @@
     return {code: 'rpc', raw};
   }
 
-  const pure = {TYPES, LIM, RX, abusive, item, uniq, pickTests, distinctShare, tally, statOf, rate, judge, perWeek, inflate, unzip, torrent, isLocal, mask, detect, sniff, tgErr, fail, norm, RXLIST: LISTFILE};
+
+  // ------------------------------------------------------------------ the public t.me page (no account, nothing is sent to anyone)
+  // t.me/<name> -> {title, about, extra, members, verified, kind: bot|channel|group|user|'', counters: {subscribers, photos, videos, files, links, audio}, msgs}; t.me/s/<name> adds the last ~20 posts
+  const ent = (v) => str(v).replace(/&nbsp;|&#160;/g, ' ').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+  const plain = (h) => ent(str(h).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').trim();
+  // "8 970 804", "8.97M", "1,2K", "12 members, 3 online" -> a number (the first one)
+  function cnum(v) {
+    const s = str(v).replace(/\u00a0/g, ' ').trim();
+    let m = /^([\d.,]+)\s*([KMB])\b/i.exec(s);
+    if (m) return Math.round(parseFloat(m[1].replace(',', '.')) * ({k: 1e3, m: 1e6, b: 1e9}[m[2].toLowerCase()]));
+    m = /^\d[\d ,]*/.exec(s);
+    return m ? parseInt(m[0].replace(/\D/g, ''), 10) || 0 : 0;
+  }
+  const clock = (v) => str(v).split(':').reduce((a, b) => a * 60 + (parseInt(b, 10) || 0), 0);
+  const bytesOf = (v) => { const m = /([\d.,]+)\s*(KB|MB|GB|TB|B)\b/i.exec(str(v)); return m ? Math.round(parseFloat(m[1].replace(',', '.')) * {b: 1, kb: 1024, mb: 1048576, gb: 1073741824, tb: 1099511627776}[m[2].toLowerCase()]) : 0; };
+  function pubParse(html) {
+    const h = str(html), g = (cls) => { const m = new RegExp('<div class="' + cls + '"[^>]*>([\\s\\S]*?)</div>').exec(h); return m ? m[1] : ''; };
+    const tr = g('tgme_page_title') || g('tgme_channel_info_header_title'), extra = plain(g('tgme_page_extra')), act = plain((/tgme_action_button_new[^>]*>([^<]*)</.exec(h) || [])[1]);
+    const out = {title: plain(tr.replace(/<i class="verified-icon">[^<]*<\/i>/g, '')), about: plain(g('tgme_page_description') || g('tgme_channel_info_description')), extra, verified: /verified-icon/.test(tr), action: act, counters: {}, msgs: [], members: 0, kind: ''};
+    const cr = /<span class="counter_value">([^<]*)<\/span>\s*<span class="counter_type">([^<]*)<\/span>/g;
+    let m;
+    while ((m = cr.exec(h))) out.counters[plain(m[2]).toLowerCase().replace(/s$/, '')] = cnum(plain(m[1]));
+    if (out.counters.subscriber) { out.counters.subscribers = out.counters.subscriber; delete out.counters.subscriber; }
+    if (out.counters.member) { out.counters.members = out.counters.member; delete out.counters.member; }
+    out.members = out.counters.subscribers || out.counters.members || (/\b(subscribers?|members?)\b/i.test(extra) ? cnum(extra) : 0);
+    out.kind = !out.title ? '' : /start bot/i.test(act) ? 'bot' : /send message/i.test(act) ? 'user' : /join group|\bmembers?\b/i.test(act + ' ' + extra) && !/subscribers?/i.test(extra) ? 'group' : /view in telegram|join channel|subscribers?/i.test(act + ' ' + extra) ? 'channel' : '';
+    h.split('tgme_widget_message_wrap').slice(1).forEach((c) => {
+      const id = /data-post="[^"/]+\/(\d+)"/.exec(c), tx = /tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(c), dt = [...c.matchAll(/<time[^>]*datetime="([^"]+)"/g)].pop();
+      const dc = /tgme_widget_message_document_title[^>]*>([\s\S]*?)<\/div>/.exec(c), de = /tgme_widget_message_document_extra[^>]*>([\s\S]*?)<\/div>/.exec(c), du = /message_video_duration[^>]*>([^<]*)</.exec(c);
+      out.msgs.push({id: id ? +id[1] : 0, text: tx ? plain(tx[1]) : '', date: dt ? Math.floor(Date.parse(dt[1]) / 1000) || 0 : 0, video: /tgme_widget_message_video|message_video_player|roundvideo/.test(c), dur: du ? clock(plain(du[1])) : 0, doc: dc ? plain(dc[1]) : '', size: de ? bytesOf(plain(de[1])) : 0});
+    });
+    return out;
+  }
+
+  const pure = {pubParse, cnum, TYPES, LIM, RX, abusive, item, uniq, pickTests, distinctShare, tally, statOf, rate, judge, perWeek, inflate, unzip, torrent, isLocal, mask, detect, sniff, tgErr, fail, norm, RXLIST: LISTFILE};
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   root.TNSrcCheck = pure;
 })(typeof self !== 'undefined' ? self : globalThis);
@@ -410,6 +447,7 @@
       else {
         Object.assign(R, P.tally(its, x.tallyOpt), R.testedFix || {});
         delete R.testedFix;
+        if (x.newest > (R.newest || 0)) R.newest = x.newest;
         const A = x.live.add;
         if (x.list && its.length) R.stat = P.statOf(its, {now: now(), newest: R.newest, atLeast: x.tallyOpt.atLeast, partial: R.partial});
         if (R.stat && A) A.check = R.stat;
@@ -472,7 +510,9 @@
     }
     async function tgIn(D, x) {
       x.tg = true;
-      const T = await d.tg(), R = x.R;
+      let T;
+      try { T = await d.tg(); } catch (e) { if (D.name && tgErr(e).code === 'login') return tgPub(D, x); throw e; }
+      const R = x.R;
       if (D.invite) {
         const r = await call(T, x, () => T.c.invoke(new T.Api.messages.CheckChatInvite({hash: D.invite})));
         if (r.chat) return tgEnt(T, r.chat, x, {invite: D.invite, peek: r.className === 'ChatInvitePeek'});
@@ -488,6 +528,61 @@
       }
       const e = D.id ? await call(T, x, () => T.S.resolve(D.id)) : await call(T, x, () => T.c.getEntity(D.name));
       return tgEnt(T, e, x, {start: D.start});
+    }
+    // the public t.me page (and, for a channel, its preview of the last posts). null = nothing public, x.pubFail = why it could not be read
+    async function pubRead(name, x) {
+      if (!/^[A-Za-z]\w{3,31}$/.test(name)) return null;
+      const get = async (u) => P.pubParse(new TextDecoder().decode(await bytes(u, x, {ms: 15000})));
+      let p = null;
+      try { p = await get('https://t.me/' + name); } catch (e) { if (e && e.sc === 'cancel') throw e; x.pubFail = (e && e.sc) || 'net'; return null; }
+      if (!p.title) return null;
+      if (p.kind === 'channel' || p.kind === 'group') {
+        try { const q = await get('https://t.me/s/' + name); p.msgs = q.msgs; Object.assign(p.counters, q.counters); } catch (e) { if (e && e.sc === 'cancel') throw e; }
+      }
+      return p;
+    }
+    // what a public page says, in the report's words. Items come only from the visible posts, weighted by Telegram's own counters
+    function pubFill(x, p, name) {
+      const R = x.R, own = name.toLowerCase(), ms = p.msgs || [];
+      if (!R.title) R.title = p.title;
+      if (!R.about) R.about = p.about.slice(0, 400);
+      if (!R.members) R.members = p.members || 0;
+      if (p.verified) { R.verified = true; R.lic = 'official'; R.licWhy = 'verified'; }
+      guard(x, p.title + ' ' + p.about);
+      ms.forEach((m) => guard(x, m.text + ' ' + m.doc));
+      const c = p.counters || {}, files = [];
+      if (c.video || c.file || c.audio) R.counters = {video: c.video || 0, file: c.file || 0, music: c.audio || 0, link: c.link || 0};
+      ms.forEach((m) => {
+        if (!m.video && !m.doc) return;
+        const name2 = m.doc || m.text.split('\n')[0].slice(0, 120);
+        files.push(item({M: d.M(), name: name2, caption: m.text, size: m.size, dur: m.dur, date: m.date, key: m.id ? 'p' + m.id : '', notMedia: !!m.doc && !/\.(mkv|mp4|avi|m4v|webm|ts|m2ts|mov|wmv|mpg|mpeg|flv|mp3|flac|m4a|ogg)$/i.test(m.doc)}));
+      });
+      const all = (c.video || 0) + (c.file || 0) + (c.audio || 0), w = files.length && all > files.length ? all / files.length : 1;
+      files.forEach((i) => { i.w = w; x.items.push(i); });
+      const dates = ms.map((m) => m.date).filter(Boolean);
+      if (dates.length) { x.newest = Math.max.apply(null, dates); if (dates.length > 1) R.perWeek = Math.round(dates.length / Math.max(1, (now() - Math.min.apply(null, dates)) / 604800) * 10) / 10; }
+      const mid = ms.reduce((v, m) => Math.max(v, m.id), 0);
+      if (mid) R.posts = mid;
+      if (ms.length) {
+        const ads = ms.filter((m) => !m.video && !m.doc && (RX.ad.test(m.text) || outside({message: m.text}, own) >= 2)).length;
+        R.spam = {pct: Math.round(100 * ads / ms.length), n: ads, of: ms.length};
+      }
+      textSigns(R, p.about, ms.map((m) => m.text).filter(Boolean), p.kind === 'bot');
+      x.tallyOpt.atLeast = false;
+      R.notes.push('pub');
+    }
+    // no Telegram login: only what t.me shows to anyone. Nothing is joined, started or sent
+    async function tgPub(D, x) {
+      const R = x.R;
+      x.say('about');
+      const p = await pubRead(D.name, x);
+      if (!p) throw fail(x.pubFail ? 'login' : 'gone', {pubFail: x.pubFail || ''});
+      if (p.kind === 'user') throw fail('person');
+      Object.assign(R, {kind: 'tg', sub: p.kind || 'channel', title: p.title, members: p.members, verified: p.verified, ref: {id: '', username: D.name, invite: '', start: D.start || ''}, login: true, preview: 'public'});
+      pubFill(x, p, D.name);
+      if (R.sub === 'bot') { R.prof = {users: 0, mentions: 0, channels: 0, desc: !!p.about, cmds: 0, inline: false}; R.notes.push('bot'); x.tallyOpt.atLeast = true; if (!R.about) R.notes.push('nodesc'); }
+      R.notes.push('login');
+      return null;
     }
     // what the words around the files say
     function textSigns(R, about, texts, bot) {
@@ -614,6 +709,17 @@
       ms.forEach((m) => { const i = fileItem(T, m, e); if (i) x.items.push(i); });
       R.preview = 'bot'; R.notes.push(x.items.length ? 'botchat' : 'bot');
       x.tallyOpt.atLeast = true;
+      // how many public posts name the bot (a read-only search: nothing is written to the bot or to anyone)
+      if (!R.about && !R.commands.length) R.notes.push('nodesc');
+      R.prof = {users: num(e.botActiveUsers), mentions: 0, channels: 0, desc: !!R.about, cmds: (b.commands || []).length, inline: !!(e.botInlinePlaceholder || e.botInlineGeo)};
+      if (nameOf(e) && T.Api.messages && T.Api.messages.SearchGlobal && !R.already) {
+        try {
+          const A = T.Api, g = await call(T, x, () => T.c.invoke(new A.messages.SearchGlobal({q: '@' + nameOf(e), filter: new A.InputMessagesFilterEmpty(), minDate: 0, maxDate: 0, offsetRate: 0, offsetPeer: new A.InputPeerEmpty(), offsetId: 0, limit: 50}))), l = (g && g.messages) || [];
+          const own = nameOf(e).toLowerCase(), hit = l.filter((m) => m && new RegExp('@' + own + '\\b', 'i').test(str(m.message)));
+          R.prof.mentions = hit.length; R.prof.channels = new Set(hit.map((m) => str(m.peerId && (m.peerId.channelId || m.peerId.chatId || m.peerId.userId)))).size;
+          hit.slice(0, 20).forEach((m) => guard(x, str(m.message)));
+        } catch (er) { if (er && er.sc) throw er; }
+      }
       if (x.items.length) await test(x, 16, 1, async (i) => { await x.nap(300); return tgTest(T, i.src, x); });
       return null;
     }
@@ -1228,6 +1334,11 @@
       srck_e_cancel: 'Проверка остановлена.', srck_e_mixed: 'Адрес http нельзя прочитать на защищённом сайте. Попробуйте https или выберите список файлом.', srck_e_blocked: 'Сервер не даёт браузеру читать или недоступен. Можно сохранить список и выбрать его файлом.', srck_e_http: 'Сервер ответил ошибкой %s.', srck_e_timeout: 'Сервер не ответил вовремя.', srck_e_net: 'Сеть не отвечает.', srck_e_big: 'Файл слишком большой (до 40 МБ).', srck_e_bomb: 'Сжатый файл подозрительно растёт. Остановлено.', srck_e_badzip: 'Неверный файл zip.', srck_e_zipempty: 'В zip нет читаемых списков.', srck_e_ziplocked: 'Zip защищён паролем.', srck_e_badtorrent: 'Неверный файл torrent.', srck_e_badjson: 'Сервер дал неверный ответ.', srck_e_manifestfile: 'Для Stremio нужен адрес, а не файл.', srck_e_xtauth: 'Подписка не активна или данные неверны.', srck_e_ytkey: 'Для чтения YouTube нужен ключ или помощник в «Сервисах».', srck_e_rpc: 'Ошибка Telegram: %s', srck_e_stop: 'Содержимое заблокировано.', srck_e_busy: 'Другое добавление ещё идёт.',
       srck_e_v_member: 'Telegram пока не показывает участие', srck_e_v_mute: 'Telegram показывает, что звук включён', srck_e_v_folder: 'Telegram показывает, что чат не в архиве', srck_e_v_pool: 'Нет в поиске приложения', srck_e_v_system: 'Служебный бот не входит в поиск', srck_e_v_read: 'Сохранено, но чтение через приложение не удалось', srck_e_full: 'Список источников полон', srck_l_he: 'иврит', srck_l_en: 'английский', srck_l_ru: 'русский'},
   });
+  TN.i18n.add({
+    he: {srck_sumnt: '%s: %s פריטים. עוד לא נבדקו, ולכן אין מספר זמינים.', srck_p_users: 'פופולריות', srck_p_info: 'פרטי הבוט', srck_nobot: 'לא נבדק: הבוט לא הופעל', srck_nologin: 'לא נבדק: דרושה התחברות לטלגרם', srck_needlogin: 'נקרא רק הדף הציבורי של t.me, בלי התחברות. כדי לבדוק גם קבצים, תיאור מלא ופקודות, התחברו לטלגרם. הבדיקה רק קוראת: היא לא מצטרפת ולא מפעילה בוט.', srck_ment: '%s פוסטים ציבוריים מזכירים את הבוט, ב-%s ערוצים', srck_d_ment: 'אזכורים ברשת', srck_d_cnt: 'לפי מונה הערוץ', srck_c_video: '%s סרטונים', srck_c_file: '%s קבצים', srck_c_music: '%s קטעי שמע', srck_u_nodesc: 'לבוט אין תיאור ציבורי ואין פקודות מוגדרות, ולכן אין ממה לשפוט את התוכן שלו.', srck_u_login: 'בלי התחברות לטלגרם לא נבדקו קבצים, ולכן אין מספר זמינים.', srck_u_pub: 'הוצגו נתוני הדף הציבורי של t.me ו-20 הפוסטים האחרונים בלבד.', srck_u_pubblock: 'הדפדפן לא יכול לקרוא את t.me בלי העוזר.', srck_e_pubfail: 'דף t.me לא נקרא',},
+    en: {srck_sumnt: '%s: %s items. None was tested yet, so there is no available number.', srck_p_users: 'Popularity', srck_p_info: 'Bot details', srck_nobot: 'Not checked: the bot was not started', srck_nologin: 'Not checked: needs a Telegram login', srck_needlogin: 'Only the public t.me page was read, without a login. To check files, the full description and commands as well, sign in to Telegram. The check only reads: it never joins and never starts a bot.', srck_ment: '%s public posts mention the bot, in %s channels', srck_d_ment: 'Mentions', srck_d_cnt: 'By the channel counters', srck_c_video: '%s videos', srck_c_file: '%s files', srck_c_music: '%s audio clips', srck_u_nodesc: 'The bot has no public description and no commands, so there is nothing to judge its content by.', srck_u_login: 'Without a Telegram login no files were tested, so there is no available number.', srck_u_pub: 'Only the public t.me page and its last 20 posts were used.', srck_u_pubblock: 'The browser cannot read t.me without the helper.', srck_e_pubfail: 'The t.me page could not be read',},
+    ru: {srck_sumnt: '%s: элементов %s. Пока не проверены, поэтому числа доступных нет.', srck_p_users: 'Популярность', srck_p_info: 'Данные бота', srck_nobot: 'Не проверено: бот не запускался', srck_nologin: 'Не проверено: нужен вход в Telegram', srck_needlogin: 'Прочитана только публичная страница t.me, без входа. Чтобы проверить файлы, полное описание и команды, войдите в Telegram. Проверка только читает: не вступает и не запускает бота.', srck_ment: 'Публичных постов с упоминанием бота: %s, каналов: %s', srck_d_ment: 'Упоминания', srck_d_cnt: 'По счётчикам канала', srck_c_video: 'видео: %s', srck_c_file: 'файлов: %s', srck_c_music: 'аудио: %s', srck_u_nodesc: 'У бота нет публичного описания и команд, поэтому его содержимое оценить не по чему.', srck_u_login: 'Без входа в Telegram файлы не проверялись, поэтому числа доступных нет.', srck_u_pub: 'Использованы только публичная страница t.me и 20 последних постов.', srck_u_pubblock: 'Браузер не может прочитать t.me без помощника.', srck_e_pubfail: 'Страницу t.me не удалось прочитать',},
+  });
   const str = (v) => (v == null ? '' : String(v));
   const t = (k, ...a) => TN.t('srck_' + k, ...a), fmt = (n) => (TN.fmtNum ? TN.fmtNum(n) : String(n));
   const date = (s) => new Date(s * 1000).toLocaleDateString(TN.locale ? TN.locale() : undefined);
@@ -1350,12 +1461,14 @@
     const T = R.types || {}, ks = P.TYPES.filter((k) => T[k]), found = ks.reduce((s, k) => s + T[k].found, 0), known = ks.filter((k) => T[k].avail != null), av = known.reduce((s, k) => s + T[k].avail, 0);
     const exact = !R.sampled && ks.every((k) => T[k].sure || T[k].avail === 0), cnt = (n) => (R.atLeast ? t('least', fmt(n)) : R.sampled ? t('about', fmt(n)) : fmt(n)), avt = (x) => (x.avail == null ? (x.tested ? t('few', fmt(x.ok), fmt(x.tested)) : t('notest')) : x.lo === x.hi || x.lo == null ? fmt(x.avail) : '⁦' + fmt(x.lo) + '-' + fmt(x.hi) + '⁩');
     const gap = known.length && known.length < ks.length, sumA = known.length ? (exact ? fmt(av) : t('about', fmt(av))) : t('notest');
+    const why = () => (R.prof && !R.tested ? t('nobot') : R.login && !R.tested ? t('nologin') : t('unknown'));
     const top = panel(into, ''), row = el('div', 'srck-top'), n = el('div', 'srck-n', R.score == null ? '?' : String(R.score)), tx = el('div');
     n.append(el('small', '', R.score == null ? t('noscore') : '⁦/ 100⁩'));
     const h = el('h2', '', R.title); h.dir = 'auto';
-    tx.append(h, el('p', '', ks.length ? t(gap ? 'sumpart' : 'sum', typeName(R), cnt(found), sumA) : t('sum0', typeName(R))), el('p', 'hint', t(R.conf === 'low' ? 'lowconf' : 'okconf')));
+    tx.append(h, el('p', '', ks.length ? (known.length ? t(gap ? 'sumpart' : 'sum', typeName(R), cnt(found), sumA) : t('sumnt', typeName(R), cnt(found))) : t('sum0', typeName(R))), el('p', 'hint', t(R.conf === 'low' ? 'lowconf' : 'okconf')));
     if (R.about) { const a = el('p', 'hint', R.about); a.dir = 'auto'; tx.append(a); }
     row.append(n, tx); top.append(row); top.setAttribute('aria-label', R.title);
+    if (R.login) { const lp = el('p', 'msg', t('needlogin')); top.append(lp, Object.assign(el('a', 'btn', TN.t('srck_e_login')), {href: '#/tglogin'})); }
     if (R.partial) { top.append(el('p', 'msg', t('part') + (R.err ? ' ' + errText({code: R.err, seconds: R.errSec}) : ''))); }
     if (!R.stop) {
       const p = panel(into, t('h_types'));
@@ -1381,6 +1494,7 @@
       add('size', R.size ? t('size', sizeText(R.size.min), sizeText(R.size.max), sizeText(R.size.mid)) : '');
       add(R.sub === 'bot' ? 'users' : 'mem', R.members ? fmt(R.members) : ''); add('posts', R.posts ? fmt(R.posts) : '');
       add('owner', R.mine ? t('own_me') : R.verified ? t('own_v', R.kind === 'tg' ? 'Telegram' : typeName(R)) : t('own_u'));
+      add('ment', R.prof && R.prof.mentions ? t('ment', fmt(R.prof.mentions), fmt(R.prof.channels)) : ''); add('cnt', R.counters ? [R.counters.video ? t('c_video', fmt(R.counters.video)) : '', R.counters.file ? t('c_file', fmt(R.counters.file)) : '', R.counters.music ? t('c_music', fmt(R.counters.music)) : ''].filter(Boolean).join(' · ') : '');
       add('cmd', (R.commands || []).join(' ')); add('until', R.expires ? date(R.expires) : ''); add('conn', R.conns ? fmt(R.conns) : ''); add('peers', R.peers ? fmt(R.peers) : '');
       panel(into, t('h_more')).append(dl);
       const bad = Object.keys(R.bad || {}).filter((k) => R.bad[k] > 0);
@@ -1389,7 +1503,7 @@
         bad.length ? bad.map((k) => t('b_' + k) + ': ' + fmt(R.bad[k])) : ks.length ? [t('b_none')] : [], R.spam ? [t('spam', fmt(R.spam.n), fmt(R.spam.of), R.spam.pct)] : []));
       ul(panel(into, t('h_un')), R.notes.map((k) => t('u_' + k)).concat(R.tested && !R.guide ? [t('u_play')] : [], [t('u_rights')]));
       const sp = panel(into, t('h_score')), tb = el('table');
-      R.parts.forEach((x) => { const r = el('tr'), m = el('meter'), c = el('td', 'm'); m.max = x.max; m.value = x.got || 0; m.setAttribute('aria-label', t('p_' + x.k)); c.append(m); r.append(el('td', '', t('p_' + x.k)), c, el('td', '', x.got == null ? t('unknown') : '⁨' + x.got + ' / ' + x.max + '⁩')); tb.append(r); });
+      R.parts.forEach((x) => { const r = el('tr'), m = el('meter'), c = el('td', 'm'); m.max = x.max; m.value = x.got || 0; m.setAttribute('aria-label', t('p_' + x.k)); c.append(m); r.append(el('td', '', t('p_' + x.k)), c, el('td', '', x.got == null ? why() : '⁨' + x.got + ' / ' + x.max + '⁩')); tb.append(r); });
       sp.append(tb);
     }
     const end = panel(into, t('h_end'));
@@ -1405,6 +1519,7 @@
     box.append(st, msg, bar); end.append(box);
     const L = LIVE.get(R.id), again = L ? L.again : R.re, re = again ? TN.button('btn ghost', t('again'), () => acts.start(again)) : null;
     if (R.stop) return;
+    if (R.login) { if (re) bar.append(re); return; }                                   // read without a login: nothing to add yet
     const live = L || (R.kind === 'tg' && R.ref && (R.ref.id || R.ref.invite) ? {R} : null);
     if (!live || (R.kind !== 'tg' && !(live.add && (live.add.fav || live.add.det)))) { if (re) { if (!L) msg.textContent = t('noadd'); bar.append(re); } return; }
     await engine();
@@ -1492,7 +1607,7 @@
         draw(r.R, out, {start}).focus();
       } catch (e) {
         if (ctl !== my || !ctx.current()) return;
-        say(errText(e));
+        say(errText(e) + (e && e.pubFail === 'blocked' ? ' ' + t('u_pubblock') : ''));
         const b = el('div', 'actions'), c = e && e.sc;
         if (c === 'login') b.append(Object.assign(el('a', 'btn', TN.t('srck_e_login')), {href: '#/tglogin'}));
         b.append(TN.button('btn ghost', t('retry'), () => start(what)));

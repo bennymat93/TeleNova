@@ -163,6 +163,31 @@ const err = async (p) => { try { await p; return ''; } catch (e) { return e.sc |
     ok((await err(w1.E.run({file: {name: 'x.torrent', bytes: big}}))) === 'badtorrent' && Date.now() - t0 < 3000, 'a torrent of millions of empty parts is refused', Date.now() - t0);
     const sec = 'https://addon.example/realdebrid=SECRETKEY123456789/manifest.json'; ok(!/SECRETKEY/.test(P.mask(MS, sec)) && !/joe|pw9/.test(P.mask(MS, 'https://p.example/live/joe/pw9/5.m3u8')), 'keys inside an address are masked');
   }
+  { // a bot and a channel from the public t.me page, with and without a Telegram login
+    const noTg = async () => { throw Object.assign(new Error('TG_NO_LOGIN'), {errorMessage: 'TG_NO_LOGIN'}); };
+    const pageBot = '<div class="tgme_page_title" dir="auto">\n  <span dir="auto">Lulu Films</span>\n</div>\n<div class="tgme_page_extra">@LuluFilesBOT</div>\n<a class="tgme_action_button_new shine" href="tg://resolve?domain=LuluFilesBOT">Start Bot</a>';
+    const post = (id, extra, text, t) => '<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="chan/' + id + '">' + extra + '<div class="tgme_widget_message_text js-message_text" dir="auto">' + text + '</div><time datetime="' + t + '" class="time"></time></div></div>';
+    const pageChan = '<div class="tgme_page_title" dir="auto">\n  <span dir="auto">Public Films</span><i class="verified-icon"> V</i>\n</div>\n<div class="tgme_page_extra">12 345 subscribers</div><div class="tgme_page_description" dir="auto">New films &amp; series<br/>daily</div><a class="tgme_action_button_new" href="x">View in Telegram</a>';
+    const iso = (d) => new Date((NOW - d * 86400) * 1000).toISOString();
+    const pageS = '<div class="tgme_channel_info_counters"><div class="tgme_channel_info_counter"><span class="counter_value">12.3K</span> <span class="counter_type">subscribers</span></div><div class="tgme_channel_info_counter"><span class="counter_value">40</span> <span class="counter_type">videos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">10</span> <span class="counter_type">files</span></div></div>'
+      + post(100, '<a class="tgme_widget_message_video_player"><time class="message_video_duration js-message_video_duration">1:40:05</time></a>', 'Great Story 2019 1080p BluRay', iso(1))
+      + post(101, '<a class="tgme_widget_message_video_player"><time class="message_video_duration js-message_video_duration">0:44:10</time></a>', 'Show ABC S01E02 720p WEB-DL', iso(3))
+      + post(102, '<div class="tgme_widget_message_document_title" dir="auto">Other.Film.2020.1080p.mkv</div><div class="tgme_widget_message_document_extra">2.1 GB</div>', 'doc', iso(5))
+      + post(103, '', 'hello everyone', iso(6));
+    const net = (u) => (u === 'https://t.me/LuluFilesBOT' ? pageBot : u === 'https://t.me/pubfilms' ? pageChan : u === 'https://t.me/s/pubfilms' ? pageS : u === 'https://t.me/ghostbot' ? '<html><body>If you have Telegram</body></html>' : null);
+    const pw = (o) => world(net, Object.assign({tg: noTg}, o || {}));
+    const wb = pw(), B = (await wb.E.run('@LuluFilesBOT')).R;
+    ok(B.sub === 'bot' && B.title === 'Lulu Films' && B.login && B.notes.includes('login') && B.notes.includes('nodesc') && !wb.W.log.length && wb.seen.every((u) => /^https:..t.me./.test(u)), 'a bot without a login: public page only, nothing sent', [B.sub, B.title, B.notes, wb.seen]);
+    ok(B.verdict !== 'add' && B.parts.some((x) => x.k === 'users'), 'a profile-only bot is never "add"', [B.verdict, B.parts]);
+    const wc = pw(), C = (await wc.E.run('https://t.me/pubfilms')).R;
+    ok(C.sub === 'channel' && C.title === 'Public Films' && C.verified && C.about === 'New films & series\ndaily' && C.members === 12345, 'channel: title without the badge, text, subscribers', [C.title, C.verified, C.about, C.members]);
+    ok(C.counters.video === 40 && C.counters.file === 10 && C.posts === 103 && C.types.film && C.types.series && C.perWeek > 0, 'channel: counters, post count, types from the visible posts', [C.counters, C.posts, C.types, C.perWeek]);
+    ok(C.lic === 'official' && C.score != null && C.score <= 60 && C.login && C.notes.includes('pub'), 'channel: a score from what is known, capped, login asked', [C.score, C.lic, C.notes]);
+    ok((await err(pw().E.run('@ghostbot'))) === 'gone', 'no such page = not found, not "sign in"');
+    ok((await err(pw({fetch: async () => { throw new TypeError('Failed to fetch'); }}).E.run('@LuluFilesBOT'))) === 'login', 'page not readable by the browser and no login: sign-in message');
+    const wl = world(), L = (await wl.E.run('@filmbot')).R;
+    ok(L.prof && L.prof.mentions === 2 && L.prof.channels === 2 && L.prof.users === 5000 && L.score > 0 && L.score <= 60 && !wl.W.log.length, 'logged-in bot: users, mentions from a read-only search, capped score', [L.prof, L.score, wl.W.log]);
+  }
   console.log(bad ? `t_srccheck: ${bad} of ${n} FAILED` : `t_srccheck OK (${n})`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });
