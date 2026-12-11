@@ -2227,7 +2227,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-10.0.4.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-10.0.5.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3881,9 +3881,13 @@ function move(dir) {
     if (g.classList.contains('row')) {
       if (horiz) { const j = i + ((dir === 'left') === rtl ? 1 : -1); if (j >= 0 && j < items.length) target = items[j]; else if ((dir === 'left') === rtl) return true; }   // the end of a row: no wrap, nothing happens
     } else if ((g.classList.contains('grid') || g.classList.contains('menu') || g.classList.contains('tglist')) && items.length === g.children.length && items.length > 1) {
-      const top0 = items[0].getBoundingClientRect().top;
+      // offsetTop, not the drawn rectangle: the focused card is drawn larger (transform), so its top edge is a few px higher than
+      // its neighbours' - the first row then counted as 1-3 columns: Down went sideways and Left / Right did nothing there
+      // (of the grid's own child: a card may sit in a wrapper)
+      const topOf = (el) => { while (el.parentElement && el.parentElement !== g) el = el.parentElement; return el.offsetTop; };
+      const top0 = topOf(items[0]);
       let cols = 1;
-      while (cols < items.length && Math.abs(items[cols].getBoundingClientRect().top - top0) < 4) cols++;
+      while (cols < items.length && Math.abs(topOf(items[cols]) - top0) < 4) cols++;
       const j = SC.gridStep(i, items.length, cols, dir, rtl);
       if (j >= 0) target = items[j];
     } else {
