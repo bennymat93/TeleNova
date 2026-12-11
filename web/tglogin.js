@@ -7,6 +7,11 @@
 (function (TN) {
   const T = {
     he: {
+      tgl_diag_btn: 'בדיקת חיבור', tgl_diag_run: 'בודק את החיבור לטלגרם...', tgl_diag_title: 'תוצאות בדיקת החיבור',
+      tgl_diag_browser: 'דפדפן', tgl_diag_clock: 'שעון', tgl_diag_net: 'אינטרנט', tgl_diag_tg: 'שרתי טלגרם',
+      tgl_diag_ok: 'תקין', tgl_diag_bad: 'בעיה', tgl_diag_missing: 'חסר: %s', tgl_diag_off: 'הפרש של %s', tgl_diag_dcs: 'נענים %s מתוך 5',
+      tgl_diag_none: 'לא נענה אף שרת', tgl_diag_unknown: 'לא נבדק', tgl_diag_all_ok: 'הכול תקין: אפשר לנסות שוב.',
+      tgl_will: 'הקוד יישלח אל: %s', tgl_tv_qr: 'בטלוויזיה הכי קל להיכנס בקוד QR: סורקים אותו עם הטלפון, בלי להקליד.', tgl_tv_qr_go: 'עברו לקוד QR',
       tgl_title: 'כניסה לטלגרם', tgl_tab_qr: 'קוד QR', tgl_tab_phone: 'מספר טלפון', tgl_tab_pair: 'פרטי API',
       tgl_qr_start: 'הצג קוד QR', tgl_phone_go: 'שלחו לי קוד',
       tgl_need_api: 'קודם צריך את פרטי ה-API: סרקו את הקוד ב-Kodi (שירותים וחשבונות ← חיבור גרסת הרשת), או הקלידו אותם בלשונית "פרטי API".',
@@ -22,6 +27,11 @@
       tgl_newdevice: 'הדפדפן נכנס כמכשיר חדש בחשבון. Kodi נשאר מחובר.',
     },
     en: {
+      tgl_diag_btn: 'Connection check', tgl_diag_run: 'Checking the connection to Telegram...', tgl_diag_title: 'Connection check results',
+      tgl_diag_browser: 'Browser', tgl_diag_clock: 'Clock', tgl_diag_net: 'Internet', tgl_diag_tg: 'Telegram servers',
+      tgl_diag_ok: 'OK', tgl_diag_bad: 'Problem', tgl_diag_missing: 'missing: %s', tgl_diag_off: 'off by %s', tgl_diag_dcs: '%s of 5 answer',
+      tgl_diag_none: 'no server answered', tgl_diag_unknown: 'not checked', tgl_diag_all_ok: 'Everything is fine: you can try again.',
+      tgl_will: 'The code will be sent to: %s', tgl_tv_qr: 'On a TV the easiest way is the QR code: scan it with your phone, no typing.', tgl_tv_qr_go: 'Switch to the QR code',
       tgl_title: 'Telegram sign-in', tgl_tab_qr: 'QR code', tgl_tab_phone: 'Phone number', tgl_tab_pair: 'API details',
       tgl_qr_start: 'Show the QR code', tgl_phone_go: 'Send me a code',
       tgl_need_api: 'The API details are needed first: scan the code in Kodi (Services and accounts > Connect the web version), or type them in the "API details" tab.',
@@ -37,6 +47,11 @@
       tgl_newdevice: 'This browser signs in as a new device of the account. Kodi stays signed in.',
     },
     ru: {
+      tgl_diag_btn: 'Проверка соединения', tgl_diag_run: 'Проверяю соединение с Telegram...', tgl_diag_title: 'Результаты проверки соединения',
+      tgl_diag_browser: 'Браузер', tgl_diag_clock: 'Часы', tgl_diag_net: 'Интернет', tgl_diag_tg: 'Серверы Telegram',
+      tgl_diag_ok: 'в порядке', tgl_diag_bad: 'проблема', tgl_diag_missing: 'не хватает: %s', tgl_diag_off: 'расхождение %s', tgl_diag_dcs: 'отвечают %s из 5',
+      tgl_diag_none: 'ни один сервер не ответил', tgl_diag_unknown: 'не проверено', tgl_diag_all_ok: 'Всё в порядке: можно повторить.',
+      tgl_will: 'Код будет отправлен на: %s', tgl_tv_qr: 'На телевизоре проще всего войти по QR-коду: отсканируйте его телефоном, без ввода.', tgl_tv_qr_go: 'Перейти к QR-коду',
       tgl_title: 'Вход в Telegram', tgl_tab_qr: 'QR-код', tgl_tab_phone: 'Номер телефона', tgl_tab_pair: 'Данные API',
       tgl_qr_start: 'Показать QR-код', tgl_phone_go: 'Прислать код',
       tgl_need_api: 'Сначала нужны данные API: отсканируйте код в Kodi (Сервисы и аккаунты > Подключить веб-версию) или введите их на вкладке «Данные API».',
@@ -80,10 +95,15 @@
     if (!TG.hasApi()) return 'pair';
     const h = doc.documentElement.classList;
     if (h.contains('phone')) return 'phone';
-    if (h.contains('desktop') || h.contains('tv')) return 'qr';
+    if (isTv() || h.contains('desktop')) return 'qr';
     return root().matchMedia && root().matchMedia('(pointer: coarse) and (max-width: 900px)').matches ? 'phone' : 'qr';
   }
   const root = () => window;
+  // a television: the shell (app.js sets html.tv / data-shell=tv), or an Android TV / Fire TV browser by its user agent
+  function isTv() {
+    const h = doc.documentElement;
+    return h.classList.contains('tv') || h.getAttribute('data-shell') === 'tv' || /Android ?TV|AFT[A-Z]|SMART-?TV|GoogleTV|BRAVIA|HbbTV/i.test((root().navigator || {}).userAgent || '');
+  }
 
   // draws the page and keeps it in step with TG until the viewer leaves it
   async function render(arg, ctx) {
@@ -156,20 +176,58 @@
       if (!TG.hasApi()) return [el('p', 'msg', t('tgl_need_api')), TN.button('btn', t('tgl_tab_pair'), () => { ui.tab = 'pair'; draw(true); })];
       out.push(el('p', 'hint', t('tgl_newdevice')));
       if (ui.tab === 'qr') {
-        out.push(el('p', 'hint', t('tg_qr_how')), ...keepBox(), TN.button('btn', t('tgl_qr_start'), () => TG.login('qr', ui.keep)));
+        out.push(el('p', 'hint', t('tg_qr_how')), ...keepBox(), TN.button('btn', t('tgl_qr_start'), () => TG.login('qr', ui.keep)), diagBox());
       } else {
         const f = el('form', 'tgl-box');
-        f.append(input(t('tg_phone_label'), 'tel', 'phone', {value: ui.phone, autocomplete: 'tel', inputMode: 'tel', placeholder: '0521234567'}), ...keepBox(), TN.button('btn', t('tgl_phone_go'), null));
+        const lab = phoneInput('phone');
+        const pin = lab.querySelector('input'), will = el('p', 'hint tgl-will');
+        will.setAttribute('aria-live', 'polite');
+        // the number as it will be sent, under the box, after every change (a TV keyboard may fire only some events)
+        const show = () => { const c = TG.checkPhone(pin.value); will.textContent = c.phone ? t('tgl_will', TG.formatPhone(c.phone)) : ''; };
+        for (const ev of ['input', 'change', 'keyup', 'compositionend', 'blur', 'paste']) pin.addEventListener(ev, () => setTimeout(show, 0));
+        show();
+        if (isTv()) out.push(el('p', 'hint', t('tgl_tv_qr')), TN.button('btn ghost', t('tgl_tv_qr_go'), () => { ui.tab = 'qr'; draw(true); }));
+        f.append(lab, will, ...keepBox(), TN.button('btn', t('tgl_phone_go'), null));
         f.onsubmit = (e) => {
           e.preventDefault();
-          const v = f.elements.phone.value.trim();
-          if (!TG.normalizePhone(v)) { const er = box.querySelector('.tgerr'); if (er) er.textContent = t('e_phone'); else alert(t('e_phone')); return; }
-          ui.phone = v; ui.pending = v;
-          TG.login('phone', ui.keep, v);
+          const v = pin.value;                            // read now, never an earlier copy
+          const c = TG.checkPhone(v);
+          if (!c.phone) { const m = TG.phoneText(c.why || 'empty'); const er = box.querySelector('.tgerr'); if (er) er.textContent = m; else alert(m); pin.focus(); return; }
+          ui.phone = v; ui.pending = c.phone;
+          TG.login('phone', ui.keep, c.phone);
         };
-        out.push(f);
+        out.push(f, diagBox());
       }
       return out;
+    }
+    function phoneInput(name) {
+      const lab = input(t('tg_phone_label'), 'tel', name, {value: ui.phone, autocomplete: 'tel', inputMode: 'tel', placeholder: '05X-XXXXXXX', maxLength: 40});
+      const i = lab.querySelector('input');
+      i.setAttribute('inputmode', 'tel'); i.setAttribute('enterkeyhint', 'send'); i.setAttribute('autocapitalize', 'off'); i.setAttribute('dir', 'ltr');
+      return lab;
+    }
+    // "בדיקת חיבור": what the browser, the clock and the network allow, in a few plain lines
+    function diagBox() {
+      const wrap = el('div', 'tgl-diag'), out = el('div', 'hint');
+      out.setAttribute('aria-live', 'polite');
+      const btn = TN.button('btn ghost', t('tgl_diag_btn'), async () => {
+        out.replaceChildren(el('p', '', t('tgl_diag_run')));
+        let d;
+        try { d = await TG.diagnose({ms: 6000}); } catch (e) { out.replaceChildren(el('p', 'tgerr', t('tgl_diag_unknown'))); return; }
+        const rows = [el('strong', '', t('tgl_diag_title'))];
+        const line = (k, ok, info) => { const p = el('div', ok ? '' : 'tgerr', t('tgl_diag_' + k) + ': ' + (ok ? t('tgl_diag_ok') : t('tgl_diag_bad')) + (info ? ' (' + info + ')' : '')); p.dir = 'auto'; return p; };
+        for (const c of d.checks) {
+          let info = '';
+          if (c.k === 'browser' && !c.ok) info = t('tgl_diag_missing', c.info);
+          else if (c.k === 'clock') info = c.skew == null ? t('tgl_diag_unknown') : c.ok ? '' : t('tgl_diag_off', TG.skewText(c.skew));
+          else if (c.k === 'tg') info = c.ok ? t('tgl_diag_dcs', String(d.reachable.length)) : t('tgl_diag_none');
+          rows.push(line(c.k, c.ok, info));
+        }
+        rows.push(el('p', d.reason ? 'tgerr' : 'hint', d.reason ? TG.reasonText(d.reason) : t('tgl_diag_all_ok')));
+        out.replaceChildren(...rows);
+      });
+      wrap.append(btn, out);
+      return wrap;
     }
     function pairParts() {
       const out = [el('p', 'hint', t('tg_api_about'))];
@@ -227,7 +285,7 @@
       if (st.step === 'phone' || st.step === 'code' || st.step === 'password') {
         const f = el('form', 'tgl-box' + (st.step === 'code' ? ' tgl-code' : ''));
         const out = [];
-        if (st.step === 'phone') f.append(input(t('tg_phone_label'), 'tel', 'v', {value: ui.phone, autocomplete: 'tel', inputMode: 'tel', placeholder: '0521234567'}));
+        if (st.step === 'phone') f.append(phoneInput('v'));
         else if (st.step === 'code') {
           const via = st.via === 'sms' ? 'tgl_via_sms' : st.via === 'call' ? 'tgl_via_call' : st.via === 'email' ? 'tgl_via_email' : st.via === 'app' ? 'tgl_via_app' : 'tgl_via_other';
           out.push(el('p', 'hint', t(via, st.phone || '')));
@@ -268,8 +326,12 @@
           e.preventDefault();
           let v = f.elements.v.value;
           if (st.step !== 'password') v = v.replace(/\s+/g, '');
+          if (st.step === 'phone') {
+            const c = TG.checkPhone(f.elements.v.value);
+            if (!c.phone) { const er = box.querySelector('.tgerr'); if (er) er.textContent = TG.phoneText(c.why || 'empty'); f.elements.v.focus(); return; }
+            ui.phone = f.elements.v.value; v = c.phone;
+          }
           if (!v) return;
-          if (st.step === 'phone') ui.phone = v;
           f.elements.v.value = '';
           TG.answer(v);
         };

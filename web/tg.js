@@ -110,9 +110,19 @@
       tge_no_more_ways: 'טלגרם לא מציע דרך אחרת לשלוח את הקוד. הקוד נמצא באפליקציית טלגרם, בצ\'אט בשם "Telegram".',
       tge_too_early: 'אפשר לבקש משלוח נוסף בעוד %s.',
       tge_restart: 'טלגרם איפס את תהליך הכניסה. נסו שוב.',
-      tge_w_sec: '%s שניות', tge_w_sec1: 'שנייה אחת', tge_w_min: '%s דקות', tge_w_hour: 'כ-%s שעות',
+      tge_w_sec: '%s שניות', tge_w_sec1: 'שנייה אחת', tge_w_min: '%s דקות', tge_w_hour: 'כ-%s שעות', tge_w_days: 'כ-%s ימים',
       tgx_relogin: 'החיבור לטלגרם נכשל כמה פעמים ברצף. הכניסה השמורה לא נמחקה - אם זה נמשך, התחברו מחדש.',
       tgx_local: 'זה העותק הלא-מקוון של האפליקציה. טלגרם עובד רק מול האתר החי - חזרו לרשת ומשכו לרענון.',
+      tge_clock: 'השעון במכשיר לא נכון (הפרש של %s). תקנו את התאריך והשעה בהגדרות המכשיר (או הפעילו "תאריך ושעה אוטומטיים") ונסו שוב.',
+      tge_old: 'הדפדפן במכשיר ישן מדי לטלגרם (חסר: %s). עדכנו את Android System WebView ואת Google Chrome ב-Google Play, או השתמשו בטלפון.',
+      tge_blocked: 'החיבור לטלגרם חסום ברשת הזו (האתר עצמו נטען, אבל שרתי טלגרם לא נענים). נסו רשת אחרת, ספק DNS אחר (למשל 1.1.1.1), או נקודה חמה מהטלפון.',
+      tge_noconn: 'אין חיבור לאינטרנט (או שהשעון במכשיר לא נכון). בדקו את הרשת ואת התאריך והשעה ונסו שוב.',
+      e_phone_tg: 'טלגרם לא מכיר את המספר הזה. בדקו שהוא מספר אמיתי שרשום בטלגרם (למשל +972 52 123 4567).',
+      e_phone_empty: 'לא הוקלד מספר טלפון. הקלידו את המספר שלכם בשדה (המספר האפור בשדה הוא רק דוגמה).',
+      e_phone_chars: 'במספר יש תווים שאינם ספרות. הקלידו ספרות בלבד, למשל 052-1234567.',
+      e_phone_short: 'המספר קצר מדי. הקלידו את כל הספרות כולל קידומת, למשל 052-1234567.',
+      e_phone_long: 'המספר ארוך מדי. הקלידו עד 15 ספרות, למשל +972 52 123 4567.',
+      e_phone_example: 'זה המספר לדוגמה. הקלידו את מספר הטלפון שלכם.',
     },
     en: {
       tge_flood_for: 'Telegram asks you to wait %s before another attempt. Do not ask for a code again until then - every request makes the block longer. Signing in with the QR code still works.',
@@ -120,9 +130,19 @@
       tge_no_more_ways: 'Telegram offers no other way to send the code. The code is in the Telegram app, in the chat named "Telegram".',
       tge_too_early: 'Another delivery can be asked for in %s.',
       tge_restart: 'Telegram restarted the sign-in. Try again.',
-      tge_w_sec: '%s seconds', tge_w_sec1: '1 second', tge_w_min: '%s minutes', tge_w_hour: 'about %s hours',
+      tge_w_sec: '%s seconds', tge_w_sec1: '1 second', tge_w_min: '%s minutes', tge_w_hour: 'about %s hours', tge_w_days: 'about %s days',
       tgx_relogin: 'Connecting to Telegram failed several times in a row. The saved sign-in was kept - if this continues, sign in again.',
       tgx_local: 'This is the offline copy of the app. Telegram works only with the live site - get back online and pull to refresh.',
+      tge_clock: 'The clock on this device is wrong (off by %s). Fix the date and time in the device settings (or turn on automatic date and time) and try again.',
+      tge_old: 'The browser on this device is too old for Telegram (missing: %s). Update Android System WebView and Google Chrome in Google Play, or use a phone.',
+      tge_blocked: 'Telegram is blocked on this network (the site itself loads, but the servers of Telegram do not answer). Try another network, another DNS (for example 1.1.1.1), or a hotspot from your phone.',
+      tge_noconn: 'No internet connection (or the clock on the device is wrong). Check the network and the date and time, then try again.',
+      e_phone_tg: 'Telegram does not know this number. Check that it is a real number registered on Telegram (for example +972 52 123 4567).',
+      e_phone_empty: 'No phone number was typed. Type your number in the box (the grey number in the box is only an example).',
+      e_phone_chars: 'The number has characters that are not digits. Type digits only, for example 052-1234567.',
+      e_phone_short: 'The number is too short. Type all the digits including the area code, for example 052-1234567.',
+      e_phone_long: 'The number is too long. Type up to 15 digits, for example +972 52 123 4567.',
+      e_phone_example: 'This is the example number. Type your own phone number.',
     },
     ru: {
       tge_flood_for: 'Telegram просит подождать %s перед новой попыткой. Не запрашивайте код до этого - каждый запрос продлевает блокировку. Вход по QR-коду по-прежнему работает.',
@@ -130,9 +150,19 @@
       tge_no_more_ways: 'Telegram не предлагает другого способа отправить код. Код находится в приложении Telegram, в чате «Telegram».',
       tge_too_early: 'Запросить другую доставку можно через %s.',
       tge_restart: 'Telegram перезапустил вход. Попробуйте ещё раз.',
-      tge_w_sec: '%s сек.', tge_w_sec1: '1 секунду', tge_w_min: '%s мин.', tge_w_hour: 'около %s ч.',
+      tge_w_sec: '%s сек.', tge_w_sec1: '1 секунду', tge_w_min: '%s мин.', tge_w_hour: 'около %s ч.', tge_w_days: 'около %s дн.',
       tgx_relogin: 'Подключение к Telegram несколько раз подряд не удалось. Сохранённый вход не удалён - если так продолжится, войдите снова.',
       tgx_local: 'Это офлайн-копия приложения. Telegram работает только с сайтом онлайн - подключитесь к сети и потяните вниз для обновления.',
+      tge_clock: 'Часы на устройстве неверны (расхождение %s). Исправьте дату и время в настройках устройства (или включите автоматическую настройку) и повторите.',
+      tge_old: 'Браузер на устройстве слишком старый для Telegram (не хватает: %s). Обновите Android System WebView и Google Chrome в Google Play или используйте телефон.',
+      tge_blocked: 'Telegram заблокирован в этой сети (сам сайт открывается, но серверы Telegram не отвечают). Попробуйте другую сеть, другой DNS (например 1.1.1.1) или точку доступа с телефона.',
+      tge_noconn: 'Нет подключения к интернету (или часы на устройстве неверны). Проверьте сеть, дату и время и повторите.',
+      e_phone_tg: 'Telegram не знает этот номер. Проверьте, что он настоящий и зарегистрирован в Telegram (например +972 52 123 4567).',
+      e_phone_empty: 'Номер телефона не введён. Введите свой номер в поле (серый номер в поле - только пример).',
+      e_phone_chars: 'В номере есть символы, не являющиеся цифрами. Вводите только цифры, например 052-1234567.',
+      e_phone_short: 'Номер слишком короткий. Введите все цифры с кодом, например 052-1234567.',
+      e_phone_long: 'Номер слишком длинный. Не более 15 цифр, например +972 52 123 4567.',
+      e_phone_example: 'Это номер для примера. Введите свой номер телефона.',
     },
   };
   let textsIn = false;
@@ -150,7 +180,87 @@
     if (s === 1) return tx('tge_w_sec1');   // 9.4.4: not '1 seconds'
     if (s < 90) return tx('tge_w_sec', String(s));
     if (s < 5400) return tx('tge_w_min', String(Math.floor((s + 59) / 60)));
-    return tx('tge_w_hour', String(Math.floor((s + 1800) / 3600)));
+    if (s < 172800) return tx('tge_w_hour', String(Math.floor((s + 1800) / 3600)));
+    return tx('tge_w_days', String(Math.round(s / 86400)));
+  }
+  // ---------------------------------------------------------------- 10.0.5: why Telegram cannot be reached
+  // The browser reaches Telegram over a WebSocket (wss://<dc>.web.telegram.org/apiws, port 443). On an old Android TV it
+  // fails for a few plain reasons: a WebView without BigInt / WebSocket, a clock that is years off (TLS certificates are
+  // refused), a network that blocks Telegram while the site itself loads. diagnose() tells which one, in data; the page
+  // (tglogin.js "בדיקת חיבור") and say() turn it into a sentence. The helper Worker has no MTProto relay (it only hands
+  // out the API details, /tgapp), so there is no relay to fall back to: the other DCs are the only alternative route.
+  const DCS = {1: {id: 1, host: 'pluto.web.telegram.org'}, 2: {id: 2, host: 'venus.web.telegram.org'}, 3: {id: 3, host: 'aurora.web.telegram.org'},
+               4: {id: 4, host: 'vesta.web.telegram.org'}, 5: {id: 5, host: 'flora.web.telegram.org'}};
+  // CLOCK_FLOOR: a date before this code was written cannot be right (a TV image that boots with its factory date); with such
+  // a clock the site's own HTTPS fails too, so no server is needed to know
+  const DEFAULT_DC = 4, CLOCK_OFF = 5 * 60 * 1000, CLOCK_FLOOR = Date.UTC(2026, 11, 11);
+  let lastReason = null;
+  // what the browser lacks for the Telegram transport (names), [] when nothing
+  function missingCaps(g) {
+    g = g || root;
+    const miss = [], has = (f) => { try { return !!f(); } catch (e) { return false; } };
+    if (!has(() => typeof g.WebSocket === 'function')) miss.push('WebSocket');
+    if (!has(() => typeof g.BigInt === 'function')) miss.push('BigInt');
+    if (!has(() => g.crypto && typeof g.crypto.getRandomValues === 'function')) miss.push('crypto');
+    if (!has(() => typeof g.TextDecoder === 'function' && typeof g.TextEncoder === 'function')) miss.push('TextDecoder');
+    if (!has(() => typeof g.Promise === 'function' && typeof g.Promise.prototype.finally === 'function')) miss.push('Promise.finally');
+    return miss;
+  }
+  // this device's clock minus the server's, in ms (null when it cannot be read): the Date header of our own site
+  async function clockSkew(ms) {
+    try {
+      const ctl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), ms || 4000) : null;
+      const t0 = Date.now();
+      const r = await root.fetch(String(root.location.href).split('#')[0].split('?')[0] + '?tnclk=' + t0, {method: 'HEAD', cache: 'no-store', signal: ctl ? ctl.signal : undefined});
+      if (timer) clearTimeout(timer);
+      const t1 = Date.now(), d = Date.parse(r.headers.get('date') || '');
+      if (!isFinite(d)) return {skew: null, reached: true};
+      return {skew: (t0 + t1) / 2 - d, reached: true};            // (the answer's second is whole: +-1 s does not matter here)
+    } catch (e) { return {skew: null, reached: false}; }
+  }
+  // one WebSocket to one DC: opens within ms or not
+  function probeDc(dc, ms) {
+    return new Promise((res) => {
+      const t0 = Date.now(), d = DCS[dc];
+      let ws = null, done = false, timer = null;
+      const fin = (ok, why) => { if (done) return; done = true; clearTimeout(timer); try { if (ws) { ws.onopen = ws.onerror = ws.onclose = null; ws.close(); } } catch (e) { /* gone */ } res({dc, host: d.host, ok, ms: Date.now() - t0, why}); };
+      try { ws = new root.WebSocket('wss://' + d.host + '/apiws', 'binary'); } catch (e) { return fin(false, 'ctor'); }
+      ws.onopen = () => fin(true, '');
+      ws.onerror = () => fin(false, 'error');
+      ws.onclose = () => fin(false, 'closed');
+      timer = setTimeout(() => fin(false, 'timeout'), ms);
+    });
+  }
+  // {reason: null | {why: 'old'|'clock'|'offline'|'blocked', ...}, checks: [{k, ok, info}], reachable: [dc ids, fastest first]}
+  async function diagnose(opt) {
+    opt = opt || {};
+    const ms = opt.ms || 5000, checks = [], out = {reason: null, checks, reachable: [], dcs: []};
+    const miss = missingCaps(opt.g);
+    checks.push({k: 'browser', ok: !miss.length, info: miss.join(', ')});
+    const [clk, dcs] = await Promise.all([clockSkew(ms), miss.includes('WebSocket') ? Promise.resolve([]) : Promise.all([1, 2, 3, 4, 5].map((n) => probeDc(n, ms)))]);
+    out.dcs = dcs;
+    out.reachable = dcs.filter((x) => x.ok).sort((a, b) => a.ms - b.ms).map((x) => x.dc);
+    const early = Date.now() < CLOCK_FLOOR;
+    if (early && clk.skew == null) clk.skew = Date.now() - CLOCK_FLOOR;
+    const bad = early || (clk.skew != null && Math.abs(clk.skew) > CLOCK_OFF);
+    checks.push({k: 'clock', ok: !bad, info: clk.skew == null ? '' : String(Math.round(clk.skew / 1000)), skew: clk.skew});
+    const netOk = clk.reached || out.reachable.length > 0;
+    checks.push({k: 'net', ok: netOk && (root.navigator || {}).onLine !== false, info: ''});
+    checks.push({k: 'tg', ok: out.reachable.length > 0, info: out.reachable.join(',')});
+    if (miss.length) out.reason = {why: 'old', missing: miss};
+    else if (bad) out.reason = {why: 'clock', skew: clk.skew};
+    else if (!netOk || (root.navigator || {}).onLine === false) out.reason = {why: 'offline'};
+    else if (!out.reachable.length) out.reason = {why: 'blocked'};
+    return out;
+  }
+  function reasonText(r) {
+    if (!r) return '';
+    if (r.why === 'old') return tx('tge_old', (r.missing || []).join(', '));
+    if (r.why === 'clock') return tx('tge_clock', waitText(Math.abs(r.skew) / 1000));
+    if (r.why === 'offline') return tx('tge_noconn');
+    if (r.why === 'blocked') return tx('tge_blocked');
+    return '';
   }
   function say(e) {
     const code = e && typeof e.errorMessage === 'string' && /^[A-Z0-9_]{3,60}$/.test(e.errorMessage) ? e.errorMessage : '';
@@ -161,11 +271,14 @@
     if (/^PHONE_CODE_(INVALID|EMPTY)$/.test(code)) return A.X('e_code');
     if (code === 'PHONE_CODE_EXPIRED') return A.X('e_code_expired');
     if (code === 'PASSWORD_HASH_INVALID') return A.X('e_pass');
-    if (/^PHONE_NUMBER_(INVALID|BANNED)$/.test(code)) return A.X('e_phone');
+    if (/^PHONE_NUMBER_(INVALID|BANNED)$/.test(code)) return tx('e_phone_tg');
     if (code === 'PHONE_NUMBER_UNOCCUPIED') return A.X('e_signup');
     if (/^API_ID_(INVALID|PUBLISHED_FLOOD)$/.test(code)) return A.X('e_api');
     if (dead(e)) return A.X('e_session');
     if (code) return A.fmt('e_generic', code);
+    // a failed connection says WHY when it is known (clock, old browser, blocked network) - never a vague "no connection"
+    const why = (e && e.tnReason) || (/TG_CONNECT_FAILED|TG_TIMEOUT|TG_OFFLINE/.test(String((e && e.message) || '')) ? lastReason : null);
+    if (why) return reasonText(why);
     return root.navigator.onLine === false ? A.X('tg_offline') : A.X('e_net');
   }
   const dead = (e) => !!(e && typeof e.errorMessage === 'string' && /^(AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED|USER_DEACTIVATED_BAN|AUTH_KEY_DUPLICATED)$/.test(e.errorMessage));
@@ -291,20 +404,43 @@
     await libsCore();
     if (stale && stale()) throw new Error('TG_OFFLINE');
     if (client) return client;
-    const cl = new (G().TelegramClient)(new (G().sessions.StringSession)(fresh ? (session || '') : savedSession()), Number(c.id), c.hash,
-                                        {connectionRetries: 5, floodSleepThreshold: 0, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
-    client = cl;
-    wrapInvoke(cl);
-    try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
-    let ok = false;
-    try { await withTimeout(cl.connect(), T_CONNECT, 'TG_CONNECT_FAILED'); ok = !!cl.connected; } catch (e) { ok = false; }
-    if (!ok || (stale && stale())) {
+    const sess = fresh ? (session || '') : savedSession();
+    lastReason = null;
+    // one connection attempt, on the default DC or (dc) another one; the client that did not connect is destroyed
+    const attempt = async (dc, ms) => {
+      const cl = new (G().TelegramClient)(new (G().sessions.StringSession)(sess), Number(c.id), c.hash,
+                                          {connectionRetries: 5, floodSleepThreshold: 0, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
+      if (dc) { try { cl.session.setDC(dc.id, dc.host, 443); } catch (e) { /* the default DC */ } }
+      client = cl;
+      wrapInvoke(cl);
+      try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
+      let ok = false;
+      try { await withTimeout(cl.connect(), ms, 'TG_CONNECT_FAILED'); ok = !!cl.connected; } catch (e) { ok = false; }
+      if (ok && !(stale && stale())) return cl;
       if (client === cl) await close(); else { try { await cl.destroy(); } catch (e) { /* gone */ } }
-      throw new Error(ok ? 'TG_OFFLINE' : 'TG_CONNECT_FAILED');
+      return ok ? 'stale' : null;
+    };
+    // 10.0.5: a login with no key yet (fresh) may use any DC: if the default does not answer, the diagnosis says which
+    // DCs do (and why none does: old browser / wrong clock / blocked network) and the nearest others are tried
+    let got = await attempt(null, sess ? T_CONNECT : 10000);
+    if (got === 'stale') throw new Error('TG_OFFLINE');
+    if (got) return finish(got);
+    if (stale && stale()) throw new Error('TG_OFFLINE');
+    const dg = await diagnose({ms: 4000});
+    lastReason = dg.reason;
+    if (!dg.reason && !sess) {
+      for (const n of dg.reachable.filter((x) => x !== DEFAULT_DC).slice(0, 2)) {
+        got = await attempt(DCS[n], 8000);
+        if (got === 'stale') throw new Error('TG_OFFLINE');
+        if (got) return finish(got);
+        if (stale && stale()) throw new Error('TG_OFFLINE');
+      }
     }
-    watch(cl);
-    return cl;
+    const err = new Error('TG_CONNECT_FAILED');
+    if (dg.reason) err.tnReason = dg.reason;
+    throw err;
   }
+  function finish(cl) { lastReason = null; watch(cl); return cl; }
   async function close(keepKey) {            // keepKey: a code is waiting on this connection's key - only hang up
     const c = client;
     client = null; me = null; key = '';
@@ -662,15 +798,74 @@
   function ask(step, extra) {
     return new Promise((answer, reject) => { loginUi = Object.assign({step, answer, reject}, extra || {}); draw(); });
   }
-  // '054-123 4567' -> '+972541234567', as tgauth.normalize_phone; '' when it cannot be a number
-  function normalizePhone(text, cc) {
-    const raw = String(text || '').trim();
-    let d = raw.replace(/\D/g, '');
-    cc = cc || '972';
-    if (raw.startsWith('+')) { /* already international */ } else if (d.startsWith('00')) d = d.slice(2);
-    else if (d.startsWith('0')) d = cc + d.slice(1);
-    else if (d.length <= 9) d = cc + d;
-    return d.length >= 8 && d.length <= 15 ? '+' + d : '';
+  // The phone number a viewer typed (any digits, any marks, a paste) -> '+972541234567', as tgauth.normalize_phone.
+  // '054-123 4567', '+972 54 123 4567', '00972541234567', '972541234567', '541234567', Hebrew / Arabic-Indic / Persian /
+  // full-width digits, invisible direction marks and spaces are all the same number. checkPhone says what is wrong when it
+  // cannot be one: why = empty | chars | short | long.
+  const DIGIT_ZEROS = [0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20,
+    0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0,
+    0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x11066, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E950];
+  const CC_OF = {IL: '972', PS: '972', US: '1', CA: '1', GB: '44', IE: '353', RU: '7', KZ: '7', UA: '380', BY: '375', DE: '49', FR: '33',
+    ES: '34', IT: '39', NL: '31', BE: '32', CH: '41', AT: '43', PL: '48', CZ: '420', RO: '40', GR: '30', TR: '90', AU: '61', NZ: '64',
+    BR: '55', AR: '54', MX: '52', IN: '91', ZA: '27', AE: '971', EG: '20', SE: '46', NO: '47', DK: '45', FI: '358', PT: '351', LT: '370', LV: '371', EE: '372', MD: '373', GE: '995', AM: '374', AZ: '994'};
+  const EXAMPLE = '0521234567';                    // the example the label once showed: never a real number
+  const NO_TRUNK = {'1': 1};                       // the countries whose numbers have no leading 0 to drop
+  // the country code a number without one is read in: the browser's region (he-IL, en-US, ru-RU), else Israel (the site's home)
+  function defaultCc() {
+    try {
+      const ui = root.TN && root.TN.lang ? String(root.TN.lang() || '') : '';
+      if (/^he/i.test(ui)) return '972';                   // the site in Hebrew: an Israeli number (a TV image is often en-US)
+      const nav = (typeof navigator !== 'undefined' && navigator) || {};
+      for (const l of [].concat(nav.languages || [], nav.language || [])) {
+        const m = /[-_]([A-Za-z]{2})\b/.exec(String(l || ''));
+        if (m && CC_OF[m[1].toUpperCase()]) return CC_OF[m[1].toUpperCase()];
+      }
+    } catch (e) { /* the default below */ }
+    return '972';
+  }
+  // only the characters of a number, as ASCII: every Unicode digit set -> 0-9, invisible marks, spaces and the usual
+  // separators dropped, the full-width / heavy plus -> '+'. Anything else (letters ...) is kept so the caller can see it.
+  function phoneChars(text) {
+    let out = '';
+    for (const ch of String(text == null ? '' : text)) {
+      const cp = ch.codePointAt(0);
+      if (cp >= 48 && cp <= 57) { out += ch; continue; }
+      if (ch === '+' || ch === '\uFF0B' || ch === '\u2795' || ch === '\u207A') { out += '+'; continue; }
+      let z = -1;
+      for (const b of DIGIT_ZEROS) if (cp >= b && cp <= b + 9) { z = b; break; }
+      if (z >= 0) { out += String(cp - z); continue; }
+      if (/[\s\u00A0\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202F\u2060-\u206F\u3000\uFEFF\uFFFC\-().,\/\_*#\u00B7\u2022\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/.test(ch)) continue;
+      out += ch;
+    }
+    return out;
+  }
+  function checkPhone(text, cc) {
+    let raw = String(text == null ? '' : text).replace(/^[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]*(tel|callto|whatsapp):/i, '').replace(/\(\s*0\s*\)/g, '');
+    const chars = phoneChars(raw);
+    if (!chars) return {phone: '', why: 'empty'};
+    if (!/^\+?[0-9]*$/.test(chars)) return {phone: '', why: 'chars'};
+    if (chars.replace(/\+/g, '') === EXAMPLE) return {phone: '', why: 'example'};      // the sample of the label, typed as it is
+    cc = String(cc || defaultCc()).replace(/\D/g, '') || '972';
+    const plus = chars.charAt(0) === '+';
+    let d = chars.replace(/\+/g, '');
+    if (!d) return {phone: '', why: 'empty'};
+    if (plus) { /* already international */ } else if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('0') && !NO_TRUNK[cc]) d = cc + d.slice(1);
+    else if (d.startsWith('0')) d = '972' + d.slice(1);        // +1 has no trunk 0: a leading 0 is the Israeli 05X of an en-US device
+    else if (d.startsWith(cc) && d.length >= cc.length + 8) { /* 972521234567: the code is there without the plus */ }
+    else d = cc + d;
+    if (/^9720\d/.test(d)) d = '972' + d.slice(4);            // +972 0 52...: the trunk 0 typed after the code
+    if (d.length < 9) return {phone: '', why: 'short'};
+    if (d.length > 15) return {phone: '', why: 'long'};
+    return {phone: '+' + d, why: ''};
+  }
+  function normalizePhone(text, cc) { return checkPhone(text, cc).phone; }
+  // '+972521234567' -> '+972 52 123 4567' (what the viewer sees under the box before it is sent)
+  function formatPhone(phone) {
+    const d = String(phone || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('972') && d.length >= 11) { const r = d.slice(3); return '+972 ' + r.slice(0, 2) + ' ' + r.slice(2, 5) + ' ' + r.slice(5); }
+    return '+' + d.replace(/(\d{3})(?=\d)/g, '$1 ');
   }
   // auth.SentCode -> where the code went (tgauth.sent_info)
   function sentInfo(sent) {
@@ -696,8 +891,9 @@
         pend = null;
       } else {
         const raw = await ask('phone', {});
-        phone = normalizePhone(raw);
-        if (!phone) { info.error = A.X('e_phone'); continue; }
+        const chk = checkPhone(raw);
+        phone = chk.phone;
+        if (!phone) { info.error = chk.why ? tx('e_phone_' + chk.why) : A.X('e_phone'); continue; }
         let sent;
         try {
           // 6.5.1: 30 s, then back to the number with "no connection" - never re-sent by itself (a new request cancels the code)
@@ -833,7 +1029,7 @@
       let pend = getPending();
       if (pend && (pend.how || 'phone') !== how) { pend = null; dropPending(); }
       if (pend && how === 'phone' && typed && normalizePhone(typed) && normalizePhone(typed) !== pend.phone) { pend = null; dropPending(); }
-      const opened = (s) => withTimeout(open(true, s), 25000, 'TG_TIMEOUT');
+      const opened = (s) => withTimeout(open(true, s), 55000, 'TG_TIMEOUT');
       try { await opened(pend ? pend.session : ''); }
       catch (e) { if (!pend) throw e; pend = null; dropPending(); if (client) await close(); await opened(''); }
       const apiCreds = {apiId: Number(creds().id), apiHash: creds().hash};
@@ -1116,7 +1312,8 @@
     logout: () => disconnect(),
     drawQr,
     loadLibs: () => libs(),
-    normalizePhone, sentInfo,
+    normalizePhone, checkPhone, formatPhone, phoneChars, defaultCc, sentInfo,
+    diagnose, missingCaps, reasonText, reason: () => lastReason, skewText: (ms) => waitText(Math.abs(ms) / 1000), phoneText: (why) => tx('e_phone_' + why),
   };
   root.TG = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

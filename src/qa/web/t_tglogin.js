@@ -20,7 +20,7 @@ function memStore() {
 // one fresh module per case. plan: {connect(c), invoke(c, req), getMe(c), cycle()} - each returns a promise
 function boot(plan, opt) {
   opt = opt || {};
-  let clock = 1000000;
+  let clock = 1798761600000;
   const timers = [];
   let tid = 0;
   const setT = (f, ms) => { const id = ++tid; timers.push({id, at: clock + Math.max(0, ms || 0), f}); return id; };
@@ -52,7 +52,7 @@ function boot(plan, opt) {
     _switchDC(dc) { this.dc = dc; return Promise.resolve(); }
   }
   Client.prototype.session = null;
-  const GramJS = {TelegramClient: function (s, id, h, o) { const c = new Client(s, id, h, o); c.session = {save: () => 'SESSION-' + made.length}; return c; },
+  const GramJS = {TelegramClient: function (s, id, h, o) { const c = new Client(s, id, h, o); c.session = {save: () => 'SESSION-' + made.length, setDC: (id, host) => { c.dcSet = id; c.hostSet = host; }}; return c; },
     sessions: {StringSession: function (s) { this.s = s; }}, Api, Buffer, events: {Raw: function () {}}, network: {}};
   const kv = new Map(Object.entries(opt.kv || {}));
   const box = {
@@ -61,7 +61,7 @@ function boot(plan, opt) {
     sessionStorage: opt.ss || memStore(), localStorage: opt.ls || memStore(),
     setTimeout: setT, clearTimeout: clrT, setInterval: setI, clearInterval: clrT, Date: FDate,
     addEventListener: (t, f) => (winL[t] = winL[t] || []).push(f), removeEventListener: (t, f) => { winL[t] = (winL[t] || []).filter((x) => x !== f); },
-    fetch: () => Promise.reject(new Error('no network in tests')), crypto: globalThis.crypto, TextEncoder, btoa,
+    fetch: opt.fetch || (() => Promise.reject(new Error('no network in tests'))), crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, BigInt, WebSocket: opt.ws, AbortController,
     console, Promise, Error, Object, JSON, Number, String, Array, Uint8Array, Map, Math, Boolean, RegExp,
   };
   box.globalThis = box;
@@ -255,6 +255,28 @@ const SIGNED = Object.assign({tg_session: 'OLD-SESSION'}, API);
     await k.advance(10);
     ok(k.TG.step() && k.TG.step().step === 'code' && !k.sent, 'resumed at the code field without a new SendCode');
     ok(k.made[0].sess && k.made[0].sess.indexOf('SESSION') === 0, 'on the connection the code was asked on');
+  }
+  // ---- 10.0.5: a login whose default DC does not answer: the diagnosis names the reason, or another DC is used
+  {
+    // no WebSocket in this browser: "old browser", never a vague "no connection", and no futile DC switching
+    const b = boot({connect: () => Promise.resolve(false)}, {kv: API});
+    b.TG.login('qr', true);
+    await b.advance(60000);
+    ok(/^tge_old:/.test(b.TG.error()) && /WebSocket/.test(b.TG.error()), 'no WebSocket: the error says the browser is too old (' + b.TG.error() + ')');
+    // every DC refuses while the site loads: "blocked network"
+    const WSerr = function () { const s = this; this.close = () => {}; setTimeout(() => s.onerror && s.onerror(), 1); };
+    const c = boot({connect: () => Promise.resolve(false)}, {kv: API, ws: WSerr, fetch: async () => ({headers: {get: () => new Date(1798761600000).toUTCString()}})});
+    c.TG.login('qr', true);
+    await c.advance(60000);
+    ok(c.TG.error() === 'tge_blocked', 'all DCs refuse, the site loads: blocked network (' + c.TG.error() + ')');
+    // only DC 2 answers: the second attempt goes there and signs in
+    const WS2 = function (u) { const s = this; this.close = () => {}; setTimeout(() => { if (/venus/.test(u)) s.onopen && s.onopen(); else s.onerror && s.onerror(); }, 1); };
+    const d = boot({connect: (cl) => { cl.connected = cl.dcSet === 2; return Promise.resolve(cl.connected); },
+      invoke: (cl, r) => (r.className === 'auth.ExportLoginToken' ? Promise.resolve({className: 'auth.LoginTokenSuccess'}) : Promise.resolve({}))}, {kv: API, ws: WS2, fetch: async () => ({headers: {get: () => new Date(1798761600000).toUTCString()}})});
+    await d.TG.login('qr', true);
+    await d.advance(30000);
+    ok(d.made.some((x) => x.dcSet === 2 && x.hostSet === 'venus.web.telegram.org'), 'the reachable DC (venus, DC 2) is tried when the default does not answer');
+    ok(d.TG.state() === 'on', 'and the sign-in succeeds there (' + d.TG.state() + ')');
   }
   // ---- 13. QR: the update is missed, the next export says Success -> signed in
   {
