@@ -98,8 +98,8 @@
     const hint = (s && s.behaviorHints) || {};
     const file = hint.filename || title.split('\n')[0] || name;
     let status = 'direct';
-    if (/\[RD\+\]|\[RD ✓\]|RD\+/.test(name)) status = 'cached';
-    else if (/\[RD( download)?\]|\[RD ⏳\]|\bRD\b/.test(name)) status = 'rd';
+    if (/\[RD\+\]|\[RD ✓\]|RD\+|\[RD\s?⚡|\bRD\s*⚡|\[RD\s?C\]/.test(name)) status = 'cached';       // 10.0.5: Comet marks a cached row with a lightning bolt
+    else if (/\[RD( download)?\]|\[RD ⏳\]|\[RD\s?(⬇|U\])|\bRD\b/.test(name)) status = 'rd';
     if (!s || !s.url) status = s && s.infoHash ? 'torrent' : 'external';
     const url = s && typeof s.url === 'string' && /^https:\/\//i.test(s.url) ? s.url : '';
     const seeds = /👤\s*(\d+)/.exec(title);
@@ -115,6 +115,7 @@
     if (subs.length) row.subs = subs;
     const ph = hint.proxyHeaders && hint.proxyHeaders.request;
     if (ph && typeof ph === 'object') row.headers = Object.assign({}, ph);
+    if (url && /RD|\[RD/.test(name) && (status === 'cached' || status === 'rd')) row.rd = true;      // 10.0.5: a cached Comet row stays a Real-Debrid row
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
     return row;
   }
@@ -938,7 +939,7 @@
     now = now || Date.now;
     const K = 'src_linkmem';
     const load = () => { try { const v = store.get(K, {}); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
-    const live = (e, tn) => e && tn - (e.t || 0) < (e.ok ? MEM_OK_MS : e.why === 'placeholder' || e.why === 'tiny' ? MEM_PH_MS : MEM_BAD_MS);
+    const live = (e, tn) => e && tn - (e.t || 0) < (e.ok ? MEM_OK_MS : e.why === 'rd_notcached' ? 30 * 60000 : e.why === 'rd_gone' ? 6 * 3600000 : e.why === 'placeholder' || e.why === 'tiny' ? MEM_PH_MS : MEM_BAD_MS);
     // 7.2 (4יב): the same key on both routes; a P2P entry is kept apart (route 'p2p'), so a P2P failure never marks the
     // RD route bad and the reverse; a reason about THIS device (no_browser_peers, engine_missing...) is never stored
     const DEV = {no_browser_peers: 1, engine_missing: 1, p2p_off: 1, p2p_notice: 1, vpn_needed: 1, checking: 1, p2p_unchecked: 1, engine_error: 1};
@@ -2532,14 +2533,15 @@
       const sheet = document.getElementById('src_list'), left = () => !!sheet && !document.body.contains(sheet);
       tb = await tbTry(r, q, {get aborted() { return left(); }});
       if (left()) return raceEnd();
-      if (!tb) {
+      if (!tb && !ctx.auto && r.hash && !r.url && G.TNRdv) {
+        agreed = true;                              // 10.0.5: an unverified hash row TorBox cannot play: Real-Debrid checks it inside the player (no re-entry of playRow)
+      } else if (!tb) {
         perfFail('tb_error');
         if (ctx.auto && alt && (ctx.tries || 0) < 5) return alt();
         raceEnd();
         if (G.TNTorBox) G.TNTorBox.miss(tbHash(r));
         return ctx.auto ? pick(q) : playRow(r, q, ctx);
-      }
-      url = tb.url; perfMark('rd', {x: 'tb'});
+      } else { url = tb.url; perfMark('rd', {x: 'tb'}); }
     } else if (isRd && url && tbHas(r) && r.status !== 'cached' && !rdVerified(r)) {      // V10 TORBOX: ready there, a download at Real-Debrid
       tb = await tbTry(r, q);
       if (tb) { url = tb.url; perfMark('rd', {x: 'tb'}); }
@@ -2582,7 +2584,7 @@
       } catch (e) {
         perfMark('rd_wait', String((e && e.code) || 'error'));
         const own = e && (e.code === 'needs_helper' || e.code === 'no_token' || e.code === 'rd_expired');
-        return {bad: '', text: own ? e.message : t('src_err') + ': ' + safeMsg(e), stop: true, more: {label: t('src_rdc_again'), wait: rdWait}};
+        return {bad: '', text: own || e.code === 'file_mismatch' || e.code === 'pack_no_match' ? e.message : e.code === 'timeout' ? t('src_rdc_noans') : t('src_err') + ': ' + safeMsg(e), stop: true, more: {label: t('src_rdc_again'), wait: rdWait}};
       }
     }
     if (!kept && !waitRd && !tb && url && isRd) {

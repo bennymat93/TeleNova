@@ -43,7 +43,10 @@
     seg.forEach((p, i) => { if (HEX40.test(p)) at.push(i); });
     if (at.length !== 1) return null;                                         // exactly one hash segment, or nothing
     let fi = null;
-    for (let i = at[0] + 1; i < seg.length; i++) if (/^\d+$/.test(seg[i])) { fi = +seg[i]; break; }
+    // 10.0.5: the index is read by the add-on's own shape. Comet: /playback/<hash>/<service index>/<file index|n>/<season>/<episode>:
+    // the first number is the debrid SERVICE index (0), not a file - no hint, the request (episode / film) picks the file
+    if (seg[at[0] - 1] === 'playback') fi = null;
+    else for (let i = at[0] + 1; i < seg.length; i++) if (/^\d+$/.test(seg[i])) { fi = +seg[i]; break; }
     return {ih: seg[at[0]].toLowerCase(), fi};
   }
   function rdKey(row) {
@@ -96,7 +99,11 @@
   }
   // which files of an RD torrent are selected the way Torrentio does it: every video, no samples (B2 step 3)
   function videoIds(files) {
-    return (files || []).filter((f) => VIDEO.test(f.path || '') && !SAMPLE.test(f.path || '')).map((f) => f.id);
+    // 10.0.5: the sample rule reads the file NAME only ('Trailer Park Boys' as a folder or a name kept the torrent out); when it
+    // would leave nothing, every video is chosen
+    const vids = (files || []).filter((f) => VIDEO.test(f.path || ''));
+    const clean = vids.filter((f) => !SAMPLE.test(String(f.path || '').split('/').pop().replace(VIDEO, '')) || (f.bytes > 0 && f.bytes >= 300e6));
+    return (clean.length ? clean : vids).map((f) => f.id);
   }
   // the link of the wanted file: links follow the order of the selected files (as Kodi realdebrid.py)
   function linkFor(info, fi) {
@@ -248,7 +255,7 @@
         bucket.left--;
       }
       stats.calls++;
-      try { return await deps.api(path, opts.press ? Object.assign({timeout: CALL_MS, prio: 'press'}, opts) : opts); } catch (e) {
+      try { const got = await deps.api(path, opts.press ? Object.assign({timeout: CALL_MS, prio: 'press'}, opts) : opts); rateStep = 0; return got; } catch (e) {   // 10.0.5: a good answer ends the growing pause
         if (core && e && e.local) { stats.calls--; throw {verdict: 'rate'}; }   // refused by the budget: nothing was sent, no pause
         const v = codeVerdict(e && e.rdCode, e && e.status);
         // RD start: a press asks once more, quietly, after a lost answer, a 5xx or a 429
@@ -264,7 +271,7 @@
         }
         if (v === 'token' || v === 'account') { accountUntil = now() + 5 * MIN; if (deps.log) deps.log('rdv: account problem, checks stop for 5 minutes'); throw {verdict: 'account', why: 'account_' + ((e && e.rdCode) || (e && e.status) || 0)}; }
         if (v === 'busy') { busyUntil = now() + 5 * MIN; throw {verdict: 'temp'}; }
-        if (v === 'rate' || (v === 'temp' && e && e.status >= 500)) { rateUntil = now() + (rateStep++ ? 120000 : 60000); throw {verdict: 'rate'}; }
+        if (v === 'rate' || (v === 'temp' && e && e.status >= 500)) { if (/^\/unrestrict\//.test(path)) throw {verdict: 'rate'}; rateUntil = now() + (rateStep++ ? 120000 : 60000); throw {verdict: 'rate'}; }
         throw {verdict: v === 'ignore' ? 'temp' : v, net: !!e && e.status == null && e.rdCode == null && !/^(no_token|needs_helper|rd_expired)$/.test(String(e.code || ''))};
       }
     }
@@ -389,8 +396,9 @@
       if (have && have.status === 'downloaded') {
         const info = await ask('/torrents/info/' + have.id);
         const pk = pickLink(info, h, o);
-        if (pk.error) return {v: 'gone', why: pk.error, nostore: 1};
-        const link = pk.link;
+        const link = pk.error ? '' : pk.link;
+        // 10.0.5: an account torrent with only ANOTHER file selected (a one-file download kept by a former press) is not an answer:
+        // the add path below makes a new torrent with every video chosen
         if (link) {
           if (A()[have.id]) A()[have.id].t = now();
           const u = o.wantUrl ? await unrestrict(link, signal, undefined, X) : null;
@@ -572,7 +580,7 @@
       const wtag = lc ? JSON.stringify(lc.wantOf(o.want)) : '';
       const e0 = get(key);
       if (lc && (lc.hintCheck(o.want, nameOf(row)) || lc.hintCheck(o.want, (h.fi != null && e0 && e0.v === 'ok' && e0.fn) || ''))) return Promise.resolve({v: 'gone', why: 'file_mismatch', key});
-      const e = (lc && h.fi == null && e0 && e0.v === 'ok' && e0.w !== wtag) || (e0 && e0.v === 'notcached' && o.press && o.recheck && now() - e0.t > 2 * MIN) ? null : e0;   // RD start: pressed again: an old 'not ready' is asked anew
+      const e = (lc && h.fi == null && e0 && e0.v === 'ok' && e0.w !== wtag) || (e0 && (e0.v === 'notcached' || e0.v === 'gone') && o.press && o.recheck && now() - e0.t > 2 * MIN) ? null : e0;   // RD start: pressed again: an old 'not ready' is asked anew
       if (e && (!o.wantUrl || e.v !== 'ok')) return Promise.resolve(Object.assign({key, cached: true}, e));
       // V10 P2 (shared account, rule 4) / RD start: o.failed = the address of this row that just stopped answering. The
       // kept address is not used again; the account is read anew

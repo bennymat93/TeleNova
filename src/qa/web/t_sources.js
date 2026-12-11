@@ -53,6 +53,11 @@ const tor = S.parseStream({name: '[RD+] Torrentio\n1080p', title: 'The.Matrix.19
   url: 'https://torrentio.strem.fun/resolve/realdebrid/X/abc/null/0/a.mkv', behaviorHints: {bingeGroup: 'x'}}, 'Torrentio');
 eq([tor.status, tor.quality, tor.lang, tor.seeds, tor.size], ['cached', 1080, 'he,en', 120, Math.round(8.2 * 1073741824)]);
 eq(tor.label, 'The.Matrix.1999.1080p.BluRay.x264.mkv');
+// 10.0.5: Comet / MediaFusion / StremThru mark a cached row with a lightning bolt, an uncached one with a down arrow
+const cmt = (name) => S.parseStream({name, title: 'Film.2020.1080p.mkv', url: 'https://comet.test/cfg/playback/' + 'a'.repeat(40) + '/0/n/n/n'}, 'Comet');
+eq([cmt('[RD⚡] Comet\n1080p').status, cmt('[RD ⚡] StremThru Torz').status, cmt('MediaFusion | RD ⚡️ 1080p').status, cmt('[RD C] Comet').status], ['cached', 'cached', 'cached', 'cached'], 'RD with a lightning bolt = cached');
+eq([cmt('[RD⬇️] Comet\n1080p').status, cmt('[RD ⏳] Comet').status, cmt('[RD download] Torrentio').status], ['rd', 'rd', 'rd'], 'RD with a down arrow / hourglass = not cached');
+ok(cmt('[RD⚡] Comet').rd === true && cmt('[RD+] Torrentio').rd === true, 'a cached RD row stays an RD row (rdFlagged)');
 const dl = S.parseStream({name: '[RD download] Torrentio\n4k', title: 'M.2160p.mkv\n💾 40 GB', url: 'https://torrentio.strem.fun/r'});
 eq([dl.status, dl.quality], ['rd', 2160]);
 const tz = S.parseStream({name: 'Torrentio\n720p', title: 'x', infoHash: 'abc'});

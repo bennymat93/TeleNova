@@ -1187,7 +1187,14 @@ class RealDebrid(object):
             loc = r.headers.get('Location') or ''
             # 6.7.2: a redirect to the add-on's own stand-in video is a failure (the caller tries the next link)
             if loc.startswith('http') and placeholder_why(url, loc):
-                raise RDError('placeholder video (%s)' % ('infringing' if 'infring' in loc.lower() else 'add-on'))
+                low = loc.lower()
+                # 10.0.5: a stand-in about the ACCOUNT (limit, block, refused token) or "still downloading" is not a dead link:
+                # no 3-day mark (the web twin: rdv.js PH_NAMES)
+                if re.search(r'(limits?_exceeded|blocked_access|failed_access|ip_not_allowed|access_denied)', low):
+                    raise RDError('network: account stand-in (%s)' % ('limit' if 'limit' in low else 'access'))
+                if re.search(r'(being[_-]?downloaded|downloading|caching|not[_-]?cached)', low) and 'infring' not in low:
+                    raise RDError('not cached (add-on stand-in)')
+                raise RDError('placeholder video (%s)' % ('infringing' if 'infring' in low else 'add-on'))
             if r.status_code in (301, 302, 303, 307, 308) and loc.startswith('http') and 'failed' not in loc.lower():
                 # 6.7.5 (D6): the size question (one HEAD). At a debrid service's own file its only use is "a few MB
                 # where the list promised a film" - so with no promised size it is not asked at all, and with one

@@ -22,6 +22,15 @@ eq(V.rdKey({ih: H1.toUpperCase(), fi: 0, url: 'https://x.test/a'}), 'ih:' + H1 +
 eq(V.rdKey({hash: H3}), 'ih:' + H3 + ':-', 'hash-mode row without a file index');
 ['rd_verdicts', 'rdv_added', 'rd_stats', 'src_linkmem', 'src_linktest', 'src_health', 'rd_dead'].forEach((k) => ok(V.NEVER_KEYS.indexOf(k) >= 0, k + ' is never transferred'));
 
+// 10.0.5: Comet's /playback/<hash>/<service index>/<file|n>/<season>/<episode>: the service index is no file index
+for (const tail of ['0/7/2/5', '0/n/2/5', '0/n/n/n', '1/n/1/1']) eq(V.hashOf({url: `https://comet.test/cfg/playback/${H1}/${tail}?name=x`}), {ih: H1, fi: null}, 'Comet ' + tail + ': no file hint');
+eq(V.rdKey({url: `https://comet.test/cfg/playback/${H1}/0/n/2/5`}), 'ih:' + H1 + ':-', 'Comet rows share one key, the request picks the file');
+eq(V.hashOf({url: tio(H1, 2)}), {ih: H1, fi: 2}, 'Torrentio index still read');
+// 10.0.5: the sample rule reads the file name, not the folder; nothing left -> every video
+eq(V.videoIds([{id: 1, path: '/Trailer Park Boys S01/Trailer.Park.Boys.S01E01.mkv', bytes: 4e8}, {id: 2, path: '/Trailer Park Boys S01/Sample/sample.mkv', bytes: 1e7}]), [1], 'a folder or title with the word Trailer keeps its videos');
+eq(V.videoIds([{id: 1, path: '/sample.mkv', bytes: 1e7}]), [1], 'only a sample-looking video: chosen anyway (never "no video")');
+eq(V.videoIds([{id: 1, path: '/Film-trailer.mp4', bytes: 3e7}, {id: 2, path: '/Film.mkv', bytes: 4e9}]), [2], 'a real trailer file is still dropped');
+
 // ---------------------------------------------------------------- codes (B2 table)
 eq([35, 28, 24, 7, 21, 8, 9, 22, 37, 34].map((c) => V.codeVerdict(c)), ['removed', 'removed', 'gone', 'gone', 'busy', 'token', 'account', 'account', 'ignore', 'rate']);
 eq(V.codeVerdict(undefined, 429), 'rate');
@@ -267,6 +276,10 @@ function fakeRd(o) {
     a = mk({account: {OWN: {hash: H1, status: 'downloaded', files: films[H1].files.map((f) => Object.assign({selected: f.id === 2 ? 1 : 0}, f)), links: ['https://real-debrid.com/d/OWN_2']}}, plan: films});
     ok(/T1_1\//.test((await a.eng.resolve(pack, {want: {type: 'movie', year: 2001}})).play || ''), 'review: the account holds only the other film: not that one' + tag);
     const eps = {[H1]: {final: 'downloaded', files: [G(1, '/S.S01E01.mkv', 9e8), G(2, '/S.S01E02.mkv', 8e8)]}};
+    // 10.0.5: the account holds the pack with ONLY E01 chosen (a one-file download kept earlier): E02 adds a new torrent with every video chosen
+    a = mk({account: {OWN1: {hash: H1, status: 'downloaded', files: eps[H1].files.map((f) => Object.assign({selected: f.id === 1 ? 1 : 0}, f)), links: ['https://real-debrid.com/d/OWN1_1']}}, plan: eps});
+    const r10 = await a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: 2}});
+    ok(/T1_2\//.test(r10.play || '') && r10.v !== 'gone', 'review 10.0.5: the account holds only E01 selected: E02 is added anew, not "file_mismatch"' + tag + ' ' + JSON.stringify(r10).slice(0, 120));
     a = mk({plan: eps, gate: 5});
     const two = await Promise.all([1, 2].map((e) => a.eng.resolve(pack, {want: {type: 'tv', season: 1, episode: e}})));
     ok(/_1\//.test(two[0].play) && /_2\//.test(two[1].play), 'review: a press for E02 does not join the run of E01' + tag);
