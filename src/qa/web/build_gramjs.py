@@ -11,7 +11,9 @@ one script that should not come from a file a CDN may regenerate. Version 2.26.2
 
 It installs telegram@2.26.21 and esbuild into a temp folder, bundles them as one classic script that defines
 window.GramJS = {TelegramClient, Api, sessions, password, errors, utils, helpers, version, CustomFile, Buffer},
-writes the file and prints its SHA-256 (web/README.md records the one that was verified)."""
+writes the file and prints its SHA-256 (web/README.md records the one that was verified).
+10.0.7: target es2020 + chrome69 - ?. and ?? are written out, so the client also runs in the WebView 69-79 of old
+Android TV boxes / Android 7-9 devices that cannot update it (BigInt, needed by MTProto, exists from Chrome 67)."""
 import hashlib, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +39,7 @@ def main():
         with open(os.path.join(tmp, 'entry.js'), 'w') as f:
             f.write(ENTRY)
         run([npm, 'install', '--no-audit', '--no-fund', '--ignore-scripts', 'telegram@' + VERSION, 'esbuild@' + ESBUILD])
-        run([npx, 'esbuild', 'entry.js', '--bundle', '--platform=browser', '--format=iife', '--global-name=GramJS', '--target=es2020', '--minify',
+        run([npx, 'esbuild', 'entry.js', '--bundle', '--platform=browser', '--format=iife', '--global-name=GramJS', '--target=es2020,chrome69', '--minify',
              '--legal-comments=none', '--define:global=globalThis', '--banner:js=' + BANNER, '--outfile=out.js'])
         os.makedirs(os.path.dirname(OUT), exist_ok=True)
         shutil.copyfile(os.path.join(tmp, 'out.js'), OUT)

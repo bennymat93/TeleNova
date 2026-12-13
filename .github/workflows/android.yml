@@ -134,7 +134,7 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python android/ci/smoke.py apks/debug.apk reports/${{ matrix.name }}/report.json apks/TeleNova.apk > smoke.log 2>&1 || { python android/ci/annotate.py smoke.log "smoke ${{ matrix.name }}"; exit 1; }
+          script: sh android/ci/run_smoke.sh ${{ matrix.name }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -161,15 +161,15 @@ jobs:
           EMU: ${{ needs.emulator.result }}
           VER: ${{ needs.build.outputs.version }}
         run: |
-          mkdir -p android/ci/reports
+          rm -rf android/ci/reports && mkdir -p android/ci/reports
           for d in dl/report-*; do [ -d "$d" ] && cp -r "$d"/. android/ci/reports/; done
           python - <<'EOF'
           import glob, json, os
           lines = ["# Android CI report", "", "run: %s/%s/actions/runs/%s" % (os.environ["GITHUB_SERVER_URL"], os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]),
                    "commit: %s, signed: %s, emulator jobs: %s, version: %s" % (os.environ["GITHUB_SHA"][:8], os.environ["SIGNED"], os.environ["EMU"], os.environ.get("VER") or "-"), ""]
-          for f in sorted(glob.glob("android/ci/reports/*/report.json")):
+          for f in sorted(glob.glob("android/ci/reports/*/*/report.json")):
               r = json.load(open(f, encoding="utf-8"))
-              lines.append("## %s - %s  (%s)" % (f.split("/")[-2], "OK" if r.get("ok") else "FAILED", json.dumps(r.get("device"), ensure_ascii=False)))
+              lines.append("## %s / %s - %s  (%s)" % (f.split("/")[-3], f.split("/")[-2], "OK" if r.get("ok") else "FAILED", json.dumps(r.get("device"), ensure_ascii=False)))
               for c in r.get("checks", []):
                   lines.append("- %s %s: `%s`" % ("PASS" if c["ok"] else "FAIL", c["name"], json.dumps(c["info"], ensure_ascii=False)[:500]))
               lines.append("")

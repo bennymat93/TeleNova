@@ -1,6 +1,9 @@
 """Emulator smoke test of the Android app, with a REAL Telegram connection check (no account, no phone number).
 
-    python android/ci/smoke.py <debug.apk> <report.json> [<release.apk>]
+    python android/ci/smoke.py <debug.apk> <report.json> [<release.apk>] [--bundled]
+
+--bundled: the app is set to its built-in copy of web/ (app menu "Content source"), so the checks run on the web/
+of the commit being built instead of the live site - a web change is checked inside the app before it is released.
 
 Run by .github/workflows/android.yml on each emulator of its matrix (phone, tablet, TV). Steps:
   1. installs the debug APK (WebView debugging is on only in debug builds), starts it, waits for the page;
@@ -21,6 +24,7 @@ PKG_DEBUG = "io.github.bennymat93.telenova.debug"
 PKG = "io.github.bennymat93.telenova"
 ACT = "io.github.bennymat93.telenova.MainActivity"
 PORT = 9222
+BUNDLED = False
 
 
 def adb(*a, check=True, timeout=120):
@@ -70,12 +74,29 @@ def devtools(pid, wait=90):
 
 
 class Page:
-    def __init__(self, url):
+    def __init__(self, url, pid):
         self.ws = websocket.create_connection(url, timeout=150, suppress_origin=True)
         self.n = 0
+        self.pid = pid
 
     def js(self, expr, timeout=120):
-        """Evaluates an async expression in the page and returns its JSON value."""
+        """Evaluates an async expression in the page and returns its JSON value (once more after a lost socket /
+        a page that was replaced meanwhile)."""
+        for attempt in range(2):
+            try:
+                r = self._js(expr, timeout)
+            except Exception as e:                     # the DevTools socket closed (the page was reloaded / replaced)
+                r = {"__err": "lost: " + str(e)}
+            if not (isinstance(r, dict) and ("lost:" in str(r.get("__err", "")) or "context" in str(r.get("__err", "")))) or attempt:
+                return r
+            time.sleep(5)
+            try:
+                self.ws = websocket.create_connection(devtools(self.pid), timeout=150, suppress_origin=True)
+            except Exception as e:
+                return {"__err": "reattach: " + str(e)}
+        return r
+
+    def _js(self, expr, timeout=120):
         self.n += 1
         body = "(async()=>{try{return JSON.stringify(await (async()=>{%s})())}catch(e){return JSON.stringify({__err:String(e&&e.message||e)})}})()" % expr
         self.ws.send(json.dumps({"id": self.n, "method": "Runtime.evaluate",
@@ -165,7 +186,12 @@ return {status: r.status, body: (await r.text()).slice(0, 60), helper: TN.settin
 """
 # the service worker of the page (offline copy, Telegram stream proxy /tgstream/) is active inside the app
 JS_SW = """
-const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+let reg = null;
+for (let i = 0; i < 30; i++) {                       // the first start installs it (the whole offline copy): give it time
+  reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+  if (reg && reg.active) break;
+  await new Promise((ok) => setTimeout(ok, 1000));
+}
 return {sw: !!(reg && reg.active), scope: reg ? reg.scope : '', controlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller)};
 """
 # a public HLS test stream in the app's player: the picture must move (the WebView's <video> or the app's own player)
@@ -186,7 +212,10 @@ return {time: Math.round(best * 10) / 10, native: nat};
 
 def main():
     debug_apk, report = sys.argv[1], sys.argv[2]
-    release_apk = sys.argv[3] if len(sys.argv) > 3 and os.path.exists(sys.argv[3]) else ""
+    global BUNDLED
+    BUNDLED = "--bundled" in sys.argv
+    argv = [a for a in sys.argv if a != "--bundled"]
+    release_apk = argv[3] if len(argv) > 3 and os.path.exists(argv[3]) else ""
     outdir = os.path.dirname(os.path.abspath(report))
     os.makedirs(outdir, exist_ok=True)
     rep = {"device": {}, "checks": [], "ok": False}
@@ -202,6 +231,16 @@ def main():
         rep["device"]["webview"] = (re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", "com.google.android.webview", check=False)) or [None, ""])[1]
         print("device:", rep["device"], flush=True)
         adb("install", "-r", "-g", debug_apk, timeout=300)
+        adb("shell", "pm", "clear", PKG_DEBUG, check=False)          # every run from a fresh install state
+        rep["mode"] = "bundled" if BUNDLED else "live"
+        if BUNDLED:
+            xml = os.path.join(outdir, "shell.xml")
+            with open(xml, "w") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"mode\">bundled</string>\n</map>\n")
+            adb("push", xml, "/data/local/tmp/tn_shell.xml")
+            os.remove(xml)
+            adb("shell", "run-as", PKG_DEBUG, "mkdir", "-p", "shared_prefs", check=False)
+            adb("shell", "run-as", PKG_DEBUG, "cp", "/data/local/tmp/tn_shell.xml", "shared_prefs/shell.xml")
         pid = ""
         for _ in range(3):                                    # a just-booted image can drop the first start
             st = adb("shell", "am", "start", "-W", "-n", PKG_DEBUG + "/" + ACT, check=False, timeout=180)
@@ -214,22 +253,20 @@ def main():
               "log": "\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|FATAL|telenova|ActivityManager|ActivityTaskManager", l))[-2500:]})
         if not pid:
             raise RuntimeError("the app did not start")
-        page = Page(devtools(pid))
+        page = Page(devtools(pid), pid)
         r = page.js(JS_READY, 90)
-        for _ in range(3):                                    # the live site can replace the built-in copy meanwhile
-            if not (isinstance(r, dict) and "context" in str(r.get("__err", ""))):
-                break
-            time.sleep(5)
-            page = Page(devtools(pid))
-            r = page.js(JS_READY, 90)
         check("page loads in the app", r.get("ready") and r.get("android"), r)
+        if BUNDLED:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "version.js"), encoding="utf-8") as f:
+                want = re.search(r"WEB_VERSION\s*=\s*'([^']+)'", f.read()).group(1)
+            check("built-in copy shown (web of this commit)", r.get("web") == want, {"want": want, "got": r.get("web")})
         shot(outdir, "1-home")
         d = page.js(JS_DIAG, 90)
         check("Telegram: diagnose() - browser, clock, network, DCs", not d.get("__err") and d.get("reason") is None and len(d.get("reachable") or []) >= 1, d)
         m = page.js(JS_MTPROTO, 150)
         ans = str(m.get("answer", ""))
         check("Telegram: MTProto connect + auth key + server answer", m.get("connected") and m.get("authKey") and ("API_ID_INVALID" in ans or ans.startswith("ok:")), m)
-        sw = page.js(JS_SW, 30)
+        sw = page.js(JS_SW, 45)
         check("service worker active", sw.get("sw"), sw)
         hp = page.js(JS_HELPER, 40)
         check("built-in helper (Real-Debrid clock through HelperRelay)", hp.get("status") == 200 and str(hp.get("body", "")).strip()[:2].isdigit(), hp)

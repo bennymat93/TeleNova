@@ -27,7 +27,7 @@
   // 6.5.1: fflate is a copy of ours (web/vendor, the same bytes as the pinned CDN file: the hash is unchanged), so
   // connecting no longer depends on jsDelivr; the QR drawing library stays on the CDN and is fetched only for a QR.
   const LIBS = {
-    GramJS: ['vendor/gramjs-2.26.21.min.js', 'sha384-vLpLXTCvkXKJ+0bVYmKOYufkvr49+ItiV6bVYF6xfsSg3iFTAv2CJyTGGDL9Z747'],
+    GramJS: ['vendor/gramjs-2.26.21.min.js', 'sha384-rmhU7PUoNyq/JJ9XS3k0y/Fn33mPieKtdDR9Rw9ToPkIA9u/yRQNOqDU8Xh7xYmo'],
     fflate: ['vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'],
     Sealed: ['sealed.js', 'sha384-3QiOYAjKOjUimzokSr13TVO6o8T7mwjpx2sVoXcfFSLnX+slMlEH14GsyFCW1hgC'],
     qrcode: ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'],

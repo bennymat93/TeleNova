@@ -24,7 +24,7 @@ Verified on 2026-11-16: rebuilding it with `python src/qa/web/build_gramjs.py` (
 `esbuild@0.25.10`) gives a byte-identical file:
 
 ```
-sha256 8264a5205486f997fa0420b116d3e837900a0f5fc8deec41832ab732079e27e4   730107 bytes
+sha256 96fd01335062e4d503838929d12c436807c2ed588f7c68d0b9609eb68b9ec37e   730487 bytes   (10.0.7: target es2020,chrome69 - runs in WebView 69+)
 ```
 
 ## Tests

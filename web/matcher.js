@@ -5,6 +5,8 @@
 // against fixtures the Python code wrote (src/qa/web/gen_tg_fixtures.py -> web/tests/tg_cases.json).
 // In the page: `const M = await TN.provider('matcher')` (a 'service'), or self.TNMatcher.
 (function (root) {
+  // 10.0.7: a ?? b without the ?? syntax - WebView 69-79 (old Android TV boxes that cannot update it) refused the whole file
+  const nn = (a, b) => (a === null || a === undefined ? b : a);
   const W = '\\p{L}\\p{N}_';                          // Python's Unicode \w
   const BD = `(?:(?<=[${W}])(?![${W}])|(?<![${W}])(?=[${W}]))`;   // Python's \b
   // Python-style source -> JS RegExp: \b and \w get their Unicode meaning, always the 'u' flag
@@ -437,7 +439,7 @@
     if (tscore < 0.55) return ['reject', 0, reasons.concat(['title mismatch'])];
     if (tscore < threshold) verdict = 'maybe';
     const q = p.quality || 0;
-    score += ({2160: 12, 1080: 10, 720: 6, 480: 2})[q] ?? 3;
+    score += nn(({2160: 12, 1080: 10, 720: 6, 480: 2})[q], 3);
     if (p.source === 'cam') { score -= 30; reasons.push('CAM'); }
     if (p.hdr) score += 1;
     return [verdict, round2(score), reasons];
@@ -460,7 +462,7 @@
       const q = cleanQuery(a);
       if (q && !names.map(normalize).includes(normalize(q))) names.push(q);
     }
-    names.splice(parseInt(s.max_aliases ?? 4, 10));
+    names.splice(parseInt(nn(s.max_aliases, 4), 10));
     let queries = [];
     if (t.kind === 'movie') queries = names.slice();
     else {
@@ -475,7 +477,7 @@
     }
     const out = [], seen = new Set();
     for (const q of queries) { const k = q.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(q); } }
-    return out.slice(0, Math.max(parseInt(s.max_queries ?? 6, 10), t.kind !== 'movie' ? 8 : 0));
+    return out.slice(0, Math.max(parseInt(nn(s.max_queries, 6), 10), t.kind !== 'movie' ? 8 : 0));
   }
   // 9.4.9 (0ה): a file / release name ("Movie.2023.1080p.WEB-DL.x264-GROUP", "Film.mkv") is not a title to show.
   // isReleaseName: a video / archive extension, two technical tags (quality, source, codec), or dotted / underscored
@@ -611,7 +613,7 @@
   }
   function orderGroups(cands, limit = 25, rdMax = 15) {
     const g = {0: [], 1: [], 2: []};
-    for (const c of cands) g[GROUP[c.backend || 'tg'] ?? 2].push(c);
+    for (const c of cands) g[nn(GROUP[c.backend || 'tg'], 2)].push(c);
     return g[0].slice(0, limit).concat(g[1].slice(0, rdMax), g[2].slice(0, Math.max(5, Math.floor(limit / 2))));
   }
 
