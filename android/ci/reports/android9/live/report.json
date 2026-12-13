@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3347",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2378\nTotalTime: 2378\nWaitTime: 2523\nComplete",
+    "pid": "3312",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 3318\nTotalTime: 3318\nWaitTime: 3848\nComplete",
     "log": ""
    }
   },
@@ -62,7 +62,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:17:08",
+    "body": "2026-12-13 19:28:19",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -70,7 +70,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 3.7,
     "native": false
    }
   },
@@ -102,7 +102,7 @@
      [
       "live",
       "live",
-      3054
+      1259
      ],
      [
       "radio",
@@ -202,7 +202,7 @@
      [
       "devcheck",
       "devcheck",
-      2173
+      2172
      ],
      [
       "status",
@@ -288,7 +288,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-13 18:16:03.647  1920  1920 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-13 18:16:03.647  1920  1920 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-13 18:16:03.647  1920  1920 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-13 18:16:03.647  1920  1920 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-13 18:16:03.647  1920  1920 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-13 18:16:03.648  1920  1920 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   }
  ],
  "ok": false,

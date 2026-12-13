@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4876",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 897\nTotalTime: 897\nWaitTime: 901\nComplete",
+    "pid": "4848",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 946\nTotalTime: 946\nWaitTime: 952\nComplete",
     "log": ""
    }
   },
@@ -21,7 +21,7 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.6",
+    "web": "10.0.7",
     "android": true,
     "native": true,
     "shell": true,
@@ -38,8 +38,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "10.0.6",
-    "got": "10.0.6"
+    "want": "10.0.7",
+    "got": "10.0.7"
    }
   },
   {
@@ -58,31 +58,31 @@
      [
       1,
       true,
-      473,
+      481,
       ""
      ],
      [
       2,
       true,
-      1052,
+      1109,
       ""
      ],
      [
       3,
       true,
-      257,
+      243,
       ""
      ],
      [
       4,
       true,
-      559,
+      567,
       ""
      ],
      [
       5,
       true,
-      793,
+      747,
       ""
      ]
     ],
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2375,
+    "connectMs": 2781,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2501
+    "ms": 2936
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:18:13",
+    "body": "2026-12-13 19:29:51",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -145,7 +145,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 3.6,
     "native": false
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3069
+      3052
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1722
+      1730
      ],
      [
       "telegram",
@@ -277,7 +277,7 @@
      [
       "devcheck",
       "devcheck",
-      2041
+      2040
      ],
      [
       "status",
