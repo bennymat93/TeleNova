@@ -37,6 +37,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Environment
         run: echo "::notice::java $(java -version 2>&1 | head -1) / ANDROID_HOME=$ANDROID_HOME / platforms $(ls $ANDROID_HOME/platforms | tr '\n' ' ') / build-tools $(ls $ANDROID_HOME/build-tools | tr '\n' ' ')"
       - uses: actions/setup-python@v5
@@ -56,7 +57,11 @@ jobs:
           fi
       - name: JVM unit tests
         working-directory: android
-        run: sh ./gradlew --console=plain --no-daemon testDebugUnitTest > "$RUNNER_TEMP/unit.log" 2>&1 || { python ci/annotate.py "$RUNNER_TEMP/unit.log" "unit tests"; exit 1; }
+        # Maven Central sometimes answers 429 (too many requests) to the shared runners: up to 3 tries, 1-2 min apart
+        run: |
+          for n in 1 2 3; do sh ./gradlew --console=plain --no-daemon testDebugUnitTest > "$RUNNER_TEMP/unit.log" 2>&1 && exit 0
+            grep -q "429\|Could not resolve\|Could not GET" "$RUNNER_TEMP/unit.log" || break; echo "::warning::dependency download refused (try $n), waiting"; sleep $((60 * n)); done
+          python ci/annotate.py "$RUNNER_TEMP/unit.log" "unit tests"; exit 1
       - name: Debug APK
         working-directory: android
         run: sh ./gradlew --console=plain --no-daemon assembleDebug > "$RUNNER_TEMP/debug.log" 2>&1 || { python ci/annotate.py "$RUNNER_TEMP/debug.log" "debug build"; exit 1; }
