@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2685",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 5205\nWaitTime: 5247\nComplete",
+    "pid": "2284",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 5254\nWaitTime: 5269\nComplete",
     "log": ""
    }
   },
@@ -25,7 +25,7 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/10.0.7-debug BNStream/10.0.7-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -40,41 +40,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
-     2,
      1,
+     4,
+     3,
      5,
-     4
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      677,
+      433,
       ""
      ],
      [
       2,
       true,
-      538,
+      1174,
       ""
      ],
      [
       3,
       true,
-      302,
+      753,
       ""
      ],
      [
       4,
       true,
-      1064,
+      710,
       ""
      ],
      [
       5,
       true,
-      710,
+      929,
       ""
      ]
     ],
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "3,2,1,5,4"
+      "1,4,3,5,2"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3425,
+    "connectMs": 2280,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3597
+    "ms": 2422
    }
   },
   {
@@ -129,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 23:17:56",
+    "body": "2026-12-14 00:25:05",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -137,7 +137,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.5,
+    "time": 3.4,
     "native": false
    }
   },
@@ -169,7 +169,7 @@
      [
       "live",
       "live",
-      3029
+      3100
      ],
      [
       "radio",
@@ -179,7 +179,7 @@
      [
       "youtube",
       "youtube",
-      1684
+      1663
      ],
      [
       "telegram",
