@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4848",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 946\nTotalTime: 946\nWaitTime: 952\nComplete",
+    "pid": "4829",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 750\nTotalTime: 750\nWaitTime: 754\nComplete",
     "log": ""
    }
   },
@@ -48,41 +48,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
      1,
-     4,
+     2,
+     3,
      5,
-     2
+     4
     ],
     "dcs": [
      [
       1,
       true,
-      481,
+      859,
       ""
      ],
      [
       2,
       true,
-      1109,
+      1168,
       ""
      ],
      [
       3,
       true,
-      243,
+      1296,
       ""
      ],
      [
       4,
       true,
-      567,
+      1819,
       ""
      ],
      [
       5,
       true,
-      747,
+      1318,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "3,1,4,5,2"
+      "1,2,3,5,4"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2781,
+    "connectMs": 3248,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2936
+    "ms": 3439
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:29:51",
+    "body": "2026-12-13 19:55:33",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3052
+      3055
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1730
+      1734
      ],
      [
       "telegram",
@@ -277,12 +277,12 @@
      [
       "devcheck",
       "devcheck",
-      2040
+      2041
      ],
      [
       "status",
       "status",
-      1142
+      1141
      ],
      [
       "stats",

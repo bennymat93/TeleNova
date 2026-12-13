@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4739",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3741\nWaitTime: 3747\nComplete",
+    "pid": "4735",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3181\nWaitTime: 3223\nComplete",
     "log": ""
    }
   },
@@ -48,41 +48,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
-     2,
      1,
      4,
+     3,
+     2,
      5
     ],
     "dcs": [
      [
       1,
       true,
-      610,
+      340,
       ""
      ],
      [
       2,
       true,
-      421,
+      681,
       ""
      ],
      [
       3,
       true,
-      296,
+      506,
       ""
      ],
      [
       4,
       true,
-      774,
+      350,
       ""
      ],
      [
       5,
       true,
-      908,
+      792,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "3,2,1,4,5"
+      "1,4,3,2,5"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2309,
+    "connectMs": 2311,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2424
+    "ms": 2409
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:29:25",
+    "body": "2026-12-13 19:56:08",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -145,7 +145,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 3.3,
     "native": false
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3086
+      3097
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1798
+      1915
      ],
      [
       "telegram",
@@ -207,7 +207,7 @@
      [
       "browse",
       "browse",
-      7371
+      5550
      ],
      [
       "topics",
@@ -277,12 +277,12 @@
      [
       "devcheck",
       "devcheck",
-      1935
+      1934
      ],
      [
       "status",
       "status",
-      1167
+      1166
      ],
      [
       "stats",

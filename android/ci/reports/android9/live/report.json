@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3312",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 3318\nTotalTime: 3318\nWaitTime: 3848\nComplete",
+    "pid": "3496",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1745\nTotalTime: 1745\nWaitTime: 1877\nComplete",
     "log": ""
    }
   },
@@ -21,7 +21,7 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.6",
+    "web": "10.0.7",
     "android": true,
     "native": true,
     "shell": true,
@@ -36,25 +36,92 @@
   },
   {
    "name": "Telegram: diagnose() - browser, clock, network, DCs",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "Cannot read property 'PyFloat' of undefined"
+    "reason": null,
+    "reachable": [
+     1,
+     2,
+     3,
+     5,
+     4
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      788,
+      ""
+     ],
+     [
+      2,
+      true,
+      1020,
+      ""
+     ],
+     [
+      3,
+      true,
+      1171,
+      ""
+     ],
+     [
+      4,
+      true,
+      1678,
+      ""
+     ],
+     [
+      5,
+      true,
+      1236,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "-1"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "1,2,3,5,4"
+     ]
+    ]
    }
   },
   {
    "name": "Telegram: MTProto connect + auth key + server answer",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "Cannot read property 'PyFloat' of undefined"
+    "lib": true,
+    "connected": true,
+    "connectMs": 4479,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:US",
+    "ms": 4649
    }
   },
   {
    "name": "service worker active",
-   "ok": false,
+   "ok": true,
    "info": {
-    "sw": false,
-    "scope": "",
-    "controlled": false
+    "sw": true,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": true
    }
   },
   {
@@ -62,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:28:19",
+    "body": "2026-12-13 19:54:01",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -70,13 +137,13 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.7,
+    "time": 3.2,
     "native": false
    }
   },
   {
    "name": "every page draws, no new errors",
-   "ok": false,
+   "ok": true,
    "info": {
     "pages": [
      [
@@ -87,32 +154,32 @@
      [
       "search",
       "hub",
-      108
+      283
      ],
      [
       "movies",
       "movies",
-      108
+      1395
      ],
      [
       "tv",
       "tv",
-      108
+      1119
      ],
      [
       "live",
       "live",
-      1259
+      3043
      ],
      [
       "radio",
       "radio",
-      7806
+      7822
      ],
      [
       "youtube",
       "youtube",
-      108
+      1690
      ],
      [
       "telegram",
@@ -127,7 +194,7 @@
      [
       "catalog",
       "catalog",
-      108
+      1395
      ],
      [
       "browse",
@@ -147,7 +214,7 @@
      [
       "hub",
       "hub",
-      108
+      283
      ],
      [
       "find",
@@ -202,12 +269,12 @@
      [
       "devcheck",
       "devcheck",
-      2172
+      2123
      ],
      [
       "status",
       "status",
-      108
+      1163
      ],
      [
       "stats",
@@ -237,42 +304,17 @@
      [
       "faults",
       "faults",
-      1274
+      338
      ],
      [
       "tglogin",
       "tglogin",
-      21
+      510
      ]
     ],
     "empty": [],
     "errs": [],
-    "faults": [
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ]
-    ]
+    "faults": []
    }
   },
   {
@@ -280,7 +322,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 109,
+    "len": 599,
     "telegram": true,
     "state": "off"
    }
@@ -288,9 +330,9 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "e::handleMessage(android::Message const&)+34)\n12-13 18:53:25.950  1769  1769 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-13 18:53:25.951  1769  1769 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-13 18:53:25.951  1769  1769 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-13 18:53:25.951  1769  1769 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-13 18:53:25.951  1769  1769 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-13 18:53:25.951  1769  1769 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "mode": "live"
 }
