@@ -1,0 +1,473 @@
+'use strict';
+// TeleNova web (5.1): the fallback playback engine. A browser plays MP4 / WebM / HLS with H.264 + AAC and little
+// else; most Telegram and Real-Debrid releases are MKV with HEVC and AC3 / E-AC3 / DTS sound, and old ones are AVI /
+// XviD or MPEG-TS. This module plays those through libmedia's AVPlayer (LGPL, vendor/avplayer-1.3.1/COPYING.LGPLv3):
+// demuxing in JavaScript, then - per stream - the browser's own decoder (MSE / WebCodecs) when it has one, else a
+// WebAssembly decoder (fetched from jsDelivr at the pinned version the first time that codec is met).
+//
+// The player (player.js) keeps its whole interface: attach(v, url, opts) makes the <video> element it already drives
+// answer for the engine - currentTime, duration, paused, volume, playbackRate, play(), pause() and the media events
+// (loadedmetadata, playing, pause, timeupdate, seeking, seeked, waiting, ended, error) - so buttons, keys, the resume
+// point, "next episode" and the subtitle search work as with any other video. Subtitles added to the <video> as text
+// tracks are drawn by this module (the element itself shows nothing while the engine plays).
+//
+// Service 'compat': supported() -> bool; attach(v, url, {at, live, langs, ext, cors}) -> Promise<{detach(), engine, info()}>;
+// pure helpers for node tests: toMs, fromMs, activeCues, cueHtml, pickSubtitle, codecName.
+// 6.7.5: ext (the container the link test found: extOf(container)) goes to the engine - MPEG-TS / MPEG-PS are known
+//   to it only by extension, and an address without one costs it an extra request. cors: false rejects at once with
+//   Error('nocors'); cors undefined on another site's http address is checked first with one 2-byte request (4 s),
+//   so a host the engine cannot read costs a moment, not the loader's retries. warm(sniff) may also fetch the sound
+//   decoder the file will need. unlock() (also self.TNCompat.unlock) starts the sound inside the viewer's tap.
+// Limits (said plainly in the player when they bite): software decoding of 4K HEVC is too slow on weak devices; the
+// first use of a codec downloads its decoder (0.3-2 MB); picture in picture and AirPlay belong to the <video> element
+// and are not available while this engine plays.
+(function (G) {
+  const VENDOR = 'vendor/avplayer-1.3.1/avplayer.js';
+  // ------------------------------------------------------------ pure helpers
+  const toMs = (sec) => BigInt(Math.max(0, Math.floor((Number(sec) || 0) * 1000)));
+  const fromMs = (ms) => { try { return Number(ms) / 1000 || 0; } catch (e) { return 0; } };
+  // the cues to show at time t (seconds) from tracks = [{mode, cues: [{startTime, endTime, text}]}]
+  function activeCues(tracks, t) {
+    const out = [];
+    for (const tr of tracks || []) {
+      if (!tr || tr.mode !== 'showing' || !tr.cues) continue;
+      for (let i = 0; i < tr.cues.length; i++) {
+        const c = tr.cues[i];
+        if (c && c.startTime <= t && t < c.endTime) out.push(String(c.text || ''));
+      }
+    }
+    return out;
+  }
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  // WebVTT cue text -> safe HTML: only <i> <b> <u> survive, every other tag is dropped, line breaks kept
+  function cueHtml(text) {
+    return esc(String(text || '').replace(/\r/g, ''))
+      .replace(/&lt;(\/?)([ibu])&gt;/gi, '<$1$2>')
+      .replace(/&lt;\/?[a-z][^&]*?&gt;/gi, '')
+      .replace(/\n/g, '<br>');
+  }
+  // streams = [{id, mediaType, metadata: {language, title}}]; the subtitle stream in one of the wanted languages, or -1
+  function pickSubtitle(streams, langs) {
+    const want = (langs || []).map((l) => String(l).toLowerCase());
+    const NAMES = {he: ['he', 'heb', 'iw', 'hebrew', 'עברית'], ru: ['ru', 'rus', 'russian', 'русский'], en: ['en', 'eng', 'english']};
+    for (const l of want) {
+      const names = NAMES[l] || [l];
+      for (const st of streams || []) {
+        if (!st || String(st.mediaType).toLowerCase() !== 'subtitle') continue;
+        const md = st.metadata || {};
+        const lang = String(md.language || md.LANGUAGE || '').toLowerCase(), title = String(md.title || md.TITLE || '').toLowerCase();
+        if (names.indexOf(lang) >= 0 || names.some((n) => n.length > 2 && title.indexOf(n) >= 0)) return st.id;
+      }
+    }
+    return -1;
+  }
+  function supported() {
+    return typeof G.WebAssembly === 'object' && typeof G.BigInt === 'function' && typeof G.AudioContext !== 'undefined' ||
+           (typeof G.WebAssembly === 'object' && typeof G.BigInt === 'function' && typeof G.webkitAudioContext !== 'undefined');
+  }
+
+  // 6.7.5: the container of the link test (sources.sniff) -> the extension the engine knows it by ('' = let it look)
+  const EXTS = {mkv: 'mkv', matroska: 'mkv', webm: 'webm', mp4: 'mp4', mov: 'mp4', avi: 'avi', ts: 'ts', m2ts: 'ts', mpegps: 'mpg', mpg: 'mpg',
+    flv: 'flv', ogg: 'ogg', mp3: 'mp3', flac: 'flac', aac: 'aac', wav: 'wav'};
+  function extOf(container) { const k = String(container || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(EXTS, k) ? EXTS[k] : ''; }
+  // 6.7.5: can the engine read this address? same-origin, blob: and data: always; another site only with CORS
+  function crossOrigin(url) {
+    try {
+      const base = (G.location && G.location.href) || undefined;
+      const u = new URL(String(url), base);
+      if (!/^https?:$/.test(u.protocol)) return false;
+      return !(G.location && G.location.origin) || u.origin !== G.location.origin;
+    } catch (e) { return false; }
+  }
+  // one 2-byte CORS request: resolves true (readable), false (the host forbids reading or is down), 'http' (it
+  // answered, but not with the file: 4xx / 5xx) or null (no answer within ms: unknown, the engine tries)
+  function corsCheck(url, ms) {
+    if (typeof G.fetch !== 'function') return Promise.resolve(null);
+    let ctl = null;
+    try { ctl = typeof G.AbortController === 'function' ? new G.AbortController() : null; } catch (e) { ctl = null; }
+    return new Promise((res) => {
+      const tm = setTimeout(() => { res(null); try { if (ctl) ctl.abort(); } catch (e) { /* done */ } }, ms || 4000);
+      let p;
+      try { p = G.fetch(url, {mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: {Range: 'bytes=0-1'}, signal: ctl ? ctl.signal : undefined}); }
+      catch (e) { clearTimeout(tm); res(false); return; }
+      Promise.resolve(p).then((r) => {
+        clearTimeout(tm);
+        const good = !!r && (r.status === 200 || r.status === 206) ? true : 'http';
+        try { if (r && r.body && r.body.cancel) { const c = r.body.cancel(); if (c && c.catch) c.catch(() => {}); } } catch (e) { /* no body */ }
+        try { if (ctl) ctl.abort(); } catch (e) { /* done */ }   // a host that ignores Range must not send the whole file
+        res(good);
+      }, () => { clearTimeout(tm); res(false); });
+    });
+  }
+  const RD_DL = /(^|\.)download\.real-debrid\.com$/i;
+  const hostOf = (u) => { try { return new URL(String(u)).hostname; } catch (e) { return ''; } };
+  const nocors = () => { const e = new Error('nocors'); e.code = 'nocors'; return e; };
+  // 6.7.5 (P1): the sound decoders no browser has, fetched ahead into the HTTP cache (jsDelivr serves them immutable).
+  // The address is the one the engine itself builds: <base>/decode/<codec>{-simd|-atomic|}.wasm with its own two
+  // feature tests. Picture decoders are not fetched ahead: most devices decode the picture themselves.
+  const WASM_BASE = 'https://cdn.jsdelivr.net/gh/zhaohappy/libmedia@1.3.1/dist';
+  const SOUND = {ac3: 'ac3', eac3: 'eac3', dts: 'dca', dca: 'dca'};
+  let wasmKind = null;
+  function wasmSuffix() {
+    if (wasmKind != null) return wasmKind;
+    const bytes = (b64) => { const bin = G.atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    try {
+      const simd = G.WebAssembly.validate(bytes('AGFzbQEAAAABBQFgAAF7AhIBA2VudgZtZW1vcnkCAwGAgAIDAgEACgoBCABBAP0ABAAL'));
+      const atomic = G.WebAssembly.validate(bytes('AGFzbQEAAAABBgFgAX8BfwISAQNlbnYGbWVtb3J5AgMBgIACAwIBAAcJAQVsb2FkOAAACgoBCAAgAP4SAAAL'));
+      wasmKind = simd ? '-simd' : atomic ? '-atomic' : '';
+    } catch (e) { wasmKind = ''; }
+    return wasmKind;
+  }
+  function decoderUrls(sn) {
+    const out = [];
+    for (const a of (sn && sn.audio) || []) {
+      const name = SOUND[String(a || '').toLowerCase()];
+      const u = name ? WASM_BASE + '/decode/' + name + wasmSuffix() + '.wasm' : '';
+      if (u && out.indexOf(u) < 0) out.push(u);
+    }
+    return out;
+  }
+  const fetched = {};
+  function prefetch(sn) {
+    try {
+      const c = G.navigator && G.navigator.connection;
+      if ((c && c.saveData) || typeof G.fetch !== 'function') return;
+      for (const u of decoderUrls(sn)) {
+        if (fetched[u]) continue;
+        fetched[u] = 1;
+        Promise.resolve(G.fetch(u, {mode: 'cors', credentials: 'omit'})).then((r) => (r && r.arrayBuffer ? r.arrayBuffer() : null)).catch(() => { delete fetched[u]; });
+      }
+    } catch (e) { /* only a head start */ }
+  }
+  const mark = (stage, extra) => { try { const P = G.TNPerf; if (P && P.mark) P.mark(stage, extra); } catch (e) { /* timing only */ } };
+
+  // ------------------------------------------------------------ the engine
+  let libP = null;
+  function lib() {
+    if (G.AVPlayer) return Promise.resolve(G.AVPlayer.default || G.AVPlayer);
+    if (!libP) {
+      libP = G.TN.loadScript(VENDOR).then(() => {
+        const A = G.AVPlayer && (G.AVPlayer.default || G.AVPlayer);
+        if (!A) throw new Error('engine');
+        return A;
+      }).catch((e) => { libP = null; throw e; });
+    }
+    return libP;
+  }
+  // 6.1.5: a call of the engine that never settles (a decoder fetch or the sound start hanging) throws after ms
+  const deadline = (p, ms, what) => new Promise((ok, no) => {
+    const tm = setTimeout(() => no(new Error(what || 'timeout')), ms);
+    Promise.resolve(p).then((x) => { clearTimeout(tm); ok(x); }, (e) => { clearTimeout(tm); no(e); });
+  });
+  // RD start: the same for a step that reads the file: past ms it ends only when bytes() stood still for `idle` ms (a slow
+  // line that still delivers is waited for; 3 minutes at most)
+  const movingDeadline = (p, ms, what, bytes, idle) => new Promise((ok, no) => {
+    const t0 = Date.now();
+    let last = bytes(), at = t0;
+    const tm = setInterval(() => {
+      const n = bytes(), t = Date.now();
+      if (n !== last) { last = n; at = t; }
+      if (t - t0 >= ms && (t - at >= idle || t - t0 > 180000)) { clearInterval(tm); no(new Error(what)); }
+    }, 500);
+    Promise.resolve(p).then((x) => { clearInterval(tm); ok(x); }, (e) => { clearInterval(tm); no(e); });
+  });
+  // 6.1.6: how many seconds the engine reads ahead (libmedia preLoadTime = the demuxer's packet queue, kept full while
+  // playing). Its default 4 s empties on any dip of a weak line; the start does not wait for the whole queue, so a
+  // deeper one costs only memory. Picked from the measured line (TN.get('net_bw'), bits/s): weaker line -> deeper.
+  function preloadSecs(opts) {
+    if (opts && opts.live) return 4;
+    // RD start: an iPhone closes a page that holds too much memory (a 4K file of 80 Mbit/s x 10 s = 100 MB): at most
+    // about 32 MB ahead there, never under 3 s
+    const n = lineSecs(), br = Number(opts && opts.bitrate) || 0;
+    let ios = false;
+    try { const N = G.navigator; ios = /iPhone|iPad|iPod/.test(N.userAgent) || (/Macintosh/.test(N.userAgent) && N.maxTouchPoints > 1); } catch (e) { ios = false; }
+    return ios && br > 0 ? Math.max(3, Math.min(n, Math.floor(32e6 * 8 / br))) : n;
+  }
+  function lineSecs() {
+    let bw = 0;
+    try { bw = Number(G.TN && G.TN.get && G.TN.get('net_bw')) || 0; } catch (e) { /* unknown */ }
+    if (!bw) return 10;
+    if (bw < 3e6) return 20;
+    if (bw < 8e6) return 15;
+    if (bw < 25e6) return 10;
+    return 8;
+  }
+  // 6.1.6: warm-up - the engine script loads and the decoder CDN connection (TLS) is opened before the first file,
+  // so the start of a compat file does not pay for them; safe to call many times (the links sheet / player may call it)
+  let warmed = false;
+  function warm(sn) {
+    if (!supported()) return;
+    if (sn && typeof sn === 'object') prefetch(sn);   // 6.7.5: the sound decoder this file will ask for
+    if (warmed) return;
+    warmed = true;
+    try {
+      const d = G.document;
+      if (d && d.head) {
+        const l = d.createElement('link');
+        l.rel = 'preconnect'; l.href = 'https://cdn.jsdelivr.net'; l.crossOrigin = 'anonymous';
+        d.head.appendChild(l);
+      }
+    } catch (e) { /* no page */ }
+    lib().catch(() => { warmed = false; });
+  }
+  // 6.6: resolves when the engine script is loaded (the player's preparation steps); never loads twice
+  const ready = () => (supported() ? lib().then(() => true) : Promise.reject(new Error('unsupported')));
+  const RETRIES = 5;                                  // 6.7.5: see attach()
+  const PROPS = ['currentTime', 'duration', 'paused', 'ended', 'volume', 'muted', 'playbackRate', 'readyState', 'videoWidth', 'videoHeight',
+                 'buffered', 'error', 'play', 'pause', 'seeking'];
+
+  // 6.6.1: iPhone / iPad Safari: the 'playback' audio session plays through the ringer / silent switch (the WebAudio
+  // sound of the engine is silenced by it otherwise); no effect where the API is missing (the iOS app sets it natively)
+  function iosPlayback(g) {
+    try { const n = g && g.navigator; if (n && n.audioSession && n.audioSession.type !== 'playback') n.audioSession.type = 'playback'; } catch (e) { /* not allowed */ }
+  }
+  // 6.7.5: inside the viewer's tap (sources.play, the big play button): the iOS 'playback' session, and the engine's
+  // AudioContext made / resumed while the gesture still counts, so its sound needs no second tap. The context is
+  // made here only when the engine script is loaded, and handed to the engine (it creates one only when none
+  // exists), so nothing of the engine's own start-up runs twice. Synchronous; never throws.
+  function unlock() {
+    try {
+      iosPlayback(G);
+      const A = G.AVPlayer && (G.AVPlayer.default || G.AVPlayer);
+      if (!A) return false;
+      if (!A.audioContext) {
+        const AC = G.AudioContext || G.webkitAudioContext;
+        if (typeof AC !== 'function') return false;
+        A.audioContext = new AC();
+      }
+      const ac = A.audioContext;
+      if (ac && ac.state === 'suspended' && typeof ac.resume === 'function') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+      return true;
+    } catch (e) { return false; }
+  }
+  // v: the player's <video>; url: https / same-origin / blob address. Resolves when the first picture or sound is ready.
+  // 7.1 (start within 5 s, F5): opts.signal (AbortSignal) - a losing engine start stops and is destroyed at once, and
+  // never plays after the abort (no second audible stream, no leaked bandwidth). Rejects with code 'aborted'.
+  const abortErr = () => { const e = new Error('aborted'); e.code = 'aborted'; return e; };
+  async function attach(v, url, opts) {
+    opts = opts || {};
+    const sig = opts.signal || null;
+    if (sig && sig.aborted) throw abortErr();
+    if (!supported()) throw new Error('unsupported');
+    if (opts.cors === false) throw nocors();   // 6.7.5: the link test already saw that the host forbids reading
+    warm(); // 6.1.6: the decoder CDN connection opens while the engine script loads
+    // 6.7.5: not known: asked once, while the engine script loads
+    const readable = opts.cors === undefined && crossOrigin(url) ? corsCheck(url, 4000) : Promise.resolve(true);
+    const libReady = lib();
+    libReady.catch(() => {});
+    const can = await readable;
+    // RD start: Real-Debrid's download hosts let every page read them, so a refusal there is a dead host, not a rule
+    if (can === false && RD_DL.test(hostOf(url))) { const e = new Error('http'); e.code = 'http'; throw e; }
+    if (can === false) throw nocors();
+    if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
+    const AV = await libReady;
+    if (sig && sig.aborted) throw abortErr();
+    mark('engine_ready');
+    const doc = v.ownerDocument;
+    const box = doc.createElement('div');
+    box.className = 'cp-box';
+    box.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background:#000';
+    const cues = doc.createElement('div');
+    cues.className = 'cp-cues';
+    cues.setAttribute('aria-live', 'off');
+    cues.style.cssText = 'position:absolute;left:4%;right:4%;bottom:9%;text-align:center;pointer-events:none;font-size:clamp(16px,2.6vw,40px);' +
+      'line-height:1.35;color:#fff;text-shadow:0 0 4px #000,0 0 4px #000,0 2px 6px #000;white-space:pre-wrap;z-index:1';
+    // the element itself goes quiet and invisible; it stays in the page because the player and subs.js hold it
+    try { v.pause(); } catch (e) { /* nothing played */ }
+    try { v.removeAttribute('src'); v.load(); } catch (e) { /* no source */ }
+    const oldVis = v.style.visibility;
+    v.style.visibility = 'hidden';
+    v.parentNode.insertBefore(box, v.nextSibling);
+    v.parentNode.insertBefore(cues, box.nextSibling);
+
+    const st = {t: Number(opts.at) || 0, dur: NaN, paused: true, ended: false, vol: v.volume, muted: v.muted, rate: 1, ready: 0, seeking: false,
+                err: null, w: 0, h: 0, dead: false, info: {}, seekAt: 0,
+                suspended: false, moved: Date.now(), stalled: false, lastT: -1};
+    const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
+    const player = new AV({container: box, enableHardware: true, enableWebCodecs: true,
+      // 6.1.1: no engine worker - inside it every WebAssembly sound decoder failed to open (AC3, E-AC3 / DDP5.1, DTS:
+      // 'open audio decoder failed, -48'), the sound stopped the picture after ~4 s; on the page they all play
+      enableWorker: false, isLive: !!opts.live,
+      // the browser's own pipeline whenever it can take every stream (MKV with H.264 + AAC): least CPU, real <video>
+      preLoadTime: preloadSecs(opts)}); // 6.1.6: adaptive (was 6)
+    const E = AV.Events || {};
+    let chain = Promise.resolve();                     // the engine's calls must not overlap
+    const run = (fn) => { chain = chain.then(() => (st.dead ? null : fn())).catch((e) => { fail(e); }); return chain; };
+    function fail(e) {
+      if (st.dead || st.err) return;
+      st.err = {code: 4, message: String((e && e.message) || e || 'engine')};
+      fire('error');
+    }
+    const applyVol = () => { try { player.setVolume(st.muted ? 0 : st.vol, true); } catch (e) { /* not ready */ } };
+    function drawCues() {
+      const list = activeCues(Array.prototype.slice.call(v.textTracks || []), st.t);
+      const html = list.map(cueHtml).join('<br>');
+      if (cues._html !== html) { cues._html = html; cues.innerHTML = html ? '<span dir="auto" style="background:rgba(0,0,0,.45);padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : ''; }
+    }
+    // while a jump is in flight the engine still reports the old place; a jump that never reports back (asked for
+    // while the file was still opening) must not freeze the clock, so after 4 s the engine's time counts again
+    player.on(E.TIME || 'time', (pts) => {
+      if (st.seeking) { if (Date.now() - st.seekAt < 4000) return; st.seeking = false; fire('seeked'); }
+      st.t = fromMs(pts);
+      if (st.t !== st.lastT) { st.lastT = st.t; st.moved = Date.now(); if (st.stalled) { st.stalled = false; fire('playing'); } }
+      drawCues(); fire('timeupdate');
+    });
+    player.on(E.PLAYED || 'played', () => { st.paused = false; st.ended = false; fire('play'); fire('playing'); });
+    player.on(E.PAUSED || 'paused', () => { st.paused = true; st.pausedSincePlay = true; fire('pause'); });
+    player.on(E.ENDED || 'ended', () => { st.ended = true; st.paused = true; fire('pause'); fire('ended'); });
+    player.on(E.SEEKING || 'seeking', () => { st.seeking = true; st.seekAt = Date.now(); fire('seeking'); fire('waiting'); });
+    player.on(E.SEEKED || 'seeked', () => { st.seeking = false; fire('seeked'); if (!st.paused) fire('playing'); });
+    player.on(E.ERROR || 'error', (e) => fail(e));
+    player.on(E.TIMEOUT || 'timeout', () => fail(new Error('timeout')));
+    // 6.1.5: the sound could not start (iOS / Safari want a tap first): the next play() or resumeAudio() resumes it
+    player.on(E.RESUME || 'resume', () => { st.suspended = true; fire('needgesture'); });
+    // 6.6.1: the engine's own state AND the RESUME event count (isSuspended() alone hid a sound held since start);
+    // in MSE mode the engine's inner <video> may be held muted - that is held sound too. In WebAudio mode the inner
+    // element is muted by design (the sound goes through the AudioContext), so that check is MSE-only.
+    const mediaEl = () => { try { return box.querySelector('video,audio'); } catch (e) { return null; } };
+    const isMSEMode = () => { try { return !!player.isMSE(); } catch (e) { return false; } };
+    const acHeld = () => { try { return typeof player.isSuspended === 'function' && !!player.isSuspended(); } catch (e) { return false; } };
+    const elHeld = () => { const m = isMSEMode() && mediaEl(); return !!(m && m.muted && !st.muted && st.vol > 0); };
+    const suspended = () => st.suspended || acHeld() || elHeld();
+    const resumeAudio = () => {
+      iosPlayback(G);
+      let p = null;
+      try { p = player.resume(); } catch (e) { /* not ready */ }   // synchronous start, inside the tap
+      if (isMSEMode() && !st.muted) { const m = mediaEl(); if (m) { try { m.muted = false; } catch (e) { /* fixed */ } } }
+      const settle = () => { if (!acHeld() && !elHeld()) st.suspended = false; applyVol(); if (!suspended()) fire('soundon'); };
+      if (p && p.then) p.then(settle, settle); else settle();
+      return p;
+    };
+
+    const saved = {};
+    const def = (name, d) => { saved[name] = Object.getOwnPropertyDescriptor(v, name); Object.defineProperty(v, name, Object.assign({configurable: true, enumerable: true}, d)); };
+    def('currentTime', {get: () => st.t, set: (x) => {
+      const to = Math.max(0, Number(x) || 0);
+      // 6.1.5: before the file is open only the place is kept - attach() jumps to st.t after load
+      // 6.1.5: kept in pendingSeek too - TIME overwrites st.t, attach() seeks there after ready = 4
+      if (st.ready < 4) { st.t = to; st.pendingSeek = to; drawCues(); return; }
+      st.t = to; st.seeking = true; st.seekAt = Date.now(); drawCues(); fire('seeking');
+      run(() => player.seek(toMs(to))).then(() => { if (st.seeking) { st.seeking = false; fire('seeked'); } });
+    }});
+    def('duration', {get: () => st.dur});
+    def('paused', {get: () => st.paused});
+    def('ended', {get: () => st.ended});
+    def('seeking', {get: () => st.seeking});
+    def('readyState', {get: () => st.ready});
+    def('videoWidth', {get: () => st.w});
+    def('videoHeight', {get: () => st.h});
+    def('error', {get: () => st.err});
+    def('buffered', {get: () => ({length: 0, start: () => 0, end: () => 0})});
+    // 6.6.1: turning the sound up / on while it is held resumes it (the setter runs inside the viewer's tap)
+    def('volume', {get: () => st.vol, set: (x) => { st.vol = Math.max(0, Math.min(1, Number(x) || 0)); applyVol(); if (st.vol > 0 && !st.muted && suspended()) resumeAudio(); fire('volumechange'); }});
+    def('muted', {get: () => st.muted, set: (x) => { st.muted = !!x; applyVol(); if (!st.muted && st.vol > 0 && suspended()) resumeAudio(); fire('volumechange'); }});
+    def('playbackRate', {get: () => st.rate, set: (x) => { st.rate = Number(x) || 1; try { player.setPlaybackRate(st.rate); } catch (e) { /* not ready */ } fire('ratechange'); }});
+    // 6.1.5: resume the sound synchronously, inside the tap, before the queued play
+    def('play', {value: () => { if (suspended()) resumeAudio(); return run(() => (st.ended ? player.seek(toMs(0)).then(() => player.play()) : player.play())); }, writable: true});
+    def('pause', {value: () => { run(() => player.pause()); }, writable: true});
+
+    // 6.1.5: stall report - no movement of the clock for 3 s while playing -> 'waiting', 30 s -> error
+    const stallTm = setInterval(() => {
+      if (st.dead || st.ready < 4 || st.paused || st.seeking || st.ended) { st.moved = Date.now(); return; }
+      const idle = Date.now() - st.moved;
+      if (idle >= 30000) { fail(new Error('stall')); st.moved = Date.now(); }
+      else if (idle >= 3000 && !st.stalled) { st.stalled = true; fire('waiting'); }
+    }, 1000);
+    function detach() {
+      if (st.dead) return;
+      st.dead = true;
+      clearInterval(stallTm);
+      for (const name of PROPS) {
+        if (!(name in saved)) continue;
+        try { if (saved[name]) Object.defineProperty(v, name, saved[name]); else delete v[name]; } catch (e) { /* the element is going away */ }
+      }
+      v.style.visibility = oldVis;
+      // stop() is the one call the engine takes in the middle of another; destroy() only after it, or the instance
+      // stays behind in its shared pipelines and the next file never starts
+      const kill = () => { try { const p = player.destroy(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* gone */ } };
+      try { const q = player.stop(true); if (q && q.then) q.then(kill, kill); else kill(); } catch (e) { kill(); }
+      box.remove(); cues.remove();
+    }
+    const onSize = () => { try { player.resize(box.clientWidth, box.clientHeight); } catch (e) { /* not ready */ } };
+    let onAbort = null;
+    G.addEventListener('resize', onSize);
+    const api = {detach: () => { G.removeEventListener('resize', onSize); detach(); }, engine: player, info: () => st.info,
+      // embedded subtitle streams of the file: [{id, lang, title}], and choosing one (-1 = none)
+      subtitles: () => (player.getStreams() || []).filter((x) => String(x.mediaType).toLowerCase() === 'subtitle')
+        .map((x) => ({id: x.id, lang: String((x.metadata || {}).language || ''), title: String((x.metadata || {}).title || '')})),
+      selectSubtitle: (id) => run(() => { if (id < 0) { player.setSubtitleEnable(false); return null; } player.setSubtitleEnable(true); return player.selectSubtitle(id); }),
+      audios: () => (player.getStreams() || []).filter((x) => String(x.mediaType).toLowerCase() === 'audio')
+        .map((x) => ({id: x.id, lang: String((x.metadata || {}).language || ''), title: String((x.metadata || {}).title || ''), on: x.id === player.getSelectedAudioStreamId()})),
+      selectAudio: (id) => run(() => player.selectAudio(id)).then(() => { applyVol(); if (suspended()) fire('needgesture'); }),
+      resumeAudio, suspended,
+      // 7.1 (V7.0 hooks): the watchdog reads the engine's own clock; subtitle streams for the AI's text source
+      state: () => ({ready: st.ready, t: st.t, paused: !!st.paused, dur: st.dur, dead: !!st.dead, moved: st.moved || 0}),
+      textStreams: () => api.subtitles().map((x) => Object.assign({kind: 'text'}, x))};
+    if (sig) { onAbort = () => { try { player.pause(); } catch (e) { /* not playing */ } api.detach(); }; sig.addEventListener('abort', onAbort, {once: true}); }
+    const cut = () => { if (sig && sig.aborted) throw abortErr(); };
+    try {
+      // 6.1.5: deadlines - the wasm decoders come from jsDelivr (libmedia 1.3.1 takes wasmBaseUrl / getWasm, a URL
+      // only, no fetch timeout), so a hang there is caught here
+      iosPlayback(G);
+      // 6.7.5: the loader gives up a failing request after 5 tries, 1 s apart (the engine's default is 20: a dead or
+      // forbidden address held the next link back for 20-25 s); ext names the container when the caller knows it
+      const how = {http: {credentials: 'omit'}, ioLoaderOptions: {preload: 1048576, retryCount: RETRIES, retryInterval: 1}};
+      const ext = String(opts.ext || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (ext) how.ext = ext;
+      let seenB = '';
+      const read = () => {
+        let n = '';
+        try { const x = player.getStats(); n = String(x && x.bufferReceiveBytes); } catch (e) { n = ''; }
+        if (n !== seenB) { seenB = n; if (opts.onBytes) { try { opts.onBytes(); } catch (e) { /* the player is gone */ } } }
+        return n;
+      };
+      await movingDeadline(player.load(url, how), 25000, 'load timeout', read, 12000);
+      cut();
+      if (st.dead) throw new Error('closed');
+      const streams = player.getStreams() || [];
+      const d = fromMs(player.getDuration());
+      st.dur = d > 0 && !opts.live ? d : (opts.live ? Infinity : NaN);
+      const vs = streams.find((x) => String(x.mediaType).toLowerCase() === 'video');
+      try { st.w = (vs && vs.codecparProxy && vs.codecparProxy.width) || 0; st.h = (vs && vs.codecparProxy && vs.codecparProxy.height) || 0; } catch (e) { /* unknown */ }
+      st.info = {streams: streams.length, mse: false, embeddedSubs: api.subtitles()};
+      st.ready = 1;
+      fire('durationchange'); fire('loadedmetadata');
+      // subtitles inside the file: the viewer's language when the file has it, else none (subs.js looks for one)
+      const subId = pickSubtitle(streams, opts.langs || ['he']);
+      st.info.subtitle = subId;
+      if (st.t > 0) { st.pendingSeek = null; await player.seek(toMs(st.t)); }
+      applyVol();
+      st.pausedSincePlay = false; // 6.1.5: a pause during the awaits below must stay
+      cut();
+      await movingDeadline(player.play({subtitle: subId >= 0}), 12000, 'play timeout', read, 12000);
+      if (sig && sig.aborted) { try { player.pause(); } catch (e) { /* stopped */ } throw abortErr(); }
+      if (suspended()) fire('needgesture');
+      if (subId >= 0) { try { await player.selectSubtitle(subId); } catch (e) { /* the default one stays */ } } else { try { player.setSubtitleEnable(false); } catch (e) { /* none */ } }
+      try { st.info.mse = !!player.isMSE(); } catch (e) { /* unknown */ }
+      st.ready = 4;
+      if (!st.pausedSincePlay) st.paused = false;
+      fire('canplay'); if (!st.paused) { fire('play'); fire('playing'); }
+      // 6.1.5: a jump asked for while the file was opening (after the seek above) is done now
+      if (st.pendingSeek != null) { const to = st.pendingSeek; st.pendingSeek = null; v.currentTime = to; }
+      onSize();
+      if (sig && onAbort) sig.removeEventListener('abort', onAbort);
+      return api;
+    } catch (e) {
+      if (sig && onAbort) sig.removeEventListener('abort', onAbort);
+      api.detach();
+      throw e;
+    }
+  }
+
+  // 6.1.6: preconnect to the decoder CDN when the browser is idle (no engine download until warm() or a file)
+  try {
+    if (G.document && typeof G.setTimeout === 'function') {
+      G.setTimeout(() => { try { if (supported() && G.document.head) { const l = G.document.createElement('link'); l.rel = 'dns-prefetch'; l.href = 'https://cdn.jsdelivr.net'; G.document.head.appendChild(l); } } catch (e) { /* no page */ } }, 3000);
+    }
+  } catch (e) { /* no timers */ }
+  const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle,
+    unlock, extOf, crossOrigin, corsCheck, decoderUrls};
+  G.TNCompat = api;                                   // 6.7.5: for callers that must not wait for the module table (the tap)
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (G.TN && G.TN.registerProvider) G.TN.registerProvider('compat', Object.assign({kinds: ['service'], label: 'Compatibility player'}, api));
+})(typeof self !== 'undefined' ? self : globalThis);

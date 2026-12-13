@@ -94,7 +94,7 @@ def main():
                 print('arrow keys on report blocks:', seen)
                 # the request of the scan is valid for the real GramJS bundle (built and serialised, not sent)
                 pg.evaluate("delete window.GramJS")
-                pg.add_script_tag(url=base + 'vendor/gramjs-2.26.21.min.js')
+                pg.add_script_tag(url=base + 'vendor/gramjs-2.26.21-c69.min.js')
                 ok(pg.evaluate("""(() => { const G = window.GramJS || GramJS; const r = new G.Api.messages.GetHistory({peer: new G.Api.InputPeerSelf(), offsetId: 0, offsetDate: 0, addOffset: 480, limit: 50, maxId: 0, minId: 0, hash: G.helpers.returnBigInt(0)});
                   return r.getBytes().length; })()""") == 40, 'GetHistory serialises with the real GramJS')
             cx.close()

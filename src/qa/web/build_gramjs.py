@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Rebuilds web/vendor/gramjs-2.26.21.min.js - the Telegram client the web version loads when the viewer connects.
+"""Rebuilds web/vendor/gramjs-2.26.21-c69.min.js (-c69: the es2020/chrome69 build of 13/12; a NEW build needs a NEW
+file name, because sw.js keeps vendor/ files cache-first forever under their name) - the Telegram client the web version loads when the viewer connects.
 
 Why a file of our own: GramJS (npm "telegram", MIT) ships no browser bundle, and the bundles the CDNs generate on the
 fly are both broken at run time (checked 16/11/2026 in headless Chrome: jsDelivr's /+esm fails with "l is not a
@@ -17,7 +18,7 @@ Android TV boxes / Android 7-9 devices that cannot update it (BigInt, needed by 
 import hashlib, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'web', 'vendor', 'gramjs-2.26.21.min.js'))
+OUT = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'web', 'vendor', 'gramjs-2.26.21-c69.min.js'))
 VERSION, ESBUILD = '2.26.21', '0.25.10'
 ENTRY = """const {TelegramClient, Api, sessions, password, errors, utils, helpers, version} = require('telegram');
 const {CustomFile} = require('telegram/client/uploads');
