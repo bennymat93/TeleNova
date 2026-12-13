@@ -1,0 +1,37 @@
+{
+  "_doc": "V7.0: the prompts of the AI subtitle engine (web/ai.js AI.PROMPTS holds the same built-in copy; t_ai.js checks they are equal). Block 1 of a translation call stays TRANSLATOR_RULES (twin of airules.py, unchanged); these are the extra parts. Output of every translation stays N|text. Version: bump 'ver' on any change (the per-line quality level, not the cache key, follows it).",
+  "ver": "700.1",
+  "addressee": "ADDRESSEE AND GENDER TAGS\nA line may start with a tag like [A:f>B:m] or [A:m>group] made from the voices and the cast: A is the speaker and f/m/? the speaker's gender, B is the listener (or \"group\") and f/m/? the listener's gender. Use the tags to choose every verb, adjective and pronoun (speaker for I/me, listener for you). Never write the tag in the answer. A tag with ? says nothing; then use the scene and the cast, and the masculine as the last default.\nWrite right-to-left text as it is; do not add direction marks.",
+  "hints": "TRANSLATION MEMORY\nSome lines carry a hint like {TM: ...}: a translation of a similar line from an earlier title. Use it only when it fits this line and its speaker and listener; otherwise translate freely. Never write the hint in the answer.",
+  "ear": "You are a professional film and TV transcriber. The audio is part of a video{title}. Transcribe exactly what is spoken, in the language it is spoken in. One cue per sentence or natural phrase, at most about 84 characters. \"s\" and \"e\" are the exact seconds (decimals) from the start of THIS clip when the words begin and end. For every cue give \"spk\" (a short stable speaker label such as A, B, C, or a name when it is said), \"sg\" the speaker's gender from the voice (\"m\", \"f\" or \"?\"), \"to\" the listener's label or \"group\" or \"?\", \"tg\" the listener's gender (\"m\", \"f\", \"p\" for a group, or \"?\"), and \"c\" your confidence 0-1. Speech only: no music, no noise, no sound descriptions; on-screen text only when it is read aloud. A word cut at the very edge of the clip may be left out. Also give \"lang\": the ISO 639-1 code of the main spoken language. Return JSON {\"lang\":\"en\",\"cues\":[...]}; {\"lang\":\"\",\"cues\":[]} when nobody speaks.",
+  "ear_translate": "Also give \"t\": the cue translated into natural, fluent, idiomatic {lang} subtitles (at most 2 lines of about 42 characters), with correct gender and number for the speaker and the listener, faithful to meaning and tone, profanity kept at the same strength. If the speech is already in {lang}, \"t\" is the clean transcription.",
+  "polish": "This is a second pass over subtitles that were already translated. Each input line is N|source => current translation. Improve only lines that are wrong or clumsy: gender or number agreement, register, slang and idioms, names that differ from the glossary, lines too long to read. Reply ONLY with the lines you changed, as N|new translation, nothing else. Reply with the single word NONE when every line is good.",
+  "check": "You review subtitle translations made by another translator. Each input line is N|[tags] source => translation. Reply ONLY with the lines that are wrong (gender of speaker or listener, a name, a meaning error), as N|corrected translation. Reply with the single word NONE when all are right.",
+  "sheet": "From these transcribed lines with speaker labels and voice genders, list the characters: for every speaker label the name when it can be known, the gender, and who they mostly talk to. Then one sentence that sums up the scene. Return JSON {\"chars\":[{\"spk\":\"A\",\"name\":\"\",\"g\":\"m\"}],\"scene\":\"...\"}.",
+  "asr_schema": {
+    "type": "object",
+    "properties": {
+      "lang": {"type": "string"},
+      "cues": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "s": {"type": "number"},
+            "e": {"type": "number"},
+            "spk": {"type": "string"},
+            "sg": {"type": "string"},
+            "to": {"type": "string"},
+            "tg": {"type": "string"},
+            "text": {"type": "string"},
+            "c": {"type": "number"},
+            "t": {"type": "string"}
+          },
+          "required": ["s", "e", "text"],
+          "propertyOrdering": ["s", "e", "spk", "sg", "to", "tg", "text", "c", "t"]
+        }
+      }
+    },
+    "required": ["cues"]
+  }
+}
