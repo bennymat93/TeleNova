@@ -6,7 +6,7 @@
 #   emulator  phone (Android 15), tablet (Android 11), TV (Android TV 11): installs the app and runs android/ci/smoke.py -
 #             the page loads, and a REAL Telegram connection from inside the app's WebView (every DC over wss://,
 #             MTProto auth key + one request with an invalid API id; no account, no phone number, nothing kept).
-#   publish   (push to android-* only) commits the reports to android/ci/reports/, and the signed APK + apk/version.json
+#   publish   (android-* branches only, push or by hand / android/set_signing_secrets.cmd) commits the reports to android/ci/reports/, and the signed APK + apk/version.json
 #             + the version in android/app/build.gradle when the build was signed and every emulator check passed.
 # Secrets (typed by the owner in Settings > Secrets > Actions; never printed): TN_KEYSTORE_B64 (the .jks file in
 # base64), TN_KEYSTORE_PASSWORD, TN_KEY_ALIAS, TN_KEY_PASSWORD. Without them: debug build + checks only.
@@ -144,7 +144,7 @@ jobs:
 
   publish:
     needs: [build, emulator]
-    if: always() && github.event_name == 'push' && needs.build.result == 'success'
+    if: always() && startsWith(github.ref, 'refs/heads/android-') && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
