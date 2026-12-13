@@ -1,0 +1,24 @@
+{
+ "device": {
+  "api": "35",
+  "abi": "x86_64",
+  "model": "sdk_gphone64_x86_64",
+  "characteristics": "emulator",
+  "webview": "124.0.6367.219"
+ },
+ "checks": [
+  {
+   "name": "app starts (debug build)",
+   "ok": false,
+   "info": {
+    "pid": ""
+   }
+  },
+  {
+   "name": "smoke run",
+   "ok": false,
+   "info": "no WebView page over DevTools: "
+  }
+ ],
+ "ok": false
+}

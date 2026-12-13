@@ -1,0 +1,122 @@
+{
+ "device": {
+  "api": "30",
+  "abi": "x86",
+  "model": "AOSP TV on x86",
+  "characteristics": "emulator",
+  "webview": "90.0.4430.91"
+ },
+ "checks": [
+  {
+   "name": "app starts (debug build)",
+   "ok": true,
+   "info": {
+    "pid": "2909"
+   }
+  },
+  {
+   "name": "page loads in the app",
+   "ok": false,
+   "info": {
+    "__err": "{\"id\": 1, \"error\": {\"code\": -32000, \"message\": \"Execution context was destroyed.\"}}"
+   }
+  },
+  {
+   "name": "Telegram: diagnose() - browser, clock, network, DCs",
+   "ok": true,
+   "info": {
+    "reason": null,
+    "reachable": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      406,
+      ""
+     ],
+     [
+      2,
+      true,
+      5052,
+      ""
+     ],
+     [
+      3,
+      true,
+      5053,
+      ""
+     ],
+     [
+      4,
+      true,
+      5055,
+      ""
+     ],
+     [
+      5,
+      true,
+      5055,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "0"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "1,2,3,4,5"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Telegram: MTProto connect + auth key + server answer",
+   "ok": true,
+   "info": {
+    "lib": true,
+    "connected": true,
+    "connectMs": 2209,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:CA",
+    "ms": 2396
+   }
+  },
+  {
+   "name": "Telegram: sign-in page draws",
+   "ok": true,
+   "info": {
+    "hash": "#/tglogin",
+    "len": 317,
+    "telegram": true,
+    "state": "off"
+   }
+  },
+  {
+   "name": "no crash in logcat",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "ok": false
+}
