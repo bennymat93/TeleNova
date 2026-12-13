@@ -4,7 +4,7 @@
 name: ios-app
 on:
   push:
-    branches: [gh-pages]
+    branches: [gh-pages, 'ios-*']
     paths:
       - 'ios-app/**'
       - '!ios-app/**/*.md'
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ios-app
+  group: ios-app-${{ github.ref }}
   cancel-in-progress: false
 env:
   BID: io.github.bennymat93.telenova
@@ -152,8 +152,9 @@ jobs:
           path: |
             ios-app/build/out
             ios-app/build/*.log
+      # gh-pages, or an ios-* branch (built from the cloud: the IPA lands on that branch, then a PR to gh-pages)
       - name: Commit the IPA to ios/
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' || startsWith(github.ref, 'refs/heads/ios-')
         run: |
           set -euo pipefail
           V="$(bash ios-app/build.sh version)"
@@ -172,13 +173,13 @@ jobs:
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -q -m "iOS app: ios/TeleNova-Web-$V.ipa (unsigned, build $GITHUB_RUN_NUMBER)"
           for i in 1 2 3 4; do
-            if git pull --rebase --autostash origin gh-pages && git push origin HEAD:gh-pages; then exit 0; fi
+            if git pull --rebase --autostash origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
             sleep 6
           done
           exit 1
       # every build stays downloadable: https://github.com/bennymat93/TeleNova/releases (ios/ holds only the latest)
       - name: Publish the IPA as a release (versions are kept)
-        if: github.ref == 'refs/heads/gh-pages'
+        if: github.ref == 'refs/heads/gh-pages' || startsWith(github.ref, 'refs/heads/ios-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -188,4 +189,4 @@ jobs:
           FILE="BN-Stream-iOS-$V.ipa"
           cp "ios-app/build/TeleNova-Web-$V.ipa" "$RUNNER_TEMP/$FILE"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
-          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --target gh-pages --latest=false --title "BN Stream iOS $V" --notes "Unsigned IPA for iPhone and iPad (iOS 15+). Sign it yourself (Sideloadly / AltStore). Guide: https://github.com/bennymat93/TeleNova/blob/gh-pages/ios/README-app.md"
+          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --target "$GITHUB_SHA" --latest=false --title "BN Stream iOS $V" --notes "Unsigned IPA for iPhone and iPad (iOS 15+). Sign it yourself (Sideloadly / AltStore). Guide: https://github.com/bennymat93/TeleNova/blob/gh-pages/ios/README-app.md"
