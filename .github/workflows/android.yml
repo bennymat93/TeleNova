@@ -1,0 +1,183 @@
+# The Android app (android/, one universal APK) built and checked on GitHub's machines, so a release no longer needs
+# the owner's PC. On every push to a branch named android-* (and by hand):
+#   build     JVM unit tests, the debug APK, and - when the signing secrets exist - the signed release APK of the next
+#             version (android/build_release.py next). The release certificate must equal the one of the published
+#             apk/TeleNova.apk, otherwise nothing is published (an APK with another key cannot update the app).
+#   emulator  phone (Android 15), tablet (Android 11), TV (Android TV 11): installs the app and runs android/ci/smoke.py -
+#             the page loads, and a REAL Telegram connection from inside the app's WebView (every DC over wss://,
+#             MTProto auth key + one request with an invalid API id; no account, no phone number, nothing kept).
+#   publish   (push to android-* only) commits the reports to android/ci/reports/, and the signed APK + apk/version.json
+#             + the version in android/app/build.gradle when the build was signed and every emulator check passed.
+# Secrets (typed by the owner in Settings > Secrets > Actions; never printed): TN_KEYSTORE_B64 (the .jks file in
+# base64), TN_KEYSTORE_PASSWORD, TN_KEY_ALIAS, TN_KEY_PASSWORD. Without them: debug build + checks only.
+name: android
+on:
+  push:
+    branches: ['android-*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TN_BUILD_DIR: ${{ github.workspace }}/../tnbuild
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+      version: ${{ steps.rel.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Signing key from the secrets (never printed)
+        id: key
+        env:
+          KEY_B64: ${{ secrets.TN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            mkdir -p "$RUNNER_TEMP/k" && printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/k/release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no signing secrets: debug build and checks only, nothing is published"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: JVM unit tests
+        working-directory: android
+        run: sh ./gradlew --console=plain --no-daemon testDebugUnitTest
+      - name: Debug APK
+        working-directory: android
+        run: sh ./gradlew --console=plain --no-daemon assembleDebug
+      - name: Signed release APK (next version)
+        id: rel
+        if: steps.key.outputs.signed == 'true'
+        env:
+          TN_KEYSTORE_FILE: ${{ runner.temp }}/k/release.jks
+          TN_KEYSTORE_PASSWORD: ${{ secrets.TN_KEYSTORE_PASSWORD }}
+          TN_KEY_ALIAS: ${{ secrets.TN_KEY_ALIAS }}
+          TN_KEY_PASSWORD: ${{ secrets.TN_KEY_PASSWORD }}
+        run: |
+          git show HEAD:apk/TeleNova.apk > "$RUNNER_TEMP/published.apk"
+          python android/build_release.py next
+          echo "version=$(python -c "import json;print(json.load(open('apk/version.json'))['versionName'])")" >> "$GITHUB_OUTPUT"
+      - name: Same certificate as the published APK
+        if: steps.key.outputs.signed == 'true'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cert() { "$BT/apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | sed 's/.*: //'; }
+          NEW=$(cert apk/TeleNova.apk); OLD=$(cert "$RUNNER_TEMP/published.apk")
+          echo "new $NEW / published $OLD"
+          [ -n "$NEW" ] && [ "$NEW" = "$OLD" ] || { echo "::error::the release is signed with another key than the published APK - nothing will be published"; exit 1; }
+          "$BT/apksigner" verify --verbose apk/TeleNova.apk | head -5
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp "$TN_BUILD_DIR/app/outputs/apk/debug/app-debug.apk" out/debug.apk
+          if [ -f apk/version.json ] && [ "${{ steps.key.outputs.signed }}" = "true" ]; then cp apk/TeleNova.apk apk/version.json android/app/build.gradle out/; fi
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/
+          retention-days: 14
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: phone, api: 35, target: google_apis, arch: x86_64, profile: pixel_6}
+          - {name: tablet, api: 30, target: google_apis, arch: x86_64, profile: pixel_c}
+          - {name: tv, api: 30, target: android-tv, arch: x86, profile: tv_1080p}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install websocket-client
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator + smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python android/ci/smoke.py apks/debug.apk reports/${{ matrix.name }}/report.json apks/TeleNova.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.name }}
+          path: reports/
+          retention-days: 14
+
+  publish:
+    needs: [build, emulator]
+    if: always() && github.event_name == 'push' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Commit reports (+ the signed APK when every check passed)
+        env:
+          SIGNED: ${{ needs.build.outputs.signed }}
+          EMU: ${{ needs.emulator.result }}
+          VER: ${{ needs.build.outputs.version }}
+        run: |
+          mkdir -p android/ci/reports
+          for d in dl/report-*; do [ -d "$d" ] && cp -r "$d"/. android/ci/reports/; done
+          python - <<'EOF'
+          import glob, json, os
+          lines = ["# Android CI report", "", "run: %s/%s/actions/runs/%s" % (os.environ["GITHUB_SERVER_URL"], os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]),
+                   "commit: %s, signed: %s, emulator jobs: %s, version: %s" % (os.environ["GITHUB_SHA"][:8], os.environ["SIGNED"], os.environ["EMU"], os.environ.get("VER") or "-"), ""]
+          for f in sorted(glob.glob("android/ci/reports/*/report.json")):
+              r = json.load(open(f, encoding="utf-8"))
+              lines.append("## %s - %s  (%s)" % (f.split("/")[-2], "OK" if r.get("ok") else "FAILED", json.dumps(r.get("device"), ensure_ascii=False)))
+              for c in r.get("checks", []):
+                  lines.append("- %s %s: `%s`" % ("PASS" if c["ok"] else "FAIL", c["name"], json.dumps(c["info"], ensure_ascii=False)[:500]))
+              lines.append("")
+          open("android/ci/reports/README.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          EOF
+          if [ "$SIGNED" = "true" ] && [ "$EMU" = "success" ] && [ -f dl/apks/TeleNova.apk ]; then
+            cp dl/apks/TeleNova.apk dl/apks/version.json apk/ && cp dl/apks/build.gradle android/app/build.gradle
+            MSG="Android app $VER: signed APK built by GitHub Actions, emulator checks passed (phone / tablet / TV, Telegram)"
+          else
+            MSG="Android CI report (signed: $SIGNED, emulator: $EMU) - no APK published"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A android/ci/reports apk android/app/build.gradle
+          git diff --cached --quiet && exit 0
+          git commit -m "$MSG"
+          git push origin HEAD:${GITHUB_REF#refs/heads/}
