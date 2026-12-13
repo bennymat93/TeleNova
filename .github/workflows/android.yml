@@ -97,6 +97,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    continue-on-error: ${{ matrix.old == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +105,10 @@ jobs:
           - {name: phone, api: 35, target: google_apis, arch: x86_64, profile: pixel_6}
           - {name: tablet, api: 30, target: google_apis, arch: x86_64, profile: pixel_c}
           - {name: tv, api: 30, target: android-tv, arch: x86, profile: tv_1080p}
+          # old Android with the WebView the image shipped (a real device usually updates it from the store): measured,
+          # never blocks a release
+          - {name: android7, api: 24, target: google_apis, arch: x86, profile: pixel, old: true}
+          - {name: android9, api: 28, target: google_apis, arch: x86, profile: pixel, old: true}
     steps:
       - uses: actions/checkout@v4
         with:

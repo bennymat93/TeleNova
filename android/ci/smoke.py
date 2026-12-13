@@ -136,6 +136,53 @@ const t = document.body.innerText;
 return {hash: location.hash, len: t.length, telegram: /telegram|טלגרם|Телеграм/i.test(t), state: (window.TG && TG.state()) || ''};
 """
 
+# every page of the app, one after the other: each must draw, and no new error may appear (page errors, rejected
+# promises, the app's own fault log)
+ROUTES = ["home", "search", "movies", "tv", "live", "radio", "youtube", "telegram", "library", "catalog", "browse", "topics",
+          "watch", "hub", "find", "mysources", "srcedit", "srccheck", "drives", "gdrive", "services", "aio", "backup",
+          "device", "devcheck", "status", "stats", "info", "help", "sleep", "archscan", "faults", "tglogin"]
+JS_ROUTES = """
+const errs = [];
+window.addEventListener('error', (e) => errs.push(String(e.message || e.type) + ' @' + location.hash));
+window.addEventListener('unhandledrejection', (e) => errs.push('rejected: ' + String(e.reason && (e.reason.message || e.reason)) + ' @' + location.hash));
+try { await TN.load('faultlog'); } catch (e) {}
+const f0 = self.TNFaults ? TNFaults.list().length : 0, out = [];
+for (const r of %s) {
+  TN.go('#/' + r);
+  await new Promise((ok) => setTimeout(ok, 2500));
+  const v = document.getElementById('view');
+  out.push([r, (location.hash.split('/')[1] || '').split(/[?/]/)[0], v ? v.innerText.trim().length : -1]);
+}
+TN.go('#/home');
+const faults = self.TNFaults ? TNFaults.list().slice(f0).map((e) => [e.k || e.kind, String(e.m || e.msg || '').slice(0, 160)]) : [];
+return {pages: out, empty: out.filter((x) => x[2] < 15).map((x) => x[0]), errs: errs.slice(0, 20), faults: faults.slice(0, 20)};
+""" % json.dumps(ROUTES)
+# the helper built into the app (HelperRelay.java): Real-Debrid's public clock through it
+JS_HELPER = """
+await TN.loadScript('helper.js');
+const r = await self.TNHelper.fetch('https://api.real-debrid.com/rest/1.0/time', {via: 'helper', timeout: 20000});
+return {status: r.status, body: (await r.text()).slice(0, 60), helper: TN.settings.helper ? TN.settings.helper() : ''};
+"""
+# the service worker of the page (offline copy, Telegram stream proxy /tgstream/) is active inside the app
+JS_SW = """
+const reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+return {sw: !!(reg && reg.active), scope: reg ? reg.scope : '', controlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller)};
+"""
+# a public HLS test stream in the app's player: the picture must move (the WebView's <video> or the app's own player)
+JS_PLAY = """
+const P = await TN.provider('player');
+P.open({url: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8', title: 'CI test stream'});
+let best = 0, nat = false;
+for (let i = 0; i < 40; i++) {
+  await new Promise((ok) => setTimeout(ok, 750));
+  for (const v of document.querySelectorAll('video')) best = Math.max(best, v.currentTime || 0);
+  try { nat = nat || !!(window.TNNPlay && TNNPlay.state && TNNPlay.state().playing); } catch (e) {}
+  if (best > 3 || nat) break;
+}
+try { P.close ? P.close() : history.back(); } catch (e) {}
+return {time: Math.round(best * 10) / 10, native: nat};
+"""
+
 
 def main():
     debug_apk, report = sys.argv[1], sys.argv[2]
@@ -182,6 +229,15 @@ def main():
         m = page.js(JS_MTPROTO, 150)
         ans = str(m.get("answer", ""))
         check("Telegram: MTProto connect + auth key + server answer", m.get("connected") and m.get("authKey") and ("API_ID_INVALID" in ans or ans.startswith("ok:")), m)
+        sw = page.js(JS_SW, 30)
+        check("service worker active", sw.get("sw"), sw)
+        hp = page.js(JS_HELPER, 40)
+        check("built-in helper (Real-Debrid clock through HelperRelay)", hp.get("status") == 200 and str(hp.get("body", "")).strip()[:2].isdigit(), hp)
+        pl = page.js(JS_PLAY, 60)
+        check("player plays a public HLS stream", (pl.get("time") or 0) > 1 or pl.get("native"), pl)
+        rt = page.js(JS_ROUTES, 200)
+        check("every page draws, no new errors", not rt.get("__err") and not rt.get("empty") and not rt.get("errs") and not rt.get("faults"), rt)
+        shot(outdir, "1b-after-pages")
         lp = page.js(JS_LOGIN_PAGE, 60)
         check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
         shot(outdir, "2-tglogin")
