@@ -244,3 +244,19 @@ directNative -> nativeplay attach(tg) -> NativePlayer -> TgServer -> TNNPlay.tgR
 - Web + Kodi released as 10.0.2 (gh-pages = v10 merged); the app is `versionName 10.0.2` / `versionCode 100002` and bundles web 10.0.2.
 - Debug APK `apk/BN-Stream-universal-debug.apk`: 40,621,463 bytes (38.7 MiB), id `...telenova.debug`; unit tests, lint and `assembleDebug` green. Not committed.
 - Unverified: signed release APK (owner key), real Telegram login, PackageInstaller success path, real fold, tablet re-run, update check on the TV image.
+
+## 13/12 Android CI (GitHub Actions) + web 10.0.7 for old WebViews
+- `.github/workflows/android.yml` (branches `android-*`): unit tests, debug APK, signed next release when the
+  `TN_KEYSTORE_*` secrets exist (certificate must equal the published APK), 5 emulators, reports committed to
+  `android/ci/reports/`, signed APK committed only when every required emulator passed.
+- `android/ci/smoke.py` (+ `run_smoke.sh`): over the WebView DevTools socket of the debug app, live site and built-in copy
+  (`--bundled` = prefs `mode=bundled` written with run-as): page + markers, Telegram `diagnose()`, a real MTProto
+  round trip (GramJS connect -> auth key -> help.getNearestDc answered; no account), `#/tglogin`, service worker,
+  HelperRelay (Real-Debrid `/time`), HLS playback, 33 pages without new errors / fault-log entries, logcat crash buffer,
+  release APK install + start.
+- Matrix: phone API 35 (WebView 124), tablet API 30 (83), Android TV API 30 (90), Android 7 API 24 and Android 9 API 28
+  (WebView 69 in the page's UA; these two never block a release).
+- Found: web 10.0.6 on WebView 69-79 refused `syncdoc.js` / `matcher.js` (`??`) and the GramJS bundle (`?.` / `??`):
+  no sync, no matching, Telegram dead. Fixed in web 10.0.7 (see PROGRESS 13/12); all 5 emulators pass on it.
+- Not verified: real Telegram sign-in, real devices, Automotive. The app's "WebView too old" dialog still says below
+  Chrome 80 (native, ships with the next signed APK if changed).

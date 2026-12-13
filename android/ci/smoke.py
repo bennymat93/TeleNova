@@ -170,8 +170,12 @@ try { await TN.load('faultlog'); } catch (e) {}
 const f0 = self.TNFaults ? TNFaults.list().length : 0, out = [];
 for (const r of %s) {
   TN.go('#/' + r);
-  await new Promise((ok) => setTimeout(ok, 2500));
-  const v = document.getElementById('view');
+  let v = null;
+  for (let i = 0; i < 20; i++) {                     // a page that reads its data first (watch, radio ...) gets up to 10 s
+    await new Promise((ok) => setTimeout(ok, 500));
+    v = document.getElementById('view');
+    if (i >= 4 && v && v.innerText.trim().length >= 15) break;
+  }
   out.push([r, (location.hash.split('/')[1] || '').split(/[?/]/)[0], v ? v.innerText.trim().length : -1]);
 }
 TN.go('#/home');
