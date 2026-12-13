@@ -1,0 +1,306 @@
+"""Emulator smoke test of the Android app, with a REAL Telegram connection check (no account, no phone number).
+
+    python android/ci/smoke.py <debug.apk> <report.json> [<release.apk>] [--bundled]
+
+--bundled: the app is set to its built-in copy of web/ (app menu "Content source"), so the checks run on the web/
+of the commit being built instead of the live site - a web change is checked inside the app before it is released.
+
+Run by .github/workflows/android.yml on each emulator of its matrix (phone, tablet, TV). Steps:
+  1. installs the debug APK (WebView debugging is on only in debug builds), starts it, waits for the page;
+  2. drives the page over the WebView DevTools socket (adb forward) and checks: the app markers, the web version, that
+     the Telegram module loads, TG.diagnose() (browser abilities, clock, every Telegram DC over wss://, as the sign-in
+     screen's "connection check" does), and a real MTProto round trip from inside the app's WebView: GramJS connects
+     to Telegram, makes an auth key, and sends one request with a deliberately invalid API id - Telegram's answer
+     API_ID_INVALID proves the whole encrypted path works. No sign-in, no credentials, nothing is kept;
+  3. opens the Telegram sign-in page (#/tglogin) and checks that it draws;
+  4. with a release APK: installs it too and checks that it starts (same key as the published app when signed).
+The result goes to <report.json>; a screenshot of each step next to it. Exit code 1 when a check failed.
+"""
+import json, os, re, subprocess, sys, time, urllib.request
+
+import websocket  # pip install websocket-client
+
+PKG_DEBUG = "io.github.bennymat93.telenova.debug"
+PKG = "io.github.bennymat93.telenova"
+ACT = "io.github.bennymat93.telenova.MainActivity"
+PORT = 9222
+BUNDLED = False
+
+
+def adb(*a, check=True, timeout=120):
+    r = subprocess.run(["adb"] + list(a), capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode != 0:
+        raise RuntimeError("adb %s: %s %s" % (" ".join(a), r.stdout[-400:], r.stderr[-400:]))
+    return r.stdout
+
+
+def shot(outdir, name):
+    try:
+        with open(os.path.join(outdir, name + ".png"), "wb") as f:
+            f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+    except Exception:
+        pass
+
+
+def pid_of(pkg, wait=60):
+    end = time.time() + wait
+    while time.time() < end:
+        p = adb("shell", "pidof", pkg, check=False).strip()
+        if p:
+            return p.split()[0]
+        time.sleep(1)
+    return ""
+
+
+def devtools(pid, wait=90):
+    """The page target of the app's WebView over the DevTools socket."""
+    end = time.time() + wait
+    last = ""
+    while time.time() < end:
+        socks = adb("shell", "cat", "/proc/net/unix", check=False)
+        m = re.search(r"@(webview_devtools_remote_%s)\b" % pid, socks)
+        if m:
+            adb("forward", "tcp:%d" % PORT, "localabstract:" + m.group(1))
+            try:
+                pages = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json" % PORT, timeout=10))
+                for p in pages:
+                    if p.get("type") == "page" and "/TeleNova/web/" in p.get("url", "") and p.get("webSocketDebuggerUrl"):
+                        return p["webSocketDebuggerUrl"]
+                last = json.dumps([p.get("url") for p in pages])
+            except Exception as e:
+                last = str(e)
+        time.sleep(2)
+    raise RuntimeError("no WebView page over DevTools: " + last)
+
+
+class Page:
+    def __init__(self, url, pid):
+        self.ws = websocket.create_connection(url, timeout=150, suppress_origin=True)
+        self.n = 0
+        self.pid = pid
+
+    def js(self, expr, timeout=120):
+        """Evaluates an async expression in the page and returns its JSON value (once more after a lost socket /
+        a page that was replaced meanwhile)."""
+        for attempt in range(2):
+            try:
+                r = self._js(expr, timeout)
+            except Exception as e:                     # the DevTools socket closed (the page was reloaded / replaced)
+                r = {"__err": "lost: " + str(e)}
+            if not (isinstance(r, dict) and ("lost:" in str(r.get("__err", "")) or "context" in str(r.get("__err", "")))) or attempt:
+                return r
+            time.sleep(5)
+            try:
+                self.ws = websocket.create_connection(devtools(self.pid), timeout=150, suppress_origin=True)
+            except Exception as e:
+                return {"__err": "reattach: " + str(e)}
+        return r
+
+    def _js(self, expr, timeout=120):
+        self.n += 1
+        body = "(async()=>{try{return JSON.stringify(await (async()=>{%s})())}catch(e){return JSON.stringify({__err:String(e&&e.message||e)})}})()" % expr
+        self.ws.send(json.dumps({"id": self.n, "method": "Runtime.evaluate",
+                                 "params": {"expression": body, "awaitPromise": True, "returnByValue": True, "timeout": timeout * 1000}}))
+        end = time.time() + timeout + 10
+        while time.time() < end:
+            msg = json.loads(self.ws.recv())
+            if msg.get("id") == self.n:
+                res = msg.get("result", {}).get("result", {})
+                if "value" not in res:
+                    return {"__err": json.dumps(msg)[:400]}
+                return json.loads(res["value"]) if res["value"] is not None else None
+        return {"__err": "timeout"}
+
+
+# --- the checks run inside the page ---------------------------------------------------------------------------------
+JS_READY = """
+for (let i = 0; i < 120; i++) { if (window.TN && TN.tg && document.body && document.body.innerText.length > 20) break; await new Promise(r => setTimeout(r, 500)); }
+return {ready: !!(window.TN && TN.tg), web: self.WEB_VERSION || '', android: window.TeleNovaAndroid === true,
+        native: !!window.TeleNovaNative, shell: !!(window.TNShell && TNShell.android), ua: navigator.userAgent,
+        dataShell: document.documentElement.getAttribute('data-shell') || '', dev: document.documentElement.getAttribute('data-dev') || '',
+        bigint: typeof BigInt === 'function', ws: typeof WebSocket === 'function', w: innerWidth, h: innerHeight};
+"""
+JS_DIAG = """
+const TG = await TN.tg();
+const d = await TG.diagnose({ms: 10000});
+return {reason: d.reason, reachable: d.reachable, dcs: d.dcs.map(x => [x.dc, x.ok, x.ms, x.why]), checks: d.checks.map(c => [c.k, c.ok, c.info])};
+"""
+# a real MTProto round trip: auth key + one request with API id 1 (invalid on purpose) -> API_ID_INVALID from Telegram
+JS_MTPROTO = """
+const TG = await TN.tg();
+await TG.loadLibs();
+const G = window.GramJS, t0 = Date.now(), out = {lib: !!(G && G.TelegramClient)};
+const cl = new G.TelegramClient(new G.sessions.StringSession(''), 1, '0123456789abcdef0123456789abcdef',
+  {connectionRetries: 2, useWSS: true, deviceModel: 'BN Stream CI', appVersion: 'ci', systemVersion: 'Android emulator'});
+try { cl.setLogLevel && cl.setLogLevel('none'); } catch (e) {}
+const lim = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' timeout')), ms))]);
+try {
+  await lim(cl.connect(), 45000, 'connect');
+  out.connected = true; out.connectMs = Date.now() - t0;
+  out.authKey = !!(cl.session && cl.session.getAuthKey && cl.session.getAuthKey());
+  out.dc = cl.session && cl.session.dcId;
+  try { const r = await lim(cl.invoke(new G.Api.help.GetNearestDc()), 30000, 'request'); out.answer = 'ok:' + (r && r.country || ''); }
+  catch (e) { out.answer = String(e && (e.errorMessage || e.message) || e); }
+} catch (e) {
+  out.error = String(e && (e.errorMessage || e.message) || e);
+  // a GramJS that sends its first request inside connect(): Telegram's refusal of API id 1 is the same proof
+  if (/API_ID_INVALID/.test(out.error)) { out.connected = true; out.answer = out.error; out.authKey = !!(cl.session && cl.session.getAuthKey && cl.session.getAuthKey()); }
+}
+out.ms = Date.now() - t0;
+try { await lim(cl.destroy ? cl.destroy() : cl.disconnect(), 10000, 'close'); } catch (e) {}
+return out;
+"""
+JS_LOGIN_PAGE = """
+TN.go('#/tglogin');
+for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 500)); if (location.hash.startsWith('#/tglogin') && document.body.innerText.length > 80) break; }
+const t = document.body.innerText;
+return {hash: location.hash, len: t.length, telegram: /telegram|טלגרם|Телеграм/i.test(t), state: (window.TG && TG.state()) || ''};
+"""
+
+# every page of the app, one after the other: each must draw, and no new error may appear (page errors, rejected
+# promises, the app's own fault log)
+ROUTES = ["home", "search", "movies", "tv", "live", "radio", "youtube", "telegram", "library", "catalog", "browse", "topics",
+          "watch", "hub", "find", "mysources", "srcedit", "srccheck", "drives", "gdrive", "services", "aio", "backup",
+          "device", "devcheck", "status", "stats", "info", "help", "sleep", "archscan", "faults", "tglogin"]
+JS_ROUTES = """
+const errs = [];
+window.addEventListener('error', (e) => errs.push(String(e.message || e.type) + ' @' + location.hash));
+window.addEventListener('unhandledrejection', (e) => errs.push('rejected: ' + String(e.reason && (e.reason.message || e.reason)) + ' @' + location.hash));
+try { await TN.load('faultlog'); } catch (e) {}
+const f0 = self.TNFaults ? TNFaults.list().length : 0, out = [];
+for (const r of %s) {
+  TN.go('#/' + r);
+  let v = null;
+  for (let i = 0; i < 20; i++) {                     // a page that reads its data first (watch, radio ...) gets up to 10 s
+    await new Promise((ok) => setTimeout(ok, 500));
+    v = document.getElementById('view');
+    if (i >= 4 && v && v.innerText.trim().length >= 15) break;
+  }
+  out.push([r, (location.hash.split('/')[1] || '').split(/[?/]/)[0], v ? v.innerText.trim().length : -1]);
+}
+TN.go('#/home');
+const faults = self.TNFaults ? TNFaults.list().slice(f0).map((e) => [e.k || e.kind, String(e.m || e.msg || '').slice(0, 160)]) : [];
+return {pages: out, empty: out.filter((x) => x[2] < 15).map((x) => x[0]), errs: errs.slice(0, 20), faults: faults.slice(0, 20)};
+""" % json.dumps(ROUTES)
+# the helper built into the app (HelperRelay.java): Real-Debrid's public clock through it
+JS_HELPER = """
+await TN.loadScript('helper.js');
+const r = await self.TNHelper.fetch('https://api.real-debrid.com/rest/1.0/time', {via: 'helper', timeout: 20000});
+return {status: r.status, body: (await r.text()).slice(0, 60), helper: TN.settings.helper ? TN.settings.helper() : ''};
+"""
+# the service worker of the page (offline copy, Telegram stream proxy /tgstream/) is active inside the app
+JS_SW = """
+let reg = null;
+for (let i = 0; i < 30; i++) {                       // the first start installs it (the whole offline copy): give it time
+  reg = navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null;
+  if (reg && reg.active) break;
+  await new Promise((ok) => setTimeout(ok, 1000));
+}
+return {sw: !!(reg && reg.active), scope: reg ? reg.scope : '', controlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller)};
+"""
+# a public HLS test stream in the app's player: the picture must move (the WebView's <video> or the app's own player)
+JS_PLAY = """
+const P = await TN.provider('player');
+P.open({url: 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8', title: 'CI test stream'});
+let best = 0, nat = false;
+for (let i = 0; i < 40; i++) {
+  await new Promise((ok) => setTimeout(ok, 750));
+  for (const v of document.querySelectorAll('video')) best = Math.max(best, v.currentTime || 0);
+  try { nat = nat || !!(window.TNNPlay && TNNPlay.state && TNNPlay.state().playing); } catch (e) {}
+  if (best > 3 || nat) break;
+}
+try { P.close ? P.close() : history.back(); } catch (e) {}
+return {time: Math.round(best * 10) / 10, native: nat};
+"""
+
+
+def main():
+    debug_apk, report = sys.argv[1], sys.argv[2]
+    global BUNDLED
+    BUNDLED = "--bundled" in sys.argv
+    argv = [a for a in sys.argv if a != "--bundled"]
+    release_apk = argv[3] if len(argv) > 3 and os.path.exists(argv[3]) else ""
+    outdir = os.path.dirname(os.path.abspath(report))
+    os.makedirs(outdir, exist_ok=True)
+    rep = {"device": {}, "checks": [], "ok": False}
+
+    def check(name, ok, info):
+        rep["checks"].append({"name": name, "ok": bool(ok), "info": info})
+        print(("PASS " if ok else "FAIL ") + name + ": " + json.dumps(info, ensure_ascii=False)[:600], flush=True)
+
+    try:
+        rep["device"] = {k: adb("shell", "getprop", p).strip() for k, p in
+                         [("api", "ro.build.version.sdk"), ("abi", "ro.product.cpu.abi"), ("model", "ro.product.model"),
+                          ("characteristics", "ro.build.characteristics")]}
+        rep["device"]["webview"] = (re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", "com.google.android.webview", check=False)) or [None, ""])[1]
+        print("device:", rep["device"], flush=True)
+        adb("install", "-r", "-g", debug_apk, timeout=300)
+        adb("shell", "pm", "clear", PKG_DEBUG, check=False)          # every run from a fresh install state
+        rep["mode"] = "bundled" if BUNDLED else "live"
+        if BUNDLED:
+            xml = os.path.join(outdir, "shell.xml")
+            with open(xml, "w") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"mode\">bundled</string>\n</map>\n")
+            adb("push", xml, "/data/local/tmp/tn_shell.xml")
+            os.remove(xml)
+            adb("shell", "run-as", PKG_DEBUG, "mkdir", "-p", "shared_prefs", check=False)
+            adb("shell", "run-as", PKG_DEBUG, "cp", "/data/local/tmp/tn_shell.xml", "shared_prefs/shell.xml")
+        pid = ""
+        for _ in range(3):                                    # a just-booted image can drop the first start
+            st = adb("shell", "am", "start", "-W", "-n", PKG_DEBUG + "/" + ACT, check=False, timeout=180)
+            pid = pid_of(PKG_DEBUG, 45)
+            if pid:
+                break
+            time.sleep(10)
+        log = "" if pid else adb("logcat", "-d", "-t", "400", check=False)
+        check("app starts (debug build)", bool(pid), {"pid": pid, "am": st.strip()[-300:],
+              "log": "\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|FATAL|telenova|ActivityManager|ActivityTaskManager", l))[-2500:]})
+        if not pid:
+            raise RuntimeError("the app did not start")
+        page = Page(devtools(pid), pid)
+        r = page.js(JS_READY, 90)
+        check("page loads in the app", r.get("ready") and r.get("android"), r)
+        if BUNDLED:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "version.js"), encoding="utf-8") as f:
+                want = re.search(r"WEB_VERSION\s*=\s*'([^']+)'", f.read()).group(1)
+            check("built-in copy shown (web of this commit)", r.get("web") == want, {"want": want, "got": r.get("web")})
+        shot(outdir, "1-home")
+        d = page.js(JS_DIAG, 90)
+        check("Telegram: diagnose() - browser, clock, network, DCs", not d.get("__err") and d.get("reason") is None and len(d.get("reachable") or []) >= 1, d)
+        m = page.js(JS_MTPROTO, 150)
+        ans = str(m.get("answer", ""))
+        check("Telegram: MTProto connect + auth key + server answer", m.get("connected") and m.get("authKey") and ("API_ID_INVALID" in ans or ans.startswith("ok:")), m)
+        sw = page.js(JS_SW, 45)
+        check("service worker active", sw.get("sw"), sw)
+        hp = page.js(JS_HELPER, 40)
+        check("built-in helper (Real-Debrid clock through HelperRelay)", hp.get("status") == 200 and str(hp.get("body", "")).strip()[:2].isdigit(), hp)
+        pl = page.js(JS_PLAY, 60)
+        check("player plays a public HLS stream", (pl.get("time") or 0) > 1 or pl.get("native"), pl)
+        rt = page.js(JS_ROUTES, 200)
+        check("every page draws, no new errors", not rt.get("__err") and not rt.get("empty") and not rt.get("errs") and not rt.get("faults"), rt)
+        shot(outdir, "1b-after-pages")
+        lp = page.js(JS_LOGIN_PAGE, 60)
+        check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
+        shot(outdir, "2-tglogin")
+        crash = adb("logcat", "-d", "-b", "crash", check=False)
+        check("no crash in logcat", PKG not in crash, crash[-800:])
+        if release_apk:
+            r2 = subprocess.run(["adb", "install", "-r", release_apk], capture_output=True, text=True, timeout=300)
+            ok = r2.returncode == 0
+            if ok:
+                adb("shell", "am", "start", "-W", "-n", PKG + "/" + ACT, timeout=120)
+                ok = bool(pid_of(PKG, 30))
+                time.sleep(8)
+                shot(outdir, "3-release")
+            check("release APK installs and starts", ok, (r2.stdout + r2.stderr)[-300:])
+    except Exception as e:
+        check("smoke run", False, str(e)[:800])
+    rep["ok"] = bool(rep["checks"]) and all(c["ok"] for c in rep["checks"])
+    with open(report, "w", encoding="utf-8") as f:
+        json.dump(rep, f, ensure_ascii=False, indent=1)
+    print("SMOKE " + ("OK" if rep["ok"] else "FAILED"), flush=True)
+    sys.exit(0 if rep["ok"] else 1)
+
+
+if __name__ == "__main__":
+    main()

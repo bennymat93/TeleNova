@@ -6,6 +6,14 @@ native shell. Package `io.github.bennymat93.telenova`, minSdk 24 (Android 7), Ja
 **V10:** device profiler, per-device window behaviour, player and BLE additions, signing from outside, debug build
 (`build.ps1 -DebugBuild`) and emulator check (`emu_check.ps1`): `docs/ANDROID_APP.md`.
 
+**Build on GitHub Actions (13/12, no PC needed):** push to a branch named `android-*` runs `.github/workflows/android.yml`:
+unit tests, debug APK, then 5 emulators (phone 15, tablet 11, Android TV 11, Android 7 / 9 with their old WebView) run
+`ci/smoke.py` on the live site and on the built-in copy of the commit's `web/` - including a real Telegram MTProto
+round trip from inside the app's WebView (no account). Reports are committed to `ci/reports/README.md`. With the
+repository secrets `TN_KEYSTORE_B64` (the .jks in base64), `TN_KEYSTORE_PASSWORD`, `TN_KEY_ALIAS`, `TN_KEY_PASSWORD` it
+also builds the signed next version (`build_release.py next`), checks that its certificate equals the published APK's,
+and commits `apk/TeleNova.apk` + `apk/version.json` when every check passed. `build_release.py` runs on Linux too.
+
 ## Build (one command)
 
 ```

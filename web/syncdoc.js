@@ -17,6 +17,8 @@
   const KNOWN = ['v', 'users', 'data', 'settings', 'files', 'devices', 'keyed', 'acl'];
   const WHO = ['v', 'devices', 'device', 'stamp'];
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // 10.0.7: a ?? b without the ?? syntax - WebView 69-79 (old Android TV boxes that cannot update it) refused the whole file
+  const nn = (a, b) => (a === null || a === undefined ? b : a);
   const dict = () => Object.create(null);          // a map whose keys come from other devices ("__proto__" is a key like any other)
 
   // ---------------------------------------------------------------- Python's values in JS
@@ -219,7 +221,7 @@
     return canon(v);
   }
   const keyOf = (k) => (typeof k === 'string' ? 's' + k : typeof k === 'number' || typeof k === 'bigint' || k instanceof PyFloat || typeof k === 'boolean' ? 'n' + Number(k) : 'o' + canon(k));
-  const pairKey = (o) => keyOf(get(o, 'kind') ?? null) + '\u0000' + pyStr(get(o, 'id'));
+  const pairKey = (o) => keyOf(nn(get(o, 'kind'), null)) + '\u0000' + pyStr(get(o, 'id'));
   const desc = (f) => (x, y) => -f(x, y);          // sorted(..., reverse=True): equal items keep their order, as in Python
 
   // ---------------------------------------------------------------- users

@@ -2,6 +2,7 @@
 
     python android\\build_release.py 10.0.2            (web/ from the last commit, like -Committed)
     python android\\build_release.py 10.0.2 --dry-run  (only checks, builds nothing)
+    python android/build_release.py next             (one above apk/version.json; also on Linux / GitHub Actions)
 
 Same steps as build.ps1 -Version X.Y.Z -Committed, but no gh call (the version is given).
 The signing key is never read here: Gradle takes it from %USERPROFILE%\\.telenova-keys\\keystore.properties
@@ -21,13 +22,17 @@ def die(msg):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     dry = "--dry-run" in sys.argv
+    pub = os.path.join(ROOT, "apk", "version.json")
+    if args == ["next"] and os.path.exists(pub):              # 10.0.7: the patch number after the published APK
+        with open(pub, encoding="utf-8") as f:
+            pmaj, pmin, ppat = map(int, json.load(f)["versionName"].split("."))
+        args = ["%d.%d.%d" % (pmaj, pmin, ppat + 1)]
     if len(args) != 1 or not re.match(r"^\d+\.\d+\.\d+$", args[0]):
-        die("usage: python android\\build_release.py X.Y.Z [--dry-run]")
+        die("usage: python android\\build_release.py X.Y.Z|next [--dry-run]")
     major, minor, patch = map(int, args[0].split("."))
     vname, vcode = args[0], major * 10000 + minor * 100 + patch
     print("Version %s (code %d)" % (vname, vcode), flush=True)
 
-    pub = os.path.join(ROOT, "apk", "version.json")
     if os.path.exists(pub):
         with open(pub, encoding="utf-8") as f:
             pcode = int(json.load(f)["versionCode"])
@@ -42,9 +47,12 @@ def main():
         die("the release key is missing (%USERPROFILE%\\.telenova-keys\\keystore.properties)")
 
     env = dict(os.environ)
-    env.setdefault("JAVA_HOME", r"C:\Program Files\Android\Android Studio\jbr")
-    if not os.path.exists(os.path.join(env["JAVA_HOME"], "bin", "java.exe")):
-        die("Java not found in JAVA_HOME (%s) - install Android Studio" % env["JAVA_HOME"])
+    win = os.name == "nt"
+    if win:
+        env.setdefault("JAVA_HOME", r"C:\Program Files\Android\Android Studio\jbr")
+    java = os.path.join(env.get("JAVA_HOME", ""), "bin", "java.exe" if win else "java")
+    if not os.path.exists(java):
+        die("Java not found in JAVA_HOME (%s) - install Android Studio" % env.get("JAVA_HOME", ""))
     sdk = env.get("ANDROID_HOME") or os.path.join(env.get("LOCALAPPDATA", ""), "Android", "Sdk")
     lp = os.path.join(HERE, "local.properties")
     if not os.path.exists(lp):
@@ -76,7 +84,8 @@ def main():
     env["TN_WEB_DIR"] = web_dir
 
     print("Gradle assembleRelease (first run can take 5-10 minutes)...", flush=True)
-    rc = subprocess.call(["cmd", "/c", "gradlew.bat", "--console=plain", "--no-daemon", "assembleRelease"],
+    gradle = ["cmd", "/c", "gradlew.bat"] if win else ["sh", "./gradlew"]
+    rc = subprocess.call(gradle + ["--console=plain", "--no-daemon", "assembleRelease"],
                          cwd=HERE, env=env, stdin=subprocess.DEVNULL)
     if rc != 0:
         die("Gradle failed (%d)" % rc)
@@ -97,7 +106,7 @@ def main():
             "file": "TeleNova.apk", "sha256": h.hexdigest()}
     with open(os.path.join(out, "version.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(data) + "\n")
-    print("OK: apk\\TeleNova.apk  (app %s, web %s)" % (vname, web))
+    print("OK: apk/TeleNova.apk  (app %s, web %s)" % (vname, web))
 
 
 if __name__ == "__main__":
