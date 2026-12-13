@@ -1,18 +1,18 @@
 {
  "device": {
-  "api": "30",
+  "api": "35",
   "abi": "x86_64",
-  "model": "sdk_gphone_x86_64",
+  "model": "sdk_gphone64_x86_64",
   "characteristics": "emulator",
-  "webview": "83.0.4103.106"
+  "webview": "124.0.6367.219"
  },
  "checks": [
   {
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2648",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3491\nWaitTime: 3514\nComplete",
+    "pid": "4882",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 2598\nWaitTime: 2640\nComplete",
     "log": ""
    }
   },
@@ -25,13 +25,21 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
-    "dataShell": "tablet",
-    "dev": "foldable",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
+    "dataShell": "phone",
+    "dev": "phone",
     "bigint": true,
     "ws": true,
-    "w": 1280,
-    "h": 820
+    "w": 412,
+    "h": 842
+   }
+  },
+  {
+   "name": "built-in copy shown (web of this commit)",
+   "ok": true,
+   "info": {
+    "want": "10.0.6",
+    "got": "10.0.6"
    }
   },
   {
@@ -40,9 +48,9 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
      1,
      2,
+     3,
      4,
      5
     ],
@@ -50,31 +58,31 @@
      [
       1,
       true,
-      473,
+      932,
       ""
      ],
      [
       2,
       true,
-      530,
+      962,
       ""
      ],
      [
       3,
       true,
-      261,
+      1052,
       ""
      ],
      [
       4,
       true,
-      1106,
+      1310,
       ""
      ],
      [
       5,
       true,
-      1299,
+      1316,
       ""
      ]
     ],
@@ -87,7 +95,7 @@
      [
       "clock",
       true,
-      "0"
+      "-1"
      ],
      [
       "net",
@@ -97,7 +105,7 @@
      [
       "tg",
       true,
-      "3,1,2,4,5"
+      "1,2,3,4,5"
      ]
     ]
    }
@@ -108,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 5352,
+    "connectMs": 2119,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 5492
+    "ms": 2226
    }
   },
   {
@@ -129,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:04:32",
+    "body": "2026-12-13 19:18:26",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -137,7 +145,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.2,
+    "time": 3.1,
     "native": false
    }
   },
@@ -149,167 +157,167 @@
      [
       "home",
       "home",
-      82
+      65
      ],
      [
       "search",
       "hub",
-      298
-     ],
-     [
-      "movies",
-      "movies",
-      898
-     ],
-     [
-      "tv",
-      "tv",
-      848
-     ],
-     [
-      "live",
-      "live",
-      3115
-     ],
-     [
-      "radio",
-      "radio",
-      7640
-     ],
-     [
-      "youtube",
-      "youtube",
-      1683
-     ],
-     [
-      "telegram",
-      "telegram",
-      223
-     ],
-     [
-      "library",
-      "library",
-      1796
-     ],
-     [
-      "catalog",
-      "catalog",
-      1367
-     ],
-     [
-      "browse",
-      "browse",
-      5774
-     ],
-     [
-      "topics",
-      "topics",
-      147
-     ],
-     [
-      "watch",
-      "watch",
-      784
-     ],
-     [
-      "hub",
-      "hub",
-      298
-     ],
-     [
-      "find",
-      "find",
-      138
-     ],
-     [
-      "mysources",
-      "mysources",
-      358
-     ],
-     [
-      "srcedit",
-      "srcedit",
-      662
-     ],
-     [
-      "srccheck",
-      "srccheck",
-      203
-     ],
-     [
-      "drives",
-      "drives",
-      364
-     ],
-     [
-      "gdrive",
-      "gdrive",
-      183
-     ],
-     [
-      "services",
-      "services",
-      894
-     ],
-     [
-      "aio",
-      "aio",
       275
      ],
      [
-      "backup",
-      "backup",
-      1867
+      "movies",
+      "movies",
+      886
      ],
      [
-      "device",
-      "device",
-      178
+      "tv",
+      "tv",
+      836
      ],
      [
-      "devcheck",
-      "devcheck",
-      2088
+      "live",
+      "live",
+      3111
      ],
      [
-      "status",
-      "status",
-      1175
+      "radio",
+      "radio",
+      7731
      ],
      [
-      "stats",
-      "stats",
-      2736
+      "youtube",
+      "youtube",
+      1704
      ],
      [
-      "info",
-      "info",
-      154
+      "telegram",
+      "telegram",
+      209
      ],
      [
-      "help",
-      "help",
-      2188
+      "library",
+      "library",
+      1787
      ],
      [
-      "sleep",
-      "sleep",
-      531
+      "catalog",
+      "catalog",
+      886
      ],
      [
-      "archscan",
-      "archscan",
-      219
+      "browse",
+      "browse",
+      7371
      ],
      [
-      "faults",
-      "faults",
+      "topics",
+      "topics",
+      125
+     ],
+     [
+      "watch",
+      "watch",
+      768
+     ],
+     [
+      "hub",
+      "hub",
+      275
+     ],
+     [
+      "find",
+      "find",
+      101
+     ],
+     [
+      "mysources",
+      "mysources",
+      346
+     ],
+     [
+      "srcedit",
+      "srcedit",
+      267
+     ],
+     [
+      "srccheck",
+      "srccheck",
+      187
+     ],
+     [
+      "drives",
+      "drives",
       350
      ],
      [
+      "gdrive",
+      "gdrive",
+      169
+     ],
+     [
+      "services",
+      "services",
+      874
+     ],
+     [
+      "aio",
+      "aio",
+      264
+     ],
+     [
+      "backup",
+      "backup",
+      1850
+     ],
+     [
+      "device",
+      "device",
+      165
+     ],
+     [
+      "devcheck",
+      "devcheck",
+      1934
+     ],
+     [
+      "status",
+      "status",
+      1167
+     ],
+     [
+      "stats",
+      "stats",
+      2723
+     ],
+     [
+      "info",
+      "info",
+      47
+     ],
+     [
+      "help",
+      "help",
+      1261
+     ],
+     [
+      "sleep",
+      "sleep",
+      519
+     ],
+     [
+      "archscan",
+      "archscan",
+      205
+     ],
+     [
+      "faults",
+      "faults",
+      339
+     ],
+     [
       "tglogin",
       "tglogin",
-      528
+      441
      ]
     ],
     "empty": [],
@@ -322,7 +330,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 609,
+    "len": 529,
     "telegram": true,
     "state": "off"
    }
@@ -333,5 +341,6 @@
    "info": ""
   }
  ],
- "ok": true
+ "ok": true,
+ "mode": "bundled"
 }

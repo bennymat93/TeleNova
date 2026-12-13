@@ -1,18 +1,18 @@
 {
  "device": {
-  "api": "24",
-  "abi": "x86",
-  "model": "Android SDK built for x86",
+  "api": "30",
+  "abi": "x86_64",
+  "model": "sdk_gphone_x86_64",
   "characteristics": "emulator",
-  "webview": "53.0.2785.124"
+  "webview": "83.0.4103.106"
  },
  "checks": [
   {
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3977",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1150\nTotalTime: 1150\nWaitTime: 1177\nComplete",
+    "pid": "3169",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3038\nWaitTime: 3044\nComplete",
     "log": ""
    }
   },
@@ -25,36 +25,103 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
-    "dataShell": "phone",
-    "dev": "phone",
+    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
+    "dataShell": "tablet",
+    "dev": "foldable",
     "bigint": true,
     "ws": true,
-    "w": 412,
-    "h": 660
+    "w": 1280,
+    "h": 820
    }
   },
   {
    "name": "Telegram: diagnose() - browser, clock, network, DCs",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "Cannot read property 'PyFloat' of undefined"
+    "reason": null,
+    "reachable": [
+     3,
+     1,
+     2,
+     5,
+     4
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      548,
+      ""
+     ],
+     [
+      2,
+      true,
+      603,
+      ""
+     ],
+     [
+      3,
+      true,
+      320,
+      ""
+     ],
+     [
+      4,
+      true,
+      1148,
+      ""
+     ],
+     [
+      5,
+      true,
+      996,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "-1"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "3,1,2,5,4"
+     ]
+    ]
    }
   },
   {
    "name": "Telegram: MTProto connect + auth key + server answer",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "Cannot read property 'PyFloat' of undefined"
+    "lib": true,
+    "connected": true,
+    "connectMs": 3517,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:US",
+    "ms": 3662
    }
   },
   {
    "name": "service worker active",
-   "ok": false,
+   "ok": true,
    "info": {
-    "sw": false,
-    "scope": "",
-    "controlled": false
+    "sw": true,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": true
    }
   },
   {
@@ -62,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:04:11",
+    "body": "2026-12-13 19:16:54",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -70,209 +137,184 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.5,
+    "time": 3.1,
     "native": false
    }
   },
   {
    "name": "every page draws, no new errors",
-   "ok": false,
+   "ok": true,
    "info": {
     "pages": [
      [
       "home",
       "home",
-      64
+      82
      ],
      [
       "search",
       "hub",
-      108
+      298
      ],
      [
       "movies",
       "movies",
-      108
+      1367
      ],
      [
       "tv",
       "tv",
-      108
+      1102
      ],
      [
       "live",
       "live",
-      3050
+      3119
      ],
      [
       "radio",
       "radio",
-      422
+      7640
      ],
      [
       "youtube",
       "youtube",
-      108
+      1676
      ],
      [
       "telegram",
       "telegram",
-      210
+      223
      ],
      [
       "library",
       "library",
-      1830
+      1796
      ],
      [
       "catalog",
       "catalog",
-      108
+      1367
      ],
      [
       "browse",
       "browse",
-      168
+      5774
      ],
      [
       "topics",
       "topics",
-      133
+      147
      ],
      [
       "watch",
       "watch",
-      768
+      784
      ],
      [
       "hub",
       "hub",
-      108
+      298
      ],
      [
       "find",
       "find",
-      100
+      138
      ],
      [
       "mysources",
       "mysources",
-      345
+      358
      ],
      [
       "srcedit",
       "srcedit",
-      267
+      662
      ],
      [
       "srccheck",
       "srccheck",
-      188
+      203
      ],
      [
       "drives",
       "drives",
-      347
+      364
      ],
      [
       "gdrive",
       "gdrive",
-      169
+      183
      ],
      [
       "services",
       "services",
-      870
+      894
      ],
      [
       "aio",
       "aio",
-      262
+      275
      ],
      [
       "backup",
       "backup",
-      1841
+      1867
      ],
      [
       "device",
       "device",
-      164
+      178
      ],
      [
       "devcheck",
       "devcheck",
-      2088
+      2174
      ],
      [
       "status",
       "status",
-      108
+      1176
      ],
      [
       "stats",
       "stats",
-      2502
+      2711
      ],
      [
       "info",
       "info",
-      47
+      154
      ],
      [
       "help",
       "help",
-      1259
+      2188
      ],
      [
       "sleep",
       "sleep",
-      517
+      531
      ],
      [
       "archscan",
       "archscan",
-      205
+      219
      ],
      [
       "faults",
       "faults",
-      1274
+      350
      ],
      [
       "tglogin",
       "tglogin",
-      21
+      528
      ]
     ],
     "empty": [],
     "errs": [],
-    "faults": [
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ],
-     [
-      "route",
-      "Cannot read property 'PyFloat' of undefined"
-     ]
-    ]
+    "faults": []
    }
   },
   {
@@ -280,7 +322,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 109,
+    "len": 609,
     "telegram": true,
     "state": "off"
    }
@@ -291,5 +333,6 @@
    "info": ""
   }
  ],
- "ok": false
+ "ok": true,
+ "mode": "live"
 }

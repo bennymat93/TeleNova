@@ -1,18 +1,18 @@
 {
  "device": {
-  "api": "30",
+  "api": "24",
   "abi": "x86",
-  "model": "AOSP TV on x86",
+  "model": "Android SDK built for x86",
   "characteristics": "emulator",
-  "webview": "90.0.4430.91"
+  "webview": "53.0.2785.124"
  },
  "checks": [
   {
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2915",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1667\nWaitTime: 1670\nComplete",
+    "pid": "4876",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 897\nTotalTime: 897\nWaitTime: 901\nComplete",
     "log": ""
    }
   },
@@ -25,13 +25,21 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
-    "dataShell": "tv",
-    "dev": "tv",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
+    "dataShell": "phone",
+    "dev": "",
     "bigint": true,
     "ws": true,
-    "w": 960,
-    "h": 540
+    "w": 412,
+    "h": 660
+   }
+  },
+  {
+   "name": "built-in copy shown (web of this commit)",
+   "ok": true,
+   "info": {
+    "want": "10.0.6",
+    "got": "10.0.6"
    }
   },
   {
@@ -40,41 +48,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     5,
-     2,
      3,
+     1,
      4,
-     1
+     5,
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      3009,
+      473,
       ""
      ],
      [
       2,
       true,
-      3008,
+      1052,
       ""
      ],
      [
       3,
       true,
-      3008,
+      257,
       ""
      ],
      [
       4,
       true,
-      3008,
+      559,
       ""
      ],
      [
       5,
       true,
-      3007,
+      793,
       ""
      ]
     ],
@@ -87,7 +95,7 @@
      [
       "clock",
       true,
-      "1"
+      ""
      ],
      [
       "net",
@@ -97,7 +105,7 @@
      [
       "tg",
       true,
-      "5,2,3,4,1"
+      "3,1,4,5,2"
      ]
     ]
    }
@@ -108,20 +116,20 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3217,
+    "connectMs": 2375,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3365
+    "ms": 2501
    }
   },
   {
    "name": "service worker active",
-   "ok": false,
+   "ok": true,
    "info": {
-    "sw": false,
+    "sw": true,
     "scope": "https://bennymat93.github.io/TeleNova/web/",
-    "controlled": false
+    "controlled": true
    }
   },
   {
@@ -129,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:04:44",
+    "body": "2026-12-13 19:18:13",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -137,184 +145,182 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 3.4,
     "native": false
    }
   },
   {
    "name": "every page draws, no new errors",
-   "ok": false,
+   "ok": true,
    "info": {
     "pages": [
      [
       "home",
       "home",
-      82
+      64
      ],
      [
       "search",
       "hub",
-      298
+      283
      ],
      [
       "movies",
       "movies",
-      1367
+      1395
      ],
      [
       "tv",
       "tv",
-      1102
+      1119
      ],
      [
       "live",
       "live",
-      3115
+      3069
      ],
      [
       "radio",
       "radio",
-      7688
+      438
      ],
      [
       "youtube",
       "youtube",
-      1726
+      1722
      ],
      [
       "telegram",
       "telegram",
-      223
+      210
      ],
      [
       "library",
       "library",
-      1796
+      1830
      ],
      [
       "catalog",
       "catalog",
-      1367
+      1395
      ],
      [
       "browse",
       "browse",
-      7017
+      168
      ],
      [
       "topics",
       "topics",
-      147
+      133
      ],
      [
       "watch",
       "watch",
-      0
+      768
      ],
      [
       "hub",
       "hub",
-      298
+      283
      ],
      [
       "find",
       "find",
-      138
+      100
      ],
      [
       "mysources",
       "mysources",
-      358
+      345
      ],
      [
       "srcedit",
       "srcedit",
-      662
+      267
      ],
      [
       "srccheck",
       "srccheck",
-      203
+      188
      ],
      [
       "drives",
       "drives",
-      364
+      347
      ],
      [
       "gdrive",
       "gdrive",
-      183
+      169
      ],
      [
       "services",
       "services",
-      894
+      870
      ],
      [
       "aio",
       "aio",
-      275
+      262
      ],
      [
       "backup",
       "backup",
-      1867
+      1841
      ],
      [
       "device",
       "device",
-      178
+      164
      ],
      [
       "devcheck",
       "devcheck",
-      2018
+      2041
      ],
      [
       "status",
       "status",
-      1178
+      1142
      ],
      [
       "stats",
       "stats",
-      2736
+      2502
      ],
      [
       "info",
       "info",
-      154
+      47
      ],
      [
       "help",
       "help",
-      2188
+      1259
      ],
      [
       "sleep",
       "sleep",
-      531
+      517
      ],
      [
       "archscan",
       "archscan",
-      219
+      205
      ],
      [
       "faults",
       "faults",
-      350
+      338
      ],
      [
       "tglogin",
       "tglogin",
-      528
+      281
      ]
     ],
-    "empty": [
-     "watch"
-    ],
+    "empty": [],
     "errs": [],
     "faults": []
    }
@@ -324,7 +330,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 545,
+    "len": 370,
     "telegram": true,
     "state": "off"
    }
@@ -335,5 +341,6 @@
    "info": ""
   }
  ],
- "ok": false
+ "ok": true,
+ "mode": "bundled"
 }
