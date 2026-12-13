@@ -155,11 +155,26 @@ def main():
         rep["device"]["webview"] = (re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", "com.google.android.webview", check=False)) or [None, ""])[1]
         print("device:", rep["device"], flush=True)
         adb("install", "-r", "-g", debug_apk, timeout=300)
-        adb("shell", "am", "start", "-W", "-n", PKG_DEBUG + "/" + ACT, timeout=120)
-        pid = pid_of(PKG_DEBUG)
-        check("app starts (debug build)", bool(pid), {"pid": pid})
+        pid = ""
+        for _ in range(3):                                    # a just-booted image can drop the first start
+            st = adb("shell", "am", "start", "-W", "-n", PKG_DEBUG + "/" + ACT, check=False, timeout=180)
+            pid = pid_of(PKG_DEBUG, 45)
+            if pid:
+                break
+            time.sleep(10)
+        log = "" if pid else adb("logcat", "-d", "-t", "400", check=False)
+        check("app starts (debug build)", bool(pid), {"pid": pid, "am": st.strip()[-300:],
+              "log": "\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|FATAL|telenova|ActivityManager|ActivityTaskManager", l))[-2500:]})
+        if not pid:
+            raise RuntimeError("the app did not start")
         page = Page(devtools(pid))
         r = page.js(JS_READY, 90)
+        for _ in range(3):                                    # the live site can replace the built-in copy meanwhile
+            if not (isinstance(r, dict) and "context" in str(r.get("__err", ""))):
+                break
+            time.sleep(5)
+            page = Page(devtools(pid))
+            r = page.js(JS_READY, 90)
         check("page loads in the app", r.get("ready") and r.get("android"), r)
         shot(outdir, "1-home")
         d = page.js(JS_DIAG, 90)
