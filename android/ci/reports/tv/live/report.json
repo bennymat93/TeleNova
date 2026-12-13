@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2917",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1093\nWaitTime: 1094\nComplete",
+    "pid": "2937",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1091\nWaitTime: 1094\nComplete",
     "log": ""
    }
   },
@@ -21,7 +21,7 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.6",
+    "web": "10.0.7",
     "android": true,
     "native": true,
     "shell": true,
@@ -41,40 +41,40 @@
     "reason": null,
     "reachable": [
      3,
-     1,
      2,
-     5,
-     4
+     1,
+     4,
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      589,
+      5002,
       ""
      ],
      [
       2,
       true,
-      1116,
+      1820,
       ""
      ],
      [
       3,
       true,
-      353,
+      715,
       ""
      ],
      [
       4,
       true,
-      5053,
+      5004,
       ""
      ],
      [
       5,
       true,
-      5052,
+      5004,
       ""
      ]
     ],
@@ -87,7 +87,7 @@
      [
       "clock",
       true,
-      "0"
+      "-1"
      ],
      [
       "net",
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "3,1,2,5,4"
+      "3,2,1,4,5"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2119,
+    "connectMs": 2764,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2247
+    "ms": 2925
    }
   },
   {
@@ -129,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:27:16",
+    "body": "2026-12-13 23:09:45",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -137,7 +137,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.2,
+    "time": 3.1,
     "native": false
    }
   },
@@ -159,27 +159,27 @@
      [
       "movies",
       "movies",
-      296
+      898
      ],
      [
       "tv",
       "tv",
-      1102
+      848
      ],
      [
       "live",
       "live",
-      3094
+      3042
      ],
      [
       "radio",
       "radio",
-      7688
+      20
      ],
      [
       "youtube",
       "youtube",
-      1726
+      1674
      ],
      [
       "telegram",
@@ -194,7 +194,7 @@
      [
       "catalog",
       "catalog",
-      1367
+      898
      ],
      [
       "browse",
@@ -269,17 +269,17 @@
      [
       "devcheck",
       "devcheck",
-      2015
+      2016
      ],
      [
       "status",
       "status",
-      1174
+      1176
      ],
      [
       "stats",
       "stats",
-      2711
+      2752
      ],
      [
       "info",
@@ -331,6 +331,11 @@
    "name": "no crash in logcat",
    "ok": true,
    "info": ""
+  },
+  {
+   "name": "release APK installs and starts",
+   "ok": true,
+   "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
  "ok": true,

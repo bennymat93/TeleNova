@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "6085",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1666\nTotalTime: 1666\nWaitTime: 1825\nComplete",
+    "pid": "6118",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1895\nTotalTime: 1895\nWaitTime: 1996\nComplete",
     "log": ""
    }
   },
@@ -58,31 +58,31 @@
      [
       1,
       true,
-      606,
+      572,
       ""
      ],
      [
       2,
       true,
-      964,
+      886,
       ""
      ],
      [
       3,
       true,
-      863,
+      743,
       ""
      ],
      [
       4,
       true,
-      1510,
+      1393,
       ""
      ],
      [
       5,
       true,
-      1125,
+      1213,
       ""
      ]
     ],
@@ -95,7 +95,7 @@
      [
       "clock",
       true,
-      "0"
+      "-1"
      ],
      [
       "net",
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3135,
+    "connectMs": 2915,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3279
+    "ms": 3061
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 19:30:12",
+    "body": "2026-12-13 23:12:14",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -167,7 +167,7 @@
      [
       "movies",
       "movies",
-      1395
+      907
      ],
      [
       "tv",
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3052
+      3022
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1963
+      1665
      ],
      [
       "telegram",
@@ -277,7 +277,7 @@
      [
       "devcheck",
       "devcheck",
-      2125
+      2041
      ],
      [
       "status",
@@ -287,7 +287,7 @@
      [
       "stats",
       "stats",
-      2762
+      2778
      ],
      [
       "info",
@@ -338,7 +338,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-13 18:27:12.263  1924  1924 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": ""
   }
  ],
  "ok": true,

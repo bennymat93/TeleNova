@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4066",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1353\nTotalTime: 1353\nWaitTime: 1359\nComplete",
+    "pid": "4060",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1663\nTotalTime: 1663\nWaitTime: 1689\nComplete",
     "log": ""
    }
   },
@@ -43,38 +43,38 @@
      1,
      3,
      2,
-     5,
-     4
+     4,
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      715,
+      386,
       ""
      ],
      [
       2,
       true,
-      1056,
+      607,
       ""
      ],
      [
       3,
       true,
-      940,
+      522,
       ""
      ],
      [
       4,
       true,
-      1597,
+      1022,
       ""
      ],
      [
       5,
       true,
-      1229,
+      1166,
       ""
      ]
     ],
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "1,3,2,5,4"
+      "1,3,2,4,5"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3103,
+    "connectMs": 2915,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3306
+    "ms": 3022
    }
   },
   {
@@ -126,16 +126,18 @@
   },
   {
    "name": "built-in helper (Real-Debrid clock through HelperRelay)",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "Aborted"
+    "status": 200,
+    "body": "2026-12-13 23:10:04",
+    "helper": "https://helper.telenova.invalid"
    }
   },
   {
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.3,
+    "time": 3.1,
     "native": false
    }
   },
@@ -167,7 +169,7 @@
      [
       "live",
       "live",
-      3044
+      3022
      ],
      [
       "radio",
@@ -177,7 +179,7 @@
      [
       "youtube",
       "youtube",
-      95
+      1694
      ],
      [
       "telegram",
@@ -267,17 +269,17 @@
      [
       "devcheck",
       "devcheck",
-      2040
+      2041
      ],
      [
       "status",
       "status",
-      1142
+      1144
      ],
      [
       "stats",
       "stats",
-      2502
+      2516
      ],
      [
       "info",
@@ -329,8 +331,13 @@
    "name": "no crash in logcat",
    "ok": true,
    "info": ""
+  },
+  {
+   "name": "release APK installs and starts",
+   "ok": true,
+   "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "mode": "live"
 }
