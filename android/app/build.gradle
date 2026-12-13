@@ -28,8 +28,8 @@ android {
         applicationId 'io.github.bennymat93.telenova'
         minSdk 24            // service worker requests can be answered from the APK only from Android 7
         targetSdk 35
-        versionCode 100007
-        versionName '10.0.7'
+        versionCode 100008
+        versionName '10.0.8'
     }
     signingConfigs {
         release {
