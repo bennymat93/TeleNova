@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2924",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1988\nWaitTime: 1990\nComplete",
+    "pid": "2915",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1667\nWaitTime: 1670\nComplete",
     "log": ""
    }
   },
@@ -40,41 +40,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     1,
-     4,
-     3,
+     5,
      2,
-     5
+     3,
+     4,
+     1
     ],
     "dcs": [
      [
       1,
       true,
-      484,
+      3009,
       ""
      ],
      [
       2,
       true,
-      5006,
+      3008,
       ""
      ],
      [
       3,
       true,
-      649,
+      3008,
       ""
      ],
      [
       4,
       true,
-      616,
+      3008,
       ""
      ],
      [
       5,
       true,
-      5010,
+      3007,
       ""
      ]
     ],
@@ -87,7 +87,7 @@
      [
       "clock",
       true,
-      "0"
+      "1"
      ],
      [
       "net",
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "1,4,3,2,5"
+      "5,2,3,4,1"
      ]
     ]
    }
@@ -108,11 +108,215 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2621,
+    "connectMs": 3217,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2741
+    "ms": 3365
+   }
+  },
+  {
+   "name": "service worker active",
+   "ok": false,
+   "info": {
+    "sw": false,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": false
+   }
+  },
+  {
+   "name": "built-in helper (Real-Debrid clock through HelperRelay)",
+   "ok": true,
+   "info": {
+    "status": 200,
+    "body": "2026-12-13 19:04:44",
+    "helper": "https://helper.telenova.invalid"
+   }
+  },
+  {
+   "name": "player plays a public HLS stream",
+   "ok": true,
+   "info": {
+    "time": 3.1,
+    "native": false
+   }
+  },
+  {
+   "name": "every page draws, no new errors",
+   "ok": false,
+   "info": {
+    "pages": [
+     [
+      "home",
+      "home",
+      82
+     ],
+     [
+      "search",
+      "hub",
+      298
+     ],
+     [
+      "movies",
+      "movies",
+      1367
+     ],
+     [
+      "tv",
+      "tv",
+      1102
+     ],
+     [
+      "live",
+      "live",
+      3115
+     ],
+     [
+      "radio",
+      "radio",
+      7688
+     ],
+     [
+      "youtube",
+      "youtube",
+      1726
+     ],
+     [
+      "telegram",
+      "telegram",
+      223
+     ],
+     [
+      "library",
+      "library",
+      1796
+     ],
+     [
+      "catalog",
+      "catalog",
+      1367
+     ],
+     [
+      "browse",
+      "browse",
+      7017
+     ],
+     [
+      "topics",
+      "topics",
+      147
+     ],
+     [
+      "watch",
+      "watch",
+      0
+     ],
+     [
+      "hub",
+      "hub",
+      298
+     ],
+     [
+      "find",
+      "find",
+      138
+     ],
+     [
+      "mysources",
+      "mysources",
+      358
+     ],
+     [
+      "srcedit",
+      "srcedit",
+      662
+     ],
+     [
+      "srccheck",
+      "srccheck",
+      203
+     ],
+     [
+      "drives",
+      "drives",
+      364
+     ],
+     [
+      "gdrive",
+      "gdrive",
+      183
+     ],
+     [
+      "services",
+      "services",
+      894
+     ],
+     [
+      "aio",
+      "aio",
+      275
+     ],
+     [
+      "backup",
+      "backup",
+      1867
+     ],
+     [
+      "device",
+      "device",
+      178
+     ],
+     [
+      "devcheck",
+      "devcheck",
+      2018
+     ],
+     [
+      "status",
+      "status",
+      1178
+     ],
+     [
+      "stats",
+      "stats",
+      2736
+     ],
+     [
+      "info",
+      "info",
+      154
+     ],
+     [
+      "help",
+      "help",
+      2188
+     ],
+     [
+      "sleep",
+      "sleep",
+      531
+     ],
+     [
+      "archscan",
+      "archscan",
+      219
+     ],
+     [
+      "faults",
+      "faults",
+      350
+     ],
+     [
+      "tglogin",
+      "tglogin",
+      528
+     ]
+    ],
+    "empty": [
+     "watch"
+    ],
+    "errs": [],
+    "faults": []
    }
   },
   {
@@ -120,7 +324,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 317,
+    "len": 545,
     "telegram": true,
     "state": "off"
    }
@@ -131,5 +335,5 @@
    "info": ""
   }
  ],
- "ok": true
+ "ok": false
 }
