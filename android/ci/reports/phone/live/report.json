@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2168",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3149\nWaitTime: 3177\nComplete",
+    "pid": "2685",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 5205\nWaitTime: 5247\nComplete",
     "log": ""
    }
   },
@@ -36,42 +36,46 @@
   },
   {
    "name": "Telegram: diagnose() - browser, clock, network, DCs",
-   "ok": false,
+   "ok": true,
    "info": {
-    "reason": {
-     "why": "offline"
-    },
-    "reachable": [],
+    "reason": null,
+    "reachable": [
+     3,
+     2,
+     1,
+     5,
+     4
+    ],
     "dcs": [
      [
       1,
-      false,
-      252,
-      "error"
+      true,
+      677,
+      ""
      ],
      [
       2,
-      false,
-      249,
-      "error"
+      true,
+      538,
+      ""
      ],
      [
       3,
-      false,
-      249,
-      "error"
+      true,
+      302,
+      ""
      ],
      [
       4,
-      false,
-      248,
-      "error"
+      true,
+      1064,
+      ""
      ],
      [
       5,
-      false,
-      709,
-      "error"
+      true,
+      710,
+      ""
      ]
     ],
     "checks": [
@@ -83,17 +87,17 @@
      [
       "clock",
       true,
-      ""
+      "0"
      ],
      [
       "net",
-      false,
+      true,
       ""
      ],
      [
       "tg",
-      false,
-      ""
+      true,
+      "3,2,1,5,4"
      ]
     ]
    }
@@ -104,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3934,
+    "connectMs": 3425,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 4165
+    "ms": 3597
    }
   },
   {
@@ -125,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 23:10:02",
+    "body": "2026-12-13 23:17:56",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -133,7 +137,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.3,
+    "time": 3.5,
     "native": false
    }
   },
@@ -155,7 +159,7 @@
      [
       "movies",
       "movies",
-      284
+      886
      ],
      [
       "tv",
@@ -165,7 +169,7 @@
      [
       "live",
       "live",
-      3034
+      3029
      ],
      [
       "radio",
@@ -175,7 +179,7 @@
      [
       "youtube",
       "youtube",
-      1691
+      1684
      ],
      [
       "telegram",
@@ -270,7 +274,7 @@
      [
       "status",
       "status",
-      1168
+      1169
      ],
      [
       "stats",
@@ -334,6 +338,6 @@
    "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "mode": "live"
 }

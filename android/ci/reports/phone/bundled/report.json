@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4947",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1698\nWaitTime: 1710\nComplete",
+    "pid": "4996",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1422\nWaitTime: 1431\nComplete",
     "log": ""
    }
   },
@@ -49,40 +49,40 @@
     "reason": null,
     "reachable": [
      1,
-     2,
      3,
+     4,
      5,
-     4
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      461,
+      305,
       ""
      ],
      [
       2,
       true,
-      612,
+      1092,
       ""
      ],
      [
       3,
       true,
-      686,
+      579,
       ""
      ],
      [
       4,
       true,
-      1015,
+      600,
       ""
      ],
      [
       5,
       true,
-      709,
+      658,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "1,2,3,5,4"
+      "1,3,4,5,2"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2065,
+    "connectMs": 2839,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2192
+    "ms": 3007
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-13 23:11:59",
+    "body": "2026-12-13 23:19:49",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -167,7 +167,7 @@
      [
       "movies",
       "movies",
-      886
+      1355
      ],
      [
       "tv",
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3034
+      3029
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1609
+      1733
      ],
      [
       "telegram",
@@ -282,7 +282,7 @@
      [
       "status",
       "status",
-      1167
+      1166
      ],
      [
       "stats",
