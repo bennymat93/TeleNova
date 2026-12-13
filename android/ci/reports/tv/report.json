@@ -11,14 +11,27 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2909"
+    "pid": "2924",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1988\nWaitTime: 1990\nComplete",
+    "log": ""
    }
   },
   {
    "name": "page loads in the app",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "{\"id\": 1, \"error\": {\"code\": -32000, \"message\": \"Execution context was destroyed.\"}}"
+    "ready": true,
+    "web": "10.0.6",
+    "android": true,
+    "native": true,
+    "shell": true,
+    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/10.0.6-debug BNStream/10.0.6-debug",
+    "dataShell": "tv",
+    "dev": "tv",
+    "bigint": true,
+    "ws": true,
+    "w": 960,
+    "h": 540
    }
   },
   {
@@ -28,40 +41,40 @@
     "reason": null,
     "reachable": [
      1,
-     2,
-     3,
      4,
+     3,
+     2,
      5
     ],
     "dcs": [
      [
       1,
       true,
-      406,
+      484,
       ""
      ],
      [
       2,
       true,
-      5052,
+      5006,
       ""
      ],
      [
       3,
       true,
-      5053,
+      649,
       ""
      ],
      [
       4,
       true,
-      5055,
+      616,
       ""
      ],
      [
       5,
       true,
-      5055,
+      5010,
       ""
      ]
     ],
@@ -84,7 +97,7 @@
      [
       "tg",
       true,
-      "1,2,3,4,5"
+      "1,4,3,2,5"
      ]
     ]
    }
@@ -95,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2209,
+    "connectMs": 2621,
     "authKey": true,
     "dc": 4,
-    "answer": "ok:CA",
-    "ms": 2396
+    "answer": "ok:US",
+    "ms": 2741
    }
   },
   {
@@ -118,5 +131,5 @@
    "info": ""
   }
  ],
- "ok": false
+ "ok": true
 }

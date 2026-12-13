@@ -11,7 +11,9 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2945"
+    "pid": "2965",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1912\nWaitTime: 1915\nComplete",
+    "log": ""
    }
   },
   {
@@ -48,31 +50,31 @@
      [
       1,
       true,
-      564,
+      371,
       ""
      ],
      [
       2,
       true,
-      754,
+      560,
       ""
      ],
      [
       3,
       true,
-      816,
+      588,
       ""
      ],
      [
       4,
       true,
-      1208,
+      1012,
       ""
      ],
      [
       5,
       true,
-      1156,
+      921,
       ""
      ]
     ],
@@ -85,7 +87,7 @@
      [
       "clock",
       true,
-      "0"
+      "1"
      ],
      [
       "net",
@@ -106,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3219,
+    "connectMs": 22734,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3348
+    "ms": 22870
    }
   },
   {
