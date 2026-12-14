@@ -482,10 +482,43 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     (await p).destroy();
     delete globalThis.TN;
   }
+  // ---- 10.0.9 YouTube Premium ('yt_premium'): web = www.youtube.com frame, apps = the YouTube app, off = as before
+  {
+    const setting = {v: ''};
+    globalThis.TN = {settings: {get: (k, d) => (k === 'yt_premium' ? setting.v : d)}};
+    const w0 = mkWorld();
+    let p0 = E.create('youtube', VID, w0.host, {doc: w0.doc, win: w0.win});
+    ok(String(w0.frame().src).indexOf(YT + '/embed/') === 0, 'premium off: the nocookie host');
+    p0.catch(() => {}); try { (await Promise.race([p0, wait(5)])); } catch (e) { /* not ready */ }
+    setting.v = '1';
+    ok(E.ytPremium() && E.ytOrigin() === 'https://www.youtube.com', 'premium on: www.youtube.com');
+    const w1 = mkWorld();
+    const p1 = E.create('youtube', VID, w1.host, {doc: w1.doc, win: w1.win});
+    p1.catch(() => {});
+    ok(String(w1.frame().src).indexOf('https://www.youtube.com/embed/') === 0, 'premium on, web site: the frame carries the browser sign-in (www.youtube.com)');
+    w1.say('https://www.youtube.com', JSON.stringify({event: 'onReady'}));
+    globalThis.TeleNovaNative = {};
+    const before = globalThis.location.href;
+    let err = null;
+    try { await E.create('youtube', VID, mkWorld().host, {start: 42}); } catch (e) { err = e; }
+    ok(err && err.reason === 'premium_app' && /emb|YouTube/.test(err.text), 'premium on, in an app: no frame, the reason premium_app with its text');
+    eq(globalThis.location.href, 'https://www.youtube.com/watch?v=' + VID + '&t=42s', 'premium on, in an app: the YouTube app address (with the start time)');
+    globalThis.location.href = before;
+    setting.v = '';
+    err = null;
+    const w2 = mkWorld();
+    const p2 = E.create('youtube', VID, w2.host, {doc: w2.doc, win: w2.win});
+    p2.catch(() => {});
+    ok(w2.frame() && String(w2.frame().src).indexOf(YT + '/embed/') === 0 && globalThis.location.href === before, 'premium off, in an app: our player as before');
+    delete globalThis.TeleNovaNative;
+    delete globalThis.TN;
+  }
   // ---- R3 + the hard limits, in the text of W5's files
   const strip = (s) => s.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '/' ? ' ' : m)).replace(/(^|[^:\\])\/\/.*$/gm, '$1');
   for (const f of ['embedplay.js', 'yt.js', 'watch.js', 'hub.js', 'library.js', 'topics.js']) {
-    const code = strip(fs.readFileSync(path.join(WEB, f), 'utf8'));
+    // 10.0.9: the one exception to R3 is the owner's own opt-in 'yt_premium' in the apps (the YouTube app, signed in =
+    // no ads); that block is checked by the premium tests above and cut out here
+    const code = strip(fs.readFileSync(path.join(WEB, f), 'utf8')).replace(/if \(kind === 'youtube' && ytPremium\(\) && inShell\(\)[\s\S]*?\n    \}\n/, '');
     ok(!/window\.open\s*\(|target\s*[=:]\s*['"]_blank|_blank|location\.(href|assign|replace)\s*[=(]/.test(code), f + ': nothing opens a window, a tab or another address');
     ok(!/requestMediaKeySystemAccess|MediaKeys|emeEnabled\s*:\s*true|widevine|playready|fairplay/i.test(code), f + ': no DRM / EME code');
     ok(!/\?\.[A-Za-z_$([]|\?\?/.test(code.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, "''").replace(/\/(?:\\.|[^\/\\\n])+\/[gimsuy]*/g, '0')), f + ': ES2019 only (no ?. and no ??)');
