@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "5014",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 931\nTotalTime: 931\nWaitTime: 954\nComplete",
+    "pid": "4939",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1177\nTotalTime: 1177\nWaitTime: 1270\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.7-debug BNStream/10.0.7-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
     "dataShell": "phone",
     "dev": "",
     "bigint": true,
@@ -38,8 +38,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "10.0.8",
-    "got": "10.0.8"
+    "want": "11.0.0",
+    "got": "11.0.0"
    }
   },
   {
@@ -58,31 +58,31 @@
      [
       1,
       true,
-      378,
+      473,
       ""
      ],
      [
       2,
       true,
-      543,
+      586,
       ""
      ],
      [
       3,
       true,
-      217,
+      255,
       ""
      ],
      [
       4,
       true,
-      1022,
+      1127,
       ""
      ],
      [
       5,
       true,
-      874,
+      784,
       ""
      ]
     ],
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2310,
+    "connectMs": 2786,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2438
+    "ms": 3017
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 00:26:55",
+    "body": "2026-12-14 09:09:24",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3098
+      3133
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1632
+      1643
      ],
      [
       "telegram",
@@ -282,12 +282,12 @@
      [
       "status",
       "status",
-      1142
+      1143
      ],
      [
       "stats",
       "stats",
-      2516
+      2502
      ],
      [
       "info",
@@ -318,6 +318,11 @@
       "tglogin",
       "tglogin",
       281
+     ],
+     [
+      "ha",
+      "ha",
+      530
      ]
     ],
     "empty": [],
