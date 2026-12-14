@@ -27,6 +27,10 @@ def main():
         with open(pub, encoding="utf-8") as f:
             pmaj, pmin, ppat = map(int, json.load(f)["versionName"].split("."))
         args = ["%d.%d.%d" % (pmaj, pmin, ppat + 1)]
+        # 11.0: a web version above the published APK names the app too (web 11.0.0 -> APK 11.0.0, not 10.0.9)
+        wv = re.search(r"WEB_VERSION\s*=\s*'(\d+)\.(\d+)\.(\d+)'", open(os.path.join(ROOT, "web", "version.js"), encoding="utf-8").read())
+        if wv and tuple(map(int, wv.groups())) > (pmaj, pmin, ppat):
+            args = ["%s.%s.%s" % wv.groups()]
     if len(args) != 1 or not re.match(r"^\d+\.\d+\.\d+$", args[0]):
         die("usage: python android\\build_release.py X.Y.Z|next [--dry-run]")
     major, minor, patch = map(int, args[0].split("."))
