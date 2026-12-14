@@ -18,7 +18,7 @@ const msg = (ent, id, name) => ({className: 'Message', id, date: 1, message: '',
 const ents = [], dialogs = [];
 for (let i = 0; i < 1000; i++) {
   const e = i % 10 === 9 ? {className: 'User', id: 5000 + i, bot: true, username: 'bot' + i + '_bot', firstName: 'Bot ' + i}
-    : {className: i === 7 ? 'ChannelForbidden' : 'Channel', id: 5000 + i, title: i === 990 ? '한국 영화' : 'Source ' + i, broadcast: i % 2 === 0, forum: i % 5 === 0};
+    : {className: i === 7 ? 'ChannelForbidden' : 'Channel', id: 5000 + i, title: i === 990 ? '한국 영화' : i === 991 ? 'סרטים מתורגמים' : 'Source ' + i, broadcast: i % 2 === 0, forum: i % 5 === 0};
   if (i === 7) delete e.broadcast;
   ents.push(e);
 }
@@ -49,6 +49,7 @@ const client = {
     if (ent.id === 5014 && dead === null) { dead = 1; throw new Error('RPC_CALL_FAIL'); }        // answers the second time
     perChat.set(ent.id, o.search);
     if (ent.id === 5990 && o.search === '기생충') return [msg(ent, 3, 'Parasite.2019.1080p.KOR.mkv')];
+    if (ent.id === 5991) { (perChat.he = perChat.he || []).push(o.search); if (o.search === 'Parasite') return [msg(ent, 6, 'Parasite.2019.720p.HebSub.mkv')]; return []; }
     if (ent.id === 5777) return [msg(ent, 4, 'Parasite.2019.2160p.BluRay.mkv'), msg(ent, 5, 'Something.Else.2011.mkv')];
     return [];
   },
@@ -86,6 +87,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(c.total === 1000 && c.asked === 998 && c.left === 0 && c.state === 'done', 'asked N of M');
   ok(c.why.no_access === 2 && !c.why.error, 'the skipped ones with the reason; an error is tried again');
   ok(perChat.get(5990) === '기생충' && perChat.get(5777) === 'Parasite', 'a Korean channel is asked by the Korean name');
+  ok(JSON.stringify(perChat.he) === JSON.stringify(['פרזיטים', 'Parasite']), '11.0.1: a Hebrew channel with no hit under the Hebrew name is asked once more by the Latin name: ' + JSON.stringify(perChat.he));
+  ok(late.some((x) => x[0] && x[0].some((r) => /HebSub/.test(r.file))), '11.0.1: the file found by the second wording joins the list');
   ok(![...perChat.keys()].some((id) => id >= 90000), 'private chats with people are not searched one by one');
   ok(new Set(written).size === 4, 'every bot that was switched on is written to, no other: ' + [...new Set(written)]);
   ok(c.bots_silent === 96, 'the bots that were not written to are counted: ' + c.bots_silent);

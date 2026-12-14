@@ -863,6 +863,9 @@
     }
     const run = (Number(q.runtime) || 0) * 60, d = durSec(r.dur);
     if (DUR_GROUPS[r.group] && run > 0 && d > 0 && (d < run * 0.6 || d > run * 1.6)) why.push('duration');
+    // 11.0.1: the length of the title unknown (no TMDB key): a video far too short to be it (a clip, a scene, a
+    // trailer under another name, a "full movie" bait) is still not offered as the film / the episode
+    else if (DUR_GROUPS[r.group] && !(run > 0) && d > 0 && d < (tv ? 240 : 2400)) why.push('duration');
     return why;
   }
   // 7.0.3 (design_linkfilter 3.2): three visibility tiers. rejected = hidden with its reasons ("show hidden");
@@ -1177,7 +1180,7 @@
   // ------------------------------------------------------------ texts
   TN.i18n.add({
     he: {src_title: 'מקורות', src_play: '▶ נגן', src_find: 'מחפש מקורות...', src_none: 'לא נמצא מקור שאפשר לנגן בדפדפן.',
-      src_tg: 'טלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
+      src_tg: 'טלגרם', src_tgnote: 'טלגרם לא מחובר במכשיר הזה, לכן לא חיפשנו בערוצים, בקבוצות ובבוטים שלכם.', src_tgnote_btn: 'התחברות לטלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
       src_cached: 'מוכן', src_rdq: 'נבדק ב-RD', src_direct: 'ישיר', src_torrent: 'טורנט · דרך RD', src_external: 'אתר חיצוני',
       src_err: 'שגיאה', src_settings: 'הגדרות מקורות', src_addon_url: 'כתובת manifest של תוסף Stremio', src_add: 'הוסף', src_remove: 'הסר',
       src_addon_bad: 'הכתובת לא תקינה (https בלבד)', src_resume: 'נקודת המשך: %s', src_start: 'התחל מההתחלה', src_start_s: 'מההתחלה', src_details: 'פרטים',
@@ -1213,7 +1216,7 @@
       src_no_embed: 'הנגן לא נטען, ולכן הסרטון לא נפתח. בדקו את החיבור ונסו שוב.', src_engine: 'מתנגן בנגן התאימות',
       src_app_info: 'זמין ב-%s. הצפייה היא באפליקציה או באתר של השירות עצמו, ולא בתוך BN Stream בדפדפן.', src_app_only: 'זמין ב-%s'},
     en: {src_title: 'Sources', src_play: '▶ Play', src_find: 'Looking for sources...', src_none: 'No source that a browser can play was found.',
-      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
+      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram is not connected on this device, so your channels, groups and bots were not searched.', src_tgnote_btn: 'Sign in to Telegram', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
       src_cached: 'Ready', src_rdq: 'Checked at RD', src_direct: 'Direct', src_torrent: 'Torrent · via RD', src_external: 'Other site',
       src_err: 'Error', src_settings: 'Source settings', src_addon_url: 'Stremio addon manifest URL', src_add: 'Add', src_remove: 'Remove',
       src_addon_bad: 'Not a valid address (https only)', src_resume: 'Resume point: %s', src_start: 'Start from the beginning', src_start_s: 'From start', src_details: 'Details',
@@ -1249,7 +1252,7 @@
       src_no_embed: 'The player did not load, so the video did not open. Check the connection and try again.', src_engine: 'Plays in the compatibility player',
       src_app_info: 'Available on %s. It is watched in that service\'s own app or site, not inside BN Stream in a browser.', src_app_only: 'Available on %s'},
     ru: {src_title: 'Источники', src_play: '▶ Смотреть', src_find: 'Ищем источники...', src_none: 'Не найдено источника, который браузер может воспроизвести.',
-      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
+      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram не подключён на этом устройстве, поэтому ваши каналы, группы и боты не просматривались.', src_tgnote_btn: 'Войти в Telegram', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
       src_cached: 'Готово', src_rdq: 'Проверка в RD', src_direct: 'Напрямую', src_torrent: 'Торрент · через RD', src_external: 'Другой сайт',
       src_err: 'Ошибка', src_settings: 'Настройки источников', src_addon_url: 'Адрес manifest дополнения Stremio', src_add: 'Добавить', src_remove: 'Удалить',
       src_addon_bad: 'Неверный адрес (только https)', src_resume: 'Точка продолжения: %s', src_start: 'Начать сначала', src_start_s: 'С начала', src_details: 'Подробнее',
@@ -1354,6 +1357,16 @@
     }
     // the original language (only a hint for the sound of a link that says nothing): asked beside the search
     if (q.id && !q.olang && TN.hasTmdbKey()) Promise.resolve().then(() => TN.tmdb(`/${q.type}/${q.id}`)).then((d) => { q.olang = (d && d.original_language) || ''; }).catch(() => {});
+    // 11.0.1: no TMDB key: the title's names in he / en / ru / original, its year and IMDb id from the open index
+    // (2.5 s at most) - Telegram files are named in any of these languages, the add-on servers need the IMDb id
+    if (!TN.hasTmdbKey() && q.title && !(q.alts && q.alts.length)) {
+      const got = await withTimeout(indexNames(q), 2500).catch(() => null);
+      if (got && got.names && got.names.length) {
+        q.alts = got.names.filter((x) => x !== q.title).slice(0, 6);
+        q.year = q.year || (got.year ? String(got.year) : '');
+        q.imdb = q.imdb || (got.ids && got.ids.imdb) || '';
+      }
+    }
     if (!q.imdb && q.title && typeof fetch === 'function') q.imdb = (await (fast ? cinemetaFast(q) : cinemetaImdb(q)).catch(() => '')) || '';
     if (q.type === 'tv') {
       const a = asianOf(q.show);
@@ -1363,6 +1376,11 @@
       if (q.id) { q.seriesKey = q.seriesKey || 'tv:' + q.id; q.seasonKey = 'tv:' + q.id + ':' + q.season; }
     }
     return q;
+  }
+  async function indexNames(q) {
+    const MI = TN.provider ? await Promise.resolve(TN.provider('metaindex')).catch(() => null) : null;
+    if (!MI || typeof MI.aliases !== 'function') return null;
+    return MI.aliases({title: q.title, original: q.original, year: parseInt(q.year, 10) || 0, type: q.type, tmdb: q.id, imdb: q.imdb});
   }
   // no IMDb id from TMDb: Cinemeta's search by the English title, then the original one; exact name (and year) only
   async function cinemetaFast(q) {                 // both names at once, 3 s each; the order still decides
@@ -1613,7 +1631,9 @@
           }
         } catch (e) {
           // a hard deadline keeps what the source already sent; only a source with nothing is a failure
-          if (!(signal && signal.aborted) && !(out.parts[id] && out.parts[id].rows.length)) out.errors.push({group: g, from: label, msg: safeMsg(e)});
+          // 11.0.1: Telegram not connected here is said plainly above the list (with the sign-in), not as a failure
+          if (e && e.code === 'TG_NO_LOGIN') out.tgLogin = true;
+          else if (!(signal && signal.aborted) && !(out.parts[id] && out.parts[id].rows.length)) out.errors.push({group: g, from: label, msg: safeMsg(e)});
         }
         finished = true;
         clearTimeout(softT);
@@ -2801,7 +2821,7 @@
     const SKEL = '<div class="src_skel" aria-hidden="true"></div>'.repeat(5);
     // 6.7.3: the title and the action row stay at the top of the sheet while the list scrolls (.src_head)
     TN.modal(`<div class="src_box"><div class="src_head" id="src_head"><h3 id="src_h"><span class="src_ht" dir="auto">${esc(req.title || t('src_title'))}</span><span class="src_hc"></span></h3><div class="src_top" id="src_top"></div></div><div id="src_resume"></div>` +
-      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_leads"></div><div id="src_errs"></div>` +
+      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_tgnote"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_leads"></div><div id="src_errs"></div>` +
       `<div class="links"><button class="btn ghost" id="src_set">${TN.icon ? TN.icon('settings') : ''}<span>${esc(t('src_settings'))}</span></button>` +
       (req.id ? `<button class="btn ghost" id="src_det">${esc(t('src_details'))}</button>` : '') + '</div><div id="src_setbox"></div></div>');
     const $ = (id) => document.getElementById(id);
@@ -3577,6 +3597,18 @@
         if (msig) expanders(moreBox, '2');
       }
       leads();
+      const nb = $('src_tgnote');
+      if (nb && nb.getAttribute('data-on') !== String(!!out.tgLogin)) {
+        nb.setAttribute('data-on', String(!!out.tgLogin));
+        nb.textContent = '';
+        if (out.tgLogin) {
+          const p = document.createElement('p'); p.className = 'src_info'; p.setAttribute('role', 'status'); p.dir = 'auto';
+          p.textContent = t('src_tgnote') + ' ';
+          const b = TN.button('btn', t('src_tgnote_btn'), () => TN.go('#/tglogin'));
+          b.setAttribute('data-k', 'tglogin');
+          p.append(b); nb.append(p);
+        }
+      }
       const eb = $('src_errs');
       if (eb && eb.getAttribute('data-n') !== String(out.errors.length)) {
         const open = !!(eb.firstChild && eb.firstChild.open);

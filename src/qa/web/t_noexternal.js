@@ -34,8 +34,6 @@ const ALLOW = {
   ],
   'drives.js': [[/window\.open\(consent/, 'the Google sign-in window (read only), shown only when an OAuth client for it is set'],
     [/a\.target = '_blank'; a\.rel = 'noopener noreferrer'; ls\.append/, 'the how-to links of the drives page (the sites of the drives and setup docs, not a player)']],
-  // 10.0.9: the owner's own opt-in 'yt_premium' in the apps - the YouTube app, where Premium is signed in (no ads)
-  'embedplay.js': [[/youtube\.com\/watch\?v=/, 'YouTube Premium (owner opt-in): the video opens in the YouTube app, signed in there, so no ads']],
   'gdrive_cb.js': [['*', 'the return page of the Google sign-in (no playback)']],
   // V9.4: attribution links the data licences require (TMDB notice, CC BY-SA / ODbL credits) - information pages, not players
   'metaindex.js': [[/mi_from/, 'the credit link of a synopsis (Wikipedia / TVmaze / AniList / Internet Archive licence page)']],

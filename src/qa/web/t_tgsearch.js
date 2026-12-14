@@ -364,6 +364,7 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   ok(TL({entity: {className: 'Channel', id: 77}, message: {id: 5}}) === 'https://t.me/c/77/5', 'a private channel opens at its last message');
   ok(TL({entity: {className: 'Chat', id: 9}}) === 'tg://openmessage?chat_id=9', 'a small private group opens through the app address');
   ok(/tgm_src_head/.test(all) && /tgm_src_hint/.test(all) && /tgm_k_bot: \d+/.test(all), 'the sources screen shows a count per kind: ' + (all.match(/tgm_k_\w+: \d+/g) || []).slice(0, 3));
+  ok(/tgm_act_sum:\d+/.test(all) && /tgm_act_yes/.test(all) && /tgm_act_how/.test(all), '11.0.1: the sources screen says how many are active, and active / not active per source: ' + (all.match(/tgm_act_sum:[\d\/]+/) || [])[0]);
   // the archive: every chat list is read whole and without a folder, so archived sources are always part of it
   const gd = dialogAsks;
   ok(gd.length > 0 && gd.every((o) => o.limit >= 3000 && o.archived === undefined && o.folder === undefined),

@@ -215,7 +215,36 @@
       return rows.sort((a, b) => pre(a) - pre(b) || a.r - b.r);
     }
     async function* filterIt(filter, lang) { const cur = cursor(filter, lang); while (!cur.done) { const rows = await cur.next(60); if (rows.length) yield rows; } }
-    return {manifest, part, cursor, filter: filterIt, count, search};
+    // 11.0.1: the names of one title in every language of the index (he / en / ru / original), for the link search
+    // when there is no TMDB key. q = {title, original, year, type: 'movie'|'tv', tmdb, imdb}. The title is found by its
+    // ids first; by name only when the name is the same word for word, the year is within one and the kind fits.
+    // -> {names: [...], year, ids} | null
+    async function aliases(q) {
+      q = q || {};
+      const man = await manifest();
+      const tv = q.type === 'tv' || q.type === 'series';
+      const kindOk = (ty) => (tv ? ty === 2 || ty === 3 : ty === 1 || ty === 3 || ty === 4);
+      const same = (a, b) => { const x = norm(a).join(' '); return !!x && x === norm(b).join(' '); };
+      // every name of an index row (en, original, he, ru), Hebrew points dropped: file names never carry them
+      const rowNames = async (r) => {
+        const p = Math.floor(r.r / man.partSize), i = r.r % man.partSize, out = [];
+        const all = await Promise.all(['en', 'o', 'he', 'ru'].map((l) => names(l, p).catch(() => [])));
+        all.forEach((ns) => { const v = String((ns && ns[i]) || '').replace(/[\u0591-\u05c7]/g, '').trim(); if (v && !out.some((x) => same(x, v))) out.push(v); });
+        return out;
+      };
+      const idOk = (r) => !(q.tmdb && r.ids.tmdb && +r.ids.tmdb !== +q.tmdb) && !(q.imdb && r.ids.imdb && r.ids.imdb !== q.imdb);
+      for (const name of [q.title, q.original].filter((x, i, a) => x && a.indexOf(x) === i)) {
+        const rows = (await search(name, 'en', 60).catch(() => [])).filter((r) => kindOk(r.type));
+        const byId = rows.find((r) => (q.tmdb && +r.ids.tmdb === +q.tmdb) || (q.imdb && r.ids.imdb === q.imdb));
+        if (byId) return {names: await rowNames(byId), year: byId.year || 0, ids: byId.ids};
+        for (const r of rows.filter((x) => idOk(x) && (!q.year || !x.year || Math.abs(x.year - q.year) <= 1)).slice(0, 12)) {
+          const ns = await rowNames(r);
+          if (ns.some((x) => same(x, name))) return {names: ns, year: r.year || 0, ids: r.ids};
+        }
+      }
+      return null;
+    }
+    return {manifest, part, cursor, filter: filterIt, count, search, aliases};
   }
   // 9.4.9 (0ה) WebKit hardening. viewH: innerHeight is 0 / stale in some iOS standalone starts and while the URL bar
   // moves - the largest of innerHeight, the document's clientHeight and the visual viewport. nearView: is the marker
@@ -646,7 +675,7 @@
       return rows.slice(0, o.limit || 20).map((r) => ({title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
         score: norm(r.name).join(' ') === norm(q).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
     },
-    manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
+    manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, aliases: IX.aliases, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
     active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,
   });
   // the switches change what the index shows: drop nothing cached (the data is the same), just redraw an open browse page

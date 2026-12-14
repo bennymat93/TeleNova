@@ -102,6 +102,16 @@ const IX = MI.makeIndex(io, () => 'mem://');
   eq(await s('zz'), [], 'no hit');
   eq((await IX.search('матрица', 'ru'))[0].name, 'Матрица', 'names in the UI language');
   eq((await IX.search('gett', 'ru'))[0].name, 'Gett', 'fallback to en when the language has no name');
+  // 11.0.1: aliases() - the names of one title for the link search without a TMDB key
+  const al = await IX.aliases({title: 'המטריקס', type: 'movie', tmdb: 603});
+  eq(al && al.names, ['The Matrix', 'המטריקס', 'Матрица'], 'aliases: by TMDB id, every language once (en, original, he, ru), no Hebrew points');
+  eq(al && [al.year, al.ids.imdb], [1999, 'tt0133093'], 'aliases: year and IMDb id');
+  eq((await IX.aliases({title: 'The Matrix', type: 'movie', year: 1999})).names[1], 'המטריקס', 'aliases: by the exact name and year when there is no id');
+  eq(await IX.aliases({title: 'The Matrix', type: 'movie', year: 2010}), null, 'aliases: a year far off is another film - nothing');
+  eq(await IX.aliases({title: 'The Matrix', type: 'tv'}), null, 'aliases: a series is not the film of the same name');
+  eq(await IX.aliases({title: 'The Matrix', type: 'movie', tmdb: 999}), null, 'aliases: another TMDB id is another title');
+  eq(await IX.aliases({title: 'Matrix', type: 'movie'}), null, 'aliases: a name that is only close is not taken');
+  eq((await IX.aliases({title: 'Во все тяжкие', type: 'tv'})).names, ['Breaking Bad', 'Во все тяжкие'], 'aliases: a series by its Russian name');
   // images: never a TMDB path
   const rows = await all({});
   eq(rows.map((r) => r.img), ['https://images.metahub.space/poster/medium/tt0133093/img', 'https://static.tvmaze.com/uploads/images/medium_portrait/0/2400.jpg', '',

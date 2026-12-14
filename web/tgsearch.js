@@ -1327,6 +1327,8 @@
     if (!names.length) { s.stop = 'no_name'; return; }
     // a Korean channel is asked by the Korean name, a Hebrew one by the Hebrew name ...
     const wording = (e) => { const k = scriptOf(e.title || e.firstName || ''); return names.find((x) => scriptOf(x) === k) || names.find((x) => scriptOf(x) === 'la') || names[0]; };
+    // the second try: the Latin name when the first was in another script, else the first name in another script
+    const otherWording = (q) => { const k = scriptOf(q); return (k !== 'la' && names.find((x) => scriptOf(x) === 'la')) || names.find((x) => scriptOf(x) !== k) || ''; };
     const ask = async (ent, q) => {
       let t;
       try { return (await Promise.race([c.getMessages(ent, {search: q, limit: COVER.page}), new Promise((ok, no) => { t = setTimeout(() => no(new Error('TIMEOUT')), COVER.timeout); })])) || []; } finally { clearTimeout(t); }
@@ -1347,7 +1349,18 @@
           const seen1 = ms.map((m) => toCand(m, ent, true));
           if (formsOn()) ms.forEach((m, i) => leadNote(m, seen1[i]));
           // only files that fit are kept in the playback memory (500 messages)
-          const fit = ms.filter((m, i) => seen1[i] && coverFits(s, seen1[i])).map((m) => toCand(m, ent));
+          let fit = ms.filter((m, i) => seen1[i] && coverFits(s, seen1[i])).map((m) => toCand(m, ent));
+          // 11.0.1: nothing under that name: once more under the title's name in another script (a Hebrew channel
+          // whose files carry the English release name, an English one with Russian names ...)
+          // (only where it pays: a chat asked in a non-Latin name, or one that gave files before - one request more)
+          const q2 = !fit.length && (scriptOf(q) !== 'la' || good[id] > 0) && otherWording(q);
+          if (q2) {
+            await sleep(gap);
+            const ms2 = [...await ask(ent, q2)], seen2 = ms2.map((m) => toCand(m, ent, true));
+            if (formsOn()) ms2.forEach((m, i) => leadNote(m, seen2[i]));
+            fit = ms2.filter((m, i) => seen2[i] && coverFits(s, seen2[i])).map((m) => toCand(m, ent));
+            ms.push(...ms2); seen1.push(...seen2);
+          }
           if (formsOn()) fit.push(...halves(s.target, seen1.filter((cd) => cd && isVideoCand(cd))).filter((cd) => cd.sequence && coverFits(s, cd)));
           fit.push(...ms.map((m) => driveCands(m, ent).filter((cd) => coverFits(s, cd))).flat());
           rec(id, fit.length);
@@ -1744,7 +1757,8 @@
     },
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {
-      if (!(await loggedIn())) return [];
+      // 11.0.1: not signed in = said in the list (sources.js src_tgnote), never a silent empty answer
+      if (!(await loggedIn())) { const e = new Error('TG_NO_LOGIN'); e.code = 'TG_NO_LOGIN'; throw e; }
       const toRows = (rows) => rows.map((r) => Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
         r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}));
       // "next episode" of a file played straight from a chat: the row is already known

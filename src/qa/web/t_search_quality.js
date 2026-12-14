@@ -34,6 +34,16 @@ const mv = {type: 'movie', title: 'The Matrix', year: 1999, runtime: 136};
 eq(S.judge({label: 'The.Matrix.1999.1080p.mkv', status: 'cached', url: 'https://x/a', group: 'addons'}, mv, {rdOn: true}), []);
 eq(S.judge({label: 'The Matrix 1999 Official Trailer', group: 'yt', yt: 'abc', dur: '2:31'}, mv), ['trailer', 'duration']);
 eq(S.judge({label: 'The.Matrix.1999.sample.mkv', status: 'direct', group: 'addons'}, mv), ['sample']);
+// 11.0.1: the length of the title unknown (no TMDB key): a short video is not offered as the film / the episode
+{
+  const nk = {title: 'The Matrix', year: '1999', type: 'movie'}, ep = {title: 'Fauda', type: 'tv', season: 1, episode: 2};
+  eq(S.judge({label: 'The Matrix (1999) full movie', group: 'yt', yt: 'abc', dur: '12:40'}, nk), ['duration']);
+  eq(S.judge({label: 'The Matrix (1999)', group: 'yt', yt: 'abc', dur: '2:16:10'}, nk), []);
+  eq(S.judge({label: 'The Matrix (1999)', group: 'yt', yt: 'abc'}, nk), []);
+  eq(S.judge({label: 'Fauda S01E02', group: 'dm', dm: 'x1', dur: '1:30'}, ep), ['duration']);
+  eq(S.judge({label: 'Fauda S01E02', group: 'dm', dm: 'x1', dur: '44:10'}, ep), []);
+  eq(S.judge({label: 'The.Matrix.1999.1080p.mkv', group: 'tgsearch', dur: '0:40'}, nk), []);
+}
 eq(S.judge({label: 'The.Matrix.1999.CAM.mkv', status: 'direct', group: 'addons'}, mv), ['cam']);
 eq(S.judge({label: 'The.Matrix.Resurrections.2021.mkv', status: 'cached', group: 'rd'}, mv, {rdOn: true}), ['year']);
 eq(S.judge({label: 'The.Matrix.1999.mkv', hash: 'a'.repeat(40), status: 'torrent', seeds: 1, seedsKnown: true, group: 'rd'}, mv, {rdOn: false}), ['seeds', 'needrd']);

@@ -40,7 +40,7 @@
       tgm_bot_state_auto: 'אוטומטי', tgm_bot_state_off: 'לא נשאל', tgm_bot_state_none: 'לא נבחר', tgm_bot_stats: 'נשאל %s פעמים, הביא קבצים %s פעמים',
       tgm_bot_add: 'הוספת בוט לפי שם', tgm_bot_add_ph: '@שם_הבוט', tgm_bots_none: 'אין בוטים בחשבון. אפשר למצוא בוטים ב"גילוי ערוצים".',
       tgm_set_forms: 'קבצים מאחורי קישורים', tgm_set_forms_hint: 'החיפוש עוקב גם אחרי פוסטים עם קישור, תגובות וארכיונים, ומחבר סרט שמחולק לחלקים. לא מצטרפים לערוצים.',
-      tgm_pool_pool: 'בחיפוש, מהארכיון', tgm_pool_rest: 'נח: לא הביא קבצים', tgm_pool_unused: 'בארכיון, אבל עוד לא כתבתם לו', tgm_pool_unsure: 'לא זוהה כבוט סרטים, לכן לא כותבים לו לבד. אפשר לסמן "לשאול תמיד"', tgm_pool_guard: 'מוגן: לא כותבים לו לבד', tgm_pool_new: 'נוסף לבד', tgm_pool_wake: 'להעיר', tgm_pool_main: 'נקרא בחיפוש, לא בארכיון', tgm_pool_mainbot: 'לא בארכיון: לא כותבים לו לבד', tgm_pool_off: 'כבוי', tgm_pool_sw_off: 'להוציא מהחיפוש', tgm_pool_sw_on: 'להחזיר לחיפוש', tgm_pool_last: 'נשאל %s, קבצים: %s', tgm_pool_never: 'עוד לא נשאל', tgm_pool_err: 'אין גישה או שגיאה', tgm_pool_sum: '%s מקורות בארכיון נמצאים בחיפוש. כל ערוץ, קבוצה או בוט שתעבירו לארכיון נכנס לבד; מה שיוצא מהארכיון, בוט לא נשאל יותר.', tgm_pool_set: 'לשאול לבד בוטים מהארכיון', tgm_pool_set_hint: 'בוט שהשתמשתם בו פעם אחת והעברתם לארכיון נשאל בכל חיפוש, אחד אחד ובקצב איטי. אף פעם לא לוחצים על תשלום, שיתוף מספר או אישור.', tgm_pool_day: 'טלגרם הגביל כתיבה לבוטים. ממשיכים מחר.', 
+      tgm_pool_pool: 'בחיפוש, מהארכיון', tgm_act_yes: 'פעיל בחיפוש', tgm_act_no: 'לא פעיל', tgm_act_sum: 'פעילים בחיפוש: %s מתוך %s', tgm_act_all: 'הכול', tgm_act_on: 'פעילים', tgm_act_off: 'לא פעילים', tgm_act_ask: 'לשאול תמיד', tgm_act_noacc: 'אין גישה לצ\'אט', tgm_act_how: 'ערוצים וקבוצות: כל אחד נקרא בכל חיפוש, מהרשימה הראשית ומהארכיון. בוטים: נשאלים בוטים שבארכיון ושהשתמשתם בהם, ובוטים שסימנתם "לשאול תמיד". לבוט תשלום, כניסה או ארנק לא כותבים אף פעם.', tgm_pool_rest: 'נח: לא הביא קבצים', tgm_pool_unused: 'בארכיון, אבל עוד לא כתבתם לו', tgm_pool_unsure: 'לא זוהה כבוט סרטים, לכן לא כותבים לו לבד. אפשר לסמן "לשאול תמיד"', tgm_pool_guard: 'מוגן: לא כותבים לו לבד', tgm_pool_new: 'נוסף לבד', tgm_pool_wake: 'להעיר', tgm_pool_main: 'נקרא בחיפוש, לא בארכיון', tgm_pool_mainbot: 'לא בארכיון: לא כותבים לו לבד', tgm_pool_off: 'כבוי', tgm_pool_sw_off: 'להוציא מהחיפוש', tgm_pool_sw_on: 'להחזיר לחיפוש', tgm_pool_last: 'נשאל %s, קבצים: %s', tgm_pool_never: 'עוד לא נשאל', tgm_pool_err: 'אין גישה או שגיאה', tgm_pool_sum: '%s מקורות בארכיון נמצאים בחיפוש. כל ערוץ, קבוצה או בוט שתעבירו לארכיון נכנס לבד; מה שיוצא מהארכיון, בוט לא נשאל יותר.', tgm_pool_set: 'לשאול לבד בוטים מהארכיון', tgm_pool_set_hint: 'בוט שהשתמשתם בו פעם אחת והעברתם לארכיון נשאל בכל חיפוש, אחד אחד ובקצב איטי. אף פעם לא לוחצים על תשלום, שיתוף מספר או אישור.', tgm_pool_day: 'טלגרם הגביל כתיבה לבוטים. ממשיכים מחר.', 
       tgm_bots_hint: 'בוט בקשות שולח קובץ רק כשכותבים לו את שם הסרט. בוט שסומן "לשאול תמיד" נשאל אוטומטית בכל חיפוש מקורות.',
       tgm_bot_start: 'הפעלת הבוט עם הקוד מהקישור', tgm_bot_videos: 'הקבצים שבצ\'אט עם הבוט',
       tgm_set_quiet: 'מצב שקט', tgm_set_quiet_hint: 'צ\'אט שהאפליקציה כותבת אליו או מצטרפת אליו מושתק (ומה שהצטרפתם אליו עובר לארכיון), ומה שנקרא מסומן כנקרא - כדי שהטלפון לא יצלצל.',
@@ -73,7 +73,7 @@
       tgm_bot_state_auto: 'Automatic', tgm_bot_state_off: 'Never asked', tgm_bot_state_none: 'Not chosen', tgm_bot_stats: 'Asked %s times, brought files %s times',
       tgm_bot_add: 'Add a bot by name', tgm_bot_add_ph: '@bot_name', tgm_bots_none: 'No bots in the account. Bots can be found in "Discover channels".',
       tgm_set_forms: 'Files behind links', tgm_set_forms_hint: 'The search also follows posts with a link, comments and archives, and joins a film that was cut into parts. No channel is joined.',
-      tgm_pool_pool: 'In the search, from the archive', tgm_pool_rest: 'Resting: brought no files', tgm_pool_unused: 'Archived, but you never wrote to it', tgm_pool_unsure: 'Not recognised as a film bot, so not written to by itself. "Always ask" adds it', tgm_pool_guard: 'Protected: never written to by itself', tgm_pool_new: 'Added by itself', tgm_pool_wake: 'Wake up', tgm_pool_main: 'Searched, not in the archive', tgm_pool_mainbot: 'Not archived: not written to by itself', tgm_pool_off: 'Off', tgm_pool_sw_off: 'Take out of the search', tgm_pool_sw_on: 'Back into the search', tgm_pool_last: 'Asked %s, files: %s', tgm_pool_never: 'Not asked yet', tgm_pool_err: 'no access or an error', tgm_pool_sum: '%s archived sources are in the search. Every channel, group or bot you archive comes in by itself; a bot taken out of the archive is no longer asked.', tgm_pool_set: 'Ask archived bots by themselves', tgm_pool_set_hint: 'A bot you used once and archived is asked by every search, one at a time and slowly. Pay, share-contact and confirm buttons are never pressed.', tgm_pool_day: 'Telegram limited writing to bots. It goes on tomorrow.', 
+      tgm_pool_pool: 'In the search, from the archive', tgm_act_yes: 'Active in the search', tgm_act_no: 'Not active', tgm_act_sum: 'Active in the search: %s of %s', tgm_act_all: 'All', tgm_act_on: 'Active', tgm_act_off: 'Not active', tgm_act_ask: 'Always ask', tgm_act_noacc: 'No access to the chat', tgm_act_how: 'Channels and groups: each one is read by every search, from the main list and the archive. Bots: archived bots you used and bots marked "Always ask" are asked. A payment, login or wallet bot is never written to.', tgm_pool_rest: 'Resting: brought no files', tgm_pool_unused: 'Archived, but you never wrote to it', tgm_pool_unsure: 'Not recognised as a film bot, so not written to by itself. "Always ask" adds it', tgm_pool_guard: 'Protected: never written to by itself', tgm_pool_new: 'Added by itself', tgm_pool_wake: 'Wake up', tgm_pool_main: 'Searched, not in the archive', tgm_pool_mainbot: 'Not archived: not written to by itself', tgm_pool_off: 'Off', tgm_pool_sw_off: 'Take out of the search', tgm_pool_sw_on: 'Back into the search', tgm_pool_last: 'Asked %s, files: %s', tgm_pool_never: 'Not asked yet', tgm_pool_err: 'no access or an error', tgm_pool_sum: '%s archived sources are in the search. Every channel, group or bot you archive comes in by itself; a bot taken out of the archive is no longer asked.', tgm_pool_set: 'Ask archived bots by themselves', tgm_pool_set_hint: 'A bot you used once and archived is asked by every search, one at a time and slowly. Pay, share-contact and confirm buttons are never pressed.', tgm_pool_day: 'Telegram limited writing to bots. It goes on tomorrow.', 
       tgm_bots_hint: 'A request bot sends a file only when the title is written to it. A bot marked "Always ask" is asked automatically by every source search.',
       tgm_bot_start: 'Start the bot with the code of the link', tgm_bot_videos: 'Files in the chat with the bot',
       tgm_set_quiet: 'Quiet mode', tgm_set_quiet_hint: 'A chat the app writes to or joins is muted (and a joined one is archived), and what was read is marked as read - so the phone does not ring.',
@@ -106,7 +106,7 @@
       tgm_bot_state_auto: 'Автоматически', tgm_bot_state_off: 'Не спрашивается', tgm_bot_state_none: 'Не выбран', tgm_bot_stats: 'Запросов: %s, с файлами: %s',
       tgm_bot_add: 'Добавить бота по имени', tgm_bot_add_ph: '@имя_бота', tgm_bots_none: 'В аккаунте нет ботов. Ботов можно найти в «Поиске каналов».',
       tgm_set_forms: 'Файлы за ссылками', tgm_set_forms_hint: 'Поиск проходит по ссылкам в постах, комментариям и архивам и соединяет фильм из частей. В каналы не вступает.',
-      tgm_pool_pool: 'В поиске, из архива', tgm_pool_rest: 'Отдыхает: не присылал файлов', tgm_pool_unused: 'В архиве, но вы ему не писали', tgm_pool_unsure: 'Не распознан как бот с фильмами, сам поиск ему не пишет. «Спрашивать всегда» добавит его', tgm_pool_guard: 'Защищён: сам поиск ему не пишет', tgm_pool_new: 'Добавлен автоматически', tgm_pool_wake: 'Разбудить', tgm_pool_main: 'Есть в поиске, не в архиве', tgm_pool_mainbot: 'Не в архиве: сам поиск ему не пишет', tgm_pool_off: 'Выключен', tgm_pool_sw_off: 'Убрать из поиска', tgm_pool_sw_on: 'Вернуть в поиск', tgm_pool_last: 'Опрошен %s, файлов: %s', tgm_pool_never: 'Ещё не опрошен', tgm_pool_err: 'нет доступа или ошибка', tgm_pool_sum: 'Источников из архива в поиске: %s. Любой канал, группа или бот, перенесённый в архив, попадает сюда сам; бота вне архива поиск больше не спрашивает.', tgm_pool_set: 'Спрашивать ботов из архива автоматически', tgm_pool_set_hint: 'Бот, которым вы пользовались хотя бы раз и который лежит в архиве, опрашивается при каждом поиске: по одному и не спеша. Кнопки оплаты, отправки номера и подтверждения не нажимаются.', tgm_pool_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', 
+      tgm_pool_pool: 'В поиске, из архива', tgm_act_yes: 'Активен в поиске', tgm_act_no: 'Не активен', tgm_act_sum: 'Активны в поиске: %s из %s', tgm_act_all: 'Все', tgm_act_on: 'Активные', tgm_act_off: 'Неактивные', tgm_act_ask: 'Спрашивать всегда', tgm_act_noacc: 'Нет доступа к чату', tgm_act_how: 'Каналы и группы: каждый читается при каждом поиске, из основного списка и из архива. Боты: спрашиваются боты из архива, которыми вы пользовались, и отмеченные «Спрашивать всегда». Ботам оплаты, входа и кошелькам не пишем никогда.', tgm_pool_rest: 'Отдыхает: не присылал файлов', tgm_pool_unused: 'В архиве, но вы ему не писали', tgm_pool_unsure: 'Не распознан как бот с фильмами, сам поиск ему не пишет. «Спрашивать всегда» добавит его', tgm_pool_guard: 'Защищён: сам поиск ему не пишет', tgm_pool_new: 'Добавлен автоматически', tgm_pool_wake: 'Разбудить', tgm_pool_main: 'Есть в поиске, не в архиве', tgm_pool_mainbot: 'Не в архиве: сам поиск ему не пишет', tgm_pool_off: 'Выключен', tgm_pool_sw_off: 'Убрать из поиска', tgm_pool_sw_on: 'Вернуть в поиск', tgm_pool_last: 'Опрошен %s, файлов: %s', tgm_pool_never: 'Ещё не опрошен', tgm_pool_err: 'нет доступа или ошибка', tgm_pool_sum: 'Источников из архива в поиске: %s. Любой канал, группа или бот, перенесённый в архив, попадает сюда сам; бота вне архива поиск больше не спрашивает.', tgm_pool_set: 'Спрашивать ботов из архива автоматически', tgm_pool_set_hint: 'Бот, которым вы пользовались хотя бы раз и который лежит в архиве, опрашивается при каждом поиске: по одному и не спеша. Кнопки оплаты, отправки номера и подтверждения не нажимаются.', tgm_pool_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', 
       tgm_bots_hint: 'Бот-запросник присылает файл, только когда ему пишут название. Бот с отметкой «Спрашивать всегда» опрашивается при каждом поиске источников.',
       tgm_bot_start: 'Запустить бота с кодом из ссылки', tgm_bot_videos: 'Файлы в чате с ботом',
       tgm_set_quiet: 'Тихий режим', tgm_set_quiet_hint: 'Чат, в который приложение пишет или вступает, отключает звук (а новый уходит в архив), прочитанное отмечается прочитанным - телефон не звонит.',
@@ -311,6 +311,20 @@
     if (!off) parts.push(st[0] ? t('tgm_pool_last', when(st[0]), st[1]) + (st[2] ? ' (' + t('tgm_pool_err') + ')' : '') : t('tgm_pool_never'));
     return [parts.join(' · '), arch && !off && r[0] > 0 && Date.now() - r[0] < POOL_NEW];
   }
+  // 11.0.1: is this source really searched now? -> [true] | [false, why]. Channels and groups: every one is read by the
+  // sweep of every search (main list and archive) unless switched off or without access; bots: the ones the search
+  // writes to (asked always, or archived and used) - the rest with the reason from bots.list
+  function activeOf(R, d, b) {
+    const e = d.entity, id = R.S.entityId(e), r = (R.S.poolSrc() || {})[id] || [-1, 0, 0, ''];
+    if (R.S.bots.isOff(e.username, id)) return [false, t('tgm_pool_off')];
+    if (kindOf(e) !== 'bot') {
+      if (/Forbidden$/.test(e.className || '') || (e.left && !e.username) || r[3] === 'no_access') return [false, t('tgm_act_noacc')];
+      return [true];
+    }
+    const st = (b && b.state) || '';
+    if (st === 'on' || st === 'auto' || (st === 'archive' && R.S.bots.archiveOn())) return [true];
+    return [false, b ? poolBotText(b) : t('tgm_pool_mainbot')];
+  }
   // the full list of one kind: every name, a button that opens it in Telegram, and one that opens it here
   async function sourcesPage(p, ctx) {
     const kind = SRC_KINDS.includes(p.k) ? p.k : 'channel';
@@ -323,11 +337,18 @@
     sk.remove();
     TN.chips(SRC_KINDS.map((k) => [k, KIND_ICON[k] + ' ' + t('tgm_k_' + k) + ': ' + by[k].length]), kind, (k) => TN.go(L({v: 'sources', k})));
     note('hint', t('tgm_src_hint'));
-    const inPool = (d) => R.S.inArchive(d) && !R.S.bots.isOff(d.entity.username, R.S.entityId(d.entity)) && (kindOf(d.entity) !== 'bot' || ['on', 'archive'].includes((mine.get(String(d.entity.id)) || {}).state));
-    note('hint', t('tgm_pool_sum', SRC_KINDS.reduce((n, k) => n + by[k].filter(inPool).length, 0)));
+    const isOn = (d) => activeOf(R, d, mine.get(String(d.entity.id)))[0];
+    const allN = SRC_KINDS.reduce((n, k) => n + by[k].length, 0), onN = SRC_KINDS.reduce((n, k) => n + by[k].filter(isOn).length, 0);
+    const sum = note('msg', t('tgm_act_sum', onN, allN) + ' · ' + SRC_KINDS.map((k) => KIND_ICON[k] + ' ' + by[k].filter(isOn).length + '/' + by[k].length).join(' · '));
+    sum.setAttribute('role', 'status');
+    note('hint', t('tgm_act_how'));
+    const show = ['all', 'on', 'off'].includes(p.f) ? p.f : 'all';
+    TN.chips([['all', t('tgm_act_all')], ['on', '✅ ' + t('tgm_act_on') + ': ' + by[kind].filter(isOn).length], ['off', '⛔ ' + t('tgm_act_off') + ': ' + by[kind].filter((d) => !isOn(d)).length]], show,
+      (f) => TN.go(L({v: 'sources', k: kind, f})));
     if (R.S.pace.blocked() === 'PEER_FLOOD') note('msg', t('tgm_pool_day'));
     const isNew = (d) => Number(poolText(R, d, mine.get(String(d.entity.id)))[1]);
-    const rows = by[kind].slice().sort((a, b) => isNew(b) - isNew(a) || String(titleOf(a.entity)).localeCompare(String(titleOf(b.entity))));
+    const rows = by[kind].filter((d) => show === 'all' || isOn(d) === (show === 'on'))
+      .sort((a, b) => Number(isOn(b)) - Number(isOn(a)) || isNew(b) - isNew(a) || String(titleOf(a.entity)).localeCompare(String(titleOf(b.entity))));
     const g = grid(t('tgm_k_' + kind), rows.length);
     const ul = el('div', 'tgm-srclist');
     ul.setAttribute('role', 'list');
@@ -349,8 +370,17 @@
         paint();
       });
       const wake = b && b.state === 'rest' ? TN.button('btn ghost', t('tgm_pool_wake'), () => { R.S.bots.wake(b.username || b.id); b.state = 'archive'; wake.remove(); paint(); offB.focus(); }) : null;
+      const badge = el('span', 'tgm-act');
+      badge.style.cssText = 'display:inline-block;font-size:.85em;font-weight:600;margin-inline-end:6px';
+      name.insertBefore(badge, info);
+      // a bot the search does not write to by itself (not a protected one): the owner can switch it on for good
+      const ask = b && kindOf(e) === 'bot' && !['on', 'guard', 'off'].includes(b.state) ? TN.button('btn ghost', t('tgm_act_ask'), () => {
+        R.S.bots.mark(e.username || id, true, {username: e.username, id, title: titleOf(e)});
+        b.state = 'on'; ask.remove(); paint(); offB.focus();
+      }) : null;
       const paint = () => {
-        const x = poolText(R, d, b);
+        const x = poolText(R, d, b), a2 = activeOf(R, d, b);
+        badge.textContent = a2[0] ? '✅ ' + t('tgm_act_yes') : '⛔ ' + t('tgm_act_no') + (a2[1] ? ': ' + a2[1] : '');
         info.textContent = (x[1] ? '✨ ' + t('tgm_pool_new') + ' · ' : '') + x[0];
         offB.textContent = t(R.S.bots.isOff(e.username, id) ? 'tgm_pool_sw_on' : 'tgm_pool_sw_off');
         offB.setAttribute('aria-label', offB.textContent + ': ' + titleOf(e));
@@ -365,7 +395,7 @@
       // V10 INPUT: the buttons are one group that never breaks over two lines (fitrow.js makes them smaller on a phone)
       const acts = el('span', 'btnrow');
       acts.style.cssText = 'display:flex;gap:8px;min-width:0;max-width:100%';
-      acts.append(a, here, offB); if (wake) acts.append(wake);
+      acts.append(a, here, offB); if (wake) acts.append(wake); if (ask) acts.append(ask);
       row.append(name); if (un) row.append(un); row.append(acts);
       ul.append(row);
     }

@@ -499,13 +499,11 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
     w1.say('https://www.youtube.com', JSON.stringify({event: 'onReady'}));
     globalThis.TeleNovaNative = {};
     const before = globalThis.location.href;
-    let err = null;
-    try { await E.create('youtube', VID, mkWorld().host, {start: 42}); } catch (e) { err = e; }
-    ok(err && err.reason === 'premium_app' && /emb|YouTube/.test(err.text), 'premium on, in an app: no frame, the reason premium_app with its text');
-    eq(globalThis.location.href, 'https://www.youtube.com/watch?v=' + VID + '&t=42s', 'premium on, in an app: the YouTube app address (with the start time)');
-    globalThis.location.href = before;
+    const w3 = mkWorld();
+    const p3 = E.create('youtube', VID, w3.host, {doc: w3.doc, win: w3.win, start: 42});
+    p3.catch(() => {});
+    ok(w3.frame() && String(w3.frame().src).indexOf('https://www.youtube.com/embed/') === 0 && globalThis.location.href === before, '11.0.1: premium on, in an app: our own player (www.youtube.com frame), never the YouTube app');
     setting.v = '';
-    err = null;
     const w2 = mkWorld();
     const p2 = E.create('youtube', VID, w2.host, {doc: w2.doc, win: w2.win});
     p2.catch(() => {});
@@ -516,9 +514,8 @@ const VID = 'dQw4w9WgXcQ', LIST = 'UUabcdefghij1234567890ab';
   // ---- R3 + the hard limits, in the text of W5's files
   const strip = (s) => s.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '/' ? ' ' : m)).replace(/(^|[^:\\])\/\/.*$/gm, '$1');
   for (const f of ['embedplay.js', 'yt.js', 'watch.js', 'hub.js', 'library.js', 'topics.js']) {
-    // 10.0.9: the one exception to R3 is the owner's own opt-in 'yt_premium' in the apps (the YouTube app, signed in =
-    // no ads); that block is checked by the premium tests above and cut out here
-    const code = strip(fs.readFileSync(path.join(WEB, f), 'utf8')).replace(/if \(kind === 'youtube' && ytPremium\(\) && inShell\(\)[\s\S]*?\n    \}\n/, '');
+    // 11.0.1: no exception any more - YouTube never leaves the app (the 10.0.9 hand-off to the YouTube app is gone)
+    const code = strip(fs.readFileSync(path.join(WEB, f), 'utf8'));
     ok(!/window\.open\s*\(|target\s*[=:]\s*['"]_blank|_blank|location\.(href|assign|replace)\s*[=(]/.test(code), f + ': nothing opens a window, a tab or another address');
     ok(!/requestMediaKeySystemAccess|MediaKeys|emeEnabled\s*:\s*true|widevine|playready|fairplay/i.test(code), f + ': no DRM / EME code');
     ok(!/\?\.[A-Za-z_$([]|\?\?/.test(code.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, "''").replace(/\/(?:\\.|[^\/\\\n])+\/[gimsuy]*/g, '0')), f + ': ES2019 only (no ?. and no ??)');
