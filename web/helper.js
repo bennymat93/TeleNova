@@ -16,7 +16,8 @@
 (function (G) {
   // hosts known to have no browser CORS: go straight through the helper (or fail fast with needs_helper)
   const NO_CORS = ['api.real-debrid.com', 'api.torbox.app', 'stremthru.13377001.xyz', 'stremthru.elfhosted.com', 'www.ktuvit.me',
-    'epgshare01.online', 'www.youtube.com', 'youtubei.googleapis.com'];
+    'epgshare01.online', 'www.youtube.com', 'youtubei.googleapis.com',
+    'www.dailymotion.com', 'cdndirector.dailymotion.com'];   // 11.1.x: web/dmstream.js (only the metadata / master paths are allowed)
   const directFailed = new Set();   // hosts whose direct fetch failed in this session
   const directOk = new Set();       // hosts that answered a direct fetch in this session
 
@@ -75,8 +76,10 @@
     const relay = () => {
       const R = G.TNMediaRelay;
       if (!R || typeof R.range !== 'function') throw err('needs_media_relay', 'needs media relay');
-      return Promise.resolve(R.range({url: String(url), start, end, headers: opts.headers || {}})).then((buf) => {
+      return Promise.resolve(R.range({url: String(url), start, end, headers: opts.headers || {}})).then((got) => {
         if (opts.signal && opts.signal.aborted) throw err('aborted', 'aborted');
+        // the Android shell answers {status, headers, body}; the iOS bridge a Uint8Array
+        const buf = got && typeof got === 'object' && !(got instanceof ArrayBuffer) && !ArrayBuffer.isView(got) && 'body' in got ? got.body : got;
         return new Response(buf, {status: 206, headers: {'Content-Range': 'bytes ' + start + '-' + end + '/*'}});
       });
     };

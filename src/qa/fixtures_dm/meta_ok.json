@@ -1,0 +1,24 @@
+{
+ "id": "x2fjogo",
+ "title": "Trailer trailer trailer",
+ "duration": 153,
+ "qualities": {
+  "auto": [
+   {
+    "type": "application/x-mpegURL",
+    "url": "https://cdndirector.dailymotion.com/cdn/manifest/video/x2fjogo.m3u8?sec=FAKE&dmTs=1&dmV1st=FAKE"
+   }
+  ]
+ },
+ "is_password_protected": false,
+ "protected_delivery": false,
+ "stream_type": "recorded",
+ "mode": "vod",
+ "subtitles": {
+  "enable": false,
+  "data": []
+ },
+ "advertising": {
+  "ad_url": "https://dmxleo.dailymotion.com/cdn/manifest/video/x2fjogo.m3u8?auth=FAKE"
+ }
+}

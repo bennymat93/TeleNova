@@ -846,10 +846,26 @@
   }
   const nativeFetch = (fn, hd) => async (u, init) => {
     const rg = rangeOf(init) || [0, 1048575];
-    const buf = await fn({url: String(u), start: rg[0], end: rg[1], headers: Object.assign({}, hd || {})});   // 9.4.8: a Stremio stream's proxyHeaders
-    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf || 0);
-    return mkResp(bytes, rg[0], 0);
+    const got = await fn({url: String(u), start: rg[0], end: rg[1], headers: Object.assign({}, hd || {})});   // 9.4.8: a Stremio stream's proxyHeaders
+    const x = nativeBody(got);
+    if (x.status && x.status !== 206 && !(x.status === 200 && rg[0] === 0)) throw Object.assign(new Error('native ' + x.status), {status: x.status});
+    return mkResp(x.bytes, rg[0], x.total);
   };
+  // 11.1.x: the shells answer in two shapes - iOS bridge.js: Uint8Array; Android shell.js: {status, headers, body: ArrayBuffer}.
+  // The Android object used to become an empty Uint8Array here, so every native read in the Android app gave 0 bytes.
+  function nativeBody(r) {
+    let status = 0, total = 0, b = r;
+    if (r && !(r instanceof Uint8Array) && !(r instanceof ArrayBuffer) && !ArrayBuffer.isView(r) && typeof r === 'object') {
+      status = Number(r.status) || 0;
+      const h = r.headers || {};
+      const cr = String(h['content-range'] || h['Content-Range'] || '');
+      const m = /\/(\d+)\s*$/.exec(cr);
+      if (m) total = Number(m[1]);
+      b = r.body !== undefined ? r.body : (r.bytes !== undefined ? r.bytes : r.data);
+    }
+    const bytes = b instanceof Uint8Array ? b : ArrayBuffer.isView(b) ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : new Uint8Array(b || 0);
+    return {bytes, status, total};
+  }
 
   // a public YouTube clip: Gemini reads it by its address (fileUri) - no bytes pass through the page
   function ytWatch(u) {
@@ -907,6 +923,14 @@
     const first = await once(deps);
     if (first.how !== 'none') return Object.assign(first, {via: 'direct'});
     if (first.why !== 'cors') return viaNative(first);
+    // 11.1.x: inside the apps the native reader goes first - there 127.0.0.1:8765 is the phone itself (no PC server)
+    // and the iOS page origin (the app's local server) is refused by the helper Worker, so pc / rdrelay only cost time
+    if (typeof native === 'function') {
+      tried.push('native');
+      const rn = await once(Object.assign({}, deps, {fetch: chunked(nativeFetch(native, ctx.headers), {max: 1048576, lane: 'native'})}));
+      if (rn.how !== 'none') return Object.assign(rn, {via: 'native'});
+      first.native = rn.why;
+    }
     if (isDebrid(src)) {
       const pc = await pcBase(ctx, deps);
       if (pc && pc.url) {
@@ -921,12 +945,14 @@
         if (r.how !== 'none') return Object.assign(r, {via: 'relay', safe: 'rd'});
       }
       first.relay = 'debrid';
+      if (typeof native === 'function') return Object.assign(first, {tried, relay: '', why: first.native === 'http' ? 'http' : 'appread'});
     } else if (relayable(src) && typeof deps.relay === 'function') {
       tried.push('relay');
       const r = await once(Object.assign({}, deps, {fetch: chunked(relayFetch(f, deps.relay), {max: 4194304, lane: 'relay'})}));
       if (r.how !== 'none') return Object.assign(r, {via: 'relay'});
       first.relay = r.why;
     }
+    if (typeof native === 'function') return Object.assign(first, {tried, why: first.native === 'http' ? 'http' : first.why === 'cors' ? 'appread' : first.why});
     return viaNative(first);
   }
   // the code map for the player (he/en/ru): why -> {code, text, act}. act: 'text' (subtitles can still be translated),
@@ -944,6 +970,7 @@
     noaudio: {act: 'none', he: 'אין לסרטון הזה פס קול.', en: 'This video has no sound track.', ru: 'У этого видео нет звуковой дорожки.'},
     empty: {act: 'wait', he: 'רשימת ההשמעה ריקה כרגע. מנסה שוב…', en: 'The playlist is empty right now. Retrying…', ru: 'Плейлист сейчас пуст. Повторяю…'},
     embed: {act: 'text', he: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.', en: 'In an embedded player only the video’s own captions can be translated.', ru: 'Во встроенном плеере переводятся только субтитры самого видео.'},
+    appread: {act: 'text', he: 'האפליקציה לא הצליחה לקרוא את הקול של הקישור הזה (השרת סירב או שהקישור פג). מתרגם מכתוביות טקסט אם יש; אחרת - נסו מקור אחר או לפתוח את הקישור מחדש.', en: 'The app could not read the sound of this link (the server refused or the link expired). Translating text subtitles if any; else try another source or reopen the link.', ru: 'Приложение не смогло прочитать звук этой ссылки (сервер отказал или ссылка устарела). Перевожу текстовые субтитры, если есть; иначе другой источник или откройте ссылку заново.'},
     nosrc: {act: 'wait', he: 'הסרטון עוד לא נטען. ממתין…', en: 'The video has not loaded yet. Waiting…', ru: 'Видео ещё не загружено. Жду…'},
   };
   // ------------------------------------------------------------ 8.0.2 (4יג): chapters read from the file itself

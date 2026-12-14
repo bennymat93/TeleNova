@@ -1546,7 +1546,7 @@
       try { host = new URL(url, location.href).host; } catch (e) { host = ''; }
       stSig('src_set', {host});
       const srcAt = () => { perfMark('src_set', host.split('.')[0]); if (at > 0) { try { v.currentTime = at; } catch (e) { /* at loadedmetadata */ } } firstFrameOf(); };
-      if (isHlsUrl(url, mime) && iosHls) { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }
+      if (isHlsUrl(url, mime) && (iosHls || s.nativeHls === url)) { v.src = url; perfMark('src_set'); firstFrameOf(); begin(); watch(); }
       else if (isHlsUrl(url, mime)) {
         ensureHls().then((Hls) => {
           if (!alive() || s.url !== url) return;
@@ -2095,6 +2095,32 @@
       tapAside(true, (e && e.text) || eng.basicText || t('pl_embed_basic', embedName()));
       if (!noted) { noted = true; noteHistory(); }
     }
+    // 11.1.x: Dailymotion as a plain HLS stream in OUR player (web/dmstream.js, docs/DAILYMOTION.md): no ads, no
+    // Player ID. Only a player that needs no CORS can read Dailymotion's CDN: the app's own player, else the browser's
+    // own HLS (Safari / iPhone / iPad); hls.js cannot. true = it took the video; false = the official embed as before.
+    async function dmDirect(em, at, mine) {
+      if (s.dmNo === em.id) return false;
+      const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
+      const nat = bridge ? await nativeSvc() : null;
+      const ownHls = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
+      if (!nat && !ownHls) return false;
+      try {
+        if (!G.TNDmStream) await TN.loadScript('dmstream.js');
+        const r = await G.TNDmStream.resolve(em.id, {});
+        if (!mine()) return true;
+        s.url = r.url; s.mime = r.mime; s.failed = false; s.atAsk = at > 0 ? at : 0;
+        s.compatTried = false; s.compatUrl = r.url; s.dmStream = em.id;
+        if (nat) { perfMark('engine_pick', 'dm_native'); if (await tryNative(nat, at)) return true; if (!mine()) return true; }
+        if (!ownHls) { s.dmNo = em.id; return false; }
+        perfMark('engine_pick', 'dm_hls');
+        s.nativeHls = r.url;
+        start(r.url, r.mime, at);
+        return true;
+      } catch (e) {
+        s.dmNo = em.id;                               // needs_helper / geo / ...: the official embed (if a Player ID is set)
+        return false;
+      }
+    }
     async function openEmbed(atGiven) {
       const em = o.embed || {};
       const gen = ++s.linkGen, mine = () => alive() && s.linkGen === gen;
@@ -2107,6 +2133,7 @@
       const at = atGiven > 0 ? atGiven : s.swAt > 0 ? s.swAt : at0;
       s.atAsk = at;
       say(t('pl_embed_load', embedName())); spin.hidden = false;
+      if (em.kind === 'dailymotion' && await dmDirect(em, at, mine)) return;
       perfMark('engine_pick', 'embed');
       let tm = 0;
       try {

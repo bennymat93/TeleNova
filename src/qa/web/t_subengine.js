@@ -230,6 +230,16 @@ function mkEngine(ai, af, extra) {
     ok(s.phase === 'error' && s.ready && s.err.code === 'nokey', 'no key: error + ready (plays without AI)');
     E.stop();
   }
+  // ---- 9b. 11.1.x: in the apps (own storage) the no-key text says the website key must be moved / entered here
+  {
+    const {E} = mkEngine(mkAI({keys: {any: false}}), mkAF());
+    globalThis.TNMediaRelay = {range: async () => new Uint8Array(0)};
+    try {
+      const s = await E.start({video: mkVideo(), src: 'u', kind: 'file', lang: {dst: 'he'}});
+      ok(s.err.code === 'nokey' && s.err.text.length > 60, 'app: no key -> nokey with the app storage / Transfer & Sync hint');
+    } finally { delete globalThis.TNMediaRelay; }
+    E.stop();
+  }
   // ---- 10. stall restart, then the aborted units fail late: no finished unit is removed (splice(-1) guard)
   {
     cache.clear();

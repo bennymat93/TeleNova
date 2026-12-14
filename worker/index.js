@@ -23,7 +23,17 @@ const ALLOW = {
   'vimeo.com': ['/api/oembed.json'],
   'youtubei.googleapis.com': ['/youtubei/v1/'],
   't.me': null,                                   // V10: the source checker reads the public page of a name (web/srccheck.js); t.me sends no CORS headers
+  // 11.1.x Dailymotion as a plain HLS stream (web/dmstream.js, docs/DAILYMOTION.md): the public player metadata
+  // and the HLS master only (no CORS on either); segments never pass through here
+  'www.dailymotion.com': ['/player/metadata/video/'],
+  'cdndirector.dailymotion.com': ['/cdn/manifest/video/'],
 };
+
+// 11.1.x: headers set FOR a host (the browser cannot send them): Dailymotion's master answers only a request shaped
+// like its own player (else 403 E005; checked 2026-12-14)
+const DM_LIKE = {'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'referer': 'https://www.dailymotion.com/', 'origin': 'https://www.dailymotion.com', 'accept-language': 'en-US,en;q=0.9'};
+const HOST_HEADERS = {'www.dailymotion.com': DM_LIKE, 'cdndirector.dailymotion.com': DM_LIKE};
 
 // request headers passed through to the target (everything else is dropped)
 const PASS_REQ = ['authorization', 'content-type', 'accept', 'accept-language', 'range', 'x-goog-api-key',
@@ -230,6 +240,7 @@ export async function handle(request, env) {
   const ck = request.headers.get('x-tn-cookie');
   if (ck && COOKIE_HOSTS.includes(host)) fwd.set('cookie', ck);
   fwd.set('user-agent', 'Mozilla/5.0 (TeleNova helper)');
+  if (HOST_HEADERS[host]) for (const k of Object.keys(HOST_HEADERS[host])) fwd.set(k, HOST_HEADERS[host][k]);
 
   let body;
   if (!['GET', 'HEAD'].includes(request.method)) {

@@ -83,7 +83,7 @@ def links(text, urls=(), chat_id=0, msg_id=0, chat_title='', date=0):
             d = DM_RX.search(u)
             if d:
                 rows.append(dict(base, file=_name_of(u, text), mime='video/mp4', backend='link', link='dailymotion',
-                                 url='plugin://plugin.video.dailymotion_com/?mode=playVideo&url=%s' % d.group(1),
+                                 url='plugin://plugin.video.telescope/?mode=playdm&id=%s' % d.group(1),   # 11.1.x: own resolver (dmresolve.py), no ads
                                  doc_id='dm:' + d.group(1)))
                 continue
             a = AO_RX.search(u)

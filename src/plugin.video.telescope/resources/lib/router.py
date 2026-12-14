@@ -904,6 +904,23 @@ def chiko_chat(p):
     end('videos', cache=False)
 
 
+def playdm(p):
+    """11.1.x: a Dailymotion video in Kodi's own player, no ads, no third-party add-on (dmresolve.py)"""
+    from . import dmresolve
+    try:
+        res = dmresolve.resolve(p.get('id') or '')
+    except dmresolve.DMError as e:
+        common.notify('Dailymotion: %s' % (e.text or e.reason))
+        _resolve_fail()
+        return
+    # one variant playlist on dmcdn (best <= 1080p, fetched already, needs no headers): Kodi's own HLS plays it.
+    # (The master needs Dailymotion-like headers and is refused now and then (E005), so it is not handed on.)
+    li = common.make_listitem(p.get('name') or res.get('title') or 'Dailymotion', path=res['url'])
+    li.setMimeType('application/vnd.apple.mpegurl')
+    li.setContentLookup(False)
+    xbmcplugin.setResolvedUrl(HANDLE, True, li)
+
+
 def playurl(p):
     li = common.make_listitem(p.get('name') or 'Telegram', path=p['u'])
     li.setContentLookup(False)
@@ -2651,7 +2668,7 @@ MODES = {
     'telegram': telegram, 'dialogs': dialogs, 'chat': chat, 'discover': discover, 'join': join, 'leave': leave,
     'account': account, 'login': login, 'logout': logout, 'status': status, 'ai_test': ai_test,
     'clear_cache': clear_cache, 'reinstall': reinstall, 'play': play, 'playtg': playtg, 'settings': settings,
-    'chiko': chiko, 'chiko_chat': chiko_chat, 'playurl': playurl, 'hub': hub,
+    'chiko': chiko, 'chiko_chat': chiko_chat, 'playurl': playurl, 'playdm': playdm, 'hub': hub,
     'drive': _drive, 'drivefolder': _drive, 'drive_paste': _drive, 'drive_ms': _drive,
     'bots': bots, 'bot_ask': bot_ask, 'bot_mark': bot_mark, 'bot_wake': bot_wake, 'pin': pin,
     'config_export': config_export, 'config_import': config_import, 'hub_go': hub_go, 'aio': aio, 'aio_save': aio_save,
@@ -2677,7 +2694,7 @@ def run(argv=None):
         common.notify('%s: %s' % (type(exc).__name__, common.scrub(exc)[:150]))
         # 3.3: Kodi waits (busy spinner until its timeout) for a directory / a resolved item that never comes
         try:
-            if mode in ('play', 'playtg', 'playurl', 'playrd', 'drive'):
+            if mode in ('play', 'playtg', 'playurl', 'playrd', 'drive', 'playdm'):
                 _resolve_fail()
             elif HANDLE >= 0:
                 xbmcplugin.endOfDirectory(HANDLE, succeeded=False)

@@ -79,6 +79,28 @@ const adts = (k) => { const h = AF.adtsHeader(20, 2, 4, 2), f = new Uint8Array(2
     ok(mkv.how === 'none' && mkv.why === 'format', 'MKV: a broken EBML head -> format (not a crash)');
     const cors = await AF.open({src: 'https://f/y.mp4'}, {fetch: async () => { throw new TypeError('Failed to fetch'); }});
     ok(cors.how === 'none' && cors.why === 'cors', 'a host without CORS: "cors" (the app or Open in app)');
+    // 11.1.x: the apps (no PC server, iOS origin refused by the Worker): a Real-Debrid link is read by the native relay
+    // first, in both answer shapes (Android shell.js {status, headers, body: ArrayBuffer}; iOS bridge.js Uint8Array)
+    const rdUrl = 'https://xyz12.download.real-debrid.com/d/ABCDEF/x.mp4';
+    ok(AF.isDebrid(rdUrl), 'test link is a debrid link');
+    const blocked = async (u) => { if (String(u).indexOf('8765') >= 0) throw new Error('pc server asked'); throw new TypeError('Failed to fetch'); };
+    const relayCalls = [];
+    const wRelay = async (u) => { relayCalls.push(u); return null; };
+    const nat = (shape) => async (o) => {
+      const a = o.start, b = Math.min(file.length - 1, o.end), body = file.slice(a, b + 1);
+      if (shape === 'ios') return body;
+      return {status: 206, headers: {'content-range': 'bytes ' + a + '-' + b + '/' + file.length}, body: body.buffer};
+    };
+    for (const shape of ['android', 'ios']) {
+      relayCalls.length = 0;
+      const app = await AF.open({src: rdUrl, kind: 'file'}, {fetch: blocked, relay: wRelay, pc: {url: 'http://127.0.0.1:8765', token: ''}, native: nat(shape)});
+      ok(app.how === 'mp4' && app.via === 'native' && relayCalls.length === 0, shape + ' app: debrid sound read natively, no PC server / Worker round');
+      const g2 = await app.read(0, 1);
+      ok(g2.mime === 'audio/aac' && AF.adtsFrames(g2.bytes).frames.length === N, shape + ' app: AAC frames for the AI');
+    }
+    const refused = await AF.open({src: rdUrl, kind: 'file'}, {fetch: blocked, relay: wRelay, pc: null, native: async () => { throw new Error('media relay: net'); }});
+    ok(refused.how === 'none' && refused.why === 'appread' && !refused.relay && /app/i.test(AF.explain('appread', 'en').text), 'app: native read refused -> "appread" reason (not the PC-server text)');
+    ok(AF.WHY.appread.he && AF.WHY.appread.ru, 'appread explained in he / ru');
   }
   // ---- governor (C2)
   {

@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": "404",
+  "message": "Can't find object video for `id' parameter",
+  "type": "not_found"
+ }
+}

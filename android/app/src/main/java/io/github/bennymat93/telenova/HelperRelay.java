@@ -50,6 +50,8 @@ final class HelperRelay {
         ALLOW.put("epgshare01.online", any);
         ALLOW.put("www.youtube.com", new String[]{"/youtubei/v1/"});
         ALLOW.put("youtubei.googleapis.com", new String[]{"/youtubei/v1/"});
+        ALLOW.put("www.dailymotion.com", new String[]{"/player/metadata/video/"});      // 11.1.x web/dmstream.js
+        ALLOW.put("cdndirector.dailymotion.com", new String[]{"/cdn/manifest/video/"});
         SECRET_HOSTS.put("authorization", Arrays.asList("api.real-debrid.com", "stremthru.13377001.xyz", "stremthru.elfhosted.com"));
         SECRET_HOSTS.put("x-stremthru-authorization", Arrays.asList("stremthru.13377001.xyz", "stremthru.elfhosted.com"));
         SECRET_HOSTS.put("x-goog-api-key", Arrays.asList("www.youtube.com", "youtubei.googleapis.com"));
@@ -164,6 +166,11 @@ final class HelperRelay {
             String ck = headers.get("x-tn-cookie");
             if (ck != null && !ck.isEmpty() && ck.indexOf('\n') < 0 && ck.indexOf('\r') < 0 && COOKIE_HOSTS.contains(host)) c.setRequestProperty("Cookie", ck);
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (TeleNova helper)");
+            if (host.endsWith("dailymotion.com")) {             // 11.1.x: the master answers only a request shaped like Dailymotion's player (403 E005)
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+                c.setRequestProperty("Referer", "https://www.dailymotion.com/");
+                c.setRequestProperty("Origin", "https://www.dailymotion.com");
+            }
             if (body != null) {
                 c.setDoOutput(true);
                 c.setFixedLengthStreamingMode(body.length);

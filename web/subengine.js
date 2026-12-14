@@ -26,15 +26,18 @@
 
   const TX = {
     he: {asr: 'מתמלל דקות %a–%b…', tr: 'מתרגם דקות %a–%b…', ready: 'מוכן', lib: '%p% מהספרייה', noear: 'תמלול מהקול דורש מפתח Gemini (מפתח Claude מתרגם טקסט בלבד). כתוביות טקסט ממשיכות.', rdcap: 'הגיעה מגבלת הקריאה מ-Real-Debrid לכותר הזה - תרגום מהקול נעצר (כתוביות טקסט ממשיכות אם יש).', earwait: 'Gemini עמוס כרגע (מגבלת קצב) - ננסה שוב בעוד דקה.',
-      nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים', cannot: 'אי אפשר לקרוא את הקול של הסרטון הזה כאן. נסו באפליקציה.', embed: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.',
+      nokey: 'צריך מפתח Gemini או Claude: חשבונות ושירותים',
+      nokeyapp: 'לאפליקציה יש הגדרות משלה: מפתח שהוזן באתר לא מגיע אליה לבד - הזינו אותו כאן, או העבירו מהאתר דרך הגדרות ← העברה וסנכרון.', cannot: 'אי אפשר לקרוא את הקול של הסרטון הזה כאן. נסו באפליקציה.', embed: 'בנגן מוטמע אפשר לתרגם רק מכתוביות שיש לסרטון.',
       offline: 'אין חיבור - ממשיך כשהחיבור יחזור', free: 'תרגום חינמי זמני - ישודרג כשהמכסה תחזור', hedge: 'איטי - נשלח גם למודל אחר', park: 'מודל הושבת לזמן קצר', invalid: 'תשובה פגומה - מתורגם מחדש',
       fast: 'הקדמה קטנה - עובר לשכבה המהירה', back: 'חוזר לאיכות', reattach: 'הכתוביות חוברו מחדש', restart: 'המנוע הופעל מחדש (העבודה נשמרה)', quota: 'מכסה - עובר למפתח/מודל הבא', online: 'החיבור חזר'},
     en: {asr: 'Transcribing minutes %a–%b…', tr: 'Translating minutes %a–%b…', ready: 'Ready', lib: '%p% from the library', noear: 'Hearing the sound needs a Gemini key (a Claude key translates text only). Text subtitles go on.', rdcap: 'The Real-Debrid reading limit for this title was reached - translating from the sound stopped (text subtitles go on if any).', earwait: 'Gemini is busy right now (rate limit) - retrying in a minute.',
-      nokey: 'Needs a Gemini or Claude key: Accounts & services', cannot: 'The sound of this video cannot be read here. Try the app.', embed: 'In an embedded player only the video’s own captions can be translated.',
+      nokey: 'Needs a Gemini or Claude key: Accounts & services',
+      nokeyapp: 'The app keeps its own settings: a key entered on the website is not here by itself - enter it here, or move it from the site with Settings > Transfer & Sync.', cannot: 'The sound of this video cannot be read here. Try the app.', embed: 'In an embedded player only the video’s own captions can be translated.',
       offline: 'Offline - going on when the connection is back', free: 'Temporary free translation - upgraded when quota returns', hedge: 'Slow - also sent to another model', park: 'A model was parked for a while', invalid: 'A broken answer - translated again',
       fast: 'Small lead - fast tier', back: 'Back to quality', reattach: 'Subtitles re-attached', restart: 'Engine restarted (work kept)', quota: 'Quota - next key / model', online: 'Connection is back'},
     ru: {asr: 'Расшифровка минут %a–%b…', tr: 'Перевод минут %a–%b…', ready: 'Готово', lib: '%p% из библиотеки', noear: 'Для распознавания звука нужен ключ Gemini (ключ Claude переводит только текст). Текстовые субтитры работают.', rdcap: 'Достигнут лимит чтения из Real-Debrid для этого фильма - перевод по звуку остановлен (текстовые субтитры работают, если есть).', earwait: 'Gemini сейчас перегружен (лимит запросов) - повтор через минуту.',
-      nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»', cannot: 'Звук этого видео здесь недоступен. Попробуйте приложение.', embed: 'Во встроенном плеере переводятся только субтитры самого видео.',
+      nokey: 'Нужен ключ Gemini или Claude: «Аккаунты и сервисы»',
+      nokeyapp: 'У приложения свои настройки: ключ, введённый на сайте, сюда сам не попадает - введите его здесь или перенесите с сайта: Настройки > Перенос и синхронизация.', cannot: 'Звук этого видео здесь недоступен. Попробуйте приложение.', embed: 'Во встроенном плеере переводятся только субтитры самого видео.',
       offline: 'Нет связи - продолжу, когда она вернётся', free: 'Временный бесплатный перевод - улучшится, когда вернётся квота', hedge: 'Медленно - отправлено и другой модели', park: 'Модель временно отключена', invalid: 'Испорченный ответ - перевожу заново',
       fast: 'Мало запаса - быстрый режим', back: 'Снова качество', reattach: 'Субтитры подключены заново', restart: 'Движок перезапущен (работа сохранена)', quota: 'Квота - следующий ключ / модель', online: 'Связь вернулась'},
   };
@@ -56,6 +59,9 @@
   const rtl = (x) => { const T = SRT(); try { return T && T.rtlFix ? T.rtlFix(x) : x; } catch (e) { return x; } };
   function scriptOfCues(cues) { const T = SRT(); try { return T && T.scriptOf ? T.scriptOf(cues.slice(0, 200).map((c) => ({text: String(c.text || '')}))) : ''; } catch (e) { return ''; } }
   const uiLang = () => { try { return (G.TN && G.TN.lang && G.TN.lang()) || 'he'; } catch (e) { return 'he'; } };
+  // 11.1.x: the apps keep their own storage - keys typed on the website are not in the app until moved
+  const inApp = () => !!(G.TNMediaRelay || G.TeleNovaNative || G.TNShell || G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.telenova ||
+    (G.navigator && /TeleNovaApp/i.test(String(G.navigator.userAgent || ''))));
   const tx = (k, o) => String(((TX[uiLang()] || TX.en)[k]) || k).replace(/%(\w)/g, (m, x) => (o && o[x] != null ? o[x] : m));
 
   const READ_STUCK = 20000;                       // 9.4.5: no sound bytes for this long -> the watchdog acts
@@ -331,7 +337,7 @@
       r.stopFns.push(stopG);
     }
     function fail(r, code) {
-      r.phase = 'error'; r.err = {code, text: tx(code)}; r.ready = true;      // the player plays without AI
+      r.phase = 'error'; r.err = {code, text: tx(code) + (code === 'nokey' && inApp() ? ' ' + tx('nokeyapp') : '')}; r.ready = true;      // the player plays without AI
       emitState(r, true);
       return snapshot();
     }

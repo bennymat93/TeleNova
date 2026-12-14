@@ -16,7 +16,9 @@ private let relayAllow: [String: [String]] = [          // host -> path prefixes
     "www.ktuvit.me": [],
     "epgshare01.online": [],
     "www.youtube.com": ["/youtubei/v1/"],
-    "youtubei.googleapis.com": ["/youtubei/v1/"]
+    "youtubei.googleapis.com": ["/youtubei/v1/"],
+    "www.dailymotion.com": ["/player/metadata/video/"],          // 11.1.x web/dmstream.js
+    "cdndirector.dailymotion.com": ["/cdn/manifest/video/"]
 ]
 private let relayPassReq = ["authorization", "content-type", "accept", "accept-language", "range", "x-goog-api-key",
                             "x-youtube-client-name", "x-youtube-client-version", "x-stremthru-authorization"]
@@ -83,6 +85,11 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
         }
         if let ck = headers["x-tn-cookie"], !ck.isEmpty, relayCookieHosts.contains(host) { req.setValue(ck, forHTTPHeaderField: "Cookie") }
         req.setValue("Mozilla/5.0 (TeleNova helper)", forHTTPHeaderField: "User-Agent")
+        if host.hasSuffix("dailymotion.com") {             // 11.1.x: the master answers only a request shaped like Dailymotion's player (403 E005)
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+            req.setValue("https://www.dailymotion.com/", forHTTPHeaderField: "Referer")
+            req.setValue("https://www.dailymotion.com", forHTTPHeaderField: "Origin")
+        }
         if method != "GET" && method != "HEAD", let b = msg["body"] as? String, !b.isEmpty {
             guard let d = Data(base64Encoded: b), d.count <= relayMaxBody else { json(413, ["error": "too_large"]); return }
             req.httpBody = d
