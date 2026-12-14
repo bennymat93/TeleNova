@@ -139,5 +139,13 @@ eq([last(4).file, gold.run[5].out[4], last(6).do, last(7).error, last(8).via, la
   // the worker lets the key reach TorBox only; the sync and the backup treat it as a secret; the device's own state stays
   const TW = require(path.join(ROOT, 'web', 'twins.js')), rows = (TW.TWINS || []).filter((r) => /^bn:tb_/.test(r[0])).map((r) => r[2]);
   eq(rows, ['tb_token', 'tb_enabled'], 'synced as the Real-Debrid token');
+  // 11.0.3: TorBox as a link source - the search path and its rows (only ready ones)
+  eq(T.searchPath({type: 'movie', imdb: 'tt0133093'}), '/torrents/imdb:tt0133093?metadata=false&check_cache=true&check_owned=true&search_user_engines=true', 'searchPath: a film');
+  eq(T.searchPath({type: 'tv', imdb: 'tt0944947', season: 2, episode: 3}).slice(-19), '&season=2&episode=3', 'searchPath: an episode');
+  eq([T.searchPath({type: 'movie', imdb: ''}), T.searchPath({imdb: 'tt1 OR 1'})], ['', ''], 'searchPath: no / bad IMDb id');
+  const sr = T.searchRows({data: {torrents: [{hash: H(1).toUpperCase(), raw_title: 'Film.1999.1080p.mkv', size: 2e9, last_known_seeders: 40, cached: true},
+    {hash: H(2), title: 'Film.1999.720p', cached: false}, {hash: H(3), title: 'Owned', owned: true, seeders: -1}, {hash: H(1), cached: true}, {hash: 'zz', cached: true}]}});
+  eq(sr.map((r) => [r.hash, r.label, r.status, r.seeds, r.tb]), [[H(1), 'Film.1999.1080p.mkv', 'cached', 40, true], [H(3), 'Owned', 'cached', 0, true]], 'searchRows: ready ones, once, never an uncached one');
+  eq([T.searchRows(null), T.searchRows({data: []}), T.searchRows({data: 'x'})], [[], [], []], 'searchRows: nothing');
   console.log('t_torbox: ' + n + ' checks ok');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -332,6 +332,164 @@ def run_search(q, providers=None, per_timeout=12):
     return [(p, rank(done[p[0]], q)) for p in providers if done.get(p[0])]
 
 
+# 11.0.x: every source of a title's link list (owner: "every existing source, no exceptions"). The sources are
+# asked with each written form of the title (the name, the other name, for an episode the S01E02 / local forms and
+# the bare show name - Archive and My sources index by the show), every answer is merged per source with the
+# duplicates removed, and a source that does not answer says why instead of being dropped without a word.
+INTERNAL = ('internal:yt', 'internal:ia', 'internal:dm', 'internal:mysrc')
+
+
+def title_queries(q, alt='', season=None, episode=None, cap=6):
+    """the written forms of one title for the non-Telegram sources, most telling first"""
+    from . import epmatch
+    names = []
+    for n in (q, alt):
+        n = (n or '').strip()
+        if n and n.lower() not in [x.lower() for x in names]:
+            names.append(n)
+    out = []
+    ep = season not in (None, '') and episode not in (None, '')
+    for n in names:
+        if ep:
+            out.append(epmatch.query_for(n, season, episode))
+    if ep:
+        out += ['%s S%02dE%02d' % (n, int(season), int(episode)) for n in names]
+    out += names                         # Archive / My sources index by the show's name
+    if ep:
+        out += ['%s %dx%02d' % (n, int(season), int(episode)) for n in names]
+    seen, res = set(), []
+    for x in out:
+        k = x.lower()
+        if k not in seen:
+            seen.add(k)
+            res.append(x)
+    return res[:cap]
+
+
+def skip_reasons(providers=None):
+    """{provider id: why} for every non-Telegram source that is not asked at all: 'off' (switched off in
+    Sources), 'not_installed' (its add-on is missing or disabled)"""
+    out = {}
+    for p in (PROVIDERS if providers is None else providers):
+        if p[0] == 'telescope' or not p[4]:
+            continue
+        if not is_on(p[0]):
+            out[p[0]] = 'off'
+        elif not available(p):
+            out[p[0]] = 'not_installed'
+    return out
+
+
+def merge_found(answers, order):
+    """[(provider, items)] lists of several queries -> one (provider, items) per provider in registry order, the
+    same file once (first answer wins: the most telling query came first)"""
+    by, seen = {}, {}
+    for found in answers:
+        for p, items in found or []:
+            have = seen.setdefault(p[0], set())
+            for it in items or []:
+                k = it.get('file') or it.get('label')
+                if k and k not in have:
+                    have.add(k)
+                    by.setdefault(p[0], []).append(it)
+    return [(p, by[p[0]]) for p in order if by.get(p[0])]
+
+
+def title_sources(q, alt='', season=None, episode=None, per_timeout=9, report=None, year=None, heavy_cap=3):
+    """every non-Telegram source for one title / episode: [(provider, items)] exact matches only; report (a dict)
+    gets {'skipped': {pid: why}, 'queries': [...]} - why = off / not_installed / timeout / error / nothing"""
+    want = (int(season), int(episode)) if season not in (None, '') and episode not in (None, '') else (None, None)
+    show = q if want != (None, None) else ''
+    targets = [p for p in search_targets() if p[0] != 'telescope']
+    skipped = skip_reasons()
+    queries = title_queries(q, alt, season, episode)
+    # 11.0.2: My sources are asked once by the title itself (every name, the episode by number), not by free text
+    mysrc = [p for p in targets if p[4] == 'internal:mysrc']
+    heavy = [p for p in targets if p[4] not in INTERNAL]
+    light = [p for p in targets if p[4] in INTERNAL and p[4] != 'internal:mysrc']
+    jobs = [(x, light) for x in queries]
+    # an add-on source starts a Python interpreter per search: every spelling, the most telling first, up to heavy_cap
+    jobs += [(x, heavy) for x in heavy_queries(queries, q, alt, season, episode, heavy_cap)] if heavy else []
+    answers, state, lock = [], {}, threading.Lock()
+    my = {}
+
+    def my_work():
+        try:
+            from . import mysources
+            info = {'type': 'tv' if want != (None, None) else 'movie', 'title': q, 'alts': [alt] if alt else [],
+                    'year': year, 'season': season, 'episode': episode}
+            my['r'] = mysources.title_links(info)
+        except Exception as e:
+            log('title sources my sources: %s' % e, xbmc.LOGWARNING)
+            my['e'] = True
+
+    def one(text, provs):
+        try:
+            got = run_search(text, provs, per_timeout=per_timeout)
+            with lock:
+                answers.append(got)
+                for p in provs:
+                    state.setdefault(p[0], set()).add('ok' if any(pp[0] == p[0] for pp, _i in got) else 'none')
+        except Exception as e:
+            log('title sources %s: %s' % (text, e), xbmc.LOGWARNING)
+            with lock:
+                for p in provs:
+                    state.setdefault(p[0], set()).add('error')
+    ths = [threading.Thread(target=one, args=j, daemon=True) for j in jobs if j[1]]
+    if mysrc:
+        ths.append(threading.Thread(target=my_work, daemon=True))
+    for th in ths:
+        th.start()
+    end = time.time() + per_timeout + 2
+    for th in ths:
+        th.join(max(0.1, end - time.time()))
+    with lock:
+        merged = merge_found(list(answers), targets)
+        got_any = set(p[0] for p, _i in merged)
+        for p in targets:
+            st = state.get(p[0])
+            if p[0] in got_any:
+                continue
+            skipped[p[0]] = 'timeout' if not st else ('error' if st == set(['error']) else 'nothing')
+    found = exact(merged, want, show)
+    for p, _i in merged:                     # answered, but nothing of this very episode
+        if not any(pp[0] == p[0] for pp, _x in found):
+            skipped[p[0]] = 'no_exact'
+    if mysrc:                                # matched by number already: not filtered again by the file name
+        rows, why = (my.get('r') or ([], []))
+        if rows:
+            found.append((mysrc[0], list(rows)))
+            skipped.pop(mysrc[0][0], None)
+        else:
+            skipped[mysrc[0][0]] = 'error' if my.get('e') else ('timeout' if 'r' not in my else 'nothing')
+        for w in why or []:
+            skipped['mysrc:' + str(w.get('from'))] = w.get('why')
+    if isinstance(report, dict):
+        report['skipped'], report['queries'] = skipped, queries
+    log('title sources: %d queries, %s; not in the list: %s' % (
+        len(queries), ', '.join('%s=%d' % (p[0], len(i)) for p, i in found) or 'nothing',
+        ', '.join('%s (%s)' % kv for kv in sorted(skipped.items())) or 'none'))
+    return found
+
+
+def heavy_queries(queries, q, alt, season=None, episode=None, cap=3):
+    """the queries an add-on source (one interpreter each) is asked: the first form of each name first, then the
+    other spellings, at most cap - none silently lost below the cap"""
+    lead = [epmatch_first(q, season, episode), epmatch_first(alt, season, episode)]
+    first = [x for x in queries if x.lower() in lead]
+    out = first + [x for x in queries if x not in first]
+    return out[:max(1, int(cap or 1))]
+
+
+def epmatch_first(name, season, episode):
+    from . import epmatch
+    if not name:
+        return ''
+    if season not in (None, '') and episode not in (None, ''):
+        return epmatch.query_for(name, season, episode).lower()
+    return name.strip().lower()
+
+
 def _words(text):
     return re.findall(r'\w+', re.sub(r'\[/?[A-Z]+[^\]]*\]', '', text or '').lower())
 
@@ -719,15 +877,39 @@ def telegram_cancel(only_running=True):
     return job
 
 
-def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title='', partial=False):
+def _split_year(title, year=''):
+    """'Name (2019)' / 'Name 2019' -> ('Name', '2019')"""
+    m = re.match(r'^(.*?)[\s(\[]+((?:19|20)\d\d)[)\]]?\s*$', title or '')
+    if m and m.group(1).strip():
+        return m.group(1).strip(), year or m.group(2)
+    return (title or '').strip(), year or ''
+
+
+def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title='', partial=False, year='', alts=()):
     """verified Telegram sources of exactly this movie / episode (TeleScope matched and probed them): [(provider, items)]
     6.7.5: partial=True asks the engine for the matched rows as soon as it has them, before the link test
-    (hub &partial=1); such rows carry it['tested'] = False."""
-    if not tmdb_id or not telegram_on():
+    (hub &partial=1); such rows carry it['tested'] = False.
+    11.0.2: without a TMDb id the engine searches by the title, the year and the other names (alts)."""
+    if not telegram_on():
         return []
+    extra = {'partial': 1} if partial else {}
+    if not tmdb_id:
+        title, year = _split_year(title, year)
+        names = []
+        for a in alts or ():
+            a = _split_year(a)[0]
+            if a and a.lower() != title.lower() and a not in names:
+                names.append(a)
+        if not title and names:
+            title = names.pop(0)
+        if not title:
+            return []
+        if year:
+            extra['year'] = year
+        if names:
+            extra['alts'] = '|'.join(names[:7])
     try:
-        extra = {'partial': 1} if partial else {}
-        items = _useful(read_dir(telegram_url(mediatype, tmdb_id, season, episode, title, **extra)))
+        items = _useful(read_dir(telegram_url(mediatype, tmdb_id or '', season, episode, title, **extra)))
         from . import hubwait
         if partial:
             hubwait.split_tested(items)
@@ -735,6 +917,9 @@ def telegram_sources(mediatype, tmdb_id, season=None, episode=None, title='', pa
     except Exception as e:
         log('telegram sources: %s' % e, xbmc.LOGWARNING)
         items = []
+    why = _home('TeleScope.hub.skipped')
+    if why:
+        log('telegram sources: %s' % why)       # 11.0.2: the chats not read, and why
     p = next((x for x in PROVIDERS if x[0] == 'telescope'), None)
     return [(p, items)] if (p and items) else []
 
@@ -767,30 +952,33 @@ def hub_episode(handle, q, want, season=None, episode=None, opened=None, cached=
 
 
 def fallback_pick(query, alt_query='', season=None, episode=None, show='', alt_show='', tmdb_id=None, mediatype='movie',
-                  title=''):
+                  title='', year=''):
     """3.1: Telegram (by TMDb id) and the other sources are asked at the same time. As soon as Telegram has
     links the list opens - the other sources get a few seconds at most and never hold it up."""
     want = (int(season), int(episode)) if season not in (None, '') and episode not in (None, '') else (None, None)
     pd = xbmcgui.DialogProgressBG()
-    pd.create('TeleNova', s('tg_searching') if tmdb_id and telegram_on() else s('searching'))
+    pd.create('TeleNova', s('tg_searching') if telegram_on() else s('searching'))
     tg, other = {}, {}
     try:
-        others = [p for p in search_targets() if not (tmdb_id and p[0] == 'telescope')]   # Telegram is not asked twice
 
         def other_work():
             try:
-                found = exact(run_search(query, others, per_timeout=7), want, show)
-                if not found and alt_query and alt_query.lower() != query.lower():
-                    found = exact(run_search(alt_query, others, per_timeout=5), want, alt_show)
-                other['r'] = found
+                # 11.0.2: every source, every written form, reasons for the missing - with or without a TMDb id
+                oq, oy = _split_year(show or query if want != (None, None) else query, year)
+                if not oy and want == (None, None):
+                    oy = _split_year(title or '')[1]
+                other['r'] = title_sources(oq, alt_show or alt_query if want != (None, None) else alt_query,
+                                           season, episode, per_timeout=7, year=oy or None)
             except Exception as e:
                 log('other sources: %s' % e, xbmc.LOGWARNING)
         from . import hubwait
         _perf('click', 'nova')
         _home(HUB_JOB, '')                       # the job of an earlier list is never cancelled by mistake
         _home(HUB_PARTIAL, '')
-        tth = threading.Thread(target=lambda: tg.update(r=telegram_sources(mediatype, tmdb_id, season, episode, title,
-                                                                           partial=True)), daemon=True)
+        tg_title = title or (show if want != (None, None) else query)
+        tg_alts = [x for x in ((alt_show if want != (None, None) else alt_query) or '',) if x]
+        tth = threading.Thread(target=lambda: tg.update(r=telegram_sources(mediatype, tmdb_id, season, episode, tg_title,
+                                                                           partial=True, alts=tg_alts)), daemon=True)
         oth = threading.Thread(target=other_work, daemon=True)
         t0 = time.time()
         tth.start()

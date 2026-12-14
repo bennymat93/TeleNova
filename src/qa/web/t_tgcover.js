@@ -42,6 +42,7 @@ const client = {
   async sendMessage(ent, o) { written.push(ent.username); return {id: 1}; },
   async getMessages(ent, o) {
     if (!o.search) return [];
+    if (ent === 'me') return [];                 // 11.0.2: Saved Messages are searched by find() itself, not by the sweep
     if (down) throw new Error('Not connected');
     searches.push(ent.id);
     if (floodAt && searches.length === floodAt) { floodAt = 0; const e = new Error('A wait of 1 seconds is required'); e.seconds = 1; throw e; }

@@ -79,10 +79,28 @@ class Placeholder(unittest.TestCase):
         cand = {'url': 'https://addon.example/resolve/realdebrid/abc/1', 'size': 1500 * MB}
         with self.assertRaises(realdebrid.RDError) as e:
             rd.resolve(cand)
+        # 10.0.5: a "downloading" stand-in means "not cached" (still a dead link, kept out as gone, not 3 days)
+        self.assertIn('not cached', str(e.exception))
+        self.assertTrue(rd.is_dead(rd.link_key(cand)), 'remembered')
+
+    def test_resolve_redirect_to_infringing_placeholder(self):
+        http = FakeHttp(Resp(302, {'Location': 'https://addon.example/videos/failed_infringement_v2.mp4'}))
+        rd = rd_with(http)
+        cand = {'url': 'https://addon.example/resolve/realdebrid/abc/2', 'size': 1500 * MB}
+        with self.assertRaises(realdebrid.RDError) as e:
+            rd.resolve(cand)
         self.assertIn('placeholder', str(e.exception))
         self.assertTrue(rd.is_dead(rd.link_key(cand)), 'remembered')
         self.assertEqual(rd.alive([cand]), [])
         self.assertEqual(realdebrid.RealDebrid.dead_for('placeholder video (add-on)'), 3 * 86400)
+
+    def test_resolve_redirect_to_account_standin_is_not_dead(self):
+        http = FakeHttp(Resp(302, {'Location': 'https://addon.example/videos/limits_exceeded_v2.mp4'}))
+        rd = rd_with(http)
+        cand = {'url': 'https://addon.example/resolve/realdebrid/abc/3', 'size': 1500 * MB}
+        with self.assertRaises(realdebrid.RDError):
+            rd.resolve(cand)
+        self.assertFalse(rd.is_dead(rd.link_key(cand)), 'an account stand-in is not a dead link')
 
     def test_resolve_good_redirect(self):
         http = FakeHttp(Resp(302, {'Location': 'https://cdn.rdeb.io/d/x/Film.mkv'}),

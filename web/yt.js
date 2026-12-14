@@ -410,10 +410,13 @@
       return shown.map((v) => ({title: v.title, sub: [v.channel, clock(v.secs)].filter(Boolean).join(' · '),
         img: v.img, kind: 'wide', open: () => play(v, {list: shown}), id: v.id, embed: {kind: 'youtube', id: v.id}}));
     },
-    async sources({title, year, season, episode}, {signal} = {}) {
-      if (!ready() || !title) return [];
+    async sources({title, year, season, episode, runtime}, {signal} = {}) {
+      if (!title) return [];
+      if (!ready()) { const e = new Error('YT_NO_KEY'); e.code = 'SKIP_YT_NO_KEY'; throw e; }
+      // 11.0.2: the shortest kept video follows the title's length (80 %), so 22-minute episodes are not dropped
+      const minSecs = runtime ? Math.round(Number(runtime) * 60 * 0.8) : (season != null ? 15 * 60 : 40 * 60);
       const q = [title, season != null && episode != null ? 'S' + String(season).padStart(2, '0') + 'E' + String(episode).padStart(2, '0') : year, 'full'].filter(Boolean).join(' ');
-      const list = (await videos(q, {signal})).filter((v) => v.secs >= 40 * 60).slice(0, 8);
+      const list = (await videos(q, {signal})).filter((v) => v.secs >= minSecs).slice(0, 12);
       // no `url`: a watch page is not a media file - the row plays through open() (the embed). The length goes in the
       // label; `size` is bytes for the sources sheet, and a video's size is not known (0, never a clock text -> "NaN MB").
       return list.map((v) => ({label: [v.title, clock(v.secs)].filter(Boolean).join(' · '), quality: '', lang: '', size: 0, secs: v.secs, ext: 'https://www.youtube.com/watch?v=' + v.id,

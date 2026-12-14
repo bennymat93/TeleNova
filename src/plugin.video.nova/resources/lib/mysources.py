@@ -866,6 +866,244 @@ def remote_rows(src, items, tok):
     return out
 
 
+# ---------------------------------------------------------------- 11.0.2: links for ONE title (films AND episodes)
+# The same rules as web/mysources.js linkSearch: every name of the title (title, original, other names), an episode by
+# its number (file name; Jellyfin / Emby series -> season -> episode; Plex allLeaves; Xtream get_series_info).
+_NORM_RX = re.compile(u'[._\\-:,;!?\'"’()\\[\\]{}+&/\\\\|]+')
+
+
+def norm_name(v):
+    return re.sub(r'\s+', ' ', _NORM_RX.sub(' ', _s(v).lower())).strip()
+
+
+def title_forms(q, most=6):
+    q = q or {}
+    out, seen = [], set()
+    for n in [q.get('title'), q.get('original')] + list(q.get('alts') or []):
+        k = norm_name(n)
+        if k and len(k) > 1 and k not in seen:
+            seen.add(k)
+            out.append(_s(n).strip())
+    return out[:most]
+
+
+def is_tv(q):
+    return bool(q) and (q.get('type') in ('tv', 'series', 'episode') or q.get('season') not in (None, ''))
+
+
+_SE_RX = (re.compile(r'(?iu)(?:^|[^\w])s(\d{1,2})\s*-?\s*ep?\s*(\d{1,3})(?!\d)'), re.compile(r'(?iu)(?:^|[^\w])(\d{1,2})x(\d{2,3})(?!\w)'))
+_E_RX = re.compile(u'(?iu)(?:^|[^\\w])(?:episode|ep|e|פרק|серия)\\s*#?(\\d{1,3})(?!\\w)')
+_S_RX = re.compile(u'(?iu)(?:^|[^\\w])(?:season|s|עונה|сезон)\\s*(\\d{1,2})(?!\\w)')
+
+
+def se_of(name):
+    """what a name states -> (season or None, episode or None) (web: drives.js seOf)"""
+    n = re.sub(r'[._]', ' ', _s(name))
+    for rx in _SE_RX:
+        m = rx.search(n)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+    m, sm = _E_RX.search(n), _S_RX.search(n)
+    return (int(sm.group(1)) if sm else None), (int(m.group(1)) if m else None)
+
+
+def ep_hit(name, q, folder=''):
+    s, e = se_of(name)
+    if s is None and folder:
+        for d in reversed(_s(folder).split('/')):
+            if s is None:
+                s = se_of(d)[0]
+    ws = 1 if q.get('season') in (None, '') else int(q['season'])
+    try:
+        want_e = int(q.get('episode'))
+    except (TypeError, ValueError):
+        return False
+    return e == want_e and (ws == 1 if s is None else s == ws)
+
+
+def name_hit(name, forms):
+    n = ' ' + norm_name(name) + ' '
+    for f in forms:
+        ws = [w for w in norm_name(f).split(' ') if w]
+        if ws and all((' ' + w + ' ') in n for w in ws):
+            return True
+    return False
+
+
+def year_off(name, q):
+    try:
+        y = int((q or {}).get('year') or 0)
+    except (TypeError, ValueError):
+        y = 0
+    m = re.search(r'(?:^|\D)((?:19|20)\d\d)(?!\d)', _s(name))
+    return bool(y and m and abs(int(m.group(1)) - y) > 1)
+
+
+def match_for(index, q, limit=60):
+    """index rows {n, u, k, b?, d?} -> the rows of this title (an episode by its number); live / radio never"""
+    forms, tv, out, seen = title_forms(q), is_tv(q), [], set()
+    for x in index or []:
+        if not isinstance(x, dict):
+            continue
+        u, n, k = _s(x.get('u')), _s(x.get('n')), x.get('k')
+        if not u or u in seen or k in ('live', 'radio'):
+            continue
+        full = ' '.join(v for v in (_s(x.get('d')), n) if v)
+        if not name_hit(full, forms):
+            continue
+        if tv and not ep_hit(n, q, x.get('d')):
+            continue
+        if not tv and k == 'series' and se_of(n)[1] is not None:
+            continue
+        seen.add(u)
+        r = dict(x)
+        if not tv and year_off(full, q):
+            r['year_off'] = True
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def jf_ep(x, s, e):
+    try:
+        if not x.get('Id') or int(x.get('ParentIndexNumber') or -1) != s:
+            return False
+        i, end = int(x.get('IndexNumber') or -1), int(x.get('IndexNumberEnd') or -1)
+        return i == e or (i <= e <= end)
+    except (TypeError, ValueError):
+        return False
+
+
+def xt_episodes(info, q):
+    s = 1 if q.get('season') in (None, '') else int(q['season'])
+    e = int(q.get('episode'))
+    eps = (info or {}).get('episodes') or {}
+    lst = [x for x in eps if isinstance(x, dict) and int(x.get('season') or 0) == s] if isinstance(eps, list) else eps.get(str(s)) or []
+    return [x for x in lst if isinstance(x, dict) and _s(x.get('episode_num')) == str(e)]
+
+
+def plex_rows(src, metas, tok):
+    """Plex metadata -> rows; the key rides as a request header (url|X-Plex-Token=...), like remote_rows"""
+    base, name = _s(src.get('url')).rstrip('/'), _s(src.get('name') or host_of(src.get('url')))
+    out = []
+    for m in metas or []:
+        try:
+            part = m['Media'][0]['Part'][0]['key']
+        except (KeyError, IndexError, TypeError):
+            continue
+        lab = _s(m.get('title'))
+        if m.get('type') == 'episode':
+            lab = '%s S%02dE%02d %s' % (_s(m.get('grandparentTitle')), int(m.get('parentIndex') or 0), int(m.get('index') or 0), lab)
+        out.append({'label': lab, 'file': '%s%s|X-Plex-Token=%s' % (base, part, (tok or {}).get('token', '')), 'filetype': 'file', 'plot': name,
+                    'source': name, 'kind': 'movie' if m.get('type') == 'movie' else 'series', 'mysrc': src.get('id')})
+    return out
+
+
+def _xt_row(base, kind, acct, sid, ext, label, name, src):
+    return {'label': label, 'file': base + '/' + kind + acct + _s(sid) + '.' + (re.sub(r'[^A-Za-z0-9]', '', _s(ext)) or 'mp4'),
+            'filetype': 'file', 'plot': name, 'source': name, 'kind': 'movie' if kind == 'movie' else 'series', 'mysrc': src.get('id')}
+
+
+def links_for(q, lst, tokens, get_json, index_of_src):
+    """the whole search for one title. q: {type, title, original, alts, year, season, episode}. get_json(url, headers)
+    -> parsed answer; index_of_src(src) -> index rows or None (not indexed). -> (rows, skipped [{from, why}])"""
+    from urllib.parse import quote
+    q = q or {}
+    forms, tv, rows, skipped = title_forms(q), is_tv(q), [], []
+    if not forms:
+        return [], [{'from': 'My sources', 'why': 'no_title'}]
+    s0 = e0 = 0
+    if tv:
+        try:
+            s0, e0 = (1 if q.get('season') in (None, '') else int(q['season'])), int(q.get('episode'))
+        except (TypeError, ValueError):
+            return [], [{'from': 'My sources', 'why': 'no_episode'}]
+    want = 'series' if tv else 'movie'
+    for src in lst or []:
+        if not isinstance(src, dict) or src.get('on') is False or src.get('type') in ('stremio', 'tg', 'radio', 'xmltv'):
+            continue
+        name = _s(src.get('name') or host_of(src.get('url')) or src.get('type'))
+        if not content_matches(src.get('content'), want):
+            skipped.append({'from': name, 'why': 'content_' + _s(src.get('content') or 'other')})
+            continue
+        tok, base, mine, t = (tokens or {}).get(src.get('id')) or {}, _s(src.get('url')).rstrip('/'), [], src.get('type')
+        try:
+            if t in ('jellyfin', 'emby'):
+                if not tok.get('token'):
+                    skipped.append({'from': name, 'why': 'no_key'})
+                    continue
+                h = {'X-Emby-Token': tok['token']}
+                for f in forms[:4]:
+                    if not tv:
+                        j = get_json(base + '/Items?searchTerm=' + quote(f) + '&IncludeItemTypes=Movie,Video,MusicVideo&Recursive=true&Fields=ProductionYear&Limit=100', h)
+                        mine.extend(remote_rows(src, j.get('Items'), tok))
+                        continue
+                    j = get_json(base + '/Items?searchTerm=' + quote(f) + '&IncludeItemTypes=Series&Recursive=true&Limit=10', h)
+                    got = []
+                    for sr in [x for x in (j.get('Items') or []) if isinstance(x, dict) and x.get('Id')][:3]:
+                        ej = get_json(base + '/Shows/' + quote(_s(sr['Id'])) + '/Episodes?season=%d&Fields=ParentIndexNumber,IndexNumber' % s0, h)
+                        got.extend(dict(x, SeriesName=sr.get('Name'), Type='Episode') for x in (ej.get('Items') or []) if jf_ep(x, s0, e0))
+                    if not got:
+                        ej = get_json(base + '/Items?searchTerm=' + quote(f) + '&IncludeItemTypes=Episode&Recursive=true&Limit=100', h)
+                        got = [x for x in (ej.get('Items') or []) if jf_ep(x, s0, e0)]
+                    mine.extend(remote_rows(src, got, tok))
+            elif t == 'plex':
+                if not tok.get('token'):
+                    skipped.append({'from': name, 'why': 'no_key'})
+                    continue
+                h = {'X-Plex-Token': tok['token'], 'Accept': 'application/json'}
+                for f in forms[:4]:
+                    j = get_json(base + '/hubs/search?query=' + quote(f) + '&limit=50', h)
+                    for m in [m for hb in ((j.get('MediaContainer') or {}).get('Hub') or []) for m in (hb.get('Metadata') or [])]:
+                        if not tv and m.get('type') == 'movie':
+                            mine.extend(plex_rows(src, [m], tok))
+                        elif tv and m.get('type') == 'episode' and int(m.get('parentIndex') or -1) == s0 and int(m.get('index') or -1) == e0:
+                            mine.extend(plex_rows(src, [m], tok))
+                        elif tv and m.get('type') == 'show' and m.get('ratingKey'):
+                            lv = get_json(base + '/library/metadata/' + quote(_s(m['ratingKey'])) + '/allLeaves', h)
+                            mine.extend(plex_rows(src, [dict(x, grandparentTitle=m.get('title')) for x in ((lv.get('MediaContainer') or {}).get('Metadata') or [])
+                                                        if int(x.get('parentIndex') or -1) == s0 and int(x.get('index') or -1) == e0], tok))
+            else:
+                if t == 'xtream':
+                    if not tok.get('user') or not tok.get('pass'):
+                        skipped.append({'from': name, 'why': 'no_key'})
+                        continue
+                    api = base + '/player_api.php?username=' + quote(tok['user']) + '&password=' + quote(tok['pass']) + '&action='
+                    acct = '/' + quote(tok['user']) + '/' + quote(tok['pass']) + '/'
+                    if not tv:
+                        for x in [v for v in (get_json(api + 'get_vod_streams', None) or []) if isinstance(v, dict) and v.get('stream_id') and name_hit(v.get('name'), forms)][:40]:
+                            mine.append(_xt_row(base, 'movie', acct, x['stream_id'], x.get('container_extension'), _s(x.get('name')), name, src))
+                    else:
+                        for sr in [v for v in (get_json(api + 'get_series', None) or []) if isinstance(v, dict) and v.get('series_id') and name_hit(v.get('name'), forms)][:3]:
+                            for x in xt_episodes(get_json(api + 'get_series_info&series_id=' + quote(_s(sr['series_id'])), None), q):
+                                mine.append(_xt_row(base, 'series', acct, x.get('id'), x.get('container_extension'),
+                                                    ('%s S%02dE%02d %s' % (_s(sr.get('name')), s0, e0, _s(x.get('title')))).strip(), name, src))
+                idx = index_of_src(src)
+                if idx is None and t != 'xtream':
+                    skipped.append({'from': name, 'why': 'not_checked'})
+                    continue
+                for x in match_for(idx or [], q):
+                    u = _s(x.get('u'))
+                    if x.get('b') or not re.match(r'(?i)^https?://|plugin://', u):
+                        continue
+                    r = {'label': _s(x.get('n')) or u, 'file': u, 'filetype': 'file', 'plot': name, 'source': name, 'kind': want, 'mysrc': src.get('id')}
+                    if x.get('year_off'):
+                        r['year_off'] = True
+                    mine.append(r)
+        except Exception as e:
+            st = getattr(e, 'code', None) or getattr(e, 'status', None)
+            skipped.append({'from': name, 'why': 'auth' if st in (401, 403) else ('http_%s' % st) if isinstance(st, int) else 'error'})
+            continue
+        rows.extend(mine)
+    seen, out = set(), []
+    for r in rows:
+        if r['file'] not in seen:
+            seen.add(r['file'])
+            out.append(r)
+    return out, skipped
+
+
 def facade_plan(lst, applied):
     """sync brought a list written on another device: which rows must be pushed into / pulled out of this device's
     stores (iptv.json / radio.json / pinned_chats / stremio_servers). applied = {id: [type, url, on]} of the last
@@ -1229,7 +1467,7 @@ def search(q, content=''):
                 tok = _tokens().get(s['id']) or {}
                 if tok.get('token'):
                     from urllib.parse import quote
-                    j = json.loads(_fetch_text(s['url'].rstrip('/') + '/Items?searchTerm=' + quote(q) + '&Recursive=true&Limit=30',
+                    j = json.loads(_fetch_text(s['url'].rstrip('/') + '/Items?searchTerm=' + quote(q) + '&Recursive=true&Limit=100',
                                                {'X-Emby-Token': tok['token']}))
                     with lock:
                         rows.extend(remote_rows(s, j.get('Items'), tok))
@@ -1243,6 +1481,45 @@ def search(q, content=''):
         th.join(max(0.1, end - time.time()))
     with lock:
         return search_rows(lst, q, dict(idx), content) + list(rows)
+
+
+def title_links(q):
+    """11.0.2: My sources for one title (films AND episodes, every name) -> (Kodi rows, skipped). q as links_for."""
+    reconcile()
+
+    def get_json(url, headers):
+        t = _fetch_text(url, headers or None)
+        return json.loads(t) if t else {}
+
+    def idx(src):
+        try:
+            return _index(src) or None
+        except Exception:
+            return None
+    return links_for(q, load_list(), _tokens(), get_json, idx)
+
+
+def links_dir(handle, p):
+    """11.0.2: title_links as a plugin directory for TeleScope (plugin://plugin.video.nova/?a=mysrc_links&type=..&title=..
+    &alts=a|b&year=..&season=..&episode=..). Playable rows (label, file = the link, plot = the source); the skipped
+    sources come last as one non-playable row labelled __skipped__ whose plot is their JSON."""
+    import xbmcgui
+    import xbmcplugin
+    q = {'type': p.get('type') or 'movie', 'title': p.get('title') or '', 'alts': [x for x in (p.get('alts') or '').split('|') if x],
+         'year': p.get('year') or None, 'season': p.get('season') or None, 'episode': p.get('episode') or None}
+    try:
+        rows, skipped = title_links(q)
+    except Exception as e:
+        rows, skipped = [], [{'from': 'My sources', 'why': 'error:%s' % type(e).__name__}]
+    for r in rows or []:
+        li = xbmcgui.ListItem(_s(r.get('label')) or 'video')
+        li.setInfo('video', {'plot': _s(r.get('source') or r.get('plot'))})
+        li.setProperty('IsPlayable', 'true')
+        xbmcplugin.addDirectoryItem(handle, _s(r.get('file')), li, False)
+    li = xbmcgui.ListItem('__skipped__')
+    li.setInfo('video', {'plot': json.dumps(skipped or [], ensure_ascii=False)})
+    xbmcplugin.addDirectoryItem(handle, 'plugin://plugin.video.nova/?a=noop', li, False)
+    xbmcplugin.endOfDirectory(handle, cacheToDisc=False)
 
 
 KEYS_FILE = 'mysources_keys.json'     # this device only: hashes of what each source holds ("already in another source")

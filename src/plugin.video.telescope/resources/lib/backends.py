@@ -243,24 +243,50 @@ class StremioServers(object):
             })
         return out
 
-    def streams(self, kind, imdb, season=None, episode=None):
-        if not imdb or not self.bases:
+    def manifest(self, base):
+        """11.0.2: the add-on's manifest (types / idPrefixes), read once per base; None when it cannot be read"""
+        mans = self.__dict__.setdefault('_mans', {})
+        if base not in mans:
+            try:
+                mans[base] = self.s.get(base + '/manifest.json', timeout=min(self.timeout, 8)).json()
+            except Exception as exc:
+                self.log('stremio manifest %s failed: %s' % (base, type(exc).__name__))
+                mans[base] = None
+        return mans[base]
+
+    def streams(self, kind, imdb, season=None, episode=None, tmdb=None, kitsu=None):
+        """11.0.2: each add-on is asked by every id kind its manifest accepts (IMDb, tmdb:, kitsu:), only for the
+        types it serves (web/sources.js addonCaps / addonIds); skipped add-ons are logged with the reason"""
+        if not (imdb or tmdb or kitsu) or not self.bases:
             return []
-        if kind == 'episode':
-            sid, skind = '%s:%s:%s' % (imdb, int(season), int(episode)), 'series'
-        else:
-            sid, skind = imdb, 'movie'
+        from . import idresolve
+        skind = 'series' if kind == 'episode' else 'movie'
         out = []
         threads, results = [], {}
 
         def run(b):
-            results[b] = self._one(b, skind, sid)
+            ok, why, pre = idresolve.addon_caps(self.manifest(b), kind)
+            if not ok:
+                self.log('stremio server %s skipped: %s' % (b, why))
+                results[b] = []
+                return
+            ids = idresolve.addon_ids(kind, imdb, season, episode, tmdb, kitsu, prefixes=pre)
+            if not ids:
+                self.log('stremio server %s skipped: no_id (%s)' % (b, pre))
+            got, seen = [], set()
+            for sid in ids:
+                for r in self._one(b, skind, sid):
+                    k = r.get('doc_id') or r.get('url')
+                    if k not in seen:
+                        seen.add(k)
+                        got.append(r)
+            results[b] = got
         for b in self.bases:
             t = threading.Thread(target=run, args=(b,), daemon=True)
             t.start()
             threads.append(t)
         for t in threads:
-            t.join(self.timeout + 2)
+            t.join(self.timeout * 2 + 2)
         for b in self.bases:
             out += results.get(b) or []
         return out

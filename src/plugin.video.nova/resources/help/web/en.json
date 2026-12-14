@@ -8,6 +8,7 @@
       "title": "Getting started",
       "topics": [
         "home",
+        "setup",
         "install",
         "devices",
         "themes",
@@ -2045,6 +2046,61 @@
         "privacy"
       ],
       "kodi": "Kodi: System stats > Credits."
+    },
+    "setup": {
+      "title": "Full setup guide",
+      "summary": "The whole setup from start to finish, in order: install, Telegram, Real-Debrid, subtitles, AI, sources and moving to other devices.",
+      "steps": [
+        "Install: open the site; on a phone or computer use 'Install as an app' in Settings (iPhone: Share > Add to Home Screen). On Android and TV use the BN Stream app.",
+        "Language and look: Settings > General - interface language, colour theme, and on a TV 'Lite look'.",
+        "Telegram (free, recommended): More > Accounts & services > Connect Telegram. Scan the QR code in the Telegram app on your phone (Settings > Devices > Link Desktop Device), or type your number and the code you receive. Films from Telegram channels then show in search, and your lists sync between devices.",
+        "Real-Debrid (paid, optional): More > Accounts & services > Real-Debrid > 'Code'. On your phone open real-debrid.com/device and type the code. Torrent and host links now play at once. TorBox works the same with a key from torbox.app.",
+        "Subtitles: Accounts & services > OpenSubtitles (a free account). Hebrew subtitles are picked and synced by themselves.",
+        "AI subtitles and translation: a free Gemini key from aistudio.google.com/apikey goes in Accounts & services > Gemini. You can add several keys and a Claude key; they rotate when a quota runs out.",
+        "TMDb (free, optional): a key from themoviedb.org adds pictures, synopses and recommendations. Without it the open catalogue still works.",
+        "Sources: More > Free sources and More > Premium sources show what is connected and what is missing, with a button for each. Your own sources (Plex / Jellyfin server, Stremio servers, M3U lists, drives) - More > My sources.",
+        "Backup and more devices: More > Backup keeps everything; 'All in one' or 'Transfer & sync' moves every setting to a new device (Kodi too) in one press.",
+        "Check: More > Device check and System status show what works. Play one film - if anything is wrong, the Fault log says why."
+      ],
+      "options": [
+        [
+          "No account at all",
+          "Catalogue, TV, radio, YouTube and the Internet Archive work at once."
+        ],
+        [
+          "Telegram only",
+          "The most free content, and sync between devices."
+        ],
+        [
+          "Telegram + Real-Debrid",
+          "The fastest playback in the best quality."
+        ]
+      ],
+      "tips": [
+        "Keys and passwords are kept encrypted on the device; you type them yourself.",
+        "On a TV: OK on a text box opens our keyboard, and scanning a QR code from the phone saves typing."
+      ],
+      "limits": [
+        "Real-Debrid, TorBox and Telegram Premium are paid and bought on their own sites, not here."
+      ],
+      "trouble": [
+        [
+          "Telegram does not connect",
+          "Use the QR code; if a reason is shown (wrong number, too many tries) follow it and try again in a few minutes."
+        ],
+        [
+          "No links for a film",
+          "Check Free / Premium sources for what is not connected; Telegram and Real-Debrid add the most."
+        ]
+      ],
+      "related": [
+        "accounts",
+        "telegram",
+        "realdebrid",
+        "subs.ai",
+        "install"
+      ],
+      "kodi": "Kodi: Settings > Accounts & services; or move everything from the site with 'Transfer & sync'."
     }
   }
 }

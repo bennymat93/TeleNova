@@ -2717,7 +2717,13 @@
       try {
         // a subtitle that came with the video; of an embedded video's own captions only one in the viewer's language
         const wantCc = sv.prefLang ? sv.prefLang() : TN.lang();
-        const x0 = s.extra.find((x) => !x.embedCc) || s.extra.find((x) => x.embedCc && x.lang === wantCc) || null;
+        // 11.0.2 (owner 14/12): a given subtitle in another language no longer stops the search for one in the
+        // viewer's language - it is kept as the fallback when the sources have nothing
+        const wantL = aiDst();
+        const xs = s.extra.filter((x) => x && !x.embedCc && !x.ai);
+        const xw = xs.find((x) => x.lang && normL(x.lang) === wantL) || null;
+        const x0 = xw || (!hasId() ? xs[0] : null) || s.extra.find((x) => x.embedCc && x.lang === wantCc) || null;
+        s.subFallback = !x0 && xs.length ? xs[0] : null;
         if (x0) {
           // the viewer may choose something (AI, another subtitle, none) while this one downloads: then it stays away
           const x = x0, seq0 = s.aiSeq, pseq0 = s.pickSeq;
@@ -2759,7 +2765,11 @@
           if (await aiNow({auto: true})) return;
           if (!alive() || s.aiSeq !== want || s.pickSeq !== p0) return;
         }
-        if (!hasId() || s.subSel.kind !== 'off') return;
+        // 11.0.2 (owner 14/12): the order is the file's own track -> a subtitle in the viewer's language from the
+        // sources (auto-synced) -> AI by itself. The AI may have started on its own (pre-roll / aiLate) before the
+        // search ended: the search still runs, and a subtitle found in the language takes the AI's place.
+        const autoAi = () => !!(s.engOn && s.aiAuto != null && s.aiAuto === s.pickSeq);
+        if (!hasId() || (s.subSel.kind !== 'off' && !autoAi())) return;
         const seq = s.aiSeq, pseq = s.pickSeq, mine = () => alive() && seq === s.aiSeq && pseq === s.pickSeq;
         s.subsBusy = t('pl_subs_searching'); say(s.subsBusy);
         if (!s.found) {
@@ -2771,6 +2781,12 @@
           if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }
         if (!alive()) return;
+        if (autoAi()) {
+          const inLang = (s.found || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
+          if (!inLang || !mine()) { s.subsBusy = ''; say(''); return; }       // nothing better: the AI goes on
+          engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null;
+          if (s.pre && s.pre.active()) s.pre.go('found');                       // the held play() runs now
+        }
         const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, alive: () => mine() && s.subSel.kind === 'off',
           say: (x) => { if (mine()) { s.subsBusy = x; say(x); } }});
         if (!alive()) return;
@@ -2782,9 +2798,15 @@
             const ph = sv.aiState(v).phase;
             if (ph === 'failed' && !got.live) { sv.aiClaim(v); sv.setAi(v, {phase: 'idle'}); }
             if (sv.aiState(v).phase === 'idle') sv.setAi(v, {phase: 'on', mode: 'server'});
-          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; }
+          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; autoSyncFor(got); }      // 11.0.2: auto-sync also for an automatic pick
           flash(t('pl_subs_on', got.label || ''));
         } else if (!got && sv.aiState(v).phase === 'failed' && s.subSel.kind === 'off') sv.setAi(v, {phase: 'idle'});   // nobody asked for it: no sticky failure
+        if (!got && mine() && s.subSel.kind === 'off') {
+          // 11.0.2: nothing in the language from the sources -> AI by itself (keys + setting), else the given fallback
+          if (aiWanted() && aiKeys() && !s.embed && !s.live && !s.engOn && ENG()) { s.aiAuto = s.pickSeq; if (engStart(v.currentTime || 0)) { s.preDone = true; paintAiB(); return; } s.aiAuto = null; }
+          const fb = s.subFallback;
+          if (fb) { if (fb.vtt == null) fb.vtt = await fb.fetchVtt(); if (alive() && mine() && s.subSel.kind === 'off') { sv.attach(v, String(fb.vtt), {label: fb.label || 'sub', lang: fb.lang || '', key: s.key, source: fb.source || 'given', ref: fb}); s.lastPick = fb; s.subSel = {kind: 'given', ref: fb}; flash(t('pl_subs_on', fb.label || '')); } }
+        }
       } catch (e) { if (alive()) { s.subsBusy = ''; say(''); } }
       if (alive() && s.panelKind === 'subs') redraw();
     }
@@ -2849,7 +2871,7 @@
         return cs.map((c) => ({s: c.s + base, e: c.e + base}));
       };
       const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (s.embed && s.embed.duration ? Number(s.embed.duration()) || 0 : 0);
-      s.autoSync = S.autoSync(v, {asr: heard, dur, points: 3, len: 60, recheck: 600000,
+      s.autoSync = S.autoSync(v, {asr: heard, dur, points: 3, len: 60, recheck: 600000, near: v.currentTime || 0,
         t: (sy) => t('pl_autosync', (sy.offset > 0 ? '+' : '') + sy.offset.toFixed(1)) + (sy.rate !== 1 ? ' · ' + t('pl_autosync_fps') : '')});
       s.autoSync.done.then(() => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); }, () => {});
       s.cleanup.push(() => { if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; } });
@@ -3279,6 +3301,7 @@
       const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { perfMark('ai_preroll_end', why); stSig('preroll_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
       perfMark('ai_preroll'); stSig('preroll_on'); stSig('eng_on');
       s.pre = pr; pr.begin(); pr.request();
+      s.aiAuto = s.pickSeq;                            // 11.0.2: started by itself - a subtitle found in the language replaces it
       if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
       preShow();
       s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (preOutage()) { pr.go('error'); return; } pr.tick(); prePaint(); }, 250);
@@ -3318,6 +3341,7 @@
         clearInterval(s.aiLateT);
         if (done || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return;
         s.preDone = true;
+        s.aiAuto = s.pickSeq;                          // 11.0.2: started by itself (see initSubs)
         if (engStart(v.currentTime || 0)) paintAiB();
       }, 250);
       s.cleanup.push(() => clearInterval(s.aiLateT));

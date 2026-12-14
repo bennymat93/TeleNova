@@ -34,7 +34,7 @@
 
   // ------------------------------------------------------------ pure: V8 topics
   // every topic, in tree order; data/help/<lang>.json must hold exactly these (t_help.js checks it)
-  const TOPIC_IDS = ['home', 'install', 'devices', 'themes', 'help',
+  const TOPIC_IDS = ['home', 'setup', 'install', 'devices', 'themes', 'help',
     'search', 'aisearch', 'aisearch.image', 'aisearch.actor', 'aisearch.describe', 'aisearch.social', 'catalog',
     'title', 'links', 'links.status', 'realdebrid', 'torrents', 'player', 'player.toolbar', 'player.keys', 'player.skipintro',
     'subs', 'subs.ai', 'subs.language', 'subs.sync', 'continue', 'sleep',

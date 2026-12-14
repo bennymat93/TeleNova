@@ -127,7 +127,7 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   ctx.self = ctx;
   ctx.TNM3u = require('../../../web/m3ulib.js');
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'mysources.js'), 'utf8'), ctx);
-  assert.ok(reg.mysrc && reg.mysources && pages.mysources); assert.strictEqual(JSON.stringify(reg.mysrc.kinds), '["search","service"]');
+  assert.ok(reg.mysrc && reg.mysources && pages.mysources); assert.strictEqual(JSON.stringify(reg.mysrc.kinds), '["search","service","source"]');
   assert.strictEqual(reg.mysrc.list().length, 0);   // nothing written before the page opens
   store.mysrc = [{id: 'r1', type: 'list', name: 'Mine', url: 'file:mine', on: true, content: 'movie', rows: [{name: 'Big Movie 1080p', url: 'https://f.test/big.mkv', kind: 'movie'}]},
     {id: 'r2', type: 'list', name: 'Off', url: 'file:off', on: false, content: 'movie', rows: [{name: 'Big Movie', url: 'https://f.test/b2.mkv', kind: 'movie'}]}];

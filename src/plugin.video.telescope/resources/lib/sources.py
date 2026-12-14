@@ -965,8 +965,8 @@ class Finder(object):
             year = year or details.get('year')
             runtime = details.get('runtime') or 0
             total_seasons = details.get('total_seasons') or 1
-        if not aliases:
-            aliases = [title]
+        if not aliases or (title and not details and title not in aliases):
+            aliases = [title] + aliases if title else aliases      # 11.0.2: the title first when there is no TMDb
         if kind == 'episode' and req.get('episode_runtime'):
             runtime = req['episode_runtime']
         elif kind == 'episode' and details and details.get('tmdb') and req.get('episode') is not None:
@@ -1155,6 +1155,20 @@ class Finder(object):
                 seen.add(k)
                 out.append(q)
         return out[:max(int(self.s.get('max_queries', 6)), 8 if t['kind'] != 'movie' else 0)]
+
+    def tg_queries(self, t):
+        """11.0.2: the Telegram queries of one title = web/tgsearch.js mergeQueries(planQueries, extraForms, 16): the
+        plan above over up to 8 names, then the forms uploads also use - Hebrew "עונה N פרק M" / "עונה N", Russian
+        "сезон N серия M" / "N сезон", NxMM, "Season N Episode M", the season pack "Sxx" - and a film's name + year."""
+        from . import tglinks
+        s = dict(self.s)
+        s['max_aliases'] = max(int(s.get('max_aliases', 6)), tglinks.MAX_NAMES)
+        s['max_queries'] = max(int(s.get('max_queries', 6)), tglinks.MAX_QUERIES)
+        import copy
+        f = copy.copy(self)
+        f.s = s
+        planned = f.plan_queries(t)
+        return tglinks.merge_queries(planned, tglinks.extra_forms(t, t['aliases']), s['max_queries'])
 
     # ------------------------------------------------------------------ every source is asked (tgcover.py)
     drives = None                # V10 DRIVES: drivenet.Drives, set by the service
@@ -1404,7 +1418,7 @@ class Finder(object):
         else:
             def full(q):
                 return '%s S%02dE%02d' % (q, int(t['season']), int(t['episode']))
-        queries = self.plan_queries(t)
+        queries = self.tg_queries(t)
 
         def words(b):
             return self._bot_words(b, t, self.bot_queries(t, queries))
@@ -1445,6 +1459,13 @@ class Finder(object):
         return [c for c in rows if not (c.get('chat_id') or c.get('from_chat')) or not self.is_off(c.get('chat_username'), c.get('chat_id') or c['from_chat'])]
 
     # ------------------------------------------------------------------ main
+    def _mysrc(self, t):
+        """11.0.2: My sources rows for the target (nova mysources.title_links); skips go to the log"""
+        from . import idresolve
+        rows, skipped = idresolve.mysrc_find(t, log=self.log)
+        self._mysrc_skipped = skipped
+        return rows
+
     def find(self, req, job):
         if req.get('opts'):                      # per-request overrides (embedded / fast searches)
             import copy
@@ -1499,7 +1520,14 @@ class Finder(object):
                 return self._not_off(hit)
         job.update(3, 'metadata')
         t = self.build_target(req, job)
-        queries = self.plan_queries(t)
+        rd_on = bool(self.rd and self.rd.enabled)
+        t['tmdb'] = str(req['tmdb']) if str(req.get('tmdb') or '').isdigit() else None
+        if not t.get('imdb') and (rd_on or (self.servers and self.servers.enabled)) and self.s.get('id_resolve', True):
+            # 11.0.2: Torrentio / Stremio add-ons need an id - TMDb external_ids, Cinemeta, the open catalogue
+            from . import idresolve
+            t['imdb'] = idresolve.resolve(t['kind'], t.get('title'), t.get('year'), t.get('aliases'), t['tmdb'],
+                                          self.meta, self.cache, log=self.log) or None
+        queries = self.tg_queries(t)
         self.log('queries: %s' % queries)
         chats = self._pinned()
         chiko = self.chiko_chats(background=True) if self.s.get('chiko', True) else {'tg': [], 'telemedia': []}
@@ -1516,18 +1544,21 @@ class Finder(object):
         raw = []
         limit = int(self.s.get('search_limit', 100))
         futs = []
-        if self.tg and not self.bridge_ok() and not (self.servers and self.servers.enabled and t.get('imdb')) \
+        if self.tg and not self.bridge_ok() and not (self.servers and self.servers.enabled and (t.get('imdb') or t.get('tmdb'))) \
                 and not rd_on and self._tg_authorized() is False:
             # 3.3: every query of a logged-out client fails quietly and the user was told to "join channels"
             raise RuntimeError('not_authorized')
+        from . import tglinks
+        budget = tglinks.Budget(float(self.s.get('tg_budget', tglinks.BUDGET)))    # 11.0.2: one 45 s budget
         if self.tg:
-            futs += [self.tg.submit(self.tg.search(q, limit=limit, chats=tg_chats[:8] if i < 2 else None))
+            futs += [self.tg.submit(self.tg.search(q, limit=limit, chats=tg_chats[:16] if i < 3 else None, budget=budget))
                      for i, q in enumerate(queries)]
         if self.bridge_ok():
-            futs += [self._pool.submit(self.bridge.search, q, limit, tm_chats[:6] if i < 2 else None)
+            futs += [self._pool.submit(self.bridge.search, q, limit, tm_chats[:12] if i < 3 else None)
                      for i, q in enumerate(queries)]
-        if self.servers and self.servers.enabled and t.get('imdb'):
-            futs.append(self._pool.submit(self.servers.streams, t['kind'], t['imdb'], t.get('season'), t.get('episode')))
+        if self.servers and self.servers.enabled and (t.get('imdb') or t.get('tmdb')):
+            futs.append(self._pool.submit(self.servers.streams, t['kind'], t.get('imdb'), t.get('season'), t.get('episode'),
+                                          tmdb=t.get('tmdb')))
         if rd_on:                     # 3.3.4: Real-Debrid - cached torrents by IMDb id + the account's own cloud
             if t.get('imdb'):
                 futs.append(self._pool.submit(self.rd.streams, t['kind'], t['imdb'], t.get('season'), t.get('episode')))
@@ -1535,6 +1566,8 @@ class Finder(object):
                 futs.append(self._pool.submit(self.rd.cloud))
         if not futs:
             raise RuntimeError('no_backend')
+        if self.s.get('mysrc_links', True):      # 11.0.2: My sources (plugin.video.nova) in the same list
+            futs.append(self._pool.submit(self._mysrc, t))
         # 3.3.5: the AI's extra names arrive while the first queries are already running; they are waited for at
         # most 3 s (never when they are cached), and searched as soon as they are there
         ai_fut, wd_fut = t.pop('_ai', None), t.pop('_wd', None)
@@ -1558,9 +1591,9 @@ class Finder(object):
             new = [a for a in extra if normalize(a) and normalize(a) not in known]
             if new:
                 t['aliases'] += new
-                more = [q for q in self.plan_queries(t) if q not in queries]
+                more = [q for q in self.tg_queries(t) if q not in queries]
                 if self.tg:
-                    futs += [self.tg.submit(self.tg.search(q, limit=limit)) for q in more]
+                    futs += [self.tg.submit(self.tg.search(q, limit=limit, budget=budget)) for q in more]
                 if self.bridge_ok():
                     futs += [self._pool.submit(self.bridge.search, q, limit, None) for q in more]
                 queries += more
@@ -1583,6 +1616,9 @@ class Finder(object):
             return matcher.evaluate(c, t, strict=strict)[0] == 'accept'
         raw, done_n, total, took = self._collect(futs, bot_futs, job, is_good)
         self.log('search: %d/%d queries, %d files in %.1fs' % (done_n, total, len(raw), took))
+        if budget.skipped:                       # 11.0.2: nothing is dropped silently - the reasons are shown
+            self.log('telegram %s: %s' % (budget.text(), sorted(budget.skipped.items())[:20]))
+            job.stats = dict(job.stats or {}, tg_skipped=budget.counts(), tg_skipped_text=budget.text())
         if self.tg and logged_in and not job.cancel:
             try:
                 raw += self._older(raw, queries, job, is_good)      # 4.3: the pages behind the newest hits
@@ -1607,6 +1643,8 @@ class Finder(object):
                 # 3.3: server results have no chat (chat 0, message = position in that server's list): the same
                 # position on a second server is another file
                 mk = (c.get('backend'), c['url'])
+            elif c.get('link_of') is not None:      # 11.0.2: a link in a message is a row of its own
+                mk = (c['chat_id'], c['msg_id'], 'link', c['link_of'])
             if mk in seen_msg:
                 continue
             seen_msg.add(mk)

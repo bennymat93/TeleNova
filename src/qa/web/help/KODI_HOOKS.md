@@ -104,6 +104,7 @@ Router action (in `default.py` `router`): `'help_topic': lambda: helpv8.show(p.g
 | Kodi menu / dialog (router action or module) | Topic |
 |---|---|
 | main menu `root()` | `home` |
+| Settings > Accounts & services (first-run order), Transfer & sync | `setup` |
 | install wizard / Windows setup notes, add-on info | `install` |
 | interface size / device notes (skin settings) | `devices` |
 | skin settings > colour theme (Nova Night, Classic, ...) | `themes` |

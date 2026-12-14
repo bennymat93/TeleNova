@@ -194,6 +194,16 @@
     } while (page && out.length < 1000);
     return out;
   }
+  // 11.0.2: the drive by file name (link search for a title): video files only, newest first, up to 100. With the
+  // drive.file scope these are the files this app put there (uploads / backups), Google's rule
+  async function search(name, signal) {
+    const words = String(name || '').replace(/[._\-:,'"()]+/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 6);
+    if (!words.length) return [];
+    const q = words.map((w) => "name contains '" + qs(w) + "'").concat(['trashed=false', "(mimeType contains 'video/' or name contains '.mkv' or name contains '.mp4' or name contains '.avi')"]);
+    const p = new URLSearchParams({q: q.join(' and '), fields: 'files(id,name,mimeType,size,modifiedTime)', pageSize: '100', orderBy: 'modifiedTime desc'});
+    const j = await (await call(API + '?' + p, {signal})).json();
+    return (j.files || []).filter((f) => f && f.id && f.mimeType !== FOLDER);
+  }
   const folderIds = {};
   async function folder(path) {                      // id of BN Stream[/path], created when missing
     const key = path || '';
@@ -346,7 +356,7 @@
     });
   }
 
-  TN.registerProvider('gdrive', {kinds: ['service'], label: 'Google Drive', ready, signIn, signInHere, signOut, about, folder, list, upload, bytes, range, play, backupNow, syncNow});
+  TN.registerProvider('gdrive', {kinds: ['service'], label: 'Google Drive', ready, signIn, signInHere, signOut, about, folder, list, search, upload, bytes, range, play, backupNow, syncNow});
 
   // ------------------------------------------------------------ the page
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

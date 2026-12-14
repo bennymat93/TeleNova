@@ -217,7 +217,30 @@
     b.used++;
     return true;
   }
-  const pure = {CFG, tbError, slim, names, tbStart, tbStep, tbRun, tbDrive, jAdd, jMark, jDue, jFind, both, take};
+  // 11.0.3: TorBox's own search (search-api.torbox.app) for one film / episode -> the path asked and the link rows.
+  // Only what TorBox has ready (cached, or already in the account) is a row: nothing here starts a download.
+  function searchPath(q) {
+    const imdb = String((q && q.imdb) || '');
+    if (!/^tt\d{5,10}$/.test(imdb)) return '';
+    const tv = q.type === 'tv';
+    return '/torrents/imdb:' + imdb + '?metadata=false&check_cache=true&check_owned=true&search_user_engines=true' +
+      (tv ? '&season=' + (Number(q.season) || 1) + '&episode=' + (Number(q.episode) || 1) : '');
+  }
+  function searchRows(body) {
+    const d = body && body.data, list = Array.isArray(d) ? d : d && Array.isArray(d.torrents) ? d.torrents : [];
+    const seen = new Set(), out = [];
+    list.forEach((x) => {
+      const h = String((x && (x.hash || x.info_hash)) || '').toLowerCase();
+      if (!/^[a-f0-9]{40}$/.test(h) || seen.has(h) || !(x.cached === true || x.owned === true)) return;
+      seen.add(h);
+      const label = String(x.raw_title || x.title || x.name || h);
+      const seeds = Number(x.last_known_seeders != null ? x.last_known_seeders : x.seeders);
+      out.push({label, hash: h, fileIdx: -1, file: '', size: Number(x.size) || 0, seeds: seeds > 0 ? seeds : 0, seedsKnown: seeds >= 0,
+        status: 'cached', tb: true, addon: 'TorBox', atext: label});
+    });
+    return out;
+  }
+  const pure = {CFG, tbError, slim, names, tbStart, tbStep, tbRun, tbDrive, jAdd, jMark, jDue, jFind, both, take, searchPath, searchRows};
 
   // ---------------------------------------------------------------- one account. d = {http(method, path, {json, form}) ->
   // Promise<{status, body}>, key(), load(k, default), save(k, v), now(), sleep(ms), match}
@@ -364,7 +387,9 @@
     // "ready" was said and then it did not work (a limit, an episode that is not there): not called ready for a while
     function miss(hash, code) { missed.set(hash, d.now() + (code === 'tb_rate' ? CFG.ratePauseMs : CFG.missMin * MIN)); while (missed.size > 300) missed.delete(missed.keys().next().value); }
     const isMissed = (hash) => (missed.get(hash) || 0) > d.now();
-    return {miss, isMissed, api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); missed.clear(); urls.clear(); list = null; pause = 0; },
+    // 11.0.3: hashes TorBox's search said are ready count as cached (lookMin), like an answer of checkcached
+    const mark = (hs) => (hs || []).forEach((h) => { h = String(h || '').toLowerCase(); if (h && !looks.has(h)) looks.set(h, {at: d.now(), cached: true, files: []}); });
+    return {mark, miss, isMissed, api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); missed.clear(); urls.clear(); list = null; pause = 0; },
       cached: (hash) => { hash = String(hash || '').toLowerCase(); const l = looks.get(hash); return isMissed(hash) ? false : l && d.now() - l.at < CFG.lookMin * MIN ? l.cached : null; },
       user: () => api('GET', '/user/me')};
   }
@@ -400,8 +425,10 @@
   const on = () => { const v = TN.get('tb_enabled', false); return (v === true || v === 'true') && !!key(); };
   const E_TEXT = {needs_helper: 'helper', helper_refused: 'old', tb_auth: 'auth', tb_plan: 'plan', tb_limit: 'limit', tb_rate: 'rate', tb_notcached: 'notcached', tb_gone: 'gone', tb_removed: 'removed', tb_dead: 'dead', pack_no_match: 'pack', file_mismatch: 'pack'};
   const text = (e) => t(['tb_e', E_TEXT[e && e.code] || 'error'].join('_'));
+  const SEARCH_API = 'https://search-api.torbox.app';
   async function http(method, path, o) {
     const headers = {Authorization: 'Bearer ' + key()};
+    const host = o.host || API;
     let body, r;
     if (o.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(o.json); }
     if (o.form) { body = new FormData(); Object.keys(o.form).forEach((k) => body.append(k, o.form[k])); }
@@ -409,7 +436,7 @@
       if (DEV) r = await fetch(DEV + path, {method, headers, body});
       else {
         if (!G.TNHelper) await TN.loadScript('helper.js');
-        r = await G.TNHelper.fetch(API + path, {method, headers, body, via: 'helper', timeout: 8000});
+        r = await G.TNHelper.fetch(host + path, {method, headers, body, via: 'helper', timeout: o.timeout || 8000, signal: o.signal});
       }
     } catch (e) { throw Object.assign(new Error('torbox'), {code: e && /^(needs_helper|helper_refused)$/.test(e.code) ? e.code : 'tb_error'}); }   // never the address: it can hold the key
     return {status: r.status, body: await r.json().catch(() => ({}))};
@@ -451,6 +478,20 @@
   }
   async function prepare(row, o) { if (!on() || !row || !row.hash || E().cached(row.hash) !== true) return null; return resolve(row, Object.assign({}, o, {pre: true})).catch(() => null); }
 
+  // 11.0.3: TorBox as a link source (sources.js find): a source that cannot run says why (SKIP_ codes)
+  const skipE = (c) => { const e = new Error(c); e.code = 'SKIP_' + c; return e; };
+  async function search(q, o) {
+    if (!key()) throw skipE('TB_NO_KEY');
+    if (!on()) throw skipE('TB_OFF');
+    const path = searchPath(q);
+    if (!path) throw skipE('NO_IMDB');
+    const r = await http('GET', path, {host: DEV || SEARCH_API, timeout: 15000, signal: o && o.signal});
+    if (r.status === 401 || r.status === 403) throw skipE('TB_AUTH');
+    if (r.status >= 400) throw Object.assign(new Error('TorBox HTTP ' + r.status), {code: tbError(r.body && r.body.error, r.status)});
+    const rows = searchRows(r.body);
+    if (rows.length) E().mark(rows.map((x) => x.hash));
+    return rows;
+  }
   let said = '';
   function settingsPanel(el) {
     if (!el) return;
@@ -482,7 +523,7 @@
     if (said) { st.textContent = said; said = ''; }
     else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
   }
-  const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
+  const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, search, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
     sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text};
   G.TNTorBox = api;
   TN.registerProvider('torbox', api);

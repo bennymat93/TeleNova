@@ -1204,8 +1204,12 @@
       const starts = st.cues ? st.cues.map((x) => x.start) : Array.from(cl, (c) => c.__tnBase ? c.__tnBase[0] : (c.startTime - off) / rt);
       const dur = o.dur || starts[starts.length - 1] || 0, len = o.len || 60, n = Math.max(2, Math.min(3, o.points || 3));
       const samples = [];
+      // 11.0.2: a resumed film (o.near) is sampled where the viewer is first, so the sync lands before the next lines
+      const pts = [];
+      if (o.near > len && dur > len) pts.push(o.near);
+      for (let i = 0; pts.length < n; i++) pts.push(dur * (i + 1) / (n + 1));
       for (let i = 0; i < n && !dead; i++) {
-        const at = Math.max(0, Math.min(Math.max(0, dur - len), dur * (i + 1) / (n + 1)));
+        const at = Math.max(0, Math.min(Math.max(0, dur - len), pts[i]));
         let heard = null;
         try { heard = await o.asr(at, at + len, ctl && ctl.signal); } catch (e) { heard = null; }
         if (heard && heard.length) samples.push({at, on: heard.map((h) => h.s)});

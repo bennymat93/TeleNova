@@ -186,6 +186,10 @@ def main():
         # V10 TORBOX: TorBox, the choice between two accounts, the faster torrent engines
         run('t_linklist.js (Node)', [node, os.path.join(HERE, 't_linklist.js')], quiet=True)
         run('t_torbox.js (Node)', [node, os.path.join(HERE, 't_torbox.js')], quiet=True)
+        # 11.0.4: every source in link search - Telegram reach (Saved Messages, wordings, skips) and My sources title links
+        run('t_tgreach.js (Node)', [node, os.path.join(HERE, 't_tgreach.js')], quiet=True)
+        run('t_mysrc_links.js (Node)', [node, os.path.join(HERE, 't_mysrc_links.js')], quiet=True)
+        run('t_tglinks.js (Node)', [node, os.path.join(HERE, 't_tglinks.js')], quiet=True)
         run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         static_checks()

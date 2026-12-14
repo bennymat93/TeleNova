@@ -961,6 +961,8 @@ def router(p):
     a = p.pop('a', None)
     if not a:
         return root()
+    if a == 'mysrc_links':  # 11.0.2: My sources for TeleScope's link list (read by Files.GetDirectory)
+        return __import__('resources.lib.mysources', fromlist=['x']).links_dir(HANDLE, p)
     if a == 'bn':           # V10 K1: BN windows by route (bnwin_routes; setting ui_v10 off = the screens of 9.4.9)
         return __import__('resources.lib.bnwin_routes', fromlist=['x']).dispatch(HANDLE, p, globals())
     if a.startswith('noop') and a != 'noop' or (a == 'noop' and p.get('tmdb_id')):

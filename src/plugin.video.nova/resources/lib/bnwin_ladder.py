@@ -56,14 +56,10 @@ class Ladder(B.BNWindow):
 
         def other():
             try:
-                from . import epmatch
-                others = [p for p in providers.search_targets() if p[0] != 'telescope']
-                want = (s, e) if s is not None else (None, None)
-                query = epmatch.query_for(q, s, e) if s is not None else q
-                found = providers.exact(providers.run_search(query, others, per_timeout=7), want, q if s is not None else '')
-                if not found and alt and alt.lower() != q.lower():
-                    aq = epmatch.query_for(alt, s, e) if s is not None else alt
-                    found = providers.exact(providers.run_search(aq, others, per_timeout=5), want, alt if s is not None else '')
+                # 11.0.x: every source with every written form of the title, merged; what is missing says why (log)
+                # 11.0.2: the year goes with the name ('Name (2019)' is split; an explicit year arg wins)
+                tq, yr = providers._split_year(q, a.get('year') or '')
+                found = providers.title_sources(tq or q, alt, s, e, per_timeout=8, year=yr or None)
                 for i, (p, items) in enumerate(found or []):
                     groups[1 + i] = (p[0], providers.name_of(p), items)
             except Exception as ex:

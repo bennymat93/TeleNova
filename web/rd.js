@@ -430,10 +430,13 @@
   }
   async function sources(req, o) {
     const signal = o && o.signal;
-    if (!hasToken() || !torrentioOn()) return [];
+    // 11.0.2: a skipped run says why (shown under the list), instead of an empty source
+    const skip = (c) => { const e = new Error(c); e.code = 'SKIP_' + c; throw e; };
+    if (!hasToken()) skip('RD_NO_TOKEN');
+    if (!torrentioOn()) skip('RD_OFF');
     const S = await TN.provider('sources');
     const id = S.streamId(req);
-    if (!id) return [];
+    if (!id) skip('NO_IMDB');
     const H = await helper();
     const tail = `/stream/${req.type === 'tv' ? 'series' : 'movie'}/${encodeURIComponent(id)}.json`;
     let r;

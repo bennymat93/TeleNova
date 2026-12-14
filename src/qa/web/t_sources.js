@@ -259,7 +259,7 @@ function page(o) {
   Object.assign(sb, o.globals);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'sources.js'), 'utf8'), sb, {filename: 'sources.js'});
   providers.player = {kinds: ['service'], open: async (x) => { opened.push(x); return {close() {}}; }};
-  return {SRC: providers.sources, providers, store, cfg, said, opened, modals, winOpen, sb};
+  return {SRC: providers.sources, providers, store, cfg, said, opened, modals, winOpen, sb, TN};
 }
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const resp = (o) => ({ok: o.status >= 200 && o.status < 300, status: o.status, url: o.final || o.url, headers: {get: (h) => (o.headers || {})[h.toLowerCase()] || null}, body: null,
@@ -444,6 +444,26 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
     const ar = P.SRC.arrange(out, false);
     eq([ar.groups.length, ar.hidden], [0, 1], 'only unplayable rows: none is shown');
   }
+  // ---- 11.0.2 (all sources): every source starts for a film AND an episode; the episode forms reach DM / IA; a skipped source says why
+  for (const ep of [false, true]) {
+    const dmTerms = [], iaTerms = [], started = [];
+    const fetchF = async (url) => {
+      if (/api\.dailymotion\.com/.test(url)) { dmTerms.push(decodeURIComponent(url.split('search=')[1])); return {ok: true, status: 200, json: async () => ({list: [{id: 'x' + dmTerms.length, title: 'Film', duration: 3000}]})}; }
+      return Promise.reject(new TypeError('offline'));
+    };
+    const P = page({fetch: fetchF, cfg: {sources_autotest: false}});
+    P.providers.srcA = {kinds: ['source'], label: 'A', sources: async (q) => { started.push(['A', q.season]); return []; }};
+    P.providers.srcSkip = {kinds: ['source'], label: 'Skip', sources: async () => { const e = new Error('x'); e.code = 'SKIP_RD_NO_TOKEN'; throw e; }};
+    P.TN.archive = async (o) => { iaTerms.push(o.q); return []; };
+    const req = ep ? {type: 'tv', title: 'Film', season: 2, episode: 5} : {type: 'movie', title: 'Film', year: '2020'};
+    const out = await P.SRC.find(req, {});
+    eq(started.length, 1, (ep ? 'episode' : 'film') + ': a registered source is started');
+    ok(dmTerms.length >= 1 && iaTerms.length >= 1, (ep ? 'episode' : 'film') + ': Dailymotion and Internet Archive are both searched');
+    if (ep) ok(dmTerms.some((x) => /s02e05/i.test(x)) && iaTerms.some((x) => /s02e05/i.test(x)), 'episode: SxxEyy form is searched on DM and IA');
+    ok((out.skipped || []).some((k) => k.why === 'rd_no_token'), 'a skipped source is listed with its reason, not dropped');
+    ok((out.skipped || []).some((k) => k.group === 'addons'), 'no Stremio add-on / no IMDb id is reported');
+    ok(out.skippedN >= 1 && out.done === out.total, 'a skipped source is counted apart, not as done in the progress');
+  }
   // ---- V10 POOL: files found after the list is complete join it (also a kept list), once, until the sheet is closed
   for (const kept of [false, true]) {
     const P = page({}), tg = (i) => ({label: 'Film.2020.' + i + '.mp4', quality: 1080, size: 1e9 + i, tg: {chat_id: 5, msg_id: i}}), ctl = new AbortController(), req = {type: 'movie', id: 7, title: 'Film', year: '2020'};
@@ -473,5 +493,54 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
     ok(!/src_newtab/.test(src), 'no row says "opens in a new tab" any more');
   }
   await tick();
+  // 11.0.3: Stremio add-ons - what the manifest accepts, by which ids; both add-on lists merged; skipped sources
+  {
+    eq(S.addonCaps(null, 'movie'), {ok: true, why: '', prefixes: null}, 'addonCaps: unread manifest = ask as before');
+    eq(S.addonCaps({resources: ['catalog', 'meta']}, 'movie').why, 'no_stream', 'addonCaps: no stream resource');
+    eq(S.addonCaps({resources: ['stream'], types: ['movie']}, 'tv').why, 'no_type', 'addonCaps: a films-only add-on skips episodes');
+    eq(S.addonCaps({resources: [{name: 'stream', types: ['series'], idPrefixes: ['kitsu:']}], types: ['movie', 'series'], idPrefixes: ['tt']}, 'tv'),
+      {ok: true, why: '', prefixes: ['kitsu:']}, 'addonCaps: the resource\'s own lists win');
+    eq(S.addonCaps({resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:']}, 'tv').prefixes, ['tt', 'tmdb:'], 'addonCaps: manifest-wide prefixes');
+    const ep = {type: 'tv', imdb: 'tt0944947', id: 1399, season: 2, episode: 3, kitsu: 77, abs: 13, anime: true};
+    eq(S.addonIds(ep, null), ['tt0944947:2:3', 'tt0944947:1:13'], 'addonIds: no prefixes = IMDb only (with the absolute try)');
+    eq(S.addonIds(ep, ['tt', 'tmdb:', 'kitsu:']), ['tt0944947:2:3', 'tt0944947:1:13', 'tmdb:1399:2:3', 'kitsu:77:13'], 'addonIds: every kind it accepts');
+    eq(S.addonIds({type: 'movie', imdb: '', id: 603}, ['tt', 'tmdb']), ['tmdb:603'], 'addonIds: no IMDb, a tmdb add-on is still asked');
+    eq(S.addonIds({type: 'movie', imdb: '', id: 603}, ['tt']), [], 'addonIds: nothing it accepts');
+    eq(S.mergeAddons(['https://a.test/x/manifest.json', 'stremio://b.test'], [{type: 'stremio', url: 'https://A.test/x/manifest.json'}, {type: 'stremio', url: 'https://c.test/manifest.json'},
+      {type: 'stremio', url: 'https://d.test', on: false}, {type: 'm3u', url: 'https://e.test/l.m3u'}]), ['https://a.test/x', 'https://b.test', 'https://c.test'], 'mergeAddons: My sources Stremio entries join, once, only on ones');
+    eq(S.skipInfo({why: 'rd_no_token'}), {key: 'src_skip_rd_no_token', fix: '#/services/rd', why: 'rd_no_token', text: '', n: 1}, 'skipInfo: Real-Debrid');
+    eq(S.skipInfo({why: 'tb_no_key'}).fix, '#/services/torbox', 'skipInfo: TorBox');
+    eq(S.skipInfo({why: 'none_added'}).fix, '#/mysources', 'skipInfo: add-ons');
+    eq(S.skipInfo({why: 'weird'}), {key: 'src_skip_other', fix: '', why: 'weird', text: '', n: 1}, 'skipInfo: an unknown reason');
+    eq(S.skipLines([{group: 'tgsearch', from: 'Telegram', why: 'tg_login'}, {group: 'rd', from: 'Real-Debrid', why: 'rd_off'}, {group: 'rd', from: 'Real-Debrid', why: 'rd_off'}, null]).map((x) => [x.from, x.key, x.fix]),
+      [['Real-Debrid', 'src_skip_rd_off', '#/services/rd']], 'skipLines: Telegram has its own note, the same line once');
+    // every reason has its words in he / en / ru (sources.js's own table)
+    const I = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'web', 'sources.js'), 'utf8');
+    // 11.0.4: skips a source reports itself (tgsearch rows.skipped, My sources skipped()), counted per reason
+    {
+      const o = {skipped: []};
+      S.takeSkips(o, 'tgsearch', 'Telegram', [{where: 'global:a', why: 'SKIP_FLOOD_30'}, {where: 'global:b', why: 'flood_12'}, {where: 'chat:1', why: 'time_budget'}]);
+      S.takeSkips(o, 'mysrc', 'My sources', [{from: 'Jelly', why: 'http_401', text: 'HTTP 401'}]);
+      const L = S.skipLines(o.skipped);
+      eq(L.map((x) => [x.from, x.key, x.n]), [['Telegram', 'src_skip_flood', 2], ['Telegram', 'src_skip_time_budget', 1], ['Jelly', 'src_skip_other', 1]], 'takeSkips: one line per reason, with a count');
+      eq(L[2].text, 'HTTP 401', 'takeSkips: My sources keeps its own words');
+      eq(L[2].fix, '#/mysources', 'takeSkips: My sources fix goes to My sources');
+      eq(S.skipText(L[0], (k) => k), 'src_skip_flood (2)', 'skipText: the count is said');
+      S.takeSkips(o, 'tgsearch', 'Telegram', [{why: 'flood_1'}, {why: 'flood_1'}]);
+      eq(S.skipLines(o.skipped).length, 3, 'takeSkips: the same reason again is not a new line');
+    }
+    // 11.0.4: no add-ons is a hint once, and only with no Real-Debrid
+    S.noneHint(0, false, true);
+    eq(S.noneHint(2, false), false, 'noneHint: add-ons added');
+    eq(S.noneHint(0, true), false, 'noneHint: Real-Debrid covers it');
+    eq(S.noneHint(0, false), true, 'noneHint: shown');
+    eq(S.noneHint(0, false), false, 'noneHint: once');
+    S.noneHint(0, false, true);
+    // a skipped source leaves the progress total (counted apart), never as done
+    eq(/out\.total--; out\.skippedN/.test(I), true, 'SKIP_ leaves out.total and counts in out.skippedN');
+    eq(/withTimeout\(ap, 1500\)/.test(I), false, 'altTitles: no fixed 1.5 s wait after complete()');
+    ['rd_no_token', 'rd_off', 'tb_no_key', 'tb_off', 'tb_auth', 'tb_error', 'yt_no_key', 'none_added', 'tg_login', 'no_imdb', 'no_stream', 'no_type', 'no_id', 'other', 'flood', 'time_budget', 'no_access', 'tg_offline', 'no_title', 'no_episode'].forEach((w) =>
+      eq((I.match(new RegExp('src_skip_' + w + ':', 'g')) || []).length, 3, 'i18n: src_skip_' + w + ' in three languages'));
+  }
   console.log('t_sources OK (' + n + ' checks)');
 })().catch((e) => { console.error(e); process.exit(1); });

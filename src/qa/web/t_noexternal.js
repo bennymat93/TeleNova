@@ -41,6 +41,9 @@ const ALLOW = {
   'services.js': [
     [/\/\^https:\/\.test\(href\)/, 'linkBtn: the setup pages of the services\' keys'],
   ],
+  // 11.0.2: the free / premium sources pages - the setup button and the "site" link of each service (its own sign-up /
+  // key page, like services.js linkBtn); app routes (#/...) stay inside; nothing here plays
+  'srcpages.js': [[/\/\^https:\/\.test\(href\)/, 'srcpages link(): the sites / key pages of the sources (not a player)']],
   'rd.js': [[/rd_open_site/, 'the Real-Debrid device sign-in page']],
   'telegram.js': [[/tgm_open_tg/, 'opens a chat in Telegram (the chat itself, not a file to play)']],
   'watch.js': [
@@ -77,6 +80,7 @@ ok(one("link('vlc://' + url)").length === 1 && one("return 'intent://' + m[2];")
 ok(one("// window.open(u, '_blank')").length === 0 && one("x(); // opens '_blank'").length === 0 && one(" * target=_blank").length === 0, 'comments are not read');
 ok(one("const u = 'https://a.example/x'; open(u);").length === 0 && one('modal.open(x)').length === 0, 'an address in a string and other open() calls are not hits');
 ok(one("const w = window.open(authUrl(cid), 'tn_gdrive');", 'gdrive.js')[0].ok && !one("window.open(f.webViewLink, '_blank');", 'gdrive.js')[0].ok, 'the allow list is per use, not per file');
+ok(one("if (/^https:/.test(href)) { a.target = '_blank'; }", 'srcpages.js')[0].ok && !one("window.open(r.url, '_blank');", 'srcpages.js')[0].ok, 'srcpages: only the setup-link helper is allowed');
 ok(one("const a = el('a', 'btn', t('tgm_open_tg'));\na.href = u; a.target = '_blank';", 'telegram.js')[0].ok, 'a reason may sit on the line above');
 ok(one("location.replace('./#/gdrive');", 'gdrive_cb.js')[0].ok, 'a whole-file entry');
 

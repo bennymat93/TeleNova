@@ -581,6 +581,7 @@
   }
   const keyedUrl = (url, t, token) => (token ? url + (url.indexOf('?') >= 0 ? '&' : '?') + (t === 'plex' ? 'X-Plex-Token=' : 'api_key=') + encodeURIComponent(token) : url);
   function playUrl(x) {
+    if (x && x.msrc && x.msrc.t === 'xtream') return xtKeyed(x.url, getTokens()[x.msrc.sid] || {});      // 11.0.2: the account joins only now
     const tok = x && x.msrc ? (getTokens()[x.msrc.sid] || {}).token : '';
     return keyedUrl(str(x && x.url).replace(/[?&](api_key|X-Plex-Token)=[^&#]*/gi, ''), x && x.msrc && x.msrc.t, tok);
   }
@@ -596,10 +597,197 @@
   }
   const contentMatches = (srcContent, want) => !want || want === 'mixed' || srcContent === 'mixed' || srcContent === want || (want === 'video' && /movie|series|mixed/.test(srcContent));
 
+  // ------------------------------------------------------------------ 11.0.2: links for ONE title (films AND episodes)
+  // Every own source is asked with every name of the title (title, original, other names); an episode is found by its
+  // number (Jellyfin / Emby / Plex: series -> season -> episode; Xtream: get_series_info; lists / folders / drives: the
+  // file name). A source that cannot run is reported with its reason (skipped), never dropped silently.
+  const normName = (s) => str(s).toLowerCase().replace(/[._\-:,;!?'"’()[\]{}+&/\\|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function titleForms(q, max) {
+    q = q || {};
+    const out = [], seen = new Set();
+    [q.title, q.original].concat(q.alts || []).forEach((n) => { const k = normName(n); if (k && k.length > 1 && !seen.has(k)) { seen.add(k); out.push(str(n).trim()); } });
+    return out.slice(0, max || 6);
+  }
+  const isTv = (q) => !!q && (q.type === 'tv' || q.type === 'series' || q.season != null);
+  const seOfName = (n) => { const D = Dr(); return D && D.seOf ? D.seOf(n) : [null, null]; };
+  // the file / item name is the episode asked for (a season the name does not state comes from its folder)
+  function epHit(name, q, dir) {
+    const sn = seOfName(name);
+    let s = sn[0];
+    if (s === null && dir) str(dir).split('/').reverse().forEach((d) => { if (s === null) s = seOfName(d)[0]; });
+    const ws = q.season == null || q.season === '' ? 1 : +q.season;
+    return sn[1] === +q.episode && (s === null ? ws === 1 : s === ws);
+  }
+  // every word of one of the names, as whole words of the item name
+  function nameHit(name, forms) {
+    const n = ' ' + normName(name) + ' ';
+    return forms.some((f) => { const ws = normName(f).split(' ').filter(Boolean); return ws.length && ws.every((w) => n.indexOf(' ' + w + ' ') >= 0); });
+  }
+  const yearOff = (name, q) => { const y = parseInt(q && q.year, 10), m = str(name).match(/(?:^|\D)((?:19|20)\d\d)(?!\d)/); return !!(y && m && Math.abs(+m[1] - y) > 1); };
+  // index rows {n, u, k, b?, d?} -> rows for the title (episodes by number); live / radio never answer a title
+  function matchFor(index, q, source, limit) {
+    const forms = titleForms(q), tv = isTv(q), out = [], seen = new Set();
+    for (const x of index || []) {
+      if (!x || !x.u || seen.has(x.u) || x.k === 'live' || x.k === 'radio') continue;
+      const full = [x.d, x.n].filter(Boolean).join(' ');
+      if (!nameHit(full, forms)) continue;
+      if (tv ? !epHit(x.n, q, x.d) : x.k === 'series' && seOfName(x.n)[1] != null) continue;
+      seen.add(x.u);
+      const r = {title: x.n, url: x.u, kind: tv ? 'series' : 'movie', source};
+      if (!tv && yearOff(full, q)) r.pre = ['year'];
+      if (PAGE_RX0.test(x.u)) r.page = true;                    // YouTube / Dailymotion / archive.org page: kept as a row
+      if (x.b) { r.dead = true; r.why = ['failed']; }
+      out.push(r);
+      if (out.length >= (limit || 60)) break;
+    }
+    return out;
+  }
+  const PAGE_RX0 = /^https:\/\/(www\.youtube\.com\/watch\?|youtu\.be\/|www\.dailymotion\.com\/video\/|archive\.org\/details\/)/i;
+  // Jellyfin / Emby: the API addresses (the key goes in the X-Emby-Token header, never in the address)
+  const jfUrl = {
+    movies: (base, f) => base + '/Items?searchTerm=' + encodeURIComponent(f) + '&IncludeItemTypes=Movie,Video,MusicVideo&Recursive=true&Fields=ProductionYear,OriginalTitle&Limit=100',
+    series: (base, f) => base + '/Items?searchTerm=' + encodeURIComponent(f) + '&IncludeItemTypes=Series&Recursive=true&Limit=10',
+    episodes: (base, id, s) => base + '/Shows/' + encodeURIComponent(id) + '/Episodes?season=' + encodeURIComponent(s) + '&Fields=ParentIndexNumber,IndexNumber',
+    epSearch: (base, f) => base + '/Items?searchTerm=' + encodeURIComponent(f) + '&IncludeItemTypes=Episode&Recursive=true&Limit=100'};
+  const jfEp = (x, s, e) => x && x.Id && +x.ParentIndexNumber === s && (+x.IndexNumber === e || (+x.IndexNumber <= e && +x.IndexNumberEnd >= e));
+  // Xtream: the account goes into the address at play time only (rows hold _u_ / _p_)
+  const xtApi = (base, tok, action, extra) => str(base).replace(/\/+$/, '') + '/player_api.php?username=' + encodeURIComponent(tok.user) + '&password=' + encodeURIComponent(tok.pass) + '&action=' + action + (extra || '');
+  const xtPlay = (base, kind, id, ext) => str(base).replace(/\/+$/, '') + '/' + kind + '/_u_/_p_/' + encodeURIComponent(id) + '.' + (str(ext).replace(/[^a-z0-9]/gi, '') || 'mp4');
+  const xtKeyed = (url, tok) => str(url).replace('/_u_/_p_/', '/' + encodeURIComponent(tok.user || '') + '/' + encodeURIComponent(tok.pass || '') + '/');
+  function xtEpisodes(info, q) {
+    const s = q.season == null || q.season === '' ? 1 : +q.season, e = +q.episode, eps = (info && info.episodes) || {};
+    const list = Array.isArray(eps) ? eps.filter((x) => x && +x.season === s) : eps[String(s)] || [];
+    return list.filter((x) => x && +x.episode_num === e);
+  }
+  const SKIP_TYPES = {stremio: 1, tg: 1, radio: 1, xmltv: 1};   // answered elsewhere: Stremio add-ons, Telegram, radio, the guide
+  // the whole search for one title. env: {list, tokens, idxGet(id), getJson(url, headers), gdrive, drives, signal}
+  // -> {rows, skipped: [{from, why}]}
+  async function linkSearch(q, env) {
+    q = q || {};
+    const forms = titleForms(q), tv = isTv(q), rows = [], skipped = [], want = tv ? 'series' : 'movie';
+    const skip = (from, why) => skipped.push({from, why});
+    const s0 = q.season == null || q.season === '' ? 1 : +q.season, e0 = +q.episode;
+    if (!forms.length) return {rows, skipped: [{from: 'My sources', why: 'no_title'}]};
+    if (tv && !(e0 >= 0)) return {rows, skipped: [{from: 'My sources', why: 'no_episode'}]};
+    const list = (env.list || []).filter((s) => s && s.on !== false && !SKIP_TYPES[s.type]);
+    await Promise.all(list.map(async (s) => {
+      const name = str(s.name || hostOf(s.url) || s.type), mine = [];
+      const add = (r) => { if (r) { r.sid = s.id; r.source = r.source || name; mine.push(r); } };
+      try {
+        if (!contentMatches(s.content, want)) return skip(name, 'content_' + str(s.content || 'other'));
+        const tok = (env.tokens || {})[s.id] || {}, base = str(s.url).replace(/\/+$/, '');
+        if (s.type === 'jellyfin' || s.type === 'emby') {
+          if (!tok.token) return skip(name, 'no_key');
+          const h = {'X-Emby-Token': tok.token};
+          for (const f of forms.slice(0, 4)) {
+            if (!tv) {
+              const j = await env.getJson(jfUrl.movies(base, f), h);
+              (j.Items || []).filter((x) => x && x.Id).forEach((x) => { const r = serverRow(s, x); if (yearOff(String(x.ProductionYear || ''), q)) r.pre = ['year']; add(r); });
+            } else {
+              const j = await env.getJson(jfUrl.series(base, f), h);
+              for (const sr of (j.Items || []).filter((x) => x && x.Id).slice(0, 3)) {
+                const ej = await env.getJson(jfUrl.episodes(base, sr.Id, s0), h);
+                (ej.Items || []).filter((x) => jfEp(x, s0, e0)).forEach((x) => add(serverRow(s, Object.assign({SeriesName: sr.Name}, x, {Type: 'Episode'}))));
+              }
+              if (!mine.length) {
+                const ej = await env.getJson(jfUrl.epSearch(base, f), h);
+                (ej.Items || []).filter((x) => jfEp(x, s0, e0)).forEach((x) => add(serverRow(s, x)));
+              }
+            }
+          }
+        } else if (s.type === 'plex') {
+          if (!tok.token) return skip(name, 'no_key');
+          const h = {'X-Plex-Token': tok.token, Accept: 'application/json'};
+          for (const f of forms.slice(0, 4)) {
+            const j = await env.getJson(base + '/hubs/search?query=' + encodeURIComponent(f) + '&limit=50', h);
+            const metas = [].concat(...(((j.MediaContainer || {}).Hub) || []).map((hb) => hb.Metadata || []));
+            for (const m of metas) {
+              if (!m) continue;
+              if (!tv && m.type === 'movie') { const r = plexRow(s, m); if (r && yearOff(String(m.year || ''), q)) r.pre = ['year']; add(r); }
+              else if (tv && m.type === 'episode' && +m.parentIndex === s0 && +m.index === e0) add(plexRow(s, m));
+              else if (tv && m.type === 'show' && m.ratingKey) {
+                const lv = await env.getJson(base + '/library/metadata/' + encodeURIComponent(m.ratingKey) + '/allLeaves', h);
+                ((lv.MediaContainer || {}).Metadata || []).filter((x) => x && +x.parentIndex === s0 && +x.index === e0).forEach((x) => add(plexRow(s, Object.assign({grandparentTitle: m.title}, x))));
+              }
+            }
+          }
+        } else if (s.type === 'xtream') {
+          if (!tok.user || !tok.pass) return skip(name, 'no_key');
+          if (!tv) {
+            const vod = await env.getJson(xtApi(base, tok, 'get_vod_streams'), null, 'xt_vod_' + s.id);
+            (Array.isArray(vod) ? vod : []).filter((x) => x && x.stream_id && nameHit(x.name, forms)).slice(0, 40).forEach((x) => {
+              const r = {title: str(x.name), url: xtPlay(base, 'movie', x.stream_id, x.container_extension), kind: 'movie', msrc: {sid: s.id, t: 'xtream'}};
+              if (yearOff(x.name, q)) r.pre = ['year'];
+              add(r);
+            });
+          } else {
+            const ser = await env.getJson(xtApi(base, tok, 'get_series'), null, 'xt_ser_' + s.id);
+            for (const sr of (Array.isArray(ser) ? ser : []).filter((x) => x && x.series_id && nameHit(x.name, forms)).slice(0, 3)) {
+              const info = await env.getJson(xtApi(base, tok, 'get_series_info', '&series_id=' + encodeURIComponent(sr.series_id)));
+              xtEpisodes(info, q).forEach((x) => add({title: str(sr.name) + ' S' + String(s0).padStart(2, '0') + 'E' + String(e0).padStart(2, '0') + (x.title ? ' ' + str(x.title) : ''),
+                url: xtPlay(base, 'series', x.id, x.container_extension), kind: 'series', msrc: {sid: s.id, t: 'xtream'}}));
+            }
+          }
+          // ... and the playlist index too (a panel that answers the API partly)
+          const idx = env.idxGet ? await env.idxGet(s.id) : null;
+          if (idx) matchFor(idx, q, name).forEach((r) => add(r));
+        } else if (s.type === 'drive' && env.drives && env.drives.list) {
+          // a pasted drive folder: listed live (deep for an episode); the index of its last check when listing fails
+          let items = null;
+          try { items = await env.drives.list(s.url, true, env.signal); } catch (e) { items = null; }
+          if (items) {
+            const idx = items.filter((x) => x && !x.folder).map((x) => ({n: x.name, u: (x.link && x.link.url) || '', d: x.dir || '', k: 'movie', link: x.link, size: x.size}));
+            matchFor(idx, q, name, 30).forEach((r) => { const it = idx.find((x) => x.u === r.url); add(Object.assign(r, {drive: it && it.link, size: (it && it.size) || 0})); });
+          } else {
+            const idx = env.idxGet ? await env.idxGet(s.id) : null;
+            if (!idx) return skip(name, 'drive_unreachable');
+            matchFor(idx, q, name).forEach((r) => add(r));
+          }
+        } else {
+          // every list type (m3u, folder, RSS, json, list, direct, any type added later): its search index
+          let idx = env.idxGet ? await env.idxGet(s.id) : null;
+          if (!idx && s.rows) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind, d: x.group || ''}));
+          if (!idx) return skip(name, 'not_checked');
+          matchFor(idx, q, name).forEach((r) => add(r));
+        }
+      } catch (e) {
+        const st = e && e.status;
+        return skip(name, st === 401 || st === 403 ? 'auth' : st ? 'http_' + st : (env.signal && env.signal.aborted) ? 'stopped' : 'error');
+      }
+      mine.forEach((r) => rows.push(r));
+    }));
+    // the owner's own connected Google Drive: the files by name (every name; the episode by its number)
+    const G = env.gdrive;
+    if (G && G.search) {
+      if (!G.ready || !G.ready()) skip('Google Drive', 'signed_out');
+      else {
+        try {
+          const seen = new Set();
+          for (const f of forms.slice(0, 4)) {
+            const files = await G.search(f, env.signal);
+            for (const x of files || []) {
+              if (!x || !x.id || seen.has(x.id)) continue;
+              seen.add(x.id);
+              const n = str(x.name);
+              if (!nameHit(n, forms) || (tv ? !epHit(n, q) : seOfName(n)[1] != null && seOfName(n)[0] != null)) continue;
+              const r = {title: n, url: '', kind: want, source: 'Google Drive', sid: 'gdrive', gfile: x, size: +x.size || 0};
+              if (!tv && yearOff(n, q)) r.pre = ['year'];
+              rows.push(r);
+            }
+          }
+        } catch (e) { skip('Google Drive', e && e.code === 'expired' ? 'signed_out' : 'error'); }
+      }
+    }
+    // the same address once
+    const seenU = new Set();
+    return {rows: rows.filter((r) => { const k = r.gfile ? 'gd:' + r.gfile.id : r.url; if (seenU.has(k)) return false; seenU.add(k); return true; }), skipped};
+  }
+
   // ------------------------------------------------------------------ the pure API
   const pure = {sniff, fullUrl, countM3u, maskSecrets, hasSecrets, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
     kindOfName, makeProbe, gather, deepCheck, sanitize, stripSecrets, makeEntry,
-    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys};
+    tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys,
+    titleForms, normName, epHit, nameHit, yearOff, matchFor, jfUrl, xtApi, xtPlay, xtKeyed, xtEpisodes, linkSearch};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   root.TNMySrc = pure;
@@ -608,7 +796,7 @@
   // ================================================================== UI (browser only)
   TN.i18n.add({
     he: {ms_big: 'הקובץ גדול מדי (עד %s MB).', ms_portal: 'פורטל MAC (Stalker / MAG) לא נתמך. בקשו מהספק קישור M3U או פרטי Xtream.',
-      ms_title: 'מקורות שלי', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
+      ms_title: 'מקורות שלי', ms_skip_no_key: 'חסר מפתח גישה', ms_skip_auth: 'המפתח נדחה', ms_skip_not_checked: 'עוד לא נבדק – פתחו אותו ב"מקורות שלי" ובדקו', ms_skip_drive_unreachable: 'התיקייה לא נפתחה', ms_skip_signed_out: 'לא מחובר', ms_skip_error: 'המקור לא ענה', ms_skip_stopped: 'נעצר', ms_skip_content: 'לא מתאים לסוג הזה (%s)', ms_skip_no_title: 'אין שם לחפש', ms_skip_no_episode: 'אין מספר פרק', ms_skip_http: 'שגיאת שרת %s', ms_skip_none_added: 'לא הוספתם מקורות', ms_intro: 'כל המקורות שהוספתם בעצמכם, במקום אחד: הוספה, בדיקה, עריכה, כיבוי, מחיקה וסדר. כל מקור פעיל נכלל בכל חיפוש רלוונטי עד שתמחקו אותו.',
       ms_add: 'הוספת מקור', ms_checker: 'בודק מקורות', ms_paste: 'הדבקה', ms_file: 'בחירת קובץ', ms_qr: 'סריקת QR', ms_input: 'קישור, @ערוץ, או תוכן רשימה', ms_type: 'סוג', ms_type_auto: 'זוהה אוטומטית',
       ms_name: 'שם', ms_content: 'סוג תוכן', ms_token: 'מפתח גישה (נשמר רק בסנכרון מוצפן)', ms_user: 'שם משתמש', ms_pass: 'סיסמה', ms_check: 'בדיקה', ms_add_go: 'הוספה', ms_save: 'שמירה',
       
@@ -622,7 +810,7 @@
       ms_local: 'קובץ גדול – נשמר רק במכשיר הזה.', ms_tok_local: 'המפתח נשמר רק במכשיר הזה – הגדירו סיסמת סנכרון כדי להעביר.', ms_full: 'הרשימה מלאה (%s) – מחקו מקור כדי להוסיף.',
       ms_builtin: 'מקורות מובנים', ms_added: 'המקור נוסף', ms_none: 'עוד לא הוספתם מקורות.', },
     en: {ms_big: 'The file is too large (up to %s MB).', ms_portal: 'MAC portals (Stalker / MAG) are not supported. Ask the provider for an M3U link or Xtream details.',
-      ms_title: 'My sources', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
+      ms_title: 'My sources', ms_skip_no_key: 'access key missing', ms_skip_auth: 'the key was refused', ms_skip_not_checked: 'not checked yet - open it in My sources and check it', ms_skip_drive_unreachable: 'the folder did not open', ms_skip_signed_out: 'not signed in', ms_skip_error: 'the source did not answer', ms_skip_stopped: 'stopped', ms_skip_content: 'not for this kind (%s)', ms_skip_no_title: 'no name to search', ms_skip_no_episode: 'no episode number', ms_skip_http: 'server error %s', ms_skip_none_added: 'no sources added', ms_intro: 'Every source you added yourself, in one place: add, check, edit, switch off, delete and order. Every active source is part of every relevant search until you delete it.',
       ms_add: 'Add a source', ms_checker: 'Source checker', ms_paste: 'Paste', ms_file: 'Choose a file', ms_qr: 'Scan QR', ms_input: 'Link, @channel, or list content', ms_type: 'Type', ms_type_auto: 'detected',
       ms_name: 'Name', ms_content: 'Content', ms_token: 'Access key (kept only in encrypted sync)', ms_user: 'User name', ms_pass: 'Password', ms_check: 'Check', ms_add_go: 'Add', ms_save: 'Save',
       
@@ -636,7 +824,7 @@
       ms_local: 'Large file - kept on this device only.', ms_tok_local: 'The key stays on this device - set a sync password to move it.', ms_full: 'The list is full (%s) - delete a source to add one.',
       ms_builtin: 'Built-in sources', ms_added: 'Source added', ms_none: 'You have not added sources yet.', },
     ru: {ms_big: 'Файл слишком большой (до %s МБ).', ms_portal: 'MAC-порталы (Stalker / MAG) не поддерживаются. Попросите у провайдера ссылку M3U или данные Xtream.',
-      ms_title: 'Мои источники', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
+      ms_title: 'Мои источники', ms_skip_no_key: 'нет ключа доступа', ms_skip_auth: 'ключ отклонён', ms_skip_not_checked: 'ещё не проверен — откройте его в «Мои источники» и проверьте', ms_skip_drive_unreachable: 'папка не открылась', ms_skip_signed_out: 'вход не выполнен', ms_skip_error: 'источник не ответил', ms_skip_stopped: 'остановлено', ms_skip_content: 'не для этого типа (%s)', ms_skip_no_title: 'нет названия для поиска', ms_skip_no_episode: 'нет номера серии', ms_skip_http: 'ошибка сервера %s', ms_skip_none_added: 'источники не добавлены', ms_intro: 'Все источники, добавленные вами, в одном месте: добавление, проверка, правка, отключение, удаление и порядок. Каждый активный источник участвует во всех подходящих поисках, пока вы его не удалите.',
       ms_add: 'Добавить источник', ms_checker: 'Проверка источника', ms_paste: 'Вставить', ms_file: 'Выбрать файл', ms_qr: 'Сканировать QR', ms_input: 'Ссылка, @канал или содержимое списка', ms_type: 'Тип', ms_type_auto: 'определено',
       ms_name: 'Название', ms_content: 'Контент', ms_token: 'Ключ доступа (только в зашифрованной синхронизации)', ms_user: 'Имя пользователя', ms_pass: 'Пароль', ms_check: 'Проверить', ms_add_go: 'Добавить', ms_save: 'Сохранить',
       
@@ -1346,7 +1534,7 @@
     const key = q + '|' + (o.content || '') + (o.noStremio ? '|ns' : '');
     const hit = CACHE.get(key);
     if (hit && Date.now() - hit.at < 300000) return hit.rows;
-    const allRows = [];
+    const allRows = [], skippedNow = [];
     const list = getList().filter((s) => s.on && contentMatches(s.content, o.content));
     await Promise.all(list.map(async (s) => {
       const rows = [];   // 9.4.8: this source's rows, tagged with its id (one chip per source in the search)
@@ -1381,9 +1569,9 @@
         } else if (!FACADE[s.type] || s.type === 'm3u' || s.type === 'xtream') {
           let idx = await idxGet(s.id);
           if (!idx && s.rows && !FACADE[s.type]) idx = s.rows.map((x) => ({n: x.name, u: x.url, k: x.kind}));
-          rowsOf(idx, q, o.content, s.name).forEach((x) => { if (!(o.noStremio && PAGE_RX.test(str(x.url)))) rows.push(x); });   // (a page is no direct link: the links page asks those sites itself)
+          rowsOf(idx, q, o.content, s.name).forEach((x) => { if (!(o.noStremio && /archive\.org\/details\//i.test(str(x.url)))) rows.push(x); });   // 11.0.2: a YouTube / Dailymotion page stays a row (the links page plays it embedded); archive.org pages come through sourcesFor
         }
-      } catch (e) { /* one source failing never breaks the search */ }
+      } catch (e) { skippedNow.push({from: s.name, why: e && e.status ? 'http_' + e.status : 'error'}); }   // 11.0.2: said, never swallowed (the search goes on)
       rows.forEach((x) => { x.sid = s.id; allRows.push(x); });
     }));
     const rows = allRows;
@@ -1395,6 +1583,7 @@
       x.open = () => openRow(x);
     });
     const out = splitDead(rows);
+    out.skipped = skippedNow.map((x) => Object.assign({text: skipText(x.why)}, x));
     CACHE.set(key, {at: Date.now(), rows: out});
     return out;
   }
@@ -1479,7 +1668,49 @@
     HOME_CACHE.set(s.id, {at: Date.now(), items});
     return items;
   }
+  // ---- 11.0.2: the links page's own provider (kind 'source'): every own source for ONE title (films AND episodes),
+  // with every name; rows play through their own play (server key / Xtream account at play time, drives, Google Drive)
+  const XT_CACHE = new Map();
+  async function getJson(url, headers, cacheKey) {
+    if (cacheKey) { const c = XT_CACHE.get(cacheKey); if (c && Date.now() - c.at < 1800000) return c.v; }
+    const text = await fetchText(url, headers ? {headers} : {});
+    const v = text ? JSON.parse(text) : {};
+    if (cacheKey) XT_CACHE.set(cacheKey, {at: Date.now(), v});
+    return v;
+  }
+  const skipText = (w) => { const m = /^(content|http)_(.+)$/.exec(str(w)); return m ? t('ms_skip_' + m[1], m[2]) : t('ms_skip_' + w); };
+  let lastSkipped = [];
+  async function sourcesFor(q, o) {
+    o = o || {};
+    const list = getList();
+    const G = await Promise.resolve(TN.provider('gdrive')).catch(() => null);
+    const D = list.some((s) => s && s.type === 'drive' && s.on !== false) ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null;
+    const S = await Promise.resolve(TN.provider('sources')).catch(() => null);
+    const gOn = !!(G && G.ready && G.ready());
+    if (!list.some((s) => s && s.on !== false && !SKIP_TYPES[s.type]) && !gOn) throw Object.assign(new Error('none'), {code: 'SKIP_NONE_ADDED'});
+    const res = await linkSearch(q, {list, tokens: Object.assign({}, getTokens()), idxGet, getJson, gdrive: gOn ? G : null, drives: D, signal: o.signal});
+    lastSkipped = res.skipped.map((x) => Object.assign({text: skipText(x.why)}, x));
+    const play = (row, url) => (S && S.play ? S.play(Object.assign({}, row, {url, open: null}), q) : openRow({title: row.label, url, kind: 'movie'}));
+    const out = [];
+    for (const r of res.rows) {
+      const row = {label: r.title, url: r.url, quality: 0, lang: '', size: r.size || 0, status: 'direct', from: r.source || ''};
+      if (r.pre) row.pre = r.pre.slice();
+      if (r.dead) { row.pre = (row.pre || []).concat('failed'); row.dead = true; }
+      if (/^magnet:/i.test(str(r.url))) { if (!(S && S.parseStream)) continue; out.push(Object.assign(S.parseStream({url: r.url, title: r.title}, r.source || ''), {label: r.title, from: r.source || ''}, row.dead ? {pre: row.pre, dead: true} : {})); continue; }
+      if (r.msrc) { row.msrc = r.msrc; row.open = () => play(row, playUrl(r)); }
+      else if (r.gfile) { row.url = ''; row.key = 'gd:' + r.gfile.id; row.open = () => G.play(r.gfile, (m) => TN.toast && m && TN.toast(m)); }
+      else if (r.drive && D) { row.url = ''; row.key = 'drv:' + r.url; row.open = () => D.play(r.drive, {name: r.title}); }
+      else if (r.page && /archive\.org\/details\//i.test(r.url)) { row.url = ''; row.ext = r.url; row.open = () => openRow({title: r.title, url: r.url, kind: 'movie'}); }
+      out.push(row);
+    }
+    out.skipped = lastSkipped;
+    if (!out.length && res.skipped.length && res.skipped.length >= list.filter((s) => s && s.on !== false && !SKIP_TYPES[s.type]).length + (gOn ? 1 : 0)) {
+      const w = res.skipped.length === 1 ? res.skipped[0].why : 'all_skipped';
+      throw Object.assign(new Error(w), {code: 'SKIP_' + w.toUpperCase(), skipped: lastSkipped});
+    }
+    return out;
+  }
   const homeSources = () => getList().filter((s) => s && s.on !== false && (['jellyfin', 'emby', 'plex', 'stremio', 'm3u'].indexOf(s.type) >= 0 || surfacesOf(s.type).indexOf('index') >= 0));
-  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service'], content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, playUrl, homeItems, homeSources, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
+  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service', 'source'], sources: sourcesFor, skipped: () => lastSkipped, skipText, content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, playUrl, homeItems, homeSources, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
   TN.registerProvider('mysources', {kinds: ['service'], settingsPanel, openAdd});
 })(typeof self !== 'undefined' ? self : globalThis);

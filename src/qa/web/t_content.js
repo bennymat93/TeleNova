@@ -406,7 +406,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq(Y.favView({kind: 'x', id: '1', label: 'Kodi', extra: 'plugin://plugin.video.youtube/play/?video_id=dQw4w9WgXcQ'}).id, 'dQw4w9WgXcQ', 'yt: a favourite Kodi wrote plays too');
     eq(Y.favView({kind: 'movie', id: 603, label: 'x'}), null, 'yt: not a YouTube favourite');
     ok(/youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/.test(Y.embed('dQw4w9WgXcQ', 0)) && /list=UUabc1234567/.test(Y.embedList('UUabc1234567')), 'yt: the embed plays a video and a whole list with no key');
-    eq([YP.ready(), await YP.search('x'), (await YP.sources({title: 'x'})).length], [false, [], 0], 'yt: with no key and no helper the lists are empty, not an error');
+    eq([YP.ready(), await YP.search('x'), await YP.sources({title: 'x'}).then(() => 'rows', (e) => e.code)], [false, [], 'SKIP_YT_NO_KEY'], 'yt: with no key and no helper search is empty and the link list reports SKIP_YT_NO_KEY');
     T.TN.settings.set('helper', 'https://h.example.workers.dev');
     eq([YP.ready(), YP.mode()], [true, 'helper'], 'yt: the helper is the key-less path');
     T.TN.settings.set('helper', '');

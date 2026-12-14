@@ -64,7 +64,7 @@ eq(H.find(D.en, 'zzzqqq'), [], 'find: nothing');
 ok(H.find(D.en, 'pin')[0].snip.length > 0, 'find: a snippet');
 eq(H.crumbs(D.en, 'subs.ai', 'Help').map((c) => c.label), ['Help', 'Watching', 'AI subtitles'], 'crumbs');
 ok(H.related(D.he, 'subs.ai').length >= 3, 'related');
-eq(H.neighbours(D.en, 'home'), {prev: null, next: 'install'}, 'neighbours: first');
+eq(H.neighbours(D.en, 'home'), {prev: null, next: 'setup'}, 'neighbours: first');
 eq(H.neighbours(D.en, 'privacy').next, null, 'neighbours: last');
 {
   const h = H.history();

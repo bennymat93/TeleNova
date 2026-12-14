@@ -83,7 +83,7 @@
     ['live', 'live', 'watch'], ['radio', 'radio', 'watch'], ['telegram', 'telegram', 'watch'], ['youtube', 'youtube', 'watch'],
     ['topics', 'topics', 'watch'],
     ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'home', 'mine'],
-    ['services', 'key', 'system'], ['backup', 'backup', 'system'], ['settings', 'settings', 'system'], ['info', 'help', 'system'],
+    ['premium', 'star', 'system'], ['freesrc', 'globe', 'system'], ['services', 'key', 'system'], ['backup', 'backup', 'system'], ['settings', 'settings', 'system'], ['info', 'help', 'system'],
   ];
   const GROUPS = ['watch', 'mine', 'system'];
   const RAIL = [['', 'home'], ['hub', 'search'], ['movies', 'movies'], ['tv', 'tv'], ['live', 'live'], ['radio', 'radio'], ['telegram', 'telegram'],
@@ -93,7 +93,7 @@
   const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
                   services: 'menu', backup: 'menu', gdrive: 'backup', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
                   about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings',
-                  browse: 'movies', stats: 'settings', ha: 'menu'};
+                  browse: 'movies', stats: 'settings', ha: 'menu', premium: 'menu', freesrc: 'menu'};
   function parentOf(key, arg) {
     key = String(key || '');
     if (!key) return '';

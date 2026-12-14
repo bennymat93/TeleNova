@@ -20,6 +20,11 @@ PART = 512 * 1024    # Telethon's MAX_CHUNK_SIZE per upload.getFile request
 CHUNK = 1024 * 1024  # upload.getFile: limit divisible by 4K, 1MB % limit == 0, no 1MB boundary crossing
 
 
+def _video_attr(doc):
+    """11.0.2: a document sent with a video attribute but another mime (application/octet-stream ...) is a video"""
+    return any(type(a).__name__ == 'DocumentAttributeVideo' for a in (getattr(doc, 'attributes', None) or []))
+
+
 class TGError(Exception):
     pass
 
@@ -501,7 +506,7 @@ class TG(object):
             'caption': msg.message or '', 'chat_title': title,
             'chat_username': getattr(chat, 'username', None) if chat is not None else None,
             'date': int(msg.date.timestamp()) if msg.date else 0,
-            'doc_id': getattr(doc, 'id', None), 'is_video_attr': msg.video is not None,
+            'doc_id': getattr(doc, 'id', None), 'is_video_attr': msg.video is not None or _video_attr(doc),
         }
 
     def _drv(self, msg):
@@ -514,44 +519,90 @@ class TG(object):
             return []
 
     # ------------------------------------------------------------------ search / browse
-    async def search(self, query, limit=100, chats=None, kinds=None):
+    def _links(self, msg):
+        """11.0.2: magnets, direct video addresses and YouTube / Dailymotion / archive.org pages in a message's text and
+        in its hidden (entity) addresses -> rows (tglinks.py); never raises"""
+        try:
+            from . import tglinks
+            text = msg.message or ''
+            urls = [getattr(e, 'url', None) for e in (getattr(msg, 'entities', None) or [])]
+            if not urls and 'http' not in text and 'magnet:' not in text:
+                return []
+            chat = getattr(msg, 'chat', None)
+            title = getattr(chat, 'title', None) or '' if chat is not None else ''
+            return tglinks.links(text, urls, msg.chat_id, msg.id, title, int(msg.date.timestamp()) if msg.date else 0)
+        except Exception as exc:
+            self.log('message links: %s' % type(exc).__name__)
+            return []
+
+    def _rows_of(self, msg):
+        rows = self._drv(msg) + self._links(msg)
+        if msg.file is not None:
+            c = self._to_cand(msg)
+            if c:
+                rows.append(c)
+        return rows
+
+    async def search(self, query, limit=100, chats=None, kinds=None, budget=None, saved=True):
         """One unfiltered request per query (the way Telemedia searches): Telegram answers faster and is far
-        less likely to rate-limit than with two filtered searches per query. Non-media hits are dropped here."""
+        less likely to rate-limit than with two filtered searches per query. Non-media hits are dropped here.
+        11.0.2 (parity with the web build): the account's Saved Messages are searched too; a short flood wait is
+        waited out and asked again, a longer one (or the end of the 45 s budget) skips the chat with its reason
+        (budget.skipped: no_access / not_found / flood_N / time_budget / error); links in the text are rows."""
+        from . import tglinks
         out = []
+        if budget is None:
+            budget = tglinks.Budget()
+        self.last_budget = budget
 
-        async def one(entity, lim):
+        async def one(entity, lim, where):
             async with self._search_sem:
-                try:
-                    if entity is None:
-                        # 4.3: the first page of the search over all chats is asked for by hand, so that the
-                        # place it stopped at is known and search_more() can go on from there
-                        for msg in await self._global_first(query, lim):
-                            self.lead(msg)
-                            out.extend(self._drv(msg))
-                            if msg.file is None:
-                                continue
-                            c = self._to_cand(msg)
-                            if c:
-                                out.append(c)
+                for attempt in (0, 1):
+                    if budget.over():
+                        budget.skip(where, 'time_budget')
                         return
-                    async for msg in self.client.iter_messages(entity, search=query, limit=lim):
-                        self.lead(msg)
-                        out.extend(self._drv(msg))
-                        if msg.file is None:
-                            continue
-                        c = self._to_cand(msg)
-                        if c:
-                            out.append(c)
-                except Exception as exc:
-                    self.log('search %r in %s failed: %s' % (query, entity, exc))
+                    try:
+                        if entity is None:
+                            # 4.3: the first page of the search over all chats is asked for by hand, so that the
+                            # place it stopped at is known and search_more() can go on from there
+                            msgs = await asyncio.wait_for(self._global_first(query, lim), max(1.0, budget.left()))
+                            for msg in msgs:
+                                self.lead(msg)
+                                out.extend(self._rows_of(msg))
+                            return
+                        got = []
 
-        jobs = [one(None, limit)]
+                        async def read():
+                            async for msg in self.client.iter_messages(entity, search=query, limit=lim):
+                                self.lead(msg)
+                                got.extend(self._rows_of(msg))
+                        try:
+                            await asyncio.wait_for(read(), max(1.0, budget.left()))
+                        finally:
+                            out.extend(got)      # what came before the end of the budget is kept
+                        return
+                    except asyncio.TimeoutError:
+                        budget.skip(where, 'time_budget')
+                        return
+                    except Exception as exc:
+                        why = tglinks.skip_reason(exc)
+                        sec = int(getattr(exc, 'seconds', 0) or 0)
+                        if why.startswith('flood_') and attempt == 0 and sec <= tglinks.SHORT_FLOOD and sec < budget.left():
+                            await asyncio.sleep(sec + 0.5)
+                            continue
+                        budget.skip(where, why)
+                        self.log('search %r in %s skipped: %s' % (query, where, why))
+                        return
+
+        jobs = [one(None, limit, 'all')]
+        if saved:
+            jobs.append(one('me', max(20, limit // 3), 'saved'))
         # 3.3.3: `chats` may hold ids of joined chats (bot chats included) and @names of public channels the
         # account never joined - Telegram searches inside a public channel without a membership
         for chat in chats or []:
-            jobs.append(one(self.ref(chat), max(20, limit // 3)))
+            jobs.append(one(self.ref(chat), max(20, limit // 3), chat))
         await asyncio.gather(*jobs)
-        return out
+        return tglinks.dedup_forwards(out)
 
     # ------------------------------------------------------------------ 4.3: the search over all chats, page by page
     # messages.searchGlobal answers with the newest hits and, when there are more, with a "next_rate". Asking again

@@ -499,6 +499,39 @@
     s = s.replace(/\/manifest\.json(\?.*)?$/i, '').replace(/\/+$/, '');
     return /^https:\/\/[^\s/]+(\/[^\s]*)?$/i.test(s) ? s : '';
   }
+  // 11.0.3: what an add-on's manifest lets us ask: {ok, why, prefixes}. No manifest (could not be read): ask as before
+  // (IMDb ids). resources may be 'stream' or {name: 'stream', types, idPrefixes}; the resource's own lists win.
+  function addonCaps(man, type) {
+    const kind = type === 'tv' ? 'series' : 'movie';
+    if (!man || typeof man !== 'object' || !Array.isArray(man.resources)) return {ok: true, why: '', prefixes: null};
+    let r = null;
+    for (const x of man.resources) { if (x === 'stream') { r = {}; break; } if (x && typeof x === 'object' && x.name === 'stream') { r = x; break; } }
+    if (!r) return {ok: false, why: 'no_stream', prefixes: null};
+    const types = Array.isArray(r.types) ? r.types : Array.isArray(man.types) ? man.types : null;
+    if (types && types.length && types.indexOf(kind) < 0) return {ok: false, why: 'no_type', prefixes: null};
+    const pre = Array.isArray(r.idPrefixes) ? r.idPrefixes : Array.isArray(man.idPrefixes) ? man.idPrefixes : null;
+    return {ok: true, why: '', prefixes: pre && pre.length ? pre.map(String).filter(Boolean) : null};
+  }
+  // the ids an add-on is asked by, in order: IMDb (with the anime absolute-number try), tmdb:, kitsu: - only the kinds its
+  // idPrefixes accept (no idPrefixes: IMDb alone, as Stremio itself does for catalogs it does not know)
+  function addonIds(q, prefixes) {
+    const fits = (id) => (prefixes ? prefixes.some((p) => id.indexOf(p) === 0) : /^tt\d/.test(id));
+    const tv = q.type === 'tv', se = tv ? `:${q.season}:${q.episode}` : '';
+    const out = [];
+    episodeIds(q).forEach((id) => out.push([id]));
+    if (q.id && /^\d+$/.test(String(q.id))) out.push(['tmdb:' + q.id + se]);
+    if (q.kitsu && /^\d+$/.test(String(q.kitsu))) out.push(['kitsu:' + q.kitsu + (tv ? ':' + (q.abs || q.episode) : '')]);
+    const seen = new Set();
+    return out.map((x) => x[0]).filter((id) => fits(id) && !seen.has(id) && (seen.add(id), true));
+  }
+  // the add-ons of both lists: the add-on screen's own (sources_addons) and My sources entries of type stremio that are on
+  function mergeAddons(own, mine) {
+    const seen = new Set(), out = [];
+    const add = (u) => { const b = addonBase(u); if (b && !seen.has(b.toLowerCase())) { seen.add(b.toLowerCase()); out.push(b); } };
+    (own || []).forEach(add);
+    (mine || []).forEach((s) => { if (s && s.type === 'stremio' && s.on !== false) add(s.url); });
+    return out;
+  }
   function addonName(base) { try { return new URL(base).hostname.replace(/^www\./, ''); } catch (e) { return 'addon'; } }
   function keyOf(req) {
     if (req.resumeKey) return req.resumeKey;
@@ -744,7 +777,7 @@
   }
   // how long each source is waited for: soft = the source is shown as "still searching" and the list does not wait for
   // it; hard = given up (the rows it already sent stay)
-  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], addons: [8000, 25000], ia: [6000, 15000], dm: [5000, 12000], yt: [6000, 15000]};
+  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], torbox: [8000, 25000], addons: [8000, 25000], ia: [6000, 15000], dm: [5000, 12000], yt: [6000, 15000]};
   const deadlineOf = (g) => { const d = DEADLINES[g] || [8000, 25000]; return {soft: d[0], hard: d[1]}; };
   // the sources that need only a title (no IMDb id, no TMDb details): they start before the request is completed
   const TITLE_ONLY = ['ia', 'dm'];
@@ -1001,7 +1034,7 @@
   }
   // 6.7.6: every list of links is grouped by source in one fixed order - Telegram, Real-Debrid, YouTube, every other
   // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
-  const SRC_FIRST = ['tgsearch', 'rd', 'yt'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 3;
+  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 3;
   function sourceOrder(names) {
     const ns = Array.from(new Set((names || []).map(String)));
     const fixed = SRC_FIRST.concat(SRC_MID, SRC_LAST);
@@ -1169,7 +1202,52 @@
     if (want > 200 * 1048576) return 'tiny';
     return '';
   }
-  const pure = {rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  // 11.0.3: a source that did not run, as one line under the list: {text key, fix: where it is set up ('' = nothing to
+  // set)}. tg_login is said by its own note above the list.
+  const SKIP_FIX = {rd_no_token: '#/services/rd', rd_off: '#/services/rd', tb_no_key: '#/services/torbox', tb_off: '#/services/torbox', tb_auth: '#/services/torbox',
+    yt_no_key: '#/services', none_added: '#/mysources', tg_login: '#/tglogin', no_imdb: '#/services/tmdb', no_stream: '#/mysources', no_type: '', no_id: '', tb_error: '',
+    flood: '', time_budget: '', no_access: '#/tglogin', tg_other_tab: '', tg_offline: '', tg_login_running: '', no_title: '', no_episode: ''};
+  // 11.0.4: a skip a source reported itself (tgsearch rows.skipped, My sources skipped()): its reason as one key
+  const skipWhy = (w) => { const x = String(w || 'error').replace(/^SKIP_/i, '').toLowerCase(); return /^flood/.test(x) ? 'flood' : x; };
+  function skipInfo(sk) {
+    const why = String((sk && sk.why) || '').toLowerCase(), known = Object.prototype.hasOwnProperty.call(SKIP_FIX, why);
+    // a reason this list does not know keeps the source's own words (My sources skipText); My sources fix there
+    const fix = SKIP_FIX[why] || (sk && sk.group === 'mysrc' ? '#/mysources' : '');
+    return {key: 'src_skip_' + (known ? why : 'other'), fix, why, text: !known && sk && sk.text ? String(sk.text) : '', n: (sk && sk.n) || 1};
+  }
+  // rows.skipped of a source that ran: one entry per reason (with how many), into out.skipped
+  let noneHinted = false;
+  function noneHint(nAddons, hasRd, reset) {
+    if (reset) { noneHinted = false; return false; }
+    if (nAddons || hasRd || noneHinted) return false;
+    noneHinted = true; return true;
+  }
+  function takeSkips(out, g, label, list) {
+    if (!Array.isArray(list) || !list.length) return;
+    out.skipped = out.skipped || [];
+    const by = {};
+    list.forEach((x) => {
+      if (!x) return;
+      const why = skipWhy(x.why), from = g === 'mysrc' && x.from ? String(x.from) : label, k = from + '|' + why;
+      if (by[k]) { by[k].n++; return; }
+      by[k] = {group: g, from, why, text: x.text || '', n: 1, own: 1};
+    });
+    Object.keys(by).forEach((k) => {
+      const e = by[k], old = out.skipped.find((s) => s.own && s.group === e.group && s.from === e.from && s.why === e.why);
+      if (old) old.n = Math.max(old.n, e.n); else out.skipped.push(e);
+    });
+  }
+  function skipLines(list) {
+    const seen = new Set();
+    return (list || []).filter((s) => s && s.why !== 'tg_login').filter((s) => { const k = s.group + '|' + s.from + '|' + s.why; return !seen.has(k) && (seen.add(k), true); })
+      .map((s) => Object.assign({from: s.from || s.group || ''}, skipInfo(s)));
+  }
+  // 11.0.4: the words of a skip line (count when one source skipped the same reason several times)
+  function skipText(x, tr) {
+    const w = x.text || tr(x.key);
+    return x.n > 1 ? w + ' (' + x.n + ')' : w;
+  }
+  const pure = {addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1178,6 +1256,30 @@
   if (!TN) return;
 
   // ------------------------------------------------------------ texts
+  // 11.0.3: the link list - sources that did not run for this title, each with its reason and where it is set up
+  TN.i18n.add({
+    he: {src_tb: 'TorBox', src_skip_n: 'מקורות שלא חיפשו (%s)', src_skip_fix: 'להגדרה',
+      src_skip_rd_no_token: 'Real-Debrid לא מחובר', src_skip_rd_off: 'החיפוש ב-Real-Debrid כבוי', src_skip_tb_no_key: 'TorBox לא מחובר',
+      src_skip_tb_off: 'TorBox כבוי', src_skip_tb_auth: 'TorBox דחה את המפתח', src_skip_tb_error: 'TorBox לא נטען', src_skip_yt_no_key: 'אין מפתח YouTube',
+      src_skip_none_added: 'טיפ: הוסיפו תוספי Stremio (או Real-Debrid) לעוד קישורים', src_skip_tg_login: 'טלגרם לא מחובר', src_skip_no_imdb: 'לא נמצא מזהה IMDb לכותר הזה',
+      src_skip_no_stream: 'התוסף לא נותן קישורי צפייה', src_skip_no_type: 'התוסף לא עונה על סוג הכותר הזה (סרט / סדרה)', src_skip_no_id: 'התוסף לא מכיר אף מזהה של הכותר הזה',
+      src_skip_other: 'לא רץ לכותר הזה',
+      src_skip_flood: 'טלגרם ביקש להמתין בין חיפושים', src_skip_time_budget: 'זמן החיפוש נגמר לפני השאילתה הזו', src_skip_no_access: 'אין גישה לערוץ', src_skip_tg_other_tab: 'טלגרם פתוח בלשונית אחרת', src_skip_tg_offline: 'אין חיבור לטלגרם', src_skip_tg_login_running: 'ההתחברות לטלגרם עוד רצה', src_skip_no_title: 'אין שם לכותר', src_skip_no_episode: 'אין מספר פרק'},
+    en: {src_tb: 'TorBox', src_skip_n: 'Sources that did not search (%s)', src_skip_fix: 'Set up',
+      src_skip_rd_no_token: 'Real-Debrid is not connected', src_skip_rd_off: 'Real-Debrid search is off', src_skip_tb_no_key: 'TorBox is not connected',
+      src_skip_tb_off: 'TorBox is off', src_skip_tb_auth: 'TorBox refused the key', src_skip_tb_error: 'TorBox did not load', src_skip_yt_no_key: 'No YouTube key',
+      src_skip_none_added: 'Tip: add Stremio add-ons (or Real-Debrid) for more links', src_skip_tg_login: 'Telegram is not connected', src_skip_no_imdb: 'No IMDb id found for this title',
+      src_skip_no_stream: 'The add-on gives no streams', src_skip_no_type: 'The add-on does not serve this kind of title (film / series)', src_skip_no_id: 'The add-on knows none of this title\'s ids',
+      src_skip_other: 'Did not run for this title',
+      src_skip_flood: 'Telegram asked to wait between searches', src_skip_time_budget: 'Search time ran out before this query', src_skip_no_access: 'No access to the chat', src_skip_tg_other_tab: 'Telegram is open in another tab', src_skip_tg_offline: 'Telegram is offline', src_skip_tg_login_running: 'Telegram sign-in is still running', src_skip_no_title: 'The title has no name', src_skip_no_episode: 'No episode number'},
+    ru: {src_tb: 'TorBox', src_skip_n: 'Источники, которые не искали (%s)', src_skip_fix: 'Настроить',
+      src_skip_rd_no_token: 'Real-Debrid не подключён', src_skip_rd_off: 'Поиск в Real-Debrid выключен', src_skip_tb_no_key: 'TorBox не подключён',
+      src_skip_tb_off: 'TorBox выключен', src_skip_tb_auth: 'TorBox отклонил ключ', src_skip_tb_error: 'TorBox не загрузился', src_skip_yt_no_key: 'Нет ключа YouTube',
+      src_skip_none_added: 'Совет: добавьте дополнения Stremio (или Real-Debrid), чтобы найти больше ссылок', src_skip_tg_login: 'Telegram не подключён', src_skip_no_imdb: 'Для этого названия не найден IMDb id',
+      src_skip_no_stream: 'Дополнение не даёт ссылок на просмотр', src_skip_no_type: 'Дополнение не работает с этим типом (фильм / сериал)', src_skip_no_id: 'Дополнение не знает ни одного id этого названия',
+      src_skip_other: 'Не запускался для этого названия',
+      src_skip_flood: 'Telegram попросил подождать между поисками', src_skip_time_budget: 'Время поиска закончилось до этого запроса', src_skip_no_access: 'Нет доступа к чату', src_skip_tg_other_tab: 'Telegram открыт в другой вкладке', src_skip_tg_offline: 'Нет связи с Telegram', src_skip_tg_login_running: 'Вход в Telegram ещё идёт', src_skip_no_title: 'У названия нет имени', src_skip_no_episode: 'Нет номера эпизода'},
+  });
   TN.i18n.add({
     he: {src_title: 'מקורות', src_play: '▶ נגן', src_find: 'מחפש מקורות...', src_none: 'לא נמצא מקור שאפשר לנגן בדפדפן.',
       src_tg: 'טלגרם', src_tgnote: 'טלגרם לא מחובר במכשיר הזה, לכן לא חיפשנו בערוצים, בקבוצות ובבוטים שלכם.', src_tgnote_btn: 'התחברות לטלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
@@ -1299,22 +1401,52 @@
   function register(name, fn) { if (/^[a-z][a-z0-9_]*$/.test(name) && typeof fn === 'function') extra.set(name, fn); }
   // 7.0.3 (My sources hook 2): 40 add-ons, and a visible message past it (was a silent 12)
   const ADDON_CAP = 40;
-  const addons = () => (TN.get('sources_addons', []) || []).map(addonBase).filter(Boolean).slice(0, ADDON_CAP);
+  // 11.0.3: My sources' Stremio entries are searched too (one list, no add-on twice)
+  const addons = () => mergeAddons(TN.get('sources_addons', []) || [], TN.get('mysrc', []) || []).slice(0, ADDON_CAP);
+  // an add-on's manifest (what it answers, by which ids), kept a day; null when it cannot be read (it is asked as before)
+  const MAN_MS = 86400000, manMem = new Map();
+  async function addonManifest(base, signal) {
+    const kept = manMem.get(base);
+    if (kept && Date.now() - kept.at < MAN_MS) return kept.man;
+    const store = TN.get('sources_addon_man', {}) || {}, s = store[base];
+    if (s && Date.now() - s.at < MAN_MS) { manMem.set(base, s); return s.man; }
+    let man = null;
+    try {
+      const r = await withTimeout(fetch(base + '/manifest.json', {signal, credentials: 'omit', referrerPolicy: 'no-referrer'}), 5000, signal);
+      if (r.ok) {
+        const j = await r.json();
+        const slimRes = (j.resources || []).map((x) => (typeof x === 'string' ? x : x && {name: x.name, types: x.types, idPrefixes: x.idPrefixes})).filter(Boolean);
+        man = {resources: slimRes, types: j.types, idPrefixes: j.idPrefixes};
+      }
+    } catch (e) { return null; }       // not kept: the next search asks again
+    if (!man) return null;
+    const v = {at: Date.now(), man};
+    manMem.set(base, v); store[base] = v;
+    const ks = Object.keys(store); if (ks.length > 60) ks.sort((a, b) => store[a].at - store[b].at).slice(0, ks.length - 60).forEach((k) => delete store[k]);
+    TN.put('sources_addon_man', store);
+    return man;
+  }
+  const skipErr = (c) => { const e = new Error(c); e.code = 'SKIP_' + String(c).toUpperCase(); return e; };
   function setAddons(list) {
     const all = [...new Set((list || []).map(addonBase).filter(Boolean))];
     if (all.length > ADDON_CAP && TN.toast) TN.toast(t('src_addons_full', ADDON_CAP), {kind: 'error'});
     TN.put('sources_addons', all.slice(0, ADDON_CAP));
     return all.length <= ADDON_CAP;
   }
-  async function addonRows(base, req, signal) {
-    const ids = episodeIds(req);
+  // the IMDb ids in order (the first with rows wins: S/E, then the absolute number); tmdb: / kitsu: ids side by side; the
+  // rows of all of them, the same link once. A failure is thrown only when every id failed.
+  async function addonRows(base, req, signal, ids0) {
+    const ids = ids0 || episodeIds(req);
     if (!ids.length) return [];
-    for (let i = 0; i < ids.length; i++) {
-      let rows = [];
-      try { rows = await addonRowsFor(base, ids[i], req, signal); } catch (e) { if (i === ids.length - 1) throw e; }
-      if (rows.length || i === ids.length - 1) return rows;
-    }
-    return [];
+    const imdb = ids.filter((x) => /^tt/.test(x)), other = ids.filter((x) => !/^tt/.test(x));
+    let fails = 0, last = null;
+    const one = (id) => addonRowsFor(base, id, req, signal).catch((e) => { fails++; last = e; return []; });
+    const seq = async () => { for (const id of imdb) { const r = await one(id); if (r.length) return r; } return []; };
+    const parts = await Promise.all([seq()].concat(other.map(one)));
+    if (fails === ids.length && last) throw last;
+    const seen = new Set(), out = [];
+    [].concat.apply([], parts).forEach((r) => { const k = r.url || (r.hash ? r.hash + ':' + r.fileIdx : r.ext || r.label); if (!seen.has(k)) { seen.add(k); out.push(r); } });
+    return out;
   }
   async function addonRowsFor(base, id, req, signal) {
     // 6.2.1: the fetch itself is dropped after 25 s (find()'s withTimeout only stops waiting for it); no AbortSignal.any
@@ -1438,7 +1570,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), ms);
@@ -1610,7 +1742,7 @@
       const id = g + '#' + (seq++);
       out.total++; out.pending++; (out.live = out.live || []).push(label);
       const dl = deadlineOf(g);
-      let finished = false;
+      let finished = false, skippedRun = false;
       const put = (rows) => {
         if (finished || (signal && signal.aborted)) return;
         out.parts[id] = {g, rows: (rows || []).map((r) => norm(r, g, label))};
@@ -1625,6 +1757,7 @@
         try {
           const rows = (await withTimeout(Promise.resolve().then(() => fn(put, late)), dl.hard, signal)) || [];
           put(rows);
+          takeSkips(out, g, label, rows.skipped);   // 11.0.4: what the source itself could not ask, with its reason
           // 6.5.1: Telegram MKV / AVI rows listed: the playback engine script loads now, not after the first failure
           if (g === 'tgsearch' && rows.some((r) => /\.(mkv|avi|ts)\b/i.test(String((r && (r.name || r.label || r.title)) || '')))) {
             try { if (TN && TN.provider) Promise.resolve(TN.provider('compat')).then((cp) => { if (cp && cp.warm) cp.warm(); }, () => {}); } catch (e) { /* no engine here */ }
@@ -1632,13 +1765,20 @@
         } catch (e) {
           // a hard deadline keeps what the source already sent; only a source with nothing is a failure
           // 11.0.1: Telegram not connected here is said plainly above the list (with the sign-in), not as a failure
-          if (e && e.code === 'TG_NO_LOGIN') out.tgLogin = true;
+          if (e && e.code === 'TG_NO_LOGIN') { skippedRun = true; out.tgLogin = true; (out.skipped = out.skipped || []).push({group: g, from: label, why: 'tg_login'}); }
+          else if (e && /^SKIP_/.test(String(e.code || ''))) {
+            skippedRun = !(out.parts[id] && out.parts[id].rows.length);
+            if (Array.isArray(e.skipped) && e.skipped.length) takeSkips(out, g, label, e.skipped);
+            else (out.skipped = out.skipped || []).push({group: g, from: label, why: skipWhy(e.code)});
+          }
           else if (!(signal && signal.aborted) && !(out.parts[id] && out.parts[id].rows.length)) out.errors.push({group: g, from: label, msg: safeMsg(e)});
         }
         finished = true;
         clearTimeout(softT);
         const si = out.slow.indexOf(label); if (si >= 0) out.slow.splice(si, 1);
-        out.done++; out.pending--; out.live.splice(out.live.indexOf(label), 1);
+        // 11.0.4: a source that did not run is not progress: it leaves the total and is counted apart
+        if (skippedRun) { out.total--; out.skippedN = (out.skippedN || 0) + 1; } else out.done++;
+        out.pending--; out.live.splice(out.live.indexOf(label), 1);
         tell();
       })();
       runs.push(p);
@@ -1647,19 +1787,59 @@
     const early = new Set();
     if (out.req.title) {
       const q0 = out.req;
-      if (q0.type === 'movie') { start('ia', 'Internet Archive', () => iaRows(q0)); early.add('ia'); }
+      if (q0.type === 'movie') { start('ia', 'Internet Archive', () => iaRows(q0)); early.add('ia'); }   // an episode waits for the names
       start('dm', 'Dailymotion', () => dmRows(q0, signal)); early.add('dm');
     }
+    // 11.0.4: the other names are asked at the same time as complete() (when the id is already known) and waited for
+    // only inside the same 1.5 s from the start of the search, never 1.5 s more after it; the search's signal ends it
+    const t0 = Date.now(), rtype = req.type === 'tv' || req.season != null ? 'tv' : 'movie';
+    const apEarly = req.id && !req.alts && !altCached(rtype, req.id) ? altTitles(rtype, req.id).catch(() => []) : null;
     const [q, provs] = await Promise.all([complete(req), TN.providers('source').catch(() => [])]);
-    // 6.7.1: no wait - the names already kept now; missing ones are fetched in the background for the next search
-    if (q.id && !q.alts) { q.alts = altCached(q.type, q.id); if (!q.alts) { q.alts = []; altTitles(q.type, q.id).catch(() => []); } }
+    if (q.id && !q.alts) {
+      q.alts = altCached(q.type, q.id);
+      if (!q.alts) {
+        const ap = apEarly && String(q.id) === String(req.id) ? apEarly : altTitles(q.type, q.id).catch(() => []);
+        const left = 1500 - (Date.now() - t0);
+        q.alts = left > 0 ? ((await withTimeout(ap, left, signal).catch(() => null)) || []) : [];   // too late: kept for the next search
+      }
+    }
     q.forms = searchForms(q);
     out.req = q;
     for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate}));
-    addons().forEach((b) => start('addons', addonName(b), () => addonRows(b, q, signal)));
+    // 11.0.2: a source that cannot run for this title is said with its reason, never dropped silently
+    out.skipped = out.skipped || [];
+    const skip = (g, from, why) => { out.skipped.push({group: g, from, why}); };
+    // 11.0.3: every add-on is asked by every id kind its manifest accepts (IMDb, tmdb:, kitsu:), only for the types it
+    // serves; no IMDb id yet: the open index / Cinemeta are asked once (5 s) before an IMDb-only add-on is skipped
+    const abl = addons();
+    let imdbP = null;
+    const imdbOnce = () => imdbP || (imdbP = q.imdb ? Promise.resolve(q.imdb) : withTimeout((async () => {
+      const got = await withTimeout(indexNames(q), 2500).catch(() => null);
+      return (got && got.ids && got.ids.imdb) || (typeof fetch === 'function' ? await cinemetaFast(q).catch(() => '') : '');
+    })(), 5000, signal).catch(() => '').then((id) => { if (id && !q.imdb) q.imdb = id; return q.imdb || ''; }));
+    abl.forEach((b) => start('addons', addonName(b), async () => {
+      const cap = addonCaps(await addonManifest(b, signal), q.type);
+      if (!cap.ok) throw skipErr(cap.why);
+      if (!q.imdb && (!cap.prefixes || cap.prefixes.some((p) => /^tt/.test(p)))) await imdbOnce();
+      const ids = addonIds(q, cap.prefixes);
+      if (!ids.length) throw skipErr(q.imdb ? 'no_id' : 'no_imdb');
+      return addonRows(b, q, signal, ids);
+    }));
+    // 11.0.4: no add-ons is a hint, not a failure: only when there is no Real-Debrid either, once per page
+    if (noneHint(abl.length, !!TN.get('rd_token', ''))) skip('addons', 'Stremio', 'none_added');
+    // 11.0.3: TorBox's own search (the owner's account; its key in a header) - said with its reason when it is off
+    if (TN.get('tb_token', '')) {
+      start('torbox', 'TorBox', async () => {
+        if (!G.TNTorBox) await Promise.resolve(TN.loadScript('torbox.js')).catch(() => null);
+        const B = G.TNTorBox;
+        if (!B || typeof B.search !== 'function') throw skipErr('tb_error');
+        if (!q.imdb) await imdbOnce();
+        return B.search(q, {signal});
+      });
+    } else skip('torbox', 'TorBox', 'tb_no_key');
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
     if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));
-    if (q.type === 'movie' && q.title && !early.has('ia')) start('ia', 'Internet Archive', () => iaRows(q));
+    if (q.title && !early.has('ia')) start('ia', 'Internet Archive', () => iaRows(q));
     if (q.title && !early.has('dm')) start('dm', 'Dailymotion', () => dmRows(q, signal));
     for (const [n, fn] of extra) start(n, n, (onPartial) => fn(q, {signal, onPartial}));
     tell();
@@ -1736,6 +1916,7 @@
     const rows = mysrcToRows((hits || []).concat((hits && hits.dead) || []), q);
     // 9.4.8: a Jellyfin / Emby / Plex row gets its key only when it is played (never in the list, copy, history)
     rows.forEach((r) => { if (r.msrc && M.playUrl) r.open = () => play(Object.assign({}, r, {url: M.playUrl(r), open: null}), q); });
+    try { const sk = (hits && hits.skipped) || (typeof M.skipped === 'function' ? M.skipped() : []); if (sk && sk.length) rows.skipped = sk; } catch (e) { /* none said */ }
     return rows;
   }
   function mysrcToRows(hits, q) {
@@ -1759,8 +1940,18 @@
     // V9 (4ב4): Asian titles - the original (Hangul / Han / kana) is rarely in indexes: English / romanized title first
     const nonLatin = /[Ѐ-ӿ֐-׿぀-ヿ㐀-鿿가-힯]/;
     const qt = q.title && !nonLatin.test(q.title) ? q.title : (q.original && !nonLatin.test(q.original) ? q.original : q.title || q.original);
-    const docs = await TN.archive({q: qt, rows: 8});
-    const y = parseInt(q.year, 10);
+    // 11.0.2: every name (title, original, other names) and episodes too (SxxEyy forms); up to 20 items, no repeats
+    const tv = q.type === 'tv' || q.season != null;
+    const terms = [];
+    const addT = (x) => { x = String(x || '').trim(); if (x && !terms.includes(x)) terms.push(x); };
+    if (tv) searchForms(q, 4).filter((f) => !nonLatin.test(f)).forEach(addT); else addT(qt);
+    if (!tv) [q.original].concat(q.alts || []).filter((n) => n && !nonLatin.test(n)).slice(0, 2).forEach(addT);
+    if (!terms.length) addT(qt);
+    const seenId = new Set(), docs = [];
+    const lists = await Promise.all(terms.slice(0, 4).map((x) => TN.archive({q: x, rows: 20}).catch(() => [])));
+    for (const l of lists) for (const d of l || []) { const k = d.identifier || d.title; if (k && !seenId.has(k)) { seenId.add(k); docs.push(d); } }
+    if (docs.length > 20) docs.length = 20;
+    const y = tv ? 0 : parseInt(q.year, 10);
     // 7.0.3 (design_linkfilter rule 1, N5): an item outside the year range is a row with the reason 'year', not dropped
     return docs.map((d) => {
         const row = {label: d.title || d.identifier, quality: 0, lang: '', size: 0, status: 'direct'};
@@ -1803,12 +1994,22 @@
   // Dailymotion: public search API (no key). 6.7.5: the row plays in Dailymotion's official embedded player inside
   // our player window (the embed contract, {embed: {kind: 'dailymotion', id}}); no stream is extracted, no new tab
   async function dmRows(q, signal) {
-    const term = q.type === 'tv' ? `${q.title} ${q.season}x${q.episode}` : `${q.title} ${q.year || ''}`.trim();
-    const u = 'https://api.dailymotion.com/videos?fields=id,title,duration&limit=8&longer_than=20&search=' + encodeURIComponent(term);
-    const r = await fetch(u, {signal, credentials: 'omit'});
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    return ((j && j.list) || []).filter((v) => /^[a-z0-9]+$/i.test(v.id)).map((v) => ({label: v.title || v.id, quality: 0, lang: '', size: 0,
+    // 11.0.2: every search form (names x SxxEyy / 1x02 / year), up to 3 queries, 20 videos each, no repeats
+    const terms = searchForms(q, 3);
+    if (!terms.length) terms.push(q.type === 'tv' ? `${q.title} ${seCode(Number(q.season || 1), Number(q.episode || 1))}` : `${q.title} ${q.year || ''}`.trim());
+    const tv = q.type === 'tv' || q.season != null;
+    const one = async (term) => {
+      const u = 'https://api.dailymotion.com/videos?fields=id,title,duration&limit=20&longer_than=' + (tv ? 10 : 20) + '&search=' + encodeURIComponent(term);
+      const r = await fetch(u, {signal, credentials: 'omit'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      return (j && j.list) || [];
+    };
+    const got = await Promise.all(terms.map((x) => one(x).then((l) => ({l}), (e) => ({e}))));
+    if (got.every((x) => x.e)) throw got[0].e;
+    const seen = new Set(), list = [];
+    for (const x of got) for (const v of x.l || []) if (/^[a-z0-9]+$/i.test(v.id) && !seen.has(v.id)) { seen.add(v.id); list.push(v); }
+    return list.slice(0, 30).map((v) => ({label: v.title || v.id, quality: 0, lang: '', size: 0,
       status: 'dm', dm: String(v.id), dur: v.duration ? clock(v.duration) : ''}));
   }
 
@@ -2821,7 +3022,7 @@
     const SKEL = '<div class="src_skel" aria-hidden="true"></div>'.repeat(5);
     // 6.7.3: the title and the action row stay at the top of the sheet while the list scrolls (.src_head)
     TN.modal(`<div class="src_box"><div class="src_head" id="src_head"><h3 id="src_h"><span class="src_ht" dir="auto">${esc(req.title || t('src_title'))}</span><span class="src_hc"></span></h3><div class="src_top" id="src_top"></div></div><div id="src_resume"></div>` +
-      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_tgnote"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_leads"></div><div id="src_errs"></div>` +
+      `<div id="src_auto"></div><div class="links src_kinds" id="src_kinds"></div><p class="src_info" id="src_prog" role="status">${esc(t('src_find'))}</p><div id="src_pg"></div><div id="src_tgnote"></div><div id="src_list">${SKEL}</div><div class="src_info src_more" id="src_more"></div><div id="src_leads"></div><div id="src_skip"></div><div id="src_errs"></div>` +
       `<div class="links"><button class="btn ghost" id="src_set">${TN.icon ? TN.icon('settings') : ''}<span>${esc(t('src_settings'))}</span></button>` +
       (req.id ? `<button class="btn ghost" id="src_det">${esc(t('src_details'))}</button>` : '') + '</div><div id="src_setbox"></div></div>');
     const $ = (id) => document.getElementById(id);
@@ -3607,6 +3808,24 @@
           const b = TN.button('btn', t('src_tgnote_btn'), () => TN.go('#/tglogin'));
           b.setAttribute('data-k', 'tglogin');
           p.append(b); nb.append(p);
+        }
+      }
+      // 11.0.3: every source that did not run, with its reason and the place to set it up
+      const sb = $('src_skip'), sl = skipLines(out.skipped);
+      const ssig = JSON.stringify(sl.map((x) => [x.from, x.why, x.n, x.text]));
+      if (sb && sb._sig !== ssig) {
+        const open = !!(sb.firstChild && sb.firstChild.open);
+        sb._sig = ssig; sb.textContent = '';
+        if (sl.length) {
+          const d = document.createElement('details'); d.className = 'src_errbox src_skipbox'; d.setAttribute('data-nofirst', ''); if (open) d.open = true;
+          const sm = document.createElement('summary'); sm.setAttribute('data-k', 'skips'); sm.textContent = t('src_skip_n', sl.length); d.append(sm);
+          sl.forEach((x) => {
+            const p = document.createElement('p'); p.className = 'src_info src_skip'; p.dir = 'auto'; p.setAttribute('data-why', x.why);
+            p.textContent = x.from + ': ' + skipText(x, t) + ' ';
+            if (x.fix) { const fx = x.fix, b = TN.button('btn', t('src_skip_fix'), () => TN.go(fx)); b.setAttribute('data-k', 'skipfix'); p.append(b); }
+            d.append(p);
+          });
+          sb.append(d);
         }
       }
       const eb = $('src_errs');

@@ -2495,11 +2495,15 @@ def hub(p):
             'bot_request': False, 'probe_all': False,     # 3.3.3: a 10-second listing cannot wait for a bot
             'ai_alias_wait': 0, 'deep_timeout': 2.5}      # 3.3.5: ... nor for the AI; a short look inside the chats
     target, title = None, ''
-    if p.get('tmdb') or p.get('imdb'):
-        target = {'type': p.get('type') or 'movie', 'tmdb': p.get('tmdb'), 'imdb': p.get('imdb'),
+    if p.get('tmdb') or p.get('imdb') or (p.get('type') in ('movie', 'tv') and p.get('title')):
+        # 11.0.2: without a TMDb id the title, year and other names (&alts=a|b) are enough
+        target = {'type': p.get('type') or 'movie', 'tmdb': p.get('tmdb') or None, 'imdb': p.get('imdb') or None,
                   'title': p.get('title') or '', 'year': int(p['year']) if (p.get('year') or '').isdigit() else None}
+        alts = [a for a in (p.get('alts') or '').split('|') if a.strip()]
+        if alts:
+            target['aliases'] = alts
         if target['type'] == 'tv':
-            target.update(season=int(p['season']), episode=int(p['episode']))
+            target.update(season=int(p.get('season') or 1), episode=int(p.get('episode') or 1))
         if p.get('fast'):
             target['opts'] = fast
         title = target['title']
@@ -2537,6 +2541,13 @@ def hub(p):
             else:
                 rpc.call('find_cancel', job=job, timeout=10)
             _hub_state(job, '1' if untested else '0')
+            try:                         # 11.0.2: the Telegram chats not read, and why (list status / log)
+                why = (st.get('stats') or {}).get('tg_skipped_text') or ''
+                xbmcgui.Window(10000).setProperty('TeleScope.hub.skipped', why)
+                if why:
+                    xbmc.log('[TeleScope] hub: telegram %s' % why, xbmc.LOGINFO)
+            except Exception:
+                pass
             warmed = False
             for s in res:
                 tested = '0' if (untested or s.get('probe') in (None, 'untested')) and s.get('backend') != 'rd' else '1'

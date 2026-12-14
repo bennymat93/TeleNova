@@ -2288,7 +2288,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-10.0.6.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.1.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3107,7 +3107,8 @@ const MODULES = {
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
   drives: {pages: ['drives'], kinds: ['service']},                              // V10 DRIVES: cloud drive links (#/drives)
-  ha: {pages: ['ha'], kinds: []},                                               // 11.0: Home Assistant (#/ha, window.TNHa)
+  ha: {pages: ['ha'], kinds: []},
+  srcpages: {pages: ['premium', 'freesrc'], kinds: []},                          // 11.0.2: More > Premium / Free sources                                               // 11.0: Home Assistant (#/ha, window.TNHa)
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
   embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)
@@ -3119,7 +3120,7 @@ const MODULES = {
   rdv: {pages: [], kinds: []},
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
-  mysources: {pages: ['mysources'], kinds: ['search', 'service']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  mysources: {pages: ['mysources'], kinds: ['search', 'service', 'source']},             // 7.0.3 M: My sources (providers mysrc + mysources)
   srccheck: {pages: ['srccheck'], kinds: []},                                  // V10: source checker (#/srccheck)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)

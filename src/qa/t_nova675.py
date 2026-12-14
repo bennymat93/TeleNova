@@ -222,7 +222,7 @@ def fake_tg(delay, items, job='job-1', partial='1'):
         time.sleep(delay)
         st.PROPS[P.HUB_JOB], st.PROPS[P.HUB_PARTIAL] = job, partial
         return [(TG, H.split_tested([dict(i) for i in items])[0])] if items else []
-    return lambda mediatype, tmdb_id, season=None, episode=None, title='', partial=False: run(mediatype, tmdb_id, season, episode, title, partial)
+    return lambda mediatype, tmdb_id, season=None, episode=None, title='', partial=False, **kw: run(mediatype, tmdb_id, season, episode, title, partial)
 
 
 def others(delay, items):
@@ -293,7 +293,7 @@ H.OPEN_AFTER, keep = 0.6, H.OPEN_AFTER
 gate = threading.Event()
 
 
-def stuck(mediatype, tmdb_id, season=None, episode=None, title='', partial=False):
+def stuck(mediatype, tmdb_id, season=None, episode=None, title='', partial=False, **kw):
     st.PROPS[P.HUB_JOB], st.PROPS[P.HUB_PARTIAL] = 'job-3', ''
     gate.wait(5)
     return [(TG, [dict(tested[0])])]

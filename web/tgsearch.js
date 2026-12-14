@@ -39,7 +39,33 @@
       tgs_bot_day: 'Telegram ограничил сообщения ботам. Продолжим завтра.', tgs_bot_guard: 'Этому боту не пишем (системный, вход или оплата).'},
   });
   const CACHE_MS = 30 * 60 * 1000;
-  const S = {max_aliases: 4, max_queries: 6, max_results: 25, rd_max: 15, per_query: 60, per_chat: 30, bot_max: 3, bot_timeout: 14};
+  // 11.0.2: every name (up to 8), more query forms, a time budget instead of small caps; flood waits are waited out
+  // when short and counted as skipped when long, never silently dropped
+  const S = {max_aliases: 8, max_queries: 16, max_results: 40, rd_max: 15, per_query: 60, per_chat: 40, bot_max: 3, bot_timeout: 14,
+    budget_ms: 45000, flood_max: 12, par_global: 3, par_chats: 4, saved_q: 16, forum_chats: 3, forum_topics: 8, forum_q: 2, links_each: 8};
+  // extra spellings the matcher's plan does not make: other episode forms, a season pack, the year after the name
+  function extraForms(target, names) {
+    const out = [];
+    const ns = (names || []).filter(Boolean).slice(0, S.max_aliases);
+    if (target.kind === 'episode') {
+      const se = parseInt(target.season, 10), e = parseInt(target.episode, 10);
+      if (!(se >= 0) || !(e >= 0)) return out;
+      const p2 = (x) => String(x).padStart(2, '0');
+      for (const n of ns) {
+        if (/[\u0590-\u05FF]/.test(n)) out.push(`${n} עונה ${se} פרק ${e}`, `${n} עונה ${se}`);
+        else if (/[\u0400-\u04FF]/.test(n)) out.push(`${n} сезон ${se} серия ${e}`, `${n} ${se} сезон`);
+        else out.push(`${n} ${se}x${p2(e)}`, `${n} Season ${se} Episode ${e}`, `${n} S${p2(se)}`);
+      }
+    } else if (target.year) {
+      for (const n of ns.slice(0, 4)) out.push(`${n} ${target.year}`);
+    }
+    return out;
+  }
+  function mergeQueries(planned, extra, most) {
+    const out = [], seenQ = new Set();
+    for (const q of planned.concat(extra)) { const k = String(q || '').toLowerCase().trim(); if (k && !seenQ.has(k)) { seenQ.add(k); out.push(q); } }
+    return out.slice(0, most);
+  }
   let M = null, E = null;
   async function libs() {
     if (!M) { await TN.load('matcher'); M = self.TNMatcher; }
@@ -95,6 +121,9 @@
     chat = chat || peers.get(chatId) || null;
     let name = (fa && fa.fileName) || '';
     if (!name && mime.startsWith('video/')) name = `video_${msg.id}.${(mime.split('/')[1] || 'mp4').replace(/^x-/, '').replace('quicktime', 'mov').replace('x-matroska', 'mkv')}`;
+    // 11.0.2: a video sent as a plain file (octet-stream, no name) that Telegram still marks as a video, or a video mime
+    // under another type ('application/x-matroska', 'application/mp4'): a video name, so the matcher sees a video
+    else if (!name && ((va && !va.roundMessage) || /matroska|mp4|x-msvideo|webm|mpegurl/i.test(mime))) name = `video_${msg.id}.${/matroska/i.test(mime) ? 'mkv' : /msvideo/i.test(mime) ? 'avi' : /webm/i.test(mime) ? 'webm' : /mpegurl/i.test(mime) ? 'm3u8' : 'mp4'}`;
     if (!noKeep) remember(chatId, msg.id, msg);
     const title = chat ? (chat.title || [chat.firstName, chat.lastName].filter(Boolean).join(' ')) : '';
     return {
@@ -117,6 +146,78 @@
       return D.candsOf(text, ents, btns, {chat_id: chatId, msg_id: msg.id, date: msg.date || 0, chat_kind: chatKind(ch), chat_username: (ch && ch.username) || null,
         chat_title: ch ? ch.title || [ch.firstName, ch.lastName].filter(Boolean).join(' ') : ''}, [], TN.settings.get('dav_url', ''));
     } catch (e) { return []; }
+  }
+  // 11.0.2: links written in a message (text, hidden links, plain URL entities): a magnet -> an info-hash row, a direct
+  // video file (.mp4 .mkv .m3u8 .avi .webm ...) or a video page the app plays (YouTube, Dailymotion, archive.org) -> a
+  // link row. Cloud drives stay with driveCands. The row goes through the same matcher (rank) as files.
+  const LINK_FILE = /\.(?:mp4|mkv|m3u8|avi|webm|mov|m4v|ts|mpd)(?:$|[?#])/i;
+  const LINK_PAGE = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch|shorts\/|embed\/|live\/)|youtu\.be\/|dailymotion\.com\/video\/|dai\.ly\/|archive\.org\/(?:details|download|embed)\/)/i;
+  const MAGNET_RX = /magnet:\?[^\s<>"'\])]+/gi;
+  function linkUrls(msg) {
+    const text = String(msg.message || ''), out = [];
+    const add = (u) => { u = String(u || '').trim().replace(/[.,;:!]+$/, ''); if (u && !out.includes(u)) out.push(u); };
+    for (const e of msg.entities || []) {
+      if (!e) continue;
+      if (e.url) add(e.url);
+      else if (e.className === 'MessageEntityUrl') add(text.substr(e.offset, e.length));
+    }
+    MAGNET_RX.lastIndex = 0;
+    let m;
+    while ((m = MAGNET_RX.exec(text))) add(m[0]);
+    for (const u of linksIn(text)) add(/^t\.me\//i.test(u) ? 'https://' + u : u);
+    return out;
+  }
+  function linkHead(text) {
+    const line = String(text || '').split('\n').map((x) => x.replace(/(?:https?:\/\/|magnet:\?)\S+/gi, ' ').replace(/\s+/g, ' ').trim()).find((x) => /\p{L}/u.test(x));
+    return (line || '').slice(0, 160);
+  }
+  function magnetOf(u) {
+    const T = self.TNTorrent;
+    if (T && T.parseMagnet) { const p = T.parseMagnet(u); return p && p.hash ? {hash: String(p.hash).toLowerCase(), dn: p.dn || ''} : null; }
+    const h = /xt=urn:btih:([a-z0-9]{32,40})/i.exec(u);
+    if (!h) return null;
+    let dn = (/[?&]dn=([^&]+)/i.exec(u) || [])[1] || '';
+    try { dn = decodeURIComponent(dn.replace(/\+/g, ' ')); } catch (e) { /* raw */ }
+    return {hash: h[1].toLowerCase(), dn};
+  }
+  function linkCands(msg, chat) {
+    if (!msg || (msg.className && msg.className !== 'Message')) return [];
+    const text = String(msg.message || '');
+    if (!text.includes(':') && !(msg.entities || []).length) return [];
+    const chatId = markedId(msg.peerId) || entityId(chat), ch = chat || peers.get(chatId) || null;
+    if (candOff({chat_id: chatId, chat_username: (ch && ch.username) || null})) return [];
+    const D = self.TNDrives, head = linkHead(text), out = [];
+    const base = {backend: 'link', chat_kind: chatKind(ch), chat_id: 'lk', from_chat: chatId, from_msg: msg.id, size: D && D.sizeIn ? D.sizeIn(text) : 0, mime: '', duration: 0, width: 0, height: 0,
+      caption: text.slice(0, 1500), chat_title: ch ? ch.title || [ch.firstName, ch.lastName].filter(Boolean).join(' ') : '', chat_username: (ch && ch.username) || null, date: msg.date || 0, is_video_attr: true};
+    for (const u of linkUrls(msg)) {
+      if (out.length >= S.links_each) break;
+      let link = null, file = '';
+      if (/^magnet:\?/i.test(u)) {
+        const mg = magnetOf(u);
+        if (!mg) continue;
+        link = {kind: 'magnet', url: u, hash: mg.hash}; file = mg.dn || head;
+      } else if (/^https?:\/\//i.test(u)) {
+        try { if (D && D.parse && D.parse(u, [], '')) continue; } catch (e) { /* not a drive */ }
+        if (LINK_FILE.test(u.split('#')[0])) {
+          let seg = u.split(/[?#]/)[0].split('/').pop() || '';
+          try { seg = decodeURIComponent(seg); } catch (e) { /* raw */ }
+          link = {kind: 'file', url: u}; file = /\p{L}{2}/u.test(seg.replace(/\.[a-z0-9]+$/i, '')) ? seg : (head ? head + '.' + (/\.([a-z0-9]+)(?:$|[?#])/i.exec(u) || [])[1] : seg);
+        } else if (LINK_PAGE.test(u)) { link = {kind: 'page', url: u}; file = head; } else continue;
+      } else continue;
+      if (!file) continue;
+      const k = link.hash ? 'mag:' + link.hash : 'url:' + u;
+      out.push(Object.assign({}, base, {link, msg_id: k, file, doc_id: k}));
+    }
+    return out;
+  }
+  // a link row -> the row shape of the sources list (a magnet = an info-hash row like sources.js parseStream makes)
+  function linkRow(r, SP) {
+    const l = r.link, from = ['Telegram', r.chat_title].filter(Boolean).join(' · ');
+    if (l.kind === 'magnet') {
+      if (SP && SP.parseStream) return Object.assign(SP.parseStream({url: l.url, title: r.file}, from), {label: r.file, from, key: 'tg' + r.doc_id});
+      return {label: r.file, url: '', status: 'torrent', hash: l.hash, fileIdx: -1, file: r.file, from, key: 'tg' + r.doc_id};
+    }
+    return {label: r.file, url: l.url, status: 'direct', from, key: 'tg' + r.doc_id};
   }
   const known = (name) => [...peers.values()].find((e) => e && String(e.username || '').toLowerCase() === name) || null;      // a public name met before
   const message = (chatId, msgId) => msgs.get(chatId + ':' + msgId) || null;
@@ -229,7 +330,7 @@
       offsetRate: cur.rate || 0, offsetPeer: cur.peer || new Api.InputPeerEmpty(), offsetId: cur.id || 0, limit: Math.max(1, Math.min(50, limit || 50))}));
     rememberEntities(r.chats); rememberEntities(r.users);
     const ms = r.messages || [], cands = [];
-    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); leadNote(m, cd); cands.push(...driveCands(m)); }
+    for (const m of ms) { const cd = toCand(m); if (cd) cands.push(cd); leadNote(m, cd); cands.push(...driveCands(m)); cands.push(...linkCands(m)); }
     let next = null;
     if (ms.length && (r.nextRate || ms.length >= 20) && r.className !== 'messages.Messages') {
       const last = ms[ms.length - 1];
@@ -244,7 +345,7 @@
     let cur = (state && state.cur) || null, more = true;
     // always whole pages: asking for "the 3 that are missing" gave a 3-message page, which read as "the end"
     for (let n = 0; n < 6 && out.length < limit && !(signal && signal.aborted); n++) {
-      const pg = await globalPage(c, Api, q, cur, 50);
+      const pg = await floodRetry(() => globalPage(c, Api, q, cur, 50), signal, state && state.until);
       for (const cd of pg.cands) out.push(cd);
       cur = pg.next;
       if (!cur) { more = false; break; }
@@ -252,11 +353,22 @@
     if (state) { state.cur = cur; state.more = more && !!cur; }
     return out;
   }
-  async function searchChat(c, Api, ent, q, limit, filter) {
-    const r = await c.getMessages(ent, {search: q || undefined, limit, filter: filter ? new Api[filter]() : undefined});
+  // a FLOOD_WAIT of up to S.flood_max seconds (and inside the time budget) is waited out once; a longer one is
+  // thrown on as SKIP_FLOOD_<sec>, which the sweep counts as a skipped query with its reason
+  async function floodRetry(fn, signal, until) {
+    try { return await fn(); } catch (e) {
+      const sec = floodOf(e);
+      if (!sec) throw e;
+      if (sec > S.flood_max || (until && Date.now() + sec * 1000 > until) || (signal && signal.aborted)) { const x = new Error('SKIP_FLOOD_' + sec); x.code = 'SKIP_FLOOD_' + sec; x.flood = sec; throw x; }
+      await sleep(sec * 1000 + 200);
+      return fn();
+    }
+  }
+  async function searchChat(c, Api, ent, q, limit, filter, topic) {
+    const r = await c.getMessages(ent, Object.assign({search: q || undefined, limit, filter: filter ? new Api[filter]() : undefined}, topic ? {replyTo: topic} : {}));
     const out = [];
     rememberEntities([ent]);
-    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); leadNote(m, cd); out.push(...driveCands(m, ent)); }
+    for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); leadNote(m, cd); out.push(...driveCands(m, ent)); out.push(...linkCands(m, ent)); }
     return out;
   }
   // chat_videos (tgclient.py): videos, and when few, documents that are videos; newest first; next = offset for more
@@ -1410,7 +1522,7 @@
     await libs();
     if (formsOn()) await TN.provider('tgforms').catch(() => null);
     const key = (formsOn() ? 'fp:' : 'f:') + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
-    const queries = M.planQueries(target, S);
+    const queries = mergeQueries(M.planQueries(target, S), extraForms(target, target.aliases), S.max_queries);
     const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(fitted(cd, target), target, strict)[0] !== 'reject', refresh);
     cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
     if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
@@ -1425,11 +1537,26 @@
     const {c, Api} = await client();
     const pins = pinnedChats();
     let failed = 0;
-    const tasks = [];
+    const until = Date.now() + S.budget_ms, skipped = [];
+    const skip = (where, why) => { skipped.push({where, why: String(why || 'error').replace(/^SKIP_/, '').toLowerCase()}); };
+    const why = (e) => { const m = errCode(e); return /^SKIP_/.test(m) ? m : /CHANNEL_PRIVATE|CHAT_ADMIN_REQUIRED|USER_BANNED|FORBIDDEN/i.test(m) ? 'no_access' : /USERNAME_NOT_OCCUPIED|USERNAME_INVALID|PEER_ID_INVALID|Could not find/i.test(m) ? 'not_found' : floodOf(e) ? 'flood_' + floodOf(e) : 'error'; };
+    const timed = (where, fn) => async () => {
+      if (signal && signal.aborted) return [];
+      if (Date.now() > until) { skip(where, 'time_budget'); return []; }
+      try { return await fn(); } catch (e) { skip(where, why(e)); throw e; }
+    };
+    const globalTasks = [], chatTasks = [];
+    // the account's whole reach: messages.searchGlobal covers every joined channel / group / supergroup (and forum
+    // topics in them) and private chat; pinned chats from My sources are searched one by one (they need not be joined);
+    // Saved Messages ('me') are not in the global search, so they are searched by themselves with the first queries
     for (const q of queries) {
-      tasks.push(() => searchGlobal(c, Api, q, S.per_query, signal).catch((e) => { failed++; throw e; }));
-      for (const p of pins) tasks.push(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat));
+      globalTasks.push(timed('global:' + q, () => searchGlobal(c, Api, q, S.per_query, signal, {until}).catch((e) => { failed++; throw e; })));
+      for (const p of pins) chatTasks.push(timed('chat:' + (p.username || p.id), async () => floodRetry(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat), signal, until)));
     }
+    for (const q of queries.slice(0, S.saved_q)) chatTasks.push(timed('saved', () => floodRetry(() => searchChat(c, Api, 'me', q, S.per_chat), signal, until)));
+    // global and per-chat requests interleaved, so a slow chat never holds back the global answers
+    const tasks = [];
+    for (let i = 0; i < Math.max(globalTasks.length, chatTasks.length); i++) { if (globalTasks[i]) tasks.push(globalTasks[i]); if (chatTasks[i]) tasks.push(chatTasks[i]); }
     const botTasks = asked.map((b) => async () => {
       const res = await askBot(b);
       if (!isLimit(res.error)) cov.written.add(b.key);
@@ -1457,17 +1584,40 @@
     const onAbort = () => { if (got.length) cachePut('p' + key, partial.length ? partial : rank(got.flat(), target, strict)).catch(() => {}); };
     if (signal) signal.addEventListener('abort', onAbort, {once: true});
     let lists, botLists;
-    try { [lists, botLists] = await Promise.all([pool(tasks.map(step), 3), pool(botTasks.map(step), 3)]); } finally {
+    try { [lists, botLists] = await Promise.all([pool(tasks.map(step), S.par_global + S.par_chats - 3), pool(botTasks.map(step), 3)]); } finally {
       clearTimeout(partT);
       if (signal) signal.removeEventListener('abort', onAbort);
     }
-    const raw = lists.concat(botLists).flat();
+    const raw = lists.concat(botLists).flat().filter(Boolean);
+    // 11.0.2: a forum supergroup where the global search found something is searched topic by topic too (the global
+    // search answers few messages per chat; a topic search reaches the rest), inside the same time budget
+    const forums = [];
+    for (const cd of raw) {
+      const id = cd && (cd.from_chat || cd.chat_id), e = id && peers.get(String(id));
+      if (e && e.forum && !forums.includes(e) && forums.length < S.forum_chats) forums.push(e);
+    }
+    if (forums.length && !(signal && signal.aborted) && Date.now() < until) {
+      const fTasks = [];
+      await pool(forums.map((e) => timed('forum:' + (e.username || entityId(e)), async () => {
+        const r = await floodRetry(() => c.invoke(new Api.channels.GetForumTopics({channel: e, offsetDate: 0, offsetId: 0, offsetTopic: 0, limit: S.forum_topics})), signal, until);
+        rememberEntities(r && r.chats);
+        for (const tp of ((r && r.topics) || []).slice(0, S.forum_topics)) {
+          if (!tp || tp.className === 'ForumTopicDeleted' || !tp.id) continue;
+          for (const q of queries.slice(0, S.forum_q)) fTasks.push(timed('topic:' + (e.username || entityId(e)) + '/' + tp.id, () => floodRetry(() => searchChat(c, Api, e, q, S.per_chat, null, tp.id), signal, until)));
+        }
+        return [];
+      })), 2);
+      const fl = await pool(fTasks, S.par_chats);
+      for (const l of fl) if (l && l.length) raw.push(...l);
+    }
     const out = rank(raw, target, strict);
     // a search cut short (closed, or Telegram refused a query) is not the full answer: only the partial entry is kept
     cov.save = failed || (signal && signal.aborted) ? 'p' + key : key;
     cov.failed = failed;
+    cov.skipped = skipped;
     if (out.length || cov.save === key) await cachePut(cov.save, out);
     coverStart(cov, raw);
+    out.skipped = skipped; out.queries = queries.length;
     return out;
   }
   function rank(cands, target, strict) {
@@ -1487,13 +1637,17 @@
       rows.push(cd);
     }
     rows.sort((a, b) => b.score - a.score);
-    const [deduped] = M.unionDedup(rows);
+    // the same Telegram file forwarded to many chats is one row (the best scored copy); drive links keep their own key
+    const seenDoc = new Set();
+    const one = rows.filter((cd) => { if (cd.drive || !cd.doc_id) return true; const k = 'd' + cd.doc_id; if (seenDoc.has(k)) return false; seenDoc.add(k); return true; });
+    const [deduped] = M.unionDedup(one);
     return M.orderGroups(deduped, S.max_results, S.rd_max).map(slim);
   }
   const isJoin = (cd) => String(cd.chat_id).startsWith('tgf:');      // a film read out of archive volumes / slices (tgforms.js)
   function slim(cd) {                          // what is kept / handed on: no Message objects
     const p = cd.parsed || {};
     return {backend: cd.backend, drive: cd.drive, from_msg: cd.from_msg, is_video_attr: cd.drive ? true : undefined, chat_id: cd.chat_id, msg_id: cd.msg_id, chat_title: cd.chat_title, chat_username: cd.chat_username,
+      link: cd.link, from_chat: cd.link ? cd.from_chat : undefined,
       file: cd.file, size: cd.size, mime: cd.mime, duration: cd.duration, caption: (cd.caption || '').slice(0, 400), date: cd.date,
       doc_id: cd.doc_id, sequence: cd.sequence, form: cd.form, peer: isJoin(cd) ? cd.peer : undefined, msg: isJoin(cd) ? cd.msg : undefined, score: cd.score || 0, verdict: cd.verdict || '', also: cd.also, mirrors: cd.mirrors, via_bot: cd.via_bot || undefined,
       quality: p.quality || 0, langs: p.langs || [], source: p.source || '', season: p.season, episode: p.episode, year: p.year};
@@ -1506,7 +1660,7 @@
     const rows = [];
     for (const cd of cands) {
       const k = cd.chat_id + ':' + cd.msg_id;
-      if (st.seen.has(k) || candOff(cd)) continue;
+      if (st.seen.has(k) || candOff(cd) || cd.link) continue;      // link rows only in a title's link search
       st.seen.add(k);
       withParsed(cd);
       if (!M.isVideoFile(cd) || cd.parsed.is_junk || cd.parsed.is_archive || cd.parsed.is_trailer) continue;
@@ -1726,10 +1880,24 @@
   if (TN.addHistoryHandler) TN.addHistoryHandler((entry) => { if (!/^tg:/.test(String((entry && entry.key) || ''))) return false; openHistory(entry); return true; });
 
   // ------------------------------------------------------------ provider glue
-  async function loggedIn() { try { const TG = await TN.tg(); return !!(TG.connected() || TG.hasSession()); } catch (e) { return false; } }
+  // 11.0.2: a session that is still resuming (page just opened, tg.js not yet wired) is waited for, up to 8 s, instead
+  // of answering "not signed in"
+  async function loggedIn(waitMs) {
+    const end = Date.now() + (waitMs === undefined ? 8000 : waitMs);
+    for (;;) {
+      try {
+        const TG = await TN.tg();
+        if (TG.connected() || TG.hasSession()) return true;
+        const st = TG.state ? TG.state() : '';
+        if (!TG.ready || st === 'connecting' || st === 'resuming' || st === 'login_wait') { /* still starting */ } else if (Date.now() > end - 6000) return false;
+      } catch (e) { /* tg.js still loading */ }
+      if (Date.now() >= end) return false;
+      await sleep(400);
+    }
+  }
   async function targetFor(req) {
     const kind = req.type === 'tv' || req.season ? 'episode' : 'movie';
-    const t = {kind, aliases: [req.title].concat(req.alts || []).filter(Boolean).slice(0, 4), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
+    const t = {kind, aliases: [...new Set([req.title].concat(req.alts || []).filter(Boolean))].slice(0, 8), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
     if (req.id && TN.hasTmdbKey()) {
       try {
         const m = req.type === 'tv' ? 'tv' : 'movie';
@@ -1759,18 +1927,35 @@
     async sources(req, {signal, onPartial, onLate} = {}) {
       // 11.0.1: not signed in = said in the list (sources.js src_tgnote), never a silent empty answer
       if (!(await loggedIn())) { const e = new Error('TG_NO_LOGIN'); e.code = 'TG_NO_LOGIN'; throw e; }
-      const toRows = (rows) => rows.map((r) => Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
-        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}));
+      const SP = await TN.provider('sources').catch(() => null);
+      const toRows = (rows) => rows.map((r) => (r.link ? Object.assign({quality: r.quality, lang: (r.langs || []).join(','), size: r.size}, linkRow(r, SP), {tglink: r}) : Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
+        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})})));
       // "next episode" of a file played straight from a chat: the row is already known
-      const rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
-        onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
-      return toRows(rows);
+      let rows;
+      try {
+        rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
+          onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
+      } catch (e) {
+        const m = errCode(e);
+        if (/TG_NO_LOGIN/.test(m)) { const x = new Error('TG_NO_LOGIN'); x.code = 'TG_NO_LOGIN'; throw x; }
+        const code = /TG_OTHER_TAB/.test(m) ? 'SKIP_TG_OTHER_TAB' : /TG_OFFLINE/.test(m) ? 'SKIP_TG_OFFLINE' : /TG_LOGIN_RUNNING/.test(m) ? 'SKIP_TG_LOGIN_RUNNING' : '';
+        if (code) { const x = new Error(code); x.code = code; throw x; }
+        throw e;
+      }
+      // nothing found and every query was refused (flood / time): said as a skip with its reason, not an empty answer
+      const sk = rows.skipped || [];
+      if (!rows.length && sk.length && rows.queries && sk.filter((x) => /^global:/.test(x.where)).length >= rows.queries) {
+        const f = sk.find((x) => /^flood/.test(x.why)); const x = new Error(f ? 'SKIP_FLOOD' : 'SKIP_' + sk[0].why.toUpperCase()); x.code = x.message; throw x;
+      }
+      const out = toRows(rows);
+      out.skipped = sk;
+      return out;
     },
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
     botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
-    nextInChat, openHistory, isVideoCand, describe,
-    planQueries: (t) => (M ? M.planQueries(t, S) : []), libs,
+    nextInChat, openHistory, isVideoCand, describe, linkCands, linkRow,
+    planQueries: (t) => (M ? mergeQueries(M.planQueries(t, S), extraForms(t, t.aliases), S.max_queries) : []), libs, extraForms, floodRetry, _S: S,
   });
 })(self.TN);
