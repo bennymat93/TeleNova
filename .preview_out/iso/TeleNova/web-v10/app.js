@@ -844,12 +844,20 @@ function tidyActs(acts, keep) {
   acts.append(more, hold);
   acts.moreActs = more;
 }
-const tmdbCard = (r, o) => {
+const tmdbCard = (r, o) => rated(tmdbCard0(r, o), r);
+const tmdbCard0 = (r, o) => {
   const type = r.media_type || (r.title ? 'movie' : 'tv'), title = r.title || r.name || '', year = (r.release_date || r.first_air_date || '').slice(0, 4);
   return card(r.poster_path ? tmdbImg(r.poster_path, 'auto') : '', title, year, null, '', '', Object.assign({
     href: '#/title/' + type + '/' + r.id, key: type + ':' + r.id,
     hero: {title, meta: [year, r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '', backdrop: r.backdrop_path ? IMG + SC.backdropSize(shellName) + r.backdrop_path : ''}}, o || {}));
 };
+// 11.0: the TMDb score on the poster (only with enough votes to mean something)
+function rated(c, r) {
+  const v = Number(r && r.vote_average), n = r && r.vote_count != null ? Number(r.vote_count) : 50;
+  const im = c && c.querySelector && c.querySelector('.img');
+  if (im && v >= 1 && n >= 20) im.insertAdjacentHTML('beforeend', `<span class="rate" aria-hidden="true">★ ${v.toFixed(1)}</span>`);
+  return c;
+}
 const iaImg = (id) => `https://archive.org/services/img/${encodeURIComponent(id)}`;
 const iaCard = (d) => card(iaImg(d.identifier), d.title, d.year || '', () => openArchive(d), '', '', {key: 'ia:' + d.identifier});
 const chCard = (c) => card(c.logo || '', chName(c), c.kodi_only ? X('kodi_only') : c.group, () => openChannel(c),
@@ -1830,6 +1838,38 @@ const HOME = {
       });
     }});
   },
+  // 11.0: "Because you watched X" - TMDb recommendations for the last titles watched (up to two rows, nothing
+  // already watched, nothing shown twice)
+  because(root) {
+    if (!tmdbKey()) return;
+    const seeds = [], seen = new Set();
+    for (const h of store.history()) {
+      if (!h || typeof h !== 'object' || Array.isArray(h)) continue;
+      const tg = SC.histTarget(h);
+      if (tg.type !== 'title' || !/^\d+$/.test(String(tg.id))) continue;
+      const media = tg.media === 'movie' ? 'movie' : 'tv', k = media + ':' + tg.id;
+      seen.add(k);
+      if (seeds.length < 2 && !seeds.some((x) => x.k === k)) seeds.push({k, media, id: String(tg.id), label: String(h.label || '').replace(/\s+S\d+E\d+.*$/i, '').trim()});
+    }
+    const shown = new Set();
+    seeds.forEach((sd) => {
+      row(sd.label ? N('home_because', sd.label) : N('home_because_any'), {into: root, more: '#/title/' + sd.media + '/' + sd.id, load: async (sc) => {
+        let d = await tmdb('/' + sd.media + '/' + sd.id + '/recommendations');
+        if (!(d && d.results && d.results.length)) d = await tmdb('/' + sd.media + '/' + sd.id + '/similar');
+        ((d && d.results) || []).filter((r) => r.poster_path && !seen.has(sd.media + ':' + r.id) && !shown.has(sd.media + ':' + r.id)).slice(0, 20).forEach((r) => {
+          shown.add(sd.media + ':' + r.id);
+          sc.append(tmdbCard(Object.assign({media_type: sd.media}, r)));
+        });
+      }});
+    });
+  },
+  // 11.0: Home Assistant - the pinned devices (ha.js draws the row); nothing when it is not connected on this device
+  smarthome(root) {
+    if (!(cfg.ha_url && cfg.ha_token)) return;
+    const slot = document.createElement('div');
+    root.append(slot);
+    loadModule('ha').then(() => { if (slot.isConnected && self.TNHa && self.TNHa.homeRow) self.TNHa.homeRow(slot, row); }).catch(() => slot.remove());
+  },
   trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies'); },
   trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv'); },
   popular(root) { tmdbRow(root, t('popular'), '/movie/popular', {}, 'movie', '#/movies'); },
@@ -1920,7 +1960,8 @@ function v10kit() {
             openHistory, fanartOf, lazyPoster, sleepBadge, sleepMarks, continueCard, tmdbKey, tmdb, tmdbCard, HOME, transferBox, fullUpdate, zoomControl,
             focusEl, isTvShell, shell: () => shellName,
             homeWelcome: (slot, ctx) => homeWelcome((el) => { el.classList.add('hero-home'); slot.replaceChildren(el); }, ctx),
-            homeBanners: (root, cont, ctx) => homeBanners(root, cont, isTvShell(), ctx)};
+            homeBanners: (root, cont, ctx) => homeBanners(root, cont, isTvShell(), ctx),
+            featured: (root, ctx) => featuredHero(root, ctx)};
   }
   return v10k;
 }
@@ -1958,10 +1999,30 @@ function pageHome(arg, ctx) {
     }).catch(() => { if (slot.isConnected) slot.innerHTML = ''; });
   } else homeWelcome(put1, ctx);
   homeBanners(root, cont, tv, ctx);
-  for (const r of SC.homeRows(get('home_rows', null))) {
+  for (const r of SC.homeRows(get('home_rows', null), get('home_rows_v', 0))) {
     if (!r.on || !HOME[r.id]) continue;
     try { HOME[r.id](root, cont); } catch (e) {}
   }
+}
+// 11.0: the week's top title as a banner on Home (V10 Home with nothing to continue): backdrop, score, details + list
+function featuredHero(root, ctx) {
+  const slot = document.createElement('div');
+  slot.innerHTML = '<div class="skelbox skelhero hero-home"></div>';
+  root.append(slot);
+  const tv = isTvShell();
+  tmdb('/trending/all/week').then((d) => {
+    if (!ctx.current() || !slot.isConnected) return;
+    const r = (d.results || []).find((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv'));
+    if (!r) { slot.remove(); return; }
+    const title = r.title || r.name || '', kind = r.media_type === 'movie' ? 'movie' : 'series';
+    const open = linkBtn('btn', N('home_details'), '#/title/' + r.media_type + '/' + r.id);
+    const el = hero({kicker: N('home_trending'), title, meta: [(r.release_date || r.first_air_date || '').slice(0, 4), r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '',
+               backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path,
+               actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]});
+    el.classList.add('hero-home');
+    slot.replaceChildren(el);
+    if (!tv) homeHero = null;
+  }).catch(() => { if (slot.isConnected) slot.remove(); });
 }
 // (V10 U2: the welcome card and the one-time banners of Home are functions now - the V10 Home shows the same ones)
 function homeWelcome(put1, ctx) {
@@ -2786,8 +2847,8 @@ function pageSettings(arg) {
     hl.classList.add('homerows');
     const drawRows = () => {
       hl.innerHTML = '';
-      const rows = SC.homeRows(get('home_rows', null));
-      const save = (next) => { put('home_rows', next); drawRows(); };
+      const rows = SC.homeRows(get('home_rows', null), get('home_rows_v', 0));
+      const save = (next) => { put('home_rows', next); put('home_rows_v', SC.HOME_ROWS_V); drawRows(); };
       rows.forEach((r, i) => {
         const el = document.createElement('div');
         el.className = 'hr-row';
@@ -3046,6 +3107,7 @@ const MODULES = {
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
   drives: {pages: ['drives'], kinds: ['service']},                              // V10 DRIVES: cloud drive links (#/drives)
+  ha: {pages: ['ha'], kinds: []},                                               // 11.0: Home Assistant (#/ha, window.TNHa)
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
   embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)

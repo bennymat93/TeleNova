@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "6326",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1706\nTotalTime: 1706\nWaitTime: 1753\nComplete",
+    "pid": "6213",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2116\nTotalTime: 2116\nWaitTime: 2225\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.7-debug BNStream/10.0.7-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
     "dataShell": "phone",
     "dev": "",
     "bigint": true,
@@ -38,8 +38,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "10.0.8",
-    "got": "10.0.8"
+    "want": "11.0.0",
+    "got": "11.0.0"
    }
   },
   {
@@ -49,40 +49,40 @@
     "reason": null,
     "reachable": [
      1,
-     2,
+     4,
      3,
      5,
-     4
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      884,
+      879,
       ""
      ],
      [
       2,
       true,
-      1108,
+      1622,
       ""
      ],
      [
       3,
       true,
-      1145,
+      1148,
       ""
      ],
      [
       4,
       true,
-      1575,
+      1036,
       ""
      ],
      [
       5,
       true,
-      1508,
+      1594,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "1,2,3,5,4"
+      "1,4,3,5,2"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3175,
+    "connectMs": 3484,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3309
+    "ms": 3670
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 00:27:45",
+    "body": "2026-12-14 09:10:03",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3098
+      3136
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1705
+      1604
      ],
      [
       "telegram",
@@ -287,7 +287,7 @@
      [
       "stats",
       "stats",
-      2778
+      2762
      ],
      [
       "info",
@@ -318,6 +318,11 @@
       "tglogin",
       "tglogin",
       510
+     ],
+     [
+      "ha",
+      "ha",
+      530
      ]
     ],
     "empty": [],
@@ -338,7 +343,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "e::handleMessage(android::Message const&)+34)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-13 23:24:46.090  1806  1806 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
+   "info": "e::handleMessage(android::Message const&)+34)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
   }
  ],
  "ok": true,

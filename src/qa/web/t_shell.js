@@ -142,6 +142,10 @@ eq(rows.slice(0, 3), [{id: 'mainmenu', on: true}, {id: 'radio', on: false}, {id:
 eq(SC.homeRows([{id: 'live'}, {id: 'mainmenu', on: false}]).slice(0, 2), [{id: 'live', on: true}, {id: 'mainmenu', on: false}], 'a viewer who moved or hid the main menu keeps that');
 eq(rows.length, SC.HOME_ROWS.length, 'new rows are appended, unknown and repeated ones dropped');
 eq(SC.homeRows(null).map((r) => r.id), SC.HOME_ROWS, 'default order');
+eq(SC.HOME_ROWS.slice(0, 6), ['continue', 'because', 'trend_movie', 'trend_tv', 'il_movies', 'il_series'], '11.0 default: continue, because you watched, movies, series, Israeli');
+eq(SC.homeRows([{id: 'radio', on: false}, {id: 'mainmenu'}], 0).map((r) => r.id), SC.HOME_ROWS, 'an order saved before 11.0 takes the new default order');
+eq(SC.homeRows([{id: 'radio', on: false}], 0).find((r) => r.id === 'radio').on, false, '... and keeps its switches');
+eq(SC.homeRows([{id: 'radio', on: false}, {id: 'live'}], 11).slice(0, 2).map((r) => r.id), ['mainmenu', 'radio'], 'an order saved with 11.0 stays as it is');
 eq(SC.moveRow(rows, 'live', -1).slice(0, 3).map((r) => r.id), ['mainmenu', 'live', 'radio'], 'move up');
 eq(SC.moveRow(rows, 'mainmenu', -1).map((r) => r.id), rows.map((r) => r.id), 'the first row cannot move up');
 

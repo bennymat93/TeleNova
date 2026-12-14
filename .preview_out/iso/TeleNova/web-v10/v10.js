@@ -18,14 +18,14 @@
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library']],
+    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'home']],
     system: [['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
   // buttons of the More page that are actions of app.js, not pages (kept from the 9.4.9 menu / Home tiles)
   const MORE_ACTS = ['update', 'sleep', 'transfer'];
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
-  const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', srccheck: 'mysources'};
+  const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
   const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
                tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
@@ -299,14 +299,19 @@
     homeRoot = rootEl; pool = [];
     if (cont.length) deck(rootEl, cont, K);
     else if (!K.tmdbKey()) { const slot = el('div'); rootEl.append(slot); K.homeWelcome(slot, ctx); }      // the first-run card of 9.4.9 (one decision)
+    else if (K.featured) K.featured(rootEl, ctx);                                                        // 11.0: this week's top title as a banner
     K.homeBanners(rootEl, cont, ctx);
-    if (cont.length || K.tmdbKey()) timeChips(rootEl, cont, K, ctx);
+    // 11.0 (owner 14/12): continue, "because you watched", movies, series, Israeli first; the time chips after them
+    let chipsAt = null;
+    const chips = () => { if (!chipsAt && (cont.length || K.tmdbKey())) { chipsAt = el('div'); rootEl.append(chipsAt); timeChips(chipsAt, cont, K, ctx); } };
     // the rows of 9.4.9 in the viewer's own order; the menu tiles and the "all sections" block are the 6-entry menu
     // and More now, "continue" is the deck above
-    for (const r of K.SC.homeRows(K.get('home_rows', null))) {
+    for (const r of K.SC.homeRows(K.get('home_rows', null), K.get('home_rows_v', 0))) {
+      if (r.id === 'mainmenu') chips();
       if (!r.on || !K.HOME[r.id] || r.id === 'mainmenu' || r.id === 'sections' || r.id === 'continue') continue;
       try { K.HOME[r.id](rootEl, cont); } catch (e) { /* one row less */ }
     }
+    chips();
     peek(rootEl, K);
   }
 

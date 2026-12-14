@@ -189,4 +189,10 @@ jobs:
           FILE="BN-Stream-iOS-$V.ipa"
           cp "ios-app/build/TeleNova-Web-$V.ipa" "$RUNNER_TEMP/$FILE"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
-          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --target "$GITHUB_SHA" --latest=false --title "BN Stream iOS $V" --notes "Unsigned IPA for iPhone and iPad (iOS 15+). Sign it yourself (Sideloadly / AltStore). Guide: https://github.com/bennymat93/TeleNova/blob/gh-pages/ios/README-app.md"
+          # 11.0: the Android APK of the same commit sits in the same release (owner 14/12: both files on one page)
+          EXTRA=""; TITLE="BN Stream iOS $V"
+          if [ -f apk/TeleNova.apk ] && [ -f apk/version.json ]; then
+            AV="$(python3 -c "import json; print(json.load(open('apk/version.json'))['versionName'])")"
+            cp apk/TeleNova.apk "$RUNNER_TEMP/BN-Stream-Android-$AV.apk"; EXTRA="$RUNNER_TEMP/BN-Stream-Android-$AV.apk"; TITLE="BN Stream iOS $V + Android $AV"
+          fi
+          gh release create "$TAG" "$RUNNER_TEMP/$FILE" $EXTRA --target "$GITHUB_SHA" --latest=false --title "$TITLE" --notes "Unsigned IPA for iPhone and iPad (iOS 15+). Sign it yourself (Sideloadly / AltStore). Guide: https://github.com/bennymat93/TeleNova/blob/gh-pages/ios/README-app.md"

@@ -54,7 +54,12 @@
 //   files (/video/<id>/subtitles) -> captions() returns them.
 // Syntax: ES2019 only (TV browsers).
 (function (G) {
-  const YT_ORIGIN = 'https://www.youtube-nocookie.com';
+  const YT_NOCOOKIE = 'https://www.youtube-nocookie.com', YT_WWW = 'https://www.youtube.com';
+  // 10.0.9: with 'yt_premium' on the player uses www.youtube.com, which carries the browser's YouTube sign-in
+  // (Premium = no ads); in the apps the video goes to the YouTube app instead (premiumApp below)
+  const ytPremium = () => { try { const S = G.TN && G.TN.settings; return String((S && S.get ? S.get('yt_premium', '') : '') || '') === '1'; } catch (e) { return false; } };
+  const ytOrigin = () => (ytPremium() ? YT_WWW : YT_NOCOOKIE);
+  const inShell = () => !!(G.TeleNovaNative || (G.TNShell && (G.TNShell.android === true || G.TNShell.ios === true)));
   const DM_ORIGINS = ['https://www.dailymotion.com', 'https://geo.dailymotion.com'];
   const DM_API = 'https://api.dailymotion.com/';
   const DM_PLAYER = 'https://geo.dailymotion.com';
@@ -68,7 +73,7 @@
 
   // ------------------------------------------------------------ texts (he / en / ru in step)
   const TEXTS = {
-    he: {emb_no_embed: 'בעל הסרטון לא מאפשר להציג אותו בתוך אפליקציות אחרות, ולכן אי אפשר לנגן אותו כאן.',
+    he: {emb_premium_app: 'הסרטון נפתח באפליקציית YouTube (Premium, בלי פרסומות).', emb_no_embed: 'בעל הסרטון לא מאפשר להציג אותו בתוך אפליקציות אחרות, ולכן אי אפשר לנגן אותו כאן.',
       emb_gone: 'הסרטון הוסר, פרטי או לא זמין.', emb_geo: 'בעל הסרטון חסם אותו במדינה שלך.',
       emb_failed: 'הנגן של %s לא הצליח לנגן את הסרטון הזה.', emb_timeout: 'הנגן של %s לא נטען. בדקו את החיבור ונסו שוב.',
       emb_sound: 'הקישו על הסרטון כדי להפעיל את הקול', emb_blocked: 'הקישו כדי להתחיל לנגן',
@@ -78,7 +83,7 @@
       emb_need_pid: 'Dailymotion לא מאפשר לנגן כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', emb_dm_noanswer: 'הנגן של Dailymotion לא ענה. בדקו את החיבור ואת ה-Player ID בהגדרות ונסו שוב.',
       emb_cc_own: 'הכתוביות של %s', emb_cc_off: 'כיבוי הכתוביות של %s', emb_play: 'נגן', emb_pause: 'השהה', emb_mute: 'השתק', emb_unmute: 'קול',
       emb_speed: 'מהירות', emb_next: 'הסרטון הבא'},
-    en: {emb_no_embed: 'The owner of this video does not allow it to be shown inside other apps, so it cannot play here.',
+    en: {emb_premium_app: 'The video opened in the YouTube app (Premium, no ads).', emb_no_embed: 'The owner of this video does not allow it to be shown inside other apps, so it cannot play here.',
       emb_gone: 'This video was removed, is private or is not available.', emb_geo: 'The owner of this video blocked it in your country.',
       emb_failed: 'The %s player could not play this video.', emb_timeout: 'The %s player did not load. Check the connection and try again.',
       emb_sound: 'Tap the video to turn the sound on', emb_blocked: 'Tap to start playing',
@@ -88,7 +93,7 @@
       emb_need_pid: 'Dailymotion does not allow playing here without a Player ID, which only its business customers can get. Choose another source.', emb_dm_noanswer: 'The Dailymotion player did not answer. Check the connection and the Player ID in Settings, then try again.',
       emb_cc_own: '%s\'s own captions', emb_cc_off: 'Turn %s\'s captions off', emb_play: 'Play', emb_pause: 'Pause', emb_mute: 'Mute', emb_unmute: 'Sound',
       emb_speed: 'Speed', emb_next: 'Next video'},
-    ru: {emb_no_embed: 'Владелец этого видео не разрешает показывать его в других приложениях, поэтому здесь оно не воспроизводится.',
+    ru: {emb_premium_app: 'Видео открыто в приложении YouTube (Premium, без рекламы).', emb_no_embed: 'Владелец этого видео не разрешает показывать его в других приложениях, поэтому здесь оно не воспроизводится.',
       emb_gone: 'Это видео удалено, закрыто или недоступно.', emb_geo: 'Владелец видео заблокировал его в вашей стране.',
       emb_failed: 'Плеер %s не смог воспроизвести это видео.', emb_timeout: 'Плеер %s не загрузился. Проверьте соединение и попробуйте ещё раз.',
       emb_sound: 'Коснитесь видео, чтобы включить звук', emb_blocked: 'Коснитесь, чтобы начать воспроизведение',
@@ -406,6 +411,7 @@
     if (lm) { p.listType = 'playlist'; p.list = lm[1]; }
     if (st.t > 0 && !lm) p.start = Math.floor(st.t);
     let plist = null, pidx = -1, vid = lm ? (lm[2] || '') : id;
+    const YT_ORIGIN = ytOrigin();
     const src = YT_ORIGIN + '/embed/' + (lm ? (lm[2] || 'videoseries') : encodeURIComponent(id)) + '?' + Object.keys(p).map((k) => k + '=' + encodeURIComponent(p[k])).join('&');
     const post = (o) => { try { b.frame.contentWindow.postMessage(JSON.stringify(Object.assign(o, {id: 1, channel: 'widget'})), YT_ORIGIN); } catch (e) { /* not loaded yet */ } };
     const cmd = (func, args) => post({event: 'command', func, args: args || []});
@@ -639,6 +645,15 @@
     if (kind === 'dailymotion' && !(dmPlayerId(opts.pid) || dmPid())) {
       return Promise.reject(Object.assign(new Error('embed: need_pid'), {kind, code: 'need_pid', reason: 'need_pid', text: text('emb_need_pid'), message: text('emb_need_pid')}));
     }
+    // 10.0.9: YouTube Premium in the apps: the video opens in the YouTube app (signed in there = no ads). A main-frame
+    // navigation to youtube.com is handed to the system by both shells (Android openExternal, iOS openOutside), so
+    // the page stays where it is.
+    if (kind === 'youtube' && ytPremium() && inShell() && !opts.noApp) {
+      const lm = YT_LIST.exec(String(id));
+      const url = lm ? 'https://www.youtube.com/playlist?list=' + encodeURIComponent(lm[1]) : 'https://www.youtube.com/watch?v=' + encodeURIComponent(String(id)) + (+opts.start > 0 ? '&t=' + Math.floor(+opts.start) + 's' : '');
+      try { G.location.href = url; } catch (e) { /* no window (tests) */ }
+      return Promise.reject(Object.assign(new Error('embed: premium_app'), {kind, code: 'premium_app', reason: 'premium_app', text: text('emb_premium_app'), message: text('emb_premium_app'), url}));
+    }
     if (opts.muted == null) opts.muted = startMuted();       // iPhone / iPad / Android WebView start only without sound; "tap for sound" follows
     const asked = startAsk.get(kind + ':' + id);
     startAsk.delete(kind + ':' + id);
@@ -749,7 +764,7 @@
     });
   }
 
-  const api = {ytMeta, _isoDur: isoDur, _metaMemo: metaMemo, can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, dmReady, dmPlayerId, dmSrc, _qsDecode: qsDecode};
+  const api = {ytPremium, ytOrigin, ytMeta, _isoDur: isoDur, _metaMemo: metaMemo, can, create, open, mini, text, reason, parse, cfg, TEXTS, NAME, dmReady, dmPlayerId, dmSrc, _qsDecode: qsDecode};
   if (typeof module === 'object' && module.exports) module.exports = api;
   G.TNEmbed = api;
 })(typeof self !== 'undefined' ? self : globalThis);

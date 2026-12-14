@@ -309,7 +309,7 @@
     /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/];
   const DEVICE_RX = [/^device$/, /^zoom$/, /^lite$/, /^pl_perf$/, /^net_bw/, /^player_vol$/, /^osk_/, /^readahead$/, /^cache_mb$/,
     /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/];
-  const SAME_SHELL_RX = [/^home_rows$/, /^clip_hist$/];
+  const SAME_SHELL_RX = [/^home_rows(_v)?$/, /^clip_hist$/];
   const bare = (key) => String(key).replace(/^(bn_|tn_)/, '');
   function classify(key) {
     const k = bare(key);

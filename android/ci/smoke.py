@@ -161,7 +161,7 @@ return {hash: location.hash, len: t.length, telegram: /telegram|טלגרם|Те�
 # promises, the app's own fault log)
 ROUTES = ["home", "search", "movies", "tv", "live", "radio", "youtube", "telegram", "library", "catalog", "browse", "topics",
           "watch", "hub", "find", "mysources", "srcedit", "srccheck", "drives", "gdrive", "services", "aio", "backup",
-          "device", "devcheck", "status", "stats", "info", "help", "sleep", "archscan", "faults", "tglogin"]
+          "device", "devcheck", "status", "stats", "info", "help", "sleep", "archscan", "faults", "tglogin", "ha"]
 JS_ROUTES = """
 const errs = [];
 window.addEventListener('error', (e) => errs.push(String(e.message || e.type) + ' @' + location.hash));
