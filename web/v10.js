@@ -299,14 +299,19 @@
     homeRoot = rootEl; pool = [];
     if (cont.length) deck(rootEl, cont, K);
     else if (!K.tmdbKey()) { const slot = el('div'); rootEl.append(slot); K.homeWelcome(slot, ctx); }      // the first-run card of 9.4.9 (one decision)
+    else if (K.featured) K.featured(rootEl, ctx);                                                        // 11.0: this week's top title as a banner
     K.homeBanners(rootEl, cont, ctx);
-    if (cont.length || K.tmdbKey()) timeChips(rootEl, cont, K, ctx);
+    // 11.0 (owner 14/12): continue, "because you watched", movies, series, Israeli first; the time chips after them
+    let chipsAt = null;
+    const chips = () => { if (!chipsAt && (cont.length || K.tmdbKey())) { chipsAt = el('div'); rootEl.append(chipsAt); timeChips(chipsAt, cont, K, ctx); } };
     // the rows of 9.4.9 in the viewer's own order; the menu tiles and the "all sections" block are the 6-entry menu
     // and More now, "continue" is the deck above
     for (const r of K.SC.homeRows(K.get('home_rows', null), K.get('home_rows_v', 0))) {
+      if (r.id === 'mainmenu') chips();
       if (!r.on || !K.HOME[r.id] || r.id === 'mainmenu' || r.id === 'sections' || r.id === 'continue') continue;
       try { K.HOME[r.id](rootEl, cont); } catch (e) { /* one row less */ }
     }
+    chips();
     peek(rootEl, K);
   }
 
