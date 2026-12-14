@@ -187,18 +187,27 @@
 
   // ---------------------------------------------------------------- home rows
   // 5.2: 'mainmenu' - the build's main menu as tiles, first on Home (nobody has to look for a section)
-  const HOME_ROWS = ['mainmenu', 'continue', 'favs', 'live', 'trend_movie', 'trend_tv', 'popular', 'il_movies', 'il_series', 'family', 'radio',
+  // 11.0 (owner 14/12): continue watching, "because you watched", movies, series, Israeli titles, then all the rest
+  const HOME_ROWS = ['continue', 'because', 'trend_movie', 'trend_tv', 'il_movies', 'il_series', 'mainmenu', 'favs', 'live', 'popular', 'family', 'radio',
                      'searches', 'telegram', 'mysources', 'classics', 'sections'];   // 9.4.8: + one row per own source
-  // saved = [{id, on}] in the viewer's order; rows added by a newer version are appended, unknown ones dropped
-  function homeRows(saved) {
+  const HOME_ROWS_V = 11;
+  // saved = [{id, on}] in the viewer's order; rows added by a newer version are appended, unknown ones dropped.
+  // ver = the version the order was saved with (setting home_rows_v): an order saved before 11.0 takes the new
+  // default order and keeps only its on / off switches. No ver = the saved order is current.
+  function homeRows(saved, ver) {
     const out = [], seen = {};
+    if (ver !== undefined && !(+ver >= HOME_ROWS_V)) {
+      const on = {};
+      for (const r of Array.isArray(saved) ? saved : []) if (r && HOME_ROWS.indexOf(r.id) >= 0 && !(r.id in on)) on[r.id] = r.on !== false;
+      return HOME_ROWS.map((id) => ({id, on: id in on ? on[id] : true}));
+    }
     for (const r of Array.isArray(saved) ? saved : []) {
       if (!r || HOME_ROWS.indexOf(r.id) < 0 || seen[r.id]) continue;
       seen[r.id] = true;
       out.push({id: r.id, on: r.on !== false});
     }
     // a saved order from before 5.2 has no main menu: it goes first, not to the end like other new rows
-    if (!seen.mainmenu) { out.unshift({id: 'mainmenu', on: true}); seen.mainmenu = true; }
+    if (!seen.mainmenu && out.length) { out.unshift({id: 'mainmenu', on: true}); seen.mainmenu = true; }
     for (const id of HOME_ROWS) if (!seen[id]) out.push({id, on: true});
     return out;
   }
@@ -276,7 +285,7 @@
 
   const api = {cleanKey, isTvUA, pickShell, posterSize, backdropSize, MENU, GROUPS, RAIL, TABS, PARENT, parentOf, backHash, navOwner,
                PROVIDER_GROUP, providerOnIn, httpsOnly, picOf, histTarget, continueWatching, leftText, kodiPlay,
-               HOME_ROWS, homeRows, moveRow, gridStep, pickDir, pickOverlap, wantLite, verLabel, pickLang, makeSafeStore};
+               HOME_ROWS, HOME_ROWS_V, homeRows, moveRow, gridStep, pickDir, pickOverlap, wantLite, verLabel, pickLang, makeSafeStore};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ShellCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

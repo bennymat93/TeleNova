@@ -303,7 +303,7 @@
     if (cont.length || K.tmdbKey()) timeChips(rootEl, cont, K, ctx);
     // the rows of 9.4.9 in the viewer's own order; the menu tiles and the "all sections" block are the 6-entry menu
     // and More now, "continue" is the deck above
-    for (const r of K.SC.homeRows(K.get('home_rows', null))) {
+    for (const r of K.SC.homeRows(K.get('home_rows', null), K.get('home_rows_v', 0))) {
       if (!r.on || !K.HOME[r.id] || r.id === 'mainmenu' || r.id === 'sections' || r.id === 'continue') continue;
       try { K.HOME[r.id](rootEl, cont); } catch (e) { /* one row less */ }
     }
