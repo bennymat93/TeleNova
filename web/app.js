@@ -1855,6 +1855,13 @@ const HOME = {
       }});
     });
   },
+  // 11.0: Home Assistant - the pinned devices (ha.js draws the row); nothing when it is not connected on this device
+  smarthome(root) {
+    if (!(cfg.ha_url && cfg.ha_token)) return;
+    const slot = document.createElement('div');
+    root.append(slot);
+    loadModule('ha').then(() => { if (slot.isConnected && self.TNHa && self.TNHa.homeRow) self.TNHa.homeRow(slot, row); }).catch(() => slot.remove());
+  },
   trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies'); },
   trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv'); },
   popular(root) { tmdbRow(root, t('popular'), '/movie/popular', {}, 'movie', '#/movies'); },
@@ -3071,6 +3078,7 @@ const MODULES = {
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
   srcedit: {pages: ['srcedit', 'info'], kinds: ['service']},                    // 5.6: Edit sources, Information and help
   drives: {pages: ['drives'], kinds: ['service']},                              // V10 DRIVES: cloud drive links (#/drives)
+  ha: {pages: ['ha'], kinds: []},                                               // 11.0: Home Assistant (#/ha, window.TNHa)
   gdrive: {pages: ['gdrive'], kinds: ['service']}, help: {pages: ['help'], kinds: []}, status: {pages: ['status'], kinds: []},
   watch: {pages: ['watch'], kinds: ['service']},                                // 6.7.0: where to watch (official links, legal sources only)
   embedplay: {pages: [], kinds: []},                                            // 6.7.5: YouTube / Dailymotion official embeds inside the player (window.TNEmbed)

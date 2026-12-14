@@ -82,7 +82,7 @@
     ['hub', 'search', 'watch'], ['movies', 'movies', 'watch'], ['tv', 'tv', 'watch'],
     ['live', 'live', 'watch'], ['radio', 'radio', 'watch'], ['telegram', 'telegram', 'watch'], ['youtube', 'youtube', 'watch'],
     ['topics', 'topics', 'watch'],
-    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'],
+    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'home', 'mine'],
     ['services', 'key', 'system'], ['backup', 'backup', 'system'], ['settings', 'settings', 'system'], ['info', 'help', 'system'],
   ];
   const GROUPS = ['watch', 'mine', 'system'];
@@ -93,7 +93,7 @@
   const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
                   services: 'menu', backup: 'menu', gdrive: 'backup', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
                   about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings',
-                  browse: 'movies', stats: 'settings'};
+                  browse: 'movies', stats: 'settings', ha: 'menu'};
   function parentOf(key, arg) {
     key = String(key || '');
     if (!key) return '';
@@ -188,7 +188,7 @@
   // ---------------------------------------------------------------- home rows
   // 5.2: 'mainmenu' - the build's main menu as tiles, first on Home (nobody has to look for a section)
   // 11.0 (owner 14/12): continue watching, "because you watched", movies, series, Israeli titles, then all the rest
-  const HOME_ROWS = ['continue', 'because', 'trend_movie', 'trend_tv', 'il_movies', 'il_series', 'mainmenu', 'favs', 'live', 'popular', 'family', 'radio',
+  const HOME_ROWS = ['continue', 'because', 'trend_movie', 'trend_tv', 'il_movies', 'il_series', 'smarthome', 'mainmenu', 'favs', 'live', 'popular', 'family', 'radio',
                      'searches', 'telegram', 'mysources', 'classics', 'sections'];   // 9.4.8: + one row per own source
   const HOME_ROWS_V = 11;
   // saved = [{id, on}] in the viewer's order; rows added by a newer version are appended, unknown ones dropped.
