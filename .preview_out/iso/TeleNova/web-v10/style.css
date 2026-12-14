@@ -1429,3 +1429,26 @@ html[data-posture="half"] .pl-root{--hinge-gap:max(var(--hinge-r),0px)}
 /* 10.0.4: the how-to blocks on the cloud drives page; the torrent settings labels each hold their own input */
 .drv_msg:empty{padding:0;margin:0}.drv_how{margin:8px 0 16px;max-width:46em}.drv_how ol{padding-inline-start:22px;margin:8px 0}.drv_how li{margin:6px 0;line-height:1.5}.drv_how .links a{text-decoration:none}.drv_how li{overflow-wrap:anywhere}.drv_how .drv_ltr{unicode-bidi:isolate}.drv_how .drv_ltr.blk{display:block;margin:4px 0;font-size:.9em;opacity:.9}
 .rd_p2p label:not(.rd_sw){display:grid;grid-gap:6px;gap:6px;font-weight:600;margin:10px 0}.rd_p2p label:not(.rd_sw) input{width:100%;box-sizing:border-box}
+
+/* ---------------------------------------------------------------- 11.0 polish (owner 14/12: a focused pass on the look) */
+.card .img{box-shadow:var(--e2),inset 0 0 0 1px rgba(255,255,255,.06)}
+.card .img:after{content:"";position:absolute;inset:auto 0 0;height:38%;background:linear-gradient(to top,rgba(0,0,0,.38),transparent);pointer-events:none;opacity:.8}
+.card.wide:not(.cover) .img:after,.card.square:not(.cover) .img:after,.card.logo .img:after,.card .img.noimg:after{display:none}
+.card .img .rate{position:absolute;top:6px;inset-inline-start:6px;z-index:2;padding:2px 6px;border-radius:6px;font-size:11px;font-weight:800;line-height:1.35;letter-spacing:.02em;
+  color:#ffd36b;background:rgba(10,12,18,.72);border:1px solid rgba(255,211,107,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);unicode-bidi:isolate}
+@media (hover:hover) and (pointer:fine){
+  .row>.card:hover .img,.grid>.card:hover .img{transform:translateY(-4px);box-shadow:var(--e3),inset 0 0 0 1px rgba(255,255,255,.1)}
+}
+.rowh .rowt:before{content:"";display:inline-block;width:4px;height:.85em;margin-inline-end:10px;border-radius:2px;background:linear-gradient(var(--accent),var(--accent-lo,var(--accent)));vertical-align:-.08em}
+.rowh .rowt{font-weight:800;letter-spacing:-.01em}
+.hero-home{overflow:hidden}
+.hero-home .hero-t{text-shadow:0 2px 16px rgba(0,0,0,.45)}
+html[data-shell="phone"] .tabs{-webkit-backdrop-filter:saturate(1.6) blur(18px);backdrop-filter:saturate(1.6) blur(18px)}
+@media (prefers-reduced-motion:reduce){.row>.card:hover .img,.grid>.card:hover .img{transform:none}}
+/* 11.0: the hero's facts (year, score, ...) as isolated chips with a thin divider - the "·" inside a neutral bdi
+   landed on the wrong side in RTL ("· ★ 7.42024") */
+.hero .hmeta{gap:4px 0}
+.hero .hmeta bdi{direction:inherit;unicode-bidi:isolate}
+.hero .hmeta bdi+bdi::before{content:none}
+.hero .hmeta bdi+bdi{margin-inline-start:10px;padding-inline-start:10px;border-inline-start:1px solid rgba(255,255,255,.35)}
+.hero.plain .hmeta bdi+bdi{border-inline-start-color:var(--line-strong)}

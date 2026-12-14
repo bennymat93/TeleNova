@@ -27,6 +27,9 @@ jobs:
           V="$(python3 -c "import json; print(json.load(open('apk/version.json'))['versionName'])")"
           SHA="$(python3 -c "import json; print(json.load(open('apk/version.json'))['sha256'])")"
           echo "$SHA  apk/TeleNova.apk" | sha256sum -c -
+          # the iOS workflow of the same push publishes ios-<ios-app/VERSION> with the APK inside: nothing to do then
+          IOSV="$(tr -d ' \r\n' < ios-app/VERSION)"
+          if echo "$IOSV" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && ! gh release view "ios-$IOSV" >/dev/null 2>&1; then echo "::notice::ios-$IOSV is not published yet: the iOS workflow adds the APK"; exit 0; fi
           TAG="$(gh release list --limit 100 --json tagName,createdAt -q '[.[]|select(.tagName|startswith("ios-"))]|sort_by(.createdAt)|last|.tagName')"
           test -n "$TAG"
           FILE="BN-Stream-Android-$V.apk"
