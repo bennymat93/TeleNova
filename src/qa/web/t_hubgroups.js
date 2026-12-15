@@ -41,28 +41,28 @@ eq(H.srcOrder(null, ['b', 'a']), ['b', 'a'], 'no sources service: the order kept
 
 // ---- H2: three per source, the same cut as the links sheet
 const items = (k) => Array.from({length: k}, (_, i) => ({title: 't' + i, open() {}}));
-eq(H.cutOf(S, 'yt', items(8), false).rows.length, 3, 'closed: three');
-eq(H.cutOf(S, 'yt', items(8), false).more, 5, 'five wait');
+eq(H.cutOf(S, 'yt', items(8), false).rows.length, 2, 'closed: two (11.2)');
+eq(H.cutOf(S, 'yt', items(8), false).more, 6, 'six wait');
 eq(H.cutOf(S, 'yt', items(8), true).rows.length, 8, 'opened: all');
-eq(H.cutOf(null, 'yt', items(8), false).rows.length, 3, 'fallback without the service: three too');
+eq(H.cutOf(null, 'yt', items(8), false).rows.length, 2, 'fallback without the service: two too');
 eq(H.cutOf(S, 'yt', items(2), true).open, false, 'two results: nothing to open');
 
 // ---- H3: the cards and the button
 {
   const grid = el('div'), slot = el('div');
   const more = H.groupCards(S, {name: 'tmdb', label: 'Titles'}, items(7), grid, slot);
-  eq(grid.children.length, 3, 'three cards drawn');
+  eq(grid.children.length, 2, 'two cards drawn');
   ok(slot.children[slot.children.length - 1] === more && /morebtn/.test(more.className), 'the .morebtn comes after the cards (tab order)');
-  eq([more.textContent, more.hidden, more.getAttribute('aria-expanded')], ['Show 4 more from Titles', false, 'false'], 'closed button');
+  eq([more.textContent, more.hidden, more.getAttribute('aria-expanded')], ['Show 5 more from Titles', false, 'false'], 'closed button');
   active = more; more.onclick();
   eq(grid.children.length, 7, 'opened: seven cards');
-  ok(active === grid.children[3], 'the focus moves to the first card that joined');
+  ok(active === grid.children[2], 'the focus moves to the first card that joined');
   eq([more.textContent, more.getAttribute('aria-expanded')], ['Show less', 'true'], 'show less');
   more.onclick();
-  eq(grid.children.length, 3, 'closed again');
+  eq(grid.children.length, 2, 'closed again');
   const g2 = el('div'), s2 = el('div');
-  const m2 = H.groupCards(S, {name: 'yt', label: 'YouTube'}, items(3), g2, s2);
-  eq([g2.children.length, m2.hidden], [3, true], 'three results: no button');
+  const m2 = H.groupCards(S, {name: 'yt', label: 'YouTube'}, items(2), g2, s2);
+  eq([g2.children.length, m2.hidden], [2, true], 'two results: no button');
 }
 const hub = fs.readFileSync(path.join(WEB, 'hub.js'), 'utf8');
 ok(/jobs\.sort\(/.test(hub) && /groupCards\(SRC, j, items/.test(hub), 'the search page sorts its sources and cuts each group');

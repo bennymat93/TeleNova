@@ -100,7 +100,7 @@ const play = async (p, x = {}) => {
 };
 const vid = (p) => p.evaluate(() => { const v = document.querySelector('.pl-root video'); return v ? {t: v.currentTime, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 100), fs: !!document.fullscreenElement} : null; });
 
-const PAGES = ['#/', '#/movies', '#/title/movie/603', '#/title/tv/1399', '#/search/matrix', '#/hub', '#/live', '#/radio', '#/telegram', '#/tglogin', '#/favs', '#/history', '#/settings', '#/settings/playback', '#/services', '#/menu', '#/help', '#/backup', '#/users'];
+const PAGES = ['#/', '#/movies', '#/title/movie/603', '#/title/tv/1399', '#/search/matrix', '#/hub', '#/live', '#/radio', '#/telegram', '#/tglogin', '#/favs', '#/history', '#/settings', '#/settings/playback', '#/services', '#/menu', '#/help', '#/backup', '#/users', '#/premium', '#/freesrc', '#/drives', '#/library'];
 const MAIN = ['#/', '#/movies', '#/title/movie/603', '#/search/matrix', '#/live', '#/settings', '#/menu'];
 
 const T = {
@@ -485,6 +485,24 @@ const T = {
       check(`${lang}: Escape closes the link list and the focus returns to Play`, await active(p) === a0, [a0, await active(p)]);
       await p.context().close();
     }
+  },
+  // ---------------------------------------------------------------- wide screens and window resizing: no sideways page, no control cut off, readable text
+  async wide(ui) {
+    const probe = () => { const W = innerWidth, cut = [], tiny = []; for (const e of document.querySelectorAll('#view button,#view a,#view input,#view select,header button,nav button,nav a')) { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || e.closest('[data-fit="scroll"],.row,.chips,[inert],[aria-hidden="true"]')) continue; let sc = false; for (let q = e.parentElement; q && q !== document.body; q = q.parentElement) if (/auto|scroll/.test(getComputedStyle(q).overflowX) && q.scrollWidth > q.clientWidth + 2) { sc = true; break; } if (!sc && (r.left < -1 || r.right > W + 1)) cut.push(window.__name(e)); }
+      for (const e of document.querySelectorAll('#view *')) { if (!e.childNodes.length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue; const r = e.getBoundingClientRect(); if (!r.width || e.closest('[aria-hidden="true"]')) continue; if (parseFloat(getComputedStyle(e).fontSize) < 11) tiny.push(window.__name(e)); }
+      return {ox: document.documentElement.scrollWidth - document.documentElement.clientWidth, cut: cut.slice(0, 5), tiny: [...new Set(tiny)].slice(0, 5)}; };
+    for (const [w, h, lang] of ui === 'v10' ? [[1920, 1080, 'he'], [3840, 2160, 'en'], [3840, 2160, 'he']] : [[1920, 1080, 'he']]) {
+      const p = await open({ui, w, h, lang}), bad = {};
+      for (const hs of ui === 'v10' ? PAGES : MAIN) { await goto(p, hs); const r = await p.evaluate(probe); if (r.ox > 2 || r.cut.length || r.tiny.length) bad[hs] = r; }
+      check(`${w}x${h} ${lang}: every page fits, nothing cut off, text >= 11 px`, !Object.keys(bad).length, bad);
+      await p.context().close();
+    }
+    const p = await open({ui, w: 1366, h: 768}), bad = {};
+    for (const hs of ['#/', '#/title/movie/603', '#/settings', '#/premium', '#/help']) { await goto(p, hs);
+      for (const [w, h] of [[1280, 720], [1024, 700], [800, 600], [600, 800], [1920, 1080], [2560, 1440]]) { await p.setViewportSize({width: w, height: h}); await p.waitForTimeout(350); const r = await p.evaluate(probe); if (r.ox > 2 || r.cut.length) bad[hs + ' ' + w] = r; } await p.setViewportSize({width: 1366, height: 768}); }
+    check('window resizing (600..2560): every page re-fits', !Object.keys(bad).length, bad);
+    check('no script errors', !p.errs.length, p.errs.slice(0, 4));
+    await p.context().close();
   },
   // ---------------------------------------------------------------- the player
   async player(ui) {

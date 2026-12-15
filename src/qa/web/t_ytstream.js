@@ -50,16 +50,37 @@ const code = async (p) => { try { await p; return 'resolved'; } catch (e) { retu
   Y._env.fetch = async () => { const e = new Error('x'); e.code = 'helper_refused'; throw e; };
   ok(await code(Y.resolve('kJQP7kiw5Fk')) === 'needs_app', 'relay refused -> needs_app');
 
+  // 11.1.x desktop: the PC server route (adfree.py)
+  Y.clear(); Y._env.pc = {url: 'http://127.0.0.1:8765', token: 'tk'};
+  const pcCalls = [];
+  Y._env.fetch = async (url, o) => { pcCalls.push({url, o}); return {ok: true, status: 200, json: async () => ({url: 'adfree/relay?u=x&k=y', mime: 'application/vnd.apple.mpegurl', via: 'innertube'})}; };
+  const pr = await Y.pc('yt', 'dQw4w9WgXcQ');
+  ok(pr.url === 'http://127.0.0.1:8765/adfree/relay?u=x&k=y' && pcCalls[0].url === 'http://127.0.0.1:8765/adfree/yt/dQw4w9WgXcQ', 'pc -> relay url');
+  ok(pcCalls[0].o.headers['x-tn-token'] === 'tk', 'pc sends the token');
+  Y._env.fetch = async () => ({ok: false, status: 404, json: async () => ({error: 'no_stream'})});
+  ok(await code(Y.pc('dm', 'x8abcd1')) === 'no_stream', 'pc error passed on');
+  ok(await code(Y.pc('yt', 'bad')) === 'bad_id', 'pc bad id');
+  Y._env.pc = null;
+  ok(await code(Y.pc('yt', 'dQw4w9WgXcQ')) === 'no_pc', 'no PC server -> no_pc');
+  delete Y._env.pc;
+
   // wiring
   const pl = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
   ok(/em\.kind === 'youtube' && await ytDirect\(em, at, mine\)/.test(pl), 'player.js openEmbed -> ytDirect');
   ok(/s\.ytNo = s\.ytStream; s\.ytStream = ''; s\.failed = false; openEmbed/.test(pl), 'player.js fail -> embed fallback');
+  ok(/!s\.adsOk && em\.ads !== true/.test(pl) && /reason: 'ads'/.test(pl), 'player.js: no ad-bearing embed unless chosen');
+  ok(/pl_with_ads/.test(pl) && (pl.match(/pl_with_ads:/g) || []).length === 3, 'player.js: "with ads" button, he/en/ru');
+  ok(/pcDirect\('yt'/.test(pl) && /pcDirect\('dm'/.test(pl), 'player.js: PC route for YouTube + Dailymotion');
   ok(/'ytstream\.js'/.test(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8')), 'sw.js caches ytstream.js');
   const src = fs.readFileSync(path.join(WEB, 'ytstream.js'), 'utf8');
   ok(!/\?\?|\?\./.test(src.replace(/\/\/.*$/gm, '').replace(/'[^'\n]*'/g, "''")), 'ES2019 (no ?? / ?.)');
   ok(/\r\n/.test(src), 'CRLF');
   const ab = fs.readFileSync(path.join(ROOT, 'ios-app', 'Sources', 'AdBlock.swift'), 'utf8');
   ok(/ytPaths/.test(ab) && /JSONSerialization/.test(ab) && !/"[^"\n]*\|[^"\n]*"/.test(ab.split('ytPaths')[1].split('\n')[0]), 'iOS AdBlock YouTube paths, no | in rules');
+  const aj = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/bennymat93/telenova/AdBlock.java'), 'utf8');
+  ok(/YT_PATHS/.test(aj) && /"\/pagead\/"/.test(aj) && /ad_type=/.test(aj) && /"flashtalking\.com"/.test(aj), 'Android AdBlock: YouTube ad paths + iOS host list');
+  ok(/exact = \["ads\.dailymotion\.com"/.test(ab) && /tn-adblock-3/.test(ab), 'iOS AdBlock: Dailymotion ad hosts, new rule-list id');
+  ok(fs.readFileSync(path.join(ROOT, 'mac-app/Sources/AdBlock.swift'), 'utf8') === ab, 'Mac AdBlock = iOS AdBlock');
   for (const h of ['ios-app/Sources/HelperRelay.swift', 'android/app/src/main/java/io/github/bennymat93/telenova/HelperRelay.java'])
     ok(/www\.youtube\.com"[^\n]*\/youtubei\/v1\//.test(fs.readFileSync(path.join(ROOT, h), 'utf8')), h + ' allows /youtubei/v1/');
 

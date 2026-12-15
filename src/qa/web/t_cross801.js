@@ -51,5 +51,17 @@ ok(/html\{[^}]*min-height:100dvh/.test(st), 'html fills the dynamic viewport (no
 ok(/\.tabs\{[^}]*translateZ\(0\)/.test(st), 'tab bar on its own layer (iOS short-page jump)');
 ok(/apple-mobile-web-app-status-bar-style" content="black"/.test(rd('index.html')) || /apple-mobile-web-app-status-bar-style/.test(rd('index.html')), 'status-bar meta present');
 
+// ---- 5. iOS Safari / WKWebView: every full-height vh rule has a dvh partner for the same selector (100vh runs under the toolbar)
+for (const f of ['style.css', 'player.css', 'v10.css']) {
+  const css = rd(f).replace(/\/\*[\s\S]*?\*\//g, '');
+  const re = /([^{}]+)\{([^{}]*\b(?:100|[89]0)vh[^{}]*)\}/g;
+  for (let m; (m = re.exec(css));) {
+    if (/min-height:100vh/.test(m[2]) && /dvh/.test(m[2])) continue;
+    if (/data-shell="tv"/.test(m[1])) continue;   // a TV has no browser toolbar
+    const sel = m[1].trim(), esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    ok(/dvh/.test(m[2]) || new RegExp(esc + '\\{[^}]*dvh').test(css), f + ': ' + sel.slice(-60) + ' has a dvh partner');
+  }
+}
+
 console.log(fails ? 't_cross801: ' + fails + ' FAILED' : 'CROSS801 TESTS OK');
 process.exit(fails ? 1 : 0);

@@ -14,6 +14,13 @@ eq([SC.remoteKey('Unidentified', 19), SC.remoteKey('Unidentified', 20), SC.remot
 eq([SC.remoteKey('ArrowUp', 38), SC.remoteKey('Enter', 13), SC.remoteKey('a', 65), SC.remoteKey('Escape', 27), SC.remoteKey('Unidentified', 229), SC.remoteKey('Process', 229), SC.remoteKey('Unidentified', 0)],
    ['', '', '', '', '', '', ''], 'remoteKey: standard keys, letters and IME keys are left alone');
 
+// 11.1.3: Sofabaton-style Bluetooth remotes (HID keyboard): Back, media, channel and colour keys by code only
+eq([4, 85, 179, 126, 127, 86, 87, 88, 90, 89, 166, 167, 403, 406].map((c) => SC.remoteKey('Unidentified', c)),
+   ['BrowserBack', 'MediaPlayPause', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind',
+    'ChannelUp', 'ChannelDown', 'ColorF0Red', 'ColorF3Blue'], 'remoteKey: HID remote media / back keys by code');
+eq([SC.remoteKey('Back', 0), SC.remoteKey('PlayPause', 0), SC.remoteKey('v', 86), SC.remoteKey('b', 66), SC.remoteKey('MediaPlayPause', 179)],
+   ['BrowserBack', 'MediaPlayPause', '', '', ''], 'remoteKey: old names mapped, letters with the same code left alone');
+
 // ---- device
 for (const ua of ['Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)', 'Mozilla/5.0 (Web0S; Linux/SmartTV)', 'Mozilla/5.0 (Linux; Android 11; AFTKA)',
   'Mozilla/5.0 (Linux; Android 12; BRAVIA 4K)', 'Mozilla/5.0 (Linux; VIDAA 6.0)', 'Roku/DVP-12.0', 'Mozilla/5.0 (X11; Linux) HbbTV/1.5'])

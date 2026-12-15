@@ -470,7 +470,7 @@
     for (const u of http) add(u, 'upgrade', u.replace(/^http:/i, 'https:'));
     return out;
   }
-  const ytEmbed = (ref) => (/^UC[0-9A-Za-z_-]{22}$/.test(ref) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + ref + '&autoplay=1&playsinline=1' : '');
+  const ytEmbed = (ref) => (/^UC[0-9A-Za-z_-]{22}$/.test(ref) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + ref + '&playsinline=1' : '');
   // hls.js through the helper Worker: every request goes to <helper>/p with the real address in a header (never in
   // the query); the playlist keeps its own address, so relative parts resolve against the broadcaster
   function helperHls(Hls, base) {

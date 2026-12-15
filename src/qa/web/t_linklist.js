@@ -45,5 +45,9 @@ ok(!/\br\.url\b[^)]*TN\.copy|TN\.copy\([^)]*url/.test(ll), 'no address is copied
 ok(/PARTS\b/.test(src) && /host\.parts\(r\)/.test(ll), 'every badge of the old row is in the details');
 const keys = (lg) => { const a = new RegExp('\\n    ' + lg + ': \\{([\\s\\S]*?)\\},\\n').exec(ll)[1]; return (a.match(/\bll_\w+(?=: ')/g) || []).sort().join(); };
 ok(keys('he') === keys('en') && keys('en') === keys('ru') && keys('he').length > 400, 'the same texts in he, en, ru');
+// ---- 11.2: the row's second line is small chips; the group button is a quiet focusable row; the order of the groups
+ok(/class="lk_ch"/.test(ll) && /\.lk_ch\{/.test(ll), 'the language / subtitles / length / copies are chips, not a wall of text');
+ok(/\.lkb \.src_mb\{/.test(ll) && /src_mb:focus/.test(ll), 'the "More ... links (N)" button is styled and shows its focus');
+eq(L.hold([{name: 'torrent', rows: R('o')}, {name: 'yt', rows: R('y')}, {name: 'rd', rows: R('r')}, {name: 'tgsearch', rows: R('t')}], [], {}, k, S.sourceOrder).groups.map((g) => g.name), ['tgsearch', 'rd', 'yt', 'torrent'], 'held list: Telegram, Real-Debrid, YouTube, torrents');
 console.log((bad ? 'FAILED ' + bad + ' of ' : 'ok ') + n);
 process.exit(bad ? 1 : 0);

@@ -286,9 +286,15 @@
   // 11.1.2: a TV-box remote whose keys reach the page without the standard names (key "Unidentified" / "Select" /
   // "Up", or only an Android key code 19-23): the standard name the TV navigation knows, '' when it is fine or unknown
   const KEY_ALIAS = {Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Select: 'Enter', Accept: 'Enter',
-                     Ok: 'Enter', OK: 'Enter', DPadUp: 'ArrowUp', DPadDown: 'ArrowDown', DPadLeft: 'ArrowLeft', DPadRight: 'ArrowRight', DPadCenter: 'Enter'};
+                     Ok: 'Enter', OK: 'Enter', DPadUp: 'ArrowUp', DPadDown: 'ArrowDown', DPadLeft: 'ArrowLeft', DPadRight: 'ArrowRight', DPadCenter: 'Enter',
+                     Back: 'BrowserBack', Esc: 'Escape', PlayPause: 'MediaPlayPause', FastForward: 'MediaFastForward', Rewind: 'MediaRewind'};
   const KEY_CODE = {37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 13: 'Enter',
-                    19: 'ArrowUp', 20: 'ArrowDown', 21: 'ArrowLeft', 22: 'ArrowRight', 23: 'Enter', 66: 'Enter', 160: 'Enter'};
+                    19: 'ArrowUp', 20: 'ArrowDown', 21: 'ArrowLeft', 22: 'ArrowRight', 23: 'Enter', 66: 'Enter', 160: 'Enter',
+                    // 11.1.3: a Bluetooth remote as a keyboard (Sofabaton and the like) that the browser could not name: Android
+                    // key codes / Windows media codes of Back, the media keys, the channel keys and the colour keys
+                    4: 'BrowserBack', 27: 'Escape', 85: 'MediaPlayPause', 179: 'MediaPlayPause', 126: 'MediaPlay', 127: 'MediaPause', 86: 'MediaStop', 178: 'MediaStop',
+                    87: 'MediaTrackNext', 176: 'MediaTrackNext', 88: 'MediaTrackPrevious', 177: 'MediaTrackPrevious', 90: 'MediaFastForward', 89: 'MediaRewind',
+                    166: 'ChannelUp', 167: 'ChannelDown', 403: 'ColorF0Red', 404: 'ColorF1Green', 405: 'ColorF2Yellow', 406: 'ColorF3Blue'};
   function remoteKey(key, keyCode) {
     const k = String(key || '');
     if (/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Enter)$/.test(k)) return '';

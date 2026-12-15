@@ -31,21 +31,21 @@
                tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   const T = {
-    he: {live_short: 'חי', favs: 'הרשימה שלי', favs_s: 'המועדפים שלך', browse: 'קטלוג פתוח', browse_s: 'כל הכותרים, גם בלי מפתח', devcheck: 'בדיקת מכשיר',
+    he: {home_reach: 'גישה מהירה', home_hist: 'נצפו לאחרונה', live_short: 'חי', favs: 'הרשימה שלי', favs_s: 'המועדפים שלך', browse: 'קטלוג פתוח', browse_s: 'כל הכותרים, גם בלי מפתח', devcheck: 'בדיקת מכשיר',
          devcheck_s: 'בדיקה עצמית מהירה', faults: 'יומן תקלות', faults_s: 'נשמר רק במכשיר הזה', stats: 'נתוני מערכת', stats_s: 'מספרים וקרדיטים',
          users: 'משתמשים', mysources: 'מקורות שלי', mysources_s: 'המקורות שהוספתם', searchhist_s: 'מה שחיפשתם', deck: 'ממשיכים מאיפה שעצרת', more_cont: 'עוד בהמשך צפייה', tab_live: 'ערוצים', tab_radio: 'רדיו', tabs: 'שידור חי',
          time: 'כמה זמן יש לך?', t30: 'עד חצי שעה', t90: 'שעה וחצי', teve: 'ערב שלם', tkids: 'עם הילדים', tsup: 'הפתע אותי',
          s_t30: 'עד חצי שעה: מה שנשאר לסיים, או פרק מסדרה', s_t90: 'שעה וחצי: סרט אחד', s_teve: 'ערב שלם: המדורגים ביותר', s_tkids: 'עם הילדים', s_tsup: 'הפתעה',
          time_none: 'אין כרגע מה להציע כאן. אחרי שתצפו במשהו או תחברו מפתח TMDb יופיעו כאן הצעות.', zoom_reset: 'איפוס',
          set_ui: 'הממשק החדש (V10)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
-    en: {live_short: 'Live', favs: 'My list', favs_s: 'Your favourites', browse: 'Open catalogue', browse_s: 'Every title, even without a key', devcheck: 'Device check',
+    en: {home_reach: 'Quick access', home_hist: 'Recently watched', live_short: 'Live', favs: 'My list', favs_s: 'Your favourites', browse: 'Open catalogue', browse_s: 'Every title, even without a key', devcheck: 'Device check',
          devcheck_s: 'A quick self-test', faults: 'Fault log', faults_s: 'Kept on this device only', stats: 'System stats', stats_s: 'Numbers and credits',
          users: 'Users', mysources: 'My sources', mysources_s: 'The sources you added', searchhist_s: 'What you searched', deck: 'Pick up where you stopped', more_cont: 'More to continue', tab_live: 'Channels', tab_radio: 'Radio', tabs: 'Live',
          time: 'How much time do you have?', t30: 'Under half an hour', t90: 'An hour and a half', teve: 'The whole evening', tkids: 'With the kids', tsup: 'Surprise me',
          s_t30: 'Under half an hour: what is left to finish, or one episode', s_t90: 'An hour and a half: one film', s_teve: 'The whole evening: the best rated', s_tkids: 'With the kids', s_tsup: 'A surprise',
          time_none: 'Nothing to suggest here yet. Watch something or add a TMDb key and suggestions appear here.', zoom_reset: 'Reset',
          set_ui: 'The new interface (V10)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
-    ru: {live_short: 'Эфир', favs: 'Мой список', favs_s: 'Ваше избранное', browse: 'Открытый каталог', browse_s: 'Все названия, даже без ключа', devcheck: 'Проверка устройства',
+    ru: {home_reach: 'Быстрый доступ', home_hist: 'Недавно просмотренные', live_short: 'Эфир', favs: 'Мой список', favs_s: 'Ваше избранное', browse: 'Открытый каталог', browse_s: 'Все названия, даже без ключа', devcheck: 'Проверка устройства',
          devcheck_s: 'Быстрая самопроверка', faults: 'Журнал сбоев', faults_s: 'Хранится только на этом устройстве', stats: 'Статистика системы', stats_s: 'Цифры и авторы',
          users: 'Профили', mysources: 'Мои источники', mysources_s: 'Добавленные вами', searchhist_s: 'Что вы искали', deck: 'Продолжить с того же места', more_cont: 'Ещё к продолжению', tab_live: 'Каналы', tab_radio: 'Радио', tabs: 'Эфир',
          time: 'Сколько у вас времени?', t30: 'До получаса', t90: 'Полтора часа', teve: 'Весь вечер', tkids: 'С детьми', tsup: 'Удивите меня',
@@ -292,14 +292,38 @@
     root.addEventListener('focusin', show);
     root.addEventListener('mouseover', show);
   }
+  // 11.2: personal shortcuts under the deck / banner (the rail / tab bar already holds Search, Movies, Series, Live):
+  // My list and Recently watched, one press away, shown only when they hold something. Chips: focusable in order
+  // (remote / keyboard reach them right after the resume card), a named navigation landmark, counts read out.
+  function quick(root, cont, K) {
+    const L = (k) => text(K.cfg.lang, k);
+    let favs = 0;
+    try { favs = (K.store.favs() || []).filter((f) => f && f.id != null).length; } catch (e) { favs = 0; }
+    const hist = (K.store.history() || []).length, items = [];
+    if (favs) items.push(['favs', 'm:favs', L('favs'), favs]);
+    if (hist > cont.length) items.push(['history', 'm:history', L('home_hist'), 0]);
+    if (!items.length) return;
+    const nav = el('nav', 'chips vreach');
+    nav.setAttribute('aria-label', L('home_reach'));
+    for (const it of items) {
+      const a = el('a', 'chip', it[2]);
+      a.href = '#/' + it[0];
+      a.setAttribute('data-key', 'v:reach:' + it[0]);
+      if (it[3]) { const n = el('small', '', String(it[3])); a.append(' ', n); a.setAttribute('aria-label', it[2] + ' (' + it[3] + ')'); }
+      nav.append(a);
+    }
+    root.append(nav);
+  }
   function home(arg, ctx, K) {
     K.setTitle('');
     K.view.innerHTML = '<div class="home v10home"></div>';
     const rootEl = K.view.firstChild, cont = K.SC.continueWatching(K.store.history(), 20);
     homeRoot = rootEl; pool = [];
+    rootEl.setAttribute('aria-label', K.N('nav_home'));      // 11.2: Home is one named region; each row below is a named list
     if (cont.length) deck(rootEl, cont, K);
     else if (!K.tmdbKey()) { const slot = el('div'); rootEl.append(slot); K.homeWelcome(slot, ctx); }      // the first-run card of 9.4.9 (one decision)
     else if (K.featured) K.featured(rootEl, ctx);                                                        // 11.0: this week's top title as a banner
+    quick(rootEl, cont, K);
     K.homeBanners(rootEl, cont, ctx);
     // 11.0 (owner 14/12): continue, "because you watched", movies, series, Israeli first; the time chips after them
     let chipsAt = null;

@@ -291,9 +291,10 @@ html[data-ui="v10"] .pl-root .pl-vol{height:44px}
    on a 4K monitor stays inside the window */
 html[data-ui="v10"]:not([data-shell="phone"]) .sheet:not(.sz-player){max-height:calc(92vh / var(--uiz,1))}
 html[data-ui="v10"]:not([data-shell="phone"]) .sug{max-height:calc(70vh / var(--uiz,1))}
-html[data-ui="v10"]:not([data-shell="phone"]) .popmenu{max-height:calc(80vh / var(--uiz,1))}
+html[data-ui="v10"]:not([data-shell="phone"]) .popmenu{max-height:calc(80vh / var(--uiz,1));max-height:calc(80dvh / var(--uiz,1))}
 html[data-ui="v10"]:not([data-shell="phone"]) .osk_hist{max-height:calc(40vh / var(--uiz,1))}
 html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100vh / var(--uiz,1) - 15rem);min-height:calc(40vh / var(--uiz,1))}
+@supports (height:1dvh){html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100dvh / var(--uiz,1) - 15rem);min-height:calc(40dvh / var(--uiz,1))}}
 
 /* ---------------------------------------------------------------- U5: seen on the comparison pictures */
 html[data-ui="v10"][data-shell="tv"] .card:focus .img,html[data-ui="v10"][data-shell="tv"] .card:focus-visible .img{transform:none}
@@ -308,3 +309,9 @@ html[data-ui="v10"] .src_rec.best{border-color:currentColor}
 html[data-ui="v10"][data-shell="tv"] .themepick .tp-name{font-size:1.1rem}
 html[data-ui="v10"][data-shell="tv"] .themepick .tp-desc,html[data-ui="v10"][data-shell="tv"] .themepick .tp-on,html[data-ui="v10"][data-shell="tv"] .themepick .tp-modes span{font-size:1rem}
 html[data-ui="v10"] .tnh-q svg.ico{width:64%;height:64%}
+
+/* 11.2 Home: personal shortcuts (My list, Recently watched) under the resume deck */
+html[data-ui="v10"] .v10home .vreach { flex-wrap: wrap; }
+html[data-ui="v10"] .v10home .vreach small { opacity: .8; font-variant-numeric: tabular-nums; }
+html[data-ui="v10"] .btn[data-trailer][aria-busy="true"] { opacity: .7; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { html[data-ui="v10"] .v10home .vreach .chip { transition: none; } }

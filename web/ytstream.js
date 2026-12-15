@@ -13,7 +13,7 @@
 //      in plain (unciphered) form; for many videos it carries streamingData.hlsManifestUrl (manifest.googlevideo.com),
 //      a standard HLS master (video variants + an EXT-X-MEDIA audio group). No key, no login, no PO token needed for
 //      the manifest and its segments. Other clients (ANDROID_VR itag 18, TV, MWEB) answered 403 / "not a bot".
-//      Not every video gets an HLS master from this client (then 'no_stream': the official embed as before).
+//      Not every video gets an HLS master from this client (then 'no_stream': the PC server route, else the next link - never an ad-bearing embed by itself).
 //   2. Every googlevideo address is locked to the IP that asked (/ip/...): the request must come from the viewer's own
 //      device. So only the app's built-in relay (HelperRelay.swift / .java, '/youtubei/v1/' is already on its
 //      allow-list, no new app build needed) may ask; a helper Worker would get an address locked to Cloudflare's IP
@@ -103,5 +103,66 @@
     return res;
   }
 
-  G.TNYtStream = {resolve, parse, usable, clear: () => cache.clear(), PLAYER, CLIENT, APP_RELAY, _env: env};
+  // ---------- 11.1.x (no ads on the desktop website): the owner's PC server (src/tools/pc_server/adfree.py) resolves
+  // YouTube / Dailymotion from the PC's own IP and relays the bytes with CORS, so hls.js plays the stream (no ads).
+  // Address: the one the viewer typed for the AI subtitle server (TNSubs), else the helper's /ai record (the PC's
+  // tunnel), else http://127.0.0.1:8765 (the same PC). /health must answer within 1.5 s. Kept 10 min (1 min when none).
+  // pc(kind 'yt' | 'dm', id) -> {url, mime, title, duration, live, via}; rejects .code: 'no_pc' | 'bad_id' | the
+  // server's error ('no_stream' | 'login' | 'protected' | 'geo' | 'gone' | 'net') | 'bad_answer'.
+  let pcMemo = null;
+  const pcOk = (u) => /^https:\/\//i.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u);
+  async function pcBase() {
+    if (env.pc !== undefined) return env.pc;
+    if (pcMemo && pcMemo.until > env.now()) return pcMemo.v;
+    const f = env.fetch || G.fetch;
+    const cands = [];
+    try { const S = G.TNSubs && G.TNSubs._internal; const u = S && S.srvUrl ? String(S.srvUrl() || '') : ''; if (u) cands.push({url: u, token: ''}); } catch (e) { /* none typed */ }
+    try {
+      const TN = G.TN;
+      const h = TN && TN.settings && TN.settings.helper ? String(TN.settings.helper() || '').replace(/\/+$/, '') : '';
+      if (h && h !== APP_RELAY) {
+        const r = await f(h + '/ai', {credentials: 'omit', cache: 'no-store'});
+        const j = r && r.ok ? await r.json() : null;
+        if (j && j.url) cands.push({url: String(j.url), token: String(j.token || '')});
+      }
+    } catch (e) { /* no helper record */ }
+    cands.push({url: 'http://127.0.0.1:8765', token: ''});
+    let v = null;
+    for (let i = 0; i < cands.length && !v; i++) {
+      const c = cands[i], url = String(c.url).replace(/\/+$/, '');
+      if (!pcOk(url)) continue;
+      let tm = 0;
+      try {
+        const ok = await Promise.race([f(url + '/health', {credentials: 'omit', cache: 'no-store'}).then((r) => !!(r && r.ok)),
+          new Promise((res) => { tm = setTimeout(() => res(false), 1500); })]);
+        if (ok) v = {url, token: c.token};
+      } catch (e) { /* not this one */ } finally { clearTimeout(tm); }
+    }
+    pcMemo = {v, until: env.now() + (v ? 600000 : 60000)};
+    return v;
+  }
+  async function pc(kind, id, opts) {
+    opts = opts || {};
+    id = String(id || '');
+    if (kind !== 'yt' && kind !== 'dm') throw err('bad_id');
+    if (kind === 'yt' ? !ID.test(id) : !/^[a-z0-9]{5,12}$/i.test(id)) throw err('bad_id');
+    const b = await pcBase();
+    if (!b) throw err('no_pc');
+    const f = env.fetch || G.fetch;
+    let r, j = null;
+    try {
+      r = await f(b.url + '/adfree/' + kind + '/' + encodeURIComponent(id), {credentials: 'omit', cache: 'no-store', signal: opts.signal,
+        headers: b.token ? {'x-tn-token': b.token} : {}});
+      j = await r.json();
+    } catch (e) { throw err(opts.signal && opts.signal.aborted ? 'aborted' : 'net'); }
+    if (!j || typeof j !== 'object') throw err('bad_answer');
+    if (j.error || !r.ok) throw err(String(j.error || 'net'));
+    if (!/^adfree\/relay\?u=/.test(String(j.url || ''))) throw err('bad_answer');
+    return {url: b.url + '/' + j.url, mime: String(j.mime || 'application/vnd.apple.mpegurl'), title: String(j.title || ''),
+      duration: Number(j.duration) || 0, live: !!j.live, via: String(j.via || 'pc')};
+  }
+
+  // 11.1.x: did a PC server answer lately (sources.js counts Dailymotion rows playable on the desktop then)
+  const pcKnown = () => !!(pcMemo && pcMemo.v && pcMemo.until > env.now());
+  G.TNYtStream = {resolve, parse, usable, pc, pcKnown, clear: () => { cache.clear(); pcMemo = null; }, PLAYER, CLIENT, APP_RELAY, _env: env};
 })(typeof self !== 'undefined' ? self : globalThis);

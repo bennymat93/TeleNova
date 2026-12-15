@@ -1,24 +1,25 @@
 # -*- coding: utf-8 -*-
 """6.7.6: one tidy order for every list of links (owner rule).
 
-  1. the links are grouped by source, always in this order: Telegram, Real-Debrid, YouTube, every other source in
-     the order it first appears in the list, Dailymotion last;
-  2. a group shows its TOP (3) best links - "best" is the order the list already has (tested links first, then the
+  1. the links are grouped by source, always in this order: Telegram, Real-Debrid, TorBox, YouTube, torrents, every
+     other source in the order it first appears in the list, Dailymotion last (11.2);
+  2. a group shows its TOP (2; 3 before 11.2) best links - "best" is the order the list already has (tested links first, then the
      recommendation number), nothing is re-ranked here;
-  3. the rest of a group is one press away: a "show N more from <source>" row right after the three; an opened
+  3. the rest of a group is one press away: a "More <source> links (N)" row right after the best ones; an opened
      group ends with a "show fewer" row. Which groups are open travels as a short text ("rd,tg") in the address of
      the list, so a refresh of the list (the link test ended) keeps them open.
 
 Pure Python, no Kodi imports: the same file in plugin.video.telescope and plugin.video.nova (qa/t_srcgroups.py
 checks they are byte-identical) - the web has the same rule in its own code."""
 
-TOP = 3
-FIRST = ('tg', 'rd', 'youtube')
+TOP = 2
+FIRST = ('tg', 'rd', 'torbox', 'youtube', 'torrent')
 LAST = ('dailymotion',)
 ALIAS = {'telegram': 'tg', 'telemedia': 'tg', 'telescope': 'tg', 'realdebrid': 'rd', 'real-debrid': 'rd',
-         'real_debrid': 'rd', 'yt': 'youtube', 'dm': 'dailymotion'}
+         'real_debrid': 'rd', 'yt': 'youtube', 'dm': 'dailymotion', 'torrents': 'torrent', 'p2p': 'torrent',
+         'magnet': 'torrent', 'elementum': 'torrent'}
 NAMES = {'tg': 'Telegram', 'rd': 'Real-Debrid', 'youtube': 'YouTube', 'dailymotion': 'Dailymotion',
-         'stremio': 'Stremio', 'archive': 'Internet Archive', 'idanplus': 'Idan+'}
+         'stremio': 'Stremio', 'torbox': 'TorBox', 'torrent': 'Torrents', 'archive': 'Internet Archive', 'idanplus': 'Idan+'}
 
 
 def norm(kind):

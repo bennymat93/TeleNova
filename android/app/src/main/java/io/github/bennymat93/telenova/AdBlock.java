@@ -20,7 +20,15 @@ final class AdBlock {
             "adnxs.com", "adsrvr.org", "amazon-adsystem.com", "criteo.com", "criteo.net", "taboola.com", "outbrain.com",
             "scorecardresearch.com", "moatads.com", "pubmatic.com", "rubiconproject.com", "openx.net", "casalemedia.com",
             "smartadserver.com", "teads.tv", "spotxchange.com", "springserve.com", "innovid.com", "adform.net",
-            "dmxleo.com", "dmxleo.dailymotion.com", "pebed.dm-event.net", "dm-event.net", "ads.dailymotion.com"));
+            "dmxleo.com", "dmxleo.dailymotion.com", "pebed.dm-event.net", "dm-event.net", "ads.dailymotion.com",
+            // 11.1.x: the rest of the iOS list (ios-app/Sources/AdBlock.swift)
+            "pagead2.googlesyndication.com", "yieldmo.com", "advertising.com", "quantserve.com", "zedo.com", "popads.net",
+            "propellerads.com", "exoclick.com", "adsterra.com", "mgid.com", "revcontent.com", "33across.com",
+            "sharethrough.com", "serving-sys.com", "flashtalking.com"));
+    // 11.1.x: YouTube's own ad / ad-tracking paths inside its embed (same list as iOS ytPaths); the video, the player
+    // and the page stay untouched
+    private static final String[] YT_PATHS = {"/pagead/", "/api/stats/ads", "/get_midroll_", "/ptracking",
+            "/api/stats/atr", "/youtubei/v1/log_event"};
     private static final Set<String> NEVER = new HashSet<>(Arrays.asList(
             "youtube.com", "youtube-nocookie.com", "ytimg.com", "googlevideo.com", "dailymotion.com", "dmcdn.net",
             "github.io", "githubusercontent.com"));
@@ -29,6 +37,12 @@ final class AdBlock {
         String h = u == null ? null : u.getHost();
         if (h == null) return false;
         h = h.toLowerCase(Locale.ROOT);
+        if (h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtube-nocookie.com") || h.endsWith(".youtube-nocookie.com")) {
+            String path = u.getPath() == null ? "" : u.getPath();
+            for (String p : YT_PATHS) if (path.startsWith(p)) return true;
+            String q = u.getEncodedQuery();
+            return q != null && (q.startsWith("ad_type=") || q.contains("&ad_type="));
+        }
         boolean hit = false;
         for (String x = h; ; ) {
             if (NEVER.contains(x) && !HOSTS.contains(h)) return false;

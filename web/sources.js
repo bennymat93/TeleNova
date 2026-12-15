@@ -88,6 +88,34 @@
         return T && T.toVtt ? T.toVtt(txt) : txt;
       }}));
   }
+  // 11.1.x: an add-on that answers with an error instead of a film ("torbox: Invalid API key", "debrid ... expired",
+  // "Download in progress", its own stand-in video under /static/videos/ ...): never a playable row. -> '' | the why
+  // code: addon_key (the debrid key in the add-on is wrong), addon_expired (the debrid subscription ended),
+  // addon_wait (not cached / still downloading at the debrid service), addon_error (any other error answer)
+  const DEBRID_NAME = [[/torbox|\bTB\b/i, 'TorBox'], [/real[\s-]?debrid|\bRD\b/i, 'Real-Debrid'], [/all[\s-]?debrid|\bAD\b/i, 'AllDebrid'], [/premiumize|\bPM\b/i, 'Premiumize'], [/debrid[\s-]?link/i, 'Debrid-Link'], [/easy[\s-]?debrid/i, 'EasyDebrid'], [/offcloud/i, 'Offcloud']];
+  function addonErrOf(s) {
+    if (!s) return null;
+    const name = String(s.name || ''), text = String(s.title || '') + '\n' + String(s.description || '');
+    const all = name + '\n' + text, url = typeof s.url === 'string' ? s.url : '';
+    let code = '';
+    if (/invalid[\s_-]*(api[\s_-]*)?(key|token)|(api[\s_-]*)?(key|token)[\s_-]*(is[\s_-]*)?(invalid|wrong|missing|not[\s_-]*valid)|unauthori[sz]ed|bad[\s_-]*token|(?:authentication|auth)[\s_-]*(failed|error)/i.test(all)) code = 'addon_key';
+    else if (/expired|subscription[\s\S]{0,20}(ended|inactive|required)|no[\s_-]*(active[\s_-]*)?(plan|subscription|premium)|premium[\s_-]*required|account[\s_-]*(expired|not[\s_-]*premium)/i.test(all)) code = 'addon_expired';
+    else if (/download(ing)?[\s_-]*(in[\s_-]*progress|started|queued)|being[\s_-]*downloaded|not[\s_-]*(yet[\s_-]*)?cached|uncached[\s\S]{0,10}(wait|try)|please[\s_-]*wait|try[\s_-]*again[\s_-]*later/i.test(all)) code = 'addon_wait';
+    else if (/^\s*\[?\s*(error|failed)\s*[:!\]—-]|^\s*(❌|⚠)|\berror\s*[:!]|\bfailed\s+to\b|\blimit[\s_-]*(exceeded|reached)|too[\s_-]*many[\s_-]*requests|\bno[\s_-]*streams?[\s_-]*found/i.test(text)) code = 'addon_error';
+    if (!code && url) {
+      let path = '';
+      try { path = decodeURIComponent(new URL(url).pathname).toLowerCase(); } catch (e) { path = ''; }
+      if (/\/static\/videos?\/[^/]+\.(mp4|mkv|webm|m4v)$/.test(path) || (/\/videos?\/[^/]+\.(mp4|mkv|webm|m4v)$/.test(path) && PH_WORDS.test(path))) code = /invalid|api[_-]?key|token|unauthori/.test(path) ? 'addon_key' : /expired|subscription/.test(path) ? 'addon_expired' : /download|cach|wait/.test(path) ? 'addon_wait' : 'addon_error';
+    }
+    if (!code) return null;
+    // a film whose name holds such a word ("Error 404 (2019)") keeps a real file: an error answer has no size / seeds
+    if (code === 'addon_error' && !/^\s*\[?\s*(error|failed)\s*[:!\]—-]|^\s*(❌|⚠)/i.test(String(s.title || s.description || '')) && (sizeBytes(text) || /👤\s*\d+/.test(text))) return null;
+    if (code !== 'addon_error' && (sizeBytes(text) > 300 * 1048576 || /\u{1F464}\s*\d+/u.test(text)) && !/invalid[\s_-]*(api[\s_-]*)?(key|token)|(key|token)[\s\S]{0,12}(invalid|expired)|subscription|debrid[\s\S]{0,20}expired/i.test(all)) return null;   // a real film named "Expired" / "Unauthorized" keeps playing
+    let svc = '';
+    for (const d of DEBRID_NAME) if (d[0].test(all) || d[0].test(url)) { svc = d[1]; break; }
+    const line = text.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || name.split(/\r?\n/)[0] || '';
+    return {code, svc, msg: line.slice(0, 160)};
+  }
   function parseStream(s, addon) {
     // 7.2 (4יב): a magnet url from the owner's own source is an info-hash row (never a fetched url)
     const TT = tor();
@@ -117,6 +145,8 @@
     if (ph && typeof ph === 'object') row.headers = Object.assign({}, ph);
     if (url && /RD|\[RD/.test(name) && (status === 'cached' || status === 'rd')) row.rd = true;      // 10.0.5: a cached Comet row stays a Real-Debrid row
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
+    const ae = addonErrOf(s);
+    if (ae) { row.addonErr = ae; row.dead = true; }       // never offered / auto-played as a film: unplayable() says why
     return row;
   }
   // the order the build uses: tested-good first, dead last, cached first, then the wanted language, quality (the
@@ -401,14 +431,16 @@
   //   'format'    the file's container has no engine here (by its first bytes when tested, else by its name)
   //   'noplay'    nothing to start at all
   //   'needdm'    a Dailymotion row while no Dailymotion Player ID is set (env.dmReady === false)
-  const HARD_WHY = {external: 1, format: 1, noplay: 1, needdm: 1, placeholder: 1};
+  //   'addon_key' / 'addon_expired' / 'addon_wait' / 'addon_error'   the add-on answered with an error (addonErrOf)
+  const HARD_WHY = {external: 1, format: 1, noplay: 1, needdm: 1, placeholder: 1, addon_key: 1, addon_expired: 1, addon_wait: 1, addon_error: 1};
   const NO_WEB_EXT = /\.(wmv|asf|rm|rmvb)$/i;
   function unplayable(r, env) {
     env = env || {};
     if (!r) return 'noplay';
     if (r.kind === 'app' || r.badge === 'app' || r.badge === 'info') return '';        // an information row, not a link
+    if (r.addonErr && r.addonErr.code) return r.addonErr.code;
     // 6.7.6: Dailymotion plays only through the owner's partner player: without a Player ID the row is not a link
-    if (env.dmReady === false && (r.dm || r.status === 'dm' || (embedOf(r, env.can) || {}).kind === 'dailymotion')) return 'needdm';
+    if (env.dmReady === false && !env.dmDirect && (r.dm || r.status === 'dm' || (embedOf(r, env.can) || {}).kind === 'dailymotion')) return 'needdm';
     if (embedOf(r, env.can)) return '';
     if (!(r.tg || r.url || r.hash || typeof r.open === 'function')) return r.ext ? 'external' : 'noplay';
     const p = r.probe, sn = p && p.sniff, v = p && p.verdict ? p.verdict : sn && sn.container ? verdict(sn, env.canType) : null;
@@ -1034,7 +1066,17 @@
   }
   // 6.7.6: every list of links is grouped by source in one fixed order - Telegram, Real-Debrid, YouTube, every other
   // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
-  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 3;
+  // 11.2: the link list - Telegram, Real-Debrid (TorBox), YouTube, torrents, then the rest; each shows its best 2
+  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt', 'torrent'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 2;
+  // the list group of one row: its source, but every YouTube video joins YouTube and every torrent that is not on a
+  // debrid service joins "torrents" (a torrent found in Telegram or an add-on server too)
+  function bucketOf(r) {
+    const g = String((r && r.group) || '');
+    if (g === 'rd' || g === 'torbox') return g;
+    if (g === 'yt' || r.yt) return 'yt';
+    if (r.status === 'torrent' || (r.hash && !r.url) || /^magnet:/i.test(String(r.url || ''))) return 'torrent';
+    return g;
+  }
   function sourceOrder(names) {
     const ns = Array.from(new Set((names || []).map(String)));
     const fixed = SRC_FIRST.concat(SRC_MID, SRC_LAST);
@@ -1247,7 +1289,7 @@
     const w = x.text || tr(x.key);
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
-  const pure = {addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1310,8 +1352,10 @@
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
       src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
+      src_why_addon_key: 'מפתח לא תקין בתוסף', src_why_addon_expired: 'המנוי בשירות פג', src_why_addon_wait: 'עדיין לא מוכן בשירות', src_why_addon_error: 'התוסף החזיר שגיאה', src_ae_svc: 'שירות ה-Debrid', src_ae_addon: 'התוסף',
+      src_no_addon_key: 'המפתח של %s בתוסף %s לא תקין. תקנו אותו בהגדרות התוסף ובחרו קישור אחר בינתיים.', src_no_addon_expired: 'המנוי של %s שמחובר לתוסף %s פג. חדשו אותו או בחרו קישור אחר.', src_no_addon_wait: 'הקובץ עדיין לא מוכן ב-%s (התוסף %s מוריד אותו). נסו שוב מאוחר יותר או בחרו קישור אחר.', src_no_addon_error: 'התוסף %s החזיר שגיאה במקום סרט. בחרו קישור אחר.',
       src_why_needdm: 'Dailymotion לא מאפשר ניגון כאן בלי Player ID עסקי', src_no_needdm: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו קישור אחר.',
-      src_grp_more: 'הצג עוד %s מ-%s', src_grp_less: 'הצג פחות',
+      src_grp_more: 'עוד קישורים מ%s (%s)', src_torr: 'טורנטים', src_grp_less: 'הצג פחות',
       src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_rd_nr_t: 'הקובץ לא מוכן ב-Real-Debrid', src_rd_nr: 'הקובץ הזה עוד לא מוכן ב-Real-Debrid. להתחיל להוריד אותו?', src_rd_nr_ok: 'כן, להוריד', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
       src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
@@ -1346,8 +1390,10 @@
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
       src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
+      src_why_addon_key: 'invalid key in the add-on', src_why_addon_expired: 'service subscription expired', src_why_addon_wait: 'not ready at the service yet', src_why_addon_error: 'the add-on answered with an error', src_ae_svc: 'the debrid service', src_ae_addon: 'the add-on',
+      src_no_addon_key: 'The %s key in the %s add-on is invalid. Fix it in the add-on\'s settings, and choose another link meanwhile.', src_no_addon_expired: 'The %s subscription connected to the %s add-on has expired. Renew it or choose another link.', src_no_addon_wait: 'The file is not ready at %s yet (the %s add-on is downloading it). Try again later or choose another link.', src_no_addon_error: 'The %s add-on answered with an error instead of a film. Choose another link.',
       src_why_needdm: 'Dailymotion does not allow playing here without a business Player ID', src_no_needdm: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another link.',
-      src_grp_more: 'Show %s more from %s', src_grp_less: 'Show less',
+      src_grp_more: 'More %s links (%s)', src_torr: 'Torrents', src_grp_less: 'Show less',
       src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_rd_nr_t: 'Not ready on Real-Debrid', src_rd_nr: 'This file is not ready on Real-Debrid. Start downloading it?', src_rd_nr_ok: 'Yes, download', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
       src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
@@ -1382,8 +1428,10 @@
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
       src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
+      src_why_addon_key: 'неверный ключ в дополнении', src_why_addon_expired: 'подписка сервиса истекла', src_why_addon_wait: 'ещё не готово в сервисе', src_why_addon_error: 'дополнение вернуло ошибку', src_ae_svc: 'debrid-сервис', src_ae_addon: 'дополнение',
+      src_no_addon_key: 'Ключ %s в дополнении %s неверный. Исправьте его в настройках дополнения, а пока выберите другую ссылку.', src_no_addon_expired: 'Подписка %s, подключённая к дополнению %s, истекла. Продлите её или выберите другую ссылку.', src_no_addon_wait: 'Файл ещё не готов в %s (дополнение %s его скачивает). Попробуйте позже или выберите другую ссылку.', src_no_addon_error: 'Дополнение %s вернуло ошибку вместо фильма. Выберите другую ссылку.',
       src_why_needdm: 'Dailymotion не разрешает воспроизведение здесь без бизнес-Player ID', src_no_needdm: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другую ссылку.',
-      src_grp_more: 'Показать ещё %s: %s', src_grp_less: 'Показать меньше',
+      src_grp_more: 'Ещё ссылки: %s (%s)', src_torr: 'Торренты', src_grp_less: 'Показать меньше',
       src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_rd_nr_t: 'Не готово в Real-Debrid', src_rd_nr: 'Этот файл ещё не готов в Real-Debrid. Начать его загрузку?', src_rd_nr_ok: 'Да, загрузить', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
       src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
@@ -1570,7 +1618,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), ms);
@@ -1897,15 +1945,16 @@
     const d = dedup(all);
     if (G.TNLinkList) { const n = d[0].length; d[0] = G.TNLinkList.mergeSame(d[0], tags); d[1] += n - d[0].length; }      // V10 LINKS: the same file under another name
     const by = {};
-    for (const r of d[0]) (by[r.group] = by[r.group] || []).push(r);
+    for (const r of d[0]) { const b = bucketOf(r); (by[b] = by[b] || []).push(r); }
     // 7.0.3: the group cap is counted (reason 'cap'), never silent; "show hidden" lifts it
     const cap = showAll ? GROUP_CAP * 5 : GROUP_CAP;
     for (const g of Object.keys(by)) by[g].slice(cap).forEach((r) => gone.push({r, w: 'cap'}));
     const hc = hiddenCount(gone);
     Object.assign(why, hc.why); hidden = hc.n;
     const bad = gone.map((x) => { if (!(x.r.why || []).length) x.r.why = [x.w]; return x.r; });      // V10 LINKS: the folded group at the bottom
-    if (one) { const keep = new Set([].concat(...Object.keys(by).map((g) => by[g].slice(0, cap)))), rows = d[0].filter((r) => keep.has(r)); return {groups: rows.length ? [{name: '_best', rows}] : [], hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], bad, one}; }
-    return {groups: use.filter((g) => by[g]).map((g) => ({name: g, rows: by[g].slice(0, cap)})), hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], bad};
+    // (ranked together: the groups keep that order inside, top = the best of all for the card)
+    const groups = sourceOrder(Object.keys(by)).map((g) => ({name: g, rows: by[g].slice(0, cap)}));
+    return {groups, top: one ? [].concat(...groups.map((g) => g.rows)).sort((a, b) => d[0].indexOf(a) - d[0].indexOf(b)) : null, hidden, why, cant, ytMore: 0, folded: d[1], kinds, off: [...off], bad, one};
   }
   // the owner's own sources (web/mysources.js 'mysrc' search): only rows with a direct url become links; nothing is
   // bundled, nothing suggested. A missing module or a failing source gives no rows.
@@ -2078,7 +2127,20 @@
     return rankDev;
   }
   function devEnv() {
-    return Object.assign({}, devEnv0(), {dmReady: dmReady()});
+    return Object.assign({}, devEnv0(), {dmReady: dmReady(), dmDirect: dmDirectHere()});
+  }
+  // 11.1.x: Dailymotion plays without a Player ID as a plain ad-free HLS stream (player.js dmDirect, dmstream.js) where
+  // a player needs no CORS: the apps' native player, or the browser's own HLS (Safari / iPhone / iPad). Elsewhere the
+  // owner's PC server route (ytstream.js pc) may take it, which is not known before the press: there the row stays
+  // as before unless a PC server answered in this session (TNYtStream.pcKnown)
+  function dmDirectHere() {
+    try {
+      if (G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1) return true;
+      const d = G.document && G.document.createElement && G.document.createElement('video');
+      if (d && d.canPlayType && d.canPlayType('application/vnd.apple.mpegurl')) return true;
+      const Y = G.TNYtStream;
+      return !!(Y && typeof Y.pcKnown === 'function' && Y.pcKnown());
+    } catch (e) { return false; }
   }
   // inside one of the apps (Android / iOS / Mac shell)? There a paid service's row opens the app's own in-app
   // official player (watch.openApp, untouched); in a plain browser it is an information row that never leaves the page
@@ -2270,7 +2332,12 @@
       '.src_meta .ico{width:14px;height:14px}html[data-shell="tv"] .src_meta .ico{width:18px;height:18px}#src_auto.links{margin-top:10px}';
     document.head.append(s);
   }
-  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder', pref: 'src_why_pref', cap: 'src_why_cap', private: 'src_why_private'};
+  const WHY_TEXT = {needdm: 'src_why_needdm', external: 'src_why_external', format: 'src_why_format', noplay: 'src_why_noplay', trailer: 'src_why_trailer', sample: 'src_why_sample', junk: 'src_why_junk', cam: 'src_why_cam', seeds: 'src_why_seeds', year: 'src_why_year', episode: 'src_why_episode', pack: 'src_why_pack', needrd: 'src_why_needrd', notcached: 'src_why_notcached', failed: 'src_why_failed', placeholder: 'src_why_placeholder', tiny: 'src_why_tiny', offtopic: 'src_why_offtopic', duration: 'src_why_duration', rd_removed: 'src_why_rd_removed', rd_gone: 'src_why_rd_gone', rd_notcached: 'src_why_rd_notcached', rd_placeholder: 'src_why_rd_placeholder', pref: 'src_why_pref', cap: 'src_why_cap', private: 'src_why_private', addon_key: 'src_why_addon_key', addon_expired: 'src_why_addon_expired', addon_wait: 'src_why_addon_wait', addon_error: 'src_why_addon_error'};
+  // the add-on's error in words, with what to do (he / en / ru): "the TorBox key in the Comet add-on is invalid ..."
+  function addonErrText(r) {
+    const e = r.addonErr || {}, svc = e.svc || t('src_ae_svc'), add = r.addon || t('src_ae_addon');
+    return (e.code === 'addon_key' || e.code === 'addon_expired' || e.code === 'addon_wait' ? (e.code === 'addon_key' ? t('src_no_addon_key', svc, add) : e.code === 'addon_expired' ? t('src_no_addon_expired', svc, add) : t('src_no_addon_wait', svc, add)) : t('src_no_addon_error', add)) + (e.msg ? ' (' + e.msg + ')' : '');
+  }
   const ST = {cached: 'src_cached', rd: 'src_rdq', direct: 'src_direct', torrent: 'src_torrent', external: 'src_external', tg: 'src_tg', yt: 'src_yt', dm: 'src_dm'};
   const bd = (text, cls) => (text ? `<span class="src_bd ${cls || ''}" dir="ltr">${esc(text)}</span>` : '');
   // the sound language in words ("English", "Hebrew" ... in the language of the app); ~ = the title's original language,
@@ -2500,6 +2567,7 @@
     }
     // 6.7.5: a link nothing on this device can play says why - never a dead click, never another site
     const cant = unplayable(r, devEnv());
+    if (cant && r.addonErr) { note(addonErrText(r)); return; }
     if (cant) { note(t(cant === 'needdm' ? 'src_no_needdm' : cant === 'external' ? 'src_no_external' : cant === 'format' ? 'src_no_format' : 'src_no_noplay')); return; }
     // V10 U3 (press feedback): from here the press waits for the network - the pressed row says so at once
     // (a row that must first be resolved over the network lets the label be painted - one frame; a direct link, a
@@ -3495,7 +3563,7 @@
     if (!triedOf || triedOf !== pickId()) { triedOf = pickId(); triedKeys.clear(); }
     embedLoaded = () => { try { if (alive() && last) draw(last); } catch (e) { /* the sheet is gone */ } };
     let mbHold = false, openBad = false;
-    const topN = (name) => (name === '_best' ? 8 : GROUP_TOP);      // V10 P10: the merged list shows its best 8
+    const topN = () => GROUP_TOP;      // 11.2: every group shows its best 2
     const toggleGroup = (name) => {
       const was = openG.has(name);
       if (was) openG.delete(name); else openG.add(name);
@@ -3542,7 +3610,7 @@
         groups.forEach((g) => { const i = g.rows.findIndex((r) => rowKey(r) === picked.k); if (i >= topN(g.name)) openG.add(g.name); });
       }
       // V10 P10: until the viewer touches the list, a better link that arrives later takes its place; then it is frozen
-      if (!touched) delete frozen._best;
+      if (!touched) for (const k of Object.keys(frozen)) delete frozen[k];
       ladRows = [].concat(...groups.map((g) => g.rows));
       const fl = lad && lad.on() ? lad.name() + ':' : '';
       if (lad) ladRows.forEach((r) => { r.rq = q; });
@@ -3594,7 +3662,7 @@
         if (sec.h._t !== head) { sec.h._t = head; sec.h.textContent = head.split('\n')[0]; if (bad && badWhy) { const s = document.createElement('small'); s.textContent = badWhy; sec.h.append(s); } }
         // the group's own button: "show N more from <source>" / "show less" - the same element for the life of the
         // group (the focus stays on it), in the tab and arrow order right after the group's rows
-        const mtext = g.open ? t('src_grp_less') : bad ? t('ll_bad_b', g.more) : g.more ? t('src_grp_more', g.more, glabel.split(' · ')[0]) : '';
+        const mtext = g.open ? t('src_grp_less') : bad ? t('ll_bad_b', g.more) : g.more ? t('src_grp_more', glabel.split(' · ')[0], g.more) : '';
         if (sec.more.textContent !== mtext) sec.more.textContent = mtext;
         if (sec.more.hidden !== !mtext) sec.more.hidden = !mtext;
         if (mtext) sec.more.setAttribute('aria-expanded', g.open ? 'true' : 'false');
@@ -3727,7 +3795,7 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = ar.one ? ar.groups.length && (ar.groups[0].rows.find(usable) || ar.groups[0].rows.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
+      const best = ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
       // V10 LINKS: after the first touch the card keeps its link while that link still works
       const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
       bestNow = held || best || null;

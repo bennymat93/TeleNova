@@ -130,7 +130,7 @@ def ladder_rows(groups):
             else:
                 state = 'unknown'
             q = quality_of(text)
-            rows.append({'n': n, 'src': sid, 'src_name': sname, 'label': label, 'file': it['file'], 'item': it,
+            rows.append({'n': n, 'src': sid, 'src_name': sname, 'label': label, 'file': it['file'], 'item': it, 'kind': ladder_kind(sid, it),
                          'quality': q, 'size': size_of(text), 'audio': audio_of(text), 'state': state,
                          'group': gi, 'reason': ''})
             n += 1
@@ -141,6 +141,27 @@ def ladder_rows(groups):
         r['rank'] = i + 1
         r['best'] = i == 0 and r['state'] in ('ready', 'checking')
     return rows
+
+
+def ladder_kind(sid, it):
+    """11.2: the list group of one row (the same rule as providers.kind_of): Telegram, Real-Debrid, ..., and a torrent
+    that no debrid service holds is "torrent" whichever source found it"""
+    f = (it or {}).get('file') or ''
+    src = ((it or {}).get('src') or ('rd' if 'mode=playrd' in f else 'tg')) if sid == 'telescope' else (sid or '')
+    if src not in ('rd', 'torbox') and (f.startswith('magnet:') or 'plugin.video.elementum' in f):
+        return 'torrent'
+    return src
+
+
+def ladder_view(rows, opened=(), top=None):
+    """11.2: the ranked rows by group - Telegram, Real-Debrid, YouTube, torrents, the rest (srcgroups) - the 2 best of
+    each, then a "More <source> links (N)" entry; an opened group ends with "show fewer".
+    -> [(what, kind, row | count)] (srcgroups.view); inside a group the ranking order stays"""
+    try:
+        from . import srcgroups
+    except ImportError:                     # (the unit test loads this file alone)
+        import srcgroups
+    return srcgroups.view(rows, lambda r: r.get('kind') or r.get('src'), opened, top or srcgroups.TOP)
 
 
 CHIPS = ('all', '2160', '1080', '720', 'dub')

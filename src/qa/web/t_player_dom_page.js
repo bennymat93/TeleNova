@@ -705,7 +705,7 @@
       self.TNEmbed = {can: () => ({kind: 'youtube', id: 'abc'}), create: async (kind, id, host, opts) => { await sleep(40); return mkEngine(kind, id, host, opts, caps); }};
       store.player_resume = {'yt:abc': {t: 120, d: 600, at: Date.now()}};
       cfg.subs_auto = true;
-      const m8 = await P.open({embed: {kind: 'youtube', id: 'abc'}, title: 'Embedded', resumeKey: 'yt:abc', history: {key: 'yt:abc', label: 'Embedded'}});
+      const m8 = await P.open({embed: {kind: 'youtube', ads: true, id: 'abc'}, title: 'Embedded', resumeKey: 'yt:abc', history: {key: 'yt:abc', label: 'Embedded'}});
       const r8 = rootEl(), v8 = m8.video;
       ok(await until(() => made.length === 1 && !v8.paused && v8.currentTime > 120.2, 4000), 'M8: an embedded video plays; the <video> element answers with its clock');
       const e8 = made[0];
@@ -760,7 +760,7 @@
 
       // no captions: AI translation says why in words (never a silent failure)
       caps = [];
-      const m9 = await P.open({embed: {kind: 'dailymotion', id: 'x9zz'}, title: 'No captions'});
+      const m9 = await P.open({embed: {kind: 'dailymotion', ads: true, id: 'x9zz'}, title: 'No captions'});
       ok(await until(() => made.length === 2 && !m9.video.paused, 4000), 'M8: a Dailymotion video plays the same way');
       rootEl().querySelector('.pl-subs').click();
       const s9 = rootEl().querySelector('.pl-panel');
@@ -776,15 +776,15 @@
       byText(c9, /Try again/).click();
       ok(await until(() => made.length === 3 && !m9.video.paused, 4000), 'M8: Retry makes the embedded player again');
       P.close(); await sleep(250);
-      whys.length = 0; queue = [{embed: {kind: 'youtube', id: 'next1'}, n: 2, of: 2}];
-      const m10 = await P.open({embed: {kind: 'youtube', id: 'gone'}, title: 'Chain', links: mkLinks()});
+      whys.length = 0; queue = [{embed: {kind: 'youtube', ads: true, id: 'next1'}, n: 2, of: 2}];
+      const m10 = await P.open({embed: {kind: 'youtube', ads: true, id: 'gone'}, title: 'Chain', links: mkLinks()});
       ok(await until(() => made.length === 4 && !m10.video.paused, 4000), 'M8: (the first embed plays)');
       made[3].emit('error', {code: 100});
       ok(await until(() => made.length === 5 && made[4].id === 'next1' && !m10.video.paused, 5000) && whys.join() === 'failed', 'M8: failover: a failed embed moves to the next link, which may be an embed too');
       P.close(); await sleep(250);
       // a browser that wants the first tap inside the embed: the tap layer steps aside and the line says so
       self.TNEmbed.create = async (kind, id, host, opts) => { const e = mkEngine(kind, id, host, opts, []); e.blocked = true; return e; };
-      await P.open({embed: {kind: 'youtube', id: 'tapme'}, title: 'Tap'});
+      await P.open({embed: {kind: 'youtube', ads: true, id: 'tapme'}, title: 'Tap'});
       ok(await until(() => rootEl().classList.contains('pl-embed-tap') && getComputedStyle(rootEl().querySelector('.pl-tap')).pointerEvents === 'none' && /Tap the video to start/.test(rootEl().querySelector('.pl-status').textContent), 7000),
         'M8: no start without a tap inside the embed: the tap layer lets the tap through, with a line that says so');
       const e11 = made[made.length - 1];
@@ -800,7 +800,7 @@
         e.cc = {list: async () => [{lang: 'en', label: 'English'}], set: (lang, to) => { ccCalls.push(lang + '>' + (to || '')); }, off: () => { ccCalls.push('off'); }};
         return e;
       };
-      const m12 = await P.open({embed: {kind: 'youtube', id: 'direct1'}, title: 'Direct'});
+      const m12 = await P.open({embed: {kind: 'youtube', ads: true, id: 'direct1'}, title: 'Direct'});
       const e12 = made[made.length - 1];
       ok(await until(() => !m12.video.paused, 3000), 'M8: (it plays)');
       e12.direct(true); e12.emit('needgesture', {text: 'Tap the video for sound'});
@@ -823,29 +823,41 @@
       P.close(); await sleep(250);
       // ---- 6.7.5 review fixes
       {
+      // 11.1.x NO ADS: a YouTube / Dailymotion video with no ad-free route never starts the ad-bearing player by itself:
+      // the next result, told why ('ads'); with nowhere to go, a card whose "with ads" button is the viewer's choice
+      { const before = made.length; let altN = null;
+        await P.open({embed: {kind: 'youtube', id: 'noadsA'}, title: 'No ads', alt: (e) => { altN = e || {}; }, autoAlt: true});
+        ok(await until(() => altN && altN.reason === 'ads', 8000) && made.length === before, 'N1: no ad-free route: the next result with the reason, no embed made');
+        P.close(); await sleep(250);
+        await P.open({embed: {kind: 'dailymotion', id: 'x9noads'}, title: 'No ads card'});
+        let btn = null;
+        ok(await until(() => { btn = [...document.querySelectorAll('button')].find((x) => /ads|פרסומות|реклам/i.test(x.textContent)); return !!btn; }, 8000) && made.length === before, 'N2: a card offers the player "with ads", nothing plays by itself');
+        if (btn) btn.click();
+        ok(await until(() => made.length === before + 1, 4000), 'N2: the viewer chose "with ads": the embed is made');
+        P.close(); await sleep(250); }
       // an embed that fails while it loads (no engine yet) leaves nothing over the next link
       self.TNEmbed.create = async () => { await sleep(30); throw Object.assign(new Error('embed: gone'), {reason: 'gone', text: 'Removed'}); };
       whys.length = 0; queue = [{url: media + '#afteremb', mime: 'audio/wav', n: 2, of: 2}];
-      const f1 = await P.open({embed: {kind: 'youtube', id: 'never'}, title: 'Fails while loading', links: mkLinks()});
+      const f1 = await P.open({embed: {kind: 'youtube', ads: true, id: 'never'}, title: 'Fails while loading', links: mkLinks()});
       ok(await until(() => !f1.video.paused && f1.video.currentTime > 0.1, 6000), 'F1: (the next link, a file, plays)');
       ok(!rootEl().classList.contains('pl-embedded') && rootEl().querySelector('.pl-embed').hidden && !rootEl().querySelector('.pl-embed').firstChild && getComputedStyle(f1.video).visibility !== 'hidden',
         'F1: the embed box and its mark are gone although no engine was attached: the file\'s picture is seen');
       P.close(); await sleep(250);
       // ... and without links the next result starts by itself, with the reason (autoAlt for embeds)
       let altGot = null;
-      await P.open({embed: {kind: 'youtube', id: 'never2'}, title: 'Auto next', alt: (e) => { altGot = e || {}; }, autoAlt: true});
+      await P.open({embed: {kind: 'youtube', ads: true, id: 'never2'}, title: 'Auto next', alt: (e) => { altGot = e || {}; }, autoAlt: true});
       ok(await until(() => altGot && altGot.text === 'Removed', 4000) && !rootEl(), 'F2: an embed that cannot play and never started: the next result by itself, told why');
       // a player that did not load (the connection) is not the video\'s fault: the card, no move
       self.TNEmbed.create = async () => { await sleep(30); throw Object.assign(new Error('embed: timeout'), {reason: 'timeout', text: 'Did not load'}); };
       altGot = null;
-      await P.open({embed: {kind: 'youtube', id: 'never3'}, title: 'Timeout', alt: (e) => { altGot = e || {}; }, autoAlt: true});
+      await P.open({embed: {kind: 'youtube', ads: true, id: 'never3'}, title: 'Timeout', alt: (e) => { altGot = e || {}; }, autoAlt: true});
       const cT = await until(cardEl, 3000);
       await sleep(1100);
       ok(cT && /Did not load/.test(cT.textContent) && !altGot && rootEl(), 'F2: a player that did not load: the card with Retry, no move by itself');
       P.close(); await sleep(250);
       // the place reached is kept when the embed fails: Retry continues from it
       self.TNEmbed.create = async (kind, id, host, opts) => { await sleep(20); return mkEngine(kind, id, host, opts, []); };
-      const f3 = await P.open({embed: {kind: 'youtube', id: 'midfail'}, title: 'Fails later'});
+      const f3 = await P.open({embed: {kind: 'youtube', ads: true, id: 'midfail'}, title: 'Fails later'});
       ok(await until(() => !f3.video.paused, 3000), 'F3: (it plays)');
       const e3 = made[made.length - 1];
       e3.t = 250;
@@ -857,7 +869,7 @@
       P.close(); await sleep(250);
       // a whole playlist keeps no resume point (it could not say which video it belongs to)
       store.player_resume = {'ytl:PLtest': {t: 120, d: 600, at: Date.now()}};
-      const f4 = await P.open({embed: {kind: 'youtube', id: 'list:PLabcdefghijklmnop'}, title: 'List', resumeKey: 'ytl:PLtest'});
+      const f4 = await P.open({embed: {kind: 'youtube', ads: true, id: 'list:PLabcdefghijklmnop'}, title: 'List', resumeKey: 'ytl:PLtest'});
       const n4 = made.length;
       ok(await until(() => made.length > n4 && !f4.video.paused, 3000) && made[made.length - 1].opts.start === 0, 'F4: a playlist starts at its beginning');
       const e4 = made[made.length - 1];
@@ -870,7 +882,7 @@
       // Dailymotion without its control protocol ("basic"): the flag is read after the engine is made (its event came
       // earlier): our bar leaves, the line says so
       self.TNEmbed.create = async (kind, id, host, opts) => { const e = mkEngine(kind, id, host, opts, []); e.blocked = true; e.basic = true; e.basicText = 'Plays with its own buttons'; e.isDirect = true; e.direct = () => {}; return e; };
-      await P.open({embed: {kind: 'dailymotion', id: 'x9basic'}, title: 'Basic'});
+      await P.open({embed: {kind: 'dailymotion', ads: true, id: 'x9basic'}, title: 'Basic'});
       ok(await until(() => rootEl() && rootEl().classList.contains('pl-embed-basic') && /Plays with its own buttons/.test(rootEl().querySelector('.pl-status').textContent), 3000), 'F5: basic mode: the words are on screen');
       ok(getComputedStyle(rootEl().querySelector('.pl-row')).display === 'none' && getComputedStyle(rootEl().querySelector('.pl-tap')).pointerEvents === 'none' && getComputedStyle(rootEl().querySelector('.pl-status')).display !== 'none' &&
         getComputedStyle(rootEl().querySelector('.pl-top')).visibility === 'visible', 'F5: our dead bar is not over the service\'s own buttons; the taps reach them; Close stays');
@@ -879,7 +891,7 @@
       caps = [{lang: 'en', label: 'English', cues: [{start: 0, end: 590, text: 'Old captions'}]}];
       self.TNEmbed.create = async (kind, id, host, opts) => { await sleep(20); return mkEngine(kind, id, host, opts, caps); };
       whys.length = 0; queue = [{url: media + '#aftercc', mime: 'audio/wav', n: 2, of: 2}];
-      const f6 = await P.open({embed: {kind: 'dailymotion', id: 'x9capz'}, title: 'Captions then a file', links: mkLinks()});
+      const f6 = await P.open({embed: {kind: 'dailymotion', ads: true, id: 'x9capz'}, title: 'Captions then a file', links: mkLinks()});
       ok(await until(() => /Old captions/.test(rootEl().querySelector('.pl-cues').textContent), 5000), 'F6: (the embed\'s captions are on)');
       const e6 = made[made.length - 1];
       e6.emit('error', {code: 5});
@@ -894,7 +906,7 @@
       delete self.TNEmbed;
       const ls0 = TN.loadScript;
       TN.loadScript = async (src) => { if (/embedplay/.test(src)) throw new Error('load'); return ls0(src); };
-      await P.open({embed: {kind: 'youtube', id: 'nolib'}, title: 'No lib'});
+      await P.open({embed: {kind: 'youtube', ads: true, id: 'nolib'}, title: 'No lib'});
       const c12 = await until(cardEl, 3000);
       ok(c12 && /YouTube player did not load/.test(c12.textContent), 'M8: the embed module does not load: a card that says so');
       P.close(); await sleep(250);

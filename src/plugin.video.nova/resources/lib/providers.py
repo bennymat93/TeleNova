@@ -103,7 +103,7 @@ S = {
     'tg_menu': ('טלגרם – TeleScope AI', 'Telegram – TeleScope AI', 'Telegram – TeleScope AI'),
     'tg_searching': ('מחפש בטלגרם ובודק קישורים...', 'Searching Telegram and testing links...', 'Поиск в Telegram и проверка ссылок...'),
     # 6.7.6: the 3 best links of each source; the rest of a source behind its own row
-    'more_n': ('הצג עוד %d מ-%s', 'Show %d more from %s', 'Показать ещё %d из %s'),
+    'more_n': ('עוד קישורים מ%s (%d)', 'More %s links (%d)', 'Ещё ссылки: %s (%d)'),
     'less': ('הצג פחות מ-%s', 'Show fewer from %s', 'Свернуть: %s'),
     # 6.7.5
     'untested':('טרם נבדק', 'not tested yet', 'ещё не проверено'),
@@ -366,7 +366,15 @@ def run_search(q, providers=None, per_timeout=12):
     for th in threads:
         th.join(max(0.1, deadline - time.time()))
     done = dict(results)            # snapshot: a provider answering after the deadline is ignored, never merged later
-    return [(p, rank(done[p[0]], q)) for p in providers if done.get(p[0])]
+    out = [(p, rank(done[p[0]], q)) for p in providers if done.get(p[0])]
+    # 11.2 (searchiq.py, twin of web/searchiq.js): video sites -> trailers / clips / news / reviews out, full content first
+    try:
+        from . import searchiq
+        qi = searchiq.understand(q)
+        out = [(p, searchiq.refine(items, qi, video=p[4] in ('internal:yt', 'internal:dm', 'internal:ia'))[0] or items) for p, items in out]
+    except Exception as e:
+        log('searchiq: %s' % e, xbmc.LOGWARNING)
+    return out
 
 
 # 11.0.x: every source of a title's link list (owner: "every existing source, no exceptions"). The sources are
@@ -632,9 +640,15 @@ def kind_of(pair):
     """the source of one row; pair = (provider, row). The Telegram engine's listing carries Telegram files,
     Real-Debrid links and Stremio servers - each is its own source (hubwait.split_source)."""
     p, it = pair
+    f = it.get('file') or ''
     if p[0] == 'telescope':
-        return it.get('src') or ('rd' if 'mode=playrd' in (it.get('file') or '') else 'tg')
-    return p[0]
+        src = it.get('src') or ('rd' if 'mode=playrd' in f else 'tg')
+    else:
+        src = p[0]
+    # 11.2: a torrent that no debrid service holds is its own group (after YouTube), from whichever source it came
+    if src not in ('rd', 'torbox') and (f.startswith('magnet:') or 'plugin.video.elementum' in f):
+        return 'torrent'
+    return src
 
 
 TITLES = 'titles'      # 6.7.7: the TMDb title rows at the top of a search are a group of their own (3 + "show more")
@@ -655,7 +669,7 @@ def group_name(kind, p=None):
 
 def group_text(what, kind, n, p=None):
     name = group_name(kind, p)
-    return ('+  ' + s('more_n') % (n, name)) if what == 'more' else ('-  ' + s('less') % name)
+    return ('+  ' + s('more_n') % (name, n)) if what == 'more' else ('-  ' + s('less') % name)
 
 
 def pairs_of(found, cap=None):
@@ -771,7 +785,7 @@ def draw_titles(handle, titles, draw, ctx, opened, top=None):
     if not titles:
         return 0
     _header(handle, '%s (%d)' % (s('movies_series'), len(titles)))
-    for what, _k, val in srcgroups.view(titles, lambda r: TITLES, opened, top or srcgroups.TOP):
+    for what, _k, val in srcgroups.view(titles, lambda r: TITLES, opened, top or 3):
         if what == 'row':
             draw(val)
             continue

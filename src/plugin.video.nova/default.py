@@ -524,6 +524,11 @@ def _fav_ctx(kind, item_id, label, extra=''):
         k = 'movie' if kind == 'movie' else 'tv'
         ctx.append((_ws().s('where'), 'Container.Update(%s)' % url(a='w_where', kind=k, id=item_id, title=label)))
         ctx.append((_ws().s('w_wl_add'), 'RunPlugin(%s)' % url(a='wl_add', kind=k, id=item_id, title=label)))
+        from resources.lib import trailer as _tr                # 11.2: Trailer (TMDb videos, else a YouTube search)
+        t_, y_ = label, ''
+        if label.endswith(')') and label[-6:-5] == '(' and label[-5:-1].isdigit():
+            t_, y_ = label[:-7], label[-5:-1]
+        ctx.insert(0, (_tr.label(ui_lang()), 'RunPlugin(%s)' % url(a='trailer', kind=k, id=item_id, title=t_, y=y_)))
     return ctx
 
 
@@ -1053,6 +1058,7 @@ def router(p):
         'watchlist': lambda: _ws().watchlist(HANDLE, url),
         'wl_add': lambda: _ws().wl_change(True, p.get('kind', 'movie'), p['id'], p.get('title', '')),
         'wl_rm': lambda: _ws().wl_change(False, p.get('kind', 'movie'), p['id']),
+        'trailer': lambda: __import__('resources.lib.trailer', fromlist=['play']).play(p.get('kind', 'movie'), p.get('id', ''), p.get('title', ''), p.get('y', '')),
         'tv_list': lambda: iptv.channel_list(HANDLE, p.get('group'), p.get('gname'), p.get('w') == '1'),
         'tv_play': lambda: iptv.play_channel(p['id']),
         'tv_countries': lambda: iptv.countries_list(HANDLE, url),
@@ -1155,7 +1161,7 @@ def router(p):
     simple[a]()
 
 
-ACTIONS = {'xfer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
+ACTIONS = {'xfer', 'trailer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'screenshot', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
            'help_topic', 'skip_now', 'theme_pick', 'cat_item', 'stats_credits'}

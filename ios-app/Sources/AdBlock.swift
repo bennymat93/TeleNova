@@ -11,8 +11,11 @@ enum AdBlock {
         "pubmatic.com", "openx.net", "casalemedia.com", "smartadserver.com", "teads.tv", "adform.net",
         "yieldmo.com", "advertising.com", "quantserve.com", "zedo.com", "popads.net", "propellerads.com",
         "exoclick.com", "adsterra.com", "mgid.com", "revcontent.com", "33across.com", "sharethrough.com",
-        "spotxchange.com", "springserve.com", "innovid.com", "serving-sys.com", "flashtalking.com"
+        "spotxchange.com", "springserve.com", "innovid.com", "serving-sys.com", "flashtalking.com",
+        "dmxleo.com", "dm-event.net"                       // 11.1.x: Dailymotion's ad / ad-tracking hosts
     ]
+    // 11.1.x: ad hosts under a kept domain (listed one by one, the keep filter would drop them)
+    static let exact = ["ads.dailymotion.com", "dmxleo.dailymotion.com"]
     // never blocked, even if a list above is later widened
     static let keep = ["youtube.com", "youtube-nocookie.com", "ytimg.com", "googlevideo.com", "dailymotion.com",
                        "dmcdn.net", "github.io", "githubusercontent.com"]
@@ -26,6 +29,7 @@ enum AdBlock {
         var filters = hosts.filter { h in !keep.contains { h == $0 || h.hasSuffix("." + $0) } }.map { h -> String in
             "^[a-z]+://([^/:]+\\.)?" + h.replacingOccurrences(of: ".", with: "\\.") + "[/:?]"
         }
+        for h in exact { filters.append("^[a-z]+://" + h.replacingOccurrences(of: ".", with: "\\.") + "[/:?]") }
         for host in ["youtube\\.com", "youtube-nocookie\\.com"] {
             for p in ytPaths { filters.append("^https?://([^/:]+\\.)?" + host + "/" + p.replacingOccurrences(of: ".", with: "\\.")) }
             filters.append("^https?://([^/:]+\\.)?" + host + "/.*[?&]ad_type=")
@@ -37,7 +41,7 @@ enum AdBlock {
     }
 
     static func install(on web: WKWebView) {
-        WKContentRuleListStore.default()?.compileContentRuleList(forIdentifier: "tn-adblock-2",
+        WKContentRuleListStore.default()?.compileContentRuleList(forIdentifier: "tn-adblock-3",
                                                                  encodedContentRuleList: json) { [weak web] list, err in
             DispatchQueue.main.async {
                 if let l = list { web?.configuration.userContentController.add(l) }

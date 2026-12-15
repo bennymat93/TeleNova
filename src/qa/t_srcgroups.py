@@ -57,13 +57,13 @@ check([r['n'] for r in G.ordered(rows, kind)] == [4, 7, 9, 10, 11, 2, 6, 12, 13,
 # ------------------------------------------------------------------ 3 best + "show N more" (pure)
 v = G.view(rows, kind)
 shape = [(w, k, x['n'] if w == 'row' else x) for w, k, x in v]
-check(shape == [('row', 'tg', 4), ('row', 'tg', 7), ('row', 'tg', 9), ('more', 'tg', 2),
-                ('row', 'rd', 2), ('row', 'rd', 6), ('row', 'rd', 12), ('more', 'rd', 2),
+check(shape == [('row', 'tg', 4), ('row', 'tg', 7), ('more', 'tg', 3),
+                ('row', 'rd', 2), ('row', 'rd', 6), ('more', 'rd', 3),
                 ('row', 'youtube', 3), ('row', 'stremio', 1), ('row', 'archive', 5),
                 ('row', 'dailymotion', 0), ('row', 'dailymotion', 8)],
-      'view: 3 best of each source, a "more" row with the count, none for a source with 3 or fewer')
+      'view: 2 best of each source (11.2), a "more" row with the count, none for a source with 2 or fewer')
 v2 = G.view(rows, kind, 'tg')
-check([(w, k) for w, k, _ in v2][:7] == [('row', 'tg')] * 5 + [('less', 'tg'), ('row', 'rd')] and v2[5][2] == 2,
+check([(w, k) for w, k, _ in v2][:7] == [('row', 'tg')] * 5 + [('less', 'tg'), ('row', 'rd')] and v2[5][2] == 3,
       'view: an opened group shows every row and ends with "show fewer"')
 check(G.view(rows, kind, ['rd', 'tg'])[-1][1] == 'dailymotion' and len(G.view(rows, kind, 'rd,tg')) == 17, 'view: two groups open')
 check(G.view([], kind) == [] and len(G.view(rows[:3], kind)) == 3, 'view: empty and short lists')
@@ -74,10 +74,15 @@ check(G.dump(['tg', 'rd', 'tg']) == 'rd,tg' and G.parse(' rd , tg,') == ['rd', '
 check(G.counts(rows, kind) == [('tg', 5), ('rd', 5), ('youtube', 1), ('stremio', 1), ('archive', 1), ('dailymotion', 2)], 'counts')
 at_more = [i for i, e in enumerate(v) if e[:2] == ('more', 'rd')][0]
 opened = G.view(rows, kind, G.toggle('', 'rd'))
-check(G.focus_at(opened, 'rd') == at_more and opened[at_more][2]['n'] == 13,
+check(G.focus_at(opened, 'rd') == at_more and opened[at_more][2]['n'] == 12,
       'focus: a group was opened - the first new row, exactly where its "more" row was')
-check(G.focus_at(v, 'rd') == at_more and G.focus_at(v, 'tg') == 3, 'focus: a group was closed - its "more" row')
+check(G.focus_at(v, 'rd') == at_more and G.focus_at(v, 'tg') == 2, 'focus: a group was closed - its "more" row')
 check(G.focus_at(v, 'nothing') == -1, 'focus: a source that left the list moves nothing')
+check(G.TOP == 2 and G.order(['x', 'torrent', 'youtube', 'torbox', 'rd', 'tg']) == ['tg', 'rd', 'torbox', 'youtube', 'torrent', 'x'] and G.norm('P2P') == 'torrent' and G.name('torrent') == 'Torrents',
+      'order 11.2: Telegram, Real-Debrid, TorBox, YouTube, torrents, the rest')
+check(P.kind_of((('stremio',), {'file': 'magnet:?xt=urn:btih:1'})) == 'torrent' and P.kind_of((('telescope',), {'file': 'plugin://plugin.video.elementum/play?uri=x', 'src': 'tg'})) == 'torrent' and
+      P.kind_of((('telescope',), {'file': 'plugin://plugin.video.telescope/?mode=playrd&s=1'})) == 'rd' and P.kind_of((('stremio',), {'file': 'http://s/a.mkv'})) == 'stremio',
+      'kind_of: a torrent no debrid service holds joins "torrents"')
 check(G.name('tg') == 'Telegram' and G.name('rd') == 'Real-Debrid' and G.name('dailymotion') == 'Dailymotion' and G.name('my_src') == 'My src', 'names')
 
 # ------------------------------------------------------------------ the engine's listing says which source a row is
@@ -115,22 +120,22 @@ found = [(DM, [row('dm%d' % i) for i in range(5)]), (IA, [row('ia0')]),
          (YT, [row('yt%d' % i) for i in range(2)])]
 plain = lambda s: re.sub(r'\[/?(?:COLOR|B)[^\]]*\]', '', s)
 del st.DIALOGS[:], st.EVENTS[:]
-st.SELECT[:] = [3, 5, -1]            # "more from Telegram", then its "fewer" row, then closed
+st.SELECT[:] = [2, 5, -1]            # "more from Telegram", then its "fewer" row, then closed
 res = P._pick(found)
 d1, d2, d3 = [[plain(x) for x in d[1]] for d in st.DIALOGS[-3:]]
-check(res is False and [x.split('  ')[0] for x in d1] == ['tg0', 'tg1', 'tg2', '+', 'rd0', 'rd1', 'yt0', 'yt1', 'ia0', 'dm0', 'dm1', 'dm2', '+'],
-      'nova picker: Telegram, Real-Debrid, YouTube, the others, Dailymotion last - 3 of each (%s)' % d1)
-check(P.s('more_n') % (2, 'Telegram') in d1[3] and P.s('more_n') % (2, 'Dailymotion') in d1[12], 'nova picker: "show 2 more from Telegram" / Dailymotion')
-check('Real-Debrid' in d1[4] and 'Telegram' in d1[0] and 'YouTube' in d1[6], 'nova picker: each row names its real source')
+check(res is False and [x.split('  ')[0] for x in d1] == ['tg0', 'tg1', '+', 'rd0', 'rd1', 'yt0', 'yt1', 'ia0', 'dm0', 'dm1', '+'],
+      'nova picker: Telegram, Real-Debrid, YouTube, the others, Dailymotion last - 2 of each (%s)' % d1)
+check(P.s('more_n') % ('Telegram', 3) in d1[2] and P.s('more_n') % ('Dailymotion', 3) in d1[10], 'nova picker: "More Telegram links (3)" / Dailymotion')
+check('Real-Debrid' in d1[3] and 'Telegram' in d1[0] and 'YouTube' in d1[5], 'nova picker: each row names its real source')
 check([x.split('  ')[0] for x in d2][:7] == ['tg0', 'tg1', 'tg2', 'tg3', 'tg4', '-', 'rd0'] and P.s('less') % 'Telegram' in d2[5],
       'nova picker: the opened group lists everything and ends with "show fewer"')
 check(d3 == d1, 'nova picker: closed again - the list as it was')
-check('[COLOR %s][B]' % P.GROUP_COLOR in st.DIALOGS[-1][1][3], 'nova picker: the "more" row is coloured and bold')
+check('[COLOR %s][B]' % P.GROUP_COLOR in st.DIALOGS[-1][1][2], 'nova picker: the "more" row is coloured and bold')
 del st.DIALOGS[:], st.EVENTS[:]
-st.SELECT[:] = [12, 13]              # open Dailymotion, then its 5th row
+st.SELECT[:] = [10, 12]              # open Dailymotion, then its 5th row
 check(P._pick(found) is True and ('builtin', 'PlayMedia(plugin://x/?play=dm4)') in st.EVENTS, 'nova picker: a row of an opened group plays')
 for lang_i in range(3):
-    check(all(len(P.S[k]) == 3 and P.S[k][lang_i] for k in ('more_n', 'less')) and P.S['more_n'][lang_i].count('%') == 2,
+    check(all(len(P.S[k]) == 3 and P.S[k][lang_i] for k in ('more_n', 'less')) and P.S['more_n'][lang_i].count('%') == 2 and P.S['more_n'][lang_i].index('%s') < P.S['more_n'][lang_i].index('%d'),
           'nova strings: more_n / less, language %d' % lang_i)
 
 # ------------------------------------------------------------------ nova: the hub search list
@@ -144,7 +149,7 @@ rows1 = [(e[1], plain(e[2].label)) for e in st.EVENTS if e[0] == 'row']
 check(total == 15 and [x[1].split(' (')[0] for x in rows1 if 'a=noop' in x[0]] == ['Telegram', 'Real-Debrid', 'YouTube', 'Internet Archive', 'Dailymotion'],
       'nova hub: a heading per source in the fixed order (%s)' % [x[1] for x in rows1 if 'a=noop' in x[0]])
 more = [x for x in rows1 if 'a=grp' in x[0]]
-check(len(more) == 2 and len(rows1) == 5 + 3 + 2 + 2 + 1 + 3 + 2, 'nova hub: 3 rows of each source and one "more" row for a longer one')
+check(len(more) == 2 and len(rows1) == 5 + 3 + 2 + 2 + 1 + 3, 'nova hub: 2 rows of each source and one "more" row for a longer one')
 q = dict(parse_qsl(more[0][0].split('?', 1)[1]))
 check(q == {'a': 'grp', 'to': 'hub_search', 'q': 'film', 'x': 'tg', 'k': 'tg', 'was': 'more'}, 'nova hub: the "more" row opens the same search with its group (%s)' % q)
 calls = []
@@ -152,7 +157,7 @@ P.run_search = lambda q, providers=None, per_timeout=12: calls.append(q) or []
 del st.EVENTS[:]
 P.hub_results(1, 'film', lambda *a: None, opened='tg', cached=True)
 rows2 = [(e[1], plain(e[2].label)) for e in st.EVENTS if e[0] == 'row']
-check(not calls and len(rows2) == len(rows1) + 2, 'nova hub: opening a group draws from the kept answers - nothing is searched again')
+check(not calls and len(rows2) == len(rows1) + 3, 'nova hub: opening a group draws from the kept answers - nothing is searched again')
 less = [x for x in rows2 if 'was=less' in x[0]]
 check(len(less) == 1 and 'x' not in dict(parse_qsl(less[0][0].split('?', 1)[1])), 'nova hub: the opened group ends with "show fewer"')
 P.hub_results(1, 'other', lambda *a: None, opened='tg', cached=True)
@@ -164,7 +169,7 @@ del st.EVENTS[:]
 tt = [{'id': i, 'media_type': 'movie'} for i in range(7)]
 n = P.draw_titles(1, tt, lambda r: drawn.append(r['id']), P._ctx('hub_search', 'film'), '')
 rt = [(e[1], plain(e[2].label)) for e in st.EVENTS if e[0] == 'row']
-check(n == 7 and drawn == [0, 1, 2] and len(rt) == 2 and rt[0][1].startswith(P.s('movies_series')) and P.s('more_n') % (4, P.s('movies_series')) in rt[1][1],
+check(n == 7 and drawn == [0, 1, 2] and len(rt) == 2 and rt[0][1].startswith(P.s('movies_series')) and P.s('more_n') % (P.s('movies_series'), 4) in rt[1][1],
       'nova titles: heading, 3 best, "show 4 more" (%s %s)' % (drawn, rt))
 check(dict(parse_qsl(rt[1][0].split('?', 1)[1])) == {'a': 'grp', 'to': 'hub_search', 'q': 'film', 'x': 'titles', 'k': 'titles', 'was': 'more'},
       'nova titles: the "more" row opens the same search with the titles open')

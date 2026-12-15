@@ -105,6 +105,20 @@ check('peek empty', C.peek({}, 'en'), u'')
 # K0 G5 grep helper
 check('bare waits found', [n for n, _l in C.bare_waits('a\ntime.sleep(1)\nev.wait()\nxbmc.sleep(5)\nnap(1)  # time.sleep(1)')], [2, 3, 4])
 
+# 11.2: the ladder by group - Telegram, Real-Debrid, YouTube, torrents, the rest; 2 best each + "More ... links (N)"
+def _it(f, src=None):
+    d = {'label': f, 'file': f}
+    if src:
+        d['src'] = src
+    return d
+lr = C.ladder_rows([('telescope', 'Telegram', [_it('http://t/%d' % i) for i in range(4)] + [_it('plugin://plugin.video.telescope/?mode=playrd&s=%d' % i, 'rd') for i in range(3)]),
+                    ('stremio', 'Stremio', [_it('magnet:?xt=%d' % i) for i in range(3)] + [_it('http://s/a')]), ('youtube', 'YouTube', [_it('plugin://yt/1')])])
+lv = C.ladder_view(lr)
+check('ladder groups', [(w, k) for w, k, _x in lv], [('row', 'tg'), ('row', 'tg'), ('more', 'tg'), ('row', 'rd'), ('row', 'rd'), ('more', 'rd'), ('row', 'youtube'),
+                                                    ('row', 'torrent'), ('row', 'torrent'), ('more', 'torrent'), ('row', 'stremio')])
+check('ladder more counts', [x for w, _k, x in lv if w == 'more'], [2, 1, 1])
+check('ladder opened group', len(C.ladder_view(lr, ['tg'])), len(lv) + 2)
+
 if fails:
     print('\n'.join('FAIL ' + f for f in fails))
     sys.exit(1)

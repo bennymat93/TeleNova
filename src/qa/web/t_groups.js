@@ -1,6 +1,6 @@
 'use strict';
 // node src/qa/web/t_groups.js - 6.7.6: every list of links is grouped by source in one fixed order (Telegram,
-// Real-Debrid, YouTube, the others, Dailymotion last), each source shows its best three links and keeps the rest
+// Real-Debrid, YouTube, torrents, the others, Dailymotion last), each source shows its best two links (11.2; three before) and keeps the rest
 // behind its own "show N more" button, and Dailymotion rows wait under "show hidden" until a Player ID is set.
 const assert = require('assert');
 const fs = require('fs');
@@ -21,40 +21,44 @@ eq(S.sourceOrder(['dm']), ['dm'], 'Dailymotion alone');
 eq(S.sourceOrder(['ia', 'dm', 'rd']), ['rd', 'ia', 'dm'], 'no Telegram: Real-Debrid leads');
 eq(S.sourceOrder(['yt', 'yt', 'dm', 'dm']), ['yt', 'dm'], 'a name twice is one group');
 eq([S.sourceOrder([]), S.sourceOrder(null)], [[], []], 'nothing');
+eq(S.sourceOrder(['zeta', 'torrent', 'addons', 'yt', 'torbox', 'rd', 'tgsearch']), ['tgsearch', 'rd', 'torbox', 'yt', 'torrent', 'addons', 'zeta'], '11.2: Telegram, Real-Debrid, TorBox, YouTube, torrents, then the rest');
+eq([{group: 'tgsearch', tg: {}}, {group: 'tgsearch', status: 'torrent', hash: 'a'}, {group: 'rd', hash: 'b'}, {group: 'torbox', hash: 'c'}, {group: 'addons', yt: 'x'}, {group: 'addons', hash: 'd'}, {group: 'addons', url: 'magnet:?xt=1'}, {group: 'addons', url: 'https://h/f.mkv'}, {group: 'mysrc', url: 'https://h/g.mp4'}].map(S.bucketOf),
+  ['tgsearch', 'torrent', 'rd', 'torbox', 'yt', 'torrent', 'torrent', 'addons', 'mysrc'], 'bucketOf: YouTube joins YouTube, a torrent not on a debrid service joins torrents');
 
 // ---- O2: the best three of each source, the rest behind the group's button
 {
   const rows = (g, k) => Array.from({length: k}, (_, i) => ({group: g, label: g + i}));
   const groups = [{name: 'tgsearch', rows: rows('tgsearch', 15)}, {name: 'rd', rows: rows('rd', 3)}, {name: 'yt', rows: rows('yt', 4)}, {name: 'dm', rows: rows('dm', 1)}];
-  const cut = S.cutGroups(groups, new Set());
-  eq(S.GROUP_TOP, 3, 'three links per source');
+  const cut = S.cutGroups(groups, new Set(), 3);
+  eq(S.GROUP_TOP, 2, 'two links per source (11.2)');
+  eq(S.cutGroups(groups, new Set()).map((g) => [g.rows.length, g.more]), [[2, 13], [2, 1], [2, 2], [1, 0]], 'default: the best two, the rest behind "More ... links (N)"');
   eq(cut.map((g) => [g.name, g.rows.length, g.total, g.more, g.open]), [['tgsearch', 3, 15, 12, false], ['rd', 3, 3, 0, false], ['yt', 3, 4, 1, false], ['dm', 1, 1, 0, false]], 'closed: three each, the rest counted');
   eq(cut[0].rows.map((r) => r.label), ['tgsearch0', 'tgsearch1', 'tgsearch2'], 'the first three of the ranked rows, in their order');
   const open = new Set(['tgsearch', 'rd']);
-  const cut2 = S.cutGroups(groups, open);
+  const cut2 = S.cutGroups(groups, open, 3);
   eq(cut2.map((g) => [g.rows.length, g.more, g.open]), [[15, 0, true], [3, 0, false], [3, 1, false], [1, 0, false]], 'an opened source shows everything; a source of three has nothing to open');
-  eq(S.cutGroups(groups, ['yt'])[2].rows.length, 4, 'the opened sources may come as a list');
+  eq(S.cutGroups(groups, ['yt'], 3)[2].rows.length, 4, 'the opened sources may come as a list');
   eq(S.cutGroups(groups, null, 2).map((g) => g.rows.length), [2, 2, 2, 1], 'another number of top links');
   eq(groups[0].rows.length, 15, 'the lists given are not changed');
   eq(S.cutGroups(null, null), [], 'nothing');
   // the search goes on: rows join, another source answers - what the viewer opened stays open, the rest stay at three
   const later = [{name: 'tgsearch', rows: rows('tgsearch', 22)}, {name: 'rd', rows: rows('rd', 9)}, {name: 'yt', rows: rows('yt', 4)}, {name: 'ia', rows: rows('ia', 6)}, {name: 'dm', rows: rows('dm', 1)}];
-  eq(S.cutGroups(later, open).map((g) => [g.name, g.rows.length, g.more, g.open]),
+  eq(S.cutGroups(later, open, 3).map((g) => [g.name, g.rows.length, g.more, g.open]),
     [['tgsearch', 22, 0, true], ['rd', 9, 0, true], ['yt', 3, 1, false], ['ia', 3, 3, false], ['dm', 1, 0, false]], 'a progressive update: opened groups stay opened, new ones start closed');
   // a group's best three may change while the search runs: the cut follows the ranking it is given
   const better = [{name: 'yt', rows: [{label: 'new best'}].concat(rows('yt', 4))}];
-  eq(S.cutGroups(better, new Set())[0].rows.map((r) => r.label), ['new best', 'yt0', 'yt1'], 'a better link that arrives later joins the top three');
+  eq(S.cutGroups(better, new Set(), 3)[0].rows.map((r) => r.label), ['new best', 'yt0', 'yt1'], 'a better link that arrives later joins the top three');
   open.delete('tgsearch');
-  eq(S.cutGroups(later, open)[0].rows.length, 3, '"show less": back to three');
+  eq(S.cutGroups(later, open, 3)[0].rows.length, 3, '"show less": back to three');
 }
 // rows already on the screen keep their places when a group is opened (frozenOrder under the cut)
 {
   const mk = (i) => ({group: 'rd', url: 'https://h/' + i + '.mkv', label: 'r' + i});
   const all = [0, 1, 2, 3, 4, 5].map(mk);
-  const [top, keys] = S.frozenOrder(undefined, S.cutGroups([{name: 'rd', rows: all}], new Set())[0].rows);
+  const [top, keys] = S.frozenOrder(undefined, S.cutGroups([{name: 'rd', rows: all}], new Set(), 3)[0].rows);
   eq(top.map((r) => r.label), ['r0', 'r1', 'r2']);
   const reranked = [all[4], all[2], all[0], all[1], all[3], all[5]];            // a test result moved r4 to the top
-  const [opened] = S.frozenOrder(keys, S.cutGroups([{name: 'rd', rows: reranked}], new Set(['rd']))[0].rows);
+  const [opened] = S.frozenOrder(keys, S.cutGroups([{name: 'rd', rows: reranked}], new Set(['rd']), 3)[0].rows);
   eq(opened.map((r) => r.label), ['r0', 'r1', 'r2', 'r4', 'r3', 'r5'], 'opened: the three on the screen stay first, the others join below in their order');
 }
 
@@ -105,8 +109,8 @@ const REQ = {type: 'movie', title: 'Film', year: '2020'};
     eq(ar.groups.map((g) => g.rows.length), [7, 4, 5, 2, 2], 'every good link is in the list (YouTube is not cut to two any more)');
     eq([ar.ytMore, ar.hidden], [0, 0], 'no separate YouTube expander; nothing hidden');
     const cut = P.SRC.cutGroups(ar.groups, new Set());
-    eq(cut.map((g) => [g.rows.length, g.more]), [[3, 4], [3, 1], [3, 2], [2, 0], [2, 0]], 'on the screen: three per source, the rest behind the button');
-    eq(cut.reduce((a, g) => a + g.rows.length, 0), 13, 'a calm screen: 13 rows instead of 20');
+    eq(cut.map((g) => [g.rows.length, g.more]), [[2, 5], [2, 2], [2, 3], [2, 0], [2, 0]], 'on the screen: two per source, the rest behind the button');
+    eq(cut.reduce((a, g) => a + g.rows.length, 0), 10, 'a calm screen: 10 rows instead of 20');
   }
   // ---- the top three are the ranking's: a link known to play comes first in its source
   {
@@ -115,13 +119,13 @@ const REQ = {type: 'movie', title: 'Film', year: '2020'};
     fill(P);
     const out = await P.SRC.find(REQ, {});
     const rd = P.SRC.cutGroups(P.SRC.arrange(out, false).groups, new Set()).find((g) => g.name === 'rd');
-    eq([rd.rows[0].url, rd.rows[0].verified, rd.rows.length], [good, true, 3], 'the verified link leads its source\'s top three');
+    eq([rd.rows[0].url, rd.rows[0].verified, rd.rows.length], [good, true, 2], 'the verified link leads its source\'s top two');
     // a link tested dead leaves the top three (it is hidden with its reason), the next one takes its place
     const first = out.groups.tgsearch[0];
     const tg0 = P.SRC.cutGroups(P.SRC.arrange(out, false).groups, new Set())[0].rows.map((r) => r.label);
     out.groups.tgsearch.find((r) => r.label === tg0[0]).probe = {ok: false, why: 'failed'};
     const tg1 = P.SRC.cutGroups(P.SRC.arrange(out, false).groups, new Set())[0].rows.map((r) => r.label);
-    ok(first && !tg1.includes(tg0[0]) && tg1.length === 3 && tg1[0] === tg0[1], 'a dead link gives its place to the next best');
+    ok(first && !tg1.includes(tg0[0]) && tg1.length === 2 && tg1[0] === tg0[1], 'a dead link gives its place to the next best');
   }
   // ---- a progressive search: groups arrive one by one; the order holds at every step and an opened group stays open
   {
@@ -148,13 +152,13 @@ const REQ = {type: 'movie', title: 'Film', year: '2020'};
     eq(steps[0], ['tgsearch:2/2', 'dm:2/2'], 'first rows: Telegram first, Dailymotion last');
     gates.zeta(); await wait(() => live.groups.zeta);
     snap(live);
-    eq(steps[1], ['tgsearch:2/2', 'zeta:3/5', 'dm:2/2'], 'a source that answers later goes between them, three of its five on the screen');
+    eq(steps[1], ['tgsearch:2/2', 'zeta:2/5', 'dm:2/2'], 'a source that answers later goes between them, two of its five on the screen');
     open.add('zeta');                              // the viewer presses "show 2 more from Zeta"
     snap(live);
     eq(steps[2], ['tgsearch:2/2', 'zeta:5/5*', 'dm:2/2'], 'opened');
     gates.tg(); await Promise.all([done, P2done]);
     snap(live);
-    eq(steps[3], ['tgsearch:3/6', 'zeta:5/5*', 'dm:2/2'], 'Telegram grew while the search ran: it stays at three, Zeta stays opened');
+    eq(steps[3], ['tgsearch:2/6', 'zeta:5/5*', 'dm:2/2'], 'Telegram grew while the search ran: it stays at two, Zeta stays opened');
   }
   // ---- O3: no Dailymotion Player ID - the rows are not links: hidden, with the reason; never a dead click
   {
@@ -203,7 +207,7 @@ const REQ = {type: 'movie', title: 'Film', year: '2020'};
   {
     const src = fs.readFileSync(path.join(WEB, 'sources.js'), 'utf8');
     ok(/const openG = openMemo\.set;/.test(src) && (src.match(/openG\.(clear|delete)\(/g) || []).length === 1, 'the opened groups are dropped only by "show less" (never by a redraw)');
-    ok(/cutGroups\(groups, openG, topN\(/.test(src) && /'_best' \? 8 : GROUP_TOP/.test(src), 'every draw cuts the groups with the viewer\'s opened set');
+    ok(/cutGroups\(groups, openG, topN\(/.test(src) && /const topN = \(\) => GROUP_TOP;/.test(src), 'every draw cuts the groups with the viewer\'s opened set');
     ok(/querySelectorAll\('\.src_row,\.src_mb'\)/.test(src), 'Up / Down stop on a group\'s button too');
     ok(/setAttribute\('data-k', 'more:' \+ gname\)/.test(src) && /aria-expanded/.test(src), 'the button is keyed (the focus survives a redraw) and says its state');
     ok(!/ib\('order'/.test(src) && !/id="src_ft"/.test(src), 'no "order" button and no "Telegram first" switch: the order is fixed');

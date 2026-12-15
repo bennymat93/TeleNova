@@ -123,11 +123,11 @@ const SCREENS = [['home', '#/', HIST], ['menu', '#/menu'], ['mine', '#/mine'], [
   ['youtube', '#/youtube'], ['topics', '#/topics'], ['telegram', '#/telegram'], ['tglogin', '#/tglogin'], ['favs', '#/favs'], ['history', '#/history', HIST], ['users', '#/users'], ['library', '#/library'],
   ['srcedit', '#/srcedit/video'], ['mysources', '#/mysources'], ['aio', '#/aio'], ['find', '#/find'], ['watch', '#/watch'], ['services', '#/services'], ['device', '#/device'], ['faults', '#/faults'],
   ['backup', '#/backup'], ['set-general', '#/settings'], ['set-playback', '#/settings/playback'], ['set-accounts', '#/settings/accounts'], ['set-data', '#/settings/data'], ['set-sources', '#/settings/sources'],
-  ['set-app', '#/settings/app'], ['set-sleep', '#/settings/sleep'], ['stats', '#/stats'], ['status', '#/status'], ['help', '#/help'], ['about', '#/about'],
+  ['set-app', '#/settings/app'], ['set-sleep', '#/settings/sleep'], ['stats', '#/stats'], ['status', '#/status'], ['help', '#/help'], ['about', '#/about'], ['premium', '#/premium'], ['freesrc', '#/freesrc'], ['drives', '#/drives'],
   ['links', '#/title/movie/603', null, 'links'], ['confirm', '#/searchhist', "(()=>{TN.confirm({title:'Delete',text:'Sure?',ok:'Delete',danger:true});return 1})()", '.dialog'],
   ['popmenu', '#/searchhist', "(()=>{TN.menu(document.querySelector('.top button')||document.body,[{label:'A',icon:'heart',onClick(){}},{label:'B',onClick(){}}]);return 1})()", '.popmenu'],
   ['toast', '#/searchhist', "(()=>{TN.toast('Added',{kind:'ok',ms:60000,action:{label:'Undo',onClick(){}}});return 1})()", '.toast']];
-const MAIN = ['home', 'menu', 'hub', 'search', 'movies', 'title', 'title-tv', 'live', 'radio', 'telegram', 'tglogin', 'set-general', 'set-playback', 'links'];
+const MAIN = ['home', 'menu', 'hub', 'search', 'movies', 'title', 'title-tv', 'live', 'radio', 'telegram', 'tglogin', 'set-general', 'set-playback', 'links', 'premium', 'freesrc', 'library', 'help'];
 async function openLinks(page) {
   await page.waitForSelector('#acts button', {timeout: 15000});
   await page.locator('#acts button').first().tap();
@@ -136,7 +136,7 @@ async function openLinks(page) {
 }
 async function runScan(browser) {
   const agg = {small: {}, covered: {}, font: {}, hover: {}, ox: {}};
-  const V = [[360, 800], [390, 844], [768, 1024], [1024, 768], [844, 390]];
+  const V = [[360, 800], [390, 844], [414, 896], [768, 1024], [1024, 768], [844, 390], [1024, 1366], [1366, 1024]];
   const plan = QUICK ? [[[360, 800], 'he', true]] : [...V.map((v) => [v, 'he', true]), [[390, 844], 'en', true], [[844, 390], 'en', true], [[1024, 768], 'en', true], [[360, 800], 'he', false], [[768, 1024], 'he', false]];
   await Promise.all(Array.from({length: 4}, async () => {
     for (let job; (job = plan.shift());) {

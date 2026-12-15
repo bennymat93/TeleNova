@@ -151,6 +151,10 @@
     R + ' .lk_s{grid-column:2;grid-row:1;font-size:.9375rem;font-weight:600;display:flex;align-items:center}' + R + ' .lk_s>span{flex:1 1 auto;min-width:0}' + R + ' .lk_s .ico{flex:none;width:1.05em;height:1.05em;margin-inline-end:6px}' + R + ' .lk_s.soon{font-weight:500}' +
     R + ' .lk_z{grid-column:3;grid-row:1;font-size:.9375rem;font-weight:500;white-space:nowrap}' +
     R + ' .lk_a{grid-column:2 / 4;grid-row:2;font-size:.875rem;color:var(--text)}.lk_a em{font-style:normal;font-weight:600}' +
+    // the second line: small muted chips (language, subtitles, length, copies) - no wall of text
+    '.lk_ch{display:inline-block;font-style:normal;margin:1px 0;margin-inline-end:6px;padding:0 7px;border-radius:9px;background:var(--s3,#8882);color:var(--text2,var(--muted));font-size:.8125rem;line-height:1.5;white-space:nowrap}' +
+    // the group's "More Telegram links (N)" button: a quiet full-width row, focusable like a link
+    '.lkb .src_mb{display:block;width:100%;min-height:44px;margin:2px 0 8px;border-radius:12px;border:1px dashed var(--line-strong,#8886);background:transparent;color:var(--accent-text,var(--accent));font:inherit;font-weight:600;text-align:start;padding:0 14px;cursor:pointer}.lkb .src_mb:focus-visible,' + TV + '.lkb .src_mb:focus{outline:3px solid var(--focus,var(--accent));outline-offset:1px}' +
     R + ' .lk_n{grid-column:2 / 4;grid-row:3;font-size:.8125rem;color:var(--text2,var(--muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.lk_s.now,.lk_s.soon{color:var(--ll-ok)}.lk_s.prep,.lk_s.p2p,.lk_s.slow,.lk_s.doubt{color:var(--ll-warn)}.lk_s.bad{color:var(--ll-bad)}' +
     '.lk_m{font-weight:600;color:var(--accent-text,var(--accent))}' + R + '.dead{opacity:1}' +
@@ -187,7 +191,7 @@
       const mark = host.picked(r) ? t(document.querySelector('.pl-root') ? 'll_playing' : 'll_last') : host.tried(r) && s.k === 'bad' ? t('ll_tried') : r.isNew ? t('src_new') : '';
       return `<span class="lk_q${f.q ? '' : ' no'}" dir="ltr">${f.q || '–'}${hdr ? `<small>${hdr}</small>` : ''}</span><span class="lk_s ${s.k}">${ico(busy ? 'refresh' : ICO[s.k])}<span>${esc(busy ? t('ll_open') : stText(s))}</span></span>` +
         `<span class="lk_z"><bdi dir="ltr">${esc(size(r.size) || r.dur || '')}</bdi></span>` +
-        `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), f.sub ? `<em>${esc(subText(f))}</em>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).join(' · ')}</span>` +
+        `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), f.sub ? `<em>${esc(subText(f))}</em>` : '', size(r.size) && r.dur ? `<bdi dir="ltr">${esc(r.dur)}</bdi>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).map((x) => `<i class="lk_ch">${x}</i>`).join('')}</span>` +
         `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.from || host.group(r.group))}</bdi> · <bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
     }
     // the details and actions of a row, built when they are opened

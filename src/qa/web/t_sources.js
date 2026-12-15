@@ -542,5 +542,33 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
     ['rd_no_token', 'rd_off', 'tb_no_key', 'tb_off', 'tb_auth', 'tb_error', 'yt_no_key', 'none_added', 'tg_login', 'no_imdb', 'no_stream', 'no_type', 'no_id', 'other', 'flood', 'time_budget', 'no_access', 'tg_offline', 'no_title', 'no_episode'].forEach((w) =>
       eq((I.match(new RegExp('src_skip_' + w + ':', 'g')) || []).length, 3, 'i18n: src_skip_' + w + ' in three languages'));
   }
+  // 11.1.x: add-on error answers are never playable rows (fixtures: Comet / TorBox / RD / MediaFusion answers)
+  {
+    const fx = [
+      [{name: '[TB] Comet', title: 'torbox: Invalid API key', url: 'https://comet.elfhosted.com/static/videos/invalid_api_key.mp4'}, 'addon_key', 'TorBox'],
+      [{name: 'Comet [RD]', description: 'Real-Debrid: subscription expired', url: 'https://comet.example/playback/abc'}, 'addon_expired', 'Real-Debrid'],
+      [{name: '[TB ⏳] Comet', title: 'Download in progress, try again later', url: 'https://comet.example/x/y'}, 'addon_wait', 'TorBox'],
+      [{name: 'MediaFusion', title: 'Error: failed to fetch stream', url: 'https://mf.example/s/1'}, 'addon_error', ''],
+      [{name: 'Torrentio', title: 'x', url: 'https://torrentio.example/static/videos/failed_infringement.mp4'}, 'addon_error', ''],
+    ];
+    fx.forEach((f) => {
+      const r = S.parseStream(f[0], 'Comet');
+      eq([r.addonErr && r.addonErr.code, r.addonErr && r.addonErr.svc], [f[1], f[2]], 'addonErr: ' + (f[0].title || f[0].description));
+      eq(S.unplayable(r, {engine: true}), f[1], 'unplayable: ' + f[1]);
+      ok(S.HARD_WHY[f[1]] === 1, 'hard why ' + f[1]);
+    });
+    // real films stay playable: a title with the word "Error", a big cached file
+    const film = S.parseStream({name: '[RD+] Comet', title: 'Error.404.2019.1080p.WEB.x264.mkv\n💾 2.1 GB 👤 40', url: 'https://comet.example/playback/ok'}, 'Comet');
+    eq([film.addonErr, S.unplayable(film, {engine: true})], [undefined, ''], 'addonErr: a film named "Error" is a film');
+    eq(S.parseStream({name: 'Torrentio', title: 'The.Wait.2023.mkv\n💾 1.4 GB', url: 'https://t.example/a.mkv'}, 'T').addonErr, undefined, 'addonErr: a film named "Wait"');
+    eq(S.parseStream({name: 'Torrentio', title: 'Expired.2022.1080p.mkv\n\u{1F464} 40 \u{1F4BE} 2.1 GB', url: 'https://t.example/e.mkv'}, 'T').addonErr, undefined, 'addonErr: a film named "Expired"');
+    eq(S.parseStream({name: 'Torrentio', title: 'Unauthorized.2023.mkv\n\u{1F4BE} 1.5 GB', url: 'https://t.example/u.mkv'}, 'T').addonErr, undefined, 'addonErr: a film named "Unauthorized"');
+    // Dailymotion rows: playable where the direct ad-free route exists
+    const dm = {dm: 'x8abc', status: 'dm', url: 'https://www.dailymotion.com/video/x8abc'};
+    eq([S.unplayable(dm, {dmReady: false}), S.unplayable(dm, {dmReady: false, dmDirect: true})], ['needdm', ''], 'needdm only without the direct route');
+    const I = require('fs').readFileSync(require('path').join(__dirname, '../../../web/sources.js'), 'utf8');
+    ['src_why_addon_key', 'src_no_addon_key', 'src_no_addon_expired', 'src_no_addon_wait', 'src_no_addon_error', 'src_ae_svc'].forEach((k) =>
+      eq((I.match(new RegExp(k + ':', 'g')) || []).length, 3, 'i18n: ' + k + ' in three languages'));
+  }
   console.log('t_sources OK (' + n + ' checks)');
 })().catch((e) => { console.error(e); process.exit(1); });

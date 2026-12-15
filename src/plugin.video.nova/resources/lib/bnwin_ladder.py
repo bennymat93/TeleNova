@@ -24,7 +24,7 @@ class Ladder(B.BNWindow):
     DEFAULT_FOCUS = ROWS
 
     def fill(self):
-        self.rows, self.chip, self.done = [], 'all', False
+        self.rows, self.chip, self.done, self.opened = [], 'all', False, []
         a = self.args
         self.m = 'movie' if a.get('m') == 'movie' else 'episode'
         self.s, self.e = a.get('s'), a.get('e')
@@ -104,8 +104,14 @@ class Ladder(B.BNWindow):
         self.set_rail(CHIPS, chips, select_first=False)
         self.chip_view = view
         self.select(CHIPS, core.feed_index(view.index(at) if at in view else 0, len(view), self.rtl))
+        from . import providers
+        entries = core.ladder_view(rows, self.opened)       # 11.2: 2 best per group + "More <source> links (N)"
         items = []
-        for r in rows:
+        for what, kind, val in entries:
+            if what != 'row':
+                items.append(B.item(providers.group_text(what, kind, val), props={'ctl': what, 'kind': kind, 'file': 'ctl:' + kind}))
+                continue
+            r = val
             tex, word = core.READY[r['state']]
             audio = B.s('a_' + r['audio']) if r['audio'] else u''
             label = u'%s · %s' % (r['reason'], r['label']) if r['reason'] else r['label']
@@ -114,11 +120,12 @@ class Ladder(B.BNWindow):
                 'quality': QLABEL[r['quality']], 'size': core.size_text(r['size']), 'audio': audio,
                 'source': B.T(r['src_name']), 'best': '1' if r['best'] else '', 'reason': B.T(r['reason']),
                 'file': r['file']}))
-        self.view = rows
+        self.view = entries
+        self.order = [e[2] for e in core.ladder_view(rows, [e[1] for e in entries]) if e[0] == 'row']    # every row, group by group
         pos, li = self.picked(ROWS)
         was = li.getProperty('file') if li else ''
         # the same link stays under the focus when better ones arrive; on the untouched first row the best one stays
-        keep = next((i for i, r in enumerate(rows) if r['file'] == was), pos) if was and pos > 0 else 0
+        keep = next((i for i, e in enumerate(entries) if (e[2]['file'] if e[0] == 'row' else 'ctl:' + e[1]) == was), pos) if was and pos > 0 else 0
         self.set_rail(ROWS, items, select_first=False)
         if keep > 0 and items:
             self.select(ROWS, min(keep, len(items) - 1))
@@ -139,19 +146,30 @@ class Ladder(B.BNWindow):
             return
         if cid == ROWS:
             i, _li = self.picked(ROWS)
-            rows = getattr(self, 'view', [])
-            if 0 <= i < len(rows):
-                self.start(rows[i])
+            ents = getattr(self, 'view', [])
+            if not 0 <= i < len(ents):
+                return
+            what, kind, val = ents[i]
+            if what == 'row':
+                self.start(val)
+                return
+            # "More Telegram links (N)" / "show fewer": the group opens in place, the focus on its first new row
+            from . import srcgroups
+            self.opened = srcgroups.toggle(self.opened, kind)
+            self.render()
+            at = srcgroups.focus_at(getattr(self, 'view', []), kind)
+            if at >= 0:
+                self.select(ROWS, at)
 
     def menu(self, cid):
         """the menu key on a row: the whole file name and the reason (the columns cut them)"""
         if cid != ROWS:
             return
         i, _li = self.picked(ROWS)
-        rows = getattr(self, 'view', [])
-        if 0 <= i < len(rows):
+        ents = getattr(self, 'view', [])
+        if 0 <= i < len(ents) and ents[i][0] == 'row':
             import xbmcgui
-            r = rows[i]
+            r = ents[i][2]
             facts = [B.s(core.READY[r['state']][1]), QLABEL[r['quality']], core.size_text(r['size']), r['src_name'], r['reason']]
             text = u'%s\n\n%s' % (r['label'], u' · '.join(x for x in facts if x))
             xbmcgui.Dialog().textviewer(self.args.get('q') or B.s('links'), text)
@@ -175,7 +193,7 @@ class Ladder(B.BNWindow):
         meta = {'tmdb': a.get('id'), 'mediatype': self.m, 'title': a.get('q') or '', 'show': a.get('q') or '',
                 'season': self.s, 'episode': self.e}
         self.setProperty('status', B.s('starting'))
-        view = list(self.view)
+        view = list(getattr(self, 'order', []))           # the next link is the next in the list, hidden ones too
         rows = [dict(x['item'], src=x['src'], src_name=x['src_name']) for x in view]
         at = next((i for i, x in enumerate(view) if x is r), 0)
 

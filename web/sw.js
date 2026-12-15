@@ -10,7 +10,7 @@ const SHELL = ['./', 'index.html', 'polyfill.js', 'style.css', 'player.css', 'pr
 // every module file of the plan (web_plan.md section 3). Precached when it exists; a file a package has not written
 // yet is skipped without failing the install.
 const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'tgforms.js', 'telegram.js', 'tgplay.js', 'catalog.js', 'sources.js', 'linklist.js',
-                 'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'm3ulib.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'topics.js', 'hub.js',
+                 'player.js', 'compat.js', 'rd.js', 'srt.js', 'subs.js', 'm3ulib.js', 'iptv.js', 'epg.js', 'radio.js', 'yt.js', 'trailer.js', 'topics.js', 'hub.js', 'searchiq.js',
                  'services.js', 'library.js', 'backup.js', 'result.js', 'aio.js', 'srcedit.js', 'aisubs.js', 'gdrive.js', 'drives.js', 'help.js', 'status.js', 'helper.js', 'watch.js', 'icon-512.png',
                  'vendor/fflate-0.8.2.umd.js', 'data/ai_models.json', 'data/changelog.json', 'metaindex.js', 'stats.js', // 9.4.0
                  // 6.7.5: start timing, the native-player shim and the YouTube / Dailymotion embed host (here, not in
@@ -23,7 +23,7 @@ const MODULES = ['tglogin.js', 'matcher.js', 'epmatch.js', 'tgsearch.js', 'tgfor
                  // V10 U2: the new shell (fetched only when the flag ui_v10 is on) and the three Rubik faces it uses
                  'v10.css', 'v10.js', 'fonts/Rubik-Regular.woff2', 'fonts/Rubik-Medium.woff2', 'fonts/Rubik-Bold.woff2',
                  // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
-                 'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'airesolve.js', 'data/ai_prompts.json',
+                 'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'freetr.js', 'subpos.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
                  'startctl.js', 'skipintro.js', 'introfp.js',
                  // 9.0.x (4טז): the certain-only skip layers (shared store, intro DB, neighbour fingerprint)

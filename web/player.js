@@ -319,7 +319,7 @@
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
-      pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
+      pl_free_auto: 'כתוביות אוטומטיות (בלי AI)', pl_free_run: 'מתרגם כתוביות בלי AI…', pl_free_none: 'לסרטון הזה אין כתוביות טקסט בשום שפה, ויש בו רק קול - אין ממה לתרגם בלי AI.', pl_free_fail: 'התרגום בלי AI לא הצליח כרגע, נסו שוב בעוד רגע.', pl_free_fb: 'ה-AI לא זמין - עברנו לכתוביות אוטומטיות בלי AI', pl_subpos: 'מיקום הכתוביות', pl_subpos_low: 'נמוך', pl_subpos_mid: 'אמצע', pl_subpos_high: 'גבוה', pl_subpos_up: 'למעלה', pl_subpos_down: 'למטה', pl_subpos_drag: 'גררו כדי להזיז את הכתוביות', pl_submask: 'פס שחור מעל כתוביות צרובות', pl_submask_detect: 'זיהוי הפס', pl_submask_found: 'הפס של הכתוביות הצרובות זוהה', pl_submask_def: 'לא ניתן לזהות - פס ברירת מחדל בתחתית, אפשר לכוונן', pl_submask_taller: 'גבוה יותר', pl_submask_shorter: 'נמוך יותר', pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
       pl_er_cors: 'האתר של הקובץ לא מאפשר לנגן המובנה לקרוא אותו', pl_er_net: 'הנגן המובנה לא הצליח לקרוא את הקובץ (חיבור או שרת)', pl_er_timeout: 'הנגן המובנה לא הצליח להתחיל בזמן (המכשיר איטי מדי לקובץ הזה?)', pl_er_decode: 'הנגן המובנה לא מצליח לפענח את הקובץ במכשיר הזה', pl_er_start: 'הנגן המובנה לא הצליח להתחיל', pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
@@ -347,7 +347,7 @@
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
-      pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
+      pl_free_auto: 'Auto subtitles (no AI)', pl_free_run: 'Translating subtitles without AI…', pl_free_none: 'This video has no text subtitles in any language, only sound - there is nothing to translate without AI.', pl_free_fail: 'The translation without AI did not work right now, try again in a moment.', pl_free_fb: 'AI is not available - switched to auto subtitles without AI', pl_subpos: 'Subtitle position', pl_subpos_low: 'Low', pl_subpos_mid: 'Middle', pl_subpos_high: 'High', pl_subpos_up: 'Up', pl_subpos_down: 'Down', pl_subpos_drag: 'Drag to move the subtitles', pl_submask: 'Black box over burned-in subtitles', pl_submask_detect: 'Detect the band', pl_submask_found: 'The burned-in subtitle band was found', pl_submask_def: 'Could not detect it - default band at the bottom, adjust it here', pl_submask_taller: 'Taller', pl_submask_shorter: 'Shorter', pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
       pl_er_cors: 'the file host does not let the built-in player read it', pl_er_net: 'the built-in player could not read the file (connection or server)', pl_er_timeout: 'the built-in player did not start in time (this device may be too slow for this file)', pl_er_decode: 'the built-in player cannot decode this file on this device', pl_er_start: 'the built-in player could not start', pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
@@ -375,7 +375,7 @@
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
-      pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
+      pl_free_auto: 'Автосубтитры (без ИИ)', pl_free_run: 'Переводим субтитры без ИИ…', pl_free_none: 'У этого видео нет текстовых субтитров ни на одном языке, только звук - без ИИ переводить нечего.', pl_free_fail: 'Перевод без ИИ сейчас не удался, попробуйте чуть позже.', pl_free_fb: 'ИИ недоступен - включены автосубтитры без ИИ', pl_subpos: 'Положение субтитров', pl_subpos_low: 'Низко', pl_subpos_mid: 'Середина', pl_subpos_high: 'Высоко', pl_subpos_up: 'Выше', pl_subpos_down: 'Ниже', pl_subpos_drag: 'Перетащите, чтобы сдвинуть субтитры', pl_submask: 'Чёрная полоса поверх вшитых субтитров', pl_submask_detect: 'Найти полосу', pl_submask_found: 'Полоса вшитых субтитров найдена', pl_submask_def: 'Не удалось найти - полоса внизу по умолчанию, её можно подвинуть', pl_submask_taller: 'Выше полоса', pl_submask_shorter: 'Ниже полоса', pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
       pl_er_cors: 'сервер файла не разрешает встроенному плееру читать его', pl_er_net: 'встроенный плеер не смог прочитать файл (соединение или сервер)', pl_er_timeout: 'встроенный плеер не успел запуститься (устройство может быть слишком медленным для этого файла)', pl_er_decode: 'встроенный плеер не может декодировать этот файл на этом устройстве', pl_er_start: 'встроенный плеер не смог запуститься', pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
@@ -425,6 +425,7 @@
       pl_fmt_native: 'מתנגן בנגן של האפליקציה', pl_dbg_title: 'זמני פתיחה',
       pl_embed_load: 'טוען את הנגן של %s…',
       pl_embed_fail: 'הנגן של %s לא נטען או שהסרטון לא זמין להטמעה. בדקו את החיבור ונסו שוב.',
+      pl_noads: 'אין ל-%s זרם בלי פרסומות - עוברים לקישור הבא', pl_noads_card: 'לסרטון הזה ב-%s אין כאן זרם בלי פרסומות. אפשר לבחור קישור אחר, או לנגן אותו בנגן של %s - עם פרסומות.', pl_with_ads: 'נגן עם פרסומות (נגן %s)',
       pl_embed_tap: 'הקישו על הסרטון כדי להתחיל',
       pl_embed_basic: 'הסרטון מתנגן עם הכפתורים של %s עצמו; הכפתורים, ההמשך מאותה נקודה והכתוביות שלנו לא זמינים בסרטון הזה.',
       pl_speed_no: 'הנגן של %s לא מאפשר לשנות את המהירות הזו',
@@ -435,6 +436,7 @@
       pl_fmt_native: 'Playing in the app\'s player', pl_dbg_title: 'Start timing',
       pl_embed_load: 'Loading the %s player…',
       pl_embed_fail: 'The %s player did not load, or the video cannot be embedded. Check the connection and try again.',
+      pl_noads: 'No ad-free stream on %s - moving to the next link', pl_noads_card: 'This %s video has no ad-free stream here. Choose another link, or play it in the %s player - with ads.', pl_with_ads: 'Play with ads (%s player)',
       pl_embed_tap: 'Tap the video to start',
       pl_embed_basic: 'This video plays with the buttons of %s itself; our buttons, resume point and subtitles are not available for it.',
       pl_speed_no: 'The %s player does not allow this speed',
@@ -445,6 +447,7 @@
       pl_fmt_native: 'Воспроизводится в плеере приложения', pl_dbg_title: 'Время запуска',
       pl_embed_load: 'Загружается плеер %s…',
       pl_embed_fail: 'Плеер %s не загрузился, или видео нельзя встроить. Проверьте соединение и попробуйте снова.',
+      pl_noads: 'Нет потока %s без рекламы - переходим к следующей ссылке', pl_noads_card: 'У этого видео %s здесь нет потока без рекламы. Выберите другую ссылку или включите его в плеере %s - с рекламой.', pl_with_ads: 'Смотреть с рекламой (плеер %s)',
       pl_embed_tap: 'Нажмите на видео, чтобы начать',
       pl_embed_basic: 'Это видео идёт с кнопками самого %s; наши кнопки, продолжение с того же места и субтитры для него недоступны.',
       pl_speed_no: 'Плеер %s не позволяет такую скорость',
@@ -1201,6 +1204,8 @@
       info = info || {};
       // 11.1.x: the direct YouTube stream (web/ytstream.js) failed: the official embed, once, never an error card
       if (s.ytStream && o.embed && o.embed.kind === 'youtube' && s.ytStream === o.embed.id) { s.ytNo = s.ytStream; s.ytStream = ''; s.failed = false; openEmbed(s.pos() > 0 ? s.pos() : 0); return; }
+      // 11.1.x (no ads): the same for the direct Dailymotion stream - openEmbed never starts an ad-bearing player by itself
+      if (s.dmStream && o.embed && o.embed.kind === 'dailymotion' && s.dmStream === o.embed.id) { s.dmNo = s.dmStream; s.dmStream = ''; s.failed = false; openEmbed(s.pos() > 0 ? s.pos() : 0); return; }
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true;
       // 6.7.4: a link that never started has no position of its own: the one it was asked for (an earlier move, the
       // resume point) - for the engine, the Retry button and the card after a cancelled move
@@ -1318,6 +1323,8 @@
         else if (s.tgh || !o.tg) start(s.url, s.mime, at); else openTg();
       }});
       if (o.alt) buttons.push({label: t('pl_next_link'), pri: true, act: () => { const a = o.alt; leave(() => a()); }});
+      // 11.1.x (no ads): the official player (it shows ads) only when the viewer picks it here, labelled so
+      if (kind === 'embed' && s.noAds && adsKind()) buttons.push({label: t('pl_with_ads', embedName()), act: () => { s.failed = false; s.adsOk = true; hideCard(); openEmbed(at); }});
       if (o.back) buttons.push({label: t('pl_other'), pri: !o.alt && kind !== 'media' && kind !== 'tg', act: () => { const b = o.back; leave(() => b()); }});
       tgButtons(kind).forEach((b) => buttons.push(b));
       elsewhereButtons().forEach((b) => buttons.push(b));
@@ -2105,7 +2112,7 @@
       const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
       const nat = bridge ? await nativeSvc() : null;
       const ownHls = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
-      if (!nat && !ownHls) return false;
+      if (!nat && !ownHls) return pcDirect('dm', em, at, mine);
       try {
         if (!G.TNDmStream) await TN.loadScript('dmstream.js');
         const r = await G.TNDmStream.resolve(em.id, {});
@@ -2113,14 +2120,15 @@
         s.url = r.url; s.mime = r.mime; s.failed = false; s.atAsk = at > 0 ? at : 0;
         s.compatTried = false; s.compatUrl = r.url; s.dmStream = em.id;
         if (nat) { perfMark('engine_pick', 'dm_native'); if (await tryNative(nat, at)) return true; if (!mine()) return true; }
-        if (!ownHls) { s.dmNo = em.id; return false; }
+        if (!ownHls) { s.dmStream = ''; return pcDirect('dm', em, at, mine); }
         perfMark('engine_pick', 'dm_hls');
         s.nativeHls = r.url;
         start(r.url, r.mime, at);
         return true;
       } catch (e) {
-        s.dmNo = em.id;                               // needs_helper / geo / ...: the official embed (if a Player ID is set)
-        return false;
+        if (!mine()) return true;
+        s.dmStream = '';                              // needs_helper / ...: the owner's PC server, else the next link
+        return pcDirect('dm', em, at, mine);
       }
     }
     // 11.1.x: YouTube as a plain HLS stream in OUR player (web/ytstream.js): no iframe inside our player, no YouTube
@@ -2131,25 +2139,50 @@
       const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
       const nat = bridge ? await nativeSvc() : null;
       const ownHls = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
-      if (!nat && !ownHls) return false;
+      if (!nat && !ownHls) return pcDirect('yt', em, at, mine);
       try {
         if (!G.TNYtStream) await TN.loadScript('ytstream.js');
-        if (!G.TNYtStream.usable()) { s.ytNo = em.id; return false; }
+        if (!G.TNYtStream.usable()) return pcDirect('yt', em, at, mine);
         const r = await G.TNYtStream.resolve(em.id, {});
         if (!mine()) return true;
         s.url = r.url; s.mime = r.mime; s.failed = false; s.atAsk = at > 0 ? at : 0;
         s.compatTried = false; s.compatUrl = r.url; s.ytStream = em.id;
         if (nat) { perfMark('engine_pick', 'yt_native'); if (await tryNative(nat, at)) return true; if (!mine()) return true; }
-        if (!ownHls) { s.ytNo = em.id; s.ytStream = ''; return false; }
+        if (!ownHls) { s.ytStream = ''; return pcDirect('yt', em, at, mine); }
         perfMark('engine_pick', 'yt_hls');
         s.nativeHls = r.url;
         start(r.url, r.mime, at);
         return true;
       } catch (e) {
-        s.ytNo = em.id; s.ytStream = '';              // needs_app / no_stream / login / ...: the official embed as before
+        if (!mine()) return true;
+        s.ytStream = '';                              // needs_app / no_stream / ...: the owner's PC server, else the next link
+        return pcDirect('yt', em, at, mine);
+      }
+    }
+    // 11.1.x (no ads): the desktop website - the owner's PC server (127.0.0.1:8765 / its tunnel) resolves the stream from
+    // the PC's own IP and relays the bytes with CORS (src/tools/pc_server/adfree.py), so hls.js plays it with no ads.
+    // true = it took the video; false = no ad-free route (openEmbed then moves on - no ad-bearing player by itself)
+    async function pcDirect(kind, em, at, mine) {
+      const no = kind === 'yt' ? 'ytNo' : 'dmNo', mark = kind === 'yt' ? 'ytStream' : 'dmStream';
+      if (s[no] === em.id) return false;
+      try {
+        if (!G.TNYtStream) await TN.loadScript('ytstream.js');
+        if (!G.TNYtStream || typeof G.TNYtStream.pc !== 'function') throw new Error('pc');
+        const r = await G.TNYtStream.pc(kind, em.id, {});
+        if (!mine()) return true;
+        s.url = r.url; s.mime = r.mime; s.failed = false; s.atAsk = at > 0 ? at : 0;
+        s.compatTried = false; s.compatUrl = r.url; s[mark] = em.id;
+        perfMark('engine_pick', kind + '_pc');
+        start(r.url, r.mime, at);
+        return true;
+      } catch (e) {
+        s[no] = em.id; s[mark] = '';
+        s.noAdsWhy = String((e && e.code) || '');
         return false;
       }
     }
+    // the embeds that carry ads (YouTube / Dailymotion players); Google Drive / MEGA previews have none
+    const adsKind = () => { const k = (o.embed || {}).kind; return k === 'youtube' || k === 'dailymotion'; };
     async function openEmbed(atGiven) {
       const em = o.embed || {};
       const gen = ++s.linkGen, mine = () => alive() && s.linkGen === gen;
@@ -2164,6 +2197,16 @@
       say(t('pl_embed_load', embedName())); spin.hidden = false;
       if (em.kind === 'dailymotion' && await dmDirect(em, at, mine)) return;
       if (em.kind === 'youtube' && await ytDirect(em, at, mine)) return;
+      if (!mine()) return;
+      // 11.1.x: NO ADS - an ad-bearing player only when the viewer chose it (the card's "with ads" button / a link
+      // menu row with embed.ads); otherwise the next link with a short reason, else a card that offers it
+      if ((em.kind === 'youtube' || em.kind === 'dailymotion') && !s.adsOk && em.ads !== true) {
+        s.noAds = true;
+        say(''); spin.hidden = true;
+        if (!s.started && o.alt && !s.linksOff && netUp()) flash(t('pl_noads', embedName()));
+        fail('embed', {text: t('pl_noads_card', embedName(), embedName()), reason: 'ads', pos: at});
+        return;
+      }
       perfMark('engine_pick', 'embed');
       let tm = 0;
       try {
@@ -2632,6 +2675,89 @@
     };
     const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
     async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) overlaySync(); } return S; }
+    // 11.2: where the subtitles sit (subpos.js, per device) - higher by default, drag, presets, remote up/down - and an
+    // optional black box over the band of the video's own burned-in subtitles, ours drawn on top of it
+    const subPos = {el: null, mask: null, host: null, ovl: null, tm: 0, grip: null};
+    async function subPosInit() {
+      if (subPos.tm) return;
+      if (!G.TNSubPos) { try { await TN.loadScript('subpos.js'); } catch (e) { return; } }
+      if (!alive() || !G.TNSubPos || subPos.tm) return;
+      const SP = G.TNSubPos;
+      subPos.mask = el('div', 'pl-submask'); subPos.mask.hidden = true;
+      subPos.host = el('div', 'pl-maskcues'); subPos.mask.append(subPos.host);
+      subPos.grip = el('div', 'pl-subgrip', '⇅'); subPos.grip.title = t('pl_subpos_drag');
+      root.insertBefore(subPos.mask, cuesEl); root.insertBefore(subPos.grip, cuesEl);
+      const stopDrag = SP.drag(subPos.grip, v, (p) => { if (p != null) { SP.set({pos: Math.round(p)}); subPosApply(); } });
+      subPos.tm = setInterval(subPosApply, 400);
+      s.cleanup.push(() => { clearInterval(subPos.tm); stopDrag(); if (subPos.ovl) { try { subPos.ovl.stop(); } catch (e) { /* gone */ } } });
+      subPosApply();
+    }
+    function subPosApply() {
+      const SP = G.TNSubPos;
+      if (!SP || !subPos.mask) return;
+      const st = SP.get(), masked = st.mask === 'on' && !!S && !s.embed;
+      // the video's own box inside the player (letterbox aware): the band and the line are % of the picture
+      const R = root.getBoundingClientRect(), vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+      const sc = Math.min(R.width / vw, R.height / vh) || 0, ph = vh * sc || R.height, top0 = (R.height - ph) / 2;
+      root.style.setProperty('--sub-pos', (top0 + ph * st.pos / 100) + 'px');
+      subPos.grip.style.bottom = (top0 + ph * st.pos / 100) + 'px';
+      subPos.grip.hidden = !subsOn();
+      if (!masked) SP.applyCues(v, st.pos);
+      root.classList.toggle('pl-masked', masked);
+      subPos.mask.hidden = !masked;
+      if (masked) {
+        subPos.mask.style.top = (top0 + ph * st.band.top / 100) + 'px'; subPos.mask.style.height = (ph * st.band.h / 100) + 'px';
+        if (!subPos.ovl && S.overlay) subPos.ovl = S.overlay(v, {host: subPos.host, clock: () => v.currentTime});
+      } else if (subPos.ovl) { try { subPos.ovl.stop(); } catch (e) { /* gone */ } subPos.ovl = null; }
+    }
+    // a few frames 0.7 s apart; the band that shows most often (a cross-origin video cannot be read: the default band stays)
+    async function subBandDetect() {
+      const SP = G.TNSubPos;
+      if (!SP) return false;
+      const got = [];
+      for (let k = 0; k < 6 && alive(); k++) { got.push(SP.sample(v)); await new Promise((ok) => setTimeout(ok, 700)); }
+      const b = SP.vote(got);
+      if (b) SP.set({band: b});
+      subPosApply();
+      return !!b;
+    }
+    // 11.2: automatic subtitles without AI - a text subtitle in another language (found online, inside the file, YouTube
+    // captions) translated by the free public translators (freetr.js). Also what AI falls back to when it cannot run.
+    async function freeAuto(quiet) {
+      if (!G.TNFreeTr) { try { await TN.loadScript('freetr.js'); } catch (e) { /* below */ } }
+      const FT = G.TNFreeTr, sv = await subsSvc();
+      if (!FT || !sv || !alive()) return false;
+      const to = String(sv.prefLang ? sv.prefLang() : TN.lang());
+      if (!quiet) flash(t('pl_free_run'));
+      let vtt = null, label = '';
+      try {
+        const ek = o.embed || {}, yt = ek.kind === 'youtube' ? String(ek.id || '') : '';
+        if (yt) { const c = await FT.ytCaptions(yt, {lang: to}); if (c) { vtt = c.lang === to ? c.vtt : await FT.translateVtt(c.vtt, to, {src: c.lang}); label = 'YouTube · ' + c.lang.toUpperCase(); } }
+        if (!vtt) {
+          if (!s.found) { try { s.found = await sv.find(subQuery(), {errors: {}}); } catch (e) { s.found = []; } }
+          const src = FT.pickSource((s.found || []).concat(s.extra || []), to);
+          if (src) { const raw = src.vtt != null ? src.vtt : await src.fetchVtt(); vtt = await FT.translateVtt(String(raw), to, {src: src.lang}); label = src.label || src.lang; }
+        }
+        if (!vtt) {    // a text track inside the file (MKV / MP4 / HLS) in another language
+          const tt = v.textTracks || [];
+          for (let i = 0; i < tt.length && !vtt; i++) {
+            const tr = tt[i], cs = tr.cues;
+            if (!cs || !cs.length || String(tr.language || '').slice(0, 2) === to.slice(0, 2)) continue;
+            const lines = Array.prototype.map.call(cs, (c) => c.text);
+            const r = await FT.translateLines(lines, to, {src: tr.language || ''});
+            const T = G.TNSrt;
+            if (T) vtt = T.toVtt(Array.prototype.map.call(cs, (c, k) => ({start: c.startTime, end: c.endTime, text: r.lines[k]})));
+            label = tr.label || tr.language || 'track';
+          }
+        }
+      } catch (e) { vtt = null; }
+      if (!alive()) return false;
+      if (!vtt) { flash(t(s.embed || !(s.found && s.found.length) ? 'pl_free_none' : 'pl_free_fail')); return false; }
+      const x = {label: t('pl_free_auto') + ' · ' + label, lang: to, source: 'free', vtt};
+      s.extra.push(x);
+      await pickSub(x);
+      return true;
+    }
     // 6.7.3: what is chosen in the subtitle menu - {kind: 'off'|'emb'|'given'|'found'|'ai', ref (the list entry)}.
     // The mark follows this (and the AI state of subs.js), never a comparison of labels.
     s.subSel = {kind: 'off'}; s.subPrev = null; s.aiSeq = 0; s.pickSeq = 0; s.aiBusy = false; s.aiPhase = 'idle';
@@ -2768,6 +2894,7 @@
       const sv = await subsSvc();
       if (!sv || !alive()) return;
       aiWatch(sv);
+      subPosInit();
       perfMark('subs_start');
       if (s.embed) { try { await embedCaptions(); } catch (e) { /* no captions */ } if (!alive()) return; }
       if (!sv.autoOn || !sv.autoOn()) return;
@@ -2995,6 +3122,7 @@
       const back = await restorePrev(prev);
       if (!alive()) return;
       S.setAi(v, {phase: 'failed', err, back});
+      if (!back && !(e && e.code === 'aborted')) freeAuto(true).then((ok) => { if (ok && alive()) flash(t('pl_free_fb')); }, () => {});   // 11.2: AI cannot run -> the free translators
       if (s.panelKind === 'subs') redraw();
     }
     // "AI translation now" - one press at any moment of any video. 6.7.3: the mark moves to the AI row on the press, and
@@ -3484,6 +3612,27 @@
     }
     // 7.0.2: one compact sync row (earlier/later 0.1/0.5 s, value, reset) for the subtitles AND the AI panel;
     // the offset is saved per title by subs.js (subs_offsets); a silent auto-sync shows its note under it
+    // 11.2: the subtitle position (presets, fine up / down) and the black box over burned-in subtitles
+    function posBox() {
+      const SP = G.TNSubPos, st = SP.get(), wrap = el('div', 'pl-posbox');
+      wrap.append(heading(t('pl_subpos')));
+      const line = el('div', 'pl-line pl-prowset');
+      [['low', 'pl_subpos_low'], ['middle', 'pl_subpos_mid'], ['high', 'pl_subpos_high']].forEach((p) =>
+        line.append(chip(t(p[1]), st.pos === SP.PRESETS[p[0]], () => { SP.set({pos: SP.PRESETS[p[0]]}); subPosApply(); redraw(); })));
+      line.append(chip('▲', null, () => { SP.nudge(2); subPosApply(); redraw(); }, t('pl_subpos_up')), chip('▼', null, () => { SP.nudge(-2); subPosApply(); redraw(); }, t('pl_subpos_down')));
+      wrap.append(line);
+      wrap.append(prow(t('pl_submask'), st.mask === 'on', () => { SP.set({mask: st.mask === 'on' ? 'off' : 'on'}); subPosApply(); if (st.mask !== 'on') subBandDetect().then((ok) => { if (alive()) flash(t(ok ? 'pl_submask_found' : 'pl_submask_def')); }); redraw(); }, 'pl-sw'));
+      if (st.mask === 'on') {
+        const l2 = el('div', 'pl-line pl-prowset');
+        l2.append(chip(t('pl_submask_detect'), null, () => subBandDetect().then((ok) => { if (alive()) { flash(t(ok ? 'pl_submask_found' : 'pl_submask_def')); redraw(); } })),
+          chip('▲', null, () => { SP.set({band: {top: st.band.top - 1, h: st.band.h}}); subPosApply(); redraw(); }, t('pl_subpos_up')),
+          chip('▼', null, () => { SP.set({band: {top: st.band.top + 1, h: st.band.h}}); subPosApply(); redraw(); }, t('pl_subpos_down')),
+          chip('+', null, () => { SP.set({band: {top: st.band.top - 1, h: st.band.h + 2}}); subPosApply(); redraw(); }, t('pl_submask_taller')),
+          chip('−', null, () => { SP.set({band: {top: st.band.top + 1, h: st.band.h - 2}}); subPosApply(); redraw(); }, t('pl_submask_shorter')));
+        wrap.append(l2);
+      }
+      return wrap;
+    }
     function syncLine() {
       const wrap = el('div', 'pl-syncbox'), line = el('div', 'pl-line pl-prowset pl-sync');
       line.append(el('b', '', t('pl_offset')));
@@ -3557,6 +3706,7 @@
         aiStat.hidden = aiPh === 'idle'; aiStat.dir = 'auto';
         if (aiPh === 'failed') aiStat.classList.add('pl-fail');
         body.append(aiRow, aiStat);
+        body.append(prow('⚡ ' + t('pl_free_auto'), sel.kind !== 'off' && sel.ref && sel.ref.source === 'free', () => freeAuto(), 'pl-act pl-freerow'));
         if (aiPh === 'failed') body.append(prow(t('pl_retry'), null, () => aiNow(), 'pl-act pl-airetry'));
         const fileIn = el('input'); fileIn.type = 'file'; fileIn.accept = '.srt,.vtt,.ass,.ssa,.sub,.txt,.zip'; fileIn.hidden = true;
         fileIn.addEventListener('change', async () => {
@@ -3566,6 +3716,7 @@
         });
         body.append(fileIn, prow(t('pl_subs_file'), null, () => fileIn.click(), 'pl-act'));
         if (curS) body.append(syncLine());
+        if (G.TNSubPos) body.append(posBox());
         if (S.styleOptions) {
           body.append(heading(t('pl_look')));
           const so = S.styleOptions(), st = S.style();

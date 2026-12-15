@@ -219,6 +219,9 @@ prov.name_of = lambda p: {'telescope': 'Telegram', 'youtube': 'YouTube'}[p[0]]
 prov.search_targets = lambda: [('telescope',), ('youtube',)]
 prov.run_search = lambda q, ps, per_timeout=0: [(('youtube',), [{'label': 'M trailer', 'file': 'plugin://yt/1'}])]
 prov.exact = lambda found, want, show='': found
+prov.title_sources = lambda q, alt='', s=None, e=None, per_timeout=0, year=None: prov.run_search(q, None)     # 11.1.0 entry point
+prov._split_year = lambda q, y='': (q, y)
+prov.group_text = lambda what, kind, n, p=None: '+ %s %s' % (kind, n) if what == 'more' else '- %s' % kind
 prov.telegram_cancel = lambda *a, **k: None
 prov.play_item = lambda it, meta=None: played.append((it['file'], meta['mediatype'])) or True
 prov.why = lambda r: None

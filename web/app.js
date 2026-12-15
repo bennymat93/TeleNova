@@ -776,6 +776,7 @@ function row(title, opts) {
   const sc = document.createElement('div');
   sc.className = 'row';
   sc.setAttribute('role', 'list');
+  sc.setAttribute('aria-label', String(title || ''));     // 11.2: a screen reader names the list it enters
   if (opts.shape && opts.shape !== 'poster') sc.setAttribute('data-shape', opts.shape);
   const step = (fwd) => { const d = sc.clientWidth * 0.8 * (fwd ? 1 : -1) * (cfg.lang === 'he' ? -1 : 1); sc.scrollBy({left: d, behavior: reducedMotion() ? 'auto' : 'smooth'}); };
   const nav = h.querySelectorAll('.rownav button');
@@ -1230,7 +1231,7 @@ function openTrailer(key, title) {
   });
 }
 function trailerFrame(key, title) {
-  modal(`<div class="player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(t('trailer'))}"></iframe></div>` +
+  modal(`<div class="player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(t('trailer'))}"></iframe></div>` +
         `<div class="detail one"><div><h3 dir="auto">${esc(title || t('trailer'))}</h3><div class="meta">${esc(t('trailer'))} · YouTube</div></div></div>`);
 }
 function openArchive(d) {
@@ -2036,6 +2037,8 @@ function featuredHero(root, ctx) {
                backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path,
                actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]});
     el.classList.add('hero-home');
+    // 11.2: Trailer on the banner (asked of TMDb / YouTube only when pressed)
+    if (!tv && el.acts) loadModule('trailer').then(() => { if (el.isConnected) el.acts.insertBefore(self.TNTrailer.button({type: r.media_type, id: r.id, title, year: (r.release_date || r.first_air_date || '').slice(0, 4)}), el.acts.children[1] || null); }).catch(() => {});
     slot.replaceChildren(el);
     if (!tv) homeHero = null;
   }).catch(() => { if (slot.isConnected) slot.remove(); });
@@ -2304,7 +2307,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.1.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.2.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2368,6 +2371,14 @@ async function pageTitle(arg, ctx) {
   view.append(h);
   const entry = {key: type + ':' + id, label: title, thumb: poster, plot: d.overview || '', fanart: d.backdrop_path ? IMG + 'w1280' + d.backdrop_path : ''};
   if (tr) { const tb = labelButton('btn ghost', 'play', t('trailer'), () => { openTrailer(tr.key, title); noteHistory(entry); }); tb.setAttribute('data-trailer', ''); acts.append(tb); }
+  else {
+    // 11.2: no TMDb trailer -> a YouTube search (trailer.js); the button appears only when one is found
+    loadModule('trailer').then(() => self.TNTrailer.find({type, id, title, year})).then((r) => {
+      if (!r || !ctx.current() || !acts.isConnected || acts.querySelector('[data-trailer]')) return;
+      const tb = labelButton('btn ghost', 'play', t('trailer'), () => { openTrailer(r.key, title); noteHistory(entry); }); tb.setAttribute('data-trailer', '');
+      acts.insertBefore(tb, acts.children[1] || null);
+    }).catch(() => {});
+  }
   acts.append(favButton({kind, id, label: title, extra: '', img: poster}));
   const iaBox = document.createElement('div');
   // (the 'free on Internet Archive' button is gone: the owner asked to remove it, 2026-11-19)
@@ -3118,6 +3129,7 @@ const MODULES = {
   compat: {pages: [], kinds: ['service']},                                      // 5.1: MKV / HEVC / AC3 / DTS through vendor/avplayer
   m3ulib: {pages: [], kinds: []},                                               // playlist / guide reader (window.TNM3u), before its users: NEEDS
   iptv: {pages: ['live'], kinds: ['search']}, epg: {pages: [], kinds: ['service']}, radio: {pages: ['radio'], kinds: ['search']},   // WP-7
+  trailer: {pages: [], kinds: []},                                              // 11.2: trailers (web/trailer.js)
   yt: {pages: ['youtube'], kinds: ['search', 'source']}, topics: {pages: ['topics'], kinds: []}, hub: {pages: ['hub', 'search'], kinds: ['search']},   // WP-8
   services: {pages: ['services', 'device'], kinds: []}, library: {pages: ['library'], kinds: []}, backup: {pages: ['backup'], kinds: []},            // WP-9
   aio: {pages: ['aio'], kinds: ['service']},                                    // 5.5: All in one
@@ -3514,6 +3526,7 @@ const TN = Object.freeze({
     } catch (e) { return false; }
   },
   // 5.0 interface: icons, rows, hero, states, toasts, confirmation, context menu, the player stage
+  trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
   icon, row, hero, state, toast, confirm: confirmBox, menu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
   // router
@@ -4100,10 +4113,10 @@ document.addEventListener('keydown', (e) => {
     goBack();
     return;
   }
-  if ((e.key === 'PageDown' || e.key === 'PageUp') && isTvShell() && !editable) {    // the channel / page keys: the focus goes with the page
+  if ((e.key === 'PageDown' || e.key === 'PageUp' || e.key === 'ChannelDown' || e.key === 'ChannelUp') && isTvShell() && !editable) {    // the channel / page keys: the focus goes with the page
     e.preventDefault();
     const at = () => document.activeElement.getBoundingClientRect().top + (window.scrollY || 0), y0 = at();
-    for (let n = 0; n < 12 && move(e.key === 'PageDown' ? 'down' : 'up') && Math.abs(at() - y0) < window.innerHeight * 0.7; n++) { /* one more step */ }
+    for (let n = 0; n < 12 && move(e.key === 'PageDown' || e.key === 'ChannelDown' ? 'down' : 'up') && Math.abs(at() - y0) < window.innerHeight * 0.7; n++) { /* one more step */ }
     return;
   }
   if ((e.key === '/' || (e.code === 'Slash' && !e.shiftKey)) && !editable && !sheetOpen && !popOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {     // desktop habit: "/" = search
