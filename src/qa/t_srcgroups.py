@@ -197,8 +197,8 @@ check(autosync.syncable({'dm_player_id': 'x1ab2', 'lite': 'true'}) == {'dm_playe
       'dm_player_id travels in the account document')
 check(dm.player_id(' x1Ab2 ') == 'x1Ab2' and dm.player_id('') == '' and dm.player_id('ab') == '' and dm.player_id('a/b?c') == '' and
       dm.player_id('x' * 17) == '' and dm.player_id('x' * 16) == 'x' * 16 and dm.player_id(None) == '' and dm.player_id(u'אבגד') == '', 'player_id: letters and digits only, 3-16 (same as the web)')
-check(P.PROVIDERS[-1][0] == 'dailymotion' and dm.PLAY.startswith('plugin://plugin.video.dailymotion_com/'),
-      'Kodi still plays Dailymotion through the official add-on (no Player ID needed, no stream extraction)')
+check(P.PROVIDERS[-1][0] == 'dailymotion' and dm.PLAY.startswith('plugin://plugin.video.telescope/?mode=playdm&id='),
+      'Kodi plays Dailymotion through TeleScope mode=playdm (own resolver, no ads, no Player ID)')
 
 # ------------------------------------------------------------------ telescope: strings, picker, list
 for lang in ('en_gb', 'he_il', 'ru_ru'):
@@ -281,6 +281,12 @@ k = Kodi(opened_rows, 6, closed)
 check(run(k, 'plugin://a/?new', 'grp?more') is True and k.rows[k.focus][0] == 'grp?more', 'update_keep: a group closed - the focus is on its "more" row')
 k = Kodi(opened_rows, 6, [])
 check(run(k, 'plugin://a/?new') is False and not [c for c in k.calls if c.startswith('SetFocus')], 'update_keep: an empty list moves nothing')
+
+# 11.1.x: the link list says which Telegram chats were not read, and why (TeleScope.hub.skipped)
+line = P.skipped_line('3 skipped: flood 1, no_access 2')
+check('3' in line and '1' in line and '2' in line and '%' not in line, 'skipped line: %r' % line)
+check(P.skipped_line('') == '' and P.skipped_line('0 skipped: ') == '' and P.skipped_line('junk') == '', 'no skipped line when nothing skipped')
+check(all(k in P.SKIP_WHY for k in ('no_access', 'not_found', 'flood', 'time_budget', 'error')), 'every Budget reason has a name')
 
 print('\n%s (%d failed)' % ('ALL OK' if not bad else 'FAILED', len(bad)))
 sys.exit(1 if bad else 0)

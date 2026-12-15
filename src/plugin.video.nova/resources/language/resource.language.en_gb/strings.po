@@ -419,3 +419,27 @@ msgstr ""
 msgctxt "#30203"
 msgid "Open the new BN home"
 msgstr ""
+
+msgctxt "#30204"
+msgid "Telegram: %d chats not read (%s)"
+msgstr ""
+
+msgctxt "#30205"
+msgid "no access"
+msgstr ""
+
+msgctxt "#30206"
+msgid "not found"
+msgstr ""
+
+msgctxt "#30207"
+msgid "flood wait"
+msgstr ""
+
+msgctxt "#30208"
+msgid "time is up"
+msgstr ""
+
+msgctxt "#30209"
+msgid "error"
+msgstr ""

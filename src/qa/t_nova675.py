@@ -162,7 +162,7 @@ check(H.embed_of('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3') == ('youtube
       H.embed_of('https://www.dailymotion.com/video/x8abc12') == ('dailymotion', 'x8abc12') and
       H.embed_of('https://example.com/a.mp4') is None, 'embed_of: YouTube / Dailymotion addresses')
 check(H.kodi_play_url('youtube', 'dQw4w9WgXcQ').startswith('plugin://plugin.video.youtube/play/') and
-      H.kodi_play_url('dailymotion', 'x8abc12').startswith('plugin://plugin.video.dailymotion_com/'),
+      H.kodi_play_url('dailymotion', 'x8abc12').startswith('plugin://plugin.video.telescope/?mode=playdm&id='),
       'both play through a Kodi add-on - inside Kodi\'s player, no browser, no outside app')
 yt = 'plugin://plugin.video.youtube/play/?video_id=dQw4w9WgXcQ'
 check(H.blocked(yt, lambda a: True) == '' and H.blocked(yt, lambda a: a != H.ISA) == 'nv_yt_isa' and

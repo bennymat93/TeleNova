@@ -1199,6 +1199,8 @@
       s.failed = true;
       preCancel();
       info = info || {};
+      // 11.1.x: the direct YouTube stream (web/ytstream.js) failed: the official embed, once, never an error card
+      if (s.ytStream && o.embed && o.embed.kind === 'youtube' && s.ytStream === o.embed.id) { s.ytNo = s.ytStream; s.ytStream = ''; s.failed = false; openEmbed(s.pos() > 0 ? s.pos() : 0); return; }
       spin.hidden = true; big.hidden = true; bigTxt.hidden = true;
       // 6.7.4: a link that never started has no position of its own: the one it was asked for (an earlier move, the
       // resume point) - for the engine, the Retry button and the card after a cancelled move
@@ -2121,6 +2123,33 @@
         return false;
       }
     }
+    // 11.1.x: YouTube as a plain HLS stream in OUR player (web/ytstream.js): no iframe inside our player, no YouTube
+    // ads, our controls, and the AI engine reads the sound. Only inside the apps: the stream addresses are locked to the
+    // IP that asked, so only the app's own relay (the viewer's phone / TV) may ask. Same players as dmDirect.
+    async function ytDirect(em, at, mine) {
+      if (s.ytNo === em.id || !/^[A-Za-z0-9_-]{11}$/.test(String(em.id || ''))) return false;
+      const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
+      const nat = bridge ? await nativeSvc() : null;
+      const ownHls = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
+      if (!nat && !ownHls) return false;
+      try {
+        if (!G.TNYtStream) await TN.loadScript('ytstream.js');
+        if (!G.TNYtStream.usable()) { s.ytNo = em.id; return false; }
+        const r = await G.TNYtStream.resolve(em.id, {});
+        if (!mine()) return true;
+        s.url = r.url; s.mime = r.mime; s.failed = false; s.atAsk = at > 0 ? at : 0;
+        s.compatTried = false; s.compatUrl = r.url; s.ytStream = em.id;
+        if (nat) { perfMark('engine_pick', 'yt_native'); if (await tryNative(nat, at)) return true; if (!mine()) return true; }
+        if (!ownHls) { s.ytNo = em.id; s.ytStream = ''; return false; }
+        perfMark('engine_pick', 'yt_hls');
+        s.nativeHls = r.url;
+        start(r.url, r.mime, at);
+        return true;
+      } catch (e) {
+        s.ytNo = em.id; s.ytStream = '';              // needs_app / no_stream / login / ...: the official embed as before
+        return false;
+      }
+    }
     async function openEmbed(atGiven) {
       const em = o.embed || {};
       const gen = ++s.linkGen, mine = () => alive() && s.linkGen === gen;
@@ -2134,6 +2163,7 @@
       s.atAsk = at;
       say(t('pl_embed_load', embedName())); spin.hidden = false;
       if (em.kind === 'dailymotion' && await dmDirect(em, at, mine)) return;
+      if (em.kind === 'youtube' && await ytDirect(em, at, mine)) return;
       perfMark('engine_pick', 'embed');
       let tm = 0;
       try {

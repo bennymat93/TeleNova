@@ -569,6 +569,9 @@ class TG(object):
                             for msg in msgs:
                                 self.lead(msg)
                                 out.extend(self._rows_of(msg))
+                                ch = getattr(msg, 'chat', None)
+                                if getattr(ch, 'forum', False) and ch not in forums:
+                                    forums.append(ch)
                             return
                         got = []
 
@@ -594,6 +597,7 @@ class TG(object):
                         self.log('search %r in %s skipped: %s' % (query, where, why))
                         return
 
+        forums = []
         jobs = [one(None, limit, 'all')]
         if saved:
             jobs.append(one('me', max(20, limit // 3), 'saved'))
@@ -602,7 +606,86 @@ class TG(object):
         for chat in chats or []:
             jobs.append(one(self.ref(chat), max(20, limit // 3), chat))
         await asyncio.gather(*jobs)
+        if forums and not budget.over():
+            await self._forum_search(query, forums, budget, max(20, limit // 3), out)
         return tglinks.dedup_forwards(out)
+
+    async def _forum_topics(self, ent):
+        """the newest topics of a forum supergroup (channels.GetForumTopicsRequest; newer Telethon: messages.)"""
+        from telethon.tl import functions
+        from . import tglinks
+        req = getattr(functions.channels, 'GetForumTopicsRequest', None)
+        if req is not None:
+            return await self.client(req(channel=ent, offset_date=None, offset_id=0, offset_topic=0,
+                                         limit=tglinks.FORUM_TOPICS))
+        return await self.client(functions.messages.GetForumTopicsRequest(
+            peer=ent, offset_date=None, offset_id=0, offset_topic=0, limit=tglinks.FORUM_TOPICS))
+
+    async def _forum_search(self, query, forums, budget, lim, out):
+        """11.1.x (parity with web/tgsearch.js 11.0.2): a forum supergroup where the global search found something is
+        searched topic by topic too (the global search answers few messages per chat). Shared by all the queries of
+        one search through budget.forums: at most FORUM_CHATS forums, FORUM_TOPICS topics each (listed once),
+        FORUM_Q queries per forum, all inside the same time budget; what fails is a skipped reason, never an error."""
+        from . import tglinks
+        state, picked = budget.forums, []
+        for ent in forums:
+            fid = getattr(ent, 'id', None)
+            if fid is None:
+                continue
+            st = state.get(fid)
+            if st is None:
+                if len(state) >= tglinks.FORUM_CHATS:
+                    continue
+                st = state[fid] = {'ent': ent, 'topics': None, 'q': 0, 'lock': asyncio.Lock()}
+            if st['q'] >= tglinks.FORUM_Q:
+                continue
+            st['q'] += 1
+            picked.append(st)
+
+        async def one_forum(st):
+            ent = st['ent']
+            name = getattr(ent, 'username', None) or ent.id
+            async with st['lock']:
+                if st['topics'] is None:
+                    st['topics'] = []
+                    if budget.over():
+                        budget.skip('forum:%s' % name, 'time_budget')
+                        return
+                    try:
+                        r = await asyncio.wait_for(self._forum_topics(ent), max(1.0, budget.left()))
+                    except asyncio.TimeoutError:
+                        budget.skip('forum:%s' % name, 'time_budget')
+                        return
+                    except Exception as exc:
+                        budget.skip('forum:%s' % name, tglinks.skip_reason(exc))
+                        return
+                    st['topics'] = [tp.id for tp in (getattr(r, 'topics', None) or [])
+                                    if tp is not None and getattr(tp, 'id', None)
+                                    and type(tp).__name__ != 'ForumTopicDeleted'][:tglinks.FORUM_TOPICS]
+
+            async def topic(tid):
+                where = 'topic:%s/%s' % (name, tid)
+                if budget.over():
+                    budget.skip(where, 'time_budget')
+                    return
+                got = []
+
+                async def read():
+                    async with self._search_sem:
+                        async for msg in self.client.iter_messages(ent, search=query, limit=lim, reply_to=tid):
+                            self.lead(msg)
+                            got.extend(self._rows_of(msg))
+                try:
+                    await asyncio.wait_for(read(), max(1.0, budget.left()))
+                except asyncio.TimeoutError:
+                    budget.skip(where, 'time_budget')
+                except Exception as exc:
+                    budget.skip(where, tglinks.skip_reason(exc))
+                finally:
+                    out.extend(got)
+            await asyncio.gather(*[topic(tid) for tid in st['topics']])
+        if picked:
+            await asyncio.gather(*[one_forum(st) for st in picked])
 
     # ------------------------------------------------------------------ 4.3: the search over all chats, page by page
     # messages.searchGlobal answers with the newest hits and, when there are more, with a "next_rate". Asking again

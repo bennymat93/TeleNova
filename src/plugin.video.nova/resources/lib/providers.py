@@ -42,8 +42,8 @@ PROVIDERS = [
     # every title's link list, with its own group, switch and order - exactly like the add-ons above (Dailymotion stays last)
     ('mysrc', 'plugin.video.nova', ('המקורות שלי', 'My sources', 'Мои источники'), 'video', 'internal:mysrc'),
     # 6.7.5: Dailymotion - the list comes from Dailymotion's public Data API (dm.py), the video plays inside Kodi
-    # through the official-repository add-on. Off until switched on in Sources (the audit marks the add-on unstable)
-    ('dailymotion', 'plugin.video.dailymotion_com', ('Dailymotion', 'Dailymotion', 'Dailymotion'), 'video',
+    # through TeleScope's own resolver (mode=playdm, dmresolve.py; 11.1.x, no ads). Off until switched on in Sources (the audit marks the add-on unstable)
+    ('dailymotion', 'plugin.video.telescope', ('Dailymotion', 'Dailymotion', 'Dailymotion'), 'video',
      'internal:dm'),
 ]
 # NovaTV's own result groups: switched on/off in the same Sources screen as the add-ons
@@ -116,12 +116,9 @@ S = {
     'nv_yt_isa': ('YouTube מתנגן רק דרך InputStream Adaptive, והרכיב הזה לא זמין במכשיר הזה.',
                   'YouTube plays only through InputStream Adaptive, and this device does not have it.',
                   'YouTube воспроизводится только через InputStream Adaptive, а на этом устройстве его нет.'),
-    'nv_dm_addon': ('התוסף Dailymotion לא מותקן או כבוי, ולכן סרטוני Dailymotion לא מתנגנים כאן. '
-                    'התקינו אותו ממסך המקורות.',
-                    'The Dailymotion add-on is not installed or is switched off, so Dailymotion videos cannot play '
-                    'here. Install it from the Sources screen.',
-                    'Дополнение Dailymotion не установлено или выключено, поэтому видео Dailymotion здесь не '
-                    'воспроизводятся. Установите его на экране источников.'),
+    'nv_dm_addon': ('סרטוני Dailymotion מתנגנים דרך TeleScope (בלי פרסומות), והוא לא מותקן או כבוי כאן.',
+                    'Dailymotion videos play through TeleScope (no ads), and it is not installed or is switched off here.',
+                    'Видео Dailymotion воспроизводятся через TeleScope (без рекламы), а он здесь не установлен или выключен.'),
 }
 
 
@@ -132,6 +129,46 @@ def _mysrc_label():                     # 7.0.3 M
 
 def s(k):
     return S[k][{'he': 0, 'en': 1, 'ru': 2}[ui_lang()]]
+
+
+# 11.1.x: the line in the link list that says which Telegram chats were not read and why (TeleScope.hub.skipped =
+# tglinks.Budget.text(): '3 skipped: flood 1, no_access 2'). strings.po #30204-#30209 (he / en / ru), these as fallback.
+SKIP_PO = (30204, ('טלגרם: %d צ\'אטים לא נקראו (%s)', 'Telegram: %d chats not read (%s)', 'Telegram: не прочитано чатов: %d (%s)'))
+SKIP_WHY = {'no_access': (30205, ('אין גישה', 'no access', 'нет доступа')),
+            'not_found': (30206, ('לא נמצא', 'not found', 'не найдено')),
+            'flood': (30207, ('המתנת הצפה', 'flood wait', 'ожидание (flood)')),
+            'time_budget': (30208, ('נגמר הזמן', 'time is up', 'время вышло')),
+            'error': (30209, ('שגיאה', 'error', 'ошибка'))}
+
+
+def _po(entry):
+    sid, texts = entry
+    try:
+        from .common import ADDON
+        got = ADDON.getLocalizedString(sid)
+        if got:
+            return got
+    except Exception:
+        pass
+    return texts[{'he': 0, 'en': 1, 'ru': 2}[ui_lang()]]
+
+
+def skipped_line(text):
+    """'3 skipped: flood 1, no_access 2' -> 'Telegram: 3 chats not read (flood wait 1, no access 2)' in the UI
+    language, or '' (nothing skipped / not that form)"""
+    m = re.match(r'\s*(\d+) skipped: (.+)$', text or '')
+    if not m or not int(m.group(1)):
+        return ''
+    parts = []
+    for bit in m.group(2).split(','):
+        k = bit.strip().rsplit(' ', 1)
+        if len(k) == 2 and k[1].isdigit():
+            parts.append('%s %s' % (_po(SKIP_WHY[k[0]]) if k[0] in SKIP_WHY else k[0], k[1]))
+    args = (int(m.group(1)), ', '.join(parts))
+    try:
+        return _po(SKIP_PO) % args
+    except (TypeError, ValueError):             # a translation without its two places: the built-in text
+        return SKIP_PO[1][{'he': 0, 'en': 1, 'ru': 2}[ui_lang()]] % args
 
 
 def name_of(p):
@@ -975,6 +1012,7 @@ def fallback_pick(query, alt_query='', season=None, episode=None, show='', alt_s
         _perf('click', 'nova')
         _home(HUB_JOB, '')                       # the job of an earlier list is never cancelled by mistake
         _home(HUB_PARTIAL, '')
+        _home('TeleScope.hub.skipped', '')       # 11.1.x: no reasons of an earlier search in this list
         tg_title = title or (show if want != (None, None) else query)
         tg_alts = [x for x in ((alt_show if want != (None, None) else alt_query) or '',) if x]
         tth = threading.Thread(target=lambda: tg.update(r=telegram_sources(mediatype, tmdb_id, season, episode, tg_title,
@@ -1077,6 +1115,7 @@ def _pick(found, exact_all=False, meta=None):
     while True:
         entries = srcgroups.view(pairs, kind_of, opened)
         labels = []
+        skip = skipped_line(_home('TeleScope.hub.skipped'))
         for what, kind, val in entries:
             if what != 'row':
                 labels.append('[COLOR %s][B]%s[/B][/COLOR]' % (GROUP_COLOR, group_text(what, kind, val, first.get(kind))))
@@ -1085,7 +1124,14 @@ def _pick(found, exact_all=False, meta=None):
             if val[1].get('tested') is False:       # 6.7.5: an early Telegram row - its link was not tested yet
                 note = '%s · %s' % (note, s('untested'))
             labels.append('%s  [COLOR grey]· %s[/COLOR]' % (val[1]['label'], note))
+        if skip:                                    # 11.1.x: the Telegram chats not read, and why - never silent
+            entries = entries + [('note', None, None)]
+            labels.append('[COLOR grey][I]%s[/I][/COLOR]' % skip)
         i = xbmcgui.Dialog().select(s('pick'), labels, preselect=pre)
+        if i >= 0 and entries[i][0] == 'note':
+            xbmcgui.Dialog().ok('TeleNova', skip)
+            pre = i
+            continue
         if i < 0 or entries[i][0] == 'row':
             break
         opened = srcgroups.toggle(opened, entries[i][1])

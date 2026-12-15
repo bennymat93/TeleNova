@@ -60,7 +60,13 @@
   // makes one. Kodi's Desktop client is never used here (it cannot accept the web redirect URI).
   const DEFAULT_WEB_CLIENT = '1014842847073-rbtep5moelacbn3bql6hai49i094toop.apps.googleusercontent.com';   // the owner's Web application client (public id, 03/12)
   const pickClient = (setting, dflt) => String(setting || '').trim() || String(dflt === undefined ? DEFAULT_WEB_CLIENT : dflt || '').trim();
-  const core = {SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
+  // a pop-up answer that arrives when nothing waits for it (see the message listener below)
+  function lateAnswer(d, pend) {
+    if (!d || d.type !== 'tn_gdrive' || !pend || !d.state || d.state !== pend.state || !(Date.now() - pend.at < 15 * 60000)) return null;
+    const a = parseAnswer('#' + new URLSearchParams({access_token: String(d.token || ''), state: String(d.state), expires_in: String(d.expires || 0)}));
+    return a.token ? a : null;
+  }
+  const core = {lateAnswer, SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -140,6 +146,7 @@
       const state = newState();
       // (a browser that cuts the pop-up off from this window lets gdrive_cb.html finish the sign-in inside the pop-up)
       try { sessionStorage.setItem('tn_gd_state', state); } catch (e) {}
+      try { localStorage.setItem('tn_gd_pend', JSON.stringify({state, at: Date.now()})); } catch (e) {}
       const w = window.open(authUrl(cid, redirectUri(), state), 'tn_gdrive', 'width=520,height=680');
       if (!w) return reject(fail('popup', t('gd_popup')));
       let watch = 0;
@@ -165,6 +172,20 @@
     try { sessionStorage.setItem('tn_gd_state', state); } catch (e) { throw fail('storage', 'sessionStorage'); }
     location.assign(authUrl(cid, redirectUri(), state));
   }
+  // 11.1.2: in the apps the sign-in runs in the browser / system sheet; when the app page was reloaded meanwhile (the
+  // Android system closes the app on low memory) nothing waits for the answer any more. It is still taken when its
+  // state is the one this device asked for in the last 15 minutes (kept in localStorage: survives the reload).
+  if (typeof window.addEventListener === 'function') window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin) return;
+    let pend = null;
+    try { pend = JSON.parse(localStorage.getItem('tn_gd_pend') || 'null'); } catch (x) { pend = null; }
+    const a = lateAnswer(e.data, pend);
+    if (!a) return;
+    try { localStorage.removeItem('tn_gd_pend'); } catch (x) {}
+    if (ready()) return;                             // the pop-up flow already took it
+    keep(a);
+    try { if (/^#\/gdrive/.test(location.hash)) TN.route(); else TN.go('#/gdrive'); } catch (x) {}
+  });
   function signOut() {
     const old = tok; tok = null;
     try { sessionStorage.removeItem('tn_gd'); } catch (e) {}

@@ -17,6 +17,7 @@ except ImportError:                                   # pragma: no cover
     from urlparse import parse_qs, urlparse           # noqa
 
 BUDGET = 45.0            # s for one search (web: TG_BUDGET_MS)
+FORUM_CHATS, FORUM_TOPICS, FORUM_Q = 3, 8, 2   # 11.1.x (web: forum_chats / forum_topics / forum_q): forums with hits, topics each, queries each
 SHORT_FLOOD = 12         # s: a flood wait up to this is waited out and the request asked again; a longer one skips
 MAX_NAMES = 8            # names of one title that are searched (web: S.max_aliases)
 MAX_QUERIES = 16         # queries of one title (web: S.max_queries)
@@ -121,6 +122,7 @@ class Budget(object):
         self.clock = clock
         self.until = clock() + seconds
         self.skipped = {}
+        self.forums = {}         # 11.1.x: forum id -> state of its topic search, shared by every query of this search
 
     def left(self):
         return self.until - self.clock()

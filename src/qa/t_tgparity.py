@@ -143,7 +143,7 @@ class Client(object):
     def __init__(self):
         self.tries = {}
 
-    def iter_messages(self, ent, search=None, limit=None):
+    def iter_messages(self, ent, search=None, limit=None, **kw):
         cl = self
 
         async def gen():
@@ -191,6 +191,60 @@ ok(bud.skipped.get('3') == 'flood_300', 'long flood skipped: %s' % bud.skipped)
 ok(bud.skipped.get('4') == 'no_access', 'private chat reason')
 ok(bud.skipped.get('5') == 'time_budget' and took < 6, 'slow chat ends at the budget (%.1fs)' % took)
 ok('skipped' in bud.text() and 'flood 1' in bud.text(), 'status text %r' % bud.text())
+
+# ---- 11.1.x: forum topics after hits (web/tgsearch.js: 3 forums, 8 topics, 2 queries each, one shared budget)
+class Forum(Ent):
+    def __init__(self, i):
+        Ent.__init__(self, i, 'Forum %d' % i)
+        self.forum, self.broadcast = True, False
+
+
+FORUMS = [Forum(100 + n) for n in range(5)]
+
+
+class FClient(object):
+    def __init__(self):
+        self.calls = []
+
+    def iter_messages(self, ent, search=None, limit=None, reply_to=None):
+        cl = self
+
+        async def gen():
+            cl.calls.append((ent.id, reply_to, search))
+            if reply_to == 3:
+                yield Msg(ent, 1000 + reply_to, 'Movie.2019.topic%d.mkv' % reply_to)
+            if False:
+                yield None
+        return gen()
+
+
+async def forum_global(query, lim):
+    return [Msg(f, 1, text='Movie 2019 talk') for f in FORUMS]
+
+listed = []
+
+
+async def topics_of(ent):
+    listed.append(ent.id)
+    return types.SimpleNamespace(topics=[types.SimpleNamespace(id=n) for n in range(1, 12)])
+
+tf = TG(1, 'x', '', lambda m: None)
+tf.client, tf.me = FClient(), types.SimpleNamespace(premium=False)
+tf._search_sem = asyncio.Semaphore(8)
+tf._global_first = forum_global
+tf._forum_topics = topics_of
+fb = tglinks.Budget(10)
+
+
+async def three():
+    return await asyncio.gather(*[tf.search(q, limit=30, budget=fb, saved=False) for q in ('Movie 2019', 'Movie', 'Film 2019')])
+res = loop.run_until_complete(three())
+calls = tf.client.calls
+ok(len(fb.forums) == 3 and sorted(listed) == sorted(fb.forums) and len(listed) == 3, 'three forums, topics listed once each: %s' % listed)
+ok(len(set(c[1] for c in calls)) == 8, '8 topics per forum')
+ok(all(sum(1 for c in calls if c[0] == f and c[1] == 1) == 2 for f in fb.forums), 'two queries per forum')
+ok(len(calls) == 3 * 8 * 2, 'forum topic searches %d' % len(calls))
+ok(any(r.get('file', '').startswith('Movie.2019.topic3') for rs in res for r in rs), 'a file found in a topic is a row')
 
 # ---- a hub search without TMDb: the title is the first name
 S2 = sources.Finder.__new__(sources.Finder)

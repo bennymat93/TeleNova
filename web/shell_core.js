@@ -283,7 +283,21 @@
     return s;
   }
 
-  const api = {cleanKey, isTvUA, pickShell, posterSize, backdropSize, MENU, GROUPS, RAIL, TABS, PARENT, parentOf, backHash, navOwner,
+  // 11.1.2: a TV-box remote whose keys reach the page without the standard names (key "Unidentified" / "Select" /
+  // "Up", or only an Android key code 19-23): the standard name the TV navigation knows, '' when it is fine or unknown
+  const KEY_ALIAS = {Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Select: 'Enter', Accept: 'Enter',
+                     Ok: 'Enter', OK: 'Enter', DPadUp: 'ArrowUp', DPadDown: 'ArrowDown', DPadLeft: 'ArrowLeft', DPadRight: 'ArrowRight', DPadCenter: 'Enter'};
+  const KEY_CODE = {37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 13: 'Enter',
+                    19: 'ArrowUp', 20: 'ArrowDown', 21: 'ArrowLeft', 22: 'ArrowRight', 23: 'Enter', 66: 'Enter', 160: 'Enter'};
+  function remoteKey(key, keyCode) {
+    const k = String(key || '');
+    if (/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Enter)$/.test(k)) return '';
+    if (Object.prototype.hasOwnProperty.call(KEY_ALIAS, k)) return KEY_ALIAS[k];
+    if (k && k !== 'Unidentified' && k !== 'Process') return '';
+    return KEY_CODE[Number(keyCode) || 0] || '';
+  }
+
+  const api = {cleanKey, remoteKey, isTvUA, pickShell, posterSize, backdropSize, MENU, GROUPS, RAIL, TABS, PARENT, parentOf, backHash, navOwner,
                PROVIDER_GROUP, providerOnIn, httpsOnly, picOf, histTarget, continueWatching, leftText, kodiPlay,
                HOME_ROWS, HOME_ROWS_V, homeRows, moveRow, gridStep, pickDir, pickOverlap, wantLite, verLabel, pickLang, makeSafeStore};
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -1,0 +1,44 @@
+{
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "formats": [],
+  "adaptiveFormats": [
+   {
+    "itag": 137,
+    "url": "https://rr7---sn-FAKE.googlevideo.com/videoplayback?expire=1&itag=137&sig=FAKE",
+    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+    "drmFamilies": [
+     "WIDEVINE"
+    ]
+   },
+   {
+    "itag": 139,
+    "url": "https://rr7---sn-FAKE.googlevideo.com/videoplayback?expire=1&itag=139&sig=FAKE",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\""
+   },
+   {
+    "itag": 140,
+    "url": "https://rr7---sn-FAKE.googlevideo.com/videoplayback?expire=1&itag=140&sig=FAKE",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\""
+   }
+  ],
+  "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1/ei/FAKE/ip/FAKE/id/FAKE/source/youtube/sig/FAKE/file/index.m3u8"
+ },
+ "videoDetails": {
+  "videoId": "dQw4w9WgXcQ",
+  "title": "Fake title",
+  "lengthSeconds": "213",
+  "isLiveContent": false
+ },
+ "adPlacements": [
+  {
+   "adPlacementRenderer": {
+    "config": {}
+   }
+  }
+ ]
+}

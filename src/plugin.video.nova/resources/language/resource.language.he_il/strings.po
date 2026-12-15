@@ -419,3 +419,27 @@ msgstr "מסכי BN החדשים - תצוגה מוקדמת (בית, חיפוש, 
 msgctxt "#30203"
 msgid "Open the new BN home"
 msgstr "פתיחת מסך הבית החדש"
+
+msgctxt "#30204"
+msgid "Telegram: %d chats not read (%s)"
+msgstr "טלגרם: %d צ'אטים לא נקראו (%s)"
+
+msgctxt "#30205"
+msgid "no access"
+msgstr "אין גישה"
+
+msgctxt "#30206"
+msgid "not found"
+msgstr "לא נמצא"
+
+msgctxt "#30207"
+msgid "flood wait"
+msgstr "המתנת הצפה"
+
+msgctxt "#30208"
+msgid "time is up"
+msgstr "נגמר הזמן"
+
+msgctxt "#30209"
+msgid "error"
+msgstr "שגיאה"

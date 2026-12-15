@@ -7,6 +7,13 @@ let n = 0, fails = 0;
 function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ')');
 
+// 11.1.2: a TV-box remote's keys without standard names reach the TV navigation under their standard names
+eq([SC.remoteKey('Unidentified', 19), SC.remoteKey('Unidentified', 20), SC.remoteKey('', 21), SC.remoteKey(undefined, 22), SC.remoteKey('Unidentified', 23),
+    SC.remoteKey('Select', 0), SC.remoteKey('Up', 38), SC.remoteKey('DPadCenter', 0), SC.remoteKey('Unidentified', 66), SC.remoteKey('Unidentified', 160)],
+   ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Enter', 'ArrowUp', 'Enter', 'Enter', 'Enter'], 'remoteKey: remote keys get their standard names');
+eq([SC.remoteKey('ArrowUp', 38), SC.remoteKey('Enter', 13), SC.remoteKey('a', 65), SC.remoteKey('Escape', 27), SC.remoteKey('Unidentified', 229), SC.remoteKey('Process', 229), SC.remoteKey('Unidentified', 0)],
+   ['', '', '', '', '', '', ''], 'remoteKey: standard keys, letters and IME keys are left alone');
+
 // ---- device
 for (const ua of ['Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)', 'Mozilla/5.0 (Web0S; Linux/SmartTV)', 'Mozilla/5.0 (Linux; Android 11; AFTKA)',
   'Mozilla/5.0 (Linux; Android 12; BRAVIA 4K)', 'Mozilla/5.0 (Linux; VIDAA 6.0)', 'Roku/DVP-12.0', 'Mozilla/5.0 (X11; Linux) HbbTV/1.5'])

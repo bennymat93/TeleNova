@@ -419,3 +419,27 @@ msgstr "Новые экраны BN - предпросмотр (главная, �
 msgctxt "#30203"
 msgid "Open the new BN home"
 msgstr "Открыть новую главную BN"
+
+msgctxt "#30204"
+msgid "Telegram: %d chats not read (%s)"
+msgstr "Telegram: не прочитано чатов: %d (%s)"
+
+msgctxt "#30205"
+msgid "no access"
+msgstr "нет доступа"
+
+msgctxt "#30206"
+msgid "not found"
+msgstr "не найдено"
+
+msgctxt "#30207"
+msgid "flood wait"
+msgstr "ожидание (flood)"
+
+msgctxt "#30208"
+msgid "time is up"
+msgstr "время вышло"
+
+msgctxt "#30209"
+msgid "error"
+msgstr "ошибка"

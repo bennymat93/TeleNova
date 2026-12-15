@@ -16,7 +16,19 @@
   // app's web view); its requests carry a state starting with 'tnapp-'. The answer goes back to the app by its
   // own address, which closes the sheet and hands the fragment to the page inside the app.
   if (/^tnapp-/.test(msg.state)) {
-    location.replace('telenova://gdrive#' + new URLSearchParams({access_token: msg.token, state: msg.state, expires_in: String(msg.expires), error: msg.error}).toString());
+    var back = 'telenova://gdrive#' + new URLSearchParams({access_token: msg.token, state: msg.state, expires_in: String(msg.expires), error: msg.error}).toString();
+    // Chrome (Android) and some browsers ignore a script's jump to an app address without a tap: a button does it
+    var p0 = document.querySelector('p'), lang = String(navigator.language || 'en').slice(0, 2);
+    var words = {he: '\u05d7\u05d6\u05e8\u05d4 \u05dc\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4', ru: '\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435', en: 'Back to the app'};
+    if (p0) {
+      p0.textContent = '';
+      var a = document.createElement('a');
+      a.href = back; a.textContent = words[lang] || words.en;
+      a.style.cssText = 'display:inline-block;padding:14px 26px;border-radius:10px;background:#2b6cff;color:#fff;text-decoration:none;font-size:18px';
+      p0.appendChild(a);
+      try { a.focus(); } catch (e) {}
+    }
+    try { location.replace(back); } catch (e) {}
     return;
   }
   var line = document.querySelector('p');

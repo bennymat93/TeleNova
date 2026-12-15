@@ -197,10 +197,10 @@ def remembered(text, cands, now=None):
 _YT = re.compile(r'(?i)(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/)|youtu\.be/|'
                  r'plugin\.video\.youtube/play/\?(?:.*&)?video_id=)([0-9A-Za-z_-]{11})')
 _DM = re.compile(r'(?i)(?:dailymotion\.com/(?:embed/)?video/|dai\.ly/|'
-                 r'plugin\.video\.dailymotion_com/\?(?:.*&)?url=)([0-9A-Za-z]+)')
-YT_ADDON, DM_ADDON, ISA = 'plugin.video.youtube', 'plugin.video.dailymotion_com', 'inputstream.adaptive'
+                 r'plugin\.video\.dailymotion_com/\?(?:.*&)?url=|plugin\.video\.telescope/\?(?:.*&)?mode=playdm&(?:.*&)?id=)([0-9A-Za-z]+)')
+YT_ADDON, DM_ADDON, ISA = 'plugin.video.youtube', 'plugin.video.telescope', 'inputstream.adaptive'   # 11.1.x: DM plays through telescope mode=playdm
 YT_PLAY = 'plugin://plugin.video.youtube/play/?video_id=%s'
-DM_PLAY = 'plugin://plugin.video.dailymotion_com/?mode=playVideo&url=%s'
+DM_PLAY = 'plugin://plugin.video.telescope/?mode=playdm&id=%s'
 
 
 def embed_of(url):

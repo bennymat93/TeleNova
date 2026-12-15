@@ -323,6 +323,22 @@ const calm = (fn) => { if (Date.now() - heldAt < 500) setTimeout(() => calm(fn),
 function setInput(m) { if (inputMode !== m) { inputMode = m; HTML.setAttribute('data-input', m); } }
 // remote "Back": Tizen 10009, webOS 461, Android TV browsers send BrowserBack / GoBack
 const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
+// 11.1.2: a TV-box remote whose keys come without the standard names (only an Android key code, "Unidentified",
+// "Select"): the same key again under its standard name, so the TV navigation below answers it (SC.remoteKey)
+{
+  const fix = (type) => (e) => {
+    if (!e.isTrusted || e.altKey || e.ctrlKey || e.metaKey) return;
+    const key = SC.remoteKey(e.key, e.keyCode || e.which);
+    if (!key) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const a = document.activeElement || document.body;
+    const free = a.dispatchEvent(new KeyboardEvent(type, {key, code: key, repeat: e.repeat, bubbles: true, cancelable: true}));
+    if (type !== 'keydown' || key !== 'Enter' || !free || a === document.body || !a.click) return;
+    if (window.BN_OSK && BN_OSK.isText(a)) BN_OSK.openFor(a); else a.click();
+  };
+  window.addEventListener('keydown', fix('keydown'), true);
+  window.addEventListener('keyup', fix('keyup'), true);
+}
 let appBack = false;                                   // TNBack() runs (the app's Back on a phone is not "keyboard navigation")
 document.addEventListener('keydown', (e) => { if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key'); }, true);
 let touchT = 0, moved = 0, movedAt = 0;
@@ -2288,7 +2304,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.1.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.1.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);

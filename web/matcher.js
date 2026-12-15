@@ -74,6 +74,43 @@
   ];
   const CODEC = [['hevc', rx('x\\.?265|h\\.?265|hevc', 'i')], ['av1', rx('\\bav1\\b', 'i')], ['avc', rx('x\\.?264|h\\.?264|avc', 'i')]];
   const HDR = rx('\\bhdr(?:10)?\\+?\\b|dolby[\\s._-]?vision|\\bdv\\b', 'i');
+  // parser.py find_video_flags (4.3): HDR family, Dolby Vision profile / fallback layer, sound formats
+  const NB = '(?<![a-z0-9])', NA = '(?![a-z0-9])';
+  const DV = rx(NB + '(?:dv|dovi|dolby[\\s._-]?vision|dvhe|dvh1)' + NA, 'i');
+  const DV_PROFILE = [
+    rx(NB + '(?:dv|dovi|dolby[\\s._-]?vision)[\\s._-]*p(?:rofile)?[\\s._-]*0?([4578])' + NA, 'i'),
+    rx(NB + 'dv(?:he|h1)[\\s._-]*0?([4578])' + NA, 'i'),
+    rx(NB + 'profile[\\s._-]*0?([578])' + NA, 'i'),
+    rx(NB + 'p([578])' + NA, 'i'),
+  ];
+  const HDR10P = rx(NB + 'hdr10(?:\\+|[\\s._-]?plus|p)(?![a-z0-9+])', 'i');
+  const HDR10 = rx(NB + 'hdr(?:10)?(?![a-z0-9+])', 'i');
+  const HLG = rx(NB + 'hlg(?:10)?' + NA, 'i');
+  const AUDIO_FMT = [
+    ['truehd', rx(NB + 'true[\\s._-]?hd' + NA, 'i')],
+    ['atmos', rx(NB + 'atmos' + NA, 'i')],
+    ['dtshd', rx(NB + 'dts[\\s._-]?(?:hd|ma|x)(?:[\\s._-]?ma)?' + NA, 'i')],
+    ['dts', rx(NB + 'dts' + NA, 'i')],
+    ['eac3', rx(NB + '(?:e[\\s._-]?ac[\\s._-]?3|ddp|dd\\+|dd[\\s._-]?plus)(?:[\\s._-]?[257][\\s._]?[01])?' + NA, 'i')],
+  ];
+  function findVideoFlags(text) {
+    const t = text || '';
+    const dv = DV.test(t);
+    let profile = null;
+    if (dv) {
+      for (const r of DV_PROFILE) { const m = r.exec(t); if (m) { profile = parseInt(m[1], 10); break; } }
+    }
+    const plus = HDR10P.test(t), hlg = HLG.test(t), hdr10 = HDR10.test(t);
+    let fallback = null;
+    if (dv) {
+      if (profile === 5) fallback = false;
+      else if (profile === 7 || profile === 8 || plus || hdr10 || hlg) fallback = true;
+    }
+    const kind = dv ? 'dv' : (plus ? 'hdr10+' : (hdr10 ? 'hdr10' : (hlg ? 'hlg' : '')));
+    const audio = [];
+    for (const [tag, r] of AUDIO_FMT) if (r.test(t) && !(tag === 'dts' && audio.includes('dtshd'))) audio.push(tag);
+    return {hdr_type: kind, dv, dv_profile: profile, dv_fallback: fallback, audio_fmt: audio};
+  }
   const LANG_RULES = [
     ['he_dub', rx('מדובב|דיבוב|heb(?:rew)?[\\s._-]*dub', 'i')],
     ['he_sub', rx('תרגום|מתורגם|heb[\\s._-]*subs?|hebsub|hebrew[\\s._-]*sub', 'i')],
@@ -250,7 +287,7 @@
     const tech = name + ' ' + caption;
     const source = or(findSource(name), findSource(caption));
     const codec = CODEC.find(([, r]) => r.test(tech));
-    return {
+    const res = {
       ext, name: realName, title: titles[0] || '', titles, year: year === undefined ? null : year,
       season: s, episode: e, episode_end: eEnd, season_hint: seasonOnly === undefined ? null : seasonOnly,
       season_pack: !!(e === null && (seasonOnly !== null || PACK.test(full))),
@@ -260,6 +297,15 @@
       is_junk: isJunkName(name, ext), is_cam: source === 'cam', season_end: e === null ? sLast : null,
       chat_season: chatTitle ? findSeasonOnly(chatTitle) : null,
     };
+    // 4.3: the file name decides the HDR kind; the caption is asked only when the name says nothing
+    let vf = findVideoFlags(name);
+    if (!vf.hdr_type) {
+      const cap = findVideoFlags(caption);
+      if (cap.hdr_type) { cap.audio_fmt = vf.audio_fmt.length ? vf.audio_fmt : cap.audio_fmt; vf = cap; }
+    }
+    Object.assign(res, vf);
+    res.hdr = !!(res.hdr || vf.hdr_type);
+    return res;
   }
 
   // ---------------------------------------------------------------- difflib.SequenceMatcher(None, a, b).ratio()
@@ -464,12 +510,14 @@
     }
     names.splice(parseInt(nn(s.max_aliases, 4), 10));
     let queries = [];
-    if (t.kind === 'movie') queries = names.slice();
-    else {
+    if (t.kind === 'movie') {
+      queries = names.slice();
+      if (t.year) queries = queries.concat(names.slice(0, 2).map((n) => `${n} ${t.year}`));   // 6.7.1 (Kodi): <name> <year> after the plain names
+    } else {
       const se = parseInt(t.season, 10), e = parseInt(t.episode, 10), later = [];
       for (const n of names) {
         queries.push(n);
-        if (/[֐-׿]/.test(n)) { queries.push(`${n} פרק ${e}`); later.push(`${n} S${pad2(se)}E${pad2(e)}`, `${n} ע${se} פ${e}`); }
+        if (/[֐-׿]/.test(n)) { queries.push(`${n} פרק ${e}`); later.push(`${n} S${pad2(se)}E${pad2(e)}`, `${n} ע${se} פ${e}`, `${n} עונה ${se} פרק ${e}`); }
         else if (/[Ѐ-ӿ]/.test(n)) { queries.push(`${n} ${e} серия`); later.push(`${n} S${pad2(se)}E${pad2(e)}`); }
         else { queries.push(`${n} S${pad2(se)}E${pad2(e)}`); later.push(`${n} ${se}x${pad2(e)}`); }
       }

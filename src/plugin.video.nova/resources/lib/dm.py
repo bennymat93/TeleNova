@@ -9,7 +9,7 @@ import requests
 
 API = 'https://api.dailymotion.com/videos'
 FIELDS = 'id,title,thumbnail_large_url,duration,owner.screenname,description'
-PLAY = 'plugin://plugin.video.dailymotion_com/?mode=playVideo&url=%s'
+PLAY = 'plugin://plugin.video.telescope/?mode=playdm&id=%s'   # 11.1.x: TeleScope's own resolver (dmresolve.py), no ads, no third-party add-on
 
 
 def player_id(value):

@@ -988,8 +988,13 @@ public class MainActivity extends Activity {
             return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState()));
         // V10: remote / D-pad devices: a key that finds no focus (after a dialog, the official player, a native view)
         // puts the focus back into the page instead of being lost
-        if (e.getAction() == KeyEvent.ACTION_DOWN && navKey(k) && web != null && profile != null && profile.dpadFirst()
-                && !web.hasFocus() && customView == null && !(official != null && official.isOpen())) web.requestFocus();
+        // 11.1.2: on every device (a TV box seen as a tablet / touch device had dpadFirst false: a physical remote's
+        // keys found no focus and the page heard nothing); a remote's Select / numpad Enter is OK too
+        if (navKey(k) && web != null && customView == null && !(official != null && official.isOpen())) {
+            if (!web.hasFocus()) web.requestFocus();
+            if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_NUMPAD_ENTER)
+                return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState()));
+        }
         return super.dispatchKeyEvent(e);
     }
 
@@ -1021,7 +1026,8 @@ public class MainActivity extends Activity {
 
     private static boolean navKey(int k) {
         return k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT
-                || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
+                || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_SELECT;
     }
 
     /** V10: a car's rotary knob (and similar encoders): one step = one D-pad move in the page (clockwise = down). */
