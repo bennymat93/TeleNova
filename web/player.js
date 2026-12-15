@@ -314,7 +314,7 @@
       pl_volume: 'עוצמת קול', pl_subs: 'כתוביות', pl_audio: 'שמע', pl_settings: 'הגדרות ניגון', pl_pip: 'תמונה בתוך תמונה', pl_full: 'מסך מלא',
       pl_unfull: 'יציאה ממסך מלא', pl_cast: 'נגן במסך אחר', pl_back: 'חזרה', pl_other: 'קישור אחר', pl_seek: 'מיקום בסרט', pl_live: 'שידור חי',
       pl_loading: 'טוען...', pl_resume: 'ממשיך מ-%s', pl_continue: 'המשך', pl_start: 'מההתחלה', pl_tap: 'לחצו כדי להתחיל לנגן',
-      pl_lad_rd: 'מבקש מ-Real-Debrid גרסה שהמכשיר יודע לנגן…', pl_lad_tb: 'מבקש מ-TorBox גרסה שהמכשיר יודע לנגן…', pl_lad_native: 'מעביר לנגן של האפליקציה…', pl_open_in: 'לנגן ב-%s', pl_next_in: 'עובר לקישור הבא בעוד %s שניות', pl_fail: 'הדפדפן לא מצליח לנגן את הקובץ הזה.', pl_err_codec: 'הדפדפן לא יודע לפענח את הקובץ הזה.', pl_why_video: 'קידוד התמונה: %s',
+      pl_lad_rd: 'מבקש מ-Real-Debrid גרסה שהמכשיר יודע לנגן…', pl_lad_tb: 'מבקש מ-TorBox גרסה שהמכשיר יודע לנגן…', pl_lad_native: 'מעביר לנגן של האפליקציה…', pl_lad_pc: 'השרת במחשב ממיר את הקובץ לפורמט שהמכשיר מנגן…', pl_open_in: 'לנגן ב-%s', pl_next_in: 'עובר לקישור הבא בעוד %s שניות', pl_fail: 'הדפדפן לא מצליח לנגן את הקובץ הזה.', pl_err_codec: 'הדפדפן לא יודע לפענח את הקובץ הזה.', pl_why_video: 'קידוד התמונה: %s',
       pl_why_audio: 'קידוד הקול: %s', pl_why_container: 'סוג הקובץ: %s', pl_err_net: 'החיבור למקור נותק.', pl_err_dead: 'הקישור כבר לא עונה.',
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
@@ -342,7 +342,7 @@
       pl_volume: 'Volume', pl_subs: 'Subtitles', pl_audio: 'Audio', pl_settings: 'Playback settings', pl_pip: 'Picture in picture', pl_full: 'Full screen',
       pl_unfull: 'Exit full screen', pl_cast: 'Play on another screen', pl_back: 'Back', pl_other: 'Another link', pl_seek: 'Position', pl_live: 'LIVE',
       pl_loading: 'Loading...', pl_resume: 'Resuming from %s', pl_continue: 'Continue', pl_start: 'From the start', pl_tap: 'Press to start playing',
-      pl_lad_rd: 'Asking Real-Debrid for a version this device can play…', pl_lad_tb: 'Asking TorBox for a version this device can play…', pl_lad_native: 'Handing over to the app player…', pl_open_in: 'Play in %s', pl_next_in: 'Next link in %s s', pl_fail: 'This browser cannot play this file.', pl_err_codec: 'This browser cannot decode this file.', pl_why_video: 'Picture format: %s',
+      pl_lad_rd: 'Asking Real-Debrid for a version this device can play…', pl_lad_tb: 'Asking TorBox for a version this device can play…', pl_lad_native: 'Handing over to the app player…', pl_lad_pc: 'The PC server is converting the file to a format this device plays…', pl_open_in: 'Play in %s', pl_next_in: 'Next link in %s s', pl_fail: 'This browser cannot play this file.', pl_err_codec: 'This browser cannot decode this file.', pl_why_video: 'Picture format: %s',
       pl_why_audio: 'Sound format: %s', pl_why_container: 'File type: %s', pl_err_net: 'The connection to the source was lost.', pl_err_dead: 'The link does not answer any more.',
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
@@ -370,7 +370,7 @@
       pl_volume: 'Громкость', pl_subs: 'Субтитры', pl_audio: 'Звук', pl_settings: 'Настройки воспроизведения', pl_pip: 'Картинка в картинке', pl_full: 'Во весь экран',
       pl_unfull: 'Выйти из полного экрана', pl_cast: 'Смотреть на другом экране', pl_back: 'Назад', pl_other: 'Другая ссылка', pl_seek: 'Позиция', pl_live: 'ЭФИР',
       pl_loading: 'Загрузка...', pl_resume: 'Продолжаем с %s', pl_continue: 'Продолжить', pl_start: 'С начала', pl_tap: 'Нажмите, чтобы начать',
-      pl_lad_rd: 'Запрашиваем у Real-Debrid версию, которую это устройство может воспроизвести…', pl_lad_tb: 'Запрашиваем у TorBox версию, которую это устройство может воспроизвести…', pl_lad_native: 'Передаём плееру приложения…', pl_open_in: 'Открыть в %s', pl_next_in: 'Следующая ссылка через %s с', pl_fail: 'Браузер не может воспроизвести этот файл.', pl_err_codec: 'Браузер не умеет декодировать этот файл.', pl_why_video: 'Формат изображения: %s',
+      pl_lad_rd: 'Запрашиваем у Real-Debrid версию, которую это устройство может воспроизвести…', pl_lad_tb: 'Запрашиваем у TorBox версию, которую это устройство может воспроизвести…', pl_lad_native: 'Передаём плееру приложения…', pl_lad_pc: 'Сервер на ПК преобразует файл в формат, который воспроизводит это устройство…', pl_open_in: 'Открыть в %s', pl_next_in: 'Следующая ссылка через %s с', pl_fail: 'Браузер не может воспроизвести этот файл.', pl_err_codec: 'Браузер не умеет декодировать этот файл.', pl_why_video: 'Формат изображения: %s',
       pl_why_audio: 'Формат звука: %s', pl_why_container: 'Тип файла: %s', pl_err_net: 'Соединение с источником потеряно.', pl_err_dead: 'Ссылка больше не отвечает.',
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
@@ -425,7 +425,7 @@
       pl_fmt_native: 'מתנגן בנגן של האפליקציה', pl_dbg_title: 'זמני פתיחה',
       pl_embed_load: 'טוען את הנגן של %s…',
       pl_embed_fail: 'הנגן של %s לא נטען או שהסרטון לא זמין להטמעה. בדקו את החיבור ונסו שוב.',
-      pl_noads: 'אין ל-%s זרם בלי פרסומות - עוברים לקישור הבא', pl_noads_card: 'לסרטון הזה ב-%s אין כאן זרם בלי פרסומות. אפשר לבחור קישור אחר, או לנגן אותו בנגן של %s - עם פרסומות.', pl_with_ads: 'נגן עם פרסומות (נגן %s)',
+      pl_noads: 'אין ל-%s זרם בלי פרסומות - עוברים לקישור הבא', pl_noads_card: 'לסרטון הזה ב-%s אין כאן זרם בלי פרסומות. אפשר לבחור קישור אחר, או לנגן אותו בנגן של %s - עם פרסומות.', pl_with_ads: 'נגן עם פרסומות (נגן %s)', pl_dm_app_old: 'האפליקציה ישנה מדי כדי לנגן את %s בלי פרסומות. עדכנו את האפליקציה לגרסה החדשה, או נגנו עם פרסומות.',
       pl_embed_tap: 'הקישו על הסרטון כדי להתחיל',
       pl_embed_basic: 'הסרטון מתנגן עם הכפתורים של %s עצמו; הכפתורים, ההמשך מאותה נקודה והכתוביות שלנו לא זמינים בסרטון הזה.',
       pl_speed_no: 'הנגן של %s לא מאפשר לשנות את המהירות הזו',
@@ -436,7 +436,7 @@
       pl_fmt_native: 'Playing in the app\'s player', pl_dbg_title: 'Start timing',
       pl_embed_load: 'Loading the %s player…',
       pl_embed_fail: 'The %s player did not load, or the video cannot be embedded. Check the connection and try again.',
-      pl_noads: 'No ad-free stream on %s - moving to the next link', pl_noads_card: 'This %s video has no ad-free stream here. Choose another link, or play it in the %s player - with ads.', pl_with_ads: 'Play with ads (%s player)',
+      pl_noads: 'No ad-free stream on %s - moving to the next link', pl_noads_card: 'This %s video has no ad-free stream here. Choose another link, or play it in the %s player - with ads.', pl_with_ads: 'Play with ads (%s player)', pl_dm_app_old: 'This app is too old to play %s with no ads. Update the app to the new version, or play it with ads.',
       pl_embed_tap: 'Tap the video to start',
       pl_embed_basic: 'This video plays with the buttons of %s itself; our buttons, resume point and subtitles are not available for it.',
       pl_speed_no: 'The %s player does not allow this speed',
@@ -447,7 +447,7 @@
       pl_fmt_native: 'Воспроизводится в плеере приложения', pl_dbg_title: 'Время запуска',
       pl_embed_load: 'Загружается плеер %s…',
       pl_embed_fail: 'Плеер %s не загрузился, или видео нельзя встроить. Проверьте соединение и попробуйте снова.',
-      pl_noads: 'Нет потока %s без рекламы - переходим к следующей ссылке', pl_noads_card: 'У этого видео %s здесь нет потока без рекламы. Выберите другую ссылку или включите его в плеере %s - с рекламой.', pl_with_ads: 'Смотреть с рекламой (плеер %s)',
+      pl_noads: 'Нет потока %s без рекламы - переходим к следующей ссылке', pl_noads_card: 'У этого видео %s здесь нет потока без рекламы. Выберите другую ссылку или включите его в плеере %s - с рекламой.', pl_with_ads: 'Смотреть с рекламой (плеер %s)', pl_dm_app_old: 'Приложение слишком старое, чтобы смотреть %s без рекламы. Обновите приложение или смотрите с рекламой.',
       pl_embed_tap: 'Нажмите на видео, чтобы начать',
       pl_embed_basic: 'Это видео идёт с кнопками самого %s; наши кнопки, продолжение с того же места и субтитры для него недоступны.',
       pl_speed_no: 'Плеер %s не позволяет такую скорость',
@@ -1209,7 +1209,8 @@
       const here = () => alive() && s.url === url && s.linkGen === gen && !s.switching;
       const rd = await TN.provider('rd').catch(() => null), tb = await TN.provider('torbox').catch(() => null);
       const natB = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
-      const steps = L.plan({url, rd: !!(rd && rd.hasToken && rd.hasToken()), tb: !!(tb && tb.hasToken && tb.hasToken()), native: natB, tried});
+      try { if (!G.TNPcMedia && TN.loadScript) await TN.loadScript('pcmedia.js'); } catch (e) { /* no PC step */ }
+      const steps = L.plan({url, rd: !!(rd && rd.hasToken && rd.hasToken()), tb: !!(tb && tb.hasToken && tb.hasToken()), native: natB, pc: !natB && !!G.TNPcMedia, tried});
       const go = (nu, mime) => {
         if (!here()) return true;
         s.failed = false; s.compatTried = false; s.noCors = false; s.alive = null; s.probe = null; s.sniff = null; s.verdict = null; s.engFail = ''; s.engErr = '';
@@ -1233,6 +1234,12 @@
             const h = await L.tbStream(tb, L.tbIds(url));
             perfMark('ladder_tb', h ? 'ok' : 'none');
             if (h) return go(h, 'application/x-mpegURL');
+          } else if (st === 'pc') {
+            hideCard(); spin.hidden = false; say(t('pl_lad_pc'));
+            const P = G.TNPcMedia;
+            const x = P && (await P.available()) ? await P.open(url, {}) : null;
+            perfMark('ladder_pc', x ? 'ok' : 'none');
+            if (x && x.url) return go(x.url, x.mime || (x.kind === 'hls' ? 'application/x-mpegURL' : 'video/mp4'));
           } else if (st === 'native') {
             const nat = await nativeSvc();
             if (nat && here()) { say(t('pl_lad_native')); s.failed = false; if (await tryNative(nat, at)) return true; s.failed = true; }
@@ -2175,6 +2182,7 @@
     // own HLS (Safari / iPhone / iPad); hls.js cannot. true = it took the video; false = the official embed as before.
     async function dmDirect(em, at, mine) {
       if (s.dmNo === em.id) return false;
+      s.dmWhy = '';
       const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
       const nat = bridge ? await nativeSvc() : null;
       const ownHls = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
@@ -2194,6 +2202,7 @@
       } catch (e) {
         if (!mine()) return true;
         s.dmStream = '';                              // needs_helper / ...: the owner's PC server, else the next link
+        s.dmWhy = String((e && e.code) || '');        // 11.2.x: 'app_old' -> the card says "update the app"
         return pcDirect('dm', em, at, mine);
       }
     }
@@ -2270,7 +2279,8 @@
         s.noAds = true;
         say(''); spin.hidden = true;
         if (!s.started && o.alt && !s.linksOff && netUp()) flash(t('pl_noads', embedName()));
-        fail('embed', {text: t('pl_noads_card', embedName(), embedName()), reason: 'ads', pos: at});
+        const old = em.kind === 'dailymotion' && s.dmWhy === 'app_old';   // 11.2.x: the app is too old for the ad-free stream
+        fail('embed', {text: old ? t('pl_dm_app_old', embedName()) : t('pl_noads_card', embedName(), embedName()), reason: 'ads', pos: at});
         return;
       }
       perfMark('engine_pick', 'embed');

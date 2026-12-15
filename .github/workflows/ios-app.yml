@@ -38,6 +38,15 @@ jobs:
         run: |
           xcodebuild -version
           which xcodegen || brew install xcodegen
+      # 11.4.0: the MobileVLCKit download (hundreds of MB) is kept between runs, keyed by its pinned sha256
+      - name: MobileVLCKit key
+        id: vlc
+        run: echo "sha=$(bash ios-app/build.sh vlcsha)" >> "$GITHUB_OUTPUT"
+      - name: MobileVLCKit cache
+        uses: actions/cache@v4
+        with:
+          path: ios-app/build/vendor/MobileVLCKit.xcframework
+          key: mobilevlckit-${{ steps.vlc.outputs.sha }}
       - name: Prepare (web copy, icon, project)
         run: bash ios-app/build.sh prepare
       - name: Build the unsigned IPA
@@ -52,6 +61,7 @@ jobs:
           APP="ios-app/build/check/Payload/TeleNova.app"
           test -f "$APP/Info.plist" && test -f "$APP/TeleNova" && test -f "$APP/bridge.js"
           test -f "$APP/web/index.html" && test -f "$APP/web/app.js" && test -f "$APP/web/sw.js" && test -f "$APP/web/version.js"
+          test -d "$APP/Frameworks/MobileVLCKit.framework"
           test ! -e "$APP/embedded.mobileprovision" && test ! -e "$APP/_CodeSignature"
           plutil -p "$APP/Info.plist"
           echo "--- binary"; lipo -info "$APP/TeleNova"

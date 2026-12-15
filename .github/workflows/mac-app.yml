@@ -25,6 +25,15 @@ jobs:
         run: |
           xcodebuild -version
           which xcodegen || brew install xcodegen
+      # 11.4.0: the VLCKit download (hundreds of MB) is kept between runs, keyed by its pinned sha256
+      - name: VLCKit key
+        id: vlc
+        run: echo "sha=$(bash mac-app/build.sh vlcsha)" >> "$GITHUB_OUTPUT"
+      - name: VLCKit cache
+        uses: actions/cache@v4
+        with:
+          path: mac-app/build/vendor/VLCKit.xcframework
+          key: vlckit-${{ steps.vlc.outputs.sha }}
       - name: Prepare
         run: bash mac-app/build.sh prepare
       - name: Build the app
@@ -36,6 +45,7 @@ jobs:
           plutil -p "$A/Contents/Info.plist" | grep -E "CFBundleShortVersionString|CFBundleIdentifier|LSMinimumSystemVersion|CFBundleURLSchemes" -A2
           lipo -info "$A/Contents/MacOS/BN Stream"
           test -f "$A/Contents/Resources/web/index.html" && test -f "$A/Contents/Resources/bridge.js"
+          test -d "$A/Contents/Frameworks/VLCKit.framework" && lipo -info "$A/Contents/Frameworks/VLCKit.framework/VLCKit"
           codesign -dv "$A" 2>&1 | head -5
           ls -la mac-app/build/*.zip
       - name: Run once (self-test, window sizes, pictures)

@@ -195,6 +195,9 @@ def handle(h):
     p = sp.path.strip('/').split('/')
     if p == ['adfree', 'relay']:
         return _relay(h, urllib.parse.parse_qs(sp.query))
+    if len(p) >= 2 and p[1] == 'media':       # 15/12: PC remux / HLS (pcmedia.py guards its own sign route)
+        import pcmedia
+        return pcmedia.handle(h, '/adfree/media/')
     if not h._guard():
         return None
     if len(p) == 3 and p[1] in ('yt', 'dm'):

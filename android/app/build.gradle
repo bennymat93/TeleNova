@@ -28,8 +28,8 @@ android {
         applicationId 'io.github.bennymat93.telenova'
         minSdk 24            // service worker requests can be answered from the APK only from Android 7
         targetSdk 35
-        versionCode 110000
-        versionName '11.0.0'
+        versionCode 110400
+        versionName '11.4.0'
     }
     signingConfigs {
         release {
@@ -59,7 +59,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { checkReleaseBuilds false }
-    packaging { jniLibs { useLegacyPackaging = false } }      // uncompressed, page-aligned .so files (16 KB page devices)
+    packaging {
+        jniLibs {
+            // 11.4.0: compressed (extracted on install): libVLC is ~85 MB raw, the download stays about half of that.
+            // The .so files themselves are 16 KB-aligned ELF, which is what 16 KB page devices need.
+            useLegacyPackaging = true
+            excludes += ['lib/x86/libvlc.so', 'lib/x86/libvlcjni.so', 'lib/x86_64/libvlc.so', 'lib/x86_64/libvlcjni.so']
+        }
+    }
 
 }
 
@@ -83,6 +90,10 @@ dependencies {
     // 10.0.1: FFmpeg software audio decoders (AC3 / E-AC3 / DTS / TrueHD ...) for Media3 1.8.0, native code for arm64-v8a,
     // armeabi-v7a, x86 and x86_64 (one universal APK). Used by NativePlayer through NextRenderersFactory.
     implementation 'io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0'
+    // 11.4.0: libVLC, NativePlayer's second engine (VlcEngine) for WMV / ASF / RM / RMVB / VOB and codecs Media3 has
+    // no decoder for. Its x86 / x86_64 libraries are left out (packaging below): those are emulators / rare Intel boxes,
+    // where Media3 alone plays as before; keeps the one universal APK about 40 MB smaller.
+    implementation 'org.videolan.android:libvlc-all:3.7.8'
     // 10.0.2: fold / hinge posture of foldables (WindowInfoTracker; the Java callback adapter) -> the device profile's "posture"
     implementation 'androidx.window:window:1.4.0'
     implementation 'androidx.window:window-java:1.4.0'

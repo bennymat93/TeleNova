@@ -13,6 +13,26 @@ export TN_VERSION
 export TN_BUILD="${TN_BUILD:-${GITHUB_RUN_NUMBER:-1}}"
 ZIP="$HERE/build/BN-Stream-macOS-$TN_VERSION.zip"
 
+# 11.4.0: VLCKit 3.x for macOS - the same file CocoaPods installs (pod VLCKit 3.7.3), from download.videolan.org,
+# checked against the sha256 of the podspec; kept in build/vendor between builds (and in the workflow cache)
+VLCKIT_URL="https://download.videolan.org/pub/cocoapods/prod/VLCKit-3.7.3-319ed2c0-79128878.tar.xz"
+VLCKIT_SHA="019afdae4e2e2d0f3ac325fac8f7ba0af25dca70b9d157df7d60db88e0be8e5d"
+vlckit() {
+  [ -f build/vendor/VLCKit.xcframework/Info.plist ] && return 0
+  mkdir -p build/vendor
+  local tarball="build/vendor/vlckit.tar.xz"
+  curl -fsSL --retry 3 -o "$tarball" "$VLCKIT_URL"
+  echo "$VLCKIT_SHA  $tarball" | shasum -a 256 -c - || { echo "VLCKit checksum mismatch" >&2; rm -f "$tarball"; exit 1; }
+  rm -rf build/vendor/x && mkdir -p build/vendor/x
+  tar -xJf "$tarball" -C build/vendor/x
+  local fw; fw="$(find build/vendor/x -maxdepth 4 -type d -name VLCKit.xcframework | head -1)"
+  [ -n "$fw" ] || { echo "no VLCKit.xcframework in the archive" >&2; exit 1; }
+  rm -rf build/vendor/VLCKit.xcframework
+  mv "$fw" build/vendor/
+  rm -rf build/vendor/x "$tarball"
+  echo "VLCKit 3.7.3 ready"
+}
+
 prepare() {
   rm -rf build/web build/Assets.xcassets build/Info.plist BNStream.xcodeproj
   mkdir -p build/web
@@ -37,6 +57,7 @@ prepare() {
   done
   echo "$json],\"info\":{\"author\":\"xcode\",\"version\":1}}" > "$set/Contents.json"
   echo '{"info":{"author":"xcode","version":1}}' > build/Assets.xcassets/Contents.json
+  vlckit
   xcodegen generate --spec project.yml
   echo "prepared: BN Stream for Mac $TN_VERSION ($TN_BUILD), $(find build/web -type f | wc -l | tr -d ' ') web files"
 }
@@ -62,5 +83,6 @@ case "${1:-}" in
   prepare) prepare ;;
   app) app ;;
   version) echo "$TN_VERSION" ;;
-  *) echo "usage: $0 prepare | app | version" >&2; exit 2 ;;
+  vlcsha) echo "$VLCKIT_SHA" ;;
+  *) echo "usage: $0 prepare | app | version | vlcsha" >&2; exit 2 ;;
 esac

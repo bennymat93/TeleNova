@@ -90,6 +90,16 @@ def main():
     project()
     node(["--check", os.path.join(APP, "Resources", "bridge.js")], "bridge.js syntax")
     node([os.path.join(HERE, "t_bridge_device.js")], "t_bridge_device.js")
+    node([os.path.join(HERE, "t_bridge_player.js")], "t_bridge_player.js")
+    # 11.4.0: the Mac app has the same player contract (mac-app/Resources/bridge.js) and Swift sources
+    mac = os.path.join(os.path.dirname(APP), "mac-app")
+    node(["--check", os.path.join(mac, "Resources", "bridge.js")], "mac bridge.js syntax")
+    node([os.path.join(HERE, "t_bridge_player.js"), os.path.join(mac, "Resources", "bridge.js")], "t_bridge_player.js (mac)")
+    for n in sorted(os.listdir(os.path.join(mac, "Sources"))):
+        if n.endswith(".swift"):
+            check(balanced(os.path.join(mac, "Sources", n)), "brackets balanced: mac-app/Sources/" + n)
+    for p in (os.path.join(APP, "VERSION"), os.path.join(mac, "VERSION")):
+        check(open(p).read().strip() == open(os.path.join(APP, "VERSION")).read().strip(), "one version: " + p)
     sample()
     for d in ("Sources", "Tests"):
         for n in sorted(os.listdir(os.path.join(APP, d))):

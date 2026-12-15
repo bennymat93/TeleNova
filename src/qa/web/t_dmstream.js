@@ -84,6 +84,67 @@ function relay(meta, master) {
   D._env.fetch = null;
   try { await D.resolve('x2fjogo'); ok(false, 'no error'); } catch (e) { eq(e.code, 'needs_helper', 'no helper.js'); }
 
+  // 11.2.x: the apps' media reader (TNMediaRelay) first - works in apps whose helper relay refuses Dailymotion
+  const enc = (x) => new TextEncoder().encode(x);
+  function iosMedia(answers) {               // iOS bridge.js: play({url, headers}) registers, range() -> Uint8Array
+    const m = {reg: null, log: [], play: async (o) => { m.reg = o; m.log.push(o ? 'play' : 'clear'); return true; },
+      range: async (o) => {
+        m.log.push({url: o.url, hdr: m.reg && m.reg.url === o.url ? m.reg.headers : null, start: o.start, end: o.end});
+        const a = answers.shift();
+        if (a instanceof Error) throw a;
+        return enc(a);
+      }};
+    return m;
+  }
+  D.clear(); D._env.inApp = true;
+  let im = iosMedia([fx('meta_ok.json'), fx('master.m3u8')]);
+  D._env.media = im;
+  D._env.fetch = relay([], []);
+  r = await D.resolve('x2fjogo', {bw: 20000000});
+  ok(/FAKE1080/.test(r.url) && r.via === 'media', 'ios media reader -> 1080 variant');
+  const rq = im.log.filter((x) => typeof x === 'object');
+  ok(rq[0].url === D.META + 'x2fjogo?app=com.dailymotion.neon' && rq[0].hdr === null, 'ios: metadata with no headers');
+  ok(rq[1].hdr && rq[1].hdr.referer === 'https://www.dailymotion.com/' && /Safari/.test(rq[1].hdr['user-agent']), 'ios: master with Dailymotion headers');
+  ok(rq[1].start === 0 && rq[1].end === 1048575, 'ios: one 1 MiB range');
+  eq(im.log[im.log.length - 1], 'clear', 'ios: registration cleared after the master');
+  eq(D._env.fetch.calls.length, 0, 'helper not asked when the media reader works');
+  // Android shell.js: range({url, headers}) -> {status, headers, body: ArrayBuffer}
+  D.clear();
+  const am = {seen: [], range: async (o) => { am.seen.push(o); const b = enc(am.seen.length === 1 ? fx('meta_ok.json') : fx('master.m3u8')); return {status: 206, headers: {}, body: b.buffer}; }};
+  D._env.media = am;
+  r = await D.resolve('x2fjogo', {bw: 20000000});
+  ok(/FAKE1080/.test(r.url), 'android media reader');
+  ok(!am.seen[0].headers && am.seen[1].headers && am.seen[1].headers.referer === 'https://www.dailymotion.com/', 'android: headers only for the master');
+  // media reader refused (status 403) -> helper relay takes over
+  D.clear();
+  const st = new Error('status'); st.status = 403;
+  im = iosMedia([fx('meta_ok.json'), st, fx('meta_ok.json'), st]);
+  D._env.media = im;
+  f = relay([resp(200, fx('meta_ok.json'))], [resp(200, fx('master.m3u8'))]);
+  D._env.fetch = f;
+  r = await D.resolve('x2fjogo', {bw: 20000000});
+  ok(/FAKE1080/.test(r.url) && f.calls.length === 2, 'media master refused twice -> the helper relay');
+  // geo through the media reader: final, the helper is not asked
+  D.clear();
+  D._env.media = iosMedia([fx('meta_geo.json')]);
+  f = relay([], []); D._env.fetch = f;
+  try { await D.resolve('x2fjogo'); ok(false, 'no error'); } catch (e) { eq([e.code, f.calls.length], ['geo', 0], 'geo stops the chain'); }
+  // an old app: no media reader, the helper relay refuses the host -> app_old (the card says "update the app")
+  D.clear();
+  D._env.media = null;
+  D._env.fetch = async () => { const e = new Error('x'); e.code = 'helper_refused'; throw e; };
+  try { await D.resolve('x2fjogo'); ok(false, 'no error'); } catch (e) { eq(e.code, 'app_old', 'old app -> app_old'); }
+  D._env.inApp = false;
+  try { await D.resolve('x2fjogo'); ok(false, 'no error'); } catch (e) { eq(e.code, 'needs_helper', 'website -> needs_helper'); }
+  // both readers fail in other ways: the media error is kept (not app_old)
+  D._env.inApp = true;
+  D._env.media = iosMedia([fx('meta_ok.json'), st, fx('meta_ok.json'), st]);
+  try { await D.resolve('x2fjogo'); ok(false, 'no error'); } catch (e) { eq(e.code, 'master', 'media refused + helper refused -> master'); }
+  D._env.media = undefined; D._env.inApp = undefined; D._env.fetch = null;
+  ok(/pl_dm_app_old: '[^']*עדכנו את האפליקציה/.test(fs.readFileSync(path.join(WEB, 'player.js'), 'utf8')), 'player: he app_old text');
+  ok((fs.readFileSync(path.join(WEB, 'player.js'), 'utf8').match(/pl_dm_app_old: '/g) || []).length === 3, 'player: app_old in he/en/ru');
+  ok(/s\.dmWhy === 'app_old'/.test(fs.readFileSync(path.join(WEB, 'player.js'), 'utf8')), 'player: app_old card');
+
   // allow-lists: the Worker passes only these paths and sets Dailymotion-like headers; helper.js routes the hosts
   const worker = fs.readFileSync(path.join(WEB, '..', 'worker', 'index.js'), 'utf8');
   ok(/'www\.dailymotion\.com': \['\/player\/metadata\/video\/'\]/.test(worker) && /'cdndirector\.dailymotion\.com': \['\/cdn\/manifest\/video\/'\]/.test(worker), 'worker allow-list');

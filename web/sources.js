@@ -144,6 +144,16 @@
     const ph = hint.proxyHeaders && hint.proxyHeaders.request;
     if (ph && typeof ph === 'object') row.headers = Object.assign({}, ph);
     if (url && /RD|\[RD/.test(name) && (status === 'cached' || status === 'rd')) row.rd = true;      // 10.0.5: a cached Comet row stays a Real-Debrid row
+    // 11.2.x: an add-on's debrid address keeps its torrent (infoHash, else a 40-hex bingeGroup part) and file: the play
+    // ladder (web/playladder.js) reaches the viewer's own Real-Debrid / TorBox transcode through it (G.TNLinkIH)
+    if (url) {
+      const bg = /(?:^|[|:])([a-fA-F0-9]{40})(?:$|[|:])/.exec(String(hint.bingeGroup || ''));
+      const ih = hash || (bg ? bg[1].toLowerCase() : '');
+      if (ih) {
+        row.ih = ih; row.ihIdx = s && Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.ihFile = String(hint.filename || '');
+        try { const M = G.TNLinkIH || (G.TNLinkIH = new Map()); if (M.size > 2000) M.clear(); M.set(url, {hash: ih, fileIdx: row.ihIdx, file: row.ihFile}); } catch (e) { /* optional */ }
+      }
+    }
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
     const ae = addonErrOf(s);
     if (ae) { row.addonErr = ae; row.dead = true; }       // never offered / auto-played as a film: unplayable() says why

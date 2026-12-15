@@ -31,6 +31,16 @@ def main():
         wv = re.search(r"WEB_VERSION\s*=\s*'(\d+)\.(\d+)\.(\d+)'", open(os.path.join(ROOT, "web", "version.js"), encoding="utf-8").read())
         if wv and tuple(map(int, wv.groups())) > (pmaj, pmin, ppat):
             args = ["%s.%s.%s" % wv.groups()]
+        # 11.4.0: a new series in android/VERSION (e.g. 11.4 over a published 11.0.x) starts at <series>.0
+        try:
+            sm = re.match(r"^\s*(\d+)\.(\d+)", open(os.path.join(HERE, "VERSION"), encoding="utf-8").read())
+        except OSError:
+            sm = None
+        if sm:
+            first = (int(sm.group(1)), int(sm.group(2)), 0)
+            cur = tuple(map(int, args[0].split(".")))
+            if first > cur:
+                args = ["%d.%d.%d" % first]
     if len(args) != 1 or not re.match(r"^\d+\.\d+\.\d+$", args[0]):
         die("usage: python android\\build_release.py X.Y.Z|next [--dry-run]")
     major, minor, patch = map(int, args[0].split("."))

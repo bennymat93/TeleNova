@@ -243,9 +243,12 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         if selftest && !selftestDone { selftestDone = true; if playtest { runPlaytest() } else { runSelftest() } }
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { setPlaying(false); webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { closeNativePlayer(); setPlaying(false); webView.reload() }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { if playing { setPlaying(false) } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { closeNativePlayer(); if playing { setPlaying(false) } }
+
+    // 11.4.0: a new page (or a crashed one) has no player to drive the app's own player: it closes with it
+    private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(nil) } }
 
     // 6.5: the display does not sleep while a video plays
     private func setPlaying(_ on: Bool) {
@@ -369,7 +372,91 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
         case "mediaPlay": let e = MediaRangeRelay.shared.register(body); replyHandler(e == nil ? true : nil, e)
         case "mediaRange": MediaRangeRelay.shared.range(body) { replyHandler($0, nil) }
+        // 11.4.0: the app's own player (NativePlayer.swift, VLCKit for macOS): window.TeleNovaNative.player in bridge.js
+        case "npCaps": replyHandler(NativePlayerHub.caps, nil)
+        case "npOpen": npOpen(body) { replyHandler($0, nil) }
+        case "npCmd":
+            let id = (body["id"] as? NSNumber)?.intValue ?? -1
+            if let p = nplayer, p.id == id {
+                let name = (body["name"] as? String) ?? ""
+                p.command(name, body["value"])
+                if name == "close" { nplayer = nil; setPlaying(false); view.window?.makeFirstResponder(webView) }
+            }
+            replyHandler(true, nil)
+        case "npCues": nplayer?.showCues((body["text"] as? String) ?? ""); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
+        }
+    }
+
+    // ------------------------------------------------------------------ 11.4.0: the app's own player
+    private var nplayer: NativePlayerView?
+    private var npSeq = 0
+
+    // {url, at, live, mime, headers, title, paused, tg} -> {id} | {error}
+    private func npOpen(_ body: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
+        npSeq += 1
+        let id = npSeq
+        let at = (body["at"] as? NSNumber)?.doubleValue ?? 0
+        let live = (body["live"] as? Bool) ?? false
+        let paused = (body["paused"] as? Bool) ?? false
+        let title = (body["title"] as? String) ?? ""
+        var headers: [String: String] = [:]
+        for (k, v) in (body["headers"] as? [String: Any]) ?? [:] {
+            if let s = v as? String, !s.contains("\r"), !s.contains("\n"), headers.count < 16 { headers[k] = s }
+        }
+        MediaProxy.shared.tgReader = { [weak self] key, start, end, got in
+            guard let self = self else { got(nil); return }
+            self.tgRead(key, start, end, got)
+        }
+        let go: (URL, [String]) -> Void = { [weak self] url, opts in
+            guard let self = self else { done(["error": "busy"]); return }
+            if let old = self.nplayer { self.nplayer = nil; old.finish(nil) }
+            let p = NativePlayerView(frame: self.view.bounds, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
+            p.emit = { [weak self] d in self?.npEmit(d) }
+            p.onBack = { [weak self] in
+                guard let self = self else { return }
+                self.nplayer = nil
+                self.setPlaying(false)
+                self.view.window?.makeFirstResponder(self.webView)
+                self.webView.evaluateJavaScript("try{history.back()}catch(e){}", completionHandler: nil)
+            }
+            self.view.addSubview(p)
+            self.nplayer = p
+            self.setPlaying(true)
+            self.view.window?.makeFirstResponder(p)
+            done(["id": id])
+        }
+        if let tg = body["tg"] as? [String: Any], let key = tg["key"] as? String, !key.isEmpty {
+            let size = (tg["size"] as? NSNumber)?.int64Value ?? 0
+            guard size > 0 else { done(["error": "source"]); return }
+            MediaProxy.shared.address(for: .tg(key: key, size: size, mime: (tg["mime"] as? String) ?? "")) { u in
+                if let u = u { go(u, []) } else { done(["error": "source"]) }
+            }
+            return
+        }
+        guard let s = body["url"] as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(),
+              sc == "http" || sc == "https" || sc == "file" else { done(["error": "source"]); return }
+        let plan = NativePlayerHub.plan(headers)
+        if plan.proxy && sc != "file" {
+            MediaProxy.shared.address(for: .http(u, headers)) { pu in
+                if let pu = pu { go(pu, []) } else { go(u, plan.options) }
+            }
+        } else { go(u, plan.options) }
+    }
+
+    private func npEmit(_ d: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(d), let data = try? JSONSerialization.data(withJSONObject: d),
+              let json = String(data: data, encoding: .utf8) else { return }
+        if (d["ev"] as? String) == "ended" || (d["ev"] as? String) == "error" { setPlaying(false) }
+        webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer',{detail:" + json + "}))}catch(e){}",
+                                   completionHandler: nil)
+    }
+
+    // bytes of a Telegram stream of the page (web/nativeplay.js tgRead, base64, at most 1 MiB)
+    private func tgRead(_ key: String, _ start: Int64, _ end: Int64, _ got: @escaping (Data?) -> Void) {
+        let js = "return await self.TNNPlay.tgRead(k, s, e, {b64: true});"
+        webView.callAsyncJavaScript(js, arguments: ["k": key, "s": Double(start), "e": Double(end)], in: nil, in: .page) { r in
+            if case .success(let v) = r, let str = v as? String, let d = Data(base64Encoded: str) { got(d) } else { got(nil) }
         }
     }
 

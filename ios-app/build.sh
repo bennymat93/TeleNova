@@ -24,6 +24,24 @@ export TN_VERSION
 export TN_BUILD="${TN_BUILD:-${GITHUB_RUN_NUMBER:-1}}"
 IPA="$HERE/build/TeleNova-Web-$TN_VERSION.ipa"
 
+# 11.2.x: MobileVLCKit (VLCKit 3.x for iOS) - the same file CocoaPods installs (pod MobileVLCKit 3.7.5), from
+# download.videolan.org, checked against the sha256 of the podspec; kept in build/vendor between builds
+VLCKIT_URL="https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz"
+VLCKIT_SHA="a76f7a6cfcde4209b56f943e6e18400659d8a7a93ff482f8b1d059468d11e6be"
+vlckit() {
+  [ -f build/vendor/MobileVLCKit.xcframework/Info.plist ] && return 0
+  mkdir -p build/vendor
+  local tarball="build/vendor/vlckit.tar.xz"
+  curl -fsSL --retry 3 -o "$tarball" "$VLCKIT_URL"
+  echo "$VLCKIT_SHA  $tarball" | shasum -a 256 -c - || { echo "MobileVLCKit checksum mismatch" >&2; rm -f "$tarball"; exit 1; }
+  rm -rf build/vendor/x && mkdir -p build/vendor/x
+  tar -xJf "$tarball" -C build/vendor/x "MobileVLCKit-binary/MobileVLCKit.xcframework"
+  rm -rf build/vendor/MobileVLCKit.xcframework
+  mv build/vendor/x/MobileVLCKit-binary/MobileVLCKit.xcframework build/vendor/
+  rm -rf build/vendor/x "$tarball"
+  echo "MobileVLCKit 3.7.5 ready"
+}
+
 prepare() {
   rm -rf build/web build/Assets.xcassets build/Info.plist TeleNova.xcodeproj
   mkdir -p build/web
@@ -47,6 +65,7 @@ JSON
 {"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x0B","green":"0x0D","blue":"0x12","alpha":"1.000"}}}],"info":{"author":"xcode","version":1}}
 JSON
   echo '{"info":{"author":"xcode","version":1}}' > build/Assets.xcassets/Contents.json
+  vlckit
   xcodegen generate --spec project.yml
   echo "prepared: BN Stream $TN_VERSION ($TN_BUILD), bundled web $WEB_VERSION, $(find build/web -type f | wc -l | tr -d ' ') web files"
 }
@@ -98,5 +117,6 @@ case "${1:-}" in
   sim) sim "${2:-}" ;;
   test) unittest "${2:-}" ;;
   version) echo "$TN_VERSION" ;;
-  *) echo "usage: $0 prepare | ipa | sim [udid] | test [udid] | version" >&2; exit 2 ;;
+  vlcsha) echo "$VLCKIT_SHA" ;;
+  *) echo "usage: $0 prepare | ipa | sim [udid] | test [udid] | version | vlcsha" >&2; exit 2 ;;
 esac

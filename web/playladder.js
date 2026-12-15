@@ -43,7 +43,34 @@
   // Real-Debrid download hosts: https://<n>.download.real-debrid.com/d/<ID>/<name> (ID = the unrestrict answer's id)
   function rdId(url) {
     const m = /^https?:\/\/(?:[a-z0-9-]+\.)*(?:real-debrid\.com|rdeb\.io|rdb\.so)\/d\/([A-Z0-9]{8,20})(?:[/?#]|$)/i.exec(String(url || ''));
-    return m ? m[1] : '';
+    if (m) return m[1];
+    // 11.2.x: an add-on's Real-Debrid link (a /resolve/ or /playback/ address of Torrentio / Comet / MediaFusion) is
+    // no /d/ID: its torrent (infoHash) is reached through the viewer's own key, then the file's /d/ID (rdTranscode)
+    const h = ihOf(url);
+    if (h) { if (byHash.size > 200) byHash.clear(); byHash.set(h.hash, h); }
+    return h ? 'ih:' + h.hash : '';
+  }
+  // ---- add-on links (Stremio: Torrentio / Comet / MediaFusion with Real-Debrid or TorBox): the stream object carries
+  // infoHash (+ fileIdx, behaviorHints.filename); sources.js parseStream notes it per address in G.TNLinkIH. Without
+  // it, a 40-hex path segment of the address (Torrentio /resolve/<svc>/<key>/<hash>/..., Comet, MediaFusion) is the hash
+  function ihOf(url) {
+    url = String(url || '');
+    if (!/^https:\/\//i.test(url)) return null;
+    const reg = G.TNLinkIH, k = reg && typeof reg.get === 'function' ? reg.get(url) : null;
+    if (k && /^[a-f0-9]{40}$/.test(String(k.hash || ''))) return {hash: k.hash, fileIdx: Number.isInteger(k.fileIdx) ? k.fileIdx : -1, file: String(k.file || '')};
+    let path = '';
+    try { path = new URL(url).pathname; } catch (e) { return null; }
+    // only an add-on's resolve / playback address: a plain file whose path happens to hold 40 hex is no torrent
+    if (!/\/(resolve|playback|stream|dl)\//i.test(path)) return null;
+    const segs = path.split('/');
+    for (let i = 0; i < segs.length; i++) {
+      if (!/^[a-fA-F0-9]{40}$/.test(segs[i])) continue;
+      const nx = segs[i + 1] || '', fi = /^\d{1,4}$/.test(nx) ? +nx : (/^\d{1,4}$/.test(segs[i + 2] || '') && i + 3 < segs.length ? +segs[i + 2] : -1);
+      let name = '';
+      try { name = decodeURIComponent(segs[segs.length - 1] || ''); } catch (e) { name = ''; }
+      return {hash: segs[i].toLowerCase(), fileIdx: fi, file: /\.(mkv|mp4|avi|m4v|mov|ts|webm)$/i.test(name) ? name : ''};
+    }
+    return null;
   }
   // TorBox: its requestdl address carries torrent_id + file_id; a download host address is known only when torbox.js
   // noted it (remember) as it resolved the row
@@ -54,10 +81,14 @@
     if (k && k.tb) return k.tb;
     try {
       const u = new URL(String(url || ''));
-      if (!/(^|\.)torbox\.app$/i.test(u.hostname)) return null;
-      const id = u.searchParams.get('torrent_id'), f = u.searchParams.get('file_id');
-      return id && /^\d+$/.test(id) ? {id, file: f && /^\d+$/.test(f) ? f : '0'} : null;
+      if (/(^|\.)torbox\.app$/i.test(u.hostname)) {
+        const id = u.searchParams.get('torrent_id'), f = u.searchParams.get('file_id');
+        if (id && /^\d+$/.test(id)) return {id, file: f && /^\d+$/.test(f) ? f : '0'};
+      }
     } catch (e) { return null; }
+    // 11.2.x: an add-on's TorBox link (*.tb-cdn.st, a /resolve/ address): the torrent's hash -> the viewer's own list
+    const h = ihOf(url);
+    return h ? {ih: h} : null;
   }
   // RD /streaming/transcode/{id} -> {hls, dash, mp4}: {apple: {full: m3u8}, dash: {full: mpd}, liveMP4: {full: mp4}, h264WebM: {...}}
   function first(o) {
@@ -81,14 +112,35 @@
     if (d.data) return pickTbStream(d.data);
     return '';
   }
+  // the hash of an add-on link -> this account's own file: Real-Debrid addMagnet + selectFiles + unrestrict (rd.resolve,
+  // its journal deletes what was added and not played); TorBox mylist / checkcached + createtorrent (only if cached) +
+  // requestdl (torbox.js resolve; it notes the torrent_id / file_id of the address it returns)
+  const asRow = (h) => ({hash: h.hash, fileIdx: h.fileIdx >= 0 ? h.fileIdx : -1, file: h.file || '', label: h.file || ''});
+  async function rdOwn(rd, ih, signal) {
+    if (!rd || typeof rd.resolve !== 'function') return '';
+    const h = typeof ih === 'string' ? ihByHash(ih.slice(3)) : ih;
+    const f = await rd.resolve(asRow(h), {signal, cut: true, maxWait: 60000});
+    const id = f && rdId(f.url);
+    return id && id.indexOf('ih:') !== 0 ? id : '';
+  }
+  const byHash = new Map();
+  function ihByHash(hash) { return byHash.get(hash) || {hash, fileIdx: -1, file: ''}; }
   async function rdTranscode(rd, id, signal) {
     if (!rd || typeof rd.api !== 'function' || !id) return null;
+    if (String(id).indexOf('ih:') === 0) { id = await rdOwn(rd, String(id), signal); if (!id) return null; }
     const j = await rd.api('/streaming/transcode/' + encodeURIComponent(id), {signal});
     const p = pickTranscode(j);
     return p.hls || p.mp4 ? p : null;
   }
   async function tbStream(tb, ids) {
     if (!tb || typeof tb.stream !== 'function' || !ids) return '';
+    if (ids.ih) {
+      if (typeof tb.resolve !== 'function') return '';
+      const f = await tb.resolve(asRow(ids.ih), {});
+      const k = f && f.url ? seen.get(String(f.url)) : null;
+      ids = k && k.tb ? k.tb : (f && f.handle && f.handle.id ? {id: String(f.handle.id), file: '0'} : null);
+      if (!ids || ids.ih) return '';
+    }
     return pickTbStream(await tb.stream(ids.id, ids.file));
   }
 
@@ -100,12 +152,13 @@
     if (!t.native && x.native) out.push('native');
     if (!t.rd && x.rd && rdId(x.url)) out.push('rd');
     if (!t.tb && x.tb && tbIds(x.url)) out.push('tb');
+    if (!t.pc && x.pc) out.push('pc');   // the owner's PC server: ffmpeg remux / audio to AAC / HEVC->H.264
     if (!t.compat && x.compat) out.push('compat');
     if (!t.external && x.ios && x.app) out.push('external');
     return out;
   }
 
-  const api = {codecStrings, probe, rdId, tbIds, remember, pickTranscode, pickTbStream, rdTranscode, tbStream, plan};
+  const api = {codecStrings, probe, rdId, ihOf, tbIds, remember, pickTranscode, pickTbStream, rdTranscode, tbStream, plan};
   G.TNPlayLadder = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

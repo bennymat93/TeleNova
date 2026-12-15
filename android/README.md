@@ -27,6 +27,14 @@ powershell -ExecutionPolicy Bypass -File android\build.ps1
 `gh release create apk-X.Y.Z BN-Stream-Android-X.Y.Z.apk --target gh-pages --latest --title "BN Stream Android X.Y.Z"`
 (the script prints the exact line). A new series = edit `android/VERSION`. One exact version (to align with Kodi / web, e.g. 6.0.0) =
 `build.ps1 -Version 6.0.0`; the next plain build of series 6.0 is then 6.0.1.
+`build_release.py next` (the GitHub workflow) builds one above `apk/version.json`, but a newer series in `android/VERSION`
+wins: VERSION `11.4` over a published 11.0.x builds **11.4.0** (then 11.4.1, ...).
+
+**Player engines (11.4.0).** NativePlayer plays with Media3 (+ FFmpeg audio/video software decoders, nextlib) and, as
+a second engine inside the same picture and controls, libVLC 3.7 (`VlcEngine.java`): WMV / ASF / RM / RMVB / VOB / MPG
+etc. go straight to libVLC; a Media3 "format / codec not supported" error, or a video track no decoder can show,
+reopens the same item in libVLC at the same position (page event `engine` = `vlc`). libVLC's x86 / x86_64 libraries
+are left out (emulators keep Media3 only); native libraries are stored compressed, so the universal APK is ~74 MB.
 
 It copies `web/` into the app (Gradle task `syncWeb`, see `sync_web.gradle`; `web/tests` and `*.md` are left out),
 builds the signed release and writes `apk/TeleNova.apk` + `apk/version.json`. After a web release: run it again.

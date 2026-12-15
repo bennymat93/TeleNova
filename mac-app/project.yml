@@ -18,8 +18,17 @@ targets:
     type: application
     platform: macOS
     scheme: {}
+    # 11.4.0: VLCKit 3.x for macOS (VideoLAN's own binary, the CocoaPods release; build.sh vlckit fetches and checks
+    # it) for the app's own player (Sources/NativePlayer.swift). A dynamic framework: embedded in the app.
+    dependencies:
+      - framework: build/vendor/VLCKit.xcframework
+        embed: true
+        codeSign: false
+      - sdk: libiconv.tbd
+      - sdk: libc++.tbd
     sources:
       - path: Sources
+      - path: ../ios-app/Sources/MediaProxy.swift
       - path: ../ios-app/Sources/HelperRelay.swift
       - path: ../ios-app/Sources/LocalServer.swift
       - path: Resources/bridge.js
@@ -38,6 +47,7 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: ""
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
     info:
       path: build/Info.plist
       properties:

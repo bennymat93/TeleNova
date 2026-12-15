@@ -18,6 +18,17 @@ targets:
     type: application
     platform: iOS
     scheme: {}
+    # 11.2.x: MobileVLCKit 3.x (VideoLAN's own binary, the CocoaPods release; build.sh vlckit fetches and checks it)
+    # for the app's own player (Sources/NativePlayer.swift). A dynamic framework: embedded in the app.
+    dependencies:
+      - framework: build/vendor/MobileVLCKit.xcframework
+        embed: true
+        codeSign: false
+      - sdk: libc++.tbd
+      - sdk: libz.tbd
+      - sdk: libbz2.tbd
+      - sdk: libiconv.tbd
+      - sdk: libxml2.tbd
     sources:
       - path: Sources
       - path: Resources/bridge.js

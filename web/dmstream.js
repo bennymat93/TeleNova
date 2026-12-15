@@ -5,7 +5,10 @@
 //   self.TNDmStream = {resolve(id, opts) -> Promise<{url, mime, variants, title, duration, live, master}>,
 //                      parseMeta(json), parseMaster(text, base), pick(variants, {bw, maxH}), clear(), META, MASTER_HOST}
 //   resolve() rejects with Error .code: 'bad_id' | 'needs_helper' (no relay can read Dailymotion here) | 'geo' |
-//   'gone' | 'denied' | 'password' | 'protected' | 'no_stream' | 'master' (the master refused twice) | 'aborted'.
+//   'gone' | 'denied' | 'password' | 'protected' | 'no_stream' | 'master' (the master refused twice) | 'aborted' |
+//   'app_old' (11.2.x: inside an app whose relays refuse Dailymotion and that has no media reader - update the app).
+//   Readers tried in turn (11.2.x): the app's media reader (TNMediaRelay), then helper.js (app relay / Worker); the
+//   owner's PC server (TNYtStream.pc) is player.js's next step.
 //
 // How (all checked live 2026-12-14):
 //   1. https://www.dailymotion.com/player/metadata/video/<id> (public, no key; what yt-dlp and the Kodi add-on read)
@@ -83,13 +86,59 @@
     return fit.length ? fit[0] : variants[variants.length - 1];
   }
 
-  async function relay() {
-    if (env.fetch) return env.fetch;
+  // 11.2.x: the headers Dailymotion's master wants (checked 2026-12-15: a Safari / CFNetwork / Dalvik UA with Referer
+  // www.dailymotion.com -> 200; curl's UA, or a Referer / Origin of another site -> 403 E005)
+  const DM_HEADERS = {'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    referer: 'https://www.dailymotion.com/', origin: 'https://www.dailymotion.com'};
+  const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (e) { return ''; } };
+  const inApp = () => (env.inApp !== undefined ? env.inApp : !!(G.TeleNovaNative || G.TNShell ||
+    (G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.telenova)));
+
+  // 11.2.x: the apps' media-range reader (iOS bridge.js / Android shell.js TNMediaRelay, in every app since 7.0.1): a
+  // native GET of up to 1 MiB with no CORS. It reads the metadata (no headers needed) and the master (Dailymotion
+  // headers: Android takes them per call, iOS through play({url, headers}) - cleared right after). So an app built
+  // before the relay knew the Dailymotion hosts (iOS < build 53, old APKs) still plays with no ads.
+  function mediaRoute(R) {
+    const f = async (url, opts) => {
+      const signal = opts && opts.signal;
+      const h = hostOf(url) === MASTER_HOST ? DM_HEADERS : null;
+      const reg = typeof R.play === 'function';
+      let got;
+      try {
+        if (reg) await R.play(h ? {url, headers: h} : null);
+        got = await R.range({url, start: 0, end: 1048575, headers: h || undefined});
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        return {status: Number(e && e.status) || 502, ok: false, json: async () => null, text: async () => ''};
+      } finally {
+        if (reg && h) { try { Promise.resolve(R.play(null)).catch(() => {}); } catch (e) { /* app side gone */ } }
+      }
+      const raw = got && got.body !== undefined ? got.body : got;
+      const u8 = raw instanceof Uint8Array ? raw : new Uint8Array(raw || 0);
+      const text = new TextDecoder('utf-8').decode(u8);
+      const status = Number(got && got.status) || 206;
+      return {status, ok: status >= 200 && status < 300, json: async () => JSON.parse(text), text: async () => text};
+    };
+    f.route = 'media';
+    return f;
+  }
+
+  // the readers to try, in order: the app's media reader, then helper.js (the app's helper relay or the viewer's Worker)
+  async function routes() {
+    const out = [];
+    const R = env.media !== undefined ? env.media : G.TNMediaRelay;
+    if (R && typeof R.range === 'function') out.push(mediaRoute(R));
+    if (env.fetch) { out.push(env.fetch); return out; }
     const TN = G.TN;
     let H = G.TNHelper;
     if (!H && TN && TN.loadScript) { try { await TN.loadScript('helper.js'); H = G.TNHelper; } catch (e) { H = null; } }
-    if (!H || typeof H.fetch !== 'function') throw err('needs_helper');
-    return (url, opts) => H.fetch(url, Object.assign({via: 'auto', timeout: 8000}, opts || {}));
+    if (H && typeof H.fetch === 'function') {
+      const f = (url, opts) => H.fetch(url, Object.assign({via: 'auto', timeout: 8000}, opts || {}));
+      f.route = 'helper';
+      out.push(f);
+    }
+    if (!out.length) throw err('needs_helper');
+    return out;
   }
 
   async function once(id, f, signal) {
@@ -114,14 +163,28 @@
     if (!ID.test(id)) throw err('bad_id');
     const hit = cache.get(id);
     if (hit && env.now() - hit.at < TTL) return finish(hit.res, opts);
-    const f = await relay();
+    const list = await routes();
+    let fail = null;
+    for (let k = 0; k < list.length; k++) {
+      try { return await viaRoute(id, list[k], opts); } catch (e) {
+        // the video itself says no (geo / gone / password / ...): no other reader changes that
+        if (!e || FINAL.indexOf(e.code) >= 0) throw e;
+        if (!fail || fail.code === 'needs_helper') fail = e;
+      }
+    }
+    // an app whose relays know nothing of Dailymotion and that has no media reader: say "update the app"
+    if (fail && fail.code === 'needs_helper' && inApp()) throw err('app_old');
+    throw fail || err('needs_helper');
+  }
+  const FINAL = ['bad_id', 'geo', 'gone', 'denied', 'password', 'protected', 'no_stream', 'aborted'];
+  async function viaRoute(id, f, opts) {
     let last = null;
     for (let i = 0; i < 2; i++) {               // E005 comes and goes: one fresh metadata + master
       const got = await once(id, f, opts.signal);
       if (/#EXTM3U/.test(got.text)) {
         const variants = parseMaster(got.text, got.meta.hls);
         if (variants.length) {
-          const res = Object.assign({}, got.meta, {master: got.meta.hls, variants});
+          const res = Object.assign({}, got.meta, {master: got.meta.hls, variants, via: f.route || ''});
           cache.set(id, {at: env.now(), res});
           return finish(res, opts);
         }

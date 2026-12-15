@@ -76,13 +76,93 @@ final class NativePlayer {
     String title = "";
     int currentId() { return id; }
 
-    boolean active() { return p != null; }
+    boolean active() { return p != null || v != null; }
     /** a stream that has no picture (radio, music): it may go on playing behind the screen */
     boolean audioOnly() {
+        if (v != null) return v.playing() && !v.hasVideo();
         return p != null && p.getPlaybackState() == Player.STATE_READY && !p.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
     }
-    boolean wantsPlay() { return p != null && p.getPlayWhenReady(); }
-    boolean playing() { return p != null && p.isPlaying(); }
+    boolean wantsPlay() { return v != null ? v.wantsPlay() : p != null && p.getPlayWhenReady(); }
+    boolean playing() { return v != null ? v.playing() : p != null && p.isPlaying(); }
+
+    // ------------------------------------------------------------------ 11.4.0: libVLC, the second engine
+    private VlcEngine v;                     // non-null while libVLC plays the current item (p is then null)
+    private Uri curUri;
+    private String curUa, curRef;
+    private static boolean vlcBroken;        // the native library did not load on this device: never tried again
+
+    private static final java.util.Set<String> VLC_EXT = new java.util.HashSet<>(java.util.Arrays.asList(
+            "wmv", "asf", "wma", "rm", "rmvb", "ra", "ram", "vob", "divx", "xvid", "3gp2", "3g2", "dv", "f4v", "mxf",
+            "nsv", "ogm", "mpg", "mpeg", "m2v", "vro", "wtv", "dvr-ms", "amv", "ape", "wv", "mka", "mk3d"));
+    /** 11.4.0: containers Media3 cannot open at all: straight to libVLC (no failed first try). Pure. */
+    static boolean vlcFirst(String url, String mime, String name) {
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+        if (m.contains("ms-wmv") || m.contains("ms-asf") || m.contains("ms-wma") || m.contains("realmedia")
+                || m.contains("vnd.rn-") || m.contains("x-pn-realaudio") || m.contains("divx")) return true;
+        return VLC_EXT.contains(ext(name)) || VLC_EXT.contains(ext(url));
+    }
+    static String ext(String s) {
+        if (s == null) return "";
+        String x = s.toLowerCase(java.util.Locale.ROOT);
+        int q = x.indexOf('?'); if (q >= 0) x = x.substring(0, q);
+        int hsh = x.indexOf('#'); if (hsh >= 0) x = x.substring(0, hsh);
+        int sl = x.lastIndexOf('/'); if (sl >= 0) x = x.substring(sl + 1);
+        int d = x.lastIndexOf('.');
+        return d < 0 ? "" : x.substring(d + 1);
+    }
+    /** 11.4.0: Media3 errors that mean "this format / codec is not mine" (not a network or source error). Pure. */
+    static boolean exoCantPlay(int code) {
+        return code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                || code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+                || code == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                || code == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
+                || code == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                || code == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                || code == PlaybackException.ERROR_CODE_DECODING_FAILED
+                || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED;
+    }
+
+    /** the same item, same id, same controls, in libVLC from posMs. false: libVLC is not available. */
+    private boolean toVlc(int me, long posMs, boolean play) {
+        if (vlcBroken || curUri == null || me != id) return false;
+        SurfaceView nsv = new SurfaceView(a);
+        try {
+            v = new VlcEngine(a, nsv, new VlcEngine.Listener() {
+                @Override public void onState(String s) {
+                    ui.post(() -> {
+                        if (me != id || v == null) return;
+                        if ("ended".equals(s)) ev(me, "ended", null, null);
+                        else { if (!"buffering".equals(s)) sendReady(me); ev(me, "state", "state", s); }
+                        if ("playing".equals(s) || "paused".equals(s)) { tick(); host.nativeState(true, "playing".equals(s)); }
+                    });
+                }
+                @Override public void onError(String detail) {
+                    ui.post(() -> { if (me == id) try { dispatch(new JSONObject().put("id", me).put("ev", "error").put("code", "ERROR_CODE_VLC").put("detail", detail)); } catch (Exception x) { /* no page */ } });
+                }
+                @Override public void onSize(int w0, int h0) { ui.post(() -> { if (me == id) { w = w0; h = h0; fit(); } }); }
+                @Override public void onFirstFrame() {
+                    ui.post(() -> { if (me != id || frameSent) return; frameSent = true; sendReady(me); ev(me, "firstframe", "ms", System.currentTimeMillis() - t0); });
+                }
+                @Override public void onTracks() { ui.post(() -> { if (me == id && readySent) { readySent = false; sendReady(me); } }); }
+            });
+        } catch (Throwable t) {                               // no libVLC for this ABI: Media3 goes on as before
+            vlcBroken = true;
+            v = null;
+            return false;
+        }
+        if (p != null) { p.release(); p = null; }
+        if (sv != null) root.removeView(sv);
+        sv = nsv;
+        root.addView(sv, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
+        if (subs != null) subs.setCues(java.util.Collections.emptyList());
+        readySent = frameSent = false;
+        v.volume(muted ? 0f : volume);
+        v.open(curUri, curUa, curRef, live ? 0 : posMs, play);
+        ev(me, "engine", "engine", "vlc");
+        tick();
+        return true;
+    }
 
     private static final String[][] VIDEO = {{"h264", "video/avc"}, {"hevc", "video/hevc"}, {"vp8", "video/x-vnd.on2.vp8"},
             {"vp9", "video/x-vnd.on2.vp9"}, {"av1", "video/av01"}, {"mpeg4", "video/mp4v-es"}, {"mpeg2", "video/mpeg2"}};
@@ -103,14 +183,31 @@ final class NativePlayer {
             decoders = d;
         }
         JSONArray video = new JSONArray(), audio = new JSONArray(new String[]{"aac", "mp3", "opus", "vorbis", "flac", "pcm"});
-        for (String[] v : VIDEO) if (decoders.isEmpty() || decoders.contains(v[1])) video.put(v[0]);
+        for (String v : videoCodecs(decoders, FFMPEG_AUDIO)) video.put(v);
         // AC3 / E-AC3 / DTS / TrueHD: the device's own decoder, or else the bundled FFmpeg software decoder (FfmpegAudio)
         for (String[] v : AUDIO_HW) if (FFMPEG_AUDIO || decoders.contains(v[1])) audio.put(v[0]);
         return new JSONObject().put("v", 1).put("engine", "media3")
-                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash"}))
+                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash",
+                        // 11.4.0: libVLC (VlcEngine) plays these inside the app
+                        "wmv", "asf", "wma", "rm", "rmvb", "vob", "mpg", "mpeg", "divx", "3gp", "3g2", "f4v", "mxf", "ogm", "mka", "ape", "wv"}))
                 .put("video", video).put("audio", audio)
-                .put("tg", true).put("pip", pip);
+                .put("tg", true).put("pip", pip)
+                // 11.2.2: embedded subtitle tracks the player shows (text ones go to the page as cues, pictures drawn here)
+                .put("subs", new JSONArray(new String[]{"srt", "ass", "ssa", "webvtt", "ttml", "tx3g", "pgs", "vobsub", "dvb"}))
+                .put("tenbit", true)
+                .put("engines", new JSONArray(new String[]{"media3", "vlc"}));
     }
+
+    /** 11.2.2: the video codecs offered to the page. The device's own decoders, plus - with the bundled FFmpeg extension
+     *  (nextlib) - its software decoders (H.264 / HEVC incl. 10-bit / VP8 / VP9 / MPEG-4 / MPEG-2), so a phone or TV box
+     *  without the hardware decoder still plays inside the app. Unknown device list: every codec, as before. Pure. */
+    static java.util.List<String> videoCodecs(java.util.Set<String> dec, boolean ffmpeg) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String[] v : VIDEO)
+            if (dec == null || dec.isEmpty() || dec.contains(v[1]) || (ffmpeg && FFMPEG_VIDEO.contains(v[0]))) out.add(v[0]);
+        return out;
+    }
+    private static final java.util.Set<String> FFMPEG_VIDEO = new java.util.HashSet<>(java.util.Arrays.asList("h264", "hevc", "vp8", "vp9", "mpeg4", "mpeg2"));
 
     /** {url, at, live, mime, headers, title} -> {id} | {error} */
     JSONObject open(JSONObject o) throws Exception {
@@ -130,17 +227,20 @@ final class NativePlayer {
         Uri u = Uri.parse(url);
         if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return new JSONObject().put("error", "unsupported");
         title = o.optString("title", "");
+        curUri = u; curUa = null; curRef = null;
         Map<String, String> hd = new HashMap<>();
         JSONObject h0 = o.optJSONObject("headers");
         String ua = null;
         if (h0 != null) for (Iterator<String> it = h0.keys(); it.hasNext(); ) {
             String k = it.next(), v = h0.optString(k);
             if ("user-agent".equalsIgnoreCase(k)) ua = v; else hd.put(k, v);
+            if ("referer".equalsIgnoreCase(k)) curRef = v;
         }
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
                 .setDefaultRequestProperties(hd);
         if (ua != null) http.setUserAgent(ua);
+        curUa = ua;
         // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
         // "becoming noisy" (headphones / Bluetooth gone: pause)
         // Audio the phone cannot decode in hardware (AC3 / E-AC3 / DTS / TrueHD) goes to the FFmpeg software decoder
@@ -217,7 +317,13 @@ final class NativePlayer {
                 sendReady(me);
                 ev(me, "firstframe", "ms", System.currentTimeMillis() - t0);
             }
-            @Override public void onTracksChanged(Tracks t) { if (me == id && readySent) { readySent = false; sendReady(me); } }
+            @Override public void onTracksChanged(Tracks t) {
+                if (me != id) return;
+                // 11.4.0: a picture no decoder here can show (WMV3 / VC-1 / RealVideo in mkv/avi): libVLC instead of sound only
+                if (t.containsType(C.TRACK_TYPE_VIDEO) && !t.isTypeSupported(C.TRACK_TYPE_VIDEO, true) && p != null
+                        && toVlc(me, p.getCurrentPosition(), p.getPlayWhenReady())) return;
+                if (readySent) { readySent = false; sendReady(me); }
+            }
             @Override public void onCues(CueGroup g) {
                 if (me != id) return;
                 JSONArray l = new JSONArray();
@@ -247,6 +353,8 @@ final class NativePlayer {
                     ui.postDelayed(() -> { if (me == id && p != null) { p.seekTo(pos); p.prepare(); } }, 1500L * netRetries);
                     return;
                 }
+                // 11.4.0: a container / codec Media3 cannot handle: the same item in libVLC, same id and controls
+                if (p != null && exoCantPlay(e.errorCode) && toVlc(me, p.getCurrentPosition(), p.getPlayWhenReady())) return;
                 try {
                     JSONObject d = new JSONObject().put("id", me).put("ev", "error").put("code", e.getErrorCodeName()).put("detail", String.valueOf(e.getMessage()));
                     dispatch(d);
@@ -257,8 +365,15 @@ final class NativePlayer {
         String mime = o.optString("mime");
         if (mime.contains("mpegurl") || url.toLowerCase(java.util.Locale.ROOT).contains(".m3u8")) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (mime.contains("dash") || url.toLowerCase(java.util.Locale.ROOT).contains(".mpd")) mb.setMimeType(MimeTypes.APPLICATION_MPD);
-        p.setMediaItem(mb.build());
         double at = o.optDouble("at", 0);
+        JSONObject tg1 = o.optJSONObject("tg");
+        if (vlcFirst(url, mime, tg1 != null ? tg1.optString("name") : o.optString("name", title))) {
+            t0 = System.currentTimeMillis();
+            host.nativeState(true, false);
+            if (toVlc(me, (long) (at * 1000), !o.optBoolean("paused"))) return new JSONObject().put("id", me);
+            // no libVLC on this device: Media3 tries (it may still play the audio, or report the error)
+        }
+        p.setMediaItem(mb.build());
         if (at > 0 && !o.optBoolean("live")) p.seekTo((long) (at * 1000));
         p.setPlayWhenReady(!o.optBoolean("paused"));            // V7.0 field: the pre-roll holds the start
         t0 = System.currentTimeMillis();
@@ -269,7 +384,9 @@ final class NativePlayer {
     }
 
     void cmd(int which, String name, Object value) {
-        if (p == null || which != id) return;
+        if (which != id) return;
+        if (v != null) { vlcCmd(name, value); return; }
+        if (p == null) return;
         switch (name) {
             case "play": p.play(); break;
             case "pause": p.pause(); ev(id, "state", "state", "paused"); break;
@@ -284,10 +401,28 @@ final class NativePlayer {
         }
     }
 
-    /** seconds forward / back (game pad shoulder buttons, media keys) */
-    void seekBy(int sec) { if (p != null) p.seekTo(Math.max(0, p.getCurrentPosition() + sec * 1000L)); }
+    private void vlcCmd(String name, Object value) {
+        switch (name) {
+            case "play": v.play(); break;
+            case "pause": v.pause(); ev(id, "state", "state", "paused"); break;
+            case "seek": v.seek((long) (num(value, 0) * 1000)); ev(id, "state", "state", "seeked"); break;
+            case "rate": v.rate((float) Math.max(0.25, Math.min(4, num(value, 1)))); break;
+            case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) v.volume(volume); break;
+            case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); v.volume(muted ? 0f : volume); break;
+            case "audio": v.setAudio((int) num(value, -1)); break;
+            case "sub": v.setSpu((int) num(value, -1)); break;
+            case "close": close(); break;
+            default: break;
+        }
+    }
 
-    void pause() { if (p != null) p.pause(); }
+    /** seconds forward / back (game pad shoulder buttons, media keys) */
+    void seekBy(int sec) {
+        if (v != null) v.seek(v.time() + sec * 1000L);
+        else if (p != null) p.seekTo(Math.max(0, p.getCurrentPosition() + sec * 1000L));
+    }
+
+    void pause() { if (v != null) v.pause(); else if (p != null) p.pause(); }
 
     private boolean surfaceLost;             // the picture's surface went away (the app left the screen) and is not back yet
     private TgServer tgServer;
@@ -310,8 +445,10 @@ final class NativePlayer {
         if (tgServer != null && tgUrl != null) { tgServer.close(tgUrl); tgUrl = null; }
         ui.removeCallbacks(ticker);
         id = 0;                                        // nothing the released player still says reaches the page
-        boolean was = p != null;
+        boolean was = p != null || v != null;
         if (p != null) { p.release(); p = null; }
+        if (v != null) { v.release(); v = null; }
+        curUri = null;
         if (sv != null) { root.removeView(sv); sv = null; }
         if (subs != null) { root.removeView(subs); subs = null; }
         web.setBackgroundColor(webBg);
@@ -339,6 +476,7 @@ final class NativePlayer {
         lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
         lp.leftMargin = X + (W - vw) / 2; lp.topMargin = Y + (H - vh) / 2;
         sv.setLayoutParams(lp);
+        if (v != null) v.windowSize(vw, vh);
         if (subs != null) subs.setLayoutParams(new FrameLayout.LayoutParams(lp));   // picture subtitles use the picture's frame
     }
 
@@ -362,6 +500,7 @@ final class NativePlayer {
     }
 
     private void sendReady(int me) {
+        if (v != null) { sendReadyVlc(me); return; }
         if (readySent || p == null || p.getPlaybackState() == Player.STATE_IDLE) return;
         if (p.getPlaybackState() != Player.STATE_READY && !frameSent) return;
         readySent = true;
@@ -384,8 +523,33 @@ final class NativePlayer {
         } catch (Exception e) { /* no page */ }
     }
 
+    /** libVLC tracks: the id is libVLC's own track id (what cmd audio / sub gives back) */
+    private void sendReadyVlc(int me) {
+        if (readySent || v == null) return;
+        readySent = true;
+        try {
+            JSONArray tr = new JSONArray();
+            org.videolan.libvlc.MediaPlayer.TrackDescription[] au = v.audio(), sp = v.spu();
+            int ao = v.audioOn(), so = v.spuOn();
+            if (au != null) for (org.videolan.libvlc.MediaPlayer.TrackDescription d : au) if (d.id >= 0)
+                tr.put(new JSONObject().put("id", d.id).put("type", "audio").put("lang", "").put("title", d.name == null ? "" : d.name).put("on", d.id == ao));
+            if (sp != null) for (org.videolan.libvlc.MediaPlayer.TrackDescription d : sp) if (d.id >= 0)
+                tr.put(new JSONObject().put("id", d.id).put("type", "sub").put("lang", "").put("title", d.name == null ? "" : d.name).put("on", d.id == so));
+            dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", v.length() / 1000.0)
+                    .put("w", w).put("h", h).put("tracks", tr).put("engine", "vlc"));
+        } catch (Exception e) { /* no page */ }
+    }
+
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
+            if (v != null) {
+                try {
+                    dispatch(new JSONObject().put("id", id).put("ev", "time").put("pos", v.time() / 1000.0)
+                            .put("buffered", v.time() / 1000.0).put("playing", v.wantsPlay()));
+                } catch (Exception e) { /* no page */ }
+                ui.postDelayed(this, 500);
+                return;
+            }
             if (p == null) return;
             try {
                 dispatch(new JSONObject().put("id", id).put("ev", "time").put("pos", p.getCurrentPosition() / 1000.0)

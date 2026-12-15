@@ -145,4 +145,50 @@
         });
     }
   };
+
+  // ---- 11.2.x: the app's own player (mac-app NativePlayer.swift, VLCKit for macOS; 11.4.0) - the contract of web/nativeplay.js, the same
+  // as the Android app's: MKV, HEVC 10-bit, AC-3 / E-AC-3 / DTS / TrueHD, AVI, WMV, FLAC, PGS play inside the app.
+  //   TeleNovaNative.player = {v: 1, caps(), open(req) -> {id} | {error}, cmd(id, name, value)}; events: window
+  //   'tn-nplayer' {id, ev, ...} sent by the app. The app lays it over the page in the window with its own controls; the page's
+  //   subtitle lines (external / AI) that nativeplay.js draws in .np-cues are mirrored to it (op npCues).
+  //   Extra command: cmd(id, 'subUrl', address) loads an external subtitle file into the player itself.
+  var TNN = window.TeleNovaNative;
+  var npOpenId = null;
+  TNN.player = {
+    v: 1,
+    caps: function () { return mh.postMessage({op: 'npCaps'}); },
+    open: function (req) {
+      req = req || {};
+      var h = {};
+      if (req.headers && typeof req.headers === 'object') Object.keys(req.headers).forEach(function (k) { h[k] = String(req.headers[k]); });
+      var tg = req.tg && req.tg.key ? {key: String(req.tg.key), size: Number(req.tg.size) || 0, mime: String(req.tg.mime || ''), name: String(req.tg.name || '')} : null;
+      return mh.postMessage({op: 'npOpen', url: String(req.url || ''), at: Number(req.at) || 0, live: !!req.live, mime: String(req.mime || ''),
+        headers: h, title: String(req.title || ''), paused: !!req.paused, tg: tg})
+        .then(function (r) { if (r && r.id != null) { npOpenId = r.id; lastCue = null; } return r || {error: 'source'}; },
+          function () { return {error: 'source'}; });
+    },
+    cmd: function (id, name, value) {
+      var v = value;
+      if (v != null && typeof v !== 'number' && typeof v !== 'boolean') v = String(v);
+      if (name === 'close' && id === npOpenId) npOpenId = null;
+      return mh.postMessage({op: 'npCmd', id: id, name: String(name || ''), value: v == null ? null : v}).catch(function () {});
+    }
+  };
+  // the page's own cue layer (web/nativeplay.js: div.np-cues), as plain text lines
+  var lastCue = null;
+  function cueText() {
+    var el = document.querySelector ? document.querySelector('.np-cues') : null;
+    if (!el) return '';
+    var html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
+    return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  }
+  function mirrorCues() {
+    if (npOpenId == null) return;
+    var t = cueText();
+    if (t === lastCue) return;
+    lastCue = t;
+    try { mh.postMessage({op: 'npCues', text: t}).catch(function () {}); } catch (e) { /* old app */ }
+  }
+  TNN.player._cueText = cueText;                    // (tests)
+  setInterval(mirrorCues, 200);
 })();

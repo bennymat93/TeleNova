@@ -92,6 +92,8 @@ final class DeviceSignals {
 
     private static void inputs(Context c, DeviceProfile.Signals s) {
         s.touchInput = s.dpadInput = s.rotaryInput = s.pointerInput = s.keyboardInput = s.gamepadInput = false;
+        int touch = 0;
+        boolean listed = false;
         try {
             InputManager im = (InputManager) c.getSystemService(Context.INPUT_SERVICE);
             int[] ids = im == null ? InputDevice.getDeviceIds() : im.getInputDeviceIds();
@@ -99,7 +101,8 @@ final class DeviceSignals {
                 InputDevice d = InputDevice.getDevice(id);
                 if (d == null) continue;
                 int src = d.getSources();
-                if (has(src, InputDevice.SOURCE_TOUCHSCREEN)) s.touchInput = true;
+                listed = true;
+                if (has(src, InputDevice.SOURCE_TOUCHSCREEN)) { s.touchInput = true; if (!d.isVirtual()) touch++; }
                 if (has(src, InputDevice.SOURCE_DPAD) && !d.isVirtual()) s.dpadInput = true;
                 if (has(src, InputDevice.SOURCE_ROTARY_ENCODER)) s.rotaryInput = true;
                 if (has(src, InputDevice.SOURCE_MOUSE) || has(src, InputDevice.SOURCE_TOUCHPAD)) s.pointerInput = true;
@@ -112,6 +115,7 @@ final class DeviceSignals {
                 }
             }
         } catch (Exception e) { /* nothing known */ }
+        s.touchDevices = listed ? touch : -1;
         Configuration cf = c.getResources().getConfiguration();
         if (cf.touchscreen == Configuration.TOUCHSCREEN_FINGER && !s.touchInput && s.features.contains(DeviceProfile.F_TOUCH)) s.touchInput = true;
         if (cf.navigation == Configuration.NAVIGATION_DPAD) s.dpadInput = true;

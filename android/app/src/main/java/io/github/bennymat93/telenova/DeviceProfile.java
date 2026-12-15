@@ -37,6 +37,9 @@ final class DeviceProfile {
         boolean hingeSensor;               // Sensor.TYPE_HINGE_ANGLE present (API 30+)
         // input devices really attached now (InputManager), not declared features
         boolean touchInput, dpadInput, rotaryInput, pointerInput, keyboardInput, gamepadInput;
+        // 11.4.0: real touch-screen input devices counted (-1 = not known: touchInput decides). touchInput may also be
+        // true from Configuration.TOUCHSCREEN_FINGER + the declared feature, which many TV boxes report falsely.
+        int touchDevices = -1;
         // battery: BatteryManager.EXTRA_PRESENT; "acFull" = plugged into AC and at 100% (car boxes wired to 12 V)
         boolean batteryPresent = true, batteryAcFull;
         boolean camera = true, vibrator = true, telephony;
@@ -184,6 +187,13 @@ final class DeviceProfile {
         // a TV box on tablet AOSP: no touch input, no battery, landscape, a remote or a TV SoC (car-research fixture 45)
         if (!s.touchInput && !s.batteryPresent && landscape && nw >= 1280 && (s.dpadInput || TV_SOC.matcher(all).find())) {
             tvFamily = "generic"; set("tvbox", 0.7, "shape:tvbox"); return;
+        }
+        // 11.4.0: a TV box on tablet firmware that claims a touch screen and / or a battery (fake): a remote / D-pad,
+        // no real touch device, a landscape screen of TV size, no phone radio -> TV shell, not the tablet one
+        boolean realTouch = s.touchDevices >= 0 ? s.touchDevices > 0 : s.touchInput;
+        if (!realTouch && s.dpadInput && landscape && nw >= 1280 && !s.telephony
+                && (!s.batteryPresent || s.batteryAcFull || TV_SOC.matcher(all).find() || !s.camera)) {
+            tvFamily = "generic"; set("tvbox", 0.7, "shape:tvbox-remote"); return;
         }
         // 12. phone / tablet by smallest width; a fixed wide screen with no battery and no touch stays unknown
         int sw = s.swDp > 0 ? s.swDp : dp(nh, s.densityDpi);

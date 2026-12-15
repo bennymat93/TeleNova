@@ -83,6 +83,7 @@ public class DeviceProfileTest {
         "Bigger phone 1440p|phone|samsung|samsung|SM-S928B|e3q|qcom|34|1440x3120|600|500|NORMAL|T,TEL,GPS|true|true||",
         "Kiosk tablet without battery|tablet|rockchip|rockchip|rk3568_r|rk3568_r|rk30board|30|1920x1200|240|240|NORMAL|T|false|true||",
         "Generic ultrawide touch screen, no battery|car_headunit|QUALCOMM|qti|Generic|generic|qcom|33|1920x720|240|240|NORMAL|T|false|true||",
+        "11.4: TV box claiming touch + battery, remote|tvbox|Amlogic|Amlogic|X96 Max|x96max|amlogic|28|1920x1080|240|240|NORMAL|T,FT|true|true||dpad,notouchdev",
     };
 
     static DeviceProfile.Signals parse(String line, String[] col) {
@@ -125,6 +126,7 @@ public class DeviceProfileTest {
             if (i.equals("pointer")) s.pointerInput = true;
             if (i.equals("keyboard")) s.keyboardInput = true;
             if (i.equals("gamepad")) s.gamepadInput = true;
+            if (i.equals("notouchdev")) s.touchDevices = 0;
         }
         // the configuration as the app sees it in its natural orientation (no bars)
         s.wDp = DeviceProfile.dp(s.naturalW, s.densityDpi);

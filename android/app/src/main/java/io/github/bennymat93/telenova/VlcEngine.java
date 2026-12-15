@@ -1,0 +1,110 @@
+package io.github.bennymat93.telenova;
+
+import android.content.Context;
+import android.net.Uri;
+import android.view.SurfaceView;
+
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.interfaces.IVLCVout;
+
+import java.util.ArrayList;
+
+/**
+ * 11.4.0: the second engine of NativePlayer (libVLC 3.x). Plays what Media3 cannot open or decode - WMV / ASF / RM /
+ * RMVB / VOB / old codecs (WMV3, VC-1, RealVideo, Cinepak ...). NativePlayer keeps its SurfaceView, controls and page
+ * events; this class only wraps libVLC so the player can call the same verbs. Every time is in MILLISECONDS here.
+ */
+final class VlcEngine {
+    interface Listener {
+        void onState(String s);            // buffering | playing | paused | ended
+        void onError(String detail);
+        void onSize(int w, int h);
+        void onFirstFrame();
+        void onTracks();
+    }
+
+    private static LibVLC lib;              // one per process (loading the native library is slow)
+    private final MediaPlayer mp;
+    private final Listener l;
+    private boolean wantPlay = true, first, ended;
+    private long startAt;
+
+    /** throws when the native library is missing for this ABI (x86 builds leave it out): the caller shows the error */
+    VlcEngine(Context c, SurfaceView sv, Listener l) {
+        this.l = l;
+        if (lib == null) {
+            ArrayList<String> opt = new ArrayList<>();
+            opt.add("--no-drop-late-frames");
+            opt.add("--no-skip-frames");
+            opt.add("--http-reconnect");
+            opt.add("--network-caching=3000");
+            opt.add("--audio-time-stretch");
+            opt.add("--no-sub-autodetect-file");
+            lib = new LibVLC(c.getApplicationContext(), opt);
+        }
+        mp = new MediaPlayer(lib);
+        IVLCVout vo = mp.getVLCVout();
+        vo.setVideoView(sv);
+        vo.attachViews((vout, w, h, vw, vh, sarNum, sarDen) -> {
+            int dw = vw > 0 ? vw : w, dh = vh > 0 ? vh : h;
+            if (sarNum > 0 && sarDen > 0 && sarNum != sarDen) dw = dw * sarNum / sarDen;
+            if (dw > 0 && dh > 0) l.onSize(dw, dh);
+        });
+        mp.setEventListener(e -> {
+            switch (e.type) {
+                case MediaPlayer.Event.Buffering: if (e.getBuffering() < 100f && !ended) l.onState("buffering"); break;
+                case MediaPlayer.Event.Playing:
+                    if (startAt > 0) { mp.setTime(startAt); startAt = 0; }
+                    l.onState("playing"); break;
+                case MediaPlayer.Event.Paused: l.onState("paused"); break;
+                case MediaPlayer.Event.EndReached: ended = true; l.onState("ended"); break;
+                case MediaPlayer.Event.EncounteredError: l.onError("vlc"); break;
+                case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0 && !first) { first = true; l.onFirstFrame(); } break;
+                case MediaPlayer.Event.ESAdded: case MediaPlayer.Event.ESDeleted: case MediaPlayer.Event.LengthChanged: l.onTracks(); break;
+                default: break;
+            }
+        });
+    }
+
+    void open(Uri u, String ua, String referer, long atMs, boolean play) {
+        Media m = new Media(lib, u);
+        m.setHWDecoderEnabled(true, false);                     // hardware when the codec has one, else software
+        if (ua != null && ua.length() > 0) m.addOption(":http-user-agent=" + ua);
+        if (referer != null && referer.length() > 0) m.addOption(":http-referrer=" + referer);
+        mp.setMedia(m);
+        m.release();
+        startAt = atMs;
+        wantPlay = play;
+        mp.play();
+        if (!play) mp.pause();
+    }
+
+    void play() { wantPlay = true; ended = false; mp.play(); }
+    void pause() { wantPlay = false; mp.pause(); }
+    void seek(long ms) { ended = false; mp.setTime(Math.max(0, ms)); }
+    void rate(float r) { mp.setRate(r); }
+    void volume(float v) { mp.setVolume(Math.round(Math.max(0, Math.min(1, v)) * 100)); }
+    boolean wantsPlay() { return wantPlay; }
+    boolean playing() { return mp.isPlaying(); }
+    long time() { return Math.max(0, mp.getTime()); }
+    long length() { return Math.max(0, mp.getLength()); }
+    boolean hasVideo() { return mp.getVideoTracksCount() > 0; }
+    void windowSize(int w, int h) { if (w > 0 && h > 0) mp.getVLCVout().setWindowSize(w, h); }
+
+    /** tracks as {id, name, on}; id -1 = "off" is left out */
+    MediaPlayer.TrackDescription[] audio() { return mp.getAudioTracks(); }
+    MediaPlayer.TrackDescription[] spu() { return mp.getSpuTracks(); }
+    int audioOn() { return mp.getAudioTrack(); }
+    int spuOn() { return mp.getSpuTrack(); }
+    void setAudio(int id) { mp.setAudioTrack(id); }
+    void setSpu(int id) { mp.setSpuTrack(id); }
+
+    void release() {
+        try { mp.setEventListener(null); } catch (Throwable t) { /* gone */ }
+        try { mp.stop(); } catch (Throwable t) { /* gone */ }
+        try { mp.getVLCVout().detachViews(); } catch (Throwable t) { /* gone */ }
+        try { mp.release(); } catch (Throwable t) { /* gone */ }
+    }
+}
