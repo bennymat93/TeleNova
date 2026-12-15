@@ -157,7 +157,7 @@ function playback(ask, key) {
     // sync: the mocked Gemini puts a line at 1, 5, 9 ... s of each clip; on the track it must sit at clip start + that
     const cues = tracks.reduce((a, t) => a.concat(t.cues), []);
     ok(starts.length && starts.every((x) => Math.abs(x / 5 - Math.round(x / 5)) * 5 <= 0.2), 'the clip start is the true time of its first sound sample (' + starts.join(',') + ')');
-    const off = cues.map((c) => { const st = starts.filter((x) => x <= c.startTime - 0.99).sort((a, b) => b - a)[0] || 0; const rel = c.startTime - st; return Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))); });
+    const off = cues.map((c) => { const err = (st) => { const rel = c.startTime - st; return Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))); }; const ss = starts.filter((x) => x <= c.startTime - 0.99); return ss.length ? Math.min.apply(null, ss.map(err)) : err(0); });  // a line may come from any earlier clip (reads overlap)
     ok(cues.length > 0 && Math.max.apply(null, off) <= 0.2, 'cue times = clip offset + Gemini time, error <= 200 ms (max ' + (Math.max.apply(null, off) * 1000).toFixed(0) + ' ms)');
     ok(cues.every((c) => /^שורה \d+$/.test(c.text)), 'only subtitle text on the track (no status / error text)');
     E.stop(); pb.stop(); tp.close(h.url);

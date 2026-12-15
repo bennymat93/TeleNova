@@ -179,10 +179,15 @@ const ROWS = [
     let err = 0;
     for (const c of cues) {
       if (row.text) { const m = TEXT.find((x) => Math.abs(x.start - c.startTime) < 1); err = Math.max(err, m ? Math.abs(m.start - c.startTime) : 9); continue; }
-      const h = heard.map((x) => (x.uri ? x.base : x.start)).filter((x) => x <= c.startTime - 0.99).sort((a, b) => b - a)[0] || 0;   // 9.4.8: 2 s overlap - the owning clip
-      const rel = c.startTime - h;
-      err = Math.max(err, Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))));
+      // 11.2.1: overlapping clips (2 s overlap; a read starts on the container's sample / segment boundary, e.g.
+      // 15 s for a 20 s unit) - the owning clip is the one whose grid (start + 1 + 4k) fits the cue; "the latest clip
+      // that started before the cue" picked the wrong clip and reported 1-2 s of drift that the track did not have
+      const off = heard.map((x) => (x.uri ? x.base : x.start)).filter((x) => x <= c.startTime - 0.99).map((h) => { const rel = c.startTime - h; return Math.abs(rel - (1 + 4 * Math.round((rel - 1) / 4))); });
+      err = Math.max(err, off.length ? Math.min.apply(null, off) : 9);
     }
+    // the overlap dedup: no line twice on the track (two clips heard the same 2 s)
+    const ss = cues.map((c) => c.startTime).sort((a, b) => a - b);
+    for (let i = 1; i < ss.length; i++) if (ss[i] - ss[i - 1] < 0.5) err = Math.max(err, 9);
     const how = st.kindText ? 'text' : (st.via || NET.used || (row.ytUrl ? 'yt (Gemini by URL)' : '?')) + (row.tg ? '/tgai' : '');
     const clean = cues.every((c) => /^שורה \d*$/.test(c.text));
     let pass = held && first >= 0 && pct > 0 && err <= 0.2 && clean && !(st.err && !cues.length);

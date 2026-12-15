@@ -353,7 +353,10 @@
               return {id: x && x.torrent_id};
             }
             if (a.do === 'info') { const x = (await api('GET', '/torrents/mylist?bypass_cache=true&id=' + encodeURIComponent(a.id), {pre})) || {}; return {ready: !!x.download_present, state: x.download_state, files: x.files}; }
-            return {url: String((await api('GET', '/torrents/requestdl?' + new URLSearchParams({token: d.key(), torrent_id: a.id, file_id: String(a.file), append_name: 'true'}), {pre})) || '')};
+            const dl = String((await api('GET', '/torrents/requestdl?' + new URLSearchParams({token: d.key(), torrent_id: a.id, file_id: String(a.file), append_name: 'true'}), {pre})) || '');
+            // 11.2.x: the play ladder (web/playladder.js) reaches TorBox's HLS stream of this file from its address
+            try { if (dl && G.TNPlayLadder) G.TNPlayLadder.remember(dl, {tb: {id: String(a.id), file: String(a.file)}}); } catch (e) { /* optional */ }
+            return {url: dl};
           },
           onAdd: (id, m) => { if (m) { mine = id; jw((j) => jAdd(j, id, hash, d.now())); } if (list) { list.ids.push(id); list.by[hash] = id; } },
           onFiles: (f) => { files = f; }},
@@ -524,7 +527,9 @@
     else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
   }
   const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, search, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
-    sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text};
+    sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text,
+    // 11.2.x: TorBox's own stream of a ready file (HLS, a picture and sound every device decodes) for the play ladder
+    stream: (id, file) => E().api('GET', '/stream/createstream?' + new URLSearchParams({id: String(id), file_id: String(file || 0), type: 'torrent'}))};
   G.TNTorBox = api;
   TN.registerProvider('torbox', api);
   // the cleanup: nothing is asked while the journal holds nothing that is past its time

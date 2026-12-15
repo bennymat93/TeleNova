@@ -70,8 +70,8 @@
   // unprocessed stretch holds again, once, for that point's first chunk (SEEK_MS at most).
   const CATCH_LEAD = 8, CATCH_OFF = 30, SAFETY = 1.3, SEEK_MS = 30000;
   // 9.4.8: up to 3 units in flight (read N+1 while transcribing N while translating N-1), a short first chunk for a
-  // fast start, then 2.5-minute chunks; 2 s overlap on both sides (the cue midpoint decides the owner: no duplicates)
-  const KMIN = 1, KMAX = 3, K0 = 3, FIRST = 30, UNIT = 150, LIVE_UNIT = 20, OVERLAP = 2, HORIZON = 1200;
+  // fast start (11.2.1: 20 s), then 2.5-minute chunks; 2 s overlap on both sides (the cue midpoint decides the owner: no duplicates)
+  const KMIN = 1, KMAX = 3, K0 = 3, FIRST = 20, UNIT = 150, LIVE_UNIT = 20, OVERLAP = 2, HORIZON = 1200;
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
 
@@ -472,10 +472,10 @@
       while (r.inflight < slots) {
         const a = nextGap(r, Math.max(0, r.live ? Math.max(p, (r.liveFrom || p)) : p), end);
         if (a < 0 || a >= end - 0.5) break;
-        // 9.4.8: chunk length grows with the distance from the playhead: 30 s at the playhead (a fast first cue, also
+        // 9.4.8: chunk length grows with the distance from the playhead: 20 s at the playhead (a fast first cue, also
         // after a seek / while catching up), 60 s next, then 120, then 150 - every chunk is due when the viewer gets there
         const ahead = a - p;
-        const len = r.live ? LIVE_UNIT : ahead < 1 ? FIRST : ahead < 60 ? 60 : ahead < 200 ? 120 : UNIT;
+        const len = r.live ? LIVE_UNIT : ahead < 1 ? FIRST : ahead < 30 ? 40 : ahead < 60 ? 60 : ahead < 200 ? 120 : UNIT;   // 11.2.1: 20 -> 40 -> 60: the 2nd unit is due before the 1st runs out
         const u = {a, b: Math.min(end, a + len), st: 'run', tries: 0, ctl: new AbortController(), t0: D.now()};
         if (u.b - u.a < 1) break;
         r.units.push(u);
