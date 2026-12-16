@@ -64,10 +64,29 @@
   }
   // where Home Assistant may answer, in the order they are tried (no question to the viewer)
   // extra = addresses the PC server found on the tailnet (pcFind), tried right after the remembered one
+  // 11.5.0: the same home address under the other scheme and the usual port. Home Assistant serves plain http on
+  // 8123 unless TLS was set up, so "https://100.80.34.24:8123" typed by the owner must also try http (and the reverse).
+  // Only home addresses get the extra tries; a public name stays as typed (https only).
+  function variants(u) {
+    const n = normUrl(u), out = [];
+    if (!n) return out;
+    const add = (x) => { const m = normUrl(x); if (m && out.indexOf(m) < 0) out.push(m); };
+    add(n);
+    let x;
+    try { x = new URL(n); } catch (e) { return out; }
+    if (!homeHost(x.hostname)) return out;
+    const other = x.protocol === 'https:' ? 'http:' : 'https:';
+    add(other + '//' + x.host);
+    if (!x.port) { add('http://' + x.hostname + ':8123'); add('https://' + x.hostname + ':8123'); }
+    return out;
+  }
+  // where Home Assistant may answer, in the order they are tried (no question to the viewer)
+  // extra = addresses the PC server found on the tailnet (pcFind), tried right after the remembered one
   function candidates(known, values, extra) {
     const out = [], add = (u) => { const n = normUrl(u); if (n && out.indexOf(n) < 0) out.push(n); };
     add(known);
     for (const u of extra || []) add(u);
+    for (const u of variants(known)) add(u);              // 11.5.0: the remembered / typed address under http and https
     const tn = tailnetOf(values);
     if (tn) add('https://homeassistant.' + tn + '.ts.net');
     add('http://homeassistant:8123');
@@ -99,20 +118,34 @@
   }
   // does Home Assistant answer at base? (manifest.json is public; /api/ answers 401 without a token)
   // log (optional array) gets {url, r: 'ok' | 'no' (answered, not Home Assistant) | 'net' (no answer at all)}
+  // 11.5.0: an answer made by the app's relay itself ({"error": "upstream" | "host" | ...}, status 403 / 413 / 502)
+  // means the address was not reached at all; it is not "answered, not Home Assistant"
+  async function relayFail(r) {
+    if (!r || [403, 405, 413, 502].indexOf(r.status) < 0) return false;
+    const j = await r.clone().json().catch(() => null);
+    return !!(j && typeof j.error === 'string' && Object.keys(j).length === 1);
+  }
   async function probe(base, xf, ms, log) {
     let r = 'net';
     try {
-      const r1 = await xf(base + '/manifest.json', {}, ms || 2500);
-      r = 'no';
-      if (r1.ok) { const j = await r1.json().catch(() => null); if (j && /home assistant/i.test(str(j.name) + str(j.short_name))) r = 'ok'; }
-      if (r !== 'ok') { const r2 = await xf(base + '/api/', {}, ms || 2500); if (r2.status === 401 || r2.ok) r = 'ok'; }
+      const r1 = await xf(base + '/manifest.json', {}, ms || 6000);
+      if (!(await relayFail(r1))) {
+        r = 'no';
+        if (r1.ok) { const j = await r1.json().catch(() => null); if (j && /home assistant/i.test(str(j.name) + str(j.short_name))) r = 'ok'; }
+        if (r !== 'ok') { const r2 = await xf(base + '/api/', {}, ms || 6000); if (r2.status === 401 || r2.ok) r = 'ok'; }
+      }
     } catch (e) { /* r stays */ }
     if (log) log.push({url: base, r});
     return r === 'ok';
   }
+  // 11.5.0: every address at once (was one after another): the first in list order that answers wins, so the whole
+  // search takes as long as the slowest needed probe instead of the sum of all of them
   async function discover(list, xf, ms, log) {
-    for (const b of list) if (await probe(b, xf, ms, log)) return b;
-    return '';
+    const rows = [], jobs = list.map((b) => { const l = []; rows.push(l); return probe(b, xf, ms, l); });
+    let hit = '';
+    for (let i = 0; i < jobs.length && !hit; i++) if (await jobs[i]) hit = list[i];
+    if (log) { if (!hit) await Promise.all(jobs); for (const l of rows) for (const x of l) log.push(x); }
+    return hit;
   }
   // 11.4.4: ask the owner's PC server (GET /ha/find, src/tools/pc_server/hafind.py) where Home Assistant answers on the
   // tailnet. servers = [{url, token}]; direct fetch first, then through the app relay. -> [urls], MagicDNS name first.
@@ -251,7 +284,7 @@
     };
   }
   const core = {DOMAINS, GROUPS, normUrl, tokenOk, view, pick, groups, action, client, domainOf,
-    homeHost, tailnetOf, candidates, transport, probe, discover, pcFind, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
+    homeHost, tailnetOf, variants, candidates, transport, probe, discover, pcFind, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   root.TNHa = core;
   const TN = root.TN;
@@ -542,11 +575,11 @@
         if (!pass) { p.focus(); return; }
         say(t('ha_find'));
         const typed = normUrl(addr.value);
-        base = typed && typed !== normUrl(sget('ha_url')) ? (await probe(typed, xt, 6000) ? typed : '') : '';
+        base = typed && typed !== normUrl(sget('ha_url')) ? await discover(variants(typed), xt, 6000) : '';
         const tried = [];
         if (!base) {
           const pcs = await pcServers(), found = await pcFind(pcs, null, relayUrl());
-          base = await discover(candidates(typed || sget('ha_url'), [sget('subs_server_url'), sget('pc_server_url'), sget('helper')].concat(pcs.map((x) => x.url)), found), xt, 3000, tried);
+          base = await discover(candidates(typed || sget('ha_url'), [sget('subs_server_url'), sget('pc_server_url'), sget('helper')].concat(pcs.map((x) => x.url)), found), xt, 6000, tried);
           if (!base) tried.pcFound = found;
         }
         if (!base) {

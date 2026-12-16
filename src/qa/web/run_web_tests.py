@@ -174,6 +174,7 @@ def main():
         # 11.5: Home Assistant - tiles core and the user-name sign-in / discovery / Smart home bar entry
         run('t_ha.js (Node)', [node, os.path.join(HERE, 't_ha.js')], quiet=True)
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
+        run('t_freevid.js (Node)', [node, os.path.join(HERE, 't_freevid.js')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

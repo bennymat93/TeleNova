@@ -18,7 +18,11 @@ private let relayAllow: [String: [String]] = [          // host -> path prefixes
     "www.youtube.com": ["/youtubei/v1/"],
     "youtubei.googleapis.com": ["/youtubei/v1/"],
     "www.dailymotion.com": ["/player/metadata/video/"],          // 11.1.x web/dmstream.js
-    "cdndirector.dailymotion.com": ["/cdn/manifest/video/"]
+    "cdndirector.dailymotion.com": ["/cdn/manifest/video/"],
+    // 11.5.0: the free OpenSubtitles source (web/subs.js osfree) - public subtitle files, no secrets
+    "opensubtitles-v3.strem.io": ["/subtitles/"],
+    "subs5.strem.io": [],
+    "subs.strem.io": []
 ]
 private let relayPassReq = ["authorization", "content-type", "accept", "accept-language", "range", "x-goog-api-key",
                             "x-youtube-client-name", "x-youtube-client-version", "x-stremthru-authorization"]

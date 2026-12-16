@@ -27,6 +27,8 @@ const ALLOW = {
   // and the HLS master only (no CORS on either); segments never pass through here
   'www.dailymotion.com': ['/player/metadata/video/'],
   'cdndirector.dailymotion.com': ['/cdn/manifest/video/'],
+  // 11.5.0: the free OpenSubtitles source (web/subs.js osfree)
+  'opensubtitles-v3.strem.io': ['/subtitles/'], 'subs5.strem.io': null, 'subs.strem.io': null,
 };
 
 // 11.1.x: headers set FOR a host (the browser cannot send them): Dailymotion's master answers only a request shaped

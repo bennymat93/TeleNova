@@ -187,6 +187,8 @@
       if (q.episode) { p.set('parent_imdb_id', String(parseInt(imdb.slice(2), 10))); p.set('season_number', q.season || 1); p.set('episode_number', q.episode); }
       else p.set('imdb_id', String(parseInt(imdb.slice(2), 10)));
       const r = await S._fetch(OS + '/subtitles?' + p, {headers: osHeaders(), timeout: 15000});
+      // 11.5.0: 401 / 403 = the key is wrong, blocked or over its daily quota; the free source (osfree) still answers
+      if (r.status === 401 || r.status === 403) throw Object.assign(new Error('OpenSubtitles ' + r.status + ' (key)'), {code: 'os_key'});
       if (!r.ok) throw new Error('OpenSubtitles ' + r.status);
       const j = await r.json();
       const T = await srt();
@@ -781,8 +783,46 @@
     },
   };
 
+  // ------------------------------------------------------------ 11.5.0: OpenSubtitles with no key (Stremio's free
+  // "OpenSubtitles v3" add-on: the same database, every language incl. Hebrew, no key, browser CORS). It answers
+  // even when the viewer's own key is missing or refused (403), so "subtitles without AI" always has a text to start.
+  const OSV3 = 'https://opensubtitles-v3.strem.io';
+  const L3TO2 = {heb: 'he', eng: 'en', rus: 'ru', ara: 'ar', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', pob: 'pt',
+    rum: 'ro', ron: 'ro', pol: 'pl', tur: 'tr', ukr: 'uk', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', tha: 'th', vie: 'vi', dut: 'nl', nld: 'nl', gre: 'el', ell: 'el',
+    hun: 'hu', cze: 'cs', ces: 'cs', swe: 'sv', fin: 'fi', dan: 'da', nor: 'no', per: 'fa', fas: 'fa', ind: 'id', may: 'ms', msa: 'ms', hin: 'hi', bul: 'bg', hrv: 'hr', srp: 'sr'};
+  const osfree = {
+    kinds: ['subs'], label: 'OpenSubtitles (free)', langs: ['he', 'en', 'ru'],
+    async find(q) {
+      const imdb = await imdbOf(q);
+      if (!imdb) return [];
+      const tv = !!(q.episode || q.type === 'tv');
+      const id = tv ? imdb + ':' + (q.season || 1) + ':' + (q.episode || 1) : imdb;
+      const r = await S._fetch(OSV3 + '/subtitles/' + (tv ? 'series' : 'movie') + '/' + id + '.json', {timeout: 12000});
+      if (!r.ok) throw new Error('OpenSubtitles free ' + r.status);
+      const j = await r.json();
+      const own = String(q.olang || '').toLowerCase().slice(0, 2);
+      const want = new Set([q.lang || prefLang(), 'he', 'en', own === 'cn' ? 'zh' : own].filter(Boolean));
+      const seen = {}, out = [];
+      for (const it of (j && j.subtitles) || []) {
+        const lang = L3TO2[String(it.lang || '').toLowerCase()] || String(it.lang || '').slice(0, 2).toLowerCase();
+        if (!want.has(lang) || !/^https:\/\//i.test(String(it.url || ''))) continue;
+        seen[lang] = (seen[lang] || 0) + 1;
+        if (seen[lang] > 6) continue;                     // the first few per language are the most downloaded
+        out.push({
+          label: 'OpenSubtitles #' + seen[lang], lang, source: 'osfree', score: 0.05 - seen[lang] * 0.005,
+          fetchVtt: memo(async () => {
+            const f = await S._fetch(String(it.url), {timeout: 30000});
+            if (!f.ok) throw new Error('OpenSubtitles free ' + f.status);
+            return toVttText(await f.arrayBuffer(), lang);
+          }),
+        });
+      }
+      return out;
+    },
+  };
+
   // ------------------------------------------------------------ aggregate
-  const SOURCES = {wizdom, ktuvit, opensubs, yify, subsrv};
+  const SOURCES = {wizdom, ktuvit, opensubs, osfree, yify, subsrv};
   S.find = async function (q, opts) {
     q = Object.assign({}, q);
     if (TN && TN.providerOn && !TN.providerOn('subs')) return [];      // the Library switch "subtitles"
@@ -1586,6 +1626,7 @@
   if (TN && TN.registerProvider) {
     TN.registerProvider('wizdom', wizdom);
     TN.registerProvider('opensubs', opensubs);
+    TN.registerProvider('osfree', osfree);
     TN.registerProvider('yify', yify);
     TN.registerProvider('ktuvit', ktuvit);
     TN.registerProvider('subsrv', subsrv);

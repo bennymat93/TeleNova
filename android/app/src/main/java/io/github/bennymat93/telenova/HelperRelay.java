@@ -51,6 +51,9 @@ final class HelperRelay {
         ALLOW.put("www.youtube.com", new String[]{"/youtubei/v1/"});
         ALLOW.put("youtubei.googleapis.com", new String[]{"/youtubei/v1/"});
         ALLOW.put("www.dailymotion.com", new String[]{"/player/metadata/video/"});      // 11.1.x web/dmstream.js
+        ALLOW.put("opensubtitles-v3.strem.io", new String[]{"/subtitles/"});              // 11.5.0 web/subs.js osfree
+        ALLOW.put("subs5.strem.io", any);
+        ALLOW.put("subs.strem.io", any);
         ALLOW.put("cdndirector.dailymotion.com", new String[]{"/cdn/manifest/video/"});
         SECRET_HOSTS.put("authorization", Arrays.asList("api.real-debrid.com", "stremthru.13377001.xyz", "stremthru.elfhosted.com"));
         SECRET_HOSTS.put("x-stremthru-authorization", Arrays.asList("stremthru.13377001.xyz", "stremthru.elfhosted.com"));

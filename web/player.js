@@ -319,7 +319,7 @@
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
-      pl_free_auto: 'כתוביות אוטומטיות (בלי AI)', pl_free_run: 'מתרגם כתוביות בלי AI…', pl_free_none: 'לסרטון הזה אין כתוביות טקסט בשום שפה, ויש בו רק קול - אין ממה לתרגם בלי AI.', pl_free_fail: 'התרגום בלי AI לא הצליח כרגע, נסו שוב בעוד רגע.', pl_free_fb: 'ה-AI לא זמין - עברנו לכתוביות אוטומטיות בלי AI', pl_subpos: 'מיקום הכתוביות', pl_subpos_low: 'נמוך', pl_subpos_mid: 'אמצע', pl_subpos_high: 'גבוה', pl_subpos_up: 'למעלה', pl_subpos_down: 'למטה', pl_subpos_drag: 'גררו כדי להזיז את הכתוביות', pl_submask: 'פס שחור מעל כתוביות צרובות', pl_submask_detect: 'זיהוי הפס', pl_submask_found: 'הפס של הכתוביות הצרובות זוהה', pl_submask_def: 'לא ניתן לזהות - פס ברירת מחדל בתחתית, אפשר לכוונן', pl_submask_taller: 'גבוה יותר', pl_submask_shorter: 'נמוך יותר', pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
+      pl_free_auto: 'כתוביות אוטומטיות (בלי AI)', pl_free_run: 'מתרגם כתוביות בלי AI…', pl_free_none: 'לסרטון הזה אין כתוביות טקסט בשום שפה, ויש בו רק קול - אין ממה לתרגם בלי AI.', pl_free_fail: 'התרגום בלי AI לא הצליח כרגע, נסו שוב בעוד רגע.', pl_free_ok: 'כתוביות אוטומטיות פועלות · %s', pl_free_key: 'לא נמצאה כתובית: מפתח OpenSubtitles לא תקין או שפג תוקפו. אפשר לבדוק אותו בהגדרות הכתוביות, או לחפש כתובית שוב.', pl_free_err: 'לא נמצאה כתובית לתרגום. מקורות שלא ענו: %s', pl_free_fb: 'ה-AI לא זמין - עברנו לכתוביות אוטומטיות בלי AI', pl_subpos: 'מיקום הכתוביות', pl_subpos_low: 'נמוך', pl_subpos_mid: 'אמצע', pl_subpos_high: 'גבוה', pl_subpos_up: 'למעלה', pl_subpos_down: 'למטה', pl_subpos_drag: 'גררו כדי להזיז את הכתוביות', pl_submask: 'פס שחור מעל כתוביות צרובות', pl_submask_detect: 'זיהוי הפס', pl_submask_found: 'הפס של הכתוביות הצרובות זוהה', pl_submask_def: 'לא ניתן לזהות - פס ברירת מחדל בתחתית, אפשר לכוונן', pl_submask_taller: 'גבוה יותר', pl_submask_shorter: 'נמוך יותר', pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
       pl_er_cors: 'האתר של הקובץ לא מאפשר לנגן המובנה לקרוא אותו', pl_er_net: 'הנגן המובנה לא הצליח לקרוא את הקובץ (חיבור או שרת)', pl_er_timeout: 'הנגן המובנה לא הצליח להתחיל בזמן (המכשיר איטי מדי לקובץ הזה?)', pl_er_decode: 'הנגן המובנה לא מצליח לפענח את הקובץ במכשיר הזה', pl_er_start: 'הנגן המובנה לא הצליח להתחיל', pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
@@ -347,7 +347,7 @@
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
-      pl_free_auto: 'Auto subtitles (no AI)', pl_free_run: 'Translating subtitles without AI…', pl_free_none: 'This video has no text subtitles in any language, only sound - there is nothing to translate without AI.', pl_free_fail: 'The translation without AI did not work right now, try again in a moment.', pl_free_fb: 'AI is not available - switched to auto subtitles without AI', pl_subpos: 'Subtitle position', pl_subpos_low: 'Low', pl_subpos_mid: 'Middle', pl_subpos_high: 'High', pl_subpos_up: 'Up', pl_subpos_down: 'Down', pl_subpos_drag: 'Drag to move the subtitles', pl_submask: 'Black box over burned-in subtitles', pl_submask_detect: 'Detect the band', pl_submask_found: 'The burned-in subtitle band was found', pl_submask_def: 'Could not detect it - default band at the bottom, adjust it here', pl_submask_taller: 'Taller', pl_submask_shorter: 'Shorter', pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
+      pl_free_auto: 'Auto subtitles (no AI)', pl_free_run: 'Translating subtitles without AI…', pl_free_none: 'This video has no text subtitles in any language, only sound - there is nothing to translate without AI.', pl_free_fail: 'The translation without AI did not work right now, try again in a moment.', pl_free_ok: 'Auto subtitles are on · %s', pl_free_key: 'No subtitle found: the OpenSubtitles key is wrong or expired. You can check it in the subtitle settings, or search again.', pl_free_err: 'No subtitle found to translate. Sources that did not answer: %s', pl_free_fb: 'AI is not available - switched to auto subtitles without AI', pl_subpos: 'Subtitle position', pl_subpos_low: 'Low', pl_subpos_mid: 'Middle', pl_subpos_high: 'High', pl_subpos_up: 'Up', pl_subpos_down: 'Down', pl_subpos_drag: 'Drag to move the subtitles', pl_submask: 'Black box over burned-in subtitles', pl_submask_detect: 'Detect the band', pl_submask_found: 'The burned-in subtitle band was found', pl_submask_def: 'Could not detect it - default band at the bottom, adjust it here', pl_submask_taller: 'Taller', pl_submask_shorter: 'Shorter', pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
       pl_er_cors: 'the file host does not let the built-in player read it', pl_er_net: 'the built-in player could not read the file (connection or server)', pl_er_timeout: 'the built-in player did not start in time (this device may be too slow for this file)', pl_er_decode: 'the built-in player cannot decode this file on this device', pl_er_start: 'the built-in player could not start', pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
@@ -375,7 +375,7 @@
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
-      pl_free_auto: 'Автосубтитры (без ИИ)', pl_free_run: 'Переводим субтитры без ИИ…', pl_free_none: 'У этого видео нет текстовых субтитров ни на одном языке, только звук - без ИИ переводить нечего.', pl_free_fail: 'Перевод без ИИ сейчас не удался, попробуйте чуть позже.', pl_free_fb: 'ИИ недоступен - включены автосубтитры без ИИ', pl_subpos: 'Положение субтитров', pl_subpos_low: 'Низко', pl_subpos_mid: 'Середина', pl_subpos_high: 'Высоко', pl_subpos_up: 'Выше', pl_subpos_down: 'Ниже', pl_subpos_drag: 'Перетащите, чтобы сдвинуть субтитры', pl_submask: 'Чёрная полоса поверх вшитых субтитров', pl_submask_detect: 'Найти полосу', pl_submask_found: 'Полоса вшитых субтитров найдена', pl_submask_def: 'Не удалось найти - полоса внизу по умолчанию, её можно подвинуть', pl_submask_taller: 'Выше полоса', pl_submask_shorter: 'Ниже полоса', pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
+      pl_free_auto: 'Автосубтитры (без ИИ)', pl_free_run: 'Переводим субтитры без ИИ…', pl_free_none: 'У этого видео нет текстовых субтитров ни на одном языке, только звук - без ИИ переводить нечего.', pl_free_fail: 'Перевод без ИИ сейчас не удался, попробуйте чуть позже.', pl_free_ok: 'Автосубтитры включены · %s', pl_free_key: 'Субтитры не найдены: ключ OpenSubtitles неверный или истёк. Проверьте его в настройках субтитров или повторите поиск.', pl_free_err: 'Не найдено субтитров для перевода. Не ответили: %s', pl_free_fb: 'ИИ недоступен - включены автосубтитры без ИИ', pl_subpos: 'Положение субтитров', pl_subpos_low: 'Низко', pl_subpos_mid: 'Середина', pl_subpos_high: 'Высоко', pl_subpos_up: 'Выше', pl_subpos_down: 'Ниже', pl_subpos_drag: 'Перетащите, чтобы сдвинуть субтитры', pl_submask: 'Чёрная полоса поверх вшитых субтитров', pl_submask_detect: 'Найти полосу', pl_submask_found: 'Полоса вшитых субтитров найдена', pl_submask_def: 'Не удалось найти - полоса внизу по умолчанию, её можно подвинуть', pl_submask_taller: 'Выше полоса', pl_submask_shorter: 'Ниже полоса', pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
       pl_er_cors: 'сервер файла не разрешает встроенному плееру читать его', pl_er_net: 'встроенный плеер не смог прочитать файл (соединение или сервер)', pl_er_timeout: 'встроенный плеер не успел запуститься (устройство может быть слишком медленным для этого файла)', pl_er_decode: 'встроенный плеер не может декодировать этот файл на этом устройстве', pl_er_start: 'встроенный плеер не смог запуститься', pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
@@ -743,7 +743,7 @@
     aiChip.append(el('span', 'pl-aidot'), aiTxt, aiRetryB, aiCloseB);
     root.append(aiChip);
     let flashT = 0;
-    function flash(x) { flashEl.textContent = x; flashEl.classList.add('pl-show'); clearTimeout(flashT); flashT = setTimeout(() => flashEl.classList.remove('pl-show'), 1100); }
+    function flash(x, ms) { flashEl.textContent = x; flashEl.classList.add('pl-show'); clearTimeout(flashT); if (ms !== 0) flashT = setTimeout(() => flashEl.classList.remove('pl-show'), ms || Math.max(1100, Math.min(5000, String(x || '').length * 55))); }
     s.cleanup.push(() => clearTimeout(flashT));
     const canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen || v.webkitEnterFullscreen);
     fullB.hidden = !canFull;
@@ -2800,39 +2800,74 @@
     }
     // 11.2: automatic subtitles without AI - a text subtitle in another language (found online, inside the file, YouTube
     // captions) translated by the free public translators (freetr.js). Also what AI falls back to when it cannot run.
+    // 11.5: the run's state stays on a line under its row in the subtitle panel (s.free = {busy, msg, fail}), and the
+    // message stays on screen long enough to read - before, a 1.1 s flash under the open panel looked like "nothing happens".
+    s.free = {busy: false, msg: '', fail: false};
+    function freeSay(msg, fail, busy) {
+      s.free = {busy: !!busy, msg: String(msg || ''), fail: !!fail};
+      flash(s.free.msg, busy ? 0 : 5000);
+      if (s.panelKind === 'subs') { try { redraw(); } catch (e) { /* the panel is closing */ } }
+    }
     async function freeAuto(quiet) {
+      if (s.free.busy) return false;
       if (!G.TNFreeTr) { try { await TN.loadScript('freetr.js'); } catch (e) { /* below */ } }
       const FT = G.TNFreeTr, sv = await subsSvc();
-      if (!FT || !sv || !alive()) return false;
+      if (!FT || !sv || !alive()) { if (!quiet && alive()) freeSay(t('pl_free_fail'), true); return false; }
       const to = String(sv.prefLang ? sv.prefLang() : TN.lang());
-      if (!quiet) flash(t('pl_free_run'));
-      let vtt = null, label = '';
+      if (!quiet) freeSay(t('pl_free_run'), false, true); else s.free.busy = true;
+      let vtt = null, label = '', why = '';
+      const errors = {};
       try {
         const ek = o.embed || {}, yt = ek.kind === 'youtube' ? String(ek.id || '') : '';
-        if (yt) { const c = await FT.ytCaptions(yt, {lang: to}); if (c) { vtt = c.lang === to ? c.vtt : await FT.translateVtt(c.vtt, to, {src: c.lang}); label = 'YouTube · ' + c.lang.toUpperCase(); } }
+        if (yt) { try { const c = await FT.ytCaptions(yt, {lang: to}); if (c) { vtt = c.lang === to ? c.vtt : await FT.translateVtt(c.vtt, to, {src: c.lang}); label = 'YouTube · ' + c.lang.toUpperCase(); } } catch (e) { why = 'tr'; } }
         if (!vtt) {
-          if (!s.found) { try { s.found = await sv.find(subQuery(), {errors: {}}); } catch (e) { s.found = []; } }
-          const src = FT.pickSource((s.found || []).concat(s.extra || []), to);
-          if (src) { const raw = src.vtt != null ? src.vtt : await src.fetchVtt(); vtt = await FT.translateVtt(String(raw), to, {src: src.lang}); label = src.label || src.lang; }
+          if (!s.found || !s.found.length) { try { s.found = await sv.find(subQuery(), {errors}); } catch (e) { s.found = s.found || []; errors.all = String((e && e.message) || e); } }
+          // every candidate in order (the best first), so one broken file or translator does not end the run
+          const pool = (s.found || []).concat(s.extra || []).filter((x) => x && x.source !== 'free');
+          for (let k = 0; k < 4 && !vtt && alive(); k++) {
+            const src = FT.pickSource(pool, to);
+            if (!src) break;
+            pool.splice(pool.indexOf(src), 1);
+            try {
+              const raw = src.vtt != null ? src.vtt : await src.fetchVtt();
+              const same = String(src.lang || '').slice(0, 2) === to.slice(0, 2);
+              vtt = same ? String(raw) : await FT.translateVtt(String(raw), to, {src: src.lang});
+              label = src.label || src.lang;
+            } catch (e) { why = 'tr'; vtt = null; }
+          }
         }
         if (!vtt) {    // a text track inside the file (MKV / MP4 / HLS) in another language
           const tt = v.textTracks || [];
           for (let i = 0; i < tt.length && !vtt; i++) {
             const tr = tt[i], cs = tr.cues;
             if (!cs || !cs.length || String(tr.language || '').slice(0, 2) === to.slice(0, 2)) continue;
-            const lines = Array.prototype.map.call(cs, (c) => c.text);
-            const r = await FT.translateLines(lines, to, {src: tr.language || ''});
-            const T = G.TNSrt;
-            if (T) vtt = T.toVtt(Array.prototype.map.call(cs, (c, k) => ({start: c.startTime, end: c.endTime, text: r.lines[k]})));
-            label = tr.label || tr.language || 'track';
+            try {
+              const lines = Array.prototype.map.call(cs, (c) => c.text);
+              const r = await FT.translateLines(lines, to, {src: tr.language || ''});
+              const T = G.TNSrt;
+              if (T) vtt = T.toVtt(Array.prototype.map.call(cs, (c, k) => ({start: c.startTime, end: c.endTime, text: r.lines[k]})));
+              label = tr.label || tr.language || 'track';
+            } catch (e) { why = 'tr'; }
           }
         }
-      } catch (e) { vtt = null; }
+      } catch (e) { vtt = null; why = why || 'tr'; }
+      s.free.busy = false;
       if (!alive()) return false;
-      if (!vtt) { flash(t(s.embed || !(s.found && s.found.length) ? 'pl_free_none' : 'pl_free_fail')); return false; }
+      if (!vtt) {
+        const errs = Object.keys(errors).map((k) => errors[k]).filter(Boolean);
+        const keyBad = errs.some((m) => /\(key\)|os_key|401|403/.test(String(m)));
+        const msg = why === 'tr' ? t('pl_free_fail')
+          : (s.found && s.found.length) ? t('pl_free_fail')
+          : keyBad ? t('pl_free_key')
+          : errs.length ? t('pl_free_err', errs.slice(0, 2).join(' · ').slice(0, 120))
+          : t('pl_free_none');
+        if (!quiet || why) freeSay(msg, true); else s.free = {busy: false, msg, fail: true};
+        return false;
+      }
       const x = {label: t('pl_free_auto') + ' · ' + label, lang: to, source: 'free', vtt};
       s.extra.push(x);
       await pickSub(x);
+      freeSay(t('pl_free_ok', label), false);
       return true;
     }
     // 6.7.3: what is chosen in the subtitle menu - {kind: 'off'|'emb'|'given'|'found'|'ai', ref (the list entry)}.
@@ -3800,6 +3835,7 @@
         if (aiPh === 'failed') aiStat.classList.add('pl-fail');
         body.append(aiRow, aiStat);
         body.append(prow('⚡ ' + t('pl_free_auto'), sel.kind !== 'off' && sel.ref && sel.ref.source === 'free', () => freeAuto(), 'pl-act pl-freerow'));
+        if (s.free && s.free.msg) { const fs = el('p', 'pl-pmsg pl-freestat' + (s.free.fail ? ' pl-fail' : ''), (s.free.busy ? '⏳ ' : '') + s.free.msg); fs.dir = 'auto'; body.append(fs); }
         if (aiPh === 'failed') body.append(prow(t('pl_retry'), null, () => aiNow(), 'pl-act pl-airetry'));
         const fileIn = el('input'); fileIn.type = 'file'; fileIn.accept = '.srt,.vtt,.ass,.ssa,.sub,.txt,.zip'; fileIn.hidden = true;
         fileIn.addEventListener('change', async () => {

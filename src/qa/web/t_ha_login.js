@@ -83,11 +83,21 @@ function fakeHa(o) {
     'http://my-pc.tail1234.ts.net:8123', 'https://my-pc.tail1234.ts.net:8123'], 'discovery order with a known tailnet');
   eq(H.candidates(B, [])[0], B, 'the remembered address is tried first');
   eq(H.candidates('', []), ['http://homeassistant:8123', 'http://homeassistant.local:8123'], 'no tailnet known: MagicDNS + mDNS names');
+  // 11.5.0: an address typed with the wrong scheme still finds Home Assistant (it serves http on 8123 by default)
+  eq(H.variants('https://100.80.34.24:8123'), ['https://100.80.34.24:8123', 'http://100.80.34.24:8123'], 'variants: https IP also tries http');
+  eq(H.variants('100.80.34.24'), ['http://100.80.34.24', 'https://100.80.34.24', 'http://100.80.34.24:8123', 'https://100.80.34.24:8123'], 'variants: bare IP adds port 8123');
+  eq(H.variants('https://ha.example.org'), ['https://ha.example.org'], 'variants: a public name stays https only');
+  eq(H.candidates('https://100.80.34.24:8123', []).slice(0, 2), ['https://100.80.34.24:8123', 'http://100.80.34.24:8123'], 'candidates: typed address then its http twin');
   const seen = [];
   const fx = async (url) => { seen.push(url); if (url === 'http://homeassistant.local:8123/manifest.json') return {status: 200, ok: true, json: async () => ({name: 'Home Assistant'})}; throw new Error('x'); };
   eq(await H.discover(H.candidates('', []), fx, 100), 'http://homeassistant.local:8123', 'first answering candidate wins');
   ok(seen[0].indexOf('http://homeassistant:8123') === 0, 'tried in order');
   eq(await H.discover(['http://homeassistant:8123'], async () => { throw new Error('x'); }, 100), '', 'none answers = empty (the address field shows)');
+  {  // 11.5.0: the app relay's own error answer is "no answer", not "answered, not Home Assistant"
+    const lg = [], rf = async () => ({ok: false, status: 502, clone() { return this; }, json: async () => ({error: 'upstream'})});
+    eq(await H.discover(['http://x.tail1.ts.net:8123'], rf, 100, lg), '', 'relay upstream error = not found');
+    eq(lg.map((x) => x.r), ['net'], 'relay upstream error is logged as no answer');
+  }
   // 11.4.4: the PC server's /ha/find answer goes right after the remembered address, MagicDNS name before the IP
   {
     const PC = 'https://pc.tail1234.ts.net', calls = [];

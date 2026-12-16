@@ -819,7 +819,7 @@
   }
   // how long each source is waited for: soft = the source is shown as "still searching" and the list does not wait for
   // it; hard = given up (the rows it already sent stay)
-  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], torbox: [8000, 25000], addons: [8000, 25000], ia: [6000, 15000], dm: [5000, 12000], yt: [6000, 15000]};
+  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], torbox: [8000, 25000], addons: [8000, 25000], ia: [6000, 15000], freevid: [7000, 16000], dm: [5000, 12000], yt: [6000, 15000]};
   const deadlineOf = (g) => { const d = DEADLINES[g] || [8000, 25000]; return {soft: d[0], hard: d[1]}; };
   // the sources that need only a title (no IMDb id, no TMDb details): they start before the request is completed
   const TITLE_ONLY = ['ia', 'dm'];
@@ -889,8 +889,8 @@
   // 10.0.3: an add-on's status message dressed as a stream (Comet "Sync debrid account library now", a debrid
   // "Invalid API key", "no results", "account sync") plays a short slate video, never the title: hidden as a stand-in
   const STATUS_MSG = /(sync (?:your )?debrid|account library|library sync|account sync|debrid_sync|invalid (?:api )?(?:key|token)|api key (?:is )?(?:invalid|missing|expired)|unauthori[sz]ed|token expired|no (?:streams?|results?) found|configure (?:the )?addon|reconfigure|subscription (?:expired|required)|rate limit(?:ed)?|too many requests)/i;
-  const TITLE_GROUPS = {ia: 1, dm: 1, yt: 1, tgsearch: 1};
-  const DUR_GROUPS = {ia: 1, dm: 1, yt: 1};
+  const TITLE_GROUPS = {ia: 1, dm: 1, yt: 1, tgsearch: 1, freevid: 1};
+  const DUR_GROUPS = {ia: 1, dm: 1, yt: 1, freevid: 1};
   // why a row is hidden by default ("only good links"); [] = a good row. q = the request (title, original, alts, year,
   // season, episode, runtime in minutes); o = {rdOn, p2pOn (7.2: torrent playback on for this device), bad: (row) -> reason | ''}
   function judge(r, q, o) {
@@ -1077,7 +1077,7 @@
   // 6.7.6: every list of links is grouped by source in one fixed order - Telegram, Real-Debrid, YouTube, every other
   // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
   // 11.2: the link list - Telegram, Real-Debrid (TorBox), YouTube, torrents, then the rest; each shows its best 2
-  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt', 'torrent'], SRC_MID = ['addons', 'ia'], SRC_LAST = ['dm'], GROUP_TOP = 2;
+  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt', 'torrent'], SRC_MID = ['addons', 'ia', 'freevid'], SRC_LAST = ['dm'], GROUP_TOP = 2;
   // the list group of one row: its source, but every YouTube video joins YouTube and every torrent that is not on a
   // debrid service joins "torrents" (a torrent found in Telegram or an add-on server too)
   function bucketOf(r) {
@@ -1334,7 +1334,7 @@
   });
   TN.i18n.add({
     he: {src_title: 'מקורות', src_play: '▶ נגן', src_find: 'מחפש מקורות...', src_none: 'לא נמצא מקור שאפשר לנגן בדפדפן.',
-      src_tg: 'טלגרם', src_tgnote: 'טלגרם לא מחובר במכשיר הזה, לכן לא חיפשנו בערוצים, בקבוצות ובבוטים שלכם.', src_tgnote_btn: 'התחברות לטלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
+      src_fv: 'וידאו חופשי (PeerTube · Wikimedia)', src_tg: 'טלגרם', src_tgnote: 'טלגרם לא מחובר במכשיר הזה, לכן לא חיפשנו בערוצים, בקבוצות ובבוטים שלכם.', src_tgnote_btn: 'התחברות לטלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
       src_cached: 'מוכן', src_rdq: 'נבדק ב-RD', src_direct: 'ישיר', src_torrent: 'טורנט · דרך RD', src_external: 'אתר חיצוני',
       src_err: 'שגיאה', src_settings: 'הגדרות מקורות', src_addon_url: 'כתובת manifest של תוסף Stremio', src_add: 'הוסף', src_remove: 'הסר',
       src_addon_bad: 'הכתובת לא תקינה (https בלבד)', src_resume: 'נקודת המשך: %s', src_start: 'התחל מההתחלה', src_start_s: 'מההתחלה', src_details: 'פרטים',
@@ -1372,7 +1372,7 @@
       src_no_embed: 'הנגן לא נטען, ולכן הסרטון לא נפתח. בדקו את החיבור ונסו שוב.', src_engine: 'מתנגן בנגן התאימות',
       src_app_info: 'זמין ב-%s. הצפייה היא באפליקציה או באתר של השירות עצמו, ולא בתוך BN Stream בדפדפן.', src_app_only: 'זמין ב-%s'},
     en: {src_title: 'Sources', src_play: '▶ Play', src_find: 'Looking for sources...', src_none: 'No source that a browser can play was found.',
-      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram is not connected on this device, so your channels, groups and bots were not searched.', src_tgnote_btn: 'Sign in to Telegram', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
+      src_fv: 'Free video (PeerTube · Wikimedia)', src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram is not connected on this device, so your channels, groups and bots were not searched.', src_tgnote_btn: 'Sign in to Telegram', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
       src_cached: 'Ready', src_rdq: 'Checked at RD', src_direct: 'Direct', src_torrent: 'Torrent · via RD', src_external: 'Other site',
       src_err: 'Error', src_settings: 'Source settings', src_addon_url: 'Stremio addon manifest URL', src_add: 'Add', src_remove: 'Remove',
       src_addon_bad: 'Not a valid address (https only)', src_resume: 'Resume point: %s', src_start: 'Start from the beginning', src_start_s: 'From start', src_details: 'Details',
@@ -1410,7 +1410,7 @@
       src_no_embed: 'The player did not load, so the video did not open. Check the connection and try again.', src_engine: 'Plays in the compatibility player',
       src_app_info: 'Available on %s. It is watched in that service\'s own app or site, not inside BN Stream in a browser.', src_app_only: 'Available on %s'},
     ru: {src_title: 'Источники', src_play: '▶ Смотреть', src_find: 'Ищем источники...', src_none: 'Не найдено источника, который браузер может воспроизвести.',
-      src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram не подключён на этом устройстве, поэтому ваши каналы, группы и боты не просматривались.', src_tgnote_btn: 'Войти в Telegram', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
+      src_fv: 'Свободное видео (PeerTube · Wikimedia)', src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram не подключён на этом устройстве, поэтому ваши каналы, группы и боты не просматривались.', src_tgnote_btn: 'Войти в Telegram', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
       src_cached: 'Готово', src_rdq: 'Проверка в RD', src_direct: 'Напрямую', src_torrent: 'Торрент · через RD', src_external: 'Другой сайт',
       src_err: 'Ошибка', src_settings: 'Настройки источников', src_addon_url: 'Адрес manifest дополнения Stremio', src_add: 'Добавить', src_remove: 'Удалить',
       src_addon_bad: 'Неверный адрес (только https)', src_resume: 'Точка продолжения: %s', src_start: 'Начать сначала', src_start_s: 'С начала', src_details: 'Подробнее',
@@ -1628,7 +1628,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), ms);

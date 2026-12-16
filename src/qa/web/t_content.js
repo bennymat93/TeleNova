@@ -180,10 +180,10 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq(L.migrate(null), [], 'library: no list');
     eq(L.setAll(['other', 'rd'], true), ['other'], 'library: all on keeps the names of other modules');
     eq(L.setAll(['other'], false).length, 1 + L.NAMES.length, 'library: all off');
-    eq(L.setAll([], false, 'subs'), ['wizdom', 'opensubs', 'yify', 'ktuvit', 'subsrv', 'subs_ai'], 'library: one group off');
+    eq(L.setAll([], false, 'subs'), ['wizdom', 'opensubs', 'osfree', 'yify', 'ktuvit', 'subsrv', 'subs_ai'], 'library: one group off');
     eq(L.counts(['rd', 'yt', 'x']), {on: L.NAMES.length - 2, off: 2}, 'library: counts');
     // every switch names a provider that some module really registers under that name
-    const all = ['hub', 'yt', 'topics', 'subs', 'rd', 'tgsearch', 'iptv', 'radio'].map((f) => { try { return read(f + '.js'); } catch (e) { return ''; } }).join('\n');
+    const all = ['hub', 'yt', 'topics', 'subs', 'rd', 'tgsearch', 'iptv', 'radio', 'freevid'].map((f) => { try { return read(f + '.js'); } catch (e) { return ''; } }).join('\n');
     for (const name of L.NAMES) ok(new RegExp("registerProvider\\('" + name + "'").test(all), 'library: a module registers the provider "' + name + '"');
     ok(L.FREE.length === 13 && L.FREE.every((f) => f.length === 4 && /^(#\/|https:\/\/)/.test(f[3])), 'library: 13 free libraries, each opens somewhere');
     ok(L.RUSSIAN.length === 9 && L.RUSSIAN.every((c) => /^UC[A-Za-z0-9_-]{22}$/.test(c[0]) && c.length === 4), 'library: the nine Russian studio channels');

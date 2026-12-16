@@ -244,7 +244,9 @@
       service: String(o.service || ''), hosts: (o.hosts || []).map(String)}); },
     officialClose: function () { return mh.postMessage({op: 'officialClose'}); },
     // 7.0.1: one QR code from the camera for the Transfer & Sync tool -> Promise<string|null> (null = cancelled)
-    scanQr: function () { return mh.postMessage({op: 'scanQr'}).then(function (t) { return typeof t === 'string' ? t : null; }); }
+    scanQr: function () { return mh.postMessage({op: 'scanQr'}).then(function (t) { return typeof t === 'string' ? t : null; }); },
+    // 11.5.0: AC-3 / E-AC-3 frames -> 16 kHz mono PCM (AudioDecode.swift) for the AI subtitle reader (audiofetch.js)
+    audioDecode: function (o) { return mh.postMessage({op: 'adecode', o: o}); }
   };
 
   // ---- V10: the device profile (DeviceProfile.swift), the same additive field as the Android app's device.js -------

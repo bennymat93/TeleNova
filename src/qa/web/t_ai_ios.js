@@ -106,10 +106,45 @@ const ranged = (file, log) => async (url, init) => {
   }
   // ---- AC-3 -> codec (Gemini does not take it); FLAC/MP3 are packed
   {
+    // 11.5.0: AC-3 opens; with no decoder on this device a read is still an honest 'codec'
     const rd = await AF.open({src: 'https://cdn.example/c.mkv'}, {fetch: ranged(mkvFile('A_AC3'))});
-    ok(rd.how === 'none' && rd.why === 'codec' && rd.codec === 'A_AC3', 'MKV AC-3 -> why codec (honest)');
+    ok(rd.how === 'mkv' && rd.codec === 'A_AC3', 'MKV AC-3 opens (decoded on the device)');
+    const nd = await rd.read(0, 2);
+    ok(nd && nd.why === 'codec' && nd.codec === 'ac3', 'MKV AC-3 with no decoder here -> read says codec (honest)');
+    // a decoder in the app (TeleNovaNative.audioDecode) turns the same frames into 16 kHz mono WAV
+    const seen = [];
+    globalThis.TeleNovaNative = {audioDecode: async (o) => { seen.push(o); const pcm = new Int16Array(4800).fill(1000); return {rate: 48000, pcm: Buffer.from(pcm.buffer).toString('base64')}; }};
+    AF._dec.way.ac3 = undefined;
+    const rd2 = await AF.open({src: 'https://cdn.example/c2.mkv'}, {fetch: ranged(mkvFile('A_AC3'))});
+    const w = await rd2.read(0, 2);
+    ok(w && w.mime === 'audio/wav' && String.fromCharCode(w.bytes[0], w.bytes[1], w.bytes[2], w.bytes[3]) === 'RIFF', 'MKV AC-3 + app decoder -> audio/wav');
+    ok(w.bytes.length === 44 + 1600 * 2, 'decoded 48 kHz -> 16 kHz mono (0.1 s = 1600 samples)');
+    ok(seen[0].codec === 'ac3' && seen[0].rate === 48000 && seen[0].sizes.length > 0, 'the app gets the codec, rate and frame sizes');
+    delete globalThis.TeleNovaNative; AF._dec.way.ac3 = undefined;
+    // plain PCM needs no decoder at all
+    const pc = await AF.open({src: 'https://cdn.example/p.mkv'}, {fetch: ranged(mkvFile('A_PCM/INT/LIT'))});
+    const pw = await pc.read(0, 2);
+    ok(pc.how === 'mkv' && pw && pw.mime === 'audio/wav', 'MKV PCM -> audio/wav with no decoder');
     const mp3 = await AF.open({src: 'https://cdn.example/d.mkv'}, {fetch: ranged(mkvFile('A_MPEG/L3'))});
     ok(mp3.how === 'mkv' && (await mp3.read(0, 2)).mime === 'audio/mpeg', 'MKV MP3 -> audio/mpeg');
+  }
+  // ---- 11.5.0: AC-3 / E-AC-3 sync frames, mono / 16 kHz helpers, codec names
+  {
+    const D = AF._dec;
+    const fr = new Uint8Array(1536 * 2 * 0 + 128 * 2); fr[0] = 0x0b; fr[1] = 0x77; fr[4] = (0 << 6) | 8; fr[5] = 8 << 3; fr[6] = 7 << 5;   // 48 kHz, code 8 = 128 words, 3/2
+    const two = new Uint8Array(fr.length * 2); two.set(fr, 0); two.set(fr, fr.length);
+    const a = D.ac3Frames(two);
+    ok(a.frames.length === 2 && a.kind === 'ac3' && a.rate === 48000 && a.chan === 5, 'AC-3 sync frames split with rate and channels');
+    const e = new Uint8Array(200); e[0] = 0x0b; e[1] = 0x77; e[2] = 0; e[3] = 99; e[4] = (0 << 6) | (7 << 1) | 1; e[5] = 16 << 3;
+    const ea = D.ac3Frames(e);
+    ok(ea.kind === 'eac3' && ea.frames.length === 1 && ea.frames[0].length === 200 && ea.chan === 6, 'E-AC-3 frame size and 5.1 channels');
+    const st = new Int16Array([16384, -16384, 8192, 8192]);
+    const m = D.pcmMono(new Uint8Array(st.buffer), {chan: 2, bits: 16});
+    ok(m.length === 2 && Math.abs(m[0]) < 1e-6 && Math.abs(m[1] - 0.25) < 1e-6, 'PCM stereo -> mono');
+    ok(D.down16(new Float32Array(48000), 48000).length === 16000, '48 kHz -> 16 kHz');
+    ok(D.mkvDec('A_EAC3') === 'eac3' && D.mkvDec('A_DTS/EXPRESS') === 'dts' && D.mkvDec('A_TRUEHD') === 'truehd' && D.mp4Dec('ec-3') === 'eac3', 'codec names map to decoders');
+    const ts = AF.packedAudio(e);
+    ok(ts && ts.dec === 'eac3' && ts.why === 'codec', 'a raw E-AC-3 HLS segment is recognised for decoding');
   }
   // ---- lacing
   for (const lace of ['xiph', 'ebml']) {
@@ -140,7 +175,7 @@ const ranged = (file, log) => async (url, init) => {
   {
     const e = AF.explain('debrid', 'ru'), h = AF.explain('codec', 'he'), x = AF.explain('zzz', 'en');
     ok(e.act === 'text' && /Real-Debrid/.test(e.text) && /[а-я]/.test(e.text), 'explain(): Russian text for debrid');
-    ok(h.code === 'codec' && /AC-3/.test(h.text), 'explain(): Hebrew codec text');
+    ok(h.code === 'codec' && /DTS|TrueHD/.test(h.text) && /[א-ת]/.test(h.text), 'explain(): Hebrew codec text');
     ok(x.code === 'format', 'explain(): unknown why -> format');
     for (const k of Object.keys(AF.WHY)) ok(AF.WHY[k].he && AF.WHY[k].en && AF.WHY[k].ru, 'code ' + k + ' has he/en/ru');
   }

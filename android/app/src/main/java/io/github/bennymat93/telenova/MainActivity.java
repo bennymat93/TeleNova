@@ -1479,6 +1479,31 @@ public class MainActivity extends Activity {
                     });
                     return;
                 }
+                case "adecode": {                                                            // 11.5.0: AC-3 / E-AC-3 / DTS / TrueHD / Vorbis -> PCM for the AI reader
+                    final String ak = k; final JSONObject ao = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
+                    relays.execute(() -> {
+                        String res = "{\"error\":\"codec\"}";
+                        try {
+                            String b64 = ao.optString("data", "");
+                            org.json.JSONArray sz = ao.optJSONArray("sizes");
+                            if (b64.length() > 0 && b64.length() < 33554432 && sz != null && sz.length() > 0) {
+                                byte[] data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                                int[] sizes = new int[sz.length()]; long sum = 0;
+                                for (int i = 0; i < sizes.length; i++) { sizes[i] = sz.optInt(i, 0); sum += sizes[i]; }
+                                boolean okSizes = sum <= data.length;
+                                for (int v : sizes) if (v <= 0) okSizes = false;
+                                String pv = ao.optString("priv", "");
+                                byte[] priv = pv.isEmpty() ? null : android.util.Base64.decode(pv, android.util.Base64.DEFAULT);
+                                byte[] pcm = okSizes ? io.github.anilbeesetti.nextlib.media3ext.ffdecoder.TnAudioDecode.decode(
+                                        ao.optString("codec", ""), data, sizes, ao.optInt("rate", 0), ao.optInt("chan", 0), priv) : null;
+                                if (pcm != null) res = new JSONObject().put("rate", 16000).put("pcm", android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)).toString();
+                            }
+                        } catch (Throwable e) { res = "{\"error\":\"codec\"}"; }
+                        final String r2 = res;
+                        ui.post(() -> value(reply, ak, r2));
+                    });
+                    return;
+                }
                 case "np-caps": value(reply, k, NativePlayer.caps(profile.pipAllowed()).toString()); return;
                 case "device": value(reply, k, deviceJson); return;                         // V10: the profile now
                 case "hr-start":                                                             // V10: TNNativeHR.start

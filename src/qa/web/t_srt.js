@@ -117,6 +117,26 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.strictEqual(calls.filter((u) => /files\/sub/.test(u)).length, 1, 'download cached');
   ok('Wizdom find + fetchVtt (mocked), YIFY error reported, OpenSubtitles/Ktuvit/AI skipped without keys');
 
+  // ---- 11.5: the keyless OpenSubtitles source (Stremio's public v3 add-on): series id, languages kept, files read
+  const osCalls = [];
+  S._fetch = async (url) => {
+    osCalls.push(url);
+    if (/opensubtitles-v3\.strem\.io\/subtitles\/series\/tt0944947:2:3\.json$/.test(url)) {
+      return new Response(JSON.stringify({subtitles: [
+        {url: 'https://subs5.strem.io/a.srt', lang: 'heb'}, {url: 'https://subs5.strem.io/b.srt', lang: 'eng'},
+        {url: 'https://subs5.strem.io/c.srt', lang: 'fre'}, {url: 'http://x.example/d.srt', lang: 'eng'}]}));
+    }
+    if (/subs5\.strem\.io\/a\.srt$/.test(url)) return new Response(srt);
+    return new Response('', {status: 404});
+  };
+  const osf = await S._internal.SOURCES.osfree.find({type: 'tv', imdb: 'tt0944947', season: 2, episode: 3, lang: 'he'});
+  assert.deepStrictEqual(osf.map((x) => x.lang), ['he', 'en'], 'french and plain http dropped: ' + osf.map((x) => x.lang));
+  assert.ok(osf.every((x) => x.source === 'osfree'));
+  assert.ok((await osf[0].fetchVtt()).startsWith('WEBVTT'));
+  S._fetch = async () => new Response('', {status: 503});
+  await assert.rejects(S._internal.SOURCES.osfree.find({type: 'movie', imdb: 'tt0133093', lang: 'he'}), /503/);
+  ok('OpenSubtitles free (no key): series id, wanted languages only, https only, fetchVtt, errors surface');
+
   // ---- Gemini translation with a mocked fetch (no key -> clear error)
   await assert.rejects(S.translate(srt, 'he'), /Gemini|subs_need_key/);
   ok('translate without a key fails with a clear message');

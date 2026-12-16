@@ -38,7 +38,11 @@
         const piLen = ((d[p + 10] & 0x0f) << 8) | d[p + 11];
         for (let q = p + 12 + piLen; q + 5 <= end;) {
           const st = d[q], epid = ((d[q + 1] & 0x1f) << 8) | d[q + 2], esLen = ((d[q + 3] & 0x0f) << 8) | d[q + 4];
-          if ((st === 0x0f || st === 0x03 || st === 0x04 || st === 0x81 || st === 0x06) && apid < 0) { apid = epid; kind = st; }
+          // 11.5.0: AAC / MP3 first; AC-3 (0x81), E-AC-3 (0x87) and private data carrying an AC-3 / E-AC-3 / DTS
+          // descriptor (0x6A / 0x7A / 0x7B) are decoded on the device (decodePack)
+          let k = st === 0x0f || st === 0x03 || st === 0x04 ? st : st === 0x81 ? 'ac3' : st === 0x87 ? 'eac3' : 0;
+          if (st === 0x06) for (let r = q + 5; r + 2 <= q + 5 + esLen && !k; r += 2 + d[r + 1]) k = d[r] === 0x6a ? 'ac3' : d[r] === 0x7a ? 'eac3' : d[r] === 0x7b ? 'dts' : 0;
+          if (k && (apid < 0 || (typeof kind === 'string' && typeof k === 'number'))) { apid = epid; kind = k; }
           q += 5 + esLen;
         }
         continue;
@@ -51,7 +55,7 @@
       if (cur && p < off + 188) parts.push(d.subarray(p, off + 188));
     }
     if (apid < 0) return {mime: '', why: 'noaudio'};
-    if (kind === 0x81 || kind === 0x06) return {mime: '', why: 'codec'};
+    if (typeof kind === 'string') return {mime: '', why: 'codec', dec: kind, bytes: concat(parts)};
     return {mime: kind === 0x0f ? 'audio/aac' : 'audio/mp3', bytes: concat(parts)};
   }
   function packedAudio(buf) {
@@ -63,6 +67,7 @@
     }
     if (d[p] === 0xff && (d[p + 1] & 0xf6) === 0xf0) return {mime: 'audio/aac', bytes: d.subarray(p)};
     if (d[p] === 0xff && (d[p + 1] & 0xe0) === 0xe0) return {mime: 'audio/mp3', bytes: d.subarray(p)};
+    if (d[p] === 0x0b && d[p + 1] === 0x77) return {mime: '', why: 'codec', dec: (d[p + 5] >> 3) > 10 ? 'eac3' : 'ac3', bytes: d.subarray(p)};   // 11.5.0: raw AC-3 / E-AC-3 segments
     return null;
   }
   const concat = (list) => { let n = 0; for (const x of list) n += x.length; const o = new Uint8Array(n); let i = 0; for (const x of list) { o.set(x, i); i += x.length; } return o; };
@@ -118,6 +123,153 @@
       return {x: out, sr: ab.sampleRate};
     } catch (e) { return null; }
   }
+  // ------------------------------------------------------------ 11.5.0: ANY sound -> 16 kHz mono WAV for Gemini
+  // Gemini takes wav / mp3 / aiff / aac / ogg / flac. Films and series very often carry AC-3 / E-AC-3 (DD / DDP 5.1),
+  // DTS, TrueHD, Vorbis or plain PCM; before 11.5.0 those stopped the AI path with why 'codec'. Now the frames are decoded
+  // here, on the device, to PCM, mixed to mono, brought to 16 kHz and sent as WAV. Ways, first that works (remembered per
+  // codec for the session):
+  //   native - the apps: TeleNovaNative.audioDecode (Android MediaCodec, iOS AVAudioConverter) - the system decoders
+  //   wc     - WebCodecs AudioDecoder when this browser has the codec (isConfigSupported)
+  //   wa     - Web Audio decodeAudioData of the raw AC-3 / E-AC-3 stream (Apple's CoreAudio decodes both)
+  //   pcm    - plain PCM is converted right here (no decoder needed)
+  // None works -> {why: 'codec', codec}: the text path / another source (the old behaviour).
+  const DEC_WC = {ac3: ['ac-3'], eac3: ['ec-3'], dts: ['dtsc', 'dtsx', 'dtse', 'dtsh'], truehd: ['mlpa'], vorbis: ['vorbis']};
+  const decWay = {};                       // kind -> the way that worked ('native' | 'wc' | 'wa'), or 'none'
+  const concatF = (list) => { let n = 0; for (const x of list) n += x.length; const o = new Float32Array(n); let i = 0; for (const x of list) { o.set(x, i); i += x.length; } return o; };
+  const unb64 = (s) => {
+    const bin = G.atob ? G.atob(String(s || '')) : Buffer.from(String(s || ''), 'base64').toString('binary');
+    const o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o;
+  };
+  // mono Float32 at sr -> 16 kHz (box average: also the low-pass that keeps speech clean)
+  function down16(x, sr) {
+    if (!sr || Math.abs(sr - 16000) < 1) return x;
+    const r = sr / 16000, n = Math.floor(x.length / r), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * r), b = Math.min(x.length, Math.max(a + 1, Math.floor((i + 1) * r)));
+      let s = 0; for (let k = a; k < b; k++) s += x[k];
+      out[i] = s / (b - a);
+    }
+    return out;
+  }
+  // interleaved PCM -> mono Float32. m: {chan, bits (16/24/32), float, be}
+  function pcmMono(bytes, m) {
+    const ch = Math.max(1, m.chan || 2), bits = m.bits || 16, bps = bits >> 3, fr = Math.floor(bytes.length / (bps * ch));
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), le = !m.be, out = new Float32Array(fr);
+    for (let i = 0; i < fr; i++) {
+      let s = 0;
+      for (let c = 0; c < ch; c++) {
+        const p = (i * ch + c) * bps;
+        if (m.float) s += bits === 64 ? v.getFloat64(p, le) : v.getFloat32(p, le);
+        else if (bits === 16) s += v.getInt16(p, le) / 32768;
+        else if (bits === 24) { const b0 = bytes[p + (le ? 0 : 2)], b1 = bytes[p + 1], b2 = bytes[p + (le ? 2 : 0)]; s += (((b2 << 24) | (b1 << 16) | (b0 << 8)) >> 8) / 8388608; }
+        else if (bits === 32) s += v.getInt32(p, le) / 2147483648;
+        else s += (bytes[p] - 128) / 128;
+      }
+      out[i] = s / ch;
+    }
+    return out;
+  }
+  // AC-3 / E-AC-3 elementary stream -> its sync frames (0x0B77), with the rate / channels of the first one
+  const AC3_SIZE = [[64, 69, 96], [64, 70, 96], [80, 87, 120], [80, 88, 120], [96, 104, 144], [96, 105, 144], [112, 121, 168], [112, 122, 168],
+    [128, 139, 192], [128, 140, 192], [160, 174, 240], [160, 175, 240], [192, 208, 288], [192, 209, 288], [224, 243, 336], [224, 244, 336],
+    [256, 278, 384], [256, 279, 384], [320, 348, 480], [320, 349, 480], [384, 417, 576], [384, 418, 576], [448, 487, 672], [448, 488, 672],
+    [512, 557, 768], [512, 558, 768], [640, 696, 960], [640, 697, 960], [768, 835, 1152], [768, 836, 1152], [896, 975, 1344], [896, 976, 1344],
+    [1024, 1114, 1536], [1024, 1115, 1536], [1152, 1253, 1728], [1152, 1254, 1728], [1280, 1393, 1920], [1280, 1394, 1920]];
+  const AC3_CH = [2, 1, 2, 3, 3, 4, 4, 5];
+  function ac3Frames(d) {
+    const out = [];
+    let rate = 0, chan = 0, kind = '';
+    for (let p = 0; p + 7 <= d.length;) {
+      if (d[p] !== 0x0b || d[p + 1] !== 0x77) { p++; continue; }
+      const bsid = d[p + 5] >> 3;
+      let len = 0, sr = 0, ch = 0;
+      if (bsid <= 10) {
+        const fs = d[p + 4] >> 6, code = d[p + 4] & 0x3f;
+        if (fs === 3 || code >= 38) { p++; continue; }
+        len = AC3_SIZE[code][fs] * 2; sr = [48000, 44100, 32000][fs]; ch = AC3_CH[d[p + 6] >> 5];
+        if (!kind) kind = 'ac3';
+      } else if (bsid <= 16) {
+        len = ((((d[p + 2] & 7) << 8) | d[p + 3]) + 1) * 2;
+        const fs = d[p + 4] >> 6;
+        sr = fs === 3 ? [24000, 22050, 16000][(d[p + 4] >> 4) & 3] || 24000 : [48000, 44100, 32000][fs];
+        ch = AC3_CH[(d[p + 4] >> 1) & 7] + (d[p + 4] & 1);
+        if (!kind) kind = 'eac3';
+      } else { p++; continue; }
+      if (len < 7 || p + len > d.length) break;
+      out.push(d.subarray(p, p + len));
+      if (!rate) { rate = sr; chan = ch; }
+      p += len;
+    }
+    return {frames: out, rate, chan, kind};
+  }
+  async function decNative(kind, frames, m) {
+    const N = G.TeleNovaNative;
+    if (!N || typeof N.audioDecode !== 'function') return null;
+    const r = await N.audioDecode({codec: kind, rate: m.rate || 0, chan: m.chan || 0, bits: m.bits || 0,
+      data: b64(concat(frames)), sizes: frames.map((f) => f.length), priv: m.priv ? b64(m.priv) : ''});
+    if (!r || !r.pcm || !r.rate) return null;
+    const raw = unb64(r.pcm), n = raw.length >> 1, v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = v.getInt16(i * 2, true) / 32768;
+    return x.length ? {x, sr: Number(r.rate)} : null;
+  }
+  async function decWebCodecs(kind, frames, m) {
+    const AD = G.AudioDecoder, EC = G.EncodedAudioChunk;
+    if (typeof AD !== 'function' || typeof EC !== 'function') return null;
+    for (const codec of DEC_WC[kind] || []) {
+      const cfg = {codec, sampleRate: m.rate || 48000, numberOfChannels: m.chan || 2};
+      if (m.priv && kind === 'vorbis') cfg.description = m.priv;
+      let ok = false;
+      try { ok = !!(await AD.isConfigSupported(cfg)).supported; } catch (e) { ok = false; }
+      if (!ok) continue;
+      const parts = [];
+      let sr = 0;
+      const dec = new AD({output: (ad) => {
+        try {
+          const n = ad.numberOfFrames, ch = ad.numberOfChannels, mono = new Float32Array(n), tmp = new Float32Array(n);
+          sr = ad.sampleRate;
+          for (let c = 0; c < ch; c++) { ad.copyTo(tmp, {planeIndex: c, format: 'f32-planar'}); for (let i = 0; i < n; i++) mono[i] += tmp[i] / ch; }
+          parts.push(mono);
+        } catch (e) { /* this frame is lost; the rest go on */ } finally { try { ad.close(); } catch (e) { /* closed */ } }
+      }, error: () => {}});
+      try {
+        dec.configure(cfg);
+        let ts = 0;
+        for (const f of frames) { dec.decode(new EC({type: 'key', timestamp: ts, data: f})); ts += 32000; }
+        await dec.flush();
+      } catch (e) { /* what came out is kept */ } finally { try { dec.close(); } catch (e) { /* closed */ } }
+      if (parts.length) return {x: concatF(parts), sr: sr || cfg.sampleRate};
+    }
+    return null;
+  }
+  async function decAudioData(kind, frames) {
+    if (kind !== 'ac3' && kind !== 'eac3') return null;
+    const OC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
+    let ac = null;
+    try { ac = OC ? new OC(1, 1, 16000) : null; } catch (e) { try { ac = OC ? new OC(1, 1, 48000) : null; } catch (x) { ac = null; } }
+    ac = ac || G.__tnAiCtx;
+    const r = ac ? await decodeMono(concat(frames), ac) : null;
+    return r && r.x.length ? r : null;
+  }
+  // frames of one kind -> {mime: 'audio/wav', bytes} | {mime: '', why: 'codec', codec: kind}
+  async function decodePack(kind, frames, m) {
+    m = m || {};
+    if (!frames || !frames.length) return {mime: '', bytes: null, why: 'codec', codec: kind};
+    if (kind === 'pcm') return {mime: 'audio/wav', bytes: wav(down16(pcmMono(concat(frames), m), m.rate || 48000))};
+    const ways = {native: decNative, wc: decWebCodecs, wa: decAudioData};
+    const all = ['native', 'wc', 'wa'], had = decWay[kind];
+    const order = had === 'none' ? [] : had ? [had].concat(all.filter((w) => w !== had)) : all;
+    for (const w of order) {
+      let r = null;
+      try { r = await ways[w](kind, frames, m); } catch (e) { r = null; }
+      if (r && r.x && r.x.length) { decWay[kind] = w; return {mime: 'audio/wav', bytes: wav(down16(r.x, r.sr)), decoded: kind, way: w}; }
+    }
+    if (!had) decWay[kind] = 'none';
+    return {mime: '', bytes: null, why: 'codec', codec: kind};
+  }
+  const mkvDec = (codec) => (codec === 'A_AC3' || codec === 'A_AC3/BSID9' || codec === 'A_AC3/BSID10' ? 'ac3' : codec === 'A_EAC3' ? 'eac3'
+    : /^A_DTS/.test(codec) ? 'dts' : codec === 'A_TRUEHD' || codec === 'A_MLP' ? 'truehd' : codec === 'A_VORBIS' ? 'vorbis' : /^A_PCM\//.test(codec) ? 'pcm' : '');
+  const mp4Dec = (type) => ({'ac-3': 'ac3', 'ec-3': 'eac3', dtsc: 'dts', dtse: 'dts', dtsh: 'dts', dtsl: 'dts', dtsx: 'dts', mlpa: 'truehd',
+    sowt: 'pcm', twos: 'pcm', lpcm: 'pcm', in24: 'pcm', in32: 'pcm', fl32: 'pcm', fl64: 'pcm', raw: 'pcm'})[type] || '';
   function adtsFrames(d) {
     const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
     const out = [];
@@ -295,12 +447,21 @@
             // fMP4 chunks are sent one by one (an init per chunk)
             if (want.length > 1) { parts.push(got.bytes); mime = 'audio/mp4'; break; }
           }
+          if (got && got.dec && got.bytes) {                     // 11.5.0: AC-3 / E-AC-3 / DTS: decoded below
+            if (mime && mime !== 'dec:' + got.dec) break;
+            mime = 'dec:' + got.dec; parts.push(got.bytes); continue;
+          }
           if (!got || !got.mime) return {mime: '', bytes: null, why: (got && got.why) || 'format', start: want[0].start + off, dur: 0};
           if (mime && mime !== got.mime) break;
           mime = got.mime; parts.push(got.bytes);
         }
         const lastSeg = want[Math.max(0, parts.length - 1)], start = want[0].start + off;
         const end = lastSeg.start + off + lastSeg.dur;
+        if (mime.startsWith('dec:')) {
+          const kind = mime.slice(4), es = concat(parts), fr = kind === 'dts' ? {frames: [es]} : ac3Frames(es);
+          const pk = await decodePack(kind, fr.frames, {rate: fr.rate, chan: fr.chan});
+          return Object.assign(pk, {start, dur: end - start});
+        }
         return {mime, bytes: concat(parts), start, dur: end - start};
       },
       close() {}
@@ -324,9 +485,38 @@
   }
   const child = (d, b, t) => boxes(d, b.s, b.e).find((x) => x.type === t);
   // the moov bytes -> {timescale, samples: [{off, size, t, d}], asc: {obj, freq, chan}} of the first sound track
+  // 11.5.0: every sound track is looked at; AAC (mp4a) wins, else the first one the device can decode (AC-3, E-AC-3,
+  // DTS, TrueHD, PCM -> ix.dec + ix.meta, decoded by decodePack); none -> {codec}
+  function mp4Table(d, stbl, ts) {
+    const stts = child(d, stbl, 'stts'), stsz = child(d, stbl, 'stsz'), stsc = child(d, stbl, 'stsc');
+    const stco = child(d, stbl, 'stco'), co64 = child(d, stbl, 'co64');
+    if (!stts || !stsz || !stsc) return null;
+    const sizes = [];
+    const fixed = u32(d, stsz.s + 4), cnt = u32(d, stsz.s + 8);
+    for (let i = 0; i < cnt; i++) sizes.push(fixed || u32(d, stsz.s + 12 + i * 4));
+    const chunks = [];
+    if (stco) { const n = u32(d, stco.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, stco.s + 8 + i * 4)); }
+    else if (co64) { const n = u32(d, co64.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, co64.s + 8 + i * 8) * 4294967296 + u32(d, co64.s + 12 + i * 8)); }
+    const sc = []; { const n = u32(d, stsc.s + 4); for (let i = 0; i < n; i++) sc.push([u32(d, stsc.s + 8 + i * 12), u32(d, stsc.s + 12 + i * 12)]); }
+    const deltas = []; { const n = u32(d, stts.s + 4); for (let i = 0; i < n; i++) { const c = u32(d, stts.s + 8 + i * 8), dl = u32(d, stts.s + 12 + i * 8); for (let k = 0; k < c; k++) deltas.push(dl); } }
+    const samples = [];
+    let si = 0, t = 0;
+    for (let ci = 0; ci < chunks.length && si < sizes.length; ci++) {
+      let per = 0;
+      for (const [first, n] of sc) { if (first - 1 <= ci) per = n; else break; }
+      let off = chunks[ci];
+      for (let k = 0; k < per && si < sizes.length; k++, si++) {
+        const dl = deltas[si] || 1024;
+        samples.push({off, size: sizes[si], t: t / ts, d: dl / ts});
+        off += sizes[si]; t += dl;
+      }
+    }
+    return {samples, duration: t / ts};
+  }
   function mp4Index(d) {
     const moov = boxes(d, 0, d.length).find((b) => b.type === 'moov');
     if (!moov) return null;
+    let firstCodec = '', alt = null;
     for (const trak of boxes(d, moov.s, moov.e).filter((b) => b.type === 'trak')) {
       const mdia = child(d, trak, 'mdia'); if (!mdia) continue;
       const hdlr = child(d, mdia, 'hdlr'); if (!hdlr || typ(d, hdlr.s + 8) !== 'soun') continue;
@@ -335,8 +525,20 @@
       if (!mdhd || !stbl) continue;
       const ts = (d[mdhd.s] === 1 ? u32(d, mdhd.s + 20) : u32(d, mdhd.s + 12)) || 1;
       const stsd = child(d, stbl, 'stsd');
-      const entry = boxes(d, stsd.s + 8, stsd.e)[0];
-      if (!entry || entry.type !== 'mp4a') return {codec: entry ? entry.type : '?'};
+      const entry = stsd && boxes(d, stsd.s + 8, stsd.e)[0];
+      if (!entry) continue;
+      if (!firstCodec) firstCodec = entry.type;
+      if (entry.type !== 'mp4a') {
+        const kind = mp4Dec(entry.type.trim());
+        if (kind && !alt) {
+          const tb = mp4Table(d, stbl, ts);
+          const sizeBits = (d[entry.s + 18] << 8) | d[entry.s + 19];
+          const meta = {chan: (d[entry.s + 16] << 8) | d[entry.s + 17], bits: sizeBits || 16, rate: u32(d, entry.s + 24) / 65536,
+            be: entry.type === 'twos' || entry.type === 'in24' || entry.type === 'in32', float: /^fl/.test(entry.type)};
+          if (tb) alt = {timescale: ts, samples: tb.samples, duration: tb.duration, dec: kind, meta, codec: entry.type};
+        }
+        continue;
+      }
       // mp4a: 28 bytes of audio sample entry, then esds
       const esds = boxes(d, entry.s + 28, entry.e).find((b) => b.type === 'esds');
       let asc = {obj: 2, freq: 4, chan: 2};
@@ -349,31 +551,11 @@
           }
         }
       }
-      const stts = child(d, stbl, 'stts'), stsz = child(d, stbl, 'stsz'), stsc = child(d, stbl, 'stsc');
-      const stco = child(d, stbl, 'stco'), co64 = child(d, stbl, 'co64');
-      const sizes = [];
-      const fixed = u32(d, stsz.s + 4), cnt = u32(d, stsz.s + 8);
-      for (let i = 0; i < cnt; i++) sizes.push(fixed || u32(d, stsz.s + 12 + i * 4));
-      const chunks = [];
-      if (stco) { const n = u32(d, stco.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, stco.s + 8 + i * 4)); }
-      else if (co64) { const n = u32(d, co64.s + 4); for (let i = 0; i < n; i++) chunks.push(u32(d, co64.s + 8 + i * 8) * 4294967296 + u32(d, co64.s + 12 + i * 8)); }
-      const sc = []; { const n = u32(d, stsc.s + 4); for (let i = 0; i < n; i++) sc.push([u32(d, stsc.s + 8 + i * 12), u32(d, stsc.s + 12 + i * 12)]); }
-      const deltas = []; { const n = u32(d, stts.s + 4); for (let i = 0; i < n; i++) { const c = u32(d, stts.s + 8 + i * 8), dl = u32(d, stts.s + 12 + i * 8); for (let k = 0; k < c; k++) deltas.push(dl); } }
-      const samples = [];
-      let si = 0, t = 0;
-      for (let ci = 0; ci < chunks.length && si < sizes.length; ci++) {
-        let per = 0;
-        for (const [first, n] of sc) { if (first - 1 <= ci) per = n; else break; }
-        let off = chunks[ci];
-        for (let k = 0; k < per && si < sizes.length; k++, si++) {
-          const dl = deltas[si] || 1024;
-          samples.push({off, size: sizes[si], t: t / ts, d: dl / ts});
-          off += sizes[si]; t += dl;
-        }
-      }
-      return {timescale: ts, samples, asc, duration: t / ts};
+      const tb = mp4Table(d, stbl, ts);
+      if (!tb) continue;
+      return {timescale: ts, samples: tb.samples, asc, duration: tb.duration};
     }
-    return null;
+    return alt || (firstCodec ? {codec: firstCodec} : null);
   }
   // byte ranges of samples merged when the gap is <= 256 KB (D2-A)
   function coalesce(samples, gap) {
@@ -423,9 +605,9 @@
     }
     if (!moovBytes) return {how: 'none', why: 'nomoov'};
     const ix = mp4Index(moovBytes);
-    if (!ix || !ix.samples) return {how: 'none', why: 'codec'};
+    if (!ix || !ix.samples) return {how: 'none', why: 'codec', codec: (ix && ix.codec) || ''};
     return {
-      how: 'mp4', live: false, duration: ix.duration, edge: () => ix.duration,
+      how: 'mp4', live: false, duration: ix.duration, edge: () => ix.duration, codec: ix.dec ? ix.codec : 'mp4a',
       async read(from, to, signal) {
         const want = ix.samples.filter((s) => s.t + s.d > from && s.t < to);
         if (!want.length) return null;
@@ -434,10 +616,12 @@
           const {buf} = await getBuf(url, {range: [rg.s, rg.e - 1], signal, fetch: f});
           for (const s of rg.items) {
             const raw = buf.subarray(s.off - rg.s, s.off - rg.s + s.size);
-            parts.push(adtsHeader(raw.length, ix.asc.obj, ix.asc.freq, ix.asc.chan), raw);
+            if (ix.dec) parts.push(raw);
+            else parts.push(adtsHeader(raw.length, ix.asc.obj, ix.asc.freq, ix.asc.chan), raw);
           }
         }
         const start = want[0].t, last = want[want.length - 1];
+        if (ix.dec) return Object.assign(await decodePack(ix.dec, parts, ix.meta), {start, dur: last.t + last.d - start, requests: coalesce(want).length});
         return {mime: 'audio/aac', bytes: concat(parts), start, dur: last.t + last.d - start, requests: coalesce(want).length};
       },
       close() {}
@@ -492,7 +676,7 @@
         else if (c.id === EB.CODEC) o.codec = str(d, c.s, c.e);
         else if (c.id === EB.PRIV) o.priv = d.slice(c.s, c.e);
         else if (c.id === EB.DEF) o.def = uint(d, c.s, c.e) !== 0;
-        else if (c.id === EB.AUDIO) for (const a of ebml(d, c.s, c.e)) { if (a.id === EB.FREQ) o.freq = flt(d, a.s, a.e); else if (a.id === EB.CHAN) o.chan = uint(d, a.s, a.e); }
+        else if (c.id === EB.AUDIO) for (const a of ebml(d, c.s, c.e)) { if (a.id === EB.FREQ) o.freq = flt(d, a.s, a.e); else if (a.id === EB.CHAN) o.chan = uint(d, a.s, a.e); else if (a.id === 0x6264) o.bits = uint(d, a.s, a.e); }
       }
       out.push(o);
     }
@@ -503,8 +687,13 @@
     const au = tracks.filter((t) => t.type === 2);
     if (!au.length) return {why: 'noaudio'};
     const ok = au.filter((t) => mkvKind(t.codec));
-    if (!ok.length) return {why: 'codec', codec: au[0].codec};
-    return {t: ok.find((t) => t.def) || ok[0]};
+    if (ok.length) return {t: ok.find((t) => t.def) || ok[0]};
+    // 11.5.0: no track Gemini takes as is: the default decodable one (AC-3 / E-AC-3 / DTS / TrueHD / Vorbis / PCM),
+    // decoded on the device by decodePack. A decoder-friendly kind first (AC-3 / E-AC-3 / PCM work on most devices).
+    const rank = (t) => ({pcm: 0, ac3: 1, eac3: 1, vorbis: 2, dts: 3, truehd: 4})[mkvDec(t.codec)];
+    const dec = au.filter((t) => mkvDec(t.codec)).sort((a, b) => (b.def - a.def) || (rank(a) - rank(b)));
+    if (dec.length) return {t: Object.assign({}, dec[0], {dec: mkvDec(dec[0].codec)})};
+    return {why: 'codec', codec: au[0].codec};
   }
   const FREQS = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
   function aacConf(t) {
@@ -685,7 +874,14 @@
         }
         const want = blocks.filter((b) => b.t >= from - 0.05 && b.t < to);
         if (!want.length) return null;
-        const pk = mkvPack(t, want), last = want[want.length - 1];
+        const last = want[want.length - 1];
+        let pk;
+        if (t.dec) {                                         // 11.5.0: decoded on the device -> WAV
+          const frames = [];
+          for (const b of want) for (const fr of b.frames) frames.push(fr);
+          pk = await decodePack(t.dec, frames, {rate: Math.round(t.freq || 48000), chan: t.chan || 2, bits: t.bits || 16,
+            be: /BIG/.test(t.codec), float: /FLOAT/.test(t.codec), priv: t.priv});
+        } else pk = mkvPack(t, want);
         return Object.assign(pk, {start: want[0].t, dur: Math.max(0.02, last.t + 0.02 - want[0].t)});
       },
       close() {}
@@ -963,7 +1159,7 @@
     http: {act: 'wait', he: 'שרת הסרטון החזיר שגיאה (אולי הקישור פג). מנסה שוב…', en: 'The video server answered with an error (the link may have expired). Retrying…', ru: 'Сервер видео ответил ошибкой (ссылка могла устареть). Повторяю…'},
     norange: {act: 'app', he: 'השרת של הסרטון לא תומך בקריאה חלקית - אפשר לתרגם רק באפליקציה.', en: 'The video server does not allow partial reads - only the app can do it.', ru: 'Сервер видео не поддерживает частичное чтение - только в приложении.'},
     mixed: {act: 'app', he: 'קישור http לא מוצפן לא נקרא מתוך אתר https. נסו מקור אחר או את האפליקציה.', en: 'An unencrypted http link cannot be read from an https site. Try another source or the app.', ru: 'Незашифрованную http-ссылку нельзя читать с https-сайта. Другой источник или приложение.'},
-    codec: {act: 'text', he: 'פורמט הקול של הקובץ (למשל AC-3/DTS) לא נתמך לתמלול. מתרגם מכתוביות טקסט אם יש; אחרת - מקור אחר או האפליקציה.', en: 'The file’s sound format (e.g. AC-3/DTS) cannot be transcribed. Translating text subtitles if any; else another source or the app.', ru: 'Формат звука (например AC-3/DTS) не распознаётся. Перевожу текстовые субтитры, если есть; иначе другой источник или приложение.'},
+    codec: {act: 'text', he: 'המכשיר הזה לא הצליח לפענח את פורמט הקול של הקובץ (למשל DTS או TrueHD). מתרגם מכתוביות טקסט אם יש; באפליקציה של אנדרואיד או אייפון רוב הפורמטים מפוענחים.', en: 'This device could not decode the file’s sound format (for example DTS or TrueHD). Translating text subtitles if any; the Android and iPhone apps decode most formats.', ru: 'Это устройство не смогло декодировать формат звука файла (например, DTS или TrueHD). Перевожу текстовые субтитры, если есть; приложения для Android и iPhone декодируют большинство форматов.'},
     encrypted: {act: 'text', he: 'הזרם מוצפן - הקול לא נקרא. מתרגם מכתוביות טקסט אם יש.', en: 'The stream is encrypted - its sound cannot be read. Translating text subtitles if any.', ru: 'Поток зашифрован - звук не читается. Перевожу текстовые субтитры, если есть.'},
     nomoov: {act: 'app', he: 'מבנה הקובץ לא מוכר לקורא בדפדפן. נסו את האפליקציה.', en: 'The file layout is not readable in the browser. Try the app.', ru: 'Структура файла не читается в браузере. Попробуйте приложение.'},
     format: {act: 'app', he: 'מבנה הקובץ לא מוכר לקורא בדפדפן. נסו את האפליקציה.', en: 'The file layout is not readable in the browser. Try the app.', ru: 'Структура файла не читается в браузере. Попробуйте приложение.'},
@@ -1152,6 +1348,7 @@
 
   const AF = {open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
     parseM3u8, mp4Index, coalesce, chapters, mkvChapterList, mkvChapterPlace, mp4ChapterPlace};
+  AF._dec = {decodePack, ac3Frames, pcmMono, down16, mkvDec, mp4Dec, way: decWay};
   G.TNAudioFetch = AF;
   if (typeof module !== 'undefined' && module.exports) module.exports = AF;
 })(typeof self !== 'undefined' ? self : globalThis);

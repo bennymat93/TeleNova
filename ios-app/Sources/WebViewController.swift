@@ -598,6 +598,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             replyHandler(["ok": true, "path": FileStore.shortPath(dst)] as [String: Any], nil)
             saved(dst)
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
+        case "adecode":                                  // 11.5.0: AC-3 / E-AC-3 -> PCM for the AI reader (AudioDecode.swift)
+            let o = (body["o"] as? [String: Any]) ?? [:]
+            DispatchQueue.global(qos: .userInitiated).async {
+                let r = AudioDecode.decode(o)
+                DispatchQueue.main.async { replyHandler(r, nil) }
+            }
         case "tgqr":
             let text = (body["url"] as? String) ?? ""
             let ok = text.range(of: "^tg://login\\?token=[A-Za-z0-9_-]+$", options: .regularExpression) != nil

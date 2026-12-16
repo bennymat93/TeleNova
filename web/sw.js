@@ -45,7 +45,7 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js', 'srcstat.js', 'srcscan.js', 'srccheck.js',
                  // 9.4.9: Device check and the local fault log (both on demand; cached so they open offline too)
                  'devcheck.js', 'faultlog.js', 'archscan.js',
-                 'ha.js',
+                 'ha.js', 'freevid.js',          // 11.5.0: free video (PeerTube, Wikimedia Commons)
                  'srcpages.js'];   // 11.0.2: premium / free sources   // 11.0: Home Assistant
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.

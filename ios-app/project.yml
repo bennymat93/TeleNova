@@ -77,6 +77,12 @@ targets:
           - bennymat93.github.io
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # 11.5.0: Home Assistant over Tailscale MagicDNS (http://<pc>.<tailnet>.ts.net:8123) through HelperRelay.swift;
+          # ATS treats *.ts.net as a public name, so without this the relay's http request failed before leaving the phone
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
         # 11.5 phone remote host (Sources/RemoteHost.swift): LAN server + Bonjour, docs/PHONE_REMOTE.md 1.11
         NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
         NSBonjourServices: [_telenova._tcp]
