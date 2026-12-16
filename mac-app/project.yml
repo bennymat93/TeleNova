@@ -31,6 +31,8 @@ targets:
       - path: ../ios-app/Sources/MediaProxy.swift
       - path: ../ios-app/Sources/HelperRelay.swift
       - path: ../ios-app/Sources/LocalServer.swift
+      - path: ../ios-app/Sources/RemoteProto.swift      # 11.5 phone remote host, one file for both apps
+      - path: ../ios-app/Sources/RemoteHost.swift
       - path: Resources/bridge.js
         buildPhase: resources
       - path: build/Assets.xcassets
@@ -63,6 +65,8 @@ targets:
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (העברה וסנכרון)."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
+        NSBonjourServices: [_telenova._tcp]
         CFBundleURLTypes:
           - CFBundleURLName: io.github.bennymat93.bnstream.mac
             CFBundleTypeRole: Viewer

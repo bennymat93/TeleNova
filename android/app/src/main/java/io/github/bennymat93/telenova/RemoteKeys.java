@@ -1,0 +1,119 @@
+package io.github.bennymat93.telenova;
+
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 11.4.3: a PHYSICAL remote (IR / Bluetooth, real device id, scan codes) did nothing inside the app while a phone
+ * remote app (keys injected after the IME stage, virtual device) worked. Pure key logic here (unit-tested), plus a
+ * ring of the last 10 key / motion events for the "Remote diagnostics" screen in the app menu.
+ */
+final class RemoteKeys {
+    private RemoteKeys() {}
+
+    // API 25+ codes, as numbers so older compile targets / stubs do not matter
+    static final int SYS_NAV_UP = 280, SYS_NAV_DOWN = 281, SYS_NAV_LEFT = 282, SYS_NAV_RIGHT = 283;
+
+    /** A remote's D-pad-like key under the plain D-pad code the page knows; any other key unchanged. */
+    static int normalize(int k) {
+        switch (k) {
+            case SYS_NAV_UP: return KeyEvent.KEYCODE_DPAD_UP;
+            case SYS_NAV_DOWN: return KeyEvent.KEYCODE_DPAD_DOWN;
+            case SYS_NAV_LEFT: return KeyEvent.KEYCODE_DPAD_LEFT;
+            case SYS_NAV_RIGHT: return KeyEvent.KEYCODE_DPAD_RIGHT;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: case KeyEvent.KEYCODE_NUMPAD_ENTER: return KeyEvent.KEYCODE_DPAD_CENTER;
+            default: return k;
+        }
+    }
+
+    static boolean isArrow(int k) {
+        return k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
+    static boolean isOk(int k) { return k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER; }
+
+    /** A key from a real input device (not injected / virtual / the soft keyboard). */
+    static boolean hardware(int deviceId, int flags) {
+        return deviceId > 0 && (flags & KeyEvent.FLAG_SOFT_KEYBOARD) == 0;
+    }
+
+    /**
+     * Which keys go to the page before the system keyboard (IME) sees them. The IME stage is where a physical remote's
+     * keys died (a focused text box keeps an IME connection; the IME ate arrows and, off a "TV" profile, OK); injected
+     * phone-remote keys skip that stage, which is why they worked. Now: any key of a real device too.
+     */
+    static boolean pageFirst(int rawKey, boolean okFirst, boolean fromDpad, boolean imeShown, boolean hardware) {
+        int k = normalize(rawKey);
+        if (isOk(k)) return okFirst || (hardware && !imeShown);
+        return isArrow(k) && (okFirst || fromDpad || hardware) && !imeShown;
+    }
+
+    /** A hat / D-pad axis (game pad, some remotes in "joystick" mode): the D-pad key it means, 0 for centre. */
+    static int hatKey(float x, float y) {
+        if (x <= -0.5f) return KeyEvent.KEYCODE_DPAD_LEFT;
+        if (x >= 0.5f) return KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (y <= -0.5f) return KeyEvent.KEYCODE_DPAD_UP;
+        if (y >= 0.5f) return KeyEvent.KEYCODE_DPAD_DOWN;
+        return 0;
+    }
+
+    // ------------------------------------------------------------------ diagnostics ring
+    private static final int MAX = 10;
+    private static final List<String> LOG = new ArrayList<>();
+
+    static synchronized void log(String line) {
+        LOG.add(line);
+        while (LOG.size() > MAX) LOG.remove(0);
+    }
+
+    static synchronized String dump() {
+        if (LOG.isEmpty()) return "-";
+        StringBuilder b = new StringBuilder();
+        for (int i = LOG.size() - 1; i >= 0; i--) b.append(LOG.get(i)).append('\n');
+        return b.toString();
+    }
+
+    static synchronized void clear() { LOG.clear(); }
+
+    static String describe(KeyEvent e, String stage) {
+        android.view.InputDevice d = e.getDevice();
+        return stage + " key " + KeyEvent.keyCodeToString(e.getKeyCode()) + "(" + e.getKeyCode() + ")"
+                + (e.getAction() == KeyEvent.ACTION_DOWN ? " down" : e.getAction() == KeyEvent.ACTION_UP ? " up" : " multi")
+                + (e.getRepeatCount() > 0 ? " rep" + e.getRepeatCount() : "")
+                + " scan=" + e.getScanCode() + " src=0x" + Integer.toHexString(e.getSource())
+                + " dev=" + e.getDeviceId() + (d != null ? " '" + d.getName() + "'" : "")
+                + " flags=0x" + Integer.toHexString(e.getFlags());
+    }
+
+    static String describe(MotionEvent ev) {
+        android.view.InputDevice d = ev.getDevice();
+        return "motion act=" + ev.getActionMasked() + " src=0x" + Integer.toHexString(ev.getSource())
+                + " hat=" + ev.getAxisValue(MotionEvent.AXIS_HAT_X) + "," + ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                + " dev=" + ev.getDeviceId() + (d != null ? " '" + d.getName() + "'" : "");
+    }
+    // ------------------------------------------------------------------ 11.4.4: the persistent journal (RemoteJournal)
+    /** One key event into the short ring and the persistent journal: route = pageFirst / toIme / activity / ..., answer = the
+     *  page's (or the activity's) return value, player = which player is open. Key codes only, never typed characters. */
+    static void key(KeyEvent e, String stage, String route, Boolean answer, String player) {
+        log(describe(e, stage) + " -> " + route + (answer == null ? "" : " =" + answer));
+        android.view.InputDevice d = e.getDevice();
+        RemoteJournal.Key k = new RemoteJournal.Key();
+        k.t = System.currentTimeMillis(); k.code = e.getKeyCode(); k.name = KeyEvent.keyCodeToString(e.getKeyCode());
+        k.action = e.getAction(); k.repeat = e.getRepeatCount(); k.scan = e.getScanCode(); k.source = e.getSource(); k.flags = e.getFlags();
+        k.dev = e.getDeviceId(); k.softKb = (e.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0; k.eventTime = e.getEventTime();
+        if (d != null) { k.devName = d.getName(); k.vendor = d.getVendorId(); k.product = d.getProductId(); k.virtual = d.isVirtual(); }
+        else k.virtual = e.getDeviceId() <= 0;
+        k.stage = stage; k.route = route; k.answer = answer; k.player = player == null ? "" : player;
+        RemoteJournal.get().key(k);
+    }
+
+    static void motion(MotionEvent ev, String route) {
+        log(describe(ev) + " -> " + route);
+        android.view.InputDevice d = ev.getDevice();
+        RemoteJournal.get().motion(System.currentTimeMillis(), ev.getActionMasked(), ev.getSource(), ev.getAxisValue(MotionEvent.AXIS_HAT_X),
+                ev.getAxisValue(MotionEvent.AXIS_HAT_Y), ev.getDeviceId(), d != null ? d.getName() : "", route);
+    }
+}

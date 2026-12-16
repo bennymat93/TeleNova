@@ -61,7 +61,7 @@ final class OfficialPlayerController: UIViewController, WKNavigationDelegate, WK
     }
 
     private func isAllowed(_ u: URL?) -> Bool {
-        guard let u = u, u.scheme == "https", let h = u.host?.lowercased() else { return false }
+        guard let u = u, u.scheme == "https" || (service == "ha" && u.scheme == "http"), let h = u.host?.lowercased() else { return false }
         return allowed.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 

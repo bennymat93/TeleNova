@@ -78,4 +78,6 @@
     <string name="pb_stop">Стоп</string>
     <string name="f_downloads">Копировать в «Загрузки»</string>
     <string name="f_in_downloads">Скопировано в Downloads / BN Stream</string>
+    <string name="remote_title">Пульт для ТВ</string>
+    <string name="remote_send">Отправить на ТВ</string>
 </resources>

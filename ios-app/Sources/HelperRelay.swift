@@ -46,7 +46,27 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
         return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
 
+    // 11.5: the viewer's own Home Assistant over the home network / Tailscale (web/ha.js): http or https, any port, a home
+    // address only (10/8, 172.16/12, 192.168/16, 100.64/10, *.ts.net, *.local, a one-word MagicDNS name), /auth/ /api/
+    // /manifest.json only. Same rule as HelperRelay.java homeTarget.
+    static func homeHost(_ h: String) -> Bool {
+        if h.hasSuffix(".ts.net") || h.hasSuffix(".local") { return true }
+        if h.range(of: "^[a-z0-9-]{1,63}$", options: .regularExpression) != nil { return h.range(of: "^[0-9]+$", options: .regularExpression) == nil }
+        let p = h.split(separator: ".").compactMap { Int($0) }
+        guard p.count == 4, h.split(separator: ".").count == 4, p.allSatisfy({ $0 >= 0 && $0 <= 255 }) else { return false }
+        return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168) || (p[0] == 100 && (64...127).contains(p[1]))
+    }
+
+    static func homeTarget(_ target: String) -> URL? {
+        guard let c = URLComponents(string: target), let sc = c.scheme?.lowercased(), sc == "http" || sc == "https",
+              c.user == nil, c.password == nil, let host = c.host?.lowercased(), homeHost(host), let url = c.url else { return nil }
+        let path = c.percentEncodedPath
+        if path.contains("..") || path.lowercased().contains("%2e") { return nil }
+        return (path.hasPrefix("/auth/") || path.hasPrefix("/api/") || path == "/manifest.json") ? url : nil
+    }
+
     static func allowed(_ target: String) -> URL? {
+        if let h = homeTarget(target) { return h }
         guard let c = URLComponents(string: target), c.scheme?.lowercased() == "https", c.user == nil, c.password == nil,
               c.port == nil || c.port == 443, let host = c.host?.lowercased(), let url = c.url,
               let paths = relayAllow[host] else { return nil }
@@ -80,7 +100,7 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
         req.httpMethod = method
         for k in relayPassReq {
             guard let v = headers[k], !v.isEmpty else { continue }
-            if let only = relaySecretHosts[k], !only.contains(host) { continue }     // a secret never leaves for another host
+            if let only = relaySecretHosts[k], !only.contains(host), !(k == "authorization" && HelperRelay.homeHost(host)) { continue }     // a secret never leaves for another host
             req.setValue(v, forHTTPHeaderField: k)
         }
         if let ck = headers["x-tn-cookie"], !ck.isEmpty, relayCookieHosts.contains(host) { req.setValue(ck, forHTTPHeaderField: "Cookie") }

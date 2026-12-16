@@ -47,6 +47,7 @@ final class OfficialPlayer {
     private final LinearLayout bar;
     private final TextView titleView;
     private WebView ov;
+    private boolean homeOpen;           // 11.5: Home Assistant on a home address: its http pages may load too
     private String site = "";           // the registrable domain the overlay may stay on, e.g. "partner.co.il"
     private boolean pip;
 
@@ -105,11 +106,15 @@ final class OfficialPlayer {
     @SuppressLint("SetJavaScriptEnabled")
     void open(String url, String title, String service) {
         Uri u = Uri.parse(url == null ? "" : url);
-        if (!"https".equals(u.getScheme()) || u.getHost() == null) {      // only a real https page of a service
+        // 11.5: the viewer's Home Assistant (web/ha.js, service "ha") may be http on a home / Tailscale address
+        boolean home = "ha".equals(service) && u.getHost() != null && ("http".equals(u.getScheme()) || "https".equals(u.getScheme()))
+                && HelperRelay.homeHost(u.getHost().toLowerCase(Locale.ROOT));
+        if (!home && (!"https".equals(u.getScheme()) || u.getHost() == null)) {      // only a real https page of a service
             Toast.makeText(a, "URL?", Toast.LENGTH_SHORT).show();
             return;
         }
-        String s = siteOf(u.getHost());
+        String s = home ? u.getHost().toLowerCase(Locale.ROOT) : siteOf(u.getHost());
+        homeOpen = home;
         if (ov != null && !s.equals(site)) destroyWeb();                    // another service: a fresh view
         site = s;
         if (ov == null) {
@@ -226,7 +231,7 @@ final class OfficialPlayer {
         @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
             Uri u = r.getUrl();
             String sc = u.getScheme();
-            if (("https".equals(sc) && sameSite(u)) || "about".equals(sc) || "blob".equals(sc) || "data".equals(sc)) return false;
+            if ((("https".equals(sc) || (homeOpen && "http".equals(sc))) && sameSite(u)) || "about".equals(sc) || "blob".equals(sc) || "data".equals(sc)) return false;
             if (r.isForMainFrame()) Toast.makeText(a, u.getHost() == null ? String.valueOf(sc) : u.getHost(), Toast.LENGTH_SHORT).show();
             return true;                                                    // another site: blocked, stays in the overlay
         }

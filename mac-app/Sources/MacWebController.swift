@@ -45,7 +45,17 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             cfg.userContentController.addUserScript(WKUserScript(source: src, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "telenova")
+        // 11.5: phone remote host (../ios-app/Sources/RemoteHost.swift, docs/PHONE_REMOTE.md 1.11)
+        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "tnRemote")
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: cfg)
+        RemoteHost.shared.attach(webView)
+        RemoteHost.shared.confirm = { name, done in
+            let a = NSAlert()
+            a.messageText = "לאשר שליטה מהטלפון \(name)?"
+            a.addButton(withTitle: "אישור")
+            a.addButton(withTitle: "ביטול")
+            done(a.runModal() == .alertFirstButtonReturn)
+        }
         AdBlock.install(on: webView)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -354,6 +364,10 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         let o = message.frameInfo.securityOrigin
         let trusted = message.frameInfo.isMainFrame &&
             ((o.protocol == "https" && o.host == MacWebController.site.host) || (o.protocol == "http" && o.host == "127.0.0.1"))
+        if message.name == "tnRemote" {
+            if trusted { RemoteHost.shared.fromPage(message.body, reply: replyHandler) } else { replyHandler(nil, "refused") }
+            return
+        }
         guard trusted, let body = message.body as? [String: Any], let op = body["op"] as? String else { replyHandler(nil, "refused"); return }
         switch op {
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }

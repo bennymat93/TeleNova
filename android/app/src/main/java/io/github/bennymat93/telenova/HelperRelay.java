@@ -90,6 +90,7 @@ final class HelperRelay {
             if (target == null || target.isEmpty() || target.length() > 8192) return null;
             for (int i = 0; i < target.length(); i++) { char c = target.charAt(i); if (c <= ' ' || c == '\\' || c == 0x7f) return null; }
             URI u = new URI(target).normalize();
+            if (homeTarget(u, target)) return u.toURL();          // 11.5: the viewer's Home Assistant (web/ha.js)
             if (!"https".equalsIgnoreCase(u.getScheme()) || u.getRawUserInfo() != null || u.getHost() == null) return null;
             if (u.getPort() != -1 && u.getPort() != 443) return null;
             // the address is read a second way: both readings must name the same host (no "@", odd authority forms)
@@ -112,6 +113,33 @@ final class HelperRelay {
             }
             return u.toURL();
         } catch (Exception e) { return null; }
+    }
+
+    /** 11.5: the viewer's own Home Assistant over the home network / Tailscale (web/ha.js sign-in and API): http or https,
+     *  any port, only a home address (10/8, 172.16/12, 192.168/16, 100.64/10 Tailscale, *.ts.net, *.local, a one-word
+     *  MagicDNS name) and only Home Assistant's /auth/ and /api/ paths and /manifest.json. The cloud Worker cannot reach
+     *  these addresses, so this rule lives only in the apps. */
+    static boolean homeTarget(URI u, String target) {
+        String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+        if (!("http".equals(sc) || "https".equals(sc)) || u.getRawUserInfo() != null || u.getHost() == null) return false;
+        Uri a = Uri.parse(target);
+        String host = u.getHost().toLowerCase(Locale.ROOT);
+        if (a.getHost() == null || !host.equals(a.getHost().toLowerCase(Locale.ROOT)) || a.getEncodedUserInfo() != null) return false;
+        if (!homeHost(host)) return false;
+        String path = u.getRawPath() == null ? "" : u.getRawPath();
+        if (path.contains("..") || path.toLowerCase(Locale.ROOT).contains("%2e")) return false;
+        return path.startsWith("/auth/") || path.startsWith("/api/") || path.equals("/manifest.json");
+    }
+
+    static boolean homeHost(String host) {
+        if (host == null || host.isEmpty()) return false;
+        if (host.endsWith(".ts.net") || host.endsWith(".local")) return true;
+        if (host.matches("[a-z0-9-]{1,63}")) return !host.matches("[0-9]+");           // MagicDNS short name
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matcher(host);
+        if (!m.matches()) return false;
+        int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
+        for (int i = 1; i <= 4; i++) if (Integer.parseInt(m.group(i)) > 255) return false;
+        return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127);
     }
 
     private static Answer later(Answer a, boolean streamed) { a.reset = streamed; return a; }
@@ -160,7 +188,7 @@ final class HelperRelay {
                 String v = headers.get(k);
                 if (v == null || v.isEmpty() || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) continue;
                 List<String> only = SECRET_HOSTS.get(k);
-                if (only != null && !only.contains(host)) continue;      // a secret never leaves for another host
+                if (only != null && !only.contains(host) && !("authorization".equals(k) && homeHost(host))) continue;      // a secret never leaves for another host
                 c.setRequestProperty(k, v);
             }
             String ck = headers.get("x-tn-cookie");

@@ -6,6 +6,10 @@
 // http: cors_allowed_origins (configuration.yaml); the page says so when the connection fails.
 // Look (owner's pictures, 14/12): a dark navy blueprint grid, every device a line drawing standing on a glowing
 // isometric platform, its value in a neon badge at the end of a thin callout line, name + unit + entity on the side.
+// 11.5: sign-in with the Home Assistant user name + password only (HA's own auth API: login_flow -> code -> tokens; the
+// password is never kept, the refresh token is). The address is found by itself over Tailscale / the home network
+// (candidates()); in the apps every call goes through the built-in relay (HelperRelay homeTarget), so nothing has to be
+// set up in Home Assistant. "Open Home Assistant" shows its whole interface (in-app view, or a new tab on the web).
 // Syntax: ES2019 only (TV browsers).
 (function (root) {
   'use strict';
@@ -26,17 +30,127 @@
     ['covers', ['cover', 'lock']], ['media', ['media_player', 'vacuum', 'camera']], ['scenes', ['scene', 'script', 'automation']],
     ['sensors', ['sensor', 'binary_sensor', 'person']]];
   const domainOf = (id) => str(id).split('.')[0];
-  // "https://home.example.org:8123/lovelace/0" -> "https://home.example.org:8123"; '' = not an https address
+  // 11.5: a home address - Tailscale (100.64/10, *.ts.net, a one-word MagicDNS name), the LAN (10/8, 172.16/12,
+  // 192.168/16, *.local). The apps relay Home Assistant's /auth/ and /api/ to these only (HelperRelay homeHost).
+  function homeHost(h) {
+    h = str(h).toLowerCase();
+    if (!h) return false;
+    if (/\.ts\.net$/.test(h) || /\.local$/.test(h)) return true;
+    if (/^[a-z0-9-]{1,63}$/.test(h)) return !/^\d+$/.test(h);
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+    if (!m || m.slice(1).some((x) => Number(x) > 255)) return false;
+    const a = Number(m[1]), b = Number(m[2]);
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  // "https://home.example.org:8123/lovelace/0" -> "https://home.example.org:8123"; http only for a home address; '' = not valid
   function normUrl(u) {
     let s = str(u).trim();
     if (!s) return '';
-    if (!/^[a-z]+:\/\//i.test(s)) s = 'https://' + s;
+    if (!/^[a-z]+:\/\//i.test(s)) s = (/^[\d.]+(:\d+)?$/.test(s) || /^[a-z0-9-]+(:\d+)?$/i.test(s) ? 'http://' : 'https://') + s;
     let x;
     try { x = new URL(s); } catch (e) { return ''; }
-    if (x.protocol !== 'https:' || x.username || x.password || !x.hostname) return '';
+    if (x.username || x.password || !x.hostname) return '';
+    if (x.protocol !== 'https:' && !(x.protocol === 'http:' && homeHost(x.hostname))) return '';
     return x.origin;
   }
-  const tokenOk = (t) => /^[A-Za-z0-9._-]{30,600}$/.test(str(t).trim());
+  const tokenOk = (t) => /^[A-Za-z0-9._-]{30,2000}$/.test(str(t).trim());
+  // ---- 11.5: sign-in with the Home Assistant user name + password (HA auth API, no long-lived token, no setup in HA)
+  // client_id is this site; HA accepts a redirect_uri on the same host as client_id without fetching anything.
+  const CLIENT_ID = 'https://bennymat93.github.io/TeleNova/web/';
+  // the Tailscale tailnet named in any setting ("https://my-pc.tail1234.ts.net" -> "tail1234"), '' = none
+  function tailnetOf(values) {
+    for (const v of values || []) { const m = /([a-z0-9-]+)\.([a-z0-9-]+)\.ts\.net\b/i.exec(str(v)); if (m) return m[2].toLowerCase(); }
+    return '';
+  }
+  // where Home Assistant may answer, in the order they are tried (no question to the viewer)
+  function candidates(known, values) {
+    const out = [], add = (u) => { const n = normUrl(u); if (n && out.indexOf(n) < 0) out.push(n); };
+    add(known);
+    const tn = tailnetOf(values);
+    if (tn) add('https://homeassistant.' + tn + '.ts.net');
+    add('http://homeassistant:8123');
+    add('http://homeassistant.local:8123');
+    for (const v of values || []) {                         // the PC server's own ts.net name: HA on the same PC
+      const m = /\b([a-z0-9-]+\.[a-z0-9-]+\.ts\.net)\b/i.exec(str(v));
+      if (m) { add('http://' + m[1].toLowerCase() + ':8123'); add('https://' + m[1].toLowerCase() + ':8123'); }
+    }
+    return out;
+  }
+  const fail = (code, more) => Object.assign(new Error(code), {code}, more || {});
+  // the way to Home Assistant: inside the apps the built-in relay (no CORS / mixed-content limits), else fetch itself
+  function transport(fetchFn, relay) {
+    const f = fetchFn || (typeof fetch === 'function' ? fetch.bind(root) : null);
+    return async (url, opt, ms) => {
+      if (!f) throw fail('network');
+      opt = Object.assign({cache: 'no-store'}, opt || {});
+      let to = 0, ac = null;
+      if (ms && typeof AbortController === 'function') { ac = new AbortController(); opt.signal = ac.signal; to = setTimeout(() => ac.abort(), ms); }
+      try {
+        if (relay) {
+          const h = Object.assign({}, opt.headers || {}, {'X-TN-Target': url});
+          return await f(relay.replace(/\/+$/, '') + '/p', Object.assign({}, opt, {headers: h}));
+        }
+        return await f(url, opt);
+      } catch (e) { throw fail('network'); }
+      finally { if (to) clearTimeout(to); }
+    };
+  }
+  // does Home Assistant answer at base? (manifest.json is public; /api/ answers 401 without a token)
+  async function probe(base, xf, ms) {
+    try {
+      const r = await xf(base + '/manifest.json', {}, ms || 2500);
+      if (r.ok) { const j = await r.json().catch(() => null); if (j && /home assistant/i.test(str(j.name) + str(j.short_name))) return true; }
+      const r2 = await xf(base + '/api/', {}, ms || 2500);
+      return r2.status === 401 || r2.ok;
+    } catch (e) { return false; }
+  }
+  async function discover(list, xf, ms) {
+    for (const b of list) if (await probe(b, xf, ms)) return b;
+    return '';
+  }
+  const jpost = (xf, url, body) => xf(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 15000);
+  async function readFlow(r) {
+    if (r.status === 429 || r.status === 403) throw fail('banned');
+    if (!r.ok) throw fail('http', {status: r.status});
+    return r.json();
+  }
+  // a flow answer -> {code} | {mfa: flowId} | throws
+  function flowStep(j) {
+    if (j && j.type === 'create_entry' && j.result) return {code: str(j.result)};
+    if (j && j.type === 'form' && j.errors && j.errors.base) throw fail(j.errors.base === 'invalid_code' ? 'bad_code' : 'bad_login', {flowId: j.flow_id});
+    if (j && j.type === 'form' && j.step_id === 'mfa') return {mfa: str(j.flow_id)};
+    if (j && j.type === 'form' && j.step_id === 'select_mfa_module') return {select: str(j.flow_id), modules: Object.keys((j.data_schema && j.data_schema[0] && j.data_schema[0].options) || {})};
+    throw fail(j && j.type === 'abort' ? 'abort' : 'flow');
+  }
+  // user + password -> {code} or {mfa: flowId}; the password is used once and never kept
+  async function login(base, user, pass, xf) {
+    const j = await readFlow(await jpost(xf, base + '/auth/login_flow', {client_id: CLIENT_ID, handler: ['homeassistant', null], redirect_uri: CLIENT_ID}));
+    if (!j || !j.flow_id) throw fail('flow');
+    let s = flowStep(await readFlow(await jpost(xf, base + '/auth/login_flow/' + encodeURIComponent(j.flow_id), {username: str(user), password: str(pass), client_id: CLIENT_ID})));
+    if (s.select) s = flowStep(await readFlow(await jpost(xf, base + '/auth/login_flow/' + encodeURIComponent(s.select), {multi_factor_auth_module: s.modules[0] || 'totp', client_id: CLIENT_ID})));
+    return s;
+  }
+  async function mfaStep(base, flowId, code, xf) {
+    return flowStep(await readFlow(await jpost(xf, base + '/auth/login_flow/' + encodeURIComponent(flowId), {code: str(code).trim(), client_id: CLIENT_ID})));
+  }
+  async function grant(base, form, xf) {
+    const body = Object.keys(form).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(form[k])).join('&');
+    const r = await xf(base + '/auth/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body}, 15000);
+    if (r.status === 400 || r.status === 401 || r.status === 403) throw fail('token');
+    if (!r.ok) throw fail('http', {status: r.status});
+    const j = await r.json();
+    if (!j || !j.access_token) throw fail('token');
+    return {access: str(j.access_token), refresh: str(j.refresh_token), exp: Date.now() + (Number(j.expires_in) || 1800) * 1000};
+  }
+  const fromCode = (base, code, xf) => grant(base, {grant_type: 'authorization_code', code, client_id: CLIENT_ID}, xf);
+  const renew = (base, rt, xf) => grant(base, {grant_type: 'refresh_token', refresh_token: rt, client_id: CLIENT_ID}, xf);
+  // the full Home Assistant page, signed in by a fresh code (its own frontend swaps the code for its own tokens)
+  function uiUrl(base, code) {
+    if (!code) return base + '/';
+    const st = {hassUrl: base, clientId: CLIENT_ID};
+    const b64 = typeof btoa === 'function' ? btoa(JSON.stringify(st)) : Buffer.from(JSON.stringify(st)).toString('base64');
+    return base + '/?auth_callback=1&code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(b64);
+  }
   const OFF = ['off', 'closed', 'locked', 'idle', 'standby', 'paused', 'docked', 'not_home', 'unavailable', 'unknown'];
   // one state object -> {id, domain, name, on, value, unit, sub, act, glyph}
   function view(s) {
@@ -85,16 +199,18 @@
       default: return null;
     }
   }
-  function client(url, token, fetchFn) {
-    const base = normUrl(url), f = fetchFn || (typeof fetch === 'function' ? fetch.bind(root) : null);
-    const req = async (path, opt) => {
-      if (!base || !tokenOk(token) || !f) throw Object.assign(new Error('setup'), {code: 'setup'});
-      let r;
-      try {
-        r = await f(base + path, Object.assign({headers: {Authorization: 'Bearer ' + str(token).trim(), 'Content-Type': 'application/json'}, cache: 'no-store'}, opt || {}));
-      } catch (e) { throw Object.assign(new Error('network'), {code: 'network'}); }      // offline, no CORS, not https
-      if (r.status === 401 || r.status === 403) throw Object.assign(new Error('token'), {code: 'token'});
-      if (!r.ok) throw Object.assign(new Error('http ' + r.status), {code: 'http', status: r.status});
+  // token: a string (long-lived token, 11.0) or async () => access token; renewTok: async () => a new one after a 401
+  function client(url, token, fetchFn, opts) {
+    const base = normUrl(url), o = opts || {};
+    const xf = o.xf || transport(fetchFn, o.relay);
+    const tok = async (fresh) => (typeof token === 'function' ? token(fresh) : str(token).trim());
+    const req = async (path, opt, again) => {
+      const t = await tok(!!again);
+      if (!base || !tokenOk(t)) throw fail('setup');
+      const r = await xf(base + path, Object.assign({headers: {Authorization: 'Bearer ' + t, 'Content-Type': 'application/json'}}, opt || {}), 20000);
+      if ((r.status === 401 || r.status === 403) && typeof token === 'function' && !again) return req(path, opt, true);
+      if (r.status === 401 || r.status === 403) throw fail('token');
+      if (!r.ok) throw fail('http', {status: r.status});
       return r.json();
     };
     return {
@@ -103,7 +219,8 @@
       call: (domain, service, data) => req('/api/services/' + encodeURIComponent(domain) + '/' + encodeURIComponent(service), {method: 'POST', body: JSON.stringify(data || {})}),
     };
   }
-  const core = {DOMAINS, GROUPS, normUrl, tokenOk, view, pick, groups, action, client, domainOf};
+  const core = {DOMAINS, GROUPS, normUrl, tokenOk, view, pick, groups, action, client, domainOf,
+    homeHost, tailnetOf, candidates, transport, probe, discover, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   root.TNHa = core;
   const TN = root.TN;
@@ -139,6 +256,23 @@
     ha_on: ['פועל', 'On', 'Вкл.'], ha_off: ['כבוי', 'Off', 'Выкл.'], ha_open: ['פתוח', 'Open', 'Открыто'], ha_closed: ['סגור', 'Closed', 'Закрыто'],
     ha_locked: ['נעול', 'Locked', 'Заперто'], ha_unlocked: ['לא נעול', 'Unlocked', 'Не заперто'], ha_home: ['בבית', 'Home', 'Дома'], ha_away: ['לא בבית', 'Away', 'Не дома'],
     ha_playing: ['מנגן', 'Playing', 'Играет'], ha_na: ['לא זמין', 'Unavailable', 'Недоступно'], ha_run: ['הפעלה', 'Run', 'Запуск'],
+    ha_user: ['שם משתמש ב-Home Assistant', 'Home Assistant user name', 'Имя пользователя Home Assistant'],
+    ha_pass: ['סיסמה', 'Password', 'Пароль'],
+    ha_pass_note: ['הסיסמה לא נשמרת: היא נשלחת פעם אחת ל-Home Assistant שלכם, ונשמר רק אישור כניסה במכשיר הזה.', 'The password is not kept: it goes once to your own Home Assistant, and only a sign-in pass stays on this device.', 'Пароль не сохраняется: он один раз уходит в ваш Home Assistant, на устройстве остаётся только пропуск входа.'],
+    ha_signin: ['כניסה', 'Sign in', 'Войти'],
+    ha_find: ['מחפש את Home Assistant ברשת הביתית וב-Tailscale...', 'Looking for Home Assistant on the home network and Tailscale...', 'Ищу Home Assistant в домашней сети и Tailscale...'],
+    ha_found: ['נמצא: %s', 'Found: %s', 'Найден: %s'],
+    ha_notfound: ['Home Assistant לא נמצא. בדקו ש-Tailscale מחובר בטלפון/במכשיר הזה, או רשמו את הכתובת בשדה "כתובת" למטה.', 'Home Assistant was not found. Check that Tailscale is connected on this device, or type the address in "Address" below.', 'Home Assistant не найден. Проверьте, что Tailscale подключён на этом устройстве, или введите адрес в поле «Адрес» ниже.'],
+    ha_adv: ['מתקדם: כתובת', 'Advanced: address', 'Дополнительно: адрес'],
+    ha_addr: ['כתובת Home Assistant (למשל http://100.x.x.x:8123)', 'Home Assistant address (for example http://100.x.x.x:8123)', 'Адрес Home Assistant (например http://100.x.x.x:8123)'],
+    ha_mfa: ['קוד אימות דו-שלבי (מאפליקציית האימות)', 'Two-step code (from your authenticator app)', 'Код двухэтапной проверки (из приложения-аутентификатора)'],
+    ha_e_login: ['שם המשתמש או הסיסמה שגויים', 'Wrong user name or password', 'Неверное имя пользователя или пароль'],
+    ha_e_code: ['הקוד שגוי, נסו שוב', 'Wrong code, try again', 'Неверный код, попробуйте снова'],
+    ha_e_banned: ['Home Assistant חסם זמנית ניסיונות כניסה. נסו שוב בעוד כמה דקות.', 'Home Assistant blocked sign-in attempts for now. Try again in a few minutes.', 'Home Assistant временно заблокировал попытки входа. Повторите через несколько минут.'],
+    ha_e_flow: ['Home Assistant לא אפשר כניסה כזו (בדקו שמשתמש וסיסמה מופעלים אצלכם).', 'Home Assistant did not allow this sign-in (check that user + password sign-in is on).', 'Home Assistant не разрешил такой вход (проверьте, что вход по паролю включён).'],
+    ha_e_expired: ['הכניסה פגה. היכנסו שוב עם שם משתמש וסיסמה.', 'The sign-in expired. Sign in again with your user name and password.', 'Вход истёк. Войдите снова с именем и паролем.'],
+    ha_e_web: ['בדפדפן רגיל האתר לא יכול לדבר עם Home Assistant שבבית. באפליקציה זה עובד ישירות; כאן אפשר לפתוח את Home Assistant בלשונית חדשה.', 'In a plain browser this site cannot talk to the Home Assistant at home. In the app it works directly; here Home Assistant can open in a new tab.', 'В обычном браузере сайт не может связаться с домашним Home Assistant. В приложении это работает напрямую; здесь Home Assistant можно открыть в новой вкладке.'],
+    ha_openui: ['פתיחת Home Assistant', 'Open Home Assistant', 'Открыть Home Assistant'],
     ha_unlock_q: ['לפתוח את המנעול "%s"?', 'Unlock "%s"?', 'Открыть замок «%s»?'],
   };
   const texts = (i) => Object.keys(T).reduce((o, k) => { o[k] = T[k][i]; return o; }, {});
@@ -146,10 +280,42 @@
   const t = TN.t, S = TN.settings;
   const sget = (k) => str(S.get(k, '')).trim();
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const ha = () => client(sget('ha_url'), sget('ha_token'));
-  const ready = () => !!(normUrl(sget('ha_url')) && tokenOk(sget('ha_token')));
+  // 11.5: in the apps the built-in relay reaches the home address (no CORS / mixed content); '' on the plain web
+  const relayUrl = () => { const n = root.TNShell || root.TeleNovaNative; return n && /^https:\/\//.test(str(n.helper)) ? str(n.helper) : ''; };
+  const xf = () => transport(null, relayUrl());
+  const signedIn = () => !!(normUrl(sget('ha_url')) && tokenOk(sget('ha_refresh_token')));
+  // the access token, renewed with the refresh token when old (or after a 401)
+  let renewing = null;
+  async function access(fresh) {
+    const exp = Number(sget('ha_access_exp')) || 0, at = sget('ha_access_token');
+    if (!fresh && tokenOk(at) && exp - Date.now() > 60000) return at;
+    if (!renewing) {
+      renewing = renew(normUrl(sget('ha_url')), sget('ha_refresh_token'), xf()).then((tk) => {
+        S.set('ha_access_token', tk.access); S.set('ha_access_exp', String(tk.exp)); return tk.access;
+      }).catch((e) => { if (e && e.code === 'token') { S.set('ha_refresh_token', ''); S.set('ha_access_token', ''); throw fail('expired'); } throw e; })
+        .then((v) => { renewing = null; return v; }, (e) => { renewing = null; throw e; });
+    }
+    return renewing;
+  }
+  const ha = () => (signedIn() ? client(sget('ha_url'), access, null, {xf: xf()}) : client(sget('ha_url'), sget('ha_token'), null, {xf: xf()}));
+  const ready = () => !!(normUrl(sget('ha_url')) && (signedIn() || tokenOk(sget('ha_token'))));
+  // the whole Home Assistant interface: inside the apps in the full-screen in-app view, else a new tab
+  function openUi(code) {
+    const base = normUrl(sget('ha_url'));
+    if (!base) { TN.go('#/ha/setup'); return; }
+    const url = uiUrl(base, code), w = root, n = w.TeleNovaNative, sh = w.TNShell, a = w.TNAndroid;
+    const o = {url, title: t('ha_title'), service: 'ha'};
+    try {
+      if (n && typeof n.official === 'function') { n.official(o); return; }
+      if (sh && typeof sh.official === 'function') { sh.official(o); return; }
+      if (sh && sh.android === true && a && typeof a.postMessage === 'function') { a.postMessage(JSON.stringify({op: 'official', url, title: o.title, service: 'ha'})); return; }
+    } catch (e) { /* the tab below */ }
+    try { w.open(url, '_blank', 'noopener'); } catch (e) { location.href = url; }
+  }
+  core.openUi = openUi;
   const pins = () => sget('ha_pins').split(',').filter(Boolean);
-  const errText = (e) => (e && e.code === 'token' ? t('ha_e_token') : e && e.code === 'http' ? t('ha_e_http', e.status) : t('ha_e_network'));
+  const ERR = {token: 'ha_e_token', bad_login: 'ha_e_login', bad_code: 'ha_e_code', banned: 'ha_e_banned', flow: 'ha_e_flow', abort: 'ha_e_flow', expired: 'ha_e_expired'};
+  const errText = (e) => (e && e.code === 'http' ? t('ha_e_http', e.status) : e && ERR[e.code] ? t(ERR[e.code]) : relayUrl() ? t('ha_notfound') : t('ha_e_web'));
   const STATE_TX = {on: 'ha_on', off: 'ha_off', open: 'ha_open', closed: 'ha_closed', locked: 'ha_locked', unlocked: 'ha_unlocked', home: 'ha_home', not_home: 'ha_away',
     playing: 'ha_playing', unavailable: 'ha_na', unknown: 'ha_na'};
   const valueText = (v) => (v.unit ? v.value : STATE_TX[v.value] ? t(STATE_TX[v.value]) : v.domain === 'scene' || v.domain === 'script' ? t('ha_run') : v.value);
@@ -296,31 +462,72 @@
     return b;
   }
 
+  // 11.5: user name + password only. The address is found by itself (remembered, then Tailscale / home names);
+  // the "Advanced: address" field is the only fallback. The password is sent once and never kept.
   function setupForm(box, after) {
-    const msg = el('p', 'ha-msg'); msg.setAttribute('role', 'status');
+    const msg = el('p', 'ha-msg'); msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');
     const f = el('form', 'ha-form');
-    const u = el('input'); u.type = 'url'; u.placeholder = 'https://xxxx.ui.nabu.casa'; u.value = sget('ha_url'); u.autocomplete = 'off'; u.setAttribute('aria-label', t('ha_url'));
-    const k = el('input'); k.type = 'password'; k.placeholder = sget('ha_token') ? t('ha_kept') : t('ha_token'); k.autocomplete = 'off'; k.setAttribute('aria-label', t('ha_token'));
-    const go = el('button', 'btn', t('ha_connect')); go.type = 'submit';
+    const field = (type, label, ac) => { const i = el('input'); i.type = type; i.autocomplete = ac; i.setAttribute('aria-label', label); return i; };
+    const u = field('text', t('ha_user'), 'username'); u.value = sget('ha_user'); u.autocapitalize = 'none'; u.spellcheck = false;
+    const p = field('password', t('ha_pass'), 'current-password');
+    const code = field('text', t('ha_mfa'), 'one-time-code'); code.inputMode = 'numeric';
+    const codeLab = el('label', 'hint', t('ha_mfa'));
+    code.hidden = true; codeLab.hidden = true;
+    const adv = el('details', 'ha-how'), addr = field('url', t('ha_addr'), 'off');
+    addr.placeholder = 'http://100.x.x.x:8123'; addr.value = sget('ha_url');
+    adv.append(el('summary', '', t('ha_adv')), el('label', 'hint', t('ha_addr')), addr);
+    const go = el('button', 'btn', t('ha_signin')); go.type = 'submit';
     f.noValidate = true;
-    f.append(el('label', 'hint', t('ha_url')), u, el('label', 'hint', t('ha_token')), k, go);
+    f.append(el('label', 'hint', t('ha_user')), u, el('label', 'hint', t('ha_pass')), p, codeLab, code, go, el('p', 'hint', t('ha_pass_note')));
+    let base = '', flowId = '';
+    const say = (k, ok) => { msg.className = 'ha-msg' + (ok ? ' ok' : ''); msg.textContent = k; };
+    const done = async (step, user, pass) => {
+      const tk = await fromCode(base, step.code, xf());
+      S.set('ha_url', base); S.set('ha_user', user); S.set('ha_refresh_token', tk.refresh); S.set('ha_access_token', tk.access);
+      S.set('ha_access_exp', String(tk.exp)); S.set('ha_token', '');
+      say(t('ha_ok'), true);
+      // a second code for the full interface: its own page signs in with it once and keeps its own pass
+      let uiCode = '';
+      if (pass) { try { const s2 = await login(base, user, pass, xf()); if (s2.code) uiCode = s2.code; } catch (e) { /* the page asks itself */ } }
+      after(uiCode);
+    };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const url = normUrl(u.value), tok = k.value.trim() || (url === normUrl(sget('ha_url')) ? sget('ha_token') : '');
-      if (!url) { msg.textContent = t('ha_bad_url'); u.focus(); return; }
-      if (!tokenOk(tok)) { msg.textContent = t('ha_bad_token'); k.focus(); return; }
-      msg.className = 'ha-msg'; msg.textContent = t('ha_wait'); go.disabled = true;
-      try { await client(url, tok).ping(); } catch (er) { msg.textContent = errText(er); go.disabled = false; return; }
-      S.set('ha_url', url); S.set('ha_token', tok);
-      msg.className = 'ha-msg ok'; msg.textContent = t('ha_ok');
-      after();
+      const xt = xf(), user = u.value.trim(), pass = p.value;
+      go.disabled = true;
+      try {
+        if (flowId) {                                           // the two-step code
+          const st = await mfaStep(base, flowId, code.value, xt);
+          p.value = '';
+          await done(st, user, '');
+          return;
+        }
+        if (!user) { say(t('ha_e_login')); u.focus(); return; }
+        if (!pass) { p.focus(); return; }
+        say(t('ha_find'));
+        const typed = normUrl(addr.value);
+        base = typed && typed !== normUrl(sget('ha_url')) ? (await probe(typed, xt, 6000) ? typed : '') : '';
+        if (!base) base = await discover(candidates(typed || sget('ha_url'), [sget('subs_server_url'), sget('pc_server_url'), sget('helper')]), xt, 3000);
+        if (!base) {
+          say(errText(relayUrl() ? null : {code: 'web'})); adv.open = true; addr.focus();
+          if (!relayUrl() && typed && !msg.nextSibling) msg.after(TN.button('btn ghost', t('ha_openui'), () => { S.set('ha_url', typed); openUi(''); }));
+          return;
+        }
+        say(t('ha_found', base));
+        const st = await login(base, user, pass, xt);
+        if (st.mfa) { flowId = st.mfa; codeLab.hidden = false; code.hidden = false; say(t('ha_mfa')); code.focus(); return; }
+        await done(st, user, pass);
+      } catch (er) {
+        if (er && er.code === 'bad_code') { say(errText(er)); code.value = ''; code.focus(); }
+        else { flowId = ''; codeLab.hidden = true; code.hidden = true; say(errText(er)); if (er && er.code === 'bad_login') { p.value = ''; p.focus(); } }
+        if (!relayUrl() && normUrl(addr.value || sget('ha_url')) && (!er || er.code === 'network') && !msg.nextSibling) {
+          const b = TN.button('btn ghost', t('ha_openui'), () => { S.set('ha_url', normUrl(addr.value || sget('ha_url'))); openUi(''); });
+          msg.after(b);
+        }
+      } finally { go.disabled = false; }
     };
-    const how = el('details', 'ha-how');
-    const origin = (location.origin && location.origin !== 'null') ? location.origin : 'https://bennymat93.github.io';
-    how.append(el('summary', '', t('ha_how')), el('p', '', '1. ' + t('ha_how_1')), el('p', '', '2. ' + t('ha_how_2')),
-      el('pre', '', 'http:\n  cors_allowed_origins:\n    - ' + origin), el('p', '', '3. ' + t('ha_how_3')));
-    if (!ready()) how.open = true;
-    box.append(f, msg, how);
+    box.append(f, msg, adv);
+    setTimeout(() => { try { (u.value ? p : u).focus(); } catch (e) { /* none */ } }, 0);
   }
 
   let timer = 0;
@@ -339,11 +546,12 @@
     const live = () => ctx.current() && wrap.isConnected;
     if (arg === 'setup' || !ready()) {
       h.firstChild.textContent = t('ha_setup');
-      setupForm(body, () => TN.go('#/ha'));
-      if (ready()) acts.append(TN.button('btn ghost', t('ha_forget'), () => { ['ha_url', 'ha_token', 'ha_pins'].forEach((x) => S.set(x, '')); TN.go('#/ha'); }));
+      setupForm(body, (uiCode) => { TN.go('#/ha'); if (uiCode) openUi(uiCode); });
+      if (ready()) acts.append(TN.button('btn ghost', t('ha_forget'), () => { ['ha_url', 'ha_token', 'ha_pins', 'ha_refresh_token', 'ha_access_token', 'ha_access_exp'].forEach((x) => S.set(x, '')); TN.go('#/ha'); }));
       return;
     }
-    acts.append(TN.button('btn ghost', t('ha_refresh'), () => draw()), TN.button('btn ghost', t('ha_change'), () => TN.go('#/ha/setup')));
+    const openB = TN.button('btn', t('ha_openui'), () => openUi(''));
+    acts.append(openB, TN.button('btn ghost', t('ha_refresh'), () => draw()), TN.button('btn ghost', t('ha_change'), () => TN.go('#/ha/setup')));
     const msg = el('p', 'ha-msg'); msg.setAttribute('role', 'status');
     body.append(msg);
     const grid = el('div');

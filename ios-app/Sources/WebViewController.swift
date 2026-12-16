@@ -87,8 +87,17 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 WKUserScript(source: dev + src, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "telenova")
+        // 11.5: phone remote host (RemoteHost.swift, docs/PHONE_REMOTE.md 1.11)
+        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "tnRemote")
 
         webView = WKWebView(frame: view.bounds, configuration: cfg)
+        RemoteHost.shared.attach(webView)
+        RemoteHost.shared.confirm = { [weak self] name, done in
+            let a = UIAlertController(title: nil, message: "לאשר שליטה מהטלפון \(name)?", preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "ביטול", style: .cancel) { _ in done(false) })
+            a.addAction(UIAlertAction(title: "אישור", style: .default) { _ in done(true) })
+            if let s = self { s.show(a) } else { done(false) }
+        }
         AdBlock.install(on: webView)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
@@ -546,6 +555,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let trusted = message.frameInfo.isMainFrame &&
             ((origin.protocol == "https" && origin.host == WebViewController.site.host) ||
              (origin.protocol == "http" && origin.host == "127.0.0.1"))
+        if message.name == "tnRemote" {
+            if trusted { RemoteHost.shared.fromPage(message.body, reply: replyHandler) } else { replyHandler(nil, "refused") }
+            return
+        }
         guard trusted, let body = message.body as? [String: Any], let op = body["op"] as? String else {
             replyHandler(nil, "refused")
             return
@@ -634,7 +647,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private weak var official: OfficialPlayerController?
 
     private func openOfficial(_ body: [String: Any]) -> Bool {
-        guard let s = body["url"] as? String, let u = URL(string: s), u.scheme == "https", u.host != nil else { return false }
+        // 11.5: the viewer's Home Assistant (service "ha", web/ha.js) may be http on a home / Tailscale address
+        let isHome = (body["service"] as? String) == "ha"
+        guard let s = body["url"] as? String, let u = URL(string: s), let h = u.host?.lowercased(),
+              u.scheme == "https" || (isHome && u.scheme == "http" && HelperRelay.homeHost(h)) else { return false }
         let hosts = (body["hosts"] as? [String]) ?? []
         let o = OfficialPlayerController(url: u, service: (body["service"] as? String) ?? "",
                                          title: (body["title"] as? String) ?? "", hosts: hosts)

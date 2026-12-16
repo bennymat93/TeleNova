@@ -157,7 +157,9 @@ def main():
                      # 9.4.9 (stabilisation plan): Device check (#/devcheck) and the local fault log (#/faults)
                      't_devcheck', 't_faultlog', 't_archscan',
                      # 9.5: the "fell asleep here" marks sync (web <-> Kodi, byte for byte + the cross rounds)
-                     't_sleepsync'):
+                     't_sleepsync', 't_phone_remote', 't_phone_remote_agent',
+                     # 11.4.4: the remote log (web journal, warnings, Send, wiring)
+                     't_remotelog'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         # V10 P0: the link benchmark's mock (orphans count, HLS / own source / archive rows) + the two new timing marks
         run('t_v10_bench.js (Node)', [node, os.path.join(HERE, 't_v10_bench.js')], quiet=True)
@@ -169,6 +171,9 @@ def main():
         run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
         # V10 U2: the new shell behind the flag ui_v10 (6-entry menu, PLAN 7b "nothing is lost", Home deck / chips)
         run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
+        # 11.5: Home Assistant - tiles core and the user-name sign-in / discovery / Smart home bar entry
+        run('t_ha.js (Node)', [node, os.path.join(HERE, 't_ha.js')], quiet=True)
+        run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

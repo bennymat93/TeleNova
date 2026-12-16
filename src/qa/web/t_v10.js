@@ -13,7 +13,7 @@ function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ')');
 
 // ---- the menu
-eq(V.NAV.map((x) => x[0]), ['', 'movies', 'tv', 'live', 'hub', 'menu'], 'six entries: Home, Movies, Series, Live, Search, More');
+eq(V.NAV.map((x) => x[0]), ['', 'movies', 'tv', 'live', 'hub', 'ha', 'menu'], 'seven entries: Home, Movies, Series, Live, Search, Smart home, More');
 const idx = rd('index.html'), app = rd('app.js'), css = rd('v10.css'), theme = rd('theme.js'), sw = rd('sw.js'), src = rd('v10.js');
 for (const it of V.NAV) ok(idx.indexOf('id="i-' + it[1] + '"') > 0, 'menu icon exists: ' + it[1]);
 for (const g of V.GROUPS) for (const it of V.MORE[g]) ok(idx.indexOf('id="i-' + it[1] + '"') > 0, 'More icon exists: ' + it[1]);

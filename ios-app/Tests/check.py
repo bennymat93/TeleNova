@@ -8,6 +8,9 @@
 2. Resources/bridge.js: node --check, then Tests/t_bridge_device.js (the device part in a fake page);
 3. Tests/device_sample.json parses and has the Android profile's fields;
 4. Swift sources: balanced (), [], {} outside strings and comments - a cheap guard against a broken edit, not a compiler.
+5. 11.5 phone remote host: Tests/t_bridge_remote.js (iOS + Mac bridge.js), the Info.plist keys (local network, Bonjour),
+   both apps compile RemoteHost.swift + RemoteProto.swift and both controllers register the tnRemote handler,
+   tests/remote/fake_host.test.mjs (protocol fixtures + fake TV host end to end) and tests/remote/agent.test.mjs.
 Compiling and the XCTest run need Xcode: ./build.sh test on a Mac.
 """
 import json
@@ -86,6 +89,40 @@ def balanced(path):
     return not stack
 
 
+def remote(mac):
+    """11.5 phone remote host (docs/PHONE_REMOTE.md 1.11)."""
+    try:
+        import yaml
+    except ImportError:
+        return
+    for app, target, srcs in ((APP, "TeleNova", ["Sources"]),
+                              (mac, "BNStream", ["../ios-app/Sources/RemoteHost.swift", "../ios-app/Sources/RemoteProto.swift"])):
+        with open(os.path.join(app, "project.yml"), encoding="utf-8") as f:
+            d = yaml.safe_load(f)
+        t = d.get("targets", {}).get(target) or next(iter(d.get("targets", {}).values()))
+        info = t.get("info", {}).get("properties", {})
+        name = os.path.basename(app)
+        check(bool(info.get("NSLocalNetworkUsageDescription")), name + ": NSLocalNetworkUsageDescription")
+        check("_telenova._tcp" in (info.get("NSBonjourServices") or []), name + ": NSBonjourServices _telenova._tcp")
+        check((info.get("NSAppTransportSecurity") or {}).get("NSAllowsLocalNetworking") is True, name + ": NSAllowsLocalNetworking")
+        paths = [s["path"] if isinstance(s, dict) else s for s in t.get("sources", [])]
+        check(all(p in paths for p in srcs), name + ": target compiles the remote host sources")
+    tt = yaml.safe_load(open(os.path.join(APP, "project.yml"), encoding="utf-8"))["targets"].get("TeleNovaTests", {})
+    tp = [s["path"] for s in tt.get("sources", [])]
+    check("Sources/RemoteProto.swift" in tp and "Tests/RemoteProtoTests.swift" in tp, "test target: RemoteProto + its tests")
+    for p in (os.path.join(APP, "Sources", "WebViewController.swift"), os.path.join(mac, "Sources", "MacWebController.swift")):
+        src = open(p, encoding="utf-8").read()
+        check('name: "tnRemote"' in src and "RemoteHost.shared.attach(" in src and "RemoteHost.shared.fromPage(" in src,
+              os.path.basename(p) + ": tnRemote handler wired")
+    src = open(os.path.join(APP, "Sources", "RemoteProto.swift"), encoding="utf-8").read()
+    check(not re.search(r"^import (UIKit|WebKit|AppKit|Network)", src, re.M), "RemoteProto.swift is pure")
+    fx = json.load(open(os.path.join(os.path.dirname(APP), "tests", "remote", "protocol_fixtures.json"), encoding="utf-8"))
+    check(fx.get("version") == 1 and fx.get("service") == "_telenova._tcp" and fx["ports"] == [47900, 47909],
+          "protocol_fixtures.json: v1, service, ports match RemoteProto.swift")
+    for n in ("47900", "47909", "_telenova._tcp", "256 * 1024", "maxControllers = 4"):
+        check(n in src, "RemoteProto.swift constant " + n)
+
+
 def main():
     project()
     node(["--check", os.path.join(APP, "Resources", "bridge.js")], "bridge.js syntax")
@@ -101,6 +138,12 @@ def main():
     for p in (os.path.join(APP, "VERSION"), os.path.join(mac, "VERSION")):
         check(open(p).read().strip() == open(os.path.join(APP, "VERSION")).read().strip(), "one version: " + p)
     sample()
+    node([os.path.join(HERE, "t_bridge_remote.js")], "t_bridge_remote.js")
+    node([os.path.join(HERE, "t_bridge_remote.js"), os.path.join(mac, "Resources", "bridge.js")], "t_bridge_remote.js (mac)")
+    remote(mac)
+    tests = os.path.join(os.path.dirname(APP), "tests", "remote")
+    node([os.path.join(tests, "fake_host.test.mjs")], "tests/remote/fake_host.test.mjs")
+    node([os.path.join(tests, "agent.test.mjs")], "tests/remote/agent.test.mjs")
     for d in ("Sources", "Tests"):
         for n in sorted(os.listdir(os.path.join(APP, d))):
             if n.endswith(".swift"):

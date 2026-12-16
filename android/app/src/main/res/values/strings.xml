@@ -79,4 +79,6 @@
     <string name="pb_stop">Stop</string>
     <string name="f_downloads">Copy to Downloads</string>
     <string name="f_in_downloads">Copied to Downloads / BN Stream</string>
+    <string name="remote_title">Remote for the TV</string>
+    <string name="remote_send">Send to TV</string>
 </resources>

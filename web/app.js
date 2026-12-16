@@ -1892,7 +1892,7 @@ const HOME = {
   },
   // 11.0: Home Assistant - the pinned devices (ha.js draws the row); nothing when it is not connected on this device
   smarthome(root) {
-    if (!(cfg.ha_url && cfg.ha_token)) return;
+    if (!(cfg.ha_url && (cfg.ha_token || cfg.ha_refresh_token))) return;   // 11.5: or a user-name sign-in
     const slot = document.createElement('div');
     root.append(slot);
     loadModule('ha').then(() => { if (slot.isConnected && self.TNHa && self.TNHa.homeRow) self.TNHa.homeRow(slot, row); }).catch(() => slot.remove());
@@ -2317,7 +2317,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.4.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.4.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2822,11 +2822,13 @@ function syncPanel(group) {
 }
 const saved = () => toast(N('core_saved'), {kind: 'ok', ms: 2000});
 function setCfg(k, v) { cfg[k] = v; put('cfg', cfg); applyCfg(); emit('settings', k); syncPoke('cfg', k); saved(); }
-const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'stats', 'sleep', 'app'];   // V9.0.x: 'sleep' = Sleep watch (sleep.js settingsPanel, opens #/sleep)   // V9.4: 'stats' = System stats (stats.js)   // 7.0.3 M: 'sources' = My sources (mysources.js)
+const SET_TABS = ['general', 'playback', 'accounts', 'data', 'sources', 'stats', 'sleep', 'remote', 'app'];   // 11.5: 'remote' = Phone remote (remote_agent.js settingsPanel: QR, code, trusted phones)
+//   // V9.0.x: 'sleep' = Sleep watch (sleep.js settingsPanel, opens #/sleep)   // V9.4: 'stats' = System stats (stats.js)   // 7.0.3 M: 'sources' = My sources (mysources.js)
 // 7.0.3 M: the tab label until i18n.js carries set_sources
 const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מקורות שלי', en: 'My sources', ru: 'Мои источники'})[cfg.lang] || 'My sources'
   : k === 'stats' ? ({he: 'נתוני המערכת', en: 'System stats', ru: 'Статистика'})[cfg.lang] || 'System stats'
-  : k === 'sleep' ? ({he: 'מעקב ערנות', en: 'Sleep watch', ru: 'Контроль сна'})[cfg.lang] || 'Sleep watch' : N('set_' + k));
+  : k === 'sleep' ? ({he: 'מעקב ערנות', en: 'Sleep watch', ru: 'Контроль сна'})[cfg.lang] || 'Sleep watch'
+  : k === 'remote' ? ({he: 'שלט מהטלפון', en: 'Phone remote', ru: 'Пульт с телефона'})[cfg.lang] || 'Phone remote' : N('set_' + k));
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
@@ -2844,6 +2846,10 @@ function pageSettings(arg) {
   if (tab === 'sleep') {       // V9.0.x: the sleep watch keeps its own screen (#/sleep); this tab is the way in from Settings
     loadModule('sleep').then(() => { if (window.TNSleep && TNSleep.settingsPanel && group.isConnected) return TNSleep.settingsPanel(group); note(N('core_load_fail')); })
       .catch(() => { if (group.isConnected) note(N('core_load_fail')); });
+    return;
+  }
+  if (tab === 'remote') {      // 11.5: the phone remote (docs/PHONE_REMOTE.md): pairing QR + code + trusted phones
+    if (window.TNRemoteAgent && TNRemoteAgent.settingsPanel) TNRemoteAgent.settingsPanel(group); else note(N('core_load_fail'));
     return;
   }
   if (tab === 'stats') {
@@ -2960,12 +2966,13 @@ function pageSettings(arg) {
     }
     // 9.4.9: Device check (devcheck.js) and the local fault log (faultlog.js) - both load only when opened
     {
-      const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log'],
-        ru: ['Проверка устройства', 'Быстрая самопроверка устройства и браузера. Ничего не отправляется.', 'Журнал сбоев']})[cfg.lang] || ['Device check', '', 'Fault log'];
-      const dcA = document.createElement('a'), flA = document.createElement('a');
+      const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות', 'יומן שלט'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log', 'Remote log'],
+        ru: ['Проверка устройства', 'Быстрая самопроверка устройства и браузера. Ничего не отправляется.', 'Журнал сбоев', 'Журнал пульта']})[cfg.lang] || ['Device check', '', 'Fault log', 'Remote log'];
+      const dcA = document.createElement('a'), flA = document.createElement('a'), rlA = document.createElement('a');
       dcA.className = 'btn'; dcA.href = '#/devcheck'; dcA.textContent = dcT[0];
       flA.className = 'btn ghost'; flA.href = '#/faults'; flA.textContent = dcT[2];
-      l.append(setRow(dcT[0], dcT[1], [dcA, flA], true));
+      rlA.className = 'btn ghost'; rlA.href = '#/remotelog'; rlA.textContent = dcT[3];        // 11.4.4: remote log (web/remotelog.js)
+      l.append(setRow(dcT[0], dcT[1], [dcA, flA, rlA], true));
     }
     // V9.4: credits and licences (TMDB notice and logo, open-data licences) - stats.js draws them
     const ch = document.createElement('h2');
@@ -3165,6 +3172,7 @@ const MODULES = {
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
   archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
+  remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3518,6 +3526,7 @@ const TN = Object.freeze({
   // HTML / UI helpers
   esc, $, button, card, section, page, chips, skeleton, empty, modal, closeModal, favButton, cssUrl, paint, httpsOnly, kodiOnly,
   view: () => view,
+  remoteNav,                                   // 11.4.4: remote log (web/remotelog.js) records the remote-navigation state
   loadScript: loadAny,
   loadAi,
   // 7.0.2 shared infrastructure (design_harmony 1A, 1C, 1D)
@@ -4258,6 +4267,8 @@ setTimeout(() => { if (self.TNSafe && TNSafe.booted) TNSafe.booted(); }, 8000);
 // 9.4.9: the local fault log (faultlog.js) starts once the app is up and idle - after booted(), so it can never count
 // towards safe mode; it takes what safe.js captured so far and listens from here on. Nothing is sent anywhere.
 setTimeout(() => { loadModule('faultlog').catch(() => {}); }, 9000);
+// 11.4.4: the remote log (remotelog.js) records keys from early on - a module, so the start-up script budget holds
+setTimeout(() => { loadModule('remotelog').catch(() => {}); }, 1200);
 if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
 if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there

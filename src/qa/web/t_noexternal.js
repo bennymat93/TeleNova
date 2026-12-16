@@ -21,6 +21,8 @@ const HITS = [
 // file -> [[pattern, reason]]. The pattern is looked for in the hit line and the two lines above it (a link is often
 // built on one line and given its target on the next). '*' = the whole file.
 const ALLOW = {
+  'ha.js': [[/w\.open\(url, '_blank', 'noopener'\)/, 'Home Assistant UI in a plain browser (the home server, not a player)']],
+  'remote_agent.js': [[/root\.location\.href = u/, 'the phone remote page served by the TV on the home network (not a player)']],
   'app.js': [
     [/themoviedb\.org\/\$\{type\}|imdb\.com\/title\//, 'information pages about a title (TMDb / IMDb), not a player'],
     [/releases\/latest/, 'the download of the Kodi build'],

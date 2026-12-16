@@ -23,6 +23,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 11.5 phone remote (RemoteHost / RemoteServer / RemoteNsd): the TV's address on the Wi-Fi, finding it by name
+         (multicast DNS-SD), and Wi-Fi + CPU kept awake only while a phone is connected -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- one APK for phones, tablets, Android TV / TV boxes and Android car units -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -158,6 +164,22 @@
             android:label="@string/files_title"
             android:theme="@style/FilesTheme"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+
+        <!-- 11.5: the phone remote's phone side (the TV's own page /r/ in a WebView); "Send to TV" in the share sheet -->
+        <activity
+            android:name=".RemoteControllerActivity"
+            android:exported="true"
+            android:label="@string/remote_title"
+            android:theme="@style/FilesTheme"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter android:label="@string/remote_send">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <!-- 10.0.2: the answer of a PackageInstaller session (Updater): the confirm screen or the failure -->
         <receiver android:name=".InstallReceiver" android:exported="false" />

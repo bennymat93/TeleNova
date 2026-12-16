@@ -444,6 +444,18 @@
     menu: function () { post({t: 'menu'}); },
     refresh: function () { post({t: 'refresh'}); },
     save: function (blob, name) { return save(blob, name); },
-    helper: HELPER
+    helper: HELPER,
+    // 11.5 phone remote (docs/PHONE_REMOTE.md): the Agent's messages to the phones, and the Settings screen's controls.
+    // remoteInfo / remoteEnable / remoteRevoke answer {on, always, name, ip, port, token, pin, exp, url, trusted, controllers}
+    remoteOut: function (json) { post({t: 'remote-out', s: typeof json === 'string' ? json : JSON.stringify(json)}); },
+    remoteInfo: function () { return askV({t: 'remote-info'}, 5000); },
+    remoteEnable: function (on, always) { return askV({t: 'remote-enable', on: !!on, always: !!always}, 8000); },
+    remoteRevoke: function (id) { return askV({t: 'remote-revoke', id: String(id || '')}, 5000); },
+    remoteController: function () { post({t: 'remote-ctl'}); },
+    // 11.4.4 remote log (docs/REMOTE_LOG.md): the native journal (JSON array), clear, share sheet, session snapshot
+    remoteLog: function () { return askV({t: 'remotelog-get'}, 5000); },
+    remoteLogClear: function () { return askV({t: 'remotelog-clear'}, 5000); },
+    remoteLogShare: function (name, text) { return askV({t: 'remotelog-share', name: String(name || 'remote_log.txt'), text: String(text || '')}, 5000); },
+    remoteLogSnap: function (why) { return askV({t: 'remotelog-snap', why: String(why || 'page')}, 5000); }
   };
 })();

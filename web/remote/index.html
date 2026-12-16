@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' ws: wss:; media-src 'self' blob:">
+<title>TeleNova</title>
+<link rel="stylesheet" href="remote.css">
+<script src="i18n.js" defer></script>
+<script src="qr.js" defer></script>
+<script src="remote.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <span id="dot" class="dot off" aria-hidden="true"></span>
+  <div class="who"><b id="host" data-t="host_tv">TV</b><span id="status" role="status" aria-live="polite"></span></div>
+  <span id="rtt" class="rtt" data-tl="rtt"></span>
+  <button id="viewtoggle" class="ico" type="button" data-view="preview" data-tl="view" aria-pressed="false">&#9635;</button>
+</header>
+
+<section id="pair" class="pair" hidden>
+  <h1 data-t="pair_title">Connect</h1>
+  <p data-t="pair_txt"></p>
+  <form id="pairform" autocomplete="off">
+    <label for="pin" data-t="pin">Code</label>
+    <input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+    <button type="submit" class="big" data-t="pair_btn">Connect</button>
+  </form>
+</section>
+
+<main id="main">
+  <div id="live" class="live" hidden>
+    <div class="livebox"><img id="liveimg" alt="" draggable="false"><span id="livecur" class="livecur" hidden></span></div>
+    <div id="scrtitle" class="scrtitle"></div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-pad" aria-controls="p-pad" data-t="tab_pad">Touchpad</button>
+    <button role="tab" id="tab-dpad" aria-controls="p-dpad" data-t="tab_dpad">Arrows</button>
+    <button role="tab" id="tab-keys" aria-controls="p-keys" data-t="tab_keys">Keyboard</button>
+    <button role="tab" id="tab-player" aria-controls="p-player" data-t="tab_player">Player</button>
+    <button role="tab" id="tab-more" aria-controls="p-more" data-t="tab_more">More</button>
+  </nav>
+
+  <section id="p-pad" class="panel" role="tabpanel" aria-labelledby="tab-pad">
+    <div id="pad" class="pad" role="application" data-tl="tab_pad"><p class="padhint" data-t="pad_hint"></p></div>
+    <div class="row keysrow">
+      <button type="button" data-key="Back" data-t="back"></button>
+      <button type="button" data-key="Home" data-t="home"></button>
+      <button type="button" data-key="Menu" data-t="menu"></button>
+      <button type="button" data-key="PlayPause" data-tl="playpause">&#9199;</button>
+    </div>
+  </section>
+
+  <section id="p-dpad" class="panel" role="tabpanel" aria-labelledby="tab-dpad" hidden>
+    <div class="dpad">
+      <button type="button" class="d up" data-key="Up" data-tl="up">&#9650;</button>
+      <button type="button" class="d left" data-key="Left" data-tl="left">&#9664;</button>
+      <button type="button" class="d ok" data-key="Enter" data-t="ok">OK</button>
+      <button type="button" class="d right" data-key="Right" data-tl="right">&#9654;</button>
+      <button type="button" class="d down" data-key="Down" data-tl="down">&#9660;</button>
+    </div>
+    <div id="swipe" class="swipe" data-tl="tab_dpad"></div>
+    <div class="row keysrow">
+      <button type="button" data-key="Back" data-t="back"></button>
+      <button type="button" data-key="Home" data-t="home"></button>
+      <button type="button" data-key="Menu" data-t="menu"></button>
+      <button type="button" data-key="PlayPause" data-tl="playpause">&#9199;</button>
+    </div>
+    <div class="row keysrow">
+      <button type="button" data-key="ChannelDown" data-t="ch_down"></button>
+      <button type="button" data-key="ChannelUp" data-t="ch_up"></button>
+      <button type="button" data-key="VolumeDown" data-t="vol_down"></button>
+      <button type="button" data-key="VolumeUp" data-t="vol_up"></button>
+    </div>
+    <div class="row colors">
+      <button type="button" class="c red" data-key="Red" aria-label="Red"></button>
+      <button type="button" class="c green" data-key="Green" aria-label="Green"></button>
+      <button type="button" class="c yellow" data-key="Yellow" aria-label="Yellow"></button>
+      <button type="button" class="c blue" data-key="Blue" aria-label="Blue"></button>
+    </div>
+  </section>
+
+  <section id="p-keys" class="panel" role="tabpanel" aria-labelledby="tab-keys" hidden>
+    <textarea id="kb" class="kb" rows="3" dir="auto" autocapitalize="sentences" spellcheck="true" data-tl="tab_keys"></textarea>
+    <div class="row wrap">
+      <button type="button" id="kpaste" data-t="paste"></button>
+      <button type="button" id="kcopy" data-t="copy_tv"></button>
+      <button type="button" id="kall" data-t="select_all"></button>
+      <button type="button" id="kclear" data-t="clear"></button>
+      <button type="button" id="kundo" aria-label="Undo">&#8630;</button>
+      <button type="button" id="kvoice" data-tl="voice">&#127908;</button>
+    </div>
+    <div class="row wrap">
+      <button type="button" id="kprev" aria-label="Previous field">&#8679;</button>
+      <button type="button" id="knext" aria-label="Next field">&#8681;</button>
+      <button type="button" data-key="Left" data-tl="left">&#9664;</button>
+      <button type="button" data-key="Right" data-tl="right">&#9654;</button>
+      <button type="button" data-key="Backspace" data-t="backspace"></button>
+      <button type="button" id="ksubmit" class="accent" data-t="submit"></button>
+    </div>
+  </section>
+
+  <section id="p-player" class="panel" role="tabpanel" aria-labelledby="tab-player" hidden>
+    <p id="player-none" class="hint" data-t="no_player"></p>
+    <div id="player-on" hidden>
+      <div id="ptitle" class="ptitle"></div>
+      <div class="seekwrap">
+        <img id="seekthumb" class="seekthumb" alt="" hidden>
+        <input id="seek" type="range" min="0" max="1" value="0" step="1" data-tl="seek_fwd">
+        <div class="times"><span id="ppos">0:00</span><span id="pdur">0:00</span></div>
+      </div>
+      <div class="row big">
+        <button type="button" id="pprev" data-tl="prev">&#9198;</button>
+        <button type="button" id="pb30" data-tl="seek_back">-30</button>
+        <button type="button" id="pb10" data-tl="seek_back">-10</button>
+        <button type="button" id="pplay" class="accent">&#9654;</button>
+        <button type="button" id="pf10" data-tl="seek_fwd">+10</button>
+        <button type="button" id="pf30" data-tl="seek_fwd">+30</button>
+        <button type="button" id="pnext" data-tl="next">&#9197;</button>
+      </div>
+      <div class="row wrap">
+        <button type="button" id="pstop" data-t="stop"></button>
+        <button type="button" id="pspeed" data-tl="speed">1x</button>
+        <button type="button" id="paudio" data-t="audio"></button>
+        <button type="button" id="psub" data-t="subs"></button>
+        <button type="button" id="psubai" data-t="subs_ai"></button>
+        <button type="button" id="paspect" data-t="aspect"></button>
+      </div>
+    </div>
+    <div class="row volrow">
+      <button type="button" id="vmute" data-tl="mute">&#128263;</button>
+      <input id="vol" type="range" min="0" max="15" value="7" data-tl="volume">
+    </div>
+  </section>
+
+  <section id="p-more" class="panel" role="tabpanel" aria-labelledby="tab-more" hidden>
+    <form id="searchform" class="row">
+      <input id="searchq" type="search" dir="auto" data-tp="search_ph" enterkeyhint="search" data-tl="search">
+      <button type="submit" class="accent" data-t="search"></button>
+    </form>
+    <div class="row wrap">
+      <button type="button" data-nav="home" data-t="home"></button>
+      <button type="button" data-nav="live" data-t="live"></button>
+      <button type="button" data-nav="vod" data-t="vod"></button>
+      <button type="button" data-nav="favs" data-t="favs"></button>
+      <button type="button" data-nav="settings" data-t="settings"></button>
+    </div>
+    <form id="linkform" class="row">
+      <input id="linkq" type="url" dir="ltr" data-tp="link_ph" data-tl="send_link">
+      <button type="button" id="linkpaste" data-t="paste"></button>
+      <button type="submit" class="accent" data-t="send_link"></button>
+    </form>
+    <fieldset class="opts">
+      <legend data-t="view"></legend>
+      <div class="row">
+        <button type="button" data-view="off" data-t="view_off"></button>
+        <button type="button" data-view="preview" data-t="view_preview"></button>
+        <button type="button" data-view="full" data-t="view_full"></button>
+      </div>
+      <label><span data-t="quality"></span>
+        <select id="quality"><option value="low" data-t="q_low"></option><option value="mid" data-t="q_mid"></option><option value="high" data-t="q_high"></option></select></label>
+      <label><span data-t="sens"></span><input id="sens" type="range" min="0.5" max="3" step="0.1"></label>
+      <label class="chk"><input id="haptic" type="checkbox"><span data-t="haptic"></span></label>
+      <label><span data-t="lang"></span>
+        <select id="lang"><option value="he">עברית</option><option value="en">English</option><option value="ru">Русский</option></select></label>
+      <button type="button" id="forget" class="danger" data-t="forget"></button>
+    </fieldset>
+  </section>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

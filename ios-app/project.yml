@@ -77,6 +77,9 @@ targets:
           - bennymat93.github.io
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # 11.5 phone remote host (Sources/RemoteHost.swift): LAN server + Bonjour, docs/PHONE_REMOTE.md 1.11
+        NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
+        NSBonjourServices: [_telenova._tcp]
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (צימוד, העברה וסנכרון)."
         LSApplicationQueriesSchemes: [tg]
         CFBundleURLTypes:
@@ -119,6 +122,8 @@ targets:
     sources:
       - path: Tests/DeviceProfileTests.swift
       - path: Sources/DeviceProfile.swift
+      - path: Tests/RemoteProtoTests.swift
+      - path: Sources/RemoteProto.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.bennymat93.telenova.tests

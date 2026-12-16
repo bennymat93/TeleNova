@@ -10,7 +10,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ': ' + J
 (async () => {
   eq(H.normUrl('https://ha.example.org:8123/lovelace/0'), 'https://ha.example.org:8123', 'origin of a page address');
   eq(H.normUrl('abc.ui.nabu.casa'), 'https://abc.ui.nabu.casa', 'no scheme = https');
-  eq(H.normUrl('http://192.168.1.5:8123'), '', 'http is refused (the site is https)');
+  eq(H.normUrl('http://192.168.1.5:8123'), 'http://192.168.1.5:8123', '11.5: http is fine for a home address');
+  eq(H.normUrl('http://ha.example.org'), '', 'http is refused for an outside address');
   eq(H.normUrl('https://u:p@x.org'), '', 'no user / password in the address');
   ok(H.tokenOk('a'.repeat(40)) && !H.tokenOk('short') && !H.tokenOk('a b'.repeat(20)), 'token shape');
   const st = (id, state, a) => ({entity_id: id, state, attributes: a || {}});
@@ -44,8 +45,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ': ' + J
   try { await H.client('https://ha.example.org', 'a'.repeat(40), async () => { throw new TypeError('Failed to fetch'); }).states(); } catch (x) { e = x; }
   eq(e && e.code, 'network', 'no answer (CORS / offline) = network');
   e = null;
-  try { await H.client('http://ha.local', 'a'.repeat(40), fake(200, [])).states(); } catch (x) { e = x; }
-  eq(e && e.code, 'setup', 'no https address = setup, nothing sent');
+  try { await H.client('http://ha.example.org', 'a'.repeat(40), fake(200, [])).states(); } catch (x) { e = x; }
+  eq(e && e.code, 'setup', 'an outside http address = setup, nothing sent');
   if (bad.length) { bad.forEach((b) => console.log('FAIL ' + b)); console.log('t_ha: ' + bad.length + ' problems of ' + n); process.exit(1); }
   console.log('t_ha OK (' + n + ' checks)');
 })();

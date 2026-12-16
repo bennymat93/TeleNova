@@ -337,4 +337,30 @@
   }
   TNN.player._cueText = cueText;                    // (tests)
   setInterval(mirrorCues, 200);
+
+  // ---- 11.5: phone remote host (RemoteHost.swift, docs/PHONE_REMOTE.md 1.11) ----------------------------------------
+  //   TeleNovaNative.remote = {v: 1, start({always}), stop(), info(), renew(), revoke(id) -> Promise<info>, out(msg)}
+  //   info = {on, ip, port, url (the QR text), token, pin, valid, name, platform, always, controllers: [name],
+  //           trusted: [{id, name}]}
+  //   The agent (web/remote_agent.js) posts with webkit.messageHandlers.tnRemote.postMessage(jsonString); the app calls
+  //   window.TNRemoteAgent.onMsg(jsonString); the page hears window event 'tn-remote' {on, port, controllers}.
+  var rh = window.webkit.messageHandlers.tnRemote;
+  if (rh) {
+    var rop = function (op, extra) {
+      var o = {op: op}, k;
+      for (k in (extra || {})) o[k] = extra[k];
+      return rh.postMessage(o);
+    };
+    window.TeleNovaNative.remote = {
+      v: 1,
+      start: function (o) { return rop('start', {always: !!(o && o.always)}); },
+      stop: function () { return rop('stop'); },
+      info: function () { return rop('info'); },
+      renew: function () { return rop('renew'); },
+      revoke: function (id) { return rop('revoke', {id: String(id || '')}); },
+      out: function (m) {
+        try { return rh.postMessage(typeof m === 'string' ? m : JSON.stringify(m)).catch(function () {}); } catch (e) { return Promise.resolve(); }
+      }
+    };
+  }
 })();

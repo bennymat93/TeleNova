@@ -14,11 +14,11 @@
 // Syntax: ES2017 at most (old TV browsers), like app.js.
 (function (root) {
   // ---------------------------------------------------------------- tables
-  const NAV = [['', 'home'], ['movies', 'movies'], ['tv', 'tv'], ['live', 'live'], ['hub', 'search'], ['menu', 'more']];
+  const NAV = [['', 'home'], ['movies', 'movies'], ['tv', 'tv'], ['live', 'live'], ['hub', 'search'], ['ha', 'smarthome'], ['menu', 'more']];   // + Smart home (#/ha)
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'home']],
+    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'smarthome']],
     system: [['premium', 'star'], ['freesrc', 'globe'], ['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
@@ -28,7 +28,7 @@
   const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
   const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
-               tglogin: 'settings', device: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
+               tglogin: 'settings', device: 'settings', remotelog: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   const T = {
     he: {home_reach: 'גישה מהירה', home_hist: 'נצפו לאחרונה', live_short: 'חי', favs: 'הרשימה שלי', favs_s: 'המועדפים שלך', browse: 'קטלוג פתוח', browse_s: 'כל הכותרים, גם בלי מפתח', devcheck: 'בדיקת מכשיר',

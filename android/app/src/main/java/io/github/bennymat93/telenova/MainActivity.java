@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
 
     private final Chrome chrome = new Chrome();
     private NativePlayer nplay;               // 6.7.6: Media3 under the page (NativePlayer.java)
+    private RemoteHost remote;                // 11.5: the phone remote's TV side (RemoteHost.java, docs/PHONE_REMOTE.md)
     private OfficialPlayer official;          // 6.7: a service's own web player inside the app (OfficialPlayer.java)
     private boolean officialFs;               // the full-screen view shown is the official player's
     private View customView;
@@ -158,20 +159,25 @@ public class MainActivity extends Activity {
         TnWebView(Context c) { super(c); }
         @Override public boolean dispatchKeyEventPreIme(KeyEvent e) {
             int k = e.getKeyCode();
-            if (hasFocus() && pageFirst(k, okFirst, e.isFromSource(android.view.InputDevice.SOURCE_DPAD), imeShown())) {
-                super.dispatchKeyEvent(e);                 // the page; consumed here whatever it answers, so the IME and the activity never get it a second time
+            // 11.4.3: a physical remote's key (real device) goes to the page first too, D-pad-like codes as plain D-pad
+            boolean ime = imeShown();
+            if (hasFocus() && RemoteKeys.pageFirst(k, okFirst, e.isFromSource(android.view.InputDevice.SOURCE_DPAD), ime,
+                    RemoteKeys.hardware(e.getDeviceId(), e.getFlags()))) {
+                int n = RemoteKeys.normalize(k);
+                boolean ans = super.dispatchKeyEvent(n == k ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), n, e.getRepeatCount(),
+                        e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource()));   // the page; consumed here whatever it answers
+                RemoteKeys.key(e, "preIme", "pageFirst", ans, ime ? "ime" : "");                          // 11.4.4: remote log
                 return true;
             }
-            return super.dispatchKeyEventPreIme(e);
+            boolean r = super.dispatchKeyEventPreIme(e);
+            RemoteKeys.key(e, "preIme", hasFocus() ? (r ? "preImeConsumed" : "toIme") : "nofocus", r, ime ? "ime" : "");
+            return r;
         }
         /** 11.4.2: which keys go to the page before the system keyboard (IME) sees them. OK on TV (okFirst) as before; and
          *  the D-pad arrows of a remote / TV device whenever the system keyboard is not on the screen: a text box in the
          *  page kept an IME connection that ate every arrow (only OK, sent here first, still reached the page). */
         static boolean pageFirst(int k, boolean okFirst, boolean fromDpad, boolean imeShown) {
-            boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
-            if (ok) return okFirst;
-            boolean arrow = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
-            return arrow && (okFirst || fromDpad) && !imeShown;
+            return RemoteKeys.pageFirst(k, okFirst, fromDpad, imeShown, false);
         }
         private boolean imeShown() {
             if (noIme) return false;                      // the page's own keyboard is open: no system keyboard
@@ -197,6 +203,7 @@ public class MainActivity extends Activity {
         createdAt = SystemClock.elapsedRealtime();
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);   // debug builds only: QA drives the page over adb (chrome://inspect)
         prefs = getSharedPreferences("shell", MODE_PRIVATE);
+        RemoteJournal.init(new File(getFilesDir(), "remotelog"));          // 11.4.4: remote log (docs/REMOTE_LOG.md)
         // V10: the device class from real signals (leanback / automotive / touch / input devices / screen / battery);
         // "Android TV" in the user agent for every TV-type device (also TV boxes without leanback), never for cars
         profile = DeviceProfile.classify(DeviceSignals.read(this, 0, 0, 0, 0));
@@ -258,6 +265,7 @@ public class MainActivity extends Activity {
         startHash = replay ? savedHash(state) : readIntent(getIntent());
         web.loadUrl(BASE + startHash);
         cleanParts();
+        remote().autoStart();                              // 11.5: the phone remote, when the owner chose "always on"
         web.requestFocus();
         checkSiteVersion();
         checkWebViewVersion();
@@ -392,8 +400,9 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("try{window.TG&&TG.wake&&TG.wake(true)}catch(e){}", null);
         }
         Updater.resume(this);                                   // back from "allow installing apps": install now
+        if (web != null) web.postDelayed(() -> journalSnapshot("resume"), 800);   // 11.4.4: remote log session snapshot
         // remote / D-pad devices: the focus is always inside the page when the app comes back
-        if (web != null && profile != null && profile.dpadFirst() && customView == null && !(official != null && official.isOpen())) web.requestFocus();
+        if (web != null && customView == null && !(official != null && official.isOpen()) && !web.hasFocus()) web.requestFocus();   // 11.4.3: every device (a box seen as a tablet too)
     }
 
     /** V10: rotation, fold / unfold, a new display, DeX, desk / car mode: the profile again, the page hears it. */
@@ -522,6 +531,7 @@ public class MainActivity extends Activity {
         if (official != null) official.close();
         if (nplay != null) nplay.shutdown();
         if (hr != null) hr.stop();
+        if (remote != null) remote.stop();
         if (foldTracker != null) { try { foldTracker.removeWindowLayoutInfoListener(foldListener); } catch (Throwable t) { /* gone */ } foldTracker = null; }
         ui.removeCallbacks(deviceRefresh);
         ui.removeCallbacks(liveTimeout);
@@ -970,7 +980,67 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ keys: Back is the page's own "back"
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean r = activityKey(e);                       // 11.4.4: remote log - the route and the answer of every key
+        RemoteKeys.key(e, "activity", keyRoute(e.getKeyCode()), r, playerNow());
+        return r;
+    }
+
+    /** 11.4.4: which player has the keys now (remote log). */
+    private String playerNow() {
+        if (customView != null) return "fullscreen";
+        if (official != null && official.isOpen()) return "official";
+        if (nplay != null && nplay.active()) return "native";
+        return "page";
+    }
+
+    /** 11.4.4: the branch of activityKey a key takes (remote log). */
+    private String keyRoute(int k) {
+        if (k >= RemoteKeys.SYS_NAV_UP && k <= RemoteKeys.SYS_NAV_RIGHT) return "sysnav->page";
+        if (k == KeyEvent.KEYCODE_BACK) return "back";
+        if (k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_BUTTON_START) return "menu";
+        if (isMediaKey(k) && nplay != null && nplay.active()) return "nativePlayer";
+        return "activity";
+    }
+
+    /** 11.4.4: a session snapshot for the remote log (device profile, Android, model, IME, focus, player, input devices). */
+    private void journalSnapshot(String why) {
+        try {
+            java.util.List<int[]> ids = new java.util.ArrayList<>();
+            java.util.List<String> names = new java.util.ArrayList<>();
+            StringBuilder devs = new StringBuilder("[");
+            for (int id : InputDevice.getDeviceIds()) {
+                InputDevice d = InputDevice.getDevice(id);
+                if (d == null) continue;
+                boolean keys = (d.getSources() & (InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_DPAD | InputDevice.SOURCE_GAMEPAD)) != 0;
+                if (devs.length() > 1) devs.append(',');
+                devs.append(new RemoteJournal.J().put("id", id).put("name", d.getName()).put("vendor", d.getVendorId()).put("product", d.getProductId())
+                        .put("virtual", d.isVirtual()).put("external", android.os.Build.VERSION.SDK_INT >= 29 && d.isExternal())
+                        .put("sources", "0x" + Integer.toHexString(d.getSources())).put("keyboardType", d.getKeyboardType()).end());
+                if (keys && !d.isVirtual() && id > 0 && d.getKeyboardType() != InputDevice.KEYBOARD_TYPE_NONE
+                        && !d.getName().toLowerCase(java.util.Locale.ROOT).matches(".*(power|volume|gpio|hdmi_cec|sleep|touch).*")) {
+                    ids.add(new int[]{id}); names.add(d.getName());
+                }
+            }
+            devs.append(']');
+            View f = getCurrentFocus();
+            TnWebView tw = web instanceof TnWebView ? (TnWebView) web : null;
+            String ctx = new RemoteJournal.J().raw("profile", deviceJson == null || deviceJson.isEmpty() ? "{}" : deviceJson)
+                    .put("android", android.os.Build.VERSION.RELEASE).put("sdk", android.os.Build.VERSION.SDK_INT)
+                    .put("model", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).put("app", BuildConfig.VERSION_NAME)
+                    .put("imeShown", tw != null && tw.imeShown()).put("okFirst", tw != null && tw.okFirst).put("noIme", tw != null && tw.noIme)
+                    .put("focus", f == null ? "none" : f.getClass().getSimpleName() + (f == web ? "(web)" : ""))
+                    .put("webFocus", web != null && web.hasFocus()).put("player", playerNow()).raw("devices", devs.toString()).end();
+            RemoteJournal.get().session(System.currentTimeMillis(), why, ctx, ids, names);
+        } catch (Throwable t) { /* the log must never break the app */ }
+    }
+
+    private boolean activityKey(KeyEvent e) {
         int k = e.getKeyCode();
+        // 11.4.3: system-navigation arrows (some remotes) are the D-pad arrows for the page
+        if (k >= RemoteKeys.SYS_NAV_UP && k <= RemoteKeys.SYS_NAV_RIGHT && web != null && customView == null && !(official != null && official.isOpen())) {
+            if (!web.hasFocus()) web.requestFocus();
+            return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), RemoteKeys.normalize(k), e.getRepeatCount(), e.getMetaState()));
+        }
         if (k == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 if (e.getRepeatCount() == 0) backLong = false;
@@ -1052,7 +1122,24 @@ public class MainActivity extends Activity {
     }
 
     /** V10: a car's rotary knob (and similar encoders): one step = one D-pad move in the page (clockwise = down). */
+    private int hatDown;   // the D-pad key a hat axis holds down now (0 = centre)
+
     @Override public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (!ev.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) RemoteKeys.motion(ev, customView == null ? playerNow() : "fullscreen");
+        // 11.4.3: a remote / game pad that sends its D-pad as a hat axis (joystick / game-pad source): D-pad keys for the page
+        if (web != null && customView == null && ev.getActionMasked() == MotionEvent.ACTION_MOVE
+                && (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) || ev.isFromSource(InputDevice.SOURCE_GAMEPAD) || ev.isFromSource(InputDevice.SOURCE_DPAD))) {
+            int key = RemoteKeys.hatKey(ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            if (key != hatDown) {
+                long t = SystemClock.uptimeMillis();
+                if (!web.hasFocus()) web.requestFocus();
+                if (hatDown != 0) web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, hatDown, 0));
+                if (key != 0) web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0));
+                hatDown = key;
+                return true;
+            }
+            if (key != 0) return true;                     // held hat: never left unhandled (the system would synthesize a second D-pad press)
+        }
         if (web != null && customView == null && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.getAction() == MotionEvent.ACTION_SCROLL) {
             float v = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
             if (v != 0) {
@@ -1104,7 +1191,7 @@ public class MainActivity extends Activity {
     private void showMenu() {
         boolean auto = !"bundled".equals(prefs.getString("mode", "auto"));
         final String[] items = {getString(R.string.menu_files), getString(R.string.menu_reload),
-                getString(auto ? R.string.menu_source_auto : R.string.menu_source_bundled), getString(R.string.menu_about), getString(R.string.menu_exit)};
+                getString(auto ? R.string.menu_source_auto : R.string.menu_source_bundled), getString(R.string.menu_about), "Remote diagnostics / \u05d0\u05d1\u05d7\u05d5\u05df \u05e9\u05dc\u05d8", getString(R.string.menu_exit)};
         new AlertDialog.Builder(this).setTitle(R.string.menu_title).setItems(items, (d, which) -> {
             if (which == 0) openFiles();
             else if (which == 1) refresh();
@@ -1115,8 +1202,58 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle(R.string.app_name).setMessage(getString(R.string.about_text, BuildConfig.VERSION_NAME,
                         BuildConfig.WEB_VERSION, prefs.getString("siteVersion", "?"), getString(live ? R.string.src_site : R.string.src_bundled),
                         Storage.root(this).getAbsolutePath())).setPositiveButton(R.string.ok, null).show();
-            } else finish();
+            } else if (which == 4) showRemoteLog();
+            else finish();
         }).show();
+    }
+
+    /** 11.4.3: the last 10 key / motion events (code, scan code, source, device) - what the physical remote really sends. */
+    private void showRemoteLog() {
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setTextSize(13); tv.setPadding(32, 16, 32, 16); tv.setTextIsSelectable(true);
+        journalSnapshot("diagnostics");
+        tv.setText(diagText());
+        android.widget.ScrollView sv = new android.widget.ScrollView(this); sv.addView(tv);
+        // 11.4.4: Send = the page's remote log Send (PC server, else the share sheet); no page -> the share sheet here
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Remote diagnostics").setView(sv)
+                .setPositiveButton("Send / \u05e9\u05dc\u05d9\u05d7\u05d4", null).setNeutralButton("Refresh", null).setNegativeButton("Clear", null).create();
+        dlg.setOnShowListener(x -> {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (web != null && pageReady) web.evaluateJavascript("try{window.TNRemoteLog?TNRemoteLog.send('diagnostics'):0}catch(e){}", r -> {
+                    if (!"1".equals(r) && !"true".equals(r)) shareText("remote_log.txt", journalText());
+                });
+                else shareText("remote_log.txt", journalText());
+            });
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> tv.setText(diagText()));
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> { RemoteKeys.clear(); RemoteJournal.get().clear(); tv.setText(diagText()); });
+        });
+        dlg.show();
+    }
+
+    private String diagText() {
+        StringBuilder b = new StringBuilder();
+        java.util.List<String> all = RemoteJournal.get().lines();
+        for (String l : all) if (l.contains("\"type\":\"warn\"")) b.append("WARNING ").append(l).append('\n');
+        b.append("journal: ").append(all.size()).append(" entries (Settings > Remote log in the page shows all)\n\n");
+        return b.append(RemoteKeys.dump()).toString();
+    }
+
+    private String journalText() {
+        StringBuilder b = new StringBuilder("BN Stream remote log (native) ").append(BuildConfig.VERSION_NAME).append('\n');
+        for (String l : RemoteJournal.get().lines()) b.append(l).append('\n');
+        return b.toString();
+    }
+
+    /** 11.4.4: the share sheet with a text (the remote log); very long text keeps its newest part. */
+    private void shareText(String name, String text) {
+        ui.post(() -> {
+            try {
+                String s = text == null ? "" : text;
+                if (s.length() > 400_000) s = s.substring(s.length() - 400_000);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, name).putExtra(Intent.EXTRA_TEXT, s);
+                startActivity(Intent.createChooser(i, name));
+            } catch (Exception e) { Toast.makeText(this, "Share: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show(); }
+        });
     }
 
     /** "Refresh": the page again from the site, and the service worker looks for a new web version. */
@@ -1383,7 +1520,17 @@ public class MainActivity extends Activity {
                 case "cast": value(reply, k, castTo(o.optString("url"), o.optString("title")) ? "true" : "false"); return;
                 case "voice": startVoice(k, reply); return;
                 case "files": openFiles(); return;
+                // 11.5 phone remote (TNShell.remote*): the page's Agent answers / the Settings screen's QR, PIN, phones
+                case "remote-out": if (remote != null) remote.fromAgent(o.optString("s")); return;
+                case "remote-info": value(reply, k, remote().info().toString()); return;
+                case "remote-enable": value(reply, k, remote().enable(o.optBoolean("on"), o.optBoolean("always")).toString()); return;
+                case "remote-revoke": remote().revoke(o.optString("id")); value(reply, k, remote().info().toString()); return;
+                case "remote-ctl": startActivity(new Intent(this, RemoteControllerActivity.class)); return;
                 case "menu": showMenu(); return;
+                case "remotelog-get": value(reply, k, RemoteJournal.get().json()); return;                  // 11.4.4: TNShell.remoteLog()
+                case "remotelog-clear": RemoteJournal.get().clear(); RemoteKeys.clear(); value(reply, k, "true"); return;
+                case "remotelog-snap": journalSnapshot(o.optString("why", "page")); value(reply, k, "true"); return;
+                case "remotelog-share": shareText(o.optString("name", "remote_log.txt"), o.optString("text")); value(reply, k, "true"); return;
                 case "refresh": refresh(); return;
                 case "relay": relay(o, k, reply); return;
                 case "clipread": {
@@ -1539,6 +1686,12 @@ public class MainActivity extends Activity {
     private void cancelRelays() {
         for (HelperRelay.Call c : relayCalls.values()) c.cancel();
         relayCalls.clear();
+    }
+
+    /** 11.5: the phone remote's TV side, made on first use. */
+    private RemoteHost remote() {
+        if (remote == null) remote = new RemoteHost(this, rootView, js -> ui.post(() -> { if (web != null && pageReady) web.evaluateJavascript(js, null); }));
+        return remote;
     }
 
     /** The answer to a BNNative call of the page: V:<k>:<json>. */
