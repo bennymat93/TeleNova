@@ -88,6 +88,28 @@ function fakeHa(o) {
   eq(await H.discover(H.candidates('', []), fx, 100), 'http://homeassistant.local:8123', 'first answering candidate wins');
   ok(seen[0].indexOf('http://homeassistant:8123') === 0, 'tried in order');
   eq(await H.discover(['http://homeassistant:8123'], async () => { throw new Error('x'); }, 100), '', 'none answers = empty (the address field shows)');
+  // 11.4.4: the PC server's /ha/find answer goes right after the remembered address, MagicDNS name before the IP
+  {
+    const PC = 'https://pc.tail1234.ts.net', calls = [];
+    const pcAns = {found: [{url_dns: 'http://box.tail1234.ts.net:8123', url_ip: 'http://100.70.0.7:8123', host: 'box'}], at: 1};
+    const pf = async (url, opt) => { calls.push([url, opt]); if (url === PC + '/ha/find') return {ok: true, status: 200, json: async () => pcAns}; throw new TypeError('x'); };
+    const found = await H.pcFind([{url: PC, token: 'T'.repeat(30)}], pf, '');
+    eq(found, ['http://box.tail1234.ts.net:8123', 'http://100.70.0.7:8123'], 'pcFind: dns name then IP');
+    eq(calls[0][1].headers['X-TN-Token'], 'T'.repeat(30), 'pcFind sends the server token');
+    const c = H.candidates(B, [PC], found);
+    eq(c.slice(0, 3), [B, 'http://box.tail1234.ts.net:8123', 'http://100.70.0.7:8123'], 'remembered, then the PC answer, then the rest');
+    ok(c.indexOf('https://homeassistant.tail1234.ts.net') > 2, 'old guesses kept after');
+    // direct call blocked (CORS / ATS) -> through the app relay
+    const rc = [];
+    const rf = async (url, opt) => { rc.push(url); if (url === 'https://relay.example/p' && opt.headers['X-TN-Target'] === PC + '/ha/find') return {ok: true, json: async () => pcAns}; throw new TypeError('x'); };
+    eq((await H.pcFind([{url: PC, token: ''}], rf, 'https://relay.example')).length, 2, 'pcFind falls back to the relay');
+    eq(await H.pcFind([{url: PC}], async () => { throw new TypeError('x'); }, ''), [], 'pcFind: no server = empty');
+    // the log of what was tried: net vs answered-but-not-HA
+    const log = [];
+    const lf = async (u) => { if (u.indexOf('100.70.0.7') > 0) return {ok: true, status: 200, json: async () => ({name: 'Home Assistant'})}; if (u.indexOf('box.') > 0) throw new TypeError('ats'); return {ok: false, status: 404, json: async () => ({})}; };
+    eq(await H.discover(['http://homeassistant:8123', 'http://box.tail1234.ts.net:8123', 'http://100.70.0.7:8123'], H.transport(lf, ''), 100, log), 'http://100.70.0.7:8123', 'IP answers when the name is blocked');
+    eq(log.map((x) => x.r), ['no', 'net', 'ok'], 'tried log: no / net / ok');
+  }
   ok(H.homeHost('100.64.0.1') && H.homeHost('192.168.1.2') && H.homeHost('homeassistant') && H.homeHost('a.b.ts.net') && !H.homeHost('8.8.8.8') && !H.homeHost('example.com'), 'home addresses');
   ok(/auth_callback=1&code=C9&state=/.test(H.uiUrl(B, 'C9')) && H.uiUrl(B, '') === B + '/', 'interface address');
   // the Smart home entry in every menu bar

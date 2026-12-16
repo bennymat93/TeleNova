@@ -63,9 +63,11 @@
     return '';
   }
   // where Home Assistant may answer, in the order they are tried (no question to the viewer)
-  function candidates(known, values) {
+  // extra = addresses the PC server found on the tailnet (pcFind), tried right after the remembered one
+  function candidates(known, values, extra) {
     const out = [], add = (u) => { const n = normUrl(u); if (n && out.indexOf(n) < 0) out.push(n); };
     add(known);
+    for (const u of extra || []) add(u);
     const tn = tailnetOf(values);
     if (tn) add('https://homeassistant.' + tn + '.ts.net');
     add('http://homeassistant:8123');
@@ -96,17 +98,46 @@
     };
   }
   // does Home Assistant answer at base? (manifest.json is public; /api/ answers 401 without a token)
-  async function probe(base, xf, ms) {
+  // log (optional array) gets {url, r: 'ok' | 'no' (answered, not Home Assistant) | 'net' (no answer at all)}
+  async function probe(base, xf, ms, log) {
+    let r = 'net';
     try {
-      const r = await xf(base + '/manifest.json', {}, ms || 2500);
-      if (r.ok) { const j = await r.json().catch(() => null); if (j && /home assistant/i.test(str(j.name) + str(j.short_name))) return true; }
-      const r2 = await xf(base + '/api/', {}, ms || 2500);
-      return r2.status === 401 || r2.ok;
-    } catch (e) { return false; }
+      const r1 = await xf(base + '/manifest.json', {}, ms || 2500);
+      r = 'no';
+      if (r1.ok) { const j = await r1.json().catch(() => null); if (j && /home assistant/i.test(str(j.name) + str(j.short_name))) r = 'ok'; }
+      if (r !== 'ok') { const r2 = await xf(base + '/api/', {}, ms || 2500); if (r2.status === 401 || r2.ok) r = 'ok'; }
+    } catch (e) { /* r stays */ }
+    if (log) log.push({url: base, r});
+    return r === 'ok';
   }
-  async function discover(list, xf, ms) {
-    for (const b of list) if (await probe(b, xf, ms)) return b;
+  async function discover(list, xf, ms, log) {
+    for (const b of list) if (await probe(b, xf, ms, log)) return b;
     return '';
+  }
+  // 11.4.4: ask the owner's PC server (GET /ha/find, src/tools/pc_server/hafind.py) where Home Assistant answers on the
+  // tailnet. servers = [{url, token}]; direct fetch first, then through the app relay. -> [urls], MagicDNS name first.
+  async function pcFind(servers, fetchFn, relay, ms) {
+    const f = fetchFn || (typeof fetch === 'function' ? fetch.bind(root) : null);
+    if (!f) return [];
+    const call = async (url, hd) => {
+      let ac = null, to = 0;
+      const opt = {cache: 'no-store', credentials: 'omit', headers: hd};
+      if (typeof AbortController === 'function') { ac = new AbortController(); opt.signal = ac.signal; to = setTimeout(() => ac.abort(), ms || 12000); }
+      try { const r = await f(url, opt); return r && r.ok ? await r.json() : null; } catch (e) { return null; } finally { if (to) clearTimeout(to); }
+    };
+    for (const s of servers || []) {
+      const base = str(s && s.url).replace(/\/+$/, '');
+      if (!/^https?:\/\//i.test(base)) continue;
+      const hd = s.token ? {'X-TN-Token': s.token} : {};
+      let j = await call(base + '/ha/find', hd);
+      if (!j && relay) j = await call(relay.replace(/\/+$/, '') + '/p', Object.assign({'X-TN-Target': base + '/ha/find'}, hd));
+      if (j && Array.isArray(j.found)) {
+        const out = [];
+        for (const x of j.found) for (const u of [x && x.url_dns, x && x.url_ip]) { const n = normUrl(u); if (n && out.indexOf(n) < 0) out.push(n); }
+        return out;
+      }
+    }
+    return [];
   }
   const jpost = (xf, url, body) => xf(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 15000);
   async function readFlow(r) {
@@ -220,7 +251,7 @@
     };
   }
   const core = {DOMAINS, GROUPS, normUrl, tokenOk, view, pick, groups, action, client, domainOf,
-    homeHost, tailnetOf, candidates, transport, probe, discover, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
+    homeHost, tailnetOf, candidates, transport, probe, discover, pcFind, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   root.TNHa = core;
   const TN = root.TN;
@@ -271,6 +302,11 @@
     ha_e_banned: ['Home Assistant חסם זמנית ניסיונות כניסה. נסו שוב בעוד כמה דקות.', 'Home Assistant blocked sign-in attempts for now. Try again in a few minutes.', 'Home Assistant временно заблокировал попытки входа. Повторите через несколько минут.'],
     ha_e_flow: ['Home Assistant לא אפשר כניסה כזו (בדקו שמשתמש וסיסמה מופעלים אצלכם).', 'Home Assistant did not allow this sign-in (check that user + password sign-in is on).', 'Home Assistant не разрешил такой вход (проверьте, что вход по паролю включён).'],
     ha_e_expired: ['הכניסה פגה. היכנסו שוב עם שם משתמש וסיסמה.', 'The sign-in expired. Sign in again with your user name and password.', 'Вход истёк. Войдите снова с именем и паролем.'],
+    ha_e_relay: ['האפליקציה לא הצליחה לפנות לאף כתובת (החיבור הפנימי של האפליקציה נכשל, לא "לא נמצא"). עדכנו את האפליקציה, או פתחו את Home Assistant בלשונית.', 'The app could not reach any address at all (the app\'s built-in connection failed, not "not found"). Update the app, or open Home Assistant in a tab.', 'Приложение не смогло обратиться ни к одному адресу (сбой встроенного соединения приложения, а не «не найден»). Обновите приложение или откройте Home Assistant во вкладке.'],
+    ha_tried: ['כתובות שנבדקו', 'Addresses tried', 'Проверенные адреса'],
+    ha_tried_no: ['ענה, אבל לא Home Assistant', 'answered, not Home Assistant', 'ответил, но не Home Assistant'],
+    ha_tried_net: ['אין תשובה', 'no answer', 'нет ответа'],
+    ha_tried_pc: ['שרת המחשב מצא: %s', 'The PC server found: %s', 'Сервер ПК нашёл: %s'],
     ha_e_web: ['בדפדפן רגיל האתר לא יכול לדבר עם Home Assistant שבבית. באפליקציה זה עובד ישירות; כאן אפשר לפתוח את Home Assistant בלשונית חדשה.', 'In a plain browser this site cannot talk to the Home Assistant at home. In the app it works directly; here Home Assistant can open in a new tab.', 'В обычном браузере сайт не может связаться с домашним Home Assistant. В приложении это работает напрямую; здесь Home Assistant можно открыть в новой вкладке.'],
     ha_openui: ['פתיחת Home Assistant', 'Open Home Assistant', 'Открыть Home Assistant'],
     ha_unlock_q: ['לפתוח את המנעול "%s"?', 'Unlock "%s"?', 'Открыть замок «%s»?'],
@@ -507,9 +543,16 @@
         say(t('ha_find'));
         const typed = normUrl(addr.value);
         base = typed && typed !== normUrl(sget('ha_url')) ? (await probe(typed, xt, 6000) ? typed : '') : '';
-        if (!base) base = await discover(candidates(typed || sget('ha_url'), [sget('subs_server_url'), sget('pc_server_url'), sget('helper')]), xt, 3000);
+        const tried = [];
         if (!base) {
-          say(errText(relayUrl() ? null : {code: 'web'})); adv.open = true; addr.focus();
+          const pcs = await pcServers(), found = await pcFind(pcs, null, relayUrl());
+          base = await discover(candidates(typed || sget('ha_url'), [sget('subs_server_url'), sget('pc_server_url'), sget('helper')].concat(pcs.map((x) => x.url)), found), xt, 3000, tried);
+          if (!base) tried.pcFound = found;
+        }
+        if (!base) {
+          const relayDown = relayUrl() && tried.length && tried.every((x) => x.r === 'net') && !(tried.pcFound || []).length;
+          say(relayDown ? t('ha_e_relay') : errText(relayUrl() ? null : {code: 'web'})); adv.open = true; addr.focus();
+          if (tried.length) msg.append(triedList(tried));
           if (!relayUrl() && typed && !msg.nextSibling) msg.after(TN.button('btn ghost', t('ha_openui'), () => { S.set('ha_url', typed); openUi(''); }));
           return;
         }
@@ -531,6 +574,23 @@
   }
 
   let timer = 0;
+  // the PC server(s) to ask /ha/find: the address the viewer typed, else the one the helper knows (subs.js lookup)
+  async function pcServers() {
+    const out = [], add = (url, token) => { url = str(url).replace(/\/+$/, ''); if (/^https?:\/\//i.test(url) && !out.some((x) => x.url === url)) out.push({url, token: str(token)}); };
+    add(sget('subs_server_url'), '');
+    try { const L = root.TNSubs && root.TNSubs._internal && root.TNSubs._internal.subsrv; const s = L && await L.lookup(false); if (s) add(s.url, s.token); } catch (e) { /* none */ }
+    if (!relayUrl() && /^(localhost|127\.0\.0\.1)$/.test(str(root.location && root.location.hostname))) add('http://127.0.0.1:8765', '');
+    return out;
+  }
+  // what was tried, collapsed, so the owner sees why nothing was found
+  function triedList(tried) {
+    const d = el('details', 'ha_tried'), s = el('summary', '', t('ha_tried') + ' (' + tried.length + ')');
+    d.append(s);
+    const pc = tried.pcFound || [];
+    if (pc.length) d.append(el('div', '', t('ha_tried_pc', pc.join(', '))));
+    for (const x of tried) d.append(el('div', '', x.url + ' - ' + (x.r === 'no' ? t('ha_tried_no') : t('ha_tried_net'))));
+    return d;
+  }
   async function pageHa(arg, ctx) {
     style();
     TN.page('ha', t('ha_title'));

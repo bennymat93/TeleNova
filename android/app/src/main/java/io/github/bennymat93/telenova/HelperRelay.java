@@ -128,7 +128,8 @@ final class HelperRelay {
         if (!homeHost(host)) return false;
         String path = u.getRawPath() == null ? "" : u.getRawPath();
         if (path.contains("..") || path.toLowerCase(Locale.ROOT).contains("%2e")) return false;
-        return path.startsWith("/auth/") || path.startsWith("/api/") || path.equals("/manifest.json");
+        return path.startsWith("/auth/") || path.startsWith("/api/") || path.equals("/manifest.json")
+            || path.equals("/ha/find");      // 11.4.4: the PC server's Home Assistant finder (hafind.py)
     }
 
     static boolean homeHost(String host) {

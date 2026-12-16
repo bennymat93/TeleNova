@@ -62,7 +62,8 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
               c.user == nil, c.password == nil, let host = c.host?.lowercased(), homeHost(host), let url = c.url else { return nil }
         let path = c.percentEncodedPath
         if path.contains("..") || path.lowercased().contains("%2e") { return nil }
-        return (path.hasPrefix("/auth/") || path.hasPrefix("/api/") || path == "/manifest.json") ? url : nil
+        return (path.hasPrefix("/auth/") || path.hasPrefix("/api/") || path == "/manifest.json"
+                || path == "/ha/find") ? url : nil      // 11.4.4: the PC server's Home Assistant finder (hafind.py)
     }
 
     static func allowed(_ target: String) -> URL? {
