@@ -1487,15 +1487,15 @@ public class MainActivity extends Activity {
                             String b64 = ao.optString("data", "");
                             org.json.JSONArray sz = ao.optJSONArray("sizes");
                             if (b64.length() > 0 && b64.length() < 33554432 && sz != null && sz.length() > 0) {
-                                byte[] data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                                byte[] abuf = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
                                 int[] sizes = new int[sz.length()]; long sum = 0;
                                 for (int i = 0; i < sizes.length; i++) { sizes[i] = sz.optInt(i, 0); sum += sizes[i]; }
-                                boolean okSizes = sum <= data.length;
+                                boolean okSizes = sum <= abuf.length;
                                 for (int v : sizes) if (v <= 0) okSizes = false;
                                 String pv = ao.optString("priv", "");
                                 byte[] priv = pv.isEmpty() ? null : android.util.Base64.decode(pv, android.util.Base64.DEFAULT);
                                 byte[] pcm = okSizes ? io.github.anilbeesetti.nextlib.media3ext.ffdecoder.TnAudioDecode.decode(
-                                        ao.optString("codec", ""), data, sizes, ao.optInt("rate", 0), ao.optInt("chan", 0), priv) : null;
+                                        ao.optString("codec", ""), abuf, sizes, ao.optInt("rate", 0), ao.optInt("chan", 0), priv) : null;
                                 if (pcm != null) res = new JSONObject().put("rate", 16000).put("pcm", android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)).toString();
                             }
                         } catch (Throwable e) { res = "{\"error\":\"codec\"}"; }
