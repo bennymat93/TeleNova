@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3226",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2836\nTotalTime: 2836\nWaitTime: 2963\nComplete",
+    "pid": "3469",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 4002\nTotalTime: 4002\nWaitTime: 4298\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.4.4",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
     "dataShell": "phone",
     "dev": "",
     "bigint": true,
@@ -41,40 +41,40 @@
     "reason": null,
     "reachable": [
      1,
-     2,
-     3,
      4,
-     5
+     5,
+     3,
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      636,
+      873,
       ""
      ],
      [
       2,
       true,
-      802,
+      1883,
       ""
      ],
      [
       3,
       true,
-      853,
+      1236,
       ""
      ],
      [
       4,
       true,
-      1287,
+      1038,
       ""
      ],
      [
       5,
       true,
-      1398,
+      1130,
       ""
      ]
     ],
@@ -87,7 +87,7 @@
      [
       "clock",
       true,
-      "0"
+      "1"
      ],
      [
       "net",
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "1,2,3,4,5"
+      "1,4,5,3,2"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 4878,
+    "connectMs": 6762,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 5044
+    "ms": 6974
    }
   },
   {
@@ -129,15 +129,15 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 09:07:20",
+    "body": "2026-12-16 16:33:37",
     "helper": "https://helper.telenova.invalid"
    }
   },
   {
    "name": "player plays a public HLS stream",
-   "ok": false,
+   "ok": true,
    "info": {
-    "time": 0,
+    "time": 3.5,
     "native": false
    }
   },
@@ -159,27 +159,27 @@
      [
       "movies",
       "movies",
-      1395
+      1350
      ],
      [
       "tv",
       "tv",
-      1119
+      1167
      ],
      [
       "live",
       "live",
-      3133
+      3011
      ],
      [
       "radio",
       "radio",
-      7822
+      361
      ],
      [
       "youtube",
       "youtube",
-      1614
+      1675
      ],
      [
       "telegram",
@@ -194,7 +194,7 @@
      [
       "catalog",
       "catalog",
-      1395
+      1350
      ],
      [
       "browse",
@@ -244,7 +244,7 @@
      [
       "gdrive",
       "gdrive",
-      169
+      194
      ],
      [
       "services",
@@ -274,7 +274,7 @@
      [
       "status",
       "status",
-      1166
+      1165
      ],
      [
       "stats",
@@ -314,7 +314,7 @@
      [
       "ha",
       "ha",
-      64
+      212
      ]
     ],
     "empty": [],
@@ -327,7 +327,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 599,
+    "len": 610,
     "telegram": true,
     "state": "off"
    }
@@ -335,7 +335,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "e::handleMessage(android::Message const&)+34)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
+   "info": ""
   },
   {
    "name": "release APK installs and starts",
@@ -343,6 +343,6 @@
    "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "mode": "live"
 }
