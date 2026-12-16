@@ -310,6 +310,11 @@ const V10 = self.TNV10 && HTML.getAttribute('data-ui') === 'v10' ? self.TNV10 : 
 const RAIL_ITEMS = V10 ? V10.NAV : SC.RAIL, TAB_ITEMS = V10 ? V10.NAV : SC.TABS;
 const backHash = (key, arg) => (V10 ? V10.backHash(key, arg, SC) : SC.backHash(key, arg));
 const isTvShell = () => shellName === 'tv';
+// 11.4.2: a remote is in use even when the shell is not the TV one (a TV box seen as a tablet): the device profile says
+// D-pad (<html class="dpad">), or the arrows came first and no pointer was ever seen. Then the TV focus rules apply too:
+// something always has the focus, a frame never keeps it, arrows in a text box leave it at its ends.
+let keyRemote = false, padOn = false;      // (padOn: a game pad in a computer's browser, below)
+const remoteNav = () => isTvShell() || padOn || keyRemote || HTML.classList.contains('dpad');
 
 // ---------------------------------------------------------------- the last input method (<html data-input>)
 // 'key' (keyboard / remote), 'pointer' (mouse), 'touch'. Hover styles apply with a pointer only; a page drawn after a
@@ -340,9 +345,12 @@ const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyC
   window.addEventListener('keyup', fix('keyup'), true);
 }
 let appBack = false;                                   // TNBack() runs (the app's Back on a phone is not "keyboard navigation")
-document.addEventListener('keydown', (e) => { if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key'); }, true);
+document.addEventListener('keydown', (e) => {
+  if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key');
+  if (DIR[e.key] && e.isTrusted && !sawPointer && !/Windows|Macintosh|CrOS/.test(navigator.userAgent || '')) keyRemote = true;
+}, true);
 let touchT = 0, moved = 0, movedAt = 0;
-document.addEventListener('pointerdown', (e) => { sawPointer = true; if (e.pointerType === 'touch') touchT = Date.now(); setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
+document.addEventListener('pointerdown', (e) => { sawPointer = true; keyRemote = false; if (e.pointerType === 'touch') touchT = Date.now(); setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
 document.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') touchT = Date.now(); }, true);
 // V10 INPUT: slow mouse movement adds up over 300 ms, and the mouse ends the touch mode too (a touch laptop); the moves
 // a browser makes up after a tap do not count
@@ -995,7 +1003,9 @@ modalEl.addEventListener('click', (e) => { if (e.target === modalEl) closeModal(
 window.addEventListener('blur', () => {
   setTimeout(() => {
     const a = document.activeElement;
-    if (sheetOpen && isTvShell() && a && a.tagName === 'IFRAME' && sheetEl.contains(a)) { try { window.focus(); } catch (e) {} focusEl(closeBtn, true); }
+    if (!remoteNav() || !a || a.tagName !== 'IFRAME') return;
+    if (sheetOpen && sheetEl.contains(a)) { try { window.focus(); } catch (e) {} focusEl(closeBtn, true); }
+    else if (view.contains(a)) { try { window.focus(); } catch (e) {} a.blur(); guard(); }   // 11.4.2: a frame in the page (a trailer) too
   }, 400);
 });
 // swipe the bottom sheet down (phone) to close it
@@ -2307,7 +2317,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.4.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.4.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3896,10 +3906,10 @@ let lastContent = null;
 // back from another screen) the same item by its key, its place in the page, or the first item takes it; while a page
 // still loads its Back link stands in.
 var guardT = 0;                                        // (var: a toast may ask before this line has run)
-function guardSoon() { if (isTvShell() && !guardT) guardT = setTimeout(() => { guardT = 0; guard(); }, 250); }
+function guardSoon() { if (remoteNav() && !guardT) guardT = setTimeout(() => { guardT = 0; guard(); }, 250); }
 function guard() {
   const a = document.activeElement;
-  if (!isTvShell() || document.hidden || extraLayers.length || document.querySelector(OVER)) return;
+  if (!remoteNav() || document.hidden || extraLayers.length || document.querySelector(OVER)) return;
   if (a && a !== document.body && a !== HTML && !a.classList.contains('skip') && a !== view) return;
   const root = popOpen ? popEl : sheetOpen ? sheetEl : view;
   const s = lastSpot && lastSpot.root === root && (root !== view || lastSpot.seq === routeSeq) ? lastSpot : null;
@@ -4055,7 +4065,7 @@ function focusRail() {
   const el = rail.querySelector('[aria-current="page"]') || rail.querySelector('.rail-i');
   return el && shown(el) ? focusEl(el) : false;
 }
-let moving = false, padOn = false;
+let moving = false;
 const sideways = (d) => d === 'left' || d === 'right';
 // with a remote the caret moves inside the text, and past its first / last character the focus leaves the field
 function caretCan(el, d) {
@@ -4071,7 +4081,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { if (sheetOpen || popOpen) trapTab(e); return; }
   // 6.5.1: Enter (a remote's OK key) flips a switch / checkbox like Space does
   if (e.key === 'Enter' && tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') && !el.disabled && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); el.click(); return; }
-  const remote = isTvShell() || padOn;
+  const remote = remoteNav();
   if (e.key === 'Enter' && remote && tag === 'SELECT' && !el.disabled && !el.multiple) { e.preventDefault(); pickOption(el); return; }
   if (DIR[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     const dir = DIR[e.key];

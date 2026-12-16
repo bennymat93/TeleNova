@@ -158,11 +158,32 @@ public class MainActivity extends Activity {
         TnWebView(Context c) { super(c); }
         @Override public boolean dispatchKeyEventPreIme(KeyEvent e) {
             int k = e.getKeyCode();
-            if (okFirst && hasFocus() && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            if (hasFocus() && pageFirst(k, okFirst, e.isFromSource(android.view.InputDevice.SOURCE_DPAD), imeShown())) {
                 super.dispatchKeyEvent(e);                 // the page; consumed here whatever it answers, so the IME and the activity never get it a second time
                 return true;
             }
             return super.dispatchKeyEventPreIme(e);
+        }
+        /** 11.4.2: which keys go to the page before the system keyboard (IME) sees them. OK on TV (okFirst) as before; and
+         *  the D-pad arrows of a remote / TV device whenever the system keyboard is not on the screen: a text box in the
+         *  page kept an IME connection that ate every arrow (only OK, sent here first, still reached the page). */
+        static boolean pageFirst(int k, boolean okFirst, boolean fromDpad, boolean imeShown) {
+            boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+            if (ok) return okFirst;
+            boolean arrow = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+            return arrow && (okFirst || fromDpad) && !imeShown;
+        }
+        private boolean imeShown() {
+            if (noIme) return false;                      // the page's own keyboard is open: no system keyboard
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets w = getRootWindowInsets();
+                return w != null && w.isVisible(android.view.WindowInsets.Type.ime());
+            }
+            // older Android: the system keyboard shrinks the window's visible part (more than 15 % of the screen)
+            android.graphics.Rect r = new android.graphics.Rect();
+            getWindowVisibleDisplayFrame(r);
+            int h = getRootView().getHeight();
+            return h > 0 && h - r.bottom > h * 0.15f;
         }
         @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo out) {
             return noIme ? null : super.onCreateInputConnection(out);
