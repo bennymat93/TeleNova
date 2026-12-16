@@ -40,8 +40,8 @@ eq([reach.aio, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:b
 for (const k of Object.keys(V.VIA)) ok(V.VIA[k] in reach, 'the way in to "' + k + '" exists: ' + V.VIA[k]);
 // review: the VIA table is hand-written, so each page in it must really be linked by the app's code (a comment is no link)
 const code = fs.readdirSync(path.join(ROOT, 'web')).filter((f) => /\.js$/.test(f) && f !== 'v10.js').map((f) => rd(f).replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')).join('\n') + idx;
-// ('library': an old address, no page of 9.4.9 links to it either)
-for (const k of Object.keys(V.VIA).filter((x) => x !== 'library')) ok(new RegExp("#/" + k + "(?![a-z_])|go\\('" + k + "'|\\['" + k + "', '").test(code), 'some page links to "' + k + '"');
+// 11.5.2: 'library' (the on / off switches) is linked from Edit sources too
+for (const k of Object.keys(V.VIA)) ok(new RegExp("#/" + k + "(?![a-z_])|go\\('" + k + "'|\\['" + k + "', '").test(code), 'some page links to "' + k + '"');
 {
   const pl = rd('player.js'), sw1 = pl.slice(pl.indexOf('async function switchLink('));
   ok(/s\.jumpCtl = null; s\.jumpRow = null; c\.abort\(\)/.test(sw1.slice(0, 500)) && /const busy = !!s\.jumpCtl && x\.row === s\.jumpRow/.test(pl), 'review: a failover takes the "checking" mark off the strip');

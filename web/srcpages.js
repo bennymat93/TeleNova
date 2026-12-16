@@ -24,7 +24,7 @@
     ['radio', '#/radio', 'https://www.radio-browser.info/', ['']],
     ['catalog', '#/browse', '', ['']],
     ['tmdb', '#/services/tmdb', 'https://www.themoviedb.org/settings/api', ['tmdb']],
-    ['subs', '#/services/opensubs', 'https://www.opensubtitles.com/', ['opensubs']],
+    ['subs', '#/services/opensubs', 'https://www.opensubtitles.com/', ['']],          // 11.5.2: works with no key (osfree); no setting 'opensubs' ever existed
     ['addons', '#/mysources', 'https://stremio-addons.net/', ['']],
     ['drives', '#/drives', '', ['']],
   ];

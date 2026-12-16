@@ -14,19 +14,19 @@
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
     he: {hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
-      hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
+      hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
     en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
-      hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
+      hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
     ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
-      hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
+      hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
@@ -512,6 +512,7 @@
     let qiq = SIQ ? SIQ.understand(q) : null;
     const qiqAi = SIQ ? SIQ.understandAi(q, {signal: ctl.signal, timeout: 5000}).then((v) => { if (v) qiq = v; return qiq; }).catch(() => qiq) : Promise.resolve(null);
     const offRoute = TN.on('route', () => { if (!ctx.current()) { ctl.abort(); offRoute(); } });
+    let nFailed = 0;
     await Promise.all(jobs.map(async (j, i) => {
       let items = [], late = false, failed = false;
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
@@ -520,6 +521,7 @@
       try {
         items = await Promise.race([j.run({query: q, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || [];
       } catch (e) { items = []; failed = true; }
+      if (failed) nFailed++;                                   // 11.5.2: every source failed -> say so, not 'nothing found'
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
       if (SIQ && !late && (!items || !items.length) && ctx.current()) {
         const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
@@ -533,7 +535,7 @@
       items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function'), MT, j.name), q);
       let junkN = 0, junkRows = [];
       if (SIQ && items.length) {
-        const vid = /^(?:yt|dailymotion|tgsearch|ia|archive)$/.test(j.name);
+        const vid = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/.test(j.name);
         try { const r = SIQ.refine(items, qiq, {video: vid, dropOff: vid}); junkN = r.hidden ? r.hidden.n : 0; junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
       }
       if (!items.length) {
@@ -587,11 +589,12 @@
       }).catch(() => {});
     }
     if (ctx.current() && !total) {
+      const allFailed = jobs.length > 0 && nFailed >= jobs.length;
       const holder = document.createElement('div');
       view.append(holder);
       let drawn = false;
-      if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t('hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
-      if (!drawn) { holder.innerHTML = `<p class="msg">${TN.esc(TN.t('hub_none'))}</p>`; holder.append(TN.button('btn ghost', TN.t('hub_retry'), () => TN.route())); }
+      if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
+      if (!drawn) { holder.innerHTML = `<p class="msg">${TN.esc(TN.t(allFailed ? 'hub_fail' : 'hub_none'))}</p>`; holder.append(TN.button('btn ghost', TN.t('hub_retry'), () => TN.route())); }
     }
   });
 

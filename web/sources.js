@@ -1648,6 +1648,7 @@
     if (yid) { row.yt = yid; row.url = ''; row.ext = ''; row.status = 'yt'; if (typeof r.size === 'string') { row.dur = r.size; row.size = 0; } }
     else if (did) { row.dm = did; row.url = ''; row.ext = ''; row.status = 'dm'; if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; } }
     else if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; }
+    if (!row.dur && +r.secs > 0) row.dur = +r.secs;                  // 11.5.2: YouTube rows give the length in seconds (size 0)
     row.size = Number(row.size) || 0;
     row.status = row.status || (r.tg ? 'tg' : 'direct');
     if (r.tg) row.status = 'tg';
@@ -1842,11 +1843,13 @@
       runs.push(p);
     };
     // the title-only sources: now, with the title as given
+    const onP = (n) => !(TN.providerOn && TN.providerOn(n) === false);
     const early = new Set();
     if (out.req.title) {
       const q0 = out.req;
-      if (q0.type === 'movie') { start('ia', 'Internet Archive', () => iaRows(q0)); early.add('ia'); }   // an episode waits for the names
-      start('dm', 'Dailymotion', () => dmRows(q0, signal)); early.add('dm');
+      // 11.5.2: a source switched off in Library takes no part here either (its own text says so)
+      if (q0.type === 'movie' && onP('archive')) { start('ia', 'Internet Archive', () => iaRows(q0)); early.add('ia'); }   // an episode waits for the names
+      if (onP('dailymotion')) { start('dm', 'Dailymotion', () => dmRows(q0, signal)); early.add('dm'); }
     }
     // 11.0.4: the other names are asked at the same time as complete() (when the id is already known) and waited for
     // only inside the same 1.5 s from the start of the search, never 1.5 s more after it; the search's signal ends it
@@ -1863,7 +1866,9 @@
     }
     q.forms = searchForms(q);
     out.req = q;
-    for (const p of provs) if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate}));
+    // 11.5.2: My sources is asked once, below (its provider is a 'source' too: asked here as well, every row came twice)
+    let mysrcP = null;
+    for (const p of provs) { if (p.name === 'mysrc') { mysrcP = p; continue; } if (p.sources) start(p.name, p.label || p.name, (onPartial, onLate) => p.sources(q, {signal, onPartial, onLate})); }
     // 11.0.2: a source that cannot run for this title is said with its reason, never dropped silently
     out.skipped = out.skipped || [];
     const skip = (g, from, why) => { out.skipped.push({group: g, from, why}); };
@@ -1896,9 +1901,10 @@
       });
     } else skip('torbox', 'TorBox', 'tb_no_key');
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
-    if (q.title && TN.provider) start('mysrc', 'My sources', () => mysrcRows(q, signal));
-    if (q.title && !early.has('ia')) start('ia', 'Internet Archive', () => iaRows(q));
-    if (q.title && !early.has('dm')) start('dm', 'Dailymotion', () => dmRows(q, signal));
+    // 11.5.2: through the provider's own source search (own index, Jellyfin / Emby / Plex, Google Drive, drives), else the older title search
+    if (q.title && TN.provider) start('mysrc', (mysrcP && mysrcP.label) || 'My sources', mysrcP && mysrcP.sources ? (onPartial, onLate) => mysrcP.sources(q, {signal, onPartial, onLate}) : () => mysrcRows(q, signal));
+    if (q.title && !early.has('ia') && onP('archive')) start('ia', 'Internet Archive', () => iaRows(q));
+    if (q.title && !early.has('dm') && onP('dailymotion')) start('dm', 'Dailymotion', () => dmRows(q, signal));
     for (const [n, fn] of extra) start(n, n, (onPartial) => fn(q, {signal, onPartial}));
     tell();
     await Promise.all(runs);
@@ -2007,8 +2013,10 @@
     if (!tv) [q.original].concat(q.alts || []).filter((n) => n && !nonLatin.test(n)).slice(0, 2).forEach(addT);
     if (!terms.length) addT(qt);
     const seenId = new Set(), docs = [];
-    const lists = await Promise.all(terms.slice(0, 4).map((x) => TN.archive({q: x, rows: 20}).catch(() => [])));
-    for (const l of lists) for (const d of l || []) { const k = d.identifier || d.title; if (k && !seenId.has(k)) { seenId.add(k); docs.push(d); } }
+    // 11.5.2: every query failed (archive.org down, offline) -> the error box, not an empty source
+    const lists = await Promise.all(terms.slice(0, 4).map((x) => TN.archive({q: x, rows: 20}).catch((e) => ({e}))));
+    if (lists.length && lists.every((l) => l && l.e)) throw lists[0].e;
+    for (const l of lists) for (const d of (Array.isArray(l) ? l : [])) { const k = d.identifier || d.title; if (k && !seenId.has(k)) { seenId.add(k); docs.push(d); } }
     if (docs.length > 20) docs.length = 20;
     const y = tv ? 0 : parseInt(q.year, 10);
     // 7.0.3 (design_linkfilter rule 1, N5): an item outside the year range is a row with the reason 'year', not dropped

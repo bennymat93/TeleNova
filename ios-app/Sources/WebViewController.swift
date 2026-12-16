@@ -574,7 +574,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "chunk":
             guard let id = body["id"] as? String, let s = saves[id], let b64 = body["data"] as? String,
                   let data = Data(base64Encoded: b64) else { replyHandler(nil, "bad chunk"); return }
-            s.handle.write(data)
+            // 11.5.2: the old write(_:) raises an Objective-C exception on a full disk and ends the app
+            do { try s.handle.write(contentsOf: data) } catch { replyHandler(nil, "cannot write"); return }
             replyHandler(true, nil)
         case "end", "abort":
             guard let id = body["id"] as? String, let s = saves.removeValue(forKey: id) else { replyHandler(nil, "unknown"); return }
@@ -845,6 +846,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var qrAnswer: ((String?) -> Void)?
     func scanQr(_ done: @escaping (String?) -> Void) {
         if qrAnswer != nil || !DeviceSignalsReader.hasCamera { done(nil); return }   // one scanner at a time; no camera = cancelled
+        if !canPresentNow { done(nil); return }       // 11.5.2: another screen is up: present() would do nothing and the page would wait for ever
         qrAnswer = done
         let s = QRScannerController()
         s.heading = "סריקת קוד"

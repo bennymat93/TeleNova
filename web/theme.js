@@ -10,6 +10,13 @@
    done marker, device-local). Light source of every 3D effect: top-left, never mirrored in RTL. */
 (function (root) {
   'use strict';
+  // 11.5.2: a remote is in use (TV shell, D-pad device, or app.js saw remote keys): the app's focus walk moves, not the radio arrows
+  function remote() {
+    var d = typeof document !== 'undefined' ? document.documentElement : null;
+    if (d && (d.getAttribute('data-shell') === 'tv' || (d.classList && d.classList.contains('dpad')))) return true;
+    var T = typeof self !== 'undefined' ? self.TN : null;
+    try { return !!(T && typeof T.remoteNav === 'function' && T.remoteNav()); } catch (e) { return false; }
+  }
   var KEY = 'bn_theme_pack', MIG = 'bn_theme_v8', SEED = 'bn_theme_pack_seeded', DEFAULT = 'nova';
   var FONT = '"Rubik","Noto Sans Hebrew","Heebo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
   var FONT_CLASSIC = 'system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew","Noto Sans",Arial,sans-serif';
@@ -445,7 +452,7 @@
     }
     THEMES.forEach(function (t) {
       var b = el(doc, 'button', 'tp-card'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('data-theme-id', t.id);
-      b.setAttribute('aria-checked', String(t.id === cur)); b.tabIndex = t.id === cur || doc.documentElement.getAttribute('data-shell') === 'tv' ? 0 : -1;
+      b.setAttribute('aria-checked', String(t.id === cur)); b.tabIndex = t.id === cur || remote() ? 0 : -1;
       preview(t.id, b);
       var n = el(doc, 'span', 'tp-name', txt(t.name)); if (t.id === cur) n.appendChild(el(doc, 'span', 'tp-on', txt(UI.on)));
       b.appendChild(n); b.appendChild(el(doc, 'span', 'tp-desc', txt(t.desc)));
@@ -455,7 +462,7 @@
         var k = ev.key, rtl = (doc.documentElement.dir || '') === 'rtl', step = 0;
         if (k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight')) step = 1;
         if (k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft')) step = -1;
-        if (!step || doc.documentElement.getAttribute('data-shell') === 'tv') return;
+        if (!step || remote()) return;
         var all = Array.prototype.slice.call(grid.children), i = all.indexOf(b), nx = all[(i + step + all.length) % all.length];
         ev.preventDefault(); nx.focus();
       });

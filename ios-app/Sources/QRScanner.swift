@@ -62,6 +62,14 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
         if session.isRunning { session.stopRunning() }
     }
 
+    // 11.5.2: closed some other way (another screen took its place): the page still gets its answer
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if let c = onCancel, navigationController?.presentingViewController == nil || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            onCancel = nil; onCode = nil; c()
+        }
+    }
+
     @objc private func close() {
         let c = onCancel
         onCancel = nil

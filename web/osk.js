@@ -103,7 +103,7 @@
     const o = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true};
     const go = el.dispatchEvent(new KeyboardEvent('keydown', o));
     el.dispatchEvent(new KeyboardEvent('keyup', o));
-    if (go && el.form) { if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit(); }
+    if (go && el.form) (function (f) { if (f.requestSubmit) { f.requestSubmit(); return; } var ev; try { ev = new Event('submit', {bubbles: true, cancelable: true}); } catch (x) { ev = document.createEvent('Event'); ev.initEvent('submit', true, true); } if (f.dispatchEvent(ev)) f.submit(); })(el.form);   // 11.5.2: submit() skips the form's own handler (old browsers reloaded the app)
     closeKbd();
   }
 
@@ -355,7 +355,7 @@
     const a = doc.activeElement, f = a && a.form;
     if (e.defaultPrevented || !isText(a) || !f) return;
     e.preventDefault();
-    if (f.requestSubmit) f.requestSubmit(); else f.submit();
+    (function (f) { if (f.requestSubmit) { f.requestSubmit(); return; } var ev; try { ev = new Event('submit', {bubbles: true, cancelable: true}); } catch (x) { ev = document.createEvent('Event'); ev.initEvent('submit', true, true); } if (f.dispatchEvent(ev)) f.submit(); })(f);
   });
   // text that came from the system keyboard of a television (its number pad on a phone-number box) counts as typed too: its
   // action key (Enter) then sends the form. Before, it opened our keyboard over the finished number, with the focus on a key -

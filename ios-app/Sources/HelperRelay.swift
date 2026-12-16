@@ -15,7 +15,13 @@ private let relayAllow: [String: [String]] = [          // host -> path prefixes
     "stremthru.elfhosted.com": [],
     "www.ktuvit.me": [],
     "epgshare01.online": [],
-    "www.youtube.com": ["/youtubei/v1/"],
+    "www.youtube.com": ["/youtubei/v1/", "/oembed"],
+    // 11.5.2: the same hosts as the Worker (worker/index.js ALLOW): TorBox, the oEmbed checks, t.me public pages
+    "api.torbox.app": ["/v1/api/torrents/", "/v1/api/user/me"],
+    "www.tiktok.com": ["/oembed"],
+    "publish.twitter.com": ["/oembed"],
+    "vimeo.com": ["/api/oembed.json"],
+    "t.me": [],
     "youtubei.googleapis.com": ["/youtubei/v1/"],
     "www.dailymotion.com": ["/player/metadata/video/"],          // 11.1.x web/dmstream.js
     "cdndirector.dailymotion.com": ["/cdn/manifest/video/"],
@@ -29,7 +35,7 @@ private let relayPassReq = ["authorization", "content-type", "accept", "accept-l
 // content-encoding / content-length are not passed back: URLSession hands over the decoded body
 private let relayPassRes = ["content-type", "content-range", "accept-ranges", "cache-control", "etag", "last-modified", "retry-after"]
 private let relaySecretHosts: [String: [String]] = [
-    "authorization": ["api.real-debrid.com", "stremthru.13377001.xyz", "stremthru.elfhosted.com"],
+    "authorization": ["api.real-debrid.com", "api.torbox.app", "stremthru.13377001.xyz", "stremthru.elfhosted.com"],
     "x-stremthru-authorization": ["stremthru.13377001.xyz", "stremthru.elfhosted.com"],
     "x-goog-api-key": ["www.youtube.com", "youtubei.googleapis.com"]
 ]
@@ -75,7 +81,11 @@ final class HelperRelay: NSObject, URLSessionTaskDelegate {
         guard let c = URLComponents(string: target), c.scheme?.lowercased() == "https", c.user == nil, c.password == nil,
               c.port == nil || c.port == 443, let host = c.host?.lowercased(), let url = c.url,
               let paths = relayAllow[host] else { return nil }
-        if !paths.isEmpty && !paths.contains(where: { url.path.hasPrefix($0) }) { return nil }
+        if !paths.isEmpty {        // 11.5.2: a path limit cannot be left with dot segments (as on Android)
+            let raw = c.percentEncodedPath
+            if raw.contains("..") || raw.lowercased().contains("%2e") { return nil }
+            if !paths.contains(where: { url.path.hasPrefix($0) }) { return nil }
+        }
         return url
     }
 

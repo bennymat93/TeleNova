@@ -114,9 +114,11 @@
   async function sources(q, o) {
     const signal = o && o.signal;
     if (!q || !(q.title || q.original)) return [];
-    const [pt, cm] = await Promise.all([peertube(q, signal).catch(() => []), commons(q, signal).catch(() => [])]);
+    const [pt, cm] = await Promise.all([peertube(q, signal).catch((e) => ({e})), commons(q, signal).catch((e) => ({e}))]);
+    if (pt && pt.e && cm && cm.e) throw pt.e;                  // 11.5.2: both down -> the error box, not an empty source
+    const ptL = Array.isArray(pt) ? pt : [], cmL = Array.isArray(cm) ? cm : [];
     const rows = [];
-    pt.forEach((v) => {
+    ptL.forEach((v) => {
       const row = {label: [v.name, 'PeerTube · ' + v.host].join(' · '), quality: 0, lang: v.lang, size: 0, dur: v.secs, status: 'direct',
         from: 'PeerTube', key: 'pt:' + v.host + ':' + v.uuid, ext: v.url, thumb: v.thumb};
       row.open = async () => {
@@ -127,7 +129,7 @@
       };
       rows.push(row);
     });
-    cm.forEach((v) => rows.push({label: v.title + ' · Wikimedia Commons', quality: v.height, lang: '', size: v.size, dur: v.secs, status: 'direct',
+    cmL.forEach((v) => rows.push({label: v.title + ' · Wikimedia Commons', quality: v.height, lang: '', size: v.size, dur: v.secs, status: 'direct',
       from: 'Wikimedia', key: 'wm:' + v.url, url: v.url, ext: v.page}));
     return rows;
   }

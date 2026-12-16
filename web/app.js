@@ -336,6 +336,8 @@ const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyC
     const key = SC.remoteKey(e.key, e.keyCode || e.which);
     if (!key) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    // 11.5.2: the copy below is not trusted, so the remote detector never saw these remotes: mark it here
+    if (DIR[key] && !sawPointer && !/Windows|Macintosh|CrOS/.test(navigator.userAgent || '')) keyRemote = true;
     const a = document.activeElement || document.body;
     const free = a.dispatchEvent(new KeyboardEvent(type, {key, code: key, repeat: e.repeat, bubbles: true, cancelable: true}));
     if (type !== 'keydown' || key !== 'Enter' || !free || a === document.body || !a.click) return;
@@ -2317,7 +2319,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.5.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.5.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3349,10 +3351,23 @@ async function changeLog(box) {
   const at = Math.max(0, list.findIndex((r) => r.v === WEB_VERSION)), old = list.slice(at + 1), all = mk('div');
   all.hidden = true;
   const fold = (label, body, cls) => { const b = button(cls, label, () => { body.hidden = !body.hidden; b.setAttribute('aria-expanded', String(!body.hidden)); }); b.setAttribute('aria-expanded', 'false'); return b; };
-  for (const s of Array.from(new Set(old.map((r) => r.v.split('.')[0])))) {
-    const rows = old.filter((r) => r.v.split('.')[0] === s), g = mk('div');
+  // 11.5.2 (owner's ask): every version has its own line, behind a button per series (11.5, 11.4 ...); the
+  // running major's series sit straight under "earlier versions", older majors behind V10, V9 ... with their series inside
+  const key = (r, n) => r.v.split('.').slice(0, n).join('.'), uniq = (a) => Array.from(new Set(a));
+  const series = (rows, into) => {
+    for (const m of uniq(rows.map((r) => key(r, 2)))) {
+      const part = rows.filter((r) => key(r, 2) === m), g = mk('div', 'clogs');
+      g.hidden = true;
+      part.forEach((r) => g.append(item(r)));
+      into.append(fold(m + ' (' + part.length + ')', g, 'btn ghost clogb'), g);
+    }
+  };
+  const cur = key(list[at], 1);
+  series(old.filter((r) => key(r, 1) === cur), all);
+  for (const s of uniq(old.map((r) => key(r, 1))).filter((x) => x !== cur)) {
+    const rows = old.filter((r) => key(r, 1) === s), g = mk('div', 'clogs');
     g.hidden = true;
-    rows.forEach((r) => g.append(item(r)));
+    series(rows, g);
     all.append(fold('V' + s + ' (' + rows.length + ')', g, 'btn ghost clogb'), g);
   }
   box.append(mk('h2', '', N('core_news')), item(list[at]), fold(N('core_news_old', old.length), all, 'btn ghost'), all);

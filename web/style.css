@@ -690,14 +690,15 @@ h2{margin:var(--sp-5) 0 var(--sp-2)}
 .hero+h2,.panel>h2:first-child,.sv_quick h2,.aio h2{margin-top:0}
 html[data-shell="phone"] .panel{padding:12px 14px}
 /* a panel or card with a single action: the action in the middle */
-.panel>.links:only-of-type:has(>:only-child),.empty .links,.state .links{justify-content:center}
+.empty .links,.state .links{justify-content:center}
+.panel>.links:only-of-type:has(>:only-child){justify-content:center}   /* 11.5.2: :has() alone, older engines dropped the whole rule */
 /* inputs: one height with the buttons */
 .bk_in,.input,input[type="text"].bk_in,input[type="password"].bk_in{min-height:var(--ctl)}
 /* a softer, more even surface */
 .panel,.tile,.sv_quick,.src_row{box-shadow:var(--e1)}
 
 /* 6.1: our keyboard (he / en / ru), paste, copy and clipboard history - osk.js */
-.osk{position:fixed;inset-inline:0;bottom:0;z-index:900;display:flex;flex-direction:column;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+.osk{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;flex-direction:column;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
   background:var(--s1);border-top:1px solid var(--line,rgba(255,255,255,.12));box-shadow:0 -4px 16px rgba(0,0,0,.35)}
 .osk[hidden]{display:none}
 .osk_bar{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
@@ -1081,7 +1082,7 @@ html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:
 .umenu{display:flex;flex-direction:column;gap:4px;padding:var(--sp-2)}
 .uadd{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-4)}
 #avatar.ulocked{box-shadow:0 0 0 2px var(--accent-text)}
-.pinpad-wrap{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:16px}
+.pinpad-wrap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:16px}
 .pinpad{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-4);width:100%;max-width:340px;text-align:center}
 .pinpad h2{margin:0 0 6px}
 .pindots{font-size:24px;letter-spacing:8px;min-height:32px;direction:ltr}
@@ -1359,6 +1360,7 @@ html[data-shell="tv"] [data-fit="scroll"]{padding:.75rem;margin-left:-.75rem;mar
 /* 9.4.16 what's new (update page) */
 .clog{padding:8px 0;border-bottom:1px solid var(--line)}.clog .hint{margin-inline-start:10px}.clog ul{margin:4px 0 0;padding-inline-start:20px}.clog li{margin:2px 0;line-height:1.4}
 .clogb{display:block;margin:8px 0}
+.clogs{padding-inline-start:14px;border-inline-start:2px solid var(--line);margin-inline-start:4px}
 
 /* ================================================================ V10 INPUT: remote, touch, mouse (both looks) */
 html[data-shell="tv"] .skip{display:none}

@@ -23,7 +23,7 @@
       se_saved: 'נשמר', se_iptv_open: 'עריכת רשימות IPTV, Xtream ו-EPG', se_rd: 'Real-Debrid וחשבונות', se_lib: 'ספקים שבשימוש',
       info_title: 'מידע ועזרה', info_t: 'מדריך, מצב המערכת, אודות ועדכון', m_srcedit: 'עריכת מקורות', ms_srcedit: 'כל המקורות לפי סוג תוכן',
       m_info: 'מידע ועזרה', ms_info: 'מדריך, מצב, עדכון',
-      se_mysrc: 'מקורות שלי', se_mysrc_t: 'הוספה, בדיקה והסרה של כל מקור במקום אחד'},   // 7.0.3 M
+      se_mysrc: 'מקורות שלי', se_mysrc_t: 'הוספה, בדיקה והסרה של כל מקור במקום אחד', se_onoff: 'הפעלה וכיבוי של מקורות', se_onoff_t: 'מקור כבוי לא משתתף בחיפוש, ברשימות המקורות ובכתוביות'},   // 7.0.3 M
     en: {se_title: 'Edit sources', se_intro: 'Every source of the build by kind of content. In each: the sources there are, adding, editing, switching off, removing and checking - and a search of every source of the category at once.',
       se_video: 'Films and series', se_video_t: 'Catalogue, Telegram, Stremio servers, Real-Debrid, Internet Archive, Dailymotion, YouTube',
       se_live: 'Live TV', se_live_t: 'The build\'s channels, free lists, your own M3U, Xtream and the guide (EPG)',
@@ -38,7 +38,7 @@
       se_saved: 'Saved', se_iptv_open: 'Edit IPTV lists, Xtream and EPG', se_rd: 'Real-Debrid and accounts', se_lib: 'Providers in use',
       info_title: 'Information and help', info_t: 'Guide, system status, about and update', m_srcedit: 'Edit sources', ms_srcedit: 'Every source by kind of content',
       m_info: 'Information and help', ms_info: 'Guide, status, update',
-      se_mysrc: 'My sources', se_mysrc_t: 'Add, check and remove every source in one place'},   // 7.0.3 M
+      se_mysrc: 'My sources', se_mysrc_t: 'Add, check and remove every source in one place', se_onoff: 'Turn sources on and off', se_onoff_t: 'A source that is off takes no part in search, source lists and subtitles'},   // 7.0.3 M
     ru: {se_title: 'Редактор источников', se_intro: 'Все источники сборки по видам контента. В каждом: текущие источники, добавление, правка, отключение, удаление и проверка - и поиск сразу по всем источникам категории.',
       se_video: 'Фильмы и сериалы', se_video_t: 'Каталог, Telegram, серверы Stremio, Real-Debrid, Internet Archive, Dailymotion, YouTube',
       se_live: 'ТВ в прямом эфире', se_live_t: 'Каналы сборки, бесплатные списки, свой M3U, Xtream и телепрограмма (EPG)',
@@ -53,13 +53,13 @@
       se_saved: 'Сохранено', se_iptv_open: 'Править списки IPTV, Xtream и EPG', se_rd: 'Real-Debrid и аккаунты', se_lib: 'Используемые провайдеры',
       info_title: 'Информация и помощь', info_t: 'Справка, состояние, о программе и обновление', m_srcedit: 'Редактор источников', ms_srcedit: 'Все источники по видам контента',
       m_info: 'Информация и помощь', ms_info: 'Справка, состояние, обновление',
-      se_mysrc: 'Мои источники', se_mysrc_t: 'Добавление, проверка и удаление всех источников в одном месте'},   // 7.0.3 M
+      se_mysrc: 'Мои источники', se_mysrc_t: 'Добавление, проверка и удаление всех источников в одном месте', se_onoff: 'Включение и выключение источников', se_onoff_t: 'Выключенный источник не участвует в поиске, списках источников и субтитрах'},   // 7.0.3 M
   });
   const t = (k, ...a) => TN.t(k, ...a);
   const esc = TN.esc;
   // the search providers of each category (hub.js filters its search by this when #/search/cat=<cat>&q=...)
   const CATS = {
-    video: {providers: ['tmdb', 'tgsearch', 'archive', 'dailymotion', 'yt', 'topics', 'mysrc'], icon: 'movies'},   // 7.0.3 M: + mysrc ('rd' once rd.js has search)
+    video: {providers: ['tmdb', 'tgsearch', 'archive', 'dailymotion', 'yt', 'topics', 'mysrc', 'rd', 'freevid'], icon: 'movies'},   // 11.5.2: + rd (now searches) + freevid
     live: {providers: ['iptv', 'mysrc'], icon: 'live'},
     radio: {providers: ['radio', 'mysrc'], icon: 'radio'},
     tg: {providers: ['tgsearch'], icon: 'telegram'},
@@ -123,6 +123,10 @@
     const ms = el('a', 'tile'); ms.href = '#/settings/sources';
     ms.innerHTML = `<span class="ic">${TN.icon('settings')}</span><b>${esc(t('se_mysrc'))}</b><small>${esc(t('se_mysrc_t'))}</small>`;
     g.append(ms);
+    // 11.5.2: the on / off switch of every source (#/library) had no link anywhere
+    const lb = el('a', 'tile'); lb.href = '#/library';
+    lb.innerHTML = `<span class="ic">${TN.icon('settings')}</span><b>${esc(t('se_onoff'))}</b><small>${esc(t('se_onoff_t'))}</small>`;
+    g.append(lb);
     for (const k of Object.keys(CATS)) {
       const a = el('a', 'tile');
       a.href = '#/srcedit/' + k;

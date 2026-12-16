@@ -54,6 +54,7 @@
           return;
         }
         if (pend[k]) { var f = pend[k]; delete pend[k]; f(d.slice(0, i)); }
+        else if (d.slice(0, i) === 'err' && pendV[k]) { var g = pendV[k]; delete pendV[k]; g(null); }   // 11.5.2: a value call that failed answers at once, not after its timeout
       };
     }
     return B;

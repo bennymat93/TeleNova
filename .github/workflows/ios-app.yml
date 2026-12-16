@@ -170,8 +170,13 @@ jobs:
           V="$(bash ios-app/build.sh version)"
           git config user.name "telenova-ios"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 11.5.2: start from the branch as it is NOW (a build that started earlier may have committed its IPA since:
+          # swapping on top of the old checkout made the rebase below fail with a rename/rename conflict)
+          cp "ios-app/build/TeleNova-Web-$V.ipa" "$RUNNER_TEMP/"
+          git fetch -q origin "$GITHUB_REF_NAME"
+          git reset -q --hard "origin/$GITHUB_REF_NAME"
           for f in ios/TeleNova-Web-*.ipa; do [ -e "$f" ] && git rm -q --cached "$f" && rm -f "$f"; done
-          cp "ios-app/build/TeleNova-Web-$V.ipa" ios/
+          cp "$RUNNER_TEMP/TeleNova-Web-$V.ipa" ios/
           git add "ios/TeleNova-Web-$V.ipa"
           # the download link in the guide follows the file name
           # every page that links the IPA by its versioned name follows the new file

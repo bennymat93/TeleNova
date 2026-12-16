@@ -70,6 +70,7 @@ public final class TnAudioDecode {
                     in.ensureSpaceForWrite(n);
                     in.data.put(data, off, n);
                     in.timeUs = i * 32000L;
+                    in.flip();                          // 11.5.2: the decoder reads limit() as the packet size
                     dec.queueInputBuffer(in);
                     off += n; i++;
                 }

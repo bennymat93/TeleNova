@@ -1687,7 +1687,7 @@
     const D = list.some((s) => s && s.type === 'drive' && s.on !== false) ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null;
     const S = await Promise.resolve(TN.provider('sources')).catch(() => null);
     const gOn = !!(G && G.ready && G.ready());
-    if (!list.some((s) => s && s.on !== false && !SKIP_TYPES[s.type]) && !gOn) throw Object.assign(new Error('none'), {code: 'SKIP_NONE_ADDED'});
+    if (!list.some((s) => s && s.on !== false && !SKIP_TYPES[s.type]) && !gOn) { lastSkipped = []; return []; }   // 11.5.2: nothing of the owner's own to ask: quiet (the add-on tip said it wrongly on every list)
     const res = await linkSearch(q, {list, tokens: Object.assign({}, getTokens()), idxGet, getJson, gdrive: gOn ? G : null, drives: D, signal: o.signal});
     lastSkipped = res.skipped.map((x) => Object.assign({text: skipText(x.why)}, x));
     const play = (row, url) => (S && S.play ? S.play(Object.assign({}, row, {url, open: null}), q) : openRow({title: row.label, url, kind: 'movie'}));

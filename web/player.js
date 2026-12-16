@@ -314,7 +314,7 @@
       pl_volume: 'עוצמת קול', pl_subs: 'כתוביות', pl_audio: 'שמע', pl_settings: 'הגדרות ניגון', pl_pip: 'תמונה בתוך תמונה', pl_full: 'מסך מלא',
       pl_unfull: 'יציאה ממסך מלא', pl_cast: 'נגן במסך אחר', pl_back: 'חזרה', pl_other: 'קישור אחר', pl_seek: 'מיקום בסרט', pl_live: 'שידור חי',
       pl_loading: 'טוען...', pl_resume: 'ממשיך מ-%s', pl_continue: 'המשך', pl_start: 'מההתחלה', pl_tap: 'לחצו כדי להתחיל לנגן',
-      pl_lad_rd: 'מבקש מ-Real-Debrid גרסה שהמכשיר יודע לנגן…', pl_lad_tb: 'מבקש מ-TorBox גרסה שהמכשיר יודע לנגן…', pl_lad_native: 'מעביר לנגן של האפליקציה…', pl_lad_pc: 'השרת במחשב ממיר את הקובץ לפורמט שהמכשיר מנגן…', pl_open_in: 'לנגן ב-%s', pl_next_in: 'עובר לקישור הבא בעוד %s שניות', pl_fail: 'הדפדפן לא מצליח לנגן את הקובץ הזה.', pl_err_codec: 'הדפדפן לא יודע לפענח את הקובץ הזה.', pl_why_video: 'קידוד התמונה: %s',
+      pl_lad_rd: 'מבקש מ-Real-Debrid גרסה שהמכשיר יודע לנגן…', pl_lad_tb: 'מבקש מ-TorBox גרסה שהמכשיר יודע לנגן…', pl_lad_native: 'מעביר לנגן של האפליקציה…', pl_lad_pc: 'השרת במחשב ממיר את הקובץ לפורמט שהמכשיר מנגן…', pl_open_in: 'לנגן ב-%s', pl_next_link_in: 'עובר לקישור הבא בעוד %s שניות', pl_fail: 'הדפדפן לא מצליח לנגן את הקובץ הזה.', pl_err_codec: 'הדפדפן לא יודע לפענח את הקובץ הזה.', pl_why_video: 'קידוד התמונה: %s',
       pl_why_audio: 'קידוד הקול: %s', pl_why_container: 'סוג הקובץ: %s', pl_err_net: 'החיבור למקור נותק.', pl_err_dead: 'הקישור כבר לא עונה.',
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
@@ -342,7 +342,7 @@
       pl_volume: 'Volume', pl_subs: 'Subtitles', pl_audio: 'Audio', pl_settings: 'Playback settings', pl_pip: 'Picture in picture', pl_full: 'Full screen',
       pl_unfull: 'Exit full screen', pl_cast: 'Play on another screen', pl_back: 'Back', pl_other: 'Another link', pl_seek: 'Position', pl_live: 'LIVE',
       pl_loading: 'Loading...', pl_resume: 'Resuming from %s', pl_continue: 'Continue', pl_start: 'From the start', pl_tap: 'Press to start playing',
-      pl_lad_rd: 'Asking Real-Debrid for a version this device can play…', pl_lad_tb: 'Asking TorBox for a version this device can play…', pl_lad_native: 'Handing over to the app player…', pl_lad_pc: 'The PC server is converting the file to a format this device plays…', pl_open_in: 'Play in %s', pl_next_in: 'Next link in %s s', pl_fail: 'This browser cannot play this file.', pl_err_codec: 'This browser cannot decode this file.', pl_why_video: 'Picture format: %s',
+      pl_lad_rd: 'Asking Real-Debrid for a version this device can play…', pl_lad_tb: 'Asking TorBox for a version this device can play…', pl_lad_native: 'Handing over to the app player…', pl_lad_pc: 'The PC server is converting the file to a format this device plays…', pl_open_in: 'Play in %s', pl_next_link_in: 'Next link in %s s', pl_fail: 'This browser cannot play this file.', pl_err_codec: 'This browser cannot decode this file.', pl_why_video: 'Picture format: %s',
       pl_why_audio: 'Sound format: %s', pl_why_container: 'File type: %s', pl_err_net: 'The connection to the source was lost.', pl_err_dead: 'The link does not answer any more.',
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
@@ -370,7 +370,7 @@
       pl_volume: 'Громкость', pl_subs: 'Субтитры', pl_audio: 'Звук', pl_settings: 'Настройки воспроизведения', pl_pip: 'Картинка в картинке', pl_full: 'Во весь экран',
       pl_unfull: 'Выйти из полного экрана', pl_cast: 'Смотреть на другом экране', pl_back: 'Назад', pl_other: 'Другая ссылка', pl_seek: 'Позиция', pl_live: 'ЭФИР',
       pl_loading: 'Загрузка...', pl_resume: 'Продолжаем с %s', pl_continue: 'Продолжить', pl_start: 'С начала', pl_tap: 'Нажмите, чтобы начать',
-      pl_lad_rd: 'Запрашиваем у Real-Debrid версию, которую это устройство может воспроизвести…', pl_lad_tb: 'Запрашиваем у TorBox версию, которую это устройство может воспроизвести…', pl_lad_native: 'Передаём плееру приложения…', pl_lad_pc: 'Сервер на ПК преобразует файл в формат, который воспроизводит это устройство…', pl_open_in: 'Открыть в %s', pl_next_in: 'Следующая ссылка через %s с', pl_fail: 'Браузер не может воспроизвести этот файл.', pl_err_codec: 'Браузер не умеет декодировать этот файл.', pl_why_video: 'Формат изображения: %s',
+      pl_lad_rd: 'Запрашиваем у Real-Debrid версию, которую это устройство может воспроизвести…', pl_lad_tb: 'Запрашиваем у TorBox версию, которую это устройство может воспроизвести…', pl_lad_native: 'Передаём плееру приложения…', pl_lad_pc: 'Сервер на ПК преобразует файл в формат, который воспроизводит это устройство…', pl_open_in: 'Открыть в %s', pl_next_link_in: 'Следующая ссылка через %s с', pl_fail: 'Браузер не может воспроизвести этот файл.', pl_err_codec: 'Браузер не умеет декодировать этот файл.', pl_why_video: 'Формат изображения: %s',
       pl_why_audio: 'Формат звука: %s', pl_why_container: 'Тип файла: %s', pl_err_net: 'Соединение с источником потеряно.', pl_err_dead: 'Ссылка больше не отвечает.',
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
@@ -1392,16 +1392,16 @@
       showCard({kind: 'error', text, sub, buttons, extra: cd});
       if (cd) {
         let n = 10;
-        cd.textContent = t('pl_next_in', n);
+        cd.textContent = t('pl_next_link_in', n);
         const tick = setInterval(() => {
           if (!alive() || card.hidden || s.cardKind !== 'error' || !cd.isConnected) { clearInterval(tick); return; }
           n -= 1;
-          if (n > 0) { cd.textContent = t('pl_next_in', n); return; }
+          if (n > 0) { cd.textContent = t('pl_next_link_in', n); return; }
           clearInterval(tick); hideCard(); const a = o.alt; leave(() => a());
         }, 1000);
         s.cleanup.push(() => clearInterval(tick));
+        s.errTick = tick;                                                // 11.5.2: onKey (window, capture) stops it on any key
         card.addEventListener('click', () => clearInterval(tick), {once: true, capture: true});
-        card.addEventListener('keydown', () => clearInterval(tick), {once: true, capture: true});
       }
     }
     // ---------- RD start: the same Real-Debrid link once more, from a new address (o.links.fresh), before it is given up:
@@ -3416,9 +3416,9 @@
       return out;
     }
     async function aiTextCues() {
+      const dst = String(aiDst() || '').toLowerCase().slice(0, 2);   // 11.5.2: outside the try, the second loop reads it too
       try {
         const tt = v.textTracks || [];
-        const dst = String(aiDst() || '').toLowerCase().slice(0, 2);
         for (let i = 0; i < tt.length; i++) {
           // 8.0.1: never the engine's own AI track (its cached lines would be fed back as the source) nor one already in the target language
           const tr = tt[i];
@@ -4154,6 +4154,7 @@
     // the controls: top bar / seek bar / button row
     function chromeMove(dir) {
       const a = doc.activeElement;
+      if (!pre.hidden && a && pre.contains(a)) { moveIn(focusables(pre), dir === 'Down' || (dir !== 'Up' && (dir === 'Right') !== (getComputedStyle(pre).direction === 'rtl')) ? 1 : -1); return; }
       if (!card.hidden) { const list = focusables(card), bs = card.querySelector('.pl-cbtns'), rtl = !!bs && getComputedStyle(bs).direction === 'rtl'; moveIn(list, dir === 'Down' || (dir !== 'Up' && (dir === 'Right') !== rtl) ? 1 : -1); return; }
       // 6.5.1: the button row by what is seen: on a phone transport is one line and the tools the next, left to right
       const rowLines = () => {
@@ -4179,10 +4180,14 @@
       const typing = !!a && root.contains(a) && ((tag === 'INPUT' && !/^(checkbox|radio|range|file|button|submit)$/.test(a.type)) || tag === 'TEXTAREA');
       if (a && !root.contains(a) && a !== doc.body && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;   // some other field of the page
       const inPanel = !panel.hidden;
-      const ctl = !!a && a !== root && (top.contains(a) || row.contains(a) || a === big);
-      const act = keyAction(e, {tv, typing, panel: inPanel, ctl, seek: a === seek, card: !card.hidden && card.contains(a)});
+      // 11.5.2: a button that sits straight in the overlay (Skip intro, the AI chip's Retry / x) is a control too: OK presses it
+      const ctl = !!a && a !== root && (top.contains(a) || row.contains(a) || a === big || (a.tagName === 'BUTTON' && root.contains(a) && !panel.contains(a) && !card.contains(a) && !pre.contains(a)));
+      const inPre = !pre.hidden && !!a && pre.contains(a);          // 11.5.2: the AI pre-roll card moves like the card
+      const act = keyAction(e, {tv, typing, panel: inPanel, ctl, seek: a === seek, card: (!card.hidden && card.contains(a)) || inPre});
+      if (s.cardKind === 'error' && s.errTick && act !== 'back') { clearInterval(s.errTick); s.errTick = 0; }   // 11.5.2: any key stops the move to the next link
+      const enter = e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 32;
       // any key ends the next-episode countdown (Enter on its button still plays)
-      if (s.cardKind === 'count' && !(e.key === 'Enter' && card.contains(a)) && act !== 'back') { s.nextOff = true; clearInterval(s.countT); endCard(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (s.cardKind === 'count' && !(enter && card.contains(a)) && act !== 'back') { s.nextOff = true; clearInterval(s.countT); endCard(); e.preventDefault(); e.stopImmediatePropagation(); return; }
       const wasHidden = hidden();
       // V10 INPUT: Up / Down leave a one-line field of a menu (a remote has no Tab); sideways only when it is empty
       const ud = typing && inPanel && tag === 'INPUT' && !e.ctrlKey && !e.altKey && !e.metaKey ? {ArrowUp: 'Up', ArrowDown: 'Down'}[e.key] || (tv && !a.value ? {ArrowLeft: 'Left', ArrowRight: 'Right'}[e.key] : '') : '';
