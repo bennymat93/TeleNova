@@ -29,6 +29,40 @@
     {"q": "Dune", "video": true, "rows": [
       {"title": "Dune clip", "sub": "1:00", "x": "clip"},
       {"title": "Dune teaser", "sub": "1:00", "x": "trailer"}
-    ], "keepSome": 1}
+    ], "keepSome": 1},
+    {"q": "Scenes from a Marriage", "video": true, "rows": [
+      {"title": "Scenes from a Marriage (1973) Ingmar Bergman", "sub": "2:49:00", "x": "keep"},
+      {"title": "Scenes from a Marriage - Official Trailer | HBO", "sub": "HBO · 2:10", "x": "trailer"},
+      {"title": "Scenes from a Marriage S01E01 Innocence and Panic", "sub": "55:00", "x": "keep"},
+      {"title": "Scenes from a Marriage - best scene", "sub": "4:00", "x": "clip"}
+    ]},
+    {"q": "The Trailer", "video": true, "rows": [
+      {"title": "The Trailer (1999)", "sub": "1:32:00", "x": "keep"},
+      {"title": "The Trailer", "sub": "", "x": "keep"},
+      {"title": "The Trailer 1999 movie review", "sub": "CinemaSins · 9:00", "x": "review"}
+    ], "first": "The Trailer (1999)"},
+    {"q": "Clip 2012", "video": true, "rows": [
+      {"title": "Clip (2012) full movie", "sub": "1:42:00", "x": "keep"},
+      {"title": "Клип 2012", "sub": "1:42:00", "x": "keep"},
+      {"title": "Clip 2012 - deleted scene", "sub": "3:00", "x": "clip"}
+    ]},
+    {"q": "Трейлер", "video": true, "rows": [
+      {"title": "Трейлер (2019) фильм", "sub": "1:35:00", "x": "keep"},
+      {"title": "Trailer 2019", "sub": "1:35:00", "x": "keep"}
+    ]},
+    {"q": "Сцены из супружеской жизни", "video": true, "rows": [
+      {"title": "Сцены из супружеской жизни (1973)", "sub": "2:49:00", "x": "keep"},
+      {"title": "Сцены из супружеской жизни - сцена в кухне", "sub": "5:00", "x": "clip"}
+    ]},
+    {"q": "קליפ", "video": true, "rows": [
+      {"title": "קליפ - סרט ישראלי", "sub": "1:30:00", "x": "keep"},
+      {"title": "קליפ (2012)", "sub": "", "x": "keep"},
+      {"title": "קליפ - טריילר", "sub": "1:40", "x": "trailer"}
+    ]},
+    {"q": "Dune", "video": true, "rows": [
+      {"title": "Dune (2021) a review in full", "sub": "1:05:00", "x": "keep"},
+      {"title": "Dune review", "sub": "Screen Rant · 1:05:00", "x": "review"},
+      {"title": "Dune 2021", "sub": "2:35:00", "x": "keep"}
+    ]}
   ]
 }

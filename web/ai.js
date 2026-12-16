@@ -819,7 +819,10 @@
   AI.asr = async function (audio, o) {
     o = o || {};
     if (!PROMPTS) await AI.loadPrompts();
-    const cands = AI.route('ear');
+    let cands = AI.route('ear');
+    // 11.4.x: the first chunk (o.fast) asks a Flash-Lite model first - the shortest wait for the first line; the others
+    // stay behind it as the fallback (a 404 / quota / invalid answer moves the hedge to the next one)
+    if (o.fast) { const lite = (x) => /flash-lite/.test(String(x.model || '')); cands = cands.filter(lite).concat(cands.filter((x) => !lite(x))); }
     if (!cands.length) {
       const er = aiErr('gemini', AI.keys().gemini ? 'quota_all' : 'noear', AI.keys().gemini ? 'Gemini: every model is rate-limited for a moment' : 'Gemini: no Gemini key (hearing needs one)');
       // 9.4.2: when the parks end, so the engine retries then instead of giving up for the playback

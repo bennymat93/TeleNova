@@ -84,6 +84,28 @@ const code = async (p) => { try { await p; return 'resolved'; } catch (e) { retu
   for (const h of ['ios-app/Sources/HelperRelay.swift', 'android/app/src/main/java/io/github/bennymat93/telenova/HelperRelay.java'])
     ok(/www\.youtube\.com"[^\n]*\/youtubei\/v1\//.test(fs.readFileSync(path.join(ROOT, h), 'utf8')), h + ' allows /youtubei/v1/');
 
+  // 11.4.x: YouTube LIVE channels (iptv.js): channel id -> live video id (navigation/resolve_url) -> live HLS
+  Y.clear(); Y._env.relayUrl = Y.APP_RELAY;
+  const lc = [];
+  Y._env.fetch = async (url, o) => { lc.push({url, o}); return resp(fx(/resolve_url/.test(url) ? 'resolve_live.json' : 'player_live.json')); };
+  const L = await Y.live('UCbbbbbbbbbbbbbbbbbbbbbb');
+  ok(L.id === 'LiVeFaKe123' && L.live === true && /manifest\.googlevideo\.com/.test(L.url) && L.via === 'app', 'channel -> live HLS');
+  ok(/navigation\/resolve_url/.test(lc[0].url) && /channel\/UCbbbbbbbbbbbbbbbbbbbbbb\/live/.test(lc[0].o.body), 'resolve_url asks /channel/<id>/live');
+  ok(JSON.parse(lc[1].o.body).videoId === 'LiVeFaKe123', 'player asked for the live video');
+  await Y.live('UCbbbbbbbbbbbbbbbbbbbbbb');
+  ok(lc.length === 2, 'channel + player cached');
+  Y.clear();
+  Y._env.fetch = async (url) => resp(fx(/resolve_url/.test(url) ? 'resolve_offline.json' : 'player_live.json'));
+  ok(await code(Y.live('UCcccccccccccccccccccccc')) === 'not_live', 'channel not live -> not_live');
+  ok(await code(Y.live('nope')) === 'bad_id', 'live bad ref');
+  Y._env.fetch = null; Y._env.relayUrl = 'https://w.example.dev'; Y._env.pc = null;
+  ok(await code(Y.live('UCcccccccccccccccccccccc')) === 'needs_app', 'channel without relay -> needs_app');
+  ok(await code(Y.live('LiVeFaKe123')) === 'no_pc', 'video id without relay -> PC road');
+  delete Y._env.pc; Y._env.relayUrl = null;
+  const ip = fs.readFileSync(path.join(WEB, 'iptv.js'), 'utf8');
+  ok(/TNYtStream\.live\(ref\)/.test(ip) && /cd\.kind === 'yt' && !cd\.ads/.test(ip) && /ask: true/.test(ip), 'iptv.js: ad-free first, iframe only via the with-ads button');
+  ok((ip.match(/iptv_yt_ads:/g) || []).length === 3 && (ip.match(/iptv_yt_noadfree:/g) || []).length === 3, 'iptv.js he/en/ru strings');
+
   if (bad.length) { console.log('FAIL ' + bad.length + '/' + n); bad.forEach((x) => console.log('  - ' + x)); process.exit(1); }
   console.log('t_ytstream OK ' + n + ' checks');
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

@@ -22,6 +22,7 @@ JUNK = [
     ('clip', re.compile(u'\\bclip\\b|\\bscene\\b|\\bfeaturette\\b|\\bbloopers?\\b|\\bdeleted scenes?\\b|\\bsoundtrack\\b|\\bost\\b|\\bmusic video\\b|סצנה|קטע מ|קליפ|сцена|отрывок|клип|саундтрек', re.I | re.U)),
 ]
 FULL = re.compile(u'\\bfull (?:movie|film|episode|series|season)\\b|\\bentire (?:movie|film)\\b|\\bcomplete series\\b|סרט מלא|פרק מלא|עונה מלאה|במלואו|фильм целиком|полный фильм|весь фильм|полностью|все серии|\\bs\\d{1,2}\\s*e\\d{1,3}\\b|\\b\\d{1,2}x\\d{1,3}\\b|פרק\\s*\\d|серия\\s*\\d|\\d\\s*серия|episode\\s*\\d', re.I | re.U)
+JUNK_CHANNEL = re.compile(u'\\b(?:news|trailers?|movieclips|clips|reacts?|reaction|review|kinocheck|joblo|ign|screen ?rant|rotten tomatoes|fandango|cinemasins|looper|collider|filmselect|vanity fair|entertainment tonight|access hollywood)\\b|חדשות|ynet|mako|n12|kan news|новости|кинопоиск трейлер', re.I | re.U)
 _DUR = re.compile(r'(?:^|[\s\u00b7|])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])')
 _TAG = re.compile(r'\[/?[A-Z]+[^\]]*\]')
 
@@ -33,6 +34,49 @@ def _norm(s):
 
 def words(s):
     return re.findall(r'\w+', _norm(s), re.U)
+
+
+_STOP = re.compile(u'^(?:the|a|an|of|from|(?:19|20)\\d{2}|ה|של)$')
+_NOISE = re.compile(u'^(?:(?:19|20)\\d{2}|\\d{3,4}p|4k|uhd|hd|fhd|hdr|web|webrip|webdl|dl|bluray|brrip|dvdrip|hdrip|x26[45]|h26[45]|hevc|full|movie|film|the|a|an|subs?|subtitles?|eng|english|heb|hebrew|rus|russian|dub|dubbed|мультфильм|фильм|сериал|полный|субтитры|דוב|סרט|מלא|מתורגם|כתוביות)$')
+
+
+def wants_of(q, names):
+    """junk kinds the query asks for; a junk word that IS the title ("Clip", "The Trailer", a known name) does not count"""
+    allw = u' ' + u' '.join(words(q)) + u' '
+    w = allw
+    for n in names or []:
+        ph = u' ' + u' '.join(words(n)) + u' '
+        if ph.strip():
+            w = w.replace(ph, u' ')
+    out = set()
+    for k, rx in JUNK:
+        if rx.search(w):
+            rest = [x for x in rx.sub(u' ', allw).split() if not _STOP.match(x)]
+            if rest:
+                out.add(k)
+    return out
+
+
+def names_of(qi, names=None):
+    out = []
+    for n in [qi.get('show'), qi.get('original')] + list(qi.get('alt') or []) + list(names or []):
+        w = u' '.join(words(n))
+        if w and w not in out:
+            out.append(w)
+    return sorted(out, key=len, reverse=True)
+
+
+def title_vs_names(title, names):
+    """-> (clean, exact, hit): the title with the searched names cut out; exact = only year / quality noise left"""
+    j = u' ' + u' '.join(words(title)) + u' '
+    hit = False
+    for n in names:
+        ph = u' ' + n + u' '
+        if n and ph in j:
+            j = j.replace(ph, u' ')
+            hit = True
+    rest = [x for x in j.split() if not _NOISE.match(x)]
+    return (u' '.join(rest), not rest, True) if hit else (title, False, False)
 
 
 def understand(q):
@@ -49,7 +93,7 @@ def understand(q):
         year = int(y.group(1))
         show = show.replace(y.group(0), ' ')
     show = re.sub(r'[\s,._:-]+', ' ', show).strip()
-    wants = set(k for k, rx in JUNK if rx.search(q))
+    wants = wants_of(q, [])
     return {'q': q, 'show': show, 'year': year, 'season': season, 'episode': episode, 'wants_junk': wants,
             'type': 'tv' if season is not None else ''}
 
@@ -65,22 +109,36 @@ def secs_of(row):
     return int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else 0
 
 
-def classify(row, qi, video=True, runtime=0):
+def classify(row, qi, video=True, runtime=0, names=None):
+    """title-aware: the searched names are cut out before the junk words are looked for; a junk word hides a row only
+    with a second signal (too short for the film / episode, or unknown length); a row that IS the title stays"""
     t = _TAG.sub('', (row.get('label') or row.get('title') or ''))
     full = bool(FULL.search(t))
     junk = ''
     if video:
-        for k, rx in JUNK:
-            if k not in qi['wants_junk'] and rx.search(t):
-                junk = k
-                break
-        if full and junk in ('clip', 'compilation'):
-            junk = ''
+        clean, exact, hit = title_vs_names(t, names_of(qi, names))
+        if exact:
+            return '', full
+        tj = clean if hit else t
         s = secs_of(row)
-        if not junk and s and not qi['wants_junk']:
-            mn = runtime * 0.6 if runtime else (15 * 60 if qi['season'] is not None or qi['type'] == 'tv' else 12 * 60)
-            if s < mn:
-                junk = 'short'
+        tvq = qi['season'] is not None or qi.get('episode') is not None or qi['type'] == 'tv'
+        mn = runtime * 0.6 if runtime else (15 * 60 if tvq else 12 * 60)
+        wmin = runtime * 0.6 if runtime else (20 * 60 if tvq else 40 * 60)
+        word = ''
+        for k, rx in JUNK:
+            if k not in qi['wants_junk'] and rx.search(tj):
+                word = k
+                break
+        if full and word in ('clip', 'compilation'):
+            word = ''
+        ch = row.get('channel') or (row.get('plot') or row.get('sub') or '').split(u'\u00b7')[0] if u'\u00b7' in (row.get('plot') or row.get('sub') or '') else row.get('channel') or ''
+        chan = bool(ch and JUNK_CHANNEL.search(ch))
+        if word and (not s or s < wmin or chan):
+            junk = word
+        if not junk and chan and not full and not qi['wants_junk'] and (not s or s < mn):
+            junk = 'news'
+        if not junk and s and s < mn and not qi['wants_junk']:
+            junk = 'short'
     return junk, full
 
 
@@ -99,11 +157,11 @@ def rel(row, qi):
     return best + adj
 
 
-def refine(rows, qi, video=True, runtime=0):
+def refine(rows, qi, video=True, runtime=0, names=None):
     """-> (rows, hidden_count): junk out (all-junk keeps the short ones), full content and best matches first"""
     sc = []
     for i, r in enumerate(rows or []):
-        junk, full = classify(r, qi, video, runtime)
+        junk, full = classify(r, qi, video, runtime, names)
         sc.append((rel(r, qi) - (0.5 if full else 0), i, r, junk))
     keep = [x for x in sc if not x[3]]
     if not keep:

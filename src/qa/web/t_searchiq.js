@@ -41,6 +41,21 @@ ok(cat.length === 1, 'catalogue title kept');
 const cat2 = F.refine([{title: 'The Trailer', kind: ''}], F.understand('anything'), {dropOff: false});
 ok(cat2.length === 1, 'non-video: no junk rule');
 
+// 11.4.x title-aware filter: own-name junk words, TMDb / alt names, two signals, hidden rows kept for the toggle
+Object.keys(F.JUNK).forEach((k) => { try { new RegExp(F.JUNK[k].source, 'giu'); ok(true, k); } catch (e) { ok(false, 'u-flag ' + k); } });
+ok(!F.understand('Clip').wantsJunk.clip && !F.understand('The Trailer').wantsJunk.trailer && F.understand('Dune trailer').wantsJunk.trailer, 'wantsOf: the title itself asks for nothing');
+const qm = F.mergeAi(F.understand('scenes from a marriage trailer'), {title: 'Scenes from a Marriage', alt: ['Scener ur ett äktenskap']});
+ok(qm.wantsJunk.trailer && !qm.wantsJunk.clip, 'mergeAi: the AI title is not a junk word ' + JSON.stringify(qm.wantsJunk));
+const qs = F.understand('סצנות מחיי נישואין');
+const tm = F.classify({kind: 'wide', title: 'Scenes from a Marriage 1973', sub: '2:49:00'}, qs, {tmdbTitle: 'Scenes from a Marriage'});
+ok(!tm.junk, 'TMDb title (other language) is cut out');
+const tm2 = F.classify({kind: 'wide', title: 'Scenes from a Marriage clip', sub: '3:00'}, qs, {names: ['Scenes from a Marriage']});
+ok(tm2.junk === 'clip', 'a real clip of it is still a clip');
+ok(!F.classify({kind: 'wide', title: 'Scenes - drama', sub: '1:40:00'}, F.understand('x'), {runtime: 6000}).junk, 'clip word + runtime-length = one signal: kept');
+ok(F.classify({kind: 'wide', title: 'x scene', sub: ''}, F.understand('x'), {}).junk === 'clip', 'clip word + unknown length: hidden');
+const hr = F.refine([{kind: 'wide', title: 'Dune 2021', sub: '2:35:00'}, {kind: 'wide', title: 'Dune trailer', sub: '2:00'}, {kind: 'wide', title: 'Dune teaser', sub: '1:00'}], F.understand('Dune'), {});
+ok(hr.length === 1 && hr.hidden.n === 2 && hr.hidden.rows.length === 2, 'hidden rows kept for the toggle');
+
 (async () => {
   let calls = 0;
   const AI = {route: () => [{provider: 'gemini', model: 'flash'}], hedge: async (c, call, validate) => {

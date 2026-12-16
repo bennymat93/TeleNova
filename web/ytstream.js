@@ -162,7 +162,55 @@
       duration: Number(j.duration) || 0, live: !!j.live, via: String(j.via || 'pc')};
   }
 
+  // ---------- 11.4.x: YouTube LIVE channels (web/iptv.js) in our own player, no iframe and no ads. A channel id
+  // (UC + 22) is turned into the video id of its current live broadcast with innertube navigation/resolve_url on
+  // https://www.youtube.com/channel/<id>/live (same relay, same '/youtubei/v1/' path), then the IOS /player answer
+  // gives hlsManifestUrl (a live HLS). Without the app relay a video id goes to the owner's PC server (pc('yt')).
+  // live(ref) -> {url, mime, title, live, id, via}; rejects .code: 'bad_id' | 'not_live' | 'needs_app' | resolve's codes.
+  const RESOLVE = 'https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false';
+  const CH = /^UC[0-9A-Za-z_-]{22}$/;
+  const chCache = new Map();
+  function liveId(j) {
+    const ep = (j && j.endpoint) || {};
+    const w = ep.watchEndpoint || {};
+    const id = String(w.videoId || '');
+    return ID.test(id) ? id : '';
+  }
+  async function channelLive(ch, opts) {
+    opts = opts || {};
+    const hit = chCache.get(ch);
+    if (hit && env.now() - hit.at < 5 * 60 * 1000) return hit.id;
+    const f = await relay();
+    const body = JSON.stringify({context: {client: Object.assign({hl: 'en', gl: 'US'}, CLIENT)}, url: 'https://www.youtube.com/channel/' + ch + '/live'});
+    let j = null;
+    try {
+      const r = await f(RESOLVE, {method: 'POST', body, signal: opts.signal, headers: {'Content-Type': 'application/json', Accept: 'application/json',
+        'X-YouTube-Client-Name': '5', 'X-YouTube-Client-Version': CLIENT.clientVersion}});
+      j = await r.json();
+    } catch (e) {
+      if (opts.signal && opts.signal.aborted) throw err('aborted');
+      throw err(e && (e.code === 'needs_helper' || e.code === 'helper_refused') ? 'needs_app' : 'net');
+    }
+    const id = liveId(j);
+    if (!id) throw err('not_live');
+    chCache.set(ch, {at: env.now(), id});
+    return id;
+  }
+  async function live(ref, opts) {
+    opts = opts || {};
+    ref = String(ref || '').trim();
+    if (!ID.test(ref) && !CH.test(ref)) throw err('bad_id');
+    if (usable() || env.fetch) {
+      const id = CH.test(ref) ? await channelLive(ref, opts) : ref;
+      const r = await resolve(id, opts);
+      return Object.assign({}, r, {live: true, id, via: 'app'});
+    }
+    if (!ID.test(ref)) throw err('needs_app');          // a channel needs the relay to find its live video
+    const r = await pc('yt', ref, opts);
+    return Object.assign({}, r, {live: true, id: ref, via: 'pc'});
+  }
+
   // 11.1.x: did a PC server answer lately (sources.js counts Dailymotion rows playable on the desktop then)
   const pcKnown = () => !!(pcMemo && pcMemo.v && pcMemo.until > env.now());
-  G.TNYtStream = {resolve, parse, usable, pc, pcKnown, clear: () => { cache.clear(); pcMemo = null; }, PLAYER, CLIENT, APP_RELAY, _env: env};
+  G.TNYtStream = {resolve, live, liveId, parse, usable, pc, pcKnown, clear: () => { cache.clear(); chCache.clear(); pcMemo = null; }, PLAYER, CLIENT, APP_RELAY, _env: env};
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -1739,6 +1739,7 @@
     async function startLink(url, mime, at) {
       if (!alive()) return;
       const gen = ++s.linkGen, pre = o.pre;
+      aiWarm(url, mime, at);                          // 11.4.x: the AI subtitles start reading / hearing now, before play()
       // RD start: an MKV / AVI on an iPhone goes to the built-in engine at once: its own player refuses it with an error
       // that reads like a dead host (a fresh address, the next link, and every MKV link of the list failed the same way)
       if (!s.verdict && IOS_DEV && mkvLike(url, mime) && !v.canPlayType('video/x-matroska')) s.verdict = {play: 'no', why: 'container'};
@@ -3451,6 +3452,22 @@
       sub('progress', (x) => { s.aiProg = Object.assign({}, s.aiProg || {}, x); if (s.pre) s.pre.update(s.aiProg); prePaint(); paintAiB(); aiPanelPaint(); });
       sub('recover', (x) => aiLog(x.text || x.what || x.kind || ''));
       s.cleanup.push(() => { offs.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); engStop(); });
+    }
+    // 11.4.x: the head start on the link pick - the engine opens the sound and reads the first chunk now (and hears it
+    // when the AI is surely wanted: 'on' / this series / ai_auto; 'auto' waits for the subtitle search, so only reads)
+    function aiWarm(url, mime, at) {
+      try {
+        if (s.live || s.embed || !url || /^(blob|data):/i.test(String(url)) || !aiWanted() || !aiKeys()) return;
+        const sk = seriesKey(), sure = String(aiCfg('ai_mode', '') || '') === 'on' || TN.get('ai_auto', false) === true || !!(sk && (TN.get('subs_ai_series', {}) || {})[sk]);
+        const go = () => {
+          const E = ENG();
+          if (!E || typeof E.warm !== 'function' || !alive()) return;
+          E.warm({src: url, mime: mime || '', kind: isHlsUrl(url, mime) ? 'hls' : 'file', lang: {src: aiSrc(), dst: aiDst()}, srcHint: srcHint(), title: o.title || '',
+            headers: o.headers || null, at: Math.max(0, Number(at) || 0)}, {asr: sure});
+        };
+        if (ENG()) go();
+        else if (TN.loadAi || TN.loadScript) Promise.resolve(TN.loadAi ? TN.loadAi() : TN.loadScript('subengine.js')).then(go, () => null);
+      } catch (e) { /* the engine starts as before */ }
     }
     function engStart(at) {
       const E = ENG();

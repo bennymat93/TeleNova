@@ -9,7 +9,8 @@
 //   understandAi(q, {signal, AI}) -> qi with .alt / .original / .type merged in        (cached, never throws)
 //   expand(qi, source) -> [queries] (first = q)                                         (pure)
 //   classify(row, qi, o) -> {junk: ''|'trailer'|'clip'|'review'|'news'|'reaction'|'compilation'|'short', full: bool}
-//   refine(rows, qi, o) -> rows (filtered + ranked; .hidden = {n, why{}}); o.video forces the video rules
+//   refine(rows, qi, o) -> rows (filtered + ranked; .hidden = {n, why{}, rows[]}); o.video forces the video rules;
+//     o.names / o.tmdbTitle = extra known titles, o.runtime = seconds of the film / episode
 //   rerankAi(rows, qi, {signal, AI}) -> rows (AI order, junk dropped; heuristic order when no AI)
 (function (G, factory) {
   const F = factory(G);
@@ -59,6 +60,20 @@
   F.JUNK = JUNK;
   const FULL = /\bfull (?:movie|film|episode|series|season)\b|\bentire (?:movie|film)\b|\bcomplete series\b|סרט מלא|פרק מלא|עונה מלאה|במלואו|фильм целиком|полный фильм|весь фильм|полностью|все серии|\bs\d{1,2}\s*e\d{1,3}\b|\b\d{1,2}x\d{1,3}\b|פרק\s*\d|серия\s*\d|\d\s*серия|episode\s*\d/i;
   const JUNK_CHANNEL = /\b(?:news|trailers?|movieclips|clips|reacts?|reaction|review|kinocheck|joblo|ign|screen ?rant|rotten tomatoes|fandango|cinemasins|looper|collider|filmselect|vanity fair|entertainment tonight|access hollywood)\b|חדשות|ynet|mako|n12|kan news|новости|кинопоиск трейлер/i;
+  // junk kinds the query asks for; a junk word that IS the title ("Clip", "The Trailer", a known name) does not count
+  const STOP = /^(?:the|a|an|of|from|(?:19|20)\d{2}|ה|של)$/;
+  F.wantsOf = function (q, names) {
+    const all = ' ' + words(q).join(' ') + ' ';
+    let w = all;
+    (names || []).forEach((n) => { const ph = ' ' + words(n).join(' ') + ' '; if (ph.trim()) w = w.split(ph).join(' '); });
+    const out = {};
+    Object.keys(JUNK).forEach((k) => {
+      if (!JUNK[k].test(w)) return;
+      const rest = all.replace(new RegExp(JUNK[k].source, 'giu'), ' ').trim().split(/\s+/).filter((x) => x && !STOP.test(x));
+      if (rest.length) out[k] = 1;                                   // something besides the junk word: "Inception trailer"
+    });
+    return out;
+  };
   F.understand = function (q) {
     q = String(q || '').trim();
     let show = q, season = null, episode = null, year = null;
@@ -68,8 +83,7 @@
     const y = show.match(/(?:^|[\s(\[])((?:19|20)\d{2})(?:[\s)\]]|$)/);
     if (y && show.replace(y[0], ' ').trim()) { year = +y[1]; show = show.replace(y[0], ' '); }
     show = show.replace(/[\s,._:-]+/g, ' ').trim();
-    const wantsJunk = {};
-    Object.keys(JUNK).forEach((k) => { if (JUNK[k].test(q)) wantsJunk[k] = 1; });
+    const wantsJunk = F.wantsOf(q, []);
     const variants = [];
     const add = (s) => { s = String(s || '').replace(/\s+/g, ' ').trim(); if (s && !variants.some((v) => norm(v) === norm(s))) variants.push(s); };
     add(show);
@@ -116,21 +130,57 @@
   const isVideo = (r, o) => !!(o && o.video) || !!VIDEO_KIND[String((r && r.kind) || '').split(/\s+/)[0].toLowerCase()];
   const titleOf = (r) => String((r && (r.title || r.label || r.name)) || '');
   const chanOf = (r) => String((r && (r.channel || r.owner)) || '') || String((r && r.sub) || '').split('·')[0];
+  // 11.4.x: title-aware. The searched title (and its alt / original / TMDb names, transliterated too) is cut out of
+  // the row title before the junk words are looked for, so "Scenes from a Marriage", "The Trailer" or "Clip" are never
+  // junk by their own name. A junk word alone does not hide a row whose length fits a film / episode: it takes two
+  // signals (a junk word + short, or a junk word / junk channel + unknown length). A row that IS the title is never hidden.
+  const NOISE = /^(?:(?:19|20)\d{2}|\d{3,4}p|4k|uhd|hd|fhd|hdr|web|webrip|web-?dl|bluray|brrip|dvdrip|hdrip|x26[45]|h26[45]|hevc|full|movie|film|the|a|an|subs?|subtitles?|eng|english|heb|hebrew|rus|russian|dub|dubbed|мультфильм|фильм|сериал|полный|субтитры|דוב|סרט|מלא|מתורגם|כתוביות)$/;
+  function namesOf(qi, o) {
+    const out = [];
+    [qi.show, qi.original].concat(qi.alt || [], (qi.variants || []), (o && o.names) || [], o && o.tmdbTitle ? [o.tmdbTitle] : []).forEach((n) => {
+      const w = words(n).join(' ');
+      if (w && out.indexOf(w) < 0) out.push(w);
+      const tl = words(F.translit(n)).join(' ');
+      if (tl && out.indexOf(tl) < 0) out.push(tl);
+    });
+    return out.sort((a, b) => b.length - a.length);
+  }
+  F.namesOf = namesOf;
+  // -> {clean: title text with the searched names cut out, exact: the title is just the name (+ year / quality noise)}
+  F.titleVsNames = function (title, names) {
+    const tw = words(title), tl = words(F.translit(title));
+    let best = null;
+    [tw, tl].forEach((w) => {
+      let j = ' ' + w.join(' ') + ' ', hit = false;
+      names.forEach((n) => { const ph = ' ' + n + ' '; if (n && j.indexOf(ph) >= 0) { j = j.split(ph).join(' '); hit = true; } });
+      const rest = j.trim().split(/\s+/).filter((x) => x && !NOISE.test(x));
+      if (hit && (!best || rest.length < best.rest.length)) best = {rest, hit};
+    });
+    if (!best) return {clean: String(title || ''), exact: false, hit: false};
+    return {clean: best.rest.join(' '), exact: !best.rest.length, hit: true};
+  };
   F.classify = function (r, qi, o) {
     o = o || {}; qi = qi || F.understand('');
     const t = titleOf(r) + ' ' + String((r && r.raw) || ''), full = FULL.test(t);
     let junk = '';
     if (isVideo(r, o)) {
-      for (const k of ['trailer', 'reaction', 'review', 'news', 'compilation', 'clip']) if (!qi.wantsJunk[k] && JUNK[k].test(t)) { junk = k; break; }
-      if (full && (junk === 'clip' || junk === 'compilation')) junk = '';   // "full movie (with intro)"
-      const ch = chanOf(r);
-      if (!junk && ch && JUNK_CHANNEL.test(ch) && !full && !Object.keys(qi.wantsJunk).length) junk = 'news';
-      const s = secsOf(r);
-      if (!junk && s > 0 && !Object.keys(qi.wantsJunk).length) {
-        const rt = +o.runtime || 0;                                   // seconds of the film / the episode when known
-        const min = rt ? rt * 0.6 : qi.episode != null || qi.season != null || qi.type === 'tv' ? 15 * 60 : qi.type === 'movie' ? 50 * 60 : 12 * 60;
-        if (s < min) junk = 'short';
-      }
+      const tv = F.titleVsNames(titleOf(r), namesOf(qi, o));
+      if (tv.exact) return {junk: '', full};                          // the row is the searched title itself
+      const tj = tv.hit ? tv.clean + ' ' + String((r && r.raw) || '') : t;
+      const s = secsOf(r), anyWant = Object.keys(qi.wantsJunk).length;
+      const rt = +o.runtime || 0;                                     // seconds of the film / the episode when known
+      const min = rt ? rt * 0.6 : qi.episode != null || qi.season != null || qi.type === 'tv' ? 15 * 60 : qi.type === 'movie' ? 50 * 60 : 12 * 60;
+      const tvq = qi.episode != null || qi.season != null || qi.type === 'tv';
+      const short = s > 0 && s < min, fits = s > 0 && !short;
+      const wShort = s > 0 && s < (rt ? rt * 0.6 : tvq ? 20 * 60 : 40 * 60);   // too short to be the film / episode
+      const ch = chanOf(r), chanJunk = !!(ch && JUNK_CHANNEL.test(ch));
+      let word = '';
+      for (const k of ['trailer', 'reaction', 'review', 'news', 'compilation', 'clip']) if (!qi.wantsJunk[k] && JUNK[k].test(tj)) { word = k; break; }
+      if (full && (word === 'clip' || word === 'compilation')) word = '';   // "full movie (with intro)"
+      // two signals: junk word + (short | junk channel | unknown length); a film-length row needs word + junk channel
+      if (word && (wShort || chanJunk || !s)) junk = word;
+      if (!junk && chanJunk && !full && !anyWant && !fits) junk = 'news';
+      if (!junk && short && !anyWant) junk = 'short';
     }
     return {junk, full};
   };
@@ -166,9 +216,11 @@
       return {r, i, c, s: rel(r, qi) - (c.full ? 0.5 : 0) + (isVideo(r, o) ? 0 : -0.2)};
     });
     let keep = scored.filter((x) => !x.c.junk);
-    scored.filter((x) => x.c.junk).forEach((x) => { hidden.n++; hidden.why[x.c.junk] = (hidden.why[x.c.junk] || 0) + 1; });
     // nothing full-length found: show the best of the rest (demoted) rather than an empty source
-    if (!keep.length && o.keepSome !== false) { keep = scored.filter((x) => x.c.junk === 'short' || x.c.junk === 'clip'); hidden.n -= keep.length; }
+    if (!keep.length && o.keepSome !== false) keep = scored.filter((x) => x.c.junk === 'short' || x.c.junk === 'clip');
+    const hid = scored.filter((x) => keep.indexOf(x) < 0 && x.c.junk);
+    hid.forEach((x) => { hidden.n++; hidden.why[x.c.junk] = (hidden.why[x.c.junk] || 0) + 1; });
+    hidden.rows = hid.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);   // for the "show hidden (N)" toggle
     if (o.dropOff !== false && keep.some((x) => x.s < 2.5)) keep = keep.filter((x) => x.s < 3.5);
     const out = keep.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
     if (hidden.n) out.hidden = hidden;
@@ -234,6 +286,7 @@
     if (out.season == null && +v.season > 0) out.season = +v.season;
     if (out.episode == null && +v.episode > 0) out.episode = +v.episode;
     if (v.type === 'movie' || v.type === 'tv') out.type = out.type || v.type;
+    out.wantsJunk = F.wantsOf(qi.q, [v.title, out.original].concat(out.alt).filter(Boolean));   // "Scenes from a Marriage" asks for no scene
     return out;
   };
   const R_SYS = 'You filter search results for someone who wants to WATCH the full film, series episode or programme they searched for. Keep only rows that are the full content itself (a whole film, a whole episode, a whole programme or season). Drop trailers, teasers, short clips and scenes, news items, interviews, reviews, explanations, recaps, reactions, compilations, fan edits, songs, and other titles. JSON only: {"keep":[row numbers, best first]}.';

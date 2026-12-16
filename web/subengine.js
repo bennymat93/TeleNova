@@ -101,6 +101,7 @@
     const listeners = {state: [], progress: [], cue: [], recover: []};
     const emit = (evt, x) => { for (const f of (listeners[evt] || []).slice()) { try { f(x); } catch (e) { /* the UI */ } } };
     let run = null;                          // the current run
+    let pf = null;                           // 11.4.x: the head start of warm() (link pick / pre-roll), taken by the next start()
     const stats = {};                        // model -> {n, fail, lat: []}  (W: persisted)
     let statsLoaded = false, statsDirty = 0;
 
@@ -186,6 +187,11 @@
         lastDone: D.now(), lastP: 0, lastTick: D.now(), tier: 'draft', backLive: false, idleBusy: false, offline: false, free: 0,
         noEar: false, stopFns: [], spd: []};
       run = r;
+      // 11.4.x: a head start for this link and language (warm) is taken over by this run; any other one is dropped
+      const w = pf && pf.key === pfKey(ctx, lang.dst) && D.now() - pf.t < PF_TTL ? pf : null;
+      if (!w) pfDrop();
+      pf = null; r.pf = w;
+      if (w) r.stopFns.push(() => { try { w.ctl.abort(); } catch (e) { /* done */ } });
       await loadStats();
       const A = D.ai();
       if (A && A.loadPrompts) { try { await A.loadPrompts(); } catch (e) { /* built-in */ } }
@@ -232,7 +238,8 @@
         else if (ctx.ytUrl) r.reader = {how: 'yt', live: false, read: async (a, b) => ({fileUri: ctx.ytUrl, from: a, to: b, clipLen: b - a, start: a, mime: 'video/*'})};
         else {
           const AF = D.af();
-          r.reader = AF ? await openSound(r, AF) : null;
+          const wr = r.pf && r.pf.kind === 'file' && r.kind === 'file' ? await r.pf.reader : null;
+          r.reader = wr && wr.how !== 'none' ? wr : AF ? await openSound(r, AF) : null;
           r.gov = AF && AF.governor ? AF.governor(ctx.video, ctx.nativeBuf, ctx.src) : null;
           if (!r.reader || r.reader.how === 'none') {
             const why = (r.reader && r.reader.relay === 'debrid') ? 'debrid' : (r.reader && r.reader.why) || 'cannot';
@@ -269,6 +276,46 @@
       const deps = {};
       if (typeof r.ctx.relay === 'function') deps.relay = r.ctx.relay;
       try { return await AF.open(r.ctx, deps); } catch (e) { return {how: 'none', why: 'cors'}; }
+    }
+    // 11.4.x: the head start. warm(ctx, {asr}) is called when the viewer picks a link (before play()): it opens the
+    // sound reader, reads the first chunk at ctx.at and (asr !== false) hears it with the fastest model. Keyed by
+    // link + target language; the next start() with the same key takes it over (the reader, then the first unit's
+    // sound / lines), any other start drops it. -> {key} | null (nothing to warm: no Gemini key, live, embed, no src).
+    const PF_TTL = 180000;
+    const pfKey = (ctx, dst) => String((ctx && ctx.src) || '').split('#')[0] + '|' + String(dst || '');
+    function pfDrop() { const x = pf; pf = null; if (x) { try { x.ctl.abort(); } catch (e) { /* done */ } } }
+    function pfAsr(x) {
+      const A = D.ai();
+      x.first = x.audio.then((audio) => (audio && (audio.bytes || audio.fileUri) && !x.ctl.signal.aborted
+        ? A.asr(audio, {combined: true, fast: true, lang: x.lang.dst, hint: String(x.ctx.srcHint || '').toLowerCase(), title: x.ctx.title, prev: [], signal: x.ctl.signal})
+          .then((asr) => ({audio, asr}), () => ({audio}))
+        : (audio ? {audio} : null))).catch(() => null);
+    }
+    function warm(ctx, o) {
+      o = o || {};
+      ctx = Object.assign({}, ctx || {});
+      const lang = Object.assign({src: 'auto', dst: 'he'}, ctx.lang || {});
+      const A = D.ai(), AF = D.af(), keys = A && A.keys ? A.keys() : {};
+      const kind = ctx.kind || 'file';
+      if (!ctx.src || kind === 'live' || kind === 'embed' || !A || typeof A.asr !== 'function' || !AF || typeof AF.open !== 'function' || !keys.gemini) return null;
+      const key = pfKey(ctx, lang.dst), at = Math.max(0, Number(ctx.at) || 0);
+      if (pf && pf.key === key && Math.abs(pf.a - at) < 1 && D.now() - pf.t < PF_TTL) { if (o.asr !== false && !pf.first) pfAsr(pf); return {key}; }
+      pfDrop();
+      const x = {key, a: at, b: at + FIRST, t: D.now(), ctl: new AbortController(), kind, ctx, lang};
+      x.reader = Promise.resolve().then(() => openSound({ctx}, AF)).catch(() => null);
+      x.audio = x.reader.then((rd) => (rd && rd.how !== 'none' && typeof rd.read === 'function' && !x.ctl.signal.aborted
+        ? rd.read(Math.max(0, x.a - OVERLAP), x.b + OVERLAP, x.ctl.signal) : null)).catch(() => null);
+      x.audio.catch(() => null);
+      pf = x;
+      if (o.asr !== false) pfAsr(x);
+      return {key};
+    }
+    // the warmed first chunk, once, for the unit that starts where it was read -> Promise<{audio, asr?} | null> | null
+    function pfTake(r, u) {
+      const x = r.pf;
+      if (!x || x.used || Math.abs(u.a - x.a) > 1 || u.b > x.b + 1) return null;
+      x.used = true; r.pf = null;
+      return (x.first || x.audio.then((audio) => (audio ? {audio} : null))).catch(() => null);
     }
     async function textInstead(r) {
       const tf = r.ctx.textFallback;
@@ -639,7 +686,8 @@
       } else {
         const AF = D.af();
         u.stage = 'read'; u.stageAt = D.now();
-        const audio = await r.reader.read(Math.max(0, u.a - OVERLAP), u.b + OVERLAP, signal);
+        const pre = pfTake(r, u), got = pre ? await pre : null;      // 11.4.x: read (and heard) on the link pick
+        const audio = got && got.audio ? got.audio : await r.reader.read(Math.max(0, u.a - OVERLAP), u.b + OVERLAP, signal);
         u.stage = 'asr'; u.stageAt = D.now();
         if (!audio || (!audio.bytes && !audio.fileUri)) {
           if (audio && audio.why === 'codec') throw Object.assign(new Error('codec'), {code: 'noear'});
@@ -649,8 +697,10 @@
         // C5: Gemini-only keys -> hear + translate in one call. 9.4.8: also the fast tier (the hold, catching up,
         // preset Fast): one round trip instead of two; Claude refines these lines later in idle time, in place
         const combined = !keys.claude || !r.ready || r.catchup || r.tier === 'fast' || r.ctx.quality === 'fast';
-        const asr = await A.asr(audio, {combined, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
-          after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
+        // 11.4.x: the first chunk of a run (nothing produced yet, the hold waits) asks the fastest (Flash-Lite) model first
+        const asr = got && got.asr && combined && got.asr.cues ? got.asr
+          : await A.asr(audio, {combined, fast: !r.ready && !r.prod.length && Math.abs(u.a - r.p0) < 1, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
+            after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
         if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
         let cs = (audio.fileUri && audio.from != null ? clipTimes(asr.cues, audio.from, audio.to) : asr.cues).map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
           .filter((c) => { const m = (c.s + c.e) / 2; return m >= u.a && m < u.b; });
@@ -964,6 +1014,7 @@
           Promise.resolve(sub.start(c2)).catch(end);
         });
       },
+      warm,
       _tick() { if (run) tick(run); },
       _run: () => run,
       _stats: stats,

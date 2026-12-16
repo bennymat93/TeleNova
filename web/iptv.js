@@ -33,7 +33,7 @@
          iptv_why_refused: 'שרת העזר לא מורשה לגשת לכתובת הזאת. הוסיפו את שם השרת של הערוץ ל-ALLOW_HOSTS של שרת העזר.',
          iptv_why_idan: 'הערוץ הזה משודר רק דרך הנגן הרשמי של הגוף המשדר. אפשר לצפות בו באתר הרשמי או באפליקציית BN Stream ב-Kodi.',
          iptv_why_yt: 'השידור החי מגיע מערוץ היוטיוב הרשמי.',
-         iptv_site: 'צפייה באתר הרשמי', iptv_site_info: 'משודר גם באתר הרשמי: %s', iptv_copy_site: 'העתקת כתובת האתר', iptv_yt_info: 'השידור החי נמצא ב-YouTube: %s', iptv_vlc: 'פתיחה ב-VLC', iptv_copy: 'העתקת הכתובת', iptv_copied: 'הכתובת הועתקה', iptv_kodi: 'BN Stream ל-Kodi',
+         iptv_site: 'צפייה באתר הרשמי', iptv_site_info: 'משודר גם באתר הרשמי: %s', iptv_copy_site: 'העתקת כתובת האתר', iptv_yt_ads: 'צפייה ב-YouTube (עם פרסומות)', iptv_yt_noadfree: 'לא הצלחנו לנגן את השידור החי של YouTube ללא פרסומות. אפשר לצפות בו בנגן של YouTube, עם פרסומות.', iptv_yt_info: 'השידור החי נמצא ב-YouTube: %s', iptv_vlc: 'פתיחה ב-VLC', iptv_copy: 'העתקת הכתובת', iptv_copied: 'הכתובת הועתקה', iptv_kodi: 'BN Stream ל-Kodi',
          iptv_b_site: 'אתר', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'רשימות חינמיות', iptv_src_own: 'הרשימות שלי', iptv_src_name: 'שם הרשימה', iptv_src_url: 'כתובת M3U (https)',
          iptv_src_add: 'הוספה', iptv_src_file: 'או קובץ M3U מהמכשיר', iptv_src_del: 'מחיקה', iptv_src_none: 'אין עדיין רשימות משלך.',
@@ -61,7 +61,7 @@
          iptv_why_refused: 'The helper server is not allowed to reach this address. Add the channel\'s host name to the helper\'s ALLOW_HOSTS.',
          iptv_why_idan: 'This channel is broadcast only through the broadcaster\'s official player. Watch it on the official site or in the BN Stream app in Kodi.',
          iptv_why_yt: 'The live broadcast comes from the official YouTube channel.',
-         iptv_site: 'Watch on the official site', iptv_site_info: 'Also on the official site: %s', iptv_copy_site: 'Copy the site address', iptv_yt_info: 'The live broadcast is on YouTube: %s', iptv_vlc: 'Open in VLC', iptv_copy: 'Copy the address', iptv_copied: 'Address copied', iptv_kodi: 'BN Stream for Kodi',
+         iptv_site: 'Watch on the official site', iptv_site_info: 'Also on the official site: %s', iptv_copy_site: 'Copy the site address', iptv_yt_ads: 'Watch on YouTube (with ads)', iptv_yt_noadfree: 'The YouTube live broadcast could not play ad-free. You can watch it in the YouTube player, with ads.', iptv_yt_info: 'The live broadcast is on YouTube: %s', iptv_vlc: 'Open in VLC', iptv_copy: 'Copy the address', iptv_copied: 'Address copied', iptv_kodi: 'BN Stream for Kodi',
          iptv_b_site: 'SITE', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'Free lists', iptv_src_own: 'My playlists', iptv_src_name: 'Playlist name', iptv_src_url: 'M3U address (https)',
          iptv_src_add: 'Add', iptv_src_file: 'or an M3U file from this device', iptv_src_del: 'Delete', iptv_src_none: 'No playlists of your own yet.',
@@ -89,7 +89,7 @@
          iptv_why_refused: 'Вспомогательному серверу не разрешён этот адрес. Добавьте хост канала в ALLOW_HOSTS сервера.',
          iptv_why_idan: 'Этот канал идёт только через официальный плеер вещателя. Смотрите его на официальном сайте или в приложении BN Stream в Kodi.',
          iptv_why_yt: 'Прямой эфир идёт с официального канала YouTube.',
-         iptv_site: 'Смотреть на официальном сайте', iptv_site_info: 'Также на официальном сайте: %s', iptv_copy_site: 'Скопировать адрес сайта', iptv_yt_info: 'Прямой эфир идёт на YouTube: %s', iptv_vlc: 'Открыть в VLC', iptv_copy: 'Скопировать адрес', iptv_copied: 'Адрес скопирован', iptv_kodi: 'BN Stream для Kodi',
+         iptv_site: 'Смотреть на официальном сайте', iptv_site_info: 'Также на официальном сайте: %s', iptv_copy_site: 'Скопировать адрес сайта', iptv_yt_ads: 'Смотреть на YouTube (с рекламой)', iptv_yt_noadfree: 'Не удалось воспроизвести прямой эфир YouTube без рекламы. Можно смотреть в плеере YouTube, с рекламой.', iptv_yt_info: 'Прямой эфир идёт на YouTube: %s', iptv_vlc: 'Открыть в VLC', iptv_copy: 'Скопировать адрес', iptv_copied: 'Адрес скопирован', iptv_kodi: 'BN Stream для Kodi',
          iptv_b_site: 'САЙТ', iptv_b_yt: 'YouTube', iptv_b_http: 'http',
          iptv_src_free: 'Бесплатные списки', iptv_src_own: 'Мои плейлисты', iptv_src_name: 'Название плейлиста', iptv_src_url: 'Адрес M3U (https)',
          iptv_src_add: 'Добавить', iptv_src_file: 'или файл M3U с устройства', iptv_src_del: 'Удалить', iptv_src_none: 'Своих плейлистов пока нет.',
@@ -686,6 +686,31 @@
           cd.url = u;
           tried--;
           start(i);
+        });
+        return;
+      }
+      if (cd.kind === 'yt' && !cd.ads) {                 // 11.4.x: YouTube live as plain HLS in our player (no iframe, no ads)
+        box.hidden = false;
+        const ref = cd.url;
+        const withAds = () => {                           // the iframe only as the viewer's explicit choice
+          if (!ytEmbed(ref)) return failed();
+          box.innerHTML = '';
+          const b = TN.button('btn', t('iptv_yt_ads'), () => { cd.ads = true; tried--; start(i); });
+          box.append(b);
+          say(t('iptv_yt_noadfree'));
+        };
+        if (cd.ask) return withAds();
+        (self.TNYtStream ? Promise.resolve() : TN.loadScript('ytstream.js')).then(() => self.TNYtStream.live(ref)).then((r) => {
+          if (!alive || at !== i) return;
+          pmark('yt_live', r.via);
+          cands.splice(i + 1, 0, {kind: 'yt', url: ref, via: 'direct', from: cd.from, ask: true});   // when it breaks: the 'with ads' button, never the iframe by itself
+          cd.kind = 'hls'; cd.url = r.url; cd.live = true; cd.via = 'direct';
+          tried--;
+          start(i);
+        }).catch((e) => {
+          if (!alive || at !== i) return;
+          pmark('yt_live', (e && e.code) || 'fail');
+          withAds();
         });
         return;
       }
