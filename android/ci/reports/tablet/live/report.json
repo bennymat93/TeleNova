@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2736",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 2075\nWaitTime: 2079\nComplete",
+    "pid": "3133",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1985\nWaitTime: 1990\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.13.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
     "dataShell": "tablet",
     "dev": "foldable",
     "bigint": true,
@@ -40,41 +40,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
      1,
-     2,
+     4,
+     3,
      5,
-     4
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      622,
+      478,
       ""
      ],
      [
       2,
       true,
-      665,
+      1426,
       ""
      ],
      [
       3,
       true,
-      379,
+      795,
       ""
      ],
      [
       4,
       true,
-      1272,
+      779,
       ""
      ],
      [
       5,
       true,
-      848,
+      1032,
       ""
      ]
     ],
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "3,1,2,5,4"
+      "1,4,3,5,2"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 6519,
+    "connectMs": 4158,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 6668
+    "ms": 4383
    }
   },
   {
@@ -129,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 09:07:43",
+    "body": "2026-12-17 12:59:43",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -159,27 +159,27 @@
      [
       "movies",
       "movies",
-      1367
+      1322
      ],
      [
       "tv",
       "tv",
-      1102
+      1150
      ],
      [
       "live",
       "live",
-      3176
+      3123
      ],
      [
       "radio",
       "radio",
-      7640
+      7740
      ],
      [
       "youtube",
       "youtube",
-      1670
+      1953
      ],
      [
       "telegram",
@@ -189,12 +189,12 @@
      [
       "library",
       "library",
-      1796
+      1871
      ],
      [
       "catalog",
       "catalog",
-      1367
+      1322
      ],
      [
       "browse",
@@ -229,7 +229,7 @@
      [
       "srcedit",
       "srcedit",
-      662
+      759
      ],
      [
       "srccheck",
@@ -244,7 +244,7 @@
      [
       "gdrive",
       "gdrive",
-      183
+      208
      ],
      [
       "services",
@@ -269,17 +269,17 @@
      [
       "devcheck",
       "devcheck",
-      2088
+      2031
      ],
      [
       "status",
       "status",
-      1177
+      1178
      ],
      [
       "stats",
       "stats",
-      2736
+      2752
      ],
      [
       "info",
@@ -289,7 +289,7 @@
      [
       "help",
       "help",
-      2188
+      2205
      ],
      [
       "sleep",
@@ -314,7 +314,7 @@
      [
       "ha",
       "ha",
-      82
+      281
      ]
     ],
     "empty": [],
@@ -327,7 +327,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 609,
+    "len": 649,
     "telegram": true,
     "state": "off"
    }
@@ -344,5 +344,11 @@
   }
  ],
  "ok": true,
- "mode": "live"
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "live",
+ "skipped": []
 }
