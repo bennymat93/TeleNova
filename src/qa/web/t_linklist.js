@@ -49,5 +49,26 @@ ok(keys('he') === keys('en') && keys('en') === keys('ru') && keys('he').length >
 ok(/class="lk_ch"/.test(ll) && /\.lk_ch\{/.test(ll), 'the language / subtitles / length / copies are chips, not a wall of text');
 ok(/\.lkb \.src_mb\{/.test(ll) && /src_mb:focus/.test(ll), 'the "More ... links (N)" button is styled and shows its focus');
 eq(L.hold([{name: 'torrent', rows: R('o')}, {name: 'yt', rows: R('y')}, {name: 'rd', rows: R('r')}, {name: 'tgsearch', rows: R('t')}], [], {}, k, S.sourceOrder).groups.map((g) => g.name), ['tgsearch', 'rd', 'yt', 'torrent'], 'held list: Telegram, Real-Debrid, YouTube, torrents');
+// ---- 11.7.0: the subtitles-inside mark is drawn by linklist.js in the size cell (and kept by busy()); its "Hebrew" takes the
+// "Hebrew subtitles" chip off; sources.js putMark makes the very same row, and adds nothing to a row that has the mark
+{
+  const MH = '<span class="lk_sb he" title="t"><svg class="lk_sbi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1"/></svg><span class="lk_sbp">כתוביות&nbsp;</span><span dir="auto">עברית, English</span></span>';
+  const MN = '<span class="lk_sb no" title="t"><svg class="lk_sbi"></svg><span>ללא כתוביות</span></span>';
+  const row = (z, a) => '<span class="lk_q" dir="ltr">1080p</span><span class="lk_s now"><span>x</span></span>' + z + '<span class="lk_a">' + a + '</span><span class="lk_n"><bdi>tg</bdi></span>';
+  const plainZ = (s) => '<span class="lk_z"><bdi dir="ltr">' + s + '</bdi></span>';
+  const he = '<i class="lk_ch">עברית</i><i class="lk_ch"><em class="lk_sh">כתוביות בעברית</em></i>', q = '<i class="lk_ch">עברית</i><i class="lk_ch"><em>יש עברית</em></i>';
+  eq([L.zCell('1.1 GB', MN), L.zCell('', MN), L.zCell('1.1 GB', '')], ['<span class="lk_z">' + MN + '<i class="lk_sep" aria-hidden="true"></i><bdi dir="ltr">1.1 GB</bdi></span>', '<span class="lk_z">' + MN + '</span>', plainZ('1.1 GB')], 'size cell: mark, separator, size / the mark alone / the size alone');
+  for (const s of ['1.1 GB', '']) {
+    const own = row(L.zCell(s, MH), '<i class="lk_ch">עברית</i>');
+    eq(S.putMark(row(plainZ(s), he), MH) === own, true, 'putMark (size "' + s + '") = the row linklist draws itself: mark in, Hebrew chip out');
+    eq(S.putMark(own, MH) === own, true, 'a row that has its mark gets nothing twice');
+    eq([L.markIn(own) === MH, L.heMark(L.markIn(own))], [true, true], 'busy() reads the mark back from the row (size "' + s + '")');
+  }
+  eq(S.putMark(row(plainZ('2 GB'), q), MH).indexOf('<em>יש עברית</em>') > 0, true, '"has Hebrew" (sound or subtitles not said) stays');
+  eq(S.putMark(row(plainZ('2 GB'), he), MN).indexOf('class="lk_sh"') > 0, true, 'a mark without Hebrew leaves the chip');
+  eq([L.markIn(row(plainZ('2 GB'), he)), L.heMark(MN), L.heMark('')], ['', false, false], 'no mark: nothing to keep');
+  ok(/function html\(r, keep\)/.test(ll) && /const sb = subsOf\(r, keep\)/.test(ll) && /el\.innerHTML = el\._h = html\(el\._r, markIn\(el\._h\)\)/.test(ll), 'html() draws the mark (host.subs or the kept one), busy() keeps it');
+  ok(/typeof host\.subs === 'function'/.test(ll), 'the host may hand the mark (subs(r) -> html)');
+}
 console.log((bad ? 'FAILED ' + bad + ' of ' : 'ok ') + n);
 process.exit(bad ? 1 : 0);

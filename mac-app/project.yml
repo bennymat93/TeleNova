@@ -65,6 +65,12 @@ targets:
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (העברה וסנכרון)."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # 11.7.0: as the iOS app (11.5.0) - Home Assistant over Tailscale MagicDNS (http://<pc>.<tailnet>.ts.net:8123)
+          # through the shared HelperRelay.swift; ATS treats *.ts.net as a public name and refused the http request
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
         NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
         NSBonjourServices: [_telenova._tcp]
         CFBundleURLTypes:

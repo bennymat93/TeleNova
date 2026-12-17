@@ -561,6 +561,8 @@
     const k = e.key, a = document.activeElement;
     const typing = a && a.tagName === 'INPUT';
     const back = k === 'Escape' || k === 'Esc' || k === 'GoBack' || k === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Backspace' && !typing);
+    // 11.7.0: Back while the on-screen keyboard is open (OK on the search box, TV) closes the keyboard, not the whole viewer
+    if (back && root.BN_OSK && root.BN_OSK.back && root.BN_OSK.back()) { e.preventDefault(); e.stopPropagation(); return; }
     if (!box.contains(a) && !back && k !== 'Tab') { if (a && a !== document.body) return; }
     e.stopPropagation();
     if (back) {

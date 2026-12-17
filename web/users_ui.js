@@ -50,7 +50,8 @@
          owner_lock: 'Блокировка владельца', lock_now: 'Заблокировать', avatar: 'Цвет и символ', denied: 'Это может только владелец', backspace: 'Стереть цифру'},
   };
   let lang = 'en';
-  const L = (k, a) => { const s = (T[lang] || T.en)[k] || T.en[k] || k; return a == null ? s : s.replace('%s', String(a)); };
+  // 11.7.0: a function as the replacement: a name with "$&" or "$'" in it was mangled by replace()
+  const L = (k, a) => { const s = (T[lang] || T.en)[k] || T.en[k] || k; return a == null ? s : s.replace('%s', () => String(a)); };
   const COLORS = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#6e56cf', '#d6409f'];
 
   // ------------------------------------------------------------ PBKDF2-SHA256 (B1)
@@ -243,6 +244,15 @@
     stores.bn_users = {v: SD.canon(m.users), c: 'copy', final: true};
     if (m.acl && Object.keys(m.acl).length) stores.bn_acl = {v: SD.canon(m.acl), c: 'copy', final: true};
     for (const uid of Object.keys(m.data || {})) if (b.data[uid]) stores['bn_data_' + uid] = {v: SD.canon(m.data[uid]), c: 'copy', final: true};
+    // 11.7.0: Continue watching (bn_marks, every profile's marks in one store) under the same rule as the lists: the
+    // owner takes the marks of the profiles that are kept, anyone else only the active profile's
+    let mk = null;
+    try { mk = S0.bn_marks && typeof S0.bn_marks.v === 'string' ? JSON.parse(S0.bn_marks.v) : null; } catch (e) { mk = null; }
+    if (mk && typeof mk === 'object' && mk.u && typeof mk.u === 'object') {
+      const keepU = {}, me = s.current();
+      for (const uid of Object.keys(mk.u)) if (owner ? live.has(uid) : uid === me) keepU[uid] = mk.u[uid];
+      stores.bn_marks = Object.assign({}, S0.bn_marks, {v: JSON.stringify({v: 1, u: keepU})});
+    } else if ('bn_marks' in S0) delete stores.bn_marks;
     return Object.assign({}, web, {stores});
   }
   function filterIncoming(doc) {
@@ -390,7 +400,10 @@
     const ou = live.find((u) => u.id === owner);
     let head = `<p class="hint">${esc(X('users_about'))}</p>`;
     if (ou && s.ownerLocked() && claim && claim[0] && Date.now() / 1000 - Number(claim[1] || 0) < 7 * 86400) {
-      head += `<p class="hint uclaim" dir="auto">${esc(L('claimed', ctx.userName(ou)).replace('%s', String(claim[0].name || '')).replace('%s', new Date(Number(claim[1]) * 1000).toLocaleDateString()))}</p>`;
+      // 11.7.0: the date in the app's language (it followed the browser's: an English date inside the Hebrew line)
+      let day = '';
+      try { day = new Date(Number(claim[1]) * 1000).toLocaleDateString({he: 'he-IL', en: 'en-US', ru: 'ru-RU'}[lang] || undefined); } catch (e) { day = new Date(Number(claim[1]) * 1000).toLocaleDateString(); }
+      head += `<p class="hint uclaim" dir="auto">${esc(L('claimed', ctx.userName(ou)).replace('%s', () => String(claim[0].name || '')).replace('%s', () => day))}</p>`;
     }
     wrap.innerHTML = head;
     if (!cur) wrap.insertAdjacentHTML('beforeend', `<div class="banner"><div class="btxt"><b>${esc(L('none'))}</b><small>${esc(L('none_s'))}</small></div></div>`);

@@ -6,15 +6,40 @@
 // In the page: `await TN.provider('epmatch')` (a 'service') or self.TNEpmatch. Also runs in node.
 (function (root) {
   const N = '0*(\\d{1,3})(?!\\d)';
-  const B = '(?<![0-9A-Za-z\\u0590-\\u05ff\\u0400-\\u04ff])';
-  const r = (s, f) => new RegExp(s, (f || '') + 'du');     // d: group positions
+  // 11.7.0: B was a look-behind and r() used the 'd' flag. Safari / WKWebView before 16.4 (iOS 15 - 16.3) refuse a
+  // look-behind and Chrome / Android WebView before 90 refuse 'd', so the whole module was missing there. B is now a
+  // consumed one-character prefix: an LB pattern runs on '\0' + text (the '\0' stands for "start of text") and exec()
+  // gives index / [0] / lastIndex back in the text's own positions - the same matches as before. Where text follows the
+  // episode number, it is a last group, so the number's end is the match end less that group (episodeAt).
+  class LB extends RegExp {
+    exec(s) {
+      s = String(s);
+      const keep = this.global || this.sticky;
+      if (keep) {
+        let from = this.lastIndex;
+        if (from > s.length) { this.lastIndex = 0; return null; }
+        if (from >= 2 && /[\udc00-\udfff]/.test(s[from - 1]) && /[\ud800-\udbff]/.test(s[from - 2])) from--;
+        this.lastIndex = from;
+      }
+      const m = super.exec('\0' + s);
+      if (!m) return null;
+      const pl = m[0].codePointAt(0) > 0xffff ? 2 : 1;      // always 'u'
+      m.index += pl - 1;
+      m[0] = m[0].slice(pl);
+      m.input = s;
+      if (keep) this.lastIndex = m.index + m[0].length;
+      return m;
+    }
+  }
+  const B = '[^0-9A-Za-z\\u0590-\\u05ff\\u0400-\\u04ff]';
+  const r = (s, f) => new LB(s, (f || '') + 'u');
   const PAIR = [
     r(B + 's' + N + '[\\s._-]*e(?:p(?:isode)?)?[\\s._-]*' + N, 'i'),
     r(B + N + 'x' + N + '(?![0-9A-Za-z])', 'i'),
     r(B + 'season[\\s._-]*' + N + '[\\s,._-]*(?:episode|ep\\.?)[\\s._-]*' + N, 'i'),
     r(B + '(?:עונה|ע)[\\s\'"׳._-]*' + N + '[\\s,._-]*(?:פרק|פ)[\\s\'"׳._-]*' + N),
     r(B + 'сезон[\\s._-]*' + N + '[\\s,._-]*(?:серия|эпизод)[\\s._-]*' + N, 'i'),
-    r(B + N + '[\\s-]*(?:й|ой)?[\\s-]*сезон[\\s,._-]*' + N + '[\\s-]*(?:я|ая)?[\\s-]*(?:серия|эпизод)', 'i'),
+    r(B + N + '[\\s-]*(?:й|ой)?[\\s-]*сезон[\\s,._-]*' + N + '([\\s-]*(?:я|ая)?[\\s-]*(?:серия|эпизод))', 'i'),   // 11.7.0: tail = group 3
   ];
   const SEASON = [
     r(B + 's' + N + '(?![0-9A-Za-z])', 'i'),
@@ -27,12 +52,13 @@
     r(B + '(?:episode|ep\\.?|e)[\\s._-]*' + N, 'i'),
     r(B + 'פרק[\\s\'"׳._-]*' + N),
     r(B + '(?:серия|эпизод)[\\s._-]*' + N, 'i'),
-    r(B + N + '[\\s-]*(?:я|ая)?[\\s-]*(?:серия|эпизод)', 'i'),
+    r(B + N + '([\\s-]*(?:я|ая)?[\\s-]*(?:серия|эпизод))', 'i'),   // 11.7.0: tail = group 2
   ];
-  const RANGE = r('\\s*[-–—~]\\s*(?:e|ep|episode|серия|פרק)?\\s*\\d{1,3}(?![\\dpPkKiIрк])', 'iy');
+  const RANGE = new RegExp('\\s*[-–—~]\\s*(?:e|ep|episode|серия|פרק)?\\s*\\d{1,3}(?![\\dpPkKiIрк])', 'iuy');   // 11.7.0: no prefix: plain
   const none = (v) => v === null || v === undefined || v === '';
   function episodeAt(t, m, g) {               // index just after group g of match m
-    RANGE.lastIndex = m.indices[g][1];
+    // 11.7.0: group g is the episode number; only a tail group (g + 1) may follow it in the match (was the 'd' flag's group positions)
+    RANGE.lastIndex = m.index + m[0].length - (m[g + 1] ? m[g + 1].length : 0);
     return RANGE.test(t) ? null : parseInt(m[g], 10);
   }
   function parse(text) {

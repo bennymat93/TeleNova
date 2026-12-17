@@ -299,6 +299,49 @@
       stopped = true; ctl.abort();
       for (const f of stops) { try { f(); } catch (e) { /* gone */ } }
     }
+    // 11.7.0: where a shadow <video> must not be used: the TV layout (one or two hardware decoders on a TV box), and the
+    // app's own player (html.nplay; its file is never in a <video> of the page). The built-in engine (o.compat) keeps its
+    // own answer on a TV.
+    const fetchFirst = (x) => {
+      let c = null;
+      try { c = G.document && G.document.documentElement ? G.document.documentElement.classList : null; } catch (e) { c = null; }
+      if (!c || typeof c.contains !== 'function') return false;
+      return c.contains('nplay') || (!x.compat && c.contains('tv'));
+    };
+    // 11.7.0: the sound read ahead of the picture by Range requests (TNAudioFetch reader), ~20 s at a time, up to ~50 s
+    // ahead; a jump starts again at the new place. false: no reader for this file (the caller then says 'cannot').
+    async function fetchWay(url) {
+      if (!G.TNAudioFetch && TN && TN.loadScript) { try { await TN.loadScript('audiofetch.js'); } catch (e) { /* none */ } }
+      const A = G.TNAudioFetch;
+      if (!A || typeof A.open !== 'function' || stopped) return false;
+      let rd = null;
+      try { rd = await A.open({src: String(url), kind: 'file', video: v, title: o.title}); } catch (e) { rd = null; }
+      if (stopped || !rd || rd.how === 'none' || typeof rd.read !== 'function') {
+        try { if (rd && rd.close) rd.close(); } catch (e) { /* gone */ }
+        return false;
+      }
+      const CH = 20, AHEAD = 50;
+      let next = -1, reading = false, waitTill = 0;
+      const tick = async () => {
+        if (stopped || reading || Date.now() < waitTill) return;
+        const now = v.currentTime || 0;
+        if (next < 0 || next < now - 2 || next > now + AHEAD + CH + 5) next = Math.max(0, now);   // the start, or a jump
+        if (next > now + AHEAD || (rd.duration > 0 && next >= rd.duration)) return;
+        reading = true;
+        const from = next;
+        try {
+          const a = await rd.read(from, from + CH, ctl.signal);
+          if (stopped) return;
+          if (next === from) next = from + CH;
+          if (a && a.mime && a.bytes && a.bytes.length) push({start: a.start != null ? a.start : from, dur: a.dur || CH, mime: a.mime, bytes: a.bytes});
+        } catch (e) { waitTill = Date.now() + 5000; }    // a failed read is tried again a little later, not every second
+        finally { reading = false; }
+      };
+      const timer = setInterval(tick, 1500);
+      tick();
+      stops.push(() => { clearInterval(timer); try { if (rd.close) rd.close(); } catch (e) { /* gone */ } });
+      return true;
+    }
 
     let how = '';
     // ---- 1. hls.js: the fragments it already fetched
@@ -381,9 +424,14 @@
           flush();
         } catch (e) { /* the next fragments still come */ }
       })();
+    } else if (o.url && !o.live && fetchFirst(o) && (await fetchWay(o.url))) {
+      // 11.7.0: a TV box (html.tv) or the app's own player (html.nplay): no shadow <video> - a second copy of the file
+      // opened a second hardware decoder (TV boxes have one or two; the picture froze or the shadow failed) and the app
+      // player has no <video> of its own. The sound is read ahead by Range requests instead (audiofetch.js).
+      how = 'fetch';
     } else if (o.compat) {
       how = '';
-    } else if (o.url) {
+    } else if (o.url && !fetchFirst(o)) {               // 11.7.0: never on a TV (see fetchFirst): 'cannot' instead
       // ---- 2. a silent shadow copy of the same file, ahead of the picture
       const url = String(o.url);
       const same = url.startsWith('blob:') || new URL(url, location.href).origin === location.origin;

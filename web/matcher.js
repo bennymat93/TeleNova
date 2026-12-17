@@ -8,10 +8,45 @@
   // 10.0.7: a ?? b without the ?? syntax - WebView 69-79 (old Android TV boxes that cannot update it) refused the whole file
   const nn = (a, b) => (a === null || a === undefined ? b : a);
   const W = '\\p{L}\\p{N}_';                          // Python's Unicode \w
-  const BD = `(?:(?<=[${W}])(?![${W}])|(?<![${W}])(?=[${W}]))`;   // Python's \b
-  // Python-style source -> JS RegExp: \b and \w get their Unicode meaning, always the 'u' flag
-  const rx = (src, flags) => new RegExp(src.replace(/\\b/g, BD), (flags || '') + 'u');
-  const glob = (r) => new RegExp(r.source, r.flags.includes('g') ? r.flags : r.flags + 'g');
+  // 11.7.0: no look-behind assertion anywhere in this file. Safari / WKWebView before 16.4 (iOS 15 - 16.3, macOS 12-13)
+  // refuse such a pattern, so the whole matcher (and every search that needs it) was missing there. A look-behind on ONE
+  // character becomes a consumed one-character prefix: an LB pattern runs on '\0' + text, and EVERY top-level alternative
+  // of its source starts with exactly one character class - [^C] for "not after C", [C] for "after C", ANY for none (the '\0'
+  // stands for "start of text": it is in no class used here). exec() then gives index / [0] / input / lastIndex back in the
+  // text's own positions, so test / exec / replace / match / matchAll see the very matches, order and groups as before
+  // (src/qa/web/t_matcher_lb.js compares them with the look-behind originals). Python's \b is spelled out per use: before
+  // a word character it is the NW prefix, after one it is EW.
+  class LB extends RegExp {
+    exec(s) {
+      s = String(s);
+      const keep = this.global || this.sticky;
+      if (keep) {
+        let from = this.lastIndex;
+        if (from > s.length) { this.lastIndex = 0; return null; }
+        // the prefix is the whole code point before `from` ('u': an astral character is two units)
+        if (this.unicode && from >= 2 && /[\udc00-\udfff]/.test(s[from - 1]) && /[\ud800-\udbff]/.test(s[from - 2])) from--;
+        this.lastIndex = from;
+      }
+      const m = super.exec('\0' + s);
+      if (!m) return null;
+      const pl = this.unicode && m[0].codePointAt(0) > 0xffff ? 2 : 1;
+      m.index += pl - 1;
+      m[0] = m[0].slice(pl);
+      m.input = s;
+      if (keep) this.lastIndex = m.index + m[0].length;
+      return m;
+    }
+  }
+  const ANY = '[\\s\\S]', NW = `[^${W}]`, EW = `(?![${W}])`;   // no condition / not after a word char / word ends here
+  // Python-style source -> JS RegExp, always the 'u' flag (Unicode \p classes); lbx: an LB pattern (prefixed alternatives)
+  const rx = (src, flags) => new RegExp(src, (flags || '') + 'u');
+  const lbx = (src, flags) => new LB(src, (flags || '') + 'u');
+  // 11.7.0: keeps the class (an LB pattern must stay an LB)
+  const glob = (r) => new r.constructor(r.source, r.flags.includes('g') ? r.flags : r.flags + 'g');
+  // 11.7.0: "<\S*><sep*>, not after a digit" after a word such as сезон, without the look-behind: the same end positions in the same
+  // order (all of the separator run after the first space, longest first; then back through the \S run, only where
+  // the character before is not a digit; then right after the word)
+  const GAP = (sep) => `(?:\\S*\\s${sep}*|\\S*[^\\d\\s]|)`;
 
   const VIDEO_EXT = new Set(['mkv', 'mp4', 'avi', 'm4v', 'mov', 'webm', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'vob',
     'mts', 'm2v', 'mpe', 'divx', 'xvid', 'ogv', 'ogm', 'rm', 'rmvb', 'asf', 'f4v', 'mk3d', 'tp', 'trp']);      // = parser.py VIDEO_EXT
@@ -20,78 +55,84 @@
   const HEB = /[֐-׿]/u, CYR = /[Ѐ-ӿ]/u;
 
   const SER = 'сери[яийю](?![а-яё])';
-  const NOYEAR = '(?<!\\d)(?!(?:19|20)\\d{2}(?!\\d))';
+  // 11.7.0: began with a not-after-a-digit look-behind: it is now the [^\\d] prefix of an LB pattern, or dropped where the character
+  // before is always a letter / separator (after SER)
+  const NOYEAR = '(?!(?:19|20)\\d{2}(?!\\d))';
   const SE_PATTERNS = [
-    rx('(?<![a-z0-9])s(\\d{1,2})[\\s._-]*e(\\d{1,4})(?:[\\s._-]*(?:-|~|e)[\\s._-]*e?(\\d{1,4}))?(?!\\d)', 'i'),
-    rx('(?<![a-z0-9])(\\d{1,2})x(\\d{2,3})(?:-(\\d{2,3}))?(?![0-9p])', 'i'),
+    lbx('[^a-z0-9]s(\\d{1,2})[\\s._-]*e(\\d{1,4})(?:[\\s._-]*(?:-|~|e)[\\s._-]*e?(\\d{1,4}))?(?!\\d)', 'i'),
+    lbx('[^a-z0-9](\\d{1,2})x(\\d{2,3})(?:-(\\d{2,3}))?(?![0-9p])', 'i'),
     rx('season[\\s._-]*(\\d{1,2})[\\s._,:-]*(?:episode|ep)[\\s._:-]*(\\d{1,4})(?:[\\s]*-[\\s]*(\\d{1,4}))?', 'i'),
     rx('עונה[\\s._:\\-]*(\\d{1,2})[\\s._,:\\-]*פרק(?:ים)?[\\s._:\\-]*(\\d{1,4})(?:[\\s]*-[\\s]*(\\d{1,4}))?'),
-    rx('(?<![א-ת])ע[\'׳"]?\\s*(\\d{1,2})[\\s._,:\\-]*פ[\'׳"]?\\s*(\\d{1,4})(?!\\d)'),
-    rx('(?<!\\d)(\\d{1,2})[\\s._-]*сезон\\S*[\\s._,:/\\-]*' + NOYEAR + '(\\d{1,4})(?:[\\s]*-[\\s]*(\\d{1,4}))?[\\s._-]*' + SER, 'i'),
-    rx('сезон\\S*[\\s._:\\-]*(?<!\\d)(\\d{1,2})(?!\\d)[\\s._,:/\\-]*' + SER + '[\\s._:\\-]*' + NOYEAR + '(\\d{1,4})(?!\\d)(?:[\\s]*-[\\s]*(\\d{1,4}))?', 'i'),
+    lbx('[^א-ת]ע[\'׳"]?\\s*(\\d{1,2})[\\s._,:\\-]*פ[\'׳"]?\\s*(\\d{1,4})(?!\\d)'),
+    lbx('[^\\d](\\d{1,2})[\\s._-]*сезон' + GAP('[\\s._,:/\\-]') + NOYEAR + '(\\d{1,4})(?:[\\s]*-[\\s]*(\\d{1,4}))?[\\s._-]*' + SER, 'i'),
+    rx('сезон' + GAP('[\\s._:\\-]') + '(\\d{1,2})(?!\\d)[\\s._,:/\\-]*' + SER + '[\\s._:\\-]*' + NOYEAR + '(\\d{1,4})(?!\\d)(?:[\\s]*-[\\s]*(\\d{1,4}))?', 'i'),
   ];
   const EP_ONLY = [
-    rx('(?<![a-z0-9])(?:episode|ep|e)[\\s._:-]*(\\d{1,4})(?!\\d|p)', 'i'),
+    lbx('[^a-z0-9](?:episode|ep|e)[\\s._:-]*(\\d{1,4})(?!\\d|p)', 'i'),
     rx('פרק[\\s._:\\-]*(\\d{1,4})(?!\\d)'),
-    rx(NOYEAR + '(\\d{1,4})[\\s._-]*' + SER, 'i'),
+    lbx('[^\\d]' + NOYEAR + '(\\d{1,4})[\\s._-]*' + SER, 'i'),
     rx(SER + '[\\s._:\\-]*' + NOYEAR + '(\\d{1,4})(?!\\d)', 'i'),
   ];
   const SEASON_ONLY = [
-    rx('(?<![a-z0-9])s(\\d{1,2})(?![0-9e])', 'i'),
+    lbx('[^a-z0-9]s(\\d{1,2})(?![0-9e])', 'i'),
     rx('season[\\s._-]*(\\d{1,2})', 'i'),
     rx('עונה[\\s._:\\-]*(\\d{1,2})'),
-    rx('(?<!\\d)(\\d{1,2})[\\s._-]*сезон', 'i'),
-    rx('сезон\\S*[\\s._:\\-]*(?<!\\d)(\\d{1,2})(?!\\d)', 'i'),
+    lbx('[^\\d](\\d{1,2})[\\s._-]*сезон', 'i'),
+    rx('сезон' + GAP('[\\s._:\\-]') + '(\\d{1,2})(?!\\d)', 'i'),
   ];
   const PACK = rx('complete|full[\\s._-]*season|כל[\\s]*הפרקים|עונה[\\s]*מלאה|все[\\s]*серии', 'i');
-  const YEAR = rx('(?<![0-9])(19[2-9]\\d|20[0-4]\\d)(?![0-9]|p|i)', 'g');
-  const EP_CHAIN = rx('(?<![a-z0-9])s\\d{1,2}[\\s._-]*e\\d{1,4}((?:[\\s._-]*e\\d{1,4})+)(?!\\d)', 'i');
-  const EP_RANGE = rx('(?<![a-z0-9])(?:episodes?|eps?|e)[\\s._:-]*(\\d{1,4})[\\s._]*-[\\s._]*e?(\\d{1,4})(?!\\d|p)', 'i');
+  const YEAR = lbx('[^0-9](19[2-9]\\d|20[0-4]\\d)(?![0-9]|p|i)', 'g');
+  const EP_CHAIN = lbx('[^a-z0-9]s\\d{1,2}[\\s._-]*e\\d{1,4}((?:[\\s._-]*e\\d{1,4})+)(?!\\d)', 'i');
+  const EP_RANGE = lbx('[^a-z0-9](?:episodes?|eps?|e)[\\s._:-]*(\\d{1,4})[\\s._]*-[\\s._]*e?(\\d{1,4})(?!\\d|p)', 'i');
   const SEASON_RANGE = [
-    rx('(?<![a-z0-9])s(\\d{1,2})[\\s._]*-[\\s._]*s?(\\d{1,2})(?![0-9e])', 'i'),
+    lbx('[^a-z0-9]s(\\d{1,2})[\\s._]*-[\\s._]*s?(\\d{1,2})(?![0-9e])', 'i'),
     rx('seasons?[\\s._-]*(\\d{1,2})[\\s._]*-[\\s._]*(\\d{1,2})(?!\\d)', 'i'),
     rx('עונות[\\s._:\\-]*(\\d{1,2})\\s*-\\s*(\\d{1,2})(?!\\d)'),
-    rx('(?<!\\d)(\\d{1,2})\\s*-\\s*(\\d{1,2})[\\s._-]*сезон', 'i'),
-    rx('сезон\\S*[\\s._:\\-]*(?<!\\d)(\\d{1,2})\\s*-\\s*(\\d{1,2})(?!\\d)', 'i'),
+    lbx('[^\\d](\\d{1,2})\\s*-\\s*(\\d{1,2})[\\s._-]*сезон', 'i'),
+    rx('сезон' + GAP('[\\s._:\\-]') + '(\\d{1,2})\\s*-\\s*(\\d{1,2})(?!\\d)', 'i'),
   ];
-  const JUNK_NAME = rx('(?<![a-z0-9])(?:featurettes?|extras|behind[\\s._-]*the[\\s._-]*scenes|deleted[\\s._-]*scenes|' +
-    'making[\\s._-]*of|bloopers|gag[\\s._-]*reel)(?![a-z0-9])|מאחורי[\\s]*הקלעים|סצנות[\\s]*שנמחקו|за[\\s]*кадром|бонус', 'gi');
-  const RELEASE_MARK = rx('(?<![0-9])(?:19|20)\\d{2}(?![0-9])|[Ss]\\d{1,2}[ ._-]?[Ee]\\d{1,3}|\\d{1,2}x\\d{2}|' +
-    '(?<![0-9])(?:480|576|720|1080|2160)[pi]', 'i');
+  const JUNK_NAME = lbx('[^a-z0-9](?:featurettes?|extras|behind[\\s._-]*the[\\s._-]*scenes|deleted[\\s._-]*scenes|' +
+    'making[\\s._-]*of|bloopers|gag[\\s._-]*reel)(?![a-z0-9])|' + ANY + 'מאחורי[\\s]*הקלעים|' + ANY + 'סצנות[\\s]*שנמחקו|' +
+    ANY + 'за[\\s]*кадром|' + ANY + 'бонус', 'gi');
+  const RELEASE_MARK = lbx('[^0-9](?:19|20)\\d{2}(?![0-9])|' + ANY + '[Ss]\\d{1,2}[ ._-]?[Ee]\\d{1,3}|' + ANY + '\\d{1,2}x\\d{2}|' +
+    '[^0-9](?:480|576|720|1080|2160)[pi]', 'i');
   const QUALITY = [
-    [2160, rx('2160p|\\b4k\\b|\\buhd\\b', 'i')],
-    [1080, rx('1080[pi]|\\bfhd\\b|full[\\s._-]?hd', 'i')],
-    [720, rx('720p|(?<![a-z])hd(?![a-z])|\\bhdrip\\b', 'i')],
-    [480, rx('480p|\\bsd\\b|dvdrip|\\bdvd\\b', 'i')],
+    [2160, lbx(ANY + '2160p|' + NW + '4k' + EW + '|' + NW + 'uhd' + EW, 'i')],
+    [1080, lbx(ANY + '1080[pi]|' + NW + 'fhd' + EW + '|' + ANY + 'full[\\s._-]?hd', 'i')],
+    [720, lbx(ANY + '720p|[^a-z]hd(?![a-z])|' + NW + 'hdrip' + EW, 'i')],
+    [480, lbx(ANY + '480p|' + NW + 'sd' + EW + '|' + ANY + 'dvdrip|' + NW + 'dvd' + EW, 'i')],
     [360, rx('360p|240p', 'i')],
   ];
   const SOURCE = [
-    ['cam', rx('\\b(?:hd)?cam(?:rip)?\\b|\\btelesync\\b|\\bhd-?ts\\b|(?<![a-z])ts(?:rip)?(?![a-z])|\\btc\\b|מצלמה|камрип|экранка', 'i')],
+    ['cam', lbx(NW + '(?:hd)?cam(?:rip)?' + EW + '|' + NW + 'telesync' + EW + '|' + NW + 'hd-?ts' + EW + '|[^a-z]ts(?:rip)?(?![a-z])|' +
+      NW + 'tc' + EW + '|' + ANY + 'מצלמה|' + ANY + 'камрип|' + ANY + 'экранка', 'i')],
     ['bluray', rx('blu-?ray|bdrip|brrip|bdremux|remux', 'i')],
-    ['web', rx('web-?dl|webrip|\\bweb\\b|amzn|nf\\b|dsnp|hmax|atvp', 'i')],
+    ['web', lbx(ANY + 'web-?dl|' + ANY + 'webrip|' + NW + 'web' + EW + '|' + ANY + 'amzn|' + ANY + 'nf' + EW + '|' + ANY + 'dsnp|' +
+      ANY + 'hmax|' + ANY + 'atvp', 'i')],
     ['hdtv', rx('hdtv|satrip|iptv', 'i')],
     ['dvd', rx('dvdrip|dvd', 'i')],
   ];
-  const CODEC = [['hevc', rx('x\\.?265|h\\.?265|hevc', 'i')], ['av1', rx('\\bav1\\b', 'i')], ['avc', rx('x\\.?264|h\\.?264|avc', 'i')]];
-  const HDR = rx('\\bhdr(?:10)?\\+?\\b|dolby[\\s._-]?vision|\\bdv\\b', 'i');
+  const CODEC = [['hevc', rx('x\\.?265|h\\.?265|hevc', 'i')], ['av1', lbx(NW + 'av1' + EW, 'i')], ['avc', rx('x\\.?264|h\\.?264|avc', 'i')]];
+  // \b after an optional '+': a word character follows the '+', or (no '+') none follows the r / 0
+  const HDR = lbx(NW + 'hdr(?:10)?(?:\\+(?=[' + W + '])|' + EW + ')|' + ANY + 'dolby[\\s._-]?vision|' + NW + 'dv' + EW, 'i');
   // parser.py find_video_flags (4.3): HDR family, Dolby Vision profile / fallback layer, sound formats
-  const NB = '(?<![a-z0-9])', NA = '(?![a-z0-9])';
-  const DV = rx(NB + '(?:dv|dovi|dolby[\\s._-]?vision|dvhe|dvh1)' + NA, 'i');
+  const NB = '[^a-z0-9]', NA = '(?![a-z0-9])';      // 11.7.0: NB is an LB prefix (was a not-after-[a-z0-9] look-behind)
+  const DV = lbx(NB + '(?:dv|dovi|dolby[\\s._-]?vision|dvhe|dvh1)' + NA, 'i');
   const DV_PROFILE = [
-    rx(NB + '(?:dv|dovi|dolby[\\s._-]?vision)[\\s._-]*p(?:rofile)?[\\s._-]*0?([4578])' + NA, 'i'),
-    rx(NB + 'dv(?:he|h1)[\\s._-]*0?([4578])' + NA, 'i'),
-    rx(NB + 'profile[\\s._-]*0?([578])' + NA, 'i'),
-    rx(NB + 'p([578])' + NA, 'i'),
+    lbx(NB + '(?:dv|dovi|dolby[\\s._-]?vision)[\\s._-]*p(?:rofile)?[\\s._-]*0?([4578])' + NA, 'i'),
+    lbx(NB + 'dv(?:he|h1)[\\s._-]*0?([4578])' + NA, 'i'),
+    lbx(NB + 'profile[\\s._-]*0?([578])' + NA, 'i'),
+    lbx(NB + 'p([578])' + NA, 'i'),
   ];
-  const HDR10P = rx(NB + 'hdr10(?:\\+|[\\s._-]?plus|p)(?![a-z0-9+])', 'i');
-  const HDR10 = rx(NB + 'hdr(?:10)?(?![a-z0-9+])', 'i');
-  const HLG = rx(NB + 'hlg(?:10)?' + NA, 'i');
+  const HDR10P = lbx(NB + 'hdr10(?:\\+|[\\s._-]?plus|p)(?![a-z0-9+])', 'i');
+  const HDR10 = lbx(NB + 'hdr(?:10)?(?![a-z0-9+])', 'i');
+  const HLG = lbx(NB + 'hlg(?:10)?' + NA, 'i');
   const AUDIO_FMT = [
-    ['truehd', rx(NB + 'true[\\s._-]?hd' + NA, 'i')],
-    ['atmos', rx(NB + 'atmos' + NA, 'i')],
-    ['dtshd', rx(NB + 'dts[\\s._-]?(?:hd|ma|x)(?:[\\s._-]?ma)?' + NA, 'i')],
-    ['dts', rx(NB + 'dts' + NA, 'i')],
-    ['eac3', rx(NB + '(?:e[\\s._-]?ac[\\s._-]?3|ddp|dd\\+|dd[\\s._-]?plus)(?:[\\s._-]?[257][\\s._]?[01])?' + NA, 'i')],
+    ['truehd', lbx(NB + 'true[\\s._-]?hd' + NA, 'i')],
+    ['atmos', lbx(NB + 'atmos' + NA, 'i')],
+    ['dtshd', lbx(NB + 'dts[\\s._-]?(?:hd|ma|x)(?:[\\s._-]?ma)?' + NA, 'i')],
+    ['dts', lbx(NB + 'dts' + NA, 'i')],
+    ['eac3', lbx(NB + '(?:e[\\s._-]?ac[\\s._-]?3|ddp|dd\\+|dd[\\s._-]?plus)(?:[\\s._-]?[257][\\s._]?[01])?' + NA, 'i')],
   ];
   function findVideoFlags(text) {
     const t = text || '';
@@ -114,16 +155,18 @@
   const LANG_RULES = [
     ['he_dub', rx('מדובב|דיבוב|heb(?:rew)?[\\s._-]*dub', 'i')],
     ['he_sub', rx('תרגום|מתורגם|heb[\\s._-]*subs?|hebsub|hebrew[\\s._-]*sub', 'i')],
-    ['ru_audio', rx('дубляж|дублир|многоголос|озвуч|перевод|\\bmvo\\b|\\bdvo\\b|\\bavo\\b|\\brus(?:sian)?\\b', 'i')],
+    ['ru_audio', lbx(ANY + 'дубляж|' + ANY + 'дублир|' + ANY + 'многоголос|' + ANY + 'озвуч|' + ANY + 'перевод|' + NW + 'mvo' + EW + '|' +
+      NW + 'dvo' + EW + '|' + NW + 'avo' + EW + '|' + NW + 'rus(?:sian)?' + EW, 'i')],
     ['ru_sub', rx('субтитр|rus[\\s._-]*subs?', 'i')],
-    ['en', rx('\\beng(?:lish)?\\b|\\boriginal\\b', 'i')],
+    ['en', lbx(NW + 'eng(?:lish)?' + EW + '|' + NW + 'original' + EW, 'i')],
   ];
-  const DUB = rx('\\bdub\\b', 'i');
+  const DUB = lbx(NW + 'dub' + EW, 'i');
   const TRAILER = rx('trailer|teaser|sample|promo|טריילר|טיזר|трейлер|тизер', 'i');
-  const STOP = rx('(?<![a-z0-9])(?:s\\d{1,2}[\\s._-]*e\\d{1,4}|s\\d{1,2}(?![a-z0-9])|\\d{1,2}x\\d{2,3}|season|episode|' +
+  const STOP = lbx('[^a-z0-9](?:s\\d{1,2}[\\s._-]*e\\d{1,4}|s\\d{1,2}(?![a-z0-9])|\\d{1,2}x\\d{2,3}|season|episode|' +
     '(?:19[2-9]\\d|20[0-4]\\d)(?![0-9]|p)|2160p|1080[pi]|720p|480p|4k|uhd|bluray|blu-ray|bdrip|brrip|' +
     'web-?dl|webrip|web|hdtv|hdrip|dvdrip|x\\.?26[45]|h\\.?26[45]|hevc|hdr|remux|proper|repack|' +
-    'extended|unrated|imax|multi|dubbed|subbed)(?![a-z])|עונה|פרק|מדובב|תרגום|מתורגם|сезон|сери|дубляж|фильм', 'i');
+    'extended|unrated|imax|multi|dubbed|subbed)(?![a-z])|' +
+    ['עונה', 'פרק', 'מדובב', 'תרגום', 'מתורגם', 'сезон', 'сери', 'дубляж', 'фильм'].map((w) => ANY + w).join('|'), 'i');
   const JUNK = rx('@[a-z0-9_]{3,}|https?://\\S+|www\\.\\S+|t\\.me/\\S+|\\[[^\\]]*\\]|\\{[^}]*\\}', 'gi');
   const CREDIT = rx('הועלה\\s*ע["״\'׳]?י[^\\n]*|קרדיט[^\\n]*|' +
     'צ[\'׳’]?יקו\\s*מדיה|chiko\\s*media', 'gi');
@@ -144,7 +187,8 @@
     if (m) { ext = m[1].toLowerCase(); name = name.slice(0, m.index); }
     return [name, ext];
   }
-  const dotSpace = (t) => t.replace(rx(`(?<=[${W}])[._](?=[${W}])`, 'g'), ' ');
+  const DOT_SEP = lbx(`[${W}][._](?=[${W}])`, 'g');     // 11.7.0: a dot / underscore between word characters (LB, was a look-behind)
+  const dotSpace = (t) => t.replace(DOT_SEP, ' ');
   const stripChars = (s, chars) => {           // Python str.strip(chars)
     let a = 0, b = s.length;
     while (a < b && chars.includes(s[a])) a++;
@@ -222,7 +266,7 @@
     if (br) return +br[1];
     return years.length > 1 ? years[years.length - 1] : years[0];
   }
-  const RES = /(?<!\d)\d{3,4}\s*[x×]\s*(2160|1080|720|576|480)(?!\d)/iu;
+  const RES = lbx('[^\\d]\\d{3,4}\\s*[x×]\\s*(2160|1080|720|576|480)(?!\\d)', 'i');   // 11.7.0: LB, was a look-behind
   function findQuality(text) {
     const m = RES.exec(text || '');
     if (m) { const v = +m[1]; return v === 576 ? 480 : v; }
@@ -533,7 +577,7 @@
   // link details only, and the technical tags; raw is '' when the name already was a title.
   const SRC_LABEL = {web: 'WEB', bluray: 'BluRay', hdtv: 'HDTV', cam: 'CAM', dvd: 'DVD', remux: 'Remux'};
   const CODEC_LABEL = {hevc: 'HEVC', avc: 'H.264', av1: 'AV1'};
-  const DOTTED = rx(`(?<=[${W}])[._](?=[${W}])`, 'g');
+  const DOTTED = lbx(`[${W}][._](?=[${W}])`, 'g');      // 11.7.0: LB, was a look-behind
   const fileExt = (s) => { const ext = splitName(s)[1]; return VIDEO_EXT.has(ext) || ARCHIVE_EXT.has(ext) ? ext : ''; };
   // The technical tags count only where a release name carries them: in its TAIL, after the title (/ year / SxxEyy).
   // "Episode 5: The Web We Weave HDTV 720p" has its tail at HDTV; "The Web We Weave" and "Cam" are title words.
@@ -578,7 +622,7 @@
     return s.split(/[._]+/).filter((w) => Array.from(w).length >= 2).length >= 2;   // not "S.W.A.T"
   }
   // the resolution a card may show: only one the name really states (a bare "HD" / "SD" / "DVD" is not a resolution)
-  const SHOWN_Q = [[2160, rx('2160p|\\b4k\\b|\\buhd\\b', 'i')], [1080, rx('1080[pi]|\\bfhd\\b', 'i')], [720, /720p/i], [480, /480p/i], [360, /360p|240p/i]];
+  const SHOWN_Q = [[2160, lbx(ANY + '2160p|' + NW + '4k' + EW + '|' + NW + 'uhd' + EW, 'i')], [1080, lbx(ANY + '1080[pi]|' + NW + 'fhd' + EW, 'i')], [720, /720p/i], [480, /480p/i], [360, /360p|240p/i]];
   function displayName(name) {
     const raw = String(name || '').trim();
     if (!isReleaseName(raw)) return {title: raw, raw: '', tags: []};
@@ -686,9 +730,11 @@
   // Subtitle marks are taken out first. A language word inside a title ("The Italian Job", "Russian Doll") is not a
   // mark: words count after the quality / source tag, or in capitals after the year / episode, or after "audio:".
   const AL_MAP = {eng: 'en', english: 'en', heb: 'he', hebrew: 'he', rus: 'ru', russian: 'ru', ukr: 'uk', ukrainian: 'uk', vff: 'fr', vfq: 'fr', fre: 'fr', fra: 'fr', french: 'fr', truefrench: 'fr', ger: 'de', deu: 'de', german: 'de', deutsch: 'de', spa: 'es', esp: 'es', spanish: 'es', castellano: 'es', latino: 'es', ita: 'it', italian: 'it', por: 'pt', portuguese: 'pt', dublado: 'pt', pol: 'pl', polish: 'pl', lektor: 'pl', tur: 'tr', turkish: 'tr', ara: 'ar', arabic: 'ar', hin: 'hi', hindi: 'hi', tam: 'ta', tamil: 'ta', tel: 'te', telugu: 'te', kor: 'ko', korean: 'ko', jpn: 'ja', jap: 'ja', japanese: 'ja', chi: 'zh', chn: 'zh', chinese: 'zh', mandarin: 'zh', cantonese: 'zh'};
-  const AL_SUB = /(?<![a-z])(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq|multi|e|m|h)?[\s._-]*(?:hard|soft|forced)?[\s._-]*sub(?:s|bed|titles?)?(?![a-z])(?:[\s._:+,/&-]+(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z]))*/gi;
-  const AL_WORD = /(?<![a-z])(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z])/gi;
-  const AL_TECH = /(?<![a-z0-9])(?:(?:2160|1080|720|576|480)[pi]|4k(?![a-z0-9])|uhd|blu-?ray|b[dr]rip|web-?dl|webrip|hdtv|hdrip|dvdrip|remux|x\.?26[45]|h\.?26[45]|hevc)/i, AL_MID = /(?<![a-z0-9])(?:s\d{1,2}[\s._-]*e\d{1,4}|s\d{1,2}(?![a-z0-9])|\d{1,2}x\d{2,3}(?!\d)|(?:19[2-9]\d|20[0-4]\d)(?![0-9p]))/i;
+  const AL_SUB = new LB('[^a-z](?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq|multi|e|m|h)?[\\s._-]*(?:hard|soft|forced)?[\\s._-]*sub(?:s|bed|titles?)?(?![a-z])(?:[\\s._:+,/&-]+(?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z]))*', 'gi');;
+  const AL_WORD = new LB('[^a-z](?:castellano|portuguese|truefrench|cantonese|ukrainian|japanese|mandarin|chinese|deutsch|dublado|english|italian|russian|spanish|turkish|arabic|french|german|hebrew|korean|latino|lektor|polish|telugu|hindi|tamil|ara|chi|chn|deu|eng|esp|fra|fre|ger|heb|hin|ita|jap|jpn|kor|pol|por|rus|spa|tam|tel|tur|ukr|vff|vfq)(?![a-z])', 'gi');;
+  // 11.7.0: AL_SUB / AL_WORD / AL_TECH / AL_MID are LB patterns ([^a-z] / [^a-z0-9] prefix in place of the look-behind)
+  const AL_TECH = new LB('[^a-z0-9](?:(?:2160|1080|720|576|480)[pi]|4k(?![a-z0-9])|uhd|blu-?ray|b[dr]rip|web-?dl|webrip|hdtv|hdrip|dvdrip|remux|x\\.?26[45]|h\\.?26[45]|hevc)', 'i'),
+    AL_MID = new LB('[^a-z0-9](?:s\\d{1,2}[\\s._-]*e\\d{1,4}|s\\d{1,2}(?![a-z0-9])|\\d{1,2}x\\d{2,3}(?!\\d)|(?:19[2-9]\\d|20[0-4]\\d)(?![0-9p]))', 'i');
   // a line of flags only (Torrentio: "Multi Audio / GB / RU" in flags) lists the sound; a flag inside other text is decoration
   const AL_FLAG = {GB: 'en', US: 'en', IL: 'he', RU: 'ru', UA: 'uk', FR: 'fr', DE: 'de', ES: 'es', MX: 'es', IT: 'it', PT: 'pt', BR: 'pt', PL: 'pl', TR: 'tr', SA: 'ar', IN: 'hi', KR: 'ko', JP: 'ja', CN: 'zh', TW: 'zh'};
   const AL_FLAGS = /^[\s/|,+]*(?:(?:(?:multi|dual) ?(?:audio|subs?)|[\u{1F1E6}-\u{1F1FF}]{2})[\s/|,+]*)+$/iu;
@@ -696,10 +742,10 @@
     const out = [], add = (c) => { if (!out.includes(c)) out.push(c); };
     for (const raw of String(text || '').split('\n')) {
       if (/מדובב|דיבוב|heb(?:rew)?[\s._-]*dub/i.test(raw)) add('he');
-      if (/дубляж|дублир|многоголос|озвуч|(?<![a-z])[mda]vo(?![a-z])/i.test(raw) || (/[а-яё]/i.test(raw) && /(?<![a-z])dub(?![a-z])/i.test(raw))) add('ru');
+      if (/дубляж|дублир|многоголос|озвуч|(?:^|[^a-z])[mda]vo(?![a-z])/i.test(raw) || (/[а-яё]/i.test(raw) && /(?:^|[^a-z])dub(?![a-z])/i.test(raw))) add('ru');
       const s = raw.replace(AL_SUB, ' ');
       if (raw.length < 200 && AL_FLAGS.test(raw)) for (const f of raw.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) || []) { const c = AL_FLAG[Array.from(f, (x) => String.fromCharCode(x.codePointAt(0) - 0x1F1A5)).join('')]; if (c) add(c); }
-      if (/(?<![a-z])(?:multi|dual)[\s._-]*(?:audio|lang)|(?<![a-z])MULT[Ii]\d?(?![a-z])/.test(s) || /(?:multi|dual)[\s._-]*audio/i.test(s)) add('multi');
+      if (/(?:^|[^a-z])(?:multi|dual)[\s._-]*(?:audio|lang)|(?:^|[^a-z])MULT[Ii]\d?(?![a-z])/.test(s) || /(?:multi|dual)[\s._-]*audio/i.test(s)) add('multi');
       const a = /(?:^|[^a-z])(?:audio|sound|язык|звук|שפה|שמע)\s*[:=]/i.exec(s), tech = AL_TECH.exec(s), mid = AL_MID.exec(s);
       AL_WORD.lastIndex = 0;
       let m;

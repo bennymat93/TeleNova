@@ -127,6 +127,28 @@ const never = () => new Promise(() => {});
   const shellTxt = /const SHELL = \[([\s\S]*?)\];/.exec(src)[1], modTxt = /const MODULES = \[([\s\S]*?)\];/.exec(src)[1];
   ['perf.js', 'nativeplay.js', 'embedplay.js'].forEach((f) => ok(modTxt.includes("'" + f + "'") && !shellTxt.includes("'" + f + "'"), f + ' is in MODULES, not in SHELL'));
   ok(/MODULES\.map\(\(m\) => c\.add\(new Request\(m, \{cache: 'reload'\}\)\)\.catch\(\(\) => \{\}\)\)/.test(src), 'a module file that does not exist yet does not fail the install');
+  // 11.7.0: a newer version waits (or installs): the open page gets this version's own precached files, never the new
+  // ones from the network (old app.js + new module); nothing waiting: network first as before
+  const M = 'https://example.test/web/marks.js';
+  cacheOf('bn-web-test').put({url: M}, new FakeResponse('old-marks', {status: 200}));
+  cacheOf('bn-web-new').put({url: M}, new FakeResponse('new-marks-cached', {status: 200}));
+  box.registration = {waiting: {}, installing: null};
+  netCalls.length = 0;
+  res = await fetchEv(M).answered;
+  ok(res && res.body === 'old-marks' && netCalls.length === 0, '11.7.0: a newer worker waits: a module comes from this version\'s cache, not the network');
+  box.registration = {waiting: null, installing: {}};
+  res = await fetchEv(M).answered;
+  ok(res && res.body === 'old-marks' && netCalls.length === 0, '11.7.0: ... and while it installs');
+  res = await fetchEv('https://example.test/web/notcached.js').answered;
+  ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: a file this version never cached still comes from the network');
+  netCalls.length = 0;
+  res = await fetchEv('https://example.test/web/version.js?u=1').answered;
+  ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: the update check (a query) still asks the network');
+  box.registration = {waiting: null, installing: null};
+  netCalls.length = 0;
+  res = await fetchEv(M).answered;
+  ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: nothing waiting: network first as before');
+  delete box.registration;
   console.log(fails ? 't_sw FAILED ' + fails + ' of ' + n : 't_sw OK (' + n + ' checks)');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

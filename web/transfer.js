@@ -318,7 +318,8 @@
     if (SAME_SHELL_RX.some((r) => r.test(k))) return 'same_shell';
     return 'copy';
   }
-  const CFG_DEVICE = ['device', 'zoom', 'lite', 'player_vol', 'ui_sounds', 'open_on_start', 'readahead', 'cache_mb', 'max_mbit', 'helper_token'];
+  const CFG_DEVICE = ['device', 'zoom', 'lite', 'player_vol', 'ui_sounds', 'open_on_start', 'readahead', 'cache_mb', 'max_mbit', 'helper_token',
+    'player_engine'];   // 11.7.0: the video player of this device (a phone's 'web' must not reach a TV box)
   const IDB_DBS = [{name: 'tn_tmlib', label: 'tmlib', optional: true, on: true}, {name: 'tn_ai', label: 'aicache', optional: true, maxOn: 5 * 1024 * 1024}];
 
   // IndexedDB, generically: every store, keys and values (bytes and Blobs as base64)
@@ -459,6 +460,37 @@
     if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) return JSON.stringify(Object.assign({}, a, b));
     return theirs;
   }
+  // 11.7.0: Continue watching (bn_marks: {v, u: {<user id>: {items: {key: item}, hist: {key: entry}}}}, marks.js). The
+  // shallow join above took the sender's whole 'u', so a Merge wiped the marks of every profile of this device. Here:
+  // per user, per video - the later item (at) and the later History entry (last) win, and a video one side watched to
+  // the end (hist.done) after the other side's mark does not come back into Continue watching.
+  function mergeMarks(mine, theirs) {
+    let a, b;
+    try { a = JSON.parse(mine); b = JSON.parse(theirs); } catch (e) { return mergeText(mine, theirs); }
+    const dict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!dict(a) || !dict(a.u)) return theirs;
+    if (!dict(b) || !dict(b.u)) return mine;
+    const out = {v: 1, u: {}};
+    const num = (x) => (Number(x) > 0 ? Number(x) : 0);
+    for (const uid of Object.keys(a.u).concat(Object.keys(b.u))) {
+      if (out.u[uid]) continue;
+      const x = dict(a.u[uid]) ? a.u[uid] : {}, y = dict(b.u[uid]) ? b.u[uid] : {};
+      const xi = dict(x.items) ? x.items : {}, yi = dict(y.items) ? y.items : {}, xh = dict(x.hist) ? x.hist : {}, yh = dict(y.hist) ? y.hist : {};
+      const hist = Object.assign({}, xh);
+      for (const k of Object.keys(yh)) if (dict(yh[k]) && (!dict(hist[k]) || num(yh[k].last) > num(hist[k].last))) hist[k] = yh[k];
+      const items = {};
+      for (const k of Object.keys(xi).concat(Object.keys(yi))) {
+        const p = dict(xi[k]) ? xi[k] : null, q = dict(yi[k]) ? yi[k] : null;
+        const it = p && q ? (num(q.at) > num(p.at) ? q : p) : p || q;
+        if (!it) continue;
+        const h = hist[k];
+        if (dict(h) && num(h.done) && num(h.done) >= num(it.at)) continue;   // finished after this mark: stays out
+        items[k] = it;
+      }
+      out.u[uid] = {items, hist};
+    }
+    return JSON.stringify(out);
+  }
   // put the payload in this browser. mode 'merge' (default) or 'replace'. Both keep NEVER / DEVICE keys and the
   // Telegram session of this device; tg_api is never overwritten while this device's Telegram is signed in.
   async function apply(p, mode, env) {
@@ -523,7 +555,7 @@
       // acl never comes in as a plain value (a sender's owner / PINs would replace this device's)
       if (k === 'bn_acl' && !it.final) continue;
       if (aclBlind && /^bn_(acl|users|data_.*)$/.test(k)) continue;
-      ls.setItem(k, it.final || mode === 'replace' ? it.v : mergeText(ls.getItem(k), it.v));
+      ls.setItem(k, it.final || mode === 'replace' ? it.v : k === 'bn_marks' ? mergeMarks(ls.getItem(k), it.v) : mergeText(ls.getItem(k), it.v));   // 11.7.0: marks per user
       done.stores++;
     }
     } catch (e) { if (isQuota(e)) throw quota(e); throw e; }
@@ -1011,7 +1043,7 @@
   const api = {
     openReceive, openSend: () => openSend(null), openManual, takeHash, undo,
     _core: {b64u, unb64u, genKey, dh, commit, transcript, deriveKeys, macS, macR, sealFrame, openFrame, Relay, Channel, cleanInfo,
-      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText,
+      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText, mergeMarks,
       runSender, runReceiver, bases, undo},
   };
   // 7.0.3 (mysources HOOKS 8): the camera QR scanner for other screens -> Promise<text> (any QR, not only transfer

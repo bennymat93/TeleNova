@@ -135,6 +135,7 @@ final class NativePlayer {
                         if ("ended".equals(s)) ev(me, "ended", null, null);
                         else { if (!"buffering".equals(s)) sendReady(me); ev(me, "state", "state", s); }
                         if ("playing".equals(s) || "paused".equals(s)) { tick(); host.nativeState(true, "playing".equals(s)); }
+                        if ("playing".equals(s) && v.wantsPlay()) vlcFocus(true);      // 11.7.0: audio focus (see vlcFocus)
                     });
                 }
                 @Override public void onError(String detail) {
@@ -162,6 +163,65 @@ final class NativePlayer {
         ev(me, "engine", "engine", "vlc");
         tick();
         return true;
+    }
+
+    // 11.7.0: libVLC asks Android for no audio focus and ignores "becoming noisy" (Media3 does both itself, see open()):
+    // a call, a navigation prompt or another player played OVER the film, and pulled headphones / a Bluetooth speaker
+    // that went away left it playing out loud. The same rules as Media3 here: a loss pauses (a short one plays on when it
+    // ends), "may duck" lowers the sound, noisy pauses.
+    private android.media.AudioManager am;
+    private Object focusReq;                 // AudioFocusRequest (Android 8+)
+    private boolean focusHeld, focusPaused, ducked;
+    private final android.media.AudioManager.OnAudioFocusChangeListener focusL = ch -> ui.post(() -> {
+        if (v == null) return;
+        if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS || ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            boolean was = v.wantsPlay();
+            if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) vlcFocus(false);
+            else focusPaused = was;
+            if (was) { v.pause(); ev(id, "state", "state", "paused"); }
+        } else if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            ducked = true; v.volume(muted ? 0f : volume * 0.25f);
+        } else if (ch == android.media.AudioManager.AUDIOFOCUS_GAIN) {
+            ducked = false; v.volume(muted ? 0f : volume);
+            if (focusPaused) { focusPaused = false; v.play(); }
+        }
+    });
+    private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+            ui.post(() -> { if (v != null && v.wantsPlay()) { v.pause(); ev(id, "state", "state", "paused"); } });
+        }
+    };
+    private boolean noisyOn;
+
+    private void vlcFocus(boolean on) {
+        try {
+            if (am == null) am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
+            if (on) {
+                if (!noisyOn) {
+                    try { a.registerReceiver(noisy, new android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)); noisyOn = true; }
+                    catch (Exception e) { /* no receiver: the focus below still counts */ }
+                }
+                if (focusHeld || am == null) return;
+                int r;
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    if (focusReq == null) focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                            .setOnAudioFocusChangeListener(focusL, ui).build();
+                    r = am.requestAudioFocus((android.media.AudioFocusRequest) focusReq);
+                } else {
+                    r = am.requestAudioFocus(focusL, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN);
+                }
+                focusHeld = r == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            } else {
+                focusPaused = false; ducked = false;
+                if (noisyOn) { noisyOn = false; try { a.unregisterReceiver(noisy); } catch (Exception e) { /* not registered */ } }
+                if (!focusHeld || am == null) return;
+                focusHeld = false;
+                if (android.os.Build.VERSION.SDK_INT >= 26 && focusReq != null) am.abandonAudioFocusRequest((android.media.AudioFocusRequest) focusReq);
+                else am.abandonAudioFocus(focusL);
+            }
+        } catch (Exception e) { /* no audio service: plays as before */ }
     }
 
     private static final String[][] VIDEO = {{"h264", "video/avc"}, {"hevc", "video/hevc"}, {"vp8", "video/x-vnd.on2.vp8"},
@@ -363,7 +423,9 @@ final class NativePlayer {
             }
         });
         MediaItem.Builder mb = new MediaItem.Builder().setUri(u);
-        String mime = o.optString("mime");
+        // 11.7.0: the type in lower case - "application/x-mpegURL" / "application/vnd.apple.mpegURL" (the usual spelling)
+        // did not match, and an HLS address without ".m3u8" (a live channel /play?id=...) was opened as a plain file
+        String mime = o.optString("mime").toLowerCase(java.util.Locale.ROOT);
         if (mime.contains("mpegurl") || url.toLowerCase(java.util.Locale.ROOT).contains(".m3u8")) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (mime.contains("dash") || url.toLowerCase(java.util.Locale.ROOT).contains(".mpd")) mb.setMimeType(MimeTypes.APPLICATION_MPD);
         double at = o.optDouble("at", 0);
@@ -404,12 +466,12 @@ final class NativePlayer {
 
     private void vlcCmd(String name, Object value) {
         switch (name) {
-            case "play": v.play(); break;
-            case "pause": v.pause(); ev(id, "state", "state", "paused"); break;
+            case "play": focusPaused = false; vlcFocus(true); v.play(); break;           // 11.7.0: focus before the sound
+            case "pause": focusPaused = false; v.pause(); ev(id, "state", "state", "paused"); break;
             case "seek": v.seek((long) (num(value, 0) * 1000)); ev(id, "state", "state", "seeked"); break;
             case "rate": v.rate((float) Math.max(0.25, Math.min(4, num(value, 1)))); break;
-            case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) v.volume(volume); break;
-            case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); v.volume(muted ? 0f : volume); break;
+            case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) v.volume(ducked ? volume * 0.25f : volume); break;
+            case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); v.volume(muted ? 0f : ducked ? volume * 0.25f : volume); break;
             case "audio": v.setAudio((int) num(value, -1)); break;
             case "sub": v.setSpu((int) num(value, -1)); break;
             case "close": close(); break;
@@ -423,7 +485,7 @@ final class NativePlayer {
         else if (p != null) p.seekTo(Math.max(0, p.getCurrentPosition() + sec * 1000L));
     }
 
-    void pause() { if (v != null) v.pause(); else if (p != null) p.pause(); }
+    void pause() { focusPaused = false; if (v != null) v.pause(); else if (p != null) p.pause(); }   // 11.7.0: never resumed by a focus gain
 
     private boolean surfaceLost;             // the picture's surface went away (the app left the screen) and is not back yet
     private TgServer tgServer;
@@ -449,6 +511,7 @@ final class NativePlayer {
         boolean was = p != null || v != null;
         if (p != null) { p.release(); p = null; }
         if (v != null) { v.release(); v = null; }
+        vlcFocus(false);                               // 11.7.0: the focus / noisy receiver of libVLC go with it
         curUri = null;
         if (sv != null) { root.removeView(sv); sv = null; }
         if (subs != null) { root.removeView(subs); subs = null; }

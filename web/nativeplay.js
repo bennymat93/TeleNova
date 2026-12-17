@@ -77,7 +77,7 @@
     if (!p) throw fail('unsupported');
     const tg = opts.tg && opts.tg.key ? {key: String(opts.tg.key), size: num(opts.tg.size, 0), mime: String(opts.tg.mime || ''), name: String(opts.tg.name || '')} : null;
     const st = {t: Math.max(0, num(opts.at, 0)), dur: NaN, paused: true, ended: false, vol: num(v.volume, 1), muted: !!v.muted, rate: 1, ready: 0, seeking: false,
-      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false};
+      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false, seekT: 0};
     const doc = v.ownerDocument || G.document;
     const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
     const cmd = (name, value) => {
@@ -134,7 +134,7 @@
         // 10.0.2 QA: 'paused' also ends a seek / a wait made while paused (the picture is there): without 'canplay' the
         // page's spinner stayed over a paused picture until Play
         else if (s === 'paused') { if (!st.paused) { st.paused = true; fire('pause'); } fire('canplay'); }
-        else if (s === 'seeked') { st.seeking = false; fire('seeked'); }
+        else if (s === 'seeked') { G.clearTimeout(st.seekT); st.seekT = 0; st.seeking = false; fire('seeked'); }   // 11.7.0: its timer ends with it
       } else if (d.ev === 'cues') {
         st.lines = Array.isArray(d.lines) ? d.lines.map((x) => String(x == null ? '' : x)).filter(Boolean).slice(0, 4) : [];
         // 11.6.0: the lines the chosen track showed (cueSeen): text, or pictures (PGS / VobSub, drawn by the app; a bridge
@@ -160,6 +160,7 @@
       if (st.dead) return;
       const id = st.id;
       st.dead = true;
+      G.clearTimeout(st.seekT);                        // 11.7.0
       G.removeEventListener('tn-nplayer', onEv);
       if (id != null) { try { const q = p.cmd(id, 'close'); if (q && q.catch) q.catch(() => {}); } catch (e) { /* gone */ } }
       if (patched) {
@@ -206,7 +207,10 @@
         st.t = to; st.seeking = true; drawCues(); fire('seeking');
         cmd('seek', to);
         // a bridge that never reports 'seeked' must not freeze the clock
-        G.setTimeout(() => { if (st.seeking && !st.dead) { st.seeking = false; fire('seeked'); } }, 4000);
+        // 11.7.0: one timer, from the LAST seek: an earlier seek's timer ended a later seek early (the clock then took the
+        // old position from 'time' and the bar jumped back while the new place was still loading)
+        G.clearTimeout(st.seekT);
+        st.seekT = G.setTimeout(() => { if (st.seeking && !st.dead) { st.seeking = false; fire('seeked'); } }, 4000);
       }});
       def('duration', {get: () => st.dur});
       def('paused', {get: () => st.paused});

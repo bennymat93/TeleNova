@@ -1194,23 +1194,36 @@
     },
     "continue": {
       "title": "Continue watching",
-      "summary": "Everything you started and did not finish, with the resume point, on every device.",
+      "summary": "Two places bring you back to where you stopped: the Continue watching row on Home (everything you started) and the Continue watching page, which keeps the videos you marked in the player.",
       "steps": [
-        "Start watching - after a minute the title joins the list.",
-        "On the home screen tap it to continue from the same second.",
-        "To remove: the item's menu > Remove."
+        "On Home: start watching, and after a few minutes the title appears in the Continue watching row - press Resume to go on from the same second.",
+        "In the player press Mark (on the player's bar): the film or episode joins the Continue watching page (in the side menu, or under More on a phone).",
+        "From then on every stop is kept by itself: closing the player, or 15 minutes on pause.",
+        "On the Continue watching page press the card to play from the last stop. History lists every stop of each video, and each one can be played from its point.",
+        "To take a video off the page press Remove; Undo in the message brings it back."
       ],
       "options": [
         [
+          "History",
+          "Every stop of each marked video: when, at which point and why it stopped."
+        ],
+        [
           "Sync",
-          "The resume point moves between devices."
+          "The resume point of the Home row moves between devices."
         ]
       ],
       "tips": [
+        "Watched up to the end credits, a video leaves the page by itself and stays in History marked \"Watched to the end\".",
         "In a series the next episode appears by itself when you finish."
       ],
-      "limits": [],
+      "limits": [
+        "The Continue watching page is kept in this browser, for each user separately."
+      ],
       "trouble": [
+        [
+          "A video is not on the Continue watching page",
+          "Only videos marked with Mark in the player are kept there; the Home row shows everything you started."
+        ],
         [
           "Not updated on another device",
           "Make sure sync is on."
@@ -1219,7 +1232,8 @@
       "related": [
         "home",
         "sync",
-        "lists"
+        "lists",
+        "player"
       ],
       "kodi": "Kodi: 'Continue watching' in the main menu."
     },

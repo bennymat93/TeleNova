@@ -17,11 +17,14 @@
   const doc = document;
   TN.i18n.add({
     he: {osk_kbd: 'מקלדת', osk_paste: 'הדבקה', osk_copy: 'העתקה', osk_hist: 'היסטוריה', osk_close: 'סגירה', osk_space: 'רווח',
-      osk_empty: 'עוד לא הועתק כלום.', osk_copied: 'הועתק', osk_noclip: 'אין גישה ללוח – בחרו מההיסטוריה או לחיצה ארוכה ← הדבק.', osk_clear: 'ניקוי ההיסטוריה', osk_lang: 'שפה'},
+      osk_empty: 'עוד לא הועתק כלום.', osk_copied: 'הועתק', osk_noclip: 'אין גישה ללוח – בחרו מההיסטוריה או לחיצה ארוכה ← הדבק.', osk_clear: 'ניקוי ההיסטוריה', osk_lang: 'שפה',
+      osk_shift: 'אותיות גדולות', osk_del: 'מחיקה', osk_enter: 'אישור'},
     en: {osk_kbd: 'Keyboard', osk_paste: 'Paste', osk_copy: 'Copy', osk_hist: 'History', osk_close: 'Close', osk_space: 'Space',
-      osk_empty: 'Nothing copied yet.', osk_copied: 'Copied', osk_noclip: 'No access to the clipboard - pick from the history, or long-press > Paste.', osk_clear: 'Clear the history', osk_lang: 'Language'},
+      osk_empty: 'Nothing copied yet.', osk_copied: 'Copied', osk_noclip: 'No access to the clipboard - pick from the history, or long-press > Paste.', osk_clear: 'Clear the history', osk_lang: 'Language',
+      osk_shift: 'Capital letters', osk_del: 'Delete', osk_enter: 'Enter'},
     ru: {osk_kbd: 'Клавиатура', osk_paste: 'Вставить', osk_copy: 'Копировать', osk_hist: 'История', osk_close: 'Закрыть', osk_space: 'Пробел',
-      osk_empty: 'Пока ничего не скопировано.', osk_copied: 'Скопировано', osk_noclip: 'Нет доступа к буферу - выберите из истории или долгое нажатие > Вставить.', osk_clear: 'Очистить историю', osk_lang: 'Язык'},
+      osk_empty: 'Пока ничего не скопировано.', osk_copied: 'Скопировано', osk_noclip: 'Нет доступа к буферу - выберите из истории или долгое нажатие > Вставить.', osk_clear: 'Очистить историю', osk_lang: 'Язык',
+      osk_shift: 'Заглавные буквы', osk_del: 'Стереть', osk_enter: 'Ввод'},
   });
   const t = (k) => TN.t(k);
 
@@ -171,10 +174,11 @@
     const next = ORDER[(ORDER.indexOf(lang) + 1) % ORDER.length];
     last.append(
       btn('osk_k osk_w', '🌐 ' + LAYOUTS[next].name, () => { lang = next; ls.set('bn_osk_lang', lang); shift = false; drawKbd(); }, t('osk_lang')),
-      L.shift ? btn('osk_k osk_w' + (shift ? ' on' : ''), '⇧', () => { shift = !shift; drawKbd(); }) : doc.createTextNode(''),
+      // 11.7.0: the symbol keys are named for a screen reader (it read "⇧" / "⌫" / "⏎" or nothing)
+      L.shift ? btn('osk_k osk_w' + (shift ? ' on' : ''), '⇧', () => { shift = !shift; drawKbd(); }, t('osk_shift')) : doc.createTextNode(''),
       btn('osk_k osk_space', t('osk_space'), () => insert(' ')),
-      btn('osk_k osk_w osk_del', '⌫', backspace),
-      btn('osk_k osk_w osk_go', '⏎', enter),
+      btn('osk_k osk_w osk_del', '⌫', backspace, t('osk_del')),
+      btn('osk_k osk_w osk_go', '⏎', enter, t('osk_enter')),
       btn('osk_k osk_w', '✕', () => closeKbd(true), t('osk_close')));
     kbd.append(last);
     last.children[0].setAttribute('data-w', 'lang');
@@ -207,7 +211,9 @@
     return true;
   }
   // inside the player (its own full-screen layer) the keyboard lives in the player
-  function place() { const h = (target && target.closest && target.closest('.pl-root')) || doc.body; if (wrapEl().parentNode !== h) h.append(wrapEl()); }
+  // 11.7.0: ... and inside the help viewer (a layer far above the keyboard's): the keyboard opened UNDER it there, unseen, with
+  // the remote's focus on its hidden keys
+  function place() { const h = (target && target.closest && target.closest('.pl-root,.tnh')) || doc.body; if (wrapEl().parentNode !== h) h.append(wrapEl()); }
   // Back: true when it closed the keyboard or the history list
   function back() {
     if (!bar || wrapEl().hidden || (!kbdOpen && list.hidden)) return false;

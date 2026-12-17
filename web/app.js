@@ -331,16 +331,22 @@ function setInput(m) { if (inputMode !== m) { inputMode = m; HTML.setAttribute('
 const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
 // 11.1.2: a TV-box remote whose keys come without the standard names (only an Android key code, "Unidentified",
 // "Select"): the same key again under its standard name, so the TV navigation below answers it (SC.remoteKey)
+let remapped = false;                                  // 11.7.0: a key renamed below is being sent (the held-arrow brake counts it)
 {
   const fix = (type) => (e) => {
     if (!e.isTrusted || e.altKey || e.ctrlKey || e.metaKey) return;
     const key = SC.remoteKey(e.key, e.keyCode || e.which);
     if (!key) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    // 11.7.0: a held OK of such a remote is one press, as for every other remote (the OK guard below sees only the
+    // remote's own events, and this copy clicked again on every repeat: a held OK opened the title, a link, a film)
+    if (type === 'keydown' && key === 'Enter' && e.repeat) return;
     // 11.5.2: the copy below is not trusted, so the remote detector never saw these remotes: mark it here
     if (DIR[key] && !sawPointer && !/Windows|Macintosh|CrOS/.test(navigator.userAgent || '')) keyRemote = true;
     const a = document.activeElement || document.body;
-    const free = a.dispatchEvent(new KeyboardEvent(type, {key, code: key, repeat: e.repeat, bubbles: true, cancelable: true}));
+    let free = true;
+    remapped = true;
+    try { free = a.dispatchEvent(new KeyboardEvent(type, {key, code: key, repeat: e.repeat, bubbles: true, cancelable: true})); } finally { remapped = false; }
     if (type !== 'keydown' || key !== 'Enter' || !free || a === document.body || !a.click) return;
     if (window.BN_OSK && BN_OSK.isText(a)) BN_OSK.openFor(a); else a.click();
   };
@@ -999,6 +1005,8 @@ function closeModal(fromHistory) {
   sheetOpener = null;
   if (fromHistory !== true) { try { if (history.state && history.state.sheet) { sheetPopPending = true; history.back(); } } catch (e) {} }
   if (op && op.isConnected && shown(op)) focusEl(op, true);
+  // 11.7.0: the opener was drawn again while the sheet was open (a list refreshed under it): the same item by its key
+  else if (op && op.getAttribute && op.getAttribute('data-key') && (!document.activeElement || document.activeElement === document.body)) { const same = findKey(op.getAttribute('data-key')); if (same) focusEl(same, true); }
   emit('sheet', false);
 }
 closeBtn.onclick = () => closeModal();
@@ -1200,8 +1208,17 @@ function toast(text, o) {
   el.className = 'toast' + (o.kind ? ' k-' + String(o.kind).replace(/[^a-z]/g, '') : '');
   el.innerHTML = (o.kind === 'error' ? icon('warn') : o.kind === 'ok' ? icon('check') : '') + '<span dir="auto"></span>';
   el.querySelector('span').textContent = String(text == null ? '' : text);
-  let timer = null;
-  const close = () => { clearTimeout(timer); el.remove(); };
+  let timer = null, tk = null;
+  const close = () => {
+    clearTimeout(timer);
+    // 11.7.0: the line timed out (or was pushed out) while its button had the focus: the focus goes back to where it came
+    // from; before, it was left on nothing and the next arrow started again at the top of the page
+    const had = el.contains(document.activeElement), from = had && tk ? tk.from : null;
+    el.remove();
+    if (!had) return;
+    if (toastKey === tk) toastKey = null;
+    if (from && shown(from)) focusEl(from, true); else guardSoon();
+  };
   if (o.action && o.action.label) {
     const b = button('', o.action.label, () => {
       const k = toastKey && toastKey.b === b ? toastKey.from : null;
@@ -1212,9 +1229,10 @@ function toast(text, o) {
     el.append(b);
     // V10 INPUT: a remote could never reach it: the first Up after the line appears goes to its button (marked with an
     // arrow), the next arrow or Back returns to the place before
-    if (isTvShell()) { el.classList.add('tvact'); toastKey = {b, close, from: null}; }
+    if (isTvShell()) { el.classList.add('tvact'); toastKey = tk = {b, close, from: null}; }
   }
-  while (box.children.length >= 3) box.firstChild.remove();
+  while (box.children.length >= 3) { const f = box.firstChild; if (f._close) f._close(); else f.remove(); }     // 11.7.0: through its close (the focus)
+  el._close = close;
   box.append(el);
   const ms = o.ms === 0 ? 0 : Number(o.ms) || (o.action ? (isTvShell() ? 15000 : 8000) : 4000);
   if (ms) timer = setTimeout(close, ms);
@@ -2326,7 +2344,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.6.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.7.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2992,10 +3010,11 @@ function pageSettings(arg) {
 }
 
 // V10 U2: the texts of the "new interface" switch while v10.js is not loaded (flag off); v10.js carries the same ones
+// 11.7.0: set_ui_txt counted six menu entries (the side menu has nine now): "a short side menu"
 const V10_SET = {
-  he: {set_ui: 'הממשק החדש (V10)', set_ui_txt: 'תפריט של שישה פריטים, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
-  en: {set_ui: 'The new interface (V10)', set_ui_txt: 'A six-entry menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
-  ru: {set_ui: 'Новый интерфейс (V10)', set_ui_txt: 'Меню из шести пунктов, новая главная и вид «Кав». Вернуться можно в любой момент. Хранится только на этом устройстве.', on: 'Вкл', off: 'Выкл'},
+  he: {set_ui: 'הממשק החדש (V10)', set_ui_txt: 'תפריט צד קצר, מסך בית חדש ומראה "קו". אפשר לחזור בכל רגע. נשמר רק במכשיר הזה.', on: 'פועל', off: 'כבוי'},
+  en: {set_ui: 'The new interface (V10)', set_ui_txt: 'A short side menu, a new Home and the "Kav" look. You can go back at any time. Kept on this device only.', on: 'On', off: 'Off'},
+  ru: {set_ui: 'Новый интерфейс (V10)', set_ui_txt: 'Короткое боковое меню, новая главная и вид «Кав». Вернуться можно в любой момент. Хранится только на этом устройстве.', on: 'Вкл', off: 'Выкл'},
 };
 
 // ---------------------------------------------------------------- search box: a combobox with history and suggestions (the build's searchhist.py)
@@ -3901,6 +3920,13 @@ document.addEventListener('click', (e) => {
   const prev = hSaved[hIdx - 1];
   if (hIdx > 0 && prev && prev.hash === a.getAttribute('href')) { e.preventDefault(); window.TNOwnBack = Date.now(); history.back(); }
 });
+// 11.7.0: "Skip to content" (the first Tab stop) moves the focus into the page. As a plain link to #view it changed the
+// address, and the router read "#view" as Home: the viewer was taken from any page to Home, with a new history entry
+$('#skip').addEventListener('click', (e) => {
+  e.preventDefault();
+  const t = firstTarget() || view;
+  if (!focusEl(t)) focusEl(view, true);
+});
 
 // ---------------------------------------------------------------- the view decorator
 // Modules build their lists with TN.card / TN.section or by hand. For what they add to the view or to a sheet, this
@@ -4122,7 +4148,8 @@ document.addEventListener('keydown', (e) => {
   if (DIR[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     const dir = DIR[e.key];
     // a held arrow: one step per picture, no queue of steps on a slow device
-    if (e.repeat && e.isTrusted) { if (moving) { e.preventDefault(); return; } moving = true; requestAnimationFrame(() => setTimeout(() => { moving = false; }, 0)); }
+    // 11.7.0: also the arrows of a remote whose keys are renamed above (their copies are not trusted: a held arrow flooded)
+    if (e.repeat && (e.isTrusted || remapped)) { if (moving) { e.preventDefault(); return; } moving = true; requestAnimationFrame(() => setTimeout(() => { moving = false; }, 0)); }
     // the browser's own behaviour: lists, text areas, sliders, date / number fields, radio groups, a frame.
     // V10 INPUT: with a remote the arrows only move (a setting changed without a word); a slider keeps Left / Right
     if (tag === 'IFRAME' || (el && el.isContentEditable)) return;
@@ -4153,7 +4180,11 @@ document.addEventListener('keydown', (e) => {
     if (sheetOpen) { e.preventDefault(); closeModal(); return; }
     if (!tvBack) return;                             // Escape on a desktop never leaves a page
     const here = hereNow();
-    if (isTvShell() && el && view.contains(el) && RAIL_ITEMS.some((it) => it && it[0] === here.key) && focusRail()) { e.preventDefault(); return; }
+    // 11.7.0: a page under a menu entry's own page (#/continue/history, its back link leads to #/continue) goes one page
+    // back like any other; before, Back jumped to the side menu there and a second Back was needed
+    const up = (view.querySelector('.pagehead .backbtn') || {getAttribute: () => ''}).getAttribute('href') || backHash(here.key, here.arg);
+    const sub = !!here.key && (up === '#/' + here.key || up.indexOf('#/' + here.key + '/') === 0);
+    if (isTvShell() && el && view.contains(el) && !sub && RAIL_ITEMS.some((it) => it && it[0] === here.key) && focusRail()) { e.preventDefault(); return; }
     if (!here.key) return;                           // Home with nothing open: the browser / the TV decides
     e.preventDefault();
     goBack();

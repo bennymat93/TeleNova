@@ -24,19 +24,27 @@
   // never in a backup: this device's choices and anything that signs in
   const CFG_SKIP = ['helper_token'];
   // 6.1.7: the plain (not encrypted) zip carries no keys or sign-ins - those go only in the password-protected full backup
-  const SECRET_RX = /(^|_)(key|token|pass|password|secret|client)$|^(tmdb|helper|stremthru_url|subs_server_url|gdrive_client)$/;
-  const DEVICE_ONLY = ['device', 'zoom'];
+  // 11.7.0: + keys / tokens: the extra AI keys (gemini_keys / claude_keys, aikeys.js) went into the plain zip in clear
+  const SECRET_RX = /(^|_)(key|keys|token|tokens|pass|password|secret|client)$|^(tmdb|helper|stremthru_url|subs_server_url|gdrive_client)$/;
+  const DEVICE_ONLY = ['device', 'zoom', 'player_engine'];   // 11.7.0: + the video player of this device (twins.LOCAL)
 
   // ------------------------------------------------------------ pure (node: src/qa/web/t_services.js)
   // store: the Store object (store.js), SD: SyncDoc, cfg: this browser's settings -> {path: text}
-  function makeFiles(store, SD, cfg, now) {
+  // 11.7.0: marks = this browser's Continue watching store (marks.js bn_marks {v, u: {uid: ...}}), optional; it travels in
+  // web/bn_web.json (Kodi's restore ignores that file) for the users whose lists are in the zip
+  function makeFiles(store, SD, cfg, now, marks) {
     const out = {};
     out[MARK] = 'BN Stream backup ' + new Date(now || Date.now()).toString() + ' (web)\n';
     const users = store.users();
     out[NOVA + 'users.json'] = SD.canon(users);
     const cur = store.current();
+    // 11.7.0: the users lock's 'backup_all' (store.can) was never asked: anyone on an owner-locked device downloaded
+    // every profile's lists, PIN-protected ones included. Without it only the active profile's lists go in.
+    const all = typeof store.can !== 'function' || store.can('backup_all', '');
+    const mk = isDict(marks) && isDict(marks.u) ? marks.u : null, mkOut = {};
     for (const u of users) {
       if (!u || Number(u.deleted || 0) || !ID_RX.test(String(u.id))) continue;
+      if (!all && u.id !== cur) continue;
       const d = store.data(u.id);
       const base = u.id === cur ? NOVA : NOVA + 'users/' + u.id + '/';
       for (const [name, key, dflt] of FILES) {
@@ -45,13 +53,34 @@
         if (!dflt && (!v || !Object.keys(v).length)) continue;
         out[base + name] = SD.canon(v);
       }
+      if (mk && isDict(mk[u.id])) mkOut[u.id] = mk[u.id];
     }
-    if (cfg) {
-      const c = Object.assign({}, cfg);
+    if (cfg || Object.keys(mkOut).length) {
+      const c = Object.assign({}, cfg || {});
       for (const k of Object.keys(c)) if (CFG_SKIP.includes(k) || SECRET_RX.test(k)) delete c[k];
-      out[WEB] = JSON.stringify({cfg: c, current: cur, made: Math.floor((now || Date.now()) / 1000)});
+      const w = {cfg: c, current: cur, made: Math.floor((now || Date.now()) / 1000)};
+      if (Object.keys(mkOut).length) w.marks = {v: 1, u: mkOut};
+      out[WEB] = JSON.stringify(w);
     }
     return out;
+  }
+  const isDict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const num = (x) => (Number(x) > 0 ? Number(x) : 0);
+  // 11.7.0: one user's Continue watching marks merged (the same rule as transfer.js mergeMarks): per video the later
+  // item (at) and the later History entry (last) win; a video finished (hist.done) after a mark stays out of the list
+  function mergeMarksOf(x, y) {
+    x = isDict(x) ? x : {}; y = isDict(y) ? y : {};
+    const xi = isDict(x.items) ? x.items : {}, yi = isDict(y.items) ? y.items : {}, xh = isDict(x.hist) ? x.hist : {}, yh = isDict(y.hist) ? y.hist : {};
+    const hist = Object.assign({}, xh);
+    for (const k of Object.keys(yh)) if (isDict(yh[k]) && (!isDict(hist[k]) || num(yh[k].last) > num(hist[k].last))) hist[k] = yh[k];
+    const items = {};
+    for (const k of Object.keys(xi).concat(Object.keys(yi))) {
+      const p = isDict(xi[k]) ? xi[k] : null, q = isDict(yi[k]) ? yi[k] : null;
+      const it = p && q ? (num(q.at) > num(p.at) ? q : p) : p || q;
+      if (!it || (isDict(hist[k]) && num(hist[k].done) && num(hist[k].done) >= num(it.at))) continue;
+      items[k] = it;
+    }
+    return {items, hist};
   }
   // {path: text} of a zip -> {ok, users, data: {uid: {...}}, current, web}
   function readFiles(files, SD) {
@@ -81,8 +110,9 @@
     }
     return {ok: true, users, data, current, web: web && typeof web === 'object' ? web : null};
   }
-  // merge a read backup into the store -> number of users touched
-  function restoreInto(store, SD, b) {
+  // merge a read backup into the store -> number of users touched. 11.7.0: marksIO {get() -> bn_marks, put(v)} (optional):
+  // the backup's Continue watching marks of the users whose lists came in are merged into this browser's
+  function restoreInto(store, SD, b, marksIO) {
     // 7.0.2 (transfer leftover): the users lock filters a restored backup as it does a transfer (protected users,
     // a non-owner restores only the active profile's lists, the acl is merged, never replaced)
     try {
@@ -97,6 +127,19 @@
     for (const [id, d] of Object.entries(b.data)) {
       if (!alive.has(id)) continue;
       if (store.putData(id, SD.merge_user_data(store.data(id), d))) n++;
+    }
+    const inc = b.web && isDict(b.web.marks) && isDict(b.web.marks.u) ? b.web.marks.u : null;
+    if (inc && marksIO) {
+      try {
+        const cur = marksIO.get(), all = isDict(cur) && isDict(cur.u) ? cur : {v: 1, u: {}};
+        let moved = false;
+        for (const id of Object.keys(inc)) {
+          if (!alive.has(id) || !Object.prototype.hasOwnProperty.call(b.data, id) || !isDict(inc[id])) continue;   // the lock's filter applies
+          all.u[id] = mergeMarksOf(all.u[id], inc[id]);
+          moved = true;
+        }
+        if (moved) marksIO.put(all);
+      } catch (e) { /* the lists are restored; the marks stay as they were */ }
     }
     return n;
   }
@@ -165,7 +208,7 @@
     if (!id) throw Object.assign(new Error('send'), {code: 'send'});
     return 'made';
   }
-  const core = {makeFiles, readFiles, restoreInto, webToKodi, kodiToWeb, found, get TWINS() { return twins(); }, NOVA, MARK, WEB, MAX, SECRET_RX};
+  const core = {makeFiles, readFiles, restoreInto, mergeMarksOf, webToKodi, kodiToWeb, found, get TWINS() { return twins(); }, NOVA, MARK, WEB, MAX, SECRET_RX};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   // ------------------------------------------------------------ the page
@@ -266,7 +309,7 @@
 
   async function makeZip() {
     const F = await fflate();
-    const files = makeFiles(TN.store, TN.SyncDoc, cfgNow());
+    const files = makeFiles(TN.store, TN.SyncDoc, cfgNow(), null, TN.get('marks', null));   // 11.7.0: + Continue watching
     const z = {};
     for (const [p, s] of Object.entries(files)) z[p] = F.strToU8(s);
     return new Blob([F.zipSync(z, {level: 6})], {type: 'application/zip'});
@@ -297,7 +340,7 @@
     const b = await readZip(bytes);
     if (!b.ok) throw new Error(t('bk_bad'));
     if (!root.TNUsersAcl && TN.loadScript) { try { await TN.loadScript('users_ui.js'); } catch (e) { /* no lock module */ } }
-    const n = restoreInto(TN.store, TN.SyncDoc, b);
+    const n = restoreInto(TN.store, TN.SyncDoc, b, {get: () => TN.get('marks', null), put: (v) => { TN.put('marks', v); if (TN.emit) TN.emit('marks', null); }});   // 11.7.0
     if (withCfg && b.web && b.web.cfg && typeof b.web.cfg === 'object') {
       const take = {};
       for (const [k, v] of Object.entries(b.web.cfg)) if (!CFG_SKIP.includes(k) && !DEVICE_ONLY.includes(k) && /^[a-z][a-z0-9_]*$/.test(k)) take[k] = v;
@@ -464,7 +507,7 @@
   // Google Drive client, subtitle-site and IPTV accounts with their passwords), the Real-Debrid sign-in, the Telegram
   // application details, the Stremio servers, and the users with their history, favourites and searches.
   // The device type and the display size are never restored: the device that restores is recognised by itself.
-  const DEVICE_KEYS = ['device', 'zoom'];
+  const DEVICE_KEYS = ['device', 'zoom', 'player_engine'];   // 11.7.0: + the video player of this device
   const PASS_MIN = 6;
   const FULL_NAME = 'BN_Stream_backup.tncfg';
   async function fullBackup(password) {

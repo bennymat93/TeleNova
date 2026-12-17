@@ -479,6 +479,10 @@
   // the size; an empty size cell gets the mark alone. Not that row (no .lk_z) -> unchanged
   function putMark(h, m) {
     if (!m) return h;
+    // 11.7.0: a row that already has its mark (linklist.js draws it when its host gives subs(), and keeps it in busy())
+    // has no bare size cell, so nothing is added twice; a mark that says Hebrew takes linklist's "Hebrew subtitles" chip
+    // (<em class="lk_sh">) off the row - the same row linklist.js draws with the mark itself
+    if (/^<span class="lk_sb he[" ]/.test(m)) h = String(h).replace(/<i class="lk_ch"><em class="lk_sh">[\s\S]*?<\/em><\/i>/, '');
     return String(h).replace(/<span class="lk_z">(<bdi[^>]*>)([\s\S]*?)(<\/bdi>)<\/span>/, (all, a, txt, c) => '<span class="lk_z">' + m + (txt ? '<i class="lk_sep" aria-hidden="true"></i>' + a + txt + c : '') + '</span>');
   }
   // 11.6.0 (owner): rows with Hebrew subtitles inside the file come first, everything else keeps its order

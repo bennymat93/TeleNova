@@ -193,6 +193,16 @@ function raceCache(net, cached, ms) {
   });
 }
 self.raceCache = raceCache;                      // for the tests
+// 11.7.0: true while a newer worker is installing or waiting (this one still controls the open pages)
+function newerWaiting() {
+  try { const r = self.registration; return !!(r && (r.waiting || r.installing)); } catch (err) { return false; }
+}
+// this version's cached copy (its own cache only, never the newer version's), else the network
+function ownFirst(req, nav) {
+  return caches.open(CACHE).then((c) => c.match(req, {ignoreSearch: nav}).then((r) => r || (nav ? c.match('index.html') : undefined)))
+    .then((r) => r || fetch(req, {cache: 'no-cache'})).catch(() => fetch(req)).catch(() => Response.error());
+}
+self.newerWaiting = newerWaiting; self.ownFirst = ownFirst;   // for the tests
 
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
@@ -201,6 +211,11 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return;
   if (u.pathname.indexOf('/catalog/') !== -1) return;   // 9.4.3: the open catalogue (same origin now) stays out of the SW cache
   if (isVendor(u, e.request)) { e.respondWith(vendorFirst(e.request)); return; }   // 6.7.5: no network when it is cached
+  // 11.7.0: a newer version is installed and waits for the page's SKIP_WAITING (or is installing): the open page still
+  // runs THIS version's code, so what it loads now (a module on demand, a reload) comes from this version's own precache.
+  // Network first gave the new module files to the old app.js (and stored them in this version's cache) - the very mix
+  // the "no skipWaiting" rule above is there to prevent. A file this version never cached still comes from the network.
+  if (!u.search && !e.request.headers.has('range') && newerWaiting()) { e.respondWith(ownFirst(e.request, e.request.mode === 'navigate')); return; }
   // network first (a new version shows at once); the cached copy after 4 s on a stalled link, or when offline
   // 6.1.7: past the browser's HTTP cache too, so a new version never stores the old files
   const nav = e.request.mode === 'navigate';

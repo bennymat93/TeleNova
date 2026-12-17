@@ -368,6 +368,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func go(hash: String, reload: Bool) {
         guard isViewLoaded else { pendingLink = hash; return }
+        // 11.7.0: a link that comes while the page is still loading (a cold start from a telenova:// link or a scanned
+        // code) waits for didFinish: the script ran in the empty document still on screen, and its reload cancelled the load
+        if webView.isLoading { pendingLink = hash; return }
         if isApp(webView.url), let d = try? JSONEncoder().encode(hash), let q = String(data: d, encoding: .utf8) {
             webView.evaluateJavaScript("location.hash = \(q);" + (reload ? " location.reload();" : ""), completionHandler: nil)
         } else if mode == .local, let u = URL(string: baseURL.absoluteString + hash) {
@@ -568,7 +571,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let id = UUID().uuidString
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("save-" + id)
             FileManager.default.createFile(atPath: tmp.path, contents: nil)
-            guard let h = try? FileHandle(forWritingTo: tmp) else { replyHandler(nil, "cannot write"); return }
+            guard let h = try? FileHandle(forWritingTo: tmp) else { replyHandler(nil, "cannot write"); saveFailed(); return }
             saves[id] = Save(handle: h, tmp: tmp, name: (body["name"] as? String) ?? "file")
             replyHandler(["id": id], nil)
         case "chunk":
@@ -580,7 +583,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "end", "abort":
             guard let id = body["id"] as? String, let s = saves.removeValue(forKey: id) else { replyHandler(nil, "unknown"); return }
             try? s.handle.close()
-            if op == "abort" { try? FileManager.default.removeItem(at: s.tmp); replyHandler(true, nil); return }
+            // 11.7.0: the page sends "abort" only after a failure, and its link click swallows the error: say so here
+            if op == "abort" { try? FileManager.default.removeItem(at: s.tmp); replyHandler(true, nil); saveFailed(); return }
             let dst = FileStore.destination(for: s.name)
             do {
                 try FileManager.default.moveItem(at: s.tmp, to: dst)
@@ -589,13 +593,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             } catch {
                 try? FileManager.default.removeItem(at: s.tmp)
                 replyHandler(nil, "cannot save")
+                saveFailed()                                  // 11.7.0
             }
         case "dataurl":
             guard let url = body["url"] as? String, let comma = url.firstIndex(of: ",") else { replyHandler(nil, "bad"); return }
             let head = url[..<comma].lowercased(), payload = String(url[url.index(after: comma)...])
             let data = head.hasSuffix(";base64") ? Data(base64Encoded: payload) : (payload.removingPercentEncoding ?? payload).data(using: .utf8)
             let dst = FileStore.destination(for: (body["name"] as? String) ?? "file")
-            guard let d = data, (try? d.write(to: dst)) != nil else { replyHandler(nil, "cannot save"); return }
+            guard let d = data, (try? d.write(to: dst)) != nil else { replyHandler(nil, "cannot save"); saveFailed(); return }   // 11.7.0: alert
             replyHandler(["ok": true, "path": FileStore.shortPath(dst)] as [String: Any], nil)
             saved(dst)
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
@@ -767,6 +772,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                   message: "קבצים › BN Stream › " + FileStore.shortPath(url).replacingOccurrences(of: "/", with: " › "),
                                   preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "שיתוף / שמירה במקום אחר", style: .default) { [weak self] _ in self?.share([url]) })
+        a.addAction(UIAlertAction(title: "אישור", style: .cancel))
+        show(a)
+    }
+
+    // 11.7.0: a save that failed (full disk, unreadable file) was silent - the page's download click ignores the answer
+    private func saveFailed() {
+        if selftest { return }
+        let a = UIAlertController(title: "השמירה נכשלה", message: "לא ניתן היה לשמור את הקובץ. בדקו שיש מקום פנוי במכשיר ונסו שוב.",
+                                  preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "אישור", style: .cancel))
         show(a)
     }

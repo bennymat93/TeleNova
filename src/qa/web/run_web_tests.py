@@ -187,6 +187,13 @@ def main():
         run('t_tmem.js (Node)', [node, os.path.join(HERE, 't_tmem.js')], quiet=True)
         run('t_player_1160.js (Node)', [node, os.path.join(HERE, 't_player_1160.js')], quiet=True)
         run('t_search_audit116.js (Node)', [node, os.path.join(HERE, 't_search_audit116.js')], quiet=True)
+        # 11.7.0: audit rounds 5-8
+        run('t_aisubs_tv.js (Node)', [node, os.path.join(HERE, 't_aisubs_tv.js')], quiet=True)
+        run('t_android_r5.js (Node)', [node, os.path.join(HERE, 't_android_r5.js')], quiet=True)
+        run('t_matcher_lb.js (Node)', [node, os.path.join(HERE, 't_matcher_lb.js')], quiet=True)
+        run('t_oldengine.js (Node)', [node, os.path.join(HERE, 't_oldengine.js')], quiet=True)
+        run('t_nav117.js (Node)', [node, os.path.join(HERE, 't_nav117.js')], quiet=True)
+        run('t_store1170.js (Node)', [node, os.path.join(HERE, 't_store1170.js')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

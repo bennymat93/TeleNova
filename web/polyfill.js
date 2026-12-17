@@ -14,7 +14,10 @@
   if (!String.prototype.matchAll) {
     Object.defineProperty(String.prototype, 'matchAll', {configurable: true, writable: true, value: function (re) {
       if (!(re instanceof RegExp) || re.flags.indexOf('g') < 0) throw new TypeError('matchAll needs a global RegExp');
-      const r = new RegExp(re.source, re.flags), s = String(this), out = [];
+      // 11.7.0: the pattern's own class (as the built-in matchAll does): matcher.js LB patterns must stay LB, a plain
+      // RegExp copy of their source would match one character off
+      const C = typeof re.constructor === 'function' ? re.constructor : RegExp;
+      const r = new C(re.source, re.flags), s = String(this), out = [];
       let m;
       r.lastIndex = re.lastIndex;
       while ((m = r.exec(s)) !== null) { out.push(m); if (m[0] === '') r.lastIndex++; }

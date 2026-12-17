@@ -32,7 +32,9 @@
   const LOCAL = TW.KODI_LOCAL_RX;
   const MAX_SKEW = 7 * 86400;
   // 6.3.0 (P2): the keys and tokens that travel in the sealed envelope (syncseal.py SECRET_RX)
-  const SEAL_RX = /(_key$|token|secret|_hash$|^hash$|refresh|password|_pass$|cookie)/i;
+  // 11.7.0: + _keys$: the extra AI keys (gemini_keys / claude_keys, twins.js) travelled in plain text next to a sealed
+  // envelope. Kodi's syncseal.py SECRET_RX lacks it too (a Kodi device puts them back in plain until it gets the same)
+  const SEAL_RX = /(_key$|_keys$|token|secret|_hash$|^hash$|refresh|password|_pass$|cookie)/i;
   const READS = ['tmdb_key', 'tmdb_token', 'content_lang'];      // what a browser can use of the household's settings
 
   function make(SD) {
@@ -227,7 +229,9 @@
           const cur = u.codec === 'iptv' ? port.get('iptv_own') : readWeb(port, u.wk);
           let v;
           if (u.codec === 'iptv') { const p = TW.IPTV.fromDoc(M[0]); v = p && TW.IPTV.toWeb(p, cur); }
-          else if (u.codec === 'json') v = okJson(u.kid, M[0], cur) ? M[0] : undefined;
+          // 11.7.0: a store of this browser too big to travel (project() sends nothing over MAXJ, e.g. a long Continue
+          // watching history in bn_marks) was replaced whole by the account's smaller copy at the next change elsewhere
+          else if (u.codec === 'json') v = okJson(u.kid, M[0], cur) && !(cur != null && SD.canon(cur).length > MAXJ) ? M[0] : undefined;
           else v = TW.CODECS[u.codec].dec(M[0], cur);
           if (v !== undefined) {
             if (u.codec === 'iptv') { port.put('iptv_own', v.own); port.put('epg_own', v.epg); }

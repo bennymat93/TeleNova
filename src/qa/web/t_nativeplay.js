@@ -96,6 +96,24 @@ const N = require(path.join(__dirname, '..', '..', '..', 'web', 'nativeplay.js')
   ok(v.seeking === false && v.seen.includes('seeked'), 'seeked');
   send({id: 7, ev: 'state', state: 'buffering'});
   ok(v.seen.includes('waiting'), 'buffering fires waiting');
+  // 11.7.0: two jumps in a row: the backstop timer of the FIRST one does not end the second one early
+  {
+    const timers = new Map(); let tid = 0;
+    const st0 = globalThis.setTimeout, ct0 = globalThis.clearTimeout;
+    globalThis.setTimeout = (f) => { timers.set(++tid, f); return tid; };
+    globalThis.clearTimeout = (id) => { timers.delete(id); };
+    try {
+      v.currentTime = 100;
+      const first = tid;
+      v.currentTime = 200;
+      ok(!timers.has(first) && timers.size === 1, 'a new jump replaces the old backstop timer');
+      send({id: 7, ev: 'state', state: 'seeked'});
+      ok(timers.size === 0 && v.seeking === false, 'a real seeked clears the backstop');
+      v.currentTime = 300;
+      [...timers.values()].forEach((f) => f());
+      ok(v.seeking === false, 'without a seeked the backstop still ends the jump');
+    } finally { globalThis.setTimeout = st0; globalThis.clearTimeout = ct0; }
+  }
   // volume, mute, rate, tracks
   v.volume = 0.4; v.muted = true; v.playbackRate = 1.5;
   eq([v.volume, v.muted, v.playbackRate], [0.4, true, 1.5], 'volume, mute and rate read back');

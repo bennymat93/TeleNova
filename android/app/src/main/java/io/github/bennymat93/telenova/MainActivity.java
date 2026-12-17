@@ -802,6 +802,11 @@ public class MainActivity extends Activity {
             pageAudio = false;                                // a new document: its audio says so itself
             cancelRelays();                                   // requests of the document that is gone
             abortSaves();
+            // 11.7.0: a new document (Reload in the menu, the page's own reload, the built-in copy taking over) never
+            // knows the app's player of the old one: it went on playing - sound, no controls, a see-through page - until
+            // the app was closed. (A '#' change of the same page is no new document and does not come here.)
+            if (nplay != null && nplay.active()) nplay.close();
+            playing = false;
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ui.removeCallbacks(liveTimeout);
             if (live && isApp(Uri.parse(url))) ui.postDelayed(liveTimeout, 15000);
@@ -1557,7 +1562,9 @@ public class MainActivity extends Activity {
                     playing = o.optBoolean("on");
                     if (o.optInt("w") > 0 && o.optInt("h") > 0) { vidW = o.optInt("w"); vidH = o.optInt("h"); }
                     if (playing || nativePlaying || customView != null) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    // 11.7.0: not while a service's own player is open (the page pauses its video when that player opens:
+                    // the screen then went dark in the middle of the service's film)
+                    else if (!(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     updatePip();
                     return;
                 case "audio":                                   // shell.js: the page's radio / music started or stopped

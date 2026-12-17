@@ -188,12 +188,40 @@
       if (Object.keys(acl()).length) aclOp(uid, 'del', t);
       write('users', list);
       drop('data_' + uid);
+      drop('player_resume_' + uid);                // 11.7.0: that user's resume points go with the content
+      dropMarks([uid]);                            // 11.7.0: and their Continue watching
       changed('users');
     }
+    // 11.7.0: the resume points of this browser (bn_player_resume, player.js / sources.js / app.js) were one store for
+    // every profile: user B saw (and synced inside B's history) the places user A stopped at. They are the ACTIVE
+    // user's now: a switch keeps the leaving user's points aside (bn_player_resume_<uid>) and puts the new user's back.
+    const RESUME = 'bn_player_resume';
+    function swapResume(from, to) {
+      if (from === to) return;
+      try {
+        const mine = storage.getItem(RESUME);
+        if (from) { if (mine != null) storage.setItem(RESUME + '_' + from, mine); else storage.removeItem(RESUME + '_' + from); }
+        const next = to ? storage.getItem(RESUME + '_' + to) : null;
+        if (next != null) { storage.setItem(RESUME, next); storage.removeItem(RESUME + '_' + to); } else storage.removeItem(RESUME);
+      } catch (e) { /* storage refused: the points stay as they are */ }
+    }
+    // 11.7.0: Continue watching (marks.js, bn_marks {v, u: {<user id>: ...}}) kept a deleted profile's marks for ever
+    // (and sent them to every device in section "web"): they go with the profile's other content
+    function dropMarks(ids) {
+      try {
+        const raw = storage.getItem('bn_marks');
+        const m = raw ? JSON.parse(raw) : null;
+        if (!isDict(m) || !isDict(m.u) || !ids.some((id) => Object.prototype.hasOwnProperty.call(m.u, id))) return;
+        for (const id of ids) delete m.u[id];
+        storage.setItem('bn_marks', JSON.stringify(m));
+      } catch (e) { /* unreadable / refused: left as it is */ }
+    }
     function switchTo(uid) {
-      if (uid === current() || !live().some((u) => u.id === uid)) return false;
+      const from = current();
+      if (uid === from || !live().some((u) => u.id === uid)) return false;
       gate('switch', uid);
       if (unlockState().uid && unlockState().uid !== uid) { const u = Object.assign({}, unlockState()); delete u.uid; saveUnlock(u); }   // a profile unlock ends at the next switch
+      swapResume(from, uid);                       // 11.7.0
       write('user', uid);
       changed('user');
       return true;
@@ -218,8 +246,13 @@
       const cur = current();
       write('users', list);
       const alive = list.filter((u) => !Number(u.deleted || 0)).map((u) => u.id);
-      for (const u of list) if (Number(u.deleted || 0)) drop('data_' + u.id);
-      if (!alive.includes(cur) && alive.length) { const f = fallback(list); if (f) write('user', f); else drop('user'); }
+      for (const u of list) if (Number(u.deleted || 0)) { drop('data_' + u.id); drop('player_resume_' + u.id); }   // 11.7.0: + resume points
+      dropMarks(list.filter((u) => isDict(u) && Number(u.deleted || 0)).map((u) => String(u.id)));                  // 11.7.0: + their marks
+      if (!alive.includes(cur) && alive.length) {
+        const f = fallback(list);
+        swapResume('', f);                         // 11.7.0: the deleted user's points are not handed to the next one
+        if (f) write('user', f); else drop('user');
+      }
       if (!silent) changed('users');
       return true;
     }

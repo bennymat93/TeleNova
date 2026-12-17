@@ -23,7 +23,8 @@ import os
 import re
 
 ROUNDS = 200000
-SECRET_RX = re.compile(r'(?i)(_key$|token|secret|_hash$|^hash$|refresh|password|_pass$|cookie)')
+# 11.7.0: _keys$ too (gemini_keys / claude_keys lists), the same pattern as web/websync.js SEAL_RX
+SECRET_RX = re.compile(r'(?i)(_key$|_keys$|token|secret|_hash$|^hash$|refresh|password|_pass$|cookie)')
 _CACHE = {}
 
 

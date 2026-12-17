@@ -109,7 +109,10 @@
     // 6.3.0: the owner's sync passphrase stays on this device
     'sync_pass',
     // 7.2 (4יב): torrent playback is decided per device (enable, notice, VPN rule, engine, limits): never synced
-    'torrent_p2p', 'torrent_engine', 'torrserver_url', 'torrent_up_kbps', 'torrent_keep', 'torrent_cache_mb', 'torrent_vpn_required', 'torrent_notice_ok', 'torrent_wt', 'p2p_mem']);
+    'torrent_p2p', 'torrent_engine', 'torrserver_url', 'torrent_up_kbps', 'torrent_keep', 'torrent_cache_mb', 'torrent_vpn_required', 'torrent_notice_ok', 'torrent_wt', 'p2p_mem',
+    // 11.7.0: the video player of THIS device (player.js enginePrefOf: 'app' on a TV box, 'web' on a phone) - it was
+    // sent to every device in section "web", so a choice made on the TV switched the phone's player too
+    'player_engine']);
   const LOCAL_RX = /^(tn_gd\w*|\w+_done|last_\w+|\w+_ts|\w+_time|debug|port|device_profile)$/;
   // 6.3.0 (B4): exactly Kodi's autosync.LOCAL (one list; src/qa/t_autosync.py runs both over the same keys)
   const KODI_LOCAL_RX = new RegExp('^(debug|port|device_profile|deps_zip|wizard_shown|sub_server|lite_done|depov_done|wizard_fix|tune_done|' +

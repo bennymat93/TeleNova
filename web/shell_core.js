@@ -82,12 +82,13 @@
     ['hub', 'search', 'watch'], ['movies', 'movies', 'watch'], ['tv', 'tv', 'watch'],
     ['live', 'live', 'watch'], ['radio', 'radio', 'watch'], ['telegram', 'telegram', 'watch'], ['youtube', 'youtube', 'watch'],
     ['topics', 'topics', 'watch'],
-    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'smarthome', 'mine'],
+    // 11.7.0: Continue watching (#/continue, web/marks.js) had no way in on the old interface: listed beside Favourites
+    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['continue', 'mine', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'smarthome', 'mine'],
     ['premium', 'star', 'system'], ['freesrc', 'globe', 'system'], ['services', 'key', 'system'], ['backup', 'backup', 'system'], ['settings', 'settings', 'system'], ['info', 'help', 'system'],
   ];
   const GROUPS = ['watch', 'mine', 'system'];
   const RAIL = [['', 'home'], ['hub', 'search'], ['movies', 'movies'], ['tv', 'tv'], ['live', 'live'], ['radio', 'radio'], ['telegram', 'telegram'],
-                null, ['favs', 'heart'], ['history', 'history'], ['srcedit', 'library'], null, ['ha', 'smarthome'], ['menu', 'more']];
+                null, ['favs', 'heart'], ['continue', 'mine'], ['history', 'history'], ['srcedit', 'library'], null, ['ha', 'smarthome'], ['menu', 'more']];   // 11.7.0: + Continue watching
   const TABS = [['', 'home'], ['hub', 'search'], ['live', 'live'], ['mine', 'mine'], ['ha', 'smarthome'], ['menu', 'more']];
   // where "back" leads from a page, and which bar item it lights up
   const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
@@ -98,6 +99,9 @@
     key = String(key || '');
     if (!key) return '';
     if (key === 'catalog' || key === 'title') return /(^|[&/])(m=tv|tv)([&/]|$)/.test(String(arg || '')) ? 'tv' : 'movies';
+    // 11.7.0: Continue watching's History (#/continue/history) leads back to Continue watching, one video's stops
+    // (#/continue/history/<key>) to the History (before: Home, so Back skipped both pages)
+    if (key === 'continue') return !arg ? '' : /^history\/./.test(String(arg)) ? 'continue/history' : 'continue';
     return Object.prototype.hasOwnProperty.call(PARENT, key) ? PARENT[key] : '';
   }
   const backHash = (key, arg) => '#/' + parentOf(key, arg);

@@ -193,6 +193,9 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     private func go(hash: String, reload: Bool) {
         guard webView != nil else { pendingLink = hash; return }
+        // 11.7.0: a link that comes while the page is still loading (the app started by a telenova:// link) waits for
+        // didFinish: the script ran in the empty document still showing, and its reload cancelled the page's load
+        if webView.isLoading { pendingLink = hash; return }
         if isApp(webView.url), let d = try? JSONEncoder().encode(hash), let q = String(data: d, encoding: .utf8) {
             webView.evaluateJavaScript("location.hash = \(q);" + (reload ? " location.reload();" : ""), completionHandler: nil)
         } else { loadSite(hash: hash) }
@@ -319,7 +322,11 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        downloads.removeValue(forKey: ObjectIdentifier(download))
+        // 11.7.0: a download that failed after a place was chosen was silent (a cancelled save panel registers none)
+        guard downloads.removeValue(forKey: ObjectIdentifier(download)) != nil, !selftest, let w = view.window else { return }
+        let a = NSAlert(); a.messageText = "ההורדה נכשלה"; a.informativeText = error.localizedDescription
+        a.addButton(withTitle: "OK")
+        a.beginSheetModal(for: w, completionHandler: nil)
     }
 
     // ------------------------------------------------------------------ page dialogs

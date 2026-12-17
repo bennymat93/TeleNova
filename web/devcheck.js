@@ -265,7 +265,11 @@
     {id: 'fs', group: 'device', codes: {ok: 'pass', nopip: 'info', nofs: 'warn'}, async run(E) {
       const d = E.doc || {}, v = video(E) || {};
       const fs = !!(d.fullscreenEnabled || d.webkitFullscreenEnabled || typeof v.webkitEnterFullscreen === 'function');
-      const pip = !!(d.pictureInPictureEnabled || typeof v.webkitSetPresentationMode === 'function');
+      // 11.7.0: the Android app's own small window (TeleNovaNative.pip; a WebView has no page PiP), unless the device's
+      // policy turns it off (a TV box): the app said "not available" on every phone
+      let app = false;
+      try { const N = E.win.TeleNovaNative, pol = N && N.device && N.device.policy; app = !!(N && typeof N.pip === 'function' && !(pol && pol.pip === false)); } catch (e) { app = false; }
+      const pip = !!(d.pictureInPictureEnabled || typeof v.webkitSetPresentationMode === 'function' || app);
       return {code: !fs ? 'nofs' : !pip ? 'nopip' : 'ok'};
     }},
     {id: 'wasm', group: 'device', codes: {ok: 'pass', none: 'warn'}, async run(E) {

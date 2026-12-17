@@ -89,7 +89,15 @@
     }).filter((g) => g.rows.length);
     return {groups: list, bad: bad.filter((r) => !stay.has(r))};
   }
-  const pure = {shortName, stateOf, facts, viewKeep, viewOn, counts, sortRows, mergeSame, hold, qOf};
+  // 11.7.0: the subtitles-inside mark (sources.js subsMark: <span class="lk_sb[ he| no]" ...>) is drawn by this file, in
+  // the size cell: the mark, a thin separator and the size; no size = the mark alone (the same html sources.js putMark
+  // makes, so a row drawn either way reads the same and is not written twice). z = the size text, already escaped
+  const SEP = '<i class="lk_sep" aria-hidden="true"></i>';
+  const zCell = (z, sb) => `<span class="lk_z">${sb}${sb && z ? SEP : ''}${!sb || z ? `<bdi dir="ltr">${z}</bdi>` : ''}</span>`;
+  // the mark a drawn row's html carries ('' = none), and whether it says Hebrew (it lists Hebrew first)
+  const markIn = (h) => { const m = /<span class="lk_z">(<span class="lk_sb[\s\S]*?)(?:<i class="lk_sep" aria-hidden="true"><\/i><bdi dir="ltr">[\s\S]*?<\/bdi>)?<\/span><span class="lk_a">/.exec(String(h || '')); return m ? m[1] : ''; };
+  const heMark = (sb) => /^<span class="lk_sb he[" ]/.test(sb || '');
+  const pure = {shortName, stateOf, facts, viewKeep, viewOn, counts, sortRows, mergeSame, hold, qOf, zCell, markIn, heMark};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -184,14 +192,19 @@
     const stText = (s) => (s.k === 'bad' ? host.why(s.why) : t('ll_s_' + s.k));
     const langText = (f) => (f.guess && f.langs.length ? t('ll_guess', host.word(f.langs[0])) : langs(f)), langs = (f) => f.langs.slice(0, 3).map(host.word).join(' + ') + (f.langs.length > 3 ? ' +' + (f.langs.length - 3) : '');
     const subText = (f) => (f.sub === 'he' ? t('ll_sub') : f.sub ? t('ll_sub_q') : '');
+    // 11.7.0: the subtitles-inside mark: host.subs(r) when the host gives it, else `keep` (busy(): the mark the row shows
+    // now - before, busy() redrew the row without it and sources.js had to write the row again to put it back)
+    const subsOf = (r, keep) => { if (typeof host.subs === 'function') { try { return String(host.subs(r) || ''); } catch (e) { return ''; } } return keep || ''; };
 
-    function html(r) {
+    function html(r, keep) {
       const v = host.ready(r), s = stateOf(r, v), f = facts(r, v), hdr = /\b(dv|dovi|dolby.?vision)\b/i.test(r.label) ? 'Dolby' : /\bhdr/i.test(r.label) ? 'HDR' : '';
       const busy = r.el && r.el._busy, n = r.also && r.also.length;
       const mark = host.picked(r) ? t(document.querySelector('.pl-root') ? 'll_playing' : 'll_last') : host.tried(r) && s.k === 'bad' ? t('ll_tried') : r.isNew ? t('src_new') : '';
+      // 11.7.0: the mark in the size cell; its "Hebrew" makes the "Hebrew subtitles" chip a repeat, so that chip goes
+      const sb = subsOf(r, keep), subChip = f.sub && !(f.sub === 'he' && heMark(sb)) ? `<em${f.sub === 'he' ? ' class="lk_sh"' : ''}>${esc(subText(f))}</em>` : '';
       return `<span class="lk_q${f.q ? '' : ' no'}" dir="ltr">${f.q || '–'}${hdr ? `<small>${hdr}</small>` : ''}</span><span class="lk_s ${s.k}">${ico(busy ? 'refresh' : ICO[s.k])}<span>${esc(busy ? t('ll_open') : stText(s))}</span></span>` +
-        `<span class="lk_z"><bdi dir="ltr">${esc(size(r.size) || r.dur || '')}</bdi></span>` +
-        `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), f.sub ? `<em>${esc(subText(f))}</em>` : '', size(r.size) && r.dur ? `<bdi dir="ltr">${esc(r.dur)}</bdi>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).map((x) => `<i class="lk_ch">${x}</i>`).join('')}</span>` +
+        (sb ? zCell(esc(size(r.size) || r.dur || ''), sb) : `<span class="lk_z"><bdi dir="ltr">${esc(size(r.size) || r.dur || '')}</bdi></span>`) +
+        `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), subChip, size(r.size) && r.dur ? `<bdi dir="ltr">${esc(r.dur)}</bdi>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).map((x) => `<i class="lk_ch">${x}</i>`).join('')}</span>` +
         `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.from || host.group(r.group))}</bdi> · <bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
     }
     // the details and actions of a row, built when they are opened
@@ -261,7 +274,7 @@
     function busy(el, stop) {
       if (!el || !el._w) return;
       el._busy = stop || null; el._w.classList.toggle('busy', !!stop); el.setAttribute('aria-busy', String(!!stop));
-      el.innerHTML = el._h = html(el._r); label(el);
+      el.innerHTML = el._h = html(el._r, markIn(el._h)); label(el);   // 11.7.0: keeps the subtitles mark
     }
 
     // ---- the card, the filters, the line of the search
