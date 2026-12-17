@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BN Stream skin additions (overlay, not generated) -->
+<includes>
+	<variable name="BN_Start">
+		<value condition="String.IsEqual(System.Language,Hebrew)">right</value>
+		<value>left</value>
+	</variable>
+	<variable name="BN_MoreInk">
+		<value condition="Control.HasFocus(9000)">bn_on_focus</value>
+		<value>bn_text</value>
+	</variable>
+</includes>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="skin.bnstream" version="11.14.0" name="BN Stream" provider-name="BN Stream (based on Estuary by phil65 and Piers)">
+	<requires>
+		<import addon="xbmc.gui" version="5.17.0"/>
+	</requires>
+	<extension point="xbmc.gui.skin" debugging="false">
+		<res width="1920" height="1440" aspect="4:3" default="false" folder="xml" />
+		<res width="1920" height="1280" aspect="3:2" default="false" folder="xml" />
+		<res width="1920" height="1200" aspect="16:10" default="false" folder="xml" />
+		<res width="2040" height="1080" aspect="17:9" default="false" folder="xml" />
+		<res width="1920" height="1080" aspect="16:9" default="true" folder="xml" />
+		<res width="2560" height="1080" aspect="21:9" default="false" folder="xml" />
+		<res width="2338" height="1080" aspect="19.5:9" default="false" folder="xml" />
+		<res width="2160" height="1080" aspect="18:9" default="false" folder="xml" />
+	</extension>
+	<extension point="xbmc.addon.metadata">
+		<platform>all</platform>
+		<license>CC BY-SA 4.0, GNU GENERAL PUBLIC LICENSE Version 2.0</license>
+		<source>https://github.com/xbmc/xbmc/tree/21.3-Omega/addons/skin.estuary</source>
+		<assets>
+			<icon>resources/icon.png</icon>
+			<fanart>resources/fanart.jpg</fanart>
+		</assets>
+		<summary lang="he_IL">BN Stream: המראה של אפליקציות BN Stream בתוך קודי</summary>
+		<summary lang="en_GB">BN Stream: the BN Stream app look inside Kodi</summary>
+		<description lang="he_IL">מעטפת BN Stream בעיצוב Kav, אותו מראה כמו באפליקציות. מבוססת על Estuary, מעטפת ברירת המחדל של קודי (phil65 ו-Piers).</description>
+		<description lang="en_GB">The BN Stream skin in the Kav design, the same look as the apps. Based on Estuary, Kodi's default skin by phil65 and Piers.</description>
+	</extension>
+</addon>

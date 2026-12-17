@@ -12,6 +12,7 @@ from . import bnwin_base as B
 from . import bnwin_core as core
 from . import bnwin_routes as routes
 from .common import load, tmdb, art, IMG
+import xbmc
 
 MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
 RAIL_IDS = (610, 620, 630)
@@ -22,6 +23,14 @@ RAILS = [(610, 'r_movies', 'movie', '/trending/movie/week'), (620, 'r_series', '
          (630, 'r_top', 'movie', '/movie/top_rated')]
 
 
+BN_SKIN = 'skin.bnstream'
+
+
+def in_bn_app():
+    """the BN Stream app (Kodi with the BN skin): this window is its root, Kodi's own screens sit under More"""
+    return xbmc.getSkinDir() == BN_SKIN and not xbmc.getCondVisibility('Skin.HasSetting(bn_classic_home)')
+
+
 def history_deck(n=4):
     """the newest history entries that can be started again (they carry the remembered 'play' route)"""
     return [h for h in load('history.json', []) if isinstance(h, dict) and h.get('play')][:n]
@@ -30,6 +39,16 @@ def history_deck(n=4):
 class Home(B.BNWindow):
     RAILS = (MENU,) + RAIL_IDS
     DEFAULT_FOCUS = DECK
+
+    def onInit(self):
+        B.HOME.clearProperty('bn_stay')             # the skin's "classic home" entry sets it to keep this window shut
+        B.BNWindow.onInit(self)
+
+    def leave(self):
+        if in_bn_app():                             # the root of the app: Back offers Exit / Power instead of an empty Kodi home
+            xbmc.executebuiltin('ActivateWindow(shutdownmenu)')
+            return
+        B.BNWindow.leave(self)
 
     def fill(self):
         menu = [B.item(B.s(k), props={'sel': '1' if i == 0 else '', 'target': t}) for i, (k, t) in enumerate(MENU_ITEMS)]
@@ -85,11 +104,19 @@ class Home(B.BNWindow):
                                            'm': m, 'q': ('%s %s' % (it.get('title') or it.get('name') or '',
                                                                     (it.get('release_date') or it.get('first_air_date') or '')[:4])).strip()}))
             self.set_rail(cid, items, keep=True)
+        if not self.closing and self.getFocusId() in RAIL_IDS + (0,):
+            fid = self.getFocusId()
+            if fid == 0 or not self.data.get(fid):      # nothing came (offline): the focus never sits on an empty rail
+                filled = [c for c in RAIL_IDS if self.data.get(c)]
+                self.focus(filled[0] if filled else MENU)
 
     def click(self, cid):
         if cid == MENU:
             _i, li = self.picked(MENU)
             target = li.getProperty('target') if li else ''
+            if target == MENU_ITEMS[5][1] and in_bn_app():
+                xbmc.executebuiltin('ActivateWindow(1150)')     # the skin's More: TeleNova menu and Kodi's screens
+                return
             if target == MENU_ITEMS[4][1]:              # K2: the BN search (its "all sources" is the 9.4.9 screen)
                 routes.open_route('search')
                 return

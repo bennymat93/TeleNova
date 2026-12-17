@@ -111,7 +111,7 @@
 			<left>28</left><top>366</top><width>212</width><height>52</height>
 			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
 			<label>$INFO[ListItem.Label]</label>
-			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
 		</control>
 		<control type="label">
 			<left>28</left><top>366</top><width>212</width><height>52</height>
@@ -135,7 +135,7 @@
 		<control type="image">
 			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
 			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
-			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
 		</control>
 		<control type="image">
 			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
@@ -146,7 +146,7 @@
 			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
 			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>center</align><aligny>center</aligny>
 			<label>$INFO[ListItem.Label]</label>
-			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
 		</control>
 		<control type="label">
 			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
@@ -174,7 +174,7 @@
 		<control type="image">
 			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
 			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
-			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
 		</control>
 		<control type="image">
 			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
@@ -187,7 +187,7 @@
 			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
 			<font>{f:{p:font}}</font><textcolor>{c:{p:color}}</textcolor><align>{p:align}</align><aligny>center</aligny>
 			<label>{p:info}</label>
-			<visible>!({p:focused} + Control.HasFocus({p:list}))</visible>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
 		</control>
 		<control type="label">
 			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>

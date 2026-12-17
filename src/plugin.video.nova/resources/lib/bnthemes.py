@@ -169,9 +169,19 @@ def migrate(get, put):
     return norm(get('theme'))
 
 
+def _bn_skin():
+    try:
+        import xbmc
+        return xbmc.getSkinDir() == 'skin.bnstream'
+    except Exception:
+        return False
+
+
 def apply(tid, executebuiltin, executeJSONRPC, reduce_motion=False):
     """switch Kodi now (colour file + skin strings); errors never raise"""
     tid = norm(tid)
+    if _bn_skin():          # the BN Stream app's own skin has one look (Kav, its defaults.xml): no theme colour file
+        return tid
     try:
         executeJSONRPC(rpc_set(tid))
     except Exception:

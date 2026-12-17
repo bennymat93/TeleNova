@@ -87,7 +87,7 @@
 					<width>204</width>
 					<height>64</height>
 					<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
-					<visible>!(false + Control.HasFocus(300))</visible>
+					<visible>![false + Control.HasFocus(300)]</visible>
 				</control>
 				<control type="image">
 					<left>8</left>
@@ -107,7 +107,7 @@
 					<align>center</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Label]</label>
-					<visible>!(false + Control.HasFocus(300))</visible>
+					<visible>![false + Control.HasFocus(300)]</visible>
 				</control>
 				<control type="label">
 					<left>8</left>
@@ -137,7 +137,7 @@
 					<width>204</width>
 					<height>64</height>
 					<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
-					<visible>!(true + Control.HasFocus(300))</visible>
+					<visible>![true + Control.HasFocus(300)]</visible>
 				</control>
 				<control type="image">
 					<left>8</left>
@@ -157,7 +157,7 @@
 					<align>center</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Label]</label>
-					<visible>!(true + Control.HasFocus(300))</visible>
+					<visible>![true + Control.HasFocus(300)]</visible>
 				</control>
 				<control type="label">
 					<left>8</left>
@@ -280,7 +280,7 @@
 					<width>1728</width>
 					<height>76</height>
 					<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="image">
 					<left>0</left>
@@ -308,7 +308,7 @@
 					<align>center</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(rank)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>0</left>
@@ -366,7 +366,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(word)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>136</left>
@@ -391,7 +391,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(quality)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>308</left>
@@ -416,7 +416,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(size)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>448</left>
@@ -441,7 +441,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(audio)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>588</left>
@@ -466,7 +466,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(source)]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>728</left>
@@ -491,7 +491,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Label]</label>
-					<visible>!(false + Control.HasFocus(400))</visible>
+					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>968</left>
@@ -514,7 +514,7 @@
 					<width>1728</width>
 					<height>76</height>
 					<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="image">
 					<left>0</left>
@@ -542,7 +542,7 @@
 					<align>center</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(rank)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>0</left>
@@ -600,7 +600,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(word)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>136</left>
@@ -625,7 +625,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(quality)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>308</left>
@@ -650,7 +650,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(size)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>448</left>
@@ -675,7 +675,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(audio)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>588</left>
@@ -700,7 +700,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Property(source)]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>728</left>
@@ -725,7 +725,7 @@
 					<align>left</align>
 					<aligny>center</aligny>
 					<label>$INFO[ListItem.Label]</label>
-					<visible>!(true + Control.HasFocus(400))</visible>
+					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
 				<control type="label">
 					<left>968</left>
