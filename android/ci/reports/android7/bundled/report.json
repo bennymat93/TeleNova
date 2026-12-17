@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4939",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1177\nTotalTime: 1177\nWaitTime: 1270\nComplete",
+    "pid": "4958",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1207\nTotalTime: 1207\nWaitTime: 1301\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.0.0",
+    "web": "11.14.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
     "dataShell": "phone",
     "dev": "",
     "bigint": true,
@@ -38,8 +38,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.0.0",
-    "got": "11.0.0"
+    "want": "11.14.0",
+    "got": "11.14.0"
    }
   },
   {
@@ -48,8 +48,8 @@
    "info": {
     "reason": null,
     "reachable": [
-     3,
      1,
+     3,
      2,
      5,
      4
@@ -58,31 +58,31 @@
      [
       1,
       true,
-      473,
+      556,
       ""
      ],
      [
       2,
       true,
-      586,
+      1015,
       ""
      ],
      [
       3,
       true,
-      255,
+      946,
       ""
      ],
      [
       4,
       true,
-      1127,
+      1628,
       ""
      ],
      [
       5,
       true,
-      784,
+      1040,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "3,1,2,5,4"
+      "1,3,2,5,4"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2786,
+    "connectMs": 3200,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3017
+    "ms": 3427
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 09:09:24",
+    "body": "2026-12-17 17:59:51",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -145,7 +145,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 3.3,
     "native": false
    }
   },
@@ -167,17 +167,17 @@
      [
       "movies",
       "movies",
-      1395
+      1350
      ],
      [
       "tv",
       "tv",
-      1119
+      1167
      ],
      [
       "live",
       "live",
-      3133
+      3146
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1643
+      1730
      ],
      [
       "telegram",
@@ -197,12 +197,12 @@
      [
       "library",
       "library",
-      1830
+      1907
      ],
      [
       "catalog",
       "catalog",
-      1395
+      1350
      ],
      [
       "browse",
@@ -237,7 +237,7 @@
      [
       "srcedit",
       "srcedit",
-      267
+      291
      ],
      [
       "srccheck",
@@ -252,7 +252,7 @@
      [
       "gdrive",
       "gdrive",
-      169
+      194
      ],
      [
       "services",
@@ -322,7 +322,7 @@
      [
       "ha",
       "ha",
-      530
+      269
      ]
     ],
     "empty": [],
@@ -335,7 +335,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 370,
+    "len": 381,
     "telegram": true,
     "state": "off"
    }
@@ -347,5 +347,11 @@
   }
  ],
  "ok": true,
- "mode": "bundled"
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "bundled",
+ "skipped": []
 }
