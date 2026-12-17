@@ -360,6 +360,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.payload.outputs.version }}
         run: |
-          ls -la files
-          gh release create "kodi-bn-$V" files/*.apk files/*.exe files/*.zip files/*.ipa --repo "$GITHUB_REPOSITORY" \
+          # the Mac artifacts keep their out/ folder (shot.png rides along): take the install files from any depth
+          mapfile -t f < <(find files -type f \( -name '*.apk' -o -name '*.exe' -o -name '*.zip' -o -name '*.ipa' \) | sort)
+          printf '%s\n' "${f[@]}"
+          [ "$(printf '%s\n' "${f[@]}" | grep -c '\.zip$')" = 2 ] || { echo "::error::expected 2 Mac zips"; exit 1; }
+          gh release create "kodi-bn-$V" "${f[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --draft --prerelease --title "BN Stream (Kodi 21.3) $V" --notes-file kodi-bn/RELEASE_NOTES.md
