@@ -46,6 +46,9 @@
     <setting id="skip_db" type="text" default="" visible="false"/>
     <setting label="30129" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=help_topic&amp;t=themes)"/>
     <setting id="resume_same" label="30130" type="enum" lvalues="30131|30132|30133" default="0"/>
+    <!-- 11.8.1: episodes that have not aired yet: a grey label by level (resources/lib/unaired.py); the web keeps its own pair (cfg unaired_dim / unaired_dim_lvl) -->
+    <setting id="unaired_dim" label="30210" type="bool" default="true"/>
+    <setting id="unaired_dim_lvl" label="30211" type="enum" lvalues="30212|30213|30214" default="1" enable="eq(-1,true)"/>
   </category>
   <!-- V9.0 (4יד): "Fell asleep" - ids are the web twins (web settings tab "sleep"); calibration and the log stay on
        the device and are never settings. Health data never enters Kodi: only the hub's state. -->

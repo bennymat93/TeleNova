@@ -202,6 +202,12 @@ def main():
         run('t_regress118.js (Node)', [node, os.path.join(HERE, 't_regress118.js')], quiet=True)
         run('one xbmc.Monitor per add-on (Python)', [sys.executable, os.path.join(HERE, '..', 't_one_monitor.py')], quiet=True)
         run('menu texts (Python)', [sys.executable, os.path.join(HERE, '..', 't_menutext.py')], quiet=True)
+        # 11.8.1: owner answers (marked Home row, unaired episodes, History to Drive, per-user Drive folder)
+        run('t_marks1181.js (Node)', [node, os.path.join(HERE, 't_marks1181.js')], quiet=True)
+        run('t_unaired.js (Node)', [node, os.path.join(HERE, 't_unaired.js')], quiet=True)
+        run('t_drive_layout.js (Node)', [node, os.path.join(HERE, 't_drive_layout.js')], quiet=True)
+        run('unaired, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_unaired_kodi.py')], quiet=True)
+        run('Drive layout, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_drive_layout.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

@@ -1531,3 +1531,14 @@ html[data-shell="tv"] body .pl-root:not(.pl-idle) .cp-cues,html.tv body .pl-root
 /* 11.6.0: the progress sheet (a Telegram download) lives inside the player now (progress.js): under the top bar, never
    over the seek bar and the buttons */
 .pl-root>.tnp_dock{top:calc(4.5em + env(safe-area-inset-top,0px));bottom:auto}
+/* 11.8.1: episodes / seasons that have not aired yet - a subtle dimming of the picture and a slightly muted text, from
+   the root's values (app.js applyUnaired: Settings > General, on/off and Light / Medium / Strong; off = 1). The row itself
+   keeps full opacity, so its focus ring and outline stay whole; a focused row is shown undimmed. */
+.unaired>.img,.unaired>.ep-still{opacity:var(--unaired-dim,.6);transition:opacity .15s}
+.cat-ep.unaired>div:not(.img),.card.unaired>.t,.card.unaired>.s,.eprow.unaired>.ep-body{opacity:var(--unaired-text,.8);transition:opacity .15s}
+html .unaired.unaired.unaired:focus>*,html .unaired.unaired.unaired:focus-visible>*,html .unaired.unaired.unaired:focus-within>*{opacity:1}
+/* 11.8.1: Continue watching History: the line about finished videos waiting for Google Drive, with its link */
+.mk-wait{display:flex;flex-wrap:wrap;align-items:center}
+.mk-wait>.mk-wait-go{margin-inline-start:8px;min-height:36px;padding:4px 12px;display:inline-flex;align-items:center}
+.mk-wait>.mk-wait-go .ico{width:16px;height:16px;margin-inline-end:6px;flex:none}
+html[data-shell="tv"] .mk-wait>.mk-wait-go{min-height:48px}

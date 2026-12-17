@@ -8,12 +8,14 @@
 //   * The lock = the place the NEXT playback starts from (from Continue watching or from the normal page). It is used
 //     once: when that playback really starts it is consumed, and the next stop sets a new one.
 //   * The end: the player closes (by the viewer or by itself) once the end credits started, or the video ended -> the
-//     video leaves Continue watching and its mark is cleared. It stays in History with its stops and a "finished" line.
+//     video leaves Continue watching and its mark is cleared. 11.8.1 (owner's answer 3): its History (all its stops and a
+//     "finished" line) is saved to Google Drive (TNGdrive.archiveMarks) and deleted from the app; until Drive takes it,
+//     it waits in an outbox (st.out). History shows only the viewings not completed yet.
 //   * End credits: the credits segment the player already knows (skipintro.js: chapters / intro DB) when it lies in the
 //     second half; else the app's own "watched" rule (shell_core continueWatching: under 3 minutes left or 95 % in),
 //     never earlier than 80 % of the video.
 //   * Only marked videos are tracked (a question for the owner: track every video by itself?).
-// Kept per user in this browser (TN.put('marks'): {v: 1, u: {<user id>: {items: {key: item}, hist: {key: entry}}}}).
+// Kept per user in this browser (TN.put('marks'): {v: 1, u: {<user id>: {items: {key: item}, hist: {key: entry}, gone, out, sent}}}).
 // The player (player.js) asks self.TNMarks.event(name, info, get) at: start (-> {t, d} the place to start at),
 // playing, play, pause, ended, close, mark. info = {sid, key, pos, dur, ended, paused, started, segs, title, sub,
 // poster, history, meta}.
@@ -43,10 +45,13 @@
   // 11.8.0: + gone {key: ms}: the time a video left Continue watching (removed, or watched to the end) - the sync's
   // per-item merge (websync.js marksMerge) drops a copy of that video from another device that changed before then
   // (bn_marks travelled as one value: a removed video came back from the other device, two edits lost one side)
-  function blank() { return {items: {}, hist: {}, gone: {}}; }
+  // 11.8.1: + out {key: History entry} (watched to the end, waiting for Google Drive) and sent {key: done ms} (saved to
+  // Drive: the copies of that viewing on other devices go too)
+  function blank() { return {items: {}, hist: {}, gone: {}, out: {}, sent: {}}; }
   function norm(st) {
     const o = isDict(st) ? st : {};
-    return {items: isDict(o.items) ? o.items : {}, hist: isDict(o.hist) ? o.hist : {}, gone: isDict(o.gone) ? o.gone : {}};
+    return {items: isDict(o.items) ? o.items : {}, hist: isDict(o.hist) ? o.hist : {}, gone: isDict(o.gone) ? o.gone : {},
+      out: isDict(o.out) ? o.out : {}, sent: isDict(o.sent) ? o.sent : {}};
   }
   // what is kept to draw and reopen a video (nothing else of the player's request)
   function facts(info) {
@@ -93,7 +98,63 @@
     trimHist(st);
     return st;
   }
-  // the end of the viewing: out of Continue watching, the mark cleared, History says "finished"
+  // 11.8.1 (owner's answer 3): History holds only the viewings not completed yet, each with all its stops. Watched to
+  // the end, the entry moves to the outbox (st.out) and leaves History; once Google Drive took it (TNGdrive.archiveMarks)
+  // it leaves the app (archived). The outbox is kept (and synced) until then, within MAX_OUT / OUT_CHARS.
+  const MAX_OUT = 1000, OUT_CHARS = 400000, MAX_SENT = 300;
+  function joinStops(a, b) {                       // the stops of two copies of one video, once each, oldest first
+    const seen = new Set(), out = [];
+    for (const x of (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : [])) {
+      if (!isDict(x)) continue;
+      const k = [num(x.at), num(x.t), x.why || '', x.end ? 1 : 0].join('|');
+      if (!seen.has(k)) { seen.add(k); out.push(x); }
+    }
+    return out.sort((p, q) => num(p.at) - num(q.at)).slice(-MAX_STOPS * 2);
+  }
+  function trimOut(st, chars) {                    // the oldest finished go first (only past both limits)
+    const lim = chars || OUT_CHARS;
+    const ks = Object.keys(st.out).sort((a, b) => num((st.out[a] || {}).done) - num((st.out[b] || {}).done));
+    let n = ks.length, size = JSON.stringify(st.out).length;
+    for (const k of ks) {
+      if (n <= MAX_OUT && size <= lim) break;
+      size -= JSON.stringify(st.out[k]).length + JSON.stringify(k).length + 2;
+      delete st.out[k];
+      n--;
+    }
+  }
+  // every finished History entry (here, or from another device's copy) -> the outbox; one Drive already has -> gone
+  function outbox(st) {
+    if (!isDict(st.out)) st.out = {};
+    if (!isDict(st.sent)) st.sent = {};
+    for (const k of Object.keys(st.hist)) {
+      const h = st.hist[k];
+      if (!isDict(h) || !(num(h.done) > 0) || st.items[k]) continue;
+      delete st.hist[k];
+      if (num(st.sent[k]) >= num(h.done)) continue;
+      const o = isDict(st.out[k]) ? st.out[k] : null;
+      if (!o) { st.out[k] = h; continue; }
+      const base = num(o.done) > num(h.done) ? o : h, firsts = [num(o.first), num(h.first)].filter(Boolean);
+      st.out[k] = Object.assign({}, base, {first: firsts.length ? Math.min.apply(null, firsts) : base.first, stops: joinStops(o.stops, h.stops)});
+    }
+    trimOut(st);
+    return st;
+  }
+  // Drive took these entries: out of the outbox (unless the video was finished again since), remembered in sent
+  function archived(st, entries) {
+    if (!isDict(st.out)) st.out = {};
+    if (!isDict(st.sent)) st.sent = {};
+    for (const e of Array.isArray(entries) ? entries : []) {
+      if (!isDict(e) || e.key == null) continue;
+      const k = String(e.key), d = num(e.done);
+      if (d > num(st.sent[k])) st.sent[k] = d;
+      if (isDict(st.out[k]) && num(st.out[k].done) <= d) delete st.out[k];
+    }
+    const ks = Object.keys(st.sent);
+    if (ks.length > MAX_SENT) ks.sort((a, b) => num(st.sent[b]) - num(st.sent[a])).slice(MAX_SENT).forEach((k) => { delete st.sent[k]; });
+    return st;
+  }
+  // the end of the viewing: out of Continue watching, the mark cleared; 11.8.1: its History (stops + "finished") goes
+  // to the outbox for Google Drive and leaves History
   function finish(st, key, now) {
     key = String(key);
     const it = st.items[key];
@@ -104,7 +165,7 @@
       h.done = now; h.last = now;
       h.stops = (Array.isArray(h.stops) ? h.stops : []).concat([{t: it ? it.d || 0 : 0, d: it ? it.d || 0 : 0, why: 'end', end: true, at: now}]).slice(-MAX_STOPS);
     }
-    return st;
+    return outbox(st);
   }
   // 11.8.0: now (optional, ms): the tombstone's time - without it another device's copy brought the video back
   function remove(st, key, now) {
@@ -122,7 +183,8 @@
   }
   const lockOf = (st, key) => { const it = st.items[String(key)]; return it && it.lock > 0 ? {t: it.lock, d: it.d || 0} : null; };
   const items = (st) => Object.keys(st.items).map((k) => st.items[k]).filter(isDict).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const past = (st) => Object.keys(st.hist).map((k) => st.hist[k]).filter(isDict).sort((a, b) => (b.last || 0) - (a.last || 0));
+  // 11.8.1: History = the viewings not completed (a finished one waits in the outbox, see outbox)
+  const past = (st) => Object.keys(st.hist).map((k) => st.hist[k]).filter((h) => isDict(h) && !(num(h.done) > 0)).sort((a, b) => (b.last || 0) - (a.last || 0));
 
   // ---------------------------------------------------------------- the player's events
   // env = {read() -> st, write(st), now() -> ms, setTimeout, clearTimeout}
@@ -183,28 +245,35 @@
     return {event, playFrom, pending: () => pend, busy: () => !!timer};
   }
 
-  const core = {PAUSE_MS, MAX_HIST, HIST_CHARS, MAX_STOPS, creditsAt, trimHist, finished, blank, norm, facts, addStop, finish, remove, restore, lockOf, items, past, make};
+  const core = {PAUSE_MS, MAX_HIST, HIST_CHARS, MAX_STOPS, MAX_OUT, OUT_CHARS, creditsAt, trimHist, trimOut, finished, blank, norm, facts, addStop, finish, outbox, archived, remove, restore, lockOf, items, past, make};
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   const TN = root.TN;
   if (!TN || !TN.i18n || !TN.registerPage) { root.TNMarks = core; return; }
 
   // ---------------------------------------------------------------- texts
+  // 11.8.1: + mk_hist_about, mk_wait (History: only viewings not completed; finished ones go to Google Drive)
   TN.i18n.add({
     he: {mk_btn: 'סימון', mk_btn_l: 'סמן כדי להמשיך לצפות מכאן אחר כך', mk_done: 'סומן ב-%s', mk_credits: 'סומן ב-%s (כבר בכתוביות הסיום)',
       mk_hist: 'היסטוריה', mk_hist_t: 'היסטוריית המשך צפייה', mk_none: 'אין כאן כלום. בזמן צפייה לחצו "סימון" בנגן, והסרט או הפרק יחכו כאן מהמקום שעצרתם.',
-      mk_hist_none: 'עוד לא סומן אף סרטון.', mk_at: 'ממשיך מ-%s', mk_of: '%1 מתוך %2', mk_rm: 'הסר', mk_rm_l: 'הסר את %s מהמשך צפייה', mk_removed: 'הוסר מהמשך צפייה',
+      mk_hist_none: 'אין כרגע סרטונים שהצפייה בהם נעצרה באמצע.',
+      mk_hist_about: 'כאן מופיעים סרטונים שהצפייה בהם נעצרה ועוד לא הושלמה, עם כל המקומות שבהם נעצרה. סרטון שנצפה עד הסוף נשמר ב-Google Drive ונמחק מכאן.',
+      mk_wait: 'סרטונים שנצפו עד הסוף ממתינים לשמירה ב-Google Drive: %s. הם יישמרו כש-Google Drive יהיה מחובר וזמין.', mk_at: 'ממשיך מ-%s', mk_of: '%1 מתוך %2', mk_rm: 'הסר', mk_rm_l: 'הסר את %s מהמשך צפייה', mk_removed: 'הוסר מהמשך צפייה',
       mk_undo: 'בטל', mk_stops: 'מקומות שבהם נעצרה הצפייה', mk_play_at: 'נגן מ-%s', mk_why_mark: 'סימון', mk_why_close: 'הנגן נסגר', mk_why_pause: 'השהיה של 15 דקות',
-      mk_why_end: 'נצפה עד הסוף', mk_in_cw: 'בהמשך צפייה', mk_gone: 'הסרטון הזה כבר לא בהיסטוריה.', mk_open: 'פתח'},
+      mk_why_end: 'נצפה עד הסוף', mk_in_cw: 'בהמשך צפייה', mk_gone: 'הסרטון הזה כבר לא בהיסטוריה. אם נצפה עד הסוף, ההיסטוריה שלו נשמרת ב-Google Drive.', mk_open: 'פתח'},
     en: {mk_btn: 'Mark', mk_btn_l: 'Mark to continue watching from here later', mk_done: 'Marked at %s', mk_credits: 'Marked at %s (the end credits already started)',
       mk_hist: 'History', mk_hist_t: 'Continue watching history', mk_none: 'Nothing here yet. While watching, press "Mark" in the player and the film or episode waits here from where you stopped.',
-      mk_hist_none: 'No video was marked yet.', mk_at: 'Continues from %s', mk_of: '%1 of %2', mk_rm: 'Remove', mk_rm_l: 'Remove %s from Continue watching', mk_removed: 'Removed from Continue watching',
+      mk_hist_none: 'No video has stopped part-way right now.',
+      mk_hist_about: 'Videos whose viewing stopped and is not finished yet, with every place it stopped. A video watched to the end is saved to Google Drive and removed from here.',
+      mk_wait: 'Finished videos waiting to be saved to Google Drive: %s. They are saved once Google Drive is connected and reachable.', mk_at: 'Continues from %s', mk_of: '%1 of %2', mk_rm: 'Remove', mk_rm_l: 'Remove %s from Continue watching', mk_removed: 'Removed from Continue watching',
       mk_undo: 'Undo', mk_stops: 'Where viewing stopped', mk_play_at: 'Play from %s', mk_why_mark: 'Marked', mk_why_close: 'Player closed', mk_why_pause: 'Paused for 15 minutes',
-      mk_why_end: 'Watched to the end', mk_in_cw: 'In Continue watching', mk_gone: 'This video is no longer in the history.', mk_open: 'Open'},
+      mk_why_end: 'Watched to the end', mk_in_cw: 'In Continue watching', mk_gone: 'This video is no longer in the history. If it was watched to the end, its history is saved to Google Drive.', mk_open: 'Open'},
     ru: {mk_btn: 'Отметка', mk_btn_l: 'Отметить, чтобы потом продолжить отсюда', mk_done: 'Отмечено на %s', mk_credits: 'Отмечено на %s (уже идут финальные титры)',
       mk_hist: 'История', mk_hist_t: 'История «Продолжить просмотр»', mk_none: 'Здесь пока пусто. Во время просмотра нажмите «Отметка» в плеере, и фильм или серия будут ждать здесь с места остановки.',
-      mk_hist_none: 'Пока ничего не отмечено.', mk_at: 'Продолжить с %s', mk_of: '%1 из %2', mk_rm: 'Убрать', mk_rm_l: 'Убрать «%s» из «Продолжить просмотр»', mk_removed: 'Убрано из «Продолжить просмотр»',
+      mk_hist_none: 'Сейчас нет видео, просмотр которых остановился на середине.',
+      mk_hist_about: 'Здесь видео, просмотр которых остановился и ещё не завершён, со всеми местами остановки. Видео, досмотренное до конца, сохраняется в Google Drive и удаляется отсюда.',
+      mk_wait: 'Досмотренные видео ждут сохранения в Google Drive: %s. Они сохранятся, когда Google Drive будет подключён и доступен.', mk_at: 'Продолжить с %s', mk_of: '%1 из %2', mk_rm: 'Убрать', mk_rm_l: 'Убрать «%s» из «Продолжить просмотр»', mk_removed: 'Убрано из «Продолжить просмотр»',
       mk_undo: 'Отменить', mk_stops: 'Где просмотр остановился', mk_play_at: 'Смотреть с %s', mk_why_mark: 'Отметка', mk_why_close: 'Плеер закрыт', mk_why_pause: 'Пауза 15 минут',
-      mk_why_end: 'Досмотрено до конца', mk_in_cw: 'В «Продолжить просмотр»', mk_gone: 'Этого видео уже нет в истории.', mk_open: 'Открыть'},
+      mk_why_end: 'Досмотрено до конца', mk_in_cw: 'В «Продолжить просмотр»', mk_gone: 'Этого видео уже нет в истории. Если оно досмотрено до конца, его история сохраняется в Google Drive.', mk_open: 'Открыть'},
   });
   const t = TN.t;
   const tx2 = (k, a, b) => String(t(k)).replace('%1', a).replace('%2', b);
@@ -226,6 +295,55 @@
     setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (x) => clearTimeout(x),
   };
   const ctl = make(env);
+
+  // ---------------------------------------------------------------- 11.8.1: finished viewings -> Google Drive
+  // Every user's outbox of this browser (a profile switch keeps the others' waiting). Tried at start, when the browser
+  // is back online, when the Drive module arrives or a Drive sign-in completes (TN 'gdrive' 'signin'), after a viewing
+  // ends, and every 10 minutes while something waits. An entry leaves the app only after Drive answered ok.
+  const RETRY_MS = 10 * 60 * 1000;
+  let flushing = false, flushT = 0;
+  function waitingAll() {                          // finished History entries (also synced from an older device) -> out
+    const a = readAll();
+    let moved = false, n = 0;
+    for (const u of Object.keys(a.u)) {
+      if (!isDict(a.u[u])) continue;
+      const s = norm(a.u[u]);
+      if (Object.keys(s.hist).some((k) => isDict(s.hist[k]) && num(s.hist[k].done) > 0 && !s.items[k])) { a.u[u] = outbox(s); moved = true; }
+      n += Object.keys(s.out).length;
+    }
+    if (moved) { TN.put(KEY, a); TN.emit('marks', null); }
+    return n;
+  }
+  async function flush() {
+    if (flushing) return;
+    flushing = true;
+    try {
+      if (!waitingAll()) return;
+      let G = root.TNGdrive;
+      if (!(G && typeof G.archiveMarks === 'function') && typeof TN.load === 'function') { try { await TN.load('gdrive'); } catch (e) { /* not now */ } G = root.TNGdrive; }
+      if (!(G && typeof G.archiveMarks === 'function')) return;
+      for (const u of Object.keys(readAll().u)) {
+        const x = readAll().u[u], ents = isDict(x) && isDict(x.out) ? Object.keys(x.out).map((k) => x.out[k]).filter(isDict) : [];
+        if (!ents.length) continue;
+        let r = null;
+        // (the shared interface names label, first, last: an entry of an older version may lack one)
+        const send = ents.map((e) => Object.assign({label: String(e.title || (isDict(e.entry) && e.entry.label) || e.key), first: num(e.last) || num(e.done), last: num(e.done)}, JSON.parse(JSON.stringify(e))));
+        try { r = await G.archiveMarks(u, send); } catch (e) { r = null; }
+        if (!r || r.ok !== true) { if (r && (r.why === 'signed_out' || r.why === 'offline')) break; continue; }
+        const a = readAll();
+        if (!isDict(a.u[u])) continue;               // the profile was deleted meanwhile
+        a.u[u] = archived(norm(a.u[u]), ents);       // read again: a change made during the upload is kept
+        TN.put(KEY, a);
+        TN.emit('marks', null);
+      }
+    } catch (e) { /* tried again later */ } finally { flushing = false; }
+  }
+  const flushSoon = (ms) => { clearTimeout(flushT); flushT = setTimeout(() => { flush(); }, ms || 0); };
+  flushSoon(4000);
+  setInterval(() => { flushSoon(0); }, RETRY_MS);
+  if (typeof root.addEventListener === 'function') root.addEventListener('online', () => flushSoon(2000));
+  TN.on('provider', (p) => { if (p && p.name === 'gdrive') flushSoon(1000); });
+  TN.on('gdrive', (what) => { if (what === 'signin') flushSoon(1000); });   // gdrive.js: a sign-in completed
 
   // ---------------------------------------------------------------- playing a video again
   async function reopen(rec, at) {
@@ -301,7 +419,18 @@
     const st = env.read(), list = past(st);
     TN.page('continue', t('mk_hist_t'), {back: '#/continue'});
     const view = TN.view();
+    // 11.8.1: what History holds now; finished videos still waiting for Google Drive are counted, never kept unseen
+    const nOut = Object.keys(st.out).length;
+    if (nOut) {
+      const w = el('p', 'hint mk-wait', String(t('mk_wait')).replace('%s', String(nOut)));
+      w.dir = 'auto';
+      w.append(' ', linkBtn('btn ghost mk-wait-go', 'cloud', 'Google Drive', '#/gdrive'));
+      view.append(w);
+    }
     if (!list.length) { emptyBox(view, t('mk_hist_none'), {label: t('m_continue'), href: '#/continue'}); return; }
+    const about = el('p', 'hint', t('mk_hist_about'));
+    about.dir = 'auto';
+    view.append(about);
     const box = el('div', 'hlist mk-hist');
     list.forEach((h) => {
       const a = el('a', 'hrow');
@@ -376,6 +505,7 @@
   function event(ev, info, get) {
     try {
       const r = ctl.event(ev, info, get);
+      if (ev === 'ended' || ev === 'close') flushSoon(3000);   // 11.8.1: a finished viewing goes to Google Drive
       if (ev === 'mark' && r) return {t: r.t, text: String(t(r.credits ? 'mk_credits' : 'mk_done')).replace('%s', clock(r.t))};
       return r;
     } catch (e) { return null; }

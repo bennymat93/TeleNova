@@ -212,7 +212,12 @@
         const raw = storage.getItem('bn_marks');
         const m = raw ? JSON.parse(raw) : null;
         if (!isDict(m) || !isDict(m.u) || !ids.some((id) => Object.prototype.hasOwnProperty.call(m.u, id))) return;
-        for (const id of ids) delete m.u[id];
+        // 11.8.1: finished viewings still waiting for Google Drive (marks.js outbox) outlive the profile: only they stay,
+        // so marks.js can still send them; everything else of that profile goes
+        for (const id of ids) {
+          const o = isDict(m.u[id]) && isDict(m.u[id].out) && Object.keys(m.u[id].out).length ? m.u[id].out : null;
+          if (o) m.u[id] = {items: {}, hist: {}, gone: {}, out: o, sent: {}}; else delete m.u[id];
+        }
         storage.setItem('bn_marks', JSON.stringify(m));
       } catch (e) { /* unreadable / refused: left as it is */ }
     }

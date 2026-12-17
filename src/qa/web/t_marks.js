@@ -78,8 +78,9 @@ const info = (o) => Object.assign({sid: 1, key: 'tv:1399:1:2', pos: 0, dur: 3600
   // closed inside the credits: finished
   R.c.event('close', info({sid: 5, pos: 3500}));
   ok(!R.st().items['tv:1399:1:2'], 'closed inside the end credits: out of Continue watching');
-  const h = R.st().hist['tv:1399:1:2'];
-  ok(h.done > 0 && h.stops[h.stops.length - 1].why === 'end' && h.stops.length === 4, 'History keeps the stops + "finished"');
+  // 11.8.1 (owner's answer 3): the finished viewing leaves History for the Google Drive outbox, with all its stops
+  const h = R.st().out['tv:1399:1:2'];
+  ok(!R.st().hist['tv:1399:1:2'] && h.done > 0 && h.stops[h.stops.length - 1].why === 'end' && h.stops.length === 4, 'finished: out of History, the outbox keeps the stops + "finished"');
   eq(R.c.event('start', info({sid: 6})), null, 'the mark is gone');
   R.c.event('close', info({sid: 6, pos: 900}));
   ok(!R.st().items['tv:1399:1:2'], 'not tracked after the end');
@@ -119,10 +120,12 @@ const info = (o) => Object.assign({sid: 1, key: 'tv:1399:1:2', pos: 0, dur: 3600
   ok(M.MAX_HIST >= 5000 && M.HIST_CHARS >= 1000000, '11.8.0: History limited by size, not by 200');
   for (let i = 0; i < 100; i++) st = M.finish(st, 'movie:' + i, 3000 + i);
   ok(Object.keys(st.gone).length === 100, 'finished: tombstones');
+  eq([Object.keys(st.hist).length, Object.keys(st.out).length], [105, 100], '11.8.1: finished -> the outbox, out of History');
+  for (let i = 100; i < 150; i++) delete st.items['movie:' + i];
   const size = JSON.stringify(st.hist).length;
   M.trimHist(st, Math.floor(size / 2));
-  ok(JSON.stringify(st.hist).length <= size / 2 || Object.keys(st.hist).length === 105, 'over the size budget: cut');
-  ok(!st.hist['movie:0'] && st.hist['movie:204'] && st.hist['movie:150'], 'the oldest go first; the ones in Continue watching stay');
+  ok(JSON.stringify(st.hist).length <= size / 2 || Object.keys(st.hist).length === 55, 'over the size budget: cut');
+  ok(!st.hist['movie:100'] && st.hist['movie:204'] && st.hist['movie:150'], 'the oldest go first; the ones in Continue watching stay');
   for (let i = 100; i < 205; i++) st = M.remove(st, 'movie:' + i, 9000 + i);
   ok(Object.keys(st.gone).length <= 300 && st.gone['movie:204'], 'tombstones: the newest 300');
   for (let i = 0; i < 205; i++) st = M.addStop(st, info({key: 'movie:' + i, pos: 100}), 'mark', 20000 + i);

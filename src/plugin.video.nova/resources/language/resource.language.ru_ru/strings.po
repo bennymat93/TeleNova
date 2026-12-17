@@ -443,3 +443,23 @@ msgstr "время вышло"
 msgctxt "#30209"
 msgid "error"
 msgstr "ошибка"
+
+msgctxt "#30210"
+msgid "Dim episodes that have not aired yet"
+msgstr "Приглушать невышедшие серии"
+
+msgctxt "#30211"
+msgid "   Dimming level"
+msgstr "   Степень приглушения"
+
+msgctxt "#30212"
+msgid "Light"
+msgstr "Слабая"
+
+msgctxt "#30213"
+msgid "Medium"
+msgstr "Средняя"
+
+msgctxt "#30214"
+msgid "Strong"
+msgstr "Сильная"

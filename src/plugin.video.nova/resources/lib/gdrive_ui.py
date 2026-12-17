@@ -43,7 +43,7 @@ S = {
     'space': ('נפח: %s מתוך %s', 'Storage: %s of %s', 'Место: %s из %s'),
     'sign_first': ('התחבר קודם ל-Google Drive', 'Sign in to Google Drive first', 'Сначала войдите в Google Drive'),
 }
-SYNC_MERGED = ('favourites.json', 'history.json', 'favourites_removed.json')
+SYNC_MERGED = gdrive.USER_FILES                        # 11.8.1: per user, in BN Stream/Sync/<user id>/
 SYNC_LATEST = ('iptv.json', 'providers.json')           # whole-file settings: the newer copy wins
 VIDEO_EXT = ('.mp4', '.mkv', '.avi', '.mov', '.ts', '.m4v', '.webm', '.mp3', '.flac', '.m4a')
 
@@ -286,18 +286,69 @@ def _push(d, folder, name, data):
         os.remove(tmp)
 
 
-def sync(d):
-    folder = d.folder('Sync')
-    fav_r, _ = _remote_json(d, folder, 'favourites.json')
-    his_r, _ = _remote_json(d, folder, 'history.json')
-    rem_r, _ = _remote_json(d, folder, 'favourites_removed.json')
+def _as_list(x):
+    return x if isinstance(x, list) else []
+
+
+def _edit_index(d, top, fn):
+    """11.8.1: read, change, write Sync/users_index.json (written only when it changed; a damaged one is rebuilt:
+    it holds names and one mark, no user's lists)"""
+    try:
+        doc, _ = _remote_json(d, top, gdrive.INDEX_FILE)
+    except ValueError:
+        doc = None
+    new, changed = fn(gdrive.norm_index(doc))
+    if changed:
+        _push(d, top, gdrive.INDEX_FILE, new)
+    return new
+
+
+def _sync_user(d, top, uid):
+    """11.8.1 (owner answer 7): the active user's favourites / history / removed marks with BN Stream/Sync/<uid>/.
+    The flat files of layout 1 (BN Stream/Sync/*.json, written by whichever user was active) are merged ONCE into
+    the user active at the first sync of the new layout, read back and compared, and only then marked in
+    users_index.json; they are never deleted (an older app keeps reading them until it is updated)"""
+    from . import users
+    name = next((u.get('name') or '' for u in users.store_users(PROFILE) if isinstance(u, dict) and u.get('id') == uid), '')
+    idx = _edit_index(d, top, lambda doc: gdrive.index_user(doc, uid, name, time.time()))
+    folder = d.folder(gdrive.SYNC_DIR, uid)
+    fav_r, his_r, rem_r = (_as_list(_remote_json(d, folder, n)[0]) for n in gdrive.USER_FILES)
+    pending, flat = gdrive.flat_pending(idx), None
+    if pending:
+        old = [_remote_json(d, top, n)[0] for n in gdrive.USER_FILES]
+        if any(x is not None for x in old):
+            flat = [_as_list(x) for x in old]
+            rem_r = gdrive.merge_removed(rem_r, flat[2])
+            fav_r = gdrive.merge_favourites(fav_r, flat[0], rem_r)
+            his_r = gdrive.merge_history(his_r, flat[1])
+    if users.store_current(PROFILE) != uid or users.store_switching(PROFILE):
+        return 0, 0                              # the user changed meanwhile: these files are no longer uid's
     # 7.0.2 (harmony F): each merge+save runs under common.update's lock, AFTER the remote fetch and BEFORE the
     # (slow) _push, so a history/favourite write from the service or plugin is never overwritten by a stale copy
-    removed = update('favourites_removed.json', lambda local: gdrive.merge_removed(local, rem_r or []), [])
-    favs = update('favourites.json', lambda local: gdrive.merge_favourites(local, fav_r or [], removed), [])
-    hist = update('history.json', lambda local: gdrive.merge_history(local, his_r or []), [])
-    for name, data in (('favourites.json', favs), ('history.json', hist), ('favourites_removed.json', removed)):
-        _push(d, folder, name, data)
+    removed = update('favourites_removed.json', lambda local: gdrive.merge_removed(local, rem_r), [])
+    favs = update('favourites.json', lambda local: gdrive.merge_favourites(local, fav_r, removed), [])
+    hist = update('history.json', lambda local: gdrive.merge_history(local, his_r), [])
+    pushed = dict(zip(gdrive.USER_FILES, (favs, hist, removed)))
+    for name_ in gdrive.USER_FILES:
+        _push(d, folder, name_, pushed[name_])
+    if pending:
+        same = flat is None or all(_remote_json(d, folder, n)[0] == pushed[n] for n in gdrive.USER_FILES)
+        if same:
+            files = dict(zip(gdrive.USER_FILES, (len(x) for x in flat))) if flat is not None else {}
+            _edit_index(d, top, lambda doc: (gdrive.index_flat(doc, uid if flat is not None else '', time.time(), 'kodi', files), True)
+                        if gdrive.flat_pending(doc) else (doc, False))
+    return len(favs), len(hist)
+
+
+def sync(d):
+    # 11.8.1: favourites / history go to the active user's own folder (_sync_user); the whole-file settings
+    # (SYNC_LATEST) belong to the household and stay in BN Stream/Sync itself
+    from . import users
+    folder = d.folder(gdrive.SYNC_DIR)
+    uid = users.store_current(PROFILE)
+    n_f = n_h = 0
+    if gdrive.uid_ok(uid) and not users.store_switching(PROFILE):
+        n_f, n_h = _sync_user(d, folder, uid)
     state = load('gdrive_state.json', {})
     for name in SYNC_LATEST:                     # whole settings files: a change on one device is copied to the others
         path = os.path.join(PROFILE, name)
@@ -313,7 +364,7 @@ def sync(d):
             state['mtime_' + name] = os.path.getmtime(path)
         state['rtime_' + name] = rtime
     save('gdrive_state.json', state)
-    return len(favs), len(hist)
+    return n_f, n_h
 
 
 @_guard

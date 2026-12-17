@@ -96,7 +96,7 @@ const X3 = {
 };
 // 4.2: texts added with users, history, the build's channels and the Telegram sync
 const X4 = {
-  he: {done: 'בוצע', kodi_only: 'מתנגן ב-Kodi בלבד',
+  he: {done: 'בוצע', kodi_only: 'מתנגן ב-Kodi בלבד', home_marked: 'המשך צפייה שסימנתי',
        kodi_idan: 'הערוץ הזה משודר דרך Idan+ (תוסף של Kodi לנגני השידור הרשמיים) ולכן אינו זמין בדפדפן. הוא מתנגן באפליקציית BN Stream.',
        kodi_yt: 'הערוץ הזה הוא שידור חי ביוטיוב שהאפליקציה מאתרת בעצמה. הוא מתנגן באפליקציית BN Stream.',
        kodi_pvr: 'זהו ערוץ מרשימת הערוצים של מכשיר Kodi. הוא מתנגן באפליקציית BN Stream באותו מכשיר.',
@@ -130,7 +130,7 @@ const X4 = {
        e_code: 'הקוד שגוי. נסו שוב.', e_code_expired: 'תוקף הקוד פג. התחילו מחדש.', e_pass: 'הסיסמה שגויה. נסו שוב.', e_phone: 'מספר הטלפון אינו תקין',
        e_flood: 'יותר מדי ניסיונות. נסו שוב בעוד %s שניות.', tg_link_ok: 'מכשיר נוסף שלכם חובר עכשיו לחשבון הטלגרם (אושר אוטומטית אחרי שחזור גיבוי).', e_api: 'ה-API ID או ה-API Hash שגויים', e_net: 'אין חיבור לטלגרם', e_generic: 'הפעולה נכשלה (%s)',
        e_session: 'הכניסה לטלגרם אינה בתוקף עוד. התחברו מחדש.', e_signup: 'המספר הזה אינו רשום בטלגרם'},
-  en: {done: 'Done', kodi_only: 'Plays in Kodi only',
+  en: {done: 'Done', kodi_only: 'Plays in Kodi only', home_marked: 'Marked to continue',
        kodi_idan: 'This channel comes through Idan+ (a Kodi add-on for the broadcasters\' official players), so a browser cannot play it. It plays in the BN Stream app.',
        kodi_yt: 'This channel is a YouTube live broadcast that the app finds by itself. It plays in the BN Stream app.',
        kodi_pvr: 'This is a channel of a Kodi device\'s own channel list. It plays in the BN Stream app on that device.',
@@ -164,7 +164,7 @@ const X4 = {
        e_code: 'Wrong code. Try again.', e_code_expired: 'The code has expired. Start again.', e_pass: 'Wrong password. Try again.', e_phone: 'The phone number is not valid',
        e_flood: 'Too many attempts. Try again in %s seconds.', tg_link_ok: 'Another device of yours was just connected to the Telegram account (approved by itself after a backup restore).', e_api: 'The API ID or the API Hash is wrong', e_net: 'No connection to Telegram', e_generic: 'It did not work (%s)',
        e_session: 'The Telegram login is no longer valid. Connect again.', e_signup: 'This number is not registered with Telegram'},
-  ru: {done: 'Готово', kodi_only: 'Только в Kodi',
+  ru: {done: 'Готово', kodi_only: 'Только в Kodi', home_marked: 'Отмеченное для продолжения',
        kodi_idan: 'Этот канал идёт через Idan+ (дополнение Kodi для официальных плееров каналов), поэтому в браузере он недоступен. Он работает в приложении BN Stream.',
        kodi_yt: 'Этот канал - прямой эфир YouTube, который приложение находит само. Он работает в приложении BN Stream.',
        kodi_pvr: 'Это канал из собственного списка каналов устройства Kodi. Он работает в приложении BN Stream на том устройстве.',
@@ -289,6 +289,100 @@ const asDate = (d) => (d instanceof Date ? d : new Date(d));
 function fmtNum(n) { try { return Number(n || 0).toLocaleString(locale()); } catch (e) { return String(n); } }
 function fmtDate(d) { const x = asDate(d); try { return x.toLocaleString(locale()); } catch (e) { return x.toLocaleString(); } }
 function fmtTime(d, opts) { const x = asDate(d); try { return x.toLocaleTimeString(locale(), opts); } catch (e) { return x.toLocaleTimeString(); } }
+// 11.8.1: AIR start - episodes and seasons that have not aired yet looked like any other, and Play found nothing (owner:
+// "a subtle dimming, and settings to change the level and to turn it on/off"). Pure (node: src/qa/web/t_unaired.js):
+// a TMDb day ("2026-12-18") or a Cinemeta time -> the viewer's local day; "today" in the device's time zone
+// (Asia/Jerusalem when the browser names none). An episode airing today counts as aired from the start of that local day.
+const AIR = (function () {
+  const LEVELS = {light: 0.75, medium: 0.6, strong: 0.4};
+  const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  function zone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem'; } catch (e) { return 'Asia/Jerusalem'; } }
+  function dayIn(ms, tz) {
+    try {
+      const p = {};
+      new Intl.DateTimeFormat('en-US', {timeZone: tz || zone(), year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(ms)).forEach((x) => { p[x.type] = x.value; });
+      if (/^\d{4}$/.test(p.year) && p.month && p.day) return p.year + '-' + p.month + '-' + p.day;
+    } catch (e) { /* an unknown zone or an old engine: the device's own day */ }
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  const today = (now, tz) => dayIn(now == null ? Date.now() : now, tz);
+  // a date as the viewer's local day ('' = no date): a bare day stays as it is, a time is turned into the local day
+  function day(v, tz) {
+    const s = String(v == null ? '' : v).trim();
+    if (ISO_DAY.test(s)) return s;
+    if (!/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) return '';
+    const ms = Date.parse(s);
+    return isNaN(ms) ? s.slice(0, 10) : dayIn(ms, tz);
+  }
+  const unaired = (v, now, tz) => { const d = day(v, tz); return !!d && d > today(now, tz); };
+  // one season's episodes [{n, date}] -> [{off, day}]. An episode with no date: not aired when its season has not
+  // aired, or (TMDb) it is after the show's last aired episode, or (no such fact) no later episode has aired
+  function episodes(list, o) {
+    o = o || {};
+    const td = o.today || today(o.now, o.tz), last = o.last || null, sn = Number(o.season);
+    const rows = (list || []).map((x) => ({n: Number(x && x.n) || 0, day: day(x && x.date, o.tz)}));
+    return rows.map((r) => {
+      if (r.day) return {off: r.day > td, day: r.day};
+      if (o.seasonOff) return {off: true, day: ''};
+      if (last && !isNaN(sn)) return {off: !(sn < last.season || (sn === last.season && r.n <= last.episode)), day: ''};
+      return {off: !rows.some((x) => x.n > r.n && x.day && x.day <= td), day: ''};
+    });
+  }
+  // a season {season_number, air_date}: not aired when its first day is after today, or (no date) when it comes after
+  // the show's last aired season. o.last: {season, episode} of the last aired episode (TMDb last_episode_to_air)
+  function season(s, o) {
+    o = o || {};
+    const d = day(s && s.air_date, o.tz);
+    if (d) return d > (o.today || today(o.now, o.tz));
+    const n = Number(s && s.season_number) || 0;
+    return !!(o.last && n > 0 && n > o.last.season);
+  }
+  // the show's last aired episode in TMDb's words -> {season, episode}; a show that has not started (no first day, or a
+  // first day after today) -> {0, 0}; unknown -> null
+  function lastOf(show, o) {
+    o = o || {};
+    const l = show && show.last_episode_to_air;
+    if (l && l.season_number != null) return {season: Number(l.season_number) || 0, episode: Number(l.episode_number) || 0};
+    if (!show) return null;
+    const first = day(show.first_air_date, o.tz);
+    return first ? (first > (o.today || today(o.now, o.tz)) ? {season: 0, episode: 0} : null)
+      : /^(Planned|In Production|Pilot)$/.test(String(show.status || '')) ? {season: 0, episode: 0} : null;
+  }
+  function label(d, loc) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
+    if (!m) return '';
+    try { return new Intl.DateTimeFormat(loc, {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))); } catch (e) { return d; }
+  }
+  const level = (v) => LEVELS[v] || LEVELS.medium;
+  // the two CSS values: the picture's opacity and the (slightly muted) text's; off = both 1
+  const vars = (on, lvl) => { const a = on === false ? 1 : level(lvl); return {art: a, text: Math.round((1 - (1 - a) / 2) * 1000) / 1000}; };
+  return {LEVELS, zone, today, day, unaired, episodes, season, lastOf, label, level, vars};
+})();
+// 11.8.1: AIR end
+// 11.8.1: the texts of the not-aired mark (the episode says "שודר", a season "שודרה") and of its two settings
+I18N.add({
+  he: {air_on: 'טרם שודר · %s', air_unknown: 'טרם שודר', air_s_on: 'טרם שודרה · %s', air_s_unknown: 'טרם שודרה',
+       air_toast_d: 'הפרק הזה עוד לא שודר (%s)', air_toast: 'הפרק הזה עוד לא שודר',
+       set_unaired: 'עמעום פרקים שעוד לא שודרו', set_unaired_txt: 'פרקים ועונות שעוד לא יצאו מוצגים מעט חיוורים, עם תאריך השידור.',
+       set_unaired_lvl: 'עוצמת העמעום', set_dim_light: 'קלה', set_dim_medium: 'בינונית', set_dim_strong: 'חזקה'},
+  en: {air_on: 'Airs %s', air_unknown: 'Not aired yet', air_s_on: 'Airs %s', air_s_unknown: 'Not aired yet',
+       air_toast_d: 'This episode hasn\'t aired yet (%s)', air_toast: 'This episode hasn\'t aired yet',
+       set_unaired: 'Dim episodes that haven\'t aired', set_unaired_txt: 'Episodes and seasons that are not out yet are shown slightly faded, with their air date.',
+       set_unaired_lvl: 'Dimming level', set_dim_light: 'Light', set_dim_medium: 'Medium', set_dim_strong: 'Strong'},
+  ru: {air_on: 'Выход: %s', air_unknown: 'Ещё не в эфире', air_s_on: 'Выход: %s', air_s_unknown: 'Ещё не в эфире',
+       air_toast_d: 'Эта серия ещё не вышла (%s)', air_toast: 'Эта серия ещё не вышла',
+       set_unaired: 'Приглушать невышедшие серии', set_unaired_txt: 'Серии и сезоны, которые ещё не вышли, показаны чуть бледнее, с датой выхода.',
+       set_unaired_lvl: 'Степень приглушения', set_dim_light: 'Слабая', set_dim_medium: 'Средняя', set_dim_strong: 'Сильная'},
+});
+// the mark's line ("Airs 18 Dec 2026"), the toast of Play on such an episode, and the CSS values on the root (no redraw)
+const airText = (d, isSeason) => (d ? N(isSeason ? 'air_s_on' : 'air_on', AIR.label(d, locale())) : N(isSeason ? 'air_s_unknown' : 'air_unknown'));
+const airToast = (d) => toast(d ? N('air_toast_d', AIR.label(d, locale())) : N('air_toast'), {ms: 3500});
+function applyUnaired() {
+  const v = AIR.vars(cfg.unaired_dim !== false, cfg.unaired_dim_lvl);
+  try { document.documentElement.style.setProperty('--unaired-dim', String(v.art)); document.documentElement.style.setProperty('--unaired-text', String(v.text)); } catch (e) { /* no page */ }
+}
 // one icon of the sprite in index.html (24 px grid, stroke = currentColor); always decorative: the label is text beside it
 const icon = (id, cls) => '<svg class="ico' + (cls ? ' ' + cls : '') + '" aria-hidden="true" focusable="false"><use href="#i-' + id + '" xlink:href="#i-' + id + '"></use></svg>';
 // mixed-direction lines (a year, "S02E05", a rating inside Hebrew text): every part is isolated
@@ -1812,6 +1906,53 @@ function continueCard(c) {
   return el;
 }
 let homeHero = null, heroFollow = null;
+// 11.8.1 (owner's answer 1): a Home row of its own with exactly the videos of the Continue watching page (#/continue,
+// marks.js: bn_marks of the current user, newest first), each opening at its locked place; none when it is empty. Read
+// from the store (marks.js loads 1.5 s after start); a press loads it if needed. The history row above stays as it was.
+// Kept in its own box (.mk-home), drawn again when the marks change (a viewing finished under the player, the sync).
+let mkHomeT = 0, mkHomeOn = false;
+function marksRow(root) {
+  const box = document.createElement('div');
+  box.className = 'mk-home';
+  root.append(box);
+  marksFill(box);
+  if (!mkHomeOn) { mkHomeOn = true; on('marks', marksRedraw); }     // once (LISTENERS exists only after start)
+}
+function marksRedraw() {
+  clearTimeout(mkHomeT);
+  mkHomeT = setTimeout(() => {
+    const box = view.querySelector('.mk-home');
+    if (!box) return;
+    const a = document.activeElement, had = a && box.contains(a) ? a.getAttribute('data-key') || '' : '';
+    box.replaceChildren();
+    marksFill(box);
+    if (!had) return;
+    let f = null;
+    try { f = box.querySelector('[data-key="' + had.replace(/["\\]/g, '\\$&') + '"]'); } catch (e) { f = null; }
+    f = f || box.querySelector('.card') || view.querySelector('.card, .btn, a[href]');
+    if (f) focusEl(f, true);
+  }, 150);
+}
+function marksFill(root) {
+  let st = null;
+  try { const a = get('marks', null); st = a && a.u && typeof a.u === 'object' ? a.u[String(store.current ? store.current() : 'u1')] : null; } catch (e) { st = null; }
+  const its = st && st.items && typeof st.items === 'object' && !Array.isArray(st.items) ?
+    Object.keys(st.items).map((k) => st.items[k]).filter((x) => x && typeof x === 'object' && x.key != null).sort((a, b) => (b.at || 0) - (a.at || 0)) : [];
+  if (!its.length) return;
+  const clk = (x) => { x = Math.max(0, Math.floor(Number(x) || 0)); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, ss = String(x % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
+  const sc = row(X('home_marked'), {into: root, shape: 'land', more: '#/continue'});
+  its.slice(0, 20).forEach((it) => {
+    const key = String(it.key), lock = it.lock > 0 ? it.lock : Number(it.t) || 0, d = Number(it.d) || 0, m = /^(movie|tv):(\d+)/.exec(key);
+    let pic = httpsOnly(typeof it.poster === 'string' ? it.poster : '') || '';
+    if (!pic && m) { try { pic = store.art(m[1] === 'movie' ? 'movie' : 'series', m[2]) || ''; } catch (e) { pic = ''; } }
+    const sub = [typeof it.sub === 'string' ? it.sub : '', clk(lock) + (d ? ' / ' + clk(d) : '')].filter(Boolean).join(' · ');
+    const el = card(pic, String(it.title || key), sub, () => {
+      loadModule('marks').then(() => (window.TNMarks && typeof TNMarks.reopen === 'function' ? TNMarks.reopen(it) : null)).catch(() => toast(N('core_error'), {kind: 'error'}));
+    }, 'land', '', {progress: d ? lock / d : 0.02, key: 'hm:' + key});
+    if (!pic && m) lazyPoster(el.querySelector('.img'), m[1], m[2]);
+    sc.append(el);
+  });
+}
 function tmdbRow(root, title, path, params, type, more) {
   if (!tmdbKey()) return;
   row(title, {into: root, more, load: async (sc) => {
@@ -2018,7 +2159,7 @@ function v10kit() {
             focusEl, isTvShell, shell: () => shellName,
             homeWelcome: (slot, ctx) => homeWelcome((el) => { el.classList.add('hero-home'); slot.replaceChildren(el); }, ctx),
             homeBanners: (root, cont, ctx) => homeBanners(root, cont, isTvShell(), ctx),
-            featured: (root, ctx) => featuredHero(root, ctx)};
+            featured: (root, ctx) => featuredHero(root, ctx), marksRow};   // 11.8.1: + marksRow
   }
   return v10k;
 }
@@ -2056,6 +2197,7 @@ function pageHome(arg, ctx) {
     }).catch(() => { if (slot.isConnected) slot.innerHTML = ''; });
   } else homeWelcome(put1, ctx);
   homeBanners(root, cont, tv, ctx);
+  marksRow(root);                                  // 11.8.1: the marked Continue watching row (owner's answer 1)
   for (const r of SC.homeRows(get('home_rows', null), get('home_rows_v', 0))) {
     if (!r.on || !HOME[r.id]) continue;
     try { HOME[r.id](root, cont); } catch (e) {}
@@ -2347,7 +2489,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.8.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.8.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2437,8 +2579,10 @@ async function pageTitle(arg, ctx) {
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {
     const sc = row(N('title_seasons'), {more: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'seasons', id})});
-    d.seasons.filter((s) => s.season_number > 0 || d.seasons.length === 1).forEach((s) => sc.append(card(s.poster_path ? tmdbImg(s.poster_path, 'auto') : poster, s.name || N('title_season_n', s.season_number),
-      s.episode_count ? N('title_eps_n', s.episode_count) : '', null, '', '', {href: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id, s: String(s.season_number)}), key: 's:' + id + ':' + s.season_number})));
+    // 11.8.1: a season that has not aired yet is dimmed and says when it airs (still opens: its episodes are listed)
+    const airO = {last: AIR.lastOf(d)};
+    d.seasons.filter((s) => s.season_number > 0 || d.seasons.length === 1).forEach((s) => { const off = AIR.season(s, airO); sc.append(card(s.poster_path ? tmdbImg(s.poster_path, 'auto') : poster, s.name || N('title_season_n', s.season_number),
+      off ? airText(AIR.day(s.air_date), true) : s.episode_count ? N('title_eps_n', s.episode_count) : '', null, off ? 'unaired' : '', '', {href: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id, s: String(s.season_number)}), key: 's:' + id + ':' + s.season_number})); });
   }
   const cast = ((d.credits && d.credits.cast) || []).slice(0, 20);
   if (cast.length) {
@@ -2571,13 +2715,17 @@ function drawCineEpisodes(m) {
   const draw = (s) => {
     chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.s === String(s))));
     list.replaceChildren();
-    eps.filter((v) => v.season === s).sort((a, b) => (a.episode || a.number) - (b.episode || b.number)).forEach((v) => {
+    const these = eps.filter((v) => v.season === s).sort((a, b) => (a.episode || a.number) - (b.episode || b.number));
+    // 11.8.1: the not-aired mark by the viewer's local day (was: the exact time, so a "today" episode stayed future until
+    // its UTC hour) - dimmed, with "Airs <day>" in the language's own form
+    const marks = AIR.episodes(these.map((v) => ({n: v.episode || v.number, date: v.released})));
+    these.forEach((v, i) => {
       const r = document.createElement('article');
-      r.className = 'eprow';
-      const n = v.episode || v.number, future = v.released && Date.parse(v.released) > Date.now();
+      const n = v.episode || v.number, mk = marks[i], future = mk.off;
+      r.className = 'eprow' + (future ? ' unaired' : '');
       r.innerHTML = `<div class="ep-still">${v.thumbnail ? `<img alt="" loading="lazy" decoding="async" src="${esc(v.thumbnail)}">` : ''}</div>` +
         `<div class="ep-body"><div class="ep-hd"><span class="ep-n">${esc(N('ep_n', n))}</span><b class="ep-t" dir="auto">${esc(v.name || v.title || '')}</b>${parseFloat(v.rating) > 0 ? ratingGem(parseFloat(v.rating), 0, 28) : ''}</div>` +
-        `<div class="ep-meta">${v.released ? `<span class="pill${future ? ' muted' : ''}">${esc(new Date(v.released).toLocaleDateString(cfg.lang === 'he' ? 'he-IL' : cfg.lang))}</span>` : ''}</div></div>`;
+        `<div class="ep-meta">${future ? `<span class="pill muted air">${esc(airText(mk.day))}</span>` : v.released ? `<span class="pill">${esc(new Date(v.released).toLocaleDateString(cfg.lang === 'he' ? 'he-IL' : cfg.lang))}</span>` : ''}</div></div>`;
       const im = r.querySelector('.ep-still img');   // CSP blocks inline onerror: a broken still is removed here
       if (im) im.addEventListener('error', () => im.remove(), {once: true});
       r.querySelector('.ep-body').append(synBlock(v.overview || v.description || '', ''));
@@ -2906,6 +3054,16 @@ function pageSettings(arg) {
     helpBtn('settings_general', l.previousElementSibling);
     l.append(setRow(t('s_lang'), '', seg([['he', 'עברית'], ['en', 'English'], ['ru', 'Русский']], cfg.lang, (v) => { cfg.lang = v; put('cfg', cfg); applyCfg(); shell(); emit('settings', 'lang'); route(true); saved(); }, t('s_lang'))));
     l.append(setRow(t('s_theme'), '', seg([['auto', t('t_auto')], ['dark', t('t_dark')], ['light', t('t_light')]], cfg.theme, (v) => setCfg('theme', v), t('s_theme'))));
+    {   // 11.8.1: the not-aired dimming - a switch (default on) and its level (default Medium); synced like the other cfg
+      // settings, applied at once through the root's CSS values (applyCfg -> applyUnaired); the level row hides when off
+      const sw = document.createElement('input');
+      sw.type = 'checkbox'; sw.className = 'switch'; sw.setAttribute('role', 'switch'); sw.checked = cfg.unaired_dim !== false; sw.setAttribute('aria-label', N('set_unaired'));
+      const lvl = setRow(N('set_unaired_lvl'), '', seg([['light', N('set_dim_light')], ['medium', N('set_dim_medium')], ['strong', N('set_dim_strong')]],
+        AIR.LEVELS[cfg.unaired_dim_lvl] ? cfg.unaired_dim_lvl : 'medium', (v) => setCfg('unaired_dim_lvl', v), N('set_unaired_lvl')));
+      lvl.hidden = !sw.checked;
+      sw.onchange = () => { lvl.hidden = !sw.checked; setCfg('unaired_dim', sw.checked); };
+      l.append(setRow(N('set_unaired'), N('set_unaired_txt'), sw, true), lvl);
+    }
     l.append(setRow(N('set_zoom'), N('set_zoom_txt'), zoomControl()));
     l.append(setRow(N('set_lite'), N('set_lite_txt'), seg([['auto', N('set_dev_auto')], ['on', N('set_lite_on')], ['off', N('set_lite_off')]], litePref(), (v) => { setLite(v); saved(); }, N('set_lite'))));
     l.append(setRow(N('m_device'), N('set_device_txt'), seg([['auto', N('set_dev_auto')], ['tv', N('set_dev_tv')], ['phone', N('set_dev_phone')], ['desktop', N('set_dev_desktop')]],
@@ -3554,6 +3712,8 @@ const TN = Object.freeze({
   on, emit,
   // texts
   i18n: I18N, t: N, lang: () => cfg.lang, rtl: () => cfg.lang === 'he', locale, fmtNum, fmtDate, fmtTime,
+  // 11.8.1: the not-aired mark for the episode lists (catalog.js): the pure rules, the line and the Play toast
+  air: Object.freeze({today: AIR.today, day: AIR.day, unaired: AIR.unaired, episodes: AIR.episodes, season: AIR.season, lastOf: AIR.lastOf, text: airText, toast: airToast}),
   // storage: per browser (bn_ prefix, JSON); the user's synced lists are in store
   get, put(k, v) {
     put(k, v);
@@ -3640,8 +3800,9 @@ function applyCfg() {
   }
   // v8: a theme pack owns the browser chrome colour (theme.js apply sets it from the pack's --bg)
   try { if (self.TNTheme && TNTheme.current() !== 'classic') TNTheme.apply(TNTheme.current(), {instant: true}); } catch (e) {}
+  applyUnaired();                                  // 11.8.1: the not-aired dimming (start, a change here, a synced change)
 }
-const navLabel = (k) => (k === '' ? N('nav_home') : k === 'hub' ? N('nav_search') : k === 'menu' ? N('nav_more') : k === 'mine' ? N('nav_mine') : N('m_' + k));
+const navLabel =(k) => (k === '' ? N('nav_home') : k === 'hub' ? N('nav_search') : k === 'menu' ? N('nav_more') : k === 'mine' ? N('nav_mine') : N('m_' + k));
 function drawMe() {
   const me = store.live().find((u) => u.id === store.current()), name = me ? userName(me) : '';
   const av = $('#avatar'), dot = $('#medot');

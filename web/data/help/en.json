@@ -1194,18 +1194,18 @@
     },
     "continue": {
       "title": "Continue watching",
-      "summary": "Two places bring you back to where you stopped: the Continue watching row on Home (everything you started) and the Continue watching page, which keeps the videos you marked in the player.",
+      "summary": "Three places bring you back to where you stopped: the Continue watching row on Home (everything you started), the Marked to continue row on Home, and the Continue watching page, which keeps the videos you marked in the player.",
       "steps": [
         "On Home: start watching, and after a few minutes the title appears in the Continue watching row - press Resume to go on from the same second.",
         "In the player press Mark (on the player's bar): the film or episode joins the Continue watching page (in the side menu, or under More on a phone).",
         "From then on every stop is kept by itself: closing the player, or 15 minutes on pause.",
-        "On the Continue watching page press the card to play from the last stop. History lists every stop of each video, and each one can be played from its point.",
+        "On the Continue watching page, or in the Marked to continue row on Home, press the card to play from the last stop. History lists the videos whose viewing is not finished yet, with every stop, and each one can be played from its point.",
         "To take a video off the page press Remove; Undo in the message brings it back."
       ],
       "options": [
         [
           "History",
-          "Every stop of each marked video: when, at which point and why it stopped."
+          "Every stop of each video whose viewing is not finished yet: when, at which point and why it stopped."
         ],
         [
           "Sync",
@@ -1213,11 +1213,12 @@
         ]
       ],
       "tips": [
-        "Watched up to the end credits, a video leaves the page by itself and stays in History marked \"Watched to the end\".",
+        "Watched up to the end credits, a video leaves the page and History by itself; its history is saved to Google Drive (in the sync folder, in the user's folder) and deleted from the app.",
         "In a series the next episode appears by itself when you finish."
       ],
       "limits": [
-        "The Continue watching page is kept in this browser, for each user separately."
+        "The Continue watching page is kept for each user separately, and reaches your other devices with sync.",
+        "Until Google Drive is connected, videos watched to the end wait in the app, and the History page shows how many are waiting."
       ],
       "trouble": [
         [
