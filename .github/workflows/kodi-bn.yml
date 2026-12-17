@@ -364,5 +364,9 @@ jobs:
           mapfile -t f < <(find files -type f \( -name '*.apk' -o -name '*.exe' -o -name '*.zip' -o -name '*.ipa' \) | sort)
           printf '%s\n' "${f[@]}"
           [ "$(printf '%s\n' "${f[@]}" | grep -c '\.zip$')" = 2 ] || { echo "::error::expected 2 Mac zips"; exit 1; }
+          # a draft of the same version is replaced (drafts have no tag yet, so look it up in the list)
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[]|select(.draft and .tag_name==\"kodi-bn-$V\")|.id"); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id" && echo "replaced draft $id"
+          done
           gh release create "kodi-bn-$V" "${f[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --draft --prerelease --title "BN Stream (Kodi 21.3) $V" --notes-file kodi-bn/RELEASE_NOTES.md

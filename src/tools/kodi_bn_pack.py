@@ -366,6 +366,31 @@ def cmd_repaint(a):
     log('repainted %d pictures in %s' % (repaint_pngs(a.dir, sorted(names)), a.dir))
 
 
+def ascii_names(app):
+    """signing tools (Sideloadly, on-device signers) fail on non-ASCII file names inside the app: the radio pictures
+    get ASCII names (their index.json follows); any other such name stops the build"""
+    import hashlib
+    n = 0
+    for dp, _dn, fn in os.walk(app):
+        if 'index.json' in fn and os.path.basename(dp) == 'radio':
+            idx = os.path.join(dp, 'index.json')
+            with open(idx, encoding='utf-8') as f:
+                m = json.load(f)
+            for k, v in list(m.items()):
+                if v and not v.isascii():
+                    new = 'r-%s%s' % (hashlib.sha1(v.encode('utf-8')).hexdigest()[:12], os.path.splitext(v)[1])
+                    if os.path.exists(os.path.join(dp, v)):
+                        os.rename(os.path.join(dp, v), os.path.join(dp, new))
+                        n += 1
+                    m[k] = new
+            with open(idx, 'w', encoding='utf-8') as f:
+                json.dump(m, f, ensure_ascii=False, indent=0)
+    left = [os.path.relpath(os.path.join(dp, x), app) for dp, dn, fn in os.walk(app) for x in dn + fn if not x.isascii()]
+    if left:
+        raise SystemExit('non-ASCII file names left in the app: %s' % ', '.join(left[:10]))
+    return n
+
+
 def cmd_ios(a):
     """Kodi's iPhone/iPad app (an unsigned IPA) turned into BN Stream: payload in AppData/AppHome, own bundle id
     (installs beside Kodi, its own data), name and icons. Stays unsigned: it is signed at install (Sideloadly)."""
@@ -379,6 +404,7 @@ def cmd_ios(a):
     app = os.path.join(work, 'Payload', apps[0])
     a.kodi_root = os.path.join(app, 'AppData', 'AppHome')
     cmd_apply(a)
+    log('ASCII names for signing: %d files' % ascii_names(app))
     pl = os.path.join(app, 'Info.plist')
     with open(pl, 'rb') as f:
         info = plistlib.load(f)
