@@ -30,6 +30,7 @@
 				<onup>700</onup>
 				<ondown>700</ondown>
 				<visible>Container(9000).HasFocus(1)</visible>
+				<control type="radiobutton" id="709"><label>$LOCALIZE[31909]</label><include>DefaultSettingButton</include><selected>Skin.HasSetting(bn_classic_home)</selected><onclick>Skin.ToggleSetting(bn_classic_home)</onclick></control>
 				<control type="radiobutton" id="701">
 					<label>$LOCALIZE[31095]</label>
 					<include>DefaultSettingButton</include>

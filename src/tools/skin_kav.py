@@ -304,6 +304,20 @@ def hook_home():
     tree.write(fp, encoding='UTF-8', xml_declaration=True)
 
 
+def hook_skinsettings():
+    """General tab: a switch for Kodi's classic home at start (31909), next to the first switch"""
+    fp = os.path.join(OUT, 'xml', 'SkinSettings.xml')
+    tree = etree.parse(fp)
+    first = tree.getroot().xpath('//control[@type="radiobutton"][@id="701"]')[0]
+    rb = etree.fromstring('<control type="radiobutton" id="709"><label>$LOCALIZE[31909]</label>'
+                          '<include>DefaultSettingButton</include>'
+                          '<selected>Skin.HasSetting(bn_classic_home)</selected>'
+                          '<onclick>Skin.ToggleSetting(bn_classic_home)</onclick></control>')
+    rb.tail = first.tail
+    first.addprevious(rb)
+    tree.write(fp, encoding='UTF-8', xml_declaration=True)
+
+
 # button_focus used for state, not focus: Kav keeps paper for focus only, amber for state, lines for rules
 STATE_TEXTURES = {
     'colors/white70.png': 'bn_s2',             # dialog header bar
@@ -668,6 +682,7 @@ def main(argv=None):
     write_textures()
     write_strings()
     hook_home()
+    hook_skinsettings()
     xd = os.path.join(OUT, 'xml')
     ctx = Ctx(constants(xd))
     total = 0

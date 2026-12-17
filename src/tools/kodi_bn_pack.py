@@ -1,0 +1,347 @@
+# -*- coding: utf-8 -*-
+"""BN Stream on Kodi 21.3: the files that turn a stock Kodi into the BN Stream app (Android, Windows, Mac, iPhone/iPad).
+
+    python src/tools/kodi_bn_pack.py payload OUT [--published REF] [--deps DIR] [--offline]
+        OUT/addons/<id>/...   our add-ons (skin.bnstream, plugin.video.nova, plugin.video.telescope,
+                              repository.telenova, resource.uisounds.nova) plus what they need from Kodi's
+                              official repository (script.module.requests and its modules, the Hebrew language)
+        OUT/media/            the start picture, the home logo and window icons that replace Kodi's
+        OUT/payload.json      the add-on ids and versions
+    python src/tools/kodi_bn_pack.py apply KODI_ROOT PAYLOAD
+        KODI_ROOT is Kodi's own folder (special://xbmc: the one that holds addons/, system/, media/).
+        Copies the add-ons in, lists them in system/addon-manifest.xml (optional="true": enabled at first start,
+        can be switched off), and sets Kodi's first-start defaults: skin BN Stream, Hebrew, Israel,
+        add-ons from any repository may update (so repository.telenova keeps the app current).
+    python src/tools/kodi_bn_pack.py icons OUT
+        OUT/icon-<n>.png for the usual sizes, OUT/bnstream.ico (Windows), OUT/bnstream.icns (Mac)
+
+The files that are not in git (resources/build.nvp, gdrive_client.json, the media folders) come from the add-on zip
+that the TeleNova repository already publishes on gh-pages (--published, a git ref; default origin/gh-pages), so the
+app carries exactly what Kodi users already download. Nothing secret is read from this machine.
+
+Kodi's mirror (mirrors.kodi.tv) is read for the dependencies; --deps DIR takes them from a folder of installed
+add-ons instead (for a test without network). Python 3.8 syntax."""
+import argparse
+import gzip
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = os.path.join(ROOT, 'src')
+OURS = ('skin.bnstream', 'plugin.video.nova', 'plugin.video.telescope', 'repository.telenova',
+        'resource.uisounds.nova')
+EXTRA = ('resource.language.he_il',)
+# Kodi 21's official repository reads these folders, newest first
+MIRROR = 'https://mirrors.kodi.tv/addons/'
+MIRROR_DIRS = ('omega', 'nexus', 'matrix')
+# shipped inside Kodi 21.3 itself, or binary add-ons that come with each platform's build
+KODI_HAS = re.compile(r'^(xbmc\.|kodi\.|inputstream\.|peripheral\.|script\.module\.pil$|resource\.language\.en_gb$)')
+# optional imports we leave out on purpose: binary per platform, and the add-ons run without them
+SKIP = ('script.module.pycryptodome',)
+SKIP_DIRS = {'__pycache__', '.git'}
+SKIP_EXT = ('.pyc', '.pyo', '.bak')
+# files outside git that plugin.video.nova needs (see package.py NEEDS)
+NEEDS = {'plugin.video.nova': ('resources/build.nvp', 'resources/gdrive_client.json', 'resources/media/fanart.jpg',
+                               'resources/media/cats', 'resources/media/flags', 'resources/media/radio',
+                               'resources/media/channels')}
+DEFAULTS = (('lookandfeel.skin', 'skin.bnstream'),
+            ('locale.language', 'resource.language.he_il'),
+            ('locale.country', 'Israel'),
+            ('addons.unknownsources', 'true'),
+            ('addons.updatemode', '1'))
+INK = (11, 15, 25)
+LOGO = os.path.join(ROOT, 'ios-app', 'icon', 'AppIcon-1024.png')
+
+
+def log(*a):
+    print(*a)
+    sys.stdout.flush()
+
+
+def addon_info(folder):
+    """(id, version, [(import id, optional)]) from <folder>/addon.xml"""
+    root = ET.parse(os.path.join(folder, 'addon.xml')).getroot()
+    imps = [(i.get('addon'), i.get('optional') == 'true') for i in root.iter('import')]
+    return root.get('id'), root.get('version'), imps
+
+
+def copy_addon(src, dst):
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    for dp, dn, fn in os.walk(src):
+        dn[:] = [d for d in dn if d not in SKIP_DIRS]
+        rel = os.path.relpath(dp, src)
+        os.makedirs(os.path.join(dst, rel), exist_ok=True)
+        for f in fn:
+            if not f.lower().endswith(SKIP_EXT):
+                shutil.copy2(os.path.join(dp, f), os.path.join(dst, rel, f))
+
+
+def published_zip(aid, ref):
+    """the add-on zip that gh-pages publishes for aid, as bytes (None when absent)"""
+    try:
+        names = subprocess.check_output(['git', '-C', ROOT, 'ls-tree', '--name-only', ref, 'repo/%s/' % aid],
+                                        universal_newlines=True).split()
+    except subprocess.CalledProcessError:
+        return None
+    zips = [n for n in names if n.endswith('.zip')]
+    if not zips:
+        return None
+    return subprocess.check_output(['git', '-C', ROOT, 'show', '%s:%s' % (ref, zips[-1])])
+
+
+def fill_needs(aid, dst, ref):
+    """copy the out-of-git files of aid from its published zip, only where the source tree lacks them"""
+    need = [n for n in NEEDS.get(aid, ()) if not os.path.exists(os.path.join(dst, *n.split('/')))]
+    if not need:
+        return 0
+    data = published_zip(aid, ref)
+    if data is None:
+        raise SystemExit('%s needs %s, and %s has no published zip for it' % (aid, ', '.join(need), ref))
+    n = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name in z.namelist():
+            rel = name.split('/', 1)[1] if '/' in name else ''
+            if not rel or name.endswith('/'):
+                continue
+            if any(rel == p or rel.startswith(p + '/') for p in need):
+                out = os.path.join(dst, *rel.split('/'))
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out, 'wb') as f:
+                    f.write(z.read(name))
+                n += 1
+    missing = [p for p in need if not os.path.exists(os.path.join(dst, *p.split('/')))]
+    if missing:
+        raise SystemExit('%s: the published zip lacks %s' % (aid, ', '.join(missing)))
+    return n
+
+
+def vkey(v):
+    return [int(x) if x.isdigit() else x for x in re.split(r'[.+~-]', v or '0')]
+
+
+def mirror_index():
+    """{id: (version, dir, [(import, optional)])} over the official repository's folders, newest dir wins"""
+    idx = {}
+    for d in MIRROR_DIRS:
+        url = '%s%s/addons.xml.gz' % (MIRROR, d)
+        log('reading', url)
+        raw = urllib.request.urlopen(url, timeout=60).read()
+        root = ET.fromstring(gzip.decompress(raw))
+        for a in root.findall('addon'):
+            aid, ver = a.get('id'), a.get('version')
+            if aid in idx:
+                continue
+            imps = [(i.get('addon'), i.get('optional') == 'true') for i in a.iter('import')]
+            idx[aid] = (ver, d, imps)
+    return idx
+
+
+def local_index(folder):
+    idx = {}
+    for name in sorted(os.listdir(folder)):
+        p = os.path.join(folder, name)
+        if os.path.isfile(os.path.join(p, 'addon.xml')):
+            aid, ver, imps = addon_info(p)
+            idx[aid] = (ver, p, imps)
+    return idx
+
+
+def wanted(aid):
+    return not (KODI_HAS.match(aid) or aid in SKIP or aid in OURS)
+
+
+def resolve(start, idx):
+    """every add-on that start needs (required imports, recursively) and Kodi does not ship"""
+    todo, seen = list(start), []
+    while todo:
+        aid = todo.pop(0)
+        if aid in seen or not wanted(aid):
+            continue
+        if aid not in idx:
+            raise SystemExit('dependency %s is not in the official repository' % aid)
+        seen.append(aid)
+        todo += [i for i, opt in idx[aid][2] if not opt]
+    return seen
+
+
+def fetch_dep(aid, idx, out, offline):
+    ver, where, _imps = idx[aid]
+    dst = os.path.join(out, 'addons', aid)
+    if offline:
+        copy_addon(where, dst)
+        return ver
+    url = '%s%s/%s/%s-%s.zip' % (MIRROR, where, aid, aid, ver)
+    log('fetching', url)
+    data = urllib.request.urlopen(url, timeout=120).read()
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name in z.namelist():
+            if not name.startswith(aid + '/') or '..' in name.split('/'):
+                raise SystemExit('%s: unexpected path %s in the zip' % (aid, name))
+        z.extractall(os.path.join(out, 'addons'))
+    got = addon_info(dst)[1]
+    if got != ver:
+        raise SystemExit('%s: the zip says %s, the index %s' % (aid, got, ver))
+    return ver
+
+
+def splash(dest):
+    """1920x1080 ink picture with the BN logo in the middle (Kodi shows media/splash.jpg while it starts)"""
+    from PIL import Image
+    img = Image.new('RGB', (1920, 1080), INK)
+    logo = Image.open(LOGO).convert('RGBA').resize((360, 360), Image.LANCZOS)
+    img.paste(logo, ((1920 - 360) // 2, (1080 - 360) // 2), logo)
+    img.save(dest, 'JPEG', quality=92)
+
+
+def wordmark(dest):
+    """media/vendor_logo.png: the logo and "BN Stream" (Estuary-based skins show it at the top of the home, 192x56)"""
+    from PIL import Image, ImageDraw, ImageFont
+    h = 112
+    font = ImageFont.truetype(os.path.join(SRC, 'skin.bnstream', 'fonts', 'Rubik-Bold.ttf'), 60)
+    text = 'BN Stream'
+    tw = int(ImageDraw.Draw(Image.new('L', (1, 1))).textlength(text, font=font))
+    img = Image.new('RGBA', (h + 24 + tw + 4, h), (0, 0, 0, 0))
+    logo = Image.open(LOGO).convert('RGBA').resize((h, h), Image.LANCZOS)
+    mask = Image.new('L', (h, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, h - 1, h - 1), radius=24, fill=255)
+    img.paste(logo, (0, 0), mask)
+    ImageDraw.Draw(img).text((h + 24, h // 2), text, font=font, fill=(243, 240, 231, 255), anchor='lm')
+    img.save(dest)
+
+
+def media(out):
+    """OUT/media: the files that replace Kodi's own pictures (splash, home logo, window icons)"""
+    from PIL import Image
+    d = os.path.join(out, 'media')
+    os.makedirs(d, exist_ok=True)
+    splash(os.path.join(d, 'splash.jpg'))
+    wordmark(os.path.join(d, 'vendor_logo.png'))
+    logo = Image.open(LOGO).convert('RGBA')
+    for n in (16, 32, 48, 120, 256):
+        logo.resize((n, n), Image.LANCZOS).save(os.path.join(d, 'icon%dx%d.png' % (n, n)))
+
+
+def cmd_payload(a):
+    out = os.path.abspath(a.out)
+    os.makedirs(os.path.join(out, 'addons'), exist_ok=True)
+    made = {}
+    start = list(EXTRA)
+    for aid in OURS:
+        src = os.path.join(SRC, aid)
+        if not os.path.isfile(os.path.join(src, 'addon.xml')):
+            raise SystemExit('missing %s' % src)
+        dst = os.path.join(out, 'addons', aid)
+        copy_addon(src, dst)
+        n = fill_needs(aid, dst, a.published)
+        _id, ver, imps = addon_info(dst)
+        made[aid] = ver
+        start += [i for i, opt in imps if not opt]
+        log('ok %s %s%s' % (aid, ver, ' (+%d published files)' % n if n else ''))
+    idx = local_index(a.deps) if a.deps else mirror_index()
+    for aid in resolve(start, idx):
+        made[aid] = fetch_dep(aid, idx, out, bool(a.deps))
+        log('ok %s %s' % (aid, made[aid]))
+    media(out)
+    with open(os.path.join(out, 'payload.json'), 'w', encoding='utf-8') as f:
+        json.dump({'kodi': '21.3', 'addons': made}, f, indent=1, sort_keys=True)
+    log('payload: %d add-ons in %s' % (len(made), out))
+
+
+def patch_manifest(text, ids):
+    have = set(re.findall(r'>\s*([^<\s]+)\s*</addon>', text))
+    add = ''.join('  <addon optional="true">%s</addon>\n' % i for i in ids if i not in have)
+    if '</addons>' not in text:
+        raise SystemExit('addon-manifest.xml has no </addons>')
+    return text.replace('</addons>', add + '</addons>', 1)
+
+
+def patch_defaults(text, pairs=DEFAULTS):
+    for sid, val in pairs:
+        rx = re.compile(r'(<setting id="%s"[^>]*>.*?<default>)[^<]*(</default>)' % re.escape(sid), re.S)
+        text, n = rx.subn(lambda m: m.group(1) + val + m.group(2), text, 1)
+        if n != 1:
+            raise SystemExit('settings.xml: no <default> for %s' % sid)
+    return text
+
+
+def rw(path, fn):
+    with open(path, encoding='utf-8', newline='') as f:
+        s = f.read()
+    t = fn(s)
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(t)
+    return s != t
+
+
+def cmd_apply(a):
+    root, pay = os.path.abspath(a.kodi_root), os.path.abspath(a.payload)
+    for rel in ('addons', 'system/addon-manifest.xml', 'system/settings/settings.xml'):
+        if not os.path.exists(os.path.join(root, rel)):
+            raise SystemExit('%s is not a Kodi folder (no %s)' % (root, rel))
+    with open(os.path.join(pay, 'payload.json'), encoding='utf-8') as f:
+        ids = sorted(json.load(f)['addons'])
+    for aid in ids:
+        copy_addon(os.path.join(pay, 'addons', aid), os.path.join(root, 'addons', aid))
+    rw(os.path.join(root, 'system', 'addon-manifest.xml'), lambda s: patch_manifest(s, ids))
+    rw(os.path.join(root, 'system', 'settings', 'settings.xml'), patch_defaults)
+    media = os.path.join(root, 'media')
+    os.makedirs(media, exist_ok=True)
+    # Kodi takes splash.jpg before splash.png: drop both, then ours
+    for old in ('splash.jpg', 'splash.png'):
+        if os.path.exists(os.path.join(media, old)):
+            os.remove(os.path.join(media, old))
+    for name in sorted(os.listdir(os.path.join(pay, 'media'))):
+        shutil.copyfile(os.path.join(pay, 'media', name), os.path.join(media, name))
+    log('applied %d add-ons to %s' % (len(ids), root))
+
+
+def cmd_icons(a):
+    from PIL import Image
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    logo = Image.open(LOGO).convert('RGBA')
+    for n in (16, 32, 48, 64, 72, 96, 128, 144, 180, 192, 256, 432, 512, 1024):
+        logo.resize((n, n), Image.LANCZOS).save(os.path.join(out, 'icon-%d.png' % n))
+    logo.save(os.path.join(out, 'bnstream.ico'), sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    logo.save(os.path.join(out, 'bnstream.icns'))
+    log('icons in', out)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    sub = p.add_subparsers(dest='cmd')
+    s = sub.add_parser('payload')
+    s.add_argument('out')
+    s.add_argument('--published', default='origin/gh-pages')
+    s.add_argument('--deps', help='folder of installed add-ons to take the dependencies from (no network)')
+    s = sub.add_parser('apply')
+    s.add_argument('kodi_root')
+    s.add_argument('payload')
+    s = sub.add_parser('icons')
+    s.add_argument('out')
+    a = p.parse_args(argv)
+    if a.cmd == 'payload':
+        cmd_payload(a)
+    elif a.cmd == 'apply':
+        cmd_apply(a)
+    elif a.cmd == 'icons':
+        cmd_icons(a)
+    else:
+        p.print_help()
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

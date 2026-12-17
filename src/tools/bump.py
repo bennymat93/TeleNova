@@ -9,7 +9,8 @@ As a module: bump(root, new, news='') - the test runs it on a copy of the tree. 
 import io, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDONS = ('plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova')
+ADDONS = ('plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova',
+          'skin.bnstream')
 VERSION_RX = re.compile(r'^\d+\.\d+\.\d+$')
 ZIP_RX = r'repository\.telenova-\d+\.\d+\.\d+\.zip'
 # web/version.js: the one line the page and the service worker read
