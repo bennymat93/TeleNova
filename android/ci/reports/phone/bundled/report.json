@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "5019",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1745\nWaitTime: 1748\nComplete",
+    "pid": "5157",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1762\nWaitTime: 1786\nComplete",
     "log": ""
    }
   },
@@ -48,41 +48,41 @@
    "info": {
     "reason": null,
     "reachable": [
+     3,
+     4,
      1,
      2,
-     5,
-     3,
-     4
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      747,
+      348,
       ""
      ],
      [
       2,
       true,
-      898,
+      636,
       ""
      ],
      [
       3,
       true,
-      1020,
+      156,
       ""
      ],
      [
       4,
       true,
-      1384,
+      341,
       ""
      ],
      [
       5,
       true,
-      906,
+      739,
       ""
      ]
     ],
@@ -105,7 +105,7 @@
      [
       "tg",
       true,
-      "1,2,5,3,4"
+      "3,4,1,2,5"
      ]
     ]
    }
@@ -116,11 +116,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2373,
+    "connectMs": 5146,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2525
+    "ms": 5255
    }
   },
   {
@@ -137,7 +137,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-17 08:59:09",
+    "body": "2026-12-17 09:25:36",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -177,7 +177,7 @@
      [
       "live",
       "live",
-      3141
+      3169
      ],
      [
       "radio",
@@ -187,7 +187,7 @@
      [
       "youtube",
       "youtube",
-      1615
+      1560
      ],
      [
       "telegram",
@@ -282,12 +282,12 @@
      [
       "status",
       "status",
-      1147
+      1166
      ],
      [
       "stats",
       "stats",
-      2698
+      2723
      ],
      [
       "info",

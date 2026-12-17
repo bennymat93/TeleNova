@@ -1,7 +1,7 @@
 # Android CI report
 
 run: https://github.com/bennymat93/TeleNova/actions/runs/50004296219
-commit: e5b9b102, signed: true, emulator jobs: failure, version: 11.8.1
+commit: e5b9b102, signed: true, emulator jobs: success, version: 11.8.1
 
 ## android7 / bundled - OK  ({"api": "24", "abi": "x86", "model": "Android SDK built for x86", "characteristics": "emulator", "webview": "53.0.2785.124"})
 - PASS app starts (debug build): `{"pid": "5003", "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1337\nTotalTime: 1337\nWaitTime: 1359\nComplete", "log": ""}`
@@ -56,27 +56,27 @@ commit: e5b9b102, signed: true, emulator jobs: failure, version: 11.8.1
 - PASS release APK installs and starts: `"Performing Streamed Install\nSuccess\n"`
 
 ## phone / bundled - OK  ({"api": "35", "abi": "x86_64", "model": "sdk_gphone64_x86_64", "characteristics": "emulator", "webview": "124.0.6367.219"})
-- PASS app starts (debug build): `{"pid": "5019", "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1745\nWaitTime: 1748\nComplete", "log": ""}`
+- PASS app starts (debug build): `{"pid": "5157", "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1762\nWaitTime: 1786\nComplete", "log": ""}`
 - PASS page loads in the app: `{"ready": true, "web": "11.8.1", "android": true, "native": true, "shell": true, "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug", "dataShell": "phone", "dev": "phone", "bigint": true, "ws": true, "w": 412, "h": 842}`
 - PASS built-in copy shown (web of this commit): `{"want": "11.8.1", "got": "11.8.1"}`
-- PASS Telegram: diagnose() - browser, clock, network, DCs: `{"reason": null, "reachable": [1, 2, 5, 3, 4], "dcs": [[1, true, 747, ""], [2, true, 898, ""], [3, true, 1020, ""], [4, true, 1384, ""], [5, true, 906, ""]], "checks": [["browser", true, ""], ["clock", true, "0"], ["net", true, ""], ["tg", true, "1,2,5,3,4"]]}`
-- PASS Telegram: MTProto connect + auth key + server answer: `{"lib": true, "connected": true, "connectMs": 2373, "authKey": true, "dc": 4, "answer": "ok:US", "ms": 2525}`
+- PASS Telegram: diagnose() - browser, clock, network, DCs: `{"reason": null, "reachable": [3, 4, 1, 2, 5], "dcs": [[1, true, 348, ""], [2, true, 636, ""], [3, true, 156, ""], [4, true, 341, ""], [5, true, 739, ""]], "checks": [["browser", true, ""], ["clock", true, "0"], ["net", true, ""], ["tg", true, "3,4,1,2,5"]]}`
+- PASS Telegram: MTProto connect + auth key + server answer: `{"lib": true, "connected": true, "connectMs": 5146, "authKey": true, "dc": 4, "answer": "ok:US", "ms": 5255}`
 - PASS service worker active: `{"sw": true, "scope": "https://bennymat93.github.io/TeleNova/web/", "controlled": true}`
-- PASS built-in helper (Real-Debrid clock through HelperRelay): `{"status": 200, "body": "2026-12-17 08:59:09", "helper": "https://helper.telenova.invalid"}`
+- PASS built-in helper (Real-Debrid clock through HelperRelay): `{"status": 200, "body": "2026-12-17 09:25:36", "helper": "https://helper.telenova.invalid"}`
 - PASS player plays a public HLS stream: `{"time": 3.3, "native": false}`
-- PASS every page draws, no new errors: `{"pages": [["home", "home", 65], ["search", "hub", 275], ["movies", "movies", 1310], ["tv", "tv", 1138], ["live", "live", 3141], ["radio", "radio", 7831], ["youtube", "youtube", 1615], ["telegram", "telegram", 209], ["library", "library", 1862], ["catalog", "catalog", 1310], ["browse", "browse", 7371], ["topics", "topics", 125], ["watch", "watch", 768], ["hub", "hub", 275], ["find", "find", 101], ["mysources", "mysources", 346], ["srcedit", "srcedit", 291], ["srccheck", "srccheck", 187], ["drive`
+- PASS every page draws, no new errors: `{"pages": [["home", "home", 65], ["search", "hub", 275], ["movies", "movies", 1310], ["tv", "tv", 1138], ["live", "live", 3169], ["radio", "radio", 7831], ["youtube", "youtube", 1560], ["telegram", "telegram", 209], ["library", "library", 1862], ["catalog", "catalog", 1310], ["browse", "browse", 7371], ["topics", "topics", 125], ["watch", "watch", 768], ["hub", "hub", 275], ["find", "find", 101], ["mysources", "mysources", 346], ["srcedit", "srcedit", 291], ["srccheck", "srccheck", 187], ["drive`
 - PASS Telegram: sign-in page draws: `{"hash": "#/tglogin", "len": 540, "telegram": true, "state": "off"}`
 - PASS no crash in logcat: `""`
 
-## phone / live - FAILED  ({"api": "35", "abi": "x86_64", "model": "sdk_gphone64_x86_64", "characteristics": "emulator", "webview": "124.0.6367.219"})
-- PASS app starts (debug build): `{"pid": "2166", "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3673\nWaitTime: 3681\nComplete", "log": ""}`
+## phone / live - OK  ({"api": "35", "abi": "x86_64", "model": "sdk_gphone64_x86_64", "characteristics": "emulator", "webview": "124.0.6367.219"})
+- PASS app starts (debug build): `{"pid": "2409", "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 5624\nWaitTime: 5676\nComplete", "log": ""}`
 - PASS page loads in the app: `{"ready": true, "web": "11.8.1", "android": true, "native": true, "shell": true, "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug", "dataShell": "phone", "dev": "phone", "bigint": true, "ws": true, "w": 412, "h": 842}`
-- FAIL Telegram: diagnose() - browser, clock, network, DCs: `{"reason": {"why": "offline"}, "reachable": [], "dcs": [[1, false, 13, "error"], [2, false, 17, "error"], [3, false, 13, "error"], [4, false, 16, "error"], [5, false, 15, "error"]], "checks": [["browser", true, ""], ["clock", true, ""], ["net", false, ""], ["tg", false, ""]]}`
-- FAIL Telegram: MTProto connect + auth key + server answer: `{"__err": "offline"}`
+- PASS Telegram: diagnose() - browser, clock, network, DCs: `{"reason": null, "reachable": [1, 3, 2, 5, 4], "dcs": [[1, true, 561, ""], [2, true, 853, ""], [3, true, 731, ""], [4, true, 1180, ""], [5, true, 1040, ""]], "checks": [["browser", true, ""], ["clock", true, "0"], ["net", true, ""], ["tg", true, "1,3,2,5,4"]]}`
+- PASS Telegram: MTProto connect + auth key + server answer: `{"lib": true, "connected": true, "connectMs": 2371, "authKey": true, "dc": 4, "answer": "ok:US", "ms": 2508}`
 - PASS service worker active: `{"sw": true, "scope": "https://bennymat93.github.io/TeleNova/web/", "controlled": true}`
-- PASS built-in helper (Real-Debrid clock through HelperRelay): `{"status": 200, "body": "2026-12-17 08:57:03", "helper": "https://helper.telenova.invalid"}`
+- PASS built-in helper (Real-Debrid clock through HelperRelay): `{"status": 200, "body": "2026-12-17 09:23:34", "helper": "https://helper.telenova.invalid"}`
 - PASS player plays a public HLS stream: `{"time": 3.5, "native": false}`
-- PASS every page draws, no new errors: `{"pages": [["home", "home", 65], ["search", "hub", 275], ["movies", "movies", 284], ["tv", "tv", 1138], ["live", "live", 3141], ["radio", "radio", 7831], ["youtube", "youtube", 1580], ["telegram", "telegram", 209], ["library", "library", 1862], ["catalog", "catalog", 1310], ["browse", "browse", 7371], ["topics", "topics", 125], ["watch", "watch", 768], ["hub", "hub", 275], ["find", "find", 101], ["mysources", "mysources", 346], ["srcedit", "srcedit", 291], ["srccheck", "srccheck", 187], ["drives`
+- PASS every page draws, no new errors: `{"pages": [["home", "home", 65], ["search", "hub", 275], ["movies", "movies", 841], ["tv", "tv", 1138], ["live", "live", 3169], ["radio", "radio", 7831], ["youtube", "youtube", 1633], ["telegram", "telegram", 209], ["library", "library", 1862], ["catalog", "catalog", 1310], ["browse", "browse", 7371], ["topics", "topics", 125], ["watch", "watch", 768], ["hub", "hub", 275], ["find", "find", 101], ["mysources", "mysources", 346], ["srcedit", "srcedit", 291], ["srccheck", "srccheck", 187], ["drives`
 - PASS Telegram: sign-in page draws: `{"hash": "#/tglogin", "len": 540, "telegram": true, "state": "off"}`
 - PASS no crash in logcat: `""`
 - PASS release APK installs and starts: `"Performing Streamed Install\nSuccess\n"`
