@@ -93,6 +93,13 @@ def decide(p, handle, enabled, media_window):
 
 # ------------------------------------------------------------------ inside Kodi
 def enabled():
+    """the BN windows: the setting, and always in the BN Stream app (its own skin is built around them)"""
+    try:
+        import xbmc
+        if xbmc.getSkinDir() == 'skin.bnstream':
+            return True
+    except Exception:
+        pass
     try:
         import xbmcaddon
         return xbmcaddon.Addon('plugin.video.nova').getSetting(SETTING) == 'true'
