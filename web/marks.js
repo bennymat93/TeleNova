@@ -182,6 +182,19 @@
     return st;
   }
   const lockOf = (st, key) => { const it = st.items[String(key)]; return it && it.lock > 0 ? {t: it.lock, d: it.d || 0} : null; };
+  // 11.14.0 (owner: "the moment playback stopped is always the strongest"): the player keeps its own resume point
+  // (player.js player_resume: every 5 s of playing, at a pause, when the page is hidden, at the close). A resume point
+  // saved AFTER the item's last stop (the player was left without a close - the app shut in the background, the tab
+  // closed, the TV turned off while paused) is the newer stop and wins over the lock: for the next start ('start' below)
+  // and on the cards of Continue watching (placeOf). A stop / a Mark after it is newer again and wins. r = the resume
+  // point as player.js resumePoint gives it ({t, d, at}; null = none, under 30 s, or watched).
+  const newerStop = (it, r) => !!(isDict(it) && isDict(r) && num(r.t) > 0 && num(r.at) > num(it.at));
+  function placeOf(it, r) {
+    it = isDict(it) ? it : {};
+    return newerStop(it, r) ? {t: Math.round(num(r.t)), d: Math.round(num(r.d)) || num(it.d)} : {t: it.lock > 0 ? it.lock : num(it.t), d: num(it.d)};
+  }
+  // (player.js resumePoint: over 30 s and under 95 % of the length - the same rule, for a raw entry of player_resume)
+  const resumeOk = (r) => (isDict(r) && num(r.t) > 30 && (!num(r.d) || num(r.t) < num(r.d) * 0.95) ? r : null);
   const items = (st) => Object.keys(st.items).map((k) => st.items[k]).filter(isDict).sort((a, b) => (b.at || 0) - (a.at || 0));
   // 11.8.1: History = the viewings not completed (a finished one waits in the outbox, see outbox)
   const past = (st) => Object.keys(st.hist).map((k) => st.hist[k]).filter((h) => isDict(h) && !(num(h.done) > 0)).sort((a, b) => (b.last || 0) - (a.last || 0));
@@ -199,6 +212,9 @@
       switch (ev) {
         case 'start':                               // the place this playback starts at (a History row, else the lock)
           if (pend && pend.key === key && now - pend.at < PEND_MS) return {t: pend.t, d: pend.d || 0};
+          // 11.14.0 (owner): a resume point newer than the lock's stop wins - null here, so the player starts at its
+          // resume point (player.js: markEv(s, 'start') || resumeOf(s.key); it passes that point as info.resume)
+          if (newerStop(st.items[key], info.resume)) return null;
           return lockOf(st, key);
         case 'playing':                             // the playback really started: the lock was for this playback only
           stopPause();
@@ -245,7 +261,7 @@
     return {event, playFrom, pending: () => pend, busy: () => !!timer};
   }
 
-  const core = {PAUSE_MS, MAX_HIST, HIST_CHARS, MAX_STOPS, MAX_OUT, OUT_CHARS, creditsAt, trimHist, trimOut, finished, blank, norm, facts, addStop, finish, outbox, archived, remove, restore, lockOf, items, past, make};
+  const core = {PAUSE_MS, MAX_HIST, HIST_CHARS, MAX_STOPS, MAX_OUT, OUT_CHARS, creditsAt, trimHist, trimOut, finished, blank, norm, facts, addStop, finish, outbox, archived, remove, restore, lockOf, newerStop, placeOf, resumeOk, items, past, make};
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   const TN = root.TN;
   if (!TN || !TN.i18n || !TN.registerPage) { root.TNMarks = core; return; }
@@ -295,6 +311,13 @@
     setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (x) => clearTimeout(x),
   };
   const ctl = make(env);
+  // 11.14.0: the place a Continue watching card shows ({t, d}): the newer of its lock / last stop and the player's resume
+  // point of this browser (player_resume, kept by player.js)
+  function shown(it) {
+    let r = null;
+    try { const all = TN.get('player_resume', {}); r = isDict(all) && it ? resumeOk(all[String(it.key)]) : null; } catch (e) { r = null; }
+    return placeOf(it, r);
+  }
 
   // ---------------------------------------------------------------- 11.8.1: finished viewings -> Google Drive
   // Every user's outbox of this browser (a profile switch keeps the others' waiting). Tried at start, when the browser
@@ -387,9 +410,11 @@
     if (!list.length) { emptyBox(view, t('mk_none'), null); return; }
     const g = el('div', 'grid mk-grid');
     list.forEach((it) => {
-      const cell = el('div', 'mk-cell'), lock = it.lock > 0 ? it.lock : it.t || 0;
-      const sub = [it.sub, tx2('mk_of', clock(lock), it.d ? clock(it.d) : '?')].filter(Boolean).join(' · ');
-      const c = TN.card(posterOf(it), it.title || it.key, sub, () => reopen(it), '', '', {progress: it.d ? lock / it.d : 0.02, key: 'mk:' + it.key,
+      // 11.14.0 (owner): the card shows where viewing really stopped - the newer of the lock and the player's resume point
+      const pl = shown(it), lock = pl.t, dd = pl.d;
+      const cell = el('div', 'mk-cell');
+      const sub = [it.sub, tx2('mk_of', clock(lock), dd ? clock(dd) : '?')].filter(Boolean).join(' · ');
+      const c = TN.card(posterOf(it), it.title || it.key, sub, () => reopen(it), '', '', {progress: dd ? lock / dd : 0.02, key: 'mk:' + it.key,
         menu: [{label: t('mk_rm'), icon: 'trash', danger: true, onClick: () => drop(it)}]});
       c.setAttribute('aria-label', (it.title || it.key) + (it.sub ? ' ' + it.sub : '') + ', ' + String(t('mk_at')).replace('%s', clock(lock)));
       const rm = el('button', 'btn ghost mk-rm');
@@ -510,5 +535,5 @@
       return r;
     } catch (e) { return null; }
   }
-  root.TNMarks = Object.assign({}, core, {event, label: () => t('mk_btn'), title: () => t('mk_btn_l'), reopen, clock});
+  root.TNMarks = Object.assign({}, core, {event, shown, label: () => t('mk_btn'), title: () => t('mk_btn_l'), reopen, clock});   // 11.14.0: + shown
 })(typeof self !== 'undefined' ? self : globalThis);

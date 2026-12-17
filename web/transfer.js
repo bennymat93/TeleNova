@@ -60,7 +60,11 @@
   }
   function cleanInfo(i) {                          // the same trim the Worker makes, so both MAC the same text
     const o = {}; i = i && typeof i === 'object' ? i : {};
-    for (const k of ['kind', 'name', 'shell', 'ver']) if (i[k] != null) o[k] = String(i[k]).slice(0, k === 'name' ? 40 : 24);
+    // 11.14.0 (owner: "the quick transfer always fails"): only printable ASCII. The helper passes this text to its
+    // Durable Object in an HTTP header, and the helper that is live breaks any other character there (the web's own
+    // name "iPhone · BN Stream" arrived changed, so both sides hashed different texts and no key ever matched; a
+    // Hebrew Kodi name made the call fail). Both sides drop the same characters, so a changed character no longer matters.
+    for (const k of ['kind', 'name', 'shell', 'ver']) if (i[k] != null) o[k] = String(i[k]).replace(/[^\x20-\x7e]/g, '').slice(0, k === 'name' ? 40 : 24);
     return o;
   }
   const infoText = (i) => JSON.stringify(cleanInfo(i));
@@ -390,7 +394,7 @@
     const what = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? (kind === 'tv' ? 'Android TV' : 'Android') : /Mac OS/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Web';
     let ver = '';
     try { ver = String((root.TN && TN.version) || root.BN_VERSION || ''); } catch (e) { /* none */ }
-    return {kind, shell, name: what + ' · ' + (shell === 'web' ? 'Web' : 'BN Stream'), ver};
+    return {kind, shell, name: what + ' - ' + (shell === 'web' ? 'Web' : 'BN Stream'), ver};   // 11.14.0: ASCII only (see cleanInfo)
   }
   function tgOn() { try { return !!(root.TG && TG.status && TG.status().state === 'on'); } catch (e) { return false; } }
   // 7.1 (fix): the lock check fails closed - without users_ui.js the store's own can() decides, and an owner-locked
@@ -532,6 +536,19 @@
     }
     return JSON.stringify(out);
   }
+  // 11.14.0: resume points ({key: {t, d, at}}): per video the later stop (at) wins, in Merge and in Replace
+  const RESUME_RX = /^bn_player_resume(?:_[A-Za-z0-9]{1,16})?$/;
+  function mergeResume(mine, theirs) {
+    if (mine == null) return theirs;
+    let a, b;
+    try { a = JSON.parse(mine); b = JSON.parse(theirs); } catch (e) { return mine; }
+    const dict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!dict(b)) return mine;
+    if (!dict(a)) return theirs;
+    const at = (x) => (dict(x) && Number(x.at) > 0 ? Number(x.at) : 0), out = Object.assign({}, a);
+    for (const k of Object.keys(b)) if (!(k in out) || at(b[k]) > at(out[k])) out[k] = b[k];
+    return JSON.stringify(out);
+  }
   // 11.9.0: the resume points (bn_player_resume, player.js) are the ACTIVE profile's, the others' wait in
   // bn_player_resume_<uid> (store.js swapResume). A transfer copied the sender's active profile's points into the
   // receiver's active profile (another user's places, then kept under that user at the next switch). Each set now
@@ -644,7 +661,10 @@
       if (aclBlind && /^bn_(acl|users|data_.*)$/.test(k)) continue;
       // 11.13.0: Replace takes the marks of the profiles that came (the lock filter's choice), per profile: the other
       // profiles' marks and the Drive outbox stay (the whole store was replaced: a kept profile lost its Continue watching)
-      ls.setItem(k, k === 'bn_marks' && !it.final ? (mode === 'replace' ? replaceMarks(ls.getItem(k), it.v) : mergeMarks(ls.getItem(k), it.v))
+      // 11.14.0 (owner: "always merge"): Continue watching and the resume points are merged in Replace too - the
+      // later mark / History entry / stop point of each video wins, nothing of this device is dropped
+      ls.setItem(k, k === 'bn_marks' && !it.final ? mergeMarks(ls.getItem(k), it.v)
+        : RESUME_RX.test(k) && !it.final ? mergeResume(ls.getItem(k), it.v)
         : it.final || mode === 'replace' ? it.v : mergeText(ls.getItem(k), it.v));   // 11.7.0: marks per user
       done.stores++;
     }
@@ -1133,7 +1153,7 @@
   const api = {
     openReceive, openSend: () => openSend(null), openManual, takeHash, undo,
     _core: {b64u, unb64u, genKey, dh, commit, transcript, deriveKeys, macS, macR, sealFrame, openFrame, Relay, Channel, cleanInfo,
-      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText, mergeMarks, replaceMarks,
+      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText, mergeMarks, replaceMarks, mergeResume,
       runSender, runReceiver, bases, undo},
   };
   // 7.0.3 (mysources HOOKS 8): the camera QR scanner for other screens -> Promise<text> (any QR, not only transfer

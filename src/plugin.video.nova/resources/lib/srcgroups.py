@@ -22,6 +22,27 @@ NAMES = {'tg': 'Telegram', 'rd': 'Real-Debrid', 'youtube': 'YouTube', 'dailymoti
          'stremio': 'Stremio', 'torbox': 'TorBox', 'torrent': 'Torrents', 'archive': 'Internet Archive', 'idanplus': 'Idan+'}
 
 
+# 11.14.0: the switch "Telegram first" (setting tg_first of plugin.video.nova, settings > Sources). Each add-on's
+# common.py hands in a callable that reads it; without one (tests, a plain import) Telegram leads as always.
+_TG_FIRST = [None]
+
+
+def tg_first_from(getter):
+    """getter() -> bool, asked at every order(); None = Telegram first"""
+    _TG_FIRST[0] = getter
+
+
+def lead():
+    """the sources that open a list, in order: FIRST while "Telegram first" is on (the default), Real-Debrid then
+    Telegram when it is off (the rest of the order is unchanged)"""
+    get = _TG_FIRST[0]
+    try:
+        on = True if get is None else bool(get())
+    except Exception:
+        on = True
+    return FIRST if on else ('rd', 'tg') + tuple(k for k in FIRST if k not in ('rd', 'tg'))
+
+
 def norm(kind):
     """one name per source: 'Telemedia' -> 'tg', None -> 'tg' (a row without a source is a Telegram row)"""
     k = str(kind or 'tg').strip().lower()
@@ -40,9 +61,10 @@ def order(kinds):
         k = norm(k)
         if k not in seen:
             seen.append(k)
-    head = [k for k in FIRST if k in seen]
+    first = lead()                  # 11.14.0: was FIRST - "Telegram first" off puts Real-Debrid before Telegram
+    head = [k for k in first if k in seen]
     tail = [k for k in LAST if k in seen]
-    return head + [k for k in seen if k not in FIRST and k not in LAST] + tail
+    return head + [k for k in seen if k not in first and k not in LAST] + tail
 
 
 def groups(rows, kind_of):

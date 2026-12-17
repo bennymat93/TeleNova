@@ -73,6 +73,27 @@ _HEB_AUDIO = re.compile(u'(?i)(מדובב|dub|hebdub|דובינג)')
 _HEB_SUBS = re.compile(u'(?i)(תרגום|hebsub|מתורגם|heb[ ._-]?sub)')
 
 QUALITY_RANK = {'2160': 4, '1080': 3, '720': 2, '480': 1, '': 0}
+# 11.14.0 (owner: "a link with built-in Hebrew subtitles AND medium-or-better quality and speed is the best one"): the
+# web's rule (sources.js heCardOk). Medium picture = 720p or more (a quality the name does not give is not known to be
+# medium); speed: this list measures none, and the web counts a speed not measured as medium, so speed holds no row
+# back here. "Built in" = the name says the file is translated (_HEB_SUBS), not when it says "no subtitles" (_HEB_NOSUB).
+_HEB_NOSUB = re.compile(u'(?i)(ללא (?:תרגום|כתוביות)|בלי (?:תרגום|כתוביות)|לא מתורגם|\\bno[ ._-]?subs?\\b)')
+BEST_HE_Q = 2
+
+
+def he_subs_in(text):
+    """11.14.0: the name / plot says Hebrew subtitles are inside the file (and not "no subtitles")"""
+    text = text or u''
+    return bool(_HEB_SUBS.search(text)) and not _HEB_NOSUB.search(text)
+
+
+def best_index(rows):
+    """11.14.0: which ranked row gets the "best" mark: the first ready / checking row with Hebrew subtitles inside and
+    720p or more; none -> the first row when it is ready / checking (as before); else -1"""
+    for i, r in enumerate(rows):
+        if r['state'] in ('ready', 'checking') and r.get('hesub') and QUALITY_RANK.get(r['quality'], 0) >= BEST_HE_Q:
+            return i
+    return 0 if rows and rows[0]['state'] in ('ready', 'checking') else -1
 # readiness (rule 4: shape + word, never colour only): mark texture and word key of each state
 READY = {'ready': ('bn_rd_dot.png', 'rd_ready'), 'checking': ('bn_rd_arc.png', 'rd_checking'),
          'unknown': ('bn_rd_square.png', 'rd_unknown'), 'failed': ('bn_rd_slash.png', 'rd_failed')}
@@ -132,14 +153,15 @@ def ladder_rows(groups):
             q = quality_of(text)
             rows.append({'n': n, 'src': sid, 'src_name': sname, 'label': label, 'file': it['file'], 'item': it, 'kind': ladder_kind(sid, it),
                          'quality': q, 'size': size_of(text), 'audio': audio_of(text), 'state': state,
-                         'group': gi, 'reason': ''})
+                         'group': gi, 'reason': '', 'hesub': he_subs_in(text)})      # 11.14.0: hesub (best_index)
             n += 1
     order = {'ready': 0, 'checking': 1, 'unknown': 2, 'failed': 3}
     rows.sort(key=lambda r: (order[r['state']], r['group'], -QUALITY_RANK[r['quality']],
                              0 if r['audio'] == 'dub' else 1, -r['size'], r['n']))
+    top = best_index(rows)                  # 11.14.0 (owner): a Hebrew-subtitles row of 720p+ takes the best mark
     for i, r in enumerate(rows):
         r['rank'] = i + 1
-        r['best'] = i == 0 and r['state'] in ('ready', 'checking')
+        r['best'] = i == top
     return rows
 
 

@@ -271,11 +271,12 @@ def ai_row(ts, enabled, st, saved, lang, ai_index=None, pending=False):
     return (u'%s  ·  [COLOR FFE8BE5A][B]%s[/B][/COLOR]' % (head, tx('make', lang)), ('ai', None), False)
 
 
-def build(ts, enabled, st, saved, lang, track_label, words, ai_index=None, pending=False):
+def build(ts, enabled, st, saved, lang, track_label, words, ai_index=None, pending=False, ai_first=False):
     """every row of the BN subtitle window -> (rows, acts, preselect).
     track_label(t, enabled) draws a normal track; words = {'none','off','on','search','delay'} already translated.
     The AI tracks are folded into the one AI row, which is preselected whenever AI is what the viewer has / asked for;
-    otherwise the showing track is."""
+    otherwise the showing track is. ai_first (11.14.0: AI is the preferred subtitle source):
+    the AI row opens the list, above the tracks."""
     ts = ts or []
     rows, acts, pre = [], [], None
     plain = [t for t in ts if not is_ai_track(t)]
@@ -303,7 +304,55 @@ def build(ts, enabled, st, saved, lang, track_label, words, ai_index=None, pendi
     if ts:
         rows.append(words['delay'])
         acts.append(('delay', None))
+    if ai_first and ai_at:              # 11.14.0: the preferred source is listed first
+        rows.insert(0, rows.pop(ai_at))
+        acts.insert(0, acts.pop(ai_at))
+        if pre is not None:
+            pre = 0 if pre == ai_at else (pre + 1 if pre < ai_at else pre)
+        ai_at = 0
     return rows, acts, (pre if pre is not None else 0), ai_at
+
+
+# ------------------------------------------------------------------ 11.14.0: the preferred subtitle source
+# setting subs_pref_source of plugin.video.nova (settings > Subtitles): Automatic / Human (downloaded) / AI /
+# Machine translation. It was shown and read by nothing (owner: wire it up). The preferred source is tried first at
+# the start of a video and listed first in the subtitle menus. A Hebrew track inside the video still ends the search
+# (it is the video's own subtitle), and a subtitle the viewer picks by hand always wins.
+PREF = ('auto', 'human', 'ai', 'mt')
+
+
+def pref_source(value):
+    """the stored enum ('0'..'3', '' = never set) -> 'auto' | 'human' | 'ai' | 'mt'"""
+    try:
+        i = int(str(value if value is not None else '').strip() or 0)
+    except ValueError:
+        return 'auto'
+    return PREF[i] if 0 <= i < len(PREF) else 'auto'
+
+
+def waits_for_human(pref):
+    """the automatic start gives human (downloaded) subtitles their seconds (ai_wait) before AI, and a human subtitle
+    that showed first keeps the screen - unless AI / machine translation is the preferred source"""
+    return pref not in ('ai', 'mt')
+
+
+def start_mode(pref, pressed='', forced=False):
+    """the mode of the subtitle server's job: a press in the menus says it ('ai' / 'mt'); an automatic start makes
+    machine translation when that is the preferred source, else AI"""
+    if pressed:
+        return pressed
+    return 'mt' if (pref == 'mt' and not forced) else 'ai'
+
+
+def stored_order(pref):
+    """the groups of stored subtitle files in the picker: dl = downloaded (human), auto = machine translation, ai"""
+    return {'ai': ('ai', 'dl', 'auto'), 'mt': ('auto', 'dl', 'ai')}.get(pref, ('dl', 'auto', 'ai'))
+
+
+def ai_listed_first(pref):
+    """AI is the preferred source: the AI row opens the BN subtitle window and the AI entry comes before "download"
+    in the Subtitles menu (machine translation is what that "download" entry falls back to: it stays first)"""
+    return pref == 'ai'
 
 
 # ------------------------------------------------------------------ the service's decisions (pure, unit-tested)

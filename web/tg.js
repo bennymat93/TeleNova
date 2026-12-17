@@ -712,6 +712,28 @@
     clearTimeout(linkTimer);
     linkTick();
   }
+  // 11.14.0 (owner's decision: "so inactive connections do not pile up"): log out an older login of THIS browser that a
+  // new sign-in replaced. It runs on the old login's OWN connection (its own key: never the new login's, never another
+  // device's, never the call that ends all other sessions), in the background, 30 s at most; that connection is always destroyed and
+  // nothing here touches the new login (client, state, storage). -> Promise<boolean> (true = Telegram ended it).
+  function retireOld(old) {
+    const c = creds();
+    if (!old || !c || !G()) return Promise.resolve(false);
+    let cl = null;
+    const run = (async () => {
+      cl = new (G().TelegramClient)(new (G().sessions.StringSession)(old), Number(c.id), c.hash,
+                                    {connectionRetries: 1, floodSleepThreshold: 0, useWSS: true, deviceModel: 'BN Stream Web', appVersion: A.version, systemVersion: 'Browser'});
+      try { cl.setLogLevel('none'); } catch (e) { /* (older bundles) */ }
+      await withTimeout(cl.connect(), 15000, 'TG_CONNECT_FAILED');
+      if (!cl.connected) return false;
+      await withTimeout(cl.invoke(new (G().Api.auth.LogOut)()), 10000, 'TG_TIMEOUT');
+      return true;
+    })();
+    return run.catch(() => false).then(async (r) => {
+      if (cl) { try { await withTimeout(cl.destroy(), 5000); } catch (e) { /* gone */ } }
+      return r;
+    });
+  }
   // 6.5.1: the session is stored FIRST (an authorization Telegram just accepted is never lost to a failing getMe),
   // then the account's name is asked, within 15 s
   // fresh (11.10.0): a new sign-in (not a resume). Not kept while an older kept login was still stored, the new
@@ -721,8 +743,13 @@
     dropPending(); setFlood(0);
     const c = client;
     const s = c.session.save();
+    // 11.14.0 (owner's decision): the older login of THIS device that a fresh sign-in replaces (the stored one, or this
+    // tab's own) is signed out at Telegram, so inactive sessions do not pile up in the account's list (retireOld)
+    const olds = fresh ? [memSession, String(A.get('tg_session', '') || '')].filter((x, i, a) => x && x !== s && a.indexOf(x) === i) : [];
     if (keep) { A.put('tg_session', s); memSession = ''; } else if (fresh) { memSession = s; if (A.get('tg_session', '') !== s) A.drop('tg_session'); } else if (!A.get('tg_session', '')) memSession = s;
     info.kept = !!A.get('tg_session', '');
+    // 11.14.0: in the background, 2 s later (the new login's own first steps go first) - never waited for, never fails it
+    if (olds.length) setTimeout(() => { olds.forEach((o) => { retireOld(o); }); }, 2000);
     const user = await withTimeout(c.getMe(), T_ME, 'TG_TIMEOUT');
     if (client !== c) throw new Error('TG_OFFLINE');
     me = {id: String(user.id), name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || '', username: user.username || ''};

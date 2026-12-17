@@ -42,7 +42,8 @@ const users2 = [{id: 'u1', name: 'A', created: 1, renamed: 0, deleted: 0}, {id: 
     const mk = JSON.parse(ls.getItem('bn_marks'));
     ok(JSON.parse(ls.getItem('bn_users')).some((u) => u.id === 'u1'), 'replace: the profile the sender lacks stays (7.1)');
     ok(mk.u.u1 && mk.u.u1.items['movie:1'], 'replace: that profile keeps its Continue watching: ' + ls.getItem('bn_marks'));
-    ok(mk.u.u2.items['movie:7'] && !mk.u.u2.items['movie:5'], 'replace: a profile that came takes the sender\'s marks');
+    // 11.14.0 (owner: "always merge"): Replace merges Continue watching too - this device's mark stays beside the sender's
+    ok(mk.u.u2.items['movie:7'] && mk.u.u2.items['movie:5'], 'replace: Continue watching is merged (both marks)');
     ok(mk.u.u2.out['tv:1:1:1'], 'replace: a finished viewing still waiting for Google Drive stays');
     ok(!mk.u.u2.out['tv:1:1:2'], 'replace: one the sender says Drive already took goes');
     ok(ls.getItem('bn_player_resume_u1') === JSON.stringify({'movie:a0': {t: 1}}), 'replace: that profile\'s resume points kept aside stay');

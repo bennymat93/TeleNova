@@ -106,7 +106,7 @@
     <setting id="gd_client_secret" label="Google OAuth client secret (set by the build)" type="text" option="hidden" visible="false" default=""/>
   </category>
   <category label="30105">
-    <setting id="tg_first" label="30192" type="bool" default="false"/>
+    <setting id="tg_first" label="30192" type="bool" default="true"/><!-- 11.14.0: read now (srcgroups.lead); on = the order lists always had -->
     <setting label="30193" type="action" action="Addon.OpenSettings(plugin.video.telescope)"/>
     <setting label="30194" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=mysrc,return)"/><!-- 7.0.3 M -->
     <setting id="ai_search_picker" label="30195" type="bool" default="true"/><!-- 7.0.3 A -->

@@ -16,6 +16,19 @@ ADDON_PATH = xbmcvfs.translatePath(ADDON.getAddonInfo('path'))
 MEDIA = os.path.join(ADDON_PATH, 'resources', 'media')
 os.makedirs(PROFILE, exist_ok=True)
 
+
+def _tg_first():
+    """11.14.0: the switch "Telegram first" (settings > Sources, tg_first): Telegram links lead every list of links;
+    off = Real-Debrid leads (srcgroups.lead). Read live, so a change counts at the next list."""
+    return ADDON.getSetting('tg_first') != 'false'
+
+
+try:
+    from . import srcgroups as _srcgroups
+    _srcgroups.tg_first_from(_tg_first)
+except Exception:       # (a test that loads this file alone)
+    pass
+
 # ---------------------------------------------------------------- i18n
 STRINGS = {
     # 7.0.3 K: Kodi leftovers (My sources row, link filter, RD check, transfer confirm)

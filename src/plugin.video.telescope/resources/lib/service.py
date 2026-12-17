@@ -72,7 +72,16 @@ def load_settings():
     for key in ('claude_key', 'claude_model', 'ai_provider'):     # 6.7: the Claude key is typed once in the hub too
         if not s.get(key) or (key == 'ai_provider' and s[key] == 'auto'):
             s[key] = _foreign('plugin.video.nova', key) or s.get(key) or ''
+    if not s.get('os_key'):
+        # 11.14.0: the OpenSubtitles key of the hub's settings (TeleNova > Subtitles, opensubs_key) was read by
+        # nothing; it is this engine's os_key (file identification by hash) whenever the engine has none of its own
+        s['os_key'] = _os_key_hub()
     return s
+
+
+def _os_key_hub():
+    """11.14.0: the OpenSubtitles API key typed in the hub (plugin.video.nova setting opensubs_key)"""
+    return _foreign('plugin.video.nova', 'opensubs_key')
 
 
 def _load_settings():
@@ -292,7 +301,9 @@ class Service(xbmc.Monitor):
         self.st = StremThru((self.s.get('st_url') or DEFAULT_BASE) if self.s.get('st_enabled') else '',
                             lambda: self.rd.token, common.log)
         self.rd.st = self.st
-        self.osub = OpenSubs(lambda: self.s.get('os_key') if self.s.get('os_enabled') else '', common.log)
+        # 11.14.0: a key typed in the hub after this engine started counts at once (Kodi tells this service only of
+        # its own settings changes)
+        self.osub = OpenSubs(lambda: (self.s.get('os_key') or _os_key_hub()) if self.s.get('os_enabled') else '', common.log)
         if self.finder:
             self.finder.cover_stop()             # the sweep of the old settings (it would go on writing to bots)
         self.finder = Finder(self.tg, meta, ai, self.app.store if self.app else None, self.cache, self.s,
@@ -442,7 +453,8 @@ class Service(xbmc.Monitor):
         link = self._link_secret(make=bool(self.tg and getattr(self.tg, 'me', None)))
         if link:
             extra['web'] = {'tg_link': link, 'tg_was_on': bool(self.tg and getattr(self.tg, 'me', None))}
-        for key in ('tmdb_key', 'gemini_key', 'claude_key'):  # keys typed once in the TeleNova hub and used here
+        # 11.14.0: opensubs_key too (the hub's OpenSubtitles key, used here as os_key)
+        for key in ('tmdb_key', 'gemini_key', 'claude_key', 'opensubs_key'):  # keys typed once in the TeleNova hub and used here
             val = _foreign('plugin.video.nova', key)
             if val:
                 extra['shared'][key] = val
@@ -513,7 +525,7 @@ class Service(xbmc.Monitor):
         if linklogin.valid(web.get('tg_link')):
             self._link_secret(set_to=str(web['tg_link']))
         for key, val in (extra.get('shared') or {}).items():
-            if key in ('tmdb_key', 'gemini_key', 'claude_key') and val and not _foreign('plugin.video.nova', key):
+            if key in ('tmdb_key', 'gemini_key', 'claude_key', 'opensubs_key') and val and not _foreign('plugin.video.nova', key):   # 11.14.0: + opensubs_key
                 try:
                     import xbmcaddon
                     xbmcaddon.Addon('plugin.video.nova').setSetting(key, str(val))

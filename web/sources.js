@@ -189,7 +189,7 @@
   const iosRank = (r) => (iosDev() && engineOnly(r) ? 1 : 0);
   function recOf(r, langPref, netBps, runtime) {
     const p = r.probe || null;
-    if (r.dead || (p && p.ok === false)) return {pct: 0, tier: 'low', flags: ['dead']};
+    if (r.dead || (p && p.ok === false)) return {pct: 0, tier: 'low', flags: ['dead'], speed: 0};
     const flags = [];
     const p2pv = !!(r.hash && !r.url && r.p2p && r.p2p.state === 'verified');
     let works;
@@ -226,7 +226,8 @@
     // recommended": it says it is slow and stays at most "fair"
     const slow = src > 0 && src < need;
     if (slow) { flags.push('slow'); pct = Math.min(pct, 69); }
-    return {pct, tier: slow ? (pct >= 50 ? 'fair' : 'low') : pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe, slow};
+    // 11.14.0: + speed (the 0-25 "plays now" points above): the best card's speed test (heCardOk)
+    return {pct, tier: slow ? (pct >= 50 ? 'fair' : 'low') : pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe, slow, speed};
   }
   const REC_TEXT = {top: 'src_rec_top', good: 'src_rec_good', fair: 'src_rec_fair', low: 'src_rec_low'};
   let netBps = 0, runtimeSec = 0;                  // this connection's speed (bits / s) and the title's length, 0 = unknown
@@ -489,6 +490,23 @@
     // (<em class="lk_sh">) off the row - the same row linklist.js draws with the mark itself
     if (/^<span class="lk_sb he[" ]/.test(m)) h = String(h).replace(/<i class="lk_ch"><em class="lk_sh">[\s\S]*?<\/em><\/i>/, '');
     return String(h).replace(/<span class="lk_z">(<bdi[^>]*>)([\s\S]*?)(<\/bdi>)<\/span>/, (all, a, txt, c) => '<span class="lk_z">' + m + (txt ? '<i class="lk_sep" aria-hidden="true"></i>' + a + txt + c : '') + '</span>');
+  }
+  // 11.14.0 (owner: "קישור עם כתוביות מובנות בעברית וגם איכות ומהירות בינונית ומעלה יהיה בכרטיס 'הכי טוב'"): a link with
+  // Hebrew subtitles inside the file whose picture AND speed are medium or better is the best card. Medium, on the scales
+  // the list already uses: picture = 720p or more (r.quality, the same steps as recOf's picture points: 720p = 7 of 10;
+  // a quality the name does not give is not known to be medium); speed = recOf's "plays now" points 12.5 of 25 or more,
+  // i.e. the measured rate of the link and this connection carry the file at least as fast as it plays (k >= 1, not
+  // "slow"); a speed not measured yet scores 13 there (the middle) and counts as medium.
+  const HE_CARD_Q = 720, HE_CARD_SPEED = 12.5;
+  function heCardOk(r) {
+    if (!r || !heEmbedded(r) || !((Number(r.quality) || 0) >= HE_CARD_Q)) return false;
+    return (Number(recOf(r, '', netBps, runtimeSec).speed) || 0) >= HE_CARD_SPEED;
+  }
+  // the best card among those: the card's own preference (tested good, then known to play, then the first usable one,
+  // in the list's order); none passes -> null (the card keeps the choice it had before 11.14.0)
+  function heCardPick(rows, usable) {
+    const c = (rows || []).filter((r) => r && (!usable || usable(r)) && heCardOk(r));
+    return c.find((r) => r.probe && r.probe.ok === true) || c.find((r) => r.verified) || c[0] || null;
   }
   // 11.6.0 (owner): rows with Hebrew subtitles inside the file come first, everything else keeps its order
   function heFirst(rows, isHe) {
@@ -844,6 +862,12 @@
   const TAP_GUARD_MS = 400;
   const rowJumped = (height, shift) => Math.abs(Number(shift) || 0) > Math.max(16, 0.4 * (Number(height) || 0));
   const tapTooSoon = (movedAt, now) => { const d = now - (Number(movedAt) || 0); return d >= 0 && d < TAP_GUARD_MS; };
+  // 11.14.0 (owner: "fix the scrolling in the links, APK"): the search ended - may the first link take the focus? Only
+  // while the viewer has not used the list yet (touched: a finger, a key, the wheel). Before, the end of a slow search
+  // (10-30 s) called first.focus() - with the browser's own scroll to that link - whenever the focus had left the sheet
+  // (a tap on a group's title or between the rows blurs it on Android): a viewer scrolling down the list was thrown back
+  // to its top.
+  const endFocus = (touched, inSheet, onClose) => !touched && (!inSheet || !!onClose);
   // link test results: a working link is trusted 6 hours, a failed one 20 minutes. store = {get(k, d), put(k, v)}
   const LINK_OK_MS = 6 * 3600 * 1000, LINK_FAIL_MS = 20 * 60 * 1000;
   function linkCache(store, now, max) {
@@ -1428,8 +1452,8 @@
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
   const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
-    LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, mkvSubs, putMark,
-    listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
+    LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, mkvSubs, putMark,
+    listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -3289,7 +3313,8 @@
     // viewer looks at stays where it is, the focus stays on the same row / button, and a row that jumped anyway does
     // not take a tap for a moment
     const box = sheet.closest('.src_box'), head = $('src_head');
-    let lad = null, ladRows = [], bestRowsNow = [];      // V10 U3: the chips count and filter every row, also the ones behind "show more"
+    // 11.14.0: + cardPool = every row the best card may take
+    let lad = null, ladRows = [], bestRowsNow = [], cardPool = [];      // V10 U3: the chips count and filter every row, also the ones behind "show more"
     listUi = null;
     if (G.TNLinkList) lad = listUi = G.TNLinkList.ui(box, listHost());
     { const V = v10ui(); if (V && V.source) V.source({ready: readyOf, readyTitle}); if (!lad && V && V.ladder) { try { lad = V.ladder(box, {rows: () => ladRows, redraw: () => { if (last) draw(last); }}) || null; } catch (e) { /* the list works without the chips */ } } }      // V10 U3: filter chips
@@ -3322,6 +3347,13 @@
     }
     const kOf = (el) => (el && el.getAttribute ? el.getAttribute('data-k') : '') || '';
     const byK = (k) => { const all = box.querySelectorAll('[data-k]'); for (let i = 0; i < all.length; i++) if (all[i].getAttribute('data-k') === k) return all[i]; return null; };
+    // 11.14.0: a remote / the keys moved the focus without the browser's scroll (focus({preventScroll})): the focused row
+    // must be on the screen (below the sticky head - the rows' scroll-margin), else the TV shows a list without its focus
+    const keySee = (el) => {
+      const d = document.documentElement;
+      if (!el || !el.scrollIntoView || (d.getAttribute('data-input') !== 'key' && d.getAttribute('data-shell') !== 'tv')) return;
+      try { el.scrollIntoView({block: 'nearest'}); } catch (e) { el.scrollIntoView(false); }
+    };
     function snapView() {
       const a = document.activeElement, fo = a && a !== document.body && box.contains(a) ? a : null;
       const sr = scroller.getBoundingClientRect();
@@ -3388,7 +3420,7 @@
           }
         }
         if (!to) to = els[0] || top.querySelector('button') || $('src_set');
-        if (to && to !== a) { try { to.focus({preventScroll: true}); } catch (e) { try { to.focus(); } catch (e2) { /* no focus */ } } }
+        if (to && to !== a) { try { to.focus({preventScroll: true}); } catch (e) { try { to.focus(); } catch (e2) { /* no focus */ } } if (!seen(to) && !(head && head.contains(to))) keySee(to); }      // 11.14.0: keySee - the stand-in in view (keys / TV)
       }
       const sr = scroller.getBoundingClientRect(), now = Date.now();
       for (const el of els) {
@@ -3761,7 +3793,7 @@
       // maybe far off the screen - the focus goes to the first row that joined, so "down" walks the new rows
       if (!was) {
         const sec = sections.get(name), first = sec && sec.box.querySelectorAll('.src_row')[name === '_bad' ? 0 : topN(name)];
-        if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } }
+        if (first && document.activeElement === sec.more) { try { first.focus({preventScroll: true}); } catch (e) { first.focus(); } keySee(first); }      // 11.14.0: keySee - the new row in view (keys / TV)
       }
     };
     // back from the player: the chosen row gets the focus, in the middle of the screen. A long list is built in pieces,
@@ -3818,6 +3850,9 @@
       if (fl) { const got = new Set(ctx.rows); ctx.rows = ctx.rows.concat(ladRows.filter((r) => !got.has(r))); }
       bestRowsNow = LL ? [].concat(...cutGroups(plain.map((g) => Object.assign({}, g, {rows: g.rows.filter(lad.keep)})), openG, topN((plain[0] || {}).name)).map((g) => g.rows)) : fl ? [].concat(...cutGroups(groups, openG, topN((groups[0] || {}).name)).map((g) => g.rows)) : shown;
       if (LL && !bestRowsNow.length) bestRowsNow = [].concat(...plain.map((g) => g.rows));
+      // 11.14.0: the best card's Hebrew-subtitles rule looks at every row the card could take (bestRowsNow's own
+      // groups, also the rows behind "show more"), the rows on the screen first
+      { const seen = new Set(bestRowsNow), rest = LL ? [].concat(...plain.map((g) => g.rows.filter(lad.keep))) : [].concat(...groups.map((g) => g.rows)); cardPool = bestRowsNow.concat(rest.filter((r) => !seen.has(r))); }
       if (LL && badRows.length) { const open = openG.has('_bad') !== !filters().onlyGood; lists.push({name: '_bad', rows: open ? badRows : [], total: badRows.length, more: badRows.length, open}); }      // ("only good links" off = open)
       const now = Date.now();
       if (shown.length && !firstPaint) firstPaint = now;
@@ -3983,7 +4018,10 @@
       const usable = (r) => alive1(r) && !(r.probe && r.probe.verdict && r.probe.verdict.play === 'no');
       // "the best": a tested-good link first (wherever it sits in the frozen list), else the first usable one;
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
-      const best = ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1);
+      // 11.14.0 (owner): a link with Hebrew subtitles inside, medium-or-better picture and speed takes the card (heCardPick);
+      // when none qualifies, the choice below as before
+      const heBest = heCardPick(ar.one ? ar.top || [] : cardPool, usable);
+      const best = heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
       // V10 LINKS: after the first touch the card keeps its link while that link still works
       const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
       bestNow = held || best || null;
@@ -4094,7 +4132,9 @@
       // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
       // answered and is rated "top" starts the countdown; without one it waits for the end as before
       if (netDone && !autoDone && !touched && filters().auto && !resumeBlocked()) {
-        const early = shown.find((r) => usable(r) && r.probe && r.probe.ok === true && r.rec && r.rec.tier === 'top');
+        // 11.14.0: when a link qualifies for the best card by the Hebrew-subtitles rule, automatic play takes that link
+        // (early once it was tested good), never another "top" link before it
+        const early = heBest ? (heBest.probe && heBest.probe.ok === true ? heBest : null) : shown.find((r) => usable(r) && r.probe && r.probe.ok === true && r.rec && r.rec.tier === 'top');
         const go = early || (done && !testing() ? best : null);
         if (go) { autoDone = true; startAuto(go); }
       }
@@ -4122,7 +4162,8 @@
       // (a row beyond the first pieces of a long list does not exist yet: drawRows focuses it when it is built)
       wantPicked = !!(alive() && !touched && picked && picked.q === pickId());
       pickedFrom = null;
-      if (!focusPicked() && first && alive() && (!sh || !sh.contains(document.activeElement) || document.activeElement.classList.contains('close'))) first.focus();
+      // 11.14.0: not once the viewer touched the list (endFocus): the focus and the scroll position are theirs
+      if (!focusPicked() && first && alive() && endFocus(touched, !!sh && sh.contains(document.activeElement), document.activeElement && document.activeElement.classList.contains('close'))) first.focus();
       if (wantPicked) { if (fillT) pickedFrom = document.activeElement; else wantPicked = false; }
       return out;
     } catch (e) { return null; }

@@ -93,10 +93,20 @@ def _state(home):
     return st, saved, ai_index, aistatus.is_pending(saved, home.getProperty('NovaTV.AILoaded'))
 
 
+def _ai_first():
+    """11.14.0: AI is the preferred subtitle source (setting subs_pref_source) -> the AI row opens the list"""
+    try:
+        from .common import ADDON
+        return aistatus.ai_listed_first(aistatus.pref_source(ADDON.getSetting('subs_pref_source')))
+    except Exception:
+        return False
+
+
 def _rows(ts, enabled, home):
     st, saved, ai_index, pending = _state(home)
     words = {'none': s('none'), 'off': s('off'), 'on': s('on'), 'search': s('search'), 'delay': s('delay')}
-    rows, acts, pre, ai_at = aistatus.build(ts, enabled, st, bool(saved), ui_lang(), label, words, ai_index, pending)
+    rows, acts, pre, ai_at = aistatus.build(ts, enabled, st, bool(saved), ui_lang(), label, words, ai_index, pending,
+                                            _ai_first())
     return rows, acts, pre, ai_at, saved
 
 

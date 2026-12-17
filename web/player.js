@@ -624,7 +624,11 @@
     try {
       const M = G.TNMarks;
       if (!M || typeof M.event !== 'function' || !s || !s.key || s.live || typeof s.markInfo !== 'function') return null;
-      return M.event(ev, s.markInfo(), s.markInfo);
+      const info = s.markInfo();
+      // 11.14.0 (owner: "the moment playback stopped is always the strongest"): the start is told this browser's resume
+      // point; when it was saved after the mark's last stop, marks.js gives no lock and the resume point below wins
+      if (ev === 'start' && info) info.resume = resumeOf(s.key);
+      return M.event(ev, info, s.markInfo);
     } catch (e) { return null; }
   }
   const sizeText = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB');
@@ -2597,7 +2601,7 @@
 
     // ---------- media events
     if (embedList()) s.key = '';                      // (no resume point for a playlist: see embedList)
-    const rp = s.live ? null : (markEv(s, 'start') || resumeOf(s.key));   // 11.6.0: the lock of Continue watching (a mark), else the resume point
+    const rp = s.live ? null : (markEv(s, 'start') || resumeOf(s.key));   // 11.6.0: the lock of Continue watching (a mark), else the resume point; 11.14.0: whichever stop is newer (markEv)
     const at0 = startAt(rp);                          // 6.7.5 (A4): the resume point is asked for at the start
     let lastSave = 0, lastMs = 0, noted = false;
     // ---- 6.7.5: start timing. The first picture: the browser's own frame callback, else the first moving clock; in

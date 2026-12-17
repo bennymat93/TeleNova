@@ -72,6 +72,31 @@ def set_setting(key, value):
     xbmcaddon.Addon(ADDON_ID).setSetting(key, str(value))
 
 
+_TGF = {'at': 0.0, 'on': True}
+
+
+def _tg_first():
+    """11.14.0: the hub's switch "Telegram first" (plugin.video.nova setting tg_first) orders this engine's own lists
+    of links too (srcgroups.lead); kept 30 s. No hub, or never set: Telegram first."""
+    now = _time.time()
+    if now - _TGF['at'] > 30:
+        on = True
+        try:
+            if xbmc.getCondVisibility('System.HasAddon(plugin.video.nova)'):
+                on = xbmcaddon.Addon('plugin.video.nova').getSetting('tg_first') != 'false'
+        except Exception:
+            pass
+        _TGF.update(at=now, on=on)
+    return _TGF['on']
+
+
+try:
+    from . import srcgroups as _srcgroups
+    _srcgroups.tg_first_from(_tg_first)
+except Exception:       # (a test that loads this file alone)
+    pass
+
+
 # ----------------------------------------------------------------- strings
 def lang(string_id):
     try:

@@ -232,6 +232,12 @@ def _addon(aid):
         return None
 
 
+def _own(key):
+    """11.14.0: a setting of this add-on (plugin.video.nova), stripped"""
+    from .common import ADDON
+    return (ADDON.getSetting(key) or '').strip()
+
+
 def _engine_bool(a, key, default):
     v = a.getSetting(key) if a else ''
     return default if v == '' else v == 'true'
@@ -242,7 +248,9 @@ def facts(deep=True):
     from . import accounts, cloudsync
     eng, subs, fl = _addon(ENGINE), _addon(ALLSUBS), _flags()
     f = {'rd_enabled': _engine_bool(eng, 'rd_enabled', True), 'st_enabled': _engine_bool(eng, 'st_enabled', False),
-         'os_enabled': _engine_bool(eng, 'os_enabled', False), 'os_key': (eng.getSetting('os_key') if eng else '').strip(),
+         # 11.14.0: the engine uses the key typed in this add-on's settings (opensubs_key) when it has none of its own
+         'os_enabled': _engine_bool(eng, 'os_enabled', False),
+         'os_key': (eng.getSetting('os_key') if eng else '').strip() or _own('opensubs_key'),
          'bot_request': _engine_bool(eng, 'bot_request', True),
          'stremio_count': len([x for x in (eng.getSetting('stremio_servers') if eng else '').replace('\n', ',').split(',') if x.strip()]),
          'ktuvit_own': bool(fl.get('ktuvit_own')), 'ktuvit_email': fl.get('ktuvit_email') or '', 'ktuvit_enc': fl.get('ktuvit_enc') or ''}

@@ -1,0 +1,168 @@
+# 11.14.0: the playback engine's WebAssembly files (libmedia 1.3.1: the decoders, the resampler, the scaler and the
+# stretch/pitch module) served by this site instead of a git tag on jsDelivr - the owner's decision ("stability, fast
+# decoding and quality"). Runs once: on the push that adds or changes this file or web/vendor/libmedia-1.3.1/README.md
+# (edit the README to run it again), or by hand. It takes the release from GitHub (the 1.3.1 tag of
+# zhaohappy/libmedia, the same tag jsDelivr serves the engine), compares every file with jsDelivr's own list of hashes,
+# copies the .wasm files of the four folders web/compat.js asks for (wasmPath: decode/, resample/, stretchpitch/,
+# scale/) into web/vendor/libmedia-1.3.1/ with the same paths, writes manifest.json {version, source, files: {path:
+# sha256}} and commits. compat.js hands a file to the engine only when its SHA-256 is the manifest's; jsDelivr stays
+# the fallback. A file already pinned in manifest.json is never replaced by other bytes (the job fails instead).
+# No secrets: only the repository's own GITHUB_TOKEN to commit.
+name: vendor-libmedia
+on:
+  push:
+    branches: [gh-pages]
+    paths:
+      - '.github/workflows/vendor-libmedia.yml'
+      - 'web/vendor/libmedia-1.3.1/README.md'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: vendor-libmedia-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Get libmedia 1.3.1 (the tag the engine's own jsDelivr address names)
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/libmedia"
+          TAG=''
+          for t in v1.3.1 1.3.1; do
+            if git clone -q --depth 1 --branch "$t" https://github.com/zhaohappy/libmedia "$SRC"; then TAG="$t"; break; fi
+            rm -rf "$SRC"
+          done
+          [ -n "$TAG" ] || { echo "::error::neither tag v1.3.1 nor 1.3.1 was found in zhaohappy/libmedia"; exit 1; }
+          test -d "$SRC/dist/decode" || { echo "::error::the $TAG tree has no dist/decode"; exit 1; }
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git -C "$SRC" rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "tag $TAG, commit $(git -C "$SRC" rev-parse HEAD)"
+      - name: The file names web/compat.js can ask for
+        run: |
+          set -euo pipefail
+          node -e "
+            const C = require('./web/compat.js');
+            const sx = C.wasmPath('resampler').slice('resample/resample'.length, -5);
+            const cut = (p) => p.slice(0, p.length - 5 - sx.length);
+            const names = new Set(['resampler', 'stretchpitcher', 'scaler'].map((t) => cut(C.wasmPath(t))));
+            for (let id = 0; id < 200000; id++) { const p = C.wasmPath('decoder', id); if (p) names.add(cut(p)); }
+            const out = [];
+            for (const n of names) for (const s of ['', '-simd', '-atomic']) out.push(n + s + '.wasm');
+            require('fs').writeFileSync(process.env.RUNNER_TEMP + '/wanted.json', JSON.stringify(out.sort()));
+            console.log(out.length + ' file names');"
+      - name: Copy the files, check them, write manifest.json
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, shutil, sys, urllib.request
+          SRC, TAG, COMMIT = os.environ['SRC'], os.environ['TAG'], os.environ['COMMIT']
+          DIST = os.path.join(SRC, 'dist')
+          OUT = os.path.join('web', 'vendor', 'libmedia-1.3.1')
+          SAFE = re.compile(r'^(?:decode|resample|stretchpitch|scale)/[a-z0-9_-]+\.wasm$')   # what compat.js accepts
+          files = {}
+          for folder in ('decode', 'resample', 'stretchpitch', 'scale'):
+              base = os.path.join(DIST, folder)
+              if not os.path.isdir(base):
+                  print('::warning::dist/%s is not in the release: the engine reads it from jsDelivr' % folder)
+                  continue
+              for root, _, names in os.walk(base):
+                  for name in sorted(names):
+                      if not name.endswith('.wasm'):
+                          continue
+                      rel = os.path.relpath(os.path.join(root, name), DIST).replace(os.sep, '/')
+                      if not SAFE.match(rel):
+                          print('::notice::%s skipped (not a path the player asks for)' % rel)
+                          continue
+                      data = open(os.path.join(root, name), 'rb').read()
+                      if data[:4] != b'\x00asm':     # a Git LFS pointer or anything else that is not \0asm
+                          sys.exit('::error::%s is not a WebAssembly file' % rel)
+                      files[rel] = (hashlib.sha256(data).hexdigest(), os.path.join(root, name), len(data))
+          if len(files) < 20:
+              sys.exit('::error::only %d .wasm files found in the release' % len(files))
+          # a second source: jsDelivr's own list of the same tag (base64 SHA-256 per file)
+          try:
+              req = urllib.request.Request('https://data.jsdelivr.com/v1/packages/gh/zhaohappy/libmedia@1.3.1?structure=flat',
+                                           headers={'User-Agent': 'vendor-libmedia-workflow'})
+              listed = json.load(urllib.request.urlopen(req, timeout=60)).get('files') or []
+              theirs = dict((f['name'].lstrip('/'), base64.b64decode(f['hash']).hex()) for f in listed if f.get('hash'))
+              same = 0
+              for rel, (h, _, _) in files.items():
+                  other = theirs.get('dist/' + rel)
+                  if other is None:
+                      continue
+                  if other != h:
+                      sys.exit('::error::%s: GitHub tag %s and jsDelivr disagree (%s / %s): nothing is copied' % (rel, TAG, h, other))
+                  same += 1
+              print('jsDelivr agrees on %d of %d files' % (same, len(files)))
+              if not same:
+                  print('::warning::jsDelivr listed none of the files: only the GitHub tag was used')
+          except SystemExit:
+              raise
+          except Exception as exc:
+              print('::warning::jsDelivr list not read (%s): only the GitHub tag was used' % exc)
+          # pinned: a file already in manifest.json keeps its bytes
+          man_path = os.path.join(OUT, 'manifest.json')
+          pinned = json.load(open(man_path)).get('files', {}) if os.path.exists(man_path) else {}
+          for rel, h in pinned.items():
+              if rel not in files:
+                  sys.exit('::error::%s was pinned but is not in the release any more' % rel)
+              if files[rel][0] != h:
+                  sys.exit('::error::%s changed since it was pinned (%s -> %s): the tag was moved? nothing is replaced' % (rel, h, files[rel][0]))
+          # the names compat.js can build that the release does not have are read from jsDelivr (no error)
+          wanted = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'wanted.json')))
+          missing = [w for w in wanted if w not in files]
+          if missing:
+              print('::notice::%d names compat.js can build are not in the release (jsDelivr answers for them, if anyone): %s'
+                    % (len(missing), ' '.join(missing[:40])))
+          os.makedirs(OUT, exist_ok=True)
+          for root, _, names in os.walk(OUT):              # nothing stale stays next to the new files
+              for name in names:
+                  rel = os.path.relpath(os.path.join(root, name), OUT).replace(os.sep, '/')
+                  if rel.endswith('.wasm') and rel not in files:
+                      os.remove(os.path.join(root, name))
+          total = 0
+          for rel, (h, src, size) in sorted(files.items()):
+              dst = os.path.join(OUT, rel)
+              os.makedirs(os.path.dirname(dst), exist_ok=True)
+              shutil.copyfile(src, dst)
+              if hashlib.sha256(open(dst, 'rb').read()).hexdigest() != h:
+                  sys.exit('::error::%s: the copy differs' % rel)
+              total += size
+          for lic in ('LICENSE', 'COPYING', 'COPYING.LGPLv3'):  # the decoders' licence goes with them
+              if os.path.exists(os.path.join(SRC, lic)):
+                  shutil.copyfile(os.path.join(SRC, lic), os.path.join(OUT, 'LICENSE'))
+                  break
+          man = {'version': '1.3.1',
+                 'source': {'repo': 'https://github.com/zhaohappy/libmedia', 'tag': TAG, 'commit': COMMIT, 'dir': 'dist'},
+                 'files': dict((rel, files[rel][0]) for rel in sorted(files))}
+          with open(man_path, 'w', encoding='utf-8', newline='\n') as f:
+              json.dump(man, f, indent=1, sort_keys=True)
+              f.write('\n')
+          print('%d files, %.1f MB' % (len(files), total / 1048576.0))
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('NFILES=%d\nMB=%.1f\n' % (len(files), total / 1048576.0))
+          PY
+      - name: Commit when changed
+        run: |
+          set -euo pipefail
+          git config user.name "telenova-vendor"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A web/vendor/libmedia-1.3.1
+          if git diff --cached --quiet; then echo "no change: the folder already holds these files"; exit 0; fi
+          git commit -q -m "Vendor: libmedia 1.3.1 WebAssembly files ($NFILES files, $MB MB) + manifest.json (tag $TAG, ${COMMIT:0:12})"
+          # other workflows push to gh-pages too: rebase on theirs and try again
+          for i in 1 2 3 4 5; do
+            if git pull --rebase --autostash -q origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "::notice title=libmedia vendored::$NFILES files, $MB MB in web/vendor/libmedia-1.3.1"; exit 0
+            fi
+            sleep $((i * 6))
+          done
+          echo "::error::push failed 5 times"; exit 1

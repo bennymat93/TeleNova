@@ -28,9 +28,10 @@ HINTS = {
     'claude': ('אופציונלי. מפתח בתשלום ב-console.anthropic.com. מתרגם כתוביות טקסט בזמן אמת, ונכנס במקום Gemini כשהוא נכשל. תרגום מהקול דורש Gemini.',
                'Optional. Paid key at console.anthropic.com. Translates text subtitles in real time and takes over when Gemini fails. Translation from the sound needs Gemini.',
                'Необязательно. Платный ключ: console.anthropic.com. Переводит текстовые субтитры в реальном времени и заменяет Gemini при сбое. Перевод со звука требует Gemini.'),
-    'server': ('הפעל את NovaTV Subtitle Server במחשב וודא ששני המכשירים באותה רשת. כתובת: http://IP-של-המחשב:8765',
-               'Start the NovaTV Subtitle Server on the PC and make sure both devices are on the same network. Address: http://PC-IP:8765',
-               'Запустите NovaTV Subtitle Server на ПК; оба устройства должны быть в одной сети. Адрес: http://IP-ПК:8765'),
+    # 11.14.0: the product's name is BN Stream (was the old name NovaTV)
+    'server': ('הפעל את BN Stream Subtitle Server במחשב וודא ששני המכשירים באותה רשת. כתובת: http://IP-של-המחשב:8765',
+               'Start the BN Stream Subtitle Server on the PC and make sure both devices are on the same network. Address: http://PC-IP:8765',
+               'Запустите BN Stream Subtitle Server на ПК; оба устройства должны быть в одной сети. Адрес: http://IP-ПК:8765'),
     'gdrive': ('התחבר עם קוד שמופיע במסך: היכנס ל-google.com/device בטלפון והזן אותו. לגיבויים, שחזור וסנכרון בין מכשירים.',
                'Sign in with the code on screen: open google.com/device on your phone and enter it. For backups, restore and sync between devices.',
                'Вход по коду на экране: откройте google.com/device на телефоне и введите его. Резервные копии, восстановление и синхронизация.'),

@@ -1136,10 +1136,42 @@ window.addEventListener('blur', () => {
   }, 400);
 });
 // swipe the bottom sheet down (phone) to close it
+// 11.14.0: (owner: "fix the scrolling in the links, APK") scrolling a long sheet (the links list) closed it: a flick
+// up the list that the momentum carried to the top, followed by the next flick (the list just stopped there), or one
+// drag that went down the list and back up past its top, or a sideways swipe on the filter chips - each counted as
+// "pull down at the top" and the sheet, with the whole search, was gone. Now only a pull that starts while the list
+// rests at its top (no scrolling for 600 ms), in which the list never scrolled, and that goes mostly down closes it.
+// (iOS: the rubber band at the top reports scrollTop <= 0 and is not "scrolling", so the pull works there as before)
+// --- sheetswipe (t_linkscroll_1114.js runs this block)
+function sheetSwipe() {
+  const REST_MS = 600;
+  let g = null, lastScroll = -1e12;
+  return {
+    // a scroll of the sheet's content (top = its scrollTop after the scroll)
+    scrolled(t, top) { if (top > 0) { lastScroll = t; if (g) g.moved = true; } },
+    start(x, y, top, fingers, t) { g = fingers === 1 && top <= 0 && t - lastScroll >= REST_MS ? {x, y, moved: false} : null; },
+    cancel() { g = null; },
+    // true = close the sheet
+    end(x, y, top, h) {
+      const s = g;
+      g = null;
+      if (!s || s.moved || top > 0) return false;
+      const dy = y - s.y;
+      return dy > Math.min(110, h * 0.2) && Math.abs(x - s.x) < dy;
+    },
+  };
+}
+// --- end sheetswipe
 {
-  let y0 = null;
-  sheetBox.addEventListener('touchstart', (e) => { y0 = sheetEl.scrollTop <= 0 && !sheetBox.classList.contains('sz-player') && e.touches.length === 1 ? e.touches[0].clientY : null; }, {passive: true});
-  sheetBox.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > Math.min(110, window.innerHeight * 0.2)) closeModal(); y0 = null; }, {passive: true});
+  const sw = sheetSwipe();
+  sheetEl.addEventListener('scroll', () => sw.scrolled(Date.now(), sheetEl.scrollTop), {passive: true});
+  sheetBox.addEventListener('touchstart', (e) => {
+    if (sheetBox.classList.contains('sz-player')) { sw.cancel(); return; }
+    const p = e.touches[0];
+    sw.start(p.clientX, p.clientY, sheetEl.scrollTop, e.touches.length, Date.now());
+  }, {passive: true});
+  sheetBox.addEventListener('touchend', (e) => { const p = e.changedTouches[0]; if (!e.touches.length && p && sw.end(p.clientX, p.clientY, sheetEl.scrollTop, window.innerHeight)) closeModal(); else if (e.touches.length) sw.cancel(); }, {passive: true});
+  sheetBox.addEventListener('touchcancel', () => sw.cancel(), {passive: true});
 }
 // playerHost(opts): the whole-window stage for a player module. Returns the <div class="pl-host"> inside the sheet
 // (already open, size 'player'); the module puts its <video> and its overlay layers (.pl-top, .pl-center, .pl-bottom,
@@ -2505,7 +2537,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.13.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4482,6 +4514,48 @@ window.addEventListener('online', () => netState(false));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { HTML.classList.toggle('kbd', window.visualViewport.height < window.innerHeight - 140); });
 }
 
+// ---------------------------------------------------------------- the other open tabs follow a new version
+// 11.14.0: owner's decision ("refresh automatically"): when one tab installs a new version (Update everything, the "new version"
+// notice, About, Status > Update now, Device check > Reload), every other open tab of the site reloads itself onto it,
+// without asking and without a popup. Two signals, so it works in desktop browsers, Safari / WKWebView and the Android
+// WebView alike: (1) the service worker's controllerchange, which every controlled tab gets when the new worker takes
+// over (a first install - no controller before - is not an update); (2) localStorage 'tn_webver' (outside the bn_* keys,
+// so no backup / sync carries it): each tab that starts writes its version, and a tab that sees a NEWER one reloads -
+// the path without a service worker. A tab that plays (the player open, a <video> / <audio> sounding, the radio) is not
+// reloaded mid-play: it reloads as soon as playback stops or the player closes (checked every 2 s).
+// --- tabfollow (t_tabs_1114.js runs this block)
+function verNewer(a, b) {                          // is version a newer than b? ('11.14.0' > '11.13.2')
+  const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = pa[i] || 0, y = pb[i] || 0; if (x !== y) return x > y; }
+  return false;
+}
+// env: {doc, playing() -> bool (the player / the radio), reload(), setInterval, clearInterval}
+function tabFollow(env) {
+  let asked = false, iv = null;
+  const busy = () => {
+    try { if (env.playing()) return true; } catch (e) { /* not known: the media check below */ }
+    const ms = env.doc.querySelectorAll('video, audio');
+    for (let i = 0; i < ms.length; i++) if (!ms[i].paused && !ms[i].ended) return true;
+    return false;
+  };
+  const go = () => {
+    if (busy()) return false;
+    if (iv !== null) { env.clearInterval(iv); iv = null; }
+    env.reload();
+    return true;
+  };
+  return {busy, get asked() { return asked; }, reload() { if (asked) return; asked = true; if (!go()) iv = env.setInterval(go, 2000); }};
+}
+// --- end tabfollow
+const tabUpd = tabFollow({doc: document, reload: () => { try { location.reload(); } catch (e) { /* stays */ } },
+  setInterval: (f, ms) => setInterval(f, ms), clearInterval: (i) => clearInterval(i),
+  playing: () => HTML.classList.contains('immersive') || HTML.classList.contains('nplay') || (!audio.paused && !audio.ended)});
+function tabSync() {
+  const K = 'tn_webver';
+  try { const seen = localStorage.getItem(K); if (!seen || verNewer(WEB_VERSION, seen)) localStorage.setItem(K, WEB_VERSION); } catch (e) { /* no storage: the worker's signal still works */ }
+  window.addEventListener('storage', (e) => { if (e.key === K && e.newValue && verNewer(e.newValue, WEB_VERSION)) tabUpd.reload(); });
+}
+
 // ---------------------------------------------------------------- the service worker: offline shell and the "new version" notice
 // The new worker waits; the page tells the viewer and, when they press Reload, asks the worker to take over
 // (SKIP_WAITING) and reloads once it did. A first install announces nothing.
@@ -4514,7 +4588,16 @@ function swSetup() {
   if (document.readyState === 'complete') setTimeout(reg1, 3000); else window.addEventListener('load', () => setTimeout(reg1, 3000), {once: true});
   setTimeout(reg1, 15000);
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (swAsked && !swHold && !reloaded) { reloaded = true; location.reload(); } });
+  // 11.14.0: a worker that takes over in a tab that did not ask for it (another tab installed the new version, or
+  // Status / Device check here) reloads this tab too - after playback; a first install (no controller before) does not
+  let hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const had = hadCtl;
+    hadCtl = !!navigator.serviceWorker.controller;
+    if (swHold || reloaded) return;
+    if (swAsked) { reloaded = true; location.reload(); return; }
+    if (had) tabUpd.reload();
+  });
 }
 
 // ---------------------------------------------------------------- start
@@ -4523,7 +4606,7 @@ if (V10) { try { V10.boot(v10kit()); } catch (e) { /* the shell works without th
 pendingAfter = {restore: null, nav: false};
 route();
 self.TNStarted = true;   // 11.11.0: the first page was drawn (safe.js rescues a start that threw after TN existed)
-if (!SAFE) swSetup();   // 7.0.3 R: not in safe mode
+if (!SAFE) { swSetup(); tabSync(); }   // 7.0.3 R: not in safe mode. 11.14.0: + the other tabs follow a new version
 // 7.0.3 R: safe mode banner; a good boot is marked 8 s after the first draw; idle storage repair outside safe mode
 if (SAFE) {
   const stx = (k) => (I18N.has(k) ? N(k) : TNSafe.text(k, cfg.lang));

@@ -96,21 +96,23 @@
       const r = (video && video.getBoundingClientRect && video.getBoundingClientRect()) || {height: 0};
       h = r.height || (G.innerHeight || 1); y0 = at(e); p0 = SP.get().pos;
       e.stopPropagation();
+      // 11.14.0: the page-wide move/up listeners live only while the grip is held (a non-passive touchmove on the
+      // window for the whole playback made every scroll on the page - the links panel too - wait for the main thread)
+      if (!held) { held = true; G.addEventListener('mousemove', move); G.addEventListener('touchmove', move, {passive: false}); G.addEventListener('mouseup', up); G.addEventListener('touchend', up); G.addEventListener('touchcancel', up); }
     };
+    let held = false;
+    const off = () => { if (!held) return; held = false; G.removeEventListener('mousemove', move); G.removeEventListener('touchmove', move); G.removeEventListener('mouseup', up); G.removeEventListener('touchend', up); G.removeEventListener('touchcancel', up); };
     const move = (e) => {
       if (y0 == null) return;
       const p = clamp(p0 + (y0 - at(e)) / h * 100, 2, 90);
       if (onMove) onMove(p);
       e.preventDefault(); e.stopPropagation();
     };
-    const up = () => { if (y0 == null) return; y0 = null; if (onMove) onMove(null); };
+    const up = () => { off(); if (y0 == null) return; y0 = null; if (onMove) onMove(null); };
     el.addEventListener('mousedown', down); el.addEventListener('touchstart', down, {passive: true});
-    G.addEventListener('mousemove', move); G.addEventListener('touchmove', move, {passive: false});
-    G.addEventListener('mouseup', up); G.addEventListener('touchend', up);
     return () => {
       el.removeEventListener('mousedown', down); el.removeEventListener('touchstart', down);
-      G.removeEventListener('mousemove', move); G.removeEventListener('touchmove', move);
-      G.removeEventListener('mouseup', up); G.removeEventListener('touchend', up);
+      off();
     };
   };
   G.TNSubPos = SP;

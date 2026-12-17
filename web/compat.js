@@ -3,7 +3,8 @@
 // else; most Telegram and Real-Debrid releases are MKV with HEVC and AC3 / E-AC3 / DTS sound, and old ones are AVI /
 // XviD or MPEG-TS. This module plays those through libmedia's AVPlayer (LGPL, vendor/avplayer-1.3.1/COPYING.LGPLv3):
 // demuxing in JavaScript, then - per stream - the browser's own decoder (MSE / WebCodecs) when it has one, else a
-// WebAssembly decoder (fetched from jsDelivr at the pinned version the first time that codec is met).
+// WebAssembly decoder (fetched the first time that codec is met; 11.14.0: from this site's own copy, checked against
+// its SHA-256, with jsDelivr at the pinned version as the fallback).
 //
 // The player (player.js) keeps its whole interface: attach(v, url, opts) makes the <video> element it already drives
 // answer for the engine - currentTime, duration, paused, volume, playbackRate, play(), pause() and the media events
@@ -122,7 +123,9 @@
     const out = [];
     for (const a of (sn && sn.audio) || []) {
       const name = SOUND[String(a || '').toLowerCase()];
-      const u = name ? WASM_BASE + '/decode/' + name + wasmSuffix() + '.wasm' : '';
+      const path = name ? 'decode/' + name + wasmSuffix() + '.wasm' : '';
+      // 11.14.0: the site's own copy when its manifest is read and lists the file (the same address getWasm reads)
+      const u = !path ? '' : own && own.files[path] ? own.base + '/' + path : WASM_BASE + '/' + path;
       if (u && out.indexOf(u) < 0) out.push(u);
     }
     return out;
@@ -156,32 +159,97 @@
   const hashesOn = () => Object.keys(WASM_SHA256).length > 0;
   const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
   const refused = (path) => Object.assign(new Error('wasm refused: ' + path), {code: 'wasm_hash'});
-  async function wasmBytes(path, ms) {
-    const want = String(WASM_SHA256[path] || '').toLowerCase(), C = G.crypto && G.crypto.subtle;
+  // 11.14.0: one checked read: the bytes at url when their SHA-256 is want, else an error (code 'wasm_hash' when the
+  // bytes differ or nothing can check them)
+  async function checkedBytes(url, want, path, same, ms) {
+    const C = G.crypto && G.crypto.subtle;
+    want = String(want || '').toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(want) || !C) throw refused(path);
     const ac = typeof G.AbortController === 'function' ? new G.AbortController() : null;
     const tm = setTimeout(() => { if (ac) ac.abort(); }, ms || 30000);
     try {
-      const r = await G.fetch(WASM_BASE + '/' + path, {mode: 'cors', credentials: 'omit', signal: ac ? ac.signal : undefined});
+      const r = await G.fetch(url, {mode: 'cors', credentials: same ? 'same-origin' : 'omit', signal: ac ? ac.signal : undefined});
       if (!r.ok) throw new Error('wasm ' + r.status);
       const buf = await r.arrayBuffer();
       if (hexOf(await C.digest('SHA-256', buf)) !== want) throw refused(path);
       return buf;
     } finally { clearTimeout(tm); }
   }
-  // the engine's option getWasm(type, codecId, mediaType): its own URL while no hash is set, else a promise. The engine
-  // takes what getWasm answers either as a URL / bytes it compiles or as an already compiled resource (a promise is the
-  // latter), so the checked bytes go back through the engine's own getResource, which compiles them: getWasm answers
-  // them at once on that second call.
+  async function wasmBytes(path, ms) {
+    return checkedBytes(WASM_BASE + '/' + path, WASM_SHA256[path], path, false, ms);
+  }
+  // 11.14.0: the owner's decision ("stability, fast decoding and quality"): the same 1.3.1 files are served by this
+  // site (vendor/libmedia-1.3.1/, copied once from the release by .github/workflows/vendor-libmedia.yml, kept by the
+  // service worker after the first use) with manifest.json = {version, files: {'decode/ac3-simd.wasm': '<sha-256>'}}.
+  // A file the manifest lists is read from here and handed to the engine only when its SHA-256 matches; no manifest,
+  // a file it does not list, a failed read or other bytes -> jsDelivr exactly as before.
+  const OWN_DIR = 'vendor/libmedia-1.3.1';
+  const OWN_PATH = /^(?:decode|resample|stretchpitch|scale)\/[a-z0-9_-]+\.wasm$/;
+  let own = null;          // null: not read yet; false: this site has no usable manifest; {base, files}
+  let ownP = null, ownRetry = 0;
+  // the folder's address next to the page; null outside a page (nothing to read it from)
+  function ownBase() {
+    try { return G.location && /^https?:$/.test(G.location.protocol) ? new URL(OWN_DIR, G.location.href).href : null; } catch (e) { return null; }
+  }
+  function ownManifest(ms) {
+    if (own !== null) return Promise.resolve(own);
+    if (!ownP) {
+      const base = ownBase();
+      if (!base) { own = false; return Promise.resolve(own); }
+      if (Date.now() < ownRetry) return Promise.resolve(false);   // no answer a moment ago: jsDelivr, asked again later
+      const ac = typeof G.AbortController === 'function' ? new G.AbortController() : null;
+      const tm = setTimeout(() => { if (ac) ac.abort(); }, ms || 6000);
+      ownP = Promise.resolve().then(() => G.fetch(base + '/manifest.json', {credentials: 'same-origin', signal: ac ? ac.signal : undefined}))
+        .then((r) => {
+          if (!r || !r.ok) return false;              // not there (yet): jsDelivr for this page's life
+          return r.json().then((m) => {
+            const files = {};
+            const list = m && m.version === '1.3.1' && m.files && typeof m.files === 'object' ? m.files : {};
+            for (const k of Object.keys(list)) {
+              const h = String(list[k] || '').toLowerCase();
+              if (OWN_PATH.test(k) && /^[0-9a-f]{64}$/.test(h)) files[k] = h;
+            }
+            return Object.keys(files).length ? {base, files} : false;
+          }, () => false);
+        })
+        .then((m) => { clearTimeout(tm); own = m; ownP = null; return m; },
+          () => { clearTimeout(tm); ownP = null; ownRetry = Date.now() + 60000; return false; });   // no answer: jsDelivr now, asked again in a minute
+    }
+    return ownP;
+  }
+  // a copy whose bytes did not match is dropped from the service worker's caches, so the next read is a fresh one
+  function forget(url) {
+    try {
+      const S = G.caches;
+      if (S && S.keys) S.keys().then((ks) => Promise.all(ks.map((k) => S.open(k).then((c) => c.delete(url))))).catch(() => {});
+    } catch (e) { /* no caches */ }
+  }
+  // what the engine gets for path: checked bytes from this site, else what it got before 11.14.0 (jsDelivr's address,
+  // or jsDelivr's bytes checked against WASM_SHA256 while that table holds any entry)
+  async function wasmSource(path) {
+    const m = own;                                   // read by attach() / warm(sniff) before the engine asks
+    if (m && m.files[path]) {
+      const url = m.base + '/' + path;
+      try { return await checkedBytes(url, m.files[path], path, true); } catch (e) {
+        if (e && e.code === 'wasm_hash') forget(url);
+        mark('wasm_own_failed', {path, why: String((e && e.code) || (e && e.message) || e)});
+      }
+    }
+    return hashesOn() ? wasmBytes(path) : WASM_BASE + '/' + path;
+  }
+  // the engine's option getWasm(type, codecId, mediaType): a URL / bytes it compiles, or a promise of an already
+  // compiled resource. jsDelivr's URL is answered at once as before when the site's manifest (read by attach() before
+  // the engine starts) does not list the file and no hash is set; otherwise a promise: the chosen source goes back
+  // through the engine's own getResource, which compiles it (getWasm answers it at once on that second call).
   function wasmGetter(engine) {
     const ok = {};
     return function (type, codec, media) {
       const path = wasmPath(type, codec);
       if (!path) return null;
-      if (!hashesOn()) return WASM_BASE + '/' + path;
       if (ok[path]) return ok[path];
-      return wasmBytes(path).then((buf) => {
-        ok[path] = buf;
+      if (!hashesOn() && !(own && own.files[path])) return WASM_BASE + '/' + path;   // 11.14.0: not on this site
+      return wasmSource(path).then((src) => {
+        ok[path] = src;
         try { return engine().getResource(type, codec, media); } finally { delete ok[path]; }
       });
     };
@@ -191,11 +259,15 @@
     try {
       const c = G.navigator && G.navigator.connection;
       if ((c && c.saveData) || typeof G.fetch !== 'function') return;
-      for (const u of decoderUrls(sn)) {
-        if (fetched[u]) continue;
-        fetched[u] = 1;
-        Promise.resolve(G.fetch(u, {mode: 'cors', credentials: 'omit'})).then((r) => (r && r.arrayBuffer ? r.arrayBuffer() : null)).catch(() => { delete fetched[u]; });
-      }
+      // 11.14.0: after the manifest, so the head start fills the cache the engine will read from
+      ownManifest().then(() => {
+        for (const u of decoderUrls(sn)) {
+          if (fetched[u]) continue;
+          fetched[u] = 1;
+          const same = !!own && u.indexOf(own.base + '/') === 0;
+          Promise.resolve(G.fetch(u, {mode: 'cors', credentials: same ? 'same-origin' : 'omit'})).then((r) => (r && r.arrayBuffer ? r.arrayBuffer() : null)).catch(() => { delete fetched[u]; });
+        }
+      }).catch(() => { /* only a head start */ });
     } catch (e) { /* only a head start */ }
   }
   const mark = (stage, extra) => { try { const P = G.TNPerf; if (P && P.mark) P.mark(stage, extra); } catch (e) { /* timing only */ } };
@@ -319,7 +391,13 @@
     if (can === false && RD_DL.test(hostOf(url))) { const e = new Error('http'); e.code = 'http'; throw e; }
     if (can === false) throw nocors();
     if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
+    const ownReady = ownManifest();                  // 11.14.0: which decoder files this site serves itself
     const AV = await libReady;
+    // 11.14.0: at most 3 s more for the manifest (same site as the engine just read; usually long answered): without
+    // it the engine reads jsDelivr as before
+    let ownTm = null;
+    await Promise.race([ownReady, new Promise((res) => { ownTm = setTimeout(res, 3000); })]);
+    clearTimeout(ownTm);
     if (sig && sig.aborted) throw abortErr();
     mark('engine_ready');
     const doc = v.ownerDocument;
@@ -526,7 +604,8 @@
     }
   } catch (e) { /* no timers */ }
   const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle,
-    unlock, extOf, crossOrigin, corsCheck, decoderUrls, wasmPath, wasmGetter, _wasmSha: WASM_SHA256};
+    unlock, extOf, crossOrigin, corsCheck, decoderUrls, wasmPath, wasmGetter, _wasmSha: WASM_SHA256,
+    wasmManifest: ownManifest, _wasmOwnReset: () => { own = null; ownP = null; ownRetry = 0; }};   // 11.14.0 (tests)
   G.TNCompat = api;                                   // 6.7.5: for callers that must not wait for the module table (the tap)
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (G.TN && G.TN.registerProvider) G.TN.registerProvider('compat', Object.assign({kinds: ['service'], label: 'Compatibility player'}, api));

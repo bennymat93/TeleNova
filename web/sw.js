@@ -56,8 +56,12 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
 // A vendored file replaced under the same name needs this number raised.
 const VENDOR_CACHE = 'bn-vendor-1';
 const VENDOR_PATH = (() => { try { return new URL('vendor/', (self.registration && self.registration.scope) || location.href).pathname; } catch (err) { return '/vendor/'; } })();
+// 11.14.0: vendor/libmedia-1.3.1/ holds the engine's WebAssembly decoders (tens of MB in all, so none is precached at
+// install): each is stored here the first time the engine reads it and served from here after that. Its manifest.json
+// (the files' SHA-256) is not cache-first: it goes the network-first way below, so a corrected list reaches the page.
 function isVendor(u, req) {
-  return u.origin === location.origin && req.method === 'GET' && !u.search && !req.headers.has('range') && u.pathname.indexOf(VENDOR_PATH) === 0;
+  return u.origin === location.origin && req.method === 'GET' && !u.search && !req.headers.has('range') && u.pathname.indexOf(VENDOR_PATH) === 0 &&
+    !/\.json$/i.test(u.pathname);
 }
 // the vendor cache, else any cache (the shell's precached copy, which is then kept), else the network (stored on a 200)
 function vendorFirst(req) {

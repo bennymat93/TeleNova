@@ -39,7 +39,7 @@ const NOT_RUN_PY = {
   t_clean_build: 'runs Clean-Build.ps1 in PowerShell (hangs on the owner\'s PC, see its header)',
   t_clip: 'writes the real Windows clipboard',
 };
-const OTHERS = /_1113$/;            // the other testers of round 19 add these now; the coordinator registers them
+const OTHERS = /^$/;                // 11.14.0: every test is registered now (was /_1113$/ while round 19 ran)
 for (const f of fs.readdirSync(__dirname).filter((x) => /^t_\w+\.js$/.test(x)).sort()) {
   const name = f.slice(0, -3);
   if (name === 't_suite_1113' || OTHERS.test(name)) continue;
@@ -56,7 +56,7 @@ for (const name of Object.keys(NOT_RUN_PY)) ok(fs.existsSync(path.join(QA, name 
 for (const m of runner.matchAll(/'(t_\w+)'/g)) {
   ok(fs.existsSync(path.join(__dirname, m[1] + '.js')) || fs.existsSync(path.join(QA, m[1] + '.py')), 'run_web_tests.py names ' + m[1] + ', which exists');
 }
-ok(/Test-Path "qa\\\$t\.py"\)\) \{ \$failed \+= \$t/.test(ci), 'tests.yml: a missing unit test fails the job (it was a warning)');
+ok(/\[ -f "qa\/\$t\.py" \] \|\| \{ failed\+=\("\$t"\)/.test(ci), 'tests.yml: a missing unit test fails the job (it was a warning)');   // 11.14.0: bash
 
 // ------------------------------------------------------------------ 2. the runner's verdict
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tn_suite_'));

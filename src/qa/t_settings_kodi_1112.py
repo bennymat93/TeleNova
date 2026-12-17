@@ -76,9 +76,9 @@ def read_somewhere(sid):
 
 
 orphans = sorted(s for s in shown if not read_somewhere(s))
-# owner questions (11.12.0 report): tg_first, subs_pref_source, ui_sounds are shown and read by nothing; opensubs_key
-# and dm_player_id only carry the value between devices (web twins) - the add-on itself never uses them
-KNOWN = ['dm_player_id', 'opensubs_key', 'subs_pref_source', 'tg_first', 'ui_sounds']
+# 11.14.0: the owner had tg_first, subs_pref_source, ui_sounds and opensubs_key wired up ("connect them all");
+# dm_player_id only carries the value between devices (web twin) - the add-on itself never uses it, by design
+KNOWN = ['dm_player_id']
 check(orphans == KNOWN, 'shown settings with no reader: %s (known: %s)' % (orphans, KNOWN))
 
 # ---- bnhelp: language fallback and built-in names

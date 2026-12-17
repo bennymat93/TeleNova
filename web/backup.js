@@ -128,7 +128,14 @@
   }
   // merge a read backup into the store -> number of users touched. 11.7.0: marksIO {get() -> bn_marks, put(v)} (optional):
   // the backup's Continue watching marks of the users whose lists came in are merged into this browser's
-  function restoreInto(store, SD, b, marksIO) {
+  // 11.14.0: keepUser(uid) (optional) stores the active profile explicitly before the merge (see restoreBytes)
+  function restoreInto(store, SD, b, marksIO, keepUser) {
+    // 11.14.0 (owner's decision: no popup, the viewer decides): a restore never changes the active profile by itself.
+    // Without an explicit choice stored, the active profile is "the first live one", and a restored profile that sorts
+    // ahead of it (created earlier) took over silently. The profile in use is kept; the viewer switches by themselves.
+    if (typeof keepUser === 'function') {
+      try { const was = store.current(); if (was && store.live().some((u) => u.id === was)) keepUser(was); } catch (e) { /* as before */ }
+    }
     // 7.0.2 (transfer leftover): the users lock filters a restored backup as it does a transfer (protected users,
     // a non-owner restores only the active profile's lists, the acl is merged, never replaced)
     try {
@@ -356,7 +363,8 @@
     const b = await readZip(bytes);
     if (!b.ok) throw new Error(t('bk_bad'));
     if (!root.TNUsersAcl && TN.loadScript) { try { await TN.loadScript('users_ui.js'); } catch (e) { /* no lock module */ } }
-    const n = restoreInto(TN.store, TN.SyncDoc, b, {get: () => TN.get('marks', null), put: (v) => { TN.put('marks', v); if (TN.emit) TN.emit('marks', null); }});   // 11.7.0
+    const n = restoreInto(TN.store, TN.SyncDoc, b, {get: () => TN.get('marks', null), put: (v) => { TN.put('marks', v); if (TN.emit) TN.emit('marks', null); }},   // 11.7.0
+                          (uid) => { if (TN.get('user', null) !== uid) TN.put('user', uid); });   // 11.14.0: the active profile stays
     if (withCfg && b.web && b.web.cfg && typeof b.web.cfg === 'object') {
       const take = {};
       for (const [k, v] of Object.entries(b.web.cfg)) if (!CFG_SKIP.includes(k) && !DEVICE_ONLY.includes(k) && /^[a-z][a-z0-9_]*$/.test(k)) take[k] = v;

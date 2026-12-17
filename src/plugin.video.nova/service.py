@@ -41,6 +41,23 @@ def _rpc(method, params=None):
     except Exception:
         return None
 _HIST_LOCK = threading.Lock()       # 3.3: history.json is written in a thread - one writer at a time
+_SOUNDS = {'seen': None}
+
+
+def sounds_apply():
+    """11.14.0: the switch "Navigation sounds" (ui_sounds) decides Kodi's interface sounds (resources/lib/uisounds.py);
+    at start and whenever the switch changed (onSettingsChanged also fires for every other setting)"""
+    try:
+        from resources.lib import uisounds
+        on = uisounds.wanted(ADDON.getSetting('ui_sounds'))
+        if on == _SOUNDS['seen']:
+            return
+        _SOUNDS['seen'] = on
+        val = uisounds.apply(on, _rpc, lambda aid: xbmc.getCondVisibility('System.HasAddon(%s)' % aid))
+        if val is not None:
+            log('navigation sounds %s: Kodi sound pack = %s' % ('on' if on else 'off', val or 'none'))
+    except Exception as e:
+        log('navigation sounds: %s' % e, xbmc.LOGWARNING)
 
 
 AI_SHOWS = os.path.join(PROFILE, 'ai_shows.json')      # shows the viewer asked AI subtitles for (aistatus.py)
@@ -508,6 +525,8 @@ class Flow:
         if not self.alive():
             return
         use_ai = self.forced or ADDON.getSettingBool('ai_subs')
+        # 11.14.0: the preferred subtitle source (settings > Subtitles, subs_pref_source) is tried first
+        pref = aistatus.pref_source(ADDON.getSetting('subs_pref_source'))
         if self.forced and not self.auto:
             WIN.clearProperty('NovaTV.AIForgot')     # a press is the viewer's newest word: AI
             WIN.setProperty('NovaTV.AIPick', self.file)
@@ -556,7 +575,8 @@ class Flow:
             kind = p.getVideoInfoTag().getMediaType()
             server_ok = False
             # V7.0: the device itself makes the subtitles when it has keys; the PC is only an optional accelerator
-            device_ok = use_ai and _device_possible()
+            # (11.14.0: machine translation preferred - only the server makes it; the device makes AI)
+            device_ok = use_ai and pref != 'mt' and _device_possible()
             if use_ai and ai_possible and not device_ok:
                 server_ok = _server_up(base)
                 if not server_ok and not self.alive():
@@ -566,7 +586,8 @@ class Flow:
             if server_ok and kind in ('movie', 'episode') and ADDON.getSettingBool('ai_prepare'):
                 self.hold()
             # a human Hebrew subtitle (All_Subs) gets its chance while the video already plays
-            wait = int(ADDON.getSetting('ai_wait') or 10)
+            # 11.14.0: not when AI / machine translation is the preferred source - that one starts at once
+            wait = int(ADDON.getSetting('ai_wait') or 10) if aistatus.waits_for_human(pref) else 0
             for i in range(wait):
                 if mon.waitForAbort(1) or not self.alive():
                     return
@@ -581,7 +602,8 @@ class Flow:
                 log('AI subs: %s' % ('stream of this box - the subtitle server cannot read it' if not ai_possible
                                      else 'subtitle server not reachable'))
                 return
-        if _device_possible() and (network or os.path.isfile(path)):
+        # 11.14.0: an automatic start with machine translation preferred goes to the server (the device makes AI)
+        if not (not self.forced and pref == 'mt') and _device_possible() and (network or os.path.isfile(path)):
             # the pre-roll card pauses only when it comes at the start (forced run); after the human-subtitle
             # wait the video has played for a while, so the engine fills the slot without freezing the scene
             res = self.device_ai(preroll=self.forced)
@@ -612,7 +634,8 @@ class Flow:
                'claude_key': ADDON.getSetting('claude_key'), 'claude_model': ADDON.getSetting('claude_model'),
                'ai_provider': ADDON.getSetting('ai_provider') or 'auto'}
         # YouTube plays through its local proxy: the PC cannot open that URL - send the video id instead
-        mode = WIN.getProperty('NovaTV.AIMode') or 'ai'          # 'mt' = machine translation only (Auto, no AI)
+        # 'mt' = machine translation only (Auto, no AI); 11.14.0: also an automatic start when it is the preferred source
+        mode = aistatus.start_mode(pref, WIN.getProperty('NovaTV.AIMode'), self.forced)
         WIN.clearProperty('NovaTV.AIMode')
         job['mode'] = mode
         ai_status('finding', mode=mode)
@@ -693,7 +716,9 @@ class Flow:
             if self.still_held() and self.bar:
                 self.bar.update(50 + min(49, pct // 2), 'TeleNova', '%s %d%%' % (T('ai_prepare'), pct))
             # load the first part as soon as it exists, then again for every meaningful new chunk and at the end
-            if not self.forced and loaded_upto < 0 and not other and p.has_hebrew():
+            # (11.14.0: with AI / machine translation preferred, the AI part takes the screen from a human subtitle
+            # that showed first; one the viewer picked by hand still stays, as before)
+            if not self.forced and loaded_upto < 0 and not other and aistatus.waits_for_human(pref) and p.has_hebrew():
                 # the fastest source wins: keep it on screen, the AI goes on in the background (BN subtitle window)
                 other = True
                 log('AI subtitles: Hebrew from another source is already showing - AI continues in the background')
@@ -1611,6 +1636,7 @@ class Monitor(xbmc.Monitor):
                 bnthemes.apply(now[0], xbmc.executebuiltin, xbmc.executeJSONRPC, now[1] == 'true')
         except Exception as e:
             log('theme change: %s' % e, xbmc.LOGWARNING)
+        sounds_apply()                          # 11.14.0: the "Navigation sounds" switch, when it changed
     def onNotification(self, sender, method, data):
         if sender == 'plugin.video.nova' and method.endswith('ai_now'):
             threading.Thread(target=self.player.ai_now, daemon=True).start()
@@ -2250,6 +2276,31 @@ def main():
         except Exception as e:
             log('clipboard: %s' % e, xbmc.LOGWARNING)
     later(2, clip_job)
+    later(7, sounds_apply)          # 11.14.0: "Navigation sounds" (ui_sounds) decides Kodi's interface sounds
+
+    def tg_first_job():
+        """11.14.0, once per device: "Telegram first" (tg_first) is read now and its default became on - the order
+        every list had. A device that never touched the switch still holds the old default (off): it is set on once,
+        so no list changes its order by itself; a switch the viewer set stays as it is."""
+        try:
+            st = load('firstrun.json', {})
+            if st.get('tg_first_1114'):
+                return
+            from resources.lib import settingsfix
+            path = os.path.join(PROFILE, 'settings.xml')
+            xml = ''
+            if os.path.exists(path):
+                with open(path, encoding='utf-8', errors='replace') as f:
+                    xml = f.read()
+            if settingsfix.untouched(xml, 'tg_first') and ADDON.getSetting('tg_first') != 'true':
+                ADDON.setSetting('tg_first', 'true')
+                log('Telegram first: on (the order the lists always had)')
+            st = load('firstrun.json', {})
+            st['tg_first_1114'] = 1
+            save('firstrun.json', st)
+        except Exception as e:
+            log('Telegram first default: %s' % e, xbmc.LOGWARNING)
+    later(3, tg_first_job)
 
     # first refresh 2 minutes after start; 3.3: on a new install (no channel list yet) after 15 s - the TV menu
     # of a fresh build stayed empty for more than two minutes

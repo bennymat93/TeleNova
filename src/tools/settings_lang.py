@@ -29,7 +29,8 @@ ROWS = [
     # general
     ('TMDb API key (v3, optional)', u'מפתח TMDb (v3, רשות)', u'Ключ TMDb API (v3, необязательно)'),
     ('Metadata language', u'שפת המידע על סרטים וסדרות', u'Язык описаний'),
-    ('Open NovaTV on Kodi start', u'פתיחת BN Stream עם הפעלת Kodi', u'Открывать BN Stream при запуске Kodi'),
+    # 11.14.0: the product name BN Stream in the source text too (the .po already showed it; no visible change)
+    ('Open BN Stream on Kodi start', u'פתיחת BN Stream עם הפעלת Kodi', u'Открывать BN Stream при запуске Kodi'),
     ('Navigation sounds', u'צלילי ניווט', u'Звуки навигации'),
     ('Light mode: no background extras (best for TV boxes)', u'מצב קל: בלי תוספות ברקע (מומלץ לסטרימרים)',
      u'Лёгкий режим: без фоновых дополнений (лучше для ТВ-приставок)'),
@@ -149,7 +150,8 @@ ROWS = [
      u'Мои источники: добавить, проверить, упорядочить (Stremio, IPTV, EPG, Telegram, радио)'),
     ('Search: ask for the search type (text / image / clip / AI) on an empty search',
      u'חיפוש: לשאול על סוג החיפוש (טקסט / תמונה / קטע / AI) בחיפוש ריק', u'Поиск: спрашивать вид (текст / фото / клип / ИИ) при пустом запросе'),
-    ('Sources: view, enable or disable every source searched by NovaTV', u'מקורות: צפייה, הפעלה וכיבוי של כל מקור חיפוש',
+    # 11.14.0: was NovaTV (old name)
+    ('Sources: view, enable or disable every source searched by BN Stream', u'מקורות: צפייה, הפעלה וכיבוי של כל מקור חיפוש',
      u'Источники: просмотр, включение и отключение'),
     ('Install all stable sources', u'התקנת כל המקורות היציבים', u'Установить все стабильные источники'),
     ('Dailymotion Player ID (optional, web app only; business customers of Dailymotion. Kodi does not need it)',

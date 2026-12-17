@@ -98,7 +98,7 @@ def encrypt(pw, plain):
 
 def decrypt(pw, blob):
     if blob[:4] != MAGIC:
-        raise ValueError('not a NovaTV profile')
+        raise ValueError('not a BN Stream profile')     # 11.14.0: the product name (was NovaTV)
     # 3.3: the ciphertext is a view into the blob (no copies of 24 MB), the tag is fed chunk by chunk
     salt, nonce, tag, ct = bytes(blob[4:20]), bytes(blob[20:36]), bytes(blob[36:68]), memoryview(blob)[68:]
     ek, mk = _keys(pw, salt)

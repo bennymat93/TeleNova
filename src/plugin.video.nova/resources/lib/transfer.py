@@ -103,7 +103,8 @@ def clean_info(i):
             continue
         if isinstance(v, bool):
             v = 'true' if v else 'false'
-        o[k] = str(v)[:40 if k == 'name' else 24]
+        # 11.14.0: printable ASCII only, as the web's cleanInfo (the live helper breaks any other character)
+        o[k] = ''.join(c for c in str(v) if ' ' <= c <= '~')[:40 if k == 'name' else 24]
     return o
 
 
@@ -913,6 +914,7 @@ def _me():
         name = xbmc.getInfoLabel('System.FriendlyName') or 'Kodi'
     except Exception:
         name = 'Kodi'
+    name = ''.join(c for c in name if ' ' <= c <= '~').strip() or 'Kodi'   # 11.14.0: ASCII only (see clean_info)
     try:
         from . import profiles
         kind = profiles.current() or profiles.detect()[0]

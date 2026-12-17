@@ -428,6 +428,20 @@ def _tracks():
 SRC_NAME = {'ai': 'AI', 'auto': 'תרגום אוטומטי', 'dl': 'הורדה'}
 
 
+def _pref():
+    """11.14.0: the preferred subtitle source (setting subs_pref_source): 'auto' | 'human' | 'ai' | 'mt'"""
+    from . import aistatus
+    try:
+        return aistatus.pref_source(ADDON.getSetting('subs_pref_source'))
+    except Exception:           # (no add-on object: the order of before)
+        return 'auto'
+
+
+def _pref_order():
+    from . import aistatus
+    return aistatus.stored_order(_pref())
+
+
 def picker(filter_lang=None, filter_src=None):
     """unified list: embedded / local folder / generated auto / generated AI / online; actions per entry"""
     while _player():
@@ -445,7 +459,9 @@ def picker(filter_lang=None, filter_src=None):
             mark = '[COLOR limegreen]●[/COLOR] ' if (s['index'] == cur and enabled) else ''
             rows.append(('stream', s, '%s%s · %s' % (mark, s.get('language') or '?', (s.get('name') or '').split(' (')[0] or _t('פנימית'))))
         stored = substore.entries(subs_folder(), info['base'])
-        for src, title in (('dl', _t('תיקייה מקומית / הורדות')), ('auto', _t('נוצרו – אוטומטי')), ('ai', _t('נוצרו – AI'))):
+        names = {'dl': _t('תיקייה מקומית / הורדות'), 'auto': _t('נוצרו – אוטומטי'), 'ai': _t('נוצרו – AI')}
+        for src in _pref_order():       # 11.14.0: the preferred subtitle source's files first (was dl, auto, ai)
+            title = names[src]
             group = [e for e in stored if e['source'] == src and (not filter_lang or e['lang'] == filter_lang)
                      and (not filter_src or filter_src == src)]
             if not group:
@@ -555,8 +571,10 @@ def subtitles():
         rows = []
         if note:
             rows.append((note[0], '[COLOR %s]%s[/COLOR]' % ('FFFF6B6B' if note[0] == 'failed' else GOLD, note[1])))
-        rows += [('auto', _t('הורד כתובית (אוטומטי, ללא AI)')),
-                 ('ai', _t('כתוביות AI')),
+        first = [('auto', _t('הורד כתובית (אוטומטי, ללא AI)')), ('ai', _t('כתוביות AI'))]
+        if aistatus.ai_listed_first(_pref()):       # 11.14.0: AI is the preferred subtitle source: listed first
+            first.reverse()
+        rows += first + [
                  ('pick', _t('בחר כתובית (כל הרצועות והכתוביות שנוצרו)')),
                  ('lang', _t('שפת כתובית   [%s]') % (xbmc.getInfoLabel('VideoPlayer.SubtitlesLanguage') or '-')),
                  ('bg', _t('רקע לכתובית')), ('size', _t('גודל כתובית')), ('opacity', _t('אטימות כתובית')),
