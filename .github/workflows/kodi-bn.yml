@@ -87,7 +87,13 @@ jobs:
       - name: Kodi ${{ matrix.abi }}
         id: kodi
         run: |
-          if bash kodi-bn/fetch_kodi.sh "android/${{ matrix.abi }}" "^kodi-${KODI_RX}-Omega-${{ matrix.abi }}\.apk$" kodi.apk; then
+          # the mirror keeps 32-bit ARM under android/arm, the others under their ABI name
+          dirs="android/${{ matrix.abi }}"; [ "${{ matrix.abi }}" = armeabi-v7a ] && dirs="android/arm android/armeabi-v7a"
+          got=false
+          for d in $dirs; do
+            if bash kodi-bn/fetch_kodi.sh "$d" "^kodi-${KODI_RX}-Omega-${{ matrix.abi }}\.apk$" kodi.apk; then got=true; break; fi
+          done
+          if $got; then
             echo "have=true" >> "$GITHUB_OUTPUT"
           elif [ "${{ matrix.abi }}" = x86_64 ]; then
             echo "::warning::no Kodi 21.3 x86_64 APK on the mirror; skipped"; echo "have=false" >> "$GITHUB_OUTPUT"
@@ -131,6 +137,7 @@ jobs:
 
   android-test:
     needs: android
+    if: ${{ !cancelled() }}        # one missing ABI must not stop the emulator test of the others
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: ${{ matrix.name == 'tv' }}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BN Stream: the player of the BN Stream apps (Includes_VideoOsdBN.xml, copied from plugin.video.nova by
+     skin_kav.py). Left / Right along the row, OK, Up closes. The info panel property is cleared on close. -->
+<window>
+	<onunload>ClearProperty(BN.OSDInfo,home)</onunload>
+	<defaultcontrol always="true">201</defaultcontrol>
+	<depth>DepthOSD</depth>
+	<controls>
+		<include condition="Skin.HasSetting(touchmode)">TouchBackOSDButton</include>
+		<include>videosd_bn</include>
+	</controls>
+</window>

@@ -318,6 +318,46 @@ def hook_skinsettings():
     tree.write(fp, encoding='UTF-8', xml_declaration=True)
 
 
+# the apps' player (one row of big buttons, progress + times, live bar, AI pre-roll, skip button): the same files
+# the app installs into its skin (plugin.video.nova/resources/skin), so both players stay one design
+BN_PLAYER_FILES = ('Includes_VideoOsdBN.xml', 'Includes_BNV8.xml', 'Custom_1190_BNLiveBar.xml',
+                   'Custom_1191_BNAiPre.xml', 'Custom_1192_BNSkip.xml')
+
+
+def hook_bnplayer():
+    src = os.path.join(ROOT, 'src', 'plugin.video.nova', 'resources', 'skin')
+    for f in BN_PLAYER_FILES:
+        shutil.copy(os.path.join(src, f), os.path.join(OUT, 'xml', f))
+    media = os.path.join(OUT, 'media', 'bn')
+    os.makedirs(media, exist_ok=True)
+    for f in sorted(os.listdir(os.path.join(src, 'icons'))):
+        shutil.copy(os.path.join(src, 'icons', f), os.path.join(media, f))
+    # soft round shadow under the focused player button (Estuary has none)
+    n = 128
+    im = Image.new('RGBA', (n, n), (255, 255, 255, 0))
+    px = im.load()
+    for y in range(n):
+        for x in range(n):
+            d = (((x + .5 - n / 2) ** 2 + (y + .5 - n / 2) ** 2) ** .5) / (n / 2)
+            a = 0 if d >= 1 else int(255 * (1 - d) ** 1.6)
+            px[x, y] = (255, 255, 255, a)
+    os.makedirs(os.path.join(OUT, 'media', 'icons'), exist_ok=True)
+    im.save(os.path.join(OUT, 'media', 'icons', 'circle-shadow.png'), optimize=True)
+    for f in BN_PLAYER_FILES:
+        if f.startswith('Includes_'):
+            register_include(f)
+    # Estuary's seek bar draws its own title, clock and bar over the video player: the BN player has its own
+    fp = os.path.join(OUT, 'xml', 'DialogSeekBar.xml')
+    tree = etree.parse(fp)
+    root = tree.getroot()
+    vis = etree.Element('visible')
+    vis.text = '!Window.IsVisible(videoosd)'
+    first = root.find('visible')
+    vis.tail = first.tail
+    first.addprevious(vis)
+    tree.write(fp, encoding='UTF-8', xml_declaration=True)
+
+
 # button_focus used for state, not focus: Kav keeps paper for focus only, amber for state, lines for rules
 STATE_TEXTURES = {
     'colors/white70.png': 'bn_s2',             # dialog header bar
@@ -703,6 +743,7 @@ def main(argv=None):
     write_variables(ctx)
     fix_param_vars(ctx)
     register_include('Includes_BNFocus.xml')
+    hook_bnplayer()
     if os.path.isdir(OVERLAY):
         for base, dirs, files in os.walk(OVERLAY):
             rel = os.path.relpath(base, OVERLAY)

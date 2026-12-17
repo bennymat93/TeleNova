@@ -1737,6 +1737,8 @@ def main():
         # the BN player is the default with every new version; a viewer's own choice is kept until the next one.
         # Set once the skin is loaded and read back (set too early / a skin update that rewrote its settings
         # left installs updated from the repository on another player style).
+        if xbmc.getSkinDir() == 'skin.bnstream':     # the BN Stream app's skin always has the BN player
+            return
         version = ADDON.getAddonInfo('version')
         if ADDON.getSetting('bn_player_ver') == version and xbmc.getInfoLabel('Skin.String(__chooseplayer)'):
             return

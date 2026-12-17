@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- V7.0: the AI subtitle pre-roll card (design D8, addendum U). A centre panel over the buffering video:
+     countdown to play, translation %, a short status line, the library share, Play now / Without AI.
+     Opened and fed by resources/lib/aipre.py through Window(Home) properties NovaTV.AIPre.*; it fades out when
+     playback starts. Buttons only set NovaTV.AIPre.Act (play / off); aipre.py acts on it. -->
+<window id="1191" type="dialog">
+	<defaultcontrol always="true">9411</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="200">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="300">WindowClose</animation>
+	<zorder>3</zorder>
+	<controls>
+		<control type="group">
+			<centerleft>50%</centerleft><centertop>50%</centertop><width>720</width><height>400</height>
+			<control type="image">
+				<texture colordiffuse="E6101418" border="20">bn/panel.png</texture>
+			</control>
+			<!-- countdown (seconds to play) -->
+			<control type="label">
+				<left>0</left><top>30</top><width>720</width><height>110</height>
+				<font>font45_title</font><align>center</align><aligny>center</aligny>
+				<label>$INFO[Window(Home).Property(NovaTV.AIPre.Secs)]</label>
+				<textcolor>FFE8BE5A</textcolor><shadowcolor>80000000</shadowcolor>
+			</control>
+			<control type="label">
+				<left>0</left><top>140</top><width>720</width><height>50</height>
+				<font>font37</font><align>center</align><aligny>center</aligny>
+				<label>$INFO[Window(Home).Property(NovaTV.AIPre.Title)]</label>
+			</control>
+			<!-- translation % -->
+			<control type="progress">
+				<left>60</left><top>200</top><width>600</width><height>10</height>
+				<info>Window(Home).Property(NovaTV.AIPre.Pct)</info>
+				<texturebg colordiffuse="40FFFFFF">colors/white.png</texturebg>
+				<midtexture colordiffuse="FFE8BE5A">colors/white.png</midtexture>
+			</control>
+			<control type="label">
+				<left>60</left><top>215</top><width>600</width><height>45</height>
+				<font>font27</font><align>center</align><aligny>center</aligny>
+				<label>$INFO[Window(Home).Property(NovaTV.AIPre.Pct),,%]$INFO[Window(Home).Property(NovaTV.AIPre.Status),  ·  ,]</label>
+			</control>
+			<control type="label">
+				<left>60</left><top>255</top><width>600</width><height>35</height>
+				<font>font12</font><align>center</align><aligny>center</aligny><textcolor>B3FFFFFF</textcolor>
+				<label>$INFO[Window(Home).Property(NovaTV.AIPre.Lib)]</label>
+				<visible>!String.IsEmpty(Window(Home).Property(NovaTV.AIPre.Lib))</visible>
+			</control>
+			<control type="grouplist" id="9410">
+				<left>110</left><top>310</top><width>500</width><height>64</height>
+				<orientation>horizontal</orientation><align>center</align><itemgap>20</itemgap>
+				<control type="button" id="9411">
+					<width>240</width><height>64</height><font>font27</font><align>center</align><aligny>center</aligny>
+					<label>$INFO[Window(Home).Property(NovaTV.AIPre.PlayLabel)]</label>
+					<texturefocus colordiffuse="FFE8BE5A" border="10">bn/panel.png</texturefocus>
+					<texturenofocus colordiffuse="40FFFFFF" border="10">bn/panel.png</texturenofocus>
+					<onclick>SetProperty(NovaTV.AIPre.Act,play,home)</onclick>
+				</control>
+				<control type="button" id="9412">
+					<width>240</width><height>64</height><font>font27</font><align>center</align><aligny>center</aligny>
+					<label>$INFO[Window(Home).Property(NovaTV.AIPre.OffLabel)]</label>
+					<texturefocus colordiffuse="FFE8BE5A" border="10">bn/panel.png</texturefocus>
+					<texturenofocus colordiffuse="40FFFFFF" border="10">bn/panel.png</texturenofocus>
+					<onclick>SetProperty(NovaTV.AIPre.Act,off,home)</onclick>
+				</control>
+			</control>
+		</control>
+	</controls>
+</window>
