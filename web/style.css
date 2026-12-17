@@ -1501,7 +1501,7 @@ html[data-shell="tv"] .mk-cell>.mk-rm{min-height:48px;font-size:1rem}
    v10.css (both load around this file). Room is kept for one more button in the end group. */
 html[data-shell="tv"] body .pl-root .pl-bottom,html.tv body .pl-root .pl-bottom{padding:2.5rem 4vw max(2.5vh,var(--safe-b,0px));background:linear-gradient(to top,rgba(0,0,0,.82) 0,rgba(0,0,0,.6) 55%,rgba(0,0,0,0) 100%)}
 html[data-shell="tv"] body .pl-root .pl-top,html.tv body .pl-root .pl-top{padding:max(2.5vh,var(--safe-t,0px)) 4vw 2.5rem;background:linear-gradient(to bottom,rgba(0,0,0,.75) 0,rgba(0,0,0,0) 100%)}
-html[data-shell="tv"] body .pl-root .pl-top .pl-btn,html.tv body .pl-root .pl-top .pl-btn{min-width:4rem;height:4rem}
+html[data-shell="tv"] body .pl-root .pl-top .pl-btn,html.tv body .pl-root .pl-top .pl-btn{min-width:max(44px,4rem);height:max(44px,4rem)}
 html[data-shell="tv"] body .pl-root .pl-titles b,html.tv body .pl-root .pl-titles b{font-size:1.05em}
 html[data-shell="tv"] body .pl-root .pl-status:empty,html.tv body .pl-root .pl-status:empty{min-height:0;margin:0}
 html[data-shell="tv"] body .pl-root .pl-seekrow,html.tv body .pl-root .pl-seekrow{gap:1.25rem;font-size:1.5rem;line-height:1}
