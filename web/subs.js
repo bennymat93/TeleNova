@@ -60,7 +60,8 @@
       subs_embedded: 'בתוך הקובץ', subs_srv_test: 'בדיקה', subs_srv_ok: 'השרת עונה', subs_srv_fail: 'השרת לא עונה', subs_saved: 'נשמר', subs_keys: 'חשבונות ומפתחות',
       subs_os_hint: 'מפתח API חינמי מ-opensubtitles.com (Consumers). נשמר בדפדפן הזה בלבד ונשלח רק בכותרת הבקשה.', subs_file: 'טעינת קובץ כתוביות מהמכשיר',
       subs_auto_found: 'כתוביות: %s', subs_auto_none: 'לא נמצאו כתוביות אוטומטיות', subs_wrong_lang: 'הקובץ אינו בשפה שסומנה', subs_synced_key: 'מפתח מסונכרן מהחשבון בשימוש',
-      subs_clear: 'מחיקה', subs_src_on: 'מקורות כתוביות'},
+      subs_clear: 'מחיקה', subs_src_on: 'מקורות כתוביות',
+      subs_e_slow: 'לא ענה בזמן', subs_e_net: 'אין תשובה מהרשת', subs_e_bad: 'תשובה לא תקינה', subs_e_busy: 'השירות עמוס (%s), נסו שוב מאוחר יותר'},
     en: {subs_title: 'Subtitles', subs_none: 'No subtitles found.', subs_off: 'Subtitles off', subs_offset: 'Sync: %s s',
       subs_reset: 'Reset', subs_size: 'Size', subs_color: 'Color', subs_bg: 'Background', subs_loading: 'Looking for subtitles…',
       subs_failed: 'Could not load the subtitles: %s', subs_ai: 'AI translation', subs_ai_run: 'Translating… %s%', subs_need_key: 'Needs a %s key',
@@ -73,7 +74,8 @@
       subs_embedded: 'Inside the file', subs_srv_test: 'Test', subs_srv_ok: 'The server answers', subs_srv_fail: 'The server does not answer', subs_saved: 'Saved', subs_keys: 'Accounts and keys',
       subs_os_hint: 'A free API key from opensubtitles.com (Consumers). Kept in this browser only and sent only in the request header.', subs_file: 'Load a subtitle file from this device',
       subs_auto_found: 'Subtitles: %s', subs_auto_none: 'No automatic subtitles found', subs_wrong_lang: 'The file is not in the language it is labelled as', subs_synced_key: 'Using the key synced from the account',
-      subs_clear: 'Remove', subs_src_on: 'Subtitle sources'},
+      subs_clear: 'Remove', subs_src_on: 'Subtitle sources',
+      subs_e_slow: 'no answer in time', subs_e_net: 'no answer from the network', subs_e_bad: 'an answer that is not valid', subs_e_busy: 'the service is busy (%s), try again later'},
     ru: {subs_title: 'Субтитры', subs_none: 'Субтитры не найдены.', subs_off: 'Без субтитров', subs_offset: 'Сдвиг: %s с',
       subs_reset: 'Сброс', subs_size: 'Размер', subs_color: 'Цвет', subs_bg: 'Фон', subs_loading: 'Ищем субтитры…',
       subs_failed: 'Не удалось загрузить субтитры: %s', subs_ai: 'Перевод ИИ', subs_ai_run: 'Перевод… %s%', subs_need_key: 'Нужен ключ %s',
@@ -86,7 +88,8 @@
       subs_embedded: 'Внутри файла', subs_srv_test: 'Проверить', subs_srv_ok: 'Сервер отвечает', subs_srv_fail: 'Сервер не отвечает', subs_saved: 'Сохранено', subs_keys: 'Аккаунты и ключи',
       subs_os_hint: 'Бесплатный API-ключ с opensubtitles.com (Consumers). Хранится только в этом браузере и отправляется только в заголовке запроса.', subs_file: 'Загрузить файл субтитров с устройства',
       subs_auto_found: 'Субтитры: %s', subs_auto_none: 'Автоматические субтитры не найдены', subs_wrong_lang: 'Файл не на том языке, который указан', subs_synced_key: 'Используется ключ, синхронизированный с аккаунтом',
-      subs_clear: 'Удалить', subs_src_on: 'Источники субтитров'},
+      subs_clear: 'Удалить', subs_src_on: 'Источники субтитров',
+      subs_e_slow: 'нет ответа вовремя', subs_e_net: 'сеть не отвечает', subs_e_bad: 'неверный ответ', subs_e_busy: 'сервис перегружен (%s), попробуйте позже'},
   });
 
   const t = (k, ...a) => (TN ? TN.t(k, ...a) : k);
@@ -112,7 +115,16 @@
   const errMsg = (e) => {
     const c = e && e.code;
     if (c === 'needs_helper' || c === 'helper_refused') return t('subs_need_helper');
-    return String((e && e.message) || e || '').replace(/key=[^&\s]+/gi, 'key=***').slice(0, 120);
+    // 11.13.0: network failures in the viewer's language (the menu said "Wizdom: timeout", "Failed to fetch",
+    // "Unexpected token <" for an HTML error page, "OpenSubtitles 503")
+    const m = String((e && e.message) || e || ''), nm = e && e.name;
+    if (G.navigator && G.navigator.onLine === false) return t('core_offline');
+    if (c === 'timeout' || /^(timeout|aborted)$/i.test(m) || nm === 'AbortError' || nm === 'TimeoutError') return t('subs_e_slow');
+    if (nm === 'TypeError' && /fetch|network|load failed/i.test(m)) return t('subs_e_net');
+    if (nm === 'SyntaxError') return t('subs_e_bad');
+    const busy = /^[\w .-]{1,30} (429|50[0234])$/.exec(m);
+    if (busy) return t('subs_e_busy', busy[1]);
+    return m.replace(/key=[^&\s]+/gi, 'key=***').slice(0, 120);
   };
 
   async function bytesToText(buf, lang) {

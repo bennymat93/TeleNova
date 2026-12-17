@@ -170,7 +170,7 @@
     if (!o || !o.AF || !o.src || !o.key || o.ep == null) return null;
     const ST = o.store || root.TNIntroStore, sk = o.key + ':' + o.ep;
     if (ST && typeof ST.get === 'function') {
-      try { const g = await ST.get(sk); if (g && g.sure && g.end > g.start) { if (o.onSeg) o.onSeg([g]); return g; } } catch (e) { /* offline */ }
+      try { const g = await ST.get(sk, {signal: o.signal});   /* 11.13.0: stops with the episode */ if (g && g.sure && g.end > g.start) { if (o.onSeg) o.onSeg([g]); return g; } } catch (e) { /* offline */ }
     }
     const h = await headHashes(o);
     if (!h.hs) return {why: h.why};

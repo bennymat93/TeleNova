@@ -273,8 +273,15 @@ class LiveIndexTest(unittest.TestCase):
     def test_public_index_parses(self):
         import requests
         rd, _, _ = make_rd(None, rd_torrentio_key=False)   # the add-on's own session (its User-Agent)
+        # 11.13.0: GitHub's runners are refused by the public index (datacenter addresses): the job went red on a
+        # network answer, not on our code. Skipped there; elsewhere a refused / failing answer is "offline" too.
+        if os.environ.get('GITHUB_ACTIONS'):
+            self.skipTest('live network test: not on CI')
         try:
-            requests.get(realdebrid.TORRENTIO, timeout=8)
+            if requests.get(realdebrid.TORRENTIO, timeout=8).status_code >= 400:
+                self.skipTest('the public index refused this network')
+        except unittest.SkipTest:
+            raise
         except Exception:
             self.skipTest('offline')
         got = rd.streams('movie', 'tt0133093')

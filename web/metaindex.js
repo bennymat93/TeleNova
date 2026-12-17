@@ -141,7 +141,12 @@
     // 9.4.3: part URLs carry the file hash from manifest.files (a cached URL never mixes two orders); none = plain URL
     const purl = (m, rel) => url(rel) + (m && m.files && m.files[rel] ? '?h=' + m.files[rel] : '');
     const core = (p) => once(partP, p, () => manifest().then((m) => Promise.all([io.bin(purl(m, 'core/' + pad(p) + '.bin')), io.json(purl(m, 'ids/' + pad(p) + '.json'))])).then(([b, ids]) => ({b, ids})));
-    const names = (lang, p) => once(nameP, lang + p, () => manifest().then((m) => io.json(purl(m, 'names/' + lang + '/' + pad(p) + '.json'))).catch(() => []));
+    // 11.13.0: a part that is not there (404) is kept as empty; any other failure (offline, a timeout, a 5xx) is not kept:
+    // names and search answered [] from then on for the whole visit - titles without a name, a search that found nothing
+    // even after the network came back
+    const gone = (e) => /\b404\b/.test(String((e && e.message) || ''));
+    const orEmpty = (v) => (e) => { if (gone(e)) return v; throw e; };
+    const names = (lang, p) => once(nameP, lang + p, () => manifest().then((m) => io.json(purl(m, 'names/' + lang + '/' + pad(p) + '.json'))).catch(orEmpty([]))).catch(() => []);
     async function part(p, lang) {
       const langs = [lang || 'en', 'en', 'o', 'he', 'ru'].filter((x, i, a) => a.indexOf(x) === i);
       const [c, ...ns] = await Promise.all([core(p)].concat(langs.map((l) => names(l, p))));
@@ -200,7 +205,7 @@
       const cap = (man.search && man.search.cap) || 3000;
       const lists = await Promise.all(toks.map(async (tk) => {
         const k = keyOf(tk);
-        const d = await once(searchP, k, () => io.json(url(searchPath(k, man))).catch(() => ({t: [], r: []})));
+        const d = await once(searchP, k, () => io.json(url(searchPath(k, man))).catch(orEmpty({t: [], r: []}))).catch(() => ({t: [], r: []}));   // 11.13.0
         const two = Array.from(tk).length === 2, set = new Set();
         (d.t || []).forEach((t, i) => { if (two ? t === tk : t.indexOf(tk) === 0) (d.r[i] || []).forEach((r) => set.add(r)); });
         return Array.from(set).sort((a, b) => a - b).slice(0, cap);

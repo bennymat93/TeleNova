@@ -121,7 +121,7 @@ def kodi_xml():
                 bad.append('%s onright goes left' % a)
         check('kodi', '%s: directions, default, reach, sides' % fn, not bad, '; '.join(bad))
         closers = [c for c in root.iter('control') if c.get('type') == 'button' and c.get('id') == '900' and int(c.findtext('height') or 0) >= 64]
-        if fn in ('bn_title.xml', 'bn_ladder.xml'):
+        if fn.startswith(('bn_title', 'bn_ladder')):    # 11.13.0: the _ltr / _sf twins (English, other skins) were not checked
             check('kodi', '%s: a Back / close control for touch and mouse' % fn, closers, 'none; only Back keys leave the window')
 
 

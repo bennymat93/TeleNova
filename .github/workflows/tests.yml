@@ -39,12 +39,14 @@ jobs:
       - name: Undefined names
         run: python qa\undef.py "$env:GITHUB_WORKSPACE\src"
       - name: Unit tests (the HANDOFF release list)
+        if: always()             # 11.13.0: "Undefined names" now fails on a find; the unit tests still run after it
         run: |
           $env:PYTHONIOENCODING = 'utf-8'
           $tests = 't_bump','t_services','t_autosync','t_syncdoc','t_pairing','t_ptt','t_dedup','t_bug012','t_bug014','t_tvfail','t_skinxml','t_epg_xml','t_channels_world','t_paging_probe','t_opensubs','t_linkspeed','t_slowwatch','t_recommend','t_linklogin','t_aio','t_links','t_helpcenter','t_skindepth','t_skin651','t_menus651','t_users','t_searchhist','t_tgauth','t_tgstate','t_rpcclient','t_qrflow','t_tnprogress','t_sleepkodi','t_sleepsync','t_search_quality','t_search_pipeline','t_free_refresh','t_ai_shared','t_claude','t_nova_subs_claude','t_aistatus','t_listfocus','t_nextlink','t_sniff_kodi','t_ext_lists','t_partial_list','t_stream_first','t_rd_resolve','t_tnperf','t_nova675','t_watchsvc','t_illineup','t_srcgroups','t_aieng','t_p256','t_acl','t_transfer','t_kodi702','t_aisearch','t_supervisor','t_mysources','t_kodi703','t_rd_precheck','t_torrent','t_v8kodi','t_skipintro','t_sleepwatch','t_catindex_kodi','t_ai_park942','t_mysrc_registry'
           $failed = @()
           foreach ($t in $tests) {
-            if (-not (Test-Path "qa\$t.py")) { Write-Host "::warning::missing qa\$t.py"; continue }
+            # 11.13.0: a missing test was only a warning, so a renamed / deleted test passed the job unseen
+            if (-not (Test-Path "qa\$t.py")) { $failed += $t; Write-Host "::error::missing qa\$t.py"; continue }
             Write-Host "--- $t"
             python "qa\$t.py"
             if ($LASTEXITCODE -ne 0) { $failed += $t; Write-Host "::error::$t failed" }
@@ -52,10 +54,25 @@ jobs:
           Push-Location qa\agentC
           python test_all.py; if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_all' }
           python test_rd.py;  if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_rd' }
+          python test_bots.py; if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_bots' }   # 11.13.0: ran only in qa_fast.ps1 (and failed there)
+          python test_botrules.py; if ($LASTEXITCODE -ne 0) { $failed += 'agentC/test_botrules' }   # 11.13.0: never ran
           Pop-Location
+          python qa\agentB\test_preset.py plugin.video.nova; if ($LASTEXITCODE -ne 0) { $failed += 'agentB/test_preset' }   # 11.13.0: never ran
           python qa\t_profiles.py plugin.video.nova\resources\lib; if ($LASTEXITCODE -ne 0) { $failed += 't_profiles' }
           if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')"; exit 1 }
           Write-Host 'UNIT TESTS OK'
       - name: Web tests (+ Worker)
         if: always()
         run: python qa\web\run_web_tests.py
+      # 11.13.0: these existed but no workflow ran them
+      - name: Home server (pc_server) unit tests
+        if: always()
+        run: python -m unittest discover -s tools\pc_server -p "test_*.py"
+      - name: iOS / Mac app checks without a Mac (bridge.js, project.yml, Swift brackets, phone remote)
+        if: always()
+        run: |
+          python -m pip install pyyaml
+          python ..\ios-app\Tests\check.py
+      - name: Remote / touch / keyboard gate of the shells and the Kodi windows (code part; no device)
+        if: always()
+        run: python qa\v10\gate_native_nav.py

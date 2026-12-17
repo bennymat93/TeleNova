@@ -18,7 +18,7 @@
     const give = (list, why) => { const sure = (list || []).filter((g) => g && g.sure === true); if (sure.length && live()) o.skip.addSegments(sure); return {segs: sure, why}; };
     // 1. shared store
     if (ST && typeof ST.get === 'function') {
-      try { const g = await ST.get(ek); if (g && g.sure) return give([g], 'store'); } catch (e) { /* offline */ }
+      try { const g = await ST.get(ek, {signal: o.signal}); if (g && g.sure) return give([g], 'store'); } catch (e) { /* offline */ }   // 11.13.0: stopped with the episode
     }
     // 2. intro DB (exact episode)
     if (DB && typeof DB.lookup === 'function' && o.tmdb) {

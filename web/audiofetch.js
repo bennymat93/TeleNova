@@ -987,12 +987,14 @@
       let t = relayTok[k];
       if (!t || t.exp < Date.now()) {
         if (deb) for (const x of Object.keys(relayTok)) if (x.indexOf('rd:') === 0) delete relayTok[x];   // one RD URL at a time
+        // 11.13.0: 10 s at most (a helper that did not answer held the sound read - and the AI subtitles - for ever)
+        const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => { if (ac) ac.abort(); }, 10000);
         try {
-          const r = await G.fetch(base + '/arelay/reg', {method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'}, body: JSON.stringify({u})});
+          const r = await G.fetch(base + '/arelay/reg', {method: 'POST', credentials: 'omit', headers: {'content-type': 'application/json'}, body: JSON.stringify({u}), signal: ac ? ac.signal : undefined});
           const j = r.ok ? await r.json() : null;
           if (!j || !/^[0-9a-f]{32}$/.test(String(j.tok || ''))) return null;
           t = relayTok[k] = {tok: j.tok, exp: Date.now() + (deb ? RD.TTL - 60000 : 3 * 3600 * 1000)};
-        } catch (e) { return null; }
+        } catch (e) { return null; } finally { clearTimeout(tm); }
       }
       return base + '/arelay/' + t.tok + '?u=' + encodeURIComponent(u);
     };

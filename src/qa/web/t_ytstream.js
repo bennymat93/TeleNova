@@ -74,7 +74,8 @@ const code = async (p) => { try { await p; return 'resolved'; } catch (e) { retu
   ok(/'ytstream\.js'/.test(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8')), 'sw.js caches ytstream.js');
   const src = fs.readFileSync(path.join(WEB, 'ytstream.js'), 'utf8');
   ok(!/\?\?|\?\./.test(src.replace(/\/\/.*$/gm, '').replace(/'[^'\n]*'/g, "''")), 'ES2019 (no ?? / ?.)');
-  ok(/\r\n/.test(src), 'CRLF');
+  // 11.13.0: a 'CRLF' check stood here: it tested how git checked the file out (core.autocrlf on Windows), not the code,
+  // and failed on every Linux / macOS checkout (the repo stores LF).
   const ab = fs.readFileSync(path.join(ROOT, 'ios-app', 'Sources', 'AdBlock.swift'), 'utf8');
   ok(/ytPaths/.test(ab) && /JSONSerialization/.test(ab) && !/"[^"\n]*\|[^"\n]*"/.test(ab.split('ytPaths')[1].split('\n')[0]), 'iOS AdBlock YouTube paths, no | in rules');
   const aj = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/bennymat93/telenova/AdBlock.java'), 'utf8');

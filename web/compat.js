@@ -127,6 +127,65 @@
     }
     return out;
   }
+  // 11.13.0: the engine reads its WebAssembly files (decoders, resampler) from a git tag on jsDelivr (gh/.../libmedia@1.3.1,
+  // the address it builds itself): a tag can be moved by the repository's owner, and nothing checked what came. No npm
+  // package of libmedia 1.3.1 carries the .wasm files (@libmedia/avplayer, avcodec, audioresample and audiostretchpitch
+  // 1.3.1 were looked at), so the immutable npm path is not open. Instead each file can be checked against its SHA-256
+  // before the engine compiles it: WASM_SHA256 = {'decode/ac3-simd.wasm': '<64 hex digits>', ...} (paths under dist/),
+  // to be filled from a trusted download - never from this code. While it is empty the engine reads the files as before;
+  // once it holds any entry, a file that is not listed or does not match is refused (the engine then fails to open
+  // that stream, and the player goes on to its next step).
+  const WASM_SHA256 = {};
+  // the decoder files by codec id, as the engine names them (avplayer.js module 70178; the player never asks encoders)
+  const DEC = {2: 'mpeg2video', 27: 'h264', 30: 'theora', 86018: 'aac', 86019: 'ac3', 86056: 'eac3', 86020: 'dca', 86017: 'mp3',
+    173: 'hevc', 196: 'vvc', 12: 'mpeg4', 225: 'av1', 86051: 'speex', 86076: 'opus', 86028: 'flac', 86021: 'vorbis', 139: 'vp8',
+    167: 'vp9', 86022: 'dvaudio', 24: 'dvvideo', 3: 'h261', 4: 'h263', 20: 'h263', 19: 'h263', 14: 'msmpeg4', 15: 'msmpeg4',
+    16: 'msmpeg4', 5: 'msmpeg4', 6: 'msmpeg4', 68: 'msmpeg4', 69: 'msmpeg4', 86036: 'ra', 86057: 'ra', 86073: 'ra', 86023: 'wma',
+    86024: 'wma', 86052: 'wma', 86054: 'wma', 86053: 'wma', 17: 'wmv', 18: 'wmv', 71: 'wmv', 7: 'mjpeg', 61: 'png', 171: 'webp',
+    97: 'gif', 96: 'tiff', 78: 'bmp'};
+  function wasmPath(type, codec) {
+    const sx = wasmSuffix();
+    if (type === 'resampler') return 'resample/resample' + sx + '.wasm';
+    if (type === 'stretchpitcher') return 'stretchpitch/stretchpitch' + sx + '.wasm';
+    if (type === 'scaler') return 'scale/scale' + sx + '.wasm';
+    if (type !== 'decoder') return null;
+    const c = Number(codec);
+    const name = c > 65536 && c <= 65572 ? 'pcm' : c >= 69632 && c <= 69683 ? 'adpcm' : Object.prototype.hasOwnProperty.call(DEC, c) ? DEC[c] : '';
+    return name ? 'decode/' + name + sx + '.wasm' : null;
+  }
+  const hashesOn = () => Object.keys(WASM_SHA256).length > 0;
+  const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => (b < 16 ? '0' : '') + b.toString(16)).join('');
+  const refused = (path) => Object.assign(new Error('wasm refused: ' + path), {code: 'wasm_hash'});
+  async function wasmBytes(path, ms) {
+    const want = String(WASM_SHA256[path] || '').toLowerCase(), C = G.crypto && G.crypto.subtle;
+    if (!/^[0-9a-f]{64}$/.test(want) || !C) throw refused(path);
+    const ac = typeof G.AbortController === 'function' ? new G.AbortController() : null;
+    const tm = setTimeout(() => { if (ac) ac.abort(); }, ms || 30000);
+    try {
+      const r = await G.fetch(WASM_BASE + '/' + path, {mode: 'cors', credentials: 'omit', signal: ac ? ac.signal : undefined});
+      if (!r.ok) throw new Error('wasm ' + r.status);
+      const buf = await r.arrayBuffer();
+      if (hexOf(await C.digest('SHA-256', buf)) !== want) throw refused(path);
+      return buf;
+    } finally { clearTimeout(tm); }
+  }
+  // the engine's option getWasm(type, codecId, mediaType): its own URL while no hash is set, else a promise. The engine
+  // takes what getWasm answers either as a URL / bytes it compiles or as an already compiled resource (a promise is the
+  // latter), so the checked bytes go back through the engine's own getResource, which compiles them: getWasm answers
+  // them at once on that second call.
+  function wasmGetter(engine) {
+    const ok = {};
+    return function (type, codec, media) {
+      const path = wasmPath(type, codec);
+      if (!path) return null;
+      if (!hashesOn()) return WASM_BASE + '/' + path;
+      if (ok[path]) return ok[path];
+      return wasmBytes(path).then((buf) => {
+        ok[path] = buf;
+        try { return engine().getResource(type, codec, media); } finally { delete ok[path]; }
+      });
+    };
+  }
   const fetched = {};
   function prefetch(sn) {
     try {
@@ -288,6 +347,7 @@
       // 6.1.1: no engine worker - inside it every WebAssembly sound decoder failed to open (AC3, E-AC3 / DDP5.1, DTS:
       // 'open audio decoder failed, -48'), the sound stopped the picture after ~4 s; on the page they all play
       enableWorker: false, isLive: !!opts.live,
+      getWasm: wasmGetter(() => player),               // 11.13.0: the files' SHA-256 checked before they are compiled
       // the browser's own pipeline whenever it can take every stream (MKV with H.264 + AAC): least CPU, real <video>
       preLoadTime: preloadSecs(opts)}); // 6.1.6: adaptive (was 6)
     const E = AV.Events || {};
@@ -466,7 +526,7 @@
     }
   } catch (e) { /* no timers */ }
   const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle,
-    unlock, extOf, crossOrigin, corsCheck, decoderUrls};
+    unlock, extOf, crossOrigin, corsCheck, decoderUrls, wasmPath, wasmGetter, _wasmSha: WASM_SHA256};
   G.TNCompat = api;                                   // 6.7.5: for callers that must not wait for the module table (the tap)
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (G.TN && G.TN.registerProvider) G.TN.registerProvider('compat', Object.assign({kinds: ['service'], label: 'Compatibility player'}, api));

@@ -510,17 +510,47 @@
     }
     return JSON.stringify(out);
   }
+  // 11.13.0: Replace for Continue watching: each profile that came is replaced by the sender's copy; a profile that did
+  // not come keeps its own (as the profiles do, 7.1); a replaced profile keeps its finished viewings still waiting for
+  // Google Drive (out) that the sender neither has nor took (sent) - they exist nowhere else
+  function replaceMarks(mine, theirs) {
+    let a, b;
+    try { a = JSON.parse(mine); b = JSON.parse(theirs); } catch (e) { return theirs; }
+    const dict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!dict(b) || !dict(b.u)) return mine != null ? mine : theirs;
+    if (!dict(a) || !dict(a.u)) return theirs;
+    const num = (x) => (Number(x) > 0 ? Number(x) : 0);
+    const out = {v: 1, u: Object.assign({}, a.u)};
+    for (const uid of Object.keys(b.u)) {
+      const y = dict(b.u[uid]) ? Object.assign({}, b.u[uid]) : {}, x = dict(a.u[uid]) ? a.u[uid] : {};
+      if (dict(x.out)) {
+        const ob = Object.assign({}, dict(y.out) ? y.out : {}), sent = dict(y.sent) ? y.sent : {};
+        for (const k of Object.keys(x.out)) if (dict(x.out[k]) && !dict(ob[k]) && !(num(sent[k]) >= num(x.out[k].done))) ob[k] = x.out[k];
+        y.out = ob;
+      }
+      out.u[uid] = y;
+    }
+    return JSON.stringify(out);
+  }
   // 11.9.0: the resume points (bn_player_resume, player.js) are the ACTIVE profile's, the others' wait in
   // bn_player_resume_<uid> (store.js swapResume). A transfer copied the sender's active profile's points into the
   // receiver's active profile (another user's places, then kept under that user at the next switch). Each set now
   // goes to its own profile here: the sender's plain key belongs to the sender's bn_user, and the receiver's active
   // profile's set lands in the plain key. A set of a profile not kept here (or, without owner rights on a locked
   // device, of another profile) does not come in.
-  function resumeByUser(web, ls, env, blind, sentUser) {
+  function resumeByUser(web, ls, env, blind, sentUser, sentUsers) {   // 11.13.0: + sentUsers (bn_users as sent)
     const S0 = (web && web.stores) || {}, RX = /^bn_player_resume(?:_([A-Za-z0-9]{1,16}))?$/;
     if (!Object.keys(S0).some((k) => RX.test(k))) return web;
     const uidOf = (raw) => { try { const v = JSON.parse(raw); return typeof v === 'string' && /^[A-Za-z0-9]{1,16}$/.test(v) ? v : ''; } catch (e) { return ''; } };
-    const from = sentUser && typeof sentUser.v === 'string' ? uidOf(sentUser.v) : '';
+    let from = sentUser && typeof sentUser.v === 'string' ? uidOf(sentUser.v) : '';
+    // 11.13.0: a device whose profile was never switched has no bn_user (store.js current() falls back to the first live
+    // profile, 'u1' when none is listed): its points were given to no one, so a plain one-profile transfer lost them all
+    if (!from && sentUsers !== undefined) {
+      let us = null;
+      try { us = sentUsers && typeof sentUsers.v === 'string' ? JSON.parse(sentUsers.v) : null; } catch (e) { us = null; }
+      const first = Array.isArray(us) ? us.find((u) => u && typeof u === 'object' && !Number(u.deleted || 0) && /^[A-Za-z0-9]{1,16}$/.test(String(u.id))) : null;
+      from = first ? String(first.id) : Array.isArray(us) && us.length ? '' : 'u1';
+    }
     let here = '';
     try { const St = root.TNStore; here = !(env && env.ls) && St && typeof St.current === 'function' ? St.current() : uidOf(ls.getItem('bn_user')) || 'u1'; } catch (e) { here = ''; }
     let live = null;                               // the profiles kept here once the transfer is in (null: unknown)
@@ -557,7 +587,8 @@
     } catch (e) { /* the lock module failed: the fail-closed rule below */ }
     // 7.1 (fix): no lock module on an owner-locked device -> profiles, their data and the lock never come in
     const aclBlind = !root.TNUsersAcl && (env && 'locked' in env ? !!env.locked : storeLocked());
-    web = resumeByUser(web, ls, env, aclBlind, ((p.web || {}).stores || {}).bn_user);    // 11.9.0 (bn_user: as sent, the lock filter drops it)
+    { const sent0 = (p.web || {}).stores || {};      // 11.9.0 (bn_user: as sent, the lock filter drops it); 11.13.0: + bn_users as sent
+      web = resumeByUser(web, ls, env, aclBlind, sent0.bn_user, sent0.bn_users || null); }
     // 7.1 (fix): a section the sender did not send is never wiped by Replace (old senders: an empty one was not sent)
     const sec = p.sections || {};
     const sentStores = 'stores' in sec ? sec.stores !== false : Object.keys(web.stores || {}).length > 0;
@@ -593,6 +624,9 @@
         if (k === 'bn_cfg') continue;
         const c = classify(k);
         if (/^bn_(acl|users|user|data_.*)$/.test(k)) continue;   // 7.1: profiles and the lock are merged, never wiped by Replace
+        // 11.13.0: a profile's Continue watching (bn_marks, every profile in one store) and resume points kept aside
+        // (bn_player_resume_<uid>) are that profile's data (11.7.0) - a Replace kept the profile but wiped them
+        if (k === 'bn_marks' || /^bn_player_resume_./.test(k)) continue;
         if ((c === 'copy' || (c === 'same_shell' && same)) && !(k in (web.stores || {}))) ls.removeItem(k);
       }
     }
@@ -608,7 +642,10 @@
       // acl never comes in as a plain value (a sender's owner / PINs would replace this device's)
       if (k === 'bn_acl' && !it.final) continue;
       if (aclBlind && /^bn_(acl|users|data_.*)$/.test(k)) continue;
-      ls.setItem(k, it.final || mode === 'replace' ? it.v : k === 'bn_marks' ? mergeMarks(ls.getItem(k), it.v) : mergeText(ls.getItem(k), it.v));   // 11.7.0: marks per user
+      // 11.13.0: Replace takes the marks of the profiles that came (the lock filter's choice), per profile: the other
+      // profiles' marks and the Drive outbox stay (the whole store was replaced: a kept profile lost its Continue watching)
+      ls.setItem(k, k === 'bn_marks' && !it.final ? (mode === 'replace' ? replaceMarks(ls.getItem(k), it.v) : mergeMarks(ls.getItem(k), it.v))
+        : it.final || mode === 'replace' ? it.v : mergeText(ls.getItem(k), it.v));   // 11.7.0: marks per user
       done.stores++;
     }
     } catch (e) { if (isQuota(e)) throw quota(e); throw e; }
@@ -1096,7 +1133,7 @@
   const api = {
     openReceive, openSend: () => openSend(null), openManual, takeHash, undo,
     _core: {b64u, unb64u, genKey, dh, commit, transcript, deriveKeys, macS, macR, sealFrame, openFrame, Relay, Channel, cleanInfo,
-      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText, mergeMarks,
+      senderByCode, receiverByCode, receiverOpenQr, receiverWaitQr, senderByQr, parseQr, qrUrl, classify, collect, apply, mergeText, mergeMarks, replaceMarks,
       runSender, runReceiver, bases, undo},
   };
   // 7.0.3 (mysources HOOKS 8): the camera QR scanner for other screens -> Promise<text> (any QR, not only transfer

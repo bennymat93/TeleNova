@@ -158,7 +158,8 @@ def menu():
             break
         sel = i
         key = rows[i][0]
-        if key in ('toggle', 'now') and not ready:
+        # 11.13.0: switching the sync OFF needs no Telegram login (it was refused with "a login is needed")
+        if (key == 'now' or key == 'toggle' and not autosync.is_on()) and not ready:
             d.ok('TeleNova', s('need_tg'))
             continue
         if key == 'toggle':

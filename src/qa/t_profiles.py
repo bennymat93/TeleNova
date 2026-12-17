@@ -83,3 +83,4 @@ for name, ok in checks:
         print('FAIL', name)
 print('caches (MB) 1/2/4 GB:', {k: [P.cache_mb(r, k) for r in (1024, 2048, 4096)] for k in P.ORDER})
 print('\n%d device cases + %d checks, %d failed' % (len(CASES), len(checks), bad))
+sys.exit(1 if bad else 0)  # 11.13.0: failures were printed but the exit code was 0 (CI passed)

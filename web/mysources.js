@@ -1010,7 +1010,9 @@
       if (part.cut) o.cut = true;                                 // ... and the totals are "at least"
       return text;
     } catch (e) {
-      if (e.code) return '';                                      // the broadcast itself / far too large: nothing to read
+      // 11.13.0: only readText's own codes ('media', 'big', 'gzip'): a timeout or a cancel is a DOMException whose numeric
+      // code (20) also passed here, so a source that did not answer in time read as an empty one (no error, no retry)
+      if (typeof e.code === 'string' && e.code) return '';         // the broadcast itself / far too large: nothing to read
       if (o.headers && Object.keys(o.headers).length) throw e;   // never send a token through another path
       if ((o.signal && o.signal.aborted) || (ac && ac.signal.aborted) || e.status) throw e;   // only a CORS / network failure tries the helper
       const I = await TN.provider('iptv').catch(() => null);

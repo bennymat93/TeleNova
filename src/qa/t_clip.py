@@ -2,7 +2,7 @@
 """3.3.3: clipboard history + the Windows clipboard (Hebrew, emoji). Run: python t_clip.py"""
 import sys,types,os,tempfile
 x=types.ModuleType('xbmc'); x.getCondVisibility=lambda c: c=='System.Platform.Windows'; sys.modules['xbmc']=x
-sys.path.insert(0, r'C:\My Projects\novaTV Addon\src\plugin.video.nova\resources\lib')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plugin.video.nova', 'resources', 'lib'))  # 11.13.0: was the owner's C:\ path only
 import clip
 assert clip.clean(' a\r\nb\x00\tc\x07 ')=='a b c', repr(clip.clean(' a\r\nb\x00\tc\x07 '))
 d=tempfile.mkdtemp(); s=clip.Store(os.path.join(d,'c.json'))

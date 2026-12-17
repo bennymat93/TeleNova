@@ -167,6 +167,9 @@ class Sessions(unittest.TestCase):
 
     def test_idle_session_reaped_without_requests(self):
         pcmedia.IDLE = 0.3
+        # 11.13.0: a reaper thread left by an earlier test (IDLE 90: it sleeps 30 s) was reused, so this failed when
+        # the tests ran in another order (python -m unittest: Round11 first). Start from no reaper.
+        pcmedia._watcher['t'] = None
         h = FakeH('/media/hls')
         pcmedia._hls_start(h, 'https://h.example/b.mkv', 'copy', 'aac', 0, 0.0)
         self.assertEqual(h.code, 302)

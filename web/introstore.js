@@ -22,13 +22,20 @@
   }
   function base() { const b = root.TN_INTRO_STORE_URL || helper(); return typeof b === 'string' && /^https:\/\//.test(b) ? b.replace(/\/+$/, '') : ''; }
   const api = {
-    async get(key) {
+    // 11.13.0: o = {signal, timeout}. The request had no time limit and no way to be stopped, and introwire.js waits for
+    // it before the intro DB and the fingerprint: a helper that did not answer held the Skip intro button back for the
+    // whole episode (and the read went on after the viewer left). Now 4 s, and the caller's signal stops it.
+    async get(key, o) {
+      o = o || {};
       const loc = readAll()[key];
       if (loc && valid(loc.seg)) return loc.seg;
       const b = base();
-      if (!b || typeof root.fetch !== 'function') return null;
+      if (!b || typeof root.fetch !== 'function' || (o.signal && o.signal.aborted)) return null;
+      const ac = typeof AbortController === 'function' ? new AbortController() : null, stop = () => { if (ac) ac.abort(); };
+      const tm = setTimeout(stop, o.timeout || 4000);
+      if (o.signal) o.signal.addEventListener('abort', stop, {once: true});
       try {
-        const r = await root.fetch(b + '/' + encodeURIComponent(key));
+        const r = await root.fetch(b + '/' + encodeURIComponent(key), ac ? {signal: ac.signal} : undefined);
         if (!r.ok) return null;
         const w = await r.json();
         // the Worker answers {start, end, sure: true, kind, conf: '<certain source>'} (conf is a string for Kodi);
@@ -37,7 +44,7 @@
         if (!valid(g)) return null;
         const all = readAll(); all[key] = {seg: g, at: Date.now()}; writeAll(all);
         return g;
-      } catch (e) { return null; }
+      } catch (e) { return null; } finally { clearTimeout(tm); if (o.signal) o.signal.removeEventListener('abort', stop); }
     },
     put(key, seg) {
       if (!key || !valid(seg)) return false;

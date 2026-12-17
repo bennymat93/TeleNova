@@ -96,4 +96,5 @@ function context(fetchImpl, extra) {
     ok(!/\?\.[^\d]|\?\?|\|\|=|&&=/.test(src), f + ': ES2019');
   }
   console.log('CONTENT 11.8.0 OK (' + n + ' checks)');
+  process.exit(0);   // 11.13.0: trailer.js's 60 s cache timer kept the process (and every web test run) waiting a minute
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -478,7 +478,8 @@ def picker(filter_lang=None, filter_src=None):
             online(info)
         elif kind == 'filter':
             j = _sel(_t('סינון'), [_t('הכול'), _t('עברית בלבד'), _t('אנגלית בלבד'), _t('AI בלבד'), _t('הורדות בלבד')])
-            filter_lang, filter_src = [(None, None), ('he', None), ('en', None), (None, 'ai'), (None, 'dl')][max(0, j)]
+            if j >= 0:      # 11.13.0: Back in the filter list cleared the filter the viewer had chosen
+                filter_lang, filter_src = [(None, None), ('he', None), ('en', None), (None, 'ai'), (None, 'dl')][j]
 
 
 def _entry_actions(e):
@@ -532,8 +533,14 @@ def online(info):
     if i == len(rows) - 1:
         xbmc.executebuiltin('ActivateWindow(subtitlesearch)')
         return
-    text = wizdom_download(res[i]['id'])
-    path = substore.save(subs_folder(), info['base'], 'he', 'dl', text=text)
+    try:                # 11.13.0: a failed download (site down, a zip without .srt) ended the menu with a script error
+        text = wizdom_download(res[i]['id'])
+        path = substore.save(subs_folder(), info['base'], 'he', 'dl', text=text)
+    except Exception as e:
+        log('wizdom download: %s' % e, xbmc.LOGWARNING)
+        from .common import T
+        _note(T('bk_fail'), kind=xbmcgui.NOTIFICATION_WARNING)
+        return
     load(path)
     WIN.setProperty('NovaTV.PrimaryFile', path)
 

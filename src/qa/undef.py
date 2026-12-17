@@ -1,7 +1,10 @@
 import ast, builtins, glob, sys
 B = set(dir(builtins)) | {'__file__', '__name__', '__doc__'}
+found = 0
 for f in sorted(glob.glob(sys.argv[1] + '/**/*.py', recursive=True)):
-    if '\\native\\' in f or '\\qa\\' in f: continue
+    # 11.13.0: the skip looked for '\\' only, so on Linux / macOS the qa and native folders were scanned too
+    r = f[len(sys.argv[1]):].replace('\\', '/')
+    if '/native/' in r or '/qa/' in r: continue
     tree = ast.parse(open(f, encoding='utf-8').read(), f)
     defined = set()
     for n in ast.walk(tree):
@@ -19,4 +22,7 @@ for f in sorted(glob.glob(sys.argv[1] + '/**/*.py', recursive=True)):
     for n in ast.walk(tree):
         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in defined and n.id not in B:
             print('  %s:%d  %s' % (f.replace(sys.argv[1], ''), n.lineno, n.id))
-print('checked')
+            found += 1
+# 11.13.0: it printed the undefined names and exited 0, so the CI step "Undefined names" could never fail
+print('checked' if not found else 'UNDEFINED: %d name(s)' % found)
+sys.exit(1 if found else 0)

@@ -110,13 +110,23 @@ check(P.parked('m1') == '' and P.parked('m2') == 'model', 'park expires, a 404 s
 
 # ---- 5. context: in the user message, never in the system block
 tmp = tempfile.mkdtemp()
-ctx = X.Context({'title': 'Show Q', 'year': 2008, 'cast': [{'character': 'Skyler', 'gender': 1}]},
+# 11.13.0: a one-word line is a name only when it is in the cast or capitalised mid-line (as web/aictx.js 6.7.1)
+ctx = X.Context({'title': 'Show Q', 'year': 2008, 'cast': [{'character': 'Skyler', 'gender': 1},
+                                                           {'character': 'Walter White', 'gender': 2}]},
                 gloss_path=X.gloss_file(tmp, 'tv-1396'))
-ctx.add(['Walter!', 'How are you?'], [u'וולטר!', u'מה שלומך?'])
+ctx.add(['Walter!', 'How are you?', 'Exactly.', 'Great!'], [u'וולטר!', u'מה שלומך?', u'בדיוק.', u'מעולה!'])
 b = ctx.block()
 check('Show Q' in b and 'Skyler (woman)' in b and u'Walter = וולטר' in b and 'How are you?' in b,
       'context block: %s' % b)
 check(X.Context(gloss_path=X.gloss_file(tmp, 'tv-1396')).gloss.get('Walter') == u'וולטר', 'glossary saved per series')
+check('Exactly' not in ctx.gloss and 'Great' not in ctx.gloss, '11.13.0: Exactly / Great not learned as names: %r' % ctx.gloss)
+c2 = X.Context({'title': 'Show R', 'cast': [{'character': 'Skyler'}]})
+c2.add(['Hank!', 'Marie?'], [u'האנק!', u'מארי?'])
+check(c2.gloss == {}, '11.13.0: a one-word line not in the cast and never mid-line is not learned: %r' % c2.gloss)
+c2.add(['I told Hank that already.', 'Hank!'], [u'כבר אמרתי להאנק.', u'האנק!'])
+check(c2.gloss.get('Hank') == u'האנק', '11.13.0: a name seen capitalised mid-line is learned: %r' % c2.gloss)
+c2.add(['Okay, Marie is here.', 'Marie?'], [u'בסדר, מארי פה.', u'מארי?'])
+check(c2.gloss.get('Marie') == u'מארי', '11.13.0: mid-line after a comma counts: %r' % c2.gloss)
 
 
 class Resp(object):

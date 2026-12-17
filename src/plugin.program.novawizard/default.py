@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import struct
 import sys
@@ -376,7 +377,7 @@ def download(info, target, pd):
                         if pd.iscanceled():
                             return False
                     if want and part < want:     # a lost connection ends read() without an error
-                        raise IOError('connection lost')
+                        raise ConnectionError('connection lost')     # 11.13.0: a network error (was IOError)
                     break
                 except Exception as e:
                     if attempt == 3 or getattr(e, 'errno', None) == errno.ENOSPC or getattr(e, 'code', 0) == 404:
@@ -581,6 +582,9 @@ def main():
         clean(target, stage)
         if getattr(e, 'errno', None) == errno.ENOSPC and not changed:
             d.ok(t('title'), t('space') % (need, free_mb() or 0))
+        elif not changed and isinstance(e, (urllib.error.URLError, socket.timeout, ConnectionError)):
+            # 11.13.0: the download broke off (no internet, server gone, timeout): the network message, not "Error: ..."
+            d.ok(t('title'), '%s\n%s' % (t('net'), e))
         elif changed:
             log('after the swap: %s' % e)
             # the new files are complete; without novatv_build.txt the next run finishes a first / fresh installation

@@ -718,7 +718,8 @@
                 TN.button('btn ghost', t('cat_all_sources'), () => TN.doSearch(show.name || '')));
     TN.view().append(acts);
     if (show.overview) TN.view().insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${esc(show.overview)}</p>`);
-    else if (TN.lang() !== 'en') {
+    // 11.13.0: by the language TMDb was asked in (the content language may differ from the app's), as app.js pageTitle does
+    else if ((typeof TN.tmdbLang === 'function' ? TN.tmdbLang() : TN.lang()) !== (typeof TN.tmdbLang === 'function' ? 'en-US' : 'en')) {
       // 11.11.0: no plot in the viewer's language (TMDb answers an empty one): the English plot, in the same place
       const pe = document.createElement('p');
       pe.className = 'hint'; pe.dir = 'auto';

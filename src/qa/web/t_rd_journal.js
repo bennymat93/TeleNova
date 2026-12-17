@@ -164,7 +164,8 @@ function account(o) {
       k = 0;
       await R.patient(async () => { k++; throw e; }, o).then(() => ok(false, 'must throw'), (x) => eq([k, x.lostAnswer], [calls, lost], 'patient: ' + JSON.stringify(e)));
     }
-    k = 0; await R.patient(async () => { k++; throw {code: 'network'}; }, Object.assign({}, o, {tries: 1})).catch((e) => eq([k, e.lostAnswer], [1, undefined], 'another link is there: no second question, the torrent is released'));
+    // 11.13.0: the check sat in .catch() only, so a patient() that resolved instead of throwing passed unchecked
+    k = 0; await R.patient(async () => { k++; throw {code: 'network'}; }, Object.assign({}, o, {tries: 1})).then(() => ok(false, 'tries 1: must throw'), (e) => eq([k, e.lostAnswer], [1, undefined], 'another link is there: no second question, the torrent is released'));
     ok(/patient\(\(\) => rdFetch\('\/torrents\/info\/' \+ id/.test(fs.readFileSync(path.join(WEB, 'rd.js'), 'utf8')) && /patient\(\(\) => rdFetch\('\/torrents\/info\/' \+ tid\(a\)/.test(fs.readFileSync(path.join(WEB, 'rd.js'), 'utf8')), 'both resolvers wait patiently');
     // an add without an answer: remembered by its hash; the sweep deletes only an entry nobody chose a file of
     const H = 'e'.repeat(40);

@@ -19,3 +19,4 @@ e.ctx = {'audio': lambda a, b: {'data': b'x', 'mime': 'audio/aac', 't0': a}}
 e.asr_p, e.src_lang, e.err = [asr], 'en', 'asr_quota'
 check(e._asr(0, 10) == [] and e.err == '', 'a working ear clears the stale asr_quota error')
 print('FAILED: %d' % len(bad) if bad else 'ALL OK')
+sys.exit(1 if bad else 0)  # 11.13.0: a failed check printed FAILED but exited 0, so CI counted it as passed

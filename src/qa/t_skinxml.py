@@ -20,16 +20,22 @@ def check(ok, what):
         bad.append(what)
 
 
-src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ['APPDATA'], 'Kodi', 'addons', 'skin.fentastic', 'xml')
+# synthetic checks of the checker itself
+check(chk.balanced('!String.IsEmpty(ListItem.Art(fanart)') == 'unclosed (', 'checker: unclosed paren')
+check(chk.balanced('![A | B]] + C') == 'unmatched ]', 'checker: extra bracket')
+check(chk.balanced('$EXP[x] + [A(1) | B]') is None, 'checker: balanced')
+
+# 11.13.0: APPDATA is Windows-only (KeyError on Linux / macOS) and a machine without Kodi has no skin.fentastic:
+# the copy failed and CI went red on every run. The checker's own checks run anyway; the skin part is SKIPPED.
+src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('APPDATA', ''), 'Kodi', 'addons', 'skin.fentastic', 'xml')
+if not os.path.isdir(src):
+    print('SKIP: skin.fentastic not installed (checker checks only)')
+    sys.exit(1 if bad else 0)
 tmp = tempfile.mkdtemp()
 xml = os.path.join(tmp, 'xml')
 shutil.copytree(src, xml)
 before = {f: open(os.path.join(xml, f), encoding='utf-8').read() for f in ('Variables.xml', 'View_54_InfoWall.xml')}
 
-# synthetic checks of the checker itself
-check(chk.balanced('!String.IsEmpty(ListItem.Art(fanart)') == 'unclosed (', 'checker: unclosed paren')
-check(chk.balanced('![A | B]] + C') == 'unmatched ]', 'checker: extra bracket')
-check(chk.balanced('$EXP[x] + [A(1) | B]') is None, 'checker: balanced')
 
 first = sp.expr_fixes(xml)
 check(first in (0, 1, 2), 'first run changed %d file(s)' % first)

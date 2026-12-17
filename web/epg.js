@@ -23,19 +23,22 @@
          epg_live: '%s - שידור חי', epg_watch: 'צפייה בערוץ', epg_earlier: 'מוקדם יותר', epg_later: 'מאוחר יותר', epg_to_now: 'עכשיו',
          epg_channel: 'ערוץ', epg_nothing: 'אין מידע', epg_grid_none: 'אין לוח שידורים לערוצים האלה כרגע.',
          epg_own_big: 'קובץ לוח השידורים גדול מדי לדפדפן (%s MB).', epg_own_fail: 'לא ניתן לקרוא את לוח השידורים מהכתובת הזאת: %s',
-         epg_own_ok: 'נקראו %s ערוצים, %s תוכניות', epg_need_helper: 'האתר לא מאפשר קריאה מדפדפן. הגדירו את שרת העזר (שירותים וחיבורים) או העלו קובץ.'},
+         epg_own_ok: 'נקראו %s ערוצים, %s תוכניות', epg_need_helper: 'האתר לא מאפשר קריאה מדפדפן. הגדירו את שרת העזר (שירותים וחיבורים) או העלו קובץ.',
+         epg_e_slow: 'השרת לא ענה בזמן', epg_e_net: 'אין תשובה מהרשת', epg_e_https: 'רק כתובות https', epg_e_media: 'הכתובת היא שידור ולא לוח שידורים'},
     en: {epg_now: 'Now', epg_next: 'Next', epg_guide: 'TV guide', epg_none: 'No guide for this channel',
          epg_old: 'The guide was last updated %s', epg_src: 'Source: epgshare01, updated every 6 hours',
          epg_live: '%s - live broadcast', epg_watch: 'Watch the channel', epg_earlier: 'Earlier', epg_later: 'Later', epg_to_now: 'Now',
          epg_channel: 'Channel', epg_nothing: 'No information', epg_grid_none: 'There is no guide for these channels right now.',
          epg_own_big: 'The guide file is too large for a browser (%s MB).', epg_own_fail: 'The guide at this address could not be read: %s',
-         epg_own_ok: '%s channels, %s programmes read', epg_need_helper: 'The site does not allow reading from a browser. Set the helper server (Services) or upload a file.'},
+         epg_own_ok: '%s channels, %s programmes read', epg_need_helper: 'The site does not allow reading from a browser. Set the helper server (Services) or upload a file.',
+         epg_e_slow: 'the server did not answer in time', epg_e_net: 'no answer from the network', epg_e_https: 'https addresses only', epg_e_media: 'the address is a broadcast, not a guide'},
     ru: {epg_now: 'Сейчас', epg_next: 'Далее', epg_guide: 'Телепрограмма', epg_none: 'Нет программы для этого канала',
          epg_old: 'Программа обновлялась %s', epg_src: 'Источник: epgshare01, обновляется каждые 6 часов',
          epg_live: '%s - прямой эфир', epg_watch: 'Смотреть канал', epg_earlier: 'Раньше', epg_later: 'Позже', epg_to_now: 'Сейчас',
          epg_channel: 'Канал', epg_nothing: 'Нет данных', epg_grid_none: 'Для этих каналов сейчас нет программы.',
          epg_own_big: 'Файл программы слишком большой для браузера (%s МБ).', epg_own_fail: 'Не удалось прочитать программу по этому адресу: %s',
-         epg_own_ok: 'Прочитано каналов: %s, передач: %s', epg_need_helper: 'Сайт не разрешает чтение из браузера. Укажите вспомогательный сервер (Сервисы) или загрузите файл.'},
+         epg_own_ok: 'Прочитано каналов: %s, передач: %s', epg_need_helper: 'Сайт не разрешает чтение из браузера. Укажите вспомогательный сервер (Сервисы) или загрузите файл.',
+         epg_e_slow: 'сервер не ответил вовремя', epg_e_net: 'сеть не отвечает', epg_e_https: 'только адреса https', epg_e_media: 'это адрес трансляции, а не программы'},
   });
 
   // the build's epg.norm, in JS: 'Keshet 12 (1080p) [Geo-blocked]' -> 'keshet 12'
@@ -54,7 +57,19 @@
   // 3 hours after the last read (in the background: the old one serves meanwhile); the channels the viewer's own
   // guides added (keys "x:...") stay.
   const REFRESH = 3 * HOUR;
-  const fetchData = () => fetch('data/epg_il.json', {cache: 'no-cache'}).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.ch ? d : null));
+  // 11.13.0: no read of a guide had a time limit: on a line that stopped answering the first ready() never settled (the
+  // channel page waits for it before it draws its Favourite / Guide buttons) and a stalled own guide showed "…" for ever.
+  // timed() gives the answer ms to start and the body `body` ms more; past that it throws {code: 'timeout'}.
+  function timed(url, init, ms, read, body) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    let tm = setTimeout(() => { if (ac) ac.abort(); }, ms);
+    const late = (e) => (ac && ac.signal.aborted ? Object.assign(new Error('timeout'), {code: 'timeout'}) : e);
+    return Promise.resolve().then(() => fetch(url, Object.assign({}, init, ac ? {signal: ac.signal} : {}))).then((r) => {
+      clearTimeout(tm); tm = setTimeout(() => { if (ac) ac.abort(); }, body || ms);
+      return read(r);
+    }).then((x) => { clearTimeout(tm); return x; }, (e) => { clearTimeout(tm); throw late(e); });
+  }
+  const fetchData = () => timed('data/epg_il.json', {cache: 'no-cache'}, 20000, (r) => (r.ok ? r.json() : null)).then((d) => (d && d.ch ? d : null));
   function carry(d, old) {
     if (!old || !old.ch) return d;
     for (const k of Object.keys(old.ch)) if (/^x:/.test(k) && !d.ch[k]) d.ch[k] = old.ch[k];
@@ -66,7 +81,7 @@
       if (!loading && Date.now() - fetchedAt > REFRESH) {
         fetchedAt = Date.now();                                 // (one try per 3 hours, also when it fails)
         const mine = loading = fetchData().then((d) => { if (d && loading === mine) data = carry(d, data); }, () => {})
-          .then(() => { if (loading === mine) loading = null; return true; });
+          .then(() => { if (loading === mine) { loading = null; again(); } return true; });
       }
       return Promise.resolve(true);
     }
@@ -76,6 +91,17 @@
         .catch(() => { loading = null; return false; });
     }
     return loading;
+  }
+  // 11.13.0: the viewer's own guides and the guides of a playlist were read once a visit (loadOwn() kept its first answer,
+  // mergeGuide() kept the channels it already had): their programmes run from 2 h ago to 26 h ahead, so on a TV left on
+  // the live page they ran out and every such channel said "no guide" (the 11.8.0 refresh read only the shipped file).
+  // They are read again with it, every 3 hours; a read that fails keeps the programmes there are.
+  function again() {
+    if (ownDone && sources().length) { ownDone = null; loadOwn(); }
+    if (more.size) {
+      const seen = new Set();
+      more.forEach((old, u) => { more.set(u, fetchGuide(u).then((g) => { mergeGuide(g, seen); return g.channels; }, () => old)); });
+    }
   }
   TN.on('clearcache', () => { data = null; loading = null; fetchedAt = 0; ownDone = null; more.clear(); });
 
@@ -285,10 +311,14 @@
     return {index, ch, channels: Object.keys(ch).length, programmes: progs};
   }
   // the shipped guide keeps its channels; an own guide adds the ones it does not have
-  function mergeGuide(g) {
+  // 11.13.0: seen = the channels of guides read in this round: a guide read again replaces its own channels ("x:..." keys
+  // read in an earlier round); within one round the first guide that names a channel keeps it (as before)
+  function mergeGuide(g, seen) {
     if (!data) data = {v: 1, generated: Math.round(Date.now() / 1000), index: {}, ch: {}};
-    for (const k of Object.keys(g.ch)) if (!data.ch[k]) data.ch[k] = g.ch[k];
-    for (const k of Object.keys(g.index)) if (!data.index[k]) data.index[k] = g.index[k];
+    const stale = (k) => !!seen && /^x:/.test(String(k)) && !seen.has(k);
+    for (const k of Object.keys(g.ch)) if (!data.ch[k] || stale(k)) data.ch[k] = g.ch[k];
+    for (const k of Object.keys(g.index)) if (!data.index[k] || (stale(data.index[k]) && !g.ch[data.index[k]])) data.index[k] = g.index[k];
+    if (seen) Object.keys(g.ch).forEach((k) => seen.add(k));
   }
   async function readBody(r) {
     try { return await M3.readText(r, MAX_BYTES); } catch (e) {
@@ -299,22 +329,34 @@
   // guides that came with a playlist (url-tvg, an Xtream account): read once a visit, the address is never stored
   const more = new Map();
   function loadMore(urls) {
+    const seen = new Set();
     return ready().then(() => Promise.all((urls || []).map((u) => {
-      if (!more.has(u)) more.set(u, fetchGuide(u).then((g) => { mergeGuide(g); return g.channels; }, () => { more.delete(u); return 0; }));
+      if (!more.has(u)) more.set(u, fetchGuide(u).then((g) => { mergeGuide(g, seen); return g.channels; }, () => { more.delete(u); return 0; }));
       return more.get(u);
     }))).then((n) => n.reduce((a, b) => a + b, 0));
   }
   async function fetchGuide(url) {
-    if (!/^https:\/\//i.test(url) && !(/^http:\/\//i.test(url) && typeof location !== 'undefined' && location.protocol === 'http:')) throw new Error('https');
-    let r = null;
-    try { r = await fetch(url, {credentials: 'omit'}); } catch (e) { r = null; }
-    if (!r || !r.ok) {
+    if (!/^https:\/\//i.test(url) && !(/^http:\/\//i.test(url) && typeof location !== 'undefined' && location.protocol === 'http:')) throw Object.assign(new Error('https'), {code: 'https'});
+    // 11.13.0: 20 s for the answer to start, 90 s for the file (up to 40 MB) - each read had none
+    const read = (r) => { if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status: r.status}); return readBody(r); };
+    let text;
+    try { text = await timed(url, {credentials: 'omit'}, 20000, read, 90000); } catch (e) {
+      if (e.code === 'big' || e.code === 'media') throw e;
       const base = TN.settings.helper ? TN.settings.helper() : '';
-      if (!base) throw new Error(r ? 'HTTP ' + r.status : TN.t('epg_need_helper'));
-      r = await fetch(base + '/p', {headers: {'X-TN-Target': url}, credentials: 'omit', cache: 'no-store'});
-      if (!r.ok) throw new Error('helper ' + r.status);
+      if (!base) throw e.status ? e : e.code === 'timeout' ? e : new Error(TN.t('epg_need_helper'));
+      text = await timed(base + '/p', {headers: {'X-TN-Target': url}, credentials: 'omit', cache: 'no-store'}, 20000,
+        (r) => { if (!r.ok) throw Object.assign(new Error('helper ' + r.status), {status: r.status}); return readBody(r); }, 90000);
     }
-    return parseXmltv(await readBody(r));
+    return parseXmltv(text);
+  }
+  // 11.13.0: why an own guide could not be read, in the viewer's language (it showed "Failed to fetch", "timeout", "https")
+  function failText(e) {
+    const c = e && e.code, m = String((e && e.message) || e || '');
+    if (c === 'big') return m;
+    const off = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const why = off ? TN.t('core_offline') : c === 'timeout' ? TN.t('epg_e_slow') : c === 'https' ? TN.t('epg_e_https') : c === 'media' ? TN.t('epg_e_media')
+      : e && e.name === 'TypeError' ? TN.t('epg_e_net') : m;
+    return TN.t('epg_own_fail', why);
   }
   let ownDone = null;
   const ownState = {};                 // url -> {ok, text}
@@ -322,9 +364,10 @@
     if (ownDone && !force) return ownDone;
     ownDone = (async () => {
       await ready();
+      const seen = new Set();
       for (const u of sources()) {
-        try { const g = await fetchGuide(u); mergeGuide(g); ownState[u] = {ok: true, text: TN.t('epg_own_ok', g.channels, g.programmes)}; }
-        catch (e) { ownState[u] = {ok: false, text: e.code === 'big' ? e.message : TN.t('epg_own_fail', String((e && e.message) || e))}; }
+        try { const g = await fetchGuide(u); mergeGuide(g, seen); ownState[u] = {ok: true, text: TN.t('epg_own_ok', g.channels, g.programmes)}; }
+        catch (e) { ownState[u] = {ok: false, text: failText(e)}; }
       }
       return ownState;
     })();

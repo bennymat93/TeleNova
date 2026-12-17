@@ -18,4 +18,5 @@ ok(T.pickYt([y('AAAAAAAAAAA', 'Dune trailer', 60, {short: true})], 'Dune') === '
 ok(T.pickYt([y('AAAAAAAAAAA', 'שטיסל - טריילר עונה 3', 90)], 'שטיסל') === 'AAAAAAAAAAA', 'Hebrew title + word');
 ok(T.query({title: 'Dune', year: '2021'}) === 'Dune 2021 trailer', 'movie query');
 ok(T.query({title: 'Fauda', year: '2015', season: 2}) === 'Fauda season 2 trailer', 'season query');
-T.find({}).then((r) => { ok(r === null, 'find without TN -> null'); console.log('t_trailer: ' + n + ' ok'); });
+// 11.13.0: trailer.js keeps a 60 s cache timer: exit at once (the test took 60 s), and fail on a rejected find()
+T.find({}).then((r) => { ok(r === null, 'find without TN -> null'); console.log('t_trailer: ' + n + ' ok'); process.exit(0); }, (e) => { console.log('FAIL t_trailer: find() threw ' + (e && e.message)); process.exit(1); });

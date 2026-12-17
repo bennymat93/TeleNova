@@ -563,10 +563,14 @@
     start(cands.length ? 0 : -1);
     // the guide line, refreshed every minute; the buttons
     const epg = await TN.provider('epg').catch(() => null);
-    if (epg) await epg.ready();
+    // 11.13.0: the buttons wait for the guide 3 s at most (a slow guide file held them back); the line is drawn when it comes
+    let epgIn = false;
+    const epgWait = epg ? epg.ready().then(() => { epgIn = true; }, () => { epgIn = true; }) : null;
+    if (epgWait) await Promise.race([epgWait, new Promise((r) => setTimeout(r, 3000))]);
     if (!alive) return;
     const drawEpg = () => { if (epg) { $('iptv_epg').innerHTML = ''; $('iptv_epg').append(epg.bar(c)); } };
     drawEpg();
+    if (epgWait && !epgIn) epgWait.then(() => { if (alive) drawEpg(); });
     tick = setInterval(() => { if (!alive) return clearInterval(tick); if (!document.hidden) { if (epg) epg.ready(); drawEpg(); } }, 60000);      // (6.5.1: no redraw in a hidden tab; 11.8.0: ready() reads a newer guide file now and then)
     const keep = [];                                       // 6.5.1: the buttons that stay in the row; the rest go behind "more"
     if (id) { const fb = TN.favButton({kind: 'web_channel', id, label: name, extra: /^https:/.test(c.logo || '') ? c.logo : '', img: c.logo || ''}); acts.append(fb); keep.push(fb); }

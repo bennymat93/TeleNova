@@ -154,6 +154,21 @@
   // ------------------------------------------------------------ the speed test
   async function speedTest(on, stopped) {
     const res = {ping: null, jitter: null, down: null, up: null};
+    // 11.13.0: no request of the test could be stopped or had a time limit: the line dropping mid-test left the button
+    // on "Stop" and the page on "wait" for ever (Stop only took effect between chunks), and leaving the page let a 10 MB
+    // upload run on. Now Stop / leaving aborts the request in flight, and a request with no progress for 10 s ends the
+    // test with what was measured so far.
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    let moved = now();
+    const step = () => { moved = now(); };
+    const dog = setInterval(() => { if (ac && (stopped() || now() - moved > 10000)) ac.abort(); }, 250);
+    const fetch = (u, o) => { step(); return root.fetch(u, Object.assign({}, o, ac ? {signal: ac.signal} : {})); };
+    try { await speedRun(res, on, stopped, fetch, step); } catch (e) {
+      if (!(ac && ac.signal.aborted)) throw e;          // a stop or a stalled line: what was measured stays
+    } finally { clearInterval(dog); }
+    return res;
+  }
+  async function speedRun(res, on, stopped, fetch, step) {
     // latency: 8 tiny requests, the two slowest dropped
     const samples = [];
     for (let i = 0; i < 8 && !stopped(); i++) {
@@ -162,7 +177,7 @@
       await r.arrayBuffer();
       samples.push(now() - t0);
     }
-    if (!samples.length) return res;
+    if (!samples.length) return;
     const keep = trimmed(samples);
     res.ping = keep.reduce((a, b) => a + b, 0) / keep.length;
     res.jitter = jitter(keep);
@@ -180,7 +195,7 @@
         for (;;) {
           const x = await rd.read();
           if (x.done) break;
-          got += x.value.length;
+          got += x.value.length; step();
           const secs = (now() - t0) / 1000;
           if (secs > 0.3) { res.down = mbps(got, secs); on(res); }
           if (stopped()) { try { rd.cancel(); } catch (e) {} break; }
@@ -205,7 +220,6 @@
       res.up = mbps(bytes, secs); on(res);
       if (secs > 2) break;
     }
-    return res;
   }
 
   // ------------------------------------------------------------ the page

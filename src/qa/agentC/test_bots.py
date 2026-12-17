@@ -49,6 +49,7 @@ xbmc.getInfoLabel = lambda x: '21.0'
 xbmc.getLanguage = lambda *a: 'en'
 xbmc.getCondVisibility = lambda x: False
 xbmc.Monitor = object
+xbmc.Player = object      # 11.13.0: router.py subclasses xbmc.Player (_StartWatch): test_labels died on import
 xbmcaddon = types.ModuleType('xbmcaddon')
 xbmcaddon.Addon = _Addon
 xbmcgui = types.ModuleType('xbmcgui')

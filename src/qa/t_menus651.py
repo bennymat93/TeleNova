@@ -56,7 +56,12 @@ media = os.path.join(NOVA, 'resources', 'media')
 for n in sorted(names - {'fanart'}):
     on_disk = any(os.path.exists(os.path.join(media, n + e)) for e in ('.png', '.jpg'))
     check(n in fallback or on_disk, 'icon %r has a picture or a fallback' % n)
-check(os.path.exists(os.path.join(media, 'fanart.jpg')) or os.path.exists(os.path.join(media, 'fanart.png')), 'fanart exists')
+# 11.13.0: resources/media (fanart, cats, flags, ...) is kept out of git and checked by src/tools/package.py at release
+# (NEEDS); a clean checkout (CI) has only media/logos, so this check failed there on every run. Checked where it exists.
+if os.path.isdir(os.path.join(media, 'cats')):
+    check(os.path.exists(os.path.join(media, 'fanart.jpg')) or os.path.exists(os.path.join(media, 'fanart.png')), 'fanart exists')
+else:
+    print('SKIP fanart exists (resources/media is not checked out here; package.py checks it at release)')
 for k, v in sorted((fallback or {}).items()):
     if not re.match(r'^Default[A-Za-z0-9]+\.png$', v):
         check(False, 'fallback of %r is a Kodi default texture: %r' % (k, v))

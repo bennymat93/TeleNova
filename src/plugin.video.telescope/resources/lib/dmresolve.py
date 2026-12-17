@@ -126,6 +126,9 @@ def resolve(vid, get=None, max_h=1080, now=None, timeout=8):
             st, body = get(META % vid, {'User-Agent': UA, 'Accept': 'application/json, */*'}, timeout)
         except Exception as e:          # HTTPError carries the JSON error too
             st, body = getattr(e, 'code', 0), _body_of(e)
+            if not st:                  # 11.13.0: no answer at all (offline / DNS / timeout) was reported as 'no_stream'
+                last = 'net'
+                continue
         try:
             meta = parse_meta(json.loads(body))
         except ValueError:
@@ -142,6 +145,31 @@ def resolve(vid, get=None, max_h=1080, now=None, timeout=8):
             return res
         last = 'master_%s' % (st or 'net')
     raise DMError(last)
+
+
+# 11.13.0: the viewer saw the bare reason ('no_stream', 'master_403') in the notification - now a sentence
+TEXT = {
+    'geo': (u'הסרטון חסום במדינה שלך', 'This video is blocked in your country', u'Видео заблокировано в вашей стране'),
+    'gone': (u'הסרטון כבר לא קיים', 'This video no longer exists', u'Этого видео больше нет'),
+    'denied': (u'Dailymotion לא מאפשר לנגן את הסרטון', 'Dailymotion does not allow this video to play',
+               u'Dailymotion не разрешает воспроизвести это видео'),
+    'password': (u'הסרטון נעול בסיסמה', 'This video is locked with a password', u'Видео защищено паролем'),
+    'protected': (u'הסרטון מוגן ולא מתנגן כאן', 'This video is protected and does not play here',
+                  u'Видео защищено и здесь не воспроизводится'),
+    'no_stream': (u'אין לסרטון הזה זרם לניגון', 'This video has no stream to play', u'У этого видео нет потока для просмотра'),
+    'bad_id': (u'הקישור לסרטון לא תקין', 'The video link is not valid', u'Ссылка на видео неверна'),
+    'bad_answer': (u'Dailymotion ענה תשובה לא קריאה', 'Dailymotion sent an unreadable answer', u'Dailymotion прислал непонятный ответ'),
+    'net': (u'אין חיבור ל-Dailymotion', 'No connection to Dailymotion', u'Нет связи с Dailymotion'),
+    'master': (u'Dailymotion לא מסר את הזרם כרגע - נסה שוב בעוד רגע', 'Dailymotion did not hand out the stream just now - try again in a moment',
+               u'Dailymotion сейчас не выдал поток - попробуйте через минуту'),
+}
+
+
+def text(reason, lang='en'):
+    """11.13.0: a DMError reason -> one sentence in he / en / ru ('master_403' and the like share one)"""
+    r = str(reason or '')
+    row = TEXT.get('master' if r.startswith('master_') else r) or TEXT['no_stream']
+    return row[{'he': 0, 'ru': 2}.get(lang, 1)]
 
 
 def _body_of(e):

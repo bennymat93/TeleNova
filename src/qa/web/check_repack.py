@@ -22,7 +22,8 @@ def main(folder):
     configio = load('configio', 'plugin.video.telescope', 'resources', 'lib', 'configio.py')
     with open(os.path.join(folder, 'repacked.json'), encoding='utf-8') as f:
         cases = json.load(f)
-    bad = []
+    # 11.13.0: an empty list (t_web.js sealed nothing) passed as "opened 0 files"
+    bad = [] if cases else ['repacked.json holds no sealed files: nothing was checked']
     for c in cases:
         blob = base64.b64decode(c['blob'])
         try:

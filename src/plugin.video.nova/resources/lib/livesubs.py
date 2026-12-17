@@ -275,6 +275,10 @@ def start(mode):
     li.setContentLookup(False)
     li.setProperty('inputstream', 'inputstream.adaptive')
     vtag(li).setTitle(ch['label'])
+    if old.get('sid') and old.get('mode') == mode and old.get('sid') != sid:
+        # 11.13.0: the same mode started again: the old session was never stopped (the state now names the new
+        # stream, so stream_ended() could not match the old one) and kept running on the PC server
+        _stop_server(old)
     set_state({'chid': ch['id'], 'channel': ch, 'sid': sid, 'server': base, 'mode': mode, 'url': url})
     from .player_menus import _pl       # 3.3: the process's ONE Player (a Player per call crashed Kodi)
     _pl().play(url, li)

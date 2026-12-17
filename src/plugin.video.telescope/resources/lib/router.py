@@ -910,7 +910,9 @@ def playdm(p):
     try:
         res = dmresolve.resolve(p.get('id') or '')
     except dmresolve.DMError as e:
-        common.notify('Dailymotion: %s' % (e.text or e.reason))
+        # 11.13.0: a sentence in the viewer's language, not the bare reason code ('no_stream', 'master_403')
+        common.log('playdm: %s %s' % (e.reason, common.scrub(e.text)[:120]))
+        common.notify('Dailymotion: %s' % dmresolve.text(e.reason, common.ui_language()))
         _resolve_fail()
         return
     # one variant playlist on dmcdn (best <= 1080p, fetched already, needs no headers): Kodi's own HLS plays it.

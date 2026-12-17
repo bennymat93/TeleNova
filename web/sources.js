@@ -80,9 +80,14 @@
     if (!Array.isArray(list)) return [];
     return list.filter((x) => x && /^https:\/\//i.test(String(x.url || ''))).slice(0, 16).map((x) => ({label: String(x.lang || x.id || 'sub'), lang: lang2(x.lang), addonSub: true,
       fetchVtt: async () => {
-        const r = await fetch(String(x.url), {credentials: 'omit'});
-        if (!r.ok) throw new Error('sub ' + r.status);
-        const txt = await r.text();
+        // 11.13.0: 20 s at most (no limit: a host that stopped answering kept the subtitle menu at "loading" for ever)
+        const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => { if (ac) ac.abort(); }, 20000);
+        let txt;
+        try {
+          const r = await fetch(String(x.url), {credentials: 'omit', signal: ac ? ac.signal : undefined});
+          if (!r.ok) throw new Error('sub ' + r.status);
+          txt = await r.text();
+        } catch (e) { throw ac && ac.signal.aborted ? Object.assign(new Error('timeout'), {code: 'timeout'}) : e; } finally { clearTimeout(tm); }
         if (/^﻿?WEBVTT/.test(txt)) return txt;
         const T = G.TNSrt || (TN.provider ? await TN.provider('srt') : null);
         return T && T.toVtt ? T.toVtt(txt) : txt;
@@ -1458,7 +1463,7 @@
     he: {src_title: 'מקורות', src_play: '▶ נגן', src_find: 'מחפש מקורות...', src_none: 'לא נמצא מקור שאפשר לנגן בדפדפן.',
       src_fv: 'וידאו חופשי (PeerTube · Wikimedia)', src_tg: 'טלגרם', src_tgnote: 'טלגרם לא מחובר במכשיר הזה, לכן לא חיפשנו בערוצים, בקבוצות ובבוטים שלכם.', src_tgnote_btn: 'התחברות לטלגרם', src_rd: 'Real-Debrid', src_addons: 'שרתי תוספים', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'אחר',
       src_cached: 'מוכן', src_rdq: 'נבדק ב-RD', src_direct: 'ישיר', src_torrent: 'טורנט · דרך RD', src_external: 'אתר חיצוני',
-      src_err: 'שגיאה', src_settings: 'הגדרות מקורות', src_addon_url: 'כתובת manifest של תוסף Stremio', src_add: 'הוסף', src_remove: 'הסר',
+      src_err: 'שגיאה', src_e_slow: 'לא ענה בזמן', src_e_net: 'אין תשובה מהרשת', src_e_bad: 'תשובה לא תקינה', src_settings: 'הגדרות מקורות', src_addon_url: 'כתובת manifest של תוסף Stremio', src_add: 'הוסף', src_remove: 'הסר',
       src_addon_bad: 'הכתובת לא תקינה (https בלבד)', src_resume: 'נקודת המשך: %s', src_start: 'התחל מההתחלה', src_start_s: 'מההתחלה', src_details: 'פרטים',
       src_loading: '%s מתוך %s מקורות ענו', src_ep: 'פרק %s', src_back: 'חזרה לרשימה',
       src_best: '▶ נגן את הטוב ביותר', src_test: 'בדוק קישורים', src_testing: 'בודק קישורים... %s/%s', src_ok: 'תקין', src_dead: 'לא עונה',
@@ -1497,7 +1502,7 @@
     en: {src_title: 'Sources', src_play: '▶ Play', src_find: 'Looking for sources...', src_none: 'No source that a browser can play was found.',
       src_fv: 'Free video (PeerTube · Wikimedia)', src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram is not connected on this device, so your channels, groups and bots were not searched.', src_tgnote_btn: 'Sign in to Telegram', src_addons: 'Addon servers', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Other',
       src_cached: 'Ready', src_rdq: 'Checked at RD', src_direct: 'Direct', src_torrent: 'Torrent · via RD', src_external: 'Other site',
-      src_err: 'Error', src_settings: 'Source settings', src_addon_url: 'Stremio addon manifest URL', src_add: 'Add', src_remove: 'Remove',
+      src_err: 'Error', src_e_slow: 'no answer in time', src_e_net: 'no answer from the network', src_e_bad: 'an answer that is not valid', src_settings: 'Source settings', src_addon_url: 'Stremio addon manifest URL', src_add: 'Add', src_remove: 'Remove',
       src_addon_bad: 'Not a valid address (https only)', src_resume: 'Resume point: %s', src_start: 'Start from the beginning', src_start_s: 'From start', src_details: 'Details',
       src_loading: '%s of %s sources answered', src_ep: 'Episode %s', src_back: 'Back to the list',
       src_best: '▶ Play the best one', src_test: 'Test links', src_testing: 'Testing links... %s/%s', src_ok: 'Works', src_dead: 'No answer',
@@ -1536,7 +1541,7 @@
     ru: {src_title: 'Источники', src_play: '▶ Смотреть', src_find: 'Ищем источники...', src_none: 'Не найдено источника, который браузер может воспроизвести.',
       src_fv: 'Свободное видео (PeerTube · Wikimedia)', src_tg: 'Telegram', src_rd: 'Real-Debrid', src_tgnote: 'Telegram не подключён на этом устройстве, поэтому ваши каналы, группы и боты не просматривались.', src_tgnote_btn: 'Войти в Telegram', src_addons: 'Серверы дополнений', src_ia: 'Internet Archive', src_yt: 'YouTube', src_dm: 'Dailymotion', src_other: 'Другое',
       src_cached: 'Готово', src_rdq: 'Проверка в RD', src_direct: 'Напрямую', src_torrent: 'Торрент · через RD', src_external: 'Другой сайт',
-      src_err: 'Ошибка', src_settings: 'Настройки источников', src_addon_url: 'Адрес manifest дополнения Stremio', src_add: 'Добавить', src_remove: 'Удалить',
+      src_err: 'Ошибка', src_e_slow: 'нет ответа вовремя', src_e_net: 'сеть не отвечает', src_e_bad: 'неверный ответ', src_settings: 'Настройки источников', src_addon_url: 'Адрес manifest дополнения Stremio', src_add: 'Добавить', src_remove: 'Удалить',
       src_addon_bad: 'Неверный адрес (только https)', src_resume: 'Точка продолжения: %s', src_start: 'Начать сначала', src_start_s: 'С начала', src_details: 'Подробнее',
       src_loading: 'Ответили %s из %s источников', src_ep: 'Серия %s', src_back: 'Назад к списку',
       src_best: '▶ Включить лучший', src_test: 'Проверить ссылки', src_testing: 'Проверяем ссылки... %s/%s', src_ok: 'Работает', src_dead: 'Не отвечает',
@@ -1763,7 +1768,16 @@
       p.then((v) => { clearTimeout(to); res(v); }, (e) => { clearTimeout(to); rej(e); });
     });
   }
-  const safeMsg = (e) => String((e && (e.code || e.message)) || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
+  // 11.13.0: a network failure in the viewer's language: the list said "Error (timeout)", "(Failed to fetch)", an HTML
+  // error page "(Unexpected token <...)" and a cancelled read "(20)" (a DOMException's numeric code)
+  const safeMsg = (e) => {
+    const c = e && e.code, m = String((e && e.message) || ''), nm = e && e.name;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return t('core_offline');
+    if (c === 'timeout' || /^(timeout|aborted)$/i.test(m) || nm === 'AbortError' || nm === 'TimeoutError') return t('src_e_slow');
+    if (nm === 'TypeError' && /fetch|network|load failed/i.test(m)) return t('src_e_net');
+    if (nm === 'SyntaxError') return t('src_e_bad');
+    return String((typeof c === 'string' && c) || m || 'error').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '').slice(0, 80);
+  };
   function norm(r, g, label) {
     const row = Object.assign({group: g, from: label}, r);
     // 6.7.2: a many-line title shows its first line (the file name); the rest stays for the checks

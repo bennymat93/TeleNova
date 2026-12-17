@@ -46,14 +46,21 @@ def fflate():
 
 def run(what, cmd, quiet=False):
     print('--- %s' % what)
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    text = p.stdout.decode('utf-8', 'replace').rstrip()
+    # 11.13.0: a test that never ends (a timer or a server left open) hung the whole run with no verdict: it now fails
+    # after 10 minutes. A test that printed a FAIL line but exited 0 was counted as passed (and quiet hid the line).
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+        text, code = p.stdout.decode('utf-8', 'replace').rstrip(), p.returncode
+    except subprocess.TimeoutExpired as e:
+        text, code = ((e.stdout or b'').decode('utf-8', 'replace') + '\nFAIL: no end after 600 s').strip(), 124
+    if not code and re.search(r'^FAIL\b', text, re.M):     # (indented FAIL rows are a checker's own test data)
+        text, code = text + '\nFAIL: exit code 0, but the test printed FAIL lines', 1
     if text:
         # quiet: the last line only (these tests print one line per check), everything when it failed
-        print(text if (p.returncode or not quiet) else text.splitlines()[-1])
-    if p.returncode:
+        print(text if (code or not quiet) else text.splitlines()[-1])
+    if code:
         bad.append(what)
-    return p.returncode == 0
+    return code == 0
 
 
 def static_checks():
@@ -112,6 +119,7 @@ def main():
     node = shutil.which('node')
     if not node:
         raise SystemExit('FAIL node is not installed')
+    os.environ.setdefault('PYTHON', sys.executable)   # 11.13.0: t_transfer_kodi.js starts the Kodi peer with $PYTHON (no 'python' on macOS)
     tmp = tempfile.mkdtemp(prefix='tn_web_')
     try:
         lib = fflate()
@@ -233,6 +241,22 @@ def main():
         run('security, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_security_1112.py')], quiet=True)
         run('picture decoding speed, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_perf_kodi_1112.py')], quiet=True)
         run('settings and help, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_settings_kodi_1112.py')], quiet=True)
+        # 11.13.0: QA rounds 17-20
+        run('t_net_1113.js (Node)', [node, os.path.join(HERE, 't_net_1113.js')], quiet=True)
+        run('t_regress_1113.js (Node)', [node, os.path.join(HERE, 't_regress_1113.js')], quiet=True)
+        run('t_suite_1113.js (Node)', [node, os.path.join(HERE, 't_suite_1113.js')], quiet=True)
+        run('Kodi side, round 17 (Python)', [sys.executable, os.path.join(HERE, '..', 't_kodi_1113.py')], quiet=True)
+        run('install wizard failures (Python)', [sys.executable, os.path.join(HERE, '..', 't_wizard_1113.py')], quiet=True)
+        # 11.13.0: tests that existed and passed but that nothing ran (web twins and their Kodi sides, pure Kodi modules)
+        for name in ('t_ai_hold', 't_ai_warm', 't_asia_play', 't_audio_lang', 't_freetr_subpos', 't_gdrive_late', 't_playladder',
+                     't_remote_keys', 't_searchiq', 't_subs_tracks', 't_trailer', 't_web_fixes', 't_ytstream', 't_transfer_kodi'):
+            run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
+        for name in ('t_audio_lang', 't_searchiq', 't_trailer_kodi', 't_asia_kodi', 't_tgparity', 't_title_sources', 't_dmresolve',
+                     't_idresolve', 't_stremthru', 't_hebrew_only', 't_hints', 't_ktuvitauth', 't_subprobe', 't_send_saved', 't_tnperfrec',
+                     't_linkrun', 't_bnwin_core', 't_bnwin_routes', 't_bnwin_build', 't_bnwin_windows', 't_live_table', 't_autosync_keys',
+                     't_backup_full', 't_branding', 't_config', 't_hardsub', 't_adfree', 't_exit', 't_postwait', 't_preview_build',
+                     't_check_v10', 't_idanpatch', 't_iptv_merge'):
+            run('%s.py (Python)' % name, [sys.executable, os.path.join(HERE, '..', name + '.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

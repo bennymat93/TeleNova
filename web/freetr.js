@@ -46,12 +46,27 @@
     if (cur.length) out.push(cur);
     return out;
   };
+  // 11.13.0: one request at most FT.TIMEOUT ms (none had a limit: a translator that stopped answering held its batch -
+  // and with both workers on such batches the whole subtitle - at "translating…" for ever); past it the next
+  // translator is tried. The caller's signal still stops it at once.
+  FT.TIMEOUT = 20000;
+  // runs fn(signal) with a signal that ends at FT.TIMEOUT or with the caller's own
+  async function timed(signal, fn) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    if (!ac) return fn(signal);
+    const stop = () => ac.abort(), tm = setTimeout(stop, FT.TIMEOUT);
+    if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', stop, {once: true}); }
+    try { return await fn(ac.signal); } finally { clearTimeout(tm); if (signal) signal.removeEventListener('abort', stop); }
+  }
   async function getJson(url, signal, init) {
     for (let k = 0; k < 3; k++) {
-      const r = await FT._fetch(url, Object.assign({signal}, init || {}));
-      if (r.status === 429 || r.status === 503) { await sleep(1000 << k, signal); continue; }
-      if (!r.ok) throw new Error('http ' + r.status);
-      return r.json();
+      const r = await timed(signal, async (sg) => {
+        const x = await FT._fetch(url, Object.assign({signal: sg}, init || {}));
+        return x.status === 429 || x.status === 503 ? 'wait' : !x.ok ? new Error('http ' + x.status) : {j: await x.json()};
+      });
+      if (r === 'wait') { await sleep(1000 << k, signal); continue; }
+      if (r instanceof Error) throw r;
+      return r.j;
     }
     throw new Error('rate limit');
   }
@@ -176,20 +191,22 @@
     o = o || {};
     if (!/^[\w-]{11}$/.test(String(id || ''))) return null;
     try {
-      const r = await FT._fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {method: 'POST', signal: o.signal,
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({videoId: id, context: {client: {clientName: 'ANDROID', clientVersion: '19.09.37', androidSdkVersion: 30, hl: 'en'}}})});
-      if (!r.ok) return null;
-      const j = await r.json();
+      // 11.13.0: each of the two requests within FT.TIMEOUT
+      const j = await timed(o.signal, async (sg) => {
+        const r = await FT._fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {method: 'POST', signal: sg,
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({videoId: id, context: {client: {clientName: 'ANDROID', clientVersion: '19.09.37', androidSdkVersion: 30, hl: 'en'}}})});
+        return r.ok ? r.json() : null;
+      });
+      if (!j) return null;
       const tr = (((j || {}).captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks || [];
       if (!tr.length) return null;
       const want = iso(o.lang);
       const pick = tr.find((x) => iso(x.languageCode) === want && x.kind !== 'asr') || tr.find((x) => iso(x.languageCode) === want)
         || tr.find((x) => x.kind !== 'asr') || tr[0];
       const u = String(pick.baseUrl || '').replace(/&fmt=[^&]*/, '') + '&fmt=vtt';
-      const v = await FT._fetch(u, {signal: o.signal});
-      if (!v.ok) return null;
-      const vtt = await v.text();
+      const vtt = await timed(o.signal, async (sg) => { const v = await FT._fetch(u, {signal: sg}); return v.ok ? v.text() : null; });
+      if (vtt == null) return null;
       return /-->/.test(vtt) ? {lang: iso(pick.languageCode), kind: pick.kind === 'asr' ? 'auto' : 'real', vtt} : null;
     } catch (e) { return null; }
   };

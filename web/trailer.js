@@ -42,6 +42,7 @@
     m = m || {};
     const ck = [m.type, m.id, m.season, m.title].join('|');
     if (cache.has(ck)) return cache.get(ck);
+    let failed = false;                // 11.13.0: a lookup that failed on the network is not "no trailer"
     const p = (async () => {
       if (m.videos) { const k = pick(m.videos, TN && TN.lang()); if (k) return {key: k, from: 'tmdb'}; }
       if (TN && m.id && /^\d+$/.test(String(m.id)) && TN.hasTmdbKey && TN.hasTmdbKey() && !m.videos) {
@@ -50,7 +51,7 @@
           const d = await TN.tmdb(path, {include_video_language: TN.lang() + ',en,null'});
           const k = pick(d && d.results, TN.lang());
           if (k) return {key: k, from: 'tmdb'};
-        } catch (e) { /* the search below */ }
+        } catch (e) { failed = true; /* the search below */ }
       }
       if (!TN || !m.title) return null;
       try {
@@ -63,16 +64,20 @@
         const orig = String(m.original || '').trim();
         if (!k && orig && norm(orig) !== norm(m.title)) k = pickYt(await yt.videos(query(Object.assign({}, m, {title: orig}))), orig);
         return k ? {key: k, from: 'yt'} : null;
-      } catch (e) { return null; }
+      } catch (e) { failed = true; return null; }
     })();
     cache.set(ck, p);
-    p.then((r) => { if (!r) setTimeout(() => cache.delete(ck), 60000); });
+    // 11.13.0: a failure on the network is forgotten at once (it was kept a minute: back online, the button still said
+    // "no trailer"); a real "none" is kept a minute
+    p.then((r) => { if (!r) { if (failed) { if (cache.get(ck) === p) cache.delete(ck); } else setTimeout(() => cache.delete(ck), 60000); } });
     return p;
   }
   async function play(m) {
     const TN = G.TN, r = await find(m);
     if (r && TN && TN.trailer) { TN.trailer(r.key, m.title); return true; }
-    if (TN && TN.toast) TN.toast(TN.t('trailer_none'), {kind: 'warn'});
+    // 11.13.0: offline the toast said "No trailer found for this title"
+    const off = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (TN && TN.toast) TN.toast(TN.t(off ? 'core_offline' : 'trailer_none'), {kind: 'warn'});
     return false;
   }
   // a "Trailer" button. opts.lazy: drawn at once, looked up on press (Home banner); else drawn only when one exists

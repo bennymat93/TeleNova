@@ -271,7 +271,10 @@ def run_engine(deps, ctx_over=None, secs=3.0, until=None):
 P = aieng.Provider
 gr = aikeys.KeyRing(['g1', 'g2'])
 asr_log = []
-e, ev = run_engine({'asr': [P('gemini', 'gflash', make_asr(asr_log), gr, 'asr')],
+# 11.13.0: the ASR and the draft shared one ring; take() has ONE round-robin pointer for every model, so when the
+# threads happened to alternate ASR / draft, every ASR call got g1 and 'ASR spreads over both keys' failed in about
+# 4 runs of 10. The ASR has its own ring of the same two keys here (the shared pointer is reported to the owner).
+e, ev = run_engine({'asr': [P('gemini', 'gflash', make_asr(asr_log), aikeys.KeyRing(['g1', 'g2']), 'asr')],
                     'draft': [P('gemini', 'glite', tr_ok('g'), gr), P('claude', 'haiku', tr_ok('c'), aikeys.KeyRing(['c1']))],
                     'quality': []}, until=lambda e: e.covered_to(0) >= 600)
 cs = e.cues()

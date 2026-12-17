@@ -57,7 +57,7 @@ class KeyRing(object):
         self.now = now or time.time
         self._park = {}          # (kid, model or '*') -> until
         self._bad = set()
-        self._i = 0
+        self._i = {}   # 11.13.0: one round-robin place per model (ASR and translation on one ring kept landing on one key)
         self._lock = threading.Lock()
 
     def _parked(self, k, model, t):
@@ -68,11 +68,13 @@ class KeyRing(object):
         with self._lock:
             t = self.now()
             n = len(self.keys)
+            m = model or '*'
+            i = self._i.get(m, 0)
             for j in range(n):
-                k = self.keys[(self._i + j) % n]
+                k = self.keys[(i + j) % n]
                 if kid(k) in self._bad or self._parked(k, model, t) > 0:
                     continue
-                self._i = (self._i + j + 1) % n
+                self._i[m] = (i + j + 1) % n
                 return k
             return None
 
