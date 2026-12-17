@@ -129,6 +129,9 @@ jobs:
           fi
           rm -rf k
           "$BT/apksigner" verify "$OUT" && ls -la out
+          # the class Kodi builds from the new package name must be in the app's code
+          "$BT/dexdump" "$OUT" 2>/dev/null | grep -E "Class descriptor *: 'Lio/github/bennymat93/bnstream/" | sort -u
+          "$BT/dexdump" "$OUT" 2>/dev/null | grep -q "Lio/github/bennymat93/bnstream/XBMCBroadcastReceiver;" || { echo "::error::XBMCBroadcastReceiver missing under the new package"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: steps.kodi.outputs.have == 'true'
         with:

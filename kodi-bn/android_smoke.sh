@@ -18,13 +18,14 @@ log=/sdcard/Android/data/$PKG/files/.kodi/temp/kodi.log
 ok=0
 for i in $(seq 1 40); do                      # first start unpacks the app: up to ~6 minutes on a slow emulator
   sleep 10
-  adb shell cat "$log" > "$rep/kodi.log" 2>/dev/null || true
+  # Kodi writes its log to logcat too (tag "Kodi"); the file under Android/data is closed to adb on Android 11+
+  { adb shell cat "$log" 2>/dev/null; adb logcat -d -v brief -s Kodi:V 2>/dev/null; } > "$rep/kodi.log" || true
   if grep -q 'skin.bnstream' "$rep/kodi.log" && grep -q 'service ready' "$rep/kodi.log"; then ok=1; break; fi
   adb shell pidof $PKG >/dev/null || echo "not running yet ($i)"
 done
 sleep 15
 adb exec-out screencap -p > "$rep/screen.png" || true
-adb shell cat "$log" > "$rep/kodi.log" 2>/dev/null || true
+{ adb shell cat "$log" 2>/dev/null; adb logcat -d -v brief -s Kodi:V 2>/dev/null; } > "$rep/kodi.log" || true
 adb logcat -d > "$rep/logcat.txt" 2>/dev/null || true
 grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION|ERROR' "$rep/kodi.log" | head -40
 if [ $ok = 1 ]; then
@@ -35,7 +36,11 @@ else
   echo "--- process"; adb shell pidof $PKG || echo "(not running)"
   echo "--- abi"; adb shell getprop ro.product.cpu.abilist; adb shell pm dump $PKG 2>/dev/null | grep -m3 -E 'primaryCpuAbi|versionName|codePath'
   echo "--- crash buffer"; adb logcat -d -b crash 2>/dev/null | tail -60
-  echo "--- app lines"; grep -E "$PKG|org\.xbmc|libkodi|DEBUG  |F DEBUG|AndroidRuntime|linker|dlopen|UnsatisfiedLink" "$rep/logcat.txt" | tail -80
+  # everything the app's own processes logged (the JNI abort's Java exception sits just before it)
+  for pid in $(grep -oE "Start proc [0-9]+:$PKG/" "$rep/logcat.txt" | grep -oE '[0-9]+' | sort -u); do
+    echo "--- app process $pid"
+    grep -E "^[0-9-]+ [0-9:.]+ +$pid " "$rep/logcat.txt" | grep -vE ' (x|r)[0-9]+ +[0-9a-f]{16}' | grep -iE 'exception|error|not find|didn.t find|caused by|at [a-z]|JNI|abort|kodi|class' | tail -60
+  done
   echo "--- kodi.log"; tail -40 "$rep/kodi.log" 2>/dev/null || echo "(no kodi.log at $log)"
   adb shell ls -la /sdcard/Android/data/$PKG/files 2>&1 | head
   exit 1
