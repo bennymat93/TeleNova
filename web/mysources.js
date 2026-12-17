@@ -623,7 +623,14 @@
     const n = ' ' + normName(name) + ' ';
     return forms.some((f) => { const ws = normName(f).split(' ').filter(Boolean); return ws.length && ws.every((w) => n.indexOf(' ' + w + ' ') >= 0); });
   }
-  const yearOff = (name, q) => { const y = parseInt(q && q.year, 10), m = str(name).match(/(?:^|\D)((?:19|20)\d\d)(?!\d)/); return !!(y && m && Math.abs(+m[1] - y) > 1); };
+  // 11.9.0: a year that is part of the title ("1917", "Blade Runner 2049") is not the release year: it hid the right file
+  const yearOff = (name, q) => {
+    const y = parseInt(q && q.year, 10);
+    if (!y) return false;
+    const ny = (titleForms(q, 99).join(' ').match(/(?:19|20)\d\d/g) || []).map(Number);
+    const ys = (str(name).match(/(?:^|\D)(?:19|20)\d\d(?!\d)/g) || []).map((x) => +x.replace(/\D/g, '')).filter((v) => ny.indexOf(v) < 0);
+    return ys.length > 0 && !ys.some((v) => Math.abs(v - y) <= 1);
+  };
   // index rows {n, u, k, b?, d?} -> rows for the title (episodes by number); live / radio never answer a title
   function matchFor(index, q, source, limit) {
     const forms = titleForms(q), tv = isTv(q), out = [], seen = new Set();

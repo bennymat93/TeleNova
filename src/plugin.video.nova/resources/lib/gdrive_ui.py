@@ -303,6 +303,20 @@ def _edit_index(d, top, fn):
     return new
 
 
+def _after_clear(entries):
+    """11.9.0: the Drive copy's entries that are not older than this user's "clear history" mark (user_marks.json
+    history_cleared, the sync document's rule: syncdoc.merge_history). The Drive files carry no marks, so a cleared
+    history came back whole from Drive at the next sync (the web applies the mark: store.js / merge_user_data)"""
+    m = load('user_marks.json', {})
+    c = m.get('history_cleared') if isinstance(m, dict) else 0
+    c = c if isinstance(c, (int, float)) and not isinstance(c, bool) else 0
+
+    def ts(h):
+        t = h.get('ts')
+        return t if isinstance(t, (int, float)) and not isinstance(t, bool) else 0
+    return [h for h in entries if isinstance(h, dict) and not (c and ts(h) and ts(h) <= c)]
+
+
 def _sync_user(d, top, uid):
     """11.8.1 (owner answer 7): the active user's favourites / history / removed marks with BN Stream/Sync/<uid>/.
     The flat files of layout 1 (BN Stream/Sync/*.json, written by whichever user was active) are merged ONCE into
@@ -327,7 +341,7 @@ def _sync_user(d, top, uid):
     # (slow) _push, so a history/favourite write from the service or plugin is never overwritten by a stale copy
     removed = update('favourites_removed.json', lambda local: gdrive.merge_removed(local, rem_r), [])
     favs = update('favourites.json', lambda local: gdrive.merge_favourites(local, fav_r, removed), [])
-    hist = update('history.json', lambda local: gdrive.merge_history(local, his_r), [])
+    hist = update('history.json', lambda local: gdrive.merge_history(local, _after_clear(his_r)), [])
     pushed = dict(zip(gdrive.USER_FILES, (favs, hist, removed)))
     for name_ in gdrive.USER_FILES:
         _push(d, folder, name_, pushed[name_])

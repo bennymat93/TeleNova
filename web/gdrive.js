@@ -415,15 +415,16 @@
   function folder(path) {                            // id of BN Stream[/path], created when missing
     const key = path || '';
     if (!folderIds[key]) {
+      // 11.9.0: each level goes through its parent's shared lookup - folder('') and folder('Backups') (the page and the
+      // weekly backup at once) each walked "BN Stream" by themselves and created it two or three times on a new Drive
+      const parts = key ? key.split('/') : [];
       const p = folderIds[key] = (async () => {
-        let parent = 'root';
-        for (const name of [ROOT].concat(key ? key.split('/') : [])) {
-          const found = (await list(parent, true, name))[0];
-          if (found) parent = found.id;
-          else parent = (await (await call(API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, mimeType: FOLDER, parents: [parent]})})).json()).id;
-        }
-        if (!idOk(parent)) throw fail('drive', 'bad id');
-        return parent;
+        const up = parts.length ? await folder(parts.slice(0, -1).join('/')) : 'root';
+        const name = parts.length ? parts[parts.length - 1] : ROOT;
+        const found = (await list(up, true, name))[0];
+        const id = found ? found.id : (await (await call(API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, mimeType: FOLDER, parents: [up]})})).json()).id;
+        if (!idOk(id)) throw fail('drive', 'bad id');
+        return id;
       })();
       p.catch(() => { if (folderIds[key] === p) delete folderIds[key]; });
     }

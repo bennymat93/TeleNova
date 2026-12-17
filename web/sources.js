@@ -1004,6 +1004,13 @@
     }
     return null;
   }
+  // 11.9.0: the years that are part of the requested names ("1917", "Blade Runner 2049", "Wonder Woman 1984") are not
+  // release years: judge / mysrcToRows hid every right row of such a film as 'year'
+  function nameYears(q) {
+    const out = [];
+    for (const n of [q && q.title, q && q.original].concat((q && q.alts) || [])) (String(n || '').match(/(?:19|20)\d\d/g) || []).forEach((v) => out.push(+v));
+    return out;
+  }
   function judge(r, q, o) {
     q = q || {}; o = o || {};
     // 7.0.3: reasons given before judge (the matcher, the IA year range) stay with the row: nothing vanishes
@@ -1023,7 +1030,8 @@
     const tv = q.type === 'tv' || q.season != null;
     const y = parseInt(q.year, 10);
     if (!tv && y) {
-      const ys = (label.match(/(?:^|[^0-9])((?:19|20)\d\d)(?![0-9]|[xX×]\d|p\b|[kK](?:bps)?\b)/g) || []).map((x) => +x.replace(/\D/g, ''));
+      const ny = nameYears(q);      // 11.9.0: a year inside the title is not the release year
+      const ys = (label.match(/(?:^|[^0-9])((?:19|20)\d\d)(?![0-9]|[xX×]\d|p\b|[kK](?:bps)?\b)/g) || []).map((x) => +x.replace(/\D/g, '')).filter((v) => !ny.includes(v));
       if (ys.length && !ys.some((v) => Math.abs(v - y) <= 1) && !why.includes('year')) why.push('year');
     }
     if (tv && q.season != null && q.episode != null) {
@@ -1412,7 +1420,8 @@
     const w = x.text || tr(x.key);
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
-  const pure = {episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
+  const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
@@ -1763,6 +1772,7 @@
     else if (did) { row.dm = did; row.url = ''; row.ext = ''; row.status = 'dm'; if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; } }
     else if (typeof r.size === 'string' && !/^\d+$/.test(r.size)) { row.dur = r.size; row.size = 0; }
     if (!row.dur && +r.secs > 0) row.dur = +r.secs;                  // 11.5.2: YouTube rows give the length in seconds (size 0)
+    if (typeof row.dur === 'number') row.dur = row.dur > 0 ? clock(row.dur) : '';      // 11.9.0: seconds showed raw ("5423") in the size column / "Length" chip; durSec reads h:mm:ss back
     row.size = Number(row.size) || 0;
     row.status = row.status || (r.tg ? 'tg' : 'direct');
     if (r.tg) row.status = 'tg';
@@ -2111,8 +2121,8 @@
       }
       const row = {label, url: String(h.url), quality: quality(label), lang: '', size: 0, status: 'direct', from: h.source || ''};
       if (h.msrc) row.msrc = h.msrc;
-      const ly = (label.match(/(?:19|20)\d\d/) || [])[0];
-      if (y && ly && Math.abs(+ly - y) > 1) row.pre = ['year'];
+      const ny = nameYears(q), ly = (label.match(/(?:19|20)\d\d/g) || []).map(Number).filter((v) => !ny.includes(v));      // 11.9.0: not a year of the title
+      if (y && ly.length && !ly.some((v) => Math.abs(v - y) <= 1)) row.pre = ['year'];
       if (h.dead) { row.pre = (row.pre || []).concat('failed'); row.dead = true; }   // 7.1: found broken by the source check: hidden, reason shown
       return row;
     });

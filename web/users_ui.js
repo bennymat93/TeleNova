@@ -377,7 +377,9 @@
     const s = st();
     if (!s.can(action, uid)) await unlock(action === 'switch' || ((action === 'rename' || action === 'avatar') && s.hasPin(uid)) ? uid : '');
     if (!s.can(action, uid)) { toastSafe(L('denied'), 'err'); return false; }
-    try { await fn(); return true; } catch (e) { toastSafe(e && e.message === 'locked' ? L('denied') : String(e && e.message || e), 'err'); return false; }
+    // 11.9.0: the store's own errors in the app's language (the raw English 'name exists' / 'empty name' was shown)
+    const why = (e) => { const m = e && e.message; return m === 'locked' ? L('denied') : m === 'name exists' && C && C.X ? C.X('u_exists') : m === 'empty name' && C && C.X ? C.X('u_name') : String(m || e); };
+    try { await fn(); return true; } catch (e) { toastSafe(why(e), 'err'); return false; }
   }
 
   // ------------------------------------------------------------ the Users page

@@ -239,6 +239,14 @@ const tick = () => new Promise((ok) => setTimeout(ok, 0));
     // no flat files at all: marked, nothing moved
     deq(d2.read('A', 'BN Stream/Sync/users_index.json').migrated.flat.to, ''); }
 
+  // 11.9.0: the page's folder('') and the weekly backup's folder('Backups') (and a sync's 'Sync') at once on a new
+  // Drive: one "BN Stream" (each level used to walk the path by itself and create it again)
+  { const d4 = fakeDrive(), q = page(d4, {token: TOK_A});
+    await Promise.all([q.D.folder(''), q.D.folder('Backups'), q.D.folder('Sync'), q.D.folder('Sync/u1')]);
+    assert.strictEqual(d4.count('A', 'BN Stream'), 1, 'one BN Stream for callers at once');
+    assert.strictEqual(d4.count('A', 'BN Stream/Sync'), 1, 'one Sync for callers at once');
+    assert.strictEqual(await q.D.folder('Sync/u1'), d4.find('A', 'BN Stream/Sync/u1').id); }
+
   // ---- a new sign-in (another Google account, the app's sign-in sheet answering after a reload) forgets the first
   // account's folder ids and fires the event
   { const d3 = fakeDrive(), q = page(d3, {token: TOK_A, life: 30600});

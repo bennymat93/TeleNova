@@ -208,6 +208,13 @@ def main():
         run('t_drive_layout.js (Node)', [node, os.path.join(HERE, 't_drive_layout.js')], quiet=True)
         run('unaired, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_unaired_kodi.py')], quiet=True)
         run('Drive layout, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_drive_layout.py')], quiet=True)
+        # 11.9.0: QA rounds 1-4
+        run('t_search119.js (Node)', [node, os.path.join(HERE, 't_search119.js')], quiet=True)
+        run('t_player_1190.js (Node)', [node, os.path.join(HERE, 't_player_1190.js')], quiet=True)
+        run('t_users_data119.js (Node)', [node, os.path.join(HERE, 't_users_data119.js')], quiet=True)
+        run('Kodi routes and play names (Python)', [sys.executable, os.path.join(HERE, '..', 't_nova_routes.py')], quiet=True)
+        run('search quality, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_search_quality.py')], quiet=True)
+        run('Kodi compatibility and wizard (Python)', [sys.executable, os.path.join(HERE, '..', 't_kodi_compat.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

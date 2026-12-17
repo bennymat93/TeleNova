@@ -88,9 +88,11 @@ const PL = src('player.js');
 // ------------------------------------------------------------------ 2. slow failover x subtitles / AI
 {
   const sw = fnBody(PL, 'switchLink');
-  ok(/const engWas = !!s\.engOn;/.test(sw), 'any move (not only a fast one) restarts a running AI engine on the new link');
+  ok(/const engWas = !!s\.engOn[;,]/.test(sw),   // 11.9.0: + rearm (the first pre-roll given back)
+     'any move (not only a fast one) restarts a running AI engine on the new link');
   ok(sw.indexOf('subsUnbind()') >= 0 && sw.indexOf('subsUnbind()') < sw.indexOf('o.links.next('), 'subtitles bound to the failed link are unbound before the next link');
-  ok(/if \(engWas && alive\(\)\) \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(sw), 'the engine resumes at the switch position');
+  ok(/if \(engWas && alive\(\)(?: && !\(rearm && !o\.embed\))?\) \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(sw),   // 11.9.0: not over a re-armed first pre-roll
+     'the engine resumes at the switch position');
   const f = fnBody(PL, 'fail');
   ok(/preCancel\(\);/.test(f), 'a hard failure ends the pre-roll (the new link plays without a second wait)');
   // controller: a hard error after 3.5 s still promotes (failover is never blocked by the start budget)

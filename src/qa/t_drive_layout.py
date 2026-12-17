@@ -203,6 +203,14 @@ try:
 except ValueError:
     pass
 check(d.files[f_id]['content'] == '{broken', 'the damaged file is left alone')
+d.files[f_id]['content'] = '[]'
+# 11.9.0: a cleared history does not come back from the Drive copy (the clear mark, as the sync document's rule)
+d.put(('Sync', 'u1'), 'history.json', [dict(H('old1', '10/12/2026 10:00'), ts=1000), dict(H('new1', '17/12/2026 10:00'), ts=3000), H('nots', '01/12/2026 10:00')])
+write('history.json', [])
+write('user_marks.json', {'history_cleared': 2000})
+ui.sync(d)
+check(sorted(h['key'] for h in local('history.json')) == ['new1', 'nots'], 'cleared history stays cleared: %r' % local('history.json'))
+write('user_marks.json', {})
 # a fresh Drive with no flat files: marked with no user, nothing moved
 d2 = FakeDrive()
 d2.files.clear()

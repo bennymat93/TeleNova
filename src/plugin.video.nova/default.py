@@ -615,13 +615,37 @@ def play(m, id, q, alt='', s=None, e=None):
     """3.1: a title opens its list of links (Telegram first, then the other sources)"""
     if m != 'movie':
         from resources.lib import epmatch       # other sources: the text states the episode, results match it exactly
+        q, alt = _names(m, id, q, alt)          # 11.9.0: the show's own names, not a stored label
         return providers.play_with_fallback('', epmatch.query_for(q, s, e), epmatch.query_for(alt, s, e) if alt else '',
                                             season=s, episode=e, show=q, alt_show=alt,
                                             tmdb_id=id, mediatype='episode', title=q)
     import re
+    q, alt = _names('movie', id, q, alt)        # 11.9.0: the film's own name + year and its original name
     # 11.8.0: the year is cut only when it follows a space - a film called "1917" / "2012" without a release date
     # used to search Telegram with an empty title
     providers.play_with_fallback('', q, alt, tmdb_id=id, mediatype='movie', title=re.sub(r'\s+\(?\d{4}\)?$', '', q) or q)
+
+
+def _names(m, tid, q, alt=''):
+    """11.9.0: the title's own name (and its original name) for the link search. The play links that History,
+    Favourites, Fell asleep and the player's Next episode keep carry "<show> <episode title>" / "<show> S01E02" /
+    a movie's bare local title as q and no alt, so the sources were searched for (and matched against) a show name
+    that does not exist, and never by the original name. A TMDb id gives the real names (cached): an episode gets
+    the show's name, a movie its name and year. Without an id, or offline, q / alt stay as they came."""
+    if not str(tid or '').isdigit():
+        return q, alt
+    try:
+        d = tmdb(('/movie/%s' if m == 'movie' else '/tv/%s') % tid) or {}
+    except Exception as e:
+        log('title names: %s' % type(e).__name__)
+        return q, alt
+    if m == 'movie':
+        name, orig, year = d.get('title') or '', d.get('original_title') or '', (d.get('release_date') or '')[:4]
+    else:
+        name, orig, year = d.get('name') or '', d.get('original_name') or '', ''
+    if not name:
+        return q, alt
+    return ('%s %s' % (name, year)).strip(), alt or (('%s %s' % (orig, year)).strip() if orig and orig != name else '')
 
 
 def search(m, q='', x='', c=''):
@@ -766,7 +790,8 @@ def episodes(tv_id, s):
     season = show.get('season/%s' % s)
     if not isinstance(season, dict) or 'episodes' not in season:
         season = tmdb('/tv/%s/season/%s' % (tv_id, s))
-    history = {h.get('key'): h for h in load('history.json', [])}
+    # 11.9.0: a malformed history row (no time, not a dict) no longer breaks the whole season's episode list
+    history = {h.get('key'): h for h in load('history.json', []) if isinstance(h, dict)}
     plots = hebrew_plots(tv_id, s, season)
     tg_on = providers.telegram_on()
     # 11.8.1: episodes that have not aired yet: a grey label by the dimming setting, "(Airs <day>)", and opening one
@@ -784,7 +809,7 @@ def episodes(tv_id, s):
         if off:
             label = unaired.label(label, aday, ui_lang(), dim_on, dim_lvl)
         elif seen:
-            label = '[COLOR limegreen]●[/COLOR] %s  [COLOR grey](%s %s)[/COLOR]' % (label, T('watched_at'), seen['when'])
+            label = '[COLOR limegreen]●[/COLOR] %s  [COLOR grey](%s %s)[/COLOR]' % (label, T('watched_at'), seen.get('when') or '')
         li = xbmcgui.ListItem(label)
         a = art(e)
         # the focused episode's own picture is the screen background (the show's when it has none)
@@ -912,13 +937,16 @@ def kukhnya():
 
 # ------------------------------------------------------------------ history / favourites
 def history():
-    items = load('history.json', [])
+    # 11.9.0: a row without its time or name (merged from another device / an older backup) emptied the whole
+    # History screen (KeyError = "bad link", no rows and no message); such a row is skipped
+    items = [h for h in load('history.json', []) if isinstance(h, dict) and h.get('label')]
     if not items:
         folder(T('empty'), url(a='noop'))
     for h in items[:500]:
-        li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s%s' % (h['when'], _sleep_mark(h.get('key')), h['label']))
+        when = h.get('when') or ''
+        li = xbmcgui.ListItem('[COLOR grey]%s[/COLOR]  %s%s' % (when, _sleep_mark(h.get('key')), h['label']))
         li.setArt({'thumb': h.get('thumb', ''), 'fanart': h.get('fanart', '')})
-        vtag(li).setPlot('%s: %s\n%s' % (T('watched_at'), h['when'], h.get('plot', '')))
+        vtag(li).setPlot('%s: %s\n%s' % (T('watched_at'), when, h.get('plot', '')))
         target = h.get('play') or url(a='noop')
         if target.startswith('plugin://plugin.video.pov/'):       # entries saved before 0.1.8
             q = dict(parse_qsl(target.split('?', 1)[1]))
@@ -936,7 +964,9 @@ FAV_KINDS = [('movie', 'movies'), ('series', 'series'), ('channel', 'channels'),
 
 
 def favs(kind=None):
-    data = load('favourites.json', [])
+    # 11.9.0: a malformed row (merged from another device / an older backup) emptied the screen ("bad link"): skipped
+    data = [dict(f, label=f.get('label') or str(f['id'])) for f in load('favourites.json', [])
+            if isinstance(f, dict) and f.get('kind') and f.get('id') not in (None, '')]
     if not kind:
         for k, label in FAV_KINDS:
             n = sum(1 for f in data if f['kind'] == k)

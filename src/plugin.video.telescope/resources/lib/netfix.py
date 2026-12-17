@@ -59,6 +59,11 @@ def is_net_error(exc):
     """a failure to reach the server at all (not an HTTP answer such as 401 / 404)"""
     if getattr(exc, 'response', None) is not None:      # requests' HTTPError: the server did answer
         return False
+    # 11.9.0: urllib wraps "no network" in URLError(reason=<socket error>): a network error, like in the nova twin.
+    # HTTPError (a subclass, the server answered) stays out.
+    import urllib.error
+    if isinstance(exc, urllib.error.URLError):
+        return not isinstance(exc, urllib.error.HTTPError) and isinstance(exc.reason, OSError)
     name = type(exc).__name__
     return name in ('ConnectionError', 'ConnectTimeout', 'NewConnectionError', 'MaxRetryError', 'gaierror',
                     'SSLError', 'ReadTimeout', 'Timeout', 'ConnectionRefusedError', 'ConnectionResetError')         or isinstance(exc, (socket.timeout, socket.gaierror, ConnectionError))

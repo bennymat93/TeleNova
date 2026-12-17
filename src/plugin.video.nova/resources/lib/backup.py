@@ -176,6 +176,75 @@ def keep_filled(backup_xml, current_xml):
     return out, kept[0]
 
 
+# 11.9.0: the lists at the top of a backup (addon_data/plugin.video.nova/history.json ...) are those of the profile
+# that was ACTIVE on the device that made it; sync_state.json (which profile is active here) never travels. A full
+# restore on a device where another profile was active put the maker's lists under this device's active profile
+# (and that profile's own copy in users/<id>/ was written over at the next switch). Now the restored device takes the
+# maker's active profile, and the lists that were live here are kept in their own profile's folder first.
+UBASE = 'addon_data/plugin.video.nova/'
+
+
+def zip_current(z):
+    """the profile active on the device that made the backup (bn_user.json of 11.9.0+, a web backup's
+    web/bn_web.json, else the only live profile without a users/<id>/ folder in the zip), or None"""
+    import json
+    def rd(n):
+        try:
+            return json.loads(z.read(n).decode('utf-8'))
+        except (KeyError, ValueError, UnicodeDecodeError):
+            return None
+    us = rd(UBASE + 'users.json')
+    if not isinstance(us, list) or not us:
+        us = [{'id': 'u1'}]                     # (no list yet on that device: its one user, as users.store_users)
+    live = [u.get('id') for u in us if isinstance(u, dict) and not u.get('deleted') and isinstance(u.get('id'), str)]
+    for marker in ('bn_user.json', 'web/bn_web.json'):
+        d = rd(marker)
+        if isinstance(d, dict) and d.get('current') in live:
+            return d['current']
+    folders = set(m[len(UBASE) + 6:].split('/')[0] for m in z.namelist() if m.startswith(UBASE + 'users/'))
+    free = [u for u in live if u not in folders]
+    return free[0] if len(free) == 1 else None
+
+
+def _before_users(z):
+    """-> (this device's active profile, the backup's) when they differ, else None. The live lists of this device's
+    profile are kept in users/<id>/ first (the backup's copy of that folder, if any, is written over them)"""
+    from . import users
+    try:
+        mine, theirs = users.store_current(PROFILE), zip_current(z)
+        if not theirs or theirs == mine or not users.re.match(r'^[A-Za-z0-9]{1,16}$', mine or ''):
+            return None
+        out = users.user_dir(PROFILE, mine)
+        os.makedirs(out, exist_ok=True)
+        for name in users.FILES:
+            src = os.path.join(PROFILE, name)
+            if os.path.exists(src):
+                users._copy_atomic(src, os.path.join(out, name))
+        return mine, theirs
+    except Exception as e:
+        log('restore users: %s' % e, xbmc.LOGWARNING)
+        return None
+
+
+def _after_users(z, moved):
+    """the backup's active profile becomes this device's; a live list file the backup does not hold was the other
+    profile's (kept by _before_users) and goes"""
+    if not moved:
+        return
+    from . import users
+    try:
+        names = set(z.namelist())
+        for name in users.FILES:
+            p = os.path.join(PROFILE, name)
+            if UBASE + name not in names and os.path.exists(p):
+                os.remove(p)
+            if os.path.exists(p + '.bak'):
+                os.remove(p + '.bak')
+        users._set_current(PROFILE, moved[1])
+    except Exception as e:
+        log('restore users: %s' % e, xbmc.LOGWARNING)
+
+
 def extract(z):
     """restore the members of an open backup zip into userdata; returns (restored, skipped as stale)"""
     import json
@@ -245,6 +314,12 @@ def make_zip(path, full=False):
         if full:
             import json
             z.writestr(MANIFEST, json.dumps({'extras': extras(), 'made': int(time.time())}))
+        try:                                # 11.9.0: whose lists are at the top (zip_current); Kodi's extract skips it
+            import json
+            from . import users
+            z.writestr('bn_user.json', json.dumps({'current': users.store_current(PROFILE)}))
+        except Exception as e:
+            log('backup user: %s' % e, xbmc.LOGWARNING)
         for full_path, arc in (_members_full() if full else _members()):
             try:
                 z.write(full_path, arc.replace(os.sep, '/'))
@@ -446,7 +521,9 @@ def restore_zip(local):
                         return
                 # 3.3: from here the service must not write its files over the restored ones
                 win.setProperty('NovaTV.restoring', '1')
+                moved = _before_users(z)         # 11.9.0
                 extract(z)
+                _after_users(z, moved)
         except zipfile.BadZipFile:
             win.clearProperty('NovaTV.restoring')
             d.ok('BN', T('bk_invalid'))

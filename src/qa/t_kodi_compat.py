@@ -553,7 +553,9 @@ def wizard():
               not ex('userdata/addon_data/plugin.video.telescope') and rd('userdata/addon_data/plugin.video.nova/settings.xml') == 'BUILD' and not ex('temp/nova_keep'),
               'fresh install: add-ons, accounts and settings replaced')
         # binaries
-        fit = sys.platform == 'win32' and sys.maxsize > 2 ** 32 and 'arm' not in sys.version.lower()
+        # 11.9.0: the wizard asks Kodi for the platform (stubbed as Windows here) and the Python process for its
+        # bitness, never sys.platform: the 64-bit binary fits on any 64-bit test host, not only on Windows
+        fit = sys.maxsize > 2 ** 32 and 'arm' not in sys.version.lower()
         check(ex('addons/pvr.iptvsimple') == fit, 'Kodi 21 on 64-bit Windows gets the binary that fits it')
         for kodi, plat in (('22.0-RC2 (21.90.902)', ('System.Platform.Windows',)), ('21.3', ('System.Platform.Windows', 'System.Platform.UWP'))):
             home = make_home(tmp)

@@ -227,5 +227,15 @@ class Reasons(unittest.TestCase):
         self.assertIn("clone.s = dict(self.s, only_good=False)", src)
 
 
+class TitleYear119(unittest.TestCase):
+    # 11.9.0: a year inside the title is not a release year
+    def test_title_year(self):
+        r = lambda f: {'backend': 'rd', 'file': f, 'rd_cached': True}
+        for title, year, f in (('1917', 2019, '1917.2019.1080p.mkv'), ('Blade Runner 2049', 2017, 'Blade.Runner.2049.2017.mkv'),
+                               ('Wonder Woman 1984', 2020, 'Wonder.Woman.1984.2020.WEB.mkv')):
+            self.assertNotIn('year', sources.quality_reasons(r(f), {'kind': 'movie', 'title': title, 'year': year}))
+        self.assertIn('year', sources.quality_reasons(r('Up.2015.1080p.mkv'), {'kind': 'movie', 'title': 'Up', 'year': 2009}))
+        self.assertIn('year', sources.quality_reasons(r('1917.1970.mkv'), {'kind': 'movie', 'title': '1917', 'year': 2019}))
+
 if __name__ == '__main__':
     unittest.main()

@@ -126,6 +126,31 @@ check(sorted(f['id'] for f in got['favourites']) == [7, 99], 'their favourites a
 check([s['q'] for s in got['searches']] == ['dune'], 'searches added')
 check(users.store_data(PROFILE, 'u1')['history'][0]['key'] == 'theirs1', 'the other user here is untouched')
 check(said and 'Kids' in said[-1][1], 'the viewer is told which user received it')
+# 11.9.0: a full restore on a device where ANOTHER profile is active (Kids here, the backup's top lists are u1's)
+with zipfile.ZipFile(std) as z:
+    check('bn_user.json' in z.namelist() and backup.zip_current(z) == 'u1', 'the backup says whose lists are at the top')
+    moved = backup._before_users(z)
+    backup.extract(z)
+    backup._after_users(z, moved)
+check(moved == (kid, 'u1') and users.store_current(PROFILE) == 'u1', 'the restored device takes the backup\'s active profile')
+check(users.store_data(PROFILE, 'u1')['history'][0]['key'] == 'theirs1', 'u1 keeps the backup\'s lists')
+check('mine' in [h['key'] for h in users.store_data(PROFILE, kid)['history']], 'the lists Kids had live are kept in their own folder: %r' % users.store_data(PROFILE, kid))
+with zipfile.ZipFile(std) as z:
+    check(backup._before_users(z) is None, 'the same active profile: nothing moves')
+mk = os.path.join(TMP, 'm.zip')
+with zipfile.ZipFile(mk, 'w') as z:
+    z.writestr('bn_backup.txt', 'x')
+    z.writestr('addon_data/plugin.video.nova/users.json', json.dumps([{'id': 'u1'}, {'id': 'u2'}, {'id': 'u3', 'deleted': 5}]))
+with zipfile.ZipFile(mk) as z:
+    check(backup.zip_current(z) is None, 'two profiles with no folder: not guessed')
+with zipfile.ZipFile(mk, 'a') as z:
+    z.writestr('addon_data/plugin.video.nova/users/u1/history.json', '[]')
+with zipfile.ZipFile(mk) as z:
+    check(backup.zip_current(z) == 'u2', 'the only live profile without a folder')
+with zipfile.ZipFile(mk, 'a') as z:
+    z.writestr('web/bn_web.json', json.dumps({'current': 'u1'}))
+with zipfile.ZipFile(mk) as z:
+    check(backup.zip_current(z) == 'u1', 'a web backup names it')
 for k, v in backup.STR.items():
     check(len(v) == 3 and all(v) and len(set(t.count('%') for t in v)) == 1, 'string %s in three languages' % k)
 

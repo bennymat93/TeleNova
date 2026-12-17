@@ -69,6 +69,15 @@
   // 11.7.0: one user's Continue watching marks merged (the same rule as transfer.js mergeMarks): per video the later
   // item (at) and the later History entry (last) win; a video finished (hist.done) after a mark stays out of the list
   function mergeMarksOf(x, y) {
+    // 11.9.0: the sync's own merge (websync.js marksMerge): the rule below kept only items and hist, so a restore
+    // wiped that user's tombstones (gone: removed videos came back), the Google Drive outbox (out: finished viewings
+    // never archived) and what Drive already took (sent)
+    try {
+      const node = typeof module === 'object' && module.exports && typeof require === 'function';
+      const W = root.TN && root.TN.WebSync && typeof root.TN.WebSync.marksMerge === 'function' ? root.TN.WebSync
+        : (() => { const M = node ? require('./websync.js') : root.WebSync, D = node ? require('./syncdoc.js') : root.SyncDoc; return M && D ? M.make(D) : null; })();
+      if (W && typeof W.marksMerge === 'function') { const r = W.marksMerge({u: {k: x}}, {u: {k: y}}, null, Date.now()); if (isDict(r.u.k)) return r.u.k; }
+    } catch (e) { /* the plain rule below */ }
     x = isDict(x) ? x : {}; y = isDict(y) ? y : {};
     const xi = isDict(x.items) ? x.items : {}, yi = isDict(y.items) ? y.items : {}, xh = isDict(x.hist) ? x.hist : {}, yh = isDict(y.hist) ? y.hist : {};
     const hist = Object.assign({}, xh);
@@ -80,7 +89,12 @@
       if (!it || (isDict(hist[k]) && num(hist[k].done) && num(hist[k].done) >= num(it.at))) continue;
       items[k] = it;
     }
-    return {items, hist};
+    // 11.9.0: (without websync.js) the tombstones, the Drive outbox and what Drive took are kept from both sides
+    const maxOf = (p, q) => { const o = {}; for (const g of [p, q]) if (isDict(g)) for (const k of Object.keys(g)) if (num(g[k]) > num(o[k])) o[k] = num(g[k]); return o; };
+    const gone = maxOf(x.gone, y.gone), sent = maxOf(x.sent, y.sent), ob = Object.assign({}, isDict(y.out) ? y.out : {});
+    if (isDict(x.out)) for (const k of Object.keys(x.out)) if (isDict(x.out[k]) && (!isDict(ob[k]) || num(x.out[k].done) >= num(ob[k].done))) ob[k] = x.out[k];
+    for (const k of Object.keys(items)) if (num(gone[k]) >= num(items[k].at)) delete items[k];
+    return {items, hist, gone, out: ob, sent};
   }
   // {path: text} of a zip -> {ok, users, data: {uid: {...}}, current, web}
   function readFiles(files, SD) {
@@ -97,7 +111,9 @@
     const live = users.filter((u) => u && !Number(u.deleted || 0)).map((u) => String(u.id));
     // the active user of the device that made it: its lists are the ones at the top (Kodi: sync_state.json, which
     // never travels; a web backup says it in web/bn_web.json)
-    let current = web && live.includes(web.current) ? web.current : (live.find((id) => !folders.has(id)) || live[0] || 'u1');
+    // 11.9.0: + a Kodi backup's bn_user.json (backup.py make_zip: the profile whose lists are at the top)
+    const ku = parse('bn_user.json', null), kcur = ku && typeof ku === 'object' ? ku.current : null;
+    let current = web && live.includes(web.current) ? web.current : live.includes(kcur) ? kcur : (live.find((id) => !folders.has(id)) || live[0] || 'u1');
     const data = {};
     for (const id of live) {
       const base = id === current ? NOVA : NOVA + 'users/' + id + '/';

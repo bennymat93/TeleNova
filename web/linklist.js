@@ -12,7 +12,10 @@
   // a raw file name -> one short line a person reads: the film and its year, without addresses, channel names and tags
   function shortName(label) {
     const full = base(label).replace(/\[?\b(?:https?:\/\/|www\.)[^\]\s]+\]?/gi, ' ').replace(/(^|[\s_.([])@[\w.]+/g, '$1').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const s = full.replace(TECH, '').replace(/[([]((?:19|20)\d\d)[)\]]?/, '$1').replace(/[\s\-–|:([]+$/, '').replace(/^[\s\-–|:\])]+/, '').trim();
+    // 11.9.0: a tech word before the year is part of the title ("Uncut Gems 2019", "The Remastered Saga 2010", "Cam 2018"):
+    // with a year, only the text after it is cut
+    const ym = /(?:^|[\s([])(?:19|20)\d\d(?=$|[\s)\]])/.exec(full), at = ym ? ym.index + ym[0].length : 0;
+    const s = (full.slice(0, at) + full.slice(at).replace(TECH, '')).replace(/[([]((?:19|20)\d\d)[)\]]?/, '$1').replace(/[\s\-–|:([]+$/, '').replace(/^[\s\-–|:\])]+/, '').trim();
     return (s.length >= 2 ? s : full).slice(0, 80);
   }
   const PREP = {notcached: 1, rd_notcached: 1};
@@ -60,7 +63,9 @@
   // there picture source, codec, HDR and sound languages must be equal too. The first (better) copy stays; the others
   // become its alternates (play() falls over to them) and are counted in .also. tags = sources.js tags()
   function mergeSame(rows, tags) {
-    const by = {}, out = [], round = (s) => Math.abs(s / GB * 100 - Math.round(s / GB * 100)) < 1e-5;
+    // 11.9.0: a size written in MB ("700 MB", "1400.5 MB") is rounded text too: two such releases merged with no kind / audio check
+    const MB = 1048576, near = (x, tol) => Math.abs(x - Math.round(x)) < tol;
+    const by = {}, out = [], round = (s) => near(s / GB * 100, 1e-5) || near(s / MB * 100, 1e-4);
     const kind = (r) => { const x = tags(r.label); return [x.src, x.codec, x.hdr].join('|'); };
     const al = (r) => (r.alang && r.alang.how !== 'guess' ? r.alang.codes.slice().sort().join() : '');
     const same = (o, r, s) => (o.s === s && !round(s)) || (Math.abs(o.s - s) <= 0.0012 * s && (round(s) || round(o.s)) && kind(o.r) === kind(r) && al(o.r) === al(r));
@@ -266,7 +271,11 @@
         el._d = panel(el); w.append(el._d); label(el);
         if (HTML.getAttribute('data-shell') === 'tv' || HTML.getAttribute('data-input') === 'key') { const b = el._d.querySelector('button'); if (b) b.focus(); } else if (el._d.getBoundingClientRect().bottom > innerHeight) el._d.scrollIntoView({block: 'nearest'});
       };
-      w.addEventListener('keydown', (e) => { if (/^(Escape|GoBack|BrowserBack)$/.test(e.key) && close(el, true)) { e.preventDefault(); e.stopPropagation(); } });
+      // 11.9.0: a Tizen / webOS remote's Back (key code 10009 / 461) and Backspace on the TV shell (as app.js reads them) closed
+      // the whole sheet instead of the open details
+      const back = (e) => /^(Escape|GoBack|BrowserBack)$/.test(e.key) || e.keyCode === 10009 || e.keyCode === 461 ||
+        (e.key === 'Backspace' && HTML.getAttribute('data-shell') === 'tv' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || ''));
+      w.addEventListener('keydown', (e) => { if (back(e) && close(el, true)) { e.preventDefault(); e.stopPropagation(); } });
       w.append(el, m); label(el);
       return w;
     }

@@ -174,6 +174,9 @@
       if (!name) throw new Error('empty name');
       const list = users();
       gate('rename', uid);
+      // 11.9.0: another live user's name (in any case) is refused, as for a new user - Kodi's users.store_rename has
+      // the rule since 6.5.1; here a rename made two profiles of the same name, on every device after the sync
+      if (list.some((u) => isDict(u) && u.id !== uid && !Number(u.deleted || 0) && String(u.name || '').toLowerCase() === name.toLowerCase())) throw new Error('name exists');
       const t = Math.floor(clock());
       for (const u of list) if (u.id === uid) { u.name = name; u.renamed = t; }
       write('users', list);

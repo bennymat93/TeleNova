@@ -284,6 +284,15 @@
   }
   // a start position that is worth a seek before the first picture (A4)
   const startAt = (rp) => (rp && rp.t > 0 && (!rp.d || rp.t < rp.d * DONE) ? rp.t : 0);
+  // 11.9.0: what Continue watching (marks.js) is told while the element has no place of its own: a link switch mid-play
+  // (the failed link's address is gone, its clock reads 0), a reload after a dropped connection, the next link still
+  // loading. A close / Mark / the 15-minute pause then wrote a stop at 0:00 over the real place (and dropped the lock), or
+  // a close while the next link loaded wrote nothing. x = the element's facts, at = {pos, dur} the last place that really
+  // played (null: nothing played yet), gone = the element has no place now -> x, or x at that place
+  function markPlace(x, at, gone) {
+    if (!gone || !at || !(at.pos > 0) || (x && x.ended)) return x;
+    return Object.assign({}, x, {pos: at.pos, dur: at.dur > 0 ? at.dur : x.dur, started: true});
+  }
   // 7.0.3 (resilience B6): the mid-play stall ladder after the first frame - a nudge at 8 s without the clock moving
   // (the cheap retry: reload from the playhead / step 0.1 s), the reload at 25 s, then the failure card.
   // st = {mark, since, nudged, retried} (kept by the caller); -> '' | 'nudge' | 'reload' | 'fail'
@@ -394,7 +403,7 @@
     if (x.cues > 0) return 'ok';
     return Number(x.played) >= EMB_CHECK_S ? 'empty' : 'wait';
   }
-  const pure = {embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  const pure = {embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -427,7 +436,7 @@
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
       pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב', pl_sub_fixed: 'הכתובית נבדקה: תוקנו %s שורות', pl_sync_seek: 'הסנכרון נבדק מחדש במקום החדש',
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
-      pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
+      pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s שניות', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
       pl_keys: 'מקשים: רווח נגן / השהה · ← → 10 שניות · ↑ ↓ עוצמה · F מסך מלא · M השתק · C כתוביות · N הבא · Esc חזרה'},
     en: {pl_play: 'Play', pl_pause: 'Pause', pl_rew: '10 seconds back', pl_fwd: '10 seconds forward', pl_next: 'Next episode', pl_mute: 'Mute', pl_unmute: 'Sound on',
@@ -455,7 +464,7 @@
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
       pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed', pl_sub_fixed: 'Subtitle checked: %s lines fixed', pl_sync_seek: 'Sync checked again at the new position',
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
-      pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
+      pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
       pl_keys: 'Keys: Space play / pause · ← → 10 s · ↑ ↓ volume · F full screen · M mute · C subtitles · N next · Esc back'},
     ru: {pl_play: 'Воспроизвести', pl_pause: 'Пауза', pl_rew: 'На 10 секунд назад', pl_fwd: 'На 10 секунд вперёд', pl_next: 'Следующая серия', pl_mute: 'Выключить звук', pl_unmute: 'Включить звук',
@@ -483,7 +492,7 @@
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
       pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен', pl_sub_fixed: 'Субтитры проверены: исправлено строк - %s', pl_sync_seek: 'Синхронизация проверена заново на новом месте',
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
-      pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
+      pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s с', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
       pl_keys: 'Клавиши: Пробел пуск / пауза · ← → 10 с · ↑ ↓ громкость · F полный экран · M звук · C субтитры · N далее · Esc назад'},
   });
@@ -934,12 +943,19 @@
     const total = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
     // 11.6.0: what Continue watching (web/marks.js) is told: the place in the whole film (a film in parts counts as
     // one), whether it ended by itself, and the end-credits segment the skip button knows (skipintro.js)
-    s.markInfo = () => {
+    // 11.9.0: the place in the whole film now ({pos, dur}); markAt = the last one that really played (timeupdate)
+    const markPos = () => {
       const q = seqOf(o), p = s.pos ? s.pos() : (v.currentTime || 0);
+      return {q, pos: q && q.known ? p + q.before : p, dur: q ? (q.known ? q.total : 0) : total()};
+    };
+    s.markInfo = () => {
+      const m = markPos(), q = m.q;
       let segs = [];
       try { segs = !q && s.skip && typeof s.skip.segments === 'function' ? s.skip.segments() : []; } catch (e) { segs = []; }
-      return {sid: s.id, key: s.key, pos: q && q.known ? p + q.before : p, dur: q ? (q.known ? q.total : 0) : total(), ended: !!v.ended && !(q && q.i < q.list.length - 1),
+      const x = {sid: s.id, key: s.key, pos: m.pos, dur: m.dur, ended: !!v.ended && !(q && q.i < q.list.length - 1),
         paused: !!v.paused, started: !!s.started, segs, title: o.title || '', sub: o.sub || '', poster: o.poster || '', history: o.history || null, meta: o.meta || null};
+      // 11.9.0: a link switch / a reload / the next link loading: the place that last played, not the empty element's 0:00
+      return markPlace(x, s.markAt, !!(s.switching || s.netWait || s.netBusy || !s.started || !(v.readyState >= 1) || !(m.dur > 0)));
     };
     function seekTo(x, quiet) {
       const d = total();
@@ -1675,7 +1691,8 @@
       if (why0) tell(why0 + t('pl_next_go'));
       // 7.1 (cross-check): every move, not only a fast one - the engine read the dead link (its src), so it starts again
       // on the new one; before this a slow failover left it listening to the link that had failed
-      const engWas = !!s.engOn;
+      const engWas = !!s.engOn, rearm = !!s.preAgain && !s.started && !s.preDone && !s.pre;   // 11.9.0: (preCancel re-armed the first pre-roll)
+      s.preAgain = false;
       if (engWas) engStop();
       let nx = own;
       if (!own) try { nx = await o.links.next(why, {signal: ctl.signal, onTry: (n, of) => tell(why0 + t('pl_switch', n, of))}); } catch (e) { nx = null; }
@@ -1701,7 +1718,8 @@
       if (nx.bitrate != null) o.bitrate = nx.bitrate;
       if (o.meta && nx.release) o.meta = Object.assign({}, o.meta, {release: nx.release, embeddedHe: !!nx.embeddedHe});
       if (o.embed) openEmbed(); else if (o.tg) openTg(); else startLink(o.url, o.mime, s.swAt);
-      if (engWas && alive()) { try { engStart(s.swAt || 0); } catch (e) { /* the 6.7 path */ } }
+      // 11.9.0: not when the first pre-roll was given back (preCancel): its gate starts the engine with the hold at play()
+      if (engWas && alive() && !(rearm && !o.embed)) { try { engStart(s.swAt || 0); } catch (e) { /* the 6.7 path */ } }
       if (fast) perfMark('promote', why);
       return true;
     }
@@ -2805,6 +2823,8 @@
       if (ffGen !== s.linkGen && v.currentTime > 0 && !v.paused) firstFrame();
       const now = Date.now(), d = total();
       if (d && !s.live && now - lastSave > 5000 && s.started) { lastSave = now; saveResume(s.key, v.currentTime, d); }
+      // 11.9.0: the last place that really played, for Continue watching while a later link loads (markPlace)
+      if (s.started && !s.netWait && !s.netBusy && !v.seeking && s.seekTo == null && v.readyState >= 1) { const m = markPos(); if (m.dur > 0 && m.pos > 0 && !v.ended) s.markAt = {pos: m.pos, dur: m.dur}; }
       if (now - lastMs > 4000) { lastMs = now; mediaPos(); }
       softCheck();
       nextAhead(d);
@@ -2889,7 +2909,7 @@
       if (slHold) { try { status.textContent = s.sleep.heldText ? s.sleep.heldText() : ''; } catch (e) { /* no text */ } }
       if (s.nextReq && !s.nextOff && autoNext && !slHold) {
         let n = 10;
-        const text = () => t('pl_next_in', n);
+        const text = () => t('pl_next_in', n);        // 11.9.0: the text says the unit (seconds), like the link countdown
         showCard({kind: 'count', text: text(), buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; endCard(); }}]});
         s.countT = setInterval(() => { if (!alive() || s.cardKind !== 'count') { clearInterval(s.countT); return; } n--; const p = card.querySelector('p'); if (p) p.textContent = text(); if (n <= 0) { clearInterval(s.countT); goNext(); } }, 1000);
       } else endCard();
@@ -3435,15 +3455,18 @@
       const A = G.TNAI;
       if (!S || typeof S.autoSync !== 'function' || !A || typeof A.asr !== 'function' || s.live || isAiEntry(x)) return;
       try { if (!(A.keys && A.keys().gemini)) return; } catch (e) { return; }
-      const cx = aiCtx(0);
-      let reader = null;
+      let reader = null, readFor = '';
       const heard = async (a, b, signal) => {
+        // 11.9.0: the link that plays NOW (a subtitle file stays across a link switch: the 10-minute re-check and the
+        // re-sync after a seek kept reading the sound of the link that had failed, and found nothing)
+        const cx = aiCtx(0);
         let audio = null;
         if (cx.ytUrl) audio = {fileUri: cx.ytUrl, from: a, to: b, start: a, mime: 'video/*'};
         else {
           const AF = G.TNAudioFetch;
           if (!AF || typeof AF.open !== 'function') return null;
-          if (!reader) reader = await AF.open(cx);
+          if (reader && readFor !== cx.src) { try { reader.close(); } catch (e) { /* gone */ } reader = null; }
+          if (!reader) { readFor = cx.src; reader = await AF.open(cx); }
           if (!reader || reader.how === 'none' || typeof reader.read !== 'function') return null;
           audio = await reader.read(a, b, signal);
         }
@@ -4176,7 +4199,13 @@
     });
     // 7.0: the link failed (or is left) while the pre-roll is up: the overlay goes, nothing plays behind the card
     function preCancel() {
-      if (s.pre && s.pre.active()) { s.pre.cancel(); preHide('cancel'); }
+      if (s.pre && s.pre.active()) {
+        // 11.9.0: the first pre-roll (the film never played): the next link / Retry gets its own (whole-video hold) - before,
+        // the spent gate let the next link start at once with no subtitles while the engine began again from nothing
+        const again = s.preMain && !s.started;
+        s.pre.cancel(); preHide('cancel');
+        if (again) { s.pre = null; s.preDone = false; s.preAgain = true; }
+      }
     }
     const preQ = (c) => pre.querySelector(c);
     // 11.6.0: the failure a whole-video hold waits on: the engine's error phase, or an outage it reports (3 units in a

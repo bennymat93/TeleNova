@@ -464,12 +464,26 @@
   // shallow join above took the sender's whole 'u', so a Merge wiped the marks of every profile of this device. Here:
   // per user, per video - the later item (at) and the later History entry (last) win, and a video one side watched to
   // the end (hist.done) after the other side's mark does not come back into Continue watching.
+  function marksMergeFn() {                       // 11.9.0: websync.js marksMerge, or null (not loaded)
+    try {
+      if (root.TN && root.TN.WebSync && typeof root.TN.WebSync.marksMerge === 'function') return root.TN.WebSync.marksMerge;
+      const node = typeof module === 'object' && module.exports && typeof require === 'function';
+      const W = node ? require('./websync.js') : root.WebSync, SD = node ? require('./syncdoc.js') : root.SyncDoc;
+      const ws = W && SD && typeof W.make === 'function' ? W.make(SD) : null;
+      return ws && typeof ws.marksMerge === 'function' ? ws.marksMerge : null;
+    } catch (e) { return null; }
+  }
   function mergeMarks(mine, theirs) {
     let a, b;
     try { a = JSON.parse(mine); b = JSON.parse(theirs); } catch (e) { return mergeText(mine, theirs); }
     const dict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
     if (!dict(a) || !dict(a.u)) return theirs;
     if (!dict(b) || !dict(b.u)) return mine;
+    // 11.9.0: the sync's own merge (websync.js marksMerge) - the one below kept only items and hist, so a Merge
+    // wiped this device's tombstones (gone: removed videos came back), its Google Drive outbox (out: finished viewings
+    // never archived) and what Drive already took (sent)
+    const mm = marksMergeFn();
+    if (mm) { try { return JSON.stringify(mm(a, b, null, Date.now())); } catch (e) { /* the plain merge below */ } }
     const out = {v: 1, u: {}};
     const num = (x) => (Number(x) > 0 ? Number(x) : 0);
     for (const uid of Object.keys(a.u).concat(Object.keys(b.u))) {
@@ -487,9 +501,47 @@
         if (dict(h) && num(h.done) && num(h.done) >= num(it.at)) continue;   // finished after this mark: stays out
         items[k] = it;
       }
-      out.u[uid] = {items, hist};
+      // 11.9.0: (without websync.js) the tombstones, the Drive outbox and what Drive took are kept from both sides
+      const maxOf = (p, q) => { const o = {}; for (const g of [p, q]) if (dict(g)) for (const k of Object.keys(g)) if (num(g[k]) > num(o[k])) o[k] = num(g[k]); return o; };
+      const gone = maxOf(x.gone, y.gone), sent = maxOf(x.sent, y.sent), ob = Object.assign({}, dict(y.out) ? y.out : {});
+      if (dict(x.out)) for (const k of Object.keys(x.out)) if (dict(x.out[k]) && (!dict(ob[k]) || num(x.out[k].done) >= num(ob[k].done))) ob[k] = x.out[k];
+      for (const k of Object.keys(items)) if (num(gone[k]) >= num(items[k].at)) delete items[k];
+      out.u[uid] = {items, hist, gone, out: ob, sent};
     }
     return JSON.stringify(out);
+  }
+  // 11.9.0: the resume points (bn_player_resume, player.js) are the ACTIVE profile's, the others' wait in
+  // bn_player_resume_<uid> (store.js swapResume). A transfer copied the sender's active profile's points into the
+  // receiver's active profile (another user's places, then kept under that user at the next switch). Each set now
+  // goes to its own profile here: the sender's plain key belongs to the sender's bn_user, and the receiver's active
+  // profile's set lands in the plain key. A set of a profile not kept here (or, without owner rights on a locked
+  // device, of another profile) does not come in.
+  function resumeByUser(web, ls, env, blind, sentUser) {
+    const S0 = (web && web.stores) || {}, RX = /^bn_player_resume(?:_([A-Za-z0-9]{1,16}))?$/;
+    if (!Object.keys(S0).some((k) => RX.test(k))) return web;
+    const uidOf = (raw) => { try { const v = JSON.parse(raw); return typeof v === 'string' && /^[A-Za-z0-9]{1,16}$/.test(v) ? v : ''; } catch (e) { return ''; } };
+    const from = sentUser && typeof sentUser.v === 'string' ? uidOf(sentUser.v) : '';
+    let here = '';
+    try { const St = root.TNStore; here = !(env && env.ls) && St && typeof St.current === 'function' ? St.current() : uidOf(ls.getItem('bn_user')) || 'u1'; } catch (e) { here = ''; }
+    let live = null;                               // the profiles kept here once the transfer is in (null: unknown)
+    try {
+      const v = S0.bn_users && typeof S0.bn_users.v === 'string' && S0.bn_users.final ? S0.bn_users.v : ls.getItem('bn_users');
+      const us = v ? JSON.parse(v) : null;
+      if (Array.isArray(us) && us.length) live = new Set(us.filter((u) => u && typeof u === 'object' && !Number(u.deleted || 0)).map((u) => String(u.id)));
+    } catch (e) { live = null; }
+    let owner = !blind;
+    try { if (root.TNUsersAcl && typeof root.TNUsersAcl.isOwner === 'function') owner = !!root.TNUsersAcl.isOwner(); } catch (e) { owner = false; }
+    const stores = {};
+    for (const k of Object.keys(S0)) if (!RX.test(k)) stores[k] = S0[k];
+    for (const k of Object.keys(S0)) {
+      const m = RX.exec(k);
+      if (!m) continue;
+      const uid = m[1] || from;
+      if (!uid || !here) continue;                 // an older sender's points of an unknown profile: given to no one
+      if (uid !== here && (!owner || (live && !live.has(uid)))) continue;
+      stores[uid === here ? 'bn_player_resume' : 'bn_player_resume_' + uid] = S0[k];
+    }
+    return Object.assign({}, web, {stores});
   }
   // put the payload in this browser. mode 'merge' (default) or 'replace'. Both keep NEVER / DEVICE keys and the
   // Telegram session of this device; tg_api is never overwritten while this device's Telegram is signed in.
@@ -505,6 +557,7 @@
     } catch (e) { /* the lock module failed: the fail-closed rule below */ }
     // 7.1 (fix): no lock module on an owner-locked device -> profiles, their data and the lock never come in
     const aclBlind = !root.TNUsersAcl && (env && 'locked' in env ? !!env.locked : storeLocked());
+    web = resumeByUser(web, ls, env, aclBlind, ((p.web || {}).stores || {}).bn_user);    // 11.9.0 (bn_user: as sent, the lock filter drops it)
     // 7.1 (fix): a section the sender did not send is never wiped by Replace (old senders: an empty one was not sent)
     const sec = p.sections || {};
     const sentStores = 'stores' in sec ? sec.stores !== false : Object.keys(web.stores || {}).length > 0;

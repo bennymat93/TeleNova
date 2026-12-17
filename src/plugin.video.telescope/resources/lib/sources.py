@@ -269,7 +269,14 @@ def quality_reasons(c, t, rd_on=True):
         elif PACK.search(fname) and ((c.get('rd') or c.get('torrent') or {}).get('idx') is None):
             why.append('pack')
     elif t.get('year'):
-        ys = [int(y) for y in YEARS.findall(fname)]
+        # 11.9.0: a year that is part of the title ("1917", "Blade Runner 2049", "Wonder Woman 1984") is not a release
+        # year: every right file of those films was hidden as 'year' (same fix as web/sources.js judge / nameYears)
+        ny = set()
+        for nm in (t.get('title'), t.get('original'), t.get('original_title'), t.get('q')) + tuple(t.get('aliases') or ()) + tuple(t.get('alts') or ()):
+            if nm:
+                ny.update(int(y) for y in YEARS.findall(u'%s' % nm))
+        ny.discard(int(t['year']))
+        ys = [y for y in (int(y) for y in YEARS.findall(fname)) if y not in ny]
         if ys and not any(abs(y - int(t['year'])) <= 1 for y in ys):
             why.append('year')
     if c.get('backend') == 'torrent':     # 7.2: needrd / notcached are RD-route reasons; the P2P route has its own
