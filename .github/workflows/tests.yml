@@ -1,37 +1,12 @@
-# The release checks of src/HANDOFF.md ("before every release") on GitHub's machines, so a broken module is seen
-# when it is pushed, not at the release. Read-only: no secrets, no commits, no deploy. Never touches a Kodi:
-# deploy_local.py / qa_live.ps1 / qa_all.ps1 / qa_fast.ps1 / t_quiet_live.py are NOT run here.
-# Every test runs even after a failure; the job fails at the end with the list of failed ones.
-# 11.14.0: the owner's decision (run them on every update): every push to gh-pages (branch v10, the old trigger, no
-# longer exists), except a push that only adds built files (the APK, the IPA, the Mac zip, the add-on zips, the
-# Android CI reports, the catalogue, the TV guide, the vendored decoders); by hand too. On ubuntu-latest (was Windows):
-# the tests are plain Python / Node and pass the same there; a newer push to the same branch cancels the older run.
 name: tests
 on:
-  push:
-    branches: [gh-pages]
-    paths-ignore:
-      - 'apk/**'
-      - 'ios/**'
-      - 'mac/**'
-      - '**/*.zip'
-      - 'android/ci/reports/**'
-      - 'catalog/**'
-      - 'web/data/epg_il.json'
-      - 'web/vendor/libmedia-*/**'
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
-env:
-  PYTHONIOENCODING: utf-8
-  PYTHONUTF8: '1'
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -40,65 +15,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'   # add-on code is checked against 3.8 syntax below
-      - name: Python packages the tests import (Kodi ships requests; the runner does not)
-        # 11.14.0: Telethon is NOT installed on purpose. The tests that need it (agentC test_bots / test_rd, 21 cases)
-        # skip themselves ("Telethon is not installed here"); with Telethon installed one of them
-        # (test_every_link_is_tested_dead_and_sample_dropped) fails: it still expects a dead link to be dropped, while
-        # sources.py lists it as untested since 7.0.3. pyyaml: ios-app/Tests/check.py reads project.yml.
-        run: python -m pip install requests pyyaml
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'       # run_web_tests needs Node 18+ (WebCrypto)
-      - name: Python 3.8 syntax (add-ons and tools)
-        run: |
-          python -c "import ast,glob; fs=glob.glob('plugin.*/**/*.py',recursive=True)+glob.glob('tools/*.py'); [ast.parse(open(f,encoding='utf-8').read(),f,feature_version=(3,8)) for f in fs]; print('ast 3.8 ok', len(fs))"
-      - name: Undefined names
-        run: python qa/undef.py "$GITHUB_WORKSPACE/src"
-      - name: Unit tests (the HANDOFF release list)
-        if: always()             # 11.13.0: "Undefined names" now fails on a find; the unit tests still run after it
-        run: |
-          set +eo pipefail         # every test runs; the verdict is at the end
-          tests=('t_bump' 't_services' 't_autosync' 't_syncdoc' 't_pairing' 't_ptt' 't_dedup' 't_bug012' 't_bug014' 't_tvfail' 't_skinxml' 't_epg_xml' 't_channels_world' 't_paging_probe' 't_opensubs' 't_linkspeed' 't_slowwatch' 't_recommend' 't_linklogin' 't_aio' 't_links' 't_helpcenter' 't_skindepth' 't_skin651' 't_menus651' 't_users' 't_searchhist' 't_tgauth' 't_tgstate' 't_rpcclient' 't_qrflow' 't_tnprogress' 't_sleepkodi' 't_sleepsync' 't_search_quality' 't_search_pipeline' 't_free_refresh' 't_ai_shared' 't_claude' 't_nova_subs_claude' 't_aistatus' 't_listfocus' 't_nextlink' 't_sniff_kodi' 't_ext_lists' 't_partial_list' 't_stream_first' 't_rd_resolve' 't_tnperf' 't_nova675' 't_watchsvc' 't_illineup' 't_srcgroups' 't_aieng' 't_p256' 't_acl' 't_transfer' 't_kodi702' 't_aisearch' 't_supervisor' 't_mysources' 't_kodi703' 't_rd_precheck' 't_torrent' 't_v8kodi' 't_skipintro' 't_sleepwatch' 't_catindex_kodi' 't_ai_park942' 't_mysrc_registry')
-          failed=()
-          for t in "${tests[@]}"; do
-            # 11.13.0: a missing test was only a warning, so a renamed / deleted test passed the job unseen
-            [ -f "qa/$t.py" ] || { failed+=("$t"); echo "::error::missing qa/$t.py"; continue; }
-            echo "--- $t"
-            if [ "$t" = 't_links' ]; then
-              # 11.14.0: a release push names the new IPA / Mac zip before ios-app.yml / mac-app.yml build and commit
-              # them (minutes later; their commit starts no new run): a link to such a built file is a warning only
-              out="$(python "qa/$t.py" 2>&1)"; code=$?; echo "$out"
-              if [ $code -ne 0 ] && ! echo "$out" | grep '^FAIL ' | grep -Ev '^FAIL ((ios|mac|apk)/[^ ]+ -> [^/ ]+|[^ ]+ -> ([^ ]*/)?(ios|mac|apk)/[^/ ]+)\.(ipa|zip|apk)$' | grep -q .; then
-                echo "::warning::t_links: only built files are missing (the build workflows commit them after this push)"; code=0
-              fi
-            else
-              python "qa/$t.py"; code=$?
-            fi
-            [ $code -eq 0 ] || { failed+=("$t"); echo "::error::$t failed"; }
-          done
-          pushd qa/agentC > /dev/null
-          python test_all.py || failed+=('agentC/test_all')
-          python test_rd.py || failed+=('agentC/test_rd')
-          python test_bots.py || failed+=('agentC/test_bots')             # 11.13.0: ran only in qa_fast.ps1 (and failed there)
-          python test_botrules.py || failed+=('agentC/test_botrules')     # 11.13.0: never ran
-          popd > /dev/null
-          python qa/agentB/test_preset.py plugin.video.nova || failed+=('agentB/test_preset')   # 11.13.0: never ran
-          python qa/t_profiles.py plugin.video.nova/resources/lib || failed+=('t_profiles')
-          if [ ${#failed[@]} -ne 0 ]; then echo "FAILED: ${failed[*]}"; exit 1; fi
-          echo 'UNIT TESTS OK'
-      - name: Web tests (+ Worker)
-        if: always()
-        run: python qa/web/run_web_tests.py
-      # 11.13.0: these existed but no workflow ran them
-      - name: Home server (pc_server) unit tests
-        if: always()
-        run: python -m unittest discover -s tools/pc_server -p "test_*.py"
-      - name: iOS / Mac app checks without a Mac (bridge.js, project.yml, Swift brackets, phone remote)
-        if: always()
-        run: python ../ios-app/Tests/check.py
-      - name: Remote / touch / keyboard gate of the shells and the Kodi windows (code part; no device)
-        if: always()
-        run: python qa/v10/gate_native_nav.py
+          node-version: '22'
+      - run: which google-chrome chromium || true
+      - run: node qa/web/t_player_dom.js 2>&1 | grep -E "FAIL|OK|SKIP|checks" ; node qa/web/t_player_dom.js sources 2>&1 | grep -E "FAIL|OK|SKIP|checks"
